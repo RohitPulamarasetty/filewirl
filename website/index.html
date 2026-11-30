@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f3ed" />
+    <meta
+      name="description"
+      content="Meet Filewirl: an open-source desktop file utility in development. Convert, compress and organize, with your files staying on your computer."
+    />
+    <meta
+      property="og:title"
+      content="Filewirl — Give your files a new spin."
+    />
+    <meta
+      property="og:description"
+      content="A little desktop utility with a different way around your files. Free, open source, and being built for life offline."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="assets/social-preview.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <title>Filewirl — Give your files a new spin.</title>
+    <link rel="icon" href="assets/filewirl.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="assets/filewirl-192.png" />
+    <link
+      rel="preload"
+      href="assets/fonts/bricolage.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header wrap">
+      <a href="#" class="wordmark" aria-label="Filewirl home"
+        ><img src="assets/filewirl-96.png" width="44" height="44" alt="" /><span
+          >filewirl</span
+        ></a
+      >
+      <nav aria-label="Main navigation">
+        <a href="#wirl">Meet Wirl</a
+        ><a href="#possibilities">The possibilities</a
+        ><a href="https://github.com/RohitPulamarasetty/filewirl">GitHub</a>
+      </nav>
+      <a class="button button-small" href="#downloads">Get Filewirl</a>
+    </header>
+    <main id="main">
+      <section class="hero wrap" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow">
+            <span class="small-orbit" aria-hidden="true"></span> A LITTLE
+            UTILITY. A DIFFERENT WAY AROUND.
+          </p>
+          <h1 id="hero-title">
+            Your files.<br />
+            A whole<br />
+            new <em>spin.</em>
+          </h1>
+          <p class="hero-description">
+            Convert, compress, and put things in order.<br />
+            Right where your files already are.
+          </p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#downloads"
+              >Meet your next desktop essential</a
+            ><a class="text-link" href="#wirl">Take Wirl for a spin</a>
+          </div>
+          <p class="availability">
+            Free &amp; open source. Desktop apps in development.
+          </p>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <svg class="orbital-line" viewBox="0 0 650 610" fill="none">
+            <ellipse
+              cx="325"
+              cy="302"
+              rx="293"
+              ry="220"
+              transform="rotate(-25 325 302)"
+              stroke="currentColor"
+            />
+            <ellipse
+              cx="325"
+              cy="302"
+              rx="258"
+              ry="270"
+              transform="rotate(25 325 302)"
+              stroke="currentColor"
+              stroke-dasharray="2 9"
+            />
+          </svg>
+          <div class="format-note note-jpg">
+            <span class="mini-file">JPG</span
+            ><span
+              >A photo.<br />
+              A possibility.</span
+            >
+          </div>
+          <div class="logo-plinth">
+            <span class="plinth-shadow"></span
+            ><img
+              src="assets/filewirl-512.png"
+              alt=""
+              width="410"
+              height="410"
+            /><span class="plinth-caption">A new way to work with files.</span>
+          </div>
+          <div class="format-note note-webp">
+            <span class="mini-file green">WEBP</span
+            ><span
+              >A smaller footprint.<br />
+              The same good idea.</span
+            >
+          </div>
+          <span class="art-caption">SELECT. DRAG. WHIRL. DONE.</span>
+        </div>
+      </section>
+      <div class="manifesto-strip">
+        <div class="wrap">
+          <span>Made for your desktop.</span
+          ><span>Built around your privacy.</span><span>Open by nature.</span>
+        </div>
+      </div>
+      <section
+        class="wirl-section wrap section-space"
+        id="wirl"
+        aria-labelledby="wirl-title"
+      >
+        <div class="section-heading">
+          <p class="eyebrow">MEET WIRL</p>
+          <h2 id="wirl-title">
+            A small gesture.<br />
+            <em>A lovely shortcut.</em>
+          </h2>
+          <p>
+            The idea is simple: bring the right tools to the file.<br />
+            Choose a sample below and explore the interaction.
+          </p>
+        </div>
+        <div class="concept" data-file="image">
+          <div class="concept-toolbar">
+            <span class="concept-label">INTERACTIVE CONCEPT</span>
+            <div
+              class="sample-tabs"
+              role="group"
+              aria-label="Choose a sample file"
+            >
+              <button type="button" data-sample="image" aria-pressed="true">
+                photo.jpg</button
+              ><button type="button" data-sample="pdf" aria-pressed="false">
+                report.pdf</button
+              ><button type="button" data-sample="video" aria-pressed="false">
+                clip.mov
+              </button>
+            </div>
+            <button
+              type="button"
+              class="concept-reset"
+              aria-label="Reset Wirl concept"
+            >
+              Reset
+            </button>
+          </div>
+          <div class="concept-stage">
+            <div
+              class="wheel"
+              role="group"
+              aria-label="Planned contextual actions"
+            >
+              <svg
+                class="wheel-drawing"
+                viewBox="0 0 480 480"
+                aria-hidden="true"
+              >
+                <circle
+                  cx="240"
+                  cy="240"
+                  r="211"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1"
+                />
+                <circle
+                  cx="240"
+                  cy="240"
+                  r="143"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1"
+                  stroke-dasharray="2 6"
+                />
+              </svg>
+              <div class="wheel-actions" id="wheel-actions"></div>
+              <button
+                type="button"
+                class="wheel-hub"
+                aria-label="Cancel selected concept action"
+              >
+                <span class="sample-file" data-extension="JPG"
+                  ><svg viewBox="0 0 78 92" fill="none" aria-hidden="true">
+                    <path
+                      d="M8 1h40l29 29v53a8 8 0 0 1-8 8H9a8 8 0 0 1-8-8V9a8 8 0 0 1 7-8Z"
+                      fill="currentColor"
+                    />
+                    <path
+                      d="M48 1v23a6 6 0 0 0 6 6h23"
+                      stroke="var(--paper)"
+                      stroke-width="2"
+                    />
+                    <path
+                      d="m18 67 13-15 10 10 9-12 12 17H18Z"
+                      fill="var(--paper)"
+                      opacity=".75"
+                    />
+                    <circle
+                      cx="25"
+                      cy="38"
+                      r="5"
+                      fill="var(--paper)"
+                      opacity=".75"
+                    /></svg
+                  ><span id="sample-extension">JPG</span></span
+                ><span id="sample-filename">photo.jpg</span>
+              </button>
+            </div>
+            <div class="concept-explanation">
+              <span class="tiny-label">YOUR FILE, YOUR NEXT MOVE</span>
+              <h3 id="action-title">
+                What would you<br />
+                like to do?
+              </h3>
+              <p id="action-description">
+                Pick an action around the file. Wirl is designed to show tools
+                that belong to your selection.
+              </p>
+              <div
+                class="concept-result"
+                id="concept-result"
+                aria-live="polite"
+              >
+                <span class="result-label">TRY IT</span
+                ><span>Choose an action on the wheel.</span>
+              </div>
+              <p class="concept-honesty">
+                This is an interaction concept, not the desktop app. Sample
+                files only; nothing is processed or uploaded.
+              </p>
+            </div>
+          </div>
+          <div class="concept-footer">
+            <span>Around the file. Out of your way.</span
+            ><span
+              >Keyboard friendly: Tab to explore, Enter to select, Esc to
+              reset.</span
+            >
+          </div>
+        </div>
+        <noscript
+          ><p>
+            The interactive concept needs JavaScript. Filewirl is a desktop
+            utility in development; no files are processed on this website.
+          </p></noscript
+        >
+      </section>
+      <section class="workflow wrap" aria-labelledby="workflow-title">
+        <div>
+          <p class="eyebrow">FEWER DETOURS</p>
+          <h2 id="workflow-title">
+            From “I need to…”<br />
+            to <em>“there it is.”</em>
+          </h2>
+        </div>
+        <div class="workflow-copy">
+          <p>
+            That image needs to be smaller. Those pages belong together. That
+            video needs a different format.
+          </p>
+          <p>
+            Everyday jobs should fit into your day. Filewirl is being built to
+            make the journey from file to finished feel wonderfully short.
+          </p>
+          <div class="verb-line">
+            <span>Select.</span><span>Drag.</span><span>Whirl.</span
+            ><span>Done.</span>
+          </div>
+        </div>
+      </section>
+      <section
+        class="possibilities wrap section-space"
+        id="possibilities"
+        aria-labelledby="possibilities-title"
+      >
+        <div class="section-heading heading-inline">
+          <div>
+            <p class="eyebrow">BIG PLANS. EVERYDAY POSSIBILITIES.</p>
+            <h2 id="possibilities-title">
+              A place for all those<br />
+              <em>little file jobs.</em>
+            </h2>
+          </div>
+          <p>
+            The toolkit we’re working towards.<br />
+            Capabilities will arrive as they’re verified.
+          </p>
+        </div>
+        <div class="tool-index">
+          <details open>
+            <summary>
+              <span class="tool-category">Images</span
+              ><span class="tool-examples"
+                >A lighter photo. A better-fitting format.</span
+              ><span class="expand" aria-hidden="true"></span>
+            </summary>
+            <div class="tool-detail">
+              <p>
+                Convert and resize images, remove unwanted metadata, or aim for
+                the file-size limit that the form actually asked for.
+              </p>
+              <div class="format-tags">
+                <span>JPEG</span><span>PNG</span><span>WebP</span
+                ><span>More with verified codecs</span>
+              </div>
+            </div>
+          </details>
+          <details>
+            <summary>
+              <span class="tool-category">PDFs</span
+              ><span class="tool-examples"
+                >A report with everything in its place.</span
+              ><span class="expand" aria-hidden="true"></span>
+            </summary>
+            <div class="tool-detail">
+              <p>
+                Bring pages together, split them apart, rotate and reorder them.
+                A visual workspace for the jobs that need a closer look.
+              </p>
+              <div class="format-tags">
+                <span>Merge</span><span>Split</span><span>Organize</span
+                ><span>Compress</span>
+              </div>
+            </div>
+          </details>
+          <details>
+            <summary>
+              <span class="tool-category">Video &amp; audio</span
+              ><span class="tool-examples">The right clip. Ready to share.</span
+              ><span class="expand" aria-hidden="true"></span>
+            </summary>
+            <div class="tool-detail">
+              <p>
+                Convert, trim, compress, or take the audio from a video. Planned
+                optional media engines keep the essentials small.
+              </p>
+              <div class="format-tags">
+                <span>Convert</span><span>Trim</span><span>Extract audio</span
+                ><span>Optional engine</span>
+              </div>
+            </div>
+          </details>
+          <details>
+            <summary>
+              <span class="tool-category">And the rest</span
+              ><span class="tool-examples"
+                >The useful things around the edges.</span
+              ><span class="expand" aria-hidden="true"></span>
+            </summary>
+            <div class="tool-detail">
+              <p>
+                Archives, document transformations, checksums and batch
+                renaming. Save repeatable jobs as presets, with the same careful
+                output handling.
+              </p>
+              <div class="format-tags">
+                <span>Archives</span><span>Documents</span
+                ><span>Batch tools</span><span>Presets</span>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+      <section
+        class="privacy-section"
+        id="privacy"
+        aria-labelledby="privacy-title"
+      >
+        <div class="wrap privacy-inner">
+          <div class="privacy-copy">
+            <p class="eyebrow">ON YOUR COMPUTER. ON YOUR TERMS.</p>
+            <h2 id="privacy-title">
+              Some things<br />
+              should stay<br />
+              <em>with you.</em>
+            </h2>
+            <p>
+              Filewirl is being built for local processing.<br />
+              No file uploads. No account to create.<br />
+              No reason to hand over your private files.
+            </p>
+            <p class="privacy-footnote">
+              Optional engine downloads and update checks will be separate from
+              file processing, with controls to turn network checks off.
+            </p>
+          </div>
+          <div class="original-art">
+            <div class="paper-file original">
+              <span>YOUR ORIGINAL</span>
+              <div class="paper-picture">
+                <svg viewBox="0 0 200 145" aria-hidden="true">
+                  <circle cx="146" cy="39" r="17" fill="#f2c59c" />
+                  <path d="m0 145 68-93 55 65 32-39 45 67" fill="#829887" />
+                  <path d="m0 145 44-47 47 47" fill="#516e5a" />
+                </svg>
+              </div>
+              <strong>photo.jpg</strong><span>Kept just as it was.</span>
+            </div>
+            <span class="joining-orbit" aria-hidden="true"></span>
+            <div class="paper-file result">
+              <span>YOUR RESULT</span>
+              <div class="paper-picture">
+                <svg viewBox="0 0 200 145" aria-hidden="true">
+                  <circle cx="146" cy="39" r="17" fill="#f2c59c" />
+                  <path d="m0 145 68-93 55 65 32-39 45 67" fill="#829887" />
+                  <path d="m0 145 44-47 47 47" fill="#516e5a" />
+                </svg>
+              </div>
+              <strong>photo.webp</strong><span>A new file beside it.</span>
+            </div>
+            <p class="original-caption">
+              Originals preserved. Outputs named safely.<br />
+              Part of the design, from the very beginning.
+            </p>
+          </div>
+        </div>
+      </section>
+      <section
+        class="open-source wrap section-space"
+        aria-labelledby="open-source-title"
+      >
+        <div class="open-source-mark">
+          <svg viewBox="0 0 160 160" fill="none" aria-hidden="true">
+            <circle
+              cx="80"
+              cy="80"
+              r="53"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+            <ellipse
+              cx="80"
+              cy="80"
+              rx="78"
+              ry="26"
+              transform="rotate(-32 80 80)"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+            <path
+              d="m65 64-15 16 15 16m30-32 15 16-15 16m-10-38-10 44"
+              stroke="currentColor"
+              stroke-width="2.5"
+            />
+          </svg>
+        </div>
+        <div>
+          <p class="eyebrow">OPEN SOURCE. OPEN POSSIBILITIES.</p>
+          <h2 id="open-source-title">
+            Good tools belong<br />
+            <em>to everyone.</em>
+          </h2>
+          <p>
+            Free to use. Open to understand. Built in the open.<br />
+            Follow the project, read the code, or help shape what comes next.
+          </p>
+          <a
+            class="button button-outline"
+            href="https://github.com/RohitPulamarasetty/filewirl"
+            >Find Filewirl on GitHub</a
+          >
+          <p class="creator">
+            Created by
+            <a href="https://github.com/RohitPulamarasetty"
+              >Rohit Kumar Pulamarasetty</a
+            >.
+          </p>
+        </div>
+      </section>
+      <section
+        class="downloads wrap"
+        id="downloads"
+        aria-labelledby="downloads-title"
+      >
+        <p class="eyebrow">A LITTLE SOMETHING TO LOOK FORWARD TO</p>
+        <h2 id="downloads-title">
+          Make room for<br />
+          <em>a little whirl.</em>
+        </h2>
+        <p>
+          Filewirl is in development. Desktop downloads aren’t ready yet.<br />
+          Follow along on GitHub for the first verified releases.
+        </p>
+        <div class="platform-downloads" aria-label="Planned desktop platforms">
+          <div>
+            <span class="platform-symbol" aria-hidden="true">⌘</span
+            ><strong>macOS</strong><span>Not released yet</span>
+          </div>
+          <div>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path
+                d="M2 3h9v8H2zm11 0h9v8h-9zM2 13h9v8H2zm11 0h9v8h-9z"
+              /></svg
+            ><strong>Windows</strong><span>Not released yet</span>
+          </div>
+          <div>
+            <span class="platform-symbol linux-symbol" aria-hidden="true"
+              >&gt;_</span
+            ><strong>Linux</strong><span>Not released yet</span>
+          </div>
+        </div>
+        <a
+          class="button button-primary"
+          href="https://github.com/RohitPulamarasetty/filewirl/releases"
+          >Follow releases on GitHub</a
+        >
+        <p class="download-note">
+          Platform support and installer details will be published after
+          testing.
+        </p>
+      </section>
+    </main>
+    <footer class="site-footer wrap">
+      <div class="footer-top">
+        <a href="#" class="wordmark"
+          ><img
+            src="assets/filewirl-96.png"
+            width="40"
+            height="40"
+            alt=""
+          /><span>filewirl</span></a
+        >
+        <p>
+          Small enough to forget.<br />
+          Useful enough to keep.
+        </p>
+        <nav aria-label="Footer navigation">
+          <a href="https://github.com/RohitPulamarasetty/filewirl">GitHub</a
+          ><a href="#privacy">Privacy</a
+          ><a
+            href="https://github.com/RohitPulamarasetty/filewirl/blob/main/LICENSE"
+            >Apache-2.0</a
+          ><a
+            href="https://github.com/RohitPulamarasetty/filewirl/blob/main/assets/BRANDING.md"
+            >Branding</a
+          >
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <span>Copyright © 2026 Rohit Kumar Pulamarasetty.</span
+        ><span>Made with care. Built to stay local.</span>
+      </div>
+    </footer>
+  </body>
+</html>
