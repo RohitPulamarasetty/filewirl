@@ -1,0 +1,545 @@
+use crate::{
+    Cancellation, Completed, Error, Format, ImageInfo, MAX_DECODE_BYTES, MAX_DIMENSION,
+    MAX_INPUT_BYTES, MAX_PIXELS, Options, Request, Stage, output,
+};
+use image::{
+    ColorType, DynamicImage, GenericImageView, ImageDecoder, ImageEncoder, ImageReader, Limits,
+    Rgba, Rgba32FImage, RgbaImage, imageops::FilterType, metadata::Orientation,
+};
+use std::{
+    fs::{self, File, Metadata},
+    io::{Cursor, Read},
+    path::{Path, PathBuf},
+    time::Instant,
+};
+
+type Decoder<'a> = Box<dyn ImageDecoder + 'a>;
+struct Input {
+    path: PathBuf,
+    bytes: Vec<u8>,
+    format: Format,
+    metadata: Metadata,
+}
+fn load(path: &Path, cancel: &Cancellation) -> Result<Input, Error> {
+    cancel.check()?;
+    let path = fs::canonicalize(path)?;
+    let file = File::open(&path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(Error::InvalidInput("Choose a regular image file.".into()));
+    }
+    if metadata.len() > MAX_INPUT_BYTES {
+        return Err(Error::TooLarge);
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_INPUT_BYTES + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_INPUT_BYTES {
+        return Err(Error::TooLarge);
+    }
+    cancel.check()?;
+    let format = match image::guess_format(&bytes).map_err(|_| Error::Unsupported)? {
+        image::ImageFormat::Jpeg => Format::Jpeg,
+        image::ImageFormat::Png => Format::Png,
+        image::ImageFormat::WebP => Format::Webp,
+        _ => return Err(Error::Unsupported),
+    };
+    if let Some(extension) = path
+        .extension()
+        .and_then(|x| x.to_str())
+        .and_then(|x| x.parse::<Format>().ok())
+        && extension != format
+    {
+        return Err(Error::ExtensionMismatch);
+    }
+    check_container(&bytes, format)?;
+    Ok(Input {
+        path,
+        bytes,
+        format,
+        metadata,
+    })
+}
+fn decoder(bytes: &[u8], format: Format) -> Result<Decoder<'_>, Error> {
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_DIMENSION);
+    limits.max_image_height = Some(MAX_DIMENSION);
+    limits.max_alloc = Some(MAX_DECODE_BYTES);
+    let mut reader = ImageReader::with_format(Cursor::new(bytes), format.image_format());
+    reader.limits(limits);
+    let decoder = reader.into_decoder()?;
+    let (w, h) = decoder.dimensions();
+    if w == 0
+        || h == 0
+        || u64::from(w) * u64::from(h) > MAX_PIXELS
+        || decoder.total_bytes() > MAX_DECODE_BYTES
+    {
+        return Err(Error::TooLarge);
+    }
+    if !matches!(
+        decoder.color_type(),
+        ColorType::L8 | ColorType::La8 | ColorType::Rgb8 | ColorType::Rgba8
+    ) {
+        return Err(Error::Colour);
+    }
+    Ok(Box::new(decoder))
+}
+fn profile(decoder: &mut Decoder<'_>) -> Result<Option<Vec<u8>>, Error> {
+    let icc = decoder.icc_profile()?;
+    if let Some(ref bytes) = icc
+        && (bytes.len() < 128
+            || bytes.len() > 4 * 1024 * 1024
+            || &bytes[16..20] != b"RGB "
+            || &bytes[36..40] != b"acsp")
+    {
+        return Err(Error::Colour);
+    }
+    Ok(icc)
+}
+fn swaps(orientation: Orientation) -> bool {
+    matches!(
+        orientation,
+        Orientation::Rotate90
+            | Orientation::Rotate270
+            | Orientation::Rotate90FlipH
+            | Orientation::Rotate270FlipH
+    )
+}
+pub fn inspect(path: &Path, cancel: &Cancellation) -> Result<ImageInfo, Error> {
+    let input = load(path, cancel)?;
+    let mut decoder = decoder(&input.bytes, input.format)?;
+    let (w, h) = decoder.dimensions();
+    let orientation = decoder.orientation()?;
+    let has_icc_profile = profile(&mut decoder)?.is_some();
+    Ok(ImageInfo {
+        format: input.format,
+        width: if swaps(orientation) { h } else { w },
+        height: if swaps(orientation) { w } else { h },
+        bytes: input.bytes.len() as u64,
+        has_alpha: decoder.color_type().has_alpha(),
+        has_icc_profile,
+        orientation_normalized: orientation != Orientation::NoTransforms,
+    })
+}
+
+pub fn convert(
+    request: &Request,
+    cancel: &Cancellation,
+    progress: &dyn Fn(Stage),
+) -> Result<Completed, Error> {
+    let start = Instant::now();
+    if request.protocol != 1 {
+        return Err(Error::InvalidOptions(
+            "Unsupported operation protocol.".into(),
+        ));
+    }
+    request.options.validate(request.to)?;
+    cancel.check()?;
+    progress(Stage::Reading);
+    let input = load(&request.input, cancel)?;
+    progress(Stage::Decoding);
+    let mut source = decoder(&input.bytes, input.format)?;
+    let orientation = source.orientation()?;
+    let icc = profile(&mut source)?;
+    let has_alpha = source.color_type().has_alpha();
+    let mut img = DynamicImage::from_decoder(source)?;
+    let input_bytes = input.bytes.len() as u64;
+    drop(input.bytes);
+    img.apply_orientation(orientation);
+    cancel.check()?;
+    let options = &request.options;
+    if icc.is_some()
+        && ((options.width.is_some() || options.height.is_some())
+            || (has_alpha && request.to == Format::Jpeg))
+    {
+        return Err(Error::Colour);
+    }
+    if options.width.is_some() || options.height.is_some() {
+        let (w, h) = img.dimensions();
+        let scale = (options.width.unwrap_or(w) as f64 / w as f64)
+            .min(options.height.unwrap_or(h) as f64 / h as f64)
+            .min(1.0);
+        let nw = ((w as f64 * scale).round() as u32).max(1);
+        let nh = ((h as f64 * scale).round() as u32).max(1);
+        img = resize(&img, nw, nh)?;
+    }
+    img = match options.rotate {
+        90 => img.rotate90(),
+        180 => img.rotate180(),
+        270 => img.rotate270(),
+        _ => img,
+    };
+    if options.flip_horizontal {
+        img = img.fliph()
+    }
+    if options.flip_vertical {
+        img = img.flipv()
+    }
+    if request.to == Format::Jpeg && img.color().has_alpha() {
+        img = flatten(&img, options.background)
+    }
+    progress(Stage::Encoding);
+    cancel.check()?;
+    let (bytes, width, height, quality) = if let Some(target) = options.target_bytes {
+        fit_jpeg(&img, icc.as_deref(), target, options, cancel)?
+    } else {
+        (
+            encode(
+                &img,
+                request.to,
+                options.quality.unwrap_or(85),
+                icc.as_deref(),
+            )?,
+            img.width(),
+            img.height(),
+            (request.to == Format::Jpeg).then_some(options.quality.unwrap_or(85)),
+        )
+    };
+    drop(img);
+    cancel.check()?;
+    progress(Stage::Validating);
+    if bytes.is_empty()
+        || options
+            .target_bytes
+            .is_some_and(|target| bytes.len() as u64 > target)
+    {
+        return Err(Error::InvalidOutput);
+    }
+    if image::guess_format(&bytes).ok() != Some(request.to.image_format()) {
+        return Err(Error::InvalidOutput);
+    }
+    let check = DynamicImage::from_decoder(decoder(&bytes, request.to)?)?;
+    if check.dimensions() != (width, height) {
+        return Err(Error::InvalidOutput);
+    }
+    drop(check);
+    let current = fs::metadata(&input.path)?;
+    if current.len() != input.metadata.len()
+        || current.modified().ok() != input.metadata.modified().ok()
+    {
+        return Err(Error::InputChanged);
+    }
+    cancel.check()?;
+    progress(Stage::Committing);
+    let parent = input
+        .path
+        .parent()
+        .ok_or_else(|| Error::InvalidInput("The source has no parent folder.".into()))?;
+    let output = output::commit(
+        &bytes,
+        &input.path,
+        request.output_dir.as_deref().unwrap_or(parent),
+        request.to.extension(),
+        cancel,
+    )?;
+    Ok(Completed {
+        input: input.path,
+        output,
+        format: request.to,
+        input_bytes,
+        output_bytes: bytes.len() as u64,
+        width,
+        height,
+        quality,
+        duration_ms: start.elapsed().as_millis(),
+        metadata_removed: true,
+        icc_preserved: icc.is_some(),
+    })
+}
+
+fn encode(
+    img: &DynamicImage,
+    to: Format,
+    quality: u8,
+    icc: Option<&[u8]>,
+) -> Result<Vec<u8>, Error> {
+    let mut bytes = BoundedBytes(Vec::new());
+    match to {
+        Format::Jpeg => {
+            let mut e = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, quality);
+            if let Some(p) = icc {
+                e.set_icc_profile(p.to_vec())
+                    .map_err(image::ImageError::Unsupported)?
+            }
+            e.encode_image(img)?;
+        }
+        Format::Png => {
+            let mut e = image::codecs::png::PngEncoder::new(&mut bytes);
+            if let Some(p) = icc {
+                e.set_icc_profile(p.to_vec())
+                    .map_err(image::ImageError::Unsupported)?
+            }
+            e.write_image(
+                img.as_bytes(),
+                img.width(),
+                img.height(),
+                img.color().into(),
+            )?;
+        }
+        Format::Webp => {
+            let mut e = image::codecs::webp::WebPEncoder::new_lossless(&mut bytes);
+            if let Some(p) = icc {
+                e.set_icc_profile(p.to_vec())
+                    .map_err(image::ImageError::Unsupported)?
+            }
+            e.write_image(
+                img.as_bytes(),
+                img.width(),
+                img.height(),
+                img.color().into(),
+            )?;
+        }
+    }
+    Ok(bytes.0)
+}
+struct BoundedBytes(Vec<u8>);
+impl std::io::Write for BoundedBytes {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if self.0.len().saturating_add(bytes.len()) as u64 > MAX_INPUT_BYTES {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::FileTooLarge,
+                "The encoded output exceeds the image byte limit.",
+            ));
+        }
+        self.0.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+fn fit_jpeg(
+    img: &DynamicImage,
+    icc: Option<&[u8]>,
+    target: u64,
+    options: &Options,
+    cancel: &Cancellation,
+) -> Result<(Vec<u8>, u32, u32, Option<u8>), Error> {
+    let scales: &[f64] = if options.allow_downscale {
+        &[1.0, 0.85, 0.7, 0.55, 0.4, 0.3, 0.2, 0.12]
+    } else {
+        &[1.0]
+    };
+    for &scale in scales {
+        cancel.check()?;
+        if scale != 1.0 && icc.is_some() {
+            return Err(Error::Colour);
+        }
+        let w = ((img.width() as f64 * scale).round() as u32).max(1);
+        let h = ((img.height() as f64 * scale).round() as u32).max(1);
+        // Avoid silently reducing a useful photograph to a tiny thumbnail.
+        if scale != 1.0 && (w < 64 || h < 64) {
+            continue;
+        }
+
+        let scaled = if scale == 1.0 {
+            None
+        } else {
+            Some(resize(img, w, h)?)
+        };
+        let image = scaled.as_ref().unwrap_or(img);
+        let floor = options.min_quality;
+        let ceiling = options.quality.unwrap_or(90);
+        let mut best = encode(image, Format::Jpeg, floor, icc)?;
+        let mut best_quality = floor;
+        if best.len() as u64 > target {
+            continue;
+        }
+        cancel.check()?;
+        let high = encode(image, Format::Jpeg, ceiling, icc)?;
+        if high.len() as u64 <= target {
+            return Ok((high, w, h, Some(ceiling)));
+        }
+        let (mut low, mut high) = (floor, ceiling);
+        for _ in 0..7 {
+            cancel.check()?;
+            if high <= low + 1 {
+                break;
+            }
+            let middle = low + (high - low) / 2;
+            let encoded = encode(image, Format::Jpeg, middle, icc)?;
+            if encoded.len() as u64 <= target {
+                best = encoded;
+                best_quality = middle;
+                low = middle
+            } else {
+                high = middle
+            }
+        }
+        return Ok((best, w, h, Some(best_quality)));
+    }
+    Err(Error::TargetTooSmall)
+}
+
+fn linear(v: f32) -> f32 {
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+fn encoded(v: f32) -> u8 {
+    let v = v.clamp(0.0, 1.0);
+    let s = if v <= 0.0031308 {
+        v * 12.92
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    };
+    (s * 255.0).round().clamp(0.0, 255.0) as u8
+}
+fn flatten(img: &DynamicImage, background: [u8; 3]) -> DynamicImage {
+    let rgba = img.to_rgba8();
+    let bg = background.map(|v| linear(v as f32 / 255.0));
+    let rgb = image::RgbImage::from_fn(img.width(), img.height(), |x, y| {
+        let p = rgba.get_pixel(x, y).0;
+        let alpha = p[3] as f32 / 255.0;
+        image::Rgb(std::array::from_fn(|i| {
+            encoded(linear(p[i] as f32 / 255.0) * alpha + bg[i] * (1.0 - alpha))
+        }))
+    });
+    DynamicImage::ImageRgb8(rgb)
+}
+fn resize(img: &DynamicImage, w: u32, h: u32) -> Result<DynamicImage, Error> {
+    if img.dimensions() == (w, h) {
+        return Ok(img.clone());
+    }
+    if (u64::from(img.width()) * u64::from(img.height()) + u64::from(w) * u64::from(h)) * 16
+        > MAX_DECODE_BYTES
+    {
+        return Err(Error::TooLarge);
+    }
+    let rgba = img.to_rgba8();
+    let premultiplied = Rgba32FImage::from_fn(img.width(), img.height(), |x, y| {
+        let p = rgba.get_pixel(x, y).0;
+        let a = p[3] as f32 / 255.0;
+        Rgba([
+            linear(p[0] as f32 / 255.0) * a,
+            linear(p[1] as f32 / 255.0) * a,
+            linear(p[2] as f32 / 255.0) * a,
+            a,
+        ])
+    });
+    let scaled = image::imageops::resize(&premultiplied, w, h, FilterType::Lanczos3);
+    let result = DynamicImage::ImageRgba8(RgbaImage::from_fn(w, h, |x, y| {
+        let p = scaled.get_pixel(x, y).0;
+        let a = p[3].clamp(0.0, 1.0);
+        if a < 1e-6 {
+            Rgba([0, 0, 0, 0])
+        } else {
+            Rgba([
+                encoded(p[0] / a),
+                encoded(p[1] / a),
+                encoded(p[2] / a),
+                (a * 255.0).round() as u8,
+            ])
+        }
+    }));
+    Ok(if img.color().has_alpha() {
+        result
+    } else {
+        DynamicImage::ImageRgb8(result.to_rgb8())
+    })
+}
+
+// Parse bounded chunk boundaries, not arbitrary byte matches inside compressed pixels.
+fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
+    match format {
+        Format::Png => {
+            let mut at = 8usize;
+            while at + 12 <= bytes.len() {
+                let length = u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+                let end = at
+                    .checked_add(12)
+                    .and_then(|n| n.checked_add(length))
+                    .filter(|&n| n <= bytes.len())
+                    .ok_or_else(|| Error::InvalidInput("Truncated PNG chunk.".into()))?;
+                let kind = &bytes[at + 4..at + 8];
+                let data = &bytes[at + 8..at + 8 + length];
+                if kind == b"acTL" {
+                    return Err(Error::Animation);
+                }
+                if kind == b"cICP" {
+                    return Err(Error::Colour);
+                }
+                if kind == b"gAMA"
+                    && (data.len() != 4 || u32::from_be_bytes(data.try_into().unwrap()) != 45455)
+                {
+                    return Err(Error::Colour);
+                }
+                if kind == b"cHRM"
+                    && data
+                        != [
+                            0, 0, 122, 38, 0, 0, 128, 132, 0, 0, 250, 0, 0, 0, 128, 232, 0, 0, 117,
+                            48, 0, 0, 234, 96, 0, 0, 58, 152, 0, 0, 23, 112,
+                        ]
+                {
+                    return Err(Error::Colour);
+                }
+                at = end;
+                if kind == b"IEND" {
+                    return Ok(());
+                }
+            }
+            return Err(Error::InvalidInput(
+                "The PNG has no complete end marker.".into(),
+            ));
+        }
+        Format::Webp => {
+            if bytes.len() < 12 {
+                return Err(Error::Unsupported);
+            }
+            let total = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize + 8;
+            if total != bytes.len() {
+                return Err(Error::InvalidInput(
+                    "The WebP container size is invalid.".into(),
+                ));
+            }
+            let mut at = 12usize;
+            while at + 8 <= bytes.len() {
+                let length = u32::from_le_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as usize;
+                let end = at
+                    .checked_add(8)
+                    .and_then(|n| n.checked_add(length))
+                    .and_then(|n| n.checked_add(length % 2))
+                    .filter(|&n| n <= bytes.len())
+                    .ok_or_else(|| Error::InvalidInput("Truncated WebP chunk.".into()))?;
+                let kind = &bytes[at..at + 4];
+                if kind == b"ANIM" || kind == b"ANMF" {
+                    return Err(Error::Animation);
+                }
+                if kind == b"VP8X" && length > 0 && bytes[at + 8] & 2 != 0 {
+                    return Err(Error::Animation);
+                }
+                at = end;
+            }
+        }
+        Format::Jpeg => {
+            if !bytes.ends_with(&[0xff, 0xd9]) {
+                return Err(Error::InvalidInput(
+                    "The JPEG end marker is missing.".into(),
+                ));
+            }
+            // Multi-picture JPEG is not flattened into its first image silently.
+            let mut at = 2usize;
+            while at + 4 <= bytes.len() && bytes[at] == 0xff {
+                let marker = bytes[at + 1];
+                if marker == 0xda || marker == 0xd9 {
+                    break;
+                }
+                if marker == 0xff {
+                    at += 1;
+                    continue;
+                }
+                let len = u16::from_be_bytes([bytes[at + 2], bytes[at + 3]]) as usize;
+                let end = at
+                    .checked_add(2 + len)
+                    .filter(|&n| len >= 2 && n <= bytes.len())
+                    .ok_or_else(|| Error::InvalidInput("Truncated JPEG marker.".into()))?;
+                if marker == 0xe2 && bytes.get(at + 4..at + 8) == Some(b"MPF\0") {
+                    return Err(Error::Animation);
+                }
+                at = end;
+            }
+        }
+    }
+    Ok(())
+}

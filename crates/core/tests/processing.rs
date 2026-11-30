@@ -1,0 +1,479 @@
+use filewirl_core::{
+    Cancellation, Error, Format, Options, Request, Stage, checksum, convert, inspect,
+};
+use image::{DynamicImage, ImageDecoder, ImageEncoder, ImageReader, Rgba, RgbaImage};
+use std::{
+    collections::HashSet,
+    fs,
+    io::Cursor,
+    path::{Path, PathBuf},
+    sync::{Arc, Barrier},
+};
+fn fixture(dir: &Path, name: &str, w: u32, h: u32) -> PathBuf {
+    let file = dir.join(name);
+    let im = RgbaImage::from_fn(w, h, |x, y| {
+        Rgba([
+            (x * 13 + y * 7) as u8,
+            (x * 3 + y * 19) as u8,
+            (x * 37 + y * 11) as u8,
+            255,
+        ])
+    });
+    im.save(&file).unwrap();
+    file
+}
+fn request(input: &Path, to: Format) -> Request {
+    Request {
+        protocol: 1,
+        input: input.to_owned(),
+        to,
+        options: Options::default(),
+        output_dir: None,
+    }
+}
+fn run(request: &Request) -> filewirl_core::Completed {
+    convert(request, &Cancellation::default(), &|_| {}).unwrap()
+}
+fn outputs(dir: &Path) -> Vec<String> {
+    fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect()
+}
+#[test]
+fn conversion_is_decodable_and_original_is_byte_identical() {
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "original.png", 97, 61);
+    let before = fs::read(&src).unwrap();
+    let out = run(&request(&src, Format::Webp));
+    let img = image::open(&out.output).unwrap();
+    assert_eq!((img.width(), img.height()), (97, 61));
+    assert_eq!(img.to_rgba8(), image::open(&src).unwrap().to_rgba8());
+    assert_eq!(fs::read(src).unwrap(), before);
+    assert_eq!(out.output_bytes, fs::metadata(out.output).unwrap().len());
+}
+#[test]
+fn same_format_reencoding_keeps_the_source() {
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "photo.png", 20, 20);
+    let a = run(&request(&src, Format::Png));
+    assert_eq!(a.output.file_name().unwrap(), "photo-1.png");
+    assert!(src.exists());
+}
+#[test]
+fn existing_output_is_never_replaced() {
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "photo.png", 20, 20);
+    let protected = d.path().join("photo.webp");
+    fs::write(&protected, b"keep me").unwrap();
+    let out = run(&request(&src, Format::Webp));
+    assert_eq!(out.output.file_name().unwrap(), "photo-1.webp");
+    assert_eq!(fs::read(protected).unwrap(), b"keep me");
+}
+#[test]
+fn existing_directory_is_a_collision_too() {
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "photo.png", 20, 20);
+    fs::create_dir(d.path().join("photo.webp")).unwrap();
+    let out = run(&request(&src, Format::Webp));
+    assert_eq!(out.output.file_name().unwrap(), "photo-1.webp");
+}
+#[test]
+fn concurrent_writers_get_unique_valid_outputs() {
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "racing.png", 90, 60);
+    let barrier = Arc::new(Barrier::new(8));
+    let jobs: Vec<_> = (0..8)
+        .map(|_| {
+            let src = src.clone();
+            let b = barrier.clone();
+            std::thread::spawn(move || {
+                b.wait();
+                run(&request(&src, Format::Webp)).output
+            })
+        })
+        .collect();
+    let paths: HashSet<_> = jobs.into_iter().map(|j| j.join().unwrap()).collect();
+    assert_eq!(paths.len(), 8);
+    for p in paths {
+        assert_eq!(image::open(p).unwrap().width(), 90)
+    }
+    assert!(
+        !outputs(d.path())
+            .iter()
+            .any(|n| n.starts_with(".filewirl-"))
+    );
+}
+#[test]
+fn unicode_filename_and_uppercase_extension_work() {
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "फोटो café.PNG", 29, 23);
+    let out = run(&request(&src, Format::Webp));
+    assert_eq!(out.output.file_name().unwrap(), "फोटो café.webp");
+}
+#[test]
+fn corrupt_input_produces_no_output() {
+    let d = tempfile::tempdir().unwrap();
+    let src = d.path().join("bad.png");
+    fs::write(&src, b"not an image").unwrap();
+    assert!(
+        convert(
+            &request(&src, Format::Webp),
+            &Cancellation::default(),
+            &|_| {}
+        )
+        .is_err()
+    );
+    assert_eq!(outputs(d.path()).len(), 1);
+}
+#[test]
+fn missing_input_has_a_typed_error() {
+    let d = tempfile::tempdir().unwrap();
+    assert!(matches!(
+        inspect(&d.path().join("missing.png"), &Cancellation::default()),
+        Err(Error::Io(_))
+    ));
+}
+#[test]
+fn extension_mismatch_is_not_silently_trusted() {
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "real.png", 10, 10);
+    let renamed = d.path().join("fake.jpg");
+    fs::rename(src, &renamed).unwrap();
+    assert!(matches!(
+        inspect(&renamed, &Cancellation::default()),
+        Err(Error::ExtensionMismatch)
+    ));
+}
+#[test]
+fn cancellation_before_work_creates_nothing() {
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "photo.png", 20, 20);
+    let c = Cancellation::default();
+    c.cancel();
+    assert!(matches!(
+        convert(&request(&src, Format::Webp), &c, &|_| {}),
+        Err(Error::Cancelled)
+    ));
+    assert_eq!(outputs(d.path()).len(), 1);
+}
+#[test]
+fn cancellation_before_commit_creates_nothing() {
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "photo.png", 20, 20);
+    let c = Cancellation::default();
+    assert!(matches!(
+        convert(
+            &request(&src, Format::Webp),
+            &c,
+            &|s| if s == Stage::Committing {
+                c.cancel()
+            }
+        ),
+        Err(Error::Cancelled)
+    ));
+    assert_eq!(outputs(d.path()).len(), 1);
+}
+#[test]
+fn changed_input_aborts_before_commit() {
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "photo.png", 20, 20);
+    let result = convert(
+        &request(&src, Format::Webp),
+        &Cancellation::default(),
+        &|s| {
+            if s == Stage::Validating {
+                fs::write(&src, b"changed independently").unwrap()
+            }
+        },
+    );
+    assert!(matches!(result, Err(Error::InputChanged)));
+    assert_eq!(outputs(d.path()).len(), 1);
+}
+#[test]
+fn target_size_is_measured_after_encoding() {
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "photo.png", 640, 480);
+    let mut req = request(&src, Format::Jpeg);
+    req.options.target_bytes = Some(30_000);
+    req.options.allow_downscale = true;
+    let out = run(&req);
+    assert!(fs::metadata(&out.output).unwrap().len() <= 30_000);
+    assert!(image::open(out.output).is_ok());
+    assert!(out.quality.is_some());
+}
+#[test]
+fn impossible_target_does_not_leave_a_misleading_file() {
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "photo.png", 150, 110);
+    let mut req = request(&src, Format::Jpeg);
+    req.options.target_bytes = Some(1);
+    req.options.allow_downscale = true;
+    assert!(matches!(
+        convert(&req, &Cancellation::default(), &|_| {}),
+        Err(Error::TargetTooSmall)
+    ));
+    assert_eq!(outputs(d.path()).len(), 1);
+}
+#[test]
+fn resize_preserves_proportions() {
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "photo.png", 101, 51);
+    let mut req = request(&src, Format::Png);
+    req.options.width = Some(50);
+    let out = run(&req);
+    assert_eq!((out.width, out.height), (50, 25));
+}
+#[test]
+fn resize_does_not_upscale_by_default() {
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "photo.png", 31, 17);
+    let mut req = request(&src, Format::Png);
+    req.options.width = Some(300);
+    let out = run(&req);
+    assert_eq!((out.width, out.height), (31, 17));
+}
+#[test]
+fn rotation_changes_geometry_once() {
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "photo.png", 37, 19);
+    let mut req = request(&src, Format::Png);
+    req.options.rotate = 90;
+    let out = run(&req);
+    assert_eq!((out.width, out.height), (19, 37));
+}
+#[test]
+fn jpeg_alpha_flattening_has_an_explicit_background() {
+    let d = tempfile::tempdir().unwrap();
+    let src = d.path().join("alpha.png");
+    RgbaImage::from_pixel(32, 32, Rgba([0, 0, 0, 0]))
+        .save(&src)
+        .unwrap();
+    let mut req = request(&src, Format::Jpeg);
+    req.options.background = [255, 255, 255];
+    let out = run(&req);
+    let pixel = image::open(out.output).unwrap().to_rgb8().get_pixel(5, 5).0;
+    assert!(pixel.iter().all(|&v| v >= 250));
+}
+#[test]
+fn alpha_resize_does_not_bleed_hidden_rgb_into_edges() {
+    let d = tempfile::tempdir().unwrap();
+    let src = d.path().join("alpha.png");
+    let im = RgbaImage::from_fn(8, 8, |x, _| {
+        if x < 4 {
+            Rgba([255, 0, 0, 255])
+        } else {
+            Rgba([0, 255, 0, 0])
+        }
+    });
+    im.save(&src).unwrap();
+    let mut req = request(&src, Format::Png);
+    req.options.width = Some(4);
+    let out = run(&req);
+    let im = image::open(out.output).unwrap().to_rgba8();
+    for p in im.pixels().filter(|p| p[3] > 10) {
+        assert!(p[1] < 8, "transparent green leaked into visible red");
+    }
+}
+#[test]
+fn exif_orientation_is_normalized_and_exif_is_removed() {
+    let d = tempfile::tempdir().unwrap();
+    let src = d.path().join("rotated.jpg");
+    let im = DynamicImage::new_rgb8(42, 21);
+    let mut bytes = Vec::new();
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new(&mut bytes);
+    encoder
+        .set_exif_metadata(vec![
+            b'I', b'I', 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0,
+        ])
+        .unwrap();
+    encoder.encode_image(&im).unwrap();
+    fs::write(&src, bytes).unwrap();
+    assert!(
+        inspect(&src, &Cancellation::default())
+            .unwrap()
+            .orientation_normalized
+    );
+    let out = run(&request(&src, Format::Png));
+    assert_eq!((out.width, out.height), (21, 42));
+    let mut decoder = ImageReader::new(Cursor::new(fs::read(out.output).unwrap()))
+        .with_guessed_format()
+        .unwrap()
+        .into_decoder()
+        .unwrap();
+    assert!(decoder.exif_metadata().unwrap().is_none());
+}
+#[test]
+fn nondefault_quality_is_rejected_for_lossless_webp() {
+    let options = Options {
+        quality: Some(80),
+        ..Options::default()
+    };
+    assert!(matches!(
+        options.validate(Format::Webp),
+        Err(Error::InvalidOptions(_))
+    ));
+}
+#[test]
+fn invalid_dimensions_and_rotation_are_rejected() {
+    for opt in [
+        Options {
+            width: Some(0),
+            ..Options::default()
+        },
+        Options {
+            rotate: 45,
+            ..Options::default()
+        },
+        Options {
+            quality: Some(0),
+            ..Options::default()
+        },
+    ] {
+        assert!(opt.validate(Format::Jpeg).is_err());
+    }
+}
+#[test]
+fn missing_output_directory_is_not_created() {
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "photo.png", 20, 20);
+    let mut req = request(&src, Format::Webp);
+    req.output_dir = Some(d.path().join("missing"));
+    assert!(convert(&req, &Cancellation::default(), &|_| {}).is_err());
+    assert!(!req.output_dir.unwrap().exists());
+}
+#[test]
+fn explicit_output_folder_is_used() {
+    let d = tempfile::tempdir().unwrap();
+    let dst = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "photo.png", 20, 20);
+    let mut req = request(&src, Format::Webp);
+    req.output_dir = Some(dst.path().to_owned());
+    assert_eq!(
+        run(&req).output.parent().unwrap(),
+        fs::canonicalize(dst.path()).unwrap()
+    );
+    assert_eq!(outputs(d.path()).len(), 1);
+}
+#[test]
+fn sha256_known_vector_and_empty_file() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("text");
+    fs::write(&p, b"abc").unwrap();
+    assert_eq!(
+        checksum(&p, &Cancellation::default()).unwrap(),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    fs::write(&p, b"").unwrap();
+    assert_eq!(
+        checksum(&p, &Cancellation::default()).unwrap(),
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    );
+}
+#[test]
+fn truncated_jpeg_is_not_accepted_as_a_complete_image() {
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "photo.png", 20, 20);
+    let out = run(&request(&src, Format::Jpeg));
+    let mut bytes = fs::read(&out.output).unwrap();
+    bytes.truncate(bytes.len() - 2);
+    fs::write(&out.output, bytes).unwrap();
+    assert!(inspect(&out.output, &Cancellation::default()).is_err());
+}
+#[cfg(unix)]
+#[test]
+fn existing_symlink_output_is_not_followed_or_replaced() {
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "photo.png", 20, 20);
+    let sentinel = d.path().join("sentinel");
+    fs::write(&sentinel, b"keep me").unwrap();
+    std::os::unix::fs::symlink(&sentinel, d.path().join("photo.webp")).unwrap();
+    let out = run(&request(&src, Format::Webp));
+    assert_eq!(out.output.file_name().unwrap(), "photo-1.webp");
+    assert_eq!(fs::read(sentinel).unwrap(), b"keep me");
+    assert!(
+        fs::symlink_metadata(d.path().join("photo.webp"))
+            .unwrap()
+            .is_symlink()
+    );
+}
+#[cfg(unix)]
+#[test]
+fn read_only_destination_fails_without_partial_output() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let dst = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "photo.png", 20, 20);
+    let mut req = request(&src, Format::Webp);
+    req.output_dir = Some(dst.path().to_owned());
+    fs::set_permissions(dst.path(), fs::Permissions::from_mode(0o555)).unwrap();
+    let outcome = convert(&req, &Cancellation::default(), &|_| {});
+    fs::set_permissions(dst.path(), fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(outcome.is_err());
+    assert!(outputs(dst.path()).is_empty());
+}
+
+#[test]
+fn oversized_sparse_input_is_rejected_before_reading() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("large.png");
+    let f = fs::File::create(&p).unwrap();
+    f.set_len(filewirl_core::MAX_INPUT_BYTES + 1).unwrap();
+    assert!(matches!(
+        inspect(&p, &Cancellation::default()),
+        Err(Error::TooLarge)
+    ));
+}
+fn crc(bytes: &[u8]) -> u32 {
+    let mut value = !0u32;
+    for &byte in bytes {
+        value ^= u32::from(byte);
+        for _ in 0..8 {
+            value = (value >> 1) ^ if value & 1 != 0 { 0xedb88320 } else { 0 };
+        }
+    }
+    !value
+}
+#[test]
+fn hostile_dimensions_are_rejected_before_raster_allocation() {
+    let d = tempfile::tempdir().unwrap();
+    let p = fixture(d.path(), "huge-header.png", 2, 2);
+    let mut bytes = fs::read(&p).unwrap();
+    bytes[16..20].copy_from_slice(&10_000u32.to_be_bytes());
+    bytes[20..24].copy_from_slice(&10_000u32.to_be_bytes());
+    let checksum = crc(&bytes[12..29]);
+    bytes[29..33].copy_from_slice(&checksum.to_be_bytes());
+    fs::write(&p, bytes).unwrap();
+    assert!(matches!(
+        inspect(&p, &Cancellation::default()),
+        Err(Error::TooLarge)
+    ));
+}
+#[test]
+fn an_animation_control_chunk_requires_an_animation_engine() {
+    let d = tempfile::tempdir().unwrap();
+    let p = fixture(d.path(), "animation.png", 2, 2);
+    let mut bytes = fs::read(&p).unwrap();
+    let mut chunk = Vec::new();
+    chunk.extend_from_slice(&8u32.to_be_bytes());
+    chunk.extend_from_slice(b"acTL");
+    chunk.extend_from_slice(&1u32.to_be_bytes());
+    chunk.extend_from_slice(&0u32.to_be_bytes());
+    chunk.extend_from_slice(&crc(&chunk[4..]).to_be_bytes());
+    bytes.splice(33..33, chunk);
+    fs::write(&p, bytes).unwrap();
+    assert!(matches!(
+        inspect(&p, &Cancellation::default()),
+        Err(Error::Animation)
+    ));
+}
+#[test]
+fn unsupported_signature_is_not_inferred_from_a_friendly_extension() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("image.png");
+    fs::write(&p, b"GIF89a\x01\0\x01\0").unwrap();
+    assert!(matches!(
+        inspect(&p, &Cancellation::default()),
+        Err(Error::Unsupported)
+    ));
+}
