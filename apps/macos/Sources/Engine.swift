@@ -1,0 +1,196 @@
+import Foundation
+
+struct ImageInfo: Decodable, Sendable {
+  let format: String
+  let width: Int
+  let height: Int
+  let bytes: UInt64
+  let hasAlpha: Bool
+  let hasIccProfile: Bool
+}
+struct ConvertedFile: Decodable, Sendable {
+  let input: String
+  let output: String
+  let inputBytes: UInt64
+  let outputBytes: UInt64
+  let width: Int
+  let height: Int
+}
+struct WorkerEvent: Decodable, Sendable {
+  let event: String?
+  let stage: String?
+  let message: String?
+  let result: ConvertedFile?
+}
+enum EngineFailure: LocalizedError {
+  case message(String)
+  var errorDescription: String? { if case .message(let value) = self { value } else { nil } }
+}
+
+/// Protects cancellation/startup races; never exposes process arguments to a shell.
+final class ActiveProcess: @unchecked Sendable {
+  private let lock = NSLock()
+  private var process: Process?
+  private var cancelled = false
+  func install(_ value: Process) throws {
+    lock.lock()
+    defer { lock.unlock() }
+    if cancelled { throw CancellationError() }
+    process = value
+  }
+  func started() {
+    lock.lock()
+    let p = process
+    let shouldCancel = cancelled
+    lock.unlock()
+    if shouldCancel, p?.isRunning == true { p?.interrupt() }
+  }
+  func cancel() {
+    lock.lock()
+    cancelled = true
+    let p = process
+    lock.unlock()
+    if p?.isRunning == true { p?.interrupt() }
+  }
+  var wasCancelled: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return cancelled
+  }
+}
+private final class BoundedDiagnostics: @unchecked Sendable {
+  private let lock = NSLock()
+  private var bytes = Data()
+  func append(_ data: Data) {
+    lock.lock()
+    defer { lock.unlock() }
+    bytes.append(data)
+    if bytes.count > 8192 { bytes = bytes.suffix(8192) }
+  }
+  var text: String {
+    lock.lock()
+    defer { lock.unlock() }
+    return String(decoding: bytes, as: UTF8.self)
+  }
+}
+
+struct Engine {
+  static var executable: URL {
+    Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/filewirl-engine")
+  }
+  static func decoder() -> JSONDecoder {
+    let d = JSONDecoder()
+    d.keyDecodingStrategy = .convertFromSnakeCase
+    return d
+  }
+
+  static func inspect(_ file: URL, active: ActiveProcess = ActiveProcess()) async throws
+    -> ImageInfo
+  {
+    let data = try await run(arguments: ["inspect", file.path], input: nil, active: active)
+    return try decoder().decode(ImageInfo.self, from: data)
+  }
+  static func convert(
+    _ file: URL, format: String, options: [String: any Sendable], active: ActiveProcess,
+    onEvent: @escaping @Sendable (WorkerEvent) -> Void
+  ) async throws -> ConvertedFile {
+    let payload: [String: Any] = [
+      "protocol": 1, "input": file.path, "to": format, "options": options,
+    ]
+    let input = try JSONSerialization.data(withJSONObject: payload)
+    let data = try await run(arguments: ["worker"], input: input, active: active, onEvent: onEvent)
+    for line in data.split(separator: 10).reversed() {
+      if let value = try? decoder().decode(WorkerEvent.self, from: Data(line)),
+        value.event == "completed", let result = value.result
+      {
+        return result
+      }
+    }
+    throw EngineFailure.message("The operation returned no validated result.")
+  }
+  private static func run(
+    arguments: [String], input: Data?, active: ActiveProcess,
+    onEvent: @escaping @Sendable (WorkerEvent) -> Void = { _ in }
+  ) async throws -> Data {
+    try await withCheckedThrowingContinuation { continuation in
+      DispatchQueue.global(qos: .userInitiated).async {
+        do {
+          let process = Process()
+          process.executableURL = executable
+          process.arguments = arguments
+          process.currentDirectoryURL = Bundle.main.bundleURL
+          process.environment = [
+            "PATH": "/usr/bin:/bin", "TMPDIR": NSTemporaryDirectory(), "LANG": "en_US.UTF-8",
+          ]
+          let output = Pipe()
+          let errors = Pipe()
+          let standardInput = Pipe()
+          process.standardOutput = output
+          process.standardError = errors
+          process.standardInput = standardInput
+          let diagnostics = BoundedDiagnostics()
+          let errorDone = DispatchGroup()
+          errorDone.enter()
+          errors.fileHandleForReading.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            if chunk.isEmpty {
+              handle.readabilityHandler = nil
+              errorDone.leave()
+            } else {
+              diagnostics.append(chunk)
+            }
+          }
+          defer {
+            // Reap our child even when a pipe or protocol read fails.
+            if process.isRunning {
+              process.terminate()
+              process.waitUntilExit()
+            }
+            errors.fileHandleForReading.readabilityHandler = nil
+            try? standardInput.fileHandleForWriting.close()
+            try? output.fileHandleForReading.close()
+            try? errors.fileHandleForReading.close()
+          }
+          try active.install(process)
+          try process.run()
+          active.started()
+          if let input { try standardInput.fileHandleForWriting.write(contentsOf: input) }
+          try standardInput.fileHandleForWriting.close()
+          var bytes = Data()
+          var pending = Data()
+          while let chunk = try output.fileHandleForReading.read(upToCount: 4096), !chunk.isEmpty {
+            if bytes.count + chunk.count > 262_144 {
+              process.interrupt()
+              throw EngineFailure.message("The processing response exceeded its limit.")
+            }
+            bytes.append(chunk)
+            pending.append(chunk)
+            while let newline = pending.firstIndex(of: 10) {
+              let line = pending.prefix(upTo: newline)
+              if let value = try? decoder().decode(WorkerEvent.self, from: line) { onEvent(value) }
+              pending.removeSubrange(...newline)
+            }
+          }
+          process.waitUntilExit()
+          _ = errorDone.wait(timeout: .now() + 3)
+          errors.fileHandleForReading.readabilityHandler = nil
+          if active.wasCancelled && process.terminationStatus != 0 { throw CancellationError() }
+          guard process.terminationStatus == 0 else {
+            let lines = bytes.split(separator: 10)
+            let message = lines.reversed().compactMap {
+              try? decoder().decode(WorkerEvent.self, from: Data($0)).message
+            }.first
+            let fallback =
+              (try? JSONSerialization.jsonObject(with: bytes) as? [String: Any])?["message"]
+              as? String
+            throw EngineFailure.message(
+              message ?? fallback
+                ?? (diagnostics.text.isEmpty
+                  ? "The file could not be processed." : diagnostics.text))
+          }
+          continuation.resume(returning: bytes)
+        } catch { continuation.resume(throwing: error) }
+      }
+    }
+  }
+}
