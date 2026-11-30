@@ -6,6 +6,6 @@ An offline desktop file utility in early development, created by [Rohit Kumar Pu
 
 **Status:** research and architecture. No application, installer, verified platform support, or performance measurements are available yet.
 
-Development follows research → architecture → website → desktop design and native feasibility → tested application slices. See [development status](docs/STATUS.md).
+Development follows research → architecture → website → desktop design and native feasibility → tested application slices. See [development status](docs/STATUS.md) and [pinned source research](docs/RESEARCH.md).
 
 Software: [Apache-2.0](LICENSE). [Branding has separate terms](assets/BRANDING.md).
