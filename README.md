@@ -4,8 +4,8 @@
 
 An offline desktop file utility in early development, created by [Rohit Kumar Pulamarasetty](https://github.com/RohitPulamarasetty). The goal: contextual file tools, safe outputs, and a small essential installation.
 
-**Status:** research and architecture. No application, installer, verified platform support, or performance measurements are available yet.
-
-Development follows research → architecture → website → desktop design and native feasibility → tested application slices. See [development status](docs/STATUS.md).
+**In development.** Desktop downloads are not available yet.
 
 Software: [Apache-2.0](LICENSE). [Branding has separate terms](assets/BRANDING.md).
+
+Copyright © 2026 Rohit Kumar Pulamarasetty.
