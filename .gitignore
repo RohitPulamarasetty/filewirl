@@ -5,3 +5,8 @@ target/
 .build/
 .env*
 !.env.example
+*.log
+/research/
+/.private/
+/docs/STATUS.md
+/docs/RESEARCH.md
