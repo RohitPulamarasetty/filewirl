@@ -7,7 +7,7 @@ use image::{
     Rgba, Rgba32FImage, RgbaImage, imageops::FilterType, metadata::Orientation,
 };
 use std::{
-    fs::{self, File, Metadata},
+    fs::{self, Metadata},
     io::{Cursor, Read},
     path::{Path, PathBuf},
     time::Instant,
@@ -23,7 +23,7 @@ struct Input {
 fn load(path: &Path, cancel: &Cancellation) -> Result<Input, Error> {
     cancel.check()?;
     let path = fs::canonicalize(path)?;
-    let file = File::open(&path)?;
+    let file = crate::open_regular(&path)?;
     let metadata = file.metadata()?;
     if !metadata.is_file() {
         return Err(Error::InvalidInput("Choose a regular image file.".into()));
