@@ -1,0 +1,16 @@
+[package]
+name = "filewirl-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Offline file processing with validated, non-overwriting outputs"
+
+[dependencies]
+image.workspace = true
+tempfile.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+sha2.workspace = true

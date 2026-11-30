@@ -1,0 +1,249 @@
+use serde::{Deserialize, Serialize};
+use std::{fmt, path::PathBuf, str::FromStr};
+
+pub const MAX_INPUT_BYTES: u64 = 128 * 1024 * 1024;
+pub const MAX_PIXELS: u64 = 40_000_000;
+pub const MAX_DIMENSION: u32 = 16_384;
+pub const MAX_DECODE_BYTES: u64 = 256 * 1024 * 1024;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Format {
+    Jpeg,
+    Png,
+    Webp,
+}
+impl Format {
+    pub const ALL: [Self; 3] = [Self::Jpeg, Self::Png, Self::Webp];
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Jpeg => "jpg",
+            Self::Png => "png",
+            Self::Webp => "webp",
+        }
+    }
+    pub(crate) fn image_format(self) -> image::ImageFormat {
+        match self {
+            Self::Jpeg => image::ImageFormat::Jpeg,
+            Self::Png => image::ImageFormat::Png,
+            Self::Webp => image::ImageFormat::WebP,
+        }
+    }
+}
+impl fmt::Display for Format {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.extension())
+    }
+}
+impl FromStr for Format {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.to_ascii_lowercase().as_str() {
+            "jpg" | "jpeg" => Ok(Self::Jpeg),
+            "png" => Ok(Self::Png),
+            "webp" => Ok(Self::Webp),
+            _ => Err("Choose jpeg, png or webp.".into()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Options {
+    /// JPEG quality, 1–100. WebP is lossless and has no quality slider.
+    pub quality: Option<u8>,
+    /// Bounding box; resize keeps aspect ratio and never upscales by default.
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub target_bytes: Option<u64>,
+    pub min_quality: u8,
+    pub allow_downscale: bool,
+    pub background: [u8; 3],
+    /// Clockwise: 0, 90, 180 or 270 degrees, after orientation normalization.
+    pub rotate: u16,
+    pub flip_horizontal: bool,
+    pub flip_vertical: bool,
+}
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            quality: None,
+            width: None,
+            height: None,
+            target_bytes: None,
+            min_quality: 40,
+            allow_downscale: false,
+            background: [255, 255, 255],
+            rotate: 0,
+            flip_horizontal: false,
+            flip_vertical: false,
+        }
+    }
+}
+impl Options {
+    pub fn validate(&self, to: Format) -> Result<(), Error> {
+        if self.quality.is_some_and(|q| q == 0 || q > 100)
+            || self.min_quality == 0
+            || self.min_quality > 100
+        {
+            return Err(Error::InvalidOptions(
+                "Quality must be between 1 and 100.".into(),
+            ));
+        }
+        if to != Format::Jpeg && (self.quality.is_some() || self.target_bytes.is_some()) {
+            return Err(Error::InvalidOptions(
+                "Quality and target bytes currently apply only to JPEG. WebP encoding is lossless."
+                    .into(),
+            ));
+        }
+        if self
+            .target_bytes
+            .is_some_and(|n| n == 0 || n > MAX_INPUT_BYTES)
+        {
+            return Err(Error::InvalidOptions(
+                "Target size must be positive and at most 128 MiB.".into(),
+            ));
+        }
+        if self.target_bytes.is_some() && self.min_quality > self.quality.unwrap_or(90) {
+            return Err(Error::InvalidOptions(
+                "Minimum quality exceeds maximum quality.".into(),
+            ));
+        }
+        for n in [self.width, self.height].into_iter().flatten() {
+            if n == 0 || n > MAX_DIMENSION {
+                return Err(Error::InvalidOptions(format!(
+                    "Dimensions must be 1–{MAX_DIMENSION} pixels."
+                )));
+            }
+        }
+        if ![0, 90, 180, 270].contains(&self.rotate) {
+            return Err(Error::InvalidOptions(
+                "Rotation must be 0, 90, 180 or 270 degrees.".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Request {
+    pub protocol: u8,
+    pub input: PathBuf,
+    pub to: Format,
+    #[serde(default)]
+    pub options: Options,
+    pub output_dir: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Capability {
+    pub id: String,
+    pub input_formats: Vec<Format>,
+    pub output_format: Format,
+    pub description: String,
+    pub supports_quality: bool,
+    pub supports_target_bytes: bool,
+    pub animation: bool,
+}
+#[derive(Debug, Clone, Serialize)]
+pub struct ImageInfo {
+    pub format: Format,
+    pub width: u32,
+    pub height: u32,
+    pub bytes: u64,
+    pub has_alpha: bool,
+    pub has_icc_profile: bool,
+    pub orientation_normalized: bool,
+}
+#[derive(Debug, Clone, Serialize)]
+pub struct Completed {
+    pub input: PathBuf,
+    pub output: PathBuf,
+    pub format: Format,
+    pub input_bytes: u64,
+    pub output_bytes: u64,
+    pub width: u32,
+    pub height: u32,
+    pub quality: Option<u8>,
+    pub duration_ms: u128,
+    pub metadata_removed: bool,
+    pub icc_preserved: bool,
+}
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Stage {
+    Reading,
+    Decoding,
+    Encoding,
+    Validating,
+    Committing,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("{0}")]
+    InvalidInput(String),
+    #[error("{0}")]
+    InvalidOptions(String),
+    #[error("This operation was cancelled.")]
+    Cancelled,
+    #[error("This file is too large for the current image limits.")]
+    TooLarge,
+    #[error("Only static JPEG, PNG and WebP images are supported by this engine.")]
+    Unsupported,
+    #[error("Animated or multi-image inputs require an animation-aware engine.")]
+    Animation,
+    #[error("The file extension does not match the detected image format.")]
+    ExtensionMismatch,
+    #[error(
+        "This colour profile, bit depth or colour-managed transformation is not supported yet."
+    )]
+    Colour,
+    #[error(
+        "No acceptable JPEG fits the requested byte limit. Try a larger limit or allow smaller dimensions."
+    )]
+    TargetTooSmall,
+    #[error("The source changed during processing. No result was committed.")]
+    InputChanged,
+    #[error("The completed output failed validation.")]
+    InvalidOutput,
+    #[error("No safe output name is available.")]
+    CollisionLimit,
+    #[error("File access failed: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("The image could not be read or encoded: {0}")]
+    Codec(image::ImageError),
+}
+impl Error {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::InvalidInput(_) => "invalid_input",
+            Self::InvalidOptions(_) => "invalid_options",
+            Self::Cancelled => "cancelled",
+            Self::TooLarge => "resource_limit",
+            Self::Unsupported => "unsupported",
+            Self::Animation => "animation_requires_engine",
+            Self::ExtensionMismatch => "extension_mismatch",
+            Self::Colour => "unsupported_colour",
+            Self::TargetTooSmall => "target_unreachable",
+            Self::InputChanged => "input_changed",
+            Self::InvalidOutput => "invalid_output",
+            Self::CollisionLimit => "output_collision",
+            Self::Io(_) => "file_access",
+            Self::Codec(_) => "image_error",
+        }
+    }
+}
+
+impl From<image::ImageError> for Error {
+    fn from(error: image::ImageError) -> Self {
+        if matches!(error, image::ImageError::Limits(_))
+            || matches!(&error,image::ImageError::IoError(e) if e.kind()==std::io::ErrorKind::FileTooLarge)
+        {
+            Self::TooLarge
+        } else {
+            Self::Codec(error)
+        }
+    }
+}
