@@ -23,4 +23,12 @@ Target-size JPEG search keeps a measured candidate under the requested limit. Re
 
 The CLI uses a private per-user OS file lock to admit one processing job across parent interfaces. Waiting jobs can cancel; the OS releases the lock on process exit. Input paths and content are not written into the lock. Ctrl-C/SIGTERM request cooperative cancellation; the pipeline checks between stages and encoder attempts. An individual codec call may finish before noticing cancellation. Completion is reported only after commit; a cancellation arriving after that point does not undo a valid result.
 
-Native adapters, Studio, optional engines and release installers are separate components and must be documented here when implemented. Compilation alone does not establish native platform support.
+## Native macOS shell
+
+`apps/macos` is an AppKit menu-bar process. It inspects selected files asynchronously before constructing the available Wirl actions. The chooser and Finder Service open a keyboard-accessible panel; optional Shift-drag uses a nonactivating panel and native file-URL drop registration. Drop payloads must match the inspected selection. The experimental gesture is disabled by default.
+
+Each operation starts the bundled CLI through Foundation Process with fixed executable and argument arrays, a minimal environment and bounded JSON output/diagnostics. No shell interprets filenames. One serial batch reports real worker stages and result paths, with cancellation forwarded to its child. No webview or codec is resident in the idle shell. The macOS build script packages the worker, original logo, brand derivatives and license notices into a locally signed development bundle.
+
+Automated checks cover action availability, radial geometry and cancellation before process launch. A native button-to-worker conversion has been tested on Apple silicon. Finder gestures, protected-folder chooser access, VoiceOver, multiple displays/Spaces and signed distribution require further interactive validation. Compilation and geometry tests do not establish that integration evidence.
+
+Studio, other native platform hosts, optional engines and release installers remain separate components to document when implemented.

@@ -1,0 +1,397 @@
+import AppKit
+import UniformTypeIdentifiers
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+  private var item: NSStatusItem!
+  private var wheel: WirlPanel?
+  private var feedback: FeedbackPanel?
+  private let monitor = DragMonitor()
+  private var active: ActiveProcess?
+  private var task: Task<Void, Never>?
+  private var preflight: ActiveProcess?
+  private var invocation = UUID()
+  private var busy = false
+  private var quitAfterJob = false
+  private var gestureItem: NSMenuItem!
+  private var settings: NSWindow?
+  private var smokeResults: [ConvertedFile] = []
+
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    NSApp.setActivationPolicy(.accessory)
+    NSApp.appearance = NSAppearance(named: Palette.dark ? .darkAqua : .aqua)
+    item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    if let button = item.button {
+      button.image = NSImage(
+        contentsOf: Bundle.main.url(forResource: "filewirl", withExtension: "png")!)
+      button.image?.size = NSSize(width: 22, height: 22)
+      button.toolTip = "Filewirl"
+      button.setAccessibilityLabel("Filewirl file tools")
+    }
+    buildMenu()
+    NSApp.servicesProvider = self
+    NSUpdateDynamicServices()
+    monitor.enabled = UserDefaults.standard.bool(forKey: "shiftGesture")
+    monitor.onGesture = { [weak self] files in self?.present(files, dragging: true) }
+    monitor.onEnd = { [weak self] mouseUp in
+      guard let self else { return }
+      let old = self.wheel
+      self.invocation = UUID()
+      self.preflight?.cancel()
+      if mouseUp {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+          if self.wheel === old {
+            old?.close()
+            self.wheel = nil
+          }
+        }
+      } else {
+        old?.close()
+        self.wheel = nil
+      }
+    }
+    monitor.start()
+    if let index = CommandLine.arguments.firstIndex(of: "--smoke"),
+      index + 1 < CommandLine.arguments.count
+    {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+        self.present([URL(fileURLWithPath: CommandLine.arguments[index + 1])], dragging: false)
+      }
+    }
+  }
+  private func buildMenu() {
+    let menu = NSMenu()
+    for (title, selector, key) in [
+      ("Choose images…", #selector(chooseFiles), "o"), ("About Filewirl", #selector(about), ""),
+    ] {
+      let value = NSMenuItem(title: title, action: selector, keyEquivalent: key)
+      value.target = self
+      menu.addItem(value)
+    }
+    if studioURL != nil {
+      let value = NSMenuItem(title: "Open Studio", action: #selector(openStudio), keyEquivalent: "")
+      value.target = self
+      menu.addItem(value)
+    }
+    menu.addItem(.separator())
+    gestureItem = NSMenuItem(
+      title: "Experimental Shift-drag Wirl", action: #selector(toggleGesture), keyEquivalent: "")
+    gestureItem.target = self
+    gestureItem.state = UserDefaults.standard.bool(forKey: "shiftGesture") ? .on : .off
+    menu.addItem(gestureItem)
+    let preferences = NSMenuItem(
+      title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
+    preferences.target = self
+    menu.addItem(preferences)
+    menu.addItem(.separator())
+    let stop = NSMenuItem(
+      title: "Cancel current operation", action: #selector(cancelCurrentOperation),
+      keyEquivalent: ".")
+    stop.target = self
+    menu.addItem(stop)
+    let quit = NSMenuItem(title: "Quit Filewirl", action: #selector(quit), keyEquivalent: "q")
+    quit.target = self
+    menu.addItem(quit)
+    item.menu = menu
+  }
+  @objc private func chooseFiles() {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = false
+    panel.allowsMultipleSelection = true
+    panel.allowedContentTypes =
+      [.jpeg, .png] + [UTType(filenameExtension: "webp")].compactMap { $0 }
+    panel.message = "Choose static JPEG, PNG or WebP images. Originals stay untouched."
+    NSApp.activate(ignoringOtherApps: true)
+    if panel.runModal() == .OK { present(panel.urls, dragging: false) }
+  }
+  @objc func transformImages(
+    _ pasteboard: NSPasteboard, userData: String?,
+    error: AutoreleasingUnsafeMutablePointer<NSString?>
+  ) {
+    let files =
+      pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+      as? [URL] ?? []
+    if files.isEmpty {
+      error.pointee = "Choose supported image files to use Filewirl."
+      return
+    }
+    present(files, dragging: false)
+  }
+  private func present(_ files: [URL], dragging: Bool) {
+    guard !busy, !files.isEmpty, files.count <= 100 else { return }
+    preflight?.cancel()
+    let process = ActiveProcess()
+    preflight = process
+    let ticket = UUID()
+    invocation = ticket
+    wheel?.close()
+    wheel = nil
+    Task { @MainActor in
+      do {
+        var infos: [ImageInfo] = []
+        for file in files { infos.append(try await Engine.inspect(file, active: process)) }
+        guard invocation == ticket else { return }
+        if dragging
+          && (NSEvent.pressedMouseButtons & 1 == 0 || !NSEvent.modifierFlags.contains(.shift))
+        {
+          return
+        }
+        let actions = WirlAction.forSelection(infos)
+        wheel = WirlPanel(
+          files: files, actions: actions, dragging: dragging, requireShift: dragging
+        ) { [weak self] selected, action in self?.perform(selected, action: action) }
+        if CommandLine.arguments.contains("--smoke") {
+          if let path = argument("--capture"), let view = wheel?.contentView,
+            let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+          {
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            try bitmap.representation(using: .png, properties: [:])?.write(
+              to: URL(fileURLWithPath: path))
+          }
+          DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            guard self.wheel?.activateActionForTesting(self.argument("--format") ?? "WebP") == true
+            else {
+              self.finishSmoke(error: "The requested native action was unavailable.")
+              return
+            }
+          }
+        }
+      } catch {
+        guard invocation == ticket else { return }
+        if !dragging { showError(error.localizedDescription) }
+        if CommandLine.arguments.contains("--smoke") {
+          finishSmoke(error: error.localizedDescription)
+        }
+      }
+    }
+  }
+  private func perform(_ files: [URL], action: WirlAction) {
+    guard !busy else { return }
+    wheel = nil
+    var options: [String: any Sendable] = [:]
+    var target: String?
+    switch action.kind {
+    case .convert(let format): target = format
+    case .rotate: options["rotate"] = 90
+    case .metadata: break
+    case .resize:
+      guard
+        let value = numberSetting(
+          title: "Resize images", label: "Maximum width in pixels", value: "1200",
+          message: "Proportions are kept. Smaller images will not be enlarged.",
+          allowDownscale: false), value.number <= 16384
+      else { return }
+      options["width"] = value.number
+    case .compress:
+      guard
+        let value = numberSetting(
+          title: "Compress to a JPEG size limit", label: "Maximum KB (1 KB = 1,000 bytes)",
+          value: "100",
+          message:
+            "Quality is adjusted above a minimum of 40. A new JPEG is saved; transparent pixels use a white background.",
+          allowDownscale: true), value.number <= 131072
+      else { return }
+      target = "jpeg"
+      options["target_bytes"] = value.number * 1000
+      options["allow_downscale"] = value.downscale
+    }
+    busy = true
+    let process = ActiveProcess()
+    active = process
+    let selectedTarget = target
+    let selectedOptions = options
+    feedback = FeedbackPanel()
+    feedback?.processing(
+      file: files[0].lastPathComponent, stage: "Preparing your new file…",
+      cancel: { [weak self] in self?.cancel() })
+    task = Task { @MainActor in
+      var completed: [ConvertedFile] = []
+      var failures: [String] = []
+      var stopped = false
+      for file in files {
+        if Task.isCancelled {
+          stopped = true
+          break
+        }
+        do {
+          let format: String
+          if let selectedTarget {
+            format = selectedTarget
+          } else {
+            format = try await Engine.inspect(file, active: process).format
+          }
+          let output = try await Engine.convert(
+            file, format: format, options: selectedOptions, active: process
+          ) { [weak self] event in
+            guard let stage = event.stage else { return }
+            Task { @MainActor [weak self] in
+              guard let self, self.busy, self.active === process else { return }
+              self.feedback?.processing(
+                file: file.lastPathComponent, stage: self.stageTitle(stage),
+                cancel: { [weak self] in self?.cancel() })
+            }
+          }
+          completed.append(output)
+        } catch is CancellationError {
+          stopped = true
+          break
+        } catch { failures.append(file.lastPathComponent + ": " + error.localizedDescription) }
+      }
+      busy = false
+      active = nil
+      task = nil
+      if !completed.isEmpty {
+        feedback?.completed(completed)
+      } else if stopped {
+        feedback?.cancelled()
+      } else {
+        feedback?.close()
+      }
+      if !failures.isEmpty { showError(failures.prefix(3).joined(separator: "\n")) }
+      smokeResults = completed
+      if CommandLine.arguments.contains("--smoke") { finishSmoke(error: failures.first) }
+      if quitAfterJob { NSApp.reply(toApplicationShouldTerminate: true) }
+    }
+  }
+  private func stageTitle(_ stage: String) -> String {
+    switch stage {
+    case "waiting": "Waiting for another job…"
+    case "reading": "Reading your image…"
+    case "decoding": "Opening your image…"
+    case "encoding": "Creating a new image…"
+    case "validating": "Checking the result…"
+    case "committing": "Saving beside the original…"
+    default: "Processing…"
+    }
+  }
+  @objc private func cancelCurrentOperation() { cancel() }
+  private func cancel() {
+    active?.cancel()
+    task?.cancel()
+  }
+  private func showError(_ message: String) {
+    let alert = NSAlert()
+    alert.messageText = "This file needs another approach."
+    alert.informativeText = message
+    alert.addButton(withTitle: "OK")
+    NSApp.activate(ignoringOtherApps: true)
+    alert.runModal()
+  }
+  private func numberSetting(
+    title: String, label: String, value: String, message: String, allowDownscale: Bool
+  ) -> (number: Int, downscale: Bool)? {
+    let alert = NSAlert()
+    alert.messageText = title
+    alert.informativeText = message
+    alert.addButton(withTitle: "Create new files")
+    alert.addButton(withTitle: "Cancel")
+    let view = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: allowDownscale ? 93 : 64))
+    let caption = NSTextField(labelWithString: label)
+    caption.frame = NSRect(x: 0, y: view.bounds.height - 20, width: 300, height: 20)
+    view.addSubview(caption)
+    let input = NSTextField(string: value)
+    input.frame = NSRect(x: 0, y: view.bounds.height - 51, width: 300, height: 25)
+    input.setAccessibilityLabel(label)
+    view.addSubview(input)
+    let check = NSButton(
+      checkboxWithTitle: "Allow smaller dimensions if needed", target: nil, action: nil)
+    check.frame = NSRect(x: 0, y: 0, width: 300, height: 23)
+    check.state = .on
+    if allowDownscale { view.addSubview(check) }
+    alert.accessoryView = view
+    NSApp.activate(ignoringOtherApps: true)
+    guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+    guard let number = Int(input.stringValue), number > 0 else {
+      showError("Enter a positive whole number.")
+      return nil
+    }
+    return (number, allowDownscale && check.state == .on)
+  }
+  @objc private func toggleGesture() {
+    let enabled = !monitor.enabled
+    monitor.enabled = enabled
+    if !enabled { monitor.pause() }
+    UserDefaults.standard.set(enabled, forKey: "shiftGesture")
+    gestureItem.state = enabled ? .on : .off
+  }
+  @objc private func showSettings() {
+    let alert = NSAlert()
+    alert.messageText = "At home on your desktop."
+    alert.informativeText =
+      "Shift-drag Wirl is experimental and off by default. It may conflict with apps that use Shift while dragging. The file chooser and Finder Service remain available. Processing stays local, and originals are preserved."
+    let appearance = NSButton(checkboxWithTitle: "Use dark appearance", target: nil, action: nil)
+    appearance.state = Palette.dark ? .on : .off
+    appearance.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
+    alert.accessoryView = appearance
+    alert.addButton(withTitle: "Save")
+    alert.addButton(withTitle: "Cancel")
+    NSApp.activate(ignoringOtherApps: true)
+    if alert.runModal() == .alertFirstButtonReturn {
+      UserDefaults.standard.set(appearance.state == .on, forKey: "darkAppearance")
+      NSApp.appearance = NSAppearance(named: Palette.dark ? .darkAqua : .aqua)
+      wheel?.close()
+      feedback?.close()
+    }
+  }
+  @objc private func about() {
+    let alert = NSAlert()
+    alert.messageText = "Filewirl"
+    alert.informativeText =
+      "Development build 0.1.0\n\nSelect. Drag. Whirl. Done.\n\nCopyright © 2026 Rohit Kumar Pulamarasetty.\nApache License 2.0. Branding has separate terms.\n\nStatic JPEG, PNG and WebP tools. Native acceptance testing and distribution signing are in progress."
+    alert.icon = NSImage(
+      contentsOf: Bundle.main.url(forResource: "filewirl", withExtension: "png")!)
+    alert.addButton(withTitle: "Done")
+    alert.addButton(withTitle: "Licenses")
+    alert.addButton(withTitle: "GitHub")
+    NSApp.activate(ignoringOtherApps: true)
+    switch alert.runModal() {
+    case .alertSecondButtonReturn:
+      if let file = Bundle.main.url(forResource: "RUST-NOTICES", withExtension: "txt") {
+        NSWorkspace.shared.open(file)
+      }
+    case .alertThirdButtonReturn:
+      NSWorkspace.shared.open(URL(string: "https://github.com/RohitPulamarasetty/filewirl")!)
+    default: break
+    }
+  }
+  private var studioURL: URL? {
+    Bundle.main.url(forResource: "Filewirl Studio", withExtension: "app")
+  }
+  @objc private func openStudio() {
+    guard let studioURL else { return }
+    Task {
+      do {
+        let _ = try await NSWorkspace.shared.openApplication(at: studioURL, configuration: .init())
+      } catch { showError(error.localizedDescription) }
+    }
+  }
+  @objc private func quit() { NSApp.terminate(nil) }
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    if busy {
+      quitAfterJob = true
+      cancel()
+      return .terminateLater
+    }
+    preflight?.cancel()
+    return .terminateNow
+  }
+  private func argument(_ key: String) -> String? {
+    guard let index = CommandLine.arguments.firstIndex(of: key),
+      index + 1 < CommandLine.arguments.count
+    else { return nil }
+    return CommandLine.arguments[index + 1]
+  }
+  private func finishSmoke(error: String?) {
+    if let path = argument("--receipt") {
+      let payload: [String: Any] = [
+        "error": error as Any? ?? NSNull(),
+        "outputs": smokeResults.map { ["path": $0.output, "bytes": $0.outputBytes] },
+      ]
+      if let bytes = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted])
+      {
+        try? bytes.write(to: URL(fileURLWithPath: path))
+      }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { NSApp.terminate(nil) }
+  }
+}
