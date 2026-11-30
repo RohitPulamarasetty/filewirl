@@ -9,7 +9,7 @@ pub use types::*;
 
 use sha2::{Digest, Sha256};
 use std::{
-    fs::File,
+    fs::{self, File, OpenOptions},
     io::Read,
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
@@ -30,12 +30,29 @@ impl Cancellation {
     }
 }
 
-/// Streaming SHA-256; does not load a file into memory or alter it.
-pub fn checksum(path: &Path, cancel: &Cancellation) -> Result<String, Error> {
-    let mut file = File::open(path)?;
+// Inspect before opening special files, then verify the opened handle as well.
+// O_NONBLOCK closes the replacement-with-FIFO race on Unix without affecting regular files.
+fn open_regular(path: &Path) -> Result<File, Error> {
+    if !fs::metadata(path)?.is_file() {
+        return Err(Error::InvalidInput("Choose a regular file.".into()));
+    }
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    let file = options.open(path)?;
     if !file.metadata()?.is_file() {
         return Err(Error::InvalidInput("Choose a regular file.".into()));
     }
+    Ok(file)
+}
+
+/// Streaming SHA-256; does not load a file into memory or alter it.
+pub fn checksum(path: &Path, cancel: &Cancellation) -> Result<String, Error> {
+    let mut file = open_regular(path)?;
     let mut hash = Sha256::new();
     let mut buf = [0u8; 64 * 1024];
     loop {
