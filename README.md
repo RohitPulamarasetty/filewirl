@@ -14,7 +14,7 @@
 
 Filewirl is a free, open-source desktop file utility in development. The idea is simple: select a file, invoke a contextual **Wirl**, choose a tool, and receive a new file beside the original.
 
-**Desktop downloads are not available yet.** The processing core and CLI can be built from source. Native platform support and installer instructions will accompany verified desktop builds.
+**Desktop downloads are not available yet.** The processing core and CLI can be built from source. A macOS menu-bar development bundle can also be [built locally](CONTRIBUTING.md); native integration testing and release signing are still in progress.
 
 ### Working in the core
 
@@ -32,7 +32,7 @@ cargo run -p filewirl-cli -- inspect photo.jpg
 
 Use the toolchain in `rust-toolchain.toml`. See [contributing](CONTRIBUTING.md) for builds/tests and the [processing architecture](docs/architecture.md) for format, colour, resource and cancellation limits.
 
-Wirl, Studio, PDF tools, optional media/document engines and reusable workflows remain in development. Planned capabilities are not advertised as supported tools.
+The macOS Wirl connects to these image tools. Studio, other desktop platforms, PDF tools, optional media/document engines and reusable workflows remain in development. Planned capabilities are not advertised as supported tools.
 
 ### Explore the website
 
