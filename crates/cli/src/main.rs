@@ -1,0 +1,260 @@
+mod worker_gate;
+use clap::{Parser, Subcommand};
+use filewirl_core::{
+    Cancellation, Format, Options, Request, capabilities, checksum, convert, inspect,
+};
+use serde_json::{Value, json};
+use std::{
+    io::{Read, Write},
+    path::PathBuf,
+    process::ExitCode,
+    sync::Arc,
+};
+
+#[derive(Parser)]
+#[command(
+    name = "filewirl",
+    version,
+    about = "Offline file tools. Outputs never overwrite existing files."
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+#[derive(Subcommand)]
+enum Command {
+    /// Show exact currently implemented conversion capabilities.
+    Capabilities,
+    /// Inspect a supported static image without converting it.
+    Inspect { input: PathBuf },
+    /// Create a validated image beside the input, or in an existing directory.
+    Convert {
+        #[arg(required = true)]
+        input: Vec<PathBuf>,
+        #[arg(long)]
+        to: Format,
+        #[arg(long)]
+        quality: Option<u8>,
+        #[arg(long)]
+        width: Option<u32>,
+        #[arg(long)]
+        height: Option<u32>,
+        #[arg(long)]
+        target_bytes: Option<u64>,
+        #[arg(long, default_value_t = 40)]
+        min_quality: u8,
+        #[arg(long)]
+        allow_downscale: bool,
+        #[arg(long, default_value_t = 0)]
+        rotate: u16,
+        #[arg(long)]
+        flip_horizontal: bool,
+        #[arg(long)]
+        flip_vertical: bool,
+        #[arg(long)]
+        output_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Calculate a streaming SHA-256 checksum.
+    Checksum { input: PathBuf },
+    /// Bounded, versioned JSON stdin/stdout interface for native frontends.
+    #[command(hide = true)]
+    Worker,
+}
+fn safe_message(error: impl std::fmt::Display) -> String {
+    error
+        .to_string()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(1000)
+        .collect()
+}
+fn emit(value: &Value) {
+    let stdout = std::io::stdout();
+    let mut out = stdout.lock();
+    if serde_json::to_writer(&mut out, value).is_err() {
+        return;
+    }
+    let _ = writeln!(out);
+    let _ = out.flush();
+}
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let cancel = Arc::new(Cancellation::default());
+    let c = cancel.clone();
+    if let Err(error) = ctrlc::set_handler(move || c.cancel()) {
+        eprintln!(
+            "Could not install cancellation handler: {}",
+            safe_message(error)
+        );
+        return ExitCode::FAILURE;
+    }
+    match cli.command {
+        Command::Capabilities => {
+            emit(&json!({"protocol":1,"capabilities":capabilities()}));
+            ExitCode::SUCCESS
+        }
+        Command::Inspect { input } => match inspect(&input, &cancel) {
+            Ok(info) => {
+                emit(&json!(info));
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                emit(&json!({"error":error.code(),"message":safe_message(&error)}));
+                ExitCode::FAILURE
+            }
+        },
+        Command::Checksum { input } => match checksum(&input, &cancel) {
+            Ok(hash) => {
+                emit(&json!({"algorithm":"sha256","sha256":hash,"input":input}));
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                emit(&json!({"error":error.code(),"message":safe_message(&error)}));
+                ExitCode::FAILURE
+            }
+        },
+        Command::Worker => worker(&cancel),
+        Command::Convert {
+            input,
+            to,
+            quality,
+            width,
+            height,
+            target_bytes,
+            min_quality,
+            allow_downscale,
+            rotate,
+            flip_horizontal,
+            flip_vertical,
+            output_dir,
+            json: as_json,
+        } => {
+            let options = Options {
+                quality,
+                width,
+                height,
+                target_bytes,
+                min_quality,
+                allow_downscale,
+                rotate,
+                flip_horizontal,
+                flip_vertical,
+                ..Options::default()
+            };
+            if let Err(error) = options.validate(to) {
+                emit(&json!({"error":error.code(),"message":safe_message(&error)}));
+                return ExitCode::FAILURE;
+            }
+            let _lease = match worker_gate::acquire(&cancel) {
+                Ok(lease) => lease,
+                Err(error) => {
+                    emit(&json!({"error":error.code(),"message":safe_message(&error)}));
+                    return ExitCode::FAILURE;
+                }
+            };
+            let mut outcomes = Vec::new();
+            let mut failed = false;
+            for source in input {
+                let request = Request {
+                    protocol: 1,
+                    input: source.clone(),
+                    to,
+                    options: options.clone(),
+                    output_dir: output_dir.clone(),
+                };
+                match convert(&request, &cancel, &|_| {}) {
+                    Ok(result) => {
+                        if !as_json {
+                            println!(
+                                "Saved {} ({} bytes)",
+                                result.output.to_string_lossy().escape_default(),
+                                result.output_bytes
+                            )
+                        }
+                        outcomes.push(json!({"ok":true,"result":result}));
+                    }
+                    Err(error) => {
+                        failed = true;
+                        if !as_json {
+                            eprintln!(
+                                "{}: {}",
+                                source.to_string_lossy().escape_default(),
+                                safe_message(&error)
+                            )
+                        }
+                        outcomes.push(json!({"ok":false,"input":source,"error":error.code(),"message":safe_message(&error)}));
+                    }
+                }
+            }
+            if as_json {
+                emit(&json!({"protocol":1,"results":outcomes}))
+            }
+            if failed {
+                ExitCode::FAILURE
+            } else {
+                ExitCode::SUCCESS
+            }
+        }
+    }
+}
+fn worker(cancel: &Cancellation) -> ExitCode {
+    let mut bytes = Vec::new();
+    if std::io::stdin()
+        .take(65_537)
+        .read_to_end(&mut bytes)
+        .is_err()
+        || bytes.len() > 65_536
+    {
+        emit(
+            &json!({"protocol":1,"event":"failed","error":"invalid_request","message":"Worker request exceeds the 64 KiB limit or could not be read."}),
+        );
+        return ExitCode::FAILURE;
+    }
+    let request: Request = match serde_json::from_slice(&bytes) {
+        Ok(value) => value,
+        Err(_) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":"invalid_request","message":"Expected a valid typed worker request."}),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    if request.protocol != 1 {
+        emit(
+            &json!({"protocol":1,"event":"failed","error":"protocol_version","message":"Unsupported worker protocol."}),
+        );
+        return ExitCode::FAILURE;
+    }
+    if let Err(error) = request.options.validate(request.to) {
+        emit(
+            &json!({"protocol":1,"event":"failed","error":error.code(),"message":safe_message(&error)}),
+        );
+        return ExitCode::FAILURE;
+    }
+    emit(&json!({"protocol":1,"event":"stage","stage":"waiting"}));
+    let _lease = match worker_gate::acquire(cancel) {
+        Ok(lease) => lease,
+        Err(error) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":error.code(),"message":safe_message(&error)}),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    match convert(&request, cancel, &|stage| {
+        emit(&json!({"protocol":1,"event":"stage","stage":stage}))
+    }) {
+        Ok(result) => {
+            emit(&json!({"protocol":1,"event":"completed","result":result}));
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":error.code(),"message":safe_message(&error)}),
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
