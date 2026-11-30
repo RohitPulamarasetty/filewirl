@@ -14,16 +14,25 @@
 
 Filewirl is a free, open-source desktop file utility in development. The idea is simple: select a file, invoke a contextual **Wirl**, choose a tool, and receive a new file beside the original.
 
-**Desktop downloads are not available yet.** macOS, Windows and Linux are planned; verified platform support and installation instructions will accompany releases.
+**Desktop downloads are not available yet.** The processing core and CLI can be built from source. Native platform support and installer instructions will accompany verified desktop builds.
 
-### A little utility for everyday file jobs
+### Working in the core
 
-- **Images:** conversion, compression, resizing and metadata tools.
-- **PDFs:** merging, splitting and visual page organization.
-- **Media and documents:** local processing through optional engines.
-- **Repeatable work:** batches, presets and a keyboard-friendly command palette.
+- Static JPEG, PNG and WebP conversion; WebP output is lossless.
+- JPEG quality and measured target-byte compression, with optional downscaling.
+- Aspect-preserving resize, rotation, flips and orientation normalization.
+- Safe output naming, original-file preservation, cancellation and per-file batch results.
+- Image inspection and streaming SHA-256 checksums.
 
-These are planned capabilities. Tools will be advertised as supported only after their implementation and validation. The product is designed for offline processing, original-file preservation and a small essential installation.
+```sh
+cargo run -p filewirl-cli -- convert photo.jpg --to webp
+cargo run -p filewirl-cli -- convert photo.jpg --to jpeg --target-bytes 100000 --allow-downscale
+cargo run -p filewirl-cli -- inspect photo.jpg
+```
+
+Use the toolchain in `rust-toolchain.toml`. See [contributing](CONTRIBUTING.md) for builds/tests and the [processing architecture](docs/architecture.md) for format, colour, resource and cancellation limits.
+
+Wirl, Studio, PDF tools, optional media/document engines and reusable workflows remain in development. Planned capabilities are not advertised as supported tools.
 
 ### Explore the website
 
