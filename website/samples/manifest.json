@@ -1,0 +1,75 @@
+{
+  "source": {
+    "path": "samples/sample.png",
+    "bytes": 127156,
+    "sha256": "0050d1f8b64662d8e495c9510ed5a8f715495bca854da0d85d54ea738af7e82b"
+  },
+  "actions": {
+    "webp": {
+      "path": "samples/sample-webp.webp",
+      "filename": "filewirl.webp",
+      "bytes": 112222,
+      "width": 512,
+      "height": 512,
+      "format": "webp",
+      "title": "Converted to WebP.",
+      "detail": "Lossless pixels. Original PNG preserved.",
+      "sha256": "88b0c275f0bbdbf095e78e2bcabbbfb8f226d756fccfd6820c779a18b7bf7cc7"
+    },
+    "jpeg": {
+      "path": "samples/sample-jpeg.jpg",
+      "filename": "filewirl.jpg",
+      "bytes": 23702,
+      "width": 512,
+      "height": 512,
+      "format": "jpeg",
+      "title": "Converted to JPEG.",
+      "detail": "Quality 85. Transparent pixels use a white background.",
+      "sha256": "64fd4184fb7e80f7bc57ed0794b84c211b6edf975dd1a8712e768cecf17a30c1"
+    },
+    "resize": {
+      "path": "samples/sample-resize.png",
+      "filename": "filewirl-256.png",
+      "bytes": 56165,
+      "width": 256,
+      "height": 256,
+      "format": "png",
+      "title": "Resized to 256 pixels wide.",
+      "detail": "Proportions kept. Original PNG preserved.",
+      "sha256": "50531626051dfe49d30f2152782277629fed56113d1afa61d3469fb914a45733"
+    },
+    "rotate": {
+      "path": "samples/sample-rotate.png",
+      "filename": "filewirl-rotated.png",
+      "bytes": 145533,
+      "width": 512,
+      "height": 512,
+      "format": "png",
+      "title": "Rotated 90\u00b0 clockwise.",
+      "detail": "A new PNG copy. Original preserved.",
+      "sha256": "6ed29b4fe467ec0ced9392e7a32486450bb32f381af1b5c5b2e0fc7e8e6d13e3"
+    },
+    "compress": {
+      "path": "samples/sample-compress.jpg",
+      "filename": "filewirl.jpg",
+      "bytes": 27693,
+      "width": 512,
+      "height": 512,
+      "format": "jpeg",
+      "title": "Compressed below 100 KB.",
+      "detail": "A measured JPEG result, with a white background.",
+      "sha256": "5abb84f307a1d0d5a63a203e890df858538aa27636c9b3ab725470b5134c9173"
+    },
+    "metadata": {
+      "path": "samples/sample-metadata.png",
+      "filename": "filewirl-clean.png",
+      "bytes": 145659,
+      "width": 512,
+      "height": 512,
+      "format": "png",
+      "title": "New PNG copy created.",
+      "detail": "EXIF/XMP omitted. This sample contains neither.",
+      "sha256": "38ddbdf16de3397bfd33286fd34ac43d1a17dfce176896664f8c10e3abd1e4b4"
+    }
+  }
+}
