@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var smokeResults: [ConvertedFile] = []
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    UserDefaults.standard.register(defaults: ["darkAppearance": true])
     NSApp.setActivationPolicy(.accessory)
     NSApp.appearance = NSAppearance(named: Palette.dark ? .darkAqua : .aqua)
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -271,7 +272,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
   private func showError(_ message: String) {
     let alert = NSAlert()
-    alert.messageText = "This file needs another approach."
+    alert.messageText = "Could not process this file."
     alert.informativeText = message
     alert.addButton(withTitle: "OK")
     NSApp.activate(ignoringOtherApps: true)
@@ -316,7 +317,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
   @objc private func showSettings() {
     let alert = NSAlert()
-    alert.messageText = "At home on your desktop."
+    alert.messageText = "Filewirl settings"
     alert.informativeText =
       "Shift-drag Wirl is experimental and off by default. It may conflict with apps that use Shift while dragging. The file chooser and Finder Service remain available. Processing stays local, and originals are preserved."
     let appearance = NSButton(checkboxWithTitle: "Use dark appearance", target: nil, action: nil)
@@ -337,7 +338,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let alert = NSAlert()
     alert.messageText = "Filewirl"
     alert.informativeText =
-      "Development build 0.1.0\n\nSelect. Drag. Whirl. Done.\n\nCopyright © 2026 Rohit Kumar Pulamarasetty.\nApache License 2.0. Branding has separate terms.\n\nStatic JPEG, PNG and WebP tools. Native acceptance testing and distribution signing are in progress."
+      "Development build 0.1.0\n\nOffline desktop file tools.\n\nCopyright © 2026 Rohit Kumar Pulamarasetty.\nApache License 2.0. Branding has separate terms.\n\nStatic JPEG, PNG and WebP tools. Native acceptance testing and distribution signing are in progress."
     alert.icon = NSImage(
       contentsOf: Bundle.main.url(forResource: "filewirl", withExtension: "png")!)
     alert.addButton(withTitle: "Done")
