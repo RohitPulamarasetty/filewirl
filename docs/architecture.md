@@ -37,4 +37,13 @@ Automated checks cover action availability, radial geometry and cancellation bef
 
 The native chooser issues opaque selection tokens. Renderer commands accept tokens and typed image options; input paths are omitted from serialized selections. The capability list allows only workspace commands and native theme selection, with no general filesystem or shell API. A restrictive content policy disallows remote content. Previews use bounded regular-file reads and decode limits; one blocking preview owns admission until it finishes. Stale frontend preview requests cannot replace the current selection. Processing uses the same serial worker protocol and per-user admission lock as Wirl.
 
-Studio provides image format, quality, target-byte, resize, rotation and flip controls, per-file batch results, on-demand previews, cancellation and native reveal. Light/Dark/System appearance is saved locally. The About dialog provides the software license and packaged third-party notices. Actual native-webview IPC, output pixels, cancellation and close-during-encoding have been exercised on Apple silicon macOS. Browser mock tests establish UI behavior only. Native chooser permissions, assistive technology, Windows/Linux GUI integration and release packaging need separate acceptance; Linux portal dependencies also need maintenance review before distribution. Other file categories and optional engines remain unimplemented.
+Studio provides image format, quality, target-byte, resize, rotation and flip controls, per-file batch results, on-demand previews, cancellation and native reveal. Light/Dark/System appearance is saved locally. The About dialog provides the software license and packaged third-party notices. Actual native-webview IPC, output pixels, cancellation and close-during-encoding have been exercised on Apple silicon macOS. Browser mock tests establish UI behavior only. Native chooser permissions, assistive technology, Windows/Linux GUI integration and release packaging need separate acceptance; Linux portal dependencies also need maintenance review before distribution. Other category-specific processing engines remain unimplemented.
+
+Studio’s file utility workspace hashes any regular file through the same worker
+and admission lease as image jobs. The chooser issues opaque input tokens;
+renderer paths are rejected. SHA-256 uses 64 KiB reads, reports byte progress,
+and checks cancellation between reads. Observable size, modification-time and
+(on Unix) file-identity changes invalidate the result; this is a best-effort
+change check, not a filesystem snapshot. No source or checksum sidecar is written.
+Expected hashes are compared locally; a matching hash alone does not establish
+that a file is trustworthy.

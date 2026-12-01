@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-hash-files"
+description = "Enables the hash_files command without any pre-configured scope."
+commands.allow = ["hash_files"]
+
+[[permission]]
+identifier = "deny-hash-files"
+description = "Denies the hash_files command without any pre-configured scope."
+commands.deny = ["hash_files"]

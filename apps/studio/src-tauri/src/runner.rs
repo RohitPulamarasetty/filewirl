@@ -51,11 +51,13 @@ pub struct Completed {
     pub height: u32,
 }
 #[derive(Deserialize)]
-struct Event {
+struct Event<T> {
     event: String,
     stage: Option<String>,
     message: Option<String>,
-    result: Option<Completed>,
+    result: Option<T>,
+    completed_bytes: Option<u64>,
+    total_bytes: Option<u64>,
 }
 
 fn engine_candidates(executable: &Path) -> Vec<PathBuf> {
@@ -119,6 +121,37 @@ pub fn convert(
     job: &ActiveJob,
     progress: impl Fn(String),
 ) -> Result<Completed, String> {
+    let request = filewirl_core::Request {
+        protocol: 1,
+        input: input.to_owned(),
+        to: format,
+        options: options.clone(),
+        output_dir: None,
+    };
+    execute(&request, job, |stage, _, _| progress(stage))
+}
+
+pub fn checksum(
+    input: &Path,
+    job: &ActiveJob,
+    progress: impl Fn(String, Option<u64>, Option<u64>),
+) -> Result<filewirl_core::ChecksumInfo, String> {
+    execute(
+        &filewirl_core::FileRequest {
+            protocol: 1,
+            operation: filewirl_core::FileOperation::Checksum,
+            input: input.to_owned(),
+        },
+        job,
+        progress,
+    )
+}
+
+fn execute<T: serde::de::DeserializeOwned>(
+    request: &impl serde::Serialize,
+    job: &ActiveJob,
+    progress: impl Fn(String, Option<u64>, Option<u64>),
+) -> Result<T, String> {
     if job.cancelled() {
         return Err("Cancelled.".into());
     }
@@ -138,13 +171,6 @@ pub fn convert(
     if job.cancelled() {
         job.cancel();
     }
-    let request = filewirl_core::Request {
-        protocol: 1,
-        input: input.to_owned(),
-        to: format,
-        options: options.clone(),
-        output_dir: None,
-    };
     let operation = (|| {
         serde_json::to_writer(&mut stdin, &request).map_err(|e| e.to_string())?;
         stdin.flush().map_err(|e| e.to_string())?;
@@ -165,11 +191,11 @@ pub fn convert(
             }
             pending.extend_from_slice(&chunk[..count]);
             while let Some(end) = pending.iter().position(|b| *b == b'\n') {
-                let event: Event = serde_json::from_slice(&pending[..end])
+                let event: Event<T> = serde_json::from_slice(&pending[..end])
                     .map_err(|_| "The engine returned an invalid response.".to_owned())?;
                 pending.drain(..=end);
                 if let Some(stage) = event.stage {
-                    progress(stage);
+                    progress(stage, event.completed_bytes, event.total_bytes);
                 }
                 if event.event == "completed" {
                     completed = event.result;
@@ -188,7 +214,7 @@ pub fn convert(
                 if job.cancelled() {
                     "Cancelled.".into()
                 } else {
-                    "The image could not be processed.".into()
+                    "The file could not be processed.".into()
                 }
             }))
         }

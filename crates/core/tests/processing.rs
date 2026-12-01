@@ -505,3 +505,51 @@ fn fifo_is_rejected_without_waiting_for_a_writer() {
     ));
     assert_eq!(outputs(dir.path()), vec!["not-an-image.png"]);
 }
+
+#[test]
+fn checksum_streams_progress_and_cancels_at_a_read_boundary() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("archive.bin");
+    let bytes = vec![0xab; 200_000];
+    fs::write(&path, &bytes).unwrap();
+    let cancel = Cancellation::default();
+    let mut frames = Vec::new();
+    let result = filewirl_core::checksum_with_progress(&path, &cancel, |done, total| {
+        frames.push((done, total))
+    })
+    .unwrap();
+    assert_eq!(result.bytes, bytes.len() as u64);
+    assert_eq!(frames.first(), Some(&(0, 200_000)));
+    assert_eq!(frames.last(), Some(&(200_000, 200_000)));
+    assert!(frames.windows(2).all(|pair| pair[0].0 < pair[1].0));
+    assert!(matches!(
+        filewirl_core::checksum_with_progress(&path, &cancel, |done, _| {
+            if done > 0 {
+                cancel.cancel();
+            }
+        }),
+        Err(Error::Cancelled)
+    ));
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
+fn checksum_rejects_changed_or_replaced_sources() {
+    for replace in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("source.bin");
+        fs::write(&path, vec![7; 140_000]).unwrap();
+        let mut changed = false;
+        let result =
+            filewirl_core::checksum_with_progress(&path, &Cancellation::default(), |done, _| {
+                if done > 0 && !changed {
+                    changed = true;
+                    if replace {
+                        fs::rename(&path, dir.path().join("original.bin")).unwrap();
+                    }
+                    fs::write(&path, b"replacement").unwrap();
+                }
+            });
+        assert!(matches!(result, Err(Error::InputChanged)));
+    }
+}
