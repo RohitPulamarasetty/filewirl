@@ -10,16 +10,18 @@ permissions:
 jobs:
   studio:
     runs-on: macos-latest
-    env:
-      CARGO_TARGET_DIR: ${{ runner.temp }}/filewirl-studio-target
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
       - name: Build and verify desktop development bundle
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/filewirl-studio-target
         run: scripts/build-desktop-macos.sh "$RUNNER_TEMP/filewirl-desktop"
       - name: Studio unit and security checks
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/filewirl-studio-target
         run: |
           export TAURI_CONFIG=$(python3 -c 'import json,os; print(json.dumps({"build":{"frontendDist":os.environ["RUNNER_TEMP"]+"/filewirl-desktop/studio/web"}}))')
           cargo test --locked --manifest-path apps/studio/src-tauri/Cargo.toml
