@@ -58,6 +58,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.present([URL(fileURLWithPath: CommandLine.arguments[index + 1])], dragging: false)
       }
     }
+    if argument("--studio-smoke") != nil {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+        guard let menu = self.item.menu,
+          let index = menu.items.firstIndex(where: { $0.action == #selector(self.openStudio) })
+        else {
+          self.finishSmoke(error: "Studio is not included in this development bundle.")
+          return
+        }
+        menu.performActionForItem(at: index)
+      }
+    }
   }
   private func buildMenu() {
     let menu = NSMenu()
@@ -366,7 +377,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     guard let studioURL else { return }
     Task {
       do {
-        let _ = try await NSWorkspace.shared.openApplication(at: studioURL, configuration: .init())
+        let config = NSWorkspace.OpenConfiguration()
+        let smoke = argument("--studio-smoke")
+        if let smoke, let receipt = argument("--receipt") {
+          config.arguments = ["--smoke", smoke, receipt]
+        }
+        let app = try await NSWorkspace.shared.openApplication(at: studioURL, configuration: config)
+        if smoke != nil {
+          while !app.isTerminated {
+            try await Task.sleep(for: .milliseconds(100))
+          }
+          NSApp.terminate(nil)
+        }
       } catch { showError(error.localizedDescription) }
     }
   }
@@ -394,7 +416,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       ]
       if let bytes = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted])
       {
-        try? bytes.write(to: URL(fileURLWithPath: path))
+        try? bytes.write(to: URL(fileURLWithPath: path), options: .withoutOverwriting)
       }
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { NSApp.terminate(nil) }
