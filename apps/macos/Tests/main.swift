@@ -6,6 +6,26 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String) {
   precondition(condition(), message)
   checks += 1
 }
+let suite = "filewirl-appearance-tests-" + UUID().uuidString
+let defaults = UserDefaults(suiteName: suite)!
+defer { defaults.removePersistentDomain(forName: suite) }
+check(FilewirlTheme.stored(in: defaults) == .system, "First launch follows system appearance")
+check(FilewirlTheme.system.appearance == nil, "System must inherit live AppKit appearance")
+check(FilewirlTheme.light.appearance?.name == .aqua, "Light resolves to Aqua")
+check(FilewirlTheme.dark.appearance?.name == .darkAqua, "Dark resolves to Dark Aqua")
+for legacy in [false, true] {
+  defaults.set(legacy, forKey: "darkAppearance")
+  check(
+    FilewirlTheme.stored(in: defaults) == (legacy ? .dark : .light),
+    "Preserve explicit legacy appearance choices")
+}
+for theme in FilewirlTheme.allCases {
+  defaults.set(theme.rawValue, forKey: "appearance")
+  check(FilewirlTheme.stored(in: defaults) == theme, "Saved theme overrides legacy setting")
+}
+defaults.set("unknown", forKey: "appearance")
+check(FilewirlTheme.stored(in: defaults) == .system, "Invalid appearance safely follows macOS")
+
 let screens = [
   NSRect(x: 0, y: 0, width: 1440, height: 850),
   NSRect(x: -1920, y: 120, width: 1920, height: 1080),
@@ -63,4 +83,4 @@ do {
   try process.install(Process())
   fatalError("Cancellation before startup must prevent a child launch")
 } catch is CancellationError { checks += 1 }
-print("\(checks) native geometry, availability and cancellation checks passed")
+print("\(checks) native appearance, geometry, availability and cancellation checks passed")

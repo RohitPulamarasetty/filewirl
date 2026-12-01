@@ -1,8 +1,39 @@
 import AppKit
 
+enum FilewirlTheme: String, CaseIterable {
+  case system, light, dark
+
+  static func stored(in defaults: UserDefaults = .standard) -> Self {
+    if let saved = defaults.string(forKey: "appearance") {
+      return Self(rawValue: saved) ?? .system
+    }
+    // Preserve a previous explicit choice; new installations follow macOS.
+    if let legacy = defaults.object(forKey: "darkAppearance") as? Bool {
+      return legacy ? .dark : .light
+    }
+    return .system
+  }
+  var title: String {
+    switch self {
+    case .system: "System"
+    case .light: "Light"
+    case .dark: "Dark"
+    }
+  }
+  var appearance: NSAppearance? {
+    switch self {
+    case .system: nil
+    case .light: NSAppearance(named: .aqua)
+    case .dark: NSAppearance(named: .darkAqua)
+    }
+  }
+}
+
 @MainActor
 enum Palette {
-  static var dark: Bool { UserDefaults.standard.bool(forKey: "darkAppearance") }
+  static var dark: Bool {
+    NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+  }
   static var paper: NSColor { dark ? color(0x11141b) : color(0xf1f3f7) }
   static var ink: NSColor { dark ? color(0xe7ecf5) : color(0x202632) }
   static var muted: NSColor { dark ? color(0xa8b3c7) : color(0x596478) }
@@ -92,7 +123,6 @@ final class WirlPanel: NSPanel {
     hidesOnDeactivate = false
     isReleasedWhenClosed = false
     collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-    appearance = NSAppearance(named: Palette.dark ? .darkAqua : .aqua)
     let view = WirlView(
       frame: NSRect(origin: .zero, size: bounds.size), files: files, actions: actions,
       requireShift: requireShift,
@@ -107,8 +137,16 @@ final class WirlPanel: NSPanel {
       orderFrontRegardless()
     } else {
       NSApp.activate(ignoringOtherApps: true)
+      let animate = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+      if animate { alphaValue = 0 }
       makeKeyAndOrderFront(nil)
       makeFirstResponder(view)
+      if animate {
+        NSAnimationContext.runAnimationGroup { context in
+          context.duration = 0.12
+          animator().alphaValue = 1
+        }
+      }
     }
   }
   func activateActionForTesting(_ title: String) -> Bool {
@@ -194,6 +232,19 @@ private final class WirlView: NSView {
     addSubview(name)
   }
   required init?(coder: NSCoder) { fatalError("Programmatic view") }
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    needsDisplay = true
+    for child in subviews {
+      if let button = child as? NSButton {
+        let index = actionButtons.firstIndex(of: button)
+        button.contentTintColor = index != nil && index == selected
+          ? Palette.selectionInk : Palette.muted
+      } else if let label = child as? NSTextField {
+        label.textColor = Palette.muted
+      }
+    }
+  }
   override func draw(_ dirtyRect: NSRect) {
     let center = NSPoint(x: bounds.midX, y: bounds.midY)
     let outer = bounds.width * 0.478
