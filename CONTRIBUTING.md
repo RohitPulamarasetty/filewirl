@@ -27,3 +27,16 @@ The website is buildless: `python3 -m http.server 4173 --directory website`.
 Preserve inputs, validate real outputs and test collision/cancellation paths. Claims about native integration, accessibility and performance need separate runtime evidence. Add only operations the installed engine can actually execute. See the [implemented architecture](docs/architecture.md).
 
 Keep pull requests focused and review staged files for credentials, local paths and temporary artifacts. Include dependency licenses and required notices with dependency changes. Original software contributions are Apache-2.0; [branding](assets/BRANDING.md) has separate terms.
+
+The website catalogue and availability live in `website/features.json`; platform artifacts live in `website/downloads.json`. Mark working source routes only after processing verification, and add installer links only after checking the release, version and SHA-256. The website itself stays buildless.
+
+Browser regression checks use development-only tooling:
+
+```sh
+npm ci --prefix website --ignore-scripts
+cd website
+npx playwright install chromium
+npm test
+```
+
+`FILEWIRL_CHROMIUM` may point to an existing Chrome/Chromium executable. Browser checks cover complete-file dragging, touch/keyboard controls, both themes, saved/system appearance, catalogue filtering, downloads and automated accessibility.

@@ -1,0 +1,465 @@
+{
+  "schema": 1,
+  "availability": "Working today: static image tools and SHA-256 checksums from source. Native macOS integration is in development. The full catalogue includes planned tools; desktop installers are not released.",
+  "statuses": {
+    "source": "Working in source",
+    "development": "In development",
+    "planned": "Planned"
+  },
+  "categories": [
+    {
+      "id": "images",
+      "name": "Images",
+      "format": "JPG",
+      "summary": "Convert, compress and edit images.",
+      "tools": [
+        {
+          "id": "image-convert",
+          "name": "Convert images",
+          "description": "Static JPEG, PNG and lossless WebP. Additional codecs are planned.",
+          "status": "source"
+        },
+        {
+          "id": "image-compress",
+          "name": "Compress images",
+          "description": "Choose JPEG quality and measure the saved file size.",
+          "status": "source"
+        },
+        {
+          "id": "image-target",
+          "name": "Target-size compression",
+          "description": "Fit a JPEG within a byte limit, with optional downscaling.",
+          "status": "source"
+        },
+        {
+          "id": "image-resize",
+          "name": "Resize images",
+          "description": "Keep proportions without enlarging smaller images. Profiled resizing needs a future colour-managed engine.",
+          "status": "source"
+        },
+        {
+          "id": "image-crop",
+          "name": "Crop images",
+          "description": "Trim an image to a region or aspect ratio.",
+          "status": "planned"
+        },
+        {
+          "id": "image-rotate",
+          "name": "Rotate and flip",
+          "description": "Rotate, mirror and normalize supported orientation metadata.",
+          "status": "source"
+        },
+        {
+          "id": "image-watermark",
+          "name": "Add watermarks",
+          "description": "Apply text or image watermarks.",
+          "status": "planned"
+        },
+        {
+          "id": "image-metadata",
+          "name": "Remove image metadata",
+          "description": "Omit EXIF/XMP; retain supported RGB ICC profiles. JPEG is re-encoded.",
+          "status": "source"
+        },
+        {
+          "id": "image-background",
+          "name": "Remove backgrounds",
+          "description": "Use an optional offline background-removal model.",
+          "status": "planned"
+        },
+        {
+          "id": "image-optimize",
+          "name": "Optimize images",
+          "description": "More image encoders and optimization strategies.",
+          "status": "planned"
+        },
+        {
+          "id": "image-batch",
+          "name": "Batch image processing",
+          "description": "Apply verified image operations to multiple files with per-file results.",
+          "status": "source"
+        }
+      ]
+    },
+    {
+      "id": "pdfs",
+      "name": "PDFs",
+      "format": "PDF",
+      "summary": "Work with pages, scans and documents.",
+      "tools": [
+        {
+          "id": "pdf-merge",
+          "name": "Merge PDFs",
+          "description": "Combine documents into a single PDF.",
+          "status": "planned"
+        },
+        {
+          "id": "pdf-split",
+          "name": "Split PDFs",
+          "description": "Separate a document into smaller PDFs.",
+          "status": "planned"
+        },
+        {
+          "id": "pdf-compress",
+          "name": "Compress PDFs",
+          "description": "Reduce PDF file size with appropriate quality controls.",
+          "status": "planned"
+        },
+        {
+          "id": "pdf-reorder",
+          "name": "Reorder pages",
+          "description": "Arrange pages in a visual workspace.",
+          "status": "planned"
+        },
+        {
+          "id": "pdf-rotate",
+          "name": "Rotate PDF pages",
+          "description": "Correct page orientation.",
+          "status": "planned"
+        },
+        {
+          "id": "pdf-extract",
+          "name": "Extract pages",
+          "description": "Save selected pages as a new PDF.",
+          "status": "planned"
+        },
+        {
+          "id": "pdf-from-images",
+          "name": "Images to PDF",
+          "description": "Create a PDF from selected images.",
+          "status": "planned"
+        },
+        {
+          "id": "pdf-to-images",
+          "name": "PDF to images",
+          "description": "Render pages as images.",
+          "status": "planned"
+        },
+        {
+          "id": "pdf-password",
+          "name": "Protect PDFs",
+          "description": "Set supported document passwords and permissions.",
+          "status": "planned"
+        },
+        {
+          "id": "pdf-metadata",
+          "name": "Remove PDF metadata",
+          "description": "Remove supported document metadata.",
+          "status": "planned"
+        },
+        {
+          "id": "pdf-ocr",
+          "name": "OCR scanned pages",
+          "description": "Recognize text using an optional offline OCR engine.",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "id": "video",
+      "name": "Video",
+      "format": "MOV",
+      "summary": "Prepare clips for editing and sharing.",
+      "tools": [
+        {
+          "id": "video-convert",
+          "name": "Convert video",
+          "description": "Change supported video formats with an optional media engine.",
+          "status": "planned"
+        },
+        {
+          "id": "video-compress",
+          "name": "Compress video",
+          "description": "Control size, quality and encoding settings.",
+          "status": "planned"
+        },
+        {
+          "id": "video-trim",
+          "name": "Trim clips",
+          "description": "Keep the part of a clip you need.",
+          "status": "planned"
+        },
+        {
+          "id": "video-resize",
+          "name": "Resize video",
+          "description": "Adjust resolution and aspect ratio.",
+          "status": "planned"
+        },
+        {
+          "id": "video-audio",
+          "name": "Extract audio",
+          "description": "Save the audio track from a video.",
+          "status": "planned"
+        },
+        {
+          "id": "video-gif",
+          "name": "Create GIFs",
+          "description": "Turn a supported clip into an animated GIF.",
+          "status": "planned"
+        },
+        {
+          "id": "video-thumbnail",
+          "name": "Create thumbnails",
+          "description": "Export selected video frames as images.",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "id": "audio",
+      "name": "Audio",
+      "format": "WAV",
+      "summary": "Convert and prepare sound files.",
+      "tools": [
+        {
+          "id": "audio-convert",
+          "name": "Convert audio",
+          "description": "Change supported audio formats.",
+          "status": "planned"
+        },
+        {
+          "id": "audio-compress",
+          "name": "Compress audio",
+          "description": "Choose encoding quality and bitrate.",
+          "status": "planned"
+        },
+        {
+          "id": "audio-trim",
+          "name": "Trim audio",
+          "description": "Keep a selected range.",
+          "status": "planned"
+        },
+        {
+          "id": "audio-merge",
+          "name": "Merge audio",
+          "description": "Join supported audio files.",
+          "status": "planned"
+        },
+        {
+          "id": "audio-normalize",
+          "name": "Normalize loudness",
+          "description": "Adjust loudness with explicit output controls.",
+          "status": "planned"
+        },
+        {
+          "id": "audio-transcribe",
+          "name": "Offline transcription",
+          "description": "Transcribe speech with an optional offline model.",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "id": "documents",
+      "name": "Documents",
+      "format": "DOC",
+      "summary": "Office files, markup and structured data.",
+      "tools": [
+        {
+          "id": "doc-office",
+          "name": "Office to PDF",
+          "description": "Convert supported office documents with an optional document engine.",
+          "status": "planned"
+        },
+        {
+          "id": "doc-transform",
+          "name": "Document conversions",
+          "description": "Transform supported document types.",
+          "status": "planned"
+        },
+        {
+          "id": "doc-markdown",
+          "name": "Markdown and HTML",
+          "description": "Convert between supported markup and document formats.",
+          "status": "planned"
+        },
+        {
+          "id": "doc-text",
+          "name": "Text tools",
+          "description": "Transform and clean text files.",
+          "status": "planned"
+        },
+        {
+          "id": "doc-spreadsheets",
+          "name": "Spreadsheets",
+          "description": "Work with supported spreadsheet transformations.",
+          "status": "planned"
+        },
+        {
+          "id": "doc-data",
+          "name": "CSV and JSON",
+          "description": "Convert and format structured data.",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "id": "archives",
+      "name": "Archives",
+      "format": "ZIP",
+      "summary": "Pack, unpack and inspect files.",
+      "tools": [
+        {
+          "id": "archive-create",
+          "name": "Create archives",
+          "description": "Bundle files into supported archive formats.",
+          "status": "planned"
+        },
+        {
+          "id": "archive-extract",
+          "name": "Extract archives",
+          "description": "Unpack supported archives with safe path handling.",
+          "status": "planned"
+        },
+        {
+          "id": "archive-compress",
+          "name": "Compress archives",
+          "description": "Choose supported archive compression settings.",
+          "status": "planned"
+        },
+        {
+          "id": "archive-preview",
+          "name": "Preview archive contents",
+          "description": "Inspect supported archives before extraction.",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "id": "utilities",
+      "name": "File utilities",
+      "format": "SHA",
+      "summary": "Small tools for everyday file work.",
+      "tools": [
+        {
+          "id": "file-rename",
+          "name": "Batch rename",
+          "description": "Rename groups of files with a preview.",
+          "status": "planned"
+        },
+        {
+          "id": "file-checksum",
+          "name": "SHA-256 checksums",
+          "description": "Calculate a streaming checksum without changing the file.",
+          "status": "source"
+        },
+        {
+          "id": "file-duplicates",
+          "name": "Find duplicates",
+          "description": "Identify matching file contents.",
+          "status": "planned"
+        },
+        {
+          "id": "file-inspect",
+          "name": "Inspect images",
+          "description": "Read image format, dimensions, size and colour-profile presence.",
+          "status": "source"
+        },
+        {
+          "id": "file-metadata",
+          "name": "Inspect file metadata",
+          "description": "Broader metadata inspection across file types.",
+          "status": "planned"
+        },
+        {
+          "id": "file-qr",
+          "name": "QR codes",
+          "description": "Create and read supported QR codes.",
+          "status": "planned"
+        },
+        {
+          "id": "file-encoding",
+          "name": "Encoding tools",
+          "description": "Encode and decode supported text and file data.",
+          "status": "planned"
+        },
+        {
+          "id": "file-developer",
+          "name": "Developer utilities",
+          "description": "Additional formatting, validation and file helpers.",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "id": "workflows",
+      "name": "Workflows",
+      "format": "FLOW",
+      "summary": "Repeat jobs and work from your desktop.",
+      "tools": [
+        {
+          "id": "flow-batch",
+          "name": "Batch operations",
+          "description": "Extend independent per-file processing to more tool categories.",
+          "status": "planned"
+        },
+        {
+          "id": "flow-presets",
+          "name": "Saved presets",
+          "description": "Reuse your preferred settings.",
+          "status": "planned"
+        },
+        {
+          "id": "flow-reusable",
+          "name": "Reusable workflows",
+          "description": "Combine typed file operations into repeatable jobs.",
+          "status": "planned"
+        },
+        {
+          "id": "flow-watch",
+          "name": "Watch folders",
+          "description": "Run explicitly enabled workflows on selected folders.",
+          "status": "planned"
+        },
+        {
+          "id": "flow-palette",
+          "name": "Command palette",
+          "description": "Find and invoke available tools from the keyboard.",
+          "status": "planned"
+        },
+        {
+          "id": "flow-context",
+          "name": "Contextual Wirl",
+          "description": "Native macOS image actions, with experimental Shift-drag off by default.",
+          "status": "development"
+        },
+        {
+          "id": "flow-drop",
+          "name": "Native drag and drop",
+          "description": "File chooser and registered file-URL drop handling; Finder acceptance testing pending.",
+          "status": "development"
+        },
+        {
+          "id": "flow-shortcuts",
+          "name": "Keyboard controls",
+          "description": "Native Wirl keyboard selection and cancellation. Global shortcuts are planned.",
+          "status": "development"
+        },
+        {
+          "id": "flow-manager",
+          "name": "File-manager integration",
+          "description": "macOS Finder Service is implemented; interactive acceptance testing pending.",
+          "status": "development"
+        },
+        {
+          "id": "flow-tray",
+          "name": "System tray and menu bar",
+          "description": "Native macOS menu-bar entry point; other platform hosts are planned.",
+          "status": "development"
+        },
+        {
+          "id": "flow-studio",
+          "name": "Studio workspace",
+          "description": "A desktop workspace for previews, settings and batches.",
+          "status": "development"
+        },
+        {
+          "id": "flow-custom",
+          "name": "Custom contextual actions",
+          "description": "Choose the actions that appear around your files.",
+          "status": "planned"
+        }
+      ]
+    }
+  ]
+}

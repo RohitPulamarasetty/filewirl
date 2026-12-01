@@ -3,7 +3,7 @@
 </p>
 
 <h1 align="center">Filewirl</h1>
-<p align="center">Offline desktop file tools.</p>
+<p align="center">All your file tools. One app.</p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/RohitPulamarasetty/filewirl?style=flat-square&amp;color=75809a" alt="License"></a>
@@ -11,9 +11,9 @@
   <a href="https://github.com/RohitPulamarasetty/filewirl/stargazers"><img src="https://img.shields.io/github/stars/RohitPulamarasetty/filewirl?style=flat-square&amp;color=9eacc8" alt="GitHub stars"></a>
 </p>
 
-![Filewirl — Convert and compress files on your desktop.](assets/brand/readme-header.svg)
+![Filewirl — All your file tools. One app.](assets/brand/readme-header.svg)
 
-Filewirl is a free, open-source desktop file utility in development. The idea is simple: select a file, invoke a contextual **Wirl**, choose a tool, and receive a new file beside the original.
+Filewirl is a free, open-source desktop file utility being built to convert, compress, edit and organize everyday files. The toolkit covers images, PDFs, video, audio, documents, archives, developer utilities and repeatable workflows. A contextual **Wirl** brings quick actions to your files; Studio provides a workspace for larger jobs.
 
 **Desktop downloads are not available yet.** The processing core and CLI can be built from source. A macOS menu-bar development bundle can also be [built locally](CONTRIBUTING.md); native integration testing and release signing are still in progress.
 
@@ -33,11 +33,11 @@ cargo run -p filewirl-cli -- inspect photo.jpg
 
 Use the toolchain in `rust-toolchain.toml`. See [contributing](CONTRIBUTING.md) for builds/tests and the [processing architecture](docs/architecture.md) for format, colour, resource and cancellation limits.
 
-The macOS Wirl connects to these image tools. Studio, other desktop platforms, PDF tools, optional media/document engines and reusable workflows remain in development. Planned capabilities are not advertised as supported tools.
+The macOS Wirl connects to the verified image tools. Studio and additional file categories remain in development. The website’s feature catalogue distinguishes working source features, development work and planned tools.
 
 ### Explore the website
 
-The [static website](website/) includes an explicitly labeled interactive Wirl concept. Its downloadable sample results were created with the verified image engine. The website does not process or upload visitors’ files.
+The [website source](website/) includes a searchable feature catalogue, light/dark/system appearance, platform release selection and an interactive Wirl demonstration. Prepared photo outputs come from the verified image engine; visitors’ files are never opened or uploaded.
 
 ```sh
 python3 -m http.server 4173 --directory website

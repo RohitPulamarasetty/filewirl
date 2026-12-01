@@ -27,3 +27,10 @@ jobs:
           node-version: "22"
       - run: node --check website/app.js
       - run: node scripts/check-website.mjs
+      - name: Install browser test tooling
+        run: npm ci --prefix website --ignore-scripts --no-audit --no-fund
+      - name: Install Chromium
+        working-directory: website
+        run: npx playwright install --with-deps chromium
+      - name: Browser interaction and accessibility checks
+        run: npm test --prefix website
