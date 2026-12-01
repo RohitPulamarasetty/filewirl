@@ -343,6 +343,11 @@ try {
   await mobile.locator('#demo-scene[data-state="done"]').waitFor();
   assert.equal(await mobile.locator("#output-name").textContent(), "earth.jpg");
   await mobile.locator('[data-action="resize"]').tap();
+  // Touch browsers may dispatch click after tap() resolves. Wait for the
+  // observable result rather than assuming desktop click timing.
+  await mobile.waitForFunction(
+    () => document.querySelector("#output-name").textContent === "earth-256.png",
+  );
   assert.equal(
     await mobile.locator("#output-name").textContent(),
     "earth-256.png",
