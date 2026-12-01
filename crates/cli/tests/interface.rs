@@ -73,3 +73,41 @@ fn missing_batch_input_is_reported_with_nonzero_status() {
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(v["results"][0]["ok"], false);
 }
+
+#[test]
+fn checksum_worker_hashes_binary_input_without_writing_and_bounds_progress() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("download.bin");
+    let bytes = vec![0xab; 2_000_000];
+    std::fs::write(&path, &bytes).unwrap();
+    let out = worker(
+        &serde_json::to_vec(&serde_json::json!({"protocol":1,"operation":"checksum","input":path}))
+            .unwrap(),
+    );
+    assert!(out.status.success());
+    let frames: Vec<serde_json::Value> = out
+        .stdout
+        .split(|b| *b == b'\n')
+        .filter(|s| !s.is_empty())
+        .map(|s| serde_json::from_slice(s).unwrap())
+        .collect();
+    assert!(frames.len() <= 30);
+    assert_eq!(frames.last().unwrap()["result"]["bytes"], bytes.len());
+    let expected = filewirl_core::checksum(&path, &filewirl_core::Cancellation::default()).unwrap();
+    assert_eq!(frames.last().unwrap()["result"]["sha256"], expected);
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn checksum_worker_rejects_unknown_operations_and_fields() {
+    for request in [
+        br#"{"protocol":1,"operation":"execute","input":"missing"}"#.as_slice(),
+        br#"{"protocol":1,"operation":"checksum","input":"missing","shell":"no"}"#.as_slice(),
+    ] {
+        let out = worker(request);
+        assert!(!out.status.success());
+        let frame: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(frame["error"], "invalid_request");
+    }
+}

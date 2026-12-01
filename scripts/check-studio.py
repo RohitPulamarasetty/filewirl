@@ -79,6 +79,36 @@ def main():
             with Image.open(reference) as a, Image.open(output) as b:
                 assert a.size == b.size and a.convert("RGBA").tobytes() == b.convert("RGBA").tobytes()
         print("Native mixed PNG/JPEG batch: two lossless WebP results; originals preserved.")
+        # Exercise the real checksum UI -> IPC -> streaming worker on arbitrary files.
+        arbitrary = work / "document.txt"
+        arbitrary.write_bytes(b"Filewirl offline checksum\x00\xff")
+        empty = work / "empty.bin"
+        empty.write_bytes(b"")
+        archive = work / "archive.zip"
+        import zipfile
+        with zipfile.ZipFile(archive, "w") as zipped:
+            zipped.writestr("notes.txt", "A real ZIP fixture.")
+        checksums = {path.name: (path, digest(path)) for path in (arbitrary, empty, archive)}
+        receipt = work / "checksums.json"
+        run(binary, ["--smoke", arbitrary, receipt, "--checksum", "--also", empty, "--also", archive])
+        payload = json.loads(receipt.read_text())
+        assert not payload["failures"] and not payload["cancelled"] and len(payload["results"]) == 3, payload
+        for result in payload["results"]:
+            original, before = checksums[result["name"]]
+            assert result["sha256"] == before == digest(original)
+            assert result["bytes"] == original.stat().st_size
+        print("Native SHA-256 text/empty/ZIP batch matches hashlib; originals unchanged.")
+        large = work / "large.bin"
+        with large.open("wb") as stream:
+            stream.truncate(128 * 1024 * 1024)
+        before = digest(large)
+        for mode in ("cancel", "close"):
+            receipt = work / (mode + "-hash.json")
+            run(binary, ["--smoke", large, receipt, "--checksum", "--" + mode + "-on-hash"])
+            payload = json.loads(receipt.read_text())
+            assert payload["cancelled"] and not payload["results"] and not payload["failures"], payload
+            assert digest(large) == before
+            print(f"Native {mode} during hashing: no partial checksum; original unchanged; exited.")
         for mode in ("cancel", "close"):
             source = work / (mode + ".png")
             with Image.open(ROOT / "website/samples/sample.png") as image:
