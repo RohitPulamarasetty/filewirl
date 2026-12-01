@@ -477,3 +477,31 @@ fn unsupported_signature_is_not_inferred_from_a_friendly_extension() {
         Err(Error::Unsupported)
     ));
 }
+
+#[cfg(unix)]
+#[test]
+fn fifo_is_rejected_without_waiting_for_a_writer() {
+    use std::{ffi::CString, os::unix::ffi::OsStrExt};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("not-an-image.png");
+    let name = CString::new(path.as_os_str().as_bytes()).unwrap();
+    // Fresh private fixture path; no writer is ever attached.
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+    assert!(matches!(
+        inspect(&path, &Cancellation::default()),
+        Err(Error::InvalidInput(_))
+    ));
+    assert!(matches!(
+        checksum(&path, &Cancellation::default()),
+        Err(Error::InvalidInput(_))
+    ));
+    assert!(matches!(
+        convert(
+            &request(&path, Format::Webp),
+            &Cancellation::default(),
+            &|_| {}
+        ),
+        Err(Error::InvalidInput(_))
+    ));
+    assert_eq!(outputs(dir.path()), vec!["not-an-image.png"]);
+}
