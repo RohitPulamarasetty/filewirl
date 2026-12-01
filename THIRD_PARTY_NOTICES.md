@@ -1,10 +1,12 @@
 # Third-party notices
 
-The supplied Filewirl logo is governed by the [branding policy](assets/BRANDING.md) and is excluded from the software license. Original SVG artwork and website code are Apache-2.0; the artwork uses outlines derived from the fonts below.
+The supplied Filewirl logo and its derivatives are governed by the [branding policy](assets/BRANDING.md), separately from the software license. Original website code and SVG compositions are Apache-2.0. Font outlines and third-party marks retain their respective terms.
 
 | Component | Copyright / source | License |
 | --- | --- | --- |
-| Bricolage Grotesque (Google Fonts v9 delivery) | Copyright 2022 The Bricolage Grotesque Project Authors; [upstream](https://github.com/ateliertriay/bricolage), [Google Fonts source](https://github.com/google/fonts/tree/6ce172f74aa355ea43eb964fa4a91570a4d3064d/ofl/bricolagegrotesque) | [SIL OFL 1.1](website/assets/fonts/BricolageGrotesque-OFL.txt) |
-| Instrument Serif italic (Google Fonts v5 delivery) | Copyright 2022 The Instrument Serif Project Authors; [upstream](https://github.com/Instrument/Instrument-Serif), [Google Fonts source](https://github.com/google/fonts/tree/0b58fb370093f9a9f4ff785d94405710b79de67c/ofl/instrumentserif) | [SIL OFL 1.1](website/assets/fonts/InstrumentSerif-OFL.txt) |
+| Mona Sans variable font and artwork outlines | Copyright 2022 The Mona Sans Project Authors; [GitHub / Degarism source](https://github.com/github/mona-sans/tree/4bc6ba8b354c36b4fb66d32cd67b4c1f2beb0a06). The original font is self-hosted without modification. | [SIL OFL 1.1](website/assets/fonts/MonaSans-OFL.txt) |
+| Apple, Windows 11, Linux and GitHub icons | [Simple Icons 11.15.0](https://github.com/simple-icons/simple-icons/tree/0af835e2949a9222965522780e5e0810d3c53382). Used to identify their respective platforms and repository links. | [CC0 1.0](website/assets/icons/LICENSE.txt) |
 
-Fonts are self-hosted, with complete license texts retained beside the font files. The Rust processing core and CLI use the exact dependencies pinned in `Cargo.lock`. Their complete license inventory, copyright notices and Rust runtime notices are retained in [RUST-NOTICES.txt](assets/licenses/RUST-NOTICES.txt). Core dependencies include `image` (explicit JPEG/PNG/WebP features), `tempfile`, `serde`, `sha2`, `thiserror`, `clap` and `ctrlc`; their individual licenses remain applicable. No optional external conversion engine or AI model is bundled.
+Platform and GitHub marks belong to their respective owners; their inclusion does not imply endorsement. The CC0 dedication does not grant trademark rights.
+
+The Rust core and CLI dependencies are pinned in `Cargo.lock`. Their complete license texts, copyright notices and Rust runtime notices are retained in [RUST-NOTICES.txt](assets/licenses/RUST-NOTICES.txt). This includes the exact image codecs and their build dependencies. No optional external conversion engine or AI model is distributed.

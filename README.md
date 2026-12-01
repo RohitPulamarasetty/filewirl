@@ -3,14 +3,15 @@
 </p>
 
 <h1 align="center">Filewirl</h1>
-<p align="center">Select. Drag. Whirl. Done.</p>
+<p align="center">Offline desktop file tools.</p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/RohitPulamarasetty/filewirl?style=flat-square&amp;color=596b51" alt="License"></a>
-  <a href="https://github.com/RohitPulamarasetty/filewirl/stargazers"><img src="https://img.shields.io/github/stars/RohitPulamarasetty/filewirl?style=flat-square&amp;color=b4442c" alt="GitHub stars"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/RohitPulamarasetty/filewirl?style=flat-square&amp;color=75809a" alt="License"></a>
+  <a href="https://github.com/RohitPulamarasetty/filewirl/actions/workflows/core.yml"><img src="https://github.com/RohitPulamarasetty/filewirl/actions/workflows/core.yml/badge.svg?branch=main" alt="Core tests"></a>
+  <a href="https://github.com/RohitPulamarasetty/filewirl/stargazers"><img src="https://img.shields.io/github/stars/RohitPulamarasetty/filewirl?style=flat-square&amp;color=9eacc8" alt="GitHub stars"></a>
 </p>
 
-![Give your files a new spin.](assets/brand/readme-header.svg)
+![Filewirl — Convert and compress files on your desktop.](assets/brand/readme-header.svg)
 
 Filewirl is a free, open-source desktop file utility in development. The idea is simple: select a file, invoke a contextual **Wirl**, choose a tool, and receive a new file beside the original.
 
@@ -36,7 +37,7 @@ The macOS Wirl connects to these image tools. Studio, other desktop platforms, P
 
 ### Explore the website
 
-The [static website](website/) includes an explicitly labeled interactive Wirl concept. It uses sample filenames and does not process or upload files.
+The [static website](website/) includes an explicitly labeled interactive Wirl concept. Its downloadable sample results were created with the verified image engine. The website does not process or upload visitors’ files.
 
 ```sh
 python3 -m http.server 4173 --directory website
