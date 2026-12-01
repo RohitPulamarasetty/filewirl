@@ -342,24 +342,23 @@ try {
   });
   await mobile.locator('#demo-scene[data-state="done"]').waitFor();
   assert.equal(await mobile.locator("#output-name").textContent(), "earth.jpg");
-  await mobile.evaluate(() => {
-    window.touchTrace = [];
-    for (const type of ["pointerdown", "pointerup", "pointercancel", "click"])
-      document.addEventListener(type, event => window.touchTrace.push({
-        type, action: event.target.closest("[data-action]")?.dataset.action,
-        target: event.target.tagName, x: event.clientX, y: event.clientY,
-      }), true);
-  });
+  // Chromium may suppress the compatibility click after a touch drag. The
+  // direct tap must work from pointer events even when no click reaches it.
+  await mobile.evaluate(() =>
+    document.addEventListener(
+      "click",
+      (event) => {
+        if (event.target.closest(".wheel-action"))
+          event.stopImmediatePropagation();
+      },
+      true,
+    ),
+  );
   await mobile.locator('[data-action="resize"]').tap();
-  try {
-    await mobile.waitForFunction(
-      () => document.querySelector("#output-name").textContent === "earth-256.png",
-      null, { timeout: 5000 },
-    );
-  } catch (error) {
-    console.error("Post-drag touch events:", await mobile.evaluate(() => window.touchTrace));
-    throw error;
-  }
+  await mobile.waitForFunction(
+    () =>
+      document.querySelector("#output-name").textContent === "earth-256.png",
+  );
   assert.equal(
     await mobile.locator("#output-name").textContent(),
     "earth-256.png",

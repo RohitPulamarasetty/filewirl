@@ -307,8 +307,49 @@
     actions[0].focus({ preventScroll: true });
   });
   actions.forEach((b, index) => {
+    let touchStart,
+      touchSelectedAt = -Infinity;
     b.setAttribute("aria-pressed", "false");
-    b.addEventListener("click", () => pick(index));
+    // A browser can suppress the compatibility click immediately after a drag.
+    // Handle a stationary touch release directly; keep click for mouse/keyboard.
+    b.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "touch" && e.isPrimary)
+        touchStart = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    });
+    b.addEventListener("pointermove", (e) => {
+      if (
+        touchStart?.id === e.pointerId &&
+        Math.hypot(e.clientX - touchStart.x, e.clientY - touchStart.y) > 8
+      )
+        touchStart = null;
+    });
+    b.addEventListener("pointercancel", () => {
+      touchStart = null;
+    });
+    b.addEventListener("pointerup", (e) => {
+      const start = touchStart;
+      touchStart = null;
+      if (
+        !start ||
+        start.id !== e.pointerId ||
+        Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8
+      )
+        return;
+      const rect = b.getBoundingClientRect();
+      if (
+        e.clientX < rect.left ||
+        e.clientX > rect.right ||
+        e.clientY < rect.top ||
+        e.clientY > rect.bottom
+      )
+        return;
+      touchSelectedAt = performance.now();
+      pick(index);
+    });
+    b.addEventListener("click", (e) => {
+      if (e.detail > 0 && performance.now() - touchSelectedAt < 500) return;
+      pick(index);
+    });
     b.addEventListener("focus", () => highlight(index));
     b.addEventListener("blur", () => highlight(-1));
     b.addEventListener("keydown", (e) => {
