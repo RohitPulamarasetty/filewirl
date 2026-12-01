@@ -1,7 +1,8 @@
 mod worker_gate;
 use clap::{Parser, Subcommand};
 use filewirl_core::{
-    Cancellation, Format, Options, Request, capabilities, checksum, convert, inspect,
+    Cancellation, FileRequest, Format, Options, Request, capabilities, checksum_with_progress,
+    convert, inspect,
 };
 use serde_json::{Value, json};
 use std::{
@@ -92,7 +93,9 @@ fn main() -> ExitCode {
     }
     match cli.command {
         Command::Capabilities => {
-            emit(&json!({"protocol":1,"capabilities":capabilities()}));
+            emit(
+                &json!({"protocol":1,"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}]}),
+            );
             ExitCode::SUCCESS
         }
         Command::Inspect { input } => match inspect(&input, &cancel) {
@@ -105,16 +108,27 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        Command::Checksum { input } => match checksum(&input, &cancel) {
-            Ok(hash) => {
-                emit(&json!({"algorithm":"sha256","sha256":hash,"input":input}));
-                ExitCode::SUCCESS
+        Command::Checksum { input } => {
+            let _lease = match worker_gate::acquire(&cancel) {
+                Ok(lease) => lease,
+                Err(error) => {
+                    emit(&json!({"error":error.code(),"message":safe_message(&error)}));
+                    return ExitCode::FAILURE;
+                }
+            };
+            match checksum_with_progress(&input, &cancel, |_, _| {}) {
+                Ok(result) => {
+                    emit(
+                        &json!({"algorithm":"sha256","sha256":result.sha256,"bytes":result.bytes,"input":input}),
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    emit(&json!({"error":error.code(),"message":safe_message(&error)}));
+                    ExitCode::FAILURE
+                }
             }
-            Err(error) => {
-                emit(&json!({"error":error.code(),"message":safe_message(&error)}));
-                ExitCode::FAILURE
-            }
-        },
+        }
         Command::Worker => worker(&cancel),
         Command::Convert {
             input,
@@ -212,6 +226,9 @@ fn worker(cancel: &Cancellation) -> ExitCode {
         );
         return ExitCode::FAILURE;
     }
+    if serde_json::from_slice::<Value>(&bytes).is_ok_and(|value| value.get("operation").is_some()) {
+        return file_worker(&bytes, cancel);
+    }
     let request: Request = match serde_json::from_slice(&bytes) {
         Ok(value) => value,
         Err(_) => {
@@ -245,6 +262,59 @@ fn worker(cancel: &Cancellation) -> ExitCode {
     };
     match convert(&request, cancel, &|stage| {
         emit(&json!({"protocol":1,"event":"stage","stage":stage}))
+    }) {
+        Ok(result) => {
+            emit(&json!({"protocol":1,"event":"completed","result":result}));
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":error.code(),"message":safe_message(&error)}),
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn file_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
+    let request: FileRequest = match serde_json::from_slice(bytes) {
+        Ok(request) => request,
+        Err(_) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":"invalid_request","message":"Expected a typed file operation request."}),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    if request.protocol != 1 {
+        emit(
+            &json!({"protocol":1,"event":"failed","error":"protocol_version","message":"Unsupported worker protocol."}),
+        );
+        return ExitCode::FAILURE;
+    }
+    emit(&json!({"protocol":1,"event":"stage","stage":"waiting"}));
+    let _lease = match worker_gate::acquire(cancel) {
+        Ok(lease) => lease,
+        Err(error) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":error.code(),"message":safe_message(&error)}),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut last_percent: Option<u8> = None;
+    match checksum_with_progress(&request.input, cancel, |completed, total| {
+        let percent = if total == 0 {
+            100
+        } else {
+            ((u128::from(completed) * 100 / u128::from(total)).min(100)) as u8
+        };
+        if last_percent.is_none_or(|last| percent >= last.saturating_add(4)) || percent == 100 {
+            last_percent = Some(percent);
+            emit(
+                &json!({"protocol":1,"event":"stage","stage":"hashing","completed_bytes":completed,"total_bytes":total}),
+            );
+        }
     }) {
         Ok(result) => {
             emit(&json!({"protocol":1,"event":"completed","result":result}));

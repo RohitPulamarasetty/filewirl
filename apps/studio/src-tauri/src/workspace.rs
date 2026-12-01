@@ -48,9 +48,59 @@ impl From<ImageInfo> for Summary {
         }
     }
 }
+#[derive(Clone, Serialize)]
+struct UtilityFile {
+    id: String,
+    name: String,
+    bytes: u64,
+    #[serde(skip)]
+    path: PathBuf,
+}
+fn utility_file(path: PathBuf) -> Result<UtilityFile, String> {
+    let path = path
+        .canonicalize()
+        .map_err(|_| "The selected file is unavailable.")?;
+    let metadata = path
+        .metadata()
+        .map_err(|_| "The selected file is unavailable.")?;
+    if !metadata.is_file() {
+        return Err("Choose a regular file, not a folder or device.".into());
+    }
+    Ok(UtilityFile {
+        id: Uuid::new_v4().to_string(),
+        name: path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into(),
+        bytes: metadata.len(),
+        path,
+    })
+}
+#[derive(Serialize)]
+struct HashResult {
+    input_id: String,
+    name: String,
+    sha256: String,
+    bytes: u64,
+}
+#[derive(Serialize)]
+struct HashResults {
+    results: Vec<HashResult>,
+    failures: Vec<Failure>,
+    cancelled: bool,
+}
+#[derive(Clone, Serialize)]
+struct HashProgress {
+    input_id: String,
+    stage: String,
+    completed_bytes: Option<u64>,
+    total_bytes: Option<u64>,
+}
 #[derive(Default)]
 struct Inner {
     files: Vec<Selected>,
+    utility_files: Vec<UtilityFile>,
     outputs: HashMap<String, PathBuf>,
     active: Option<Arc<ActiveJob>>,
 }
@@ -62,6 +112,24 @@ impl Inner {
             .map(|file| file.path.clone())
             .or_else(|| self.outputs.get(id).cloned())
             .ok_or_else(|| "This image token expired.".to_owned())
+    }
+    fn utility_selection(&self, ids: &[String]) -> Result<Vec<UtilityFile>, String> {
+        if ids.is_empty() || ids.len() > 100 {
+            return Err("Choose between 1 and 100 files.".into());
+        }
+        let mut files: Vec<UtilityFile> = Vec::new();
+        for id in ids {
+            let file = self
+                .utility_files
+                .iter()
+                .find(|file| &file.id == id)
+                .ok_or("This selection expired. Choose the file again.")?;
+            if files.iter().any(|file| &file.id == id) {
+                return Err("Duplicate input token.".into());
+            }
+            files.push(file.clone());
+        }
+        Ok(files)
     }
     fn input_selection(&self, ids: &[String]) -> Result<Vec<Selected>, String> {
         if ids.is_empty() || ids.len() > 100 {
@@ -90,6 +158,7 @@ struct Workspace {
     closing: AtomicBool,
     previewing: Arc<AtomicBool>,
     smoke_mode: SmokeMode,
+    smoke_checksum: bool,
 }
 #[derive(Clone, Copy, Default)]
 enum SmokeMode {
@@ -115,6 +184,7 @@ impl Drop for PreviewPermit {
 struct Bootstrap {
     files: Vec<Selected>,
     smoke: bool,
+    checksum: bool,
 }
 #[derive(Clone, Serialize)]
 struct Progress {
@@ -221,6 +291,7 @@ fn selection(state: State<'_, Workspace>) -> Bootstrap {
     Bootstrap {
         files: state.inner.lock().unwrap().files.clone(),
         smoke: state.smoke_receipt.is_some(),
+        checksum: state.smoke_checksum,
     }
 }
 #[tauri::command]
@@ -270,6 +341,174 @@ async fn choose_images(
     inner.files = files;
     inner.outputs.clear();
     Ok(inner.files.clone())
+}
+#[tauri::command]
+fn utility_selection(state: State<'_, Workspace>) -> Vec<UtilityFile> {
+    state.inner.lock().unwrap().utility_files.clone()
+}
+#[tauri::command]
+async fn choose_files(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+) -> Result<Vec<UtilityFile>, String> {
+    if state.choosing.swap(true, Ordering::AcqRel) {
+        return Err("A chooser is already open.".into());
+    }
+    struct Reset<'a>(&'a AtomicBool);
+    impl Drop for Reset<'_> {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::Release);
+        }
+    }
+    let _reset = Reset(&state.choosing);
+    if state.inner.lock().unwrap().active.is_some() {
+        return Err("Finish or cancel the current operation first.".into());
+    }
+    let paths =
+        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_files())
+            .await
+            .map_err(|_| "The chooser could not open.")?;
+    let Some(paths) = paths else {
+        return Ok(state.inner.lock().unwrap().utility_files.clone());
+    };
+    if paths.len() > 100 {
+        return Err("Choose up to 100 files at a time.".into());
+    }
+    let files = tauri::async_runtime::spawn_blocking(move || {
+        paths
+            .into_iter()
+            .map(|p| {
+                utility_file(
+                    p.into_path()
+                        .map_err(|_| "The file location is unavailable.")?,
+                )
+            })
+            .collect::<Result<Vec<_>, String>>()
+    })
+    .await
+    .map_err(|_| "The selection could not load.")??;
+    let mut inner = state.inner.lock().unwrap();
+    if inner.active.is_some() {
+        return Err("An operation started while the chooser was open.".into());
+    }
+    inner.utility_files = files;
+    Ok(inner.utility_files.clone())
+}
+#[tauri::command]
+fn clear_files(state: State<'_, Workspace>) -> Result<(), String> {
+    let mut inner = state.inner.lock().unwrap();
+    if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
+        return Err("Finish the current operation first.".into());
+    }
+    inner.utility_files.clear();
+    Ok(())
+}
+#[tauri::command]
+async fn hash_files(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    ids: Vec<String>,
+    progress: Channel<HashProgress>,
+) -> Result<HashResults, String> {
+    let job = Arc::new(ActiveJob::default());
+    let files = {
+        let mut inner = state.inner.lock().unwrap();
+        if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
+            return Err("Another operation is active.".into());
+        }
+        let files = inner.utility_selection(&ids)?;
+        inner.active = Some(job.clone());
+        files
+    };
+    let worker = job.clone();
+    let smoke_mode = state.smoke_mode;
+    let smoke_window = state
+        .smoke_receipt
+        .as_ref()
+        .and_then(|_| app.get_webview_window("studio"));
+    let computation = tauri::async_runtime::spawn_blocking(move || {
+        let mut result = HashResults {
+            results: Vec::new(),
+            failures: Vec::new(),
+            cancelled: false,
+        };
+        for file in files {
+            if worker.cancelled() {
+                result.cancelled = true;
+                break;
+            }
+            match runner::checksum(
+                &file.path,
+                &worker,
+                |stage, completed_bytes, total_bytes| {
+                    if stage == "hashing" && completed_bytes.is_some_and(|done| done > 0) {
+                        match smoke_mode {
+                            SmokeMode::Convert => {}
+                            SmokeMode::Cancel => worker.cancel(),
+                            SmokeMode::Close => {
+                                if let Some(window) = &smoke_window {
+                                    let _ = window.close();
+                                }
+                            }
+                        }
+                    }
+                    let _ = progress.send(HashProgress {
+                        input_id: file.id.clone(),
+                        stage,
+                        completed_bytes,
+                        total_bytes,
+                    });
+                },
+            ) {
+                Ok(done)
+                    if done.sha256.len() == 64
+                        && done.sha256.bytes().all(|b| b.is_ascii_hexdigit()) =>
+                {
+                    result.results.push(HashResult {
+                        input_id: file.id,
+                        name: file.name,
+                        sha256: done.sha256,
+                        bytes: done.bytes,
+                    })
+                }
+                Ok(_) => result.failures.push(Failure {
+                    name: file.name,
+                    message: "The engine returned an invalid checksum.".into(),
+                }),
+                Err(message) => {
+                    if worker.cancelled() {
+                        result.cancelled = true;
+                        break;
+                    }
+                    result.failures.push(Failure {
+                        name: file.name,
+                        message,
+                    });
+                }
+            }
+        }
+        result
+    })
+    .await;
+    state.inner.lock().unwrap().active = None;
+    let result = computation.map_err(|_| "The checksum task ended unexpectedly.")?;
+    if state.smoke_checksum
+        && let Some(path) = &state.smoke_receipt
+    {
+        let mut receipt = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map_err(|_| "The test receipt could not be created.")?;
+        receipt
+            .write_all(&serde_json::to_vec_pretty(&result).unwrap())
+            .map_err(|_| "The test receipt could not be saved.")?;
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(700));
+            app.exit(0);
+        });
+    }
+    Ok(result)
 }
 #[tauri::command]
 async fn preview_image(state: State<'_, Workspace>, id: String) -> Result<Option<String>, String> {
@@ -488,36 +727,63 @@ pub fn start() {
     if let Some(index) = args.iter().position(|s| s == "--smoke")
         && let (Some(input), Some(receipt)) = (args.get(index + 1), args.get(index + 2))
     {
-        match selected(PathBuf::from(input)) {
-            Ok(file) => {
-                workspace.inner.get_mut().unwrap().files.push(file);
-                for pair in args.windows(2).filter(|pair| pair[0] == "--also") {
-                    match selected(PathBuf::from(&pair[1])) {
-                        Ok(file) if workspace.inner.get_mut().unwrap().files.len() < 100 => {
-                            workspace.inner.get_mut().unwrap().files.push(file);
-                        }
-                        Ok(_) => {
-                            eprintln!("Choose up to 100 images.");
-                            std::process::exit(1);
-                        }
-                        Err(error) => {
-                            eprintln!("{error}");
-                            std::process::exit(1);
-                        }
+        if args.iter().any(|arg| arg == "--checksum") {
+            workspace.smoke_checksum = true;
+            workspace.smoke_mode = if args.iter().any(|arg| arg == "--close-on-hash") {
+                SmokeMode::Close
+            } else if args.iter().any(|arg| arg == "--cancel-on-hash") {
+                SmokeMode::Cancel
+            } else {
+                SmokeMode::Convert
+            };
+            for path in std::iter::once(input).chain(
+                args.windows(2)
+                    .filter(|pair| pair[0] == "--also")
+                    .map(|pair| &pair[1]),
+            ) {
+                match utility_file(PathBuf::from(path)) {
+                    Ok(file) if workspace.inner.get_mut().unwrap().utility_files.len() < 100 => {
+                        workspace.inner.get_mut().unwrap().utility_files.push(file)
+                    }
+                    _ => {
+                        eprintln!("The checksum test selection is invalid.");
+                        std::process::exit(1);
                     }
                 }
-                workspace.smoke_receipt = Some(PathBuf::from(receipt));
-                workspace.smoke_mode = if args.iter().any(|arg| arg == "--close-on-encode") {
-                    SmokeMode::Close
-                } else if args.iter().any(|arg| arg == "--cancel-on-encode") {
-                    SmokeMode::Cancel
-                } else {
-                    SmokeMode::Convert
-                };
             }
-            Err(error) => {
-                eprintln!("{error}");
-                std::process::exit(1);
+            workspace.smoke_receipt = Some(PathBuf::from(receipt));
+        } else {
+            match selected(PathBuf::from(input)) {
+                Ok(file) => {
+                    workspace.inner.get_mut().unwrap().files.push(file);
+                    for pair in args.windows(2).filter(|pair| pair[0] == "--also") {
+                        match selected(PathBuf::from(&pair[1])) {
+                            Ok(file) if workspace.inner.get_mut().unwrap().files.len() < 100 => {
+                                workspace.inner.get_mut().unwrap().files.push(file);
+                            }
+                            Ok(_) => {
+                                eprintln!("Choose up to 100 images.");
+                                std::process::exit(1);
+                            }
+                            Err(error) => {
+                                eprintln!("{error}");
+                                std::process::exit(1);
+                            }
+                        }
+                    }
+                    workspace.smoke_receipt = Some(PathBuf::from(receipt));
+                    workspace.smoke_mode = if args.iter().any(|arg| arg == "--close-on-encode") {
+                        SmokeMode::Close
+                    } else if args.iter().any(|arg| arg == "--cancel-on-encode") {
+                        SmokeMode::Cancel
+                    } else {
+                        SmokeMode::Convert
+                    };
+                }
+                Err(error) => {
+                    eprintln!("{error}");
+                    std::process::exit(1);
+                }
             }
         }
     }
@@ -526,6 +792,10 @@ pub fn start() {
         .manage(workspace)
         .invoke_handler(tauri::generate_handler![
             selection,
+            utility_selection,
+            choose_files,
+            clear_files,
+            hash_files,
             preview_image,
             choose_images,
             clear_selection,
@@ -609,6 +879,43 @@ mod tests {
                 icc: false,
             },
         }
+    }
+    #[test]
+    fn checksum_tokens_are_separate_and_paths_stay_native() {
+        let file = UtilityFile {
+            id: "file-token".into(),
+            name: "document.pdf".into(),
+            bytes: 3,
+            path: PathBuf::from("private-document.pdf"),
+        };
+        let mut inner = Inner::default();
+        inner.utility_files.push(file.clone());
+        assert!(serde_json::to_value(&file).unwrap().get("path").is_none());
+        assert_eq!(
+            inner
+                .utility_selection(std::slice::from_ref(&file.id))
+                .unwrap()[0]
+                .path,
+            file.path
+        );
+        assert!(
+            inner
+                .utility_selection(&[file.id.clone(), file.id.clone()])
+                .is_err()
+        );
+        assert!(
+            inner
+                .utility_selection(&["private-document.pdf".into()])
+                .is_err()
+        );
+        assert!(
+            inner
+                .input_selection(std::slice::from_ref(&file.id))
+                .is_err()
+        );
+        assert!(inner.preview_path(&file.id).is_err());
+        inner.utility_files.clear();
+        assert!(inner.utility_selection(&[file.id]).is_err());
     }
     #[test]
     fn renderer_cannot_supply_paths_or_reuse_expired_tokens() {

@@ -52,7 +52,21 @@ fn open_regular(path: &Path) -> Result<File, Error> {
 
 /// Streaming SHA-256; does not load a file into memory or alter it.
 pub fn checksum(path: &Path, cancel: &Cancellation) -> Result<String, Error> {
+    checksum_with_progress(path, cancel, |_, _| {}).map(|result| result.sha256)
+}
+
+/// Hash a regular file with fixed-size reads. Observable source changes are rejected;
+/// no input or output file is ever written. Progress reports bytes, not time.
+pub fn checksum_with_progress(
+    path: &Path,
+    cancel: &Cancellation,
+    mut progress: impl FnMut(u64, u64),
+) -> Result<ChecksumInfo, Error> {
+    cancel.check()?;
     let mut file = open_regular(path)?;
+    let before = file.metadata()?;
+    let mut completed = 0u64;
+    progress(0, before.len());
     let mut hash = Sha256::new();
     let mut buf = [0u8; 64 * 1024];
     loop {
@@ -61,7 +75,30 @@ pub fn checksum(path: &Path, cancel: &Cancellation) -> Result<String, Error> {
         if n == 0 {
             break;
         }
+        completed = completed.checked_add(n as u64).ok_or(Error::InputChanged)?;
+        if completed > before.len() {
+            return Err(Error::InputChanged);
+        }
         hash.update(&buf[..n]);
+        progress(completed, before.len());
+    }
+    cancel.check()?;
+    let after = file.metadata()?;
+    let current = fs::metadata(path)?;
+    if completed != before.len()
+        || after.len() != before.len()
+        || after.modified().ok() != before.modified().ok()
+        || current.len() != after.len()
+        || current.modified().ok() != after.modified().ok()
+    {
+        return Err(Error::InputChanged);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if current.dev() != after.dev() || current.ino() != after.ino() {
+            return Err(Error::InputChanged);
+        }
     }
     let digest = hash.finalize();
     let mut text = String::with_capacity(64);
@@ -70,7 +107,10 @@ pub fn checksum(path: &Path, cancel: &Cancellation) -> Result<String, Error> {
         text.push(HEX[(byte >> 4) as usize] as char);
         text.push(HEX[(byte & 15) as usize] as char);
     }
-    Ok(text)
+    Ok(ChecksumInfo {
+        sha256: text,
+        bytes: completed,
+    })
 }
 
 pub fn capabilities() -> Vec<Capability> {
