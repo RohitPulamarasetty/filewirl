@@ -1,2 +1,6 @@
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary
 # Retain complete legal texts while keeping code reviews readable.
 assets/licenses/*-NOTICES.txt linguist-generated=true
