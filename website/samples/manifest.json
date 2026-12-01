@@ -1,75 +1,81 @@
 {
   "source": {
     "path": "samples/sample.png",
-    "bytes": 127156,
-    "sha256": "0050d1f8b64662d8e495c9510ed5a8f715495bca854da0d85d54ea738af7e82b"
+    "filename": "earth.png",
+    "bytes": 453240,
+    "sha256": "86f28619d570ded93a996f0abeb8673f5dcb91ab88465ce8e4b8a7c068db4645"
+  },
+  "credit": {
+    "name": "NASA / Apollo 17",
+    "url": "https://www.nasa.gov/image-article/apollo-17-blue-marble/",
+    "original": "https://www.nasa.gov/wp-content/uploads/2023/03/as17-148-22727_lrg.jpg"
   },
   "actions": {
     "webp": {
       "path": "samples/sample-webp.webp",
-      "filename": "filewirl.webp",
-      "bytes": 112222,
+      "filename": "earth.webp",
+      "bytes": 386668,
       "width": 512,
       "height": 512,
       "format": "webp",
       "title": "Converted to WebP.",
       "detail": "Lossless pixels. Original PNG preserved.",
-      "sha256": "88b0c275f0bbdbf095e78e2bcabbbfb8f226d756fccfd6820c779a18b7bf7cc7"
+      "sha256": "3f1fe89a565ca695749f0ae560e656925b18b1290a53a7ee172f3c4ada1246a4"
     },
     "jpeg": {
       "path": "samples/sample-jpeg.jpg",
-      "filename": "filewirl.jpg",
-      "bytes": 23702,
+      "filename": "earth.jpg",
+      "bytes": 89197,
       "width": 512,
       "height": 512,
       "format": "jpeg",
       "title": "Converted to JPEG.",
-      "detail": "Quality 85. Transparent pixels use a white background.",
-      "sha256": "64fd4184fb7e80f7bc57ed0794b84c211b6edf975dd1a8712e768cecf17a30c1"
+      "detail": "Quality 85. A separate image, with the original preserved.",
+      "sha256": "d2db43d3462f6fd4b2d39bd0e038e5826be566ff68ee0f56a42fd0ff5b618c29"
     },
     "resize": {
       "path": "samples/sample-resize.png",
-      "filename": "filewirl-256.png",
-      "bytes": 56165,
+      "filename": "earth-256.png",
+      "bytes": 132213,
       "width": 256,
       "height": 256,
       "format": "png",
       "title": "Resized to 256 pixels wide.",
       "detail": "Proportions kept. Original PNG preserved.",
-      "sha256": "50531626051dfe49d30f2152782277629fed56113d1afa61d3469fb914a45733"
+      "sha256": "401f9fbd92a6ca04512b2a4da05b59ce4ca5bca0364fba383f25f2c715edc139"
     },
     "rotate": {
       "path": "samples/sample-rotate.png",
-      "filename": "filewirl-rotated.png",
-      "bytes": 145533,
+      "filename": "earth-rotated.png",
+      "bytes": 454426,
       "width": 512,
       "height": 512,
       "format": "png",
       "title": "Rotated 90\u00b0 clockwise.",
       "detail": "A new PNG copy. Original preserved.",
-      "sha256": "6ed29b4fe467ec0ced9392e7a32486450bb32f381af1b5c5b2e0fc7e8e6d13e3"
+      "sha256": "1fe1e236c9e671f4d8d624dfb9cbdbc9d6741e4a3d085743158c1af10c2acda8"
     },
     "compress": {
       "path": "samples/sample-compress.jpg",
-      "filename": "filewirl.jpg",
-      "bytes": 27693,
+      "filename": "earth-small.jpg",
+      "bytes": 96327,
       "width": 512,
       "height": 512,
       "format": "jpeg",
       "title": "Compressed below 100 KB.",
-      "detail": "A measured JPEG result, with a white background.",
-      "sha256": "5abb84f307a1d0d5a63a203e890df858538aa27636c9b3ab725470b5134c9173"
+      "detail": "Measured JPEG output. Original PNG preserved.",
+      "sha256": "0ec312ce45be9baf5700bb6f987bad62de530a293b4230215c0df11a1ff63e18"
     },
     "metadata": {
       "path": "samples/sample-metadata.png",
-      "filename": "filewirl-clean.png",
-      "bytes": 145659,
+      "filename": "earth-clean.png",
+      "bytes": 453240,
       "width": 512,
       "height": 512,
       "format": "png",
       "title": "New PNG copy created.",
       "detail": "EXIF/XMP omitted. This sample contains neither.",
-      "sha256": "38ddbdf16de3397bfd33286fd34ac43d1a17dfce176896664f8c10e3abd1e4b4"
+      "sha256": "86f28619d570ded93a996f0abeb8673f5dcb91ab88465ce8e4b8a7c068db4645"
     }
   }
 }

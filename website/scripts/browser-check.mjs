@@ -1,0 +1,358 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFile, stat, mkdir } from "node:fs/promises";
+import { resolve, extname, sep } from "node:path";
+import { createHash } from "node:crypto";
+import { chromium } from "playwright";
+import { AxeBuilder } from "@axe-core/playwright";
+
+const web = resolve(import.meta.dirname, "..");
+const types = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".json": "application/json",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".webp": "image/webp",
+  ".woff2": "font/woff2",
+  ".ico": "image/x-icon",
+};
+const server = createServer(async (req, res) => {
+  try {
+    const pathname = decodeURIComponent(
+      new URL(req.url, "http://localhost").pathname,
+    );
+    const file = resolve(
+      web,
+      "." + (pathname === "/" ? "/index.html" : pathname),
+    );
+    if (
+      !file.startsWith(web + sep) ||
+      !types[extname(file)] ||
+      !(await stat(file)).isFile()
+    )
+      throw Error("Not found");
+    res.writeHead(200, {
+      "Content-Type": types[extname(file)],
+      "Cache-Control": "no-store",
+    });
+    res.end(await readFile(file));
+  } catch {
+    res.writeHead(404);
+    res.end("Not found");
+  }
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const base = `http://127.0.0.1:${server.address().port}`;
+const captures = process.env.FILEWIRL_CAPTURE_DIR;
+if (captures) await mkdir(captures, { recursive: true });
+async function capture(page, name) {
+  if (captures)
+    await page.screenshot({ path: resolve(captures, name + ".png") });
+}
+let browser;
+const errors = [];
+const checks = [];
+const ready = async (page) => {
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(
+      [...document.images]
+        .filter((i) => i.getAttribute("src"))
+        .map((i) => i.decode()),
+    );
+  });
+};
+try {
+  browser = await chromium.launch({
+    headless: true,
+    ...(process.env.FILEWIRL_CHROMIUM
+      ? { executablePath: process.env.FILEWIRL_CHROMIUM }
+      : {}),
+  });
+  for (const theme of ["light", "dark"])
+    for (const [width, height] of [
+      [1440, 1000],
+      [390, 844],
+      [320, 740],
+    ]) {
+      const context = await browser.newContext({
+        viewport: { width, height },
+        colorScheme: theme,
+        reducedMotion: "reduce",
+      });
+      const page = await context.newPage();
+      page.on("pageerror", (error) => errors.push(error.message));
+      for (const document of ["index.html", "features.html"]) {
+        await page.goto(`${base}/${document}`);
+        await ready(page);
+        assert.equal(
+          await page.locator("html").getAttribute("data-theme"),
+          theme,
+        );
+        assert.equal(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth > innerWidth,
+          ),
+          false,
+          `${document} overflows at ${width}px`,
+        );
+        await capture(page, `${theme}-${width}-${document}`);
+        const audit = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+          .analyze();
+        assert.deepEqual(
+          audit.violations.map((v) => ({
+            id: v.id,
+            targets: v.nodes.map((n) => n.target),
+          })),
+          [],
+          `${theme} ${document} accessibility at ${width}px`,
+        );
+      }
+      await context.close();
+      checks.push(`${theme}: both pages at ${width}px`);
+    }
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1100 },
+    colorScheme: "light",
+  });
+  await context.addInitScript(() => {
+    requestAnimationFrame(() => {
+      window.__firstRenderedTheme = document.documentElement.dataset.theme;
+    });
+  });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => errors.push(error.message));
+  const requests = [];
+  page.on("request", (r) => requests.push(r.url()));
+  await page.goto(base);
+  await ready(page);
+  assert.equal(await page.locator(".theme-select").inputValue(), "system");
+  const resourceBytes = await page.evaluate(() =>
+    performance
+      .getEntriesByType("resource")
+      .reduce((n, r) => n + r.transferSize, 0),
+  );
+  assert(
+    resourceBytes < 800_000,
+    `Initial resource transfer exceeded 800KB: ${resourceBytes}`,
+  );
+  assert(
+    requests.every((url) => url.startsWith(base + "/")),
+    "Unexpected third-party initial request",
+  );
+  await page.locator(".theme-select").selectOption("dark");
+  await page.reload();
+  await ready(page);
+  assert.equal(
+    await page.evaluate(() => window.__firstRenderedTheme),
+    "dark",
+    "Saved appearance was not applied before the first rendered frame",
+  );
+  await page
+    .getByRole("link", { name: "Features", exact: true })
+    .first()
+    .click();
+  await ready(page);
+  assert.equal(await page.locator(".theme-select").inputValue(), "dark");
+  await page.locator(".theme-select").selectOption("system");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.waitForFunction(
+    () => document.documentElement.dataset.theme === "dark",
+  );
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.waitForFunction(
+    () => document.documentElement.dataset.theme === "light",
+  );
+  checks.push("Saved/system appearance, prepaint persistence and navigation");
+  await page.locator("#tool-search").fill("OCR");
+  assert.equal(await page.locator(".tool-row").count(), 1);
+  assert.equal(
+    await page.locator(".tool-row").getAttribute("data-tool"),
+    "pdf-ocr",
+  );
+  await page.locator("#availability-filter").selectOption("source");
+  assert(await page.locator("#empty-search").isVisible());
+  await page.locator("#clear-filters").click();
+  await page.locator('[data-category="audio"]').click();
+  assert.equal(await page.locator(".tool-group").count(), 1);
+  assert.equal(await page.locator(".tool-group h2").textContent(), "Audio");
+  await page.goto(`${base}/features.html?category=pdfs`);
+  await ready(page);
+  assert.equal(await page.locator(".tool-group h2").textContent(), "PDFs");
+  checks.push(
+    "Tool search, availability intersection, empty/reset and linked categories",
+  );
+  await page.goto(base);
+  await ready(page);
+  await page.locator("#wirl").scrollIntoViewIfNeeded();
+  await page.evaluate(() => {
+    window.__nativeImageDrags = 0;
+    document.addEventListener("dragstart", () => window.__nativeImageDrags++);
+  });
+  const source = page.locator("#sample-file"),
+    image = await source.locator("img").boundingBox(),
+    target = await page.locator('[data-action="webp"]').boundingBox();
+  const x = image.x + image.width / 2,
+    y = image.y + image.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 80, y - 40, { steps: 8 });
+  await page.waitForTimeout(200);
+  assert.equal(
+    await page.locator(".drag-preview strong").textContent(),
+    "earth.png",
+  );
+  assert.equal(
+    await page.locator(".drag-preview .file-extension").textContent(),
+    "PNG",
+  );
+  assert.equal(await page.locator(".drag-preview img").count(), 1);
+  assert(
+    (await page.locator(".drag-preview").boundingBox()).height > 100,
+    "Only a thumbnail was picked up",
+  );
+  await capture(page, "complete-file-pickup");
+  assert.equal(
+    await page.evaluate(() => window.__nativeImageDrags),
+    0,
+    "Browser-native image dragging took over",
+  );
+  await page.mouse.move(
+    target.x + target.width / 2,
+    target.y + target.height / 2,
+    { steps: 16 },
+  );
+  await page.mouse.up();
+  await page.locator('#demo-scene[data-state="done"]').waitFor();
+  assert.equal(await page.locator(".drag-preview").count(), 0);
+  assert.equal(await page.locator("#output-name").textContent(), "earth.webp");
+  await capture(page, "complete-file-drop");
+  const awaited = page.waitForEvent("download");
+  await page.locator("#save-sample").click();
+  const download = await awaited;
+  const samples = JSON.parse(
+    await readFile(resolve(web, "samples/manifest.json"), "utf8"),
+  );
+  assert.equal(download.suggestedFilename(), samples.actions.webp.filename);
+  assert.equal(
+    createHash("sha256")
+      .update(await readFile(await download.path()))
+      .digest("hex"),
+    samples.actions.webp.sha256,
+  );
+  checks.push(
+    "Nested photograph pickup moves the complete file and downloads the verified prepared output",
+  );
+  await source.focus();
+  await page.keyboard.press("Enter");
+  assert(
+    await page
+      .locator('[data-action="webp"]')
+      .evaluate((e) => e === document.activeElement),
+  );
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await page.locator("#output-name").filter({ hasText: "earth.jpg" }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(
+    await page.locator("#demo-scene").getAttribute("data-state"),
+    "ready",
+  );
+  await page.locator("#play-demo").click();
+  await page.waitForTimeout(90);
+  await page.locator("#reset-demo").click();
+  await page.waitForTimeout(1000);
+  assert.equal(await page.locator(".drag-preview").count(), 0);
+  assert.equal(
+    await page.locator("#demo-scene").getAttribute("data-state"),
+    "ready",
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.locator("#play-demo").click();
+  await page.locator('#demo-scene[data-state="done"]').waitFor();
+  assert.equal(
+    await page.evaluate(
+      () =>
+        document.getAnimations().filter((a) => a.playState === "running")
+          .length,
+    ),
+    0,
+  );
+  checks.push(
+    "Keyboard selection/reset, animation interruption and reduced motion",
+  );
+  const releases = JSON.parse(
+    await readFile(resolve(web, "downloads.json"), "utf8"),
+  );
+  for (const platform of releases.platforms) {
+    await page
+      .locator(`input[name="platform"][value="${platform.id}"]`)
+      .check();
+    const artifact = platform.artifacts.find((a) => a.verified);
+    assert.equal(
+      await page.locator("#download-primary").getAttribute("href"),
+      artifact
+        ? artifact.url
+        : "https://github.com/RohitPulamarasetty/filewirl/blob/main/CONTRIBUTING.md",
+    );
+  }
+  checks.push(
+    "Platform selector links only to source builds or registry-verified artifacts",
+  );
+  await context.close();
+  const touch = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      reducedMotion: "reduce",
+    }),
+    mobile = await touch.newPage();
+  await mobile.goto(base);
+  await ready(mobile);
+  await mobile.locator("#sample-file").scrollIntoViewIfNeeded();
+  const a = await mobile.locator("#sample-file img").boundingBox(),
+    z = await mobile.locator('[data-action="jpeg"]').boundingBox(),
+    cdp = await touch.newCDPSession(mobile);
+  const sx = a.x + a.width / 2,
+    sy = a.y + a.height / 2,
+    tx = z.x + z.width / 2,
+    ty = z.y + z.height / 2;
+  assert(ty >= 0 && ty < 844);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: sx, y: sy, id: 1 }],
+  });
+  for (let i = 1; i <= 12; i++) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [
+        { x: sx + ((tx - sx) * i) / 12, y: sy + ((ty - sy) * i) / 12, id: 1 },
+      ],
+    });
+    await mobile.waitForTimeout(17);
+  }
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await mobile.locator('#demo-scene[data-state="done"]').waitFor();
+  assert.equal(await mobile.locator("#output-name").textContent(), "earth.jpg");
+  await mobile.locator('[data-action="resize"]').tap();
+  assert.equal(
+    await mobile.locator("#output-name").textContent(),
+    "earth-256.png",
+  );
+  checks.push("Touch drag from the photograph and direct tap alternative");
+  await touch.close();
+  assert.deepEqual(errors, []);
+  console.log(checks.map((s) => `✓ ${s}`).join("\n"));
+  console.log(`Initial resource transfer: ${resourceBytes} bytes.`);
+} finally {
+  await browser?.close();
+  await new Promise((r) => server.close(r));
+}
