@@ -33,7 +33,7 @@ cargo run -p filewirl-cli -- inspect photo.jpg
 
 Use the toolchain in `rust-toolchain.toml`. See [contributing](CONTRIBUTING.md) for builds/tests and the [processing architecture](docs/architecture.md) for format, colour, resource and cancellation limits.
 
-The macOS Wirl connects to the verified image tools. Studio and additional file categories remain in development. The website’s feature catalogue distinguishes working source features, development work and planned tools.
+The macOS Wirl and Studio image workspace connect to the same verified tools. Both are development builds available from source. Additional file categories remain planned. The website’s feature catalogue distinguishes working source features, development work and planned tools.
 
 ### Explore the website
 

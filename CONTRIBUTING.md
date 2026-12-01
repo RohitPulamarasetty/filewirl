@@ -22,6 +22,17 @@ open ../filewirl-build/Filewirl.app
 
 Choose a fresh build directory outside the checkout. The bundle is ad-hoc signed for local development, not notarized or ready for redistribution. Use **Choose images…** in the menu bar, or the Finder **Transform with Filewirl** Service when registered by macOS. Shift-drag is experimental and off by default; it still needs native gesture acceptance testing. macOS may ask for access to protected folders. Grant access through the normal OS dialog or choose files through the file chooser.
 
+To include the on-demand Studio workspace, also install Node.js 22.12 or newer:
+
+```sh
+scripts/build-desktop-macos.sh ../filewirl-desktop-build
+open ../filewirl-desktop-build/Filewirl.app
+```
+
+Choose **Open Studio** from the menu bar. Studio uses a native image chooser and a separate workspace for previews, batch results and image settings. Closing Studio ends its process; closing during processing requests cancellation first. Its native integration has been exercised on Apple silicon macOS; Windows/Linux GUI builds and distribution signing remain unverified. `scripts/build-studio-macos.sh` builds a standalone development Studio instead.
+
+With Pillow installed and a GUI session available, `python3 scripts/check-studio.py ../filewirl-desktop-build/Filewirl.app` checks real menu-to-Studio IPC, PNG/JPEG batch outputs, cancellation and close during encoding. PNG pixels must match independently; JPEG-derived WebP must match a PNG reference from the same decoder. Fixtures and receipts use a temporary directory. Native chooser permissions and assistive technology still require interactive acceptance.
+
 The website is buildless: `python3 -m http.server 4173 --directory website`.
 
 Preserve inputs, validate real outputs and test collision/cancellation paths. Claims about native integration, accessibility and performance need separate runtime evidence. Add only operations the installed engine can actually execute. See the [implemented architecture](docs/architecture.md).
