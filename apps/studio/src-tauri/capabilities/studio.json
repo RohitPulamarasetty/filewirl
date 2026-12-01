@@ -1,0 +1,16 @@
+{
+  "identifier": "studio-local",
+  "description": "Only image workspaces selected by the native chooser.",
+  "windows": ["studio"],
+  "permissions": [
+    "allow-selection",
+    "allow-preview-image",
+    "allow-choose-images",
+    "allow-clear-selection",
+    "allow-run-job",
+    "allow-cancel-job",
+    "allow-reveal-result",
+    "allow-license-text",
+    "core:window:allow-set-theme"
+  ]
+}

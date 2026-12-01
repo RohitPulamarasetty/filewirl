@@ -1,0 +1,251 @@
+use filewirl_core::{Format, Options};
+use serde::Deserialize;
+use std::{
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+#[derive(Default)]
+pub struct ActiveJob {
+    cancelled: AtomicBool,
+    child: Mutex<Option<Child>>,
+}
+impl ActiveJob {
+    pub fn cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Acquire)
+    }
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Release);
+        let mut child = self.child.lock().unwrap();
+        if let Some(child) = child.as_mut() {
+            #[cfg(unix)]
+            // Our unreaped child owns this PID, so it cannot have been reused.
+            unsafe {
+                libc::kill(child.id() as libc::pid_t, libc::SIGINT);
+            }
+            #[cfg(not(unix))]
+            {
+                let _ = child.kill();
+            }
+        }
+    }
+}
+impl Drop for ActiveJob {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.child.get_mut().unwrap().take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+#[derive(Deserialize)]
+pub struct Completed {
+    pub output: PathBuf,
+    pub output_bytes: u64,
+    pub width: u32,
+    pub height: u32,
+}
+#[derive(Deserialize)]
+struct Event {
+    event: String,
+    stage: Option<String>,
+    message: Option<String>,
+    result: Option<Completed>,
+}
+
+fn engine_candidates(executable: &Path) -> Vec<PathBuf> {
+    let mut paths = vec![executable.with_file_name(if cfg!(windows) {
+        "filewirl-engine.exe"
+    } else {
+        "filewirl-engine"
+    })];
+    #[cfg(target_os = "macos")]
+    {
+        // Embedded Studio shares the outer app's signed worker. Never accept
+        // an engine path from renderer arguments, PATH or an environment var.
+        let macos = executable.parent();
+        let contents = macos.and_then(Path::parent);
+        let studio = contents.and_then(Path::parent);
+        let resources = studio.and_then(Path::parent);
+        let outer_contents = resources.and_then(Path::parent);
+        if macos
+            .and_then(Path::file_name)
+            .is_some_and(|s| s == "MacOS")
+            && contents
+                .and_then(Path::file_name)
+                .is_some_and(|s| s == "Contents")
+            && resources
+                .and_then(Path::file_name)
+                .is_some_and(|s| s == "Resources")
+            && outer_contents
+                .and_then(Path::file_name)
+                .is_some_and(|s| s == "Contents")
+        {
+            paths.push(outer_contents.unwrap().join("MacOS/filewirl-engine"));
+        }
+    }
+    paths
+}
+
+fn worker_command(executable: &Path, temporary: &Path) -> Command {
+    let mut command = Command::new(executable);
+    command
+        .arg("worker")
+        .env_clear()
+        .env("TMPDIR", temporary)
+        .env("TMP", temporary)
+        .env("TEMP", temporary)
+        .env("LANG", "en_US.UTF-8");
+    #[cfg(not(windows))]
+    command.env("PATH", "/usr/bin:/bin");
+    #[cfg(windows)]
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        command
+            .env("PATH", PathBuf::from(&root).join("System32"))
+            .env("SystemRoot", root);
+    }
+    command
+}
+
+pub fn convert(
+    input: &Path,
+    format: Format,
+    options: &Options,
+    job: &ActiveJob,
+    progress: impl Fn(String),
+) -> Result<Completed, String> {
+    if job.cancelled() {
+        return Err("Cancelled.".into());
+    }
+    let executable = engine_candidates(&std::env::current_exe().map_err(|e| e.to_string())?)
+        .into_iter()
+        .find(|path| path.is_file())
+        .ok_or("The bundled processing engine is missing.")?;
+    let mut child = worker_command(&executable, &std::env::temp_dir())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| "The bundled processing engine could not start.".to_owned())?;
+    let mut stdout = child.stdout.take().unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    *job.child.lock().unwrap() = Some(child);
+    if job.cancelled() {
+        job.cancel();
+    }
+    let request = filewirl_core::Request {
+        protocol: 1,
+        input: input.to_owned(),
+        to: format,
+        options: options.clone(),
+        output_dir: None,
+    };
+    let operation = (|| {
+        serde_json::to_writer(&mut stdin, &request).map_err(|e| e.to_string())?;
+        stdin.flush().map_err(|e| e.to_string())?;
+        drop(stdin);
+        let mut pending = Vec::new();
+        let mut total = 0;
+        let mut completed = None;
+        let mut failure = None;
+        let mut chunk = [0; 4096];
+        loop {
+            let count = stdout.read(&mut chunk).map_err(|e| e.to_string())?;
+            if count == 0 {
+                break;
+            }
+            total += count;
+            if total > 262_144 {
+                return Err("The engine response exceeded its limit.".into());
+            }
+            pending.extend_from_slice(&chunk[..count]);
+            while let Some(end) = pending.iter().position(|b| *b == b'\n') {
+                let event: Event = serde_json::from_slice(&pending[..end])
+                    .map_err(|_| "The engine returned an invalid response.".to_owned())?;
+                pending.drain(..=end);
+                if let Some(stage) = event.stage {
+                    progress(stage);
+                }
+                if event.event == "completed" {
+                    completed = event.result;
+                }
+                if event.event == "failed" {
+                    failure = event.message;
+                }
+            }
+        }
+        let mut child = job.child.lock().unwrap().take().unwrap();
+        let status = child.wait().map_err(|e| e.to_string())?;
+        if status.success() {
+            completed.ok_or_else(|| "The engine returned no validated result.".into())
+        } else {
+            Err(failure.unwrap_or_else(|| {
+                if job.cancelled() {
+                    "Cancelled.".into()
+                } else {
+                    "The image could not be processed.".into()
+                }
+            }))
+        }
+    })();
+    // Protocol/I/O failures must not orphan a worker or retain its processing lease.
+    if let Some(mut child) = job.child.lock().unwrap().take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    operation
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn worker_keeps_the_parent_temporary_directory_for_shared_admission() {
+        let command = worker_command(Path::new("filewirl-engine"), Path::new("job-temp"));
+        let values: std::collections::HashMap<_, _> = command.get_envs().collect();
+        for key in ["TMPDIR", "TMP", "TEMP"] {
+            assert_eq!(
+                values[std::ffi::OsStr::new(key)],
+                Some(std::ffi::OsStr::new("job-temp"))
+            );
+        }
+        assert!(!values.contains_key(std::ffi::OsStr::new("HOME")));
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn embedded_studio_uses_only_its_outer_bundle_worker() {
+        let paths = engine_candidates(Path::new(
+            "/Applications/Filewirl.app/Contents/Resources/Filewirl Studio.app/Contents/MacOS/filewirl-studio",
+        ));
+        assert_eq!(paths.len(), 2);
+        assert_eq!(
+            paths[1],
+            PathBuf::from("/Applications/Filewirl.app/Contents/MacOS/filewirl-engine")
+        );
+        assert_eq!(
+            engine_candidates(Path::new("/tmp/unrelated/filewirl-studio")).len(),
+            1
+        );
+    }
+    #[test]
+    fn cancellation_prevents_spawn() {
+        let job = ActiveJob::default();
+        job.cancel();
+        assert!(
+            convert(
+                Path::new("missing.png"),
+                Format::Png,
+                &Options::default(),
+                &job,
+                |_| {}
+            )
+            .is_err()
+        );
+        assert!(job.child.lock().unwrap().is_none());
+    }
+}

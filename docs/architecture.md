@@ -31,4 +31,10 @@ Each operation starts the bundled CLI through Foundation Process with fixed exec
 
 Automated checks cover action availability, radial geometry and cancellation before process launch. A native button-to-worker conversion has been tested on Apple silicon. Finder gestures, protected-folder chooser access, VoiceOver, multiple displays/Spaces and signed distribution require further interactive validation. Compilation and geometry tests do not establish that integration evidence.
 
-Studio, other native platform hosts, optional engines and release installers remain separate components to document when implemented.
+## Studio workspace
+
+`apps/studio` compiles Svelte/TypeScript assets into a separate Tauri 2 process, opened on demand by the menu-bar host. It exits when its window closes. The embedded macOS bundle shares the outer app’s worker; standalone Studio uses a sibling worker. Engine paths come from the bundle layout, never renderer input, shell lookup or an environment override.
+
+The native chooser issues opaque selection tokens. Renderer commands accept tokens and typed image options; input paths are omitted from serialized selections. The capability list allows only workspace commands and native theme selection, with no general filesystem or shell API. A restrictive content policy disallows remote content. Previews use bounded regular-file reads and decode limits; one blocking preview owns admission until it finishes. Stale frontend preview requests cannot replace the current selection. Processing uses the same serial worker protocol and per-user admission lock as Wirl.
+
+Studio provides image format, quality, target-byte, resize, rotation and flip controls, per-file batch results, on-demand previews, cancellation and native reveal. Light/Dark/System appearance is saved locally. The About dialog provides the software license and packaged third-party notices. Actual native-webview IPC, output pixels, cancellation and close-during-encoding have been exercised on Apple silicon macOS. Browser mock tests establish UI behavior only. Native chooser permissions, assistive technology, Windows/Linux GUI integration and release packaging need separate acceptance; Linux portal dependencies also need maintenance review before distribution. Other file categories and optional engines remain unimplemented.
