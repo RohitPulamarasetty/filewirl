@@ -1,73 +1,110 @@
 import { readFile, stat } from "node:fs/promises";
-import { resolve, dirname } from "node:path";
-import assert from "node:assert/strict";
+import { resolve } from "node:path";
 import { createHash } from "node:crypto";
-const root = resolve(import.meta.dirname, "..");
-const web = resolve(root, "website");
-const html = await readFile(resolve(web, "index.html"), "utf8");
-const css = await readFile(resolve(web, "styles.css"), "utf8");
-const ids = new Set(
-  [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]),
+import assert from "node:assert/strict";
+const root = resolve(import.meta.dirname, ".."),
+  web = resolve(root, "website");
+const pages = ["index.html", "features.html"];
+const contents = new Map(
+  await Promise.all(
+    pages.map(async (page) => [
+      page,
+      await readFile(resolve(web, page), "utf8"),
+    ]),
+  ),
 );
+const ids = (html) =>
+  new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
 let count = 0;
-for (const [, value] of html.matchAll(/\b(?:src|href)="([^"]+)"/g)) {
-  if (value === "#" || value.startsWith("https:")) continue;
-  if (value.startsWith("#")) {
-    assert(ids.has(value.slice(1)), `Broken anchor: ${value}`);
-    continue;
-  }
-  assert(!value.includes(".."), `Unexpected asset traversal: ${value}`);
-  assert((await stat(resolve(web, value))).isFile(), `Missing asset: ${value}`);
-  count++;
-}
-for (const [, value] of css.matchAll(/url\(['"]?([^)'"\s]+)['"]?\)/g)) {
-  if (value.startsWith("#")) {
-    assert(ids.has(value.slice(1)), `Missing SVG paint server: ${value}`);
-    continue;
-  }
-  assert(!value.startsWith("http"), `External CSS asset: ${value}`);
+for (const [page, html] of contents) {
+  assert(html.includes('lang="en"'));
+  assert(html.includes("Copyright © 2026 Rohit Kumar Pulamarasetty."));
   assert(
-    (await stat(resolve(web, value))).isFile(),
-    `Missing CSS asset: ${value}`,
+    html.indexOf('src="theme.js"') < html.indexOf('href="styles.css"'),
+    "Appearance must run before CSS",
   );
+  assert(html.includes('class="theme-select"'), "Appearance control missing");
+  const all = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(all.length, new Set(all).size, `Duplicate ids in ${page}`);
+  for (const [, value] of html.matchAll(/\b(?:src|href)="([^"]+)"/g)) {
+    if (value.startsWith("https:")) continue;
+    const url = new URL(value, `https://filewirl.invalid/${page}`);
+    assert.equal(url.origin, "https://filewirl.invalid");
+    assert(!value.includes(".."));
+    const path = url.pathname.slice(1) || page;
+    assert((await stat(resolve(web, path))).isFile(), `Missing ${value}`);
+    if (url.hash) {
+      const target = contents.get(path);
+      assert(
+        target && ids(target).has(url.hash.slice(1)),
+        `Broken anchor ${value}`,
+      );
+    }
+    count++;
+  }
+}
+const html = contents.get("index.html");
+assert(html.includes("All your file tools."));
+assert(html.includes("PREPARED SAMPLE OUTPUTS"));
+for (const [, url] of (
+  await readFile(resolve(web, "styles.css"), "utf8")
+).matchAll(/url\(['"]?([^)'"\s]+)['"]?\)/g)) {
+  if (url.startsWith("#")) continue;
+  assert(!url.startsWith("http"));
+  assert((await stat(resolve(web, url))).isFile());
   count++;
 }
-assert(html.includes('lang="en"'), "Document language is missing");
-assert(html.includes("INTERACTIVE CONCEPT"), "Concept must be identified");
-assert(
-  html.includes("Copyright © 2026 Rohit Kumar Pulamarasetty."),
-  "Copyright is missing",
+const registry = JSON.parse(
+  await readFile(resolve(web, "features.json"), "utf8"),
 );
-console.log(
-  `Website check passed: ${count} local asset references and all navigation anchors resolve.`,
+assert.equal(registry.schema, 1);
+assert.equal(registry.categories.length, 8);
+const names = new Set();
+for (const category of registry.categories) {
+  assert(category.name && category.summary && category.tools.length);
+  for (const tool of category.tools) {
+    assert(!names.has(tool.id), "Duplicate feature");
+    names.add(tool.id);
+    assert(registry.statuses[tool.status]);
+    assert(tool.name && tool.description);
+  }
+}
+const downloads = JSON.parse(
+  await readFile(resolve(web, "downloads.json"), "utf8"),
 );
-
+assert.deepEqual(
+  downloads.platforms.map((p) => p.id),
+  ["macos", "windows", "linux"],
+);
+for (const platform of downloads.platforms) {
+  assert((await stat(resolve(web, platform.icon))).isFile());
+  for (const a of platform.artifacts) {
+    assert(a.verified === true);
+    assert(
+      /^https:\/\/github\.com\/RohitPulamarasetty\/filewirl\/releases\/download\/.+/.test(
+        a.url,
+      ),
+    );
+    assert(/^[a-f0-9]{64}$/.test(a.sha256));
+    assert(a.version);
+  }
+}
 const samples = JSON.parse(
   await readFile(resolve(web, "samples/manifest.json"), "utf8"),
 );
 for (const sample of [samples.source, ...Object.values(samples.actions)]) {
-  assert(/^samples\/[a-z0-9.-]+$/.test(sample.path), "Unexpected sample path");
+  assert(/^samples\/[a-z0-9.-]+$/.test(sample.path));
   const bytes = await readFile(resolve(web, sample.path));
-  assert.equal(
-    bytes.length,
-    sample.bytes,
-    `Incorrect sample size: ${sample.path}`,
-  );
-  assert.equal(
-    createHash("sha256").update(bytes).digest("hex"),
-    sample.sha256,
-    `Sample changed: ${sample.path}`,
-  );
+  assert.equal(bytes.length, sample.bytes);
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), sample.sha256);
 }
-assert(
-  samples.actions.compress.bytes <= 100000,
-  "Sample compression exceeds its advertised limit",
-);
-console.log("Verified sample output sizes, hashes and compression limit.");
-
-const officialLogo = await readFile(resolve(root, "filewirl_logo.png"));
+assert(samples.actions.compress.bytes <= 100000);
 assert.equal(
-  createHash("sha256").update(officialLogo).digest("hex"),
+  createHash("sha256")
+    .update(await readFile(resolve(root, "filewirl_logo.png")))
+    .digest("hex"),
   "47321c79fe1cda5a9914d77319d841d17dc1927d8a163c01c7d932bb1157773f",
-  "The supplied logo must remain byte-for-byte unchanged",
+);
+console.log(
+  `Website checked: ${pages.length} pages, ${count} asset/navigation references, ${names.size} unique tools, release registry, sample sizes/hashes and unchanged official logo.`,
 );

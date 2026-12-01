@@ -1,0 +1,25 @@
+{
+  "platforms": [
+    {
+      "id": "macos",
+      "name": "macOS",
+      "icon": "assets/icons/apple.svg",
+      "description": "The native macOS development app can be built from source. A signed installer is not available yet.",
+      "artifacts": []
+    },
+    {
+      "id": "windows",
+      "name": "Windows",
+      "icon": "assets/icons/windows11.svg",
+      "description": "The shared processing core is tested on Windows. The desktop app and installer are planned.",
+      "artifacts": []
+    },
+    {
+      "id": "linux",
+      "name": "Linux",
+      "icon": "assets/icons/linux.svg",
+      "description": "The shared processing core is tested on Linux. The desktop app and packages are planned.",
+      "artifacts": []
+    }
+  ]
+}
