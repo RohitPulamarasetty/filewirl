@@ -18,9 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var smokeResults: [ConvertedFile] = []
 
   func applicationDidFinishLaunching(_ notification: Notification) {
-    UserDefaults.standard.register(defaults: ["darkAppearance": true])
     NSApp.setActivationPolicy(.accessory)
-    NSApp.appearance = NSAppearance(named: Palette.dark ? .darkAqua : .aqua)
+    NSApp.appearance = FilewirlTheme.stored().appearance
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     if let button = item.button {
       button.image = NSImage(
@@ -320,18 +319,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     alert.messageText = "Filewirl settings"
     alert.informativeText =
       "Shift-drag Wirl is experimental and off by default. It may conflict with apps that use Shift while dragging. The file chooser and Finder Service remain available. Processing stays local, and originals are preserved."
-    let appearance = NSButton(checkboxWithTitle: "Use dark appearance", target: nil, action: nil)
-    appearance.state = Palette.dark ? .on : .off
-    appearance.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
-    alert.accessoryView = appearance
+    let view = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 32))
+    let label = NSTextField(labelWithString: "Appearance")
+    label.frame = NSRect(x: 0, y: 6, width: 100, height: 20)
+    let appearance = NSPopUpButton(frame: NSRect(x: 110, y: 2, width: 170, height: 28))
+    appearance.addItems(withTitles: FilewirlTheme.allCases.map(\.title))
+    appearance.selectItem(withTitle: FilewirlTheme.stored().title)
+    appearance.setAccessibilityLabel("Appearance")
+    view.addSubview(label)
+    view.addSubview(appearance)
+    alert.accessoryView = view
     alert.addButton(withTitle: "Save")
     alert.addButton(withTitle: "Cancel")
     NSApp.activate(ignoringOtherApps: true)
     if alert.runModal() == .alertFirstButtonReturn {
-      UserDefaults.standard.set(appearance.state == .on, forKey: "darkAppearance")
-      NSApp.appearance = NSAppearance(named: Palette.dark ? .darkAqua : .aqua)
-      wheel?.close()
-      feedback?.close()
+      let theme = FilewirlTheme.allCases[appearance.indexOfSelectedItem]
+      UserDefaults.standard.set(theme.rawValue, forKey: "appearance")
+      NSApp.appearance = theme.appearance
     }
   }
   @objc private func about() {

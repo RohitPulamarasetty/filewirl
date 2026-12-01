@@ -1,6 +1,15 @@
 import AppKit
 
 @MainActor
+private final class FeedbackBackground: NSView {
+  var onAppearanceChanged: (() -> Void)?
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    onAppearanceChanged?()
+  }
+}
+
+@MainActor
 final class FeedbackPanel: NSPanel {
   override var canBecomeKey: Bool { true }
   private let headline = NSTextField(labelWithString: "")
@@ -22,12 +31,12 @@ final class FeedbackPanel: NSPanel {
     backgroundColor = .clear
     hasShadow = true
     hidesOnDeactivate = false
-    let root = NSView(frame: NSRect(origin: .zero, size: frame.size))
+    let root = FeedbackBackground(frame: NSRect(origin: .zero, size: frame.size))
     root.wantsLayer = true
     root.layer?.backgroundColor = Palette.paper.cgColor
     root.layer?.cornerRadius = 12
     contentView = root
-    appearance = NSAppearance(named: Palette.dark ? .darkAqua : .aqua)
+    root.onAppearanceChanged = { [weak self] in self?.refreshAppearance() }
     headline.frame = NSRect(x: 20, y: 87, width: 310, height: 21)
     headline.font = .systemFont(ofSize: 15, weight: .semibold)
     headline.textColor = Palette.ink
@@ -46,6 +55,11 @@ final class FeedbackPanel: NSPanel {
     button.target = self
     button.action = #selector(performAction)
     root.addSubview(button)
+  }
+  private func refreshAppearance() {
+    contentView?.layer?.backgroundColor = Palette.paper.cgColor
+    headline.textColor = Palette.ink
+    detail.textColor = Palette.ink
   }
   func processing(file: String, stage: String, cancel: @escaping () -> Void) {
     headline.stringValue = stage
