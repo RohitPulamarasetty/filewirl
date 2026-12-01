@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "availability": "Working today: static image tools and SHA-256 checksums from source. Native macOS integration is in development. The full catalogue includes planned tools; desktop installers are not released.",
+  "availability": "Image tools and SHA-256 checksums work from source. The catalogue also includes planned tools; desktop installers are not yet released.",
   "statuses": {
     "source": "Working in source",
     "development": "In development",

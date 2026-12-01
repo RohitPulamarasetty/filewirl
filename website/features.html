@@ -80,11 +80,21 @@
     <main id="main" class="features-main">
       <section class="features-heading wrap">
         <p class="eyebrow">THE FILEWIRL TOOLKIT</p>
-        <h1>Explore the toolkit.</h1>
-        <p>Image, PDF, media, document and file utilities. All in one place.</p>
+        <h1>Find the right tool.</h1>
+        <p>Start with a file type. Find what you need to do.</p>
+        <div
+          class="format-browser"
+          data-format-browser
+          role="group"
+          aria-label="Browse file types"
+        ></div>
         <p class="availability-note" data-availability>Loading availability…</p>
       </section>
-      <section class="directory wrap" aria-label="Feature directory">
+      <section
+        class="directory wrap"
+        id="directory"
+        aria-label="Feature directory"
+      >
         <aside class="category-nav">
           <h2>Categories</h2>
           <div
@@ -94,6 +104,10 @@
           ></div>
         </aside>
         <div class="directory-content">
+          <div class="directory-heading">
+            <h2 id="directory-heading">All tools</h2>
+            <span>FILEWIRL / TOOL DIRECTORY</span>
+          </div>
           <div class="directory-controls">
             <label class="search-label"
               ><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -104,7 +118,8 @@
                 type="search"
                 aria-label="Search tools"
                 placeholder="Find a tool: OCR, resize, checksum…"
-                autocomplete="off" /></label
+                autocomplete="off"
+              /><kbd aria-hidden="true">/</kbd></label
             ><select
               id="availability-filter"
               aria-label="Filter by availability"
@@ -149,6 +164,19 @@
               The searchable catalogue needs JavaScript.
               <a href="features.json">Read the structured feature catalogue</a>.
             </p></noscript
+          >
+        </div>
+      </section>
+      <section class="features-cta">
+        <div class="wrap">
+          <div>
+            <p class="eyebrow">ONE APP. YOUR WHOLE TOOLKIT.</p>
+            <h2>Keep your file tools close.</h2>
+          </div>
+          <a class="button button-white" href="index.html#downloads"
+            ><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg
+            >Download Filewirl</a
           >
         </div>
       </section>

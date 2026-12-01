@@ -63,12 +63,15 @@ if (downloads) {
         document.querySelector("#download-explanation").textContent = artifact
           ? `Verified release ${artifact.version}.`
           : platform.description;
-        primary.href = artifact
-          ? artifact.url
-          : "https://github.com/RohitPulamarasetty/filewirl/blob/main/CONTRIBUTING.md";
-        primary.textContent = artifact
+        primary.href = artifact ? artifact.url : data.source_archive;
+        let label = primary.querySelector("span");
+        if (!label) {
+          label = document.createElement("span");
+          primary.replaceChildren(label);
+        }
+        label.textContent = artifact
           ? `Download for ${platform.name}`
-          : "Build from source";
+          : "Download source";
         primary.toggleAttribute("download", !!artifact);
       }
       for (const platform of data.platforms) {
@@ -100,4 +103,33 @@ if (downloads) {
       document.querySelector("#download-explanation").textContent =
         "Check GitHub Releases for verified downloads, or build from source.";
     });
+}
+
+const header = document.querySelector(".site-header");
+let scrollFrame;
+function updateHeader() {
+  scrollFrame = null;
+  header?.classList.toggle("is-scrolled", scrollY > 16);
+}
+addEventListener(
+  "scroll",
+  () => {
+    if (!scrollFrame) scrollFrame = requestAnimationFrame(updateHeader);
+  },
+  { passive: true },
+);
+updateHeader();
+
+for (const info of document.querySelectorAll(".preview-info")) {
+  info.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && info.open) {
+      event.preventDefault();
+      event.stopPropagation();
+      info.open = false;
+      info.querySelector("summary").focus();
+    }
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (!info.contains(event.target)) info.open = false;
+  });
 }
