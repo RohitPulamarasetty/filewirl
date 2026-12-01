@@ -2,6 +2,10 @@ fn main() {
     let attributes =
         tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
             "selection",
+            "utility_selection",
+            "choose_files",
+            "clear_files",
+            "hash_files",
             "preview_image",
             "choose_images",
             "clear_selection",

@@ -888,3 +888,166 @@ textarea.licenses {
   background: var(--surface);
   font-size: 11px;
 }
+
+.checksum-workspace {
+  margin: 0 32px 40px;
+  max-width: 1100px;
+}
+.checksum-intro {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  border-block: 1px solid var(--line);
+  padding: 26px 0;
+  margin-bottom: 30px;
+}
+.hash-mark {
+  font-size: 56px;
+  font-weight: 450;
+  color: var(--accent);
+  line-height: 1;
+}
+.checksum-intro h2 {
+  font-size: 19px;
+  letter-spacing: -0.6px;
+  margin: 0 0 7px;
+}
+.checksum-intro p,
+.checksum-empty p,
+.checksum-compare p,
+.checksum-hint {
+  color: var(--muted);
+  line-height: 1.7;
+  max-width: 580px;
+  margin: 0;
+}
+.checksum-empty {
+  padding: 65px 0 80px;
+  text-align: center;
+}
+.checksum-empty h2 {
+  font-size: 32px;
+  letter-spacing: -1px;
+}
+.checksum-empty p {
+  margin: 0 auto 24px;
+  max-width: 350px;
+}
+.checksum-files {
+  border-top: 1px solid var(--line);
+}
+.checksum-files article {
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+}
+.checksum-file-heading {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.checksum-file-heading strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.checksum-file-heading small {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.hash-complete {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.checksum-label {
+  display: block;
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 1px;
+  margin-top: 14px;
+}
+.hash-value {
+  width: 100%;
+  margin-top: 7px;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 13px;
+}
+.checksum-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 22px 0;
+}
+.checksum-controls p {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.checksum-controls progress {
+  accent-color: var(--accent);
+  height: 5px;
+  width: 100%;
+  display: block;
+}
+.checksum-controls > div {
+  flex: 1;
+}
+.checksum-controls button,
+.checksum-compare button {
+  flex-shrink: 0;
+}
+.checksum-controls > button:not(.choose),
+.checksum-compare button {
+  padding: 10px 18px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.checksum-compare {
+  padding: 26px 0;
+  border-top: 1px solid var(--line);
+}
+.checksum-compare label {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 9px;
+}
+.checksum-compare > div {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+}
+.checksum-compare input {
+  min-width: 0;
+  flex: 1;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px;
+  font-family: ui-monospace, monospace;
+}
+.checksum-compare p[role="status"] {
+  margin-top: 14px;
+  color: var(--ink);
+}
+.checksum-hint {
+  font-size: 11px;
+}
+@media (max-width: 800px) {
+  .checksum-workspace {
+    margin-inline: 24px;
+  }
+  .hash-value {
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+}

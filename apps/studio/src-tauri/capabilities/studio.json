@@ -1,9 +1,13 @@
 {
   "identifier": "studio-local",
-  "description": "Only image workspaces selected by the native chooser.",
+  "description": "Only local workspaces selected by the native chooser.",
   "windows": ["studio"],
   "permissions": [
     "allow-selection",
+    "allow-utility-selection",
+    "allow-choose-files",
+    "allow-clear-files",
+    "allow-hash-files",
     "allow-preview-image",
     "allow-choose-images",
     "allow-clear-selection",
