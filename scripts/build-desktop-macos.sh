@@ -1,0 +1,31 @@
+#!/bin/bash
+# The menu-bar host embeds a separate, on-demand Studio and one shared worker.
+set -euo pipefail
+if [[ $(uname -s) != Darwin || $# != 1 ]]; then
+  echo 'Usage (macOS): scripts/build-desktop-macos.sh OUTPUT_DIRECTORY' >&2
+  exit 2
+fi
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+mkdir -p "$1"
+DEST=$(cd "$1" && pwd)
+if [[ "$DEST" == "$ROOT" || "$DEST" == "$ROOT/"* || -e "$DEST/Filewirl.app" || -e "$DEST/native" || -e "$DEST/studio" ]]; then
+  echo 'Choose a fresh output directory outside the source checkout.' >&2
+  exit 2
+fi
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$DEST/rust-target}"
+CARGO_TARGET_DIR=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$CARGO_TARGET_DIR")
+if [[ "$CARGO_TARGET_DIR" == "$ROOT" || "$CARGO_TARGET_DIR" == "$ROOT/"* ]]; then
+  echo 'CARGO_TARGET_DIR must be outside the source checkout.' >&2
+  exit 2
+fi
+"$ROOT/scripts/build-macos.sh" "$DEST/native"
+"$ROOT/scripts/build-studio-macos.sh" "$DEST/studio"
+APP="$DEST/native/Filewirl.app"
+STUDIO="$APP/Contents/Resources/Filewirl Studio.app"
+mv "$DEST/studio/Filewirl Studio.app" "$STUDIO"
+rm "$STUDIO/Contents/MacOS/filewirl-engine"
+codesign --force --sign - "$STUDIO"
+codesign --force --sign - "$APP"
+codesign --verify --deep --strict --verbose=2 "$APP"
+mv "$APP" "$DEST/Filewirl.app"
+printf 'Development desktop bundle: %s\n' "$DEST/Filewirl.app"

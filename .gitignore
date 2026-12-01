@@ -10,3 +10,5 @@ target/
 /.private/
 /docs/STATUS.md
 /docs/RESEARCH.md
+__pycache__/
+*.py[cod]

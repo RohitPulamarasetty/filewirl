@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Filewirl Studio",
+  "version": "0.1.0",
+  "identifier": "io.github.rohitpulamarasetty.filewirl.studio.dev",
+  "build": { "frontendDist": "../dist" },
+  "app": {
+    "windows": [
+      {
+        "label": "studio",
+        "title": "Filewirl Studio",
+        "width": 1160,
+        "height": 780,
+        "minWidth": 760,
+        "minHeight": 580
+      }
+    ],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-src 'none'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["../../../assets/brand/filewirl-512.png"],
+    "copyright": "Copyright © 2026 Rohit Kumar Pulamarasetty."
+  }
+}
