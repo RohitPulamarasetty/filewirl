@@ -42,6 +42,57 @@
         availability = document.querySelector("#availability-filter"),
         filters = document.querySelector("#category-filters");
       const total = data.categories.reduce((n, c) => n + c.tools.length, 0);
+      const formats = document.querySelector("[data-format-browser]");
+      for (const group of data.categories) {
+        const button = create("button", "format-choice");
+        button.type = "button";
+        button.dataset.category = group.id;
+        button.setAttribute("aria-pressed", String(category === group.id));
+        button.setAttribute("aria-label", `Browse ${group.name}`);
+        const file = create("span", "format-file");
+        const paper = document.createElementNS(
+          "http://www.w3.org/2000/svg",
+          "svg",
+        );
+        paper.setAttribute("viewBox", "0 0 72 88");
+        paper.setAttribute("aria-hidden", "true");
+        const path = document.createElementNS(
+          "http://www.w3.org/2000/svg",
+          "path",
+        );
+        path.setAttribute(
+          "d",
+          "M12 1h28l31 31v43a12 12 0 0 1-12 12H12A11 11 0 0 1 1 76V12A11 11 0 0 1 12 1Zm28 0v20a11 11 0 0 0 11 11h20",
+        );
+        paper.append(path);
+        file.append(paper, create("b", "", group.format));
+        button.append(file, create("span", "", group.name));
+        button.addEventListener("click", () => {
+          category = group.id;
+          history.replaceState(null, "", `features.html?category=${category}`);
+          render();
+          document.querySelector("#directory").scrollIntoView({
+            behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+              ? "instant"
+              : "smooth",
+            block: "start",
+          });
+        });
+        formats?.append(button);
+      }
+      document.addEventListener("keydown", (event) => {
+        if (
+          event.key === "/" &&
+          !event.metaKey &&
+          !event.ctrlKey &&
+          !event.altKey &&
+          !event.target.closest("input,textarea,select,[contenteditable]")
+        ) {
+          event.preventDefault();
+          search.focus();
+          search.select();
+        }
+      });
       for (const item of [
         { id: "all", name: "All tools", tools: Array(total) },
         ...data.categories,
@@ -69,10 +120,14 @@
       }
       function render() {
         const query = search.value.trim().toLocaleLowerCase();
+        document.querySelector("#directory-heading").textContent = query
+          ? "Search results"
+          : data.categories.find((group) => group.id === category)?.name ||
+            "All tools";
         let count = 0;
         directory.replaceChildren();
-        filters
-          .querySelectorAll("button")
+        document
+          .querySelectorAll(".category-filter, .format-choice")
           .forEach((b) =>
             b.setAttribute(
               "aria-pressed",
@@ -96,7 +151,13 @@
           const heading = create("div", "tool-group-heading");
           const name = create("h2", "", group.name);
           name.id = `category-${group.id}`;
-          heading.append(name, create("p", "", group.summary));
+          const title = create("div");
+          title.append(name, create("p", "", group.summary));
+          heading.append(
+            create("span", "group-format", group.format),
+            title,
+            create("span", "group-tool-count", `${tools.length} tools`),
+          );
           section.append(heading);
           const list = create("ul", "tool-list");
           for (const tool of tools) {
@@ -121,6 +182,14 @@
           }
           section.append(list);
           directory.append(section);
+          if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+            section.animate(
+              [
+                { opacity: 0, translate: "0 7px" },
+                { opacity: 1, translate: "0 0" },
+              ],
+              { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" },
+            );
         }
         document.querySelector("#tool-count").textContent =
           `${count} of ${total} tools${query ? ` matching “${search.value.trim()}”` : ""}`;

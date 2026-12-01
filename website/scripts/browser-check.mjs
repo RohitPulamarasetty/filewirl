@@ -178,18 +178,51 @@ try {
   await page.locator("#availability-filter").selectOption("source");
   assert(await page.locator("#empty-search").isVisible());
   await page.locator("#clear-filters").click();
-  await page.locator('[data-category="audio"]').click();
+  await page.locator('.category-filter[data-category="audio"]').click();
   assert.equal(await page.locator(".tool-group").count(), 1);
   assert.equal(await page.locator(".tool-group h2").textContent(), "Audio");
   await page.goto(`${base}/features.html?category=pdfs`);
   await ready(page);
   assert.equal(await page.locator(".tool-group h2").textContent(), "PDFs");
+  await page.getByRole("button", { name: "Browse Video", exact: true }).click();
+  assert.equal(await page.locator(".tool-group h2").textContent(), "Video");
+  await page.locator("#directory-heading").focus();
+  await page.keyboard.press("/");
+  assert(
+    await page
+      .locator("#tool-search")
+      .evaluate((el) => el === document.activeElement),
+  );
   checks.push(
     "Tool search, availability intersection, empty/reset and linked categories",
   );
   await page.goto(base);
   await ready(page);
   await page.locator("#wirl").scrollIntoViewIfNeeded();
+  assert.equal(
+    Math.round((await page.locator(".site-header").boundingBox()).y),
+    0,
+  );
+  assert.equal(await page.locator(".demo-footnote").count(), 0);
+  assert.equal(
+    await page.locator(".sample-thumbnail").evaluate((image) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = 1;
+      const context = canvas.getContext("2d");
+      context.drawImage(image, 0, 0);
+      return context.getImageData(0, 0, 1, 1).data[3];
+    }),
+    0,
+    "Sample thumbnail must have a transparent background",
+  );
+  await page.locator(".preview-info summary").click();
+  assert(await page.locator(".preview-info").evaluate((el) => el.open));
+  await page.keyboard.press("Escape");
+  assert.equal(
+    await page.locator(".preview-info").evaluate((el) => el.open),
+    false,
+  );
   await page.evaluate(() => {
     window.__nativeImageDrags = 0;
     document.addEventListener("dragstart", () => window.__nativeImageDrags++);
@@ -296,9 +329,7 @@ try {
     const artifact = platform.artifacts.find((a) => a.verified);
     assert.equal(
       await page.locator("#download-primary").getAttribute("href"),
-      artifact
-        ? artifact.url
-        : "https://github.com/RohitPulamarasetty/filewirl/blob/main/CONTRIBUTING.md",
+      artifact ? artifact.url : releases.source_archive,
     );
   }
   checks.push(

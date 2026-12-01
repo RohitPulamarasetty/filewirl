@@ -45,7 +45,9 @@ for (const [page, html] of contents) {
 }
 const html = contents.get("index.html");
 assert(html.includes("All your file tools."));
-assert(html.includes("PREPARED SAMPLE OUTPUTS"));
+assert(html.includes("prepared outputs"));
+assert(html.includes("demo-window") && html.includes("preview-info"));
+assert(!html.includes('class="demo-footnote"'));
 for (const [, url] of (
   await readFile(resolve(web, "styles.css"), "utf8")
 ).matchAll(/url\(['"]?([^)'"\s]+)['"]?\)/g)) {
@@ -75,6 +77,10 @@ const downloads = JSON.parse(
 assert.deepEqual(
   downloads.platforms.map((p) => p.id),
   ["macos", "windows", "linux"],
+);
+assert.equal(
+  downloads.source_archive,
+  "https://github.com/RohitPulamarasetty/filewirl/archive/refs/heads/main.zip",
 );
 for (const platform of downloads.platforms) {
   assert((await stat(resolve(web, platform.icon))).isFile());
