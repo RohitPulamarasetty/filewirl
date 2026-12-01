@@ -3,22 +3,17 @@ import AppKit
 @MainActor
 enum Palette {
   static var dark: Bool { UserDefaults.standard.bool(forKey: "darkAppearance") }
-  static var paper: NSColor {
-    dark
-      ? NSColor(srgbRed: 0.14, green: 0.18, blue: 0.15, alpha: 1)
-      : NSColor(srgbRed: 0.96, green: 0.95, blue: 0.93, alpha: 1)
+  static var paper: NSColor { dark ? color(0x11141b) : color(0xf1f3f7) }
+  static var ink: NSColor { dark ? color(0xe7ecf5) : color(0x202632) }
+  static var muted: NSColor { dark ? color(0xa8b3c7) : color(0x596478) }
+  static var surface: NSColor { dark ? color(0x1b202b) : color(0xe3e8f1) }
+  static var accent: NSColor { dark ? color(0xbfd0f8) : color(0x486697) }
+  static var selectionInk: NSColor { dark ? color(0x182030) : .white }
+  private static func color(_ hex: UInt32) -> NSColor {
+    NSColor(
+      srgbRed: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255,
+      blue: CGFloat(hex & 255) / 255, alpha: 1)
   }
-  static var ink: NSColor {
-    dark
-      ? NSColor(srgbRed: 0.93, green: 0.94, blue: 0.90, alpha: 1)
-      : NSColor(srgbRed: 0.15, green: 0.18, blue: 0.15, alpha: 1)
-  }
-  static var surface: NSColor {
-    dark
-      ? NSColor(srgbRed: 0.24, green: 0.28, blue: 0.24, alpha: 1)
-      : NSColor(srgbRed: 0.88, green: 0.86, blue: 0.92, alpha: 1)
-  }
-  static let accent = NSColor(srgbRed: 0.70, green: 0.27, blue: 0.17, alpha: 1)
 }
 struct WirlGeometry {
   static func frame(at point: NSPoint, inside screen: NSRect, diameter: CGFloat = 430) -> NSRect {
@@ -152,47 +147,102 @@ private final class WirlView: NSView {
       button.tag = index
       button.isBordered = false
       button.font = .systemFont(ofSize: 14, weight: .medium)
-      button.contentTintColor = Palette.ink
+      button.contentTintColor = Palette.muted
+      let symbol: String
+      switch action.kind {
+      case .convert(let format): symbol = format == "jpeg" ? "photo" : "doc.badge.arrow.up"
+      case .resize: symbol = "arrow.up.left.and.arrow.down.right"
+      case .compress: symbol = "arrow.down.right.and.arrow.up.left"
+      case .rotate: symbol = "rotate.right"
+      case .metadata: symbol = "doc.text.magnifyingglass"
+      }
+      button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+        .withSymbolConfiguration(.init(pointSize: 20, weight: .regular))
+      button.imagePosition = .imageAbove
       button.wantsLayer = true
-      button.layer?.cornerRadius = 9
-      button.layer?.backgroundColor = Palette.surface.cgColor
+      button.layer?.backgroundColor = NSColor.clear.cgColor
       button.toolTip = action.detail
       button.setAccessibilityLabel(action.title + ". " + action.detail)
       let angle = CGFloat(index) * 2 * .pi / CGFloat(actions.count)
       let radius = bounds.width * 0.335
       button.frame = NSRect(
-        x: bounds.midX + sin(angle) * radius - 50, y: bounds.midY + cos(angle) * radius - 25,
-        width: 100, height: 50)
+        x: bounds.midX + sin(angle) * radius - 50, y: bounds.midY + cos(angle) * radius - 37,
+        width: 100, height: 74)
       addSubview(button)
       actionButtons.append(button)
     }
     let hub = NSButton(title: "Cancel", target: self, action: #selector(cancelAction))
-    hub.frame = NSRect(x: bounds.midX - 47, y: bounds.midY - 47, width: 94, height: 94)
+    hub.frame = NSRect(x: bounds.midX - 55, y: bounds.midY - 43, width: 110, height: 108)
     hub.isBordered = false
-    hub.wantsLayer = true
-    hub.layer?.cornerRadius = 47
-    hub.layer?.backgroundColor = Palette.accent.cgColor
-    hub.contentTintColor = .white
-    hub.font = .systemFont(ofSize: 14, weight: .medium)
+    if let path = Bundle.main.url(forResource: "filewirl", withExtension: "png") {
+      hub.image = NSImage(contentsOf: path)
+      hub.image?.size = NSSize(width: 70, height: 70)
+      hub.imagePosition = .imageAbove
+    }
+    hub.contentTintColor = Palette.muted
+    hub.font = .systemFont(ofSize: 11, weight: .medium)
     hub.setAccessibilityLabel("Cancel Wirl. No file will be changed.")
     addSubview(hub)
     let name = NSTextField(
       labelWithString: files.count == 1 ? files[0].lastPathComponent : "\(files.count) images")
     name.alignment = .center
-    name.font = .systemFont(ofSize: 12)
-    name.textColor = Palette.ink
+    name.font = .systemFont(ofSize: 10)
+    name.textColor = Palette.muted
     name.lineBreakMode = .byTruncatingMiddle
-    name.frame = NSRect(x: bounds.midX - 100, y: bounds.midY - 74, width: 200, height: 19)
+    name.toolTip = name.stringValue
+    name.frame = NSRect(x: bounds.midX - 53, y: bounds.midY - 66, width: 106, height: 15)
     addSubview(name)
   }
   required init?(coder: NSCoder) { fatalError("Programmatic view") }
   override func draw(_ dirtyRect: NSRect) {
+    let center = NSPoint(x: bounds.midX, y: bounds.midY)
+    let outer = bounds.width * 0.478
+    let inner = bounds.width * 0.181
+    let disk = NSBezierPath(ovalIn: bounds.insetBy(dx: 5, dy: 5))
+    NSGradient(starting: Palette.surface, ending: Palette.paper)?.draw(in: disk, angle: 290)
+    Palette.muted.withAlphaComponent(0.28).setStroke()
+    disk.lineWidth = 0.6
+    disk.stroke()
+    func point(_ angle: CGFloat, _ radius: CGFloat) -> NSPoint {
+      NSPoint(
+        x: center.x + cos(angle * .pi / 180) * radius, y: center.y + sin(angle * .pi / 180) * radius
+      )
+    }
+    for index in actions.indices {
+      let angle = 90 - CGFloat(index) * 360 / CGFloat(actions.count)
+      let half = 180 / CGFloat(actions.count) - 1.5
+      let path = NSBezierPath()
+      path.move(to: point(angle + half, inner))
+      path.line(to: point(angle + half, outer))
+      path.appendArc(
+        withCenter: center, radius: outer, startAngle: angle + half, endAngle: angle - half,
+        clockwise: true)
+      path.line(to: point(angle - half, inner))
+      path.appendArc(
+        withCenter: center, radius: inner, startAngle: angle - half, endAngle: angle + half,
+        clockwise: false)
+      path.close()
+      (selected == index ? Palette.accent : Palette.ink.withAlphaComponent(0.018)).setFill()
+      path.fill()
+      Palette.muted.withAlphaComponent(0.1).setStroke()
+      path.lineWidth = 0.5
+      path.stroke()
+    }
     Palette.paper.setFill()
-    NSBezierPath(ovalIn: bounds.insetBy(dx: 2, dy: 2)).fill()
-    Palette.surface.setStroke()
-    let ring = NSBezierPath(ovalIn: bounds.insetBy(dx: 25, dy: 25))
-    ring.lineWidth = 1
-    ring.stroke()
+    NSBezierPath(
+      ovalIn: NSRect(
+        x: center.x - inner + 1, y: center.y - inner + 1, width: inner * 2 - 2,
+        height: inner * 2 - 2)
+    ).fill()
+    Palette.muted.withAlphaComponent(0.3).setStroke()
+    for index in 0..<60 {
+      let angle = CGFloat(index) * 6
+      let tick = NSBezierPath()
+      tick.move(to: point(angle, bounds.width * 0.488))
+      tick.line(to: point(angle, bounds.width * (index % 5 == 0 ? 0.499 : 0.494)))
+      tick.lineWidth = 0.5
+      tick.stroke()
+    }
   }
   override func updateTrackingAreas() {
     if let tracking { removeTrackingArea(tracking) }
@@ -204,10 +254,11 @@ private final class WirlView: NSView {
     super.updateTrackingAreas()
   }
   private func highlight(_ index: Int?) {
+    guard selected != index else { return }
     selected = index
+    needsDisplay = true
     for (i, button) in actionButtons.enumerated() {
-      button.layer?.backgroundColor = (i == index ? Palette.accent : Palette.surface).cgColor
-      button.contentTintColor = i == index ? .white : Palette.ink
+      button.contentTintColor = i == index ? Palette.selectionInk : Palette.muted
     }
   }
   @objc private func choose(_ sender: NSButton) { onAction?(files, actions[sender.tag]) }
