@@ -93,12 +93,32 @@ def main():
     env["OPENSSL_CONF"] = "/dev/null"
     jobs = str(args.jobs)
 
+    def diagnostic(text):
+        # CI needs actionable failures without publishing full build logs or
+        # the developer's local paths. Keep the original logs in the build dir.
+        print(text.replace(str(output), "<build>").replace(str(Path.home()), "<home>"),
+              file=sys.stderr, flush=True)
+
     def run(name, command, cwd=None, custom_env=None):
-        with (logs / (name + ".log")).open("wb") as log:
+        print(name + ": starting", flush=True)
+        logfile = logs / (name + ".log")
+        with logfile.open("wb") as log:
             result = subprocess.run(list(map(str, command)), cwd=cwd, env=custom_env or env,
-                                    stdout=log, stderr=subprocess.STDOUT)
+                                    stdout=log, stderr=subprocess.STDOUT, timeout=1800)
         if result.returncode:
+            with logfile.open("rb") as log:
+                log.seek(max(0, logfile.stat().st_size - 8192))
+                diagnostic(log.read(8192).decode(errors="replace"))
+            if name == "qpdf-tests":
+                for log in sorted((output / "qpdf-build").glob("*/qtest.log")):
+                    with log.open("rb") as stream:
+                        excerpt = stream.read(262144)
+                    failure = excerpt.find(b" FAILED\n")
+                    if failure >= 0:
+                        diagnostic(log.parent.name + " test detail:\n" +
+                                   excerpt[max(0, failure - 256):failure + 8192].decode(errors="replace"))
             raise RuntimeError(name + " failed; inspect its build log.")
+        print(name + ": passed", flush=True)
 
     ssl_build = output / "openssl-build"
     ssl_build.mkdir()
