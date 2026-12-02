@@ -39,6 +39,14 @@ if [[ $# == 2 ]]; then
   cp "$STUDIO/Contents/Resources/PDF-NOTICES.txt" "$APP/Contents/Resources/"
   "$APP/Contents/MacOS/filewirl-engine" capabilities | python3 -c 'import json,sys; assert json.load(sys.stdin)["pdf"]["installed"], "Shared PDF engine did not validate"'
 fi
+# The menu-bar About action exposes the notices for the entire assembled app.
+cat "$APP/Contents/Resources/RUST-NOTICES.txt" \
+  "$STUDIO/Contents/Resources/STUDIO-RUST-NOTICES.txt" \
+  "$STUDIO/Contents/Resources/STUDIO-WEB-NOTICES.txt" \
+  > "$APP/Contents/Resources/THIRD-PARTY-NOTICES.txt"
+if [[ $# == 2 ]]; then
+  cat "$APP/Contents/Resources/PDF-NOTICES.txt" >> "$APP/Contents/Resources/THIRD-PARTY-NOTICES.txt"
+fi
 codesign --force --sign - "$STUDIO"
 codesign --force --sign - "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
