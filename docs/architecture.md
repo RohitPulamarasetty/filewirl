@@ -56,7 +56,7 @@ it preserves source files and validates page count, all five page boxes,
 rotation and supported document metadata before committing a separate copy.
 Studio accepts opaque native selection tokens and shares the existing job lease.
 Basic, unencrypted PDFs are supported. Forms, signatures, annotations,
-bookmarks, tagged structures, attachments and active content are rejected.
+bookmarks, layers, color output intents, article threads, tagged structures, attachments and active content are rejected.
 Merging retains the first document's supported metadata; selecting pages uses
 metadata from the first selected page's document.
 

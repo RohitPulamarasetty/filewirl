@@ -425,6 +425,9 @@ fn unsupported(value: &Value) -> bool {
                     | "/Collection"
                     | "/StructTreeRoot"
                     | "/Outlines"
+                    | "/OCProperties"
+                    | "/OutputIntents"
+                    | "/Threads"
                     | "/Ref"
                     | "/F"
                     | "/AF"
@@ -519,7 +522,7 @@ fn inspect_copy(engine: &Engine, path: &Path, cancel: &Cancellation) -> Result<N
     {
         return Err(fail(
             "unsupported_pdf",
-            "This PDF contains signatures, annotations, bookmarks or document structures these tools do not preserve yet.",
+            "This PDF contains signatures, annotations, bookmarks, layers or advanced document structures these tools do not preserve yet.",
         ));
     }
     let info = native_info(engine, path, cancel)?;

@@ -89,6 +89,11 @@ def main():
     sources = {name: source(spec, cache, output / "source", args.offline)
                for name, spec in SOURCES.items()}
     env = os.environ.copy()
+    sdk = Path(subprocess.check_output(
+        ["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True).strip()).resolve()
+    if not (sdk / "usr/include/zlib.h").is_file() or not (sdk / "usr/lib/libz.tbd").is_file():
+        raise RuntimeError("The macOS SDK zlib headers and library are required.")
+    env["SDKROOT"] = str(sdk)
     # The crypto provider must not load user configuration or external modules.
     env["OPENSSL_CONF"] = "/dev/null"
     jobs = str(args.jobs)
@@ -143,7 +148,7 @@ def main():
     jpeg_prefix = output / "jpeg-install"
     mapped = shlex.quote("-ffile-prefix-map=" + str(output) + "=/filewirl-build")
     flags = ["-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0",
-             "-DCMAKE_OSX_ARCHITECTURES=" + arch,
+             "-DCMAKE_OSX_ARCHITECTURES=" + arch, "-DCMAKE_OSX_SYSROOT=" + str(sdk),
              "-DCMAKE_C_FLAGS=" + mapped, "-DCMAKE_CXX_FLAGS=" + mapped]
     run("jpeg-configure", ["cmake", "-S", sources["jpeg"], "-B", jpeg_build, *flags,
         "-DENABLE_SHARED=OFF", "-DENABLE_STATIC=ON", "-DWITH_TURBOJPEG=OFF",
@@ -157,7 +162,17 @@ def main():
     qpdf_build = output / "qpdf-build"
     qpdf_prefix = output / "qpdf-install"
     env["PKG_CONFIG_PATH"] = os.pathsep.join(str(p / "lib/pkgconfig") for p in (ssl_prefix, jpeg_prefix))
+    # Do not fall back to Homebrew's unrelated headers/libraries. In particular,
+    # a global zlib include directory can contain an incompatible JPEG ABI.
+    env["PKG_CONFIG_LIBDIR"] = env["PKG_CONFIG_PATH"]
+    env.pop("PKG_CONFIG_SYSROOT_DIR", None)
+    pinned_includes = " ".join(shlex.quote("-I" + str(p / "include"))
+                               for p in (jpeg_prefix, ssl_prefix)) + " " + mapped
+
     run("qpdf-configure", ["cmake", "-S", sources["qpdf"], "-B", qpdf_build, *flags,
+        "-DCMAKE_C_FLAGS=" + pinned_includes, "-DCMAKE_CXX_FLAGS=" + pinned_includes,
+        "-DZLIB_H_PATH=" + str(sdk / "usr/include"),
+        "-DZLIB_LIB_PATH=" + str(sdk / "usr/lib/libz.tbd"),
         "-DBUILD_STATIC_LIBS=OFF", "-DBUILD_DOC=OFF", "-DINSTALL_EXAMPLES=OFF",
         "-DUSE_IMPLICIT_CRYPTO=OFF", "-DREQUIRE_CRYPTO_OPENSSL=ON",
         "-DREQUIRE_CRYPTO_NATIVE=OFF", "-DSTATIC_OPENSSL=ON", "-DSTATIC_JPEG=ON",

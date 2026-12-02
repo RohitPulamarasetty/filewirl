@@ -351,8 +351,9 @@
     <summary>Supported PDFs</summary>
     <p>
       Basic, unencrypted PDFs. Up to 1,000 output pages and 256 MiB per job,
-      with at most 128 MiB per file. Forms, signatures, annotations, bookmarks
-      and tagged document structures are not supported by these page tools yet.
+      with at most 128 MiB per file. Forms, signatures, annotations, bookmarks,
+      layers, color output intents and tagged document structures are not
+      supported by these page tools yet.
     </p>
   </details>
 </section>

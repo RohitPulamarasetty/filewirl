@@ -149,10 +149,44 @@ def main():
                     with Image.open(work / "original" / f"{reference}.png") as a, Image.open(work / "output" / f"{index}.png") as b:
                         assert a.size == b.size and a.convert("RGBA").tobytes() == b.convert("RGBA").tobytes()
             print(f"{'Worker' if args.worker_only else 'Native'} PDF {mode}: page order/rotation, five boxes, metadata and source preservation checked.", flush=True)
+        # Relative rotations and cross-document selections must retain each
+        # page's geometry and the first selected document's metadata.
+        extra = root / "page-references"
+        (extra / "first").mkdir(parents=True)
+        (extra / "second").mkdir()
+        first, second = extra / "first/first.pdf", extra / "second/second.pdf"
+        fixture(first, page="/Rotate 90")
+        fixture(second, title="Second document")
+        originals = {path: digest(path) for path in (first, second)}
+
+        def worker(request):
+            events = run(engine, ["worker"], data=json.dumps({"protocol": 1, **request}).encode()).stdout.splitlines()
+            done = json.loads(events[-1])
+            assert done["event"] == "completed", done
+            return Path(done["result"]["output"])
+
+        before = json.loads(run(validator, ["inspect", first]).stdout)
+        other = json.loads(run(validator, ["inspect", second]).stdout)
+        rotated = worker({"operation": "pdf_rotate", "input": str(first), "pages": [1, 3], "degrees": 270})
+        actual = json.loads(run(validator, ["inspect", rotated]).stdout)
+        expected = [dict(page) for page in before["pages"]]
+        expected[0]["rotation"] = expected[2]["rotation"] = 0
+        assert actual["pages"] == expected and actual["metadata"] == before["metadata"]
+        combined = worker({"operation": "pdf_assemble", "inputs": [str(first), str(second)],
+                           "pages": [{"input": 1, "page": 2}, {"input": 0, "page": 3}, {"input": 1, "page": 2}]})
+        actual = json.loads(run(validator, ["inspect", combined]).stdout)
+        assert combined.parent == second.parent.resolve()
+        assert actual["metadata"] == other["metadata"]
+        assert actual["pages"] == [other["pages"][1], before["pages"][2], other["pages"][1]]
+        assert all(digest(path) == sha for path, sha in originals.items())
+        print("PDF relative rotation, cross-document order, duplicate pages and primary metadata checked.", flush=True)
         for name, catalog, page in [
             ("form", "/AcroForm << /Fields [] >>", ""),
             ("javascript", "/OpenAction << /S /JavaScript /JS (app.alert) >>", ""),
             ("tags", "/StructTreeRoot << /Type /StructTreeRoot /K [] >>", ""),
+            ("layers", "/OCProperties << /OCGs [] /D << /Order [] >> >>", ""),
+            ("output-intents", "/OutputIntents []", ""),
+            ("articles", "/Threads []", ""),
             ("signature", "/Perms << /DocMDP << /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 0 0 0] /Contents <> >> >>", ""),
             ("annotation", "", "/Annots [<< /Type /Annot /Subtype /Text /Rect [0 0 20 20] >>]"),
         ]:
