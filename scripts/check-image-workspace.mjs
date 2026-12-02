@@ -114,10 +114,30 @@ try {
                   },
                 ];
               if (command === "preview_image") return preview;
+              if (command === "plugin:window|is_focused") {
+                if (window.__focusError) throw Error("Focus unavailable");
+                return !window.__inactive;
+              }
               if (command === "plugin:window|set_theme") return null;
               if (command === "run_job") {
                 window.__cropRequests.push(args);
-                return { results: [], failures: [], cancelled: false };
+                return {
+                  results: window.__comparisonResult
+                    ? [
+                        {
+                          id: "saved-token",
+                          input_id: args.ids[0],
+                          input_name: "dropped.png",
+                          name: "saved.webp",
+                          bytes: window.__comparisonBytes ?? 100000,
+                          width: 320,
+                          height: 200,
+                        },
+                      ]
+                    : [],
+                  failures: [],
+                  cancelled: false,
+                };
               }
               if (command === "clear_selection") return null;
               throw Error(`Unexpected IPC: ${command}`);
@@ -345,9 +365,14 @@ try {
       await page
         .getByRole("region", { name: "Image drop", exact: true })
         .waitFor();
-      if(process.env.FILEWIRL_CAPTURE_DIR) {
-        await mkdir(process.env.FILEWIRL_CAPTURE_DIR,{recursive:true});
-        await page.screenshot({path:resolve(process.env.FILEWIRL_CAPTURE_DIR,`drop-${width}-${theme}.png`)});
+      if (process.env.FILEWIRL_CAPTURE_DIR) {
+        await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });
+        await page.screenshot({
+          path: resolve(
+            process.env.FILEWIRL_CAPTURE_DIR,
+            `drop-${width}-${theme}.png`,
+          ),
+        });
       }
       await drop({ state: "leave" });
       await page.locator(".native-drop").waitFor({ state: "hidden" });
@@ -403,6 +428,81 @@ try {
         droppedAudit.violations.map((v) => v.id),
         [],
       );
+      await page.evaluate(() => {
+        window.__comparisonResult = true;
+      });
+      await page
+        .getByRole("button", { name: "Create new copy", exact: true })
+        .click();
+      const compare = page.getByRole("button", {
+        name: "Compare",
+        exact: true,
+      });
+      await compare.click();
+      await page.locator(".comparison").waitFor();
+      assert.equal(await compare.getAttribute("aria-pressed"), "true");
+      assert.equal(await page.locator(".comparison figure").count(), 2);
+      assert.match(await page.locator(".comparison").innerText(), /512 × 512/);
+      assert.match(await page.locator(".comparison").innerText(), /320 × 200/);
+      assert.match(
+        await page.locator(".result-note").innerText(),
+        /77% smaller/,
+      );
+      await page.getByRole("button", { name: "Before", exact: true }).focus();
+      await page.keyboard.press("Enter");
+      assert.equal(await page.locator(".comparison").count(), 0);
+      await page.getByRole("button", { name: "After", exact: true }).click();
+      assert.equal(await page.locator(".image-stage img").count(), 1);
+      await compare.focus();
+      await page.keyboard.press("Enter");
+      const comparisonAudit = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+        .analyze();
+      assert.deepEqual(
+        comparisonAudit.violations.map((v) => v.id),
+        [],
+      );
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollHeight > innerHeight,
+        ),
+        false,
+      );
+      if (process.env.FILEWIRL_CAPTURE_DIR) {
+        await page.screenshot({
+          path: resolve(
+            process.env.FILEWIRL_CAPTURE_DIR,
+            `comparison-${width}-${theme}.png`,
+          ),
+        });
+      }
+      await page.evaluate(() => {
+        window.__comparisonBytes = 453240;
+      });
+      await page
+        .getByRole("button", { name: "Create new copy", exact: true })
+        .click();
+      assert.match(await page.locator(".result-note").innerText(), /same size/);
+      await page.evaluate(() => {
+        window.__comparisonBytes = 453241;
+      });
+      await page
+        .getByRole("button", { name: "Create new copy", exact: true })
+        .click();
+      assert.match(
+        await page.locator(".result-note").innerText(),
+        /larger than the original/,
+      );
+      await page.evaluate(() => {
+        window.__comparisonBytes = 453239;
+      });
+      await page
+        .getByRole("button", { name: "Create new copy", exact: true })
+        .click();
+      assert.match(
+        await page.locator(".result-note").innerText(),
+        /less than 1% smaller/,
+      );
       await page.locator(".theme-toggle").click();
       await page.reload();
       await page.waitForLoadState("networkidle");
@@ -415,9 +515,58 @@ try {
         await page.evaluate(() => StudioAppearance.preference()),
         "system",
       );
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.evaluate(() => {
+        const start = document.startViewTransition.bind(document);
+        window.__captures = 0;
+        document.startViewTransition = (update) => {
+          window.__captures++;
+          return start(update);
+        };
+      });
+      await page.locator(".theme-toggle").click();
+      await page.waitForFunction(() => window.__captures === 1);
+      await page.waitForFunction(
+        () =>
+          !document.documentElement.classList.contains("appearance-capturing"),
+      );
+      await page.evaluate(() => {
+        window.__inactive = true;
+      });
+      await page.locator(".theme-toggle").click();
+      await page.waitForFunction(() =>
+        document.documentElement.classList.contains("appearance-changing"),
+      );
+      assert.equal(
+        await page.evaluate(() => window.__captures),
+        1,
+        "Inactive native views use the bounded fade",
+      );
+      await page.waitForFunction(
+        () =>
+          !document.documentElement.classList.contains("appearance-changing"),
+      );
+      await page.evaluate(() => {
+        window.__focusError = true;
+      });
+      await page.locator(".theme-toggle").click();
+      await page.waitForFunction(() =>
+        document.documentElement.classList.contains("appearance-changing"),
+      );
+      assert.equal(await page.evaluate(() => window.__captures), 1);
+      await page.waitForFunction(
+        () =>
+          !document.documentElement.classList.contains("appearance-changing"),
+      );
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.locator(".theme-system").click();
+      assert.equal(
+        await page.evaluate(() => StudioAppearance.preference()),
+        "system",
+      );
       await context.close();
       console.log(
-        `✓ ${width}px ${theme}: crop/resize controls, batch bounds, payload, keyboard, appearance and accessibility`,
+        `✓ ${width}px ${theme}: crop/resize/drop controls, saved comparison, sizes, keyboard, appearance and accessibility`,
       );
     }
 } finally {

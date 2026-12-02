@@ -7,10 +7,6 @@
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import logo from "../../../assets/brand/filewirl-192.png";
-  // Native WKWebView root snapshots can retain old control surfaces.
-  const coordinatedAppearance =
-    /AppleWebKit\//.test(navigator.userAgent) &&
-    !/(Chrome|Chromium|Edg)\//.test(navigator.userAgent);
   type Format = "webp" | "png" | "jpeg";
   type FileItem = {
     id: string;
@@ -85,6 +81,7 @@
   function toggleCrop() {
     if (cropping) {
       after = false;
+      comparing = false;
       resetCrop();
     }
   }
@@ -103,6 +100,11 @@
   let outputPreview = $state<string | null>(null);
   let previewLoading = $state(false);
   let after = $state(false);
+  let comparing = $state(false);
+  $effect(() => {
+    selectedId;
+    comparing = false;
+  });
   let activity = $state(false);
   let utilities = $state(false);
   let utilityBusy = $state(false);
@@ -302,6 +304,7 @@
   async function run() {
     if (busy || !files.length || flattenBlocked || !optionsValid) return;
     busy = true;
+    comparing = false;
     error = "";
     results = [];
     failures = [];
@@ -377,6 +380,20 @@
     } catch (e) {
       error = message(e);
     }
+  }
+  let appearanceTicket = 0;
+  async function changeAppearance(
+    value: AppearancePreference,
+    control: HTMLElement,
+  ) {
+    const ticket = ++appearanceTicket;
+    const focused = await getCurrentWindow()
+      .isFocused()
+      .catch(() => false);
+    if (ticket !== appearanceTicket) return;
+    await revealAppearance(() => window.StudioAppearance.set(value), control, {
+      forceFallback: !focused,
+    });
   }
   async function syncAppearance() {
     appearance = window.StudioAppearance.preference();
@@ -517,11 +534,7 @@
           aria-label={`Switch to ${dark ? "light" : "dark"} appearance`}
           title={`Switch to ${dark ? "light" : "dark"} appearance`}
           onclick={(event) =>
-            revealAppearance(
-              () => window.StudioAppearance.set(dark ? "light" : "dark"),
-              event.currentTarget,
-              { forceFallback: coordinatedAppearance },
-            )}
+            changeAppearance(dark ? "light" : "dark", event.currentTarget)}
         >
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <g class="theme-sun">
@@ -540,12 +553,7 @@
           class="theme-system"
           title="Follow system appearance"
           disabled={appearance === "system"}
-          onclick={(event) =>
-            revealAppearance(
-              () => window.StudioAppearance.set("system"),
-              event.currentTarget,
-              { forceFallback: coordinatedAppearance },
-            )}
+          onclick={(event) => changeAppearance("system", event.currentTarget)}
         >
           Use system
         </button>
@@ -670,33 +678,84 @@
           <section class="preview-area" aria-label="Image preview">
             <div class="preview-toolbar">
               <span>
-                {after && output ? "NEW COPY" : "ORIGINAL"}
+                {comparing
+                  ? "COMPARE"
+                  : after && output
+                    ? "NEW COPY"
+                    : "ORIGINAL"}
               </span>{#if output}<div
                   class="view-switch"
                   aria-label="Preview version"
                 >
                   <button
-                    class:active={!after}
-                    onclick={() => (after = false)}
-                    aria-pressed={!after}
+                    class:active={!after && !comparing}
+                    onclick={() => {
+                      after = false;
+                      comparing = false;
+                    }}
+                    aria-pressed={!after && !comparing}
                   >
                     Before
                   </button><button
-                    class:active={after}
-                    onclick={() => (after = true)}
-                    aria-pressed={after}
+                    class:active={after && !comparing}
+                    onclick={() => {
+                      after = true;
+                      comparing = false;
+                    }}
+                    aria-pressed={after && !comparing}
                   >
                     After
-                  </button>
+                  </button>{#if inputPreview && outputPreview}<button
+                      class:active={comparing}
+                      aria-pressed={comparing}
+                      onclick={() => (comparing = true)}
+                    >
+                      Compare
+                    </button>{/if}
                 </div>{/if}
             </div>
             <div
               class="image-stage"
-              class:crop-stage={cropping && !after && !!inputPreview}
+              class:crop-stage={cropping &&
+                !after &&
+                !comparing &&
+                !!inputPreview}
+              class:comparison-stage={comparing &&
+                !!inputPreview &&
+                !!outputPreview}
             >
               {#if previewLoading}<p>
                   Preparing preview…
-                </p>{:else if after && outputPreview}<img
+                </p>{:else if comparing && inputPreview && outputPreview && selected && output}
+                <div class="comparison" aria-label="Original and saved result">
+                  <figure>
+                    <img
+                      src={inputPreview}
+                      alt={`Original ${selected.name}`}
+                      draggable="false"
+                    />
+                    <figcaption>
+                      <strong>Original</strong><span>
+                        {selected.info.width} × {selected.info.height} · {sizes(
+                          selected.info.bytes,
+                        )}
+                      </span>
+                    </figcaption>
+                  </figure>
+                  <figure>
+                    <img
+                      src={outputPreview}
+                      alt={`Saved ${output.name}`}
+                      draggable="false"
+                    />
+                    <figcaption>
+                      <strong>Saved copy</strong><span>
+                        {output.width} × {output.height} · {sizes(output.bytes)}
+                      </span>
+                    </figcaption>
+                  </figure>
+                </div>
+              {:else if after && outputPreview}<img
                   src={outputPreview}
                   alt={`New copy of ${selected?.name}`}
                   draggable="false"
@@ -738,17 +797,29 @@
             </div>
             <div class="image-caption">
               <strong>
-                {after && output ? output.name : selected?.name}
+                {comparing
+                  ? "Original and saved copy"
+                  : after && output
+                    ? output.name
+                    : selected?.name}
               </strong><span>
-                {after && output
-                  ? `${output.width} × ${output.height} · ${sizes(output.bytes)}`
-                  : `${selected?.info.width} × ${selected?.info.height} · ${sizes(selected?.info.bytes ?? 0)}`}
+                {comparing
+                  ? "Scaled previews · sizes from the actual files"
+                  : after && output
+                    ? `${output.width} × ${output.height} · ${sizes(output.bytes)}`
+                    : `${selected?.info.width} × ${selected?.info.height} · ${sizes(selected?.info.bytes ?? 0)}`}
               </span>
             </div>
             {#if output}<div class="result-note">
                 <span>
-                  ✓ New copy saved{output.bytes >= (selected?.info.bytes ?? 0)
-                    ? " · larger than the original"
+                  ✓ New copy saved{selected && selected.info.bytes > 0
+                    ? output.bytes < selected.info.bytes
+                      ? output.bytes / selected.info.bytes > 0.99
+                        ? " · less than 1% smaller"
+                        : ` · ${Math.floor((1 - output.bytes / selected.info.bytes) * 100)}% smaller`
+                      : output.bytes > selected.info.bytes
+                        ? " · larger than the original"
+                        : " · same size"
                     : ""}
                 </span><button onclick={() => reveal(output.id)}>
                   Reveal ↗

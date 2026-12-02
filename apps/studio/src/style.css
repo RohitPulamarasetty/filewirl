@@ -1331,3 +1331,55 @@ textarea.licenses {
 .input-row.resize-method select {
   width: 100%;
 }
+
+.preview-area {
+  container-type: inline-size;
+}
+.comparison-stage {
+  padding: 12px;
+}
+.comparison {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.comparison figure {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  gap: 12px;
+}
+.image-workspace .comparison-stage img {
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.comparison figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 9px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.comparison figcaption strong {
+  color: var(--ink);
+  font-weight: 550;
+}
+@container (max-width: 440px) {
+  .comparison {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .comparison figure {
+    grid-template-columns: minmax(0, 1fr) 95px;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: center;
+  }
+}
