@@ -38,6 +38,15 @@
     failures: { name: string; message: string }[];
     cancelled: boolean;
   };
+  type ImageDropUpdate =
+    | { state: "hover"; count: number }
+    | { state: "leave" | "loading" | "cancelled" }
+    | { state: "accepted"; files: FileItem[] }
+    | { state: "failed"; message: string };
+  let dropReady = $state(false);
+  let dropSmoke = $state(false);
+  let dropState = $state<"idle" | "hover" | "loading">("idle");
+  let dropCount = $state(0);
   let files = $state<FileItem[]>([]);
   let selectedId = $state("");
   let results = $state<ResultItem[]>([]);
@@ -175,23 +184,79 @@
   $effect(() => {
     if (profiled) resize = false;
   });
+  function acceptImages(picked: FileItem[]) {
+    if (picked.map((f) => f.id).join() === files.map((f) => f.id).join())
+      return;
+    files = picked;
+    cropping = false;
+    selectedId = files[0]?.id ?? "";
+    results = [];
+    failures = [];
+    after = false;
+    activity = false;
+    status = files.length
+      ? `${files.length} image${files.length === 1 ? "" : "s"} selected. Originals stay untouched.`
+      : "Choose a few images to begin.";
+  }
+  function receiveDrop(update: ImageDropUpdate) {
+    if (update.state === "hover") {
+      dropState = "hover";
+      dropCount = update.count;
+      return;
+    }
+    if (update.state === "leave") {
+      if (dropState !== "loading") dropState = "idle";
+      return;
+    }
+    if (update.state === "loading") {
+      dropState = "loading";
+      choosing = true;
+      error = "";
+      status = "Opening dropped images…";
+      void tick().then(() =>
+        document
+          .querySelector<HTMLButtonElement>(".drop-message button")
+          ?.focus(),
+      );
+      return;
+    }
+    dropState = "idle";
+    choosing = false;
+    if (update.state === "accepted") {
+      acceptImages(update.files);
+      if (dropSmoke) {
+        dropSmoke = false;
+        void tick().then(() => runButton?.click());
+      }
+    } else if (update.state === "cancelled")
+      status = "Selection cancelled. Your previous images are unchanged.";
+    else if (update.state === "failed") {
+      error = update.message;
+      status = "Your previous images are unchanged.";
+    }
+  }
+  async function cancelDrop() {
+    status = "Stopping image selection…";
+    try {
+      await invoke("cancel_image_drop");
+    } catch (e) {
+      error = message(e);
+    }
+  }
+  $effect(() => {
+    if (!dropReady) return;
+    void invoke("enable_image_drop", {
+      enabled: !utilities && !activity && !busy && !utilityBusy,
+    }).catch(() => {
+      error = "Native image drops could not start. Use Choose images.";
+    });
+  });
   async function choose() {
     choosing = true;
     error = "";
     try {
       const picked = await invoke<FileItem[]>("choose_images");
-      if (picked.map((f) => f.id).join() === files.map((f) => f.id).join())
-        return;
-      files = picked;
-      cropping = false;
-      selectedId = files[0]?.id ?? "";
-      results = [];
-      failures = [];
-      after = false;
-      activity = false;
-      status = files.length
-        ? `${files.length} image${files.length === 1 ? "" : "s"} selected. Originals stay untouched.`
-        : "Choose a few images to begin.";
+      acceptImages(picked);
     } catch (e) {
       error = message(e);
     } finally {
@@ -293,15 +358,27 @@
   }
   onMount(() => {
     addEventListener("studio-appearance", syncAppearance);
+    const escapeDrop = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && dropState === "loading") {
+        event.preventDefault();
+        void cancelDrop();
+      }
+    };
+    addEventListener("keydown", escapeDrop);
     void (async () => {
       try {
         await syncAppearance();
+        const updates = new Channel<ImageDropUpdate>();
+        updates.onmessage = receiveDrop;
+        await invoke("subscribe_image_drop", { updates });
         const initial = await invoke<{
           files: FileItem[];
           smoke: boolean;
           checksum: boolean;
+          drop_smoke?: boolean;
           crop?: { x: number; y: number; width: number; height: number };
         }>("selection");
+        dropSmoke = !!initial.drop_smoke;
         files = initial.files;
         selectedId = files[0]?.id ?? "";
         if (initial.crop) {
@@ -311,6 +388,7 @@
           cropWidth = initial.crop.width;
           cropHeight = initial.crop.height;
         }
+        dropReady = true;
         checksumSmoke = initial.checksum;
         utilities = initial.checksum;
         if (initial.smoke && !initial.checksum && !error) {
@@ -322,7 +400,12 @@
           "Open Studio from the built desktop app to use local file tools.";
       }
     })();
-    return () => removeEventListener("studio-appearance", syncAppearance);
+    return () => {
+      removeEventListener("studio-appearance", syncAppearance);
+      removeEventListener("keydown", escapeDrop);
+      if (dropReady)
+        void invoke("enable_image_drop", { enabled: false }).catch(() => {});
+    };
   });
 </script>
 
@@ -340,7 +423,7 @@
     <p class="nav-caption">YOUR WORKSPACE</p>
     <button
       class:active={!activity && !utilities}
-      disabled={busy || utilityBusy}
+      disabled={busy || utilityBusy || choosing}
       onclick={() => {
         activity = false;
         utilities = false;
@@ -351,7 +434,7 @@
     </button>
     <button
       class:active={activity && !utilities}
-      disabled={busy || utilityBusy}
+      disabled={busy || utilityBusy || choosing}
       onclick={() => {
         activity = true;
         utilities = false;
@@ -362,7 +445,7 @@
     </button>
     <button
       class:active={utilities}
-      disabled={busy || utilityBusy}
+      disabled={busy || utilityBusy || choosing}
       onclick={() => {
         utilities = true;
         activity = false;
@@ -481,10 +564,14 @@
             </span><span class="orbit"></span>
           </div>
           <p class="eyebrow">OFFLINE IMAGE TOOLS</p>
-          <h2>Choose images.<br /><em>Keep the originals.</em></h2>
+          <h2>
+            {dropReady ? "Drop your images." : "Choose images."}<br /><em>
+              Keep the originals.
+            </em>
+          </h2>
           <p>
-            Static JPEG, PNG and WebP.<br />One image or a small batch. Always a
-            separate copy.
+            Static JPEG, PNG and WebP.<br />Drop a batch here, or choose files.
+            Always a separate copy.
           </p>
           <button class="choose" onclick={choose} disabled={choosing}>
             Choose images <span aria-hidden="true">↗</span>
@@ -823,3 +910,29 @@
         value={licenses}></textarea>{/if}
   </dialog>
 </div>
+
+{#if dropState !== "idle"}
+  <section
+    class="native-drop"
+    class:loading={dropState === "loading"}
+    aria-label="Image drop"
+  >
+    <div class="drop-frame"></div>
+    <div class="drop-message">
+      <NavIcon kind="image" />
+      <h2>
+        {dropState === "loading"
+          ? "Opening your images…"
+          : `Drop ${dropCount === 1 ? "your image" : `${dropCount} images`}`}
+      </h2>
+      <p>
+        {dropState === "loading"
+          ? "Checking the files. Your previous selection stays safe."
+          : "JPEG, PNG and WebP. Processing stays on your computer."}
+      </p>
+      {#if dropState === "loading"}<button onclick={cancelDrop}>
+          Cancel selection
+        </button>{/if}
+    </div>
+  </section>
+{/if}

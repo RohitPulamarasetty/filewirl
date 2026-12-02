@@ -58,6 +58,17 @@ def main():
             assert original.size == converted.size
             assert original.convert("RGBA").tobytes() == converted.convert("RGBA").tobytes()
         print("Native Studio → IPC → worker: exact WebP pixels; original preserved; process exited.")
+        # Inject the native event into the same backend handler used by Wry.
+        # This verifies the real channel/UI/worker path, not physical Finder dragging.
+        receipt = work / "native-drop.json"
+        run(binary, ["--smoke", source, receipt, "--drop-selection"])
+        payload = json.loads(receipt.read_text())
+        assert not payload["result"]["failures"] and len(payload["outputs"]) == 1, payload
+        with Image.open(source) as original, Image.open(payload["outputs"][0]) as converted:
+            assert converted.size == original.size
+            assert converted.convert("RGBA").tobytes() == original.convert("RGBA").tobytes()
+        assert digest(source) == before
+        print("Native injected image-drop → channel → workspace → worker: exact pixels; original preserved.")
         crop = {"x": 64, "y": 80, "width": 256, "height": 192}
         receipt = work / "crop.json"
         run(binary, ["--smoke", source, receipt, "--crop", json.dumps(crop)])
