@@ -26,7 +26,7 @@ impl ActiveJob {
             #[cfg(unix)]
             // Our unreaped child owns this PID, so it cannot have been reused.
             unsafe {
-                libc::kill(child.id() as libc::pid_t, libc::SIGINT);
+                libc::killpg(child.id() as libc::pid_t, libc::SIGINT);
             }
             #[cfg(not(unix))]
             {
@@ -38,10 +38,20 @@ impl ActiveJob {
 impl Drop for ActiveJob {
     fn drop(&mut self) {
         if let Some(mut child) = self.child.get_mut().unwrap().take() {
+            stop_group(&child);
             let _ = child.kill();
             let _ = child.wait();
         }
     }
+}
+fn stop_group(child: &Child) {
+    #[cfg(unix)]
+    // Called only while the worker is owned and unreaped.
+    unsafe {
+        libc::killpg(child.id() as libc::pid_t, libc::SIGKILL);
+    }
+    #[cfg(not(unix))]
+    let _ = child;
 }
 #[derive(Deserialize)]
 pub struct Completed {
@@ -103,6 +113,11 @@ fn worker_command(executable: &Path, temporary: &Path) -> Command {
         .env("TMP", temporary)
         .env("TEMP", temporary)
         .env("LANG", "en_US.UTF-8");
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
     #[cfg(not(windows))]
     command.env("PATH", "/usr/bin:/bin");
     #[cfg(windows)]
@@ -147,11 +162,30 @@ pub fn checksum(
     )
 }
 
+pub fn pdf<T: serde::de::DeserializeOwned>(
+    request: &filewirl_core::PdfRequest,
+    job: &ActiveJob,
+    progress: impl Fn(String),
+) -> Result<T, String> {
+    execute_bounded(request, job, |stage, _, _| progress(stage), 1_048_576)
+}
 fn execute<T: serde::de::DeserializeOwned>(
     request: &impl serde::Serialize,
     job: &ActiveJob,
     progress: impl Fn(String, Option<u64>, Option<u64>),
 ) -> Result<T, String> {
+    execute_bounded(request, job, progress, 262_144)
+}
+fn execute_bounded<T: serde::de::DeserializeOwned>(
+    request: &impl serde::Serialize,
+    job: &ActiveJob,
+    progress: impl Fn(String, Option<u64>, Option<u64>),
+    limit: usize,
+) -> Result<T, String> {
+    let bytes = serde_json::to_vec(request).map_err(|_| "The request could not be encoded.")?;
+    if bytes.len() > 65_536 {
+        return Err("The selection exceeds its request limit.".into());
+    }
     if job.cancelled() {
         return Err("Cancelled.".into());
     }
@@ -172,7 +206,7 @@ fn execute<T: serde::de::DeserializeOwned>(
         job.cancel();
     }
     let operation = (|| {
-        serde_json::to_writer(&mut stdin, &request).map_err(|e| e.to_string())?;
+        stdin.write_all(&bytes).map_err(|e| e.to_string())?;
         stdin.flush().map_err(|e| e.to_string())?;
         drop(stdin);
         let mut pending = Vec::new();
@@ -186,7 +220,7 @@ fn execute<T: serde::de::DeserializeOwned>(
                 break;
             }
             total += count;
-            if total > 262_144 {
+            if total > limit {
                 return Err("The engine response exceeded its limit.".into());
             }
             pending.extend_from_slice(&chunk[..count]);
@@ -206,6 +240,8 @@ fn execute<T: serde::de::DeserializeOwned>(
             }
         }
         let mut child = job.child.lock().unwrap().take().unwrap();
+        // EOF is a normal worker shutdown. Its PDF child guards have already
+        // reaped their children; do not kill a worker that is still exiting.
         let status = child.wait().map_err(|e| e.to_string())?;
         if status.success() {
             completed.ok_or_else(|| "The engine returned no validated result.".into())
@@ -221,6 +257,7 @@ fn execute<T: serde::de::DeserializeOwned>(
     })();
     // Protocol/I/O failures must not orphan a worker or retain its processing lease.
     if let Some(mut child) = job.child.lock().unwrap().take() {
+        stop_group(&child);
         let _ = child.kill();
         let _ = child.wait();
     }

@@ -268,3 +268,82 @@ impl From<image::ImageError> for Error {
         }
     }
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PdfPageRef {
+    pub input: u16,
+    pub page: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+pub enum PdfRequest {
+    PdfCapabilities {
+        protocol: u8,
+    },
+    PdfInspect {
+        protocol: u8,
+        input: PathBuf,
+    },
+    PdfAssemble {
+        protocol: u8,
+        inputs: Vec<PathBuf>,
+        pages: Option<Vec<PdfPageRef>>,
+    },
+    PdfRotate {
+        protocol: u8,
+        input: PathBuf,
+        pages: Option<Vec<u32>>,
+        degrees: u16,
+    },
+}
+impl PdfRequest {
+    pub fn protocol(&self) -> u8 {
+        match self {
+            Self::PdfCapabilities { protocol }
+            | Self::PdfInspect { protocol, .. }
+            | Self::PdfAssemble { protocol, .. }
+            | Self::PdfRotate { protocol, .. } => *protocol,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PdfBox {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PdfPageGeometry {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub crop: PdfBox,
+    pub bleed: PdfBox,
+    pub trim: PdfBox,
+    pub art: PdfBox,
+    pub rotation: u16,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PdfInfo {
+    pub pages: Vec<PdfPageGeometry>,
+    pub metadata: std::collections::BTreeMap<String, String>,
+    pub bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PdfResult {
+    pub output: PathBuf,
+    pub output_bytes: u64,
+    pub pages: usize,
+}

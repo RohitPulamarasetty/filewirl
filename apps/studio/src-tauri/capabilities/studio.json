@@ -4,6 +4,11 @@
   "windows": ["studio"],
   "permissions": [
     "allow-selection",
+    "allow-pdf-status",
+    "allow-pdf-selection",
+    "allow-choose-pdfs",
+    "allow-clear-pdfs",
+    "allow-edit-pdf",
     "allow-utility-selection",
     "allow-choose-files",
     "allow-clear-files",

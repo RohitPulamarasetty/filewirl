@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PdfWorkspace from "./PdfWorkspace.svelte";
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
@@ -55,6 +56,18 @@
   let after = $state(false);
   let activity = $state(false);
   let utilities = $state(false);
+  let pdfSmoke = $state<{
+    mode: "merge" | "select" | "rotate";
+    range: string;
+    degrees: number;
+  } | null>(null);
+  let pdf = $state(false),
+    pdfOpened = $state(false),
+    pdfBusy = $state(false),
+    pdfAvailable = $state(false);
+  $effect(() => {
+    if (pdf) pdfOpened = true;
+  });
   let utilityBusy = $state(false);
   let utilityOpened = $state(false);
   $effect(() => {
@@ -253,16 +266,23 @@
     void (async () => {
       try {
         await syncAppearance();
+        void invoke<{ installed: boolean }>("pdf_status")
+          .then((status) => (pdfAvailable = status.installed))
+          .catch(() => {});
         const initial = await invoke<{
           files: FileItem[];
           smoke: boolean;
           checksum: boolean;
+          pdf: boolean;
+          pdf_smoke: typeof pdfSmoke;
         }>("selection");
         files = initial.files;
         selectedId = files[0]?.id ?? "";
+        pdfSmoke = initial.pdf_smoke ?? null;
+        pdf = initial.pdf ?? false;
         checksumSmoke = initial.checksum;
         utilities = initial.checksum;
-        if (initial.smoke && !initial.checksum && !error) {
+        if (initial.smoke && !initial.checksum && !initial.pdf && !error) {
           await tick();
           runButton?.click();
         }
@@ -284,37 +304,55 @@
     </a>
     <p class="nav-caption">YOUR WORKSPACE</p>
     <button
-      class:active={!activity && !utilities}
-      disabled={busy || utilityBusy}
+      class:active={!activity && !utilities && !pdf}
+      aria-pressed={!activity && !utilities && !pdf}
+      disabled={busy || utilityBusy || pdfBusy}
       onclick={() => {
         activity = false;
         utilities = false;
+        pdf = false;
       }}
     >
       <span aria-hidden="true">▧</span> Images
       <span class="count">{files.length}</span>
     </button>
     <button
-      class:active={activity && !utilities}
-      disabled={busy || utilityBusy}
+      class:active={activity && !utilities && !pdf}
+      aria-pressed={activity && !utilities && !pdf}
+      disabled={busy || utilityBusy || pdfBusy}
       onclick={() => {
         activity = true;
         utilities = false;
+        pdf = false;
       }}
     >
       <span aria-hidden="true">↗</span> This session
       <span class="count">{results.length}</span>
     </button>
     <button
-      class:active={utilities}
-      disabled={busy || utilityBusy}
+      class:active={utilities && !pdf}
+      aria-pressed={utilities && !pdf}
+      disabled={busy || utilityBusy || pdfBusy}
       onclick={() => {
         utilities = true;
+        pdf = false;
         activity = false;
       }}
     >
       <span aria-hidden="true">#</span> File utilities
     </button>
+    {#if pdfAvailable}<button
+        class:active={pdf}
+        aria-pressed={pdf}
+        disabled={busy || utilityBusy || pdfBusy}
+        onclick={() => {
+          pdf = true;
+          utilities = false;
+          activity = false;
+        }}
+      >
+        <span aria-hidden="true">▤</span> PDFs
+      </button>{/if}
     <div class="sidebar-note">
       <span class="privacy-dot"></span> Local by design.
       <p>No uploads. No accounts.<br />Your files stay with you.</p>
@@ -337,18 +375,25 @@
   </aside>
   <main id="workspace">
     <header class="topbar">
-      <span>{utilities ? "FILE UTILITIES" : "OFFLINE IMAGE TOOLS"}</span><span
-        class="offline"
-      >
+      <span>
+        {pdf
+          ? "PDF TOOLS"
+          : utilities
+            ? "FILE UTILITIES"
+            : "OFFLINE IMAGE TOOLS"}
+      </span><span class="offline">
         <span class="privacy-dot"></span> Files stay on this computer
       </span>
     </header>
     {#if utilities || utilityOpened}
-      <div hidden={!utilities}>
+      <div hidden={!utilities || pdf}>
         <ChecksumWorkspace bind:busy={utilityBusy} smoke={checksumSmoke} />
       </div>
     {/if}
-    {#if !utilities}
+    {#if pdf || pdfOpened}<div hidden={!pdf}>
+        <PdfWorkspace bind:busy={pdfBusy} smoke={pdfSmoke} />
+      </div>{/if}
+    {#if !utilities && !pdf}
       <section class="heading">
         <div>
           <p class="eyebrow">{activity ? "THIS SESSION" : "IMAGE WORKSPACE"}</p>
