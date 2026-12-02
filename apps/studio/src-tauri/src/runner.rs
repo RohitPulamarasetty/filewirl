@@ -61,13 +61,14 @@ struct Event<T> {
 }
 
 fn engine_candidates(executable: &Path) -> Vec<PathBuf> {
-    let mut paths = vec![executable.with_file_name(if cfg!(windows) {
+    let paths = vec![executable.with_file_name(if cfg!(windows) {
         "filewirl-engine.exe"
     } else {
         "filewirl-engine"
     })];
     #[cfg(target_os = "macos")]
-    {
+    let paths = {
+        let mut paths = paths;
         // Embedded Studio shares the outer app's signed worker. Never accept
         // an engine path from renderer arguments, PATH or an environment var.
         let macos = executable.parent();
@@ -90,7 +91,8 @@ fn engine_candidates(executable: &Path) -> Vec<PathBuf> {
         {
             paths.push(outer_contents.unwrap().join("MacOS/filewirl-engine"));
         }
-    }
+        paths
+    };
     paths
 }
 
@@ -241,6 +243,17 @@ mod tests {
             );
         }
         assert!(!values.contains_key(std::ffi::OsStr::new("HOME")));
+    }
+    #[test]
+    fn adjacent_worker_uses_the_platform_executable_name() {
+        let executable = Path::new("workspace").join("filewirl-studio");
+        let paths = engine_candidates(&executable);
+        let name = if cfg!(windows) {
+            "filewirl-engine.exe"
+        } else {
+            "filewirl-engine"
+        };
+        assert_eq!(paths, vec![Path::new("workspace").join(name)]);
     }
     #[cfg(target_os = "macos")]
     #[test]
