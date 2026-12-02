@@ -901,6 +901,7 @@ dependencies = [
  "filewirl-core",
  "image",
  "libc",
+ "moxcms",
  "serde",
  "serde_json",
  "tauri",

@@ -789,7 +789,7 @@
                   <span aria-hidden="true">▧</span>
                   <p>
                     {selected?.info.icc
-                      ? "Colour-managed preview is not available yet."
+                      ? "Preview is not available for this colour profile."
                       : "Preview is not available for this image."}
                   </p>
                   <small>Processing validates the actual file.</small>

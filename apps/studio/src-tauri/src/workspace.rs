@@ -246,10 +246,6 @@ fn preview_bytes(path: &Path) -> Option<Vec<u8>> {
     (bytes.len() as u64 <= filewirl_core::MAX_INPUT_BYTES).then_some(bytes)
 }
 fn preview(path: &Path, icc: bool) -> Option<String> {
-    // A preview is not a colour proof. Profiled images await colour-managed previews.
-    if icc {
-        return None;
-    }
     let bytes = preview_bytes(path)?;
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
@@ -260,17 +256,33 @@ fn preview(path: &Path, icc: bool) -> Option<String> {
     limits.max_alloc = Some(filewirl_core::MAX_DECODE_BYTES);
     reader.limits(limits);
     let mut decoder = reader.into_decoder().ok()?;
+    if !matches!(
+        decoder.color_type(),
+        image::ColorType::L8
+            | image::ColorType::La8
+            | image::ColorType::Rgb8
+            | image::ColorType::Rgba8
+    ) {
+        return None;
+    }
     let orientation = decoder.orientation().ok()?;
+    let profile = decoder.icc_profile().ok()?;
+    if icc != profile.is_some() {
+        return None;
+    }
     if u64::from(decoder.dimensions().0) * u64::from(decoder.dimensions().1)
         > filewirl_core::MAX_PIXELS
     {
         return None;
     }
     let mut image = DynamicImage::from_decoder(decoder).ok()?;
+    if let Some(profile) = profile {
+        image = crate::colour::preview_srgb(image, &profile)?;
+    }
     image.apply_orientation(orientation);
     let mut output = Cursor::new(Vec::new());
     image
-        .thumbnail(640, 480)
+        .thumbnail(image.width().min(640), image.height().min(480))
         .write_to(&mut output, ImageFormat::Png)
         .ok()?;
     let output = output.into_inner();
@@ -1253,6 +1265,45 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+    #[test]
+    fn profiled_preview_is_srgb_oriented_and_preserves_the_source() {
+        use image::ImageEncoder;
+        let fixture = Fixture::new();
+        let path = fixture.0.join("profiled.png");
+        let profile = moxcms::ColorProfile::new_display_p3().encode().unwrap();
+        let image = image::RgbaImage::from_pixel(20, 10, image::Rgba([180, 130, 90, 127]));
+        let mut bytes = Vec::new();
+        let mut encoder = image::codecs::png::PngEncoder::new(&mut bytes);
+        encoder.set_icc_profile(profile).unwrap();
+        encoder
+            .set_exif_metadata(vec![
+                b'I', b'I', 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0,
+                0, 0,
+            ])
+            .unwrap();
+        encoder
+            .write_image(image.as_raw(), 20, 10, image::ExtendedColorType::Rgba8)
+            .unwrap();
+        std::fs::write(&path, &bytes).unwrap();
+        let result = preview(&path, true).unwrap();
+        let png = STANDARD
+            .decode(result.strip_prefix("data:image/png;base64,").unwrap())
+            .unwrap();
+        let mut decoder = image::codecs::png::PngDecoder::new(Cursor::new(&png)).unwrap();
+        assert!(decoder.icc_profile().unwrap().is_none());
+        let output = DynamicImage::from_decoder(decoder).unwrap().into_rgba8();
+        assert_eq!(output.dimensions(), (10, 20));
+        let pixel = output.get_pixel(0, 0);
+        for (actual, expected) in pixel.0[..3].iter().zip([189u8, 127, 83]) {
+            assert!(actual.abs_diff(expected) <= 2);
+        }
+        assert_eq!(pixel[3], 127);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        assert!(
+            preview(&path, false).is_none(),
+            "A changed profile must not use stale selection metadata"
+        );
     }
     #[test]
     fn previews_reject_special_files_and_oversized_inputs() {
