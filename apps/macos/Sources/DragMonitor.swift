@@ -3,33 +3,57 @@ import AppKit
 /// Optional mouse-only observation. It does not intercept input or read the clipboard.
 @MainActor
 final class DragMonitor {
-  var enabled = false
+  private(set) var enabled = false
   var onGesture: (([URL]) -> Void)?
   var onEnd: ((Bool) -> Void)?
-  private var monitors: [Any] = []
+  typealias Install = (@escaping @Sendable (UInt) -> Void) -> Any?
+  private let install: Install
+  private let remove: (Any) -> Void
+  private let changeCount: () -> Int
+  private var observer: Any?
   private var timer: Timer?
-  private var baseline = NSPasteboard(name: .drag).changeCount
+  private var baseline = 0
   private var activated = false
-  func start() {
-    guard monitors.isEmpty else { return }
-    if let monitor = NSEvent.addGlobalMonitorForEvents(
-      matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp],
-      handler: { [weak self] event in
-        let raw = event.type.rawValue
-        Task { @MainActor [weak self] in
-          self?.event(NSEvent.EventType(rawValue: raw) ?? .applicationDefined)
-        }
-      })
-    {
-      monitors.append(monitor)
+  init(
+    install: Install? = nil, remove: ((Any) -> Void)? = nil,
+    changeCount: (() -> Int)? = nil
+  ) {
+    self.install =
+      install ?? { callback in
+        NSEvent.addGlobalMonitorForEvents(
+          matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp],
+          handler: { callback($0.type.rawValue) })
+      }
+    self.remove = remove ?? { NSEvent.removeMonitor($0) }
+    self.changeCount = changeCount ?? { NSPasteboard(name: .drag).changeCount }
+  }
+  @discardableResult
+  func setEnabled(_ requested: Bool) -> Bool {
+    guard requested else {
+      pause()
+      return true
     }
+    if observer != nil { return true }
+    enabled = true
+    baseline = changeCount()
+    observer = install { [weak self] raw in
+      Task { @MainActor [weak self] in
+        self?.event(NSEvent.EventType(rawValue: raw) ?? .applicationDefined)
+      }
+    }
+    guard observer != nil else {
+      enabled = false
+      baseline = 0
+      return false
+    }
+    return true
   }
   private func event(_ type: NSEvent.EventType) {
+    guard enabled else { return }
     if type == .leftMouseDown {
-      baseline = NSPasteboard(name: .drag).changeCount
+      baseline = changeCount()
       activated = false
     }
-    guard enabled else { return }
     if type == .leftMouseDown || type == .leftMouseDragged, timer == nil {
       let value = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
         Task { @MainActor [weak self] in self?.poll() }
@@ -68,10 +92,14 @@ final class DragMonitor {
       activated = false
       onEnd?(mouseUp)
     }
-    baseline = NSPasteboard(name: .drag).changeCount
+    baseline = enabled ? changeCount() : 0
   }
   func pause() {
     enabled = false
+    if let observer {
+      self.observer = nil
+      remove(observer)
+    }
     end(mouseUp: false)
   }
 }

@@ -32,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     buildMenu()
     NSApp.servicesProvider = self
     NSUpdateDynamicServices()
-    monitor.enabled = UserDefaults.standard.bool(forKey: "shiftGesture")
+    let gestureEnabled = UserDefaults.standard.bool(forKey: "shiftGesture")
     monitor.onGesture = { [weak self] files in self?.present(files, dragging: true) }
     monitor.onEnd = { [weak self] mouseUp in
       guard let self else { return }
@@ -51,7 +51,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.wheel = nil
       }
     }
-    monitor.start()
+    monitor.setEnabled(gestureEnabled)
+    gestureItem.state = monitor.enabled ? .on : .off
     if let index = CommandLine.arguments.firstIndex(of: "--smoke"),
       index + 1 < CommandLine.arguments.count
     {
@@ -321,8 +322,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
   @objc private func toggleGesture() {
     let enabled = !monitor.enabled
-    monitor.enabled = enabled
-    if !enabled { monitor.pause() }
+    guard monitor.setEnabled(enabled) else {
+      gestureItem.state = .off
+      showError(
+        "Mouse observation could not start. Use Choose images or the Finder Service instead.")
+      return
+    }
     UserDefaults.standard.set(enabled, forKey: "shiftGesture")
     gestureItem.state = enabled ? .on : .off
   }
