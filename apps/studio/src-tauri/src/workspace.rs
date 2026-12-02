@@ -164,6 +164,7 @@ struct Workspace {
     drop_enabled: AtomicBool,
     drop_updates: Mutex<Option<Channel<ImageDropUpdate>>>,
     drop_cancel: Mutex<Option<Arc<Cancellation>>>,
+    smoke_resize: Option<Options>,
 }
 #[derive(Clone, Copy, Default)]
 enum SmokeMode {
@@ -192,6 +193,7 @@ struct Bootstrap {
     checksum: bool,
     crop: Option<Crop>,
     drop_smoke: bool,
+    resize: Option<Options>,
 }
 #[derive(Clone, Serialize)]
 struct Progress {
@@ -458,6 +460,7 @@ fn bootstrap(state: &Workspace) -> Bootstrap {
         checksum: state.smoke_checksum,
         crop: state.smoke_crop,
         drop_smoke,
+        resize: state.smoke_resize.clone(),
     }
 }
 #[tauri::command]
@@ -981,6 +984,22 @@ pub fn start() {
             std::process::exit(1);
         }
         workspace.smoke_crop = crop;
+    }
+    if workspace.smoke_receipt.is_some()
+        && !workspace.smoke_checksum
+        && let Some(index) = args.iter().position(|arg| arg == "--resize")
+    {
+        let options = args
+            .get(index + 1)
+            .and_then(|value| serde_json::from_str::<Options>(value).ok());
+        if options
+            .as_ref()
+            .is_none_or(|options| options.validate(Format::Webp).is_err())
+        {
+            eprintln!("The resize test settings are invalid.");
+            std::process::exit(1);
+        }
+        workspace.smoke_resize = options;
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())

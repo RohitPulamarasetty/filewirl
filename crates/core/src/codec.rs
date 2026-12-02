@@ -148,7 +148,9 @@ pub fn convert(
     cancel.check()?;
     let options = &request.options;
     if icc.is_some()
-        && ((options.width.is_some() || options.height.is_some())
+        && ((options.width.is_some()
+            || options.height.is_some()
+            || options.resize_percent.is_some())
             || (has_alpha && request.to == Format::Jpeg))
     {
         return Err(Error::Colour);
@@ -163,14 +165,42 @@ pub fn convert(
         img = img.crop_imm(crop.x, crop.y, crop.width, crop.height);
         cancel.check()?;
     }
-    if options.width.is_some() || options.height.is_some() {
+    if options.width.is_some() || options.height.is_some() || options.resize_percent.is_some() {
         let (w, h) = img.dimensions();
-        let scale = (options.width.unwrap_or(w) as f64 / w as f64)
-            .min(options.height.unwrap_or(h) as f64 / h as f64)
-            .min(1.0);
-        let nw = ((w as f64 * scale).round() as u32).max(1);
-        let nh = ((h as f64 * scale).round() as u32).max(1);
-        img = resize(&img, nw, nh)?;
+        let (nw, nh) = if let Some(percent) = options.resize_percent {
+            let scaled = |value| ((u64::from(value) * u64::from(percent) + 50) / 100).max(1);
+            (scaled(w), scaled(h))
+        } else if !options.keep_aspect {
+            let nw = options.width.unwrap();
+            let nh = options.height.unwrap();
+            if !options.allow_upscale && (nw > w || nh > h) {
+                return Err(Error::InvalidOptions("Exact dimensions enlarge this image. Enable enlargement or use smaller dimensions.".into()));
+            }
+            (u64::from(nw), u64::from(nh))
+        } else {
+            let mut scale = options
+                .width
+                .map(|v| v as f64 / w as f64)
+                .unwrap_or(f64::INFINITY)
+                .min(
+                    options
+                        .height
+                        .map(|v| v as f64 / h as f64)
+                        .unwrap_or(f64::INFINITY),
+                );
+            if !options.allow_upscale {
+                scale = scale.min(1.0);
+            }
+            (
+                ((w as f64 * scale).round() as u64).max(1),
+                ((h as f64 * scale).round() as u64).max(1),
+            )
+        };
+        if nw > u64::from(MAX_DIMENSION) || nh > u64::from(MAX_DIMENSION) || nw * nh > MAX_PIXELS {
+            return Err(Error::TooLarge);
+        }
+        img = resize(&img, nw as u32, nh as u32)?;
+        cancel.check()?;
     }
     img = match options.rotate {
         90 => img.rotate90(),

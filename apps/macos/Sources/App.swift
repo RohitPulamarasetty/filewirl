@@ -203,13 +203,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       options["crop"] = crop
     case .metadata: break
     case .resize:
-      guard
-        let value = numberSetting(
-          title: "Resize images", label: "Maximum width in pixels", value: "1200",
-          message: "Proportions are kept. Smaller images will not be enlarged.",
-          allowDownscale: false), value.number <= 16384
-      else { return }
-      options["width"] = value.number
+      let settings: [String: any Sendable]?
+      if CommandLine.arguments.contains("--smoke"), let text = argument("--resize") {
+        let values = text.components(separatedBy: ",")
+        settings =
+          values.count == 5
+          ? resizeOptions(
+            mode: Int(values[0]) ?? -1,
+            width: values[1], height: values[2], percent: values[3], allowUpscale: values[4] == "1")
+          : nil
+      } else {
+        settings = resizeSettings()
+      }
+      guard let settings else {
+        if CommandLine.arguments.contains("--smoke") {
+          finishSmoke(error: "Invalid resize settings.")
+        }
+        return
+      }
+      options = settings
     case .compress:
       guard
         let value = numberSetting(
@@ -346,6 +358,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     UserDefaults.standard.set(enabled, forKey: "shiftGesture")
     gestureItem.state = enabled ? .on : .off
   }
+  private func resizeSettings() -> [String: any Sendable]? {
+    let alert = NSAlert()
+    alert.messageText = "Resize images"
+    alert.informativeText =
+      "Fit and percentage keep proportions. Exact dimensions can stretch the image. Enlargement interpolates pixels; it does not restore detail."
+    let settings = ImageResizeSettingsView()
+    alert.accessoryView = settings
+    alert.addButton(withTitle: "Create resized copies")
+    alert.addButton(withTitle: "Cancel")
+    NSApp.activate(ignoringOtherApps: true)
+    guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+    guard
+      let options = resizeOptions(
+        mode: settings.method.indexOfSelectedItem,
+        width: settings.width.stringValue, height: settings.height.stringValue,
+        percent: settings.percent.stringValue, allowUpscale: settings.enlarge.state == .on)
+    else {
+      showError(
+        "Enter positive whole numbers. Pixel dimensions are limited to 16384; percentages above 100 need enlargement enabled."
+      )
+      return nil
+    }
+    return options
+  }
   private func cropSettings(width: Int, height: Int) -> [String: Int]? {
     let alert = NSAlert()
     alert.messageText = "Crop images"
@@ -473,5 +509,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { NSApp.terminate(nil) }
+  }
+}
+
+@MainActor
+private final class ImageResizeSettingsView: NSView {
+  let method = NSPopUpButton(frame: .zero, pullsDown: false)
+  let width = NSTextField(string: "1200")
+  let height = NSTextField(string: "")
+  let percent = NSTextField(string: "50")
+  let enlarge = NSButton(checkboxWithTitle: "Allow enlargement", target: nil, action: nil)
+  private let widthLabel = NSTextField(labelWithString: "Width (px)")
+  private let heightLabel = NSTextField(labelWithString: "Height (px)")
+  private let percentLabel = NSTextField(labelWithString: "Scale (%)")
+  init() {
+    super.init(frame: NSRect(x: 0, y: 0, width: 340, height: 154))
+    method.addItems(withTitles: ["Fit within pixels", "Exact dimensions", "Percentage"])
+    method.frame = NSRect(x: 0, y: 122, width: 340, height: 28)
+    method.setAccessibilityLabel("Resize method")
+    method.target = self
+    method.action = #selector(updateFields)
+    addSubview(method)
+    for (label, field, y) in [
+      (widthLabel, width, 86), (heightLabel, height, 52), (percentLabel, percent, 86),
+    ] {
+      label.frame = NSRect(x: 0, y: CGFloat(y), width: 140, height: 25)
+      field.frame = NSRect(x: 150, y: CGFloat(y), width: 185, height: 25)
+      field.setAccessibilityLabel(label.stringValue)
+      addSubview(label)
+      addSubview(field)
+    }
+    height.placeholderString = "Optional for fit"
+    enlarge.frame = NSRect(x: 0, y: 8, width: 340, height: 26)
+    addSubview(enlarge)
+    updateFields()
+  }
+  required init?(coder: NSCoder) { return nil }
+  @objc private func updateFields() {
+    let percentage = method.indexOfSelectedItem == 2
+    for view in [widthLabel, width, heightLabel, height] { view.isHidden = percentage }
+    percentLabel.isHidden = !percentage
+    percent.isHidden = !percentage
+    height.placeholderString = method.indexOfSelectedItem == 1 ? "Required" : "Optional for fit"
   }
 }

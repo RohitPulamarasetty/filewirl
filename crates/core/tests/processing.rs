@@ -724,3 +724,167 @@ fn invalid_crops_write_nothing_and_preserve_input() {
     ));
     assert_eq!(outputs(d.path()), vec!["safe.png"]);
 }
+
+#[test]
+fn percentage_and_exact_resize_decode_on_every_conversion_route() {
+    let dir = tempfile::tempdir().unwrap();
+    let original = fixture(dir.path(), "source.png", 80, 50);
+    for from in Format::ALL {
+        let source = run(&request(&original, from)).output;
+        let before = fs::read(&source).unwrap();
+        for to in Format::ALL {
+            let mut req = request(&source, to);
+            req.options.resize_percent = Some(25);
+            let out = run(&req);
+            let decoded = image::open(&out.output).unwrap();
+            assert_eq!((decoded.width(), decoded.height()), (20, 13));
+            assert_eq!((out.width, out.height), (20, 13));
+            req.options.resize_percent = None;
+            req.options.width = Some(19);
+            req.options.height = Some(11);
+            req.options.keep_aspect = false;
+            let out = run(&req);
+            let decoded = image::open(out.output).unwrap();
+            assert_eq!((decoded.width(), decoded.height()), (19, 11));
+            assert_eq!(fs::read(&source).unwrap(), before);
+        }
+    }
+}
+
+#[test]
+fn resizing_uses_crop_dimensions_then_rotates_and_preserves_alpha() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("transparent.png");
+    RgbaImage::from_pixel(80, 60, Rgba([255, 0, 0, 128]))
+        .save(&source)
+        .unwrap();
+    let mut req = request(&source, Format::Webp);
+    req.options.crop = Some(filewirl_core::Crop {
+        x: 10,
+        y: 10,
+        width: 40,
+        height: 20,
+    });
+    req.options.resize_percent = Some(50);
+    req.options.rotate = 90;
+    let out = run(&req);
+    let image = image::open(out.output).unwrap().to_rgba8();
+    assert_eq!(image.dimensions(), (10, 20));
+    assert!(image.pixels().all(|p| p.0 == [255, 0, 0, 128]));
+    req.options.resize_percent = Some(100);
+    req.options.rotate = 0;
+    let out = run(&req);
+    assert_eq!(
+        image::open(out.output).unwrap().to_rgba8(),
+        image::open(source)
+            .unwrap()
+            .crop_imm(10, 10, 40, 20)
+            .to_rgba8()
+    );
+}
+
+#[test]
+fn enlargement_is_explicit_and_output_resource_bounds_are_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = fixture(dir.path(), "small.png", 80, 50);
+    let before = fs::read(&src).unwrap();
+    let mut req = request(&src, Format::Png);
+    req.options.resize_percent = Some(200);
+    assert!(matches!(
+        convert(&req, &Cancellation::default(), &|_| {}),
+        Err(Error::InvalidOptions(_))
+    ));
+    assert_eq!(outputs(dir.path()).len(), 1);
+    req.options.allow_upscale = true;
+    let out = run(&req);
+    assert_eq!((out.width, out.height), (160, 100));
+    req.options.resize_percent = Some(u16::MAX);
+    assert!(matches!(
+        convert(&req, &Cancellation::default(), &|_| {}),
+        Err(Error::TooLarge)
+    ));
+    req.options.resize_percent = None;
+    req.options.keep_aspect = false;
+    req.options.width = Some(16384);
+    req.options.height = Some(16384);
+    assert!(matches!(
+        convert(&req, &Cancellation::default(), &|_| {}),
+        Err(Error::TooLarge)
+    ));
+    assert_eq!(fs::read(src).unwrap(), before);
+    assert_eq!(
+        outputs(dir.path()).len(),
+        2,
+        "Rejected enlargement must leave no partial output"
+    );
+}
+
+#[test]
+fn percentage_minimum_rounding_and_two_dimensional_fit_are_predictable() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = fixture(dir.path(), "wide.png", 80, 50);
+    let mut req = request(&src, Format::Png);
+    req.options.resize_percent = Some(1);
+    let out = run(&req);
+    assert_eq!((out.width, out.height), (1, 1));
+    req.options.resize_percent = None;
+    req.options.width = Some(60);
+    req.options.height = Some(10);
+    let out = run(&req);
+    assert_eq!((out.width, out.height), (16, 10));
+    req.options.width = None;
+    req.options.height = Some(100);
+    let out = run(&req);
+    assert_eq!((out.width, out.height), (80, 50));
+    req.options.allow_upscale = true;
+    let out = run(&req);
+    assert_eq!((out.width, out.height), (160, 100));
+}
+
+#[test]
+fn contradictory_resize_options_and_unsafe_exact_enlargement_write_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = fixture(dir.path(), "safe.png", 20, 10);
+    let before = fs::read(&src).unwrap();
+    for options in [
+        Options {
+            resize_percent: Some(0),
+            ..Options::default()
+        },
+        Options {
+            resize_percent: Some(50),
+            width: Some(10),
+            ..Options::default()
+        },
+        Options {
+            resize_percent: Some(50),
+            height: Some(10),
+            ..Options::default()
+        },
+        Options {
+            resize_percent: Some(50),
+            keep_aspect: false,
+            ..Options::default()
+        },
+        Options {
+            width: Some(5),
+            keep_aspect: false,
+            ..Options::default()
+        },
+        Options {
+            width: Some(30),
+            height: Some(5),
+            keep_aspect: false,
+            ..Options::default()
+        },
+    ] {
+        let mut req = request(&src, Format::Webp);
+        req.options = options;
+        assert!(matches!(
+            convert(&req, &Cancellation::default(), &|_| {}),
+            Err(Error::InvalidOptions(_))
+        ));
+        assert_eq!(fs::read(&src).unwrap(), before);
+        assert_eq!(outputs(dir.path()).len(), 1);
+    }
+}

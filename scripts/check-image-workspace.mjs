@@ -235,6 +235,68 @@ try {
       );
       assert.equal(await field("Crop height").inputValue(), "140");
       await touch.detach();
+      await page
+        .getByRole("checkbox", { name: "Crop image", exact: true })
+        .uncheck();
+      await page
+        .getByRole("checkbox", { name: "Resize image", exact: true })
+        .check();
+      const method = page.getByRole("combobox", {
+        name: "Resize method",
+        exact: true,
+      });
+      await method.selectOption("percent");
+      await field("Scale (%)").fill("50");
+      await run.click();
+      let options = await page.evaluate(
+        () => window.__cropRequests.at(-1).options,
+      );
+      assert.equal(options.resize_percent, 50);
+      assert.equal(options.width, null);
+      assert.equal(options.height, null);
+      assert.equal(options.keep_aspect, true);
+      await field("Scale (%)").fill("200");
+      assert(
+        await run.isDisabled(),
+        "Enlargement requires explicit permission",
+      );
+      await page
+        .getByRole("checkbox", { name: "Allow enlargement", exact: true })
+        .check();
+      await run.click();
+      assert.equal(
+        await page.evaluate(
+          () => window.__cropRequests.at(-1).options.allow_upscale,
+        ),
+        true,
+      );
+      await method.selectOption("exact");
+      await page
+        .getByRole("checkbox", { name: "Allow enlargement", exact: true })
+        .uncheck();
+      await field("Width (px)").fill("400");
+      await field("Height (px)").fill("200");
+      assert(
+        await run.isDisabled(),
+        "Exact resize must fit every selected source unless enlargement is enabled",
+      );
+      await field("Width (px)").fill("120");
+      await field("Height (px)").fill("80");
+      await run.click();
+      options = await page.evaluate(() => window.__cropRequests.at(-1).options);
+      assert.equal(options.width, 120);
+      assert.equal(options.height, 80);
+      assert.equal(options.keep_aspect, false);
+      assert.equal(options.resize_percent, null);
+      await method.selectOption("fit");
+      await run.click();
+      assert.equal(
+        await page.evaluate(
+          () => window.__cropRequests.at(-1).options.keep_aspect,
+        ),
+        true,
+      );
+
       if (process.env.FILEWIRL_CAPTURE_DIR) {
         await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });
         await page.screenshot({
@@ -355,7 +417,7 @@ try {
       );
       await context.close();
       console.log(
-        `✓ ${width}px ${theme}: crop preview coordinates, batch bounds, payload, keyboard, appearance and accessibility`,
+        `✓ ${width}px ${theme}: crop/resize controls, batch bounds, payload, keyboard, appearance and accessibility`,
       );
     }
 } finally {

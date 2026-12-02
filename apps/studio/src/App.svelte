@@ -50,6 +50,10 @@
   let format = $state<Format>("webp");
   let width = $state(1200);
   let resize = $state(false);
+  let resizeMode = $state<"width" | "fit" | "exact" | "percent">("width");
+  let height = $state(1200);
+  let percent = $state(50);
+  let allowUpscale = $state(false);
   let cropping = $state(false);
   let cropX = $state(0),
     cropY = $state(0),
@@ -121,7 +125,24 @@
   );
   const optionsValid = $derived(
     cropValid &&
-      (!resize || (Number.isInteger(width) && width > 0 && width <= 16384)) &&
+      (!resize ||
+        (resizeMode === "percent"
+          ? Number.isInteger(percent) &&
+            percent > 0 &&
+            percent <= 65535 &&
+            (percent <= 100 || allowUpscale)
+          : Number.isInteger(width) &&
+            width > 0 &&
+            width <= 16384 &&
+            (resizeMode === "width" ||
+              (Number.isInteger(height) && height > 0 && height <= 16384)) &&
+            (resizeMode !== "exact" ||
+              allowUpscale ||
+              files.every(
+                (f) =>
+                  width <= (cropping ? cropWidth : f.info.width) &&
+                  height <= (cropping ? cropHeight : f.info.height),
+              )))) &&
       (!targetEnabled ||
         format !== "jpeg" ||
         (Number.isInteger(targetKB) && targetKB > 0 && targetKB <= 131072)),
@@ -296,7 +317,17 @@
             ? { x: cropX, y: cropY, width: cropWidth, height: cropHeight }
             : null,
           quality: format === "jpeg" ? quality : null,
-          width: resize && !profiled ? width : null,
+          width: resize && !profiled && resizeMode !== "percent" ? width : null,
+          height:
+            resize &&
+            !profiled &&
+            (resizeMode === "fit" || resizeMode === "exact")
+              ? height
+              : null,
+          resize_percent:
+            resize && !profiled && resizeMode === "percent" ? percent : null,
+          keep_aspect: !resize || resizeMode !== "exact",
+          allow_upscale: resize && allowUpscale,
           rotate,
           flip_horizontal: flipH,
           flip_vertical: flipV,
@@ -372,11 +403,33 @@
           smoke: boolean;
           checksum: boolean;
           drop_smoke?: boolean;
+          resize?: {
+            width?: number;
+            height?: number;
+            resize_percent?: number;
+            keep_aspect: boolean;
+            allow_upscale: boolean;
+          };
           crop?: { x: number; y: number; width: number; height: number };
         }>("selection");
         dropSmoke = !!initial.drop_smoke;
         files = initial.files;
         selectedId = files[0]?.id ?? "";
+        if (initial.resize) {
+          const value = initial.resize;
+          resize = true;
+          resizeMode = value.resize_percent
+            ? "percent"
+            : !value.keep_aspect
+              ? "exact"
+              : value.height
+                ? "fit"
+                : "width";
+          width = value.width ?? 1200;
+          height = value.height ?? 1200;
+          percent = value.resize_percent ?? 50;
+          allowUpscale = value.allow_upscale;
+        }
         if (initial.crop) {
           cropping = true;
           cropX = initial.crop.x;
@@ -802,21 +855,71 @@
                   type="checkbox"
                   bind:checked={resize}
                   disabled={profiled}
-                /> Resize to a maximum width
-              </label>{#if resize}<label class="input-row">
-                  Pixels<input
-                    type="number"
-                    min="1"
-                    max="16384"
-                    step="1"
-                    bind:value={width}
-                  />
-                </label>{/if}
-              <p class="help">
-                {profiled
-                  ? "Profiled images need a colour-managed resize engine."
-                  : "Keep proportions. Never enlarge smaller images."}
-              </p>
+                /> Resize image
+              </label>
+              {#if resize}
+                <label class="input-row resize-method">
+                  Resize method<select bind:value={resizeMode}>
+                    <option value="width">Maximum width</option>
+                    <option value="fit">Fit within bounds</option>
+                    <option value="exact">Exact dimensions</option>
+                    <option value="percent">Percentage</option>
+                  </select>
+                </label>
+                {#if resizeMode === "percent"}
+                  <label class="input-row">
+                    Scale (%)<input
+                      type="number"
+                      min="1"
+                      max="65535"
+                      step="1"
+                      bind:value={percent}
+                    />
+                  </label>
+                {:else}
+                  <label class="input-row">
+                    Width (px)<input
+                      type="number"
+                      min="1"
+                      max="16384"
+                      step="1"
+                      bind:value={width}
+                    />
+                  </label>
+                  {#if resizeMode !== "width"}
+                    <label class="input-row">
+                      Height (px)<input
+                        type="number"
+                        min="1"
+                        max="16384"
+                        step="1"
+                        bind:value={height}
+                      />
+                    </label>
+                  {/if}
+                {/if}
+                <label class="check">
+                  <input type="checkbox" bind:checked={allowUpscale} /> Allow enlargement
+                </label>
+                <p class="help">
+                  {resizeMode === "exact"
+                    ? "Exact dimensions can stretch the image."
+                    : "Proportions stay the same."} Enlargement interpolates pixels;
+                  it does not restore detail.
+                </p>
+                {#if !allowUpscale && resizeMode === "percent" && percent > 100}<p
+                    class="error"
+                  >
+                    Enable enlargement for a scale above 100%.
+                  </p>{/if}
+                {#if !allowUpscale && resizeMode === "exact"}<p class="help">
+                    Both dimensions must fit every selected image, after
+                    cropping.
+                  </p>{/if}
+              {/if}
+              {#if profiled}<p class="help">
+                  Profiled images need a colour-managed resize engine.
+                </p>{/if}
               <label class="input-row rotation">
                 Rotation<select bind:value={rotate}>
                   <option value={0}>None</option><option value={90}>
