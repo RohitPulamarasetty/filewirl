@@ -1,0 +1,20 @@
+{
+  "qpdf": {
+    "version": "12.4.2",
+    "archive": "qpdf-12.4.2.tar.gz",
+    "url": "https://github.com/qpdf/qpdf/releases/download/v12.4.2/qpdf-12.4.2.tar.gz",
+    "sha256": "8a58af5b6141319287c1883bec8bd1bd545b7567b7fc5e6ce5d25a1c85f36397"
+  },
+  "openssl": {
+    "version": "3.5.10",
+    "archive": "openssl-3.5.10.tar.gz",
+    "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+    "sha256": "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
+  },
+  "jpeg": {
+    "version": "3.2.0",
+    "archive": "libjpeg-turbo-3.2.0.tar.gz",
+    "url": "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.2.0/libjpeg-turbo-3.2.0.tar.gz",
+    "sha256": "6f30092cef9fb839779646608f4ee14ae3cbac989c47fa05e841b0841f09878e"
+  }
+}

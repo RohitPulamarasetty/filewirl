@@ -2,9 +2,9 @@ name: Studio macOS
 on:
   push:
     branches: [main]
-    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "crates/**", "Cargo.*", "assets/licenses/**", ".github/workflows/studio.yml"]
+    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "scripts/*pdf*", "assets/engines/**", "crates/**", "Cargo.*", "assets/licenses/**", ".github/workflows/studio.yml"]
   pull_request:
-    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "crates/**", "Cargo.*", "assets/licenses/**", ".github/workflows/studio.yml"]
+    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "scripts/*pdf*", "assets/engines/**", "crates/**", "Cargo.*", "assets/licenses/**", ".github/workflows/studio.yml"]
 permissions:
   contents: read
 jobs:
@@ -29,3 +29,24 @@ jobs:
           if [[ -d apps/studio/src-tauri/gen ]]; then
             mv apps/studio/src-tauri/gen "$RUNNER_TEMP/studio-check-schemas"
           fi
+  pdf:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Install PDF build and verification tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: |
+          brew install python@3.13 cmake pkgconf
+          "$(brew --prefix python@3.13)/bin/python3.13" -m venv "$RUNNER_TEMP/pdf-check-env"
+          "$RUNNER_TEMP/pdf-check-env/bin/pip" install Pillow==12.3.0
+      - name: Build and check the optional PDF engine
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/filewirl-pdf-target
+        run: |
+          "$RUNNER_TEMP/pdf-check-env/bin/python" scripts/build-pdf-engine-macos.py "$RUNNER_TEMP/pdf-engine"
+          scripts/build-desktop-macos.sh "$RUNNER_TEMP/pdf-desktop" "$RUNNER_TEMP/pdf-engine/qpdf-12.4.2"
+          "$RUNNER_TEMP/pdf-check-env/bin/python" scripts/check-pdf-macos.py "$RUNNER_TEMP/pdf-desktop/Filewirl.app" --worker-only

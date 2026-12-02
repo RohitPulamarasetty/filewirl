@@ -33,6 +33,23 @@ Choose **Open Studio** from the menu bar. Studio uses a native image chooser and
 
 With Pillow installed and a GUI session available, `python3 scripts/check-studio.py ../filewirl-desktop-build/Filewirl.app` checks real menu-to-Studio IPC, PNG/JPEG batch outputs, cancellation and close during encoding. PNG pixels must match independently; JPEG-derived WebP must match a PNG reference from the same decoder. Fixtures and receipts use a temporary directory. Native chooser permissions and assistive technology still require interactive acceptance.
 
+The optional PDF page tools currently require macOS. Build the pinned qpdf,
+OpenSSL and JPEG sources with Python 3.12+, CMake, Perl, make and pkg-config:
+
+```sh
+python3 scripts/build-pdf-engine-macos.py ../filewirl-pdf-engine
+scripts/build-desktop-macos.sh ../filewirl-pdf-desktop ../filewirl-pdf-engine/qpdf-12.4.2
+python3 scripts/check-pdf-macos.py ../filewirl-pdf-desktop/Filewirl.app
+```
+
+The engine builder verifies source hashes and requires the upstream tests to
+pass. `--cache DIRECTORY --offline` reuses verified source archives. The PDF
+workspace appears only when its bundled engine validates. Checks exercise real
+Studio IPC, page selection/order, rotation, metadata, page boxes, rendered page
+pixels, collisions, unsupported structures and cancellation. `--worker-only`
+skips GUI smoke cases for headless CI. These are development bundles, not
+installers; Windows/Linux PDF adapters remain unimplemented.
+
 The website is buildless: `python3 -m http.server 4173 --directory website`.
 
 Preserve inputs, validate real outputs and test collision/cancellation paths. Claims about native integration, accessibility and performance need separate runtime evidence. Add only operations the installed engine can actually execute. See the [implemented architecture](docs/architecture.md).

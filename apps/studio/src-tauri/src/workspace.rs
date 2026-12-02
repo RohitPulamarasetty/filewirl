@@ -1,3 +1,5 @@
+#[path = "pdf_workspace.rs"]
+mod pdf_workspace;
 use crate::runner::{self, ActiveJob};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use filewirl_core::{Cancellation, Format, ImageInfo, Options};
@@ -101,6 +103,8 @@ struct HashProgress {
 struct Inner {
     files: Vec<Selected>,
     utility_files: Vec<UtilityFile>,
+    pdfs: Vec<pdf_workspace::SelectedPdf>,
+    pdf_outputs: HashMap<String, PathBuf>,
     outputs: HashMap<String, PathBuf>,
     active: Option<Arc<ActiveJob>>,
 }
@@ -159,6 +163,8 @@ struct Workspace {
     previewing: Arc<AtomicBool>,
     smoke_mode: SmokeMode,
     smoke_checksum: bool,
+    smoke_pdf: bool,
+    pdf_smoke: Option<pdf_workspace::Smoke>,
 }
 #[derive(Clone, Copy, Default)]
 enum SmokeMode {
@@ -185,6 +191,8 @@ struct Bootstrap {
     files: Vec<Selected>,
     smoke: bool,
     checksum: bool,
+    pdf: bool,
+    pdf_smoke: Option<pdf_workspace::Smoke>,
 }
 #[derive(Clone, Serialize)]
 struct Progress {
@@ -292,6 +300,8 @@ fn selection(state: State<'_, Workspace>) -> Bootstrap {
         files: state.inner.lock().unwrap().files.clone(),
         smoke: state.smoke_receipt.is_some(),
         checksum: state.smoke_checksum,
+        pdf: state.smoke_pdf,
+        pdf_smoke: state.pdf_smoke.clone(),
     }
 }
 #[tauri::command]
@@ -674,14 +684,14 @@ async fn run_job(
 }
 #[tauri::command]
 fn reveal_result(state: State<'_, Workspace>, id: String) -> Result<(), String> {
-    let path = state
-        .inner
-        .lock()
-        .unwrap()
+    let inner = state.inner.lock().unwrap();
+    let path = inner
         .outputs
         .get(&id)
+        .or_else(|| inner.pdf_outputs.get(&id))
         .cloned()
         .ok_or("This result expired.")?;
+    drop(inner);
     #[cfg(target_os = "macos")]
     {
         std::process::Command::new("/usr/bin/open")
@@ -713,6 +723,9 @@ fn license_text(app: tauri::AppHandle, third_party: Option<bool>) -> Result<Stri
             text.push_str(&notice);
             text.push_str("\n\n");
         }
+        if let Ok(pdf) = std::fs::read_to_string(root.join("PDF-NOTICES.txt")) {
+            text.push_str(&pdf);
+        }
         return Ok(text);
     }
     Ok(format!(
@@ -727,7 +740,43 @@ pub fn start() {
     if let Some(index) = args.iter().position(|s| s == "--smoke")
         && let (Some(input), Some(receipt)) = (args.get(index + 1), args.get(index + 2))
     {
-        if args.iter().any(|arg| arg == "--checksum") {
+        if args.iter().any(|arg| arg == "--pdf") {
+            workspace.smoke_pdf = true;
+            let job = ActiveJob::default();
+            for path in std::iter::once(input)
+                .chain(args.windows(2).filter(|p| p[0] == "--also").map(|p| &p[1]))
+            {
+                match pdf_workspace::selected_pdf(PathBuf::from(path), &job) {
+                    Ok(file) => workspace.inner.get_mut().unwrap().pdfs.push(file),
+                    Err(message) => {
+                        eprintln!("{message}");
+                        std::process::exit(1);
+                    }
+                }
+            }
+            let option = |key: &str| args.windows(2).find(|p| p[0] == key).map(|p| p[1].clone());
+            workspace.pdf_smoke = Some(pdf_workspace::Smoke {
+                mode: option("--pdf-mode").unwrap_or_else(|| {
+                    if workspace.inner.get_mut().unwrap().pdfs.len() > 1 {
+                        "merge".into()
+                    } else {
+                        "select".into()
+                    }
+                }),
+                range: option("--pdf-pages").unwrap_or_default(),
+                degrees: option("--pdf-degrees")
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(90),
+            });
+            workspace.smoke_receipt = Some(PathBuf::from(receipt));
+            workspace.smoke_mode = if args.iter().any(|s| s == "--close-on-pdf") {
+                SmokeMode::Close
+            } else if args.iter().any(|s| s == "--cancel-on-pdf") {
+                SmokeMode::Cancel
+            } else {
+                SmokeMode::Convert
+            };
+        } else if args.iter().any(|arg| arg == "--checksum") {
             workspace.smoke_checksum = true;
             workspace.smoke_mode = if args.iter().any(|arg| arg == "--close-on-hash") {
                 SmokeMode::Close
@@ -792,6 +841,11 @@ pub fn start() {
         .manage(workspace)
         .invoke_handler(tauri::generate_handler![
             selection,
+            pdf_workspace::pdf_status,
+            pdf_workspace::pdf_selection,
+            pdf_workspace::choose_pdfs,
+            pdf_workspace::clear_pdfs,
+            pdf_workspace::edit_pdf,
             utility_selection,
             choose_files,
             clear_files,

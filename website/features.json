@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "availability": "Image tools and SHA-256 checksums work from source. The catalogue also includes planned tools; desktop installers are not yet released.",
+  "availability": "Image tools and SHA-256 checksums work from source. Basic PDF page tools require the optional macOS engine. Other catalogue tools are planned; desktop installers are not yet released.",
   "statuses": {
     "source": "Working in source",
     "development": "In development",
@@ -90,8 +90,8 @@
         {
           "id": "pdf-merge",
           "name": "Merge PDFs",
-          "description": "Combine documents into a single PDF.",
-          "status": "planned"
+          "description": "Merge basic unencrypted PDFs in your chosen file order. Optional macOS engine.",
+          "status": "source"
         },
         {
           "id": "pdf-split",
@@ -108,20 +108,20 @@
         {
           "id": "pdf-reorder",
           "name": "Reorder pages",
-          "description": "Arrange pages in a visual workspace.",
-          "status": "planned"
+          "description": "Set a new page order with page numbers and ranges. Optional macOS engine.",
+          "status": "source"
         },
         {
           "id": "pdf-rotate",
           "name": "Rotate PDF pages",
-          "description": "Correct page orientation.",
-          "status": "planned"
+          "description": "Rotate selected pages clockwise in a separate copy. Optional macOS engine.",
+          "status": "source"
         },
         {
           "id": "pdf-extract",
           "name": "Extract pages",
-          "description": "Save selected pages as a new PDF.",
-          "status": "planned"
+          "description": "Save selected pages as a new PDF. Optional macOS engine.",
+          "status": "source"
         },
         {
           "id": "pdf-from-images",

@@ -37,7 +37,7 @@ Automated checks cover action availability, radial geometry and cancellation bef
 
 The native chooser issues opaque selection tokens. Renderer commands accept tokens and typed image options; input paths are omitted from serialized selections. The capability list allows only workspace commands and native theme selection, with no general filesystem or shell API. A restrictive content policy disallows remote content. Previews use bounded regular-file reads and decode limits; one blocking preview owns admission until it finishes. Stale frontend preview requests cannot replace the current selection. Processing uses the same serial worker protocol and per-user admission lock as Wirl.
 
-Studio provides image format, quality, target-byte, resize, rotation and flip controls, per-file batch results, on-demand previews, cancellation and native reveal. Light/Dark/System appearance is saved locally. The About dialog provides the software license and packaged third-party notices. Actual native-webview IPC, output pixels, cancellation and close-during-encoding have been exercised on Apple silicon macOS. Browser mock tests establish UI behavior only. Native chooser permissions, assistive technology, Windows/Linux GUI integration and release packaging need separate acceptance; Linux portal dependencies also need maintenance review before distribution. Other category-specific processing engines remain unimplemented.
+Studio provides image format, quality, target-byte, resize, rotation and flip controls, per-file batch results, on-demand previews, cancellation and native reveal. Light/Dark/System appearance is saved locally. The About dialog provides the software license and packaged third-party notices. Actual native-webview IPC, output pixels, cancellation and close-during-encoding have been exercised on Apple silicon macOS. Browser mock tests establish UI behavior only. Native chooser permissions, assistive technology, Windows/Linux GUI integration and release packaging need separate acceptance; Linux portal dependencies also need maintenance review before distribution. Other category-specific processing engines remain planned.
 
 Studio’s file utility workspace hashes any regular file through the same worker
 and admission lease as image jobs. The chooser issues opaque input tokens;
@@ -47,3 +47,31 @@ and checks cancellation between reads. Observable size, modification-time and
 change check, not a filesystem snapshot. No source or checksum sidecar is written.
 Expected hashes are compared locally; a matching hash alone does not establish
 that a file is trustworthy.
+
+## Optional PDF page tools
+
+The CLI and Studio share typed PDF inspection, assembly and rotation requests.
+The macOS adapter launches a pinned qpdf pack and an independent PDFKit helper;
+it preserves source files and validates page count, all five page boxes,
+rotation and supported document metadata before committing a separate copy.
+Studio accepts opaque native selection tokens and shares the existing job lease.
+Basic, unencrypted PDFs are supported. Forms, signatures, annotations,
+bookmarks, tagged structures, attachments and active content are rejected.
+Merging retains the first document's supported metadata; selecting pages uses
+metadata from the first selected page's document.
+
+The optional source builder pins qpdf, OpenSSL and libjpeg-turbo and retains
+all required notices. Its manifest digest is compiled into the worker. Runtime
+engine paths are fixed relative to the bundle; every inventoried file is hashed
+before use. The signed pack is sealed in Resources to keep its data and notices
+out of macOS executable-code locations. Vendor binaries retain their own local
+signatures. There is no runtime download, shell command or engine-path override.
+
+Private job copies isolate inputs from engine writes. Limits are 20 inputs,
+128 MiB per file, 256 MiB total and 1,000 output pages. Parser limits, bounded
+responses, 45-second child deadlines, CPU/file/descriptor limits and monitored
+512 MiB resident memory constrain processing. Memory monitoring is not a hard
+allocation limit; these controls are not an OS sandbox. Cancellation kills and
+reaps children and removes staged files. Sources receive best-effort identity,
+size and modification-time checks, not filesystem snapshots. Only the macOS
+adapter is implemented; other platforms report the engine as unavailable.

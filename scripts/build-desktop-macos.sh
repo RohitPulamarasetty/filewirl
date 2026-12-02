@@ -1,8 +1,8 @@
 #!/bin/bash
 # The menu-bar host embeds a separate, on-demand Studio and one shared worker.
 set -euo pipefail
-if [[ $(uname -s) != Darwin || $# != 1 ]]; then
-  echo 'Usage (macOS): scripts/build-desktop-macos.sh OUTPUT_DIRECTORY' >&2
+if [[ $(uname -s) != Darwin || ( $# != 1 && $# != 2 ) ]]; then
+  echo 'Usage (macOS): scripts/build-desktop-macos.sh OUTPUT_DIRECTORY [PDF_PACK_DIRECTORY]' >&2
   exit 2
 fi
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -18,12 +18,27 @@ if [[ "$CARGO_TARGET_DIR" == "$ROOT" || "$CARGO_TARGET_DIR" == "$ROOT/"* ]]; the
   echo 'CARGO_TARGET_DIR must be outside the source checkout.' >&2
   exit 2
 fi
+unset FILEWIRL_PDF_PACK
+if [[ $# == 2 ]]; then
+  FILEWIRL_PDF_PACK=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$2")
+  export FILEWIRL_PDF_PACK
+fi
 "$ROOT/scripts/build-macos.sh" "$DEST/native"
-"$ROOT/scripts/build-studio-macos.sh" "$DEST/studio"
+if [[ $# == 2 ]]; then
+  "$ROOT/scripts/build-studio-macos.sh" "$DEST/studio" "$FILEWIRL_PDF_PACK"
+else
+  "$ROOT/scripts/build-studio-macos.sh" "$DEST/studio"
+fi
 APP="$DEST/native/Filewirl.app"
 STUDIO="$APP/Contents/Resources/Filewirl Studio.app"
 mv "$DEST/studio/Filewirl Studio.app" "$STUDIO"
 rm "$STUDIO/Contents/MacOS/filewirl-engine"
+if [[ $# == 2 ]]; then
+  mv "$STUDIO/Contents/Resources/Engines" "$APP/Contents/Resources/"
+  mv "$STUDIO/Contents/MacOS/filewirl-pdf-check" "$APP/Contents/MacOS/"
+  cp "$STUDIO/Contents/Resources/PDF-NOTICES.txt" "$APP/Contents/Resources/"
+  "$APP/Contents/MacOS/filewirl-engine" capabilities | python3 -c 'import json,sys; assert json.load(sys.stdin)["pdf"]["installed"], "Shared PDF engine did not validate"'
+fi
 codesign --force --sign - "$STUDIO"
 codesign --force --sign - "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"

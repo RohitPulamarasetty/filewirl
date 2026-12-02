@@ -1,8 +1,8 @@
 #!/bin/bash
 # Local development bundle only: ad-hoc signing, no installer or notarization.
 set -euo pipefail
-if [[ $(uname -s) != Darwin || $# != 1 ]]; then
-  echo 'Usage (macOS): scripts/build-studio-macos.sh OUTPUT_DIRECTORY' >&2
+if [[ $(uname -s) != Darwin || ( $# != 1 && $# != 2 ) ]]; then
+  echo 'Usage (macOS): scripts/build-studio-macos.sh OUTPUT_DIRECTORY [PDF_PACK_DIRECTORY]' >&2
   exit 2
 fi
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -18,6 +18,11 @@ CARGO_TARGET_DIR=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]
 if [[ "$CARGO_TARGET_DIR" == "$ROOT" || "$CARGO_TARGET_DIR" == "$ROOT/"* ]]; then
   echo 'CARGO_TARGET_DIR must be outside the source checkout.' >&2
   exit 2
+fi
+unset FILEWIRL_PDF_PACK
+if [[ $# == 2 ]]; then
+  FILEWIRL_PDF_PACK=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$2")
+  export FILEWIRL_PDF_PACK
 fi
 export TAURI_CONFIG
 TAURI_CONFIG=$(python3 -c 'import json,sys; print(json.dumps({"build":{"frontendDist":sys.argv[1]}}))' "$DEST/web")
@@ -36,6 +41,12 @@ cp "$CARGO_TARGET_DIR/release/filewirl" "$APP/Contents/MacOS/filewirl-engine"
 cp assets/brand/filewirl.icns "$APP/Contents/Resources/"
 cp LICENSE NOTICE assets/BRANDING.md assets/licenses/RUST-NOTICES.txt \
   assets/licenses/STUDIO-RUST-NOTICES.txt assets/licenses/STUDIO-WEB-NOTICES.txt "$APP/Contents/Resources/"
+if [[ $# == 2 ]]; then
+  python3 scripts/stage-pdf-pack.py "$FILEWIRL_PDF_PACK" "$APP/Contents/Resources/Engines/qpdf" > "$APP/Contents/Resources/PDF-NOTICES.txt"
+  xcrun swiftc -swift-version 6 -warnings-as-errors -O -target "$(uname -m)-apple-macos13.0" apps/macos/Helpers/PDFCheck.swift -o "$APP/Contents/MacOS/filewirl-pdf-check"
+  codesign --force --sign - "$APP/Contents/MacOS/filewirl-pdf-check"
+  "$APP/Contents/MacOS/filewirl-engine" capabilities | python3 -c 'import json,sys; assert json.load(sys.stdin)["pdf"]["installed"], "PDF engine bundle did not validate"'
+fi
 python3 - "$APP/Contents/Info.plist" <<'PY'
 import plistlib, sys
 from pathlib import Path

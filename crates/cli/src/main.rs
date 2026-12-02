@@ -1,3 +1,4 @@
+mod pdf;
 mod worker_gate;
 use clap::{Parser, Subcommand};
 use filewirl_core::{
@@ -59,6 +60,11 @@ enum Command {
     },
     /// Calculate a streaming SHA-256 checksum.
     Checksum { input: PathBuf },
+    /// Basic PDF page tools (requires the optional PDF engine).
+    Pdf {
+        #[command(subcommand)]
+        command: pdf::Cli,
+    },
     /// Bounded, versioned JSON stdin/stdout interface for native frontends.
     #[command(hide = true)]
     Worker,
@@ -94,7 +100,7 @@ fn main() -> ExitCode {
     match cli.command {
         Command::Capabilities => {
             emit(
-                &json!({"protocol":1,"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}]}),
+                &json!({"protocol":1,"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}],"pdf":pdf::capabilities(&cancel)}),
             );
             ExitCode::SUCCESS
         }
@@ -130,6 +136,7 @@ fn main() -> ExitCode {
             }
         }
         Command::Worker => worker(&cancel),
+        Command::Pdf { command } => pdf::command(command, &cancel),
         Command::Convert {
             input,
             to,
@@ -225,6 +232,14 @@ fn worker(cancel: &Cancellation) -> ExitCode {
             &json!({"protocol":1,"event":"failed","error":"invalid_request","message":"Worker request exceeds the 64 KiB limit or could not be read."}),
         );
         return ExitCode::FAILURE;
+    }
+    if serde_json::from_slice::<Value>(&bytes).is_ok_and(|value| {
+        matches!(
+            value.get("operation").and_then(Value::as_str),
+            Some("pdf_inspect" | "pdf_assemble" | "pdf_rotate" | "pdf_capabilities")
+        )
+    }) {
+        return pdf::worker(&bytes, cancel);
     }
     if serde_json::from_slice::<Value>(&bytes).is_ok_and(|value| value.get("operation").is_some()) {
         return file_worker(&bytes, cancel);
