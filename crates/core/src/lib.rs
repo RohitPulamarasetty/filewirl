@@ -127,6 +127,8 @@ pub fn capabilities() -> Vec<Capability> {
             }
             .into(),
             supports_crop: true,
+            supports_resize_percent: true,
+            supports_exact_resize: true,
             supports_quality: format == Format::Jpeg,
             supports_target_bytes: format == Format::Jpeg,
             animation: false,

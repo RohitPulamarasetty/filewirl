@@ -35,6 +35,8 @@ fn capabilities_are_machine_readable_and_truthful() {
             .iter()
             .all(|route| route["supports_crop"] == true)
     );
+    assert_eq!(webp["supports_resize_percent"], true);
+    assert_eq!(webp["supports_exact_resize"], true);
     assert_eq!(webp["supports_quality"], false);
     assert_eq!(webp["animation"], false);
 }
@@ -169,4 +171,63 @@ fn crop_cli_batches_and_worker_validate_real_results() {
     let bad = worker(&serde_json::to_vec(&serde_json::json!({"protocol":1,"input":first,"to":"png","options":{"crop":{"x":0,"y":0,"width":9,"height":8,"shell":"no"}}})).unwrap());
     assert!(!bad.status.success());
     assert_eq!(std::fs::read(&first).unwrap(), original);
+}
+
+#[test]
+fn resize_cli_batches_validate_dimensions_and_preserve_inputs() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = dir.path().join("写真.png");
+    let second = dir.path().join("second.png");
+    image::RgbaImage::new(80, 50).save(&first).unwrap();
+    image::RgbaImage::new(40, 30).save(&second).unwrap();
+    let before = std::fs::read(&first).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .arg("convert")
+        .arg(&first)
+        .arg(&second)
+        .args(["--to", "webp", "--resize-percent", "50", "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let payload: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let results = payload["results"].as_array().unwrap();
+    assert_eq!(results.len(), 2);
+    for (result, (w, h)) in results.iter().zip([(40, 25), (20, 15)]) {
+        let decoded = image::open(result["result"]["output"].as_str().unwrap()).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (w, h));
+    }
+    for args in [
+        vec!["--resize-percent", "50", "--width", "10"],
+        vec!["--exact-size", "--width", "10"],
+        vec!["--resize-percent", "200"],
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+            .arg("convert")
+            .arg(&first)
+            .args(["--to", "png"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+    }
+    let out = worker(&serde_json::to_vec(&serde_json::json!({"protocol":1,"input":first,"to":"png","options":{"width":7,"height":3,"keep_aspect":false}})).unwrap());
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let last: serde_json::Value = serde_json::from_slice(
+        out.stdout
+            .split(|b| *b == b'\n')
+            .rfind(|s| !s.is_empty())
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(last["result"]["width"], 7);
+    assert_eq!(last["result"]["height"], 3);
+    assert_eq!(std::fs::read(first).unwrap(), before);
 }

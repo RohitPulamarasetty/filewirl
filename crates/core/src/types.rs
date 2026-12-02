@@ -66,6 +66,12 @@ pub struct Options {
     /// Bounding box; resize keeps aspect ratio and never upscales by default.
     pub width: Option<u32>,
     pub height: Option<u32>,
+    /// Percentage of oriented/cropped dimensions; mutually exclusive with pixel bounds.
+    pub resize_percent: Option<u16>,
+    /// False requires both pixel dimensions and explicitly permits distortion.
+    pub keep_aspect: bool,
+    /// Enlargement is opt-in; normal interpolation does not create image detail.
+    pub allow_upscale: bool,
     pub target_bytes: Option<u64>,
     pub min_quality: u8,
     pub allow_downscale: bool,
@@ -82,6 +88,9 @@ impl Default for Options {
             quality: None,
             width: None,
             height: None,
+            resize_percent: None,
+            keep_aspect: true,
+            allow_upscale: false,
             target_bytes: None,
             min_quality: 40,
             allow_downscale: false,
@@ -140,6 +149,24 @@ impl Options {
                 )));
             }
         }
+        if let Some(percent) = self.resize_percent {
+            if percent == 0 || self.width.is_some() || self.height.is_some() || !self.keep_aspect {
+                return Err(Error::InvalidOptions(
+                    "Choose percentage or pixel dimensions, with proportions kept for percentages."
+                        .into(),
+                ));
+            }
+            if percent > 100 && !self.allow_upscale {
+                return Err(Error::InvalidOptions(
+                    "Enable enlargement for percentages above 100.".into(),
+                ));
+            }
+        }
+        if !self.keep_aspect && (self.width.is_none() || self.height.is_none()) {
+            return Err(Error::InvalidOptions(
+                "Exact resizing needs both width and height.".into(),
+            ));
+        }
         if ![0, 90, 180, 270].contains(&self.rotate) {
             return Err(Error::InvalidOptions(
                 "Rotation must be 0, 90, 180 or 270 degrees.".into(),
@@ -188,6 +215,8 @@ pub struct Capability {
     pub output_format: Format,
     pub description: String,
     pub supports_crop: bool,
+    pub supports_resize_percent: bool,
+    pub supports_exact_resize: bool,
     pub supports_quality: bool,
     pub supports_target_bytes: bool,
     pub animation: bool,

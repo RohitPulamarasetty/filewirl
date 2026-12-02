@@ -1322,3 +1322,12 @@ textarea.licenses {
   outline: 2px solid currentColor;
   outline-offset: 4px;
 }
+
+.input-row.resize-method {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+}
+.input-row.resize-method select {
+  width: 100%;
+}

@@ -34,7 +34,7 @@
         {
           "id": "image-resize",
           "name": "Resize images",
-          "description": "Keep proportions without enlarging smaller images. Profiled resizing needs a future colour-managed engine.",
+          "description": "Resize by pixels or percentage, fit within bounds, or choose exact dimensions. Enlargement is opt-in. Profiled resizing needs a colour-managed engine.",
           "status": "source"
         },
         {

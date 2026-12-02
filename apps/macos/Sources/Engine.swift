@@ -194,3 +194,25 @@ struct Engine {
     }
   }
 }
+
+// Validated native settings; each source's output dimensions are checked by the worker.
+func resizeOptions(
+  mode: Int, width: String, height: String, percent: String,
+  allowUpscale: Bool
+) -> [String: any Sendable]? {
+  var options: [String: any Sendable] = ["keep_aspect": mode != 1, "allow_upscale": allowUpscale]
+  if mode == 2 {
+    guard let scale = Int(percent), (1...65535).contains(scale), scale <= 100 || allowUpscale else {
+      return nil
+    }
+    options["resize_percent"] = scale
+  } else {
+    guard mode == 0 || mode == 1, let w = Int(width), (1...16384).contains(w) else { return nil }
+    options["width"] = w
+    if !height.isEmpty || mode == 1 {
+      guard let h = Int(height), (1...16384).contains(h) else { return nil }
+      options["height"] = h
+    }
+  }
+  return options
+}
