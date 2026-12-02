@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import tempfile
 
-from PIL import Image
+from PIL import Image, ImageCms, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -58,6 +58,47 @@ def main():
             assert original.size == converted.size
             assert original.convert("RGBA").tobytes() == converted.convert("RGBA").tobytes()
         print("Native Studio → IPC → worker: exact WebP pixels; original preserved; process exited.")
+        crop = {"x": 64, "y": 80, "width": 256, "height": 192}
+        receipt = work / "crop.json"
+        run(binary, ["--smoke", source, receipt, "--crop", json.dumps(crop)])
+        payload = json.loads(receipt.read_text())
+        assert not payload["result"]["failures"] and len(payload["outputs"]) == 1, payload
+        with Image.open(source) as original, Image.open(payload["outputs"][0]) as cropped:
+            assert cropped.size == (256, 192)
+            assert cropped.convert("RGBA").tobytes() == original.crop((64,80,320,272)).convert("RGBA").tobytes()
+        assert digest(source) == before
+        print("Native Studio crop → IPC → worker: exact region pixels; original preserved.")
+        if host.is_file():
+            receipt = work / "wirl-crop.json"
+            run(host, ["--smoke", source, "--receipt", receipt, "--format", "Crop…", "--crop", "64,80,256,192"])
+            payload = json.loads(receipt.read_text())
+            assert payload["error"] is None and len(payload["outputs"]) == 1, payload
+            with Image.open(source) as original, Image.open(payload["outputs"][0]["path"]) as cropped:
+                assert cropped.size == (256,192)
+                assert cropped.convert("RGBA").tobytes() == original.crop((64,80,320,272)).convert("RGBA").tobytes()
+            assert digest(source) == before
+            print("Native Wirl crop button → worker: exact region pixels; original preserved.")
+        profiled = work / "profiled-oriented.png"
+        profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+        pattern = Image.new("RGB", (16,10))
+        pattern.putdata([(x*13,y*19,(x+y)*7) for y in range(10) for x in range(16)])
+        exif = Image.Exif()
+        exif[274] = 6
+        exif[315] = "Filewirl test fixture"
+        pattern.save(profiled, icc_profile=profile, exif=exif)
+        profiled_before = digest(profiled)
+        receipt = work / "profiled-crop.json"
+        run(binary, ["--smoke", profiled, receipt, "--crop", json.dumps({"x":1,"y":2,"width":7,"height":11})])
+        payload = json.loads(receipt.read_text())
+        assert not payload["result"]["failures"] and len(payload["outputs"]) == 1, payload
+        with Image.open(profiled) as original, Image.open(payload["outputs"][0]) as cropped:
+            expected = ImageOps.exif_transpose(original).crop((1,2,8,13))
+            assert cropped.size == (7,11)
+            assert cropped.convert("RGBA").tobytes() == expected.convert("RGBA").tobytes()
+            assert cropped.info.get("icc_profile") == profile
+            assert not cropped.getexif()
+        assert digest(profiled) == profiled_before
+        print("Native oriented RGB-ICC crop: exact normalized pixels/profile; EXIF removed; original preserved.")
         second = work / "photo.jpg"
         shutil.copyfile(ROOT / "website/samples/sample-jpeg.jpg", second)
         originals = {path.name: (path, digest(path)) for path in (source, second)}

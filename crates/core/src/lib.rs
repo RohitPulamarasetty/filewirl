@@ -126,6 +126,7 @@ pub fn capabilities() -> Vec<Capability> {
                 Format::Png => "Static PNG",
             }
             .into(),
+            supports_crop: true,
             supports_quality: format == Format::Jpeg,
             supports_target_bytes: format == Format::Jpeg,
             animation: false,

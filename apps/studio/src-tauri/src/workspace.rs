@@ -1,6 +1,6 @@
 use crate::runner::{self, ActiveJob};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use filewirl_core::{Cancellation, Format, ImageInfo, Options};
+use filewirl_core::{Cancellation, Crop, Format, ImageInfo, Options};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 use serde::Serialize;
 use std::{
@@ -159,6 +159,7 @@ struct Workspace {
     previewing: Arc<AtomicBool>,
     smoke_mode: SmokeMode,
     smoke_checksum: bool,
+    smoke_crop: Option<Crop>,
 }
 #[derive(Clone, Copy, Default)]
 enum SmokeMode {
@@ -185,6 +186,7 @@ struct Bootstrap {
     files: Vec<Selected>,
     smoke: bool,
     checksum: bool,
+    crop: Option<Crop>,
 }
 #[derive(Clone, Serialize)]
 struct Progress {
@@ -292,6 +294,7 @@ fn selection(state: State<'_, Workspace>) -> Bootstrap {
         files: state.inner.lock().unwrap().files.clone(),
         smoke: state.smoke_receipt.is_some(),
         checksum: state.smoke_checksum,
+        crop: state.smoke_crop,
     }
 }
 #[tauri::command]
@@ -786,6 +789,23 @@ pub fn start() {
                 }
             }
         }
+    }
+    if workspace.smoke_receipt.is_some()
+        && !workspace.smoke_checksum
+        && let Some(index) = args.iter().position(|arg| arg == "--crop")
+    {
+        let crop = args
+            .get(index + 1)
+            .and_then(|value| serde_json::from_str::<Crop>(value).ok());
+        let options = Options {
+            crop,
+            ..Options::default()
+        };
+        if crop.is_none() || options.validate(Format::Png).is_err() {
+            eprintln!("The crop test rectangle is invalid.");
+            std::process::exit(1);
+        }
+        workspace.smoke_crop = crop;
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())

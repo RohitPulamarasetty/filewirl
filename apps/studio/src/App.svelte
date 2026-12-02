@@ -1,5 +1,7 @@
 <script lang="ts">
   import { revealAppearance } from "../../../website/appearance-reveal.js";
+  import CropPreview from "./CropPreview.svelte";
+  import NavIcon from "./NavIcon.svelte";
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
@@ -39,6 +41,36 @@
   let format = $state<Format>("webp");
   let width = $state(1200);
   let resize = $state(false);
+  let cropping = $state(false);
+  let cropX = $state(0),
+    cropY = $state(0),
+    cropWidth = $state(1),
+    cropHeight = $state(1);
+  const cropValid = $derived(
+    !cropping ||
+      ([cropX, cropY, cropWidth, cropHeight].every(Number.isInteger) &&
+        cropX >= 0 &&
+        cropY >= 0 &&
+        cropWidth > 0 &&
+        cropHeight > 0 &&
+        files.every(
+          (f) =>
+            cropX + cropWidth <= f.info.width &&
+            cropY + cropHeight <= f.info.height,
+        )),
+  );
+  function resetCrop() {
+    cropX = 0;
+    cropY = 0;
+    cropWidth = Math.min(...files.map((f) => f.info.width));
+    cropHeight = Math.min(...files.map((f) => f.info.height));
+  }
+  function toggleCrop() {
+    if (cropping) {
+      after = false;
+      resetCrop();
+    }
+  }
   let quality = $state(85);
   let targetEnabled = $state(false);
   let targetKB = $state(100);
@@ -79,7 +111,8 @@
     format === "jpeg" && files.some((f) => f.info.icc && f.info.alpha),
   );
   const optionsValid = $derived(
-    (!resize || (Number.isInteger(width) && width > 0 && width <= 16384)) &&
+    cropValid &&
+      (!resize || (Number.isInteger(width) && width > 0 && width <= 16384)) &&
       (!targetEnabled ||
         format !== "jpeg" ||
         (Number.isInteger(targetKB) && targetKB > 0 && targetKB <= 131072)),
@@ -146,6 +179,7 @@
       if (picked.map((f) => f.id).join() === files.map((f) => f.id).join())
         return;
       files = picked;
+      cropping = false;
       selectedId = files[0]?.id ?? "";
       results = [];
       failures = [];
@@ -164,6 +198,7 @@
     try {
       await invoke("clear_selection");
       files = [];
+      cropping = false;
       selectedId = "";
       results = [];
       failures = [];
@@ -192,6 +227,9 @@
         ids: files.map((f) => f.id),
         format,
         options: {
+          crop: cropping
+            ? { x: cropX, y: cropY, width: cropWidth, height: cropHeight }
+            : null,
           quality: format === "jpeg" ? quality : null,
           width: resize && !profiled ? width : null,
           rotate,
@@ -258,9 +296,17 @@
           files: FileItem[];
           smoke: boolean;
           checksum: boolean;
+          crop?: { x: number; y: number; width: number; height: number };
         }>("selection");
         files = initial.files;
         selectedId = files[0]?.id ?? "";
+        if (initial.crop) {
+          cropping = true;
+          cropX = initial.crop.x;
+          cropY = initial.crop.y;
+          cropWidth = initial.crop.width;
+          cropHeight = initial.crop.height;
+        }
         checksumSmoke = initial.checksum;
         utilities = initial.checksum;
         if (initial.smoke && !initial.checksum && !error) {
@@ -276,7 +322,11 @@
   });
 </script>
 
-<div class:dark class="studio">
+<div
+  class:dark
+  class:image-workspace={!utilities && !activity && files.length > 0}
+  class="studio"
+>
   <aside class="sidebar" aria-label="Studio navigation">
     <a class="brand" href="#workspace" aria-label="Filewirl Studio workspace">
       <img src={logo} alt="" width="36" height="36" /><span>
@@ -292,7 +342,7 @@
         utilities = false;
       }}
     >
-      <span aria-hidden="true">▧</span> Images
+      <NavIcon kind="image" /> Images
       <span class="count">{files.length}</span>
     </button>
     <button
@@ -303,7 +353,7 @@
         utilities = false;
       }}
     >
-      <span aria-hidden="true">↗</span> This session
+      <NavIcon kind="history" /> This session
       <span class="count">{results.length}</span>
     </button>
     <button
@@ -314,7 +364,7 @@
         activity = false;
       }}
     >
-      <span aria-hidden="true">#</span> File utilities
+      <NavIcon kind="checksum" /> File utilities
     </button>
     <div class="sidebar-note">
       <span class="privacy-dot"></span> Local by design.
@@ -359,7 +409,7 @@
         </button>
       </div>
       <button onclick={() => aboutDialog?.showModal()}>
-        <span aria-hidden="true">ⓘ</span> About Filewirl
+        <NavIcon kind="info" /> About Filewirl
       </button><span class="development">Development build · 0.1.0</span>
     </div>
   </aside>
@@ -454,7 +504,9 @@
                 }}
                 aria-pressed={file.id === selectedId}
               >
-                <span class="file-glyph" aria-hidden="true">▧</span><span>
+                <span class="file-glyph" aria-hidden="true">
+                  <NavIcon kind="image" />
+                </span><span>
                   <strong>{file.name}</strong><small>
                     {file.info.format.toUpperCase()} · {sizes(file.info.bytes)}
                   </small>
@@ -492,7 +544,10 @@
                   </button>
                 </div>{/if}
             </div>
-            <div class="image-stage">
+            <div
+              class="image-stage"
+              class:crop-stage={cropping && !after && !!inputPreview}
+            >
               {#if previewLoading}<p>
                   Preparing preview…
                 </p>{:else if after && outputPreview}<img
@@ -503,7 +558,29 @@
                   src={inputPreview}
                   alt={`Original ${selected?.name}`}
                   draggable="false"
-                />{:else}<div class="no-preview">
+                />
+                {#if cropping && selected}
+                  <CropPreview
+                    source={inputPreview}
+                    name={selected.name}
+                    width={selected.info.width}
+                    height={selected.info.height}
+                    crop={{
+                      x: cropX,
+                      y: cropY,
+                      width: cropWidth,
+                      height: cropHeight,
+                    }}
+                    disabled={busy}
+                    onchange={(value) => {
+                      cropX = value.x;
+                      cropY = value.y;
+                      cropWidth = value.width;
+                      cropHeight = value.height;
+                    }}
+                  />
+                {/if}
+              {:else}<div class="no-preview">
                   <span aria-hidden="true">▧</span>
                   <p>
                     {selected?.info.icc
@@ -584,6 +661,55 @@
                     is saved.
                   </p>{/if}{/if}
               <hr />
+              <label class="check">
+                <input
+                  type="checkbox"
+                  bind:checked={cropping}
+                  onchange={toggleCrop}
+                /> Crop image
+              </label>
+              {#if cropping}
+                <p class="help">
+                  Drag over the original, or enter pixels. Crop happens before
+                  resize and rotation.
+                </p>
+                <div class="crop-fields">
+                  <label>
+                    X<input type="number" min="0" step="1" bind:value={cropX} />
+                  </label>
+                  <label>
+                    Y<input type="number" min="0" step="1" bind:value={cropY} />
+                  </label>
+                  <label>
+                    Crop width<input
+                      type="number"
+                      min="1"
+                      max="16384"
+                      step="1"
+                      bind:value={cropWidth}
+                    />
+                  </label>
+                  <label>
+                    Crop height<input
+                      type="number"
+                      min="1"
+                      max="16384"
+                      step="1"
+                      bind:value={cropHeight}
+                    />
+                  </label>
+                </div>
+                <button class="crop-reset" type="button" onclick={resetCrop}>
+                  Reset crop
+                </button>
+                {#if files.length > 1}<p class="help">
+                    The same pixel rectangle applies to every image.
+                  </p>{/if}
+                {#if !cropValid}<p class="error">
+                    Keep the crop inside every selected image.
+                  </p>{/if}
+                <hr />
+              {/if}
               <label class="check">
                 <input
                   type="checkbox"

@@ -1,8 +1,8 @@
 mod worker_gate;
 use clap::{Parser, Subcommand};
 use filewirl_core::{
-    Cancellation, FileRequest, Format, Options, Request, capabilities, checksum_with_progress,
-    convert, inspect,
+    Cancellation, Crop, FileRequest, Format, Options, Request, capabilities,
+    checksum_with_progress, convert, inspect,
 };
 use serde_json::{Value, json};
 use std::{
@@ -34,6 +34,9 @@ enum Command {
         input: Vec<PathBuf>,
         #[arg(long)]
         to: Format,
+        /// Crop oriented input pixels before resizing: X,Y,WIDTH,HEIGHT.
+        #[arg(long, value_parser = parse_crop)]
+        crop: Option<Crop>,
         #[arg(long)]
         quality: Option<u8>,
         #[arg(long)]
@@ -62,6 +65,22 @@ enum Command {
     /// Bounded, versioned JSON stdin/stdout interface for native frontends.
     #[command(hide = true)]
     Worker,
+}
+fn parse_crop(value: &str) -> Result<Crop, String> {
+    let values = value
+        .split(',')
+        .map(str::parse::<u32>)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| "Use whole pixels: X,Y,WIDTH,HEIGHT.".to_string())?;
+    match values.as_slice() {
+        &[x, y, width, height] if width > 0 && height > 0 => Ok(Crop {
+            x,
+            y,
+            width,
+            height,
+        }),
+        _ => Err("Use X,Y,WIDTH,HEIGHT with positive dimensions.".into()),
+    }
 }
 fn safe_message(error: impl std::fmt::Display) -> String {
     error
@@ -133,6 +152,7 @@ fn main() -> ExitCode {
         Command::Convert {
             input,
             to,
+            crop,
             quality,
             width,
             height,
@@ -146,6 +166,7 @@ fn main() -> ExitCode {
             json: as_json,
         } => {
             let options = Options {
+                crop,
                 quality,
                 width,
                 height,
