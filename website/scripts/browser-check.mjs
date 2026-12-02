@@ -187,7 +187,9 @@ try {
   assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.locator(".theme-toggle").click();
-  await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+  await page.waitForFunction(
+    () => document.documentElement.dataset.theme === "dark",
+  );
   assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
   assert.equal(
     await page.evaluate(
@@ -210,6 +212,54 @@ try {
   );
   await page.locator(".theme-system").click();
   await page.waitForTimeout(550);
+  await page.locator(".theme-toggle").click();
+  await page.waitForFunction(() =>
+    document.documentElement.classList.contains("appearance-changing"),
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() =>
+    FilewirlAppearance.reveal("light", document.querySelector(".theme-toggle")),
+  );
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
+  assert.equal(
+    await page
+      .locator("html")
+      .evaluate(
+        (root) =>
+          root.classList.contains("appearance-changing") ||
+          root.classList.contains("appearance-capturing"),
+      ),
+    false,
+    "Reduced-motion interruption must clear transition classes",
+  );
+  await page.locator(".theme-system").click();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(async () => {
+    const { revealAppearance } = await import("/appearance-reveal.js");
+    const probe = document.createElement("div");
+    probe.id = "theme-clock-probe";
+    probe.style.cssText = "color:rgb(0,0,0);transition:color 450ms";
+    document.body.append(probe);
+    getComputedStyle(probe).color;
+    await revealAppearance(
+      () => {
+        probe.style.color = "rgb(255, 255, 255)";
+      },
+      probe,
+      { forceFallback: true },
+    );
+    getComputedStyle(probe).color;
+    probe.getAnimations().forEach((animation) => animation.pause());
+  });
+  await page.waitForTimeout(550);
+  assert.equal(
+    await page
+      .locator("#theme-clock-probe")
+      .evaluate((el) => getComputedStyle(el).color),
+    "rgb(255, 255, 255)",
+    "A throttled native transition must settle at its deadline",
+  );
+  await page.locator("#theme-clock-probe").evaluate((el) => el.remove());
   checks.push(
     "Interrupted circular reveal, reduced motion and unsupported-browser fallback",
   );
