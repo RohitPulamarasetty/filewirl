@@ -3,25 +3,46 @@
 // Shared by the website and Studio; no persistent animation or rendering loop.
 /** @type {ViewTransition | undefined} */
 let transition;
+let sequence = 0;
+/** @type {Animation | undefined} */
+let fallbackAnimation;
 /** @type {ReturnType<typeof setTimeout> | undefined} */
 let fallbackTimer;
-/** @param {() => void} update @param {HTMLElement} control */
-export async function revealAppearance(update, control) {
-  transition?.skipTransition();
+/** @param {() => void} update @param {HTMLElement} control @param {{forceFallback?: boolean}} options */
+export async function revealAppearance(
+  update,
+  control,
+  { forceFallback = false } = {},
+) {
+  const ticket = ++sequence;
+  const previous = transition;
+  transition = undefined;
+  previous?.skipTransition();
   clearTimeout(fallbackTimer);
+  fallbackAnimation?.cancel();
+  fallbackAnimation = undefined;
   const root = document.documentElement;
+  root.classList.remove("appearance-changing", "appearance-capturing");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduced) {
     update();
     return;
   }
-  if (!document.startViewTransition) {
-    root.classList.add("appearance-changing");
+  if (forceFallback || !document.startViewTransition) {
+    root.classList.add("appearance-changing", "appearance-capturing");
     update();
-    fallbackTimer = setTimeout(
-      () => root.classList.remove("appearance-changing"),
-      500,
+    // One coordinated surface fade avoids nested inherited-colour transitions.
+    // A deadline also settles throttled native animation clocks.
+    fallbackAnimation = root.animate(
+      { opacity: [0.86, 1] },
+      { duration: 350, easing: "ease-out" },
     );
+    fallbackTimer = setTimeout(() => {
+      if (ticket !== sequence) return;
+      fallbackAnimation?.cancel();
+      fallbackAnimation = undefined;
+      root.classList.remove("appearance-changing", "appearance-capturing");
+    }, 400);
     return;
   }
   const rect = control.getBoundingClientRect();
@@ -32,6 +53,7 @@ export async function revealAppearance(update, control) {
     Math.max(y, innerHeight - y),
   );
   const current = document.startViewTransition(() => {
+    if (ticket !== sequence) return;
     root.classList.add("appearance-capturing");
     update();
   });
