@@ -34,7 +34,7 @@ cargo run -p filewirl-cli -- checksum download.zip
 
 Use the toolchain in `rust-toolchain.toml`. See [contributing](CONTRIBUTING.md) for builds/tests and the [processing architecture](docs/architecture.md) for format, colour, resource and cancellation limits.
 
-The macOS Wirl and Studio image workspace connect to the same verified tools. Studio also calculates SHA-256 checksums for regular files, with batch results and comparison against an expected hash. These are development builds available from source. An optional macOS PDF workspace merges, extracts, reorders and rotates basic unencrypted PDFs in separate copies. Build its pinned engine using the [contributor instructions](CONTRIBUTING.md); forms, annotations, signatures, bookmarks and tagged structures are not supported yet. Additional processing tools remain planned. The website’s feature catalogue distinguishes working source features, development work and planned tools.
+The macOS Wirl and Studio image workspace connect to the same verified tools. Studio also calculates SHA-256 checksums for regular files, with batch results and comparison against an expected hash. These are development builds available from source. An optional macOS PDF workspace merges, extracts, reorders and rotates basic unencrypted PDFs in separate copies. Build its pinned engine using the [contributor instructions](CONTRIBUTING.md); interactive or advanced document structures are not supported yet. Additional processing tools remain planned. The website’s feature catalogue distinguishes working source features, development work and planned tools.
 
 ### Explore the website
 
