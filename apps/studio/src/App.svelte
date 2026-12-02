@@ -7,6 +7,10 @@
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import logo from "../../../assets/brand/filewirl-192.png";
+  // Native WKWebView root snapshots can retain old control surfaces.
+  const coordinatedAppearance =
+    /AppleWebKit\//.test(navigator.userAgent) &&
+    !/(Chrome|Chromium|Edg)\//.test(navigator.userAgent);
   type Format = "webp" | "png" | "jpeg";
   type FileItem = {
     id: string;
@@ -516,6 +520,7 @@
             revealAppearance(
               () => window.StudioAppearance.set(dark ? "light" : "dark"),
               event.currentTarget,
+              { forceFallback: coordinatedAppearance },
             )}
         >
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -539,6 +544,7 @@
             revealAppearance(
               () => window.StudioAppearance.set("system"),
               event.currentTarget,
+              { forceFallback: coordinatedAppearance },
             )}
         >
           Use system
