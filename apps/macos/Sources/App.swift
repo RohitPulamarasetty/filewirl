@@ -362,7 +362,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     NSApp.activate(ignoringOtherApps: true)
     switch alert.runModal() {
     case .alertSecondButtonReturn:
-      if let file = Bundle.main.url(forResource: "RUST-NOTICES", withExtension: "txt") {
+      if let file = Bundle.main.url(forResource: "THIRD-PARTY-NOTICES", withExtension: "txt")
+        ?? Bundle.main.url(forResource: "RUST-NOTICES", withExtension: "txt")
+      {
         NSWorkspace.shared.open(file)
       }
     case .alertThirdButtonReturn:

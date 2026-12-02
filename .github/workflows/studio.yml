@@ -40,8 +40,8 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
         run: |
-          brew install python@3.13 cmake pkgconf
-          "$(brew --prefix python@3.13)/bin/python3.13" -m venv "$RUNNER_TEMP/pdf-check-env"
+          brew install cmake pkgconf
+          python3.13 -m venv "$RUNNER_TEMP/pdf-check-env"
           "$RUNNER_TEMP/pdf-check-env/bin/pip" install Pillow==12.3.0
       - name: Build and check the optional PDF engine
         env:
