@@ -83,4 +83,39 @@ do {
   try process.install(Process())
   fatalError("Cancellation before startup must prevent a child launch")
 } catch is CancellationError { checks += 1 }
-print("\(checks) native appearance, geometry, availability and cancellation checks passed")
+// These providers test observation ownership without registering OS hooks.
+var installed = 0
+var removed = 0
+var dragReads = 0
+let monitor = DragMonitor(
+  install: { _ in
+    installed += 1
+    return UUID()
+  },
+  remove: { _ in removed += 1 },
+  changeCount: {
+    dragReads += 1
+    return 42
+  })
+check(
+  installed == 0 && dragReads == 0, "Construction must not observe input or access the drag board")
+check(monitor.setEnabled(false), "The disabled preference can be applied")
+check(installed == 0 && dragReads == 0, "Disabled gestures must not register observation")
+check(monitor.setEnabled(true) && monitor.enabled, "Explicit opt-in installs observation")
+check(installed == 1 && dragReads == 1, "Start owns one observer and one baseline read")
+check(monitor.setEnabled(true) && installed == 1, "Repeated enable must not duplicate observers")
+check(monitor.setEnabled(false) && !monitor.enabled, "Disable stops observation")
+check(
+  removed == 1 && dragReads == 1, "Disable releases the observer without reading the drag board")
+check(monitor.setEnabled(false) && removed == 1, "Repeated disable must not remove twice")
+check(monitor.setEnabled(true) && installed == 2, "Re-enable creates a fresh observer")
+monitor.setEnabled(false)
+check(removed == 2, "Re-enabled observation is also released")
+let unavailable = DragMonitor(
+  install: { _ in nil }, remove: { _ in fatalError("No observer to remove") }, changeCount: { 0 })
+check(
+  !unavailable.setEnabled(true) && !unavailable.enabled,
+  "Failed registration must not claim the gesture is enabled")
+print(
+  "\(checks) native appearance, geometry, availability, gesture ownership and cancellation checks passed"
+)
