@@ -51,3 +51,5 @@ npm test
 ```
 
 `FILEWIRL_CHROMIUM` may point to an existing Chrome/Chromium executable. Browser checks cover complete-file dragging, touch/keyboard controls, both themes, saved/system appearance, catalogue filtering, downloads and automated accessibility.
+
+Studio’s Windows/Linux compile and unit checks use the [Tauri system prerequisites](https://v2.tauri.app/start/prerequisites/). These checks do not certify native dialogs, file-manager integration or installed application behavior; those require separate runtime testing on each platform.
