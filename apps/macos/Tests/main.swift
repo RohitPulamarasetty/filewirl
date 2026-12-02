@@ -42,7 +42,7 @@ for screen in screens {
     check(frame.width == frame.height, "Wirl stays circular on small displays")
   }
 }
-for count in 1...6 {
+for count in 1...7 {
   for index in 0..<count {
     let angle = CGFloat(index) * 2 * .pi / CGFloat(count)
     let point = NSPoint(x: sin(angle) * 150, y: cos(angle) * 150)
@@ -83,4 +83,22 @@ do {
   try process.install(Process())
   fatalError("Cancellation before startup must prevent a child launch")
 } catch is CancellationError { checks += 1 }
+
+check(titles([info("png")]).contains("Crop…"), "Wirl exposes cropping for supported images")
+check(
+  titles([info("png", icc: true)]).contains("Crop…"),
+  "Pixel cropping preserves profiled colour samples")
+check(
+  titles([info("jpeg"), info("png"), info("webp")]).contains("Crop…"),
+  "Mixed batches retain crop access")
+check(
+  cropRegion(["2", "3", "10", "7"], width: 20, height: 10)?["height"] == 7,
+  "Crop accepts the exact lower edge")
+for fields in [
+  ["-1", "0", "1", "1"], ["0", "0", "0", "1"], ["20", "0", "1", "1"], ["0", "9", "1", "2"],
+  ["0", "0", "99999999999999999999999999", "1"], ["x", "0", "1", "1"],
+] {
+  check(cropRegion(fields, width: 20, height: 10) == nil, "Invalid crop coordinates are rejected")
+}
+
 print("\(checks) native appearance, geometry, availability and cancellation checks passed")

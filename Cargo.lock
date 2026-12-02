@@ -257,6 +257,7 @@ dependencies = [
  "clap",
  "ctrlc",
  "filewirl-core",
+ "image",
  "libc",
  "serde",
  "serde_json",

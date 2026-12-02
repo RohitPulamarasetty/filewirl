@@ -23,4 +23,5 @@ ctrlc.workspace = true
 libc = "=0.2.191"
 
 [dev-dependencies]
+image.workspace = true
 tempfile.workspace = true

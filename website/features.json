@@ -40,8 +40,8 @@
         {
           "id": "image-crop",
           "name": "Crop images",
-          "description": "Trim an image to a region or aspect ratio.",
-          "status": "planned"
+          "description": "Crop static JPEG, PNG and WebP with a visual preview or exact pixel coordinates. Supports batches.",
+          "status": "source"
         },
         {
           "id": "image-rotate",

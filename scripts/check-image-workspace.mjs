@@ -1,0 +1,284 @@
+// UI contracts use IPC doubles. check-studio.py verifies the real native worker path.
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFile, stat, mkdir } from "node:fs/promises";
+import { resolve, extname, sep } from "node:path";
+import { chromium } from "../website/node_modules/playwright/index.mjs";
+import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+const root = resolve(import.meta.dirname, "..");
+const web = resolve(
+  process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"),
+);
+const types = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".png": "image/png",
+  ".woff2": "font/woff2",
+};
+const server = createServer(async (req, res) => {
+  try {
+    const path = resolve(
+      web,
+      "." +
+        new URL(req.url, "http://localhost").pathname.replace(
+          /^\/$/,
+          "/index.html",
+        ),
+    );
+    if (
+      !path.startsWith(web + sep) ||
+      !types[extname(path)] ||
+      !(await stat(path)).isFile()
+    )
+      throw Error();
+    res.writeHead(200, {
+      "content-type": types[extname(path)],
+      "cache-control": "no-store",
+    });
+    res.end(await readFile(path));
+  } catch {
+    res.writeHead(404);
+    res.end();
+  }
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const base = `http://127.0.0.1:${server.address().port}`;
+const preview =
+  "data:image/png;base64," +
+  (await readFile(resolve(root, "website/samples/thumbnail.png"))).toString(
+    "base64",
+  );
+let browser;
+try {
+  browser = await chromium.launch({
+    headless: true,
+    ...(process.env.FILEWIRL_CHROMIUM
+      ? { executablePath: process.env.FILEWIRL_CHROMIUM }
+      : {}),
+  });
+  for (const width of [1160, 760])
+    for (const theme of ["light", "dark"]) {
+      const context = await browser.newContext({
+        viewport: { width, height: width === 760 ? 580 : 850 },
+        colorScheme: theme,
+        hasTouch: true,
+        reducedMotion: "reduce",
+      });
+      await context.addInitScript(
+        ({ preview }) => {
+          const file = {
+            id: "first",
+            name: "earth.png",
+            info: {
+              format: "png",
+              width: 512,
+              height: 512,
+              bytes: 453240,
+              alpha: true,
+              icc: false,
+            },
+          };
+          window.__cropRequests = [];
+          window.__TAURI_INTERNALS__ = {
+            metadata: {
+              currentWindow: { label: "studio" },
+              currentWebview: { label: "studio" },
+            },
+            transformCallback: () => 1,
+            unregisterCallback: () => {},
+            invoke: async (command, args) => {
+              if (command === "selection")
+                return { files: [], smoke: false, checksum: false };
+              if (command === "choose_images")
+                return [
+                  file,
+                  {
+                    ...file,
+                    id: "second",
+                    name: "smaller.png",
+                    info: { ...file.info, width: 320, height: 240 },
+                  },
+                ];
+              if (command === "preview_image") return preview;
+              if (command === "plugin:window|set_theme") return null;
+              if (command === "run_job") {
+                window.__cropRequests.push(args);
+                return { results: [], failures: [], cancelled: false };
+              }
+              if (command === "clear_selection") return null;
+              throw Error(`Unexpected IPC: ${command}`);
+            },
+          };
+        },
+        { preview },
+      );
+      const page = await context.newPage(),
+        errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.goto(base);
+      await page.waitForLoadState("networkidle");
+      await page
+        .getByRole("button", { name: "+ Choose images", exact: true })
+        .click();
+      await page.locator(".image-stage img").waitFor();
+      await page
+        .getByRole("checkbox", { name: "Crop image", exact: true })
+        .check();
+      assert.equal(
+        await page
+          .getByRole("spinbutton", { name: "Crop width", exact: true })
+          .inputValue(),
+        "320",
+      );
+      assert.equal(
+        await page
+          .getByRole("spinbutton", { name: "Crop height", exact: true })
+          .inputValue(),
+        "240",
+      );
+      const field = (name) =>
+        page.getByRole("spinbutton", { name, exact: true });
+      await field("X").fill("280");
+      const run = page.getByRole("button", {
+        name: "Create 2 new copies",
+        exact: true,
+      });
+      assert(await run.isDisabled(), "Crop must fit every selected file");
+      await field("Crop width").fill("30");
+      await field("Y").fill("20");
+      await field("Crop height").fill("40");
+      await run.click();
+      assert.deepEqual(
+        await page.evaluate(() => window.__cropRequests[0].options.crop),
+        { x: 280, y: 20, width: 30, height: 40 },
+      );
+      await page
+        .getByRole("button", { name: "Reset crop", exact: true })
+        .click();
+      await field("X").fill("0");
+      await field("Y").fill("0");
+      const svg = page.locator(".crop-overlay");
+      const points = await svg.evaluate((svg) => {
+        const matrix = svg.getScreenCTM();
+        return [
+          { x: 30, y: 40 },
+          { x: 210, y: 180 },
+        ].map((p) => {
+          const point = svg.createSVGPoint();
+          point.x = p.x;
+          point.y = p.y;
+          const q = point.matrixTransform(matrix);
+          return { x: q.x, y: q.y };
+        });
+      });
+      await page.mouse.move(points[0].x, points[0].y);
+      await page.mouse.down();
+      await page.mouse.move(points[1].x, points[1].y, { steps: 8 });
+      await page.mouse.up();
+      assert.equal(await field("X").inputValue(), "30");
+      assert.equal(await field("Y").inputValue(), "40");
+      assert.equal(await field("Crop width").inputValue(), "180");
+      assert.equal(await field("Crop height").inputValue(), "140");
+      await field("Crop width").focus();
+      await page.keyboard.press("ArrowUp");
+      assert.equal(await field("Crop width").inputValue(), "181");
+      await run.click();
+      assert.deepEqual(
+        await page.evaluate(() => window.__cropRequests.at(-1).options.crop),
+        { x: 30, y: 40, width: 181, height: 140 },
+      );
+      const touch = await context.newCDPSession(page);
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: points[0].x, y: points[0].y }],
+      });
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: points[1].x, y: points[1].y }],
+      });
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      assert.equal(await field("Crop width").inputValue(), "180");
+      assert.equal(await field("Crop height").inputValue(), "140");
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: points[0].x, y: points[0].y }],
+      });
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: points[1].x - 10, y: points[1].y - 10 }],
+      });
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchCancel",
+        touchPoints: [],
+      });
+      assert.equal(
+        await field("Crop width").inputValue(),
+        "180",
+        "Cancelled touch restores the prior crop",
+      );
+      assert.equal(await field("Crop height").inputValue(), "140");
+      await touch.detach();
+      if (process.env.FILEWIRL_CAPTURE_DIR) {
+        await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });
+        await page.screenshot({
+          path: resolve(
+            process.env.FILEWIRL_CAPTURE_DIR,
+            `crop-${width}-${theme}.png`,
+          ),
+        });
+      }
+      const audit = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+        .analyze();
+      assert.deepEqual(
+        audit.violations.map((v) => ({
+          id: v.id,
+          targets: v.nodes.map((n) => n.target),
+        })),
+        [],
+      );
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth,
+        ),
+        false,
+      );
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollHeight > innerHeight,
+        ),
+        false,
+        "Image settings must not scroll the entire window",
+      );
+      assert.equal(
+        await page
+          .locator(".sidebar")
+          .evaluate((el) => Math.round(el.getBoundingClientRect().top)),
+        0,
+      );
+      assert.deepEqual(errors, []);
+      await page.locator(".theme-toggle").click();
+      await page.reload();
+      await page.waitForLoadState("networkidle");
+      assert.equal(
+        await page.evaluate(() => StudioAppearance.theme()),
+        theme === "light" ? "dark" : "light",
+      );
+      await page.locator(".theme-system").click();
+      assert.equal(
+        await page.evaluate(() => StudioAppearance.preference()),
+        "system",
+      );
+      await context.close();
+      console.log(
+        `✓ ${width}px ${theme}: crop preview coordinates, batch bounds, payload, keyboard, appearance and accessibility`,
+      );
+    }
+} finally {
+  await browser?.close();
+  await new Promise((r) => server.close(r));
+}

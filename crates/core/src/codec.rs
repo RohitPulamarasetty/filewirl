@@ -153,6 +153,16 @@ pub fn convert(
     {
         return Err(Error::Colour);
     }
+    if let Some(crop) = options.crop {
+        let (w, h) = img.dimensions();
+        if crop.x >= w || crop.y >= h || crop.width > w - crop.x || crop.height > h - crop.y {
+            return Err(Error::InvalidOptions(
+                "Crop rectangle extends beyond the oriented image.".into(),
+            ));
+        }
+        img = img.crop_imm(crop.x, crop.y, crop.width, crop.height);
+        cancel.check()?;
+    }
     if options.width.is_some() || options.height.is_some() {
         let (w, h) = img.dimensions();
         let scale = (options.width.unwrap_or(w) as f64 / w as f64)

@@ -185,6 +185,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     switch action.kind {
     case .convert(let format): target = format
     case .rotate: options["rotate"] = 90
+    case .crop(let width, let height):
+      let crop: [String: Int]?
+      if CommandLine.arguments.contains("--smoke"), let value = argument("--crop") {
+        crop = cropRegion(
+          value.split(separator: ",").map(String.init), width: width, height: height)
+      } else {
+        crop = cropSettings(width: width, height: height)
+      }
+      guard let crop else {
+        if CommandLine.arguments.contains("--smoke") {
+          finishSmoke(error: "Invalid crop rectangle.")
+        }
+        return
+      }
+      options["crop"] = crop
     case .metadata: break
     case .resize:
       guard
@@ -325,6 +340,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     if !enabled { monitor.pause() }
     UserDefaults.standard.set(enabled, forKey: "shiftGesture")
     gestureItem.state = enabled ? .on : .off
+  }
+  private func cropSettings(width: Int, height: Int) -> [String: Int]? {
+    let alert = NSAlert()
+    alert.messageText = "Crop images"
+    alert.informativeText =
+      "Enter pixels from the top-left of the oriented original. The rectangle applies to every selected image. For a visual preview, use Crop image in Studio."
+    let view = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 136))
+    let labels = ["X", "Y", "Width", "Height"]
+    let defaults = [0, 0, width, height]
+    var fields: [NSTextField] = []
+    for index in 0..<4 {
+      let label = NSTextField(labelWithString: labels[index])
+      label.frame = NSRect(x: 0, y: 102 - index * 32, width: 100, height: 24)
+      let field = NSTextField(string: String(defaults[index]))
+      field.frame = NSRect(x: 110, y: 102 - index * 32, width: 180, height: 24)
+      field.setAccessibilityLabel("Crop " + labels[index].lowercased())
+      view.addSubview(label)
+      view.addSubview(field)
+      fields.append(field)
+    }
+    alert.accessoryView = view
+    alert.addButton(withTitle: "Create cropped copies")
+    alert.addButton(withTitle: "Cancel")
+    NSApp.activate(ignoringOtherApps: true)
+    guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+    guard let crop = cropRegion(fields.map(\.stringValue), width: width, height: height) else {
+      showError("Enter whole pixels and keep the crop inside every selected image.")
+      return nil
+    }
+    return crop
   }
   @objc private func showSettings() {
     let alert = NSAlert()
