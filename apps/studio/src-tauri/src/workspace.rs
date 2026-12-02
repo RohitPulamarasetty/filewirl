@@ -160,7 +160,7 @@ struct Workspace {
     smoke_mode: SmokeMode,
     smoke_checksum: bool,
     smoke_crop: Option<Crop>,
-    smoke_drop: Mutex<Option<Vec<PathBuf>>>,
+    pending_open_paths: Mutex<Option<Vec<PathBuf>>>,
     drop_enabled: AtomicBool,
     drop_updates: Mutex<Option<Channel<ImageDropUpdate>>>,
     drop_cancel: Mutex<Option<Arc<Cancellation>>>,
@@ -322,7 +322,7 @@ fn enable_image_drop(window: tauri::Window, state: State<'_, Workspace>, enabled
         cancel.cancel();
     }
     if enabled {
-        let paths = state.smoke_drop.lock().unwrap().take();
+        let paths = state.pending_open_paths.lock().unwrap().take();
         if let Some(paths) = paths {
             image_drop(
                 &window,
@@ -453,10 +453,11 @@ fn selection(state: State<'_, Workspace>) -> Bootstrap {
     bootstrap(&state)
 }
 fn bootstrap(state: &Workspace) -> Bootstrap {
-    let drop_smoke = state.smoke_drop.lock().unwrap().is_some();
+    let opening = state.pending_open_paths.lock().unwrap().is_some();
+    let drop_smoke = opening && state.smoke_receipt.is_some();
     Bootstrap {
         files: state.inner.lock().unwrap().files.clone(),
-        smoke: state.smoke_receipt.is_some() && !drop_smoke,
+        smoke: state.smoke_receipt.is_some() && !opening,
         checksum: state.smoke_checksum,
         crop: state.smoke_crop,
         drop_smoke,
@@ -890,14 +891,29 @@ fn license_text(app: tauri::AppHandle, third_party: Option<bool>) -> Result<Stri
     ))
 }
 
+fn unicode_arguments(
+    args: impl IntoIterator<Item = std::ffi::OsString>,
+) -> Result<Vec<String>, &'static str> {
+    args.into_iter()
+        .map(|value| {
+            value
+                .into_string()
+                .map_err(|_| "Command-line paths must use valid Unicode.")
+        })
+        .collect()
+}
+
 pub fn start() {
     let mut workspace = Workspace::default();
-    let args: Vec<String> = std::env::args().collect();
+    let args = unicode_arguments(std::env::args_os()).unwrap_or_else(|message| {
+        eprintln!("{message}");
+        std::process::exit(1);
+    });
     if let Some(index) = args.iter().position(|s| s == "--smoke")
         && let (Some(input), Some(receipt)) = (args.get(index + 1), args.get(index + 2))
     {
         if args.iter().any(|arg| arg == "--drop-selection") {
-            *workspace.smoke_drop.get_mut().unwrap() = Some(
+            *workspace.pending_open_paths.get_mut().unwrap() = Some(
                 std::iter::once(input)
                     .chain(
                         args.windows(2)
@@ -1000,6 +1016,14 @@ pub fn start() {
             std::process::exit(1);
         }
         workspace.smoke_resize = options;
+    }
+    // Native command-line paths follow the same asynchronous admission as OS drops.
+    // Renderer commands still accept opaque tokens only.
+    if workspace.smoke_receipt.is_none()
+        && let Some(index) = args.iter().position(|arg| arg == "--open")
+    {
+        *workspace.pending_open_paths.get_mut().unwrap() =
+            Some(args[index + 1..].iter().map(PathBuf::from).collect());
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -1350,6 +1374,22 @@ mod tests {
         assert!(inner.outputs.contains_key("existing-result"));
     }
     #[test]
+    fn native_command_line_keeps_unicode_and_rejects_unrepresentable_paths() {
+        let values = ["filewirl-studio", "--open", "写真 image.png"].map(std::ffi::OsString::from);
+        assert_eq!(unicode_arguments(values).unwrap()[2], "写真 image.png");
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt;
+            assert!(unicode_arguments([std::ffi::OsString::from_vec(vec![b'x', 0xff])]).is_err());
+        }
+    }
+    #[cfg(windows)]
+    #[test]
+    fn native_command_line_rejects_unpaired_utf16() {
+        use std::os::windows::ffi::OsStringExt;
+        assert!(unicode_arguments([std::ffi::OsString::from_wide(&[0xd800])]).is_err());
+    }
+    #[test]
     fn drop_bootstrap_is_live_and_does_not_run_before_selection_arrives() {
         use std::sync::mpsc;
         let (done, waiting) = mpsc::channel();
@@ -1358,11 +1398,18 @@ mod tests {
                 smoke_receipt: Some(PathBuf::from("receipt.json")),
                 ..Workspace::default()
             };
-            *state.smoke_drop.get_mut().unwrap() = Some(vec![PathBuf::from("image.png")]);
+            *state.pending_open_paths.get_mut().unwrap() = Some(vec![PathBuf::from("image.png")]);
             let initial = bootstrap(&state);
             assert!(initial.drop_smoke && !initial.smoke && initial.files.is_empty());
-            state.smoke_drop.get_mut().unwrap().take();
+            state.pending_open_paths.get_mut().unwrap().take();
             assert!(!bootstrap(&state).drop_smoke);
+            state.smoke_receipt = None;
+            *state.pending_open_paths.get_mut().unwrap() = Some(vec![PathBuf::from("image.png")]);
+            let opened = bootstrap(&state);
+            assert!(
+                !opened.smoke && !opened.drop_smoke,
+                "Opening normal images must never start processing automatically"
+            );
             done.send(()).unwrap();
         });
         waiting
