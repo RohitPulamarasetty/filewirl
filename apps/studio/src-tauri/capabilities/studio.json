@@ -1,9 +1,12 @@
 {
   "identifier": "studio-local",
-  "description": "Only local workspaces selected by the native chooser.",
+  "description": "Local workspaces selected by the native chooser or OS image drops.",
   "windows": ["studio"],
   "permissions": [
     "allow-selection",
+    "allow-subscribe-image-drop",
+    "allow-enable-image-drop",
+    "allow-cancel-image-drop",
     "allow-utility-selection",
     "allow-choose-files",
     "allow-clear-files",
