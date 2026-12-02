@@ -1,5 +1,6 @@
 name: Studio
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "crates/**", "Cargo.*", "assets/licenses/**", "assets/brand/**", "website/appearance-reveal.js", "scripts/check-image-workspace.mjs", ".github/workflows/studio.yml"]
@@ -26,7 +27,8 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/filewirl-studio-target
         run: |
-          export TAURI_CONFIG=$(python3 -c 'import json,os; print(json.dumps({"build":{"frontendDist":os.environ["RUNNER_TEMP"]+"/filewirl-desktop/studio/web"}}))')
+          TAURI_CONFIG=$(python3 -c 'import json,os; print(json.dumps({"build":{"frontendDist":os.environ["RUNNER_TEMP"]+"/filewirl-desktop/studio/web"}}))')
+          export TAURI_CONFIG
           cargo test --locked --manifest-path apps/studio/src-tauri/Cargo.toml
           cargo clippy --locked --manifest-path apps/studio/src-tauri/Cargo.toml --all-targets -- -D warnings
           if [[ -d apps/studio/src-tauri/gen ]]; then
