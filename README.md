@@ -17,17 +17,23 @@ Filewirl is a free, open-source desktop file utility being built to convert, com
 
 **Desktop downloads are not available yet.** The processing core and CLI can be built from source. A macOS menu-bar development bundle can also be [built locally](CONTRIBUTING.md); native integration testing and release signing are still in progress.
 
+<p align="center">
+  <img src="assets/screenshots/wirl.png" width="420" alt="Actual macOS Wirl menu with image conversion, resize, compression, crop, rotation and metadata actions">
+</p>
+<p align="center"><sub>Native macOS Wirl, captured from the development app.</sub></p>
+
 ### Working in the core
 
 - Static JPEG, PNG and WebP conversion; WebP output is lossless.
 - JPEG quality and measured target-byte compression, with optional downscaling.
-- Aspect-preserving resize, rotation, flips and orientation normalization.
+- Pixel cropping with a visual preview, aspect-preserving resize, rotation, flips and orientation normalization.
 - Safe output naming, original-file preservation, cancellation and per-file batch results.
 - Image inspection and streaming SHA-256 checksums.
 
 ```sh
 cargo run -p filewirl-cli -- convert photo.jpg --to webp
 cargo run -p filewirl-cli -- convert photo.jpg --to jpeg --target-bytes 100000 --allow-downscale
+cargo run -p filewirl-cli -- convert photo.png --to webp --crop 40,20,640,480
 cargo run -p filewirl-cli -- inspect photo.jpg
 cargo run -p filewirl-cli -- checksum download.zip
 ```

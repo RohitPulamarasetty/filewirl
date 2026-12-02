@@ -28,6 +28,13 @@ fn capabilities_are_machine_readable_and_truthful() {
         .iter()
         .find(|v| v["output_format"] == "webp")
         .unwrap();
+    assert!(
+        v["capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|route| route["supports_crop"] == true)
+    );
     assert_eq!(webp["supports_quality"], false);
     assert_eq!(webp["animation"], false);
 }
@@ -110,4 +117,56 @@ fn checksum_worker_rejects_unknown_operations_and_fields() {
         let frame: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!(frame["error"], "invalid_request");
     }
+}
+
+#[test]
+fn crop_cli_batches_and_worker_validate_real_results() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = dir.path().join("写真.png");
+    let second = dir.path().join("second.png");
+    image::RgbaImage::from_pixel(30, 20, image::Rgba([22, 44, 66, 88]))
+        .save(&first)
+        .unwrap();
+    std::fs::copy(&first, &second).unwrap();
+    let original = std::fs::read(&first).unwrap();
+    let collision = dir.path().join("写真.webp");
+    std::fs::write(&collision, b"keep me").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .arg("convert")
+        .arg(&first)
+        .arg(&second)
+        .args(["--to", "webp", "--crop", "2,3,17,11", "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    for result in value["results"].as_array().unwrap() {
+        let path = result["result"]["output"].as_str().unwrap();
+        let decoded = image::open(path).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (17, 11));
+        assert_eq!(decoded.to_rgba8().get_pixel(0, 0).0, [22, 44, 66, 88]);
+    }
+    assert_eq!(std::fs::read(&first).unwrap(), original);
+    assert_eq!(std::fs::read(collision).unwrap(), b"keep me");
+    let out = worker(&serde_json::to_vec(&serde_json::json!({"protocol":1,"input":first,"to":"png","options":{"crop":{"x":1,"y":1,"width":9,"height":8}}})).unwrap());
+    assert!(out.status.success());
+    let last = String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .last()
+        .unwrap()
+        .to_string();
+    let value: serde_json::Value = serde_json::from_str(&last).unwrap();
+    assert_eq!(value["event"], "completed");
+    assert_eq!(value["result"]["width"], 9);
+    assert_eq!(value["result"]["height"], 8);
+    let decoded = image::open(value["result"]["output"].as_str().unwrap()).unwrap();
+    assert_eq!((decoded.width(), decoded.height()), (9, 8));
+    let bad = worker(&serde_json::to_vec(&serde_json::json!({"protocol":1,"input":first,"to":"png","options":{"crop":{"x":0,"y":0,"width":9,"height":8,"shell":"no"}}})).unwrap());
+    assert!(!bad.status.success());
+    assert_eq!(std::fs::read(&first).unwrap(), original);
 }

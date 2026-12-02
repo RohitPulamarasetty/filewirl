@@ -47,9 +47,20 @@ impl FromStr for Format {
     }
 }
 
+/// Pixel rectangle in orientation-normalized input coordinates, before resize/rotation.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Crop {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Options {
+    pub crop: Option<Crop>,
     /// JPEG quality, 1–100. WebP is lossless and has no quality slider.
     pub quality: Option<u8>,
     /// Bounding box; resize keeps aspect ratio and never upscales by default.
@@ -67,6 +78,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
+            crop: None,
             quality: None,
             width: None,
             height: None,
@@ -82,6 +94,18 @@ impl Default for Options {
 }
 impl Options {
     pub fn validate(&self, to: Format) -> Result<(), Error> {
+        if let Some(crop) = self.crop
+            && (crop.width == 0
+                || crop.height == 0
+                || crop.width > MAX_DIMENSION
+                || crop.height > MAX_DIMENSION
+                || crop.x >= MAX_DIMENSION
+                || crop.y >= MAX_DIMENSION)
+        {
+            return Err(Error::InvalidOptions(
+                "Crop needs positive dimensions and coordinates within the image.".into(),
+            ));
+        }
         if self.quality.is_some_and(|q| q == 0 || q > 100)
             || self.min_quality == 0
             || self.min_quality > 100
@@ -163,6 +187,7 @@ pub struct Capability {
     pub input_formats: Vec<Format>,
     pub output_format: Format,
     pub description: String,
+    pub supports_crop: bool,
     pub supports_quality: bool,
     pub supports_target_bytes: bool,
     pub animation: bool,
