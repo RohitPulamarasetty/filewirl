@@ -43,6 +43,15 @@ enum Command {
         width: Option<u32>,
         #[arg(long)]
         height: Option<u32>,
+        /// Scale oriented/cropped dimensions; excludes --width/--height.
+        #[arg(long, conflicts_with_all = ["width", "height", "exact_size"])]
+        resize_percent: Option<u16>,
+        /// Use exact pixel dimensions; may distort the image.
+        #[arg(long, requires_all = ["width", "height"])]
+        exact_size: bool,
+        /// Permit enlargement, subject to image resource limits.
+        #[arg(long)]
+        allow_upscale: bool,
         #[arg(long)]
         target_bytes: Option<u64>,
         #[arg(long, default_value_t = 40)]
@@ -156,6 +165,9 @@ fn main() -> ExitCode {
             quality,
             width,
             height,
+            resize_percent,
+            exact_size,
+            allow_upscale,
             target_bytes,
             min_quality,
             allow_downscale,
@@ -170,6 +182,9 @@ fn main() -> ExitCode {
                 quality,
                 width,
                 height,
+                resize_percent,
+                keep_aspect: !exact_size,
+                allow_upscale,
                 target_bytes,
                 min_quality,
                 allow_downscale,

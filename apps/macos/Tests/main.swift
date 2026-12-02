@@ -134,6 +134,30 @@ let unavailable = DragMonitor(
 check(
   !unavailable.setEnabled(true) && !unavailable.enabled,
   "Failed registration must not claim the gesture is enabled")
+check(
+  resizeOptions(mode: 0, width: "1200", height: "", percent: "", allowUpscale: false)?["width"]
+    as? Int == 1200, "Fit width remains available")
+check(
+  resizeOptions(mode: 0, width: "1200", height: "800", percent: "", allowUpscale: false)?["height"]
+    as? Int == 800, "Fit accepts two bounds")
+check(
+  resizeOptions(mode: 1, width: "1200", height: "800", percent: "", allowUpscale: false)?[
+    "keep_aspect"] as? Bool == false, "Exact size explicitly disables proportions")
+check(
+  resizeOptions(mode: 2, width: "", height: "", percent: "50", allowUpscale: false)?[
+    "resize_percent"] as? Int == 50, "Percentage is serialized")
+check(
+  resizeOptions(mode: 2, width: "", height: "", percent: "200", allowUpscale: true)?[
+    "allow_upscale"] as? Bool == true, "Enlargement is explicit")
+for (mode, w, h, p) in [
+  (1, "10", "", ""), (0, "0", "10", ""), (0, "16385", "", ""), (2, "", "", "0"), (2, "", "", "200"),
+  (2, "", "", "50.5"), (9, "1", "1", "1"),
+] {
+  check(
+    resizeOptions(mode: mode, width: w, height: h, percent: p, allowUpscale: false) == nil,
+    "Invalid native resize settings are rejected")
+}
+
 print(
   "\(checks) native appearance, geometry, availability, gesture ownership and cancellation checks passed"
 )

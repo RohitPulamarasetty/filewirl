@@ -89,6 +89,30 @@ def main():
                 assert cropped.convert("RGBA").tobytes() == original.crop((64,80,320,272)).convert("RGBA").tobytes()
             assert digest(source) == before
             print("Native Wirl crop button → worker: exact region pixels; original preserved.")
+        for index, (resize, expected) in enumerate([
+            ({"resize_percent":50}, (256,255)),
+            ({"width":200,"height":100}, (101,100)),
+            ({"width":120,"height":80,"keep_aspect":False}, (120,80)),
+            ({"resize_percent":125,"allow_upscale":True}, (640,636)),
+        ]):
+            receipt = work / f"resize-{index}.json"
+            run(binary, ["--smoke", source, receipt, "--resize", json.dumps(resize)])
+            payload = json.loads(receipt.read_text())
+            assert not payload["result"]["failures"] and len(payload["outputs"]) == 1, payload
+            with Image.open(payload["outputs"][0]) as resized:
+                assert resized.size == expected, (resize,resized.size,expected)
+            assert digest(source) == before
+        print("Native Studio resize controls → IPC → worker: percentage, fit, exact and explicit enlargement decode at verified dimensions.")
+        if host.is_file():
+            for index, (settings, expected) in enumerate([("2,,,50,0",(256,255)),("0,200,100,,0",(101,100)),("1,120,80,,0",(120,80)),("2,,,125,1",(640,636))]):
+                receipt = work / f"wirl-resize-{index}.json"
+                run(host, ["--smoke", source, "--receipt", receipt, "--format", "Resize…", "--resize", settings])
+                payload = json.loads(receipt.read_text())
+                assert payload["error"] is None and len(payload["outputs"]) == 1, payload
+                with Image.open(payload["outputs"][0]["path"]) as resized:
+                    assert resized.size == expected
+                assert digest(source) == before
+            print("Native Wirl resize button → worker: all four resize settings produce decoded dimensions; originals preserved.")
         profiled = work / "profiled-oriented.png"
         profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
         pattern = Image.new("RGB", (16,10))
@@ -98,6 +122,15 @@ def main():
         exif[315] = "Filewirl test fixture"
         pattern.save(profiled, icc_profile=profile, exif=exif)
         profiled_before = digest(profiled)
+        for resize in [{"resize_percent":50}, {"width":8,"height":8,"keep_aspect":False}]:
+            entries = set(work.iterdir())
+            rejected = subprocess.run([str(engine), "worker"], input=json.dumps({"protocol":1,"input":str(profiled),"to":"webp","options":resize}).encode(), capture_output=True, timeout=60)
+            assert rejected.returncode != 0
+            frames = [json.loads(line) for line in rejected.stdout.splitlines()]
+            assert frames[-1]["error"] == "unsupported_colour", frames
+            assert set(work.iterdir()) == entries and digest(profiled) == profiled_before
+        print("Profiled resizing is rejected before outputs: percentage/exact routes preserve the original and leave no partial files.")
+
         receipt = work / "profiled-crop.json"
         run(binary, ["--smoke", profiled, receipt, "--crop", json.dumps({"x":1,"y":2,"width":7,"height":11})])
         payload = json.loads(receipt.read_text())
