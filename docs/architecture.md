@@ -52,3 +52,5 @@ and checks cancellation between reads. Observable size, modification-time and
 change check, not a filesystem snapshot. No source or checksum sidecar is written.
 Expected hashes are compared locally; a matching hash alone does not establish
 that a file is trustworthy.
+
+Studio image drops enter through Tauri’s native root-window drag events. Only a completed drop starts inspection; hovering does not open files. Validation runs away from the UI thread, shares chooser/job admission, and replaces the entire selection only on success. A typed channel returns selection tokens and status, with cancellation retaining the previous selection/results. It adds no general filesystem, shell or event-listening permission. Native event-injection tests verify the channel/workspace/worker route; physical Finder drags and protected-folder consent still need separate runtime acceptance.

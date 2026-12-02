@@ -4,7 +4,7 @@ use filewirl_core::{Cancellation, Crop, Format, ImageInfo, Options};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 use serde::Serialize;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::OpenOptions,
     io::{Cursor, Read, Write},
     path::{Path, PathBuf},
@@ -160,6 +160,10 @@ struct Workspace {
     smoke_mode: SmokeMode,
     smoke_checksum: bool,
     smoke_crop: Option<Crop>,
+    smoke_drop: Mutex<Option<Vec<PathBuf>>>,
+    drop_enabled: AtomicBool,
+    drop_updates: Mutex<Option<Channel<ImageDropUpdate>>>,
+    drop_cancel: Mutex<Option<Arc<Cancellation>>>,
 }
 #[derive(Clone, Copy, Default)]
 enum SmokeMode {
@@ -187,6 +191,7 @@ struct Bootstrap {
     smoke: bool,
     checksum: bool,
     crop: Option<Crop>,
+    drop_smoke: bool,
 }
 #[derive(Clone, Serialize)]
 struct Progress {
@@ -273,8 +278,10 @@ fn preview(path: &Path, icc: bool) -> Option<String> {
     Some(format!("data:image/png;base64,{}", STANDARD.encode(output)))
 }
 fn selected(path: PathBuf) -> Result<Selected, String> {
-    let info =
-        filewirl_core::inspect(&path, &Cancellation::default()).map_err(|e| e.to_string())?;
+    selected_with_cancel(path, &Cancellation::default())
+}
+fn selected_with_cancel(path: PathBuf, cancel: &Cancellation) -> Result<Selected, String> {
+    let info = filewirl_core::inspect(&path, cancel).map_err(|e| e.to_string())?;
     let path = path.canonicalize().map_err(|e| e.to_string())?;
     Ok(Selected {
         id: Uuid::new_v4().to_string(),
@@ -288,13 +295,169 @@ fn selected(path: PathBuf) -> Result<Selected, String> {
         path,
     })
 }
+#[derive(Clone, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+enum ImageDropUpdate {
+    Hover { count: usize },
+    Leave,
+    Loading,
+    Accepted { files: Vec<Selected> },
+    Cancelled,
+    Failed { message: String },
+}
+#[tauri::command]
+fn subscribe_image_drop(state: State<'_, Workspace>, updates: Channel<ImageDropUpdate>) {
+    if let Some(cancel) = state.drop_cancel.lock().unwrap().take() {
+        cancel.cancel();
+    }
+    state.drop_enabled.store(false, Ordering::Release);
+    *state.drop_updates.lock().unwrap() = Some(updates);
+}
+#[tauri::command]
+fn enable_image_drop(window: tauri::Window, state: State<'_, Workspace>, enabled: bool) {
+    state.drop_enabled.store(enabled, Ordering::Release);
+    if !enabled && let Some(cancel) = &*state.drop_cancel.lock().unwrap() {
+        cancel.cancel();
+    }
+    if enabled {
+        let paths = state.smoke_drop.lock().unwrap().take();
+        if let Some(paths) = paths {
+            image_drop(
+                &window,
+                &tauri::DragDropEvent::Drop {
+                    paths,
+                    position: tauri::PhysicalPosition::new(0., 0.),
+                },
+            );
+        }
+    }
+}
+#[tauri::command]
+fn cancel_image_drop(state: State<'_, Workspace>) {
+    if let Some(cancel) = &*state.drop_cancel.lock().unwrap() {
+        cancel.cancel();
+    }
+}
+fn inspect_dropped_images(
+    paths: Vec<PathBuf>,
+    cancel: &Cancellation,
+) -> Result<Vec<Selected>, String> {
+    if paths.is_empty() || paths.len() > 100 {
+        return Err("Drop between 1 and 100 images at a time.".into());
+    }
+    let mut seen = HashSet::new();
+    let mut files = Vec::new();
+    for path in paths {
+        cancel.check().map_err(|e| e.to_string())?;
+        let file = selected_with_cancel(path, cancel)?;
+        if seen.insert(file.path.clone()) {
+            files.push(file);
+        }
+    }
+    Ok(files)
+}
+fn finish_image_drop(
+    inner: &mut Inner,
+    result: Result<Vec<Selected>, String>,
+    cancel: &Cancellation,
+    enabled: bool,
+) -> ImageDropUpdate {
+    if cancel.check().is_err() || !enabled {
+        return ImageDropUpdate::Cancelled;
+    }
+    match result {
+        Ok(files) => {
+            inner.files = files.clone();
+            inner.outputs.clear();
+            ImageDropUpdate::Accepted { files }
+        }
+        Err(message) => ImageDropUpdate::Failed { message },
+    }
+}
+fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
+    if window.label() != "studio" {
+        return;
+    }
+    let state = window.state::<Workspace>();
+    if !state.drop_enabled.load(Ordering::Acquire) {
+        return;
+    }
+    let Some(updates) = state.drop_updates.lock().unwrap().clone() else {
+        return;
+    };
+    match event {
+        tauri::DragDropEvent::Enter { paths, .. } => {
+            if !state.choosing.load(Ordering::Acquire)
+                && state.inner.lock().unwrap().active.is_none()
+            {
+                let _ = updates.send(ImageDropUpdate::Hover { count: paths.len() });
+            }
+        }
+        tauri::DragDropEvent::Leave => {
+            let _ = updates.send(ImageDropUpdate::Leave);
+        }
+        tauri::DragDropEvent::Drop { paths, .. } => {
+            let inner = state.inner.lock().unwrap();
+            if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
+                return;
+            }
+            if paths.is_empty() || paths.len() > 100 {
+                let _ = updates.send(ImageDropUpdate::Failed {
+                    message: "Drop between 1 and 100 images at a time.".into(),
+                });
+                return;
+            }
+            if state.choosing.swap(true, Ordering::AcqRel) {
+                return;
+            }
+            let cancel = Arc::new(Cancellation::default());
+            *state.drop_cancel.lock().unwrap() = Some(cancel.clone());
+            if updates.send(ImageDropUpdate::Loading).is_err() {
+                state.choosing.store(false, Ordering::Release);
+                state.drop_cancel.lock().unwrap().take();
+                return;
+            }
+            let paths = paths.clone();
+            let window = window.clone();
+            drop(inner);
+            tauri::async_runtime::spawn_blocking(move || {
+                let state = window.state::<Workspace>();
+                struct Reset<'a>(&'a AtomicBool);
+                impl Drop for Reset<'_> {
+                    fn drop(&mut self) {
+                        self.0.store(false, Ordering::Release);
+                    }
+                }
+                let reset = Reset(&state.choosing);
+                let result = inspect_dropped_images(paths, &cancel);
+                let mut inner = state.inner.lock().unwrap();
+                let update = finish_image_drop(
+                    &mut inner,
+                    result,
+                    &cancel,
+                    state.drop_enabled.load(Ordering::Acquire),
+                );
+                state.drop_cancel.lock().unwrap().take();
+                // Commit the whole selection before admitting another operation.
+                drop(reset);
+                let _ = updates.send(update);
+            });
+        }
+        _ => {}
+    }
+}
 #[tauri::command]
 fn selection(state: State<'_, Workspace>) -> Bootstrap {
+    bootstrap(&state)
+}
+fn bootstrap(state: &Workspace) -> Bootstrap {
+    let drop_smoke = state.smoke_drop.lock().unwrap().is_some();
     Bootstrap {
         files: state.inner.lock().unwrap().files.clone(),
-        smoke: state.smoke_receipt.is_some(),
+        smoke: state.smoke_receipt.is_some() && !drop_smoke,
         checksum: state.smoke_checksum,
         crop: state.smoke_crop,
+        drop_smoke,
     }
 }
 #[tauri::command]
@@ -730,7 +893,19 @@ pub fn start() {
     if let Some(index) = args.iter().position(|s| s == "--smoke")
         && let (Some(input), Some(receipt)) = (args.get(index + 1), args.get(index + 2))
     {
-        if args.iter().any(|arg| arg == "--checksum") {
+        if args.iter().any(|arg| arg == "--drop-selection") {
+            *workspace.smoke_drop.get_mut().unwrap() = Some(
+                std::iter::once(input)
+                    .chain(
+                        args.windows(2)
+                            .filter(|pair| pair[0] == "--also")
+                            .map(|pair| &pair[1]),
+                    )
+                    .map(PathBuf::from)
+                    .collect(),
+            );
+            workspace.smoke_receipt = Some(PathBuf::from(receipt));
+        } else if args.iter().any(|arg| arg == "--checksum") {
             workspace.smoke_checksum = true;
             workspace.smoke_mode = if args.iter().any(|arg| arg == "--close-on-hash") {
                 SmokeMode::Close
@@ -812,6 +987,9 @@ pub fn start() {
         .manage(workspace)
         .invoke_handler(tauri::generate_handler![
             selection,
+            subscribe_image_drop,
+            enable_image_drop,
+            cancel_image_drop,
             utility_selection,
             choose_files,
             clear_files,
@@ -825,8 +1003,14 @@ pub fn start() {
             license_text
         ])
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::DragDrop(event) = event {
+                image_drop(window, event);
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<Workspace>();
+                if let Some(cancel) = &*state.drop_cancel.lock().unwrap() {
+                    cancel.cancel();
+                }
                 if let Some(job) = state.inner.lock().unwrap().active.clone() {
                     api.prevent_close();
                     job.cancel();
@@ -1062,5 +1246,108 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+    #[test]
+    fn image_drop_inspects_actual_files_deduplicates_and_hides_paths() {
+        let fixture = Fixture::new();
+        let path = fixture.0.join("写真.png");
+        image::RgbaImage::from_pixel(19, 13, image::Rgba([22, 33, 44, 55]))
+            .save(&path)
+            .unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let files =
+            inspect_dropped_images(vec![path.clone(), path.clone()], &Cancellation::default())
+                .unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!((files[0].info.width, files[0].info.height), (19, 13));
+        let message = serde_json::to_value(ImageDropUpdate::Accepted {
+            files: files.clone(),
+        })
+        .unwrap();
+        assert_eq!(message["state"], "accepted");
+        assert!(message["files"][0].get("path").is_none());
+        assert!(
+            message["files"][0]["id"]
+                .as_str()
+                .unwrap()
+                .parse::<Uuid>()
+                .is_ok()
+        );
+        assert_eq!(std::fs::read(path).unwrap(), before);
+        let mut inner = Inner::default();
+        assert!(matches!(
+            finish_image_drop(&mut inner, Ok(files), &Cancellation::default(), true),
+            ImageDropUpdate::Accepted { .. }
+        ));
+        assert!(inner.input_selection(&[inner.files[0].id.clone()]).is_ok());
+    }
+    #[test]
+    fn invalid_or_cancelled_drops_preserve_the_previous_selection_and_results() {
+        let fixture = Fixture::new();
+        let good = fixture.0.join("good.png");
+        let bad = fixture.0.join("broken.png");
+        image::RgbaImage::new(3, 4).save(&good).unwrap();
+        std::fs::write(&bad, b"not an image").unwrap();
+        let previous = file();
+        let mut inner = Inner {
+            files: vec![previous.clone()],
+            ..Inner::default()
+        };
+        inner
+            .outputs
+            .insert("existing-result".into(), PathBuf::from("existing.png"));
+        let cancel = Cancellation::default();
+        for paths in [
+            vec![],
+            vec![good.clone(); 101],
+            vec![good.clone(), bad],
+            vec![fixture.0.clone()],
+        ] {
+            let result = inspect_dropped_images(paths, &cancel);
+            assert!(result.is_err());
+            assert!(matches!(
+                finish_image_drop(&mut inner, result, &cancel, true),
+                ImageDropUpdate::Failed { .. }
+            ));
+            assert_eq!(inner.files[0].id, previous.id);
+            assert!(inner.outputs.contains_key("existing-result"));
+        }
+        cancel.cancel();
+        assert!(inspect_dropped_images(vec![good], &cancel).is_err());
+        assert!(matches!(
+            finish_image_drop(&mut inner, Ok(vec![file()]), &cancel, true),
+            ImageDropUpdate::Cancelled
+        ));
+        assert!(matches!(
+            finish_image_drop(
+                &mut inner,
+                Ok(vec![file()]),
+                &Cancellation::default(),
+                false
+            ),
+            ImageDropUpdate::Cancelled
+        ));
+        assert_eq!(inner.files[0].id, previous.id);
+        assert!(inner.outputs.contains_key("existing-result"));
+    }
+    #[test]
+    fn drop_bootstrap_is_live_and_does_not_run_before_selection_arrives() {
+        use std::sync::mpsc;
+        let (done, waiting) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut state = Workspace {
+                smoke_receipt: Some(PathBuf::from("receipt.json")),
+                ..Workspace::default()
+            };
+            *state.smoke_drop.get_mut().unwrap() = Some(vec![PathBuf::from("image.png")]);
+            let initial = bootstrap(&state);
+            assert!(initial.drop_smoke && !initial.smoke && initial.files.is_empty());
+            state.smoke_drop.get_mut().unwrap().take();
+            assert!(!bootstrap(&state).drop_smoke);
+            done.send(()).unwrap();
+        });
+        waiting
+            .recv_timeout(Duration::from_secs(2))
+            .expect("Bootstrap must not retain the drop mutex across fields");
     }
 }
