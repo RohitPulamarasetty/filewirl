@@ -88,6 +88,19 @@ try {
             transformCallback: () => 1,
             unregisterCallback: () => {},
             invoke: async (command, args) => {
+              if (command === "subscribe_image_drop") {
+                window.__dropUpdates = args.updates;
+                return null;
+              }
+              if (command === "enable_image_drop") {
+                window.__dropEnabled = args.enabled;
+                return null;
+              }
+              if (command === "cancel_image_drop") {
+                window.__dropCancels = (window.__dropCancels ?? 0) + 1;
+                window.__dropUpdates.onmessage({ state: "cancelled" });
+                return null;
+              }
               if (command === "selection")
                 return { files: [], smoke: false, checksum: false };
               if (command === "choose_images")
@@ -261,6 +274,73 @@ try {
         0,
       );
       assert.deepEqual(errors, []);
+      const drop = (update) =>
+        page.evaluate(
+          (update) => window.__dropUpdates.onmessage(update),
+          update,
+        );
+      await drop({ state: "hover", count: 2 });
+      await page
+        .getByRole("region", { name: "Image drop", exact: true })
+        .waitFor();
+      if(process.env.FILEWIRL_CAPTURE_DIR) {
+        await mkdir(process.env.FILEWIRL_CAPTURE_DIR,{recursive:true});
+        await page.screenshot({path:resolve(process.env.FILEWIRL_CAPTURE_DIR,`drop-${width}-${theme}.png`)});
+      }
+      await drop({ state: "leave" });
+      await page.locator(".native-drop").waitFor({ state: "hidden" });
+      await drop({ state: "loading" });
+      assert(
+        await page
+          .getByRole("button", { name: "Opening chooser…", exact: true })
+          .isDisabled(),
+      );
+      await drop({ state: "failed", message: "Choose supported images." });
+      assert.equal(
+        await page.locator(".file-item").count(),
+        2,
+        "An invalid drop must preserve the existing selection",
+      );
+      await drop({ state: "loading" });
+      await page
+        .getByRole("button", { name: "Cancel selection", exact: true })
+        .click();
+      await page.locator(".native-drop").waitFor({ state: "hidden" });
+      assert.equal(await page.evaluate(() => window.__dropCancels), 1);
+      assert.equal(await page.locator(".file-item").count(), 2);
+      await drop({ state: "loading" });
+      await drop({
+        state: "accepted",
+        files: [
+          {
+            id: "native-drop-token",
+            name: "dropped.png",
+            info: {
+              format: "png",
+              width: 512,
+              height: 512,
+              bytes: 453240,
+              alpha: true,
+              icc: false,
+            },
+          },
+        ],
+      });
+      await page.getByText("dropped.png", { exact: true }).first().waitFor();
+      assert.equal(await page.locator(".file-item").count(), 1);
+      assert.equal(
+        await page
+          .getByRole("checkbox", { name: "Crop image", exact: true })
+          .isChecked(),
+        false,
+      );
+      const droppedAudit = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+        .analyze();
+      assert.deepEqual(
+        droppedAudit.violations.map((v) => v.id),
+        [],
+      );
       await page.locator(".theme-toggle").click();
       await page.reload();
       await page.waitForLoadState("networkidle");

@@ -1246,3 +1246,79 @@ textarea.licenses {
   max-height: 100%;
   object-fit: contain;
 }
+
+.native-drop {
+  position: fixed;
+  inset: 12px;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  pointer-events: none;
+  color: var(--ink, #202632);
+  background: #f3f4f7ed;
+  backdrop-filter: blur(8px);
+  animation: drop-arrive 0.16s ease-out both;
+}
+[data-theme="dark"] .native-drop {
+  color: #e7ecf5;
+  background: #0f1218ed;
+}
+.drop-frame {
+  position: absolute;
+  inset: 18px;
+  border: 1px solid #7b90b36b;
+  border-radius: 10px;
+}
+.drop-message {
+  position: relative;
+  text-align: center;
+  padding: 30px;
+  max-width: 500px;
+}
+.drop-message > svg {
+  width: 42px;
+  height: 42px;
+  margin-bottom: 12px;
+}
+.drop-message h2 {
+  font-size: 30px;
+  letter-spacing: -1px;
+  font-weight: 550;
+  margin: 0 0 12px;
+}
+.drop-message p {
+  line-height: 1.65;
+  font-size: 13px;
+  opacity: 0.75;
+}
+.drop-message button {
+  pointer-events: auto;
+  margin-top: 15px;
+  padding: 9px 18px;
+  border: 1px solid #7b90b36b;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+}
+@keyframes drop-arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .native-drop {
+    animation: none;
+    backdrop-filter: none;
+  }
+}
+
+.drop-message button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
