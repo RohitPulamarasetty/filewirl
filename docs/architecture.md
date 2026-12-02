@@ -31,6 +31,11 @@ Each operation starts the bundled CLI through Foundation Process with fixed exec
 
 Automated checks cover action availability, radial geometry and cancellation before process launch. A native button-to-worker conversion has been tested on Apple silicon. Finder gestures, protected-folder chooser access, VoiceOver, multiple displays/Spaces and signed distribution require further interactive validation. Compilation and geometry tests do not establish that integration evidence.
 
+The experimental Shift gesture installs a mouse observer only after opt-in.
+Disabling it removes observation and its polling timer; ordinary startup does
+not access the drag pasteboard for this feature. Failed observer registration
+leaves the gesture disabled and the file chooser remains available.
+
 ## Studio workspace
 
 `apps/studio` compiles Svelte/TypeScript assets into a separate Tauri 2 process, opened on demand by the menu-bar host. It exits when its window closes. The embedded macOS bundle shares the outer app’s worker; standalone Studio uses a sibling worker. Engine paths come from the bundle layout, never renderer input, shell lookup or an environment override.
