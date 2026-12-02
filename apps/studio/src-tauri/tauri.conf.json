@@ -21,7 +21,11 @@
   },
   "bundle": {
     "active": false,
-    "icon": ["../../../assets/brand/filewirl-512.png"],
+    "icon": [
+      "../../../assets/brand/filewirl-512.png",
+      "../../../assets/brand/filewirl.icns",
+      "../../../assets/brand/filewirl.ico"
+    ],
     "copyright": "Copyright © 2026 Rohit Kumar Pulamarasetty."
   }
 }

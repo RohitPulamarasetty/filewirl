@@ -23,8 +23,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     if let button = item.button {
       button.image = NSImage(
-        contentsOf: Bundle.main.url(forResource: "filewirl", withExtension: "png")!)
-      button.image?.size = NSSize(width: 22, height: 22)
+        contentsOf: Bundle.main.url(forResource: "filewirl-template", withExtension: "png")!)
+      button.image?.size = NSSize(width: 20, height: 20)
+      button.image?.isTemplate = true
       button.toolTip = "Filewirl"
       button.setAccessibilityLabel("Filewirl file tools")
     }
@@ -330,12 +331,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     alert.messageText = "Filewirl settings"
     alert.informativeText =
       "Shift-drag Wirl is experimental and off by default. It may conflict with apps that use Shift while dragging. The file chooser and Finder Service remain available. Processing stays local, and originals are preserved."
-    let view = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 32))
+    let view = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 32))
     let label = NSTextField(labelWithString: "Appearance")
     label.frame = NSRect(x: 0, y: 6, width: 100, height: 20)
-    let appearance = NSPopUpButton(frame: NSRect(x: 110, y: 2, width: 170, height: 28))
-    appearance.addItems(withTitles: FilewirlTheme.allCases.map(\.title))
-    appearance.selectItem(withTitle: FilewirlTheme.stored().title)
+    let appearance = NSSegmentedControl(
+      labels: FilewirlTheme.allCases.map(\.title), trackingMode: .selectOne, target: nil,
+      action: nil)
+    appearance.frame = NSRect(x: 100, y: 2, width: 240, height: 28)
+    appearance.selectedSegment = FilewirlTheme.allCases.firstIndex(of: FilewirlTheme.stored()) ?? 0
     appearance.setAccessibilityLabel("Appearance")
     view.addSubview(label)
     view.addSubview(appearance)
@@ -344,7 +347,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     alert.addButton(withTitle: "Cancel")
     NSApp.activate(ignoringOtherApps: true)
     if alert.runModal() == .alertFirstButtonReturn {
-      let theme = FilewirlTheme.allCases[appearance.indexOfSelectedItem]
+      let theme = FilewirlTheme.allCases[appearance.selectedSegment]
       UserDefaults.standard.set(theme.rawValue, forKey: "appearance")
       NSApp.appearance = theme.appearance
     }

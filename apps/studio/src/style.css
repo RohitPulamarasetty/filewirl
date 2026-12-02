@@ -855,30 +855,7 @@ textarea.licenses {
   color: var(--muted);
 }
 
-.appearance-control {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-}
-.appearance-control select {
-  min-width: 0;
-  width: 100%;
-  padding: 6px 2px;
-  border: 0;
-  color: var(--ink);
-  background: var(--surface);
-}
 @media (max-width: 850px) {
-  .appearance-control {
-    flex-direction: column;
-    padding: 8px 0;
-    gap: 2px;
-  }
-  .appearance-control select {
-    font-size: 9px;
-    text-align: center;
-  }
 }
 .about > button:not(.close) {
   margin: 4px;
@@ -1051,3 +1028,83 @@ textarea.licenses {
     letter-spacing: 0;
   }
 }
+
+.appearance-controls {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.sidebar-bottom .theme-toggle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.theme-toggle svg {
+  width: 19px;
+  height: 19px;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.theme-sun,
+.theme-moon {
+  transform-origin: center;
+  transition:
+    transform 0.4s,
+    opacity 0.3s;
+}
+.theme-moon {
+  opacity: 0;
+  transform: rotate(-40deg) scale(0.5);
+}
+[data-theme="dark"] .theme-sun {
+  opacity: 0;
+  transform: rotate(60deg) scale(0.5);
+}
+[data-theme="dark"] .theme-moon {
+  opacity: 1;
+  transform: rotate(0) scale(1);
+}
+.sidebar-bottom .theme-system {
+  font-size: 10px;
+  padding: 5px;
+  color: var(--muted);
+}
+.theme-system:disabled {
+  opacity: 0.5;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  z-index: 1;
+}
+.appearance-changing,
+.appearance-changing * {
+  transition:
+    color 0.45s,
+    background-color 0.45s,
+    border-color 0.45s,
+    fill 0.45s,
+    stroke 0.45s !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .theme-sun,
+  .theme-moon {
+    transition: none;
+  }
+}
+@media (max-width: 850px) {
+  .appearance-controls {
+    flex-direction: column;
+  }
+  .theme-toggle span {
+    display: none;
+  }
+}
+
+/* Capture a coherent new surface, without intermediate component colours. */
+.appearance-capturing, .appearance-capturing * { transition: none !important; }

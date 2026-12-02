@@ -23,7 +23,7 @@ for (const [page, html] of contents) {
     html.indexOf('src="theme.js"') < html.indexOf('href="styles.css"'),
     "Appearance must run before CSS",
   );
-  assert(html.includes('class="theme-select"'), "Appearance control missing");
+  assert(html.includes('class="theme-toggle"'), "Appearance control missing");
   const all = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
   assert.equal(all.length, new Set(all).size, `Duplicate ids in ${page}`);
   for (const [, value] of html.matchAll(/\b(?:src|href)="([^"]+)"/g)) {
@@ -107,9 +107,9 @@ for (const sample of [samples.source, ...Object.values(samples.actions)]) {
 assert(samples.actions.compress.bytes <= 100000);
 assert.equal(
   createHash("sha256")
-    .update(await readFile(resolve(root, "filewirl_logo.png")))
+    .update(await readFile(resolve(root, "filewirl_logo_new.png")))
     .digest("hex"),
-  "47321c79fe1cda5a9914d77319d841d17dc1927d8a163c01c7d932bb1157773f",
+  "a33c16e81f252f027c095b4e94c1ce6c4d911aaf514966c720da3af6335ce16a",
 );
 console.log(
   `Website checked: ${pages.length} pages, ${count} asset/navigation references, ${names.size} unique tools, release registry, sample sizes/hashes and unchanged official logo.`,
