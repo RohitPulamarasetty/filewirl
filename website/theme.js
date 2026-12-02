@@ -38,6 +38,10 @@
       apply(event.key === null ? "system" : event.newValue);
   });
   window.FilewirlAppearance = Object.freeze({
+    reveal: async (value, control) => {
+      const { revealAppearance } = await import("./appearance-reveal.js");
+      return revealAppearance(() => apply(value, true), control);
+    },
     apply,
     preference: () => preference,
   });

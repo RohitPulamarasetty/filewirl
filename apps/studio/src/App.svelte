@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { revealAppearance } from "../../../website/appearance-reveal.js";
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
@@ -320,17 +321,44 @@
       <p>No uploads. No accounts.<br />Your files stay with you.</p>
     </div>
     <div class="sidebar-bottom">
-      <label class="appearance-control">
-        <span aria-hidden="true">◐</span><select
-          aria-label="Appearance"
-          bind:value={appearance}
-          onchange={() => window.StudioAppearance.set(appearance)}
+      <div class="appearance-controls">
+        <button
+          class="theme-toggle"
+          aria-label={`Switch to ${dark ? "light" : "dark"} appearance`}
+          title={`Switch to ${dark ? "light" : "dark"} appearance`}
+          onclick={(event) =>
+            revealAppearance(
+              () => window.StudioAppearance.set(dark ? "light" : "dark"),
+              event.currentTarget,
+            )}
         >
-          <option value="system">System</option><option value="light">
-            Light
-          </option><option value="dark">Dark</option>
-        </select>
-      </label><button onclick={() => aboutDialog?.showModal()}>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <g class="theme-sun">
+              <circle cx="12" cy="12" r="4" /><path
+                d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+              />
+            </g>
+            <path
+              class="theme-moon"
+              d="M20.5 13.1A8.6 8.6 0 0 1 10.9 3.5 8.6 8.6 0 1 0 20.5 13.1Z"
+            />
+          </svg>
+          <span>{dark ? "Dark" : "Light"}</span>
+        </button>
+        <button
+          class="theme-system"
+          title="Follow system appearance"
+          disabled={appearance === "system"}
+          onclick={(event) =>
+            revealAppearance(
+              () => window.StudioAppearance.set("system"),
+              event.currentTarget,
+            )}
+        >
+          Use system
+        </button>
+      </div>
+      <button onclick={() => aboutDialog?.showModal()}>
         <span aria-hidden="true">ⓘ</span> About Filewirl
       </button><span class="development">Development build · 0.1.0</span>
     </div>

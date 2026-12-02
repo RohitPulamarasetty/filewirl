@@ -131,7 +131,10 @@ try {
   page.on("request", (r) => requests.push(r.url()));
   await page.goto(base);
   await ready(page);
-  assert.equal(await page.locator(".theme-select").inputValue(), "system");
+  assert.equal(
+    await page.evaluate(() => FilewirlAppearance.preference()),
+    "system",
+  );
   const resourceBytes = await page.evaluate(() =>
     performance
       .getEntriesByType("resource")
@@ -145,7 +148,8 @@ try {
     requests.every((url) => url.startsWith(base + "/")),
     "Unexpected third-party initial request",
   );
-  await page.locator(".theme-select").selectOption("dark");
+  await page.locator(".theme-toggle").click();
+  await page.waitForTimeout(550);
   await page.reload();
   await ready(page);
   assert.equal(
@@ -158,8 +162,12 @@ try {
     .first()
     .click();
   await ready(page);
-  assert.equal(await page.locator(".theme-select").inputValue(), "dark");
-  await page.locator(".theme-select").selectOption("system");
+  assert.equal(
+    await page.evaluate(() => FilewirlAppearance.preference()),
+    "dark",
+  );
+  await page.locator(".theme-system").click();
+  await page.waitForTimeout(550);
   await page.emulateMedia({ colorScheme: "dark" });
   await page.waitForFunction(
     () => document.documentElement.dataset.theme === "dark",
@@ -167,6 +175,43 @@ try {
   await page.emulateMedia({ colorScheme: "light" });
   await page.waitForFunction(
     () => document.documentElement.dataset.theme === "light",
+  );
+  // A skipped capture must still apply the selected theme without a stuck overlay.
+  await page.evaluate(async () => {
+    const control = document.querySelector(".theme-toggle");
+    await Promise.all([
+      FilewirlAppearance.reveal("dark", control),
+      FilewirlAppearance.reveal("light", control),
+    ]);
+  });
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.locator(".theme-toggle").click();
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+  assert.equal(
+    await page.evaluate(
+      () =>
+        document.getAnimations().filter((a) => a.effect?.pseudoElement).length,
+    ),
+    0,
+  );
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => {
+    document.startViewTransition = undefined;
+  });
+  await page.locator(".theme-toggle").click();
+  await page.waitForFunction(() =>
+    document.documentElement.classList.contains("appearance-changing"),
+  );
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
+  await page.waitForFunction(
+    () => !document.documentElement.classList.contains("appearance-changing"),
+  );
+  await page.locator(".theme-system").click();
+  await page.waitForTimeout(550);
+  checks.push(
+    "Interrupted circular reveal, reduced motion and unsupported-browser fallback",
   );
   checks.push("Saved/system appearance, prepaint persistence and navigation");
   await page.locator("#tool-search").fill("OCR");
