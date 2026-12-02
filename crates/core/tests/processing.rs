@@ -296,6 +296,22 @@ fn exif_orientation_is_normalized_and_exif_is_removed() {
     );
     let out = run(&request(&src, Format::Png));
     assert_eq!((out.width, out.height), (21, 42));
+    let mut cropped = request(&src, Format::Png);
+    cropped.options.crop = Some(filewirl_core::Crop {
+        x: 10,
+        y: 30,
+        width: 11,
+        height: 12,
+    });
+    let region = run(&cropped);
+    assert_eq!((region.width, region.height), (11, 12));
+    assert_eq!(
+        image::open(region.output).unwrap().to_rgba8(),
+        image::open(&out.output)
+            .unwrap()
+            .crop_imm(10, 30, 11, 12)
+            .to_rgba8()
+    );
     let mut decoder = ImageReader::new(Cursor::new(fs::read(out.output).unwrap()))
         .with_guessed_format()
         .unwrap()
@@ -552,4 +568,159 @@ fn checksum_rejects_changed_or_replaced_sources() {
             });
         assert!(matches!(result, Err(Error::InputChanged)));
     }
+}
+
+#[test]
+fn crop_routes_decode_and_lossless_routes_keep_exact_pixels() {
+    use filewirl_core::Crop;
+    let d = tempfile::tempdir().unwrap();
+    let source = fixture(d.path(), "original.png", 41, 29);
+    let crop = Crop {
+        x: 5,
+        y: 7,
+        width: 23,
+        height: 13,
+    };
+    for from in Format::ALL {
+        let source = run(&request(&source, from)).output;
+        let before = fs::read(&source).unwrap();
+        let original = image::open(&source).unwrap();
+        let expected = original.crop_imm(crop.x, crop.y, crop.width, crop.height);
+        for to in Format::ALL {
+            let mut req = request(&source, to);
+            req.options.crop = Some(crop);
+            let out = run(&req);
+            assert_eq!((out.width, out.height), (23, 13));
+            let actual = image::open(out.output).unwrap();
+            assert_eq!((actual.width(), actual.height()), (23, 13));
+            if to != Format::Jpeg {
+                assert_eq!(actual.to_rgba8(), expected.to_rgba8());
+            }
+            assert_eq!(fs::read(&source).unwrap(), before);
+        }
+    }
+}
+
+#[test]
+fn crop_preserves_transparency_then_applies_rotation_and_flip() {
+    use filewirl_core::Crop;
+    let d = tempfile::tempdir().unwrap();
+    let src = d.path().join("透明.png");
+    let original = RgbaImage::from_fn(17, 11, |x, y| Rgba([x as u8, y as u8, 77, (x * 13) as u8]));
+    original.save(&src).unwrap();
+    let mut req = request(&src, Format::Webp);
+    req.options.crop = Some(Crop {
+        x: 2,
+        y: 3,
+        width: 7,
+        height: 5,
+    });
+    req.options.rotate = 90;
+    req.options.flip_horizontal = true;
+    let out = run(&req);
+    let expected = DynamicImage::ImageRgba8(original)
+        .crop_imm(2, 3, 7, 5)
+        .rotate90()
+        .fliph();
+    assert_eq!(
+        image::open(out.output).unwrap().to_rgba8(),
+        expected.to_rgba8()
+    );
+}
+
+#[test]
+fn crop_is_applied_before_resize() {
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "large.png", 100, 80);
+    let mut req = request(&src, Format::Png);
+    req.options.crop = Some(filewirl_core::Crop {
+        x: 10,
+        y: 20,
+        width: 60,
+        height: 40,
+    });
+    req.options.width = Some(30);
+    let out = run(&req);
+    assert_eq!((out.width, out.height), (30, 20));
+}
+
+#[test]
+fn invalid_crops_write_nothing_and_preserve_input() {
+    use filewirl_core::Crop;
+    let d = tempfile::tempdir().unwrap();
+    let src = fixture(d.path(), "safe.png", 20, 10);
+    let before = fs::read(&src).unwrap();
+    for crop in [
+        Crop {
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 1,
+        },
+        Crop {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 0,
+        },
+        Crop {
+            x: 20,
+            y: 0,
+            width: 1,
+            height: 1,
+        },
+        Crop {
+            x: 0,
+            y: 10,
+            width: 1,
+            height: 1,
+        },
+        Crop {
+            x: 19,
+            y: 0,
+            width: 2,
+            height: 1,
+        },
+        Crop {
+            x: 0,
+            y: 9,
+            width: 1,
+            height: 2,
+        },
+        Crop {
+            x: u32::MAX,
+            y: 0,
+            width: 2,
+            height: 1,
+        },
+        Crop {
+            x: 0,
+            y: 0,
+            width: u32::MAX,
+            height: 1,
+        },
+    ] {
+        let mut req = request(&src, Format::Png);
+        req.options.crop = Some(crop);
+        assert!(matches!(
+            convert(&req, &Cancellation::default(), &|_| {}),
+            Err(Error::InvalidOptions(_))
+        ));
+        assert_eq!(fs::read(&src).unwrap(), before);
+        assert_eq!(outputs(d.path()), vec!["safe.png"]);
+    }
+    let mut req = request(&src, Format::Png);
+    req.options.crop = Some(Crop {
+        x: 0,
+        y: 0,
+        width: 20,
+        height: 10,
+    });
+    let cancel = Cancellation::default();
+    cancel.cancel();
+    assert!(matches!(
+        convert(&req, &cancel, &|_| {}),
+        Err(Error::Cancelled)
+    ));
+    assert_eq!(outputs(d.path()), vec!["safe.png"]);
 }

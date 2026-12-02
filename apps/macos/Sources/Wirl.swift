@@ -68,6 +68,7 @@ struct WirlAction: Sendable {
   enum Kind: Sendable {
     case convert(String)
     case resize, compress, rotate, metadata
+    case crop(Int, Int)
   }
   let title: String
   let detail: String
@@ -91,12 +92,16 @@ struct WirlAction: Sendable {
     if !infos.contains(where: { $0.hasAlpha && $0.hasIccProfile }) {
       values.append(.init(title: "Compress…", detail: "JPEG byte limit", kind: .compress))
     }
+    values.append(
+      .init(
+        title: "Crop…", detail: "Choose a pixel rectangle",
+        kind: .crop(infos.map(\.width).min() ?? 1, infos.map(\.height).min() ?? 1)))
     values.append(.init(title: "Rotate 90°", detail: "New rotated copy", kind: .rotate))
-    if infos.allSatisfy({ $0.format != "jpeg" }) && values.count < 6 {
+    if infos.allSatisfy({ $0.format != "jpeg" }) && values.count < 7 {
       values.append(
         .init(title: "Metadata", detail: "Remove EXIF/XMP; retain RGB ICC", kind: .metadata))
     }
-    return Array(values.prefix(6))
+    return Array(values.prefix(7))
   }
 }
 
@@ -189,6 +194,7 @@ private final class WirlView: NSView {
       let symbol: String
       switch action.kind {
       case .convert(let format): symbol = format == "jpeg" ? "photo" : "doc.badge.arrow.up"
+      case .crop: symbol = "crop"
       case .resize: symbol = "arrow.up.left.and.arrow.down.right"
       case .compress: symbol = "arrow.down.right.and.arrow.up.left"
       case .rotate: symbol = "rotate.right"
@@ -238,7 +244,8 @@ private final class WirlView: NSView {
     for child in subviews {
       if let button = child as? NSButton {
         let index = actionButtons.firstIndex(of: button)
-        button.contentTintColor = index != nil && index == selected
+        button.contentTintColor =
+          index != nil && index == selected
           ? Palette.selectionInk : Palette.muted
       } else if let label = child as? NSTextField {
         label.textColor = Palette.muted
@@ -370,4 +377,19 @@ private final class WirlView: NSView {
     onAction?(urls, actions[index])
     return true
   }
+}
+
+// Parse UI fields without allowing overflow or coordinates outside any selected image.
+func cropRegion(_ fields: [String], width: Int, height: Int) -> [String: Int]? {
+  guard fields.count == 4 else { return nil }
+  let numbers = fields.compactMap(Int.init)
+  guard numbers.count == 4 else { return nil }
+  let x = numbers[0]
+  let y = numbers[1]
+  let w = numbers[2]
+  let h = numbers[3]
+  guard x >= 0, y >= 0, x < width, y < height, w > 0, h > 0,
+    w <= width - x, h <= height - y
+  else { return nil }
+  return ["x": x, "y": y, "width": w, "height": h]
 }
