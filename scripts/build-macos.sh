@@ -29,7 +29,8 @@ xcrun swiftc -Osize -swift-version 6 -warnings-as-errors -target "$ARCH-apple-ma
   apps/macos/Sources/*.swift -o "$BUNDLE/Contents/MacOS/Filewirl"
 cp "$CARGO_TARGET_DIR/release/filewirl" "$BUNDLE/Contents/MacOS/filewirl-engine"
 cp apps/macos/Info.plist "$BUNDLE/Contents/Info.plist"
-cp filewirl_logo.png "$BUNDLE/Contents/Resources/filewirl.png"
+cp assets/brand/filewirl-192.png "$BUNDLE/Contents/Resources/filewirl.png"
+cp assets/brand/filewirl-template.png "$BUNDLE/Contents/Resources/filewirl-template.png"
 cp assets/brand/filewirl.icns LICENSE NOTICE assets/BRANDING.md \
   assets/licenses/RUST-NOTICES.txt "$BUNDLE/Contents/Resources/"
 plutil -lint "$BUNDLE/Contents/Info.plist"

@@ -1,17 +1,31 @@
-for (const select of document.querySelectorAll(".theme-select")) {
-  select.value = window.FilewirlAppearance.preference();
-  select.addEventListener("change", () =>
-    window.FilewirlAppearance.apply(select.value, true),
-  );
-  addEventListener("filewirl-appearance", (event) => {
-    select.value = event.detail.preference;
+for (const button of document.querySelectorAll(".theme-toggle")) {
+  const sync = () => {
+    const dark = document.documentElement.dataset.theme === "dark";
+    button.setAttribute(
+      "aria-label",
+      `Switch to ${dark ? "light" : "dark"} appearance`,
+    );
+    button.title = `Switch to ${dark ? "light" : "dark"} appearance`;
+  };
+  sync();
+  button.addEventListener("click", () => {
+    window.FilewirlAppearance.reveal(
+      document.documentElement.dataset.theme === "dark" ? "light" : "dark",
+      button,
+    );
   });
+  addEventListener("filewirl-appearance", sync);
 }
-requestAnimationFrame(() =>
-  requestAnimationFrame(() =>
-    document.documentElement.classList.add("theme-ready"),
-  ),
-);
+for (const button of document.querySelectorAll(".theme-system")) {
+  const sync = () => {
+    button.disabled = window.FilewirlAppearance.preference() === "system";
+  };
+  sync();
+  button.addEventListener("click", () =>
+    window.FilewirlAppearance.reveal("system", button),
+  );
+  addEventListener("filewirl-appearance", sync);
+}
 if ("IntersectionObserver" in window) {
   document.documentElement.classList.add("has-reveals");
   const observer = new IntersectionObserver(

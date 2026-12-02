@@ -14,6 +14,10 @@
       content="All your file tools. One app. Free and open source."
     />
     <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://raw.githubusercontent.com/RohitPulamarasetty/filewirl/main/website/assets/social-preview.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <title>Features — Filewirl</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
     <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
@@ -58,16 +62,25 @@
             alt=""
           /><span>GitHub</span></a
         >
-        <label class="appearance-control"
-          ><svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <circle cx="10" cy="10" r="5" />
-            <path d="M10 5a5 5 0 0 1 0 10V5Z" fill="currentColor" /></svg
-          ><select class="theme-select" aria-label="Appearance">
-            <option value="system">System</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select></label
+        <button
+          class="theme-toggle"
+          type="button"
+          aria-label="Switch to dark appearance"
+          title="Switch appearance"
         >
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <g class="theme-sun">
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+              />
+            </g>
+            <path
+              class="theme-moon"
+              d="M20.5 13.1A8.6 8.6 0 0 1 10.9 3.5 8.6 8.6 0 1 0 20.5 13.1Z"
+            />
+          </svg>
+        </button>
         <a
           class="button button-small button-white nav-download"
           href="index.html#downloads"
@@ -193,6 +206,9 @@
           /><span>filewirl</span></a
         >
         <nav aria-label="Footer navigation">
+          <button class="theme-system" type="button">
+            Use system appearance
+          </button>
           <a href="features.html">Features</a
           ><a href="https://github.com/RohitPulamarasetty/filewirl">GitHub</a
           ><a href="https://github.com/RohitPulamarasetty/filewirl/issues"
