@@ -18,6 +18,7 @@
       bytes: number;
       alpha: boolean;
       icc: boolean;
+      editable: boolean;
     };
   };
   type ResultItem = {
@@ -125,9 +126,9 @@
   let previewQueue = Promise.resolve();
   const selected = $derived(files.find((f) => f.id === selectedId));
   const output = $derived(results.find((r) => r.input_id === selectedId));
-  const profiled = $derived(files.some((f) => f.info.icc));
+  const colourBlocked = $derived(files.some((f) => !f.info.editable));
   const flattenBlocked = $derived(
-    format === "jpeg" && files.some((f) => f.info.icc && f.info.alpha),
+    format === "jpeg" && files.some((f) => !f.info.editable && f.info.alpha),
   );
   const optionsValid = $derived(
     cropValid &&
@@ -205,7 +206,7 @@
     void loadPreview();
   });
   $effect(() => {
-    if (profiled) resize = false;
+    if (colourBlocked) resize = false;
   });
   function acceptImages(picked: FileItem[]) {
     if (picked.map((f) => f.id).join() === files.map((f) => f.id).join())
@@ -324,15 +325,18 @@
             ? { x: cropX, y: cropY, width: cropWidth, height: cropHeight }
             : null,
           quality: format === "jpeg" ? quality : null,
-          width: resize && !profiled && resizeMode !== "percent" ? width : null,
+          width:
+            resize && !colourBlocked && resizeMode !== "percent" ? width : null,
           height:
             resize &&
-            !profiled &&
+            !colourBlocked &&
             (resizeMode === "fit" || resizeMode === "exact")
               ? height
               : null,
           resize_percent:
-            resize && !profiled && resizeMode === "percent" ? percent : null,
+            resize && !colourBlocked && resizeMode === "percent"
+              ? percent
+              : null,
           keep_aspect: !resize || resizeMode !== "exact",
           allow_upscale: resize && allowUpscale,
           rotate,
@@ -931,7 +935,7 @@
                 <input
                   type="checkbox"
                   bind:checked={resize}
-                  disabled={profiled}
+                  disabled={colourBlocked}
                 /> Resize image
               </label>
               {#if resize}
@@ -994,8 +998,8 @@
                     cropping.
                   </p>{/if}
               {/if}
-              {#if profiled}<p class="help">
-                  Profiled images need a colour-managed resize engine.
+              {#if colourBlocked}<p class="help">
+                  This colour profile cannot be resized yet.
                 </p>{/if}
               <label class="input-row rotation">
                 Rotation<select bind:value={rotate}>

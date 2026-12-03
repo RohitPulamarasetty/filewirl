@@ -34,7 +34,7 @@
         {
           "id": "image-resize",
           "name": "Resize images",
-          "description": "Resize by pixels or percentage, fit within bounds, or choose exact dimensions. Enlargement is opt-in. Profiled resizing needs a colour-managed engine.",
+          "description": "Resize by pixels or percentage, fit within bounds, or choose exact dimensions. Enlargement is opt-in. Supported RGB colour profiles are retained during colour-managed resizing.",
           "status": "source"
         },
         {

@@ -122,14 +122,17 @@ def main():
         exif[315] = "Filewirl test fixture"
         pattern.save(profiled, icc_profile=profile, exif=exif)
         profiled_before = digest(profiled)
-        for resize in [{"resize_percent":50}, {"width":8,"height":8,"keep_aspect":False}]:
-            entries = set(work.iterdir())
-            rejected = subprocess.run([str(engine), "worker"], input=json.dumps({"protocol":1,"input":str(profiled),"to":"webp","options":resize}).encode(), capture_output=True, timeout=60)
-            assert rejected.returncode != 0
-            frames = [json.loads(line) for line in rejected.stdout.splitlines()]
-            assert frames[-1]["error"] == "unsupported_colour", frames
-            assert set(work.iterdir()) == entries and digest(profiled) == profiled_before
-        print("Profiled resizing is rejected before outputs: percentage/exact routes preserve the original and leave no partial files.")
+        for index, (resize, expected) in enumerate([({"resize_percent":50}, (5,8)), ({"width":8,"height":8,"keep_aspect":False}, (8,8))]):
+            receipt = work / f"profiled-resize-{index}.json"
+            run(binary, ["--smoke", profiled, receipt, "--resize", json.dumps(resize)])
+            result = json.loads(receipt.read_text())
+            assert not result["result"]["failures"] and len(result["outputs"]) == 1, result
+            with Image.open(result["outputs"][0]) as resized:
+                assert resized.size == expected, resized.size
+                assert resized.info.get("icc_profile") == profile
+                assert not resized.getexif()
+            assert digest(profiled) == profiled_before
+        print("Native profiled Studio resize: percentage/exact dimensions, ICC retained, normalized orientation, originals unchanged.")
 
         receipt = work / "profiled-crop.json"
         run(binary, ["--smoke", profiled, receipt, "--crop", json.dumps({"x":1,"y":2,"width":7,"height":11})])
