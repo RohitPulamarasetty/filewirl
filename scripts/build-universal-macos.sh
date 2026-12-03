@@ -8,18 +8,23 @@ fi
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SOURCE=$(cd "$1" && pwd)
 codesign --verify --deep --strict "$SOURCE"
-mkdir -p "$2"
-DEST=$(cd "$2" && pwd)
-if [[ "$DEST" == "$ROOT" || "$DEST" == "$ROOT/"* || -e "$DEST/Filewirl.app" ]]; then
+DEST=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$2")
+if [[ "$DEST" == "$ROOT" || "$DEST" == "$ROOT/"* || "$DEST" == "$SOURCE" || "$DEST" == "$SOURCE/"* || -e "$DEST/Filewirl.app" ]]; then
   echo 'Choose a fresh output directory outside the checkout.' >&2
   exit 2
 fi
+mkdir -p "$DEST"
 NATIVE=$(uname -m)
 OTHER=x86_64
 if [[ "$NATIVE" == x86_64 ]]; then OTHER=arm64; fi
 TARGET=x86_64-apple-darwin
 if [[ "$OTHER" == arm64 ]]; then TARGET=aarch64-apple-darwin; fi
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/Library/Caches/Filewirl/rust-target}"
+CARGO_TARGET_DIR=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$CARGO_TARGET_DIR")
+if [[ "$CARGO_TARGET_DIR" == "$ROOT" || "$CARGO_TARGET_DIR" == "$ROOT/"* || "$CARGO_TARGET_DIR" == "$SOURCE" || "$CARGO_TARGET_DIR" == "$SOURCE/"* ]]; then
+  echo 'Keep the compiler cache outside the checkout and input application.' >&2
+  exit 2
+fi
 cd "$ROOT"
 rustup target add "$TARGET"
 cargo build --release --locked --target "$TARGET" -p filewirl-cli
