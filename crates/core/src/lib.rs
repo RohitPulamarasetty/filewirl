@@ -150,6 +150,15 @@ pub fn capabilities() -> Vec<Capability> {
             supports_resize_percent: true,
             supports_exact_resize: true,
             supports_quality: format == Format::Jpeg,
+            png_compression: if format == Format::Png {
+                vec![
+                    PngCompression::Fast,
+                    PngCompression::Balanced,
+                    PngCompression::High,
+                ]
+            } else {
+                vec![]
+            },
             supports_target_bytes: format == Format::Jpeg,
             animation: false,
         })

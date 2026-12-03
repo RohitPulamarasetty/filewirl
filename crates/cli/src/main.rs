@@ -2,8 +2,8 @@ mod worker_gate;
 use clap::{Parser, Subcommand};
 use filewirl_core::{
     Adjustments, Anchor, Border, Cancellation, Canvas, ColourPolicy, Crop, FileRequest, Format,
-    ImageWatermark, Options, Request, TextWatermark, capabilities, checksum_with_progress, convert,
-    inspect, palette,
+    ImageWatermark, Options, PngCompression, Request, TextWatermark, capabilities,
+    checksum_with_progress, convert, inspect, palette,
 };
 use serde_json::{Value, json};
 use std::{
@@ -109,6 +109,9 @@ struct ConvertArgs {
     background: [u8; 3],
     #[arg(long)]
     quality: Option<u8>,
+    /// Lossless PNG encoding effort: fast, balanced or high. PNG output only.
+    #[arg(long)]
+    png_compression: Option<PngCompression>,
     #[arg(long)]
     width: Option<u32>,
     #[arg(long)]
@@ -358,6 +361,7 @@ fn main() -> ExitCode {
                 saturation,
                 background,
                 quality,
+                png_compression,
                 width,
                 height,
                 resize_percent,
@@ -422,6 +426,7 @@ fn main() -> ExitCode {
                 background,
                 crop,
                 quality,
+                png_compression,
                 width,
                 height,
                 resize_percent,
