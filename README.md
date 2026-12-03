@@ -25,6 +25,7 @@ Filewirl is a free, open-source desktop file utility being built to convert, com
 ### Working in the core
 
 - Static JPEG, PNG, WebP, single-page 8-bit TIFF, sRGB BMP, ICO and single-frame GIF conversion. GIF uses up to 256 colours; choose binary transparency, an alpha cutoff or a matte background. Animated GIFs are rejected by static operations. The separate Animation frames workspace inspects timing and extracts an explicitly selected composited frame as PNG, or all frames and a timing manifest into a new folder. ICO imports use the largest representation; icon exports can contain multiple square sizes up to 256 pixels. Lossless formats retain decoded samples; profiled BMP, ICO and GIF exports require explicit sRGB conversion.
+- WebP lossless output by default, or explicit lossy compression with quality 1–100 and lossless alpha (up to 8 million output pixels).
 - JPEG quality and measured target-byte compression, with optional downscaling. Lossless PNG encoding with Fast, Balanced and High effort controls, including edit previews and measured sizes.
 - Pixel cropping with a visual preview and aspect presets, percentage or pixel resizing, explicit exact dimensions, rotation, flips and orientation normalization.
 - Inspect EXIF/GPS details and explicitly retain authorship, camera, capture-date or GPS groups in JPEG, PNG, WebP and TIFF copies. EXIF/XMP removal remains the default; colour profiles are handled separately.
@@ -48,7 +49,7 @@ cargo run -p filewirl-cli -- checksum download.zip
 
 Use the toolchain in `rust-toolchain.toml`. See [contributing](CONTRIBUTING.md) for builds/tests and the [processing architecture](docs/architecture.md) for format, colour, resource and cancellation limits.
 
-The macOS Wirl and Studio image workspace connect to the same verified tools. Studio compares original and saved images side by side, with measured file sizes. It also calculates SHA-256 checksums for regular files, with batch results and comparison against an expected hash. These are development builds available from source. Additional processing tools remain planned. The website’s feature catalogue distinguishes working source features, development work and planned tools.
+The macOS Wirl and Studio image workspace connect to the same verified tools. Studio compares original and saved images side by side, with measured file sizes. It also calculates SHA-256 checksums for regular files, with batch results and comparison against an expected hash. These are development builds available from source. Additional processing tools remain planned; see the [implementation roadmap](docs/roadmap.md). The website’s feature catalogue distinguishes working source features, development work and planned tools.
 
 ### Explore the website
 
@@ -59,6 +60,8 @@ python3 -m http.server 4173 --directory website
 ```
 
 Open `http://localhost:4173`. No package installation or backend is needed.
+
+For a temporary Vercel preview, import this repository and select **Root Directory: `website`**, **Framework Preset: Other**, **Output Directory: `.`**, with empty build and install commands. The checked-in `website/vercel.json` supplies the static settings. Preview deployments show the selected Git branch; local changes must be pushed to that branch before Vercel can see them.
 
 ### Open by nature
 
