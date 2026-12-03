@@ -17,6 +17,7 @@ sha2.workspace = true
 moxcms = { version = "=0.8.1", default-features = false }
 ab_glyph = "=0.2.32"
 rustybuzz = "=0.20.1"
+exif = { package = "kamadak-exif", version = "=0.6.2" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"

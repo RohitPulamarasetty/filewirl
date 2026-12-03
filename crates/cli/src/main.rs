@@ -33,6 +33,8 @@ enum Command {
     Convert(Box<ConvertArgs>),
     /// Calculate a streaming SHA-256 checksum.
     Checksum { input: PathBuf },
+    /// Inspect bounded image metadata without changing the input.
+    Metadata { input: PathBuf },
     /// Extract an alpha-weighted dominant sRGB palette without writing a file.
     Palette {
         input: PathBuf,
@@ -137,6 +139,15 @@ struct ConvertArgs {
     /// Filename stem using {name}, {width}, {height}, {format}, {n}; extension is added.
     #[arg(long)]
     name_template: Option<String>,
+    #[arg(long)]
+    keep_authorship: bool,
+    #[arg(long)]
+    keep_camera: bool,
+    #[arg(long)]
+    keep_capture_time: bool,
+    /// Retain GPS fields, including their timestamps.
+    #[arg(long)]
+    keep_gps: bool,
     #[arg(long, default_value_t = 1)]
     start_number: u32,
     #[arg(long)]
@@ -244,7 +255,7 @@ fn main() -> ExitCode {
     match cli.command {
         Command::Capabilities => {
             emit(
-                &json!({"protocol":1,"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}],"image_tools":[{"id":"image.palette","input_formats":Format::ALL,"min_colours":1,"max_colours":16,"colour_space":"srgb","alpha_weighted":true,"writes_files":false}]}),
+                &json!({"protocol":1,"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}],"image_tools":[{"id":"image.palette","input_formats":Format::ALL,"min_colours":1,"max_colours":16,"colour_space":"srgb","alpha_weighted":true,"writes_files":false},{"id":"image.metadata","input_formats":Format::ALL,"writes_files":false,"field_limit":256}]}),
             );
             ExitCode::SUCCESS
         }
@@ -258,6 +269,25 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Command::Metadata { input } => {
+            let _lease = match worker_gate::acquire(&cancel) {
+                Ok(lease) => lease,
+                Err(error) => {
+                    emit(&json!({"error":error.code(),"message":safe_message(error)}));
+                    return ExitCode::FAILURE;
+                }
+            };
+            match filewirl_core::inspect_metadata(&input, &cancel) {
+                Ok(result) => {
+                    emit(&json!(result));
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    emit(&json!({"error":error.code(),"message":safe_message(error)}));
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Command::Palette { input, colours } => {
             let _lease = match worker_gate::acquire(&cancel) {
                 Ok(lease) => lease,
@@ -341,10 +371,20 @@ fn main() -> ExitCode {
                 flip_vertical,
                 output_dir,
                 name_template,
+                keep_authorship,
+                keep_camera,
+                keep_capture_time,
+                keep_gps,
                 start_number,
                 json: as_json,
             } = *args;
             let options = Options {
+                metadata: filewirl_core::MetadataPolicy {
+                    authorship: keep_authorship,
+                    camera: keep_camera,
+                    capture_time: keep_capture_time,
+                    location: keep_gps,
+                },
                 name_template,
                 name_index: start_number,
                 image_watermark: watermark_image.as_ref().map(|_| ImageWatermark {
@@ -577,6 +617,10 @@ fn file_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
             );
         }
     }).map(|result|json!(result))
+        }
+        filewirl_core::FileOperation::Metadata => {
+            emit(&json!({"protocol":1,"event":"stage","stage":"analysing"}));
+            filewirl_core::inspect_metadata(&request.input, cancel).map(|result| json!(result))
         }
         filewirl_core::FileOperation::Palette { colours } => {
             emit(&json!({"protocol":1,"event":"stage","stage":"analysing"}));

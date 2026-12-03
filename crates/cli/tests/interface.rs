@@ -509,3 +509,67 @@ fn palette_worker_rejects_unknown_nested_settings() {
     let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(value["error"], "invalid_request");
 }
+
+#[test]
+fn metadata_cli_worker_and_retention_flags_keep_the_source_unchanged() {
+    use image::ImageEncoder;
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("metadata.png");
+    let mut packet = vec![
+        b'I', b'I', 42, 0, 8, 0, 0, 0, 1, 0, 0x3b, 1, 2, 0, 7, 0, 0, 0, 26, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    packet.extend_from_slice(b"Artist\0");
+    let mut bytes = Vec::new();
+    let mut encoder = image::codecs::png::PngEncoder::new(&mut bytes);
+    encoder.set_exif_metadata(packet).unwrap();
+    encoder
+        .write_image(&[80; 12], 2, 2, image::ExtendedColorType::Rgb8)
+        .unwrap();
+    std::fs::write(&input, &bytes).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .arg("metadata")
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["fields"][0]["name"], "Artist");
+    let out = worker(
+        &serde_json::to_vec(
+            &serde_json::json!({"protocol":1,"input":input,"operation":"metadata"}),
+        )
+        .unwrap(),
+    );
+    assert!(out.status.success());
+    assert!(out.stdout.len() < 262144);
+    let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .arg("convert")
+        .arg(&input)
+        .args(["--to", "png", "--keep-authorship", "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let payload: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(payload["results"][0]["result"]["metadata_removed"], false);
+    assert_eq!(
+        payload["results"][0]["result"]["metadata_retained"],
+        serde_json::json!(["Artist"])
+    );
+    let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .arg("convert")
+        .arg(&input)
+        .args(["--to", "bmp", "--keep-gps"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+    assert_eq!(std::fs::read(input).unwrap(), bytes);
+}
