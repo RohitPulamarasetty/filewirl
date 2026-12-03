@@ -536,6 +536,74 @@ try {
           ),
         });
       await page.getByRole("button", { name: "WebP", exact: true }).click();
+      await page.getByRole("button", { name: "GIF", exact: true }).click();
+      const gifAlpha = page.getByRole("combobox", {
+        name: "GIF transparency",
+        exact: true,
+      });
+      const gifCutoff = page.getByRole("spinbutton", {
+        name: "Alpha cutoff",
+        exact: true,
+      });
+      await gifCutoff.fill("0");
+      assert(
+        await page
+          .getByRole("button", { name: "Update edit preview", exact: true })
+          .isDisabled(),
+      );
+      await gifCutoff.fill("144");
+      await page
+        .getByRole("button", { name: "Update edit preview", exact: true })
+        .click();
+      await page.waitForFunction(
+        () =>
+          window.__editRequests.length === 8 &&
+          document
+            .querySelector(".edit-preview-note")
+            ?.textContent.includes("Preview only"),
+      );
+      const gifTrial = await page.evaluate(() => window.__editRequests.at(-1));
+      assert.equal(gifTrial.format, "gif");
+      assert.deepEqual(gifTrial.options.gif_transparency, {
+        mode: "threshold",
+        cutoff: 144,
+      });
+      assert.deepEqual(gifTrial.options.icon_sizes, []);
+      await gifAlpha.selectOption("matte");
+      assert.equal(await gifCutoff.count(), 0);
+      assert.equal(
+        (await page.locator('input[type="color"]').count()) > 0,
+        true,
+      );
+      await page.locator(".inspector").evaluate((element) => {
+        element.scrollTop = 0;
+      });
+      if (process.env.FILEWIRL_CAPTURE_DIR)
+        await page.screenshot({
+          path: resolve(
+            process.env.FILEWIRL_CAPTURE_DIR,
+            `gif-${width}-${theme}.png`,
+          ),
+        });
+      await gifAlpha.selectOption("preserve");
+      await page
+        .getByRole("button", { name: "Update edit preview", exact: true })
+        .click();
+      await page.waitForFunction(
+        () =>
+          window.__editRequests.length === 9 &&
+          document
+            .querySelector(".edit-preview-note")
+            ?.textContent.includes("Preview only"),
+      );
+      assert.deepEqual(
+        await page.evaluate(
+          () => window.__editRequests.at(-1).options.gif_transparency,
+        ),
+        { mode: "preserve" },
+      );
+      await page.getByRole("button", { name: "WebP", exact: true }).click();
+      assert.equal(await gifAlpha.count(), 0);
       await page.getByRole("button", { name: "Before", exact: true }).click();
       await page
         .getByRole("checkbox", { name: "Crop image", exact: true })
@@ -1555,7 +1623,7 @@ try {
       );
       await context.close();
       console.log(
-        `✓ ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, edit trials/cancellation, PNG effort/ICO controls, saved comparison, sizes, keyboard, appearance and accessibility`,
+        `✓ ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, edit trials/cancellation, PNG effort/ICO/GIF controls, saved comparison, sizes, keyboard, appearance and accessibility`,
       );
     }
 } finally {

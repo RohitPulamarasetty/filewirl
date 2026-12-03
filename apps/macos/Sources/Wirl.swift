@@ -87,7 +87,7 @@ struct WirlAction: Sendable {
       values.append(
         .init(title: "JPEG", detail: iconInput ? "ICO inputs: largest image" : "Quality 85 · white background", kind: .convert("jpeg")))
     }
-    if iconInput { return values }
+    if iconInput || infos.contains(where: { $0.format == "gif" }) { return values }
     if infos.allSatisfy({ $0.colourEditable }) {
       values.append(.init(title: "Resize…", detail: "Keep proportions", kind: .resize))
     }

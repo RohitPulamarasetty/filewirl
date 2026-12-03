@@ -158,6 +158,39 @@ def main():
         assert trial["sha256"]==digest(png_output) and trial["preview"]["bytes"]==png_sizes["high"]
         assert set(work.iterdir())==files_before|{receipt} and digest(png_source)==png_before
         print("Native PNG fast/balanced/high controls → worker: independent exact RGBA/orientation/ICC/selected EXIF, measured fixture compression benefit and byte-identical high-effort trial/Save with temporary cleanup.")
+        gif_source=work / "gif-alpha.png"
+        raster=Image.new("RGBA",(48,32)); raster.putdata([(20,80,140,127 if x<24 else 128) for y in range(32) for x in range(48)])
+        raster.save(gif_source); gif_before=digest(gif_source)
+        gif_settings={"gif_transparency":{"mode":"threshold","cutoff":128}}
+        receipt=work / "gif-export.json"
+        run(binary,["--smoke",gif_source,receipt,"--to","gif","--settings",json.dumps(gif_settings)])
+        exported=json.loads(receipt.read_text())
+        assert not exported["result"]["failures"] and len(exported["outputs"])==1,exported
+        gif_output=Path(exported["outputs"][0])
+        assert exported["result"]["results"][0]["gif_transparency"]==gif_settings["gif_transparency"]
+        with Image.open(gif_output) as decoded:
+            assert decoded.format=="GIF" and decoded.n_frames==1 and decoded.size==(48,32)
+            rgba=decoded.convert("RGBA")
+            assert rgba.getpixel((0,0))[3]==0 and rgba.getpixel((47,31))==(20,80,140,255)
+        receipt=work / "gif-trial.json"; files_before=set(work.iterdir())
+        run(binary,["--smoke",gif_source,receipt,"--to","gif","--settings",json.dumps(gif_settings),"--edit-preview"])
+        trial=json.loads(receipt.read_text())
+        assert trial["error"] is None and trial["cache_removed"] and trial["sha256"]==digest(gif_output),trial
+        assert trial["preview"]["gif_transparency"]==gif_settings["gif_transparency"]
+        assert set(work.iterdir())==files_before|{receipt} and digest(gif_source)==gif_before
+        for interlace in [False,True]:
+            static_source=work / ("independent-static-"+str(interlace)+".gif")
+            expected=Image.new("RGB",(25,17))
+            expected.putdata([(180,50,90) if y%2==0 else (10,20,30) for y in range(17) for x in range(25)])
+            expected.save(static_source,interlace=interlace)
+            source_before=digest(static_source)
+            receipt=work / ("gif-import-"+str(interlace)+".json")
+            run(binary,["--smoke",static_source,receipt,"--to","png"])
+            imported=json.loads(receipt.read_text()); assert not imported["result"]["failures"],imported
+            with Image.open(imported["outputs"][0]) as decoded:
+                assert decoded.size==(25,17) and decoded.convert("RGB").tobytes()==expected.tobytes()
+            assert digest(static_source)==source_before
+        print("Native GIF controls → worker: independent Pillow interlaced/noninterlaced static imports and binary alpha export; byte-identical trial/Save, temporary cleanup and unchanged source.")
         icon_source=work / "icon-source.png"
         Image.new("RGBA",(100,50),(40,80,120,128)).save(icon_source)
         icon_before=digest(icon_source)

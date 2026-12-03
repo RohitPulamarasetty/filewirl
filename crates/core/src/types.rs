@@ -3,6 +3,7 @@ use std::{fmt, path::PathBuf, str::FromStr};
 
 pub const MAX_INPUT_BYTES: u64 = 128 * 1024 * 1024;
 pub const MAX_PIXELS: u64 = 40_000_000;
+pub const MAX_GIF_PIXELS: u64 = 12_000_000;
 pub const MAX_DIMENSION: u32 = 16_384;
 pub const MAX_DECODE_BYTES: u64 = 256 * 1024 * 1024;
 
@@ -15,15 +16,17 @@ pub enum Format {
     Tiff,
     Bmp,
     Ico,
+    Gif,
 }
 impl Format {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Jpeg,
         Self::Png,
         Self::Webp,
         Self::Tiff,
         Self::Bmp,
         Self::Ico,
+        Self::Gif,
     ];
     pub fn extension(self) -> &'static str {
         match self {
@@ -33,10 +36,11 @@ impl Format {
             Self::Tiff => "tiff",
             Self::Bmp => "bmp",
             Self::Ico => "ico",
+            Self::Gif => "gif",
         }
     }
     pub fn supports_icc(self) -> bool {
-        !matches!(self, Self::Bmp | Self::Ico)
+        !matches!(self, Self::Bmp | Self::Ico | Self::Gif)
     }
     pub(crate) fn image_format(self) -> image::ImageFormat {
         match self {
@@ -46,6 +50,7 @@ impl Format {
             Self::Tiff => image::ImageFormat::Tiff,
             Self::Bmp => image::ImageFormat::Bmp,
             Self::Ico => image::ImageFormat::Ico,
+            Self::Gif => image::ImageFormat::Gif,
         }
     }
 }
@@ -64,7 +69,8 @@ impl FromStr for Format {
             "tif" | "tiff" => Ok(Self::Tiff),
             "bmp" => Ok(Self::Bmp),
             "ico" => Ok(Self::Ico),
-            _ => Err("Choose jpeg, png, webp, tiff, bmp or ico.".into()),
+            "gif" => Ok(Self::Gif),
+            _ => Err("Choose jpeg, png, webp, tiff, bmp, ico or gif.".into()),
         }
     }
 }
@@ -221,6 +227,25 @@ impl TextWatermark {
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
+pub enum GifTransparency {
+    Preserve {},
+    Threshold { cutoff: u8 },
+    Matte {},
+}
+impl FromStr for GifTransparency {
+    type Err = String;
+    fn from_str(value: &str) -> Result<Self, String> {
+        match value {
+            "preserve" => Ok(Self::Preserve {}),
+            "threshold" => Ok(Self::Threshold { cutoff: 128 }),
+            "matte" => Ok(Self::Matte {}),
+            _ => Err("Choose GIF alpha preserve, threshold or matte.".into()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum PngCompression {
     Fast,
@@ -313,6 +338,7 @@ pub struct Options {
     pub quality: Option<u8>,
     pub png_compression: Option<PngCompression>,
     pub icon_sizes: Vec<u16>,
+    pub gif_transparency: Option<GifTransparency>,
     /// Bounding box; resize keeps aspect ratio and never upscales by default.
     pub width: Option<u32>,
     pub height: Option<u32>,
@@ -347,6 +373,7 @@ impl Default for Options {
             quality: None,
             png_compression: None,
             icon_sizes: vec![],
+            gif_transparency: None,
             width: None,
             height: None,
             resize_percent: None,
@@ -365,6 +392,16 @@ impl Default for Options {
 impl Options {
     pub fn validate(&self, to: Format) -> Result<(), Error> {
         self.adjustments.validate()?;
+        if self.gif_transparency.is_some() && to != Format::Gif
+            || matches!(
+                self.gif_transparency,
+                Some(GifTransparency::Threshold { cutoff: 0 })
+            )
+        {
+            return Err(Error::InvalidOptions(
+                "GIF transparency settings need GIF output and a cutoff from 1 to 255.".into(),
+            ));
+        }
         if to != Format::Png && self.png_compression.is_some() {
             return Err(Error::InvalidOptions(
                 "PNG compression is available only for PNG output.".into(),
@@ -385,7 +422,7 @@ impl Options {
                     .into(),
             ));
         }
-        if matches!(to, Format::Bmp | Format::Ico) && self.metadata.any() {
+        if matches!(to, Format::Bmp | Format::Ico | Format::Gif) && self.metadata.any() {
             return Err(Error::InvalidOptions(
                 "This output format cannot retain EXIF metadata. Turn off retention or choose another format."
                     .into(),
@@ -579,6 +616,7 @@ pub struct Capability {
     pub supports_exact_resize: bool,
     pub supports_quality: bool,
     pub supports_icon_sizes: bool,
+    pub gif_transparency: Vec<String>,
     pub png_compression: Vec<PngCompression>,
     pub supports_target_bytes: bool,
     pub animation: bool,
@@ -614,6 +652,7 @@ pub struct Completed {
     pub width: u32,
     pub height: u32,
     pub quality: Option<u8>,
+    pub gif_transparency: Option<GifTransparency>,
     pub png_compression: Option<PngCompression>,
     pub duration_ms: u128,
     pub metadata_removed: bool,

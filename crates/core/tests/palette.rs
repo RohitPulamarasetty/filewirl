@@ -121,5 +121,5 @@ fn all_static_formats_are_supported_and_invalid_counts_or_cancellation_write_not
     let cancel = Cancellation::default();
     cancel.cancel();
     assert!(matches!(palette(&input, 5, &cancel), Err(Error::Cancelled)));
-    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 6);
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 7);
 }
