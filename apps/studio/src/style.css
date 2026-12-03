@@ -1424,3 +1424,23 @@ textarea.licenses {
   margin-left: auto;
   font-size: 9px;
 }
+
+.preview-edit {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 5px;
+  padding: 11px;
+  font: inherit;
+  font-size: 11px;
+  margin: 12px 0 0;
+  cursor: pointer;
+}
+.edit-preview-note {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+  margin: 10px 0 0;
+}

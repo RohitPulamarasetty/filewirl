@@ -82,6 +82,7 @@ try {
           };
           window.__cropRequests = [];
           window.__previewRequests = [];
+          window.__editRequests = [];
           window.__previewActive = 0;
           window.__previewMaximum = 0;
           window.__TAURI_INTERNALS__ = {
@@ -176,6 +177,38 @@ try {
                     { rgb: [0, 0, 255], hex: "#0000FF", weight_percent: 25 },
                   ],
                 };
+              }
+              if (command === "cancel_job") {
+                window.__editCancelled = true;
+                window.__releaseEditPreview?.();
+                return null;
+              }
+              if (command === "preview_edits") {
+                window.__editRequests.push(args);
+                window.__editCancelled = false;
+                window.__previewMaximum = Math.max(
+                  window.__previewMaximum,
+                  ++window.__previewActive,
+                );
+                try {
+                  if (window.__holdEditPreview)
+                    await new Promise((resolve) => {
+                      window.__releaseEditPreview = resolve;
+                    });
+                  else await new Promise((resolve) => setTimeout(resolve, 15));
+                  if (window.__editCancelled) throw "Cancelled.";
+                  return {
+                    input_id: args.id,
+                    width: 256,
+                    height: 256,
+                    bytes: 12345,
+                    image: preview,
+                    metadata_retained: [],
+                  };
+                } finally {
+                  window.__previewActive--;
+                  window.__releaseEditPreview = null;
+                }
               }
               if (command === "run_job") {
                 window.__cropRequests.push(args);
@@ -300,6 +333,115 @@ try {
         );
       });
 
+      await page
+        .getByRole("button", { name: "Preview selected image", exact: true })
+        .click();
+      await page.waitForFunction(() =>
+        document
+          .querySelector(".edit-preview-note")
+          ?.textContent.includes("Preview only"),
+      );
+      assert.equal(
+        await page.evaluate(() => window.__cropRequests.length),
+        0,
+        "Preview never calls Save",
+      );
+      assert.equal(await page.locator(".result-note").count(), 0);
+      assert.equal(
+        await page
+          .getByRole("button", { name: "Edit preview", exact: true })
+          .getAttribute("aria-pressed"),
+        "true",
+      );
+      const trial = await page.evaluate(() => window.__editRequests[0]);
+      assert.equal(trial.id, "first");
+      assert.equal(trial.attachments.output_directory_id, undefined);
+      assert.equal(trial.options.name_index, 1);
+      await page.getByRole("button", { name: "Compare", exact: true }).click();
+      assert.equal(await page.locator(".comparison figure").count(), 2);
+      assert.match(
+        await page.locator(".image-caption").innerText(),
+        /Trial encode · nothing saved/,
+      );
+      const trialAudit = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+        .analyze();
+      assert.deepEqual(
+        trialAudit.violations.map((violation) => violation.id),
+        [],
+      );
+      if (process.env.FILEWIRL_CAPTURE_DIR)
+        await page.screenshot({
+          path: resolve(
+            process.env.FILEWIRL_CAPTURE_DIR,
+            `edit-preview-${width}-${theme}.png`,
+          ),
+        });
+      await page
+        .getByRole("combobox", { name: "Rotation", exact: true })
+        .selectOption("90");
+      assert.match(
+        await page.locator(".edit-preview-note").innerText(),
+        /Settings changed/,
+      );
+      await page
+        .getByRole("button", { name: "Update edit preview", exact: true })
+        .click();
+      await page.waitForFunction(
+        () =>
+          window.__editRequests.length === 2 &&
+          document
+            .querySelector(".edit-preview-note")
+            ?.textContent.includes("Preview only"),
+      );
+      assert.equal(
+        await page.evaluate(() => window.__editRequests[1].options.rotate),
+        90,
+      );
+      // A pending/active trial can stop without losing the previous valid preview.
+      await page.evaluate(() => {
+        window.__holdEditPreview = true;
+      });
+      await page
+        .getByRole("button", { name: "Preview selected image", exact: true })
+        .click();
+      await page.waitForFunction(() => !!window.__releaseEditPreview);
+      await page
+        .getByRole("button", { name: "Cancel operation", exact: true })
+        .click();
+      await page.waitForFunction(() =>
+        document
+          .querySelector('[role="status"][aria-live="polite"]')
+          ?.textContent.includes("Preview stopped"),
+      );
+      assert.equal(await page.locator(".result-note").count(), 0);
+      assert.equal(await page.evaluate(() => window.__previewMaximum), 1);
+      await page.evaluate(() => {
+        window.__holdEditPreview = false;
+      });
+      await page
+        .getByRole("combobox", { name: "Rotation", exact: true })
+        .selectOption("0");
+      await page.getByRole("button", { name: "Before", exact: true }).click();
+      await page.locator(".file-item").nth(1).click();
+      await page
+        .getByRole("button", { name: "Preview selected image", exact: true })
+        .click();
+      await page.waitForFunction(
+        () =>
+          window.__editRequests.length === 4 &&
+          document.querySelector(".edit-preview-note"),
+      );
+      const secondTrial = await page.evaluate(() =>
+        window.__editRequests.at(-1),
+      );
+      assert.equal(secondTrial.id, "second");
+      assert.equal(
+        secondTrial.options.name_index,
+        2,
+        "Trial numbering matches the selected image's batch position",
+      );
+      await page.locator(".file-item").nth(0).click();
       await page
         .getByRole("checkbox", { name: "Crop image", exact: true })
         .check();
@@ -702,6 +844,16 @@ try {
       await page
         .getByRole("combobox", { name: "Save new files", exact: true })
         .selectOption("folder");
+      assert.equal(
+        await page
+          .getByRole("button", {
+            name: /^(Preview selected image|Update edit preview)$/,
+          })
+          .isEnabled(),
+        true,
+        "Preview does not require an export folder",
+      );
+
       assert(await run.isDisabled());
       await page
         .getByRole("button", { name: "Choose output folder", exact: true })
@@ -1177,6 +1329,41 @@ try {
           ),
         });
       }
+      const savedCount = await page.evaluate(
+        () => window.__cropRequests.length,
+      );
+      await page
+        .getByRole("button", { name: "Preview selected image", exact: true })
+        .click();
+      await page.waitForFunction(() =>
+        document.querySelector(".edit-preview-note"),
+      );
+      assert.equal(
+        await page.evaluate(() => window.__cropRequests.length),
+        savedCount,
+        "A trial preserves saved copies",
+      );
+      assert.equal(
+        await page.locator(".result-note").count(),
+        0,
+        "Trial view never claims a saved result",
+      );
+      await page.getByRole("button", { name: "After", exact: true }).click();
+      assert.match(
+        await page.locator(".result-note").innerText(),
+        /New copy saved/,
+      );
+      await page
+        .getByRole("button", { name: "Edit preview", exact: true })
+        .click();
+      await page.getByRole("button", { name: "Compare", exact: true }).click();
+      assert.equal(
+        await page
+          .locator('.comparison[aria-label="Original and edit preview"]')
+          .count(),
+        1,
+      );
+      await page.getByRole("button", { name: "After", exact: true }).click();
       await page.evaluate(() => {
         window.__comparisonBytes = 453240;
       });
@@ -1267,7 +1454,7 @@ try {
       );
       await context.close();
       console.log(
-        `✓ ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, saved comparison, sizes, keyboard, appearance and accessibility`,
+        `✓ ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, edit trials/cancellation, saved comparison, sizes, keyboard, appearance and accessibility`,
       );
     }
 } finally {

@@ -2,13 +2,14 @@ import { invoke } from "@tauri-apps/api/core";
 
 // All preview consumers share native admission. Pending full previews take
 // priority over thumbnails; abandoning a waiter never starts a second decoder.
-type Task = {
+type ImageTask = {
   id: string;
   edge: number;
   signal: AbortSignal;
   generation: number;
   resolve: (uri: string | null) => void;
 };
+type Task = ImageTask | { operation: () => Promise<void> };
 const foreground: Task[] = [],
   background: Task[] = [];
 const cache = new Map<string, string>();
@@ -24,6 +25,10 @@ async function drain() {
     for (;;) {
       const task = foreground.shift() ?? background.shift();
       if (!task) break;
+      if ("operation" in task) {
+        await task.operation();
+        continue;
+      }
       if (task.signal.aborted) {
         task.resolve(null);
         continue;
@@ -88,4 +93,28 @@ export function clearPreviewCache() {
   generation++;
   cache.clear();
   characters = 0;
+}
+
+export function runPreviewOperation<T>(
+  operation: () => Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    foreground.push({
+      operation: async () => {
+        if (signal.aborted) {
+          reject("Preview cancelled.");
+          return;
+        }
+        try {
+          resolve(await operation());
+        } catch (error) {
+          reject(error);
+        }
+      },
+    });
+    queueMicrotask(() => {
+      void drain();
+    });
+  });
 }

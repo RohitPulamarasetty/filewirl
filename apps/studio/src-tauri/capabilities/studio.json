@@ -17,6 +17,7 @@
     "allow-choose-output-directory",
     "allow-clear-selection",
     "allow-run-job",
+    "allow-preview-edits",
     "allow-extract-palette",
     "allow-inspect-image-metadata",
     "allow-cancel-job",
