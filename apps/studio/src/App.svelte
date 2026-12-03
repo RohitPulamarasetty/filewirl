@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PalettePanel from "./PalettePanel.svelte";
+  import type { Palette } from "./palette";
   import { revealAppearance } from "../../../website/appearance-reveal.js";
   import CropPreview from "./CropPreview.svelte";
   import NavIcon from "./NavIcon.svelte";
@@ -164,6 +166,22 @@
   let borderEnabled = $state(false),
     borderWidth = $state(16),
     borderColour = $state("#ffffff");
+  let paletteOpen = $state(false),
+    paletteSource = $state("original"),
+    paletteSize = $state(5);
+  let paletteResult = $state<Palette | null>(null),
+    paletteLoading = $state(false),
+    paletteResultId = $state("");
+  let paletteButton = $state<HTMLButtonElement>();
+  $effect(() => {
+    if (paletteSource === "saved" && !output) paletteSource = "original";
+  });
+  $effect(() => {
+    if (paletteResultId && paletteTarget !== paletteResultId) {
+      paletteResult = null;
+      paletteResultId = "";
+    }
+  });
   type OutputFolder = { id: string; name: string };
   let outputMode = $state("originals"),
     outputFolder = $state<OutputFolder | null>(null);
@@ -298,6 +316,9 @@
   let previewQueue = Promise.resolve();
   const selected = $derived(files.find((f) => f.id === selectedId));
   const output = $derived(results.find((r) => r.input_id === selectedId));
+  const paletteTarget = $derived(
+    paletteSource === "saved" ? output?.id : selectedId,
+  );
   const colourBlocked = $derived(files.some((f) => !f.info.editable));
   const flattenBlocked = $derived(
     format === "jpeg" && files.some((f) => !f.info.editable && f.info.alpha),
@@ -363,6 +384,7 @@
     reading: "Reading your image…",
     decoding: "Opening your image…",
     transforming: "Editing your image…",
+    analysing: "Extracting image colours…",
     encoding: "Creating a new image…",
     validating: "Checking the result…",
     committing: "Saving a separate copy…",
@@ -494,6 +516,36 @@
       error = message(e);
     } finally {
       choosing = false;
+    }
+  }
+  async function extractPalette() {
+    if (busy || choosing || !paletteTarget || !selected?.info.editable) return;
+    const id = paletteTarget;
+    busy = true;
+    paletteLoading = true;
+    error = "";
+    status = "Extracting image colours…";
+    const progress = new Channel<{ stage: string }>();
+    progress.onmessage = (event) => {
+      status = stages[event.stage] ?? "Analysing image…";
+    };
+    try {
+      const result = await invoke<Palette>("extract_palette", {
+        id,
+        colours: paletteSize,
+        progress,
+      });
+      if (paletteTarget === id) {
+        paletteResult = result;
+        paletteResultId = id;
+      }
+      status = `${result.colours.length} palette colours are ready. No files were changed.`;
+    } catch (e) {
+      error = message(e);
+      status = "Your files are unchanged.";
+    } finally {
+      busy = false;
+      paletteLoading = false;
     }
   }
   async function chooseOutputFolder() {
@@ -722,6 +774,7 @@
           destination?: OutputFolder;
           smoke: boolean;
           checksum: boolean;
+          palette?: boolean;
           drop_smoke?: boolean;
           resize?: {
             name_template?: string;
@@ -857,8 +910,10 @@
         checksumSmoke = initial.checksum;
         utilities = initial.checksum;
         if (initial.smoke && !initial.checksum && !error) {
+          if (initial.palette) paletteOpen = true;
           await tick();
-          runButton?.click();
+          if (initial.palette) paletteButton?.click();
+          else runButton?.click();
         }
       } catch {
         error =
@@ -1685,6 +1740,18 @@
                 </p>
               {/if}
               <hr />
+              <PalettePanel
+                bind:open={paletteOpen}
+                bind:source={paletteSource}
+                bind:colours={paletteSize}
+                bind:extractButton={paletteButton}
+                result={paletteResult}
+                disabled={busy || choosing}
+                loading={paletteLoading}
+                supported={!!selected?.info.editable}
+                savedAvailable={!!output}
+                onextract={extractPalette}
+              />
               <label class="input-row">
                 Save new files<select bind:value={outputMode}>
                   <option value="originals">Beside originals</option><option

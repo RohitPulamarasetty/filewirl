@@ -15,6 +15,7 @@ fn main() {
             "choose_output_directory",
             "clear_selection",
             "run_job",
+            "extract_palette",
             "cancel_job",
             "reveal_result",
             "license_text",

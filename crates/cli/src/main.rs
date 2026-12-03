@@ -3,7 +3,7 @@ use clap::{Parser, Subcommand};
 use filewirl_core::{
     Adjustments, Anchor, Border, Cancellation, Canvas, ColourPolicy, Crop, FileRequest, Format,
     ImageWatermark, Options, Request, TextWatermark, capabilities, checksum_with_progress, convert,
-    inspect,
+    inspect, palette,
 };
 use serde_json::{Value, json};
 use std::{
@@ -33,6 +33,12 @@ enum Command {
     Convert(Box<ConvertArgs>),
     /// Calculate a streaming SHA-256 checksum.
     Checksum { input: PathBuf },
+    /// Extract an alpha-weighted dominant sRGB palette without writing a file.
+    Palette {
+        input: PathBuf,
+        #[arg(long, default_value_t = 5)]
+        colours: u8,
+    },
     /// Bounded, versioned JSON stdin/stdout interface for native frontends.
     #[command(hide = true)]
     Worker,
@@ -238,7 +244,7 @@ fn main() -> ExitCode {
     match cli.command {
         Command::Capabilities => {
             emit(
-                &json!({"protocol":1,"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}]}),
+                &json!({"protocol":1,"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}],"image_tools":[{"id":"image.palette","input_formats":Format::ALL,"min_colours":1,"max_colours":16,"colour_space":"srgb","alpha_weighted":true,"writes_files":false}]}),
             );
             ExitCode::SUCCESS
         }
@@ -252,6 +258,25 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Command::Palette { input, colours } => {
+            let _lease = match worker_gate::acquire(&cancel) {
+                Ok(lease) => lease,
+                Err(error) => {
+                    emit(&json!({"error":error.code(),"message":safe_message(error)}));
+                    return ExitCode::FAILURE;
+                }
+            };
+            match palette(&input, colours, &cancel) {
+                Ok(result) => {
+                    emit(&json!(result));
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    emit(&json!({"error":error.code(),"message":safe_message(error)}));
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Command::Checksum { input } => {
             let _lease = match worker_gate::acquire(&cancel) {
                 Ok(lease) => lease,
@@ -536,8 +561,10 @@ fn file_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let mut last_percent: Option<u8> = None;
-    match checksum_with_progress(&request.input, cancel, |completed, total| {
+    let result = match request.operation {
+        filewirl_core::FileOperation::Checksum => {
+            let mut last_percent: Option<u8> = None;
+            checksum_with_progress(&request.input, cancel, |completed, total| {
         let percent = if total == 0 {
             100
         } else {
@@ -549,7 +576,14 @@ fn file_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
                 &json!({"protocol":1,"event":"stage","stage":"hashing","completed_bytes":completed,"total_bytes":total}),
             );
         }
-    }) {
+    }).map(|result|json!(result))
+        }
+        filewirl_core::FileOperation::Palette { colours } => {
+            emit(&json!({"protocol":1,"event":"stage","stage":"analysing"}));
+            palette(&request.input, colours, cancel).map(|result| json!(result))
+        }
+    };
+    match result {
         Ok(result) => {
             emit(&json!({"protocol":1,"event":"completed","result":result}));
             ExitCode::SUCCESS
