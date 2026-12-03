@@ -144,6 +144,37 @@ pub fn convert(
     execute(&request, job, |stage, _, _| progress(stage))
 }
 
+pub fn animation_info(
+    input: &Path,
+    job: &ActiveJob,
+) -> Result<filewirl_core::AnimationInfo, String> {
+    execute(
+        &filewirl_core::FileRequest {
+            protocol: 1,
+            operation: filewirl_core::FileOperation::AnimationInfo,
+            input: input.to_owned(),
+        },
+        job,
+        |_, _, _| {},
+    )
+}
+pub fn extract_frame(
+    input: &Path,
+    index: u16,
+    job: &ActiveJob,
+    progress: impl Fn(String),
+) -> Result<filewirl_core::ExtractedFrame, String> {
+    execute(
+        &filewirl_core::FileRequest {
+            protocol: 1,
+            operation: filewirl_core::FileOperation::ExtractFrame { index },
+            input: input.to_owned(),
+        },
+        job,
+        |stage, _, _| progress(stage),
+    )
+}
+
 pub fn metadata(
     input: &Path,
     job: &ActiveJob,

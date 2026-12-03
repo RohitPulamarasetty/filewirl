@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-preview-animation"
+description = "Enables the preview_animation command without any pre-configured scope."
+commands.allow = ["preview_animation"]
+
+[[permission]]
+identifier = "deny-preview-animation"
+description = "Denies the preview_animation command without any pre-configured scope."
+commands.deny = ["preview_animation"]

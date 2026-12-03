@@ -4,6 +4,10 @@
   "windows": ["studio"],
   "permissions": [
     "allow-selection",
+    "allow-animation-selection",
+    "allow-choose-animation",
+    "allow-preview-animation",
+    "allow-save-animation-frame",
     "allow-subscribe-image-drop",
     "allow-enable-image-drop",
     "allow-cancel-image-drop",
