@@ -220,6 +220,7 @@ struct Workspace {
     smoke_palette: bool,
     smoke_metadata: bool,
     smoke_preview: bool,
+    smoke_edit_preview: bool,
     smoke_crop: Option<Crop>,
     pending_open_paths: Mutex<Option<Vec<PathBuf>>>,
     drop_enabled: AtomicBool,
@@ -257,9 +258,19 @@ struct Bootstrap {
     palette: bool,
     metadata: bool,
     preview: bool,
+    edit_preview: bool,
     crop: Option<Crop>,
     drop_smoke: bool,
     resize: Option<Options>,
+}
+#[derive(Serialize)]
+struct EditPreview {
+    input_id: String,
+    width: u32,
+    height: u32,
+    bytes: u64,
+    image: Option<String>,
+    metadata_retained: Vec<String>,
 }
 #[derive(Clone, Serialize)]
 struct Progress {
@@ -483,6 +494,7 @@ fn bootstrap(state: &Workspace) -> Bootstrap {
         palette: state.smoke_palette,
         metadata: state.smoke_metadata,
         preview: state.smoke_preview,
+        edit_preview: state.smoke_edit_preview,
         crop: state.smoke_crop,
         drop_smoke,
         resize: state.smoke_resize.clone(),
@@ -979,6 +991,150 @@ async fn inspect_image_metadata(
     result
 }
 #[tauri::command]
+async fn preview_edits(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    id: String,
+    format: Format,
+    options: Options,
+    attachments: Option<JobAttachments>,
+    progress: Channel<Progress>,
+) -> Result<EditPreview, String> {
+    options.validate(format).map_err(|e| e.to_string())?;
+    let attachments = attachments.unwrap_or_default();
+    if attachments.output_directory_id.is_some() {
+        return Err("Edit previews do not use an export folder.".into());
+    }
+    let permit = PreviewPermit::acquire(&state.previewing)?;
+    let job = Arc::new(ActiveJob::default());
+    let (file, watermark) = {
+        let mut inner = state.inner.lock().unwrap();
+        if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
+            return Err("Another operation is active.".into());
+        }
+        let file = inner.input_selection(std::slice::from_ref(&id))?.remove(0);
+        let watermark = inner.watermark_path(
+            attachments.watermark_id.as_deref(),
+            options.image_watermark.is_some(),
+        )?;
+        inner.active = Some(job.clone());
+        (file, watermark)
+    };
+    let worker = job.clone();
+    let cleanup = Arc::new(AtomicBool::new(false));
+    let observed_cleanup = cleanup.clone();
+    let verify = state.smoke_edit_preview;
+    let observed_hash = Arc::new(Mutex::new(None::<String>));
+    let hash = observed_hash.clone();
+    let smoke_mode = state.smoke_mode;
+    let smoke_window = state
+        .smoke_receipt
+        .as_ref()
+        .and_then(|_| app.get_webview_window("studio"));
+    let computation = tauri::async_runtime::spawn_blocking(move || {
+        let _permit = permit;
+        let cache = tempfile::Builder::new()
+            .prefix("filewirl-edit-preview-")
+            .tempdir()
+            .map_err(|_| "The temporary preview folder could not be created.".to_owned())?;
+        let result = (|| {
+            // The worker returns canonical paths (e.g. /private/var on macOS).
+            let directory = cache
+                .path()
+                .canonicalize()
+                .map_err(|_| "The temporary preview folder is unavailable.".to_owned())?;
+            let done = runner::convert(
+                &file.path,
+                format,
+                &options,
+                watermark.as_deref(),
+                Some(&directory),
+                &worker,
+                |stage| {
+                    if verify && stage == "encoding" {
+                        match smoke_mode {
+                            SmokeMode::Convert => {}
+                            SmokeMode::Cancel => worker.cancel(),
+                            SmokeMode::Close => {
+                                if let Some(window) = &smoke_window {
+                                    let _ = window.close();
+                                }
+                            }
+                        }
+                    }
+                    let _ = progress.send(Progress {
+                        input_id: file.id.clone(),
+                        stage,
+                    });
+                },
+            )?;
+            if done.output.parent() != Some(directory.as_path())
+                || done.output == file.path
+                || !done.output.is_file()
+            {
+                return Err("The temporary preview result could not be validated.".into());
+            }
+            worker.cancellation().check().map_err(|e| e.to_string())?;
+            let image = match filewirl_core::make_preview(
+                &done.output,
+                2048,
+                2048,
+                worker.cancellation(),
+            ) {
+                Ok(preview) => Some(format!(
+                    "data:image/png;base64,{}",
+                    STANDARD.encode(preview.png)
+                )),
+                Err(filewirl_core::Error::Colour) => None,
+                Err(error) => return Err(error.to_string()),
+            };
+            if verify {
+                *hash.lock().unwrap() = Some(
+                    filewirl_core::checksum(&done.output, worker.cancellation())
+                        .map_err(|e| e.to_string())?,
+                );
+            }
+            worker.cancellation().check().map_err(|e| e.to_string())?;
+            Ok(EditPreview {
+                input_id: file.id,
+                width: done.width,
+                height: done.height,
+                bytes: done.output_bytes,
+                image,
+                metadata_retained: done.metadata_retained,
+            })
+        })();
+        // Deletion completes before clearing active admission or returning to the renderer.
+        // Explicit close also makes cleanup failures observable instead of silently ignoring them.
+        cache
+            .close()
+            .map_err(|_| "The temporary preview could not be cleaned up.".to_owned())?;
+        observed_cleanup.store(true, Ordering::Release);
+        result
+    })
+    .await;
+    let mut inner = state.inner.lock().unwrap();
+    inner.active = None;
+    let result = computation.map_err(|_| "The edit preview ended unexpectedly.".to_owned())?;
+    if state.smoke_edit_preview
+        && let Some(path) = &state.smoke_receipt
+    {
+        let receipt = serde_json::json!({"preview":result.as_ref().ok(),"error":result.as_ref().err(),"cancelled":job.cancelled(),"cache_removed":cleanup.load(Ordering::Acquire),"sha256":*observed_hash.lock().unwrap()});
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map_err(|_| "The edit preview test receipt could not be created.")?;
+        file.write_all(&serde_json::to_vec(&receipt).unwrap())
+            .map_err(|_| "The edit preview test receipt could not be saved.")?;
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(700));
+            app.exit(0);
+        });
+    }
+    result
+}
+#[tauri::command]
 async fn run_job(
     app: tauri::AppHandle,
     state: State<'_, Workspace>,
@@ -1357,6 +1513,15 @@ pub fn start() {
             workspace.smoke_mode = SmokeMode::Cancel;
         }
     }
+    workspace.smoke_edit_preview =
+        workspace.smoke_receipt.is_some() && args.iter().any(|arg| arg == "--edit-preview");
+    if workspace.smoke_edit_preview {
+        if args.iter().any(|arg| arg == "--close-on-preview") {
+            workspace.smoke_mode = SmokeMode::Close;
+        } else if args.iter().any(|arg| arg == "--cancel-on-preview") {
+            workspace.smoke_mode = SmokeMode::Cancel;
+        }
+    }
     workspace.smoke_preview =
         workspace.smoke_receipt.is_some() && args.iter().any(|arg| arg == "--preview");
     workspace.smoke_metadata = workspace.smoke_receipt.is_some()
@@ -1395,6 +1560,7 @@ pub fn start() {
             choose_output_directory,
             clear_selection,
             run_job,
+            preview_edits,
             extract_palette,
             inspect_image_metadata,
             cancel_job,

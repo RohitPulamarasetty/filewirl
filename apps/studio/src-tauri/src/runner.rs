@@ -1,26 +1,26 @@
-use filewirl_core::{Format, Options};
+use filewirl_core::{Cancellation, Format, Options};
 use serde::Deserialize;
 use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::{
-        Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::Mutex,
 };
 
 #[derive(Default)]
 pub struct ActiveJob {
-    cancelled: AtomicBool,
+    cancelled: Cancellation,
     child: Mutex<Option<Child>>,
 }
 impl ActiveJob {
     pub fn cancelled(&self) -> bool {
-        self.cancelled.load(Ordering::Acquire)
+        self.cancelled.check().is_err()
+    }
+    pub fn cancellation(&self) -> &Cancellation {
+        &self.cancelled
     }
     pub fn cancel(&self) {
-        self.cancelled.store(true, Ordering::Release);
+        self.cancelled.cancel();
         let mut child = self.child.lock().unwrap();
         if let Some(child) = child.as_mut() {
             #[cfg(unix)]

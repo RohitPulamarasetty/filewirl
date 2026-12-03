@@ -28,7 +28,7 @@ Filewirl is a free, open-source desktop file utility being built to convert, com
 - JPEG quality and measured target-byte compression, with optional downscaling.
 - Pixel cropping with a visual preview and aspect presets, percentage or pixel resizing, explicit exact dimensions, rotation, flips and orientation normalization.
 - Inspect EXIF/GPS details and explicitly retain authorship, camera, capture-date or GPS groups in JPEG, PNG, WebP and TIFF copies. EXIF/XMP removal remains the default; colour profiles are handled separately.
-- Image thumbnails, colour-managed previews up to 2048 pixels, preview zoom with keyboard panning, and original/saved comparisons. Previews never write image files.
+- Image thumbnails, colour-managed previews up to 2048 pixels, zoom and keyboard panning, plus comparisons with saved copies or trial edits. Preview edits and encoded sizes before exporting; temporary trial files are removed before the preview returns.
 - Extract dominant sRGB colour palettes from originals or saved copies, accounting for transparency without writing image files.
 - Export beside originals or into a chosen folder, with filename templates and ordered batch numbering. Existing files are never replaced.
 - Canvas sizing with anchor positions and transparent or coloured backgrounds, plus pixel borders.
