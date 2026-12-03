@@ -227,9 +227,49 @@ impl FromStr for ColourPolicy {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MetadataGroup {
+    Authorship,
+    Camera,
+    CaptureTime,
+    Location,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct MetadataPolicy {
+    pub authorship: bool,
+    pub camera: bool,
+    pub capture_time: bool,
+    pub location: bool,
+}
+impl MetadataPolicy {
+    pub fn any(&self) -> bool {
+        self.authorship || self.camera || self.capture_time || self.location
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MetadataField {
+    pub value_truncated: bool,
+    pub id: String,
+    pub name: String,
+    pub value: String,
+    pub group: Option<MetadataGroup>,
+    pub ifd: u16,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MetadataReport {
+    pub fields: Vec<MetadataField>,
+    pub total_fields: u32,
+    pub has_gps: bool,
+    pub has_icc_profile: bool,
+    pub truncated: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Options {
+    pub metadata: MetadataPolicy,
     pub name_template: Option<String>,
     pub name_index: u32,
     pub image_watermark: Option<ImageWatermark>,
@@ -262,6 +302,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
+            metadata: MetadataPolicy::default(),
             name_template: None,
             name_index: 1,
             image_watermark: None,
@@ -290,6 +331,12 @@ impl Default for Options {
 impl Options {
     pub fn validate(&self, to: Format) -> Result<(), Error> {
         self.adjustments.validate()?;
+        if to == Format::Bmp && self.metadata.any() {
+            return Err(Error::InvalidOptions(
+                "BMP cannot retain EXIF metadata. Turn off retention or choose another format."
+                    .into(),
+            ));
+        }
         if !(1..=1_000_000).contains(&self.name_index) {
             return Err(Error::InvalidOptions(
                 "Filename sequence must start between 1 and 1000000.".into(),
@@ -416,6 +463,7 @@ pub struct Request {
 pub enum FileOperation {
     Checksum,
     Palette { colours: u8 },
+    Metadata,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -454,6 +502,7 @@ pub struct Capability {
     pub output_format: Format,
     pub description: String,
     pub supports_crop: bool,
+    pub supports_metadata_retention: bool,
     pub supports_output_directory: bool,
     pub supports_name_template: bool,
     pub supports_text_watermark: bool,
@@ -491,6 +540,7 @@ pub struct Completed {
     pub quality: Option<u8>,
     pub duration_ms: u128,
     pub metadata_removed: bool,
+    pub metadata_retained: Vec<String>,
     pub icc_preserved: bool,
     pub colour_converted: bool,
 }

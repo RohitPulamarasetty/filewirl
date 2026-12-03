@@ -1,4 +1,6 @@
 <script lang="ts">
+  import MetadataPanel from "./MetadataPanel.svelte";
+  import type { MetadataPolicy, MetadataReport } from "./metadata";
   import PalettePanel from "./PalettePanel.svelte";
   import type { Palette } from "./palette";
   import { revealAppearance } from "../../../website/appearance-reveal.js";
@@ -24,6 +26,7 @@
     };
   };
   type ResultItem = {
+    metadata_retained?: string[];
     id: string;
     name: string;
     input_name: string;
@@ -166,6 +169,39 @@
   let borderEnabled = $state(false),
     borderWidth = $state(16),
     borderColour = $state("#ffffff");
+  let metadataOpen = $state(false),
+    metadataSource = $state("original"),
+    metadataLoading = $state(false);
+  let metadataPolicy = $state<MetadataPolicy>({
+    authorship: false,
+    camera: false,
+    capture_time: false,
+    location: false,
+  });
+  let metadataResult = $state<MetadataReport | null>(null),
+    metadataResultId = $state("");
+  let metadataButton = $state<HTMLButtonElement>();
+  const metadataKept = $derived(Object.values(metadataPolicy).some(Boolean));
+  const metadataLabels = $derived(
+    [
+      metadataPolicy.authorship ? "authorship" : "",
+      metadataPolicy.camera ? "camera details" : "",
+      metadataPolicy.capture_time ? "capture dates" : "",
+      metadataPolicy.location ? "GPS and its timestamps" : "",
+    ]
+      .filter(Boolean)
+      .join(", "),
+  );
+  const metadataBlocked = $derived(format === "bmp" && metadataKept);
+  $effect(() => {
+    if (metadataSource === "saved" && !output) metadataSource = "original";
+  });
+  $effect(() => {
+    if (metadataResultId && metadataTarget !== metadataResultId) {
+      metadataResult = null;
+      metadataResultId = "";
+    }
+  });
   let paletteOpen = $state(false),
     paletteSource = $state("original"),
     paletteSize = $state(5);
@@ -316,6 +352,9 @@
   let previewQueue = Promise.resolve();
   const selected = $derived(files.find((f) => f.id === selectedId));
   const output = $derived(results.find((r) => r.input_id === selectedId));
+  const metadataTarget = $derived(
+    metadataSource === "saved" ? output?.id : selectedId,
+  );
   const paletteTarget = $derived(
     paletteSource === "saved" ? output?.id : selectedId,
   );
@@ -325,6 +364,7 @@
   );
   const optionsValid = $derived(
     cropValid &&
+      !metadataBlocked &&
       watermarkValid &&
       imageMarkValid &&
       namingValid &&
@@ -518,6 +558,36 @@
       choosing = false;
     }
   }
+  async function inspectMetadata() {
+    if (busy || choosing || !metadataTarget) return;
+    const id = metadataTarget;
+    busy = true;
+    metadataLoading = true;
+    error = "";
+    status = "Reading image metadata…";
+    const progress = new Channel<{ stage: string }>();
+    progress.onmessage = (event) => {
+      status =
+        event.stage === "waiting" ? stages.waiting : "Reading image metadata…";
+    };
+    try {
+      const result = await invoke<MetadataReport>("inspect_image_metadata", {
+        id,
+        progress,
+      });
+      if (metadataTarget === id) {
+        metadataResult = result;
+        metadataResultId = id;
+      }
+      status = `${result.total_fields} metadata fields inspected. No files were changed.`;
+    } catch (e) {
+      error = message(e);
+      status = "Your files are unchanged.";
+    } finally {
+      busy = false;
+      metadataLoading = false;
+    }
+  }
   async function extractPalette() {
     if (busy || choosing || !paletteTarget || !selected?.info.editable) return;
     const id = paletteTarget;
@@ -623,6 +693,7 @@
         format,
         options: {
           colour_policy: colourPolicy,
+          metadata: metadataPolicy,
           name_template: namingEnabled ? nameTemplate : null,
           name_index: namingEnabled ? nameIndex : 1,
           image_watermark: imageWatermarkEnabled
@@ -775,8 +846,10 @@
           smoke: boolean;
           checksum: boolean;
           palette?: boolean;
+          metadata?: boolean;
           drop_smoke?: boolean;
           resize?: {
+            metadata?: MetadataPolicy;
             name_template?: string;
             name_index?: number;
             image_watermark?: {
@@ -825,6 +898,7 @@
         if (initial.resize) {
           const value = initial.resize;
           resize = !!(value.width || value.height || value.resize_percent);
+          if (value.metadata) metadataPolicy = value.metadata;
           if (value.name_template) {
             namingEnabled = true;
             nameTemplate = value.name_template;
@@ -911,8 +985,10 @@
         utilities = initial.checksum;
         if (initial.smoke && !initial.checksum && !error) {
           if (initial.palette) paletteOpen = true;
+          if (initial.metadata) metadataOpen = true;
           await tick();
-          if (initial.palette) paletteButton?.click();
+          if (initial.metadata) metadataButton?.click();
+          else if (initial.palette) paletteButton?.click();
           else runButton?.click();
         }
       } catch {
@@ -1275,6 +1351,11 @@
                         ? " · larger than the original"
                         : " · same size"
                     : ""}
+                  {#if output.metadata_retained?.length}
+                    · {output.metadata_retained.length} EXIF {output
+                      .metadata_retained.length === 1
+                      ? "field"
+                      : "fields"} retained{/if}
                 </span><button onclick={() => reveal(output.id)}>
                   Reveal ↗
                 </button>
@@ -1740,6 +1821,17 @@
                 </p>
               {/if}
               <hr />
+              <MetadataPanel
+                bind:open={metadataOpen}
+                bind:source={metadataSource}
+                bind:policy={metadataPolicy}
+                bind:inspectButton={metadataButton}
+                result={metadataResult}
+                disabled={busy || choosing}
+                loading={metadataLoading}
+                savedAvailable={!!output}
+                oninspect={inspectMetadata}
+              />
               <PalettePanel
                 bind:open={paletteOpen}
                 bind:source={paletteSource}
@@ -1817,7 +1909,10 @@
                 </label>
               </div>
               <div class="policy">
-                EXIF/XMP removed. {colourPolicy === "srgb"
+                {metadataKept
+                  ? `Keep EXIF: ${metadataLabels}. Other metadata removed.`
+                  : "EXIF/XMP removed."}
+                {colourPolicy === "srgb"
                   ? "Colours converted to sRGB."
                   : "Supported RGB colour profiles retained."}
                 {format === "jpeg"
@@ -1829,11 +1924,13 @@
                 Profiled transparency cannot be flattened safely yet. Choose PNG
                 or WebP.
               </p>{/if}{#if !optionsValid}<p class="error">
-                {!namingValid
-                  ? "Check the filename template and sequence number."
-                  : outputMode === "folder" && !outputFolder
-                    ? "Choose an output folder."
-                    : "Check the settings above and their displayed limits."}
+                {metadataBlocked
+                  ? "BMP cannot retain EXIF. Turn off retention or choose another format."
+                  : !namingValid
+                    ? "Check the filename template and sequence number."
+                    : outputMode === "folder" && !outputFolder
+                      ? "Choose an output folder."
+                      : "Check the settings above and their displayed limits."}
               </p>{/if}<button
               bind:this={runButton}
               class="run"
