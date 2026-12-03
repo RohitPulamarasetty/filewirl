@@ -37,7 +37,11 @@ fn capabilities_are_machine_readable_and_truthful() {
     );
     assert_eq!(webp["supports_resize_percent"], true);
     assert_eq!(webp["supports_exact_resize"], true);
-    assert_eq!(webp["supports_quality"], false);
+    assert_eq!(webp["supports_quality"], true);
+    assert_eq!(
+        webp["webp_compression"],
+        serde_json::json!(["lossless", "lossy"])
+    );
     assert_eq!(webp["animation"], false);
 }
 #[test]
@@ -822,4 +826,62 @@ fn all_frames_worker_reports_real_progress_and_commits_a_timing_folder() {
         serde_json::from_slice(&std::fs::read(folder.join("frames.json")).unwrap()).unwrap();
     assert_eq!(manifest["frames"].as_array().unwrap().len(), 3);
     assert_eq!(std::fs::read(input).unwrap(), bytes);
+}
+
+#[test]
+fn lossy_webp_cli_and_worker_keep_alpha_and_report_actual_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("rgba.png");
+    let raster = image::RgbaImage::from_fn(64, 48, |x, y| {
+        image::Rgba([(x * 4) as u8, (y * 5) as u8, 100, ((x * 7 + y) % 256) as u8])
+    });
+    raster.save(&input).unwrap();
+    let before = std::fs::read(&input).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .arg("convert")
+        .arg(&input)
+        .args(["--to", "webp", "--webp-lossy", "--quality", "35", "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let payload: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let result = &payload["results"][0]["result"];
+    assert_eq!(result["webp_compression"], "lossy");
+    assert_eq!(result["quality"], 35);
+    let decoded = image::open(result["output"].as_str().unwrap())
+        .unwrap()
+        .into_rgba8();
+    for (original, actual) in raster.pixels().zip(decoded.pixels()) {
+        assert_eq!(original[3], actual[3]);
+    }
+    let out = worker(
+        &serde_json::to_vec(&serde_json::json!({
+            "protocol":1, "input":input, "to":"webp",
+            "options":{"webp_compression":"lossy","quality":80}
+        }))
+        .unwrap(),
+    );
+    assert!(out.status.success());
+    let events = String::from_utf8(out.stdout).unwrap();
+    let event: serde_json::Value = serde_json::from_str(events.lines().last().unwrap()).unwrap();
+    assert_eq!(event["event"], "completed");
+    assert_eq!(event["result"]["quality"], 80);
+    assert_eq!(event["result"]["webp_compression"], "lossy");
+    for args in [
+        vec!["--to", "png", "--webp-lossy"],
+        vec!["--to", "webp", "--quality", "80"],
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+            .arg("convert")
+            .arg(&input)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+    }
+    assert_eq!(std::fs::read(input).unwrap(), before);
 }

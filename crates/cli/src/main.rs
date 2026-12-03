@@ -129,6 +129,9 @@ struct ConvertArgs {
     /// Lossless PNG encoding effort: fast, balanced or high. PNG output only.
     #[arg(long)]
     png_compression: Option<PngCompression>,
+    /// Explicitly use lossy WebP RGB compression; --quality defaults to 80.
+    #[arg(long)]
+    webp_lossy: bool,
     /// Square ICO sizes, 1–256 pixels each; contain and centre the image.
     #[arg(long,value_delimiter=',',num_args=1..)]
     icon_sizes: Vec<u16>,
@@ -429,6 +432,7 @@ fn main() -> ExitCode {
                 background,
                 quality,
                 png_compression,
+                webp_lossy,
                 icon_sizes,
                 mut gif_alpha,
                 gif_cutoff,
@@ -508,6 +512,7 @@ fn main() -> ExitCode {
                 crop,
                 quality,
                 png_compression,
+                webp_compression: webp_lossy.then_some(filewirl_core::WebpCompression::Lossy),
                 icon_sizes,
                 gif_transparency: gif_alpha,
                 width,

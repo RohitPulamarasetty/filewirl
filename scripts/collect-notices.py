@@ -87,6 +87,16 @@ def license_texts(package):
         source = (directory / "src/lib.rs").read_text()
         notice = source.split("/*", 1)[1].split("*/", 1)[0].strip()
         texts += [("Original source notice and NeuQuant grant", notice)]
+    if package["name"] == "libwebp-sys2" and package["version"] == "0.1.11":
+        # Rust bindings and bundled C codec have separate grants. Preserve the
+        # complete WebP BSD terms, patent grant and original source notices.
+        vendor = directory / "c_src"
+        texts += [("Bundled libwebp 1.5.0 — " + name, (vendor / name).read_text()) for name in ["COPYING", "PATENTS"]]
+        notices = sorted({line.strip().removeprefix("//").strip() for folder in [vendor / "src", vendor / "sharpyuv"] for path in folder.rglob("*") if path.suffix in {".c", ".h"} for line in path.read_text(errors="replace").splitlines() if "Copyright" in line})
+        texts += [("Bundled codec source copyright notices", "\n".join(notices))]
+        # The build script explicitly credits this original scaffold version.
+        url = "https://raw.githubusercontent.com/rust-lang/libz-sys/a502d7ad20b8ea06d18514fb908df9ce2e69fd88/LICENSE-MIT"
+        texts += [("Original libz-sys build scaffold MIT notice", fetch(url))]
     if not texts:
         raise RuntimeError(f"Missing license text: {package['name']} {package['version']}")
     return texts
@@ -110,7 +120,10 @@ def main():
         approved.update({"BSD-2-Clause", "Apache-2.0", "Apache-2.0 / MIT", "Apache-2.0 AND MIT", "Apache-2.0 WITH LLVM-exception", "Apache-2.0/MIT", "BSD-2-Clause OR Apache-2.0 OR MIT", "BSD-3-Clause", "BSD-3-Clause AND MIT", "BSD-3-Clause OR MIT OR Apache-2.0", "BSD-3-Clause/MIT", "CC0-1.0 OR MIT-0 OR Apache-2.0", "ISC", "MPL-2.0", "Unicode-3.0", "Unlicense/MIT"})
         if license not in approved:
             raise RuntimeError(f"License needs review: {package['name']} {license}")
-        chunks.append(f"\n{'=' * 72}\n{package['name']} {package['version']}\nDeclared license: {license}\nSource: {package.get('repository') or 'https://crates.io/crates/' + package['name']}\n")
+        source = package.get("repository") or "https://crates.io/crates/" + package["name"]
+        if package["name"] == "libwebp-sys2":
+            source = package["homepage"]
+        chunks.append(f"\n{'=' * 72}\n{package['name']} {package['version']}\nDeclared license: {license}\nSource: {source}\n")
         if license == "MPL-2.0":
             chunks.append(f"Unmodified MPL-2.0 source is available at https://crates.io/api/v1/crates/{package['name']}/{package['version']}/download\nRecipients retain their rights to this source under MPL-2.0.\n")
         for name, text in license_texts(package):
