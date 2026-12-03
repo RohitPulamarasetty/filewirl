@@ -8,6 +8,7 @@
     "allow-choose-animation",
     "allow-preview-animation",
     "allow-save-animation-frame",
+    "allow-save-animation-frames",
     "allow-subscribe-image-drop",
     "allow-enable-image-drop",
     "allow-cancel-image-drop",

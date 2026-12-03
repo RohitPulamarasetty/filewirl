@@ -221,6 +221,25 @@ def main():
             assert all(a[3]==b[3] and (a[3]==0 or a==b) for a,b in zip(actual.get_flattened_data(),expected.get_flattened_data()))
         assert digest(animation_source)==animation_before
         print("Native animation selection → frame preview → Save button → worker: explicit last frame matches independent Pillow; measured bytes and original preserved.")
+        original_group=animation_source.with_name(animation_source.stem+"-frames")
+        before_group={file.name:digest(file) for file in original_group.iterdir()}
+        receipt=work / "all-frames-native.json"
+        run(binary,["--smoke",animation_source,receipt,"--animation","--all-frames"])
+        extracted=json.loads(receipt.read_text()); assert extracted["error"] is None and extracted["result"]["frames"]==4,extracted
+        folder=Path(extracted["output"]); assert folder!=original_group and folder.is_dir()
+        manifest=json.loads((folder / "frames.json").read_text());assert manifest["loop_count"]==2 and manifest["duration_ms"]==60
+        assert extracted["result"]["bytes"]==sum(file.stat().st_size for file in folder.iterdir())
+        with Image.open(animation_source) as reference:
+            for n,record in enumerate(manifest["frames"]):
+                reference.seek(n);expected=reference.convert("RGBA")
+                with Image.open(folder / record["file"]) as decoded:
+                    actual=decoded.convert("RGBA");assert actual.size==expected.size
+                    assert all(a[3]==b[3] and (a[3]==0 or a==b) for a,b in zip(actual.get_flattened_data(),expected.get_flattened_data()))
+                assert record["index"]==n and record["delay_ms"]==n*10
+        assert {file.name:digest(file) for file in original_group.iterdir()}==before_group
+        assert digest(animation_source)==animation_before
+        print("Native all-frames Save button → worker: complete independently decoded PNG folder and raw timing manifest; exact measured bytes, existing folder and source preserved.")
+
         large_animation=work / "large-animation.gif"
         animation_palette=[v for i in range(256) for v in ((i*7)%256,(i*13)%256,(i*23)%256)]
         large_frames=[]
@@ -235,6 +254,13 @@ def main():
             assert stopped["cancelled"] and stopped["result"] is None and stopped["output"] is None,stopped
             assert set(work.iterdir())==before_files|{receipt} and digest(large_animation)==large_before
             print(f"Native {mode} during frame extraction: no output or partial receipt result; original preserved and process exited.")
+        for mode in ["cancel","close"]:
+            receipt=work / ("all-frames-"+mode+".json");before_files=set(work.iterdir())
+            run(binary,["--smoke",large_animation,receipt,"--animation","--all-frames","--"+mode+"-on-frames"])
+            stopped=json.loads(receipt.read_text());assert stopped["cancelled"] and stopped["result"] is None and stopped["output"] is None,stopped
+            assert set(work.iterdir())==before_files|{receipt} and digest(large_animation)==large_before
+            print(f"Native {mode} after a staged verified frame: whole private folder removed; no committed outputs; source preserved and process exited.")
+
         icon_source=work / "icon-source.png"
         Image.new("RGBA",(100,50),(40,80,120,128)).save(icon_source)
         icon_before=digest(icon_source)
