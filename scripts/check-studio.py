@@ -146,6 +146,21 @@ def main():
             assert not cropped.getexif()
         assert digest(profiled) == profiled_before
         print("Native oriented RGB-ICC crop: exact normalized pixels/profile; EXIF removed; original preserved.")
+        adjustment_source = work / "adjustment.png"
+        Image.new("RGBA",(16,16),(128,128,128,77)).save(adjustment_source)
+        adjustment_before = digest(adjustment_source)
+        for index, (settings, expected) in enumerate([({"exposure":10},176), ({"exposure":-10},92), ({"contrast":-100},118)]):
+            receipt = work / f"adjustment-{index}.json"
+            run(binary,["--smoke",adjustment_source,receipt,"--settings",json.dumps({"adjustments":settings})])
+            payload = json.loads(receipt.read_text())
+            assert not payload["result"]["failures"] and len(payload["outputs"]) == 1,payload
+            with Image.open(payload["outputs"][0]) as adjusted:
+                assert adjusted.size == (16,16)
+                pixel=adjusted.convert("RGBA").getpixel((8,8))
+                assert all(abs(v-expected)<=1 for v in pixel[:3]),pixel
+                assert pixel[3] == 77,pixel
+            assert digest(adjustment_source)==adjustment_before
+        print("Native Studio adjustment controls → worker: +/- exposure and contrast decode at independent reference values; alpha and originals preserved.")
         second = work / "photo.jpg"
         shutil.copyfile(ROOT / "website/samples/sample-jpeg.jpg", second)
         originals = {path.name: (path, digest(path)) for path in (source, second)}

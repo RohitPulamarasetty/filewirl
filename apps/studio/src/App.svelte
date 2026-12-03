@@ -86,6 +86,18 @@
       resetCrop();
     }
   }
+  let adjusting = $state(false);
+  let grayscale = $state(false);
+  let exposure = $state(0);
+  let contrast = $state(0);
+  let saturation = $state(0);
+  let background = $state("#ffffff");
+  function resetAdjustments() {
+    grayscale = false;
+    exposure = 0;
+    contrast = 0;
+    saturation = 0;
+  }
   let quality = $state(85);
   let targetEnabled = $state(false);
   let targetKB = $state(100);
@@ -132,6 +144,18 @@
   );
   const optionsValid = $derived(
     cropValid &&
+      /^#[0-9a-f]{6}$/i.test(background) &&
+      (!adjusting ||
+        (Number.isFinite(exposure) &&
+          exposure >= -5 &&
+          exposure <= 5 &&
+          Math.abs(exposure * 10 - Math.round(exposure * 10)) < 0.0001 &&
+          Number.isInteger(contrast) &&
+          contrast >= -100 &&
+          contrast <= 100 &&
+          Number.isInteger(saturation) &&
+          saturation >= -100 &&
+          saturation <= 100)) &&
       (!resize ||
         (resizeMode === "percent"
           ? Number.isInteger(percent) &&
@@ -206,7 +230,11 @@
     void loadPreview();
   });
   $effect(() => {
-    if (colourBlocked) resize = false;
+    if (colourBlocked) {
+      resize = false;
+      adjusting = false;
+      allowDownscale = false;
+    }
   });
   function acceptImages(picked: FileItem[]) {
     if (picked.map((f) => f.id).join() === files.map((f) => f.id).join())
@@ -321,6 +349,17 @@
         ids: files.map((f) => f.id),
         format,
         options: {
+          adjustments: adjusting
+            ? {
+                grayscale,
+                exposure: Math.round(exposure * 10),
+                contrast,
+                saturation,
+              }
+            : {},
+          background: [1, 3, 5].map((i) =>
+            parseInt(background.slice(i, i + 2), 16),
+          ),
           crop: cropping
             ? { x: cropX, y: cropY, width: cropWidth, height: cropHeight }
             : null,
@@ -429,6 +468,13 @@
           checksum: boolean;
           drop_smoke?: boolean;
           resize?: {
+            adjustments?: {
+              grayscale: boolean;
+              exposure: number;
+              contrast: number;
+              saturation: number;
+            };
+            background?: number[];
             width?: number;
             height?: number;
             resize_percent?: number;
@@ -442,7 +488,20 @@
         selectedId = files[0]?.id ?? "";
         if (initial.resize) {
           const value = initial.resize;
-          resize = true;
+          resize = !!(value.width || value.height || value.resize_percent);
+          if (value.adjustments) {
+            adjusting = true;
+            grayscale = value.adjustments.grayscale;
+            exposure = value.adjustments.exposure / 10;
+            contrast = value.adjustments.contrast;
+            saturation = value.adjustments.saturation;
+          }
+          if (value.background)
+            background =
+              "#" +
+              value.background
+                .map((v) => v.toString(16).padStart(2, "0"))
+                .join("");
           resizeMode = value.resize_percent
             ? "percent"
             : !value.keep_aspect
@@ -852,9 +911,11 @@
                   ? "Lossless pixels. A modern, compact format."
                   : format === "png"
                     ? "Lossless pixels with transparency."
-                    : "Smaller photos with adjustable quality. Transparency uses white."}
+                    : "Smaller photos with adjustable quality and a chosen background."}
               </p>
-              {#if format === "jpeg"}<label for="quality">
+              {#if format === "jpeg"}<label class="input-row">
+                  JPEG background<input type="color" bind:value={background} />
+                </label><label for="quality">
                   JPEG quality <span>{quality}</span>
                 </label><input
                   id="quality"
@@ -874,8 +935,11 @@
                       bind:value={targetKB}
                     />
                   </label><label class="check">
-                    <input type="checkbox" bind:checked={allowDownscale} /> Allow
-                    smaller dimensions
+                    <input
+                      type="checkbox"
+                      bind:checked={allowDownscale}
+                      disabled={colourBlocked}
+                    /> Allow smaller dimensions
                   </label>
                   <p class="help">
                     1 KB = 1,000 bytes. If the limit is unreachable, no new file
@@ -1001,6 +1065,58 @@
               {#if colourBlocked}<p class="help">
                   This colour profile cannot be resized yet.
                 </p>{/if}
+              <hr />
+              <label class="check">
+                <input
+                  type="checkbox"
+                  bind:checked={adjusting}
+                  disabled={colourBlocked}
+                /> Adjust colours
+              </label>
+              {#if adjusting}
+                <label class="check">
+                  <input type="checkbox" bind:checked={grayscale} /> Grayscale
+                </label>
+                <label class="input-row">
+                  Exposure (EV)<input
+                    type="number"
+                    min="-5"
+                    max="5"
+                    step="0.1"
+                    bind:value={exposure}
+                  />
+                </label>
+                <label class="input-row">
+                  Contrast<input
+                    type="number"
+                    min="-100"
+                    max="100"
+                    step="1"
+                    bind:value={contrast}
+                  />
+                </label>
+                <label class="input-row">
+                  Saturation<input
+                    type="number"
+                    min="-100"
+                    max="100"
+                    step="1"
+                    bind:value={saturation}
+                    disabled={grayscale}
+                  />
+                </label>
+                <button
+                  class="crop-reset"
+                  type="button"
+                  onclick={resetAdjustments}
+                >
+                  Reset adjustments
+                </button>
+                <p class="help">
+                  Applies to the saved copy. Compare it with your original after
+                  processing.
+                </p>
+              {/if}
               <label class="input-row rotation">
                 Rotation<select bind:value={rotate}>
                   <option value={0}>None</option><option value={90}>
