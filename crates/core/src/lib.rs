@@ -3,6 +3,7 @@
 mod adjustments;
 mod codec;
 pub mod colour;
+mod geometry;
 mod output;
 mod types;
 
@@ -129,6 +130,8 @@ pub fn capabilities() -> Vec<Capability> {
             }
             .into(),
             supports_crop: true,
+            supports_canvas: true,
+            supports_border: true,
             supports_colour_adjustments: true,
             supports_resize_percent: true,
             supports_exact_resize: true,
