@@ -15,7 +15,7 @@
 
 Filewirl is a free, open-source desktop file utility being built to convert, compress, edit and organize everyday files. The toolkit covers images, PDFs, video, audio, documents, archives, developer utilities and repeatable workflows. A contextual **Wirl** brings quick actions to your files; Studio provides a workspace for larger jobs.
 
-A [macOS developer-preview DMG](https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.1.0-preview.1) is available for Apple silicon and Intel on macOS 13 or later. It is ad-hoc signed and not notarized; macOS may require approval before opening. Windows/Linux installers and distribution signing remain in progress. The processing core, CLI and desktop development bundle can also be [built from source](CONTRIBUTING.md).
+A [macOS developer-preview DMG](https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.1.0-preview.2) is available for Apple silicon and Intel on macOS 13 or later. It is ad-hoc signed and not notarized; macOS may require approval before opening. Windows/Linux installers and distribution signing remain in progress. The processing core, CLI and desktop development bundle can also be [built from source](CONTRIBUTING.md).
 
 <p align="center">
   <img src="assets/screenshots/wirl.png" width="420" alt="Actual macOS Wirl menu with image conversion, resize, compression, crop, rotation and metadata actions">
