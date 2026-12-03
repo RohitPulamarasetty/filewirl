@@ -318,6 +318,63 @@ try {
         true,
       );
 
+      await page
+        .getByRole("checkbox", { name: "Adjust colours", exact: true })
+        .check();
+      await field("Exposure (EV)").fill("1.2");
+      await field("Contrast").fill("-25");
+      await field("Saturation").fill("40");
+      await page
+        .getByRole("checkbox", { name: "Grayscale", exact: true })
+        .check();
+      assert(await field("Saturation").isDisabled());
+      await run.click();
+      assert.deepEqual(
+        await page.evaluate(
+          () => window.__cropRequests.at(-1).options.adjustments,
+        ),
+        { grayscale: true, exposure: 12, contrast: -25, saturation: 40 },
+      );
+      await field("Exposure (EV)").fill("6");
+      assert(await run.isDisabled());
+      await page
+        .getByRole("button", { name: "Reset adjustments", exact: true })
+        .click();
+      assert.equal(await field("Exposure (EV)").inputValue(), "0");
+      assert(await run.isEnabled());
+      if (process.env.FILEWIRL_CAPTURE_DIR) {
+        await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });
+        await page.screenshot({
+          path: resolve(
+            process.env.FILEWIRL_CAPTURE_DIR,
+            `adjustments-${width}-${theme}.png`,
+          ),
+        });
+      }
+      const adjustmentAudit = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+        .analyze();
+      assert.deepEqual(
+        adjustmentAudit.violations.map((v) => v.id),
+        [],
+      );
+      await page
+        .getByRole("checkbox", { name: "Adjust colours", exact: true })
+        .uncheck();
+      await page.getByRole("button", { name: "JPEG", exact: true }).click();
+      await page.getByLabel("JPEG background").evaluate((input) => {
+        input.value = "#804020";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await run.click();
+      assert.deepEqual(
+        await page.evaluate(
+          () => window.__cropRequests.at(-1).options.background,
+        ),
+        [128, 64, 32],
+      );
+      await page.getByRole("button", { name: "WebP", exact: true }).click();
+
       if (process.env.FILEWIRL_CAPTURE_DIR) {
         await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });
         await page.screenshot({

@@ -57,9 +57,37 @@ pub struct Crop {
     pub height: u32,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields, default)]
+pub struct Adjustments {
+    pub grayscale: bool,
+    /// Exposure in tenths of a stop, -50..50.
+    pub exposure: i16,
+    /// Linear-light contrast and saturation, -100..100; zero is unchanged.
+    pub contrast: i16,
+    pub saturation: i16,
+}
+impl Adjustments {
+    pub fn is_neutral(&self) -> bool {
+        self == &Self::default()
+    }
+    pub fn validate(&self) -> Result<(), Error> {
+        if !(-50..=50).contains(&self.exposure)
+            || !(-100..=100).contains(&self.contrast)
+            || !(-100..=100).contains(&self.saturation)
+        {
+            return Err(Error::InvalidOptions(
+                "Exposure must be -5..5 EV; contrast and saturation must be -100..100.".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Options {
+    pub adjustments: Adjustments,
     pub crop: Option<Crop>,
     /// JPEG quality, 1–100. WebP is lossless and has no quality slider.
     pub quality: Option<u8>,
@@ -84,6 +112,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
+            adjustments: Adjustments::default(),
             crop: None,
             quality: None,
             width: None,
@@ -103,6 +132,7 @@ impl Default for Options {
 }
 impl Options {
     pub fn validate(&self, to: Format) -> Result<(), Error> {
+        self.adjustments.validate()?;
         if let Some(crop) = self.crop
             && (crop.width == 0
                 || crop.height == 0
@@ -215,6 +245,7 @@ pub struct Capability {
     pub output_format: Format,
     pub description: String,
     pub supports_crop: bool,
+    pub supports_colour_adjustments: bool,
     pub supports_resize_percent: bool,
     pub supports_exact_resize: bool,
     pub supports_quality: bool,

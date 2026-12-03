@@ -50,6 +50,7 @@ pub(crate) struct RgbTransfer {
     linear: [[f32; 256]; 3],
     gamma: Vec<Box<dyn ToneCurveEvaluator + Send + Sync>>,
     from_srgb: [[f64; 3]; 3],
+    luminance: [f32; 3],
 }
 impl RgbTransfer {
     pub fn new(bytes: &[u8]) -> Result<Self, Error> {
@@ -80,11 +81,16 @@ impl RgbTransfer {
         if from_srgb.iter().flatten().any(|v| !v.is_finite()) {
             return Err(Error::Colour);
         }
+        let luminance = luminance(&source)?;
         Ok(Self {
+            luminance,
             linear,
             gamma,
             from_srgb,
         })
+    }
+    pub fn luminance(&self) -> [f32; 3] {
+        self.luminance
     }
     pub fn linear(&self, channel: usize, value: u8) -> f32 {
         self.linear[channel][value as usize]
@@ -103,4 +109,30 @@ impl RgbTransfer {
                 .clamp(0., 1.) as f32
         })
     }
+}
+
+pub(crate) fn luminance(profile: &ColorProfile) -> Result<[f32; 3], Error> {
+    let values = profile.rgb_to_xyz_matrix().v[1];
+    let sum = values.iter().sum::<f64>();
+    if !sum.is_finite() || sum <= 0. {
+        return Err(Error::Colour);
+    }
+    Ok(values.map(|v| (v / sum) as f32))
+}
+
+pub(crate) fn linear(v: f32) -> f32 {
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+pub(crate) fn encoded(v: f32) -> u8 {
+    let v = v.clamp(0.0, 1.0);
+    let s = if v <= 0.0031308 {
+        v * 12.92
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    };
+    (s * 255.0).round().clamp(0.0, 255.0) as u8
 }

@@ -1,5 +1,6 @@
 //! Offline operations shared by desktop entry points and the CLI.
 //! Inputs are read-only; results are decoded before an exclusive final commit.
+mod adjustments;
 mod codec;
 pub mod colour;
 mod output;
@@ -128,6 +129,7 @@ pub fn capabilities() -> Vec<Capability> {
             }
             .into(),
             supports_crop: true,
+            supports_colour_adjustments: true,
             supports_resize_percent: true,
             supports_exact_resize: true,
             supports_quality: format == Format::Jpeg,

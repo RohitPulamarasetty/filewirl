@@ -1017,7 +1017,9 @@ pub fn start() {
     }
     if workspace.smoke_receipt.is_some()
         && !workspace.smoke_checksum
-        && let Some(index) = args.iter().position(|arg| arg == "--resize")
+        && let Some(index) = args
+            .iter()
+            .position(|arg| arg == "--resize" || arg == "--settings")
     {
         let options = args
             .get(index + 1)
