@@ -16,6 +16,7 @@ fn main() {
             "clear_selection",
             "run_job",
             "extract_palette",
+            "inspect_image_metadata",
             "cancel_job",
             "reveal_result",
             "license_text",

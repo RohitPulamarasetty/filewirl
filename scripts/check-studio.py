@@ -260,6 +260,78 @@ def main():
             assert digest(palette_large)==palette_large_before
             assert not list(work.glob("palette-large*.webp"))
             print(f"Native {mode} during palette analysis: no partial palette or image outputs, original unchanged, exited.")
+        from PIL.TiffImagePlugin import IFDRational
+        metadata_source=work / "metadata-source.png"
+        metadata_profile=ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+        metadata_exif=Image.Exif()
+        metadata_exif[274]=6
+        metadata_exif[315]="Fixture Artist"
+        metadata_exif[33432]="Fixture Copyright"
+        metadata_exif[271]="Fixture Camera"
+        metadata_exif[272]="Fixture Model"
+        metadata_exif[34665]={36867:"2020:01:02 03:04:05",36881:"+01:00",37500:b"PRIVATE camera notes",40962:9999}
+        metadata_exif[34853]={0:bytes([2,3,0,0]),1:"N",2:(IFDRational(12),IFDRational(30),IFDRational(0)),3:"E",4:(IFDRational(45),IFDRational(15),IFDRational(0)),29:"2020:01:02"}
+        Image.new("RGBA",(10,8),(60,100,140,77)).save(metadata_source,icc_profile=metadata_profile,exif=metadata_exif)
+        metadata_before=digest(metadata_source)
+        files_before=set(work.iterdir())
+        receipt=work / "metadata-inspection.json"
+        run(binary,["--smoke",metadata_source,receipt,"--metadata"])
+        inspected=json.loads(receipt.read_text())
+        assert not inspected["error"] and not inspected["cancelled"],inspected
+        assert inspected["metadata"]["has_gps"] and inspected["metadata"]["has_icc_profile"]
+        assert any(field["name"]=="Artist" and "Fixture Artist" in field["value"] for field in inspected["metadata"]["fields"])
+        assert digest(metadata_source)==metadata_before and set(work.iterdir())==files_before|{receipt}
+        receipt=work / "metadata-retention.json"
+        run(binary,["--smoke",metadata_source,receipt,"--settings",json.dumps({"metadata":{"authorship":True,"capture_time":True},"resize_percent":50})])
+        retained=json.loads(receipt.read_text())
+        assert not retained["result"]["failures"] and len(retained["outputs"])==1,retained
+        expected_tags={"Artist","Copyright","DateTimeOriginal","OffsetTimeOriginal"}
+        assert set(retained["result"]["results"][0]["metadata_retained"])==expected_tags,retained
+        def check_retained_metadata(path):
+            with Image.open(path) as result:
+                assert result.size==(4,5),result.size
+                assert result.info.get("icc_profile")==metadata_profile
+                fields=result.getexif()
+                assert fields[315]=="Fixture Artist" and fields[33432]=="Fixture Copyright"
+                assert fields[274]==1
+                assert not fields.get(271) and not fields.get(272) and not fields.get(34853)
+                capture=fields.get_ifd(34665)
+                assert capture[36867]=="2020:01:02 03:04:05" and capture[36881]=="+01:00"
+                assert 37500 not in capture and 40962 not in capture
+        check_retained_metadata(retained["outputs"][0])
+        for kind in ("jpeg","png","webp","tiff"):
+            out=run(engine,["convert",metadata_source,"--to",kind,"--width","4","--keep-authorship","--keep-capture-time","--json"])
+            result=json.loads(out.stdout)["results"][0]
+            assert result["ok"] and not result["result"]["metadata_removed"],result
+            check_retained_metadata(result["result"]["output"])
+        receipt=work / "metadata-gps.json"
+        run(binary,["--smoke",metadata_source,receipt,"--settings",json.dumps({"metadata":{"location":True}})])
+        located=json.loads(receipt.read_text())
+        assert not located["result"]["failures"] and len(located["outputs"])==1,located
+        with Image.open(located["outputs"][0]) as result:
+            fields=result.getexif()
+            assert not fields.get(315)
+            assert not fields.get_ifd(34665).get(36867)
+            gps=fields.get_ifd(34853)
+            assert gps[1]=="N" and gps[3]=="E"
+            assert tuple(map(float,gps[2]))==(12,30,0)
+            assert tuple(map(float,gps[4]))==(45,15,0)
+            assert gps[29]=="2020:01:02"
+        assert digest(metadata_source)==metadata_before
+        print("Native metadata inspection/retention controls → worker and all four EXIF encoders: independent Pillow values, explicit GPS, normalized orientation/geometry, stale fields/camera notes omitted, exact ICC and unchanged source.")
+        metadata_large=work / "metadata-large.png"
+        large_exif=Image.Exif()
+        large_exif[34665]={37500:b"x"*(3*1024*1024)}
+        Image.new("RGB",(32,32),(50,90,130)).save(metadata_large,exif=large_exif)
+        metadata_large_before=digest(metadata_large)
+        for mode in ("cancel","close"):
+            receipt=work / (mode+"-metadata.json")
+            run(binary,["--smoke",metadata_large,receipt,"--metadata","--"+mode+"-on-metadata"])
+            cancelled=json.loads(receipt.read_text())
+            assert cancelled["cancelled"] and cancelled["metadata"] is None and cancelled["error"],cancelled
+            assert digest(metadata_large)==metadata_large_before
+            assert not list(work.glob("metadata-large*.webp"))
+            print(f"Native {mode} during metadata inspection: no partial report or image outputs, original unchanged, exited.")
         for kind, mode in [("tiff","RGBA"),("bmp","RGB")]:
             fixture = work / f"native-input.{kind}"
             sample = Image.new(mode,(13,9),(33,77,121,88) if mode=="RGBA" else (33,77,121))

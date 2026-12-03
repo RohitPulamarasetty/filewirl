@@ -124,6 +124,34 @@ try {
                 return !window.__inactive;
               }
               if (command === "plugin:window|set_theme") return null;
+              if (command === "inspect_image_metadata") {
+                window.__metadataRequests ??= [];
+                window.__metadataRequests.push(args);
+                return {
+                  total_fields: 2,
+                  has_gps: args.id !== "saved-token",
+                  has_icc_profile: false,
+                  truncated: false,
+                  fields: [
+                    {
+                      id: "artist",
+                      name: "Artist",
+                      value: "Fixture Artist",
+                      value_truncated: false,
+                      group: "authorship",
+                      ifd: 0,
+                    },
+                    {
+                      id: "date",
+                      name: "DateTimeOriginal",
+                      value: "2020:01:02 03:04:05",
+                      value_truncated: false,
+                      group: "capture_time",
+                      ifd: 0,
+                    },
+                  ],
+                };
+              }
               if (command === "extract_palette") {
                 window.__paletteRequests ??= [];
                 window.__paletteRequests.push(args);
@@ -144,6 +172,9 @@ try {
                     ? [
                         {
                           id: "saved-token",
+                          metadata_retained: args.options.metadata?.authorship
+                            ? ["Artist"]
+                            : [],
                           input_id: args.ids[0],
                           input_name: "dropped.png",
                           name: "saved.webp",
@@ -673,6 +704,109 @@ try {
         });
       }
       await page.getByText("Colour palette", { exact: true }).click();
+      await page.getByText("Image metadata", { exact: true }).click();
+      await page
+        .getByRole("button", { name: "Inspect metadata", exact: true })
+        .click();
+      assert.equal(
+        await page.evaluate(() => window.__metadataRequests.at(-1).id),
+        "first",
+      );
+      assert(
+        (
+          await page
+            .getByRole("textbox", {
+              name: "Image metadata fields",
+              exact: true,
+            })
+            .inputValue()
+        ).includes("Fixture Artist"),
+      );
+      assert(
+        await page
+          .getByText("GPS metadata is present.", { exact: false })
+          .isVisible(),
+      );
+      await page
+        .getByRole("checkbox", {
+          name: "Keep artist, copyright and description",
+          exact: true,
+        })
+        .check();
+      await page
+        .getByRole("checkbox", {
+          name: "Keep capture dates and offsets",
+          exact: true,
+        })
+        .check();
+      await page.evaluate(() => (window.__comparisonResult = true));
+      await run.click();
+      const metadataRequest = await page.evaluate(() =>
+        window.__cropRequests.at(-1),
+      );
+      assert.deepEqual(metadataRequest.options.metadata, {
+        authorship: true,
+        camera: false,
+        capture_time: true,
+        location: false,
+      });
+      assert(
+        await page
+          .getByText("1 EXIF field retained", { exact: false })
+          .isVisible(),
+      );
+      await page
+        .getByRole("combobox", { name: "Inspect version", exact: true })
+        .selectOption("saved");
+      await page
+        .getByRole("button", { name: "Inspect metadata", exact: true })
+        .click();
+      assert.equal(
+        await page.evaluate(() => window.__metadataRequests.at(-1).id),
+        "saved-token",
+      );
+      assert(
+        await page
+          .getByText("No GPS metadata found.", { exact: false })
+          .isVisible(),
+      );
+      await page.getByRole("button", { name: "BMP", exact: true }).click();
+      assert(await run.isDisabled());
+      await page.getByRole("button", { name: "WebP", exact: true }).click();
+      const metadataAudit = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+        .analyze();
+      assert.deepEqual(
+        metadataAudit.violations.map((v) => ({
+          id: v.id,
+          nodes: v.nodes.map((n) => n.target),
+        })),
+        [],
+      );
+      if (process.env.FILEWIRL_CAPTURE_DIR) {
+        await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });
+        await page.screenshot({
+          path: resolve(
+            process.env.FILEWIRL_CAPTURE_DIR,
+            `metadata-${width}-${theme}.png`,
+          ),
+        });
+      }
+      await page
+        .getByRole("checkbox", {
+          name: "Keep artist, copyright and description",
+          exact: true,
+        })
+        .uncheck();
+      await page
+        .getByRole("checkbox", {
+          name: "Keep capture dates and offsets",
+          exact: true,
+        })
+        .uncheck();
+      await page.evaluate(() => (window.__comparisonResult = false));
+      await run.click();
+      await page.getByText("Image metadata", { exact: true }).click();
 
       if (process.env.FILEWIRL_CAPTURE_DIR) {
         await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });

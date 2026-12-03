@@ -45,6 +45,8 @@ impl Drop for ActiveJob {
 }
 #[derive(Deserialize)]
 pub struct Completed {
+    #[serde(default)]
+    pub metadata_retained: Vec<String>,
     pub output: PathBuf,
     pub output_bytes: u64,
     pub width: u32,
@@ -134,6 +136,22 @@ pub fn convert(
         watermark_input: watermark_input.map(Path::to_owned),
     };
     execute(&request, job, |stage, _, _| progress(stage))
+}
+
+pub fn metadata(
+    input: &Path,
+    job: &ActiveJob,
+    progress: impl Fn(String),
+) -> Result<filewirl_core::MetadataReport, String> {
+    execute(
+        &filewirl_core::FileRequest {
+            protocol: 1,
+            operation: filewirl_core::FileOperation::Metadata,
+            input: input.to_owned(),
+        },
+        job,
+        |stage, _, _| progress(stage),
+    )
 }
 
 pub fn palette(

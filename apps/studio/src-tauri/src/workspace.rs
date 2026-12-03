@@ -217,6 +217,7 @@ struct Workspace {
     smoke_mode: SmokeMode,
     smoke_checksum: bool,
     smoke_palette: bool,
+    smoke_metadata: bool,
     smoke_crop: Option<Crop>,
     pending_open_paths: Mutex<Option<Vec<PathBuf>>>,
     drop_enabled: AtomicBool,
@@ -252,6 +253,7 @@ struct Bootstrap {
     smoke: bool,
     checksum: bool,
     palette: bool,
+    metadata: bool,
     crop: Option<Crop>,
     drop_smoke: bool,
     resize: Option<Options>,
@@ -263,6 +265,7 @@ struct Progress {
 }
 #[derive(Serialize)]
 struct ResultFile {
+    metadata_retained: Vec<String>,
     id: String,
     name: String,
     input_name: String,
@@ -544,6 +547,7 @@ fn bootstrap(state: &Workspace) -> Bootstrap {
         smoke: state.smoke_receipt.is_some() && !opening,
         checksum: state.smoke_checksum,
         palette: state.smoke_palette,
+        metadata: state.smoke_metadata,
         crop: state.smoke_crop,
         drop_smoke,
         resize: state.smoke_resize.clone(),
@@ -951,6 +955,69 @@ async fn extract_palette(
     result
 }
 #[tauri::command]
+async fn inspect_image_metadata(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    id: String,
+    progress: Channel<Progress>,
+) -> Result<filewirl_core::MetadataReport, String> {
+    let job = Arc::new(ActiveJob::default());
+    let path = {
+        let mut inner = state.inner.lock().unwrap();
+        if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
+            return Err("Another operation is active.".into());
+        }
+        let path = inner.preview_path(&id)?;
+        inner.active = Some(job.clone());
+        path
+    };
+    let worker = job.clone();
+    let smoke_mode = state.smoke_mode;
+    let smoke_window = state
+        .smoke_receipt
+        .as_ref()
+        .and_then(|_| app.get_webview_window("studio"));
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        runner::metadata(&path, &worker, |stage| {
+            if stage == "analysing" {
+                match smoke_mode {
+                    SmokeMode::Convert => {}
+                    SmokeMode::Cancel => worker.cancel(),
+                    SmokeMode::Close => {
+                        if let Some(window) = &smoke_window {
+                            let _ = window.close();
+                        }
+                    }
+                }
+            }
+            let _ = progress.send(Progress {
+                input_id: id.clone(),
+                stage,
+            });
+        })
+    })
+    .await;
+    state.inner.lock().unwrap().active = None;
+    let result = result.map_err(|_| "The metadata inspection ended unexpectedly.".to_owned())?;
+    if state.smoke_metadata
+        && let Some(path) = &state.smoke_receipt
+    {
+        let receipt = serde_json::json!({"metadata":result.as_ref().ok(),"error":result.as_ref().err(),"cancelled":job.cancelled()});
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map_err(|e| e.to_string())?;
+        file.write_all(&serde_json::to_vec_pretty(&receipt).unwrap())
+            .map_err(|e| e.to_string())?;
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(700));
+            app.exit(0);
+        });
+    }
+    result
+}
+#[tauri::command]
 async fn run_job(
     app: tauri::AppHandle,
     state: State<'_, Workspace>,
@@ -1057,6 +1124,7 @@ async fn run_job(
                         .to_string_lossy()
                         .into();
                     result.results.push(ResultFile {
+                        metadata_retained: done.metadata_retained,
                         id: id.clone(),
                         name,
                         input_name: file.name,
@@ -1328,6 +1396,16 @@ pub fn start() {
             workspace.smoke_mode = SmokeMode::Cancel;
         }
     }
+    workspace.smoke_metadata = workspace.smoke_receipt.is_some()
+        && !workspace.smoke_checksum
+        && args.iter().any(|arg| arg == "--metadata");
+    if workspace.smoke_metadata {
+        if args.iter().any(|arg| arg == "--close-on-metadata") {
+            workspace.smoke_mode = SmokeMode::Close;
+        } else if args.iter().any(|arg| arg == "--cancel-on-metadata") {
+            workspace.smoke_mode = SmokeMode::Cancel;
+        }
+    }
     // Native command-line paths follow the same asynchronous admission as OS drops.
     // Renderer commands still accept opaque tokens only.
     if workspace.smoke_receipt.is_none()
@@ -1355,6 +1433,7 @@ pub fn start() {
             clear_selection,
             run_job,
             extract_palette,
+            inspect_image_metadata,
             cancel_job,
             reveal_result,
             license_text

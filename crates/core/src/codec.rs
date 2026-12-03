@@ -137,6 +137,25 @@ pub fn inspect(path: &Path, cancel: &Cancellation) -> Result<ImageInfo, Error> {
     })
 }
 
+pub fn inspect_metadata(
+    path: &Path,
+    cancel: &Cancellation,
+) -> Result<crate::MetadataReport, Error> {
+    let input = load(path, cancel)?;
+    let mut source = decoder(&input.bytes, input.format)?;
+    let icc = profile(&mut source, &input.bytes, input.format)?.is_some();
+    drop(source);
+    let result = crate::metadata::report(&input.bytes, input.format, icc, cancel)?;
+    cancel.check()?;
+    let current = fs::metadata(&input.path)?;
+    if current.len() != input.metadata.len()
+        || current.modified().ok() != input.metadata.modified().ok()
+    {
+        return Err(Error::InputChanged);
+    }
+    Ok(result)
+}
+
 /// Read-only dominant sRGB palette. Quantized bins and clustering have fixed bounds.
 pub fn palette(path: &Path, colours: u8, cancel: &Cancellation) -> Result<crate::Palette, Error> {
     if !(1..=16).contains(&colours) {
@@ -183,6 +202,13 @@ pub fn convert(
     cancel.check()?;
     progress(Stage::Reading);
     let input = load(&request.input, cancel)?;
+    let metadata = crate::metadata::selected(
+        &input.bytes,
+        input.format,
+        &request.options.metadata,
+        cancel,
+    )?;
+    let exif = metadata.as_ref().map(|packet| packet.bytes.as_slice());
     progress(Stage::Decoding);
     let mut source = decoder(&input.bytes, input.format)?;
     let orientation = source.orientation()?;
@@ -337,6 +363,7 @@ pub fn convert(
         fit_jpeg(
             &img,
             icc.as_deref(),
+            exif,
             target,
             options,
             cancel,
@@ -349,6 +376,7 @@ pub fn convert(
                 request.to,
                 options.quality.unwrap_or(85),
                 icc.as_deref(),
+                exif,
             )?,
             img.width(),
             img.height(),
@@ -368,6 +396,13 @@ pub fn convert(
     if image::guess_format(&bytes).ok() != Some(request.to.image_format()) {
         return Err(Error::InvalidOutput);
     }
+    crate::metadata::validate_output(
+        &bytes,
+        request.to,
+        &options.metadata,
+        metadata.as_ref(),
+        cancel,
+    )?;
     let mut output_decoder = decoder(&bytes, request.to)?;
     if profile(&mut output_decoder, &bytes, request.to).map_err(|_| Error::InvalidOutput)? != icc {
         return Err(Error::InvalidOutput);
@@ -421,7 +456,8 @@ pub fn convert(
         height,
         quality,
         duration_ms: start.elapsed().as_millis(),
-        metadata_removed: true,
+        metadata_removed: metadata.is_none(),
+        metadata_retained: metadata.map(|packet| packet.retained).unwrap_or_default(),
         icc_preserved: source_icc.is_some() && source_icc == icc,
         colour_converted,
     })
@@ -432,6 +468,7 @@ fn encode(
     to: Format,
     quality: u8,
     icc: Option<&[u8]>,
+    exif: Option<&[u8]>,
 ) -> Result<Vec<u8>, Error> {
     // BMP palettes cannot carry luma-alpha; TIFF has no LA8 encoder. Expand those
     // samples explicitly so every accepted alpha channel survives the export.
@@ -449,6 +486,10 @@ fn encode(
                 e.set_icc_profile(p.to_vec())
                     .map_err(image::ImageError::Unsupported)?
             }
+            if let Some(exif) = exif {
+                e.set_exif_metadata(exif.to_vec())
+                    .map_err(image::ImageError::Unsupported)?;
+            }
             e.encode_image(img)?;
         }
         Format::Png => {
@@ -457,12 +498,19 @@ fn encode(
                 e.set_icc_profile(p.to_vec())
                     .map_err(image::ImageError::Unsupported)?
             }
+            if let Some(exif) = exif {
+                e.set_exif_metadata(exif.to_vec())
+                    .map_err(image::ImageError::Unsupported)?;
+            }
             e.write_image(
                 img.as_bytes(),
                 img.width(),
                 img.height(),
                 img.color().into(),
             )?;
+        }
+        Format::Tiff if exif.is_some() => {
+            crate::metadata::write_tiff(img, icc, exif.unwrap(), &mut bytes)?
         }
         Format::Tiff => {
             let mut encoder = image::codecs::tiff::TiffEncoder::new(&mut bytes);
@@ -492,6 +540,10 @@ fn encode(
                 e.set_icc_profile(p.to_vec())
                     .map_err(image::ImageError::Unsupported)?
             }
+            if let Some(exif) = exif {
+                e.set_exif_metadata(exif.to_vec())
+                    .map_err(image::ImageError::Unsupported)?;
+            }
             e.write_image(
                 img.as_bytes(),
                 img.width(),
@@ -502,10 +554,27 @@ fn encode(
     }
     Ok(bytes.data)
 }
-#[derive(Default)]
-struct BoundedBytes {
+pub(crate) struct BoundedBytes {
+    limit: u64,
     data: Vec<u8>,
     position: u64,
+}
+impl Default for BoundedBytes {
+    fn default() -> Self {
+        Self::with_limit(MAX_INPUT_BYTES)
+    }
+}
+impl BoundedBytes {
+    pub(crate) fn with_limit(limit: u64) -> Self {
+        Self {
+            limit,
+            data: Vec::new(),
+            position: 0,
+        }
+    }
+    pub(crate) fn into_inner(self) -> Vec<u8> {
+        self.data
+    }
 }
 impl std::io::Write for BoundedBytes {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
@@ -515,7 +584,7 @@ impl std::io::Write for BoundedBytes {
         let end = self
             .position
             .checked_add(bytes.len() as u64)
-            .filter(|end| *end <= MAX_INPUT_BYTES)
+            .filter(|end| *end <= self.limit)
             .ok_or_else(|| {
                 std::io::Error::new(
                     std::io::ErrorKind::FileTooLarge,
@@ -546,7 +615,7 @@ impl std::io::Seek for BoundedBytes {
                 "Invalid encoded-output position.",
             ));
         }
-        if position > i128::from(MAX_INPUT_BYTES) {
+        if position > i128::from(self.limit) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::FileTooLarge,
                 "The encoded output exceeds the image byte limit.",
@@ -559,6 +628,7 @@ impl std::io::Seek for BoundedBytes {
 fn fit_jpeg(
     img: &DynamicImage,
     icc: Option<&[u8]>,
+    exif: Option<&[u8]>,
     target: u64,
     options: &Options,
     cancel: &Cancellation,
@@ -586,13 +656,13 @@ fn fit_jpeg(
         let image = scaled.as_ref().unwrap_or(img);
         let floor = options.min_quality;
         let ceiling = options.quality.unwrap_or(90);
-        let mut best = encode(image, Format::Jpeg, floor, icc)?;
+        let mut best = encode(image, Format::Jpeg, floor, icc, exif)?;
         let mut best_quality = floor;
         if best.len() as u64 > target {
             continue;
         }
         cancel.check()?;
-        let high = encode(image, Format::Jpeg, ceiling, icc)?;
+        let high = encode(image, Format::Jpeg, ceiling, icc, exif)?;
         if high.len() as u64 <= target {
             return Ok((high, w, h, Some(ceiling)));
         }
@@ -603,7 +673,7 @@ fn fit_jpeg(
                 break;
             }
             let middle = low + (high - low) / 2;
-            let encoded = encode(image, Format::Jpeg, middle, icc)?;
+            let encoded = encode(image, Format::Jpeg, middle, icc, exif)?;
             if encoded.len() as u64 <= target {
                 best = encoded;
                 best_quality = middle;
@@ -938,7 +1008,7 @@ mod writer_tests {
         let profile_bytes = moxcms::ColorProfile::new_adobe_rgb().encode().unwrap();
         let image =
             DynamicImage::ImageRgba8(RgbaImage::from_pixel(1, 1, Rgba([186, 186, 186, 255])));
-        let bytes = encode(&image, Format::Tiff, 85, Some(&profile_bytes)).unwrap();
+        let bytes = encode(&image, Format::Tiff, 85, Some(&profile_bytes), None).unwrap();
         assert_eq!(
             image::guess_format(&bytes).unwrap(),
             image::ImageFormat::Tiff
