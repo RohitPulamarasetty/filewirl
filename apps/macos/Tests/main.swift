@@ -168,6 +168,9 @@ check(
   titles([info("png", alpha: true, icc: true, editable: true)]).contains("JPEG"),
   "Supported profiled alpha exposes managed JPEG backgrounds")
 
+check(!titles([info("ico")]).contains("Rotate 90°"), "ICO gestures do not silently discard other representations through same-format edits")
+check(WirlAction.forSelection([info("ico")]).allSatisfy({ $0.detail.contains("largest image") }), "ICO conversion gestures state their representation policy")
+
 print(
   "\(checks) native appearance, geometry, availability, gesture ownership and cancellation checks passed"
 )

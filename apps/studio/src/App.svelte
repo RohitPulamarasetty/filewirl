@@ -19,11 +19,19 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import logo from "../../../assets/brand/filewirl-192.png";
   type PngCompression = "fast" | "balanced" | "high";
-  type Format = "webp" | "png" | "jpeg" | "tiff" | "bmp";
+  type Format = "webp" | "png" | "jpeg" | "tiff" | "bmp" | "ico";
+  type IconImage = {
+    width: number;
+    height: number;
+    bit_depth: number;
+    encoding: string;
+    selected: boolean;
+  };
   type FileItem = {
     id: string;
     name: string;
     info: {
+      icon_images?: IconImage[];
       format: Format;
       width: number;
       height: number;
@@ -34,6 +42,7 @@
     };
   };
   type EditedPreview = {
+    icon_images?: IconImage[];
     png_compression?: PngCompression | null;
     input_id: string;
     width: number;
@@ -43,6 +52,7 @@
     metadata_retained: string[];
   };
   type ResultItem = {
+    icon_images?: IconImage[];
     png_compression?: PngCompression | null;
     metadata_retained?: string[];
     id: string;
@@ -79,6 +89,7 @@
     jpeg: "JPEG",
     tiff: "TIFF",
     bmp: "BMP",
+    ico: "ICO",
   };
   const formatHelp: Record<Format, string> = {
     webp: "Lossless pixels. A modern, compact format.",
@@ -86,9 +97,10 @@
     jpeg: "Smaller photos with adjustable quality and a chosen background.",
     tiff: "Single-page, lossless 8-bit TIFF with supported colour profiles.",
     bmp: "Lossless sRGB bitmap. Profiled images need explicit sRGB conversion.",
+    ico: "PNG-compressed icon images, up to 256 pixels. Profiled sources need explicit sRGB conversion.",
   };
   const exportBlocked = $derived(
-    (format === "bmp" &&
+    ((format === "bmp" || format === "ico") &&
       colourPolicy === "preserve" &&
       files.some((f) => f.info.icc)) ||
       (colourPolicy === "srgb" &&
@@ -210,7 +222,9 @@
       .filter(Boolean)
       .join(", "),
   );
-  const metadataBlocked = $derived(format === "bmp" && metadataKept);
+  const metadataBlocked = $derived(
+    (format === "bmp" || format === "ico") && metadataKept,
+  );
   $effect(() => {
     if (metadataSource === "saved" && !output) metadataSource = "original";
   });
@@ -332,6 +346,19 @@
   }
   let quality = $state(85);
   let pngCompression = $state<PngCompression>("fast");
+  let iconSizes = $state("16,32,48,64,128,256");
+  const iconSizeValues = $derived(
+    iconSizes.split(",").map((size) => Number(size.trim())),
+  );
+  const iconSizesValid = $derived(
+    format !== "ico" ||
+      (iconSizeValues.length >= 1 &&
+        iconSizeValues.length <= 16 &&
+        iconSizeValues.every(
+          (size) => Number.isInteger(size) && size >= 1 && size <= 256,
+        ) &&
+        new Set(iconSizeValues).size === iconSizeValues.length),
+  );
   let targetEnabled = $state(false);
   let targetKB = $state(100);
   let allowDownscale = $state(false);
@@ -439,6 +466,7 @@
       : null,
     quality: format === "jpeg" ? quality : null,
     png_compression: format === "png" ? pngCompression : null,
+    icon_sizes: format === "ico" ? iconSizeValues : [],
     width: resize && !colourBlocked && resizeMode !== "percent" ? width : null,
     height:
       resize &&
@@ -449,7 +477,7 @@
     resize_percent:
       resize && !colourBlocked && resizeMode === "percent" ? percent : null,
     keep_aspect: !resize || resizeMode !== "exact",
-    allow_upscale: resize && allowUpscale,
+    allow_upscale: (resize || format === "ico") && allowUpscale,
     rotate,
     flip_horizontal: flipH,
     flip_vertical: flipV,
@@ -488,6 +516,7 @@
   );
   const settingsValid = $derived(
     cropValid &&
+      iconSizesValid &&
       !metadataBlocked &&
       watermarkValid &&
       imageMarkValid &&
@@ -985,6 +1014,8 @@
           drop_smoke?: boolean;
           resize?: {
             png_compression?: PngCompression | null;
+            icon_sizes?: number[];
+            colour_policy: "preserve" | "srgb";
             metadata?: MetadataPolicy;
             name_template?: string;
             name_index?: number;
@@ -1038,6 +1069,8 @@
         if (initial.resize) {
           const value = initial.resize;
           if (value.png_compression) pngCompression = value.png_compression;
+          if (value.icon_sizes?.length) iconSizes = value.icon_sizes.join(",");
+          colourPolicy = value.colour_policy;
           resize = !!(value.width || value.height || value.resize_percent);
           if (value.metadata) metadataPolicy = value.metadata;
           if (value.name_template) {
@@ -1302,8 +1335,8 @@
             </em>
           </h2>
           <p>
-            Static JPEG, PNG, WebP, TIFF and BMP.<br />Drop a batch here, or
-            choose files. Always a separate copy.
+            Static JPEG, PNG, WebP, TIFF, BMP and ICO.<br />Drop a batch here,
+            or choose files. Always a separate copy.
           </p>
           <button class="choose" onclick={choose} disabled={choosing}>
             Choose images <span aria-hidden="true">↗</span>
@@ -1534,6 +1567,11 @@
                     : `${selected?.info.width} × ${selected?.info.height} · ${sizes(selected?.info.bytes ?? 0)}`}
               </span>
             </div>
+            {#if selected?.info.format === "ico"}<p class="icon-note">
+                Using the largest of {selected.info.icon_images?.length ?? 1} ICO
+                images ({selected.info.width} × {selected.info.height}). Other
+                images remain in the original.
+              </p>{/if}
             {#if currentEdit && showingEdit}<p
                 class="edit-preview-note"
                 role="status"
@@ -1569,7 +1607,7 @@
             <fieldset disabled={busy}>
               <legend>File format</legend>
               <div class="formats">
-                {#each ["webp", "png", "jpeg", "tiff", "bmp"] as value}<button
+                {#each ["webp", "png", "jpeg", "tiff", "bmp", "ico"] as value}<button
                     class:active={format === value}
                     onclick={() => (format = value as Format)}
                     aria-pressed={format === value}
@@ -1589,9 +1627,33 @@
               </label>
               {#if exportBlocked}<p class="error">
                   {colourPolicy === "preserve"
-                    ? "BMP cannot retain ICC data. Choose Convert to sRGB or another output format."
+                    ? `${formatLabels[format]} cannot retain ICC data. Choose Convert to sRGB or another output format.`
                     : "This profile cannot be converted safely yet."}
                 </p>{/if}
+              {#if format === "ico"}
+                <label class="input-row">
+                  Icon sizes<input
+                    type="text"
+                    maxlength="95"
+                    bind:value={iconSizes}
+                    spellcheck="false"
+                  />
+                </label>
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    bind:checked={allowUpscale}
+                    disabled={colourBlocked}
+                  /> Allow enlargement
+                </label>
+                <p class="help">
+                  Comma-separated sizes, 1–256 pixels; up to 16 different sizes.
+                  Each square contains a centred image with transparent padding.
+                </p>
+                {#if !iconSizesValid}<p class="error">
+                    Choose distinct icon sizes from 1 to 256 pixels.
+                  </p>{/if}
+              {/if}
               {#if format === "png"}
                 <label class="input-row">
                   PNG compression<select bind:value={pngCompression}>
@@ -2141,7 +2203,7 @@
                 or WebP.
               </p>{/if}{#if !optionsValid}<p class="error">
                 {metadataBlocked
-                  ? "BMP cannot retain EXIF. Turn off retention or choose another format."
+                  ? `${formatLabels[format]} cannot retain EXIF. Turn off retention or choose another format.`
                   : !namingValid
                     ? "Check the filename template and sequence number."
                     : outputMode === "folder" && !outputFolder
@@ -2247,7 +2309,7 @@
       <p>
         {dropState === "loading"
           ? "Checking the files. Your previous selection stays safe."
-          : "Static JPEG, PNG, WebP, TIFF and BMP. Processing stays on your computer."}
+          : "Static JPEG, PNG, WebP, TIFF, BMP and ICO. Processing stays on your computer."}
       </p>
       {#if dropState === "loading"}<button onclick={cancelDrop}>
           Cancel selection

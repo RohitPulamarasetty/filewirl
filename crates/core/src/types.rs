@@ -14,9 +14,17 @@ pub enum Format {
     Webp,
     Tiff,
     Bmp,
+    Ico,
 }
 impl Format {
-    pub const ALL: [Self; 5] = [Self::Jpeg, Self::Png, Self::Webp, Self::Tiff, Self::Bmp];
+    pub const ALL: [Self; 6] = [
+        Self::Jpeg,
+        Self::Png,
+        Self::Webp,
+        Self::Tiff,
+        Self::Bmp,
+        Self::Ico,
+    ];
     pub fn extension(self) -> &'static str {
         match self {
             Self::Jpeg => "jpg",
@@ -24,10 +32,11 @@ impl Format {
             Self::Webp => "webp",
             Self::Tiff => "tiff",
             Self::Bmp => "bmp",
+            Self::Ico => "ico",
         }
     }
     pub fn supports_icc(self) -> bool {
-        self != Self::Bmp
+        !matches!(self, Self::Bmp | Self::Ico)
     }
     pub(crate) fn image_format(self) -> image::ImageFormat {
         match self {
@@ -36,6 +45,7 @@ impl Format {
             Self::Webp => image::ImageFormat::WebP,
             Self::Tiff => image::ImageFormat::Tiff,
             Self::Bmp => image::ImageFormat::Bmp,
+            Self::Ico => image::ImageFormat::Ico,
         }
     }
 }
@@ -53,7 +63,8 @@ impl FromStr for Format {
             "webp" => Ok(Self::Webp),
             "tif" | "tiff" => Ok(Self::Tiff),
             "bmp" => Ok(Self::Bmp),
-            _ => Err("Choose jpeg, png, webp, tiff or bmp.".into()),
+            "ico" => Ok(Self::Ico),
+            _ => Err("Choose jpeg, png, webp, tiff, bmp or ico.".into()),
         }
     }
 }
@@ -301,6 +312,7 @@ pub struct Options {
     /// JPEG quality, 1–100. WebP is lossless and has no quality slider.
     pub quality: Option<u8>,
     pub png_compression: Option<PngCompression>,
+    pub icon_sizes: Vec<u16>,
     /// Bounding box; resize keeps aspect ratio and never upscales by default.
     pub width: Option<u32>,
     pub height: Option<u32>,
@@ -334,6 +346,7 @@ impl Default for Options {
             crop: None,
             quality: None,
             png_compression: None,
+            icon_sizes: vec![],
             width: None,
             height: None,
             resize_percent: None,
@@ -357,9 +370,24 @@ impl Options {
                 "PNG compression is available only for PNG output.".into(),
             ));
         }
-        if to == Format::Bmp && self.metadata.any() {
+        if !self.icon_sizes.is_empty()
+            && (to != Format::Ico
+                || self.icon_sizes.len() > 16
+                || self.icon_sizes.iter().any(|size| !(1..=256).contains(size))
+                || self
+                    .icon_sizes
+                    .iter()
+                    .enumerate()
+                    .any(|(index, size)| self.icon_sizes[..index].contains(size)))
+        {
             return Err(Error::InvalidOptions(
-                "BMP cannot retain EXIF metadata. Turn off retention or choose another format."
+                "Choose up to 16 distinct ICO sizes from 1 to 256 pixels, for ICO output only."
+                    .into(),
+            ));
+        }
+        if matches!(to, Format::Bmp | Format::Ico) && self.metadata.any() {
+            return Err(Error::InvalidOptions(
+                "This output format cannot retain EXIF metadata. Turn off retention or choose another format."
                     .into(),
             ));
         }
@@ -550,12 +578,22 @@ pub struct Capability {
     pub supports_resize_percent: bool,
     pub supports_exact_resize: bool,
     pub supports_quality: bool,
+    pub supports_icon_sizes: bool,
     pub png_compression: Vec<PngCompression>,
     pub supports_target_bytes: bool,
     pub animation: bool,
 }
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct IconImage {
+    pub width: u32,
+    pub height: u32,
+    pub bit_depth: u16,
+    pub encoding: String,
+    pub selected: bool,
+}
 #[derive(Debug, Clone, Serialize)]
 pub struct ImageInfo {
+    pub icon_images: Vec<IconImage>,
     pub format: Format,
     pub width: u32,
     pub height: u32,
@@ -567,6 +605,7 @@ pub struct ImageInfo {
 }
 #[derive(Debug, Clone, Serialize)]
 pub struct Completed {
+    pub icon_images: Vec<IconImage>,
     pub input: PathBuf,
     pub output: PathBuf,
     pub format: Format,

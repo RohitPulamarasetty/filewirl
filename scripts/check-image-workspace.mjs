@@ -479,6 +479,63 @@ try {
         0,
         "PNG compression is scoped to PNG output",
       );
+      await page.getByRole("button", { name: "ICO", exact: true }).click();
+      const iconSizes = page.getByRole("textbox", {
+        name: "Icon sizes",
+        exact: true,
+      });
+      await iconSizes.fill("0");
+      assert.equal(
+        await page
+          .getByRole("button", { name: "Update edit preview", exact: true })
+          .isDisabled(),
+        true,
+      );
+      await iconSizes.fill("16,32,64");
+      await page
+        .getByRole("button", { name: "Update edit preview", exact: true })
+        .click();
+      await page.waitForFunction(
+        () =>
+          window.__editRequests.length === 6 &&
+          document
+            .querySelector(".edit-preview-note")
+            ?.textContent.includes("Preview only"),
+      );
+      const iconTrial = await page.evaluate(() => window.__editRequests.at(-1));
+      assert.equal(iconTrial.format, "ico");
+      assert.deepEqual(iconTrial.options.icon_sizes, [16, 32, 64]);
+      assert.equal(iconTrial.options.allow_upscale, false);
+      await page
+        .getByRole("checkbox", { name: "Allow enlargement", exact: true })
+        .check();
+      await page
+        .getByRole("button", { name: "Update edit preview", exact: true })
+        .click();
+      await page.waitForFunction(
+        () =>
+          window.__editRequests.length === 7 &&
+          document
+            .querySelector(".edit-preview-note")
+            ?.textContent.includes("Preview only"),
+      );
+      assert.equal(
+        await page.evaluate(
+          () => window.__editRequests.at(-1).options.allow_upscale,
+        ),
+        true,
+      );
+      await page
+        .getByRole("checkbox", { name: "Allow enlargement", exact: true })
+        .uncheck();
+      if (process.env.FILEWIRL_CAPTURE_DIR)
+        await page.screenshot({
+          path: resolve(
+            process.env.FILEWIRL_CAPTURE_DIR,
+            `ico-${width}-${theme}.png`,
+          ),
+        });
+      await page.getByRole("button", { name: "WebP", exact: true }).click();
       await page.getByRole("button", { name: "Before", exact: true }).click();
       await page
         .getByRole("checkbox", { name: "Crop image", exact: true })
@@ -1498,7 +1555,7 @@ try {
       );
       await context.close();
       console.log(
-        `✓ ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, edit trials/cancellation, PNG effort controls, saved comparison, sizes, keyboard, appearance and accessibility`,
+        `✓ ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, edit trials/cancellation, PNG effort/ICO controls, saved comparison, sizes, keyboard, appearance and accessibility`,
       );
     }
 } finally {

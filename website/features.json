@@ -16,7 +16,7 @@
         {
           "id": "image-convert",
           "name": "Convert images",
-          "description": "Static JPEG, PNG, lossless WebP, single-page 8-bit TIFF and sRGB BMP. Profiled BMP exports require explicit sRGB conversion.",
+          "description": "Static JPEG, PNG, lossless WebP, single-page 8-bit TIFF, sRGB BMP and ICO. ICO imports use the largest image; profiled BMP/ICO exports require explicit sRGB conversion.",
           "status": "source"
         },
         {
@@ -113,6 +113,12 @@
           "id": "image-preview",
           "name": "Image previews and comparison",
           "description": "Local thumbnails, colour-managed previews up to 2048 pixels, zoom and keyboard panning. Compare originals with saved copies or trial edits and see encoded sizes before saving; temporary trials are removed.",
+          "status": "source"
+        },
+        {
+          "id": "image-icons",
+          "name": "Create icon sizes",
+          "description": "Create PNG-backed ICO files with up to 16 square sizes, transparent centred padding and opt-in enlargement. Preview the largest image before saving.",
           "status": "source"
         }
       ]

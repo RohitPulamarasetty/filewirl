@@ -97,7 +97,14 @@ fn all_static_formats_are_supported_and_invalid_counts_or_cancellation_write_not
         let source =
             image::DynamicImage::ImageRgba8(RgbaImage::from_pixel(8, 8, Rgba([180, 130, 90, 255])))
                 .into_rgb8();
-        source.save(&input).unwrap();
+        if format == Format::Ico {
+            image::DynamicImage::ImageRgb8(source)
+                .into_rgba8()
+                .save(&input)
+                .unwrap();
+        } else {
+            source.save(&input).unwrap();
+        }
         let before = fs::read(&input).unwrap();
         let result = palette(&input, 3, &Cancellation::default()).unwrap();
         assert!(!result.colours.is_empty());
@@ -114,5 +121,5 @@ fn all_static_formats_are_supported_and_invalid_counts_or_cancellation_write_not
     let cancel = Cancellation::default();
     cancel.cancel();
     assert!(matches!(palette(&input, 5, &cancel), Err(Error::Cancelled)));
-    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 5);
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 6);
 }

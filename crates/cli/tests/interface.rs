@@ -21,7 +21,7 @@ fn capabilities_are_machine_readable_and_truthful() {
         .unwrap();
     assert!(out.status.success());
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(v["capabilities"].as_array().unwrap().len(), 5);
+    assert_eq!(v["capabilities"].as_array().unwrap().len(), 6);
     let webp = v["capabilities"]
         .as_array()
         .unwrap()
@@ -636,5 +636,60 @@ fn png_compression_flags_worker_and_capabilities_match_actual_outputs() {
             }
         );
     }
+    assert_eq!(std::fs::read(input).unwrap(), before);
+}
+
+#[test]
+fn ico_sizes_cli_worker_and_inspection_report_real_representations() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("icon-source.png");
+    image::RgbaImage::from_pixel(64, 32, image::Rgba([30, 90, 150, 128]))
+        .save(&input)
+        .unwrap();
+    let before = std::fs::read(&input).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .args([
+            "convert",
+            input.to_str().unwrap(),
+            "--to",
+            "ico",
+            "--icon-sizes",
+            "16,32,64",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let result = &value["results"][0]["result"];
+    let path = result["output"].as_str().unwrap();
+    assert_eq!(
+        result["icon_images"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|image| image["width"].as_u64().unwrap())
+            .collect::<Vec<_>>(),
+        [16, 32, 64]
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .args(["inspect", path])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let info: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(info["width"], 64);
+    assert_eq!(info["icon_images"][2]["selected"], true);
+    let request = serde_json::json!({"protocol":1,"input":input,"to":"ico","options":{"icon_sizes":[24,48]},"output_dir":null});
+    let output = worker(serde_json::to_string(&request).unwrap().as_bytes());
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
     assert_eq!(std::fs::read(input).unwrap(), before);
 }

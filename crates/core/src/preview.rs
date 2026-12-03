@@ -5,14 +5,14 @@ use image::{DynamicImage, GenericImageView, Rgba, RgbaImage};
 // Area sampling keeps only one pixel accumulator, plus the bounded output.
 // Filter in the retained profile's linear RGB before converting to display sRGB.
 pub(crate) fn thumbnail(
-    image: DynamicImage,
+    image: &DynamicImage,
     width: u32,
     height: u32,
     colour: Option<&RgbTransfer>,
     cancel: &Cancellation,
 ) -> Result<DynamicImage, Error> {
     if image.dimensions() == (width, height) {
-        return Ok(image);
+        return Ok(image.clone());
     }
     if width == 0
         || height == 0

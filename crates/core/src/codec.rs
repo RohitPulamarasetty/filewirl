@@ -44,6 +44,7 @@ fn load(path: &Path, cancel: &Cancellation) -> Result<Input, Error> {
         image::ImageFormat::WebP => Format::Webp,
         image::ImageFormat::Tiff => Format::Tiff,
         image::ImageFormat::Bmp => Format::Bmp,
+        image::ImageFormat::Ico => Format::Ico,
         _ => return Err(Error::Unsupported),
     };
     if let Some(extension) = path
@@ -67,9 +68,13 @@ fn decoder(bytes: &[u8], format: Format) -> Result<Decoder<'_>, Error> {
     limits.max_image_width = Some(MAX_DIMENSION);
     limits.max_image_height = Some(MAX_DIMENSION);
     limits.max_alloc = Some(MAX_DECODE_BYTES);
-    let mut reader = ImageReader::with_format(Cursor::new(bytes), format.image_format());
-    reader.limits(limits);
-    let decoder = reader.into_decoder()?;
+    let decoder: Decoder<'_> = if format == Format::Ico {
+        crate::ico::decoder(bytes, limits)?
+    } else {
+        let mut reader = ImageReader::with_format(Cursor::new(bytes), format.image_format());
+        reader.limits(limits);
+        Box::new(reader.into_decoder()?)
+    };
     let (w, h) = decoder.dimensions();
     if w == 0
         || h == 0
@@ -84,7 +89,7 @@ fn decoder(bytes: &[u8], format: Format) -> Result<Decoder<'_>, Error> {
     ) {
         return Err(Error::Colour);
     }
-    Ok(Box::new(decoder))
+    Ok(decoder)
 }
 fn profile(
     decoder: &mut Decoder<'_>,
@@ -126,6 +131,15 @@ pub fn inspect(path: &Path, cancel: &Cancellation) -> Result<ImageInfo, Error> {
         .is_none_or(|bytes| RgbTransfer::new(bytes).is_ok());
     let has_icc_profile = icc.is_some();
     Ok(ImageInfo {
+        icon_images: if input.format == Format::Ico {
+            crate::ico::directory(&input.bytes)?
+                .entries
+                .into_iter()
+                .map(|entry| entry.info)
+                .collect()
+        } else {
+            vec![]
+        },
         format: input.format,
         width: if swaps(orientation) { h } else { w },
         height: if swaps(orientation) { w } else { h },
@@ -187,7 +201,8 @@ pub fn make_preview(
     } else {
         (width, height)
     };
-    image = crate::preview::thumbnail(image, raster_width, raster_height, colour.as_ref(), cancel)?;
+    image =
+        crate::preview::thumbnail(&image, raster_width, raster_height, colour.as_ref(), cancel)?;
     image.apply_orientation(orientation);
     if let Some(profile) = &icc {
         image = crate::colour::to_srgb(image, profile, cancel)?;
@@ -314,7 +329,7 @@ pub fn convert(
         };
     } else if icc.is_some() && !request.to.supports_icc() {
         return Err(Error::InvalidOptions(
-            "BMP cannot retain an ICC profile. Choose Convert to sRGB or another output format."
+            "This output format cannot retain an ICC profile. Choose Convert to sRGB or another output format."
                 .into(),
         ));
     }
@@ -438,7 +453,11 @@ pub fn convert(
     }
     progress(Stage::Encoding);
     cancel.check()?;
-    let (bytes, width, height, quality) = if let Some(target) = options.target_bytes {
+    let (bytes, width, height, quality) = if request.to == Format::Ico {
+        let (bytes, width, height) =
+            crate::ico::encode(&img, &options.icon_sizes, options.allow_upscale, cancel)?;
+        (bytes, width, height, None)
+    } else if let Some(target) = options.target_bytes {
         fit_jpeg(
             &img,
             icc.as_deref(),
@@ -475,6 +494,9 @@ pub fn convert(
     }
     if image::guess_format(&bytes).ok() != Some(request.to.image_format()) {
         return Err(Error::InvalidOutput);
+    }
+    if request.to == Format::Ico {
+        crate::ico::validate_output(&bytes, cancel)?;
     }
     crate::metadata::validate_output(
         &bytes,
@@ -518,6 +540,15 @@ pub fn convert(
         request.to,
         options.name_index,
     )?;
+    let icon_images = if request.to == Format::Ico {
+        crate::ico::directory(&bytes)?
+            .entries
+            .into_iter()
+            .map(|entry| entry.info)
+            .collect()
+    } else {
+        vec![]
+    };
     let output = output::commit(
         &bytes,
         &input.path,
@@ -527,6 +558,7 @@ pub fn convert(
         cancel,
     )?;
     Ok(Completed {
+        icon_images,
         input: input.path,
         output,
         format: request.to,
@@ -563,6 +595,10 @@ fn encode(
     let img = expanded.as_ref().unwrap_or(img);
     let mut bytes = BoundedBytes::default();
     match to {
+        Format::Ico => {
+            return crate::ico::encode(img, &[], false, &Cancellation::default())
+                .map(|result| result.0);
+        }
         Format::Jpeg => {
             let mut e = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, quality);
             if let Some(p) = icc {
@@ -871,6 +907,15 @@ pub(crate) fn resize(
 // Parse bounded chunk boundaries, not arbitrary byte matches inside compressed pixels.
 fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
     match format {
+        Format::Ico => {
+            let directory = crate::ico::directory(bytes)?;
+            for entry in directory.entries {
+                if entry.png {
+                    check_container(entry.data, Format::Png)?;
+                }
+            }
+            return Ok(());
+        }
         Format::Tiff => return check_tiff(bytes).map(|_| ()),
         Format::Bmp => {
             if bytes.len() < 26 {

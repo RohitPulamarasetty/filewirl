@@ -76,16 +76,18 @@ struct WirlAction: Sendable {
   static func forSelection(_ infos: [ImageInfo]) -> [WirlAction] {
     guard !infos.isEmpty else { return [] }
     var values: [WirlAction] = []
+    let iconInput = infos.contains(where: { $0.format == "ico" })
     if !infos.allSatisfy({ $0.format == "webp" }) {
-      values.append(.init(title: "WebP", detail: "Lossless image", kind: .convert("webp")))
+      values.append(.init(title: "WebP", detail: iconInput ? "ICO inputs: largest image" : "Lossless image", kind: .convert("webp")))
     }
     if !infos.allSatisfy({ $0.format == "png" }) {
-      values.append(.init(title: "PNG", detail: "New PNG image", kind: .convert("png")))
+      values.append(.init(title: "PNG", detail: iconInput ? "ICO inputs: largest image" : "New PNG image", kind: .convert("png")))
     }
     if !infos.contains(where: { $0.hasAlpha && !$0.colourEditable }) {
       values.append(
-        .init(title: "JPEG", detail: "Quality 85 · white background", kind: .convert("jpeg")))
+        .init(title: "JPEG", detail: iconInput ? "ICO inputs: largest image" : "Quality 85 · white background", kind: .convert("jpeg")))
     }
+    if iconInput { return values }
     if infos.allSatisfy({ $0.colourEditable }) {
       values.append(.init(title: "Resize…", detail: "Keep proportions", kind: .resize))
     }
