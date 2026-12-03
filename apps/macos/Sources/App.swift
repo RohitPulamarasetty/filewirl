@@ -112,8 +112,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     panel.canChooseDirectories = false
     panel.allowsMultipleSelection = true
     panel.allowedContentTypes =
-      [.jpeg, .png] + [UTType(filenameExtension: "webp")].compactMap { $0 }
-    panel.message = "Choose static JPEG, PNG or WebP images. Originals stay untouched."
+      [.jpeg, .png, .tiff, .bmp] + [UTType(filenameExtension: "webp")].compactMap { $0 }
+    panel.message = "Choose static JPEG, PNG, WebP, TIFF or BMP images. Originals stay untouched."
     NSApp.activate(ignoringOtherApps: true)
     if panel.runModal() == .OK { present(panel.urls, dragging: false) }
   }

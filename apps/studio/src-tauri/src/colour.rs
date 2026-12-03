@@ -1,47 +1,13 @@
 use image::DynamicImage;
-use moxcms::{ColorProfile, Layout, RenderingIntent, TransformOptions};
 
-// Display previews use sRGB. Saved outputs retain their original profile and pixels.
-// Limit this path to RGB matrix/TRC profiles; LUT, HDR and non-RGB inputs remain unavailable.
-pub fn preview_srgb(image: DynamicImage, bytes: &[u8]) -> Option<DynamicImage> {
-    let pixels = u64::from(image.width()) * u64::from(image.height());
-    if pixels == 0 || pixels * 8 > filewirl_core::MAX_DECODE_BYTES {
-        return None;
-    }
-    let source = filewirl_core::colour::rgb_profile(bytes).ok()?;
-    let transform = source
-        .create_transform_8bit(
-            Layout::Rgba,
-            &ColorProfile::new_srgb(),
-            Layout::Rgba,
-            TransformOptions {
-                rendering_intent: RenderingIntent::RelativeColorimetric,
-                allow_use_cicp_transfer: false,
-                ..Default::default()
-            },
-        )
-        .ok()?;
-    let mut rgba = image.into_rgba8();
-    let mut row = vec![0; rgba.width() as usize * 4];
-    for pixels in rgba.as_mut().chunks_exact_mut(row.len()) {
-        transform.transform(pixels, &mut row).ok()?;
-        for (pixel, converted) in pixels
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(row.as_chunks::<4>().0)
-        {
-            // Alpha is coverage, never a colour channel or premultiplied input.
-            pixel[..3].copy_from_slice(&converted[..3]);
-        }
-    }
-    rgba.set_color_space(image::metadata::Cicp::SRGB).ok()?;
-    Some(DynamicImage::ImageRgba8(rgba))
+pub fn preview_srgb(image:DynamicImage, bytes:&[u8])->Option<DynamicImage> {
+    filewirl_core::colour::to_srgb(image,bytes,&filewirl_core::Cancellation::default()).ok()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use moxcms::ColorProfile;
     use image::{Rgba, RgbaImage};
 
     #[test]

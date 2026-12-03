@@ -24,7 +24,7 @@ Filewirl is a free, open-source desktop file utility being built to convert, com
 
 ### Working in the core
 
-- Static JPEG, PNG and WebP conversion; WebP output is lossless.
+- Static JPEG, PNG, WebP, single-page 8-bit TIFF and sRGB BMP conversion. Lossless formats retain decoded samples; profiled BMP exports require explicit sRGB conversion.
 - JPEG quality and measured target-byte compression, with optional downscaling.
 - Pixel cropping with a visual preview and aspect presets, percentage or pixel resizing, explicit exact dimensions, rotation, flips and orientation normalization.
 - Canvas sizing with anchor positions and transparent or coloured backgrounds, plus pixel borders.

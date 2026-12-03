@@ -7,7 +7,7 @@ mod geometry;
 mod output;
 mod types;
 
-pub use codec::{convert, inspect};
+pub use codec::{convert, inspect, tiff_rgb_profile};
 pub use types::*;
 
 use sha2::{Digest, Sha256};
@@ -127,9 +127,12 @@ pub fn capabilities() -> Vec<Capability> {
                 Format::Webp => "Static lossless WebP",
                 Format::Jpeg => "JPEG with explicit quality and alpha background",
                 Format::Png => "Static PNG",
+                Format::Tiff => "Single-page lossless 8-bit TIFF",
+                Format::Bmp => "Lossless sRGB BMP (explicit sRGB conversion for profiled inputs)",
             }
             .into(),
             supports_crop: true,
+            supports_icc: format.supports_icc(),
             supports_canvas: true,
             supports_border: true,
             supports_colour_adjustments: true,

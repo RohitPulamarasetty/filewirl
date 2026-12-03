@@ -136,3 +136,51 @@ pub(crate) fn encoded(v: f32) -> u8 {
     };
     (s * 255.0).round().clamp(0.0, 255.0) as u8
 }
+
+/// Convert an owned 8-bit RGB image to sRGB without changing alpha.
+pub fn to_srgb(
+    image: image::DynamicImage,
+    profile: &[u8],
+    cancel: &crate::Cancellation,
+) -> Result<image::DynamicImage, Error> {
+    let pixels = u64::from(image.width()) * u64::from(image.height());
+    if pixels == 0 || pixels * 8 > crate::MAX_DECODE_BYTES {
+        return Err(Error::TooLarge);
+    }
+    let source = rgb_profile(profile)?;
+    let transform = source
+        .create_transform_8bit(
+            moxcms::Layout::Rgba,
+            &ColorProfile::new_srgb(),
+            moxcms::Layout::Rgba,
+            moxcms::TransformOptions {
+                rendering_intent: moxcms::RenderingIntent::RelativeColorimetric,
+                allow_use_cicp_transfer: false,
+                ..Default::default()
+            },
+        )
+        .map_err(|_| Error::Colour)?;
+    let alpha = image.color().has_alpha();
+    let mut rgba = image.into_rgba8();
+    let mut row = vec![0; rgba.width() as usize * 4];
+    for values in rgba.as_mut().chunks_exact_mut(row.len()) {
+        cancel.check()?;
+        transform
+            .transform(values, &mut row)
+            .map_err(|_| Error::Colour)?;
+        for (pixel, converted) in values
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(row.as_chunks::<4>().0)
+        {
+            pixel[..3].copy_from_slice(&converted[..3]);
+        }
+    }
+    rgba.set_color_space(image::metadata::Cicp::SRGB)?;
+    Ok(if alpha {
+        image::DynamicImage::ImageRgba8(rgba)
+    } else {
+        image::DynamicImage::ImageRgb8(image::DynamicImage::ImageRgba8(rgba).into_rgb8())
+    })
+}

@@ -21,7 +21,7 @@ fn capabilities_are_machine_readable_and_truthful() {
         .unwrap();
     assert!(out.status.success());
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(v["capabilities"].as_array().unwrap().len(), 3);
+    assert_eq!(v["capabilities"].as_array().unwrap().len(), 5);
     let webp = v["capabilities"]
         .as_array()
         .unwrap()
