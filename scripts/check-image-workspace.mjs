@@ -442,6 +442,44 @@ try {
         "Trial numbering matches the selected image's batch position",
       );
       await page.locator(".file-item").nth(0).click();
+      await page.getByRole("button", { name: "PNG", exact: true }).click();
+      const pngEffort = page.getByRole("combobox", {
+        name: "PNG compression",
+        exact: true,
+      });
+      await pngEffort.selectOption("high");
+      await page
+        .getByRole("button", { name: "Preview selected image", exact: true })
+        .click();
+      await page.waitForFunction(
+        () =>
+          window.__editRequests.length === 5 &&
+          document.querySelector(".edit-preview-note"),
+      );
+      assert.equal(
+        await page.evaluate(
+          () => window.__editRequests.at(-1).options.png_compression,
+        ),
+        "high",
+      );
+      assert.equal(
+        await page.evaluate(() => window.__editRequests.at(-1).format),
+        "png",
+      );
+      if (process.env.FILEWIRL_CAPTURE_DIR)
+        await page.screenshot({
+          path: resolve(
+            process.env.FILEWIRL_CAPTURE_DIR,
+            `png-${width}-${theme}.png`,
+          ),
+        });
+      await page.getByRole("button", { name: "WebP", exact: true }).click();
+      assert.equal(
+        await pngEffort.count(),
+        0,
+        "PNG compression is scoped to PNG output",
+      );
+      await page.getByRole("button", { name: "Before", exact: true }).click();
       await page
         .getByRole("checkbox", { name: "Crop image", exact: true })
         .check();
@@ -469,6 +507,12 @@ try {
       await field("Y").fill("20");
       await field("Crop height").fill("40");
       await run.click();
+      assert.equal(
+        await page.evaluate(
+          () => window.__cropRequests[0].options.png_compression,
+        ),
+        null,
+      );
       assert.deepEqual(
         await page.evaluate(() => window.__cropRequests[0].options.crop),
         { x: 280, y: 20, width: 30, height: 40 },
@@ -1454,7 +1498,7 @@ try {
       );
       await context.close();
       console.log(
-        `✓ ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, edit trials/cancellation, saved comparison, sizes, keyboard, appearance and accessibility`,
+        `✓ ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, edit trials/cancellation, PNG effort controls, saved comparison, sizes, keyboard, appearance and accessibility`,
       );
     }
 } finally {

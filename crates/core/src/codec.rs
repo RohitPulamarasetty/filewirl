@@ -1,7 +1,7 @@
 use crate::colour::{RgbTransfer, encoded, linear};
 use crate::{
     Cancellation, ColourPolicy, Completed, Error, Format, ImageInfo, MAX_DECODE_BYTES,
-    MAX_DIMENSION, MAX_INPUT_BYTES, MAX_PIXELS, Options, Request, Stage, output,
+    MAX_DIMENSION, MAX_INPUT_BYTES, MAX_PIXELS, Options, PngCompression, Request, Stage, output,
 };
 use image::{
     ColorType, DynamicImage, GenericImageView, ImageDecoder, ImageEncoder, ImageReader, Limits,
@@ -456,6 +456,7 @@ pub fn convert(
                 options.quality.unwrap_or(85),
                 icc.as_deref(),
                 exif,
+                options.png_compression.unwrap_or(PngCompression::Fast),
             )?,
             img.width(),
             img.height(),
@@ -534,6 +535,8 @@ pub fn convert(
         width,
         height,
         quality,
+        png_compression: (request.to == Format::Png)
+            .then_some(options.png_compression.unwrap_or(PngCompression::Fast)),
         duration_ms: start.elapsed().as_millis(),
         metadata_removed: metadata.is_none(),
         metadata_retained: metadata.map(|packet| packet.retained).unwrap_or_default(),
@@ -548,6 +551,7 @@ fn encode(
     quality: u8,
     icc: Option<&[u8]>,
     exif: Option<&[u8]>,
+    png_compression: PngCompression,
 ) -> Result<Vec<u8>, Error> {
     // BMP palettes cannot carry luma-alpha; TIFF has no LA8 encoder. Expand those
     // samples explicitly so every accepted alpha channel survives the export.
@@ -572,7 +576,13 @@ fn encode(
             e.encode_image(img)?;
         }
         Format::Png => {
-            let mut e = image::codecs::png::PngEncoder::new(&mut bytes);
+            use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+            let compression = match png_compression {
+                PngCompression::Fast => CompressionType::Fast,
+                PngCompression::Balanced => CompressionType::Default,
+                PngCompression::High => CompressionType::Best,
+            };
+            let mut e = PngEncoder::new_with_quality(&mut bytes, compression, FilterType::Adaptive);
             if let Some(p) = icc {
                 e.set_icc_profile(p.to_vec())
                     .map_err(image::ImageError::Unsupported)?
@@ -735,13 +745,20 @@ fn fit_jpeg(
         let image = scaled.as_ref().unwrap_or(img);
         let floor = options.min_quality;
         let ceiling = options.quality.unwrap_or(90);
-        let mut best = encode(image, Format::Jpeg, floor, icc, exif)?;
+        let mut best = encode(image, Format::Jpeg, floor, icc, exif, PngCompression::Fast)?;
         let mut best_quality = floor;
         if best.len() as u64 > target {
             continue;
         }
         cancel.check()?;
-        let high = encode(image, Format::Jpeg, ceiling, icc, exif)?;
+        let high = encode(
+            image,
+            Format::Jpeg,
+            ceiling,
+            icc,
+            exif,
+            PngCompression::Fast,
+        )?;
         if high.len() as u64 <= target {
             return Ok((high, w, h, Some(ceiling)));
         }
@@ -752,7 +769,7 @@ fn fit_jpeg(
                 break;
             }
             let middle = low + (high - low) / 2;
-            let encoded = encode(image, Format::Jpeg, middle, icc, exif)?;
+            let encoded = encode(image, Format::Jpeg, middle, icc, exif, PngCompression::Fast)?;
             if encoded.len() as u64 <= target {
                 best = encoded;
                 best_quality = middle;
@@ -1087,7 +1104,15 @@ mod writer_tests {
         let profile_bytes = moxcms::ColorProfile::new_adobe_rgb().encode().unwrap();
         let image =
             DynamicImage::ImageRgba8(RgbaImage::from_pixel(1, 1, Rgba([186, 186, 186, 255])));
-        let bytes = encode(&image, Format::Tiff, 85, Some(&profile_bytes), None).unwrap();
+        let bytes = encode(
+            &image,
+            Format::Tiff,
+            85,
+            Some(&profile_bytes),
+            None,
+            PngCompression::Fast,
+        )
+        .unwrap();
         assert_eq!(
             image::guess_format(&bytes).unwrap(),
             image::ImageFormat::Tiff

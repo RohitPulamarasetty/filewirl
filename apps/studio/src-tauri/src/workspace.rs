@@ -227,6 +227,7 @@ struct Workspace {
     drop_updates: Mutex<Option<Channel<ImageDropUpdate>>>,
     drop_cancel: Mutex<Option<Arc<Cancellation>>>,
     smoke_resize: Option<Options>,
+    smoke_format: Option<Format>,
 }
 #[derive(Clone, Copy, Default)]
 enum SmokeMode {
@@ -250,6 +251,7 @@ impl Drop for PreviewPermit {
 }
 #[derive(Serialize)]
 struct Bootstrap {
+    format: Option<Format>,
     destination: Option<Destination>,
     files: Vec<Selected>,
     watermark: Option<Selected>,
@@ -265,6 +267,7 @@ struct Bootstrap {
 }
 #[derive(Serialize)]
 struct EditPreview {
+    png_compression: Option<filewirl_core::PngCompression>,
     input_id: String,
     width: u32,
     height: u32,
@@ -279,6 +282,7 @@ struct Progress {
 }
 #[derive(Serialize)]
 struct ResultFile {
+    png_compression: Option<filewirl_core::PngCompression>,
     metadata_retained: Vec<String>,
     id: String,
     name: String,
@@ -486,6 +490,7 @@ fn bootstrap(state: &Workspace) -> Bootstrap {
     let drop_smoke = opening && state.smoke_receipt.is_some();
     let inner = state.inner.lock().unwrap();
     Bootstrap {
+        format: state.smoke_format,
         files: inner.files.clone(),
         watermark: inner.watermark.clone(),
         destination: inner.destination.clone(),
@@ -1096,6 +1101,7 @@ async fn preview_edits(
             }
             worker.cancellation().check().map_err(|e| e.to_string())?;
             Ok(EditPreview {
+                png_compression: done.png_compression,
                 input_id: file.id,
                 width: done.width,
                 height: done.height,
@@ -1241,6 +1247,7 @@ async fn run_job(
                         .to_string_lossy()
                         .into();
                     result.results.push(ResultFile {
+                        png_compression: done.png_compression,
                         metadata_retained: done.metadata_retained,
                         id: id.clone(),
                         name,
@@ -1434,6 +1441,21 @@ pub fn start() {
     }
     if workspace.smoke_receipt.is_some()
         && !workspace.smoke_checksum
+        && let Some(index) = args.iter().position(|arg| arg == "--to")
+    {
+        match args
+            .get(index + 1)
+            .and_then(|value| value.parse::<Format>().ok())
+        {
+            Some(format) => workspace.smoke_format = Some(format),
+            None => {
+                eprintln!("The output test format is invalid.");
+                std::process::exit(1);
+            }
+        }
+    }
+    if workspace.smoke_receipt.is_some()
+        && !workspace.smoke_checksum
         && let Some(index) = args.iter().position(|arg| arg == "--crop")
     {
         let crop = args
@@ -1458,10 +1480,11 @@ pub fn start() {
         let options = args
             .get(index + 1)
             .and_then(|value| serde_json::from_str::<Options>(value).ok());
-        if options
-            .as_ref()
-            .is_none_or(|options| options.validate(Format::Webp).is_err())
-        {
+        if options.as_ref().is_none_or(|options| {
+            options
+                .validate(workspace.smoke_format.unwrap_or(Format::Webp))
+                .is_err()
+        }) {
             eprintln!("The resize test settings are invalid.");
             std::process::exit(1);
         }

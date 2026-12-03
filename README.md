@@ -25,7 +25,7 @@ Filewirl is a free, open-source desktop file utility being built to convert, com
 ### Working in the core
 
 - Static JPEG, PNG, WebP, single-page 8-bit TIFF and sRGB BMP conversion. Lossless formats retain decoded samples; profiled BMP exports require explicit sRGB conversion.
-- JPEG quality and measured target-byte compression, with optional downscaling.
+- JPEG quality and measured target-byte compression, with optional downscaling. Lossless PNG encoding with Fast, Balanced and High effort controls, including edit previews and measured sizes.
 - Pixel cropping with a visual preview and aspect presets, percentage or pixel resizing, explicit exact dimensions, rotation, flips and orientation normalization.
 - Inspect EXIF/GPS details and explicitly retain authorship, camera, capture-date or GPS groups in JPEG, PNG, WebP and TIFF copies. EXIF/XMP removal remains the default; colour profiles are handled separately.
 - Image thumbnails, colour-managed previews up to 2048 pixels, zoom and keyboard panning, plus comparisons with saved copies or trial edits. Preview edits and encoded sizes before exporting; temporary trial files are removed before the preview returns.
