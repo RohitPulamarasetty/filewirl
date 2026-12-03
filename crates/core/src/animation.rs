@@ -69,6 +69,14 @@ pub fn inspect_animation(path: &Path, cancel: &Cancellation) -> Result<Animation
     Ok(load(path, cancel)?.info)
 }
 fn decode(input: &Input, index: u16, cancel: &Cancellation) -> Result<RgbaImage, Error> {
+    composite(input, index, cancel, |_, _| Ok(()))
+}
+fn composite(
+    input: &Input,
+    index: u16,
+    cancel: &Cancellation,
+    mut visit: impl FnMut(u16, &RgbaImage) -> Result<(), Error>,
+) -> Result<RgbaImage, Error> {
     if usize::from(index) >= input.info.frames.len() {
         return Err(Error::InvalidOptions(
             "Choose an existing frame (zero-based index).".into(),
@@ -135,6 +143,7 @@ fn decode(input: &Input, index: u16, cancel: &Cancellation) -> Result<RgbaImage,
                 source_row += 1;
             }
         }
+        visit(n, &canvas)?;
         if n == index {
             input.unchanged()?;
             cancel.check()?;
@@ -243,5 +252,150 @@ pub fn extract_animation_frame(
         height: frame.height(),
         bytes: bytes.len() as u64,
         delay_ms: input.info.frames[usize::from(index)].delay_ms,
+    })
+}
+
+#[derive(serde::Serialize)]
+struct ExportFrame {
+    file: String,
+    index: u16,
+    delay_ms: u32,
+    bytes: u64,
+}
+#[derive(serde::Serialize)]
+struct ExportManifest {
+    protocol: u8,
+    format: &'static str,
+    canvas_policy: &'static str,
+    width: u32,
+    height: u32,
+    loop_count: Option<u16>,
+    duration_ms: u64,
+    frames: Vec<ExportFrame>,
+}
+fn write_stage(path: &Path, bytes: &[u8], cancel: &Cancellation) -> Result<(), Error> {
+    use std::io::{Seek, Write};
+    let mut options = fs::OpenOptions::new();
+    options.read(true).write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    file.seek(std::io::SeekFrom::Start(0))?;
+    let mut buffer = [0u8; 64 * 1024];
+    for expected in bytes.chunks(buffer.len()) {
+        cancel.check()?;
+        let actual = &mut buffer[..expected.len()];
+        file.read_exact(actual)?;
+        if actual != expected {
+            return Err(Error::InvalidOutput);
+        }
+    }
+    if file.metadata()?.len() != bytes.len() as u64 {
+        return Err(Error::InvalidOutput);
+    }
+    Ok(())
+}
+/// Extract every composited frame and raw timing into one exclusively committed folder.
+pub fn extract_animation_frames(
+    path: &Path,
+    output_dir: Option<&Path>,
+    cancel: &Cancellation,
+) -> Result<crate::ExportedAnimationFrames, Error> {
+    extract_animation_frames_with_progress(path, output_dir, cancel, |_, _| {})
+}
+/// Report each staged, decoded and read-back-verified frame, without predicting time.
+pub fn extract_animation_frames_with_progress(
+    path: &Path,
+    output_dir: Option<&Path>,
+    cancel: &Cancellation,
+    mut progress: impl FnMut(u16, u16),
+) -> Result<crate::ExportedAnimationFrames, Error> {
+    if !cfg!(any(target_os = "macos", target_os = "linux", windows)) {
+        return Err(Error::InvalidOptions(
+            "Grouped frame export is unavailable on this platform.".into(),
+        ));
+    }
+    let input = load(path, cancel)?;
+    let directory = output_dir
+        .or_else(|| input.path.parent())
+        .ok_or_else(|| invalid("The source needs a parent folder."))?
+        .canonicalize()?;
+    if !directory.is_dir() {
+        return Err(Error::InvalidOptions(
+            "Choose an existing output folder.".into(),
+        ));
+    }
+    let stage = tempfile::Builder::new()
+        .prefix(".filewirl-frames-")
+        .tempdir_in(&directory)?;
+    let mut records = Vec::with_capacity(input.info.frames.len());
+    let mut total = 0u64;
+    let last = (input.info.frames.len() - 1) as u16;
+    drop(composite(&input, last, cancel, |index, frame| {
+        cancel.check()?;
+        let bytes = png(frame, MAX_INPUT_BYTES)?;
+        let verified =
+            image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)?.into_rgba8();
+        if &verified != frame {
+            return Err(Error::InvalidOutput);
+        }
+        drop(verified);
+        cancel.check()?;
+        total = total
+            .checked_add(bytes.len() as u64)
+            .filter(|sum| *sum <= crate::MAX_FRAME_EXPORT_BYTES)
+            .ok_or(Error::TooLarge)?;
+        let name = format!("frame-{:03}.png", u32::from(index) + 1);
+        write_stage(&stage.path().join(&name), &bytes, cancel)?;
+        records.push(ExportFrame {
+            file: name,
+            index,
+            delay_ms: input.info.frames[usize::from(index)].delay_ms,
+            bytes: bytes.len() as u64,
+        });
+        progress(index + 1, input.info.frames.len() as u16);
+        cancel.check()?;
+        Ok(())
+    })?);
+    let manifest = ExportManifest {
+        protocol: 1,
+        format: "png",
+        canvas_policy: "transparent_web",
+        width: input.info.width,
+        height: input.info.height,
+        loop_count: input.info.loop_count,
+        duration_ms: input.info.duration_ms,
+        frames: records,
+    };
+    let json = serde_json::to_vec_pretty(&manifest).map_err(|_| Error::InvalidOutput)?;
+    if json.len() > 128 * 1024 {
+        return Err(Error::TooLarge);
+    }
+    total = total
+        .checked_add(json.len() as u64)
+        .filter(|sum| *sum <= crate::MAX_FRAME_EXPORT_BYTES)
+        .ok_or(Error::TooLarge)?;
+    write_stage(&stage.path().join("frames.json"), &json, cancel)?;
+    input.unchanged()?;
+    cancel.check()?;
+    let mut name = OsString::from(
+        input
+            .path
+            .file_stem()
+            .ok_or_else(|| invalid("The source needs a name."))?,
+    );
+    name.push("-frames");
+    let output = crate::output::commit_directory(stage, &directory, &name, cancel)?;
+    Ok(crate::ExportedAnimationFrames {
+        output,
+        frames: input.info.frames.len() as u16,
+        width: input.info.width,
+        height: input.info.height,
+        bytes: total,
     })
 }

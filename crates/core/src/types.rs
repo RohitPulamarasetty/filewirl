@@ -557,6 +557,7 @@ pub enum FileOperation {
     Metadata,
     AnimationInfo,
     ExtractFrame { index: u16 },
+    ExtractFrames,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -604,6 +605,17 @@ pub struct ExtractedFrame {
     pub height: u32,
     pub bytes: u64,
     pub delay_ms: u32,
+}
+
+pub const MAX_FRAME_EXPORT_BYTES: u64 = 512 * 1024 * 1024;
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExportedAnimationFrames {
+    pub output: PathBuf,
+    pub frames: u16,
+    pub width: u32,
+    pub height: u32,
+    /// Total PNG and manifest bytes; filesystem overhead is excluded.
+    pub bytes: u64,
 }
 
 #[derive(Debug)]

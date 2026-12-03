@@ -124,7 +124,7 @@
         {
           "id": "image-animation-frames",
           "name": "Inspect GIF animation frames",
-          "description": "Inspect stored timing and repeats, preview an explicit frame and save its composited appearance as a new PNG. Uses transparent web-style canvas disposal; other players can differ.",
+          "description": "Inspect stored timing and repeats, preview or save an explicit frame, or extract all frames and a timing manifest into a new folder. Uses transparent web-style canvas disposal; other players can differ.",
           "status": "source"
         }
       ]

@@ -141,6 +141,29 @@ try {
                 window.__animationPreviews.push(args);
                 return preview;
               }
+              if (command === "save_animation_frames") {
+                window.__folderSaves ??= [];
+                window.__folderSaves.push(args);
+                args.progress.onmessage({
+                  stage: "encoding",
+                  completed_frames: 1,
+                  total_frames: 3,
+                });
+                if (window.__holdFrames) {
+                  await new Promise(
+                    (resolve) => (window.__releaseFrames = resolve),
+                  );
+                  throw "Cancelled.";
+                }
+                return {
+                  id: "frames-token",
+                  name: "motion-frames",
+                  frames: 3,
+                  width: 200,
+                  height: 100,
+                  bytes: 4096,
+                };
+              }
               if (command === "save_animation_frame") {
                 window.__animationSaves ??= [];
                 window.__animationSaves.push(args);
@@ -234,6 +257,7 @@ try {
                 window.__editCancelled = true;
                 window.__releaseEditPreview?.();
                 window.__releaseAnimation?.();
+                window.__releaseFrames?.();
                 return null;
               }
               if (command === "preview_edits") {
@@ -1726,6 +1750,27 @@ try {
       assert.equal(frameRequest.id, "animation-token");
       assert.equal(frameRequest.index, 2);
       assert(!JSON.stringify(frameRequest).includes("path"));
+      const saveAllFrames = page.getByRole("button", {
+        name: "Save all frames as PNG",
+        exact: true,
+      });
+      await saveAllFrames.click();
+      const revealGroup = page.getByRole("button", {
+        name: "Reveal motion-frames",
+        exact: true,
+      });
+      await revealGroup.waitFor();
+      await revealGroup.click();
+      assert.equal(
+        await page.evaluate(() => window.__revealed),
+        "frames-token",
+      );
+      const groupRequest = await page.evaluate(() =>
+        window.__folderSaves.at(-1),
+      );
+      assert.equal(groupRequest.id, "animation-token");
+      assert(!("index" in groupRequest));
+      assert(!JSON.stringify(groupRequest).includes("path"));
       const animationAudit = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
         .analyze();
@@ -1776,10 +1821,32 @@ try {
         await revealFrame.isVisible(),
         "Completed frames stay available across workspace navigation",
       );
+      assert(await revealGroup.isVisible());
+      await page.evaluate(() => (window.__holdFrames = true));
+      await saveAllFrames.click();
+      await page
+        .getByText("Validated 1 of 3 frames…", { exact: true })
+        .waitFor();
+      assert(
+        await page
+          .getByRole("button", { name: "Animation frames", exact: true })
+          .isDisabled(),
+      );
+      await page
+        .getByRole("button", { name: "Cancel operation", exact: true })
+        .click();
+      await page
+        .getByText("Frame folder extraction stopped.", { exact: true })
+        .waitFor();
+      assert.equal(
+        await revealGroup.count(),
+        1,
+        "Cancellation retains completed folders",
+      );
 
       await context.close();
       console.log(
-        `✓ ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, edit trials/cancellation, PNG effort/ICO/GIF controls, animation frame selection/extraction/cancellation, saved comparison, sizes, keyboard, appearance and accessibility`,
+        `✓ ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, edit trials/cancellation, PNG effort/ICO/GIF controls, animation frame/folder extraction/progress/cancellation, saved comparison, sizes, keyboard, appearance and accessibility`,
       );
     }
 } finally {

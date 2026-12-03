@@ -32,6 +32,16 @@ try {
       execFileSync(engine, ["animation-info", input], { encoding: "utf8" }),
     );
     assert(info.frames.length > 1);
+    const group = JSON.parse(
+      execFileSync(engine, ["extract-frames", input], { encoding: "utf8" }),
+    );
+    const manifestBytes = await readFile(resolve(group.output, "frames.json"));
+    const manifest = JSON.parse(manifestBytes);
+    assert.equal(manifest.frames.length, info.frames.length);
+    assert.equal(manifest.loop_count, info.loop_count);
+    assert.equal(manifest.duration_ms, info.duration_ms);
+    assert.equal(manifest.canvas_policy, "transparent_web");
+    let groupBytes = manifestBytes.length;
     for (let index = 0; index < info.frames.length; index++) {
       const result = JSON.parse(
         execFileSync(
@@ -42,6 +52,21 @@ try {
       );
       const png = await readFile(result.output);
       assert.equal(result.bytes, png.length);
+      const record = manifest.frames[index];
+      assert.equal(record.index, index);
+      assert.equal(record.delay_ms, info.frames[index].delay_ms);
+      assert.equal(
+        record.file,
+        `frame-${String(index + 1).padStart(3, "0")}.png`,
+      );
+      const grouped = await readFile(resolve(group.output, record.file));
+      assert.deepEqual(
+        grouped,
+        png,
+        "Grouped frame matches the independently checked selected frame byte-for-byte",
+      );
+      assert.equal(record.bytes, grouped.length);
+      groupBytes += grouped.length;
       const difference = await page.evaluate(
         async ({ gif, png, index }) => {
           const decoder = new ImageDecoder({
@@ -101,11 +126,14 @@ try {
       );
       checked++;
     }
+    assert.equal(group.bytes, groupBytes);
+    assert.equal(group.frames, info.frames.length);
+    assert.equal((await readdir(group.output)).length, info.frames.length + 1);
     assert.deepEqual(await readFile(input), before, "Original GIF unchanged");
   }
   assert(checked > 0, "No animation fixtures checked");
   console.log(
-    `Independent Chromium GIF decoder: ${checked} exact composited frames, dimensions, measured PNG bytes and unchanged sources passed.`,
+    `Independent Chromium GIF decoder: ${checked} exact composited frames, grouped PNG/manifest bytes, raw timings, dimensions and unchanged sources passed.`,
   );
 } finally {
   await browser?.close();
