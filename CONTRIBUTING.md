@@ -73,3 +73,10 @@ macOS Login Items. System approval may be required. Shift-drag Wirl is a separat
 experimental opt-in. The Finder Service and menu-bar chooser work without Studio.
 Studio navigation supports tool search (Command/Ctrl-K), workspaces
 (Command/Ctrl-1 through 4), and a remembered compact sidebar (Command/Ctrl-\).
+
+For subsequent local updates, quit Filewirl and run
+`scripts/refresh-desktop-macos.sh`. It builds in a temporary directory, runs the
+native integration suite, installs the verified app in the same location, and
+removes temporary bundles on exit. It requires the same native test dependencies
+(Pillow, the website’s Playwright dependency and its installed Chromium). Compiler
+artifacts are reused from the user cache, or an explicit `CARGO_TARGET_DIR`.
