@@ -57,6 +57,69 @@ pub struct Crop {
     pub height: u32,
 }
 
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Anchor {
+    TopLeft,
+    Top,
+    TopRight,
+    Left,
+    #[default]
+    Center,
+    Right,
+    BottomLeft,
+    Bottom,
+    BottomRight,
+}
+impl Anchor {
+    pub(crate) fn position(self) -> (u32, u32) {
+        match self {
+            Self::TopLeft => (0, 0),
+            Self::Top => (1, 0),
+            Self::TopRight => (2, 0),
+            Self::Left => (0, 1),
+            Self::Center => (1, 1),
+            Self::Right => (2, 1),
+            Self::BottomLeft => (0, 2),
+            Self::Bottom => (1, 2),
+            Self::BottomRight => (2, 2),
+        }
+    }
+}
+impl FromStr for Anchor {
+    type Err = String;
+    fn from_str(value: &str) -> Result<Self, String> {
+        match value {
+            "top_left" => Ok(Self::TopLeft),
+            "top" => Ok(Self::Top),
+            "top_right" => Ok(Self::TopRight),
+            "left" => Ok(Self::Left),
+            "center" => Ok(Self::Center),
+            "right" => Ok(Self::Right),
+            "bottom_left" => Ok(Self::BottomLeft),
+            "bottom" => Ok(Self::Bottom),
+            "bottom_right" => Ok(Self::BottomRight),
+            _ => Err("Choose a canvas anchor, such as center or top_left.".into()),
+        }
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Canvas {
+    pub width: u32,
+    pub height: u32,
+    #[serde(default)]
+    pub anchor: Anchor,
+    #[serde(default)]
+    pub background: [u8; 4],
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Border {
+    pub width: u32,
+    pub colour: [u8; 4],
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields, default)]
 pub struct Adjustments {
@@ -87,6 +150,8 @@ impl Adjustments {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Options {
+    pub canvas: Option<Canvas>,
+    pub border: Option<Border>,
     pub adjustments: Adjustments,
     pub crop: Option<Crop>,
     /// JPEG quality, 1–100. WebP is lossless and has no quality slider.
@@ -112,6 +177,8 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
+            canvas: None,
+            border: None,
             adjustments: Adjustments::default(),
             crop: None,
             quality: None,
@@ -133,6 +200,26 @@ impl Default for Options {
 impl Options {
     pub fn validate(&self, to: Format) -> Result<(), Error> {
         self.adjustments.validate()?;
+        if self.canvas.as_ref().is_some_and(|v| {
+            v.width == 0
+                || v.height == 0
+                || v.width > MAX_DIMENSION
+                || v.height > MAX_DIMENSION
+                || u64::from(v.width) * u64::from(v.height) > MAX_PIXELS
+        }) {
+            return Err(Error::InvalidOptions(
+                "Canvas dimensions exceed the supported image bounds.".into(),
+            ));
+        }
+        if self
+            .border
+            .as_ref()
+            .is_some_and(|v| v.width == 0 || v.width > MAX_DIMENSION / 2)
+        {
+            return Err(Error::InvalidOptions(
+                "Border width must be positive and within image bounds.".into(),
+            ));
+        }
         if let Some(crop) = self.crop
             && (crop.width == 0
                 || crop.height == 0
@@ -245,6 +332,8 @@ pub struct Capability {
     pub output_format: Format,
     pub description: String,
     pub supports_crop: bool,
+    pub supports_canvas: bool,
+    pub supports_border: bool,
     pub supports_colour_adjustments: bool,
     pub supports_resize_percent: bool,
     pub supports_exact_resize: bool,
@@ -282,6 +371,7 @@ pub struct Completed {
 pub enum Stage {
     Reading,
     Decoding,
+    Transforming,
     Encoding,
     Validating,
     Committing,

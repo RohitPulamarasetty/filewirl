@@ -1,6 +1,16 @@
 <script lang="ts">
   type Rectangle = { x: number; y: number; width: number; height: number };
-  let { source, name, width, height, crop, disabled, onchange } = $props<{
+  let {
+    source,
+    name,
+    width,
+    height,
+    crop,
+    disabled,
+    onchange,
+    aspect = null,
+  } = $props<{
+    aspect?: [number, number] | null;
     source: string;
     name: string;
     width: number;
@@ -42,7 +52,7 @@
     event.preventDefault();
     svg.setPointerCapture(event.pointerId);
     anchor = { ...local, pointer: event.pointerId, previous: { ...crop } };
-    onchange({ x: local.x, y: local.y, width: 1, height: 1 });
+    if (!aspect) onchange({ x: local.x, y: local.y, width: 1, height: 1 });
   }
   function move(event: PointerEvent) {
     if (disabled || !anchor || anchor.pointer !== event.pointerId) return;
@@ -50,6 +60,37 @@
     if (!local) return;
     const x = Math.max(0, Math.min(width, local.x)),
       y = Math.max(0, Math.min(height, local.y));
+    if (aspect) {
+      const directionX = x < anchor.x ? -1 : 1,
+        directionY = y < anchor.y ? -1 : 1;
+      const availableX = directionX < 0 ? anchor.x : width - anchor.x;
+      const availableY = directionY < 0 ? anchor.y : height - anchor.y;
+      const limit = Math.floor(
+        Math.min(availableX / aspect[0], availableY / aspect[1]),
+      );
+      if (limit < 1) return;
+      const units = Math.max(
+        1,
+        Math.min(
+          limit,
+          Math.round(
+            Math.max(
+              Math.abs(x - anchor.x) / aspect[0],
+              Math.abs(y - anchor.y) / aspect[1],
+            ),
+          ),
+        ),
+      );
+      const cropWidth = units * aspect[0],
+        cropHeight = units * aspect[1];
+      onchange({
+        x: directionX < 0 ? anchor.x - cropWidth : anchor.x,
+        y: directionY < 0 ? anchor.y - cropHeight : anchor.y,
+        width: cropWidth,
+        height: cropHeight,
+      });
+      return;
+    }
     onchange({
       x: Math.min(anchor.x, x),
       y: Math.min(anchor.y, y),

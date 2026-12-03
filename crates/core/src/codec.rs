@@ -156,14 +156,22 @@ pub fn convert(
     let needs_colour = options.width.is_some()
         || options.height.is_some()
         || options.resize_percent.is_some()
-        || (has_alpha && request.to == Format::Jpeg)
+        || ((has_alpha || options.canvas.is_some() || options.border.is_some())
+            && request.to == Format::Jpeg)
         || (options.target_bytes.is_some() && options.allow_downscale)
-        || !options.adjustments.is_neutral();
+        || !options.adjustments.is_neutral()
+        || options
+            .canvas
+            .as_ref()
+            .is_some_and(|v| v.background[3] != 0)
+        || options.border.as_ref().is_some_and(|v| v.colour[3] != 0);
     let colour = if needs_colour {
         icc.as_deref().map(RgbTransfer::new).transpose()?
     } else {
         None
     };
+    progress(Stage::Transforming);
+    cancel.check()?;
     if let Some(crop) = options.crop {
         let (w, h) = img.dimensions();
         if crop.x >= w || crop.y >= h || crop.width > w - crop.x || crop.height > h - crop.y {
@@ -224,6 +232,13 @@ pub fn convert(
         img = img.flipv()
     }
     img = crate::adjustments::apply(img, &options.adjustments, colour.as_ref(), cancel)?;
+    img = crate::geometry::apply(
+        img,
+        options.canvas.as_ref(),
+        options.border.as_ref(),
+        colour.as_ref(),
+        cancel,
+    )?;
     if request.to == Format::Jpeg && img.color().has_alpha() {
         img = flatten(img, options.background, colour.as_ref(), cancel)?
     }

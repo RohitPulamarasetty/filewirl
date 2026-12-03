@@ -40,7 +40,7 @@
         {
           "id": "image-crop",
           "name": "Crop images",
-          "description": "Crop static JPEG, PNG and WebP with a visual preview or exact pixel coordinates. Supports batches.",
+          "description": "Crop static JPEG, PNG and WebP with a visual preview, aspect presets or exact pixel coordinates. Supports batches.",
           "status": "source"
         },
         {
@@ -53,6 +53,12 @@
           "id": "image-adjustments",
           "name": "Adjust image colours",
           "description": "Grayscale, exposure, contrast and saturation with retained supported RGB colour profiles. Choose a JPEG background.",
+          "status": "source"
+        },
+        {
+          "id": "image-canvas",
+          "name": "Canvas sizes and borders",
+          "description": "Position images on a transparent or coloured canvas and add pixel borders. Smaller canvases explicitly crop the edges.",
           "status": "source"
         },
         {
