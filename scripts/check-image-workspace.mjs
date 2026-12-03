@@ -81,6 +81,9 @@ try {
             },
           };
           window.__cropRequests = [];
+          window.__previewRequests = [];
+          window.__previewActive = 0;
+          window.__previewMaximum = 0;
           window.__TAURI_INTERNALS__ = {
             metadata: {
               currentWindow: { label: "studio" },
@@ -118,7 +121,16 @@ try {
                     info: { ...file.info, width: 320, height: 240 },
                   },
                 ];
-              if (command === "preview_image") return preview;
+              if (command === "preview_image") {
+                window.__previewRequests.push(args);
+                window.__previewMaximum = Math.max(
+                  window.__previewMaximum,
+                  ++window.__previewActive,
+                );
+                await new Promise((resolve) => setTimeout(resolve, 15));
+                window.__previewActive--;
+                return preview;
+              }
               if (command === "plugin:window|is_focused") {
                 if (window.__focusError) throw Error("Focus unavailable");
                 return !window.__inactive;
@@ -204,6 +216,90 @@ try {
         .getByRole("button", { name: "+ Choose images", exact: true })
         .click();
       await page.locator(".image-stage img").waitFor();
+      await page.waitForFunction(
+        () => document.querySelectorAll(".file-glyph img").length === 2,
+      );
+      assert.equal(
+        await page.evaluate(() => window.__previewMaximum),
+        1,
+        "Foreground previews and thumbnails share admission",
+      );
+      assert.ok(
+        await page.locator(".file-glyph").evaluateAll((elements) =>
+          elements.every((element) => {
+            const bounds = element.getBoundingClientRect();
+            return bounds.width <= 40 && bounds.height <= 40;
+          }),
+        ),
+        "Thumbnails stay within the compact file list",
+      );
+      const requests = await page.evaluate(() => window.__previewRequests);
+      assert.ok(requests.some((request) => request.maxEdge === 2048));
+      assert.equal(
+        requests.filter((request) => request.maxEdge === 96).length,
+        2,
+      );
+      assert.ok(
+        requests.every(
+          (request) => Object.keys(request).sort().join() === "id,maxEdge",
+        ),
+      );
+      const zoom = page.getByRole("combobox", { name: "Preview zoom" });
+      await zoom.selectOption("400");
+      const panButton = page.getByRole("button", { name: /^Center Original/ });
+      await panButton.focus();
+      await page.waitForFunction(() => {
+        const image = document.querySelector(".zoom-image");
+        return (
+          Math.abs(
+            image.getBoundingClientRect().width - image.naturalWidth * 4,
+          ) < 1
+        );
+      });
+      const viewport = page.locator(".preview-viewport");
+      const scrollBefore = await viewport.evaluate(
+        (element) => element.scrollLeft,
+      );
+      await page.keyboard.press("ArrowRight");
+      assert.ok(
+        (await viewport.evaluate((element) => element.scrollLeft)) >
+          scrollBefore,
+        "Focused preview supports keyboard panning",
+      );
+      assert.equal(await panButton.isVisible(), true);
+      await panButton.click();
+      await page.waitForFunction(() => {
+        const pane = document.querySelector(".preview-viewport");
+        return (
+          Math.abs(
+            pane.scrollLeft - (pane.scrollWidth - pane.clientWidth) / 2,
+          ) <= 1
+        );
+      });
+      const zoomAudit = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+        .analyze();
+      assert.deepEqual(
+        zoomAudit.violations.map((violation) => violation.id),
+        [],
+      );
+      if (process.env.FILEWIRL_CAPTURE_DIR)
+        await page.screenshot({
+          path: resolve(
+            process.env.FILEWIRL_CAPTURE_DIR,
+            `zoom-${width}-${theme}.png`,
+          ),
+        });
+      await zoom.selectOption("fit");
+      await page.waitForFunction(() => {
+        const pane = document.querySelector(".preview-viewport"),
+          image = pane.querySelector("img");
+        return (
+          image.getBoundingClientRect().width <= pane.clientWidth + 1 &&
+          image.getBoundingClientRect().height <= pane.clientHeight + 1
+        );
+      });
+
       await page
         .getByRole("checkbox", { name: "Crop image", exact: true })
         .check();
@@ -1025,6 +1121,28 @@ try {
       await page.locator(".comparison").waitFor();
       assert.equal(await compare.getAttribute("aria-pressed"), "true");
       assert.equal(await page.locator(".comparison figure").count(), 2);
+      await page
+        .getByRole("combobox", { name: "Preview zoom" })
+        .selectOption("200");
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll(".comparison .zoom-image")].every(
+          (image) =>
+            Math.abs(
+              image.getBoundingClientRect().width - image.naturalWidth * 2,
+            ) < 1,
+        ),
+      );
+      const zoomCompareAudit = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+        .analyze();
+      assert.deepEqual(
+        zoomCompareAudit.violations.map((violation) => violation.id),
+        [],
+      );
+      await page
+        .getByRole("combobox", { name: "Preview zoom" })
+        .selectOption("fit");
+
       assert.match(await page.locator(".comparison").innerText(), /512 × 512/);
       assert.match(await page.locator(".comparison").innerText(), /320 × 200/);
       assert.match(
@@ -1149,7 +1267,7 @@ try {
       );
       await context.close();
       console.log(
-        `✓ ${width}px ${theme}: crop/resize/drop controls, saved comparison, sizes, keyboard, appearance and accessibility`,
+        `✓ ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, saved comparison, sizes, keyboard, appearance and accessibility`,
       );
     }
 } finally {

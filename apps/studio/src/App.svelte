@@ -4,6 +4,9 @@
   import PalettePanel from "./PalettePanel.svelte";
   import type { Palette } from "./palette";
   import { revealAppearance } from "../../../website/appearance-reveal.js";
+  import ImageViewer from "./ImageViewer.svelte";
+  import ImageThumbnail from "./ImageThumbnail.svelte";
+  import { requestPreview, clearPreviewCache } from "./previewClient";
   import CropPreview from "./CropPreview.svelte";
   import NavIcon from "./NavIcon.svelte";
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
@@ -349,7 +352,8 @@
   let licenseTitle = $state("Apache License 2.0");
   let runButton = $state<HTMLButtonElement>();
   let previewTicket = 0;
-  let previewQueue = Promise.resolve();
+  let previewAbort: AbortController | undefined;
+  let previewZoom = $state("fit");
   const selected = $derived(files.find((f) => f.id === selectedId));
   const output = $derived(results.find((r) => r.input_id === selectedId));
   const metadataTarget = $derived(
@@ -434,6 +438,10 @@
   }
   function loadPreview() {
     const ticket = ++previewTicket;
+    previewAbort?.abort();
+    previewAbort = new AbortController();
+    const signal = previewAbort.signal;
+    previewZoom = "fit";
     inputPreview = null;
     outputPreview = null;
     if (!selected) {
@@ -443,16 +451,14 @@
     previewLoading = true;
     const inputId = selected.id,
       outputId = output?.id;
-    previewQueue = previewQueue.then(async () => {
+    void (async () => {
       if (ticket !== previewTicket) return;
       try {
-        const before = await invoke<string | null>("preview_image", {
-          id: inputId,
-        });
+        const before = await requestPreview(inputId, 2048, signal);
         if (ticket !== previewTicket) return;
         inputPreview = before;
         const afterPreview = outputId
-          ? await invoke<string | null>("preview_image", { id: outputId })
+          ? await requestPreview(outputId, 2048, signal)
           : null;
         if (ticket !== previewTicket) return;
         outputPreview = afterPreview;
@@ -461,7 +467,7 @@
       } finally {
         if (ticket === previewTicket) previewLoading = false;
       }
-    });
+    })();
   }
   $effect(() => {
     selectedId;
@@ -482,6 +488,7 @@
   function acceptImages(picked: FileItem[]) {
     if (picked.map((f) => f.id).join() === files.map((f) => f.id).join())
       return;
+    clearPreviewCache();
     files = picked;
     cropping = false;
     selectedId = files[0]?.id ?? "";
@@ -649,6 +656,7 @@
   async function clear() {
     try {
       await invoke("clear_selection");
+      clearPreviewCache();
       files = [];
       cropping = false;
       selectedId = "";
@@ -847,6 +855,7 @@
           checksum: boolean;
           palette?: boolean;
           metadata?: boolean;
+          preview?: boolean;
           drop_smoke?: boolean;
           resize?: {
             metadata?: MetadataPolicy;
@@ -989,7 +998,7 @@
           await tick();
           if (initial.metadata) metadataButton?.click();
           else if (initial.palette) paletteButton?.click();
-          else runButton?.click();
+          else if (!initial.preview) runButton?.click();
         }
       } catch {
         error =
@@ -1175,7 +1184,7 @@
                 Clear
               </button>
             </div>
-            {#each files as file}<button
+            {#each files as file (file.id)}<button
                 class="file-item"
                 class:selected={file.id === selectedId}
                 onclick={() => {
@@ -1184,9 +1193,10 @@
                 }}
                 aria-pressed={file.id === selectedId}
               >
-                <span class="file-glyph" aria-hidden="true">
-                  <NavIcon kind="image" />
-                </span><span>
+                <ImageThumbnail
+                  id={file.id}
+                  available={file.info.editable}
+                /><span>
                   <strong>{file.name}</strong><small>
                     {file.info.format.toUpperCase()} · {sizes(file.info.bytes)}
                   </small>
@@ -1243,6 +1253,20 @@
                     </button>{/if}
                 </div>{/if}
             </div>
+            {#if inputPreview && !cropping && !previewLoading}
+              <label class="preview-zoom">
+                Preview zoom
+                <select bind:value={previewZoom}>
+                  <option value="fit">Fit</option>
+                  {#each [50, 100, 200, 400] as percent}<option
+                      value={String(percent)}
+                    >
+                      {percent}%
+                    </option>{/each}
+                </select>
+                <span>Preview limited to 2048 px · scroll to pan</span>
+              </label>
+            {/if}
             <div
               class="image-stage"
               class:crop-stage={cropping &&
@@ -1258,10 +1282,10 @@
                 </p>{:else if comparing && inputPreview && outputPreview && selected && output}
                 <div class="comparison" aria-label="Original and saved result">
                   <figure>
-                    <img
-                      src={inputPreview}
-                      alt={`Original ${selected.name}`}
-                      draggable="false"
+                    <ImageViewer
+                      source={inputPreview}
+                      name={`Original ${selected.name}`}
+                      zoom={previewZoom}
                     />
                     <figcaption>
                       <strong>Original</strong><span>
@@ -1272,10 +1296,10 @@
                     </figcaption>
                   </figure>
                   <figure>
-                    <img
-                      src={outputPreview}
-                      alt={`Saved ${output.name}`}
-                      draggable="false"
+                    <ImageViewer
+                      source={outputPreview}
+                      name={`Saved ${output.name}`}
+                      zoom={previewZoom}
                     />
                     <figcaption>
                       <strong>Saved copy</strong><span>
@@ -1284,15 +1308,22 @@
                     </figcaption>
                   </figure>
                 </div>
-              {:else if after && outputPreview}<img
-                  src={outputPreview}
-                  alt={`New copy of ${selected?.name}`}
-                  draggable="false"
-                />{:else if !after && inputPreview}<img
-                  src={inputPreview}
-                  alt={`Original ${selected?.name}`}
-                  draggable="false"
+              {:else if after && outputPreview}<ImageViewer
+                  source={outputPreview}
+                  name={`New copy of ${selected?.name}`}
+                  zoom={previewZoom}
                 />
+              {:else if !after && inputPreview}
+                {#if !cropping}<ImageViewer
+                    source={inputPreview}
+                    name={`Original ${selected?.name}`}
+                    zoom={previewZoom}
+                  />
+                {:else}<img
+                    src={inputPreview}
+                    alt={`Original ${selected?.name}`}
+                    draggable="false"
+                  />{/if}
                 {#if cropping && selected}
                   <CropPreview
                     source={inputPreview}

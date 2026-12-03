@@ -137,6 +137,85 @@ pub fn inspect(path: &Path, cancel: &Cancellation) -> Result<ImageInfo, Error> {
     })
 }
 
+/// Bounded, metadata-free display preview; never writes to the filesystem.
+pub fn make_preview(
+    path: &Path,
+    max_width: u32,
+    max_height: u32,
+    cancel: &Cancellation,
+) -> Result<crate::ImagePreview, Error> {
+    if !(1..=2048).contains(&max_width) || !(1..=2048).contains(&max_height) {
+        return Err(Error::InvalidOptions(
+            "Preview bounds must be between 1 and 2048 pixels.".into(),
+        ));
+    }
+    let input = load(path, cancel)?;
+    let mut source = decoder(&input.bytes, input.format)?;
+    let orientation = source.orientation()?;
+    let icc = profile(&mut source, &input.bytes, input.format)?;
+    let colour = icc.as_deref().map(RgbTransfer::new).transpose()?;
+    let mut image = DynamicImage::from_decoder(source)?;
+    drop(input.bytes);
+    cancel.check()?;
+    // Filtering commutes with right-angle orientation. Rotate only the bounded
+    // thumbnail, avoiding a second full source raster for portrait previews.
+    let swaps_axes = matches!(
+        orientation,
+        Orientation::Rotate90
+            | Orientation::Rotate270
+            | Orientation::Rotate90FlipH
+            | Orientation::Rotate270FlipH
+    );
+    let (source_width, source_height) = if swaps_axes {
+        (image.height(), image.width())
+    } else {
+        image.dimensions()
+    };
+    let scale = (f64::from(max_width) / f64::from(source_width))
+        .min(f64::from(max_height) / f64::from(source_height))
+        .min(1.);
+    let width = (f64::from(source_width) * scale)
+        .round()
+        .max(1.)
+        .min(f64::from(max_width)) as u32;
+    let height = (f64::from(source_height) * scale)
+        .round()
+        .max(1.)
+        .min(f64::from(max_height)) as u32;
+    let (raster_width, raster_height) = if swaps_axes {
+        (height, width)
+    } else {
+        (width, height)
+    };
+    image = crate::preview::thumbnail(image, raster_width, raster_height, colour.as_ref(), cancel)?;
+    image.apply_orientation(orientation);
+    if let Some(profile) = &icc {
+        image = crate::colour::to_srgb(image, profile, cancel)?;
+    }
+    let mut bytes = BoundedBytes::with_limit(20 * 1024 * 1024);
+    image::codecs::png::PngEncoder::new(&mut bytes).write_image(
+        image.as_bytes(),
+        width,
+        height,
+        image.color().into(),
+    )?;
+    cancel.check()?;
+    let current = fs::metadata(&input.path)?;
+    if current.len() != input.metadata.len()
+        || current.modified().ok() != input.metadata.modified().ok()
+    {
+        return Err(Error::InputChanged);
+    }
+    Ok(crate::ImagePreview {
+        png: bytes.into_inner(),
+        width,
+        height,
+        source_width,
+        source_height,
+        has_icc_profile: icc.is_some(),
+    })
+}
+
 pub fn inspect_metadata(
     path: &Path,
     cancel: &Cancellation,

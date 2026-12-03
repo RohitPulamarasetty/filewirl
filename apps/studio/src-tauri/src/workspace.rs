@@ -1,13 +1,14 @@
 use crate::runner::{self, ActiveJob};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use filewirl_core::{Cancellation, Crop, Format, ImageInfo, Options};
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
+#[cfg(test)]
+use image::{DynamicImage, ImageDecoder};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     fs::OpenOptions,
-    io::{Cursor, Read, Write},
-    path::{Path, PathBuf},
+    io::Write,
+    path::PathBuf,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -218,6 +219,7 @@ struct Workspace {
     smoke_checksum: bool,
     smoke_palette: bool,
     smoke_metadata: bool,
+    smoke_preview: bool,
     smoke_crop: Option<Crop>,
     pending_open_paths: Mutex<Option<Vec<PathBuf>>>,
     drop_enabled: AtomicBool,
@@ -254,6 +256,7 @@ struct Bootstrap {
     checksum: bool,
     palette: bool,
     metadata: bool,
+    preview: bool,
     crop: Option<Crop>,
     drop_smoke: bool,
     resize: Option<Options>,
@@ -287,81 +290,12 @@ struct JobResults {
     cancelled: bool,
 }
 
-fn preview_bytes(path: &Path) -> Option<Vec<u8>> {
-    if !std::fs::metadata(path).ok()?.is_file() {
-        return None;
-    }
-    let mut options = OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NONBLOCK);
-    }
-    let file = options.open(path).ok()?;
-    let metadata = file.metadata().ok()?;
-    if !metadata.is_file() || metadata.len() > filewirl_core::MAX_INPUT_BYTES {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    file.take(filewirl_core::MAX_INPUT_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    (bytes.len() as u64 <= filewirl_core::MAX_INPUT_BYTES).then_some(bytes)
-}
-fn preview(path: &Path, icc: bool) -> Option<String> {
-    let bytes = preview_bytes(path)?;
-    let tiff_profile = if image::guess_format(&bytes).ok() == Some(ImageFormat::Tiff) {
-        Some(filewirl_core::tiff_rgb_profile(&bytes).ok()?)
-    } else {
-        None
-    };
-    let mut reader = ImageReader::new(Cursor::new(bytes))
-        .with_guessed_format()
-        .ok()?;
-    let mut limits = Limits::default();
-    limits.max_image_width = Some(filewirl_core::MAX_DIMENSION);
-    limits.max_image_height = Some(filewirl_core::MAX_DIMENSION);
-    limits.max_alloc = Some(filewirl_core::MAX_DECODE_BYTES);
-    reader.limits(limits);
-    let mut decoder = reader.into_decoder().ok()?;
-    if !matches!(
-        decoder.color_type(),
-        image::ColorType::L8
-            | image::ColorType::La8
-            | image::ColorType::Rgb8
-            | image::ColorType::Rgba8
-    ) {
-        return None;
-    }
-    let orientation = decoder.orientation().ok()?;
-    let profile = match tiff_profile {
-        Some(profile) => profile,
-        None => decoder.icc_profile().ok()?,
-    };
-    if icc != profile.is_some() {
-        return None;
-    }
-    if u64::from(decoder.dimensions().0) * u64::from(decoder.dimensions().1)
-        > filewirl_core::MAX_PIXELS
-    {
-        return None;
-    }
-    let mut image = DynamicImage::from_decoder(decoder).ok()?;
-    if let Some(profile) = profile {
-        image = crate::colour::preview_srgb(image, &profile)?;
-    }
-    image.apply_orientation(orientation);
-    let mut output = Cursor::new(Vec::new());
-    image
-        .thumbnail(image.width().min(640), image.height().min(480))
-        .write_to(&mut output, ImageFormat::Png)
-        .ok()?;
-    let output = output.into_inner();
-    if output.len() > 1_500_000 {
-        return None;
-    }
-    Some(format!("data:image/png;base64,{}", STANDARD.encode(output)))
+fn preview(path: &std::path::Path, width: u32, height: u32) -> Option<String> {
+    let result = filewirl_core::make_preview(path, width, height, &Cancellation::default()).ok()?;
+    Some(format!(
+        "data:image/png;base64,{}",
+        STANDARD.encode(result.png)
+    ))
 }
 fn selected(path: PathBuf) -> Result<Selected, String> {
     selected_with_cancel(path, &Cancellation::default())
@@ -548,6 +482,7 @@ fn bootstrap(state: &Workspace) -> Bootstrap {
         checksum: state.smoke_checksum,
         palette: state.smoke_palette,
         metadata: state.smoke_metadata,
+        preview: state.smoke_preview,
         crop: state.smoke_crop,
         drop_smoke,
         resize: state.smoke_resize.clone(),
@@ -857,19 +792,45 @@ async fn hash_files(
     Ok(result)
 }
 #[tauri::command]
-async fn preview_image(state: State<'_, Workspace>, id: String) -> Result<Option<String>, String> {
+async fn preview_image(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    id: String,
+    max_edge: Option<u32>,
+) -> Result<Option<String>, String> {
+    if max_edge.is_some_and(|edge| !(1..=2048).contains(&edge)) {
+        return Err("Preview size must be between 1 and 2048 pixels.".into());
+    }
+    let (width, height) = max_edge.map_or((640, 480), |edge| (edge, edge));
     let path = state.inner.lock().unwrap().preview_path(&id)?;
     let permit = PreviewPermit::acquire(&state.previewing)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    let result: Result<Option<String>, String> = tauri::async_runtime::spawn_blocking(move || {
         // Owned by the blocking operation: dropping its async waiter must not
         // release admission while the decoder is still running.
         let _permit = permit;
-        let info =
-            filewirl_core::inspect(&path, &Cancellation::default()).map_err(|e| e.to_string())?;
-        Ok(preview(&path, info.has_icc_profile))
+        Ok(preview(&path, width, height))
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    if state.smoke_preview
+        && max_edge == Some(2048)
+        && let Some(path) = &state.smoke_receipt
+    {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map_err(|_| "The preview test receipt could not be created.")?;
+        let receipt =
+            serde_json::json!({"preview":result.as_ref().ok(),"error":result.as_ref().err()});
+        file.write_all(&serde_json::to_vec(&receipt).unwrap())
+            .map_err(|_| "The preview test receipt could not be saved.")?;
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(700));
+            app.exit(0);
+        });
+    }
+    result
 }
 #[tauri::command]
 fn clear_selection(state: State<'_, Workspace>) -> Result<(), String> {
@@ -1396,6 +1357,8 @@ pub fn start() {
             workspace.smoke_mode = SmokeMode::Cancel;
         }
     }
+    workspace.smoke_preview =
+        workspace.smoke_receipt.is_some() && args.iter().any(|arg| arg == "--preview");
     workspace.smoke_metadata = workspace.smoke_receipt.is_some()
         && !workspace.smoke_checksum
         && args.iter().any(|arg| arg == "--metadata");
@@ -1737,11 +1700,11 @@ mod tests {
             .write_image(image.as_raw(), 20, 10, image::ExtendedColorType::Rgba8)
             .unwrap();
         std::fs::write(&path, &bytes).unwrap();
-        let result = preview(&path, true).unwrap();
+        let result = preview(&path, 640, 480).unwrap();
         let png = STANDARD
             .decode(result.strip_prefix("data:image/png;base64,").unwrap())
             .unwrap();
-        let mut decoder = image::codecs::png::PngDecoder::new(Cursor::new(&png)).unwrap();
+        let mut decoder = image::codecs::png::PngDecoder::new(std::io::Cursor::new(&png)).unwrap();
         assert!(decoder.icc_profile().unwrap().is_none());
         let output = DynamicImage::from_decoder(decoder).unwrap().into_rgba8();
         assert_eq!(output.dimensions(), (10, 20));
@@ -1751,15 +1714,17 @@ mod tests {
         }
         assert_eq!(pixel[3], 127);
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
-        assert!(
-            preview(&path, false).is_none(),
-            "A changed profile must not use stale selection metadata"
-        );
+        // Native rendering re-reads the file instead of trusting old selection metadata.
+        image::RgbaImage::from_pixel(20, 10, image::Rgba([20, 40, 60, 80]))
+            .save(&path)
+            .unwrap();
+        let changed = preview(&path, 640, 480).unwrap();
+        assert_ne!(changed, result);
     }
     #[test]
     fn previews_reject_special_files_and_oversized_inputs() {
         let fixture = Fixture::new();
-        assert!(preview_bytes(&fixture.0).is_none());
+        assert!(preview(&fixture.0, 640, 480).is_none());
         let large = fixture.0.join("large.png");
         let file = OpenOptions::new()
             .write(true)
@@ -1767,11 +1732,10 @@ mod tests {
             .open(&large)
             .unwrap();
         file.set_len(filewirl_core::MAX_INPUT_BYTES + 1).unwrap();
-        assert!(preview_bytes(&large).is_none());
+        assert!(preview(&large, 640, 480).is_none());
         let small = fixture.0.join("small.txt");
         std::fs::write(&small, b"not an image").unwrap();
-        assert!(preview(&small, false).is_none());
-        assert!(preview(&small, true).is_none());
+        assert!(preview(&small, 640, 480).is_none());
     }
     #[cfg(unix)]
     #[test]
@@ -1783,7 +1747,7 @@ mod tests {
         assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            sender.send(preview_bytes(&path)).unwrap();
+            sender.send(preview(&path, 640, 480)).unwrap();
         });
         assert!(
             receiver

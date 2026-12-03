@@ -4,6 +4,7 @@
 Requires Pillow and a GUI session. This does not automate protected-folder
 permissions, the native chooser or assistive technology acceptance.
 """
+import base64
 import argparse
 import hashlib
 import io
@@ -70,6 +71,31 @@ def main():
             assert converted.convert("RGBA").tobytes() == original.convert("RGBA").tobytes()
         assert digest(source) == before
         print("Native injected image-drop → channel → workspace → worker: exact pixels; original preserved.")
+        # Foreground preview response from the actual mounted UI and native IPC.
+        preview_source=work / "preview-source.png"
+        preview_profile=ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+        preview_exif=Image.Exif()
+        preview_exif[274]=6
+        strip=Image.new("RGBA",(2,1))
+        strip.putdata([(255,0,0,0),(60,100,140,255)])
+        strip.resize((3000,1500),Image.Resampling.NEAREST).save(preview_source,icc_profile=preview_profile,exif=preview_exif)
+        preview_before=digest(preview_source)
+        files_before=set(work.iterdir())
+        receipt=work / "high-resolution-preview.json"
+        run(binary,["--smoke",preview_source,receipt,"--preview"])
+        shown=json.loads(receipt.read_text())
+        assert shown["error"] is None and shown["preview"],shown
+        png=base64.b64decode(shown["preview"].split(",",1)[1],validate=True)
+        with Image.open(io.BytesIO(png)) as raster:
+            assert raster.size==(1024,2048),raster.size
+            assert not raster.info.get("icc_profile") and not raster.getexif()
+            pixels=raster.convert("RGBA")
+            # A half-image invisible red edge must never tint the visible blue.
+            assert all(p[:3]==(60,100,140) for p in pixels.getdata() if p[3]>0)
+            assert pixels.getchannel("A").getextrema()==(0,255)
+        assert digest(preview_source)==preview_before
+        assert set(work.iterdir())==files_before|{receipt}
+        print("Native mounted preview → token IPC: 2048 px bound, EXIF orientation, sRGB pixels, alpha-correct edges, no metadata/image outputs and unchanged original.")
         crop = {"x": 64, "y": 80, "width": 256, "height": 192}
         receipt = work / "crop.json"
         run(binary, ["--smoke", source, receipt, "--crop", json.dumps(crop)])
