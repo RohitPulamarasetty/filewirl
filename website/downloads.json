@@ -8,10 +8,10 @@
       "artifacts": [
         {
           "verified": true,
-          "version": "0.1.0-preview.1",
-          "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.1.0-preview.1/Filewirl-0.1.0-preview.1-universal.dmg",
-          "sha256": "82e67fc026a790a2a99353a8a6cb680537fe8de731f284eb422ecc311b0378b9",
-          "bytes": 19102258,
+          "version": "0.1.0-preview.2",
+          "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.1.0-preview.2/Filewirl-0.1.0-preview.2-universal.dmg",
+          "sha256": "46a17a0cddc1f11154e4715b1baeb8b09477d0b5211913a243f57999c6ed3f21",
+          "bytes": 19118005,
           "format": "DMG",
           "architecture": "Apple silicon & Intel",
           "development": true,
