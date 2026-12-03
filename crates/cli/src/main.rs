@@ -112,6 +112,9 @@ struct ConvertArgs {
     /// Lossless PNG encoding effort: fast, balanced or high. PNG output only.
     #[arg(long)]
     png_compression: Option<PngCompression>,
+    /// Square ICO sizes, 1–256 pixels each; contain and centre the image.
+    #[arg(long,value_delimiter=',',num_args=1..)]
+    icon_sizes: Vec<u16>,
     #[arg(long)]
     width: Option<u32>,
     #[arg(long)]
@@ -362,6 +365,7 @@ fn main() -> ExitCode {
                 background,
                 quality,
                 png_compression,
+                icon_sizes,
                 width,
                 height,
                 resize_percent,
@@ -427,6 +431,7 @@ fn main() -> ExitCode {
                 crop,
                 quality,
                 png_compression,
+                icon_sizes,
                 width,
                 height,
                 resize_percent,

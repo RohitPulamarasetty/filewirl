@@ -30,6 +30,15 @@ pub(crate) fn raw(bytes: &[u8], format: Format) -> Result<Option<&[u8]>, Error> 
     }
     match format {
         Format::Bmp => return Ok(None),
+        Format::Ico => {
+            let directory = crate::ico::directory(bytes)?;
+            let entry = &directory.entries[directory.selected];
+            return if entry.png {
+                raw(entry.data, Format::Png)
+            } else {
+                Ok(None)
+            };
+        }
         Format::Tiff => return Ok(Some(bytes)),
         Format::Png => {
             if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {

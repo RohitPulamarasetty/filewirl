@@ -30,6 +30,7 @@ struct Selected {
 }
 #[derive(Clone, Serialize)]
 struct Summary {
+    icon_images: Vec<filewirl_core::IconImage>,
     format: Format,
     width: u32,
     height: u32,
@@ -41,6 +42,7 @@ struct Summary {
 impl From<ImageInfo> for Summary {
     fn from(i: ImageInfo) -> Self {
         Self {
+            icon_images: i.icon_images,
             format: i.format,
             width: i.width,
             height: i.height,
@@ -267,6 +269,7 @@ struct Bootstrap {
 }
 #[derive(Serialize)]
 struct EditPreview {
+    icon_images: Vec<filewirl_core::IconImage>,
     png_compression: Option<filewirl_core::PngCompression>,
     input_id: String,
     width: u32,
@@ -282,6 +285,7 @@ struct Progress {
 }
 #[derive(Serialize)]
 struct ResultFile {
+    icon_images: Vec<filewirl_core::IconImage>,
     png_compression: Option<filewirl_core::PngCompression>,
     metadata_retained: Vec<String>,
     id: String,
@@ -565,7 +569,7 @@ async fn choose_watermark(
             .file()
             .add_filter(
                 "Image watermark",
-                &["jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp"],
+                &["jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp", "ico"],
             )
             .blocking_pick_file()
     })
@@ -612,7 +616,7 @@ async fn choose_images(
             .file()
             .add_filter(
                 "Static images",
-                &["jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp"],
+                &["jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp", "ico"],
             )
             .blocking_pick_files()
     })
@@ -1101,6 +1105,7 @@ async fn preview_edits(
             }
             worker.cancellation().check().map_err(|e| e.to_string())?;
             Ok(EditPreview {
+                icon_images: done.icon_images,
                 png_compression: done.png_compression,
                 input_id: file.id,
                 width: done.width,
@@ -1247,6 +1252,7 @@ async fn run_job(
                         .to_string_lossy()
                         .into();
                     result.results.push(ResultFile {
+                        icon_images: done.icon_images,
                         png_compression: done.png_compression,
                         metadata_retained: done.metadata_retained,
                         id: id.clone(),
@@ -1663,6 +1669,7 @@ mod tests {
             path: PathBuf::from("private-input/photo.png"),
             preview: None,
             info: Summary {
+                icon_images: vec![],
                 format: Format::Png,
                 width: 10,
                 height: 10,
