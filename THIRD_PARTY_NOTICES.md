@@ -5,6 +5,7 @@ The supplied Filewirl logo and its derivatives are governed by the [branding pol
 | Component | Copyright / source | License |
 | --- | --- | --- |
 | Mona Sans variable font and artwork outlines | Copyright 2022 The Mona Sans Project Authors; [GitHub / Degarism source](https://github.com/github/mona-sans/tree/4bc6ba8b354c36b4fb66d32cd67b4c1f2beb0a06). The original font is self-hosted without modification. | [SIL OFL 1.1](website/assets/fonts/MonaSans-OFL.txt) |
+| Filewirl Sans watermark font | A renamed TTF derivative of the pinned Mona Sans font; family/container changes only, with original outlines and metrics retained. | [SIL OFL 1.1](assets/fonts/OFL.txt) |
 | Apple, Windows 11, Linux and GitHub icons | [Simple Icons 11.15.0](https://github.com/simple-icons/simple-icons/tree/0af835e2949a9222965522780e5e0810d3c53382). Used to identify their respective platforms and repository links. | [CC0 1.0](website/assets/icons/LICENSE.txt) |
 
 Platform and GitHub marks belong to their respective owners; their inclusion does not imply endorsement. The CC0 dedication does not grant trademark rights.

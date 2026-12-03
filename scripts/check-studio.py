@@ -174,6 +174,22 @@ def main():
             assert rgba.getpixel((6,4)) == (128,128,128,77)
         assert digest(adjustment_source)==adjustment_before
         print("Native Studio canvas+border controls → worker: exact dimensions, pixel position, transparency and unchanged original.")
+        watermark_source = work / "watermark.png"
+        Image.new("RGBA", (256,96), (0,0,0,255)).save(watermark_source)
+        watermark_before = digest(watermark_source)
+        receipt = work / "text-watermark.json"
+        settings = {"text_watermark":{"text":"H","font_size":32,"opacity":50,"anchor":"center","margin":4,"colour":[255,255,255]}}
+        run(binary,["--smoke",watermark_source,receipt,"--settings",json.dumps(settings)])
+        marked = json.loads(receipt.read_text())
+        assert not marked["result"]["failures"] and len(marked["outputs"]) == 1, marked
+        with Image.open(marked["outputs"][0]) as result:
+            assert result.size == (256,96), result.size
+            pixels = list(result.convert("RGBA").getdata())
+            assert any(abs(p[0]-188)<=1 and p[0]==p[1]==p[2] for p in pixels)
+            assert all(p[3]==255 and p[0]<=189 for p in pixels)
+            assert result.convert("RGBA").getpixel((0,0)) == (0,0,0,255)
+        assert digest(watermark_source) == watermark_before
+        print("Native text watermark controls → worker: independent linear opacity, bounded ink, original unchanged.")
         for kind, mode in [("tiff","RGBA"),("bmp","RGB")]:
             fixture = work / f"native-input.{kind}"
             sample = Image.new(mode,(13,9),(33,77,121,88) if mode=="RGBA" else (33,77,121))

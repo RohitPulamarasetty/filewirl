@@ -1383,3 +1383,17 @@ textarea.licenses {
     align-items: center;
   }
 }
+
+.input-row textarea {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  resize: vertical;
+  min-height: 5em;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  padding: 8px;
+}
