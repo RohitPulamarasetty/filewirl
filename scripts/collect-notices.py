@@ -109,6 +109,10 @@ def main():
             chunks.append(f"Unmodified MPL-2.0 source is available at https://crates.io/api/v1/crates/{package['name']}/{package['version']}/download\nRecipients retain their rights to this source under MPL-2.0.\n")
         for name, text in license_texts(package):
             chunks.append(f"\n--- {name} ---\n{text.rstrip()}\n")
+    watermark_font = ROOT / "assets/fonts/filewirl-sans.ttf"
+    if watermark_font.exists():
+        font_licence = (ROOT / "assets/fonts/OFL.txt").read_text()
+        chunks.append(f"\n{'=' * 72}\nFilewirl Sans watermark font\nDeclared license: OFL-1.1\nDerived from Mona Sans at https://github.com/github/mona-sans/tree/4bc6ba8b354c36b4fb66d32cd67b4c1f2beb0a06\nModification: renamed family and TTF format conversion; outlines and metrics retained.\nSHA-256: {hashlib.sha256(watermark_font.read_bytes()).hexdigest()}\n\n{font_licence.rstrip()}\n")
     version = subprocess.check_output(["rustc", "--version"], text=True).split()[1]
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise RuntimeError("Use the pinned stable Rust toolchain for a release inventory.")

@@ -452,6 +452,56 @@ try {
         .getByRole("checkbox", { name: "Add border", exact: true })
         .uncheck();
 
+      await page
+        .getByRole("checkbox", { name: "Text watermark", exact: true })
+        .check();
+      assert(await run.isDisabled());
+      await page
+        .getByRole("textbox", { name: "Watermark text", exact: true })
+        .fill("© Café\nPhoto");
+      await field("Text size (px)").fill("24");
+      await field("Text opacity (%)").fill("50");
+      await field("Text margin (px)").fill("4");
+      await page
+        .getByRole("combobox", { name: "Text position", exact: true })
+        .selectOption("center");
+      await run.click();
+      assert.deepEqual(
+        await page.evaluate(
+          () => window.__cropRequests.at(-1).options.text_watermark,
+        ),
+        {
+          text: "© Café\nPhoto",
+          font_size: 24,
+          opacity: 50,
+          anchor: "center",
+          margin: 4,
+          colour: [255, 255, 255],
+        },
+      );
+      await field("Text opacity (%)").fill("0");
+      assert(await run.isDisabled());
+      await field("Text opacity (%)").fill("50");
+      const watermarkAudit = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+        .analyze();
+      assert.deepEqual(
+        watermarkAudit.violations.map((v) => v.id),
+        [],
+      );
+      if (process.env.FILEWIRL_CAPTURE_DIR) {
+        await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });
+        await page.screenshot({
+          path: resolve(
+            process.env.FILEWIRL_CAPTURE_DIR,
+            `watermark-${width}-${theme}.png`,
+          ),
+        });
+      }
+      await page
+        .getByRole("checkbox", { name: "Text watermark", exact: true })
+        .uncheck();
+
       if (process.env.FILEWIRL_CAPTURE_DIR) {
         await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });
         await page.screenshot({

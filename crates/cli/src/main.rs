@@ -2,7 +2,7 @@ mod worker_gate;
 use clap::{Parser, Subcommand};
 use filewirl_core::{
     Adjustments, Anchor, Border, Cancellation, Canvas, ColourPolicy, Crop, FileRequest, Format,
-    Options, Request, capabilities, checksum_with_progress, convert, inspect,
+    Options, Request, TextWatermark, capabilities, checksum_with_progress, convert, inspect,
 };
 use serde_json::{Value, json};
 use std::{
@@ -37,6 +37,18 @@ enum Command {
         /// Crop oriented input pixels before resizing: X,Y,WIDTH,HEIGHT.
         #[arg(long, value_parser = parse_crop)]
         crop: Option<Crop>,
+        #[arg(long)]
+        watermark_text: Option<String>,
+        #[arg(long, requires = "watermark_text")]
+        watermark_size: Option<u16>,
+        #[arg(long, requires = "watermark_text")]
+        watermark_opacity: Option<u8>,
+        #[arg(long, requires = "watermark_text")]
+        watermark_anchor: Option<Anchor>,
+        #[arg(long, requires = "watermark_text")]
+        watermark_margin: Option<u32>,
+        #[arg(long, requires="watermark_text", value_parser=parse_background)]
+        watermark_colour: Option<[u8; 3]>,
         /// Keep the original ICC profile, or explicitly convert to sRGB.
         #[arg(long, default_value = "preserve")]
         colour_policy: ColourPolicy,
@@ -245,6 +257,12 @@ fn main() -> ExitCode {
             input,
             to,
             crop,
+            watermark_text,
+            watermark_size,
+            watermark_opacity,
+            watermark_anchor,
+            watermark_margin,
+            watermark_colour,
             colour_policy,
             canvas,
             canvas_anchor,
@@ -272,6 +290,14 @@ fn main() -> ExitCode {
             json: as_json,
         } => {
             let options = Options {
+                text_watermark: watermark_text.map(|text| TextWatermark {
+                    text,
+                    font_size: watermark_size.unwrap_or(32),
+                    opacity: watermark_opacity.unwrap_or(80),
+                    anchor: watermark_anchor.unwrap_or(Anchor::BottomRight),
+                    margin: watermark_margin.unwrap_or(24),
+                    colour: watermark_colour.unwrap_or([255, 255, 255]),
+                }),
                 colour_policy,
                 canvas: canvas.map(|size| Canvas {
                     width: size[0],

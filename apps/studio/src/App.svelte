@@ -164,6 +164,32 @@
   let borderEnabled = $state(false),
     borderWidth = $state(16),
     borderColour = $state("#ffffff");
+  let textWatermarkEnabled = $state(false);
+  let watermarkText = $state("");
+  let watermarkSize = $state(32),
+    watermarkOpacity = $state(80),
+    watermarkMargin = $state(24);
+  let watermarkAnchor = $state("bottom_right"),
+    watermarkColour = $state("#ffffff");
+  const watermarkValid = $derived(
+    !textWatermarkEnabled ||
+      (watermarkText.trim().length > 0 &&
+        new TextEncoder().encode(watermarkText).length <= 2048 &&
+        [...watermarkText].length <= 512 &&
+        watermarkText
+          .replaceAll("\r\n", "\n")
+          .replaceAll("\r", "\n")
+          .split("\n").length <= 8 &&
+        Number.isInteger(watermarkSize) &&
+        watermarkSize >= 8 &&
+        watermarkSize <= 512 &&
+        Number.isInteger(watermarkOpacity) &&
+        watermarkOpacity >= 1 &&
+        watermarkOpacity <= 100 &&
+        Number.isInteger(watermarkMargin) &&
+        watermarkMargin >= 0 &&
+        watermarkMargin <= 16384),
+  );
   const anchors = [
     "top_left",
     "top",
@@ -239,6 +265,7 @@
   );
   const optionsValid = $derived(
     cropValid &&
+      watermarkValid &&
       (!canvasEnabled ||
         (Number.isInteger(canvasWidth) &&
           Number.isInteger(canvasHeight) &&
@@ -342,6 +369,7 @@
       resize = false;
       canvasEnabled = false;
       borderEnabled = false;
+      textWatermarkEnabled = false;
       adjusting = false;
       allowDownscale = false;
     }
@@ -467,6 +495,16 @@
         format,
         options: {
           colour_policy: colourPolicy,
+          text_watermark: textWatermarkEnabled
+            ? {
+                text: watermarkText,
+                font_size: watermarkSize,
+                opacity: watermarkOpacity,
+                anchor: watermarkAnchor,
+                margin: watermarkMargin,
+                colour: rgba(watermarkColour).slice(0, 3),
+              }
+            : null,
           canvas: canvasEnabled
             ? {
                 width: canvasWidth,
@@ -597,6 +635,14 @@
           checksum: boolean;
           drop_smoke?: boolean;
           resize?: {
+            text_watermark?: {
+              text: string;
+              font_size: number;
+              opacity: number;
+              anchor: string;
+              margin: number;
+              colour: number[];
+            };
             canvas?: {
               width: number;
               height: number;
@@ -625,6 +671,18 @@
         if (initial.resize) {
           const value = initial.resize;
           resize = !!(value.width || value.height || value.resize_percent);
+          if (value.text_watermark) {
+            const mark = value.text_watermark;
+            textWatermarkEnabled = true;
+            watermarkText = mark.text;
+            watermarkSize = mark.font_size;
+            watermarkOpacity = mark.opacity;
+            watermarkAnchor = mark.anchor;
+            watermarkMargin = mark.margin;
+            watermarkColour =
+              "#" +
+              mark.colour.map((v) => v.toString(16).padStart(2, "0")).join("");
+          }
           if (value.canvas) {
             canvasEnabled = true;
             canvasWidth = value.canvas.width;
@@ -1383,6 +1441,64 @@
                 </label>
                 <p class="help">
                   Adds the same number of pixels around every edge.
+                </p>
+              {/if}
+              <hr />
+              <label class="check">
+                <input
+                  type="checkbox"
+                  bind:checked={textWatermarkEnabled}
+                  disabled={colourBlocked}
+                /> Text watermark
+              </label>
+              {#if textWatermarkEnabled}
+                <label class="input-row">
+                  Watermark text<textarea
+                    rows="3"
+                    maxlength="2048"
+                    bind:value={watermarkText}></textarea>
+                </label>
+                <label class="input-row">
+                  Text size (px)<input
+                    type="number"
+                    min="8"
+                    max="512"
+                    step="1"
+                    bind:value={watermarkSize}
+                  />
+                </label>
+                <label class="input-row">
+                  Text opacity (%)<input
+                    type="number"
+                    min="1"
+                    max="100"
+                    step="1"
+                    bind:value={watermarkOpacity}
+                  />
+                </label>
+                <label class="input-row">
+                  Text position<select bind:value={watermarkAnchor}>
+                    {#each anchors as anchor}<option value={anchor}>
+                        {anchor.replaceAll("_", " ")}
+                      </option>{/each}
+                  </select>
+                </label>
+                <label class="input-row">
+                  Text margin (px)<input
+                    type="number"
+                    min="0"
+                    max="16384"
+                    step="1"
+                    bind:value={watermarkMargin}
+                  />
+                </label>
+                <label class="input-row">
+                  Text colour<input type="color" bind:value={watermarkColour} />
+                </label>
+                <p class="help">
+                  Uses the included Filewirl Sans font. Up to eight lines. Text
+                  must fit inside the finished canvas; unavailable characters
+                  produce an error.
                 </p>
               {/if}
               <label class="input-row rotation">
