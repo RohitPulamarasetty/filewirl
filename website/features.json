@@ -102,6 +102,12 @@
           "name": "Extract colour palettes",
           "description": "Extract dominant sRGB colours from originals or saved copies, with opacity-weighted coverage and selectable hex values. No image files are written.",
           "status": "source"
+        },
+        {
+          "id": "image-exif-inspect",
+          "name": "Inspect and select image metadata",
+          "description": "Inspect EXIF/GPS details and explicitly keep authorship, camera, capture-date or GPS groups in JPEG, PNG, WebP and TIFF copies. Metadata removal remains the default; colour profiles are separate.",
+          "status": "source"
         }
       ]
     },

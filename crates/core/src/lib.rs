@@ -4,6 +4,7 @@ mod adjustments;
 mod codec;
 pub mod colour;
 mod geometry;
+mod metadata;
 mod naming;
 mod output;
 mod overlay;
@@ -11,7 +12,7 @@ mod palette;
 mod types;
 mod watermark;
 
-pub use codec::{convert, inspect, palette, tiff_rgb_profile};
+pub use codec::{convert, inspect, inspect_metadata, palette, tiff_rgb_profile};
 pub use types::*;
 
 use sha2::{Digest, Sha256};
@@ -136,6 +137,7 @@ pub fn capabilities() -> Vec<Capability> {
             }
             .into(),
             supports_crop: true,
+            supports_metadata_retention: format != Format::Bmp,
             supports_output_directory: true,
             supports_name_template: true,
             supports_text_watermark: true,
