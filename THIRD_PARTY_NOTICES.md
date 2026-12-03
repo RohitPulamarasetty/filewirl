@@ -19,3 +19,8 @@ Website browser checks use pinned development-only Playwright (Apache-2.0) and a
 Studio pins its Rust resolution in `apps/studio/src-tauri/Cargo.lock` and frontend resolution in `apps/studio/package-lock.json`. [Studio Rust notices](assets/licenses/STUDIO-RUST-NOTICES.txt) retain license/copyright texts and exact source links for unmodified MPL-2.0 components. [Frontend notices](assets/licenses/STUDIO-WEB-NOTICES.txt) cover Svelte, Tauri API code, loading helpers and the unmodified Mona Sans font. Development bundles include these notices alongside the core/worker notices, and Studio’s About dialog can display them. System webviews remain platform-provided components; no WebView2, WebKitGTK installer, external conversion engine or AI model is bundled.
 
 GIF processing uses the exact `gif` and `color_quant` versions recorded in the Rust inventories. The full MIT texts and `color_quant` source notices, including Anthony Dekker’s NeuQuant grant, are retained there. The [GIF format acknowledgement](assets/licenses/GIF-FORMAT-NOTICE.txt) is included in both packaged Rust notice files.
+
+Explicit lossy WebP encoding uses libwebp 1.5.0, statically built from the exact
+`libwebp-sys2` packages in both lockfiles. The BSD license, patent grant, C source
+copyright notices and binding/build-script license texts are included in both
+Rust inventories. Default lossless encoding continues to use the Rust codec.

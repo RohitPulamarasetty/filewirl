@@ -19,6 +19,7 @@ mod palette;
 mod preview;
 mod types;
 mod watermark;
+mod webp_lossy;
 
 pub use codec::{convert, inspect, inspect_metadata, make_preview, palette, tiff_rgb_profile};
 pub use types::*;
@@ -137,7 +138,9 @@ pub fn capabilities() -> Vec<Capability> {
             input_formats: Format::ALL.to_vec(),
             output_format: format,
             description: match format {
-                Format::Webp => "Static lossless WebP",
+                Format::Webp => {
+                    "Static WebP: lossless by default, explicit lossy RGB with lossless alpha"
+                }
                 Format::Jpeg => "JPEG with explicit quality and alpha background",
                 Format::Png => "Static PNG",
                 Format::Tiff => "Single-page lossless 8-bit TIFF",
@@ -162,13 +165,21 @@ pub fn capabilities() -> Vec<Capability> {
             supports_colour_adjustments: true,
             supports_resize_percent: true,
             supports_exact_resize: true,
-            supports_quality: format == Format::Jpeg,
+            supports_quality: matches!(format, Format::Jpeg | Format::Webp),
+            quality_requires_lossy: format == Format::Webp,
+            webp_encoder: (format == Format::Webp).then(crate::webp_lossy::version),
             supports_icon_sizes: format == Format::Ico,
             gif_transparency: if format == Format::Gif {
                 vec!["preserve".into(), "threshold".into(), "matte".into()]
             } else {
                 vec![]
             },
+            webp_compression: if format == Format::Webp {
+                vec![WebpCompression::Lossless, WebpCompression::Lossy]
+            } else {
+                vec![]
+            },
+            lossy_webp_max_pixels: (format == Format::Webp).then_some(MAX_LOSSY_WEBP_PIXELS),
             png_compression: if format == Format::Png {
                 vec![
                     PngCompression::Fast,

@@ -320,6 +320,8 @@ struct Bootstrap {
 }
 #[derive(Serialize)]
 struct EditPreview {
+    webp_compression: Option<filewirl_core::WebpCompression>,
+    quality: Option<u8>,
     gif_transparency: Option<filewirl_core::GifTransparency>,
     icon_images: Vec<filewirl_core::IconImage>,
     png_compression: Option<filewirl_core::PngCompression>,
@@ -337,6 +339,8 @@ struct Progress {
 }
 #[derive(Serialize)]
 struct ResultFile {
+    webp_compression: Option<filewirl_core::WebpCompression>,
+    quality: Option<u8>,
     gif_transparency: Option<filewirl_core::GifTransparency>,
     icon_images: Vec<filewirl_core::IconImage>,
     png_compression: Option<filewirl_core::PngCompression>,
@@ -1355,6 +1359,8 @@ async fn preview_edits(
             }
             worker.cancellation().check().map_err(|e| e.to_string())?;
             Ok(EditPreview {
+                webp_compression: done.webp_compression,
+                quality: done.quality,
                 gif_transparency: done.gif_transparency,
                 icon_images: done.icon_images,
                 png_compression: done.png_compression,
@@ -1503,6 +1509,8 @@ async fn run_job(
                         .to_string_lossy()
                         .into();
                     result.results.push(ResultFile {
+                        webp_compression: done.webp_compression,
+                        quality: done.quality,
                         gif_transparency: done.gif_transparency,
                         icon_images: done.icon_images,
                         png_compression: done.png_compression,

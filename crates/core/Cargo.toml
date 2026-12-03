@@ -10,6 +10,7 @@ description = "Offline file processing with validated, non-overwriting outputs"
 
 [dependencies]
 image.workspace = true
+libwebp-sys = { package = "libwebp-sys2", version = "=0.2.0", default-features = false, features = ["std", "static", "1_5"] }
 gif = "=0.14.2"
 tempfile.workspace = true
 serde.workspace = true

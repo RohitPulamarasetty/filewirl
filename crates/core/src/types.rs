@@ -227,6 +227,14 @@ impl TextWatermark {
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum WebpCompression {
+    Lossless,
+    Lossy,
+}
+pub const MAX_LOSSY_WEBP_PIXELS: u64 = 8_000_000;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
 pub enum GifTransparency {
     Preserve {},
@@ -334,9 +342,10 @@ pub struct Options {
     pub border: Option<Border>,
     pub adjustments: Adjustments,
     pub crop: Option<Crop>,
-    /// JPEG quality, 1–100. WebP is lossless and has no quality slider.
+    /// JPEG or explicitly lossy WebP quality, 1–100.
     pub quality: Option<u8>,
     pub png_compression: Option<PngCompression>,
+    pub webp_compression: Option<WebpCompression>,
     pub icon_sizes: Vec<u16>,
     pub gif_transparency: Option<GifTransparency>,
     /// Bounding box; resize keeps aspect ratio and never upscales by default.
@@ -372,6 +381,7 @@ impl Default for Options {
             crop: None,
             quality: None,
             png_compression: None,
+            webp_compression: None,
             icon_sizes: vec![],
             gif_transparency: None,
             width: None,
@@ -392,6 +402,12 @@ impl Default for Options {
 impl Options {
     pub fn validate(&self, to: Format) -> Result<(), Error> {
         self.adjustments.validate()?;
+        if self.webp_compression.is_some() && to != Format::Webp {
+            return Err(Error::InvalidOptions(
+                "WebP compression settings require WebP output.".into(),
+            ));
+        }
+
         if self.gif_transparency.is_some() && to != Format::Gif
             || matches!(
                 self.gif_transparency,
@@ -482,10 +498,17 @@ impl Options {
                 "Quality must be between 1 and 100.".into(),
             ));
         }
-        if to != Format::Jpeg && (self.quality.is_some() || self.target_bytes.is_some()) {
+        if to != Format::Jpeg && self.target_bytes.is_some() {
             return Err(Error::InvalidOptions(
-                "Quality and target bytes currently apply only to JPEG. WebP encoding is lossless."
-                    .into(),
+                "Target-byte compression currently requires JPEG output.".into(),
+            ));
+        }
+        if to != Format::Jpeg
+            && !(to == Format::Webp && self.webp_compression == Some(WebpCompression::Lossy))
+            && self.quality.is_some()
+        {
+            return Err(Error::InvalidOptions(
+                "Quality requires JPEG or explicitly lossy WebP output.".into(),
             ));
         }
         if self
@@ -661,9 +684,13 @@ pub struct Capability {
     pub supports_resize_percent: bool,
     pub supports_exact_resize: bool,
     pub supports_quality: bool,
+    pub quality_requires_lossy: bool,
+    pub webp_encoder: Option<String>,
     pub supports_icon_sizes: bool,
     pub gif_transparency: Vec<String>,
     pub png_compression: Vec<PngCompression>,
+    pub webp_compression: Vec<WebpCompression>,
+    pub lossy_webp_max_pixels: Option<u64>,
     pub supports_target_bytes: bool,
     pub animation: bool,
 }
@@ -700,6 +727,7 @@ pub struct Completed {
     pub quality: Option<u8>,
     pub gif_transparency: Option<GifTransparency>,
     pub png_compression: Option<PngCompression>,
+    pub webp_compression: Option<WebpCompression>,
     pub duration_ms: u128,
     pub metadata_removed: bool,
     pub metadata_retained: Vec<String>,

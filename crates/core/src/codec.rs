@@ -470,6 +470,16 @@ pub fn convert(
             img.height(),
             None,
         )
+    } else if request.to == Format::Webp
+        && options.webp_compression == Some(crate::WebpCompression::Lossy)
+    {
+        let quality = options.quality.unwrap_or(80);
+        (
+            crate::webp_lossy::encode(&img, quality, icc.as_deref(), exif, cancel)?,
+            img.width(),
+            img.height(),
+            Some(quality),
+        )
     } else if let Some(target) = options.target_bytes {
         fit_jpeg(
             &img,
@@ -584,6 +594,11 @@ pub fn convert(
             options
                 .gif_transparency
                 .unwrap_or(crate::GifTransparency::Preserve {}),
+        ),
+        webp_compression: (request.to == Format::Webp).then_some(
+            options
+                .webp_compression
+                .unwrap_or(crate::WebpCompression::Lossless),
         ),
         png_compression: (request.to == Format::Png)
             .then_some(options.png_compression.unwrap_or(PngCompression::Fast)),
