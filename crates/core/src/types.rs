@@ -158,6 +158,34 @@ impl Adjustments {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextWatermark {
+    pub text: String,
+    pub font_size: u16,
+    pub opacity: u8,
+    pub anchor: Anchor,
+    pub margin: u32,
+    pub colour: [u8; 3],
+}
+impl TextWatermark {
+    pub fn validate(&self) -> Result<(), Error> {
+        let text = self.text.replace("\r\n", "\n").replace('\r', "\n");
+        if text.trim().is_empty()
+            || text.len() > 2048
+            || text.chars().count() > 512
+            || text.lines().count() > 8
+            || text.chars().any(|c| c.is_control() && c != '\n')
+            || !(8..=512).contains(&self.font_size)
+            || !(1..=100).contains(&self.opacity)
+            || self.margin > MAX_DIMENSION
+        {
+            return Err(Error::InvalidOptions("Watermark needs visible text (up to 512 characters/8 lines), size 8–512 pixels, opacity 1–100 and a valid margin.".into()));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ColourPolicy {
@@ -179,6 +207,7 @@ impl FromStr for ColourPolicy {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Options {
+    pub text_watermark: Option<TextWatermark>,
     pub colour_policy: ColourPolicy,
     pub canvas: Option<Canvas>,
     pub border: Option<Border>,
@@ -207,6 +236,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
+            text_watermark: None,
             colour_policy: ColourPolicy::Preserve,
             canvas: None,
             border: None,
@@ -231,6 +261,9 @@ impl Default for Options {
 impl Options {
     pub fn validate(&self, to: Format) -> Result<(), Error> {
         self.adjustments.validate()?;
+        if let Some(mark) = &self.text_watermark {
+            mark.validate()?;
+        }
         if self.canvas.as_ref().is_some_and(|v| {
             v.width == 0
                 || v.height == 0
@@ -363,6 +396,7 @@ pub struct Capability {
     pub output_format: Format,
     pub description: String,
     pub supports_crop: bool,
+    pub supports_text_watermark: bool,
     pub supports_icc: bool,
     pub supports_canvas: bool,
     pub supports_border: bool,

@@ -6,6 +6,7 @@ pub mod colour;
 mod geometry;
 mod output;
 mod types;
+mod watermark;
 
 pub use codec::{convert, inspect, tiff_rgb_profile};
 pub use types::*;
@@ -132,6 +133,7 @@ pub fn capabilities() -> Vec<Capability> {
             }
             .into(),
             supports_crop: true,
+            supports_text_watermark: true,
             supports_icc: format.supports_icc(),
             supports_canvas: true,
             supports_border: true,

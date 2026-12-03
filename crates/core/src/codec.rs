@@ -189,6 +189,7 @@ pub fn convert(
         || ((has_alpha || options.canvas.is_some() || options.border.is_some())
             && request.to == Format::Jpeg)
         || (options.target_bytes.is_some() && options.allow_downscale)
+        || options.text_watermark.is_some()
         || !options.adjustments.is_neutral()
         || options
             .canvas
@@ -266,6 +267,12 @@ pub fn convert(
         img,
         options.canvas.as_ref(),
         options.border.as_ref(),
+        colour.as_ref(),
+        cancel,
+    )?;
+    img = crate::watermark::apply(
+        img,
+        options.text_watermark.as_ref(),
         colour.as_ref(),
         cancel,
     )?;
