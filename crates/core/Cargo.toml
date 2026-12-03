@@ -10,6 +10,7 @@ description = "Offline file processing with validated, non-overwriting outputs"
 
 [dependencies]
 image.workspace = true
+gif = "=0.14.2"
 tempfile.workspace = true
 serde.workspace = true
 thiserror.workspace = true

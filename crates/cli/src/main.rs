@@ -2,7 +2,7 @@ mod worker_gate;
 use clap::{Parser, Subcommand};
 use filewirl_core::{
     Adjustments, Anchor, Border, Cancellation, Canvas, ColourPolicy, Crop, FileRequest, Format,
-    ImageWatermark, Options, PngCompression, Request, TextWatermark, capabilities,
+    GifTransparency, ImageWatermark, Options, PngCompression, Request, TextWatermark, capabilities,
     checksum_with_progress, convert, inspect, palette,
 };
 use serde_json::{Value, json};
@@ -115,6 +115,11 @@ struct ConvertArgs {
     /// Square ICO sizes, 1–256 pixels each; contain and centre the image.
     #[arg(long,value_delimiter=',',num_args=1..)]
     icon_sizes: Vec<u16>,
+    /// GIF alpha: preserve binary transparency, threshold, or matte background.
+    #[arg(long)]
+    gif_alpha: Option<GifTransparency>,
+    #[arg(long, requires = "gif_alpha")]
+    gif_cutoff: Option<u8>,
     #[arg(long)]
     width: Option<u32>,
     #[arg(long)]
@@ -366,6 +371,8 @@ fn main() -> ExitCode {
                 quality,
                 png_compression,
                 icon_sizes,
+                mut gif_alpha,
+                gif_cutoff,
                 width,
                 height,
                 resize_percent,
@@ -386,6 +393,17 @@ fn main() -> ExitCode {
                 start_number,
                 json: as_json,
             } = *args;
+            if let Some(cutoff) = gif_cutoff {
+                match gif_alpha.as_mut() {
+                    Some(GifTransparency::Threshold { cutoff: value }) => *value = cutoff,
+                    _ => {
+                        emit(
+                            &json!({"error":"invalid_options","message":"--gif-cutoff requires --gif-alpha threshold."}),
+                        );
+                        return ExitCode::FAILURE;
+                    }
+                }
+            }
             let options = Options {
                 metadata: filewirl_core::MetadataPolicy {
                     authorship: keep_authorship,
@@ -432,6 +450,7 @@ fn main() -> ExitCode {
                 quality,
                 png_compression,
                 icon_sizes,
+                gif_transparency: gif_alpha,
                 width,
                 height,
                 resize_percent,

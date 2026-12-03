@@ -4,6 +4,7 @@ mod adjustments;
 mod codec;
 pub mod colour;
 mod geometry;
+mod gif;
 mod ico;
 mod metadata;
 mod naming;
@@ -136,13 +137,16 @@ pub fn capabilities() -> Vec<Capability> {
                 Format::Png => "Static PNG",
                 Format::Tiff => "Single-page lossless 8-bit TIFF",
                 Format::Bmp => "Lossless sRGB BMP (explicit sRGB conversion for profiled inputs)",
+                Format::Gif => {
+                    "Single-frame GIF with colour quantization and explicit partial-alpha policy"
+                }
                 Format::Ico => {
                     "ICO with PNG images up to 256 pixels; imports select the largest image"
                 }
             }
             .into(),
             supports_crop: true,
-            supports_metadata_retention: !matches!(format, Format::Bmp | Format::Ico),
+            supports_metadata_retention: !matches!(format, Format::Bmp | Format::Ico | Format::Gif),
             supports_output_directory: true,
             supports_name_template: true,
             supports_text_watermark: true,
@@ -155,6 +159,11 @@ pub fn capabilities() -> Vec<Capability> {
             supports_exact_resize: true,
             supports_quality: format == Format::Jpeg,
             supports_icon_sizes: format == Format::Ico,
+            gif_transparency: if format == Format::Gif {
+                vec!["preserve".into(), "threshold".into(), "matte".into()]
+            } else {
+                vec![]
+            },
             png_compression: if format == Format::Png {
                 vec![
                     PngCompression::Fast,
