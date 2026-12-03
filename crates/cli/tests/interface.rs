@@ -21,7 +21,7 @@ fn capabilities_are_machine_readable_and_truthful() {
         .unwrap();
     assert!(out.status.success());
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(v["capabilities"].as_array().unwrap().len(), 6);
+    assert_eq!(v["capabilities"].as_array().unwrap().len(), 7);
     let webp = v["capabilities"]
         .as_array()
         .unwrap()
@@ -692,4 +692,60 @@ fn ico_sizes_cli_worker_and_inspection_report_real_representations() {
         String::from_utf8_lossy(&output.stdout)
     );
     assert_eq!(std::fs::read(input).unwrap(), before);
+}
+
+#[test]
+fn gif_cli_and_worker_apply_explicit_alpha_policy_without_clobbering() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("alpha.png");
+    image::RgbaImage::from_fn(2, 1, |x, _| {
+        image::Rgba([30, 60, 90, if x == 0 { 127 } else { 128 }])
+    })
+    .save(&input)
+    .unwrap();
+    let before = std::fs::read(&input).unwrap();
+    let collision = dir.path().join("alpha.gif");
+    std::fs::write(&collision, b"existing output").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .arg("convert")
+        .arg(&input)
+        .args([
+            "--to",
+            "gif",
+            "--gif-alpha",
+            "threshold",
+            "--gif-cutoff",
+            "128",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let result = &value["results"][0]["result"];
+    assert_eq!(
+        result["gif_transparency"],
+        serde_json::json!({"mode":"threshold","cutoff":128})
+    );
+    let raster = image::open(result["output"].as_str().unwrap())
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(raster.get_pixel(0, 0)[3], 0);
+    assert_eq!(raster.get_pixel(1, 0)[3], 255);
+    assert_eq!(std::fs::read(&collision).unwrap(), b"existing output");
+    for (to, mode) in [
+        ("gif", serde_json::json!({"mode":"threshold","cutoff":0})),
+        ("png", serde_json::json!({"mode":"matte"})),
+        ("gif", serde_json::json!({"mode":"matte","unknown":true})),
+    ] {
+        let count = std::fs::read_dir(dir.path()).unwrap().count();
+        let out=worker(&serde_json::to_vec(&serde_json::json!({"protocol":1,"input":input,"to":to,"options":{"gif_transparency":mode}})).unwrap());
+        assert!(!out.status.success());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), count);
+    }
+    assert_eq!(std::fs::read(&input).unwrap(), before);
 }

@@ -488,7 +488,7 @@ fn an_animation_control_chunk_requires_an_animation_engine() {
 fn unsupported_signature_is_not_inferred_from_a_friendly_extension() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path().join("image.png");
-    fs::write(&p, b"GIF89a\x01\0\x01\0").unwrap();
+    fs::write(&p, b"%PDF-1.7\n").unwrap();
     assert!(matches!(
         inspect(&p, &Cancellation::default()),
         Err(Error::Unsupported)
@@ -594,7 +594,7 @@ fn crop_routes_decode_and_lossless_routes_keep_exact_pixels() {
             assert_eq!((out.width, out.height), (23, 13));
             let actual = image::open(out.output).unwrap();
             assert_eq!((actual.width(), actual.height()), (23, 13));
-            if to != Format::Jpeg {
+            if !matches!(to, Format::Jpeg | Format::Gif) {
                 assert_eq!(actual.to_rgba8(), expected.to_rgba8());
             }
             assert_eq!(fs::read(&source).unwrap(), before);

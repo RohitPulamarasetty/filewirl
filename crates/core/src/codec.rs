@@ -45,6 +45,7 @@ fn load(path: &Path, cancel: &Cancellation) -> Result<Input, Error> {
         image::ImageFormat::Tiff => Format::Tiff,
         image::ImageFormat::Bmp => Format::Bmp,
         image::ImageFormat::Ico => Format::Ico,
+        image::ImageFormat::Gif => Format::Gif,
         _ => return Err(Error::Unsupported),
     };
     if let Some(extension) = path
@@ -70,6 +71,8 @@ fn decoder(bytes: &[u8], format: Format) -> Result<Decoder<'_>, Error> {
     limits.max_alloc = Some(MAX_DECODE_BYTES);
     let decoder: Decoder<'_> = if format == Format::Ico {
         crate::ico::decoder(bytes, limits)?
+    } else if format == Format::Gif {
+        crate::gif::decoder(bytes)?
     } else {
         let mut reader = ImageReader::with_format(Cursor::new(bytes), format.image_format());
         reader.limits(limits);
@@ -451,12 +454,22 @@ pub fn convert(
     if request.to == Format::Jpeg && img.color().has_alpha() {
         img = flatten(img, options.background, colour.as_ref(), cancel)?
     }
+    if request.to == Format::Gif {
+        img = crate::gif::prepare(img, options.gif_transparency, options.background, cancel)?;
+    }
     progress(Stage::Encoding);
     cancel.check()?;
     let (bytes, width, height, quality) = if request.to == Format::Ico {
         let (bytes, width, height) =
             crate::ico::encode(&img, &options.icon_sizes, options.allow_upscale, cancel)?;
         (bytes, width, height, None)
+    } else if request.to == Format::Gif {
+        (
+            crate::gif::encode(&img, cancel)?,
+            img.width(),
+            img.height(),
+            None,
+        )
     } else if let Some(target) = options.target_bytes {
         fit_jpeg(
             &img,
@@ -567,6 +580,11 @@ pub fn convert(
         width,
         height,
         quality,
+        gif_transparency: (request.to == Format::Gif).then_some(
+            options
+                .gif_transparency
+                .unwrap_or(crate::GifTransparency::Preserve {}),
+        ),
         png_compression: (request.to == Format::Png)
             .then_some(options.png_compression.unwrap_or(PngCompression::Fast)),
         duration_ms: start.elapsed().as_millis(),
@@ -595,6 +613,7 @@ fn encode(
     let img = expanded.as_ref().unwrap_or(img);
     let mut bytes = BoundedBytes::default();
     match to {
+        Format::Gif => return crate::gif::encode(img, &Cancellation::default()),
         Format::Ico => {
             return crate::ico::encode(img, &[], false, &Cancellation::default())
                 .map(|result| result.0);
@@ -819,7 +838,7 @@ fn fit_jpeg(
     Err(Error::TargetTooSmall)
 }
 
-fn flatten(
+pub(crate) fn flatten(
     img: DynamicImage,
     background: [u8; 3],
     colour: Option<&RgbTransfer>,
@@ -907,6 +926,7 @@ pub(crate) fn resize(
 // Parse bounded chunk boundaries, not arbitrary byte matches inside compressed pixels.
 fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
     match format {
+        Format::Gif => return crate::gif::check(bytes),
         Format::Ico => {
             let directory = crate::ico::directory(bytes)?;
             for entry in directory.entries {
