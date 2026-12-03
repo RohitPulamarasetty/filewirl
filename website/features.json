@@ -16,13 +16,13 @@
         {
           "id": "image-convert",
           "name": "Convert images",
-          "description": "Static JPEG, PNG, lossless WebP, single-page 8-bit TIFF, sRGB BMP, ICO and single-frame GIF. GIF colours are quantized; animated files are rejected by static operations. ICO imports use the largest image; profiled BMP/ICO/GIF exports require explicit sRGB conversion.",
+          "description": "Static JPEG, PNG, lossless or explicitly lossy WebP, single-page 8-bit TIFF, sRGB BMP, ICO and single-frame GIF. GIF colours are quantized; animated files are rejected by static operations. ICO imports use the largest image; profiled BMP/ICO/GIF exports require explicit sRGB conversion.",
           "status": "source"
         },
         {
           "id": "image-compress",
           "name": "Compress images",
-          "description": "Choose JPEG quality or lossless PNG encoding effort. Preview edits and compare measured file sizes before saving.",
+          "description": "Choose JPEG quality, lossless PNG encoding effort, or WebP lossless/lossy mode with quality 1–100. Lossy WebP keeps alpha lossless and supports up to 8 million output pixels. Preview edits and compare measured file sizes before saving.",
           "status": "source"
         },
         {

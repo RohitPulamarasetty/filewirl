@@ -490,6 +490,27 @@ try {
     "earth-256.png",
   );
   checks.push("Touch drag from the photograph and direct tap alternative");
+  const faq = mobile.getByText("Which tools can I use today?", { exact: true });
+  await faq.scrollIntoViewIfNeeded();
+  await faq.tap();
+  assert.equal(
+    await mobile
+      .locator(".workflow-questions details")
+      .first()
+      .getAttribute("open"),
+    "",
+  );
+  await faq.focus();
+  await mobile.keyboard.press("Enter");
+  assert.equal(
+    await mobile
+      .locator(".workflow-questions details")
+      .first()
+      .getAttribute("open"),
+    null,
+  );
+  await capture(mobile, "workflow-mobile");
+  checks.push("Workflow FAQ supports touch and native keyboard disclosure");
   await touch.close();
   assert.deepEqual(errors, []);
   console.log(checks.map((s) => `✓ ${s}`).join("\n"));
