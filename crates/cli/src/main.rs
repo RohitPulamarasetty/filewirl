@@ -128,6 +128,11 @@ struct ConvertArgs {
     flip_vertical: bool,
     #[arg(long)]
     output_dir: Option<PathBuf>,
+    /// Filename stem using {name}, {width}, {height}, {format}, {n}; extension is added.
+    #[arg(long)]
+    name_template: Option<String>,
+    #[arg(long, default_value_t = 1)]
+    start_number: u32,
     #[arg(long)]
     json: bool,
 }
@@ -310,9 +315,13 @@ fn main() -> ExitCode {
                 flip_horizontal,
                 flip_vertical,
                 output_dir,
+                name_template,
+                start_number,
                 json: as_json,
             } = *args;
             let options = Options {
+                name_template,
+                name_index: start_number,
                 image_watermark: watermark_image.as_ref().map(|_| ImageWatermark {
                     width_percent: watermark_image_width.unwrap_or(20),
                     opacity: watermark_image_opacity.unwrap_or(80),
@@ -364,6 +373,16 @@ fn main() -> ExitCode {
                 emit(&json!({"error":error.code(),"message":safe_message(&error)}));
                 return ExitCode::FAILURE;
             }
+            if u32::try_from(input.len().saturating_sub(1))
+                .ok()
+                .and_then(|count| start_number.checked_add(count))
+                .is_none_or(|n| n > 1_000_000)
+            {
+                emit(
+                    &json!({"error":"invalid_options","message":"Filename sequence exceeds its supported range."}),
+                );
+                return ExitCode::FAILURE;
+            }
             let _lease = match worker_gate::acquire(&cancel) {
                 Ok(lease) => lease,
                 Err(error) => {
@@ -373,7 +392,18 @@ fn main() -> ExitCode {
             };
             let mut outcomes = Vec::new();
             let mut failed = false;
-            for source in input {
+            for (index, source) in input.into_iter().enumerate() {
+                let mut options = options.clone();
+                let Some(number) = u32::try_from(index)
+                    .ok()
+                    .and_then(|index| start_number.checked_add(index))
+                else {
+                    emit(
+                        &json!({"error":"invalid_options","message":"Filename sequence exceeds its supported range."}),
+                    );
+                    return ExitCode::FAILURE;
+                };
+                options.name_index = number;
                 let request = Request {
                     protocol: 1,
                     input: source.clone(),

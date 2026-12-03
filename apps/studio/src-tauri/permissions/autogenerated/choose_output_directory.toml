@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-choose-output-directory"
+description = "Enables the choose_output_directory command without any pre-configured scope."
+commands.allow = ["choose_output_directory"]
+
+[[permission]]
+identifier = "deny-choose-output-directory"
+description = "Denies the choose_output_directory command without any pre-configured scope."
+commands.deny = ["choose_output_directory"]

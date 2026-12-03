@@ -230,6 +230,8 @@ impl FromStr for ColourPolicy {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Options {
+    pub name_template: Option<String>,
+    pub name_index: u32,
     pub image_watermark: Option<ImageWatermark>,
     pub text_watermark: Option<TextWatermark>,
     pub colour_policy: ColourPolicy,
@@ -260,6 +262,8 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
+            name_template: None,
+            name_index: 1,
             image_watermark: None,
             text_watermark: None,
             colour_policy: ColourPolicy::Preserve,
@@ -286,6 +290,14 @@ impl Default for Options {
 impl Options {
     pub fn validate(&self, to: Format) -> Result<(), Error> {
         self.adjustments.validate()?;
+        if !(1..=1_000_000).contains(&self.name_index) {
+            return Err(Error::InvalidOptions(
+                "Filename sequence must start between 1 and 1000000.".into(),
+            ));
+        }
+        if let Some(template) = &self.name_template {
+            crate::naming::validate(template)?;
+        }
         if let Some(mark) = &self.image_watermark {
             mark.validate()?;
         }
@@ -427,6 +439,8 @@ pub struct Capability {
     pub output_format: Format,
     pub description: String,
     pub supports_crop: bool,
+    pub supports_output_directory: bool,
+    pub supports_name_template: bool,
     pub supports_text_watermark: bool,
     pub supports_image_watermark: bool,
     pub supports_icc: bool,

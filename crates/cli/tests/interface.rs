@@ -405,3 +405,56 @@ fn cli_combines_text_and_image_watermarks_without_modifying_either_source() {
         [std::fs::read(base).unwrap(), std::fs::read(logo).unwrap()]
     );
 }
+
+#[test]
+fn batch_naming_numbers_in_input_order_and_rejects_overflow_before_writing() {
+    let dir = tempfile::tempdir().unwrap();
+    let output = dir.path().join("exports");
+    std::fs::create_dir(&output).unwrap();
+    let paths = [dir.path().join("one.png"), dir.path().join("two.png")];
+    for path in &paths {
+        image::RgbaImage::new(12, 8).save(path).unwrap();
+    }
+    let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .arg("convert")
+        .args(&paths)
+        .args([
+            "--to",
+            "png",
+            "--name-template",
+            "photo-{n}-{width}x{height}",
+            "--start-number",
+            "3",
+            "--output-dir",
+        ])
+        .arg(&output)
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{} {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    for number in [3, 4] {
+        assert!(output.join(format!("photo-{number}-12x8.png")).is_file());
+    }
+    let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .arg("convert")
+        .args(&paths)
+        .args([
+            "--to",
+            "png",
+            "--name-template",
+            "overflow-{n}",
+            "--start-number",
+            "1000000",
+            "--output-dir",
+        ])
+        .arg(&output)
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert_eq!(std::fs::read_dir(output).unwrap().count(), 2);
+}

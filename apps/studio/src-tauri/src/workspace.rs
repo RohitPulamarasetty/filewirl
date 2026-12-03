@@ -2,7 +2,7 @@ use crate::runner::{self, ActiveJob};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use filewirl_core::{Cancellation, Crop, Format, ImageInfo, Options};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     fs::OpenOptions,
@@ -49,6 +49,35 @@ impl From<ImageInfo> for Summary {
             editable: i.colour_editable,
         }
     }
+}
+#[derive(Clone, Serialize)]
+struct Destination {
+    id: String,
+    name: String,
+    #[serde(skip)]
+    directory: PathBuf,
+}
+fn destination(directory: PathBuf) -> Result<Destination, String> {
+    let directory = directory
+        .canonicalize()
+        .map_err(|_| "The selected output folder is unavailable.")?;
+    if !directory.is_dir() {
+        return Err("Choose an existing output folder.".into());
+    }
+    Ok(Destination {
+        id: Uuid::new_v4().to_string(),
+        name: directory
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Selected folder".into()),
+        directory,
+    })
+}
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JobAttachments {
+    watermark_id: Option<String>,
+    output_directory_id: Option<String>,
 }
 #[derive(Clone, Serialize)]
 struct UtilityFile {
@@ -103,11 +132,23 @@ struct HashProgress {
 struct Inner {
     files: Vec<Selected>,
     watermark: Option<Selected>,
+    destination: Option<Destination>,
     utility_files: Vec<UtilityFile>,
     outputs: HashMap<String, PathBuf>,
     active: Option<Arc<ActiveJob>>,
 }
 impl Inner {
+    fn output_directory(&self, id: Option<&str>) -> Result<Option<PathBuf>, String> {
+        id.map(|id| {
+            self.destination
+                .as_ref()
+                .filter(|folder| folder.id == id)
+                .map(|folder| folder.directory.clone())
+                .ok_or_else(|| "This output folder selection expired. Choose it again.".into())
+        })
+        .transpose()
+    }
+
     fn watermark_path(&self, id: Option<&str>, enabled: bool) -> Result<Option<PathBuf>, String> {
         match (id, enabled) {
             (None, false) => Ok(None),
@@ -204,6 +245,7 @@ impl Drop for PreviewPermit {
 }
 #[derive(Serialize)]
 struct Bootstrap {
+    destination: Option<Destination>,
     files: Vec<Selected>,
     watermark: Option<Selected>,
     smoke: bool,
@@ -496,12 +538,50 @@ fn bootstrap(state: &Workspace) -> Bootstrap {
     Bootstrap {
         files: inner.files.clone(),
         watermark: inner.watermark.clone(),
+        destination: inner.destination.clone(),
         smoke: state.smoke_receipt.is_some() && !opening,
         checksum: state.smoke_checksum,
         crop: state.smoke_crop,
         drop_smoke,
         resize: state.smoke_resize.clone(),
     }
+}
+#[tauri::command]
+async fn choose_output_directory(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+) -> Result<Option<Destination>, String> {
+    if state.choosing.swap(true, Ordering::AcqRel) {
+        return Err("A chooser is already open.".into());
+    }
+    struct Reset<'a>(&'a AtomicBool);
+    impl Drop for Reset<'_> {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::Release);
+        }
+    }
+    let _reset = Reset(&state.choosing);
+    if state.inner.lock().unwrap().active.is_some() {
+        return Err("Finish or cancel the current operation first.".into());
+    }
+    let path =
+        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
+            .await
+            .map_err(|e| e.to_string())?;
+    let Some(path) = path else {
+        return Ok(state.inner.lock().unwrap().destination.clone());
+    };
+    let folder = tauri::async_runtime::spawn_blocking(move || {
+        destination(path.into_path().map_err(|e| e.to_string())?)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let mut inner = state.inner.lock().unwrap();
+    if inner.active.is_some() {
+        return Err("An operation started while the chooser was open.".into());
+    }
+    inner.destination = Some(folder);
+    Ok(inner.destination.clone())
 }
 #[tauri::command]
 async fn choose_watermark(
@@ -807,22 +887,33 @@ async fn run_job(
     ids: Vec<String>,
     format: Format,
     options: Options,
-    watermark_id: Option<String>,
+    attachments: Option<JobAttachments>,
     progress: Channel<Progress>,
 ) -> Result<JobResults, String> {
     options.validate(format).map_err(|e| e.to_string())?;
+    let attachments = attachments.unwrap_or_default();
     let job = Arc::new(ActiveJob::default());
-    let (files, watermark) = {
+    let (files, watermark, directory) = {
         let mut inner = state.inner.lock().unwrap();
         if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
             return Err("Another operation is active.".into());
         }
         let files = inner.input_selection(&ids)?;
-        let watermark =
-            inner.watermark_path(watermark_id.as_deref(), options.image_watermark.is_some())?;
+        let watermark = inner.watermark_path(
+            attachments.watermark_id.as_deref(),
+            options.image_watermark.is_some(),
+        )?;
+        let directory = inner.output_directory(attachments.output_directory_id.as_deref())?;
+        if options
+            .name_index
+            .checked_add(files.len() as u32 - 1)
+            .is_none_or(|n| n > 1_000_000)
+        {
+            return Err("Filename sequence exceeds its supported range.".into());
+        }
         inner.outputs.clear();
         inner.active = Some(job.clone());
-        (files, watermark)
+        (files, watermark, directory)
     };
     let worker = job.clone();
     let smoke_stages = state
@@ -842,7 +933,9 @@ async fn run_job(
             cancelled: false,
         };
         let mut outputs = Vec::new();
-        for file in files {
+        for (index, file) in files.into_iter().enumerate() {
+            let mut options = options.clone();
+            options.name_index += index as u32;
             if worker.cancelled() {
                 result.cancelled = true;
                 break;
@@ -852,6 +945,7 @@ async fn run_job(
                 format,
                 &options,
                 watermark.as_deref(),
+                directory.as_deref(),
                 &worker,
                 |stage| {
                     if let Some(stages) = &observed {
@@ -875,7 +969,7 @@ async fn run_job(
                 },
             ) {
                 Ok(done) => {
-                    if done.output.parent() != file.path.parent()
+                    if done.output.parent() != directory.as_deref().or_else(|| file.path.parent())
                         || done.output == file.path
                         || !done.output.is_file()
                     {
@@ -1136,6 +1230,24 @@ pub fn start() {
             }
         }
     }
+    if workspace.smoke_receipt.is_some()
+        && !workspace.smoke_checksum
+        && let Some(index) = args.iter().position(|arg| arg == "--output-directory")
+    {
+        let folder = args
+            .get(index + 1)
+            .ok_or("Choose an output test folder.")
+            .and_then(|path| {
+                destination(PathBuf::from(path)).map_err(|_| "The output test folder is invalid.")
+            });
+        match folder {
+            Ok(folder) => workspace.inner.get_mut().unwrap().destination = Some(folder),
+            Err(message) => {
+                eprintln!("{message}");
+                std::process::exit(1);
+            }
+        }
+    }
     // Native command-line paths follow the same asynchronous admission as OS drops.
     // Renderer commands still accept opaque tokens only.
     if workspace.smoke_receipt.is_none()
@@ -1159,6 +1271,7 @@ pub fn start() {
             preview_image,
             choose_images,
             choose_watermark,
+            choose_output_directory,
             clear_selection,
             run_job,
             cancel_job,
@@ -1327,6 +1440,46 @@ mod tests {
         assert!(inner.input_selection(std::slice::from_ref(&id)).is_err());
         inner.outputs.clear();
         assert!(inner.preview_path(&id).is_err());
+    }
+    #[test]
+    fn output_directory_tokens_hide_paths_and_reject_files_and_expired_selections() {
+        let directory = std::env::temp_dir().join(format!("filewirl-output-{}", Uuid::new_v4()));
+        std::fs::create_dir(&directory).unwrap();
+        let folder = destination(directory.clone()).unwrap();
+        let id = folder.id.clone();
+        let value = serde_json::to_value(&folder).unwrap();
+        assert!(value.get("directory").is_none());
+        assert!(
+            !value
+                .to_string()
+                .contains(&directory.parent().unwrap().to_string_lossy().to_string())
+        );
+        let mut inner = Inner {
+            destination: Some(folder),
+            ..Inner::default()
+        };
+        assert_eq!(
+            inner.output_directory(Some(&id)).unwrap(),
+            Some(directory.canonicalize().unwrap())
+        );
+        assert!(
+            inner
+                .output_directory(Some("../../private-folder"))
+                .is_err()
+        );
+        assert!(inner.output_directory(None).unwrap().is_none());
+        inner.destination = None;
+        assert!(inner.output_directory(Some(&id)).is_err());
+        let file = directory.join("file");
+        std::fs::write(&file, b"x").unwrap();
+        assert!(destination(file).is_err());
+        assert!(
+            serde_json::from_value::<JobAttachments>(
+                serde_json::json!({"output_directory":"private-folder"})
+            )
+            .is_err()
+        );
+        std::fs::remove_dir_all(directory).unwrap();
     }
     #[test]
     fn watermark_tokens_cannot_be_paths_or_other_selections() {
