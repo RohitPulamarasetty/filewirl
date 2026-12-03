@@ -6,6 +6,7 @@ fn main() {
             "choose_animation",
             "preview_animation",
             "save_animation_frame",
+            "save_animation_frames",
             "subscribe_image_drop",
             "enable_image_drop",
             "cancel_image_drop",

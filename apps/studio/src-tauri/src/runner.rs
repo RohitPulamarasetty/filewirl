@@ -66,6 +66,8 @@ struct Event<T> {
     result: Option<T>,
     completed_bytes: Option<u64>,
     total_bytes: Option<u64>,
+    completed_frames: Option<u16>,
+    total_frames: Option<u16>,
 }
 
 fn engine_candidates(executable: &Path) -> Vec<PathBuf> {
@@ -142,6 +144,22 @@ pub fn convert(
         watermark_input: watermark_input.map(Path::to_owned),
     };
     execute(&request, job, |stage, _, _| progress(stage))
+}
+
+pub fn extract_frames(
+    input: &Path,
+    job: &ActiveJob,
+    progress: impl Fn(String, Option<u16>, Option<u16>),
+) -> Result<filewirl_core::ExportedAnimationFrames, String> {
+    execute_with_frames(
+        &filewirl_core::FileRequest {
+            protocol: 1,
+            operation: filewirl_core::FileOperation::ExtractFrames,
+            input: input.to_owned(),
+        },
+        job,
+        |stage, _, _, completed, total| progress(stage, completed, total),
+    )
 }
 
 pub fn animation_info(
@@ -229,6 +247,15 @@ fn execute<T: serde::de::DeserializeOwned>(
     job: &ActiveJob,
     progress: impl Fn(String, Option<u64>, Option<u64>),
 ) -> Result<T, String> {
+    execute_with_frames(request, job, |stage, completed, total, _, _| {
+        progress(stage, completed, total)
+    })
+}
+fn execute_with_frames<T: serde::de::DeserializeOwned>(
+    request: &impl serde::Serialize,
+    job: &ActiveJob,
+    progress: impl Fn(String, Option<u64>, Option<u64>, Option<u16>, Option<u16>),
+) -> Result<T, String> {
     if job.cancelled() {
         return Err("Cancelled.".into());
     }
@@ -272,7 +299,13 @@ fn execute<T: serde::de::DeserializeOwned>(
                     .map_err(|_| "The engine returned an invalid response.".to_owned())?;
                 pending.drain(..=end);
                 if let Some(stage) = event.stage {
-                    progress(stage, event.completed_bytes, event.total_bytes);
+                    progress(
+                        stage,
+                        event.completed_bytes,
+                        event.total_bytes,
+                        event.completed_frames,
+                        event.total_frames,
+                    );
                 }
                 if event.event == "completed" {
                     completed = event.result;

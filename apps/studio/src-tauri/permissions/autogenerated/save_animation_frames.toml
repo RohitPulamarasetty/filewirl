@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-animation-frames"
+description = "Enables the save_animation_frames command without any pre-configured scope."
+commands.allow = ["save_animation_frames"]
+
+[[permission]]
+identifier = "deny-save-animation-frames"
+description = "Denies the save_animation_frames command without any pre-configured scope."
+commands.deny = ["save_animation_frames"]

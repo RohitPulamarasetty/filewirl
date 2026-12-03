@@ -1,9 +1,14 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
-  let { busy = $bindable(false), smoke = false } = $props<{
+  let {
+    busy = $bindable(false),
+    smoke = false,
+    allFramesSmoke = false,
+  } = $props<{
     busy?: boolean;
     smoke?: boolean;
+    allFramesSmoke?: boolean;
   }>();
   type Frame = {
     index: number;
@@ -31,12 +36,14 @@
   type Saved = {
     id: string;
     name: string;
-    index: number;
+    index?: number;
+    frames?: number;
     width: number;
     height: number;
     bytes: number;
-    delay_ms: number;
+    delay_ms?: number;
   };
+  let allFramesButton = $state<HTMLButtonElement>();
   let previewButton = $state<HTMLButtonElement>();
   let saveButton = $state<HTMLButtonElement>();
   let previewRun: Promise<void> | null = null;
@@ -58,7 +65,10 @@
   const details = $derived(
     valid ? selected?.info.frames[frame - 1] : undefined,
   );
-  const size = (n: number) => `${(n / 1000).toFixed(1)} kB`;
+  const size = (n: number) =>
+    n >= 1_000_000
+      ? `${(n / 1_000_000).toFixed(1)} MB`
+      : `${(n / 1000).toFixed(1)} kB`;
   async function choose() {
     if (busy) return;
     busy = true;
@@ -128,6 +138,41 @@
       busy = false;
     }
   }
+  async function saveAll() {
+    if (busy || !selected) return;
+    busy = true;
+    error = "";
+    status = "Extracting and validating all frames…";
+    const progress = new Channel<{
+      stage: string;
+      completed_frames?: number | null;
+      total_frames?: number | null;
+    }>();
+    let listening = true;
+    progress.onmessage = (event) => {
+      if (!listening) return;
+      status =
+        typeof event.completed_frames === "number" && event.total_frames
+          ? `Validated ${event.completed_frames} of ${event.total_frames} frames…`
+          : event.stage === "waiting"
+            ? "Waiting for another job…"
+            : "Compositing animation frames…";
+    };
+    try {
+      const result = await invoke<Saved>("save_animation_frames", {
+        id: selected.id,
+        progress,
+      });
+      saved = [result, ...saved].slice(0, 100);
+      status = `Saved ${result.frames} frames and timing manifest in ${result.name}.`;
+    } catch (e) {
+      error = String(e);
+      status = "Frame folder extraction stopped.";
+    } finally {
+      listening = false;
+      busy = false;
+    }
+  }
   async function cancel() {
     status = "Stopping…";
     try {
@@ -150,10 +195,14 @@
         if (smoke && selected) {
           frame = selected.info.frames.length;
           await tick();
-          previewButton?.click();
-          await previewRun;
-          await tick();
-          saveButton?.click();
+          if (allFramesSmoke) {
+            allFramesButton?.click();
+          } else {
+            previewButton?.click();
+            await previewRun;
+            await tick();
+            saveButton?.click();
+          }
         }
       } catch (e) {
         error = String(e);
@@ -252,12 +301,20 @@
         >
           Save selected frame as PNG
         </button>
+        <button
+          bind:this={allFramesButton}
+          onclick={saveAll}
+          disabled={busy || !selected}
+        >
+          Save all frames as PNG
+        </button>
         {#if busy}<button onclick={cancel}>Cancel operation</button>{/if}
         <p class="help">
           Saves a new file beside the GIF, with a numbered suffix on conflicts.
           Frame extraction omits animation, comments and source metadata.
           Playback uses a transparent canvas; background disposal clears to
-          transparency.
+          transparency. All-frame export creates one folder with PNGs and a
+          frames.json timing manifest, up to 512 MiB.
         </p>
       </section>
     </div>
@@ -282,7 +339,8 @@
       {#each saved as result}<div class="animation-result">
           <span>
             {result.name}<small>
-              {result.width} × {result.height} · {size(result.bytes)}
+              {result.frames ? `${result.frames} frames · ` : ""}{result.width} ×
+              {result.height} · {size(result.bytes)}
             </small>
           </span><button onclick={() => reveal(result.id)}>
             Reveal {result.name}

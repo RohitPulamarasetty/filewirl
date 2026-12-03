@@ -399,6 +399,7 @@
   let utilityBusy = $state(false);
   let animations = $state(false);
   let animationSmoke = $state(false);
+  let allFramesSmoke = $state(false);
   let utilityOpened = $state(false);
   let animationOpened = $state(false);
   $effect(() => {
@@ -1035,6 +1036,7 @@
           smoke: boolean;
           checksum: boolean;
           animation?: boolean;
+          all_frames?: boolean;
           palette?: boolean;
           metadata?: boolean;
           preview?: boolean;
@@ -1092,6 +1094,7 @@
         dropSmoke = !!initial.drop_smoke;
         if (initial.animation) {
           animationSmoke = true;
+          allFramesSmoke = !!initial.all_frames;
           animations = true;
         }
         files = initial.files;
@@ -1345,7 +1348,11 @@
       </div>
     {/if}
     {#if animations || animationOpened}<div hidden={!animations}>
-        <AnimationWorkspace bind:busy={utilityBusy} smoke={animationSmoke} />
+        <AnimationWorkspace
+          bind:busy={utilityBusy}
+          smoke={animationSmoke}
+          {allFramesSmoke}
+        />
       </div>{/if}
     {#if !utilities && !animations}
       <section class="heading">

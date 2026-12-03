@@ -43,6 +43,12 @@ enum Command {
     },
     /// Inspect bounded GIF animation frames and raw timing without writing files.
     AnimationInfo { input: PathBuf },
+    /// Extract all composited GIF frames and a timing manifest into a new folder.
+    ExtractFrames {
+        input: PathBuf,
+        #[arg(long)]
+        output_dir: Option<PathBuf>,
+    },
     /// Save an explicitly selected GIF frame as a new composited PNG.
     ExtractFrame {
         input: PathBuf,
@@ -286,6 +292,18 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Command::ExtractFrames { input, output_dir } => {
+            match filewirl_core::extract_animation_frames(&input, output_dir.as_deref(), &cancel) {
+                Ok(result) => {
+                    emit(&json!(result));
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    emit(&json!({"error":error.code(),"message":safe_message(&error)}));
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Command::ExtractFrame {
             input,
             frame,
@@ -307,7 +325,7 @@ fn main() -> ExitCode {
         },
         Command::Capabilities => {
             emit(
-                &json!({"protocol":1,"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}],"animation_tools":[{"id":"gif.inspect","max_frames":200,"max_canvas_pixels":12000000,"max_composited_pixels":100000000,"writes_files":false},{"id":"gif.extract_frame","output_format":"png","explicit_frame":true,"preserves_animation":false}],"image_tools":[{"id":"image.palette","input_formats":Format::ALL,"min_colours":1,"max_colours":16,"colour_space":"srgb","alpha_weighted":true,"writes_files":false},{"id":"image.metadata","input_formats":Format::ALL,"writes_files":false,"field_limit":256}]}),
+                &json!({"protocol":1,"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}],"animation_tools":[{"id":"gif.extract_frames","output_format":"png","timing_manifest":true,"max_output_bytes":filewirl_core::MAX_FRAME_EXPORT_BYTES,"exclusive_folder_commit":true,"platforms":["macos","windows","linux"]},{"id":"gif.inspect","max_frames":200,"max_canvas_pixels":12000000,"max_composited_pixels":100000000,"writes_files":false},{"id":"gif.extract_frame","output_format":"png","explicit_frame":true,"preserves_animation":false}],"image_tools":[{"id":"image.palette","input_formats":Format::ALL,"min_colours":1,"max_colours":16,"colour_space":"srgb","alpha_weighted":true,"writes_files":false},{"id":"image.metadata","input_formats":Format::ALL,"writes_files":false,"field_limit":256}]}),
             );
             ExitCode::SUCCESS
         }
@@ -690,6 +708,12 @@ fn file_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
         }
         filewirl_core::FileOperation::AnimationInfo => {
             filewirl_core::inspect_animation(&request.input, cancel).map(|r| json!(r))
+        }
+        filewirl_core::FileOperation::ExtractFrames => {
+            emit(&json!({"protocol":1,"event":"stage","stage":"decoding"}));
+            filewirl_core::extract_animation_frames_with_progress(&request.input,None,cancel,|completed,total| {
+                emit(&json!({"protocol":1,"event":"stage","stage":"encoding","completed_frames":completed,"total_frames":total}));
+            }).map(|result|json!(result))
         }
         filewirl_core::FileOperation::ExtractFrame { index } => {
             emit(&json!({"protocol":1,"event":"stage","stage":"decoding"}));

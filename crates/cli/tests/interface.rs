@@ -773,3 +773,53 @@ fn animation_worker_fields_are_typed_and_static_conversion_stays_explicit() {
         .unwrap();
     assert!(!output.status.success());
 }
+
+#[test]
+fn all_frames_worker_reports_real_progress_and_commits_a_timing_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("motion.gif");
+    let mut bytes = Vec::new();
+    {
+        let mut encoder = image::codecs::gif::GifEncoder::new(&mut bytes);
+        encoder
+            .encode_frames((0..3).map(|n| {
+                image::Frame::new(image::RgbaImage::from_pixel(
+                    4,
+                    3,
+                    image::Rgba([20, 80, n * 40, 255]),
+                ))
+            }))
+            .unwrap();
+    }
+    std::fs::write(&input, &bytes).unwrap();
+    let out = worker(
+        &serde_json::to_vec(
+            &serde_json::json!({"protocol":1,"input":input,"operation":"extract_frames"}),
+        )
+        .unwrap(),
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let events = out
+        .stdout
+        .split(|b| *b == b'\n')
+        .filter(|line| !line.is_empty())
+        .map(|line| serde_json::from_slice::<serde_json::Value>(line).unwrap())
+        .collect::<Vec<_>>();
+    let progress = events
+        .iter()
+        .filter_map(|event| event["completed_frames"].as_u64())
+        .collect::<Vec<_>>();
+    assert_eq!(progress, [1, 2, 3]);
+    let result = &events.last().unwrap()["result"];
+    assert_eq!(result["frames"], 3);
+    let folder = std::path::Path::new(result["output"].as_str().unwrap());
+    assert_eq!(std::fs::read_dir(folder).unwrap().count(), 4);
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(folder.join("frames.json")).unwrap()).unwrap();
+    assert_eq!(manifest["frames"].as_array().unwrap().len(), 3);
+    assert_eq!(std::fs::read(input).unwrap(), bytes);
+}
