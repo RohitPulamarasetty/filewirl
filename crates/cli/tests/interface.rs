@@ -573,3 +573,68 @@ fn metadata_cli_worker_and_retention_flags_keep_the_source_unchanged() {
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
     assert_eq!(std::fs::read(input).unwrap(), bytes);
 }
+
+#[test]
+fn png_compression_flags_worker_and_capabilities_match_actual_outputs() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("source.png");
+    image::RgbaImage::from_pixel(80, 60, image::Rgba([40, 80, 120, 160]))
+        .save(&input)
+        .unwrap();
+    let before = std::fs::read(&input).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .args([
+            "convert",
+            input.to_str().unwrap(),
+            "--to",
+            "png",
+            "--png-compression",
+            "high",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let result = &value["results"][0]["result"];
+    assert_eq!(result["png_compression"], "high");
+    let saved = result["output"].as_str().unwrap();
+    assert_eq!(
+        image::open(saved).unwrap().into_rgba8().get_pixel(0, 0).0,
+        [40, 80, 120, 160]
+    );
+    let mut request = serde_json::json!({"protocol":1,"input":input,"to":"png","options":{"png_compression":"balanced"},"output_dir":null});
+    let output = worker(serde_json::to_string(&request).unwrap().as_bytes());
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("\"png_compression\":\"balanced\""));
+    request["options"]["png_compression"] = serde_json::json!("imaginary");
+    assert!(
+        !worker(serde_json::to_string(&request).unwrap().as_bytes())
+            .status
+            .success()
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .arg("capabilities")
+        .output()
+        .unwrap();
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    for route in value["capabilities"].as_array().unwrap() {
+        assert_eq!(
+            route["png_compression"],
+            if route["output_format"] == "png" {
+                serde_json::json!(["fast", "balanced", "high"])
+            } else {
+                serde_json::json!([])
+            }
+        );
+    }
+    assert_eq!(std::fs::read(input).unwrap(), before);
+}
