@@ -23,6 +23,7 @@
     | { mode: "preserve" }
     | { mode: "threshold"; cutoff: number }
     | { mode: "matte" };
+  type WebpCompression = "lossless" | "lossy";
   type PngCompression = "fast" | "balanced" | "high";
   type Format = "webp" | "png" | "jpeg" | "tiff" | "bmp" | "ico" | "gif";
   type IconImage = {
@@ -47,6 +48,8 @@
     };
   };
   type EditedPreview = {
+    webp_compression?: WebpCompression | null;
+    quality?: number | null;
     gif_transparency?: GifTransparency | null;
     icon_images?: IconImage[];
     png_compression?: PngCompression | null;
@@ -58,6 +61,8 @@
     metadata_retained: string[];
   };
   type ResultItem = {
+    webp_compression?: WebpCompression | null;
+    quality?: number | null;
     gif_transparency?: GifTransparency | null;
     icon_images?: IconImage[];
     png_compression?: PngCompression | null;
@@ -100,7 +105,7 @@
     gif: "GIF",
   };
   const formatHelp: Record<Format, string> = {
-    webp: "Lossless pixels. A modern, compact format.",
+    webp: "Lossless pixels by default, with optional lossy RGB compression.",
     png: "Lossless pixels with transparency.",
     jpeg: "Smaller photos with adjustable quality and a chosen background.",
     tiff: "Single-page, lossless 8-bit TIFF with supported colour profiles.",
@@ -354,6 +359,13 @@
     saturation = 0;
   }
   let quality = $state(85);
+  let webpCompression = $state<WebpCompression>("lossless");
+  let webpQuality = $state(80);
+  const webpQualityValid = $derived(
+    format !== "webp" ||
+      webpCompression !== "lossy" ||
+      (Number.isInteger(webpQuality) && webpQuality >= 1 && webpQuality <= 100),
+  );
   let pngCompression = $state<PngCompression>("fast");
   let gifAlpha = $state<"preserve" | "threshold" | "matte">("threshold");
   let gifCutoff = $state(128);
@@ -485,7 +497,13 @@
     crop: cropping
       ? { x: cropX, y: cropY, width: cropWidth, height: cropHeight }
       : null,
-    quality: format === "jpeg" ? quality : null,
+    quality:
+      format === "jpeg"
+        ? quality
+        : format === "webp" && webpCompression === "lossy"
+          ? webpQuality
+          : null,
+    webp_compression: format === "webp" ? webpCompression : null,
     png_compression: format === "png" ? pngCompression : null,
     icon_sizes: format === "ico" ? iconSizeValues : [],
     gif_transparency:
@@ -544,6 +562,7 @@
   const settingsValid = $derived(
     cropValid &&
       gifAlphaValid &&
+      webpQualityValid &&
       iconSizesValid &&
       !metadataBlocked &&
       watermarkValid &&
@@ -1013,7 +1032,52 @@
         error = "The window appearance could not be updated.";
       });
   }
+  let sidebarCollapsed = $state(false);
+  let toolSearch = $state("");
+  let searchInput: HTMLInputElement;
+  function matchesTool(text: string) {
+    return text.toLowerCase().includes(toolSearch.trim().toLowerCase());
+  }
+  function navigateTool(index: number) {
+    if (busy || utilityBusy || choosing) return;
+    animations = index === 3;
+    utilities = index === 2;
+    activity = index === 1;
+    toolSearch = "";
+    if (matchMedia("(max-width: 850px)").matches) sidebarCollapsed = true;
+  }
+  function toggleSidebar() {
+    sidebarCollapsed = !sidebarCollapsed;
+    if (sidebarCollapsed) toolSearch = "";
+    try {
+      localStorage.setItem(
+        "filewirl-sidebar",
+        sidebarCollapsed ? "compact" : "expanded",
+      );
+    } catch {}
+  }
   onMount(() => {
+    try {
+      const saved = localStorage.getItem("filewirl-sidebar");
+      sidebarCollapsed = saved
+        ? saved === "compact"
+        : matchMedia("(max-width: 850px)").matches;
+    } catch {}
+    const shortcuts = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      if (event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        sidebarCollapsed = false;
+        void tick().then(() => searchInput?.focus());
+      } else if (/^[1-4]$/.test(event.key)) {
+        event.preventDefault();
+        navigateTool(Number(event.key) - 1);
+      } else if (event.key === "\\") {
+        event.preventDefault();
+        toggleSidebar();
+      }
+    };
+    addEventListener("keydown", shortcuts);
     addEventListener("studio-appearance", syncAppearance);
     const escapeDrop = (event: KeyboardEvent) => {
       if (event.key === "Escape" && dropState === "loading") {
@@ -1044,6 +1108,8 @@
           drop_smoke?: boolean;
           resize?: {
             png_compression?: PngCompression | null;
+            webp_compression?: WebpCompression | null;
+            quality?: number | null;
             icon_sizes?: number[];
             gif_transparency?: GifTransparency | null;
             colour_policy: "preserve" | "srgb";
@@ -1104,6 +1170,12 @@
         selectedId = files[0]?.id ?? "";
         if (initial.resize) {
           const value = initial.resize;
+          if (value.webp_compression) webpCompression = value.webp_compression;
+          if (value.quality !== null && value.quality !== undefined) {
+            if (format === "webp") webpQuality = value.quality;
+            else quality = value.quality;
+          }
+
           if (value.png_compression) pngCompression = value.png_compression;
           if (value.icon_sizes?.length) iconSizes = value.icon_sizes.join(",");
           if (value.gif_transparency) {
@@ -1221,6 +1293,7 @@
       }
     })();
     return () => {
+      removeEventListener("keydown", shortcuts);
       removeEventListener("studio-appearance", syncAppearance);
       removeEventListener("keydown", escapeDrop);
       if (dropReady)
@@ -1235,61 +1308,81 @@
     !utilities &&
     !activity &&
     files.length > 0}
+  class:sidebar-collapsed={sidebarCollapsed}
   class="studio"
 >
-  <aside class="sidebar" aria-label="Studio navigation">
+  <aside id="studio-navigation" class="sidebar" aria-label="Studio navigation">
     <a class="brand" href="#workspace" aria-label="Filewirl Studio workspace">
       <img src={logo} alt="" width="36" height="36" /><span>
         filewirl<span class="edition">STUDIO</span>
       </span>
     </a>
+    <div class="tool-search">
+      <input
+        bind:this={searchInput}
+        bind:value={toolSearch}
+        type="search"
+        aria-label="Find a tool"
+        placeholder="Find a tool…"
+      />
+      <kbd aria-hidden="true">⌘ K</kbd>
+    </div>
     <p class="nav-caption">YOUR WORKSPACE</p>
     <button
+      hidden={!matchesTool(
+        "images convert compress resize crop rotate watermark metadata palette",
+      )}
+      aria-label="Images"
+      title="Images"
       class:active={!animations && !activity && !utilities}
       disabled={busy || utilityBusy || choosing}
       onclick={() => {
-        animations = false;
-        activity = false;
-        utilities = false;
+        navigateTool(0);
       }}
     >
-      <NavIcon kind="image" /> Images
+      <NavIcon kind="image" /><span class="nav-label">Images</span>
       <span class="count">{files.length}</span>
     </button>
     <button
+      hidden={!matchesTool("this session recent results history")}
+      aria-label="This session"
+      title="This session"
       class:active={!animations && activity && !utilities}
       disabled={busy || utilityBusy || choosing}
       onclick={() => {
-        animations = false;
-        activity = true;
-        utilities = false;
+        navigateTool(1);
       }}
     >
-      <NavIcon kind="history" /> This session
+      <NavIcon kind="history" /><span class="nav-label">This session</span>
       <span class="count">{results.length}</span>
     </button>
     <button
+      hidden={!matchesTool("file utilities sha256 checksum hash verify")}
+      aria-label="File utilities"
+      title="File utilities"
       class:active={!animations && utilities}
       disabled={busy || utilityBusy || choosing}
       onclick={() => {
-        animations = false;
-        utilities = true;
-        activity = false;
+        navigateTool(2);
       }}
     >
-      <NavIcon kind="checksum" /> File utilities
+      <NavIcon kind="checksum" /><span class="nav-label">File utilities</span>
     </button>
     <button
+      hidden={!matchesTool("animation frames gif extract")}
+      aria-label="Animation frames"
+      title="Animation frames"
       class:active={animations}
       disabled={busy || utilityBusy || choosing}
       onclick={() => {
-        animations = true;
-        utilities = false;
-        activity = false;
+        navigateTool(3);
       }}
     >
-      <NavIcon kind="image" /> Animation frames
+      <NavIcon kind="image" /><span class="nav-label">Animation frames</span>
     </button>
+    {#if toolSearch && !["images convert compress resize crop rotate watermark metadata palette", "this session recent results history", "file utilities sha256 checksum hash verify", "animation frames gif extract"].some(matchesTool)}
+      <p class="search-empty" role="status">No matching tool.</p>
+    {/if}
     <div class="sidebar-note">
       <span class="privacy-dot"></span> Local by design.
       <p>No uploads. No accounts.<br />Your files stay with you.</p>
@@ -1325,13 +1418,37 @@
           Use system
         </button>
       </div>
-      <button onclick={() => aboutDialog?.showModal()}>
-        <NavIcon kind="info" /> About Filewirl
+      <button
+        aria-label="About Filewirl"
+        title="About Filewirl"
+        onclick={() => aboutDialog?.showModal()}
+      >
+        <NavIcon kind="info" /><span class="nav-label">About Filewirl</span>
       </button><span class="development">Development build · 0.1.0</span>
     </div>
   </aside>
   <main id="workspace">
     <header class="topbar">
+      <button
+        class="sidebar-toggle"
+        aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+        title="Toggle sidebar (⌘ \)"
+        aria-controls="studio-navigation"
+        aria-expanded={!sidebarCollapsed}
+        onclick={toggleSidebar}
+      >
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          aria-hidden="true"
+        >
+          <rect x="2" y="3" width="16" height="14" rx="3" /><path d="M7 3v14" />
+        </svg>
+      </button>
       <span>
         {animations
           ? "ANIMATION FRAMES"
@@ -1653,6 +1770,8 @@
                 {editStale
                   ? "Settings changed. Update the edit preview."
                   : "Preview only. Nothing saved."}
+                {#if currentEdit.webp_compression === "lossy"}
+                  Lossy WebP · quality {currentEdit.quality}.{/if}
                 Saving processes the current originals again.
               </p>{/if}
             {#if output && !showingEdit}<div class="result-note">
@@ -1666,6 +1785,8 @@
                         ? " · larger than the original"
                         : " · same size"
                     : ""}
+                  {#if output.webp_compression === "lossy"}
+                    · lossy WebP · quality {output.quality}{/if}
                   {#if output.metadata_retained?.length}
                     · {output.metadata_retained.length} EXIF {output
                       .metadata_retained.length === 1
@@ -1759,6 +1880,37 @@
                 </p>
                 {#if !iconSizesValid}<p class="error">
                     Choose distinct icon sizes from 1 to 256 pixels.
+                  </p>{/if}
+              {/if}
+              {#if format === "webp"}
+                <label class="input-row">
+                  WebP compression<select bind:value={webpCompression}>
+                    <option value="lossless">Lossless pixels</option><option
+                      value="lossy"
+                    >
+                      Lossy RGB
+                    </option>
+                  </select>
+                </label>
+                {#if webpCompression === "lossy"}<label for="webp-quality">
+                    WebP quality <span>{webpQuality}</span>
+                  </label><input
+                    id="webp-quality"
+                    type="range"
+                    min="1"
+                    max="100"
+                    step="1"
+                    bind:value={webpQuality}
+                  />
+                  <p class="help">
+                    RGB values can change, even at quality 100. Alpha values
+                    stay exact. Up to 8 million output pixels; resize larger
+                    images first. Preview edits to compare the measured file
+                    size.
+                  </p>
+                {:else}<p class="help">
+                    Retains every decoded pixel value. Quality settings apply
+                    only to lossy RGB.
                   </p>{/if}
               {/if}
               {#if format === "png"}

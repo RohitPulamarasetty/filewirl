@@ -158,6 +158,32 @@ def main():
         assert trial["sha256"]==digest(png_output) and trial["preview"]["bytes"]==png_sizes["high"]
         assert set(work.iterdir())==files_before|{receipt} and digest(png_source)==png_before
         print("Native PNG fast/balanced/high controls → worker: independent exact RGBA/orientation/ICC/selected EXIF, measured fixture compression benefit and byte-identical high-effort trial/Save with temporary cleanup.")
+        # Actual mounted WebP controls -> native IPC -> pinned C encoder -> independent Pillow decode.
+        for quality in [1, 80, 100]:
+            webp_settings={"webp_compression":"lossy","quality":quality,"metadata":{"authorship":True}}
+            receipt=work / ("webp-lossy-"+str(quality)+".json")
+            run(binary,["--smoke",png_source,receipt,"--to","webp","--settings",json.dumps(webp_settings)])
+            payload=json.loads(receipt.read_text())
+            assert not payload["result"]["failures"] and len(payload["outputs"])==1,payload
+            result=payload["result"]["results"][0]
+            assert result["webp_compression"]=="lossy" and result["quality"]==quality,result
+            webp_output=Path(payload["outputs"][0])
+            assert result["bytes"]==webp_output.stat().st_size
+            with Image.open(webp_output) as decoded, Image.open(png_source) as original:
+                expected=ImageOps.exif_transpose(original).convert("RGBA")
+                assert decoded.size==expected.size
+                assert decoded.convert("RGBA").getchannel("A").tobytes()==expected.getchannel("A").tobytes()
+                assert decoded.info.get("icc_profile")==png_profile
+                assert decoded.getexif().get(315)=="Compression fixture" and decoded.getexif().get(274)==1
+            receipt=work / ("webp-trial-"+str(quality)+".json")
+            files_before=set(work.iterdir())
+            run(binary,["--smoke",png_source,receipt,"--to","webp","--edit-preview","--settings",json.dumps(webp_settings)])
+            trial=json.loads(receipt.read_text())
+            assert trial["error"] is None and trial["cache_removed"],trial
+            assert trial["preview"]["webp_compression"]=="lossy" and trial["preview"]["quality"]==quality,trial
+            assert trial["sha256"]==digest(webp_output) and trial["preview"]["bytes"]==result["bytes"]
+            assert set(work.iterdir())==files_before|{receipt} and digest(png_source)==png_before
+        print("Native lossy WebP quality 1/80/100: independent alpha/orientation/ICC/EXIF decode, measured bytes, identical trial/Save and original preserved.")
         gif_source=work / "gif-alpha.png"
         raster=Image.new("RGBA",(48,32)); raster.putdata([(20,80,140,127 if x<24 else 128) for y in range(32) for x in range(48)])
         raster.save(gif_source); gif_before=digest(gif_source)
