@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import struct
 import shutil
 import subprocess
 import tempfile
@@ -157,6 +158,61 @@ def main():
         assert trial["sha256"]==digest(png_output) and trial["preview"]["bytes"]==png_sizes["high"]
         assert set(work.iterdir())==files_before|{receipt} and digest(png_source)==png_before
         print("Native PNG fast/balanced/high controls → worker: independent exact RGBA/orientation/ICC/selected EXIF, measured fixture compression benefit and byte-identical high-effort trial/Save with temporary cleanup.")
+        icon_source=work / "icon-source.png"
+        Image.new("RGBA",(100,50),(40,80,120,128)).save(icon_source)
+        icon_before=digest(icon_source)
+        icon_settings={"icon_sizes":[16,32,64]}
+        receipt=work / "icon-export.json"
+        run(binary,["--smoke",icon_source,receipt,"--to","ico","--settings",json.dumps(icon_settings)])
+        exported=json.loads(receipt.read_text())
+        assert not exported["result"]["failures"] and len(exported["outputs"])==1,exported
+        icon_output=Path(exported["outputs"][0])
+        assert [image["width"] for image in exported["result"]["results"][0]["icon_images"]]==[16,32,64]
+        with Image.open(icon_output) as icons:
+            assert icons.ico.sizes()=={(16,16),(32,32),(64,64)}
+            for size in [16,32,64]:
+                raster=icons.ico.getimage((size,size)).convert("RGBA")
+                assert raster.getpixel((0,0))==(0,0,0,0)
+                assert raster.getpixel((size//2,size//2))==(40,80,120,128)
+                assert not raster.info.get("icc_profile") and not raster.getexif()
+        assert digest(icon_source)==icon_before
+        receipt=work / "icon-trial.json"
+        files_before=set(work.iterdir())
+        run(binary,["--smoke",icon_source,receipt,"--to","ico","--settings",json.dumps(icon_settings),"--edit-preview"])
+        trial=json.loads(receipt.read_text())
+        assert trial["error"] is None and trial["cache_removed"] and trial["sha256"]==digest(icon_output),trial
+        assert len(trial["preview"]["icon_images"])==3 and set(work.iterdir())==files_before|{receipt}
+        # Independently authored PNG and classic DIB inputs, including real alpha.
+        for bitmap in [False,True]:
+            fixture=work / ("dib-source.ico" if bitmap else "png-source.ico")
+            rgba=Image.new("RGBA",(64,64))
+            rgba.putdata([(x*3,y*3,90,(x+y)*2) for y in range(64) for x in range(64)])
+            rgba.save(fixture,format="ICO",sizes=[(16,16),(32,32),(64,64)],bitmap_format="bmp" if bitmap else "png")
+            original_hash=digest(fixture)
+            with Image.open(fixture) as icons: expected=icons.ico.getimage((64,64)).convert("RGBA").tobytes()
+            receipt=work / ("dib-import.json" if bitmap else "png-import.json")
+            run(binary,["--smoke",fixture,receipt,"--to","png"])
+            converted=json.loads(receipt.read_text())
+            assert not converted["result"]["failures"] and len(converted["outputs"])==1,converted
+            with Image.open(converted["outputs"][0]) as raster:
+                assert raster.size==(64,64) and raster.convert("RGBA").tobytes()==expected
+            assert digest(fixture)==original_hash
+        managed_icon=work / "profiled-icon.ico"
+        managed_exif=Image.Exif(); managed_exif[274]=6; managed_exif[315]="Icon Artist"
+        managed_png=io.BytesIO()
+        Image.new("RGBA",(32,16),(60,100,140,77)).save(managed_png,format="PNG",icc_profile=png_profile,exif=managed_exif)
+        packet=managed_png.getvalue()
+        managed_icon.write_bytes(bytes([0,0,1,0,1,0])+struct.pack("<BBBBHHII",32,16,0,0,0,32,len(packet),22)+packet)
+        managed_before=digest(managed_icon)
+        receipt=work / "profiled-icon-import.json"
+        run(binary,["--smoke",managed_icon,receipt,"--to","png","--settings",json.dumps({"metadata":{"authorship":True}})])
+        imported=json.loads(receipt.read_text())
+        assert not imported["result"]["failures"] and len(imported["outputs"])==1,imported
+        with Image.open(imported["outputs"][0]) as raster:
+            assert raster.size==(16,32) and raster.getpixel((0,0))==(60,100,140,77)
+            assert raster.info.get("icc_profile")==png_profile and raster.getexif().get(315)=="Icon Artist" and raster.getexif().get(274)==1
+        assert digest(managed_icon)==managed_before
+        print("Native ICO controls → worker: independent Pillow reads all PNG icon sizes, padding/alpha, exact largest PNG/DIB imports and byte-identical trial/Save; originals unchanged and temporary trial removed.")
         crop = {"x": 64, "y": 80, "width": 256, "height": 192}
         receipt = work / "crop.json"
         run(binary, ["--smoke", source, receipt, "--crop", json.dumps(crop)])

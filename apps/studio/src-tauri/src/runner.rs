@@ -46,6 +46,8 @@ impl Drop for ActiveJob {
 #[derive(Deserialize)]
 pub struct Completed {
     #[serde(default)]
+    pub icon_images: Vec<filewirl_core::IconImage>,
+    #[serde(default)]
     pub png_compression: Option<filewirl_core::PngCompression>,
     #[serde(default)]
     pub metadata_retained: Vec<String>,
