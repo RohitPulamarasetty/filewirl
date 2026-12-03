@@ -1,8 +1,5 @@
 use image::DynamicImage;
-use moxcms::{
-    ColorProfile, DataColorSpace, Layout, ParsingOptions, RenderingIntent, TransferCharacteristics,
-    TransformOptions,
-};
+use moxcms::{ColorProfile, Layout, RenderingIntent, TransformOptions};
 
 // Display previews use sRGB. Saved outputs retain their original profile and pixels.
 // Limit this path to RGB matrix/TRC profiles; LUT, HDR and non-RGB inputs remain unavailable.
@@ -11,44 +8,7 @@ pub fn preview_srgb(image: DynamicImage, bytes: &[u8]) -> Option<DynamicImage> {
     if pixels == 0 || pixels * 8 > filewirl_core::MAX_DECODE_BYTES {
         return None;
     }
-    if bytes.len() < 128 || bytes.len() > 4 * 1024 * 1024 {
-        return None;
-    }
-    let source = ColorProfile::new_from_slice_with_options(
-        bytes,
-        ParsingOptions {
-            max_profile_size: 4 * 1024 * 1024,
-            max_allowed_clut_size: 65536,
-            max_allowed_trc_size: 4096,
-        },
-    )
-    .ok()?;
-    if source.cicp.is_some_and(|cicp| {
-        matches!(
-            cicp.transfer_characteristics,
-            TransferCharacteristics::Smpte2084 | TransferCharacteristics::Hlg
-        )
-    }) || source.color_space != DataColorSpace::Rgb
-        || source.lut_a_to_b_perceptual.is_some()
-        || source.lut_a_to_b_colorimetric.is_some()
-        || source.lut_a_to_b_saturation.is_some()
-        || source.lut_b_to_a_perceptual.is_some()
-        || source.lut_b_to_a_colorimetric.is_some()
-        || source.lut_b_to_a_saturation.is_some()
-    {
-        return None;
-    }
-    if source.pcs != DataColorSpace::Xyz
-        || source.red_trc.is_none()
-        || source.green_trc.is_none()
-        || source.blue_trc.is_none()
-        || !source
-            .rgb_to_xyz_matrix()
-            .determinant()
-            .is_some_and(|v| v.is_finite() && v.abs() > 1e-10)
-    {
-        return None;
-    }
+    let source = filewirl_core::colour::rgb_profile(bytes).ok()?;
     let transform = source
         .create_transform_8bit(
             Layout::Rgba,

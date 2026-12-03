@@ -1,6 +1,7 @@
 //! Offline operations shared by desktop entry points and the CLI.
 //! Inputs are read-only; results are decoded before an exclusive final commit.
 mod codec;
+pub mod colour;
 mod output;
 mod types;
 

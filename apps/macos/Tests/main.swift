@@ -56,9 +56,12 @@ for point in [NSPoint.zero, NSPoint(x: 77, y: 0), NSPoint(x: 216, y: 0)] {
     WirlGeometry.sector(at: point, center: .zero, count: 6, inner: 78, outer: 215) == nil,
     "Cancel hub and outside must not trigger actions")
 }
-func info(_ format: String, alpha: Bool = false, icc: Bool = false) -> ImageInfo {
+func info(_ format: String, alpha: Bool = false, icc: Bool = false, editable: Bool = false)
+  -> ImageInfo
+{
   ImageInfo(
-    format: format, width: 100, height: 100, bytes: 1000, hasAlpha: alpha, hasIccProfile: icc)
+    format: format, width: 100, height: 100, bytes: 1000, hasAlpha: alpha, hasIccProfile: icc,
+    colourEditable: !icc || editable)
 }
 func titles(_ infos: [ImageInfo]) -> [String] { WirlAction.forSelection(infos).map(\.title) }
 check(titles([]).isEmpty, "No actions without an inspected selection")
@@ -157,6 +160,13 @@ for (mode, w, h, p) in [
     resizeOptions(mode: mode, width: w, height: h, percent: p, allowUpscale: false) == nil,
     "Invalid native resize settings are rejected")
 }
+
+check(
+  titles([info("png", icc: true, editable: true)]).contains("Resize…"),
+  "Supported RGB profiles expose managed resizing")
+check(
+  titles([info("png", alpha: true, icc: true, editable: true)]).contains("JPEG"),
+  "Supported profiled alpha exposes managed JPEG backgrounds")
 
 print(
   "\(checks) native appearance, geometry, availability, gesture ownership and cancellation checks passed"

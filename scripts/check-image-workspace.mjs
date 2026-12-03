@@ -77,6 +77,7 @@ try {
               bytes: 453240,
               alpha: true,
               icc: false,
+              editable: true,
             },
           };
           window.__cropRequests = [];
@@ -409,11 +410,75 @@ try {
               bytes: 453240,
               alpha: true,
               icc: false,
+              editable: true,
             },
           },
         ],
       });
       await page.getByText("dropped.png", { exact: true }).first().waitFor();
+      await drop({
+        state: "accepted",
+        files: [
+          {
+            id: "profile-token",
+            name: "profile.png",
+            info: {
+              format: "png",
+              width: 512,
+              height: 512,
+              bytes: 453240,
+              alpha: true,
+              icc: true,
+              editable: true,
+            },
+          },
+        ],
+      });
+      const resizeToggle = page.getByRole("checkbox", {
+        name: "Resize image",
+        exact: true,
+      });
+      assert.equal(await resizeToggle.isEnabled(), true);
+      await resizeToggle.check();
+      await resizeToggle.uncheck();
+      await drop({
+        state: "accepted",
+        files: [
+          {
+            id: "unsupported-token",
+            name: "unsupported.png",
+            info: {
+              format: "png",
+              width: 512,
+              height: 512,
+              bytes: 453240,
+              alpha: true,
+              icc: true,
+              editable: false,
+            },
+          },
+        ],
+      });
+      assert.equal(await resizeToggle.isDisabled(), true);
+      await drop({
+        state: "accepted",
+        files: [
+          {
+            id: "native-drop-token",
+            name: "dropped.png",
+            info: {
+              format: "png",
+              width: 512,
+              height: 512,
+              bytes: 453240,
+              alpha: true,
+              icc: false,
+              editable: true,
+            },
+          },
+        ],
+      });
+
       assert.equal(await page.locator(".file-item").count(), 1);
       assert.equal(
         await page

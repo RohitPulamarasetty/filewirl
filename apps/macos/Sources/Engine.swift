@@ -7,6 +7,7 @@ struct ImageInfo: Decodable, Sendable {
   let bytes: UInt64
   let hasAlpha: Bool
   let hasIccProfile: Bool
+  let colourEditable: Bool
 }
 struct ConvertedFile: Decodable, Sendable {
   let input: String
