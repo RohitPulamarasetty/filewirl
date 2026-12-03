@@ -424,13 +424,103 @@ try {
     const artifact = platform.artifacts.find((a) => a.verified);
     assert.equal(
       await page.locator("#download-primary").getAttribute("href"),
-      artifact ? artifact.url : releases.source_archive,
+      artifact ? artifact.url : null,
     );
   }
   checks.push(
-    "Platform selector links only to source builds or registry-verified artifacts",
+    "Platform selector offers verified installers and never substitutes a source ZIP",
   );
   await context.close();
+  // Installer selection is exercised with download responses, without publishing fixtures.
+  for (const [platformId, platformName, extension] of [
+    ["macos", "MacIntel", "dmg"],
+    ["windows", "Win32", "exe"],
+    ["linux", "Linux x86_64", "AppImage"],
+  ]) {
+    const installerContext = await browser.newContext({
+      acceptDownloads: true,
+    });
+    await installerContext.addInitScript((platform) => {
+      Object.defineProperty(navigator, "platform", { value: platform });
+      Object.defineProperty(navigator, "userAgentData", { value: undefined });
+    }, platformName);
+    const installerPage = await installerContext.newPage();
+    const fixture = structuredClone(releases);
+    const fileName = `Filewirl-test.${extension}`;
+    const assetUrl = `https://github.com/RohitPulamarasetty/filewirl/releases/download/test/${fileName}`;
+    const selected = fixture.platforms.find((p) => p.id === platformId);
+    selected.artifacts = [
+      {
+        verified: true,
+        url: assetUrl,
+        sha256: "a".repeat(64),
+        version: "test",
+        bytes: 1024,
+        format: extension,
+        architecture: "test fixture",
+      },
+    ];
+    await installerPage.route("**/downloads.json", (route) =>
+      route.fulfill({ json: fixture }),
+    );
+    await installerPage.route(assetUrl, (route) =>
+      route.fulfill({
+        body: "fixture-installer",
+        headers: {
+          "content-type": "application/octet-stream",
+          "content-disposition": `attachment; filename="${fileName}"`,
+        },
+      }),
+    );
+    await installerPage.goto(base);
+    await installerPage
+      .locator(`input[name="platform"][value="${platformId}"]:checked`)
+      .waitFor();
+    assert.equal(
+      await installerPage.locator("#download-primary span").textContent(),
+      "Download",
+    );
+    assert.equal(
+      await installerPage.locator("#download-primary").getAttribute("href"),
+      assetUrl,
+    );
+    const downloadEvent = installerPage.waitForEvent("download");
+    await installerPage.locator("#download-primary").click();
+    assert.equal((await downloadEvent).suggestedFilename(), fileName);
+    await installerPage.unroute("**/downloads.json");
+    selected.artifacts[0].url = assetUrl.replace(/\.[^.]+$/, ".zip");
+    await installerPage.route("**/downloads.json", (route) =>
+      route.fulfill({ json: fixture }),
+    );
+    await installerPage.reload();
+    await installerPage.locator("#platform-options input").first().waitFor();
+    assert.equal(
+      await installerPage.locator("#download-primary").getAttribute("href"),
+      null,
+    );
+    assert.equal(
+      await installerPage
+        .locator("#download-primary")
+        .getAttribute("aria-disabled"),
+      "true",
+    );
+    await installerPage.unroute("**/downloads.json");
+    await installerPage.route("**/downloads.json", (route) =>
+      route.fulfill({ status: 503, body: "Unavailable" }),
+    );
+    await installerPage.reload();
+    await installerPage
+      .getByText(/Download availability could not be loaded/)
+      .waitFor();
+    assert.equal(
+      await installerPage.locator("#download-primary").getAttribute("href"),
+      null,
+    );
+    await installerContext.close();
+  }
+  checks.push(
+    "OS detection and real download events select DMG/EXE/AppImage fixtures; wrong formats and unavailable registries cannot download source archives",
+  );
   const touch = await browser.newContext({
       viewport: { width: 390, height: 844 },
       hasTouch: true,

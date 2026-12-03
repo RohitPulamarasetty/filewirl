@@ -80,3 +80,22 @@ native integration suite, installs the verified app in the same location, and
 removes temporary bundles on exit. It requires the same native test dependencies
 (Pillow, the website’s Playwright dependency and its installed Chromium). Compiler
 artifacts are reused from the user cache, or an explicit `CARGO_TARGET_DIR`.
+
+### Developer-preview disk images
+
+From a freshly tested native combined bundle built from the same checkout, run
+`scripts/build-universal-macos.sh /path/to/native/Filewirl.app /path/to/universal`.
+Set `FILEWIRL_STUDIO_WEB` to that native build’s `studio/web` directory. This
+compiles the other architecture and combines all three executables. It preserves
+the input app and keeps the shared build cache outside the checkout.
+
+`python3 scripts/package-macos.py /path/to/universal/Filewirl.app /path/to/Filewirl.dmg --development`
+creates a new disk image with the Applications shortcut and development notice.
+It verifies both architecture slices, signatures and bundled notices, verifies
+the image, and mounts it read-only to validate the packaged app before committing
+without replacing an existing output. The printed JSON records its size and SHA-256.
+
+These disk images are ad-hoc signed developer previews. They are not Developer ID
+signed or notarized, and macOS may require explicit approval before opening them.
+Publishing a preview must preserve that description. Windows/Linux installer
+entries remain unavailable until their artifacts and native behavior are verified.

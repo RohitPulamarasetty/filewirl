@@ -93,6 +93,17 @@ for (const platform of downloads.platforms) {
     );
     assert(/^[a-f0-9]{64}$/.test(a.sha256));
     assert(a.version);
+    assert(Number.isSafeInteger(a.bytes) && a.bytes > 0);
+    assert(a.format && a.architecture);
+    const extensions = {
+      macos: /\.dmg$/,
+      windows: /\.(exe|msi)$/,
+      linux: /\.(AppImage|deb|rpm|tar\.gz)$/,
+    };
+    assert(
+      extensions[platform.id].test(a.url),
+      "Download must be a platform installer",
+    );
   }
 }
 const samples = JSON.parse(
