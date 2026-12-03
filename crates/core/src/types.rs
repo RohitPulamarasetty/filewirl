@@ -555,6 +555,8 @@ pub enum FileOperation {
     Checksum,
     Palette { colours: u8 },
     Metadata,
+    AnimationInfo,
+    ExtractFrame { index: u16 },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -570,6 +572,38 @@ pub struct FileRequest {
 pub struct ChecksumInfo {
     pub sha256: String,
     pub bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AnimationFrameInfo {
+    pub index: u16,
+    pub left: u32,
+    pub top: u32,
+    pub width: u32,
+    pub height: u32,
+    pub delay_ms: u32,
+    pub disposal: u8,
+    pub transparent: bool,
+    pub interlaced: bool,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AnimationInfo {
+    pub width: u32,
+    pub height: u32,
+    pub bytes: u64,
+    /// None means one playback; zero means infinite repeats.
+    pub loop_count: Option<u16>,
+    pub duration_ms: u64,
+    pub frames: Vec<AnimationFrameInfo>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExtractedFrame {
+    pub output: PathBuf,
+    pub index: u16,
+    pub width: u32,
+    pub height: u32,
+    pub bytes: u64,
+    pub delay_ms: u32,
 }
 
 #[derive(Debug)]
@@ -682,7 +716,7 @@ pub enum Error {
     #[error("This file is too large for the current image limits.")]
     TooLarge,
     #[error(
-        "This engine supports static JPEG, PNG, WebP, single-page 8-bit TIFF and sRGB BMP images."
+        "This engine supports static JPEG, PNG, WebP, single-page 8-bit TIFF, sRGB BMP, ICO and single-frame GIF images."
     )]
     Unsupported,
     #[error("Animated or multi-image inputs require an animation-aware engine.")]

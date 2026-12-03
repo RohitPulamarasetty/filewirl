@@ -749,3 +749,27 @@ fn gif_cli_and_worker_apply_explicit_alpha_policy_without_clobbering() {
     }
     assert_eq!(std::fs::read(&input).unwrap(), before);
 }
+
+#[test]
+fn animation_worker_fields_are_typed_and_static_conversion_stays_explicit() {
+    for operation in [
+        serde_json::json!({"extract_frame":{"index":0,"shell":"no"}}),
+        serde_json::json!({"extract_frame":{"index":-1}}),
+        serde_json::json!({"animation_info":{"unknown":true}}),
+    ] {
+        let out = worker(
+            &serde_json::to_vec(
+                &serde_json::json!({"protocol":1,"input":"missing.gif","operation":operation}),
+            )
+            .unwrap(),
+        );
+        assert!(!out.status.success());
+        let response: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(response["error"], "invalid_request");
+    }
+    let output = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .args(["extract-frame", "missing.gif", "--frame", "0"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+}

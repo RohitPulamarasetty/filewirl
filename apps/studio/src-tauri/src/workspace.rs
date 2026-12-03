@@ -5,7 +5,7 @@ use filewirl_core::{Cancellation, Crop, Format, ImageInfo, Options};
 use image::{DynamicImage, ImageDecoder};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     fs::OpenOptions,
     io::Write,
     path::PathBuf,
@@ -131,8 +131,26 @@ struct HashProgress {
     completed_bytes: Option<u64>,
     total_bytes: Option<u64>,
 }
+#[derive(Clone, Serialize)]
+struct AnimationSelection {
+    #[serde(flatten)]
+    file: UtilityFile,
+    info: filewirl_core::AnimationInfo,
+}
+#[derive(Serialize)]
+struct AnimationSaved {
+    id: String,
+    name: String,
+    index: u16,
+    width: u32,
+    height: u32,
+    bytes: u64,
+    delay_ms: u32,
+}
 #[derive(Default)]
 struct Inner {
+    animation: Option<AnimationSelection>,
+    animation_outputs: VecDeque<String>,
     files: Vec<Selected>,
     watermark: Option<Selected>,
     destination: Option<Destination>,
@@ -141,6 +159,20 @@ struct Inner {
     active: Option<Arc<ActiveJob>>,
 }
 impl Inner {
+    fn clear_image_outputs(&mut self) {
+        self.outputs
+            .retain(|id, _| self.animation_outputs.contains(id));
+    }
+    fn remember_animation_output(&mut self, id: String, path: PathBuf) {
+        self.outputs.insert(id.clone(), path);
+        self.animation_outputs.push_back(id);
+        while self.animation_outputs.len() > 100 {
+            if let Some(expired) = self.animation_outputs.pop_front() {
+                self.outputs.remove(&expired);
+            }
+        }
+    }
+
     fn output_directory(&self, id: Option<&str>) -> Result<Option<PathBuf>, String> {
         id.map(|id| {
             self.destination
@@ -218,6 +250,7 @@ struct Workspace {
     closing: AtomicBool,
     previewing: Arc<AtomicBool>,
     smoke_mode: SmokeMode,
+    smoke_animation: bool,
     smoke_checksum: bool,
     smoke_palette: bool,
     smoke_metadata: bool,
@@ -253,6 +286,7 @@ impl Drop for PreviewPermit {
 }
 #[derive(Serialize)]
 struct Bootstrap {
+    animation: bool,
     format: Option<Format>,
     destination: Option<Destination>,
     files: Vec<Selected>,
@@ -409,7 +443,7 @@ fn finish_image_drop(
     match result {
         Ok(files) => {
             inner.files = files.clone();
-            inner.outputs.clear();
+            inner.clear_image_outputs();
             ImageDropUpdate::Accepted { files }
         }
         Err(message) => ImageDropUpdate::Failed { message },
@@ -496,6 +530,7 @@ fn bootstrap(state: &Workspace) -> Bootstrap {
     let drop_smoke = opening && state.smoke_receipt.is_some();
     let inner = state.inner.lock().unwrap();
     Bootstrap {
+        animation: state.smoke_animation,
         format: state.smoke_format,
         files: inner.files.clone(),
         watermark: inner.watermark.clone(),
@@ -647,8 +682,151 @@ async fn choose_images(
         return Err("An operation started while the chooser was open.".into());
     }
     inner.files = files;
-    inner.outputs.clear();
+    inner.clear_image_outputs();
     Ok(inner.files.clone())
+}
+#[tauri::command]
+fn animation_selection(state: State<'_, Workspace>) -> Option<AnimationSelection> {
+    state.inner.lock().unwrap().animation.clone()
+}
+#[tauri::command]
+async fn choose_animation(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+) -> Result<Option<AnimationSelection>, String> {
+    if state.choosing.swap(true, Ordering::AcqRel) {
+        return Err("A chooser is already open.".into());
+    }
+    struct Reset<'a>(&'a AtomicBool);
+    impl Drop for Reset<'_> {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::Release);
+        }
+    }
+    let _reset = Reset(&state.choosing);
+    if state.inner.lock().unwrap().active.is_some() {
+        return Err("Finish or cancel the current operation first.".into());
+    }
+    let picker = app.clone();
+    let path = tauri::async_runtime::spawn_blocking(move || {
+        picker
+            .dialog()
+            .file()
+            .add_filter("GIF animation", &["gif"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|_| "The chooser could not open.")?;
+    let Some(path) = path else {
+        return Ok(state.inner.lock().unwrap().animation.clone());
+    };
+    let file = utility_file(path.into_path().map_err(|_| "Choose a local GIF file.")?)?;
+    let job = Arc::new(ActiveJob::default());
+    state.inner.lock().unwrap().active = Some(job.clone());
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let result =
+            runner::animation_info(&file.path, &job).map(|info| AnimationSelection { file, info });
+        app.state::<Workspace>().inner.lock().unwrap().active = None;
+        result
+    })
+    .await
+    .map_err(|_| "Animation inspection ended unexpectedly.")?;
+    let selected = result?;
+    state.inner.lock().unwrap().animation = Some(selected.clone());
+    Ok(Some(selected))
+}
+fn animation_path(inner: &Inner, id: &str) -> Result<PathBuf, String> {
+    inner
+        .animation
+        .as_ref()
+        .filter(|selection| selection.file.id == id)
+        .map(|selection| selection.file.path.clone())
+        .ok_or_else(|| "This animation selection expired. Choose it again.".into())
+}
+#[tauri::command]
+async fn preview_animation(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    id: String,
+    index: u16,
+) -> Result<String, String> {
+    let job = Arc::new(ActiveJob::default());
+    let path = {
+        let mut inner = state.inner.lock().unwrap();
+        if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
+            return Err("Another operation is active.".into());
+        }
+        let path = animation_path(&inner, &id)?;
+        inner.active = Some(job.clone());
+        path
+    };
+    let permit = match PreviewPermit::acquire(&state.previewing) {
+        Ok(p) => p,
+        Err(e) => {
+            state.inner.lock().unwrap().active = None;
+            return Err(e);
+        }
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let _permit = permit;
+        let result = filewirl_core::preview_animation_frame(&path, index, 2048, job.cancellation())
+            .map(|preview| format!("data:image/png;base64,{}", STANDARD.encode(preview.png)))
+            .map_err(|e| e.to_string());
+        app.state::<Workspace>().inner.lock().unwrap().active = None;
+        result
+    })
+    .await
+    .map_err(|_| "The frame preview ended unexpectedly.".to_owned())?
+}
+#[tauri::command]
+async fn save_animation_frame(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    id: String,
+    index: u16,
+    progress: Channel<Progress>,
+) -> Result<AnimationSaved, String> {
+    let job = Arc::new(ActiveJob::default());
+    let path = {
+        let mut inner = state.inner.lock().unwrap();
+        if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
+            return Err("Another operation is active.".into());
+        }
+        let path = animation_path(&inner, &id)?;
+        inner.active = Some(job.clone());
+        path
+    };
+    let mode = state.smoke_mode;
+    let receipt = if state.smoke_animation {
+        state.smoke_receipt.clone()
+    } else {
+        None
+    };
+    let smoke = receipt.is_some();
+    tauri::async_runtime::spawn_blocking(move|| {
+        let result=runner::extract_frame(&path,index,&job,|stage| {
+            if smoke && stage=="decoding" {
+                match mode {SmokeMode::Convert=>{},SmokeMode::Cancel=>job.cancel(),SmokeMode::Close=>{if let Some(window)=app.get_webview_window("studio"){let _=window.close();}}}
+            }
+            let _=progress.send(Progress{input_id:id.clone(),stage});
+        });
+        let output=result.as_ref().ok().map(|r|r.output.clone());
+        let saved=result.and_then(|done| {
+            if done.output.parent()!=path.parent()||done.output==path||!done.output.is_file()||done.index!=index {return Err("The extracted frame could not be validated.".into());}
+            let token=Uuid::new_v4().to_string();
+            let name=done.output.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            app.state::<Workspace>().inner.lock().unwrap().remember_animation_output(token.clone(),done.output);
+            Ok(AnimationSaved{id:token,name,index,width:done.width,height:done.height,bytes:done.bytes,delay_ms:done.delay_ms})
+        });
+        app.state::<Workspace>().inner.lock().unwrap().active=None;
+        if let Some(receipt)=receipt {
+            let record=serde_json::json!({"result":saved.as_ref().ok(),"error":saved.as_ref().err(),"output":output,"cancelled":job.cancelled()});
+            let mut file=OpenOptions::new().write(true).create_new(true).open(receipt).map_err(|_|"The animation test receipt could not be created.")?;
+            file.write_all(&serde_json::to_vec_pretty(&record).unwrap()).map_err(|_|"The animation test receipt could not be saved.")?;
+            std::thread::spawn(move||{std::thread::sleep(Duration::from_millis(700));app.exit(0);});
+        }
+        saved
+    }).await.map_err(|_|"Frame extraction ended unexpectedly.".to_owned())?
 }
 #[tauri::command]
 fn utility_selection(state: State<'_, Workspace>) -> Vec<UtilityFile> {
@@ -866,7 +1044,7 @@ fn clear_selection(state: State<'_, Workspace>) -> Result<(), String> {
         return Err("Finish the current operation first.".into());
     }
     inner.files.clear();
-    inner.outputs.clear();
+    inner.clear_image_outputs();
     Ok(())
 }
 #[tauri::command]
@@ -1183,7 +1361,7 @@ async fn run_job(
         {
             return Err("Filename sequence exceeds its supported range.".into());
         }
-        inner.outputs.clear();
+        inner.clear_image_outputs();
         inner.active = Some(job.clone());
         (files, watermark, directory)
     };
@@ -1393,6 +1571,26 @@ pub fn start() {
                     .collect(),
             );
             workspace.smoke_receipt = Some(PathBuf::from(receipt));
+        } else if args.iter().any(|arg| arg == "--animation") {
+            let file = utility_file(PathBuf::from(input)).unwrap_or_else(|message| {
+                eprintln!("{message}");
+                std::process::exit(1)
+            });
+            let info = filewirl_core::inspect_animation(&file.path, &Cancellation::default())
+                .unwrap_or_else(|error| {
+                    eprintln!("{error}");
+                    std::process::exit(1)
+                });
+            workspace.inner.get_mut().unwrap().animation = Some(AnimationSelection { file, info });
+            workspace.smoke_animation = true;
+            workspace.smoke_receipt = Some(PathBuf::from(receipt));
+            workspace.smoke_mode = if args.iter().any(|arg| arg == "--close-on-frame") {
+                SmokeMode::Close
+            } else if args.iter().any(|arg| arg == "--cancel-on-frame") {
+                SmokeMode::Cancel
+            } else {
+                SmokeMode::Convert
+            };
         } else if args.iter().any(|arg| arg == "--checksum") {
             workspace.smoke_checksum = true;
             workspace.smoke_mode = if args.iter().any(|arg| arg == "--close-on-hash") {
@@ -1584,6 +1782,10 @@ pub fn start() {
         .manage(workspace)
         .invoke_handler(tauri::generate_handler![
             selection,
+            animation_selection,
+            choose_animation,
+            preview_animation,
+            save_animation_frame,
             subscribe_image_drop,
             enable_image_drop,
             cancel_image_drop,
@@ -1689,6 +1891,63 @@ mod tests {
         }
     }
     #[test]
+    fn animation_output_tokens_are_bounded_and_survive_static_selection_changes() {
+        let mut inner = Inner::default();
+        inner
+            .outputs
+            .insert("static".into(), PathBuf::from("static.png"));
+        for n in 0..101 {
+            inner.remember_animation_output(
+                format!("frame-{n}"),
+                PathBuf::from(format!("frame-{n}.png")),
+            );
+        }
+        assert_eq!(inner.animation_outputs.len(), 100);
+        assert!(!inner.outputs.contains_key("frame-0"));
+        inner.clear_image_outputs();
+        assert_eq!(inner.outputs.len(), 100);
+        assert!(!inner.outputs.contains_key("static"));
+        assert!(inner.outputs.contains_key("frame-100"));
+    }
+    #[test]
+    fn animation_tokens_are_isolated_and_serialization_omits_paths() {
+        let file = UtilityFile {
+            id: "animation-token".into(),
+            name: "motion.gif".into(),
+            bytes: 12,
+            path: PathBuf::from("private-motion.gif"),
+        };
+        let selection = AnimationSelection {
+            file,
+            info: filewirl_core::AnimationInfo {
+                width: 1,
+                height: 1,
+                bytes: 12,
+                loop_count: None,
+                duration_ms: 0,
+                frames: vec![],
+            },
+        };
+        let json = serde_json::to_string(&selection).unwrap();
+        assert!(!json.contains("path"));
+        assert!(!json.contains("private-motion"));
+        let inner = Inner {
+            animation: Some(selection),
+            ..Default::default()
+        };
+        assert_eq!(
+            animation_path(&inner, "animation-token").unwrap(),
+            PathBuf::from("private-motion.gif")
+        );
+        assert!(animation_path(&inner, "private-motion.gif").is_err());
+        assert!(inner.preview_path("animation-token").is_err());
+        assert!(
+            inner
+                .utility_selection(&["animation-token".into()])
+                .is_err()
+        );
+    }
+    #[test]
     fn checksum_tokens_are_separate_and_paths_stay_native() {
         let file = UtilityFile {
             id: "file-token".into(),
@@ -1765,7 +2024,7 @@ mod tests {
             PathBuf::from("result.webp")
         );
         assert!(inner.input_selection(std::slice::from_ref(&id)).is_err());
-        inner.outputs.clear();
+        inner.clear_image_outputs();
         assert!(inner.preview_path(&id).is_err());
     }
     #[test]

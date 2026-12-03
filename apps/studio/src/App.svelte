@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AnimationWorkspace from "./AnimationWorkspace.svelte";
   import MetadataPanel from "./MetadataPanel.svelte";
   import type { MetadataPolicy, MetadataReport } from "./metadata";
   import PalettePanel from "./PalettePanel.svelte";
@@ -396,9 +397,13 @@
   let activity = $state(false);
   let utilities = $state(false);
   let utilityBusy = $state(false);
+  let animations = $state(false);
+  let animationSmoke = $state(false);
   let utilityOpened = $state(false);
+  let animationOpened = $state(false);
   $effect(() => {
     if (utilities) utilityOpened = true;
+    if (animations) animationOpened = true;
   });
   let checksumSmoke = $state(false);
   let appearance = $state<AppearancePreference>(
@@ -723,7 +728,7 @@
   $effect(() => {
     if (!dropReady) return;
     void invoke("enable_image_drop", {
-      enabled: !utilities && !activity && !busy && !utilityBusy,
+      enabled: !animations && !utilities && !activity && !busy && !utilityBusy,
     }).catch(() => {
       error = "Native image drops could not start. Use Choose images.";
     });
@@ -1029,6 +1034,7 @@
           destination?: OutputFolder;
           smoke: boolean;
           checksum: boolean;
+          animation?: boolean;
           palette?: boolean;
           metadata?: boolean;
           preview?: boolean;
@@ -1084,6 +1090,10 @@
         }>("selection");
         if (initial.format) format = initial.format;
         dropSmoke = !!initial.drop_smoke;
+        if (initial.animation) {
+          animationSmoke = true;
+          animations = true;
+        }
         files = initial.files;
         watermarkImage = initial.watermark ?? null;
         outputFolder = initial.destination ?? null;
@@ -1188,7 +1198,12 @@
         dropReady = true;
         checksumSmoke = initial.checksum;
         utilities = initial.checksum;
-        if (initial.smoke && !initial.checksum && !error) {
+        if (
+          initial.smoke &&
+          !initial.checksum &&
+          !initial.animation &&
+          !error
+        ) {
           if (initial.palette) paletteOpen = true;
           if (initial.metadata) metadataOpen = true;
           await tick();
@@ -1213,7 +1228,10 @@
 
 <div
   class:dark
-  class:image-workspace={!utilities && !activity && files.length > 0}
+  class:image-workspace={!animations &&
+    !utilities &&
+    !activity &&
+    files.length > 0}
   class="studio"
 >
   <aside class="sidebar" aria-label="Studio navigation">
@@ -1224,9 +1242,10 @@
     </a>
     <p class="nav-caption">YOUR WORKSPACE</p>
     <button
-      class:active={!activity && !utilities}
+      class:active={!animations && !activity && !utilities}
       disabled={busy || utilityBusy || choosing}
       onclick={() => {
+        animations = false;
         activity = false;
         utilities = false;
       }}
@@ -1235,9 +1254,10 @@
       <span class="count">{files.length}</span>
     </button>
     <button
-      class:active={activity && !utilities}
+      class:active={!animations && activity && !utilities}
       disabled={busy || utilityBusy || choosing}
       onclick={() => {
+        animations = false;
         activity = true;
         utilities = false;
       }}
@@ -1246,14 +1266,26 @@
       <span class="count">{results.length}</span>
     </button>
     <button
-      class:active={utilities}
+      class:active={!animations && utilities}
       disabled={busy || utilityBusy || choosing}
       onclick={() => {
+        animations = false;
         utilities = true;
         activity = false;
       }}
     >
       <NavIcon kind="checksum" /> File utilities
+    </button>
+    <button
+      class:active={animations}
+      disabled={busy || utilityBusy || choosing}
+      onclick={() => {
+        animations = true;
+        utilities = false;
+        activity = false;
+      }}
+    >
+      <NavIcon kind="image" /> Animation frames
     </button>
     <div class="sidebar-note">
       <span class="privacy-dot"></span> Local by design.
@@ -1297,9 +1329,13 @@
   </aside>
   <main id="workspace">
     <header class="topbar">
-      <span>{utilities ? "FILE UTILITIES" : "OFFLINE IMAGE TOOLS"}</span><span
-        class="offline"
-      >
+      <span>
+        {animations
+          ? "ANIMATION FRAMES"
+          : utilities
+            ? "FILE UTILITIES"
+            : "OFFLINE IMAGE TOOLS"}
+      </span><span class="offline">
         <span class="privacy-dot"></span> Files stay on this computer
       </span>
     </header>
@@ -1308,7 +1344,10 @@
         <ChecksumWorkspace bind:busy={utilityBusy} smoke={checksumSmoke} />
       </div>
     {/if}
-    {#if !utilities}
+    {#if animations || animationOpened}<div hidden={!animations}>
+        <AnimationWorkspace bind:busy={utilityBusy} smoke={animationSmoke} />
+      </div>{/if}
+    {#if !utilities && !animations}
       <section class="heading">
         <div>
           <p class="eyebrow">{activity ? "THIS SESSION" : "IMAGE WORKSPACE"}</p>
