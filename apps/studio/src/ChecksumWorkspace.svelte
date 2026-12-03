@@ -146,7 +146,7 @@
 <section class="heading">
   <div>
     <p class="eyebrow">FILE UTILITIES / SHA-256</p>
-    <h1>Check your files.</h1>
+    <h1 tabindex="-1">Check your files.</h1>
     <p>Calculate a checksum. Compare it with a trusted source.</p>
   </div>
   <button class="choose" onclick={choose} disabled={busy || choosing}>

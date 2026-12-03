@@ -57,10 +57,10 @@ try {
       ? { executablePath: process.env.FILEWIRL_CHROMIUM }
       : {}),
   });
-  for (const width of [1160, 760])
+  for (const width of (process.env.FILEWIRL_UI_WIDTHS?.split(",").map(Number) ?? [1160, 760, 360]))
     for (const theme of ["light", "dark"]) {
       const context = await browser.newContext({
-        viewport: { width, height: width === 760 ? 580 : 850 },
+        viewport: { width, height: width <= 760 ? 580 : 850 },
         colorScheme: theme,
         hasTouch: true,
         reducedMotion: "reduce",
@@ -112,6 +112,7 @@ try {
                 return { id: "output-folder-token", name: "Exports" };
               if (command === "choose_watermark")
                 return { ...file, id: "watermark-token", name: "logo.png" };
+              if (command === "utility_selection") return [];
               if (command === "animation_selection") return null;
               if (command === "choose_animation")
                 return {
@@ -320,6 +321,14 @@ try {
       const page = await context.newPage(),
         errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
+      const openNavigation = async () => {
+        if (await page.getByRole("button", { name: "Expand sidebar", exact: true }).isVisible()) await page.getByRole("button", { name: "Expand sidebar", exact: true }).click();
+      };
+      const selectWorkspace = async name => {
+        const control = page.getByRole("button", { name, exact: true });
+        if (!await control.isVisible()) await openNavigation();
+        await control.click();
+      };
       await page.goto(base);
       await page.waitForLoadState("networkidle");
       // Sidebar search, keyboard navigation and persisted compact state use the real UI.
@@ -331,9 +340,19 @@ try {
         await page
           .getByRole("button", { name: "Expand sidebar", exact: true })
           .click();
-      await page
-        .getByRole("button", { name: "Collapse sidebar", exact: true })
-        .click();
+      if (
+        await page
+          .getByRole("button", { name: "Close navigation", exact: true })
+          .isVisible()
+      ) {
+        await page
+          .getByRole("button", { name: "Close navigation", exact: true })
+          .click();
+      } else {
+        await page
+          .getByRole("button", { name: "Collapse sidebar", exact: true })
+          .click();
+      }
       assert.equal(
         await page
           .locator(".studio")
@@ -790,19 +809,23 @@ try {
       await field("X").fill("0");
       await field("Y").fill("0");
       const svg = page.locator(".crop-overlay");
-      const points = await svg.evaluate((svg) => {
-        const matrix = svg.getScreenCTM();
-        return [
-          { x: 30, y: 40 },
-          { x: 210, y: 180 },
-        ].map((p) => {
-          const point = svg.createSVGPoint();
-          point.x = p.x;
-          point.y = p.y;
-          const q = point.matrixTransform(matrix);
-          return { x: q.x, y: q.y };
+      const cropPoints = async () => {
+        await svg.scrollIntoViewIfNeeded();
+        return svg.evaluate((svg) => {
+          const matrix = svg.getScreenCTM();
+          return [
+            { x: 30, y: 40 },
+            { x: 210, y: 180 },
+          ].map((p) => {
+            const point = svg.createSVGPoint();
+            point.x = p.x;
+            point.y = p.y;
+            const q = point.matrixTransform(matrix);
+            return { x: q.x, y: q.y };
+          });
         });
-      });
+      };
+      let points = await cropPoints();
       await page.mouse.move(points[0].x, points[0].y);
       await page.mouse.down();
       await page.mouse.move(points[1].x, points[1].y, { steps: 8 });
@@ -819,6 +842,7 @@ try {
         await page.evaluate(() => window.__cropRequests.at(-1).options.crop),
         { x: 30, y: 40, width: 181, height: 140 },
       );
+      points = await cropPoints();
       const touch = await context.newCDPSession(page);
       await touch.send("Input.dispatchTouchEvent", {
         type: "touchStart",
@@ -870,6 +894,7 @@ try {
       assert.equal(await field("Crop height").inputValue(), "90");
 
       await aspect.selectOption("1:1");
+      points = await cropPoints();
       await page.mouse.move(points[0].x, points[0].y);
       await page.mouse.down();
       await page.mouse.move(points[1].x, points[1].y, { steps: 8 });
@@ -1396,8 +1421,8 @@ try {
         await page.evaluate(
           () => document.documentElement.scrollHeight > innerHeight,
         ),
-        false,
-        "Image settings must not scroll the entire window",
+        width <= 640,
+        "Narrow layouts scroll naturally; desktop settings scroll beside the preview",
       );
       assert.equal(
         await page
@@ -1630,7 +1655,7 @@ try {
         await page.evaluate(
           () => document.documentElement.scrollHeight > innerHeight,
         ),
-        false,
+        width <= 640,
       );
       if (process.env.FILEWIRL_CAPTURE_DIR) {
         await page.screenshot({
@@ -1702,6 +1727,7 @@ try {
         await page.locator(".result-note").innerText(),
         /less than 1% smaller/,
       );
+      if (!await page.locator(".theme-toggle").isVisible()) await openNavigation();
       await page.locator(".theme-toggle").click();
       await page.reload();
       await page.waitForLoadState("networkidle");
@@ -1709,6 +1735,7 @@ try {
         await page.evaluate(() => StudioAppearance.theme()),
         theme === "light" ? "dark" : "light",
       );
+      if (!await page.locator(".theme-system").isVisible()) await openNavigation();
       await page.locator(".theme-system").click();
       assert.equal(
         await page.evaluate(() => StudioAppearance.preference()),
@@ -1763,9 +1790,7 @@ try {
         await page.evaluate(() => StudioAppearance.preference()),
         "system",
       );
-      await page
-        .getByRole("button", { name: "Animation frames", exact: true })
-        .click();
+      await selectWorkspace("Animation frames");
       await page
         .getByRole("button", { name: "+ Choose GIF", exact: true })
         .click();
@@ -1877,11 +1902,9 @@ try {
         1,
         "Cancellation retains completed frames",
       );
-      await page.getByRole("button", { name: /^Images/ }).click();
+      await selectWorkspace("Images");
       assert.equal(await revealFrame.isVisible(), false);
-      await page
-        .getByRole("button", { name: "Animation frames", exact: true })
-        .click();
+      await selectWorkspace("Animation frames");
       assert(
         await revealFrame.isVisible(),
         "Completed frames stay available across workspace navigation",
@@ -1894,7 +1917,7 @@ try {
         .waitFor();
       assert(
         await page
-          .getByRole("button", { name: "Animation frames", exact: true })
+          .locator('#studio-navigation button[aria-label="Animation frames"]')
           .isDisabled(),
       );
       await page
@@ -1909,6 +1932,49 @@ try {
         "Cancellation retains completed folders",
       );
 
+      if (width === 1160) {
+        for (const size of [
+          { width: 320, height: 568 },
+          { width: 480, height: 480 },
+          { width: 600, height: 720 },
+          { width: 900, height: 580 },
+          { width: 1920, height: 1080 },
+          { width: 2560, height: 1440 },
+        ]) {
+          await page.setViewportSize(size);
+          for (const key of ["1", "2", "3", "4"]) {
+            await page.keyboard.press(`Control+${key}`);
+            assert.equal(
+              await page.evaluate(
+                () => document.documentElement.scrollWidth > innerWidth,
+              ),
+              false,
+              `Workspace ${key} overflows at ${size.width}px`,
+            );
+          }
+          await page.keyboard.press("Control+1");
+          if (
+            process.env.FILEWIRL_CAPTURE_DIR &&
+            [320, 900, 1920].includes(size.width)
+          )
+            await page.screenshot({
+              path: resolve(
+                process.env.FILEWIRL_CAPTURE_DIR,
+                `responsive-${size.width}-${theme}.png`,
+              ),
+            });
+        }
+        await page.setViewportSize({ width: 480, height: 580 });
+        await page.keyboard.press("Control+k");
+        await page.keyboard.press("Escape");
+        assert.equal(
+          await page
+            .getByRole("button", { name: "Expand sidebar", exact: true })
+            .evaluate((el) => el === document.activeElement),
+          true,
+          "Escape restores focus to the navigation toggle",
+        );
+      }
       await context.close();
       console.log(
         `✓ ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, edit trials/cancellation, PNG effort/ICO/GIF controls, animation frame/folder extraction/progress/cancellation, saved comparison, sizes, keyboard, appearance and accessibility`,

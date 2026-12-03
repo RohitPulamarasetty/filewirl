@@ -15,7 +15,7 @@
     document.documentElement.dataset.theme = resolved;
     document.documentElement.style.colorScheme = resolved;
     document.documentElement.style.backgroundColor =
-      resolved === "dark" ? "#0f1218" : "#f3f4f7";
+      resolved === "dark" ? "#10141b" : "#f6f7fa";
     if (persist) {
       try {
         localStorage.setItem("filewirl-theme", preference);

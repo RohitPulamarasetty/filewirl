@@ -78,6 +78,7 @@ try {
       [1440, 1000],
       [390, 844],
       [320, 740],
+      [2560, 1440],
     ]) {
       const context = await browser.newContext({
         viewport: { width, height },

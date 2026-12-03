@@ -1,3 +1,5 @@
+@import url("palette.css");
+
 @font-face {
   font-family: "Mona Sans";
   src: url("assets/fonts/mona-sans.woff2") format("woff2");
@@ -3108,60 +3110,50 @@ html.file-dragging * {
   }
 }
 
-/* A full-width colour sequence carries the page from the hero to the footer. */
+/* One neutral palette, with surface depth defining the page sections. */
 :root {
-  --hero-section: #101a2b;
-  --demo-section: #17192c;
-  --principles-section: #102423;
-  --tools-section: #101722;
-  --source-section: #172032;
-  --workflow-section: #201c31;
-  --download-section: #192e46;
-  --footer-section: #0d1622;
+  --header-bg: var(--fw-header);
+  --bg: var(--fw-page);
+  --surface: var(--fw-panel);
+  --raised: var(--fw-raised);
+  --ink: var(--fw-ink);
+  --muted: var(--fw-muted);
+  --faint: var(--fw-muted);
+  --accent: var(--fw-accent);
 }
 :root[data-theme="light"] {
-  --hero-section: #eaf1ff;
-  --demo-section: #eeebfa;
-  --principles-section: #e6f4ee;
-  --tools-section: #f8faff;
-  --source-section: #e9f1fa;
-  --workflow-section: #f1ecfa;
-  --download-section: #dce9fa;
-  --footer-section: #e8eef7;
+  --header-bg: var(--fw-header);
+  --bg: var(--fw-page);
+  --surface: var(--fw-panel);
+  --raised: var(--fw-raised);
+  --ink: var(--fw-ink);
+  --muted: var(--fw-muted);
+  --faint: var(--fw-muted);
+  --accent: var(--fw-accent);
 }
-.hero {
-  background:
-    radial-gradient(ellipse at 50% 0%, #a6bfff22, transparent 70%),
-    var(--hero-section);
+.hero,
+.tools-section,
+.workflow-section {
+  background: var(--bg);
 }
-.demo-section {
-  background: var(--demo-section);
+.demo-section,
+.download-section {
+  background: var(--raised);
 }
-.principles-section {
-  background: var(--principles-section);
-}
-.tools-section {
-  background: var(--tools-section);
+.principles-section,
+.source-section {
+  background: var(--surface);
 }
 .source-section {
-  background: var(--source-section);
   border-bottom: 1px solid var(--line);
 }
 .source-section .open-source {
   padding-block: 0;
 }
-.workflow-section {
-  background: var(--workflow-section);
-}
-.download-section {
-  background:
-    radial-gradient(ellipse at 50% 100%, #88b8f522, transparent 75%),
-    var(--download-section);
-}
 .site-footer {
-  background: var(--footer-section);
-  box-shadow: 0 0 0 100vmax var(--footer-section);
-  clip-path: inset(0 -100vmax);
+  background: var(--bg);
+  box-shadow: none;
+  clip-path: none;
 }
 .download-file {
   color: var(--muted);
@@ -3177,4 +3169,26 @@ html.file-dragging * {
   opacity: 0.65;
   cursor: default;
   box-shadow: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button {
+    transition:
+      background-color 160ms ease,
+      border-color 160ms ease,
+      box-shadow 160ms ease,
+      transform 160ms ease;
+  }
+  .button:hover {
+    transform: translateY(-1px);
+  }
+  .button:active {
+    transform: translateY(0);
+  }
+}
+@media (pointer: coarse) {
+  .platform-picker label,
+  .button {
+    min-height: 44px;
+  }
 }
