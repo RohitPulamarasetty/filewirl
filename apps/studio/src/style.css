@@ -1397,3 +1397,8 @@ textarea.licenses {
   border-radius: 6px;
   padding: 8px;
 }
+
+.watermark-picker {
+  width: 100%;
+  white-space: normal;
+}

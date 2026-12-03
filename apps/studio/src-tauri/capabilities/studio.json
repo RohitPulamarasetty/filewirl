@@ -13,6 +13,7 @@
     "allow-hash-files",
     "allow-preview-image",
     "allow-choose-images",
+    "allow-choose-watermark",
     "allow-clear-selection",
     "allow-run-job",
     "allow-cancel-job",

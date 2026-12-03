@@ -5,6 +5,7 @@ mod codec;
 pub mod colour;
 mod geometry;
 mod output;
+mod overlay;
 mod types;
 mod watermark;
 
@@ -134,6 +135,7 @@ pub fn capabilities() -> Vec<Capability> {
             .into(),
             supports_crop: true,
             supports_text_watermark: true,
+            supports_image_watermark: true,
             supports_icc: format.supports_icc(),
             supports_canvas: true,
             supports_border: true,

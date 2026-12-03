@@ -160,6 +160,29 @@ impl Adjustments {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct ImageWatermark {
+    pub width_percent: u8,
+    pub opacity: u8,
+    pub anchor: Anchor,
+    pub margin: u32,
+    pub allow_upscale: bool,
+}
+impl ImageWatermark {
+    pub fn validate(&self) -> Result<(), Error> {
+        if !(1..=100).contains(&self.width_percent)
+            || !(1..=100).contains(&self.opacity)
+            || self.margin > MAX_DIMENSION
+        {
+            return Err(Error::InvalidOptions(
+                "Image watermark needs width 1–100%, opacity 1–100 and a valid margin.".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TextWatermark {
     pub text: String,
     pub font_size: u16,
@@ -207,6 +230,7 @@ impl FromStr for ColourPolicy {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Options {
+    pub image_watermark: Option<ImageWatermark>,
     pub text_watermark: Option<TextWatermark>,
     pub colour_policy: ColourPolicy,
     pub canvas: Option<Canvas>,
@@ -236,6 +260,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
+            image_watermark: None,
             text_watermark: None,
             colour_policy: ColourPolicy::Preserve,
             canvas: None,
@@ -261,6 +286,9 @@ impl Default for Options {
 impl Options {
     pub fn validate(&self, to: Format) -> Result<(), Error> {
         self.adjustments.validate()?;
+        if let Some(mark) = &self.image_watermark {
+            mark.validate()?;
+        }
         if let Some(mark) = &self.text_watermark {
             mark.validate()?;
         }
@@ -366,6 +394,9 @@ pub struct Request {
     #[serde(default)]
     pub options: Options,
     pub output_dir: Option<PathBuf>,
+    /// Trusted caller attachment. Studio resolves a native selection token.
+    #[serde(default)]
+    pub watermark_input: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -397,6 +428,7 @@ pub struct Capability {
     pub description: String,
     pub supports_crop: bool,
     pub supports_text_watermark: bool,
+    pub supports_image_watermark: bool,
     pub supports_icc: bool,
     pub supports_canvas: bool,
     pub supports_border: bool,
