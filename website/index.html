@@ -482,132 +482,138 @@
         </div>
       </section>
       <section
-        class="open-source wrap section-space reveal"
+        class="source-section section-space"
         id="open-source"
         aria-labelledby="source-title"
       >
-        <div class="source-intro">
-          <img
-            draggable="false"
-            class="brand-icon"
-            src="assets/icons/github.svg"
-            width="38"
-            height="38"
-            alt=""
-          />
-          <p class="eyebrow">BUILT IN THE OPEN</p>
-          <h2 id="source-title">Read the code.<br />Make it yours.</h2>
-          <p>
-            Follow development, report a bug or help build a useful tool. No
-            black box. Just source code.
-          </p>
-          <a
-            class="button button-dark"
-            href="https://github.com/RohitPulamarasetty/filewirl"
-            >Explore Filewirl on GitHub</a
-          ><span class="license-label">Free software · Apache License 2.0</span>
-        </div>
-        <div class="source-panel">
-          <div class="source-panel-heading">
+        <div class="open-source wrap reveal">
+          <div class="source-intro">
             <img
               draggable="false"
               class="brand-icon"
               src="assets/icons/github.svg"
+              width="38"
+              height="38"
               alt=""
-              width="17"
-              height="17"
-            /><span>RohitPulamarasetty / <strong>filewirl</strong></span
-            ><span class="public-label">Public</span>
-          </div>
-          <p>Built for your desktop and the command line.</p>
-          <ul>
-            <li>Local processing</li>
-            <li>Originals preserved</li>
-            <li>Inspectable source code</li>
-            <li>Apache License 2.0</li>
-          </ul>
-          <div class="terminal">
-            <span class="terminal-label">TRY THE IMAGE ENGINE</span
-            ><code
-              >cargo run -p filewirl-cli --<br /><span
-                >&nbsp;&nbsp;convert photo.png --to webp</span
-              ></code
+            />
+            <p class="eyebrow">BUILT IN THE OPEN</p>
+            <h2 id="source-title">Read the code.<br />Make it yours.</h2>
+            <p>
+              Follow development, report a bug or help build a useful tool. No
+              black box. Just source code.
+            </p>
+            <a
+              class="button button-dark"
+              href="https://github.com/RohitPulamarasetty/filewirl"
+              >Explore Filewirl on GitHub</a
+            ><span class="license-label"
+              >Free software · Apache License 2.0</span
             >
           </div>
-          <a
-            href="https://github.com/RohitPulamarasetty/filewirl/blob/main/CONTRIBUTING.md"
-            >Build instructions</a
-          >
+          <div class="source-panel">
+            <div class="source-panel-heading">
+              <img
+                draggable="false"
+                class="brand-icon"
+                src="assets/icons/github.svg"
+                alt=""
+                width="17"
+                height="17"
+              /><span>RohitPulamarasetty / <strong>filewirl</strong></span
+              ><span class="public-label">Public</span>
+            </div>
+            <p>Built for your desktop and the command line.</p>
+            <ul>
+              <li>Local processing</li>
+              <li>Originals preserved</li>
+              <li>Inspectable source code</li>
+              <li>Apache License 2.0</li>
+            </ul>
+            <div class="terminal">
+              <span class="terminal-label">TRY THE IMAGE ENGINE</span
+              ><code
+                >cargo run -p filewirl-cli --<br /><span
+                  >&nbsp;&nbsp;convert photo.png --to webp</span
+                ></code
+              >
+            </div>
+            <a
+              href="https://github.com/RohitPulamarasetty/filewirl/blob/main/CONTRIBUTING.md"
+              >Build instructions</a
+            >
+          </div>
         </div>
       </section>
       <section
-        class="daily-workflow section-space wrap"
+        class="workflow-section section-space"
         aria-labelledby="workflow-title"
       >
-        <div>
-          <p class="eyebrow">FITS AROUND YOUR WORK</p>
-          <h2 id="workflow-title">A quick action. Or room to create.</h2>
-          <p class="workflow-intro">
-            Keep Filewirl in the menu bar. Open Studio when you need a closer
-            look.
-          </p>
-        </div>
-        <div class="workflow-grid">
-          <article>
-            <span class="workflow-tag">WIRL</span>
-            <h3>Your files, within reach.</h3>
-            <p>
-              Choose images from the macOS menu bar or use Finder’s Transform
-              with Filewirl service. Experimental Shift-drag brings the wheel
-              beside your files.
+        <div class="daily-workflow wrap">
+          <div>
+            <p class="eyebrow">FITS AROUND YOUR WORK</p>
+            <h2 id="workflow-title">A quick action. Or room to create.</h2>
+            <p class="workflow-intro">
+              Keep Filewirl in the menu bar. Open Studio when you need a closer
+              look.
             </p>
-          </article>
-          <article>
-            <span class="workflow-tag">STUDIO</span>
-            <h3>See it before you save it.</h3>
-            <p>
-              Preview real edits, compare measured file sizes, and export a
-              batch. Search tools, collapse the sidebar, and move between
-              workspaces with your keyboard.
-            </p>
-          </article>
-          <article>
-            <span class="workflow-tag">ALWAYS LOCAL</span>
-            <h3>Close the window. Keep the tools.</h3>
-            <p>
-              Closing Studio leaves the menu-bar app available. Enable start at
-              login in Settings to keep Filewirl ready after restarting your
-              Mac.
-            </p>
-          </article>
-        </div>
-        <div class="workflow-questions">
-          <details>
-            <summary>Which tools can I use today?</summary>
-            <p>
-              Image conversion, compression, editing, GIF frame extraction and
-              SHA-256 verification work in source builds. The feature catalogue
-              marks each tool’s availability. PDF, media and document tools are
-              still planned.
-            </p>
-            <a href="features.html">Explore the feature catalogue</a>
-          </details>
-          <details>
-            <summary>Does Filewirl upload my files?</summary>
-            <p>
-              The desktop engine processes files offline on your computer. This
-              website’s wheel uses prepared samples; it never opens your own
-              files.
-            </p>
-          </details>
-          <details>
-            <summary>Where are my originals and saved files?</summary>
-            <p>
-              Originals stay untouched. Export beside the source or choose
-              another folder in Studio. Existing names get numbered copies, and
-              successful results can be revealed in Finder.
-            </p>
-          </details>
+          </div>
+          <div class="workflow-grid">
+            <article>
+              <span class="workflow-tag">WIRL</span>
+              <h3>Your files, within reach.</h3>
+              <p>
+                Choose images from the macOS menu bar or use Finder’s Transform
+                with Filewirl service. Experimental Shift-drag brings the wheel
+                beside your files.
+              </p>
+            </article>
+            <article>
+              <span class="workflow-tag">STUDIO</span>
+              <h3>See it before you save it.</h3>
+              <p>
+                Preview real edits, compare measured file sizes, and export a
+                batch. Search tools, collapse the sidebar, and move between
+                workspaces with your keyboard.
+              </p>
+            </article>
+            <article>
+              <span class="workflow-tag">ALWAYS LOCAL</span>
+              <h3>Close the window. Keep the tools.</h3>
+              <p>
+                Closing Studio leaves the menu-bar app available. Enable start
+                at login in Settings to keep Filewirl ready after restarting
+                your Mac.
+              </p>
+            </article>
+          </div>
+          <div class="workflow-questions">
+            <details>
+              <summary>Which tools can I use today?</summary>
+              <p>
+                Image conversion, compression, editing, GIF frame extraction and
+                SHA-256 verification work in source builds. The feature
+                catalogue marks each tool’s availability. PDF, media and
+                document tools are still planned.
+              </p>
+              <a href="features.html">Explore the feature catalogue</a>
+            </details>
+            <details>
+              <summary>Does Filewirl upload my files?</summary>
+              <p>
+                The desktop engine processes files offline on your computer.
+                This website’s wheel uses prepared samples; it never opens your
+                own files.
+              </p>
+            </details>
+            <details>
+              <summary>Where are my originals and saved files?</summary>
+              <p>
+                Originals stay untouched. Export beside the source or choose
+                another folder in Studio. Existing names get numbered copies,
+                and successful results can be revealed in Finder.
+              </p>
+            </details>
+          </div>
         </div>
       </section>
       <section
@@ -634,15 +640,20 @@
             </fieldset>
             <div class="download-detail" aria-live="polite">
               <h3 id="download-platform">Filewirl for your desktop</h3>
-              <p id="download-explanation">Loading release availability…</p>
+              <p id="download-explanation">
+                Choose your platform to see installer availability.
+              </p>
+              <p id="download-file" class="download-file" hidden></p>
               <div class="download-actions">
                 <a
                   class="button button-white"
                   id="download-primary"
-                  href="https://github.com/RohitPulamarasetty/filewirl/archive/refs/heads/main.zip"
+                  role="link"
+                  aria-disabled="true"
+                  aria-describedby="download-explanation"
                   ><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg
-                  ><span>Download source</span></a
+                  ><span>Download</span></a
                 ><a
                   class="text-link"
                   href="https://github.com/RohitPulamarasetty/filewirl/releases"
@@ -650,11 +661,9 @@
                 >
               </div>
             </div>
-            <a
-              class="build-link"
-              href="https://github.com/RohitPulamarasetty/filewirl/blob/main/CONTRIBUTING.md"
-              >Build instructions</a
-            >
+            <p class="download-footnote">
+              Free and open source. Files stay on your computer.
+            </p>
           </div>
         </div>
       </section>

@@ -4,21 +4,21 @@
       "id": "macos",
       "name": "macOS",
       "icon": "assets/icons/apple.svg",
-      "description": "The native macOS development app can be built from source. A signed installer is not available yet.",
+      "description": "A macOS developer preview is being prepared. The installer is not available yet.",
       "artifacts": []
     },
     {
       "id": "windows",
       "name": "Windows",
       "icon": "assets/icons/windows11.svg",
-      "description": "The shared processing core is tested on Windows. The desktop app and installer are planned.",
+      "description": "The Windows installer is not available yet. Follow releases for updates.",
       "artifacts": []
     },
     {
       "id": "linux",
       "name": "Linux",
       "icon": "assets/icons/linux.svg",
-      "description": "The shared processing core is tested on Linux. The desktop app and packages are planned.",
+      "description": "The Linux installer is not available yet. Follow releases for updates.",
       "artifacts": []
     }
   ],

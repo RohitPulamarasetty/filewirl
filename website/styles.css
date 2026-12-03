@@ -3107,3 +3107,74 @@ html.file-dragging * {
     margin-top: 16px;
   }
 }
+
+/* A full-width colour sequence carries the page from the hero to the footer. */
+:root {
+  --hero-section: #101a2b;
+  --demo-section: #17192c;
+  --principles-section: #102423;
+  --tools-section: #101722;
+  --source-section: #172032;
+  --workflow-section: #201c31;
+  --download-section: #192e46;
+  --footer-section: #0d1622;
+}
+:root[data-theme="light"] {
+  --hero-section: #eaf1ff;
+  --demo-section: #eeebfa;
+  --principles-section: #e6f4ee;
+  --tools-section: #f8faff;
+  --source-section: #e9f1fa;
+  --workflow-section: #f1ecfa;
+  --download-section: #dce9fa;
+  --footer-section: #e8eef7;
+}
+.hero {
+  background:
+    radial-gradient(ellipse at 50% 0%, #a6bfff22, transparent 70%),
+    var(--hero-section);
+}
+.demo-section {
+  background: var(--demo-section);
+}
+.principles-section {
+  background: var(--principles-section);
+}
+.tools-section {
+  background: var(--tools-section);
+}
+.source-section {
+  background: var(--source-section);
+  border-bottom: 1px solid var(--line);
+}
+.source-section .open-source {
+  padding-block: 0;
+}
+.workflow-section {
+  background: var(--workflow-section);
+}
+.download-section {
+  background:
+    radial-gradient(ellipse at 50% 100%, #88b8f522, transparent 75%),
+    var(--download-section);
+}
+.site-footer {
+  background: var(--footer-section);
+  box-shadow: 0 0 0 100vmax var(--footer-section);
+  clip-path: inset(0 -100vmax);
+}
+.download-file {
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.download-footnote {
+  color: var(--muted);
+  font-size: 14px;
+  margin-top: 24px;
+}
+#download-primary[aria-disabled="true"] {
+  opacity: 0.65;
+  cursor: default;
+  box-shadow: none;
+}
