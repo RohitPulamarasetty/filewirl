@@ -60,6 +60,17 @@
     cropY = $state(0),
     cropWidth = $state(1),
     cropHeight = $state(1);
+  const cropRatios: Record<string, [number, number]> = {
+    "1:1": [1, 1],
+    "4:3": [4, 3],
+    "3:4": [3, 4],
+    "3:2": [3, 2],
+    "2:3": [2, 3],
+    "16:9": [16, 9],
+    "9:16": [9, 16],
+  };
+  let cropAspect = $state("free");
+  const cropRatio = $derived(cropRatios[cropAspect] ?? null);
   const cropValid = $derived(
     !cropping ||
       ([cropX, cropY, cropWidth, cropHeight].every(Number.isInteger) &&
@@ -67,13 +78,49 @@
         cropY >= 0 &&
         cropWidth > 0 &&
         cropHeight > 0 &&
+        (!cropRatio ||
+          cropWidth * cropRatio[1] === cropHeight * cropRatio[0]) &&
         files.every(
           (f) =>
             cropX + cropWidth <= f.info.width &&
             cropY + cropHeight <= f.info.height,
         )),
   );
+  function applyCropAspect() {
+    if (!cropRatio || !files.length) return;
+    const w = Math.min(...files.map((f) => f.info.width));
+    const h = Math.min(...files.map((f) => f.info.height));
+    const units = Math.floor(Math.min(w / cropRatio[0], h / cropRatio[1]));
+    if (units < 1) return;
+    cropWidth = units * cropRatio[0];
+    cropHeight = units * cropRatio[1];
+    cropX = Math.floor((w - cropWidth) / 2);
+    cropY = Math.floor((h - cropHeight) / 2);
+  }
+  function syncCropSize(dimension: "width" | "height") {
+    if (!cropRatio || !files.length) return;
+    const available = Math.floor(
+      Math.min(
+        ...files.map((f) =>
+          Math.min(
+            (f.info.width - cropX) / cropRatio[0],
+            (f.info.height - cropY) / cropRatio[1],
+          ),
+        ),
+      ),
+    );
+    const requested = Math.floor(
+      dimension === "width"
+        ? cropWidth / cropRatio[0]
+        : cropHeight / cropRatio[1],
+    );
+    if (!Number.isFinite(requested) || available < 1) return;
+    const units = Math.max(1, Math.min(available, requested));
+    cropWidth = units * cropRatio[0];
+    cropHeight = units * cropRatio[1];
+  }
   function resetCrop() {
+    cropAspect = "free";
     cropX = 0;
     cropY = 0;
     cropWidth = Math.min(...files.map((f) => f.info.width));
@@ -85,6 +132,32 @@
       comparing = false;
       resetCrop();
     }
+  }
+  let canvasEnabled = $state(false);
+  let canvasWidth = $state(1200),
+    canvasHeight = $state(1200);
+  let canvasAnchor = $state("center");
+  let canvasTransparent = $state(true),
+    canvasColour = $state("#ffffff");
+  let borderEnabled = $state(false),
+    borderWidth = $state(16),
+    borderColour = $state("#ffffff");
+  const anchors = [
+    "top_left",
+    "top",
+    "top_right",
+    "left",
+    "center",
+    "right",
+    "bottom_left",
+    "bottom",
+    "bottom_right",
+  ];
+  function rgba(value: string, transparent = false) {
+    return [
+      ...[1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16)),
+      transparent ? 0 : 255,
+    ];
   }
   let adjusting = $state(false);
   let grayscale = $state(false);
@@ -144,6 +217,18 @@
   );
   const optionsValid = $derived(
     cropValid &&
+      (!canvasEnabled ||
+        (Number.isInteger(canvasWidth) &&
+          Number.isInteger(canvasHeight) &&
+          canvasWidth > 0 &&
+          canvasHeight > 0 &&
+          canvasWidth <= 16384 &&
+          canvasHeight <= 16384 &&
+          canvasWidth * canvasHeight <= 40000000)) &&
+      (!borderEnabled ||
+        (Number.isInteger(borderWidth) &&
+          borderWidth > 0 &&
+          borderWidth <= 8192)) &&
       /^#[0-9a-f]{6}$/i.test(background) &&
       (!adjusting ||
         (Number.isFinite(exposure) &&
@@ -186,6 +271,7 @@
     waiting: "Waiting for another job…",
     reading: "Reading your image…",
     decoding: "Opening your image…",
+    transforming: "Editing your image…",
     encoding: "Creating a new image…",
     validating: "Checking the result…",
     committing: "Saving a separate copy…",
@@ -232,6 +318,8 @@
   $effect(() => {
     if (colourBlocked) {
       resize = false;
+      canvasEnabled = false;
+      borderEnabled = false;
       adjusting = false;
       allowDownscale = false;
     }
@@ -349,6 +437,17 @@
         ids: files.map((f) => f.id),
         format,
         options: {
+          canvas: canvasEnabled
+            ? {
+                width: canvasWidth,
+                height: canvasHeight,
+                anchor: canvasAnchor,
+                background: rgba(canvasColour, canvasTransparent),
+              }
+            : null,
+          border: borderEnabled
+            ? { width: borderWidth, colour: rgba(borderColour) }
+            : null,
           adjustments: adjusting
             ? {
                 grayscale,
@@ -468,6 +567,13 @@
           checksum: boolean;
           drop_smoke?: boolean;
           resize?: {
+            canvas?: {
+              width: number;
+              height: number;
+              anchor: string;
+              background: number[];
+            };
+            border?: { width: number; colour: number[] };
             adjustments?: {
               grayscale: boolean;
               exposure: number;
@@ -489,6 +595,29 @@
         if (initial.resize) {
           const value = initial.resize;
           resize = !!(value.width || value.height || value.resize_percent);
+          if (value.canvas) {
+            canvasEnabled = true;
+            canvasWidth = value.canvas.width;
+            canvasHeight = value.canvas.height;
+            canvasAnchor = value.canvas.anchor;
+            canvasTransparent = value.canvas.background[3] === 0;
+            canvasColour =
+              "#" +
+              value.canvas.background
+                .slice(0, 3)
+                .map((v) => v.toString(16).padStart(2, "0"))
+                .join("");
+          }
+          if (value.border) {
+            borderEnabled = true;
+            borderWidth = value.border.width;
+            borderColour =
+              "#" +
+              value.border.colour
+                .slice(0, 3)
+                .map((v) => v.toString(16).padStart(2, "0"))
+                .join("");
+          }
           if (value.adjustments) {
             adjusting = true;
             grayscale = value.adjustments.grayscale;
@@ -830,6 +959,7 @@
                 {#if cropping && selected}
                   <CropPreview
                     source={inputPreview}
+                    aspect={cropRatio}
                     name={selected.name}
                     width={selected.info.width}
                     height={selected.info.height}
@@ -954,33 +1084,64 @@
                 /> Crop image
               </label>
               {#if cropping}
+                <label class="input-row">
+                  Crop aspect<select
+                    bind:value={cropAspect}
+                    onchange={applyCropAspect}
+                  >
+                    <option value="free">Freeform</option>
+                    {#each Object.entries(cropRatios) as [name, ratio]}<option
+                        value={name}
+                        disabled={files.some(
+                          (f) =>
+                            f.info.width < ratio[0] || f.info.height < ratio[1],
+                        )}
+                      >
+                        {name}
+                      </option>{/each}
+                  </select>
+                </label>
                 <p class="help">
                   Drag over the original, or enter pixels. Crop happens before
                   resize and rotation.
                 </p>
                 <div class="crop-fields">
                   <label>
-                    X<input type="number" min="0" step="1" bind:value={cropX} />
+                    X<input
+                      type="number"
+                      min="0"
+                      step="1"
+                      bind:value={cropX}
+                      onchange={() => syncCropSize("width")}
+                    />
                   </label>
                   <label>
-                    Y<input type="number" min="0" step="1" bind:value={cropY} />
+                    Y<input
+                      type="number"
+                      min="0"
+                      step="1"
+                      bind:value={cropY}
+                      onchange={() => syncCropSize("height")}
+                    />
                   </label>
                   <label>
                     Crop width<input
                       type="number"
-                      min="1"
+                      min={cropRatio?.[0] ?? 1}
                       max="16384"
-                      step="1"
+                      step={cropRatio?.[0] ?? 1}
                       bind:value={cropWidth}
+                      onchange={() => syncCropSize("width")}
                     />
                   </label>
                   <label>
                     Crop height<input
                       type="number"
-                      min="1"
+                      min={cropRatio?.[1] ?? 1}
                       max="16384"
-                      step="1"
+                      step={cropRatio?.[1] ?? 1}
                       bind:value={cropHeight}
+                      onchange={() => syncCropSize("height")}
                     />
                   </label>
                 </div>
@@ -1115,6 +1276,79 @@
                 <p class="help">
                   Applies to the saved copy. Compare it with your original after
                   processing.
+                </p>
+              {/if}
+              <hr />
+              <label class="check">
+                <input
+                  type="checkbox"
+                  bind:checked={canvasEnabled}
+                  disabled={colourBlocked}
+                /> Canvas size
+              </label>
+              {#if canvasEnabled}
+                <label class="input-row">
+                  Canvas width<input
+                    type="number"
+                    min="1"
+                    max="16384"
+                    step="1"
+                    bind:value={canvasWidth}
+                  />
+                </label>
+                <label class="input-row">
+                  Canvas height<input
+                    type="number"
+                    min="1"
+                    max="16384"
+                    step="1"
+                    bind:value={canvasHeight}
+                  />
+                </label>
+                <label class="input-row">
+                  Image position<select bind:value={canvasAnchor}>
+                    {#each anchors as anchor}<option value={anchor}>
+                        {anchor.replaceAll("_", " ")}
+                      </option>{/each}
+                  </select>
+                </label>
+                <label class="check">
+                  <input type="checkbox" bind:checked={canvasTransparent} /> Transparent
+                  canvas
+                </label>
+                {#if !canvasTransparent}<label class="input-row">
+                    Canvas colour<input
+                      type="color"
+                      bind:value={canvasColour}
+                    />
+                  </label>{/if}
+                <p class="help">
+                  A smaller canvas crops the edges. Applies after rotation and
+                  colour adjustments.
+                </p>
+              {/if}
+              <label class="check">
+                <input
+                  type="checkbox"
+                  bind:checked={borderEnabled}
+                  disabled={colourBlocked}
+                /> Add border
+              </label>
+              {#if borderEnabled}
+                <label class="input-row">
+                  Border width<input
+                    type="number"
+                    min="1"
+                    max="8192"
+                    step="1"
+                    bind:value={borderWidth}
+                  />
+                </label>
+                <label class="input-row">
+                  Border colour<input type="color" bind:value={borderColour} />
+                </label>
+                <p class="help">
+                  Adds the same number of pixels around every edge.
                 </p>
               {/if}
               <label class="input-row rotation">

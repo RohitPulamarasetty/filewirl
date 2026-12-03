@@ -1,8 +1,8 @@
 mod worker_gate;
 use clap::{Parser, Subcommand};
 use filewirl_core::{
-    Adjustments, Cancellation, Crop, FileRequest, Format, Options, Request, capabilities,
-    checksum_with_progress, convert, inspect,
+    Adjustments, Anchor, Border, Cancellation, Canvas, Crop, FileRequest, Format, Options, Request,
+    capabilities, checksum_with_progress, convert, inspect,
 };
 use serde_json::{Value, json};
 use std::{
@@ -37,6 +37,18 @@ enum Command {
         /// Crop oriented input pixels before resizing: X,Y,WIDTH,HEIGHT.
         #[arg(long, value_parser = parse_crop)]
         crop: Option<Crop>,
+        /// Resize the canvas: WIDTHxHEIGHT; smaller canvases clip edges.
+        #[arg(long, value_parser=parse_dimensions)]
+        canvas: Option<[u32; 2]>,
+        #[arg(long, requires = "canvas")]
+        canvas_anchor: Option<Anchor>,
+        /// RRGGBB, RRGGBBAA, or transparent.
+        #[arg(long, requires="canvas", value_parser=parse_rgba)]
+        canvas_background: Option<[u8; 4]>,
+        #[arg(long)]
+        border: Option<u32>,
+        #[arg(long, requires="border", value_parser=parse_rgba)]
+        border_colour: Option<[u8; 4]>,
         /// Convert to grayscale using linear-light luminance.
         #[arg(long)]
         grayscale: bool,
@@ -87,6 +99,38 @@ enum Command {
     /// Bounded, versioned JSON stdin/stdout interface for native frontends.
     #[command(hide = true)]
     Worker,
+}
+fn parse_dimensions(value: &str) -> Result<[u32; 2], String> {
+    let (width, height) = value
+        .split_once('x')
+        .ok_or("Use WIDTHxHEIGHT.".to_string())?;
+    Ok([
+        width
+            .parse()
+            .map_err(|_| "Use whole canvas dimensions.".to_string())?,
+        height
+            .parse()
+            .map_err(|_| "Use whole canvas dimensions.".to_string())?,
+    ])
+}
+fn parse_rgba(value: &str) -> Result<[u8; 4], String> {
+    if value == "transparent" {
+        return Ok([0, 0, 0, 0]);
+    }
+    let value = value.strip_prefix('#').unwrap_or(value);
+    if value.len() == 6 {
+        let rgb = parse_background(value)?;
+        return Ok([rgb[0], rgb[1], rgb[2], 255]);
+    }
+    if value.len() != 8 || !value.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Use RRGGBB, RRGGBBAA, or transparent.".into());
+    }
+    Ok([
+        u8::from_str_radix(&value[0..2], 16).unwrap(),
+        u8::from_str_radix(&value[2..4], 16).unwrap(),
+        u8::from_str_radix(&value[4..6], 16).unwrap(),
+        u8::from_str_radix(&value[6..8], 16).unwrap(),
+    ])
 }
 fn parse_exposure(value: &str) -> Result<i16, String> {
     let ev = value
@@ -198,6 +242,11 @@ fn main() -> ExitCode {
             input,
             to,
             crop,
+            canvas,
+            canvas_anchor,
+            canvas_background,
+            border,
+            border_colour,
             grayscale,
             exposure,
             contrast,
@@ -219,6 +268,16 @@ fn main() -> ExitCode {
             json: as_json,
         } => {
             let options = Options {
+                canvas: canvas.map(|size| Canvas {
+                    width: size[0],
+                    height: size[1],
+                    anchor: canvas_anchor.unwrap_or_default(),
+                    background: canvas_background.unwrap_or([0, 0, 0, 0]),
+                }),
+                border: border.map(|width| Border {
+                    width,
+                    colour: border_colour.unwrap_or([255, 255, 255, 255]),
+                }),
                 adjustments: Adjustments {
                     grayscale,
                     exposure,

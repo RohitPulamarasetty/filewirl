@@ -298,6 +298,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     case "waiting": "Waiting for another job…"
     case "reading": "Reading your image…"
     case "decoding": "Opening your image…"
+    case "transforming": "Editing your image…"
     case "encoding": "Creating a new image…"
     case "validating": "Checking the result…"
     case "committing": "Saving beside the original…"

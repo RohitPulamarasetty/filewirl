@@ -161,6 +161,18 @@ def main():
                 assert pixel[3] == 77,pixel
             assert digest(adjustment_source)==adjustment_before
         print("Native Studio adjustment controls → worker: +/- exposure and contrast decode at independent reference values; alpha and originals preserved.")
+        receipt = work / "canvas-border.json"
+        run(binary,["--smoke",adjustment_source,receipt,"--settings",json.dumps({"canvas":{"width":24,"height":20,"anchor":"center","background":[0,0,0,0]},"border":{"width":2,"colour":[255,255,255,255]}})])
+        framed=json.loads(receipt.read_text())
+        assert not framed["result"]["failures"] and len(framed["outputs"]) == 1,framed
+        with Image.open(framed["outputs"][0]) as result:
+            assert result.size == (28,24),result.size
+            rgba=result.convert("RGBA")
+            assert rgba.getpixel((0,0)) == (255,255,255,255)
+            assert rgba.getpixel((2,2)) == (0,0,0,0)
+            assert rgba.getpixel((6,4)) == (128,128,128,77)
+        assert digest(adjustment_source)==adjustment_before
+        print("Native Studio canvas+border controls → worker: exact dimensions, pixel position, transparency and unchanged original.")
         second = work / "photo.jpg"
         shutil.copyfile(ROOT / "website/samples/sample-jpeg.jpg", second)
         originals = {path.name: (path, digest(path)) for path in (source, second)}

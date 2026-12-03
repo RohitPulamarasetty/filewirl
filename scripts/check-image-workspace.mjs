@@ -256,6 +256,41 @@ try {
       );
       assert.equal(await field("Crop height").inputValue(), "140");
       await touch.detach();
+      const aspect = page.getByRole("combobox", {
+        name: "Crop aspect",
+        exact: true,
+      });
+      await aspect.selectOption("16:9");
+      assert.equal(await field("Crop width").inputValue(), "320");
+      assert.equal(await field("Crop height").inputValue(), "180");
+      await field("Crop width").fill("144");
+      await field("Crop width").press("Tab");
+      assert.equal(await field("Crop height").inputValue(), "81");
+      await field("Crop width").focus();
+      await page.keyboard.press("ArrowUp");
+      await page.keyboard.press("Tab");
+      assert.equal(await field("Crop width").inputValue(), "160");
+      assert.equal(await field("Crop height").inputValue(), "90");
+
+      await aspect.selectOption("1:1");
+      await page.mouse.move(points[0].x, points[0].y);
+      await page.mouse.down();
+      await page.mouse.move(points[1].x, points[1].y, { steps: 8 });
+      await page.mouse.up();
+      assert.equal(
+        await field("Crop width").inputValue(),
+        await field("Crop height").inputValue(),
+      );
+      await run.click();
+      const locked = await page.evaluate(
+        () => window.__cropRequests.at(-1).options.crop,
+      );
+      assert.equal(locked.width, locked.height);
+      await page
+        .getByRole("button", { name: "Reset crop", exact: true })
+        .click();
+      assert.equal(await aspect.inputValue(), "free");
+
       await page
         .getByRole("checkbox", { name: "Crop image", exact: true })
         .uncheck();
@@ -374,6 +409,48 @@ try {
         [128, 64, 32],
       );
       await page.getByRole("button", { name: "WebP", exact: true }).click();
+      await page
+        .getByRole("checkbox", { name: "Canvas size", exact: true })
+        .check();
+      await field("Canvas width").fill("640");
+      await field("Canvas height").fill("480");
+      await page
+        .getByRole("combobox", { name: "Image position", exact: true })
+        .selectOption("bottom_right");
+      await page
+        .getByRole("checkbox", { name: "Add border", exact: true })
+        .check();
+      await field("Border width").fill("8");
+      await run.click();
+      const framed = await page.evaluate(
+        () => window.__cropRequests.at(-1).options,
+      );
+      assert.deepEqual(framed.canvas, {
+        width: 640,
+        height: 480,
+        anchor: "bottom_right",
+        background: [255, 255, 255, 0],
+      });
+      assert.deepEqual(framed.border, {
+        width: 8,
+        colour: [255, 255, 255, 255],
+      });
+      await field("Canvas width").fill("0");
+      assert(await run.isDisabled());
+      await field("Canvas width").fill("640");
+      const frameAudit = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+        .analyze();
+      assert.deepEqual(
+        frameAudit.violations.map((v) => v.id),
+        [],
+      );
+      await page
+        .getByRole("checkbox", { name: "Canvas size", exact: true })
+        .uncheck();
+      await page
+        .getByRole("checkbox", { name: "Add border", exact: true })
+        .uncheck();
 
       if (process.env.FILEWIRL_CAPTURE_DIR) {
         await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });
