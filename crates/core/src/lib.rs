@@ -7,10 +7,11 @@ mod geometry;
 mod naming;
 mod output;
 mod overlay;
+mod palette;
 mod types;
 mod watermark;
 
-pub use codec::{convert, inspect, tiff_rgb_profile};
+pub use codec::{convert, inspect, palette, tiff_rgb_profile};
 pub use types::*;
 
 use sha2::{Digest, Sha256};

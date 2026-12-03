@@ -17,6 +17,7 @@
     "allow-choose-output-directory",
     "allow-clear-selection",
     "allow-run-job",
+    "allow-extract-palette",
     "allow-cancel-job",
     "allow-reveal-result",
     "allow-license-text",

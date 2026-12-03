@@ -412,9 +412,10 @@ pub struct Request {
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields, rename_all = "snake_case")]
 pub enum FileOperation {
     Checksum,
+    Palette { colours: u8 },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -430,6 +431,20 @@ pub struct FileRequest {
 pub struct ChecksumInfo {
     pub sha256: String,
     pub bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PaletteColour {
+    pub rgb: [u8; 3],
+    pub hex: String,
+    pub weight_percent: f64,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Palette {
+    pub colours: Vec<PaletteColour>,
+    pub pixel_count: u64,
+    pub visible_pixels: u64,
+    pub colour_space: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

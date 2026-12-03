@@ -137,6 +137,32 @@ pub fn inspect(path: &Path, cancel: &Cancellation) -> Result<ImageInfo, Error> {
     })
 }
 
+/// Read-only dominant sRGB palette. Quantized bins and clustering have fixed bounds.
+pub fn palette(path: &Path, colours: u8, cancel: &Cancellation) -> Result<crate::Palette, Error> {
+    if !(1..=16).contains(&colours) {
+        return Err(Error::InvalidOptions(
+            "Choose between 1 and 16 palette colours.".into(),
+        ));
+    }
+    let input = load(path, cancel)?;
+    let mut source = decoder(&input.bytes, input.format)?;
+    let icc = profile(&mut source, &input.bytes, input.format)?;
+    let mut image = DynamicImage::from_decoder(source)?;
+    drop(input.bytes);
+    if let Some(icc) = icc {
+        image = crate::colour::to_srgb(image, &icc, cancel)?;
+    }
+    let result = crate::palette::extract(&image, colours, cancel)?;
+    cancel.check()?;
+    let current = fs::metadata(&input.path)?;
+    if current.len() != input.metadata.len()
+        || current.modified().ok() != input.metadata.modified().ok()
+    {
+        return Err(Error::InputChanged);
+    }
+    Ok(result)
+}
+
 pub fn convert(
     request: &Request,
     cancel: &Cancellation,

@@ -231,6 +231,35 @@ def main():
         assert digest(watermark_source)==watermark_before and digest(adjustment_source)==adjustment_before
         assert len(list(output_directory.iterdir()))==3
         print("Native output folder token and batch filename templates → worker: final dimensions, ordered numbering, collision copy, unchanged originals and existing destination.")
+        palette_source=work / "palette.png"
+        palette_image=Image.new("RGBA",(4,1))
+        palette_image.putdata([(255,0,0,255),(0,0,255,128),(0,255,0,0),(0,255,0,0)])
+        palette_image.save(palette_source)
+        palette_before=digest(palette_source)
+        files_before=set(work.iterdir())
+        receipt=work / "palette.json"
+        run(binary,["--smoke",palette_source,receipt,"--palette"])
+        extracted=json.loads(receipt.read_text())
+        assert not extracted["error"] and not extracted["cancelled"],extracted
+        palette=extracted["palette"]
+        assert palette["visible_pixels"]==2 and palette["pixel_count"]==4 and palette["colour_space"]=="srgb",palette
+        assert [colour["hex"] for colour in palette["colours"]]==["#FF0000","#0000FF"],palette
+        assert abs(palette["colours"][0]["weight_percent"]-255/383*100)<0.000001
+        assert digest(palette_source)==palette_before
+        assert set(work.iterdir())==files_before|{receipt}
+        print("Native palette controls → worker: independent opacity-weighted sRGB colours, hidden RGB ignored, no image outputs or input changes.")
+        palette_large=work / "palette-large.png"
+        with Image.open(ROOT / "website/samples/sample.png") as image:
+            image.convert("RGB").resize((2048,2048)).save(palette_large)
+        palette_large_before=digest(palette_large)
+        for mode in ("cancel","close"):
+            receipt=work / (mode+"-palette.json")
+            run(binary,["--smoke",palette_large,receipt,"--palette","--"+mode+"-on-palette"])
+            cancelled=json.loads(receipt.read_text())
+            assert cancelled["cancelled"] and cancelled["palette"] is None and cancelled["error"],cancelled
+            assert digest(palette_large)==palette_large_before
+            assert not list(work.glob("palette-large*.webp"))
+            print(f"Native {mode} during palette analysis: no partial palette or image outputs, original unchanged, exited.")
         for kind, mode in [("tiff","RGBA"),("bmp","RGB")]:
             fixture = work / f"native-input.{kind}"
             sample = Image.new(mode,(13,9),(33,77,121,88) if mode=="RGBA" else (33,77,121))

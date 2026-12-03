@@ -136,6 +136,23 @@ pub fn convert(
     execute(&request, job, |stage, _, _| progress(stage))
 }
 
+pub fn palette(
+    input: &Path,
+    colours: u8,
+    job: &ActiveJob,
+    progress: impl Fn(String),
+) -> Result<filewirl_core::Palette, String> {
+    execute(
+        &filewirl_core::FileRequest {
+            protocol: 1,
+            operation: filewirl_core::FileOperation::Palette { colours },
+            input: input.to_owned(),
+        },
+        job,
+        |stage, _, _| progress(stage),
+    )
+}
+
 pub fn checksum(
     input: &Path,
     job: &ActiveJob,

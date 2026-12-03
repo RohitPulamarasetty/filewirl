@@ -96,6 +96,12 @@
           "name": "Image export folders and filenames",
           "description": "Save image copies to a selected folder with filename templates, final dimensions and ordered batch numbering. Existing files are never replaced.",
           "status": "source"
+        },
+        {
+          "id": "image-palette",
+          "name": "Extract colour palettes",
+          "description": "Extract dominant sRGB colours from originals or saved copies, with opacity-weighted coverage and selectable hex values. No image files are written.",
+          "status": "source"
         }
       ]
     },
