@@ -1,7 +1,7 @@
 mod worker_gate;
 use clap::{Parser, Subcommand};
 use filewirl_core::{
-    Cancellation, Crop, FileRequest, Format, Options, Request, capabilities,
+    Adjustments, Cancellation, Crop, FileRequest, Format, Options, Request, capabilities,
     checksum_with_progress, convert, inspect,
 };
 use serde_json::{Value, json};
@@ -37,6 +37,19 @@ enum Command {
         /// Crop oriented input pixels before resizing: X,Y,WIDTH,HEIGHT.
         #[arg(long, value_parser = parse_crop)]
         crop: Option<Crop>,
+        /// Convert to grayscale using linear-light luminance.
+        #[arg(long)]
+        grayscale: bool,
+        /// Exposure in EV, -5..5 in increments of 0.1.
+        #[arg(long, default_value="0", value_parser=parse_exposure, allow_negative_numbers=true)]
+        exposure: i16,
+        #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+        contrast: i16,
+        #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+        saturation: i16,
+        /// JPEG background in sRGB: RRGGBB or #RRGGBB.
+        #[arg(long, default_value="ffffff", value_parser=parse_background)]
+        background: [u8; 3],
         #[arg(long)]
         quality: Option<u8>,
         #[arg(long)]
@@ -74,6 +87,29 @@ enum Command {
     /// Bounded, versioned JSON stdin/stdout interface for native frontends.
     #[command(hide = true)]
     Worker,
+}
+fn parse_exposure(value: &str) -> Result<i16, String> {
+    let ev = value
+        .parse::<f32>()
+        .map_err(|_| "Use exposure -5..5 EV in steps of 0.1.".to_string())?;
+    if !ev.is_finite()
+        || !(-5.0..=5.0).contains(&ev)
+        || (ev * 10. - (ev * 10.).round()).abs() > 0.0001
+    {
+        return Err("Use exposure -5..5 EV in steps of 0.1.".into());
+    }
+    Ok((ev * 10.).round() as i16)
+}
+fn parse_background(value: &str) -> Result<[u8; 3], String> {
+    let value = value.strip_prefix('#').unwrap_or(value);
+    if value.len() != 6 || !value.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err("Use an sRGB background: RRGGBB or #RRGGBB.".into());
+    }
+    Ok([
+        u8::from_str_radix(&value[0..2], 16).unwrap(),
+        u8::from_str_radix(&value[2..4], 16).unwrap(),
+        u8::from_str_radix(&value[4..6], 16).unwrap(),
+    ])
 }
 fn parse_crop(value: &str) -> Result<Crop, String> {
     let values = value
@@ -162,6 +198,11 @@ fn main() -> ExitCode {
             input,
             to,
             crop,
+            grayscale,
+            exposure,
+            contrast,
+            saturation,
+            background,
             quality,
             width,
             height,
@@ -178,6 +219,13 @@ fn main() -> ExitCode {
             json: as_json,
         } => {
             let options = Options {
+                adjustments: Adjustments {
+                    grayscale,
+                    exposure,
+                    contrast,
+                    saturation,
+                },
+                background,
                 crop,
                 quality,
                 width,
@@ -191,7 +239,6 @@ fn main() -> ExitCode {
                 rotate,
                 flip_horizontal,
                 flip_vertical,
-                ..Options::default()
             };
             if let Err(error) = options.validate(to) {
                 emit(&json!({"error":error.code(),"message":safe_message(&error)}));

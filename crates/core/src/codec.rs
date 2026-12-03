@@ -1,4 +1,4 @@
-use crate::colour::RgbTransfer;
+use crate::colour::{RgbTransfer, encoded, linear};
 use crate::{
     Cancellation, Completed, Error, Format, ImageInfo, MAX_DECODE_BYTES, MAX_DIMENSION,
     MAX_INPUT_BYTES, MAX_PIXELS, Options, Request, Stage, output,
@@ -157,7 +157,8 @@ pub fn convert(
         || options.height.is_some()
         || options.resize_percent.is_some()
         || (has_alpha && request.to == Format::Jpeg)
-        || (options.target_bytes.is_some() && options.allow_downscale);
+        || (options.target_bytes.is_some() && options.allow_downscale)
+        || !options.adjustments.is_neutral();
     let colour = if needs_colour {
         icc.as_deref().map(RgbTransfer::new).transpose()?
     } else {
@@ -222,6 +223,7 @@ pub fn convert(
     if options.flip_vertical {
         img = img.flipv()
     }
+    img = crate::adjustments::apply(img, &options.adjustments, colour.as_ref(), cancel)?;
     if request.to == Format::Jpeg && img.color().has_alpha() {
         img = flatten(img, options.background, colour.as_ref(), cancel)?
     }
@@ -427,22 +429,6 @@ fn fit_jpeg(
     Err(Error::TargetTooSmall)
 }
 
-fn linear(v: f32) -> f32 {
-    if v <= 0.04045 {
-        v / 12.92
-    } else {
-        ((v + 0.055) / 1.055).powf(2.4)
-    }
-}
-fn encoded(v: f32) -> u8 {
-    let v = v.clamp(0.0, 1.0);
-    let s = if v <= 0.0031308 {
-        v * 12.92
-    } else {
-        1.055 * v.powf(1.0 / 2.4) - 0.055
-    };
-    (s * 255.0).round().clamp(0.0, 255.0) as u8
-}
 fn flatten(
     img: DynamicImage,
     background: [u8; 3],

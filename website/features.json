@@ -50,6 +50,12 @@
           "status": "source"
         },
         {
+          "id": "image-adjustments",
+          "name": "Adjust image colours",
+          "description": "Grayscale, exposure, contrast and saturation with retained supported RGB colour profiles. Choose a JPEG background.",
+          "status": "source"
+        },
+        {
           "id": "image-watermark",
           "name": "Add watermarks",
           "description": "Apply text or image watermarks.",

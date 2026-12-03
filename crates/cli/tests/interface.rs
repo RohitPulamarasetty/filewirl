@@ -231,3 +231,64 @@ fn resize_cli_batches_validate_dimensions_and_preserve_inputs() {
     assert_eq!(last["result"]["height"], 3);
     assert_eq!(std::fs::read(first).unwrap(), before);
 }
+
+#[test]
+fn adjustment_and_background_flags_produce_decodable_results_and_validate_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("alpha.png");
+    image::RgbaImage::from_pixel(8, 8, image::Rgba([128, 128, 128, 0]))
+        .save(&path)
+        .unwrap();
+    let original = std::fs::read(&path).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .arg("convert")
+        .arg(&path)
+        .args([
+            "--to",
+            "jpeg",
+            "--quality",
+            "100",
+            "--grayscale",
+            "--exposure",
+            "-1.2",
+            "--contrast",
+            "20",
+            "--saturation",
+            "-10",
+            "--background",
+            "#804020",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let image = image::open(result["results"][0]["result"]["output"].as_str().unwrap())
+        .unwrap()
+        .into_rgb8();
+    for (value, expected) in image.get_pixel(3, 3).0.iter().zip([128u8, 64, 32]) {
+        assert!(value.abs_diff(expected) <= 3);
+    }
+    for args in [
+        vec!["--exposure", "NaN"],
+        vec!["--exposure", "0.01"],
+        vec!["--contrast", "101"],
+        vec!["--background", "💚"],
+        vec!["--background", "zzzzzz"],
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+            .arg("convert")
+            .arg(&path)
+            .args(["--to", "png"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+    }
+    assert_eq!(std::fs::read(path).unwrap(), original);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+}
