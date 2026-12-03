@@ -1,0 +1,106 @@
+//! Bounded RGB ICC handling shared by image editing and previews.
+use crate::Error;
+use moxcms::{
+    ColorProfile, DataColorSpace, ParsingOptions, ToneCurveEvaluator, TransferCharacteristics,
+};
+
+pub fn rgb_profile(bytes: &[u8]) -> Result<ColorProfile, Error> {
+    if bytes.len() < 128 || bytes.len() > 4 * 1024 * 1024 {
+        return Err(crate::Error::Colour);
+    }
+    let source = ColorProfile::new_from_slice_with_options(
+        bytes,
+        ParsingOptions {
+            max_profile_size: 4 * 1024 * 1024,
+            max_allowed_clut_size: 65536,
+            max_allowed_trc_size: 4096,
+        },
+    )
+    .map_err(|_| crate::Error::Colour)?;
+    if source.cicp.is_some_and(|cicp| {
+        matches!(
+            cicp.transfer_characteristics,
+            TransferCharacteristics::Smpte2084 | TransferCharacteristics::Hlg
+        )
+    }) || source.color_space != DataColorSpace::Rgb
+        || source.lut_a_to_b_perceptual.is_some()
+        || source.lut_a_to_b_colorimetric.is_some()
+        || source.lut_a_to_b_saturation.is_some()
+        || source.lut_b_to_a_perceptual.is_some()
+        || source.lut_b_to_a_colorimetric.is_some()
+        || source.lut_b_to_a_saturation.is_some()
+    {
+        return Err(crate::Error::Colour);
+    }
+    if source.pcs != DataColorSpace::Xyz
+        || source.red_trc.is_none()
+        || source.green_trc.is_none()
+        || source.blue_trc.is_none()
+        || !source
+            .rgb_to_xyz_matrix()
+            .determinant()
+            .is_some_and(|v| v.is_finite() && v.abs() > 1e-10)
+    {
+        return Err(crate::Error::Colour);
+    }
+    Ok(source)
+}
+
+pub(crate) struct RgbTransfer {
+    linear: [[f32; 256]; 3],
+    gamma: Vec<Box<dyn ToneCurveEvaluator + Send + Sync>>,
+    from_srgb: [[f64; 3]; 3],
+}
+impl RgbTransfer {
+    pub fn new(bytes: &[u8]) -> Result<Self, Error> {
+        let source = rgb_profile(bytes)?;
+        let curves = [
+            source.red_trc.as_ref().unwrap(),
+            source.green_trc.as_ref().unwrap(),
+            source.blue_trc.as_ref().unwrap(),
+        ];
+        let mut linear = [[0.; 256]; 3];
+        let mut gamma = Vec::with_capacity(3);
+        for (channel, curve) in curves.into_iter().enumerate() {
+            let forward = curve.make_linear_evaluator().map_err(|_| Error::Colour)?;
+            let inverse = curve.make_gamma_evaluator().map_err(|_| Error::Colour)?;
+            for (sample, value) in linear[channel].iter_mut().enumerate() {
+                *value = forward.evaluate_value(sample as f32 / 255.);
+                let encoded = inverse.evaluate_value(sample as f32 / 255.);
+                if !value.is_finite() || !encoded.is_finite() || *value < -1e-5 || *value > 1.001 {
+                    return Err(Error::Colour);
+                }
+            }
+            if linear[channel].windows(2).any(|pair| pair[1] < pair[0]) {
+                return Err(Error::Colour);
+            }
+            gamma.push(inverse);
+        }
+        let from_srgb = ColorProfile::new_srgb().transform_matrix(&source).v;
+        if from_srgb.iter().flatten().any(|v| !v.is_finite()) {
+            return Err(Error::Colour);
+        }
+        Ok(Self {
+            linear,
+            gamma,
+            from_srgb,
+        })
+    }
+    pub fn linear(&self, channel: usize, value: u8) -> f32 {
+        self.linear[channel][value as usize]
+    }
+    pub fn encoded(&self, channel: usize, value: f32) -> u8 {
+        (self.gamma[channel].evaluate_value(value.clamp(0., 1.)) * 255.)
+            .round()
+            .clamp(0., 255.) as u8
+    }
+    pub fn background(&self, srgb_linear: [f32; 3]) -> [f32; 3] {
+        self.from_srgb.map(|row| {
+            row.into_iter()
+                .zip(srgb_linear)
+                .map(|(m, v)| m * f64::from(v))
+                .sum::<f64>()
+                .clamp(0., 1.) as f32
+        })
+    }
+}

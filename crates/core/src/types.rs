@@ -229,6 +229,7 @@ pub struct ImageInfo {
     pub bytes: u64,
     pub has_alpha: bool,
     pub has_icc_profile: bool,
+    pub colour_editable: bool,
     pub orientation_normalized: bool,
 }
 #[derive(Debug, Clone, Serialize)]

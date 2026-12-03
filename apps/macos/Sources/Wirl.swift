@@ -82,14 +82,14 @@ struct WirlAction: Sendable {
     if !infos.allSatisfy({ $0.format == "png" }) {
       values.append(.init(title: "PNG", detail: "New PNG image", kind: .convert("png")))
     }
-    if !infos.contains(where: { $0.hasAlpha && $0.hasIccProfile }) {
+    if !infos.contains(where: { $0.hasAlpha && !$0.colourEditable }) {
       values.append(
         .init(title: "JPEG", detail: "Quality 85 · white background", kind: .convert("jpeg")))
     }
-    if infos.allSatisfy({ !$0.hasIccProfile }) {
+    if infos.allSatisfy({ $0.colourEditable }) {
       values.append(.init(title: "Resize…", detail: "Keep proportions", kind: .resize))
     }
-    if !infos.contains(where: { $0.hasAlpha && $0.hasIccProfile }) {
+    if !infos.contains(where: { $0.hasAlpha && !$0.colourEditable }) {
       values.append(.init(title: "Compress…", detail: "JPEG byte limit", kind: .compress))
     }
     values.append(

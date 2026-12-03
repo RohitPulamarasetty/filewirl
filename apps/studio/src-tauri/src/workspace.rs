@@ -35,6 +35,7 @@ struct Summary {
     bytes: u64,
     alpha: bool,
     icc: bool,
+    editable: bool,
 }
 impl From<ImageInfo> for Summary {
     fn from(i: ImageInfo) -> Self {
@@ -45,6 +46,7 @@ impl From<ImageInfo> for Summary {
             bytes: i.bytes,
             alpha: i.has_alpha,
             icc: i.has_icc_profile,
+            editable: i.colour_editable,
         }
     }
 }
@@ -1136,6 +1138,7 @@ mod tests {
                 bytes: 100,
                 alpha: false,
                 icc: false,
+                editable: true,
             },
         }
     }

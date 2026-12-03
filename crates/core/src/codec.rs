@@ -1,3 +1,4 @@
+use crate::colour::RgbTransfer;
 use crate::{
     Cancellation, Completed, Error, Format, ImageInfo, MAX_DECODE_BYTES, MAX_DIMENSION,
     MAX_INPUT_BYTES, MAX_PIXELS, Options, Request, Stage, output,
@@ -109,7 +110,11 @@ pub fn inspect(path: &Path, cancel: &Cancellation) -> Result<ImageInfo, Error> {
     let mut decoder = decoder(&input.bytes, input.format)?;
     let (w, h) = decoder.dimensions();
     let orientation = decoder.orientation()?;
-    let has_icc_profile = profile(&mut decoder)?.is_some();
+    let icc = profile(&mut decoder)?;
+    let colour_editable = icc
+        .as_deref()
+        .is_none_or(|bytes| RgbTransfer::new(bytes).is_ok());
+    let has_icc_profile = icc.is_some();
     Ok(ImageInfo {
         format: input.format,
         width: if swaps(orientation) { h } else { w },
@@ -117,6 +122,7 @@ pub fn inspect(path: &Path, cancel: &Cancellation) -> Result<ImageInfo, Error> {
         bytes: input.bytes.len() as u64,
         has_alpha: decoder.color_type().has_alpha(),
         has_icc_profile,
+        colour_editable,
         orientation_normalized: orientation != Orientation::NoTransforms,
     })
 }
@@ -147,14 +153,16 @@ pub fn convert(
     img.apply_orientation(orientation);
     cancel.check()?;
     let options = &request.options;
-    if icc.is_some()
-        && ((options.width.is_some()
-            || options.height.is_some()
-            || options.resize_percent.is_some())
-            || (has_alpha && request.to == Format::Jpeg))
-    {
-        return Err(Error::Colour);
-    }
+    let needs_colour = options.width.is_some()
+        || options.height.is_some()
+        || options.resize_percent.is_some()
+        || (has_alpha && request.to == Format::Jpeg)
+        || (options.target_bytes.is_some() && options.allow_downscale);
+    let colour = if needs_colour {
+        icc.as_deref().map(RgbTransfer::new).transpose()?
+    } else {
+        None
+    };
     if let Some(crop) = options.crop {
         let (w, h) = img.dimensions();
         if crop.x >= w || crop.y >= h || crop.width > w - crop.x || crop.height > h - crop.y {
@@ -199,7 +207,7 @@ pub fn convert(
         if nw > u64::from(MAX_DIMENSION) || nh > u64::from(MAX_DIMENSION) || nw * nh > MAX_PIXELS {
             return Err(Error::TooLarge);
         }
-        img = resize(&img, nw as u32, nh as u32)?;
+        img = resize(&img, nw as u32, nh as u32, colour.as_ref(), cancel)?;
         cancel.check()?;
     }
     img = match options.rotate {
@@ -215,12 +223,19 @@ pub fn convert(
         img = img.flipv()
     }
     if request.to == Format::Jpeg && img.color().has_alpha() {
-        img = flatten(&img, options.background)
+        img = flatten(img, options.background, colour.as_ref(), cancel)?
     }
     progress(Stage::Encoding);
     cancel.check()?;
     let (bytes, width, height, quality) = if let Some(target) = options.target_bytes {
-        fit_jpeg(&img, icc.as_deref(), target, options, cancel)?
+        fit_jpeg(
+            &img,
+            icc.as_deref(),
+            target,
+            options,
+            cancel,
+            colour.as_ref(),
+        )?
     } else {
         (
             encode(
@@ -247,7 +262,11 @@ pub fn convert(
     if image::guess_format(&bytes).ok() != Some(request.to.image_format()) {
         return Err(Error::InvalidOutput);
     }
-    let check = DynamicImage::from_decoder(decoder(&bytes, request.to)?)?;
+    let mut output_decoder = decoder(&bytes, request.to)?;
+    if profile(&mut output_decoder).map_err(|_| Error::InvalidOutput)? != icc {
+        return Err(Error::InvalidOutput);
+    }
+    let check = DynamicImage::from_decoder(output_decoder)?;
     if check.dimensions() != (width, height) {
         return Err(Error::InvalidOutput);
     }
@@ -353,6 +372,7 @@ fn fit_jpeg(
     target: u64,
     options: &Options,
     cancel: &Cancellation,
+    colour: Option<&RgbTransfer>,
 ) -> Result<(Vec<u8>, u32, u32, Option<u8>), Error> {
     let scales: &[f64] = if options.allow_downscale {
         &[1.0, 0.85, 0.7, 0.55, 0.4, 0.3, 0.2, 0.12]
@@ -361,9 +381,6 @@ fn fit_jpeg(
     };
     for &scale in scales {
         cancel.check()?;
-        if scale != 1.0 && icc.is_some() {
-            return Err(Error::Colour);
-        }
         let w = ((img.width() as f64 * scale).round() as u32).max(1);
         let h = ((img.height() as f64 * scale).round() as u32).max(1);
         // Avoid silently reducing a useful photograph to a tiny thumbnail.
@@ -374,7 +391,7 @@ fn fit_jpeg(
         let scaled = if scale == 1.0 {
             None
         } else {
-            Some(resize(img, w, h)?)
+            Some(resize(img, w, h, colour, cancel)?)
         };
         let image = scaled.as_ref().unwrap_or(img);
         let floor = options.min_quality;
@@ -426,19 +443,42 @@ fn encoded(v: f32) -> u8 {
     };
     (s * 255.0).round().clamp(0.0, 255.0) as u8
 }
-fn flatten(img: &DynamicImage, background: [u8; 3]) -> DynamicImage {
-    let rgba = img.to_rgba8();
-    let bg = background.map(|v| linear(v as f32 / 255.0));
-    let rgb = image::RgbImage::from_fn(img.width(), img.height(), |x, y| {
-        let p = rgba.get_pixel(x, y).0;
-        let alpha = p[3] as f32 / 255.0;
-        image::Rgb(std::array::from_fn(|i| {
-            encoded(linear(p[i] as f32 / 255.0) * alpha + bg[i] * (1.0 - alpha))
-        }))
-    });
-    DynamicImage::ImageRgb8(rgb)
+fn flatten(
+    img: DynamicImage,
+    background: [u8; 3],
+    colour: Option<&RgbTransfer>,
+    cancel: &Cancellation,
+) -> Result<DynamicImage, Error> {
+    if u64::from(img.width()) * u64::from(img.height()) * 8 > MAX_DECODE_BYTES {
+        return Err(Error::TooLarge);
+    }
+    let rgba = img.into_rgba8();
+    let mut bg = background.map(|v| linear(v as f32 / 255.0));
+    if let Some(colour) = colour {
+        bg = colour.background(bg);
+    }
+    let mut rgb = image::RgbImage::new(rgba.width(), rgba.height());
+    for (y, row) in rgb.enumerate_rows_mut() {
+        cancel.check()?;
+        for (x, _, target) in row {
+            let p = rgba.get_pixel(x, y).0;
+            let alpha = p[3] as f32 / 255.0;
+            *target = image::Rgb(std::array::from_fn(|i| {
+                let v = colour.map_or_else(|| linear(p[i] as f32 / 255.), |c| c.linear(i, p[i]));
+                let mixed = v * alpha + bg[i] * (1. - alpha);
+                colour.map_or_else(|| encoded(mixed), |c| c.encoded(i, mixed))
+            }));
+        }
+    }
+    Ok(DynamicImage::ImageRgb8(rgb))
 }
-fn resize(img: &DynamicImage, w: u32, h: u32) -> Result<DynamicImage, Error> {
+fn resize(
+    img: &DynamicImage,
+    w: u32,
+    h: u32,
+    colour: Option<&RgbTransfer>,
+    cancel: &Cancellation,
+) -> Result<DynamicImage, Error> {
     if img.dimensions() == (w, h) {
         return Ok(img.clone());
     }
@@ -448,17 +488,25 @@ fn resize(img: &DynamicImage, w: u32, h: u32) -> Result<DynamicImage, Error> {
         return Err(Error::TooLarge);
     }
     let rgba = img.to_rgba8();
-    let premultiplied = Rgba32FImage::from_fn(img.width(), img.height(), |x, y| {
-        let p = rgba.get_pixel(x, y).0;
-        let a = p[3] as f32 / 255.0;
-        Rgba([
-            linear(p[0] as f32 / 255.0) * a,
-            linear(p[1] as f32 / 255.0) * a,
-            linear(p[2] as f32 / 255.0) * a,
-            a,
-        ])
-    });
+    let mut premultiplied = Rgba32FImage::new(img.width(), img.height());
+    for (y, row) in premultiplied.enumerate_rows_mut() {
+        cancel.check()?;
+        for (x, _, target) in row {
+            let p = rgba.get_pixel(x, y).0;
+            let a = p[3] as f32 / 255.;
+            *target = Rgba(std::array::from_fn(|i| {
+                if i == 3 {
+                    a
+                } else {
+                    colour.map_or_else(|| linear(p[i] as f32 / 255.), |c| c.linear(i, p[i])) * a
+                }
+            }));
+        }
+    }
+    drop(rgba);
+    cancel.check()?;
     let scaled = image::imageops::resize(&premultiplied, w, h, FilterType::Lanczos3);
+    cancel.check()?;
     let result = DynamicImage::ImageRgba8(RgbaImage::from_fn(w, h, |x, y| {
         let p = scaled.get_pixel(x, y).0;
         let a = p[3].clamp(0.0, 1.0);
@@ -466,9 +514,9 @@ fn resize(img: &DynamicImage, w: u32, h: u32) -> Result<DynamicImage, Error> {
             Rgba([0, 0, 0, 0])
         } else {
             Rgba([
-                encoded(p[0] / a),
-                encoded(p[1] / a),
-                encoded(p[2] / a),
+                colour.map_or_else(|| encoded(p[0] / a), |c| c.encoded(0, p[0] / a)),
+                colour.map_or_else(|| encoded(p[1] / a), |c| c.encoded(1, p[1] / a)),
+                colour.map_or_else(|| encoded(p[2] / a), |c| c.encoded(2, p[2] / a)),
                 (a * 255.0).round() as u8,
             ])
         }
