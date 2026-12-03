@@ -33,12 +33,20 @@ fn run(path: &Path, to: Format, options: Options) -> Result<filewirl_core::Compl
 }
 fn decoded(path: &Path) -> (RgbaImage, Vec<u8>) {
     let bytes = fs::read(path).unwrap();
-    let mut decoder = image::ImageReader::new(Cursor::new(bytes))
+    let mut decoder = image::ImageReader::new(Cursor::new(&bytes))
         .with_guessed_format()
         .unwrap()
         .into_decoder()
         .unwrap();
-    let profile = decoder.icc_profile().unwrap().unwrap();
+    let profile = if image::guess_format(&bytes).unwrap() == image::ImageFormat::Tiff {
+        image::codecs::tiff::TiffDecoder::new(Cursor::new(&bytes))
+            .unwrap()
+            .icc_profile()
+            .unwrap()
+            .unwrap()
+    } else {
+        decoder.icc_profile().unwrap().unwrap()
+    };
     (
         DynamicImage::from_decoder(decoder).unwrap().into_rgba8(),
         profile,
@@ -66,7 +74,10 @@ fn profiled_resampling_uses_the_original_transfer_curve_and_keeps_the_icc() {
             .unwrap()
             .colour_editable
     );
-    for format in Format::ALL {
+    for format in Format::ALL
+        .into_iter()
+        .filter(|format| format.supports_icc())
+    {
         let output = run(
             &path,
             format,

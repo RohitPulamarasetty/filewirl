@@ -1,7 +1,7 @@
 use crate::colour::{RgbTransfer, encoded, linear};
 use crate::{
-    Cancellation, Completed, Error, Format, ImageInfo, MAX_DECODE_BYTES, MAX_DIMENSION,
-    MAX_INPUT_BYTES, MAX_PIXELS, Options, Request, Stage, output,
+    Cancellation, ColourPolicy, Completed, Error, Format, ImageInfo, MAX_DECODE_BYTES,
+    MAX_DIMENSION, MAX_INPUT_BYTES, MAX_PIXELS, Options, Request, Stage, output,
 };
 use image::{
     ColorType, DynamicImage, GenericImageView, ImageDecoder, ImageEncoder, ImageReader, Limits,
@@ -42,6 +42,8 @@ fn load(path: &Path, cancel: &Cancellation) -> Result<Input, Error> {
         image::ImageFormat::Jpeg => Format::Jpeg,
         image::ImageFormat::Png => Format::Png,
         image::ImageFormat::WebP => Format::Webp,
+        image::ImageFormat::Tiff => Format::Tiff,
+        image::ImageFormat::Bmp => Format::Bmp,
         _ => return Err(Error::Unsupported),
     };
     if let Some(extension) = path
@@ -84,8 +86,16 @@ fn decoder(bytes: &[u8], format: Format) -> Result<Decoder<'_>, Error> {
     }
     Ok(Box::new(decoder))
 }
-fn profile(decoder: &mut Decoder<'_>) -> Result<Option<Vec<u8>>, Error> {
-    let icc = decoder.icc_profile()?;
+fn profile(
+    decoder: &mut Decoder<'_>,
+    bytes: &[u8],
+    format: Format,
+) -> Result<Option<Vec<u8>>, Error> {
+    let icc = if format == Format::Tiff {
+        tiff_rgb_profile(bytes)?
+    } else {
+        decoder.icc_profile()?
+    };
     if let Some(ref bytes) = icc
         && (bytes.len() < 128
             || bytes.len() > 4 * 1024 * 1024
@@ -110,7 +120,7 @@ pub fn inspect(path: &Path, cancel: &Cancellation) -> Result<ImageInfo, Error> {
     let mut decoder = decoder(&input.bytes, input.format)?;
     let (w, h) = decoder.dimensions();
     let orientation = decoder.orientation()?;
-    let icc = profile(&mut decoder)?;
+    let icc = profile(&mut decoder, &input.bytes, input.format)?;
     let colour_editable = icc
         .as_deref()
         .is_none_or(|bytes| RgbTransfer::new(bytes).is_ok());
@@ -145,7 +155,8 @@ pub fn convert(
     progress(Stage::Decoding);
     let mut source = decoder(&input.bytes, input.format)?;
     let orientation = source.orientation()?;
-    let icc = profile(&mut source)?;
+    let source_icc = profile(&mut source, &input.bytes, input.format)?;
+    let mut icc = source_icc.clone();
     let has_alpha = source.color_type().has_alpha();
     let mut img = DynamicImage::from_decoder(source)?;
     let input_bytes = input.bytes.len() as u64;
@@ -153,6 +164,25 @@ pub fn convert(
     img.apply_orientation(orientation);
     cancel.check()?;
     let options = &request.options;
+    let colour_converted = icc.is_some() && options.colour_policy == ColourPolicy::Srgb;
+    if colour_converted {
+        img = crate::colour::to_srgb(img, icc.as_deref().unwrap(), cancel)?;
+        icc = if request.to.supports_icc() {
+            Some(
+                moxcms::ColorProfile::new_srgb()
+                    .encode()
+                    .map_err(|_| Error::Colour)?,
+            )
+        } else {
+            None
+        };
+    } else if icc.is_some() && !request.to.supports_icc() {
+        return Err(Error::InvalidOptions(
+            "BMP cannot retain an ICC profile. Choose Convert to sRGB or another output format."
+                .into(),
+        ));
+    }
+
     let needs_colour = options.width.is_some()
         || options.height.is_some()
         || options.resize_percent.is_some()
@@ -280,7 +310,7 @@ pub fn convert(
         return Err(Error::InvalidOutput);
     }
     let mut output_decoder = decoder(&bytes, request.to)?;
-    if profile(&mut output_decoder).map_err(|_| Error::InvalidOutput)? != icc {
+    if profile(&mut output_decoder, &bytes, request.to).map_err(|_| Error::InvalidOutput)? != icc {
         return Err(Error::InvalidOutput);
     }
     let check = DynamicImage::from_decoder(output_decoder)?;
@@ -318,7 +348,8 @@ pub fn convert(
         quality,
         duration_ms: start.elapsed().as_millis(),
         metadata_removed: true,
-        icc_preserved: icc.is_some(),
+        icc_preserved: source_icc.is_some() && source_icc == icc,
+        colour_converted,
     })
 }
 
@@ -328,7 +359,15 @@ fn encode(
     quality: u8,
     icc: Option<&[u8]>,
 ) -> Result<Vec<u8>, Error> {
-    let mut bytes = BoundedBytes(Vec::new());
+    // BMP palettes cannot carry luma-alpha; TIFF has no LA8 encoder. Expand those
+    // samples explicitly so every accepted alpha channel survives the export.
+    let expanded = if matches!(to, Format::Bmp | Format::Tiff) && img.color() == ColorType::La8 {
+        Some(DynamicImage::ImageRgba8(img.to_rgba8()))
+    } else {
+        None
+    };
+    let img = expanded.as_ref().unwrap_or(img);
+    let mut bytes = BoundedBytes::default();
     match to {
         Format::Jpeg => {
             let mut e = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, quality);
@@ -351,6 +390,28 @@ fn encode(
                 img.color().into(),
             )?;
         }
+        Format::Tiff => {
+            let mut encoder = image::codecs::tiff::TiffEncoder::new(&mut bytes);
+            if let Some(profile) = icc {
+                encoder
+                    .set_icc_profile(profile.to_vec())
+                    .map_err(image::ImageError::Unsupported)?;
+            }
+            encoder.write_image(
+                img.as_bytes(),
+                img.width(),
+                img.height(),
+                img.color().into(),
+            )?;
+        }
+        Format::Bmp => {
+            image::codecs::bmp::BmpEncoder::new(&mut bytes).write_image(
+                img.as_bytes(),
+                img.width(),
+                img.height(),
+                img.color().into(),
+            )?;
+        }
         Format::Webp => {
             let mut e = image::codecs::webp::WebPEncoder::new_lossless(&mut bytes);
             if let Some(p) = icc {
@@ -365,22 +426,60 @@ fn encode(
             )?;
         }
     }
-    Ok(bytes.0)
+    Ok(bytes.data)
 }
-struct BoundedBytes(Vec<u8>);
+#[derive(Default)]
+struct BoundedBytes {
+    data: Vec<u8>,
+    position: u64,
+}
 impl std::io::Write for BoundedBytes {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        if self.0.len().saturating_add(bytes.len()) as u64 > MAX_INPUT_BYTES {
+        if bytes.is_empty() {
+            return Ok(0);
+        }
+        let end = self
+            .position
+            .checked_add(bytes.len() as u64)
+            .filter(|end| *end <= MAX_INPUT_BYTES)
+            .ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::FileTooLarge,
+                    "The encoded output exceeds the image byte limit.",
+                )
+            })?;
+        if end as usize > self.data.len() {
+            self.data.resize(end as usize, 0);
+        }
+        self.data[self.position as usize..end as usize].copy_from_slice(bytes);
+        self.position = end;
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+impl std::io::Seek for BoundedBytes {
+    fn seek(&mut self, from: std::io::SeekFrom) -> std::io::Result<u64> {
+        let position = match from {
+            std::io::SeekFrom::Start(v) => i128::from(v),
+            std::io::SeekFrom::End(v) => self.data.len() as i128 + i128::from(v),
+            std::io::SeekFrom::Current(v) => i128::from(self.position) + i128::from(v),
+        };
+        if position < 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "Invalid encoded-output position.",
+            ));
+        }
+        if position > i128::from(MAX_INPUT_BYTES) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::FileTooLarge,
                 "The encoded output exceeds the image byte limit.",
             ));
         }
-        self.0.extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
+        self.position = position as u64;
+        Ok(self.position)
     }
 }
 fn fit_jpeg(
@@ -532,6 +631,23 @@ fn resize(
 // Parse bounded chunk boundaries, not arbitrary byte matches inside compressed pixels.
 fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
     match format {
+        Format::Tiff => return check_tiff(bytes).map(|_| ()),
+        Format::Bmp => {
+            if bytes.len() < 26 {
+                return Err(Error::InvalidInput("Truncated BMP header.".into()));
+            }
+            let size = u32::from_le_bytes(bytes[14..18].try_into().unwrap()) as usize;
+            if bytes.len() < 14usize.saturating_add(size) {
+                return Err(Error::InvalidInput("Truncated BMP colour header.".into()));
+            }
+            if size >= 108 && u32::from_le_bytes(bytes[70..74].try_into().unwrap()) != 0x73524742 {
+                return Err(Error::Colour);
+            }
+            if size >= 124 && bytes[126..134].iter().any(|v| *v != 0) {
+                return Err(Error::Colour);
+            }
+        }
+
         Format::Png => {
             let mut at = 8usize;
             while at + 12 <= bytes.len() {
@@ -631,4 +747,134 @@ fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+fn check_tiff(bytes: &[u8]) -> Result<Option<&[u8]>, Error> {
+    let little = match bytes.get(..4) {
+        Some(b"II*\0") => true,
+        Some(b"MM\0*") => false,
+        _ => return Err(Error::Unsupported),
+    };
+    let u16_at = |at: usize| -> Result<u16, Error> {
+        let b: [u8; 2] = bytes
+            .get(at..at.checked_add(2).ok_or(Error::TooLarge)?)
+            .ok_or_else(|| Error::InvalidInput("Truncated TIFF directory.".into()))?
+            .try_into()
+            .unwrap();
+        Ok(if little {
+            u16::from_le_bytes(b)
+        } else {
+            u16::from_be_bytes(b)
+        })
+    };
+    let u32_at = |at: usize| -> Result<u32, Error> {
+        let b: [u8; 4] = bytes
+            .get(at..at.checked_add(4).ok_or(Error::TooLarge)?)
+            .ok_or_else(|| Error::InvalidInput("Truncated TIFF directory.".into()))?
+            .try_into()
+            .unwrap();
+        Ok(if little {
+            u32::from_le_bytes(b)
+        } else {
+            u32::from_be_bytes(b)
+        })
+    };
+    let at = u32_at(4)? as usize;
+    let entries = usize::from(u16_at(at)?);
+    if entries > 4096 {
+        return Err(Error::TooLarge);
+    }
+    let end = at
+        .checked_add(2)
+        .and_then(|v| v.checked_add(entries * 12))
+        .ok_or(Error::TooLarge)?;
+    if u32_at(end)? != 0 {
+        return Err(Error::Animation);
+    }
+    let mut profiles = 0;
+    let mut embedded = None;
+    let mut custom_colour = false;
+    for entry in 0..entries {
+        let p = at + 2 + entry * 12;
+        let tag = u16_at(p)?;
+        let kind = u16_at(p + 2)?;
+        let count = u32_at(p + 4)? as usize;
+        if tag == 50706 {
+            return Err(Error::Unsupported);
+        }
+        if matches!(tag, 301 | 318 | 319 | 529) && count > 0 {
+            custom_colour = true;
+        }
+        if tag == 262 && (kind != 3 || count != 1 || !matches!(u16_at(p + 8)?, 0 | 1 | 2 | 3 | 6)) {
+            return Err(Error::Colour);
+        }
+        if tag == 330 && count > 0 {
+            return Err(Error::Animation);
+        }
+        if tag == 34675 {
+            profiles += 1;
+            if profiles > 1 || !matches!(kind, 1 | 7) || !(128..=4 * 1024 * 1024).contains(&count) {
+                return Err(Error::Colour);
+            }
+            let offset = u32_at(p + 8)? as usize;
+            let profile = offset
+                .checked_add(count)
+                .and_then(|end| bytes.get(offset..end))
+                .ok_or(Error::Colour)?;
+            embedded = Some(profile);
+            if &profile[16..20] != b"RGB " || &profile[36..40] != b"acsp" {
+                return Err(Error::Colour);
+            }
+        }
+    }
+    if custom_colour && embedded.is_none() {
+        return Err(Error::Colour);
+    }
+    Ok(embedded)
+}
+
+/// Read bounded embedded RGB ICC data from a validated classic TIFF directory.
+/// This avoids the decoder's pixel-buffer limit swallowing metadata in tiny images.
+pub fn tiff_rgb_profile(bytes: &[u8]) -> Result<Option<Vec<u8>>, Error> {
+    if bytes.len() as u64 > MAX_INPUT_BYTES {
+        return Err(Error::TooLarge);
+    }
+    check_tiff(bytes).map(|profile| profile.map(ToOwned::to_owned))
+}
+
+#[cfg(test)]
+mod writer_tests {
+    use super::*;
+    #[test]
+    fn seekable_output_bounds_are_enforced_before_allocation() {
+        use std::io::{Seek, SeekFrom, Write};
+        let mut bytes = BoundedBytes::default();
+        bytes.seek(SeekFrom::Start(MAX_INPUT_BYTES - 1)).unwrap();
+        assert!(bytes.write(&[1, 2]).is_err());
+        assert!(bytes.data.is_empty());
+        assert!(bytes.seek(SeekFrom::End(-1)).is_err());
+        bytes.seek(SeekFrom::Start(4)).unwrap();
+        bytes.write_all(&[7]).unwrap();
+        bytes.seek(SeekFrom::Start(0)).unwrap();
+        bytes.write_all(&[8]).unwrap();
+        assert_eq!(bytes.data, [8, 0, 0, 0, 7]);
+    }
+    #[test]
+    fn seekable_tiff_output_keeps_icc_and_pixels() {
+        let profile_bytes = moxcms::ColorProfile::new_adobe_rgb().encode().unwrap();
+        let image =
+            DynamicImage::ImageRgba8(RgbaImage::from_pixel(1, 1, Rgba([186, 186, 186, 255])));
+        let bytes = encode(&image, Format::Tiff, 85, Some(&profile_bytes)).unwrap();
+        assert_eq!(
+            image::guess_format(&bytes).unwrap(),
+            image::ImageFormat::Tiff
+        );
+        check_container(&bytes, Format::Tiff).unwrap();
+        let mut output = decoder(&bytes, Format::Tiff).unwrap();
+        let icc = profile(&mut output, &bytes, Format::Tiff).unwrap();
+        assert_eq!(icc.as_ref().map(Vec::len), Some(profile_bytes.len()));
+        assert_eq!(icc.unwrap(), profile_bytes);
+        let decoded = DynamicImage::from_decoder(output).unwrap();
+        assert_eq!(decoded.dimensions(), (1, 1));
+    }
 }

@@ -1,8 +1,8 @@
 mod worker_gate;
 use clap::{Parser, Subcommand};
 use filewirl_core::{
-    Adjustments, Anchor, Border, Cancellation, Canvas, Crop, FileRequest, Format, Options, Request,
-    capabilities, checksum_with_progress, convert, inspect,
+    Adjustments, Anchor, Border, Cancellation, Canvas, ColourPolicy, Crop, FileRequest, Format,
+    Options, Request, capabilities, checksum_with_progress, convert, inspect,
 };
 use serde_json::{Value, json};
 use std::{
@@ -37,6 +37,9 @@ enum Command {
         /// Crop oriented input pixels before resizing: X,Y,WIDTH,HEIGHT.
         #[arg(long, value_parser = parse_crop)]
         crop: Option<Crop>,
+        /// Keep the original ICC profile, or explicitly convert to sRGB.
+        #[arg(long, default_value = "preserve")]
+        colour_policy: ColourPolicy,
         /// Resize the canvas: WIDTHxHEIGHT; smaller canvases clip edges.
         #[arg(long, value_parser=parse_dimensions)]
         canvas: Option<[u32; 2]>,
@@ -242,6 +245,7 @@ fn main() -> ExitCode {
             input,
             to,
             crop,
+            colour_policy,
             canvas,
             canvas_anchor,
             canvas_background,
@@ -268,6 +272,7 @@ fn main() -> ExitCode {
             json: as_json,
         } => {
             let options = Options {
+                colour_policy,
                 canvas: canvas.map(|size| Canvas {
                     width: size[0],
                     height: size[1],

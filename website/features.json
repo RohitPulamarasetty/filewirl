@@ -16,7 +16,7 @@
         {
           "id": "image-convert",
           "name": "Convert images",
-          "description": "Static JPEG, PNG and lossless WebP. Additional codecs are planned.",
+          "description": "Static JPEG, PNG, lossless WebP, single-page 8-bit TIFF and sRGB BMP. Profiled BMP exports require explicit sRGB conversion.",
           "status": "source"
         },
         {
@@ -40,7 +40,7 @@
         {
           "id": "image-crop",
           "name": "Crop images",
-          "description": "Crop static JPEG, PNG and WebP with a visual preview, aspect presets or exact pixel coordinates. Supports batches.",
+          "description": "Crop supported static images with a visual preview, aspect presets or exact pixel coordinates. Supports batches.",
           "status": "source"
         },
         {

@@ -12,21 +12,30 @@ pub enum Format {
     Jpeg,
     Png,
     Webp,
+    Tiff,
+    Bmp,
 }
 impl Format {
-    pub const ALL: [Self; 3] = [Self::Jpeg, Self::Png, Self::Webp];
+    pub const ALL: [Self; 5] = [Self::Jpeg, Self::Png, Self::Webp, Self::Tiff, Self::Bmp];
     pub fn extension(self) -> &'static str {
         match self {
             Self::Jpeg => "jpg",
             Self::Png => "png",
             Self::Webp => "webp",
+            Self::Tiff => "tiff",
+            Self::Bmp => "bmp",
         }
+    }
+    pub fn supports_icc(self) -> bool {
+        self != Self::Bmp
     }
     pub(crate) fn image_format(self) -> image::ImageFormat {
         match self {
             Self::Jpeg => image::ImageFormat::Jpeg,
             Self::Png => image::ImageFormat::Png,
             Self::Webp => image::ImageFormat::WebP,
+            Self::Tiff => image::ImageFormat::Tiff,
+            Self::Bmp => image::ImageFormat::Bmp,
         }
     }
 }
@@ -42,7 +51,9 @@ impl FromStr for Format {
             "jpg" | "jpeg" => Ok(Self::Jpeg),
             "png" => Ok(Self::Png),
             "webp" => Ok(Self::Webp),
-            _ => Err("Choose jpeg, png or webp.".into()),
+            "tif" | "tiff" => Ok(Self::Tiff),
+            "bmp" => Ok(Self::Bmp),
+            _ => Err("Choose jpeg, png, webp, tiff or bmp.".into()),
         }
     }
 }
@@ -147,9 +158,28 @@ impl Adjustments {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ColourPolicy {
+    #[default]
+    Preserve,
+    Srgb,
+}
+impl FromStr for ColourPolicy {
+    type Err = String;
+    fn from_str(value: &str) -> Result<Self, String> {
+        match value {
+            "preserve" => Ok(Self::Preserve),
+            "srgb" => Ok(Self::Srgb),
+            _ => Err("Choose preserve or srgb.".into()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Options {
+    pub colour_policy: ColourPolicy,
     pub canvas: Option<Canvas>,
     pub border: Option<Border>,
     pub adjustments: Adjustments,
@@ -177,6 +207,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
+            colour_policy: ColourPolicy::Preserve,
             canvas: None,
             border: None,
             adjustments: Adjustments::default(),
@@ -332,6 +363,7 @@ pub struct Capability {
     pub output_format: Format,
     pub description: String,
     pub supports_crop: bool,
+    pub supports_icc: bool,
     pub supports_canvas: bool,
     pub supports_border: bool,
     pub supports_colour_adjustments: bool,
@@ -365,6 +397,7 @@ pub struct Completed {
     pub duration_ms: u128,
     pub metadata_removed: bool,
     pub icc_preserved: bool,
+    pub colour_converted: bool,
 }
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -387,7 +420,9 @@ pub enum Error {
     Cancelled,
     #[error("This file is too large for the current image limits.")]
     TooLarge,
-    #[error("Only static JPEG, PNG and WebP images are supported by this engine.")]
+    #[error(
+        "This engine supports static JPEG, PNG, WebP, single-page 8-bit TIFF and sRGB BMP images."
+    )]
     Unsupported,
     #[error("Animated or multi-image inputs require an animation-aware engine.")]
     Animation,
