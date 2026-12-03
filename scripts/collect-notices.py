@@ -81,6 +81,12 @@ def license_texts(package):
         # Parent winapi 0.3.9 pins these import-library packages at 0.4.0.
         url = "https://raw.githubusercontent.com/retep998/winapi-rs/796a8e6c2971dc2ff1bcff166e6671284f9b5b6b/LICENSE-MIT"
         texts = [("Original source notice", notice), ("Parent winapi MIT license", fetch(url))]
+    if package["name"] == "color_quant" and package["version"] == "1.1.0":
+        # Preserve both the source's 2014 MIT notice and Anthony Dekker's
+        # additional NeuQuant grant; the packaged LICENSE alone omits them.
+        source = (directory / "src/lib.rs").read_text()
+        notice = source.split("/*", 1)[1].split("*/", 1)[0].strip()
+        texts += [("Original source notice and NeuQuant grant", notice)]
     if not texts:
         raise RuntimeError(f"Missing license text: {package['name']} {package['version']}")
     return texts
@@ -109,6 +115,9 @@ def main():
             chunks.append(f"Unmodified MPL-2.0 source is available at https://crates.io/api/v1/crates/{package['name']}/{package['version']}/download\nRecipients retain their rights to this source under MPL-2.0.\n")
         for name, text in license_texts(package):
             chunks.append(f"\n--- {name} ---\n{text.rstrip()}\n")
+    gif_notice = ROOT / "assets/licenses/GIF-FORMAT-NOTICE.txt"
+    if gif_notice.exists():
+        chunks.append(f"\n{'=' * 72}\nGIF format acknowledgement\nSource: https://www.w3.org/Graphics/GIF/spec-gif89a.txt\n\n{gif_notice.read_text().rstrip()}\n")
     watermark_font = ROOT / "assets/fonts/filewirl-sans.ttf"
     if watermark_font.exists():
         font_licence = (ROOT / "assets/fonts/OFL.txt").read_text()

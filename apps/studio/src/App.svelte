@@ -18,8 +18,12 @@
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import logo from "../../../assets/brand/filewirl-192.png";
+  type GifTransparency =
+    | { mode: "preserve" }
+    | { mode: "threshold"; cutoff: number }
+    | { mode: "matte" };
   type PngCompression = "fast" | "balanced" | "high";
-  type Format = "webp" | "png" | "jpeg" | "tiff" | "bmp" | "ico";
+  type Format = "webp" | "png" | "jpeg" | "tiff" | "bmp" | "ico" | "gif";
   type IconImage = {
     width: number;
     height: number;
@@ -42,6 +46,7 @@
     };
   };
   type EditedPreview = {
+    gif_transparency?: GifTransparency | null;
     icon_images?: IconImage[];
     png_compression?: PngCompression | null;
     input_id: string;
@@ -52,6 +57,7 @@
     metadata_retained: string[];
   };
   type ResultItem = {
+    gif_transparency?: GifTransparency | null;
     icon_images?: IconImage[];
     png_compression?: PngCompression | null;
     metadata_retained?: string[];
@@ -90,6 +96,7 @@
     tiff: "TIFF",
     bmp: "BMP",
     ico: "ICO",
+    gif: "GIF",
   };
   const formatHelp: Record<Format, string> = {
     webp: "Lossless pixels. A modern, compact format.",
@@ -98,9 +105,10 @@
     tiff: "Single-page, lossless 8-bit TIFF with supported colour profiles.",
     bmp: "Lossless sRGB bitmap. Profiled images need explicit sRGB conversion.",
     ico: "PNG-compressed icon images, up to 256 pixels. Profiled sources need explicit sRGB conversion.",
+    gif: "Single-frame GIF: up to 256 colours and binary transparency. Colours may change. Animated GIF tools are still in development.",
   };
   const exportBlocked = $derived(
-    ((format === "bmp" || format === "ico") &&
+    ((format === "bmp" || format === "ico" || format === "gif") &&
       colourPolicy === "preserve" &&
       files.some((f) => f.info.icc)) ||
       (colourPolicy === "srgb" &&
@@ -223,7 +231,7 @@
       .join(", "),
   );
   const metadataBlocked = $derived(
-    (format === "bmp" || format === "ico") && metadataKept,
+    (format === "bmp" || format === "ico" || format === "gif") && metadataKept,
   );
   $effect(() => {
     if (metadataSource === "saved" && !output) metadataSource = "original";
@@ -346,6 +354,13 @@
   }
   let quality = $state(85);
   let pngCompression = $state<PngCompression>("fast");
+  let gifAlpha = $state<"preserve" | "threshold" | "matte">("threshold");
+  let gifCutoff = $state(128);
+  const gifAlphaValid = $derived(
+    format !== "gif" ||
+      gifAlpha !== "threshold" ||
+      (Number.isInteger(gifCutoff) && gifCutoff >= 1 && gifCutoff <= 255),
+  );
   let iconSizes = $state("16,32,48,64,128,256");
   const iconSizeValues = $derived(
     iconSizes.split(",").map((size) => Number(size.trim())),
@@ -467,6 +482,12 @@
     quality: format === "jpeg" ? quality : null,
     png_compression: format === "png" ? pngCompression : null,
     icon_sizes: format === "ico" ? iconSizeValues : [],
+    gif_transparency:
+      format === "gif"
+        ? gifAlpha === "threshold"
+          ? { mode: "threshold", cutoff: gifCutoff }
+          : { mode: gifAlpha }
+        : null,
     width: resize && !colourBlocked && resizeMode !== "percent" ? width : null,
     height:
       resize &&
@@ -516,6 +537,7 @@
   );
   const settingsValid = $derived(
     cropValid &&
+      gifAlphaValid &&
       iconSizesValid &&
       !metadataBlocked &&
       watermarkValid &&
@@ -1015,6 +1037,7 @@
           resize?: {
             png_compression?: PngCompression | null;
             icon_sizes?: number[];
+            gif_transparency?: GifTransparency | null;
             colour_policy: "preserve" | "srgb";
             metadata?: MetadataPolicy;
             name_template?: string;
@@ -1070,6 +1093,11 @@
           const value = initial.resize;
           if (value.png_compression) pngCompression = value.png_compression;
           if (value.icon_sizes?.length) iconSizes = value.icon_sizes.join(",");
+          if (value.gif_transparency) {
+            gifAlpha = value.gif_transparency.mode;
+            if (value.gif_transparency.mode === "threshold")
+              gifCutoff = value.gif_transparency.cutoff;
+          }
           colourPolicy = value.colour_policy;
           resize = !!(value.width || value.height || value.resize_percent);
           if (value.metadata) metadataPolicy = value.metadata;
@@ -1335,8 +1363,8 @@
             </em>
           </h2>
           <p>
-            Static JPEG, PNG, WebP, TIFF, BMP and ICO.<br />Drop a batch here,
-            or choose files. Always a separate copy.
+            Static JPEG, PNG, WebP, TIFF, BMP, ICO and GIF.<br />Drop a batch
+            here, or choose files. Always a separate copy.
           </p>
           <button class="choose" onclick={choose} disabled={choosing}>
             Choose images <span aria-hidden="true">↗</span>
@@ -1607,7 +1635,7 @@
             <fieldset disabled={busy}>
               <legend>File format</legend>
               <div class="formats">
-                {#each ["webp", "png", "jpeg", "tiff", "bmp", "ico"] as value}<button
+                {#each ["webp", "png", "jpeg", "tiff", "bmp", "ico", "gif"] as value}<button
                     class:active={format === value}
                     onclick={() => (format = value as Format)}
                     aria-pressed={format === value}
@@ -1630,6 +1658,39 @@
                     ? `${formatLabels[format]} cannot retain ICC data. Choose Convert to sRGB or another output format.`
                     : "This profile cannot be converted safely yet."}
                 </p>{/if}
+              {#if format === "gif"}
+                <label class="input-row">
+                  GIF transparency<select bind:value={gifAlpha}>
+                    <option value="threshold">Hard edges</option><option
+                      value="matte"
+                    >
+                      Matte background
+                    </option><option value="preserve">
+                      Keep binary transparency
+                    </option>
+                  </select>
+                </label>
+                {#if gifAlpha === "threshold"}<label class="input-row">
+                    Alpha cutoff<input
+                      type="number"
+                      min="1"
+                      max="255"
+                      step="1"
+                      bind:value={gifCutoff}
+                    />
+                  </label>
+                  <p class="help">
+                    Alpha below the cutoff becomes transparent; all other pixels
+                    become opaque.
+                  </p>
+                {:else if gifAlpha === "matte"}<label class="input-row">
+                    GIF matte<input type="color" bind:value={background} />
+                  </label>
+                {:else}<p class="help">
+                    Keeps fully transparent or opaque pixels. Partial
+                    transparency requires Hard edges or a matte background.
+                  </p>{/if}
+              {/if}
               {#if format === "ico"}
                 <label class="input-row">
                   Icon sizes<input
@@ -2309,7 +2370,7 @@
       <p>
         {dropState === "loading"
           ? "Checking the files. Your previous selection stays safe."
-          : "Static JPEG, PNG, WebP, TIFF, BMP and ICO. Processing stays on your computer."}
+          : "Static JPEG, PNG, WebP, TIFF, BMP, ICO and GIF. Processing stays on your computer."}
       </p>
       {#if dropState === "loading"}<button onclick={cancelDrop}>
           Cancel selection

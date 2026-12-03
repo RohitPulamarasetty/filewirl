@@ -16,7 +16,7 @@
         {
           "id": "image-convert",
           "name": "Convert images",
-          "description": "Static JPEG, PNG, lossless WebP, single-page 8-bit TIFF, sRGB BMP and ICO. ICO imports use the largest image; profiled BMP/ICO exports require explicit sRGB conversion.",
+          "description": "Static JPEG, PNG, lossless WebP, single-page 8-bit TIFF, sRGB BMP, ICO and single-frame GIF. GIF colours are quantized; animated files are rejected by static operations. ICO imports use the largest image; profiled BMP/ICO/GIF exports require explicit sRGB conversion.",
           "status": "source"
         },
         {

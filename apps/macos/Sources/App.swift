@@ -112,8 +112,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     panel.canChooseDirectories = false
     panel.allowsMultipleSelection = true
     panel.allowedContentTypes =
-      [.jpeg, .png, .tiff, .bmp] + ["webp", "ico"].compactMap { UTType(filenameExtension: $0) }
-    panel.message = "Choose static JPEG, PNG, WebP, TIFF, BMP or ICO images. ICO conversions use the largest image. Originals stay untouched."
+      [.jpeg, .png, .tiff, .bmp, .gif] + ["webp", "ico"].compactMap { UTType(filenameExtension: $0) }
+    panel.message = "Choose static JPEG, PNG, WebP, TIFF, BMP, ICO or single-frame GIF images. ICO conversions use the largest image. Originals stay untouched."
     NSApp.activate(ignoringOtherApps: true)
     if panel.runModal() == .OK { present(panel.urls, dragging: false) }
   }
@@ -443,7 +443,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let alert = NSAlert()
     alert.messageText = "Filewirl"
     alert.informativeText =
-      "Development build 0.1.0\n\nOffline desktop file tools.\n\nCopyright © 2026 Rohit Kumar Pulamarasetty.\nApache License 2.0. Branding has separate terms.\n\nStatic JPEG, PNG, WebP, TIFF, BMP and ICO tools. Native acceptance testing and distribution signing are in progress."
+      "Development build 0.1.0\n\nOffline desktop file tools.\n\nCopyright © 2026 Rohit Kumar Pulamarasetty.\nApache License 2.0. Branding has separate terms.\n\nStatic JPEG, PNG, WebP, TIFF, BMP, ICO and GIF tools. Native acceptance testing and distribution signing are in progress."
     alert.icon = NSImage(
       contentsOf: Bundle.main.url(forResource: "filewirl", withExtension: "png")!)
     alert.addButton(withTitle: "Done")
