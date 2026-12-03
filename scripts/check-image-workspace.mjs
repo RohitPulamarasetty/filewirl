@@ -124,6 +124,19 @@ try {
                 return !window.__inactive;
               }
               if (command === "plugin:window|set_theme") return null;
+              if (command === "extract_palette") {
+                window.__paletteRequests ??= [];
+                window.__paletteRequests.push(args);
+                return {
+                  colour_space: "srgb",
+                  pixel_count: 100,
+                  visible_pixels: 100,
+                  colours: [
+                    { rgb: [255, 0, 0], hex: "#FF0000", weight_percent: 75 },
+                    { rgb: [0, 0, 255], hex: "#0000FF", weight_percent: 25 },
+                  ],
+                };
+              }
               if (command === "run_job") {
                 window.__cropRequests.push(args);
                 return {
@@ -616,6 +629,50 @@ try {
       await page
         .getByRole("combobox", { name: "Save new files", exact: true })
         .selectOption("originals");
+      await page.getByText("Colour palette", { exact: true }).click();
+      await page
+        .getByRole("combobox", { name: "Palette size", exact: true })
+        .selectOption("8");
+      await page
+        .getByRole("button", { name: "Extract palette", exact: true })
+        .click();
+      const paletteRequest = await page.evaluate(() =>
+        window.__paletteRequests.at(-1),
+      );
+      assert.equal(paletteRequest.id, "first");
+      assert.equal(paletteRequest.colours, 8);
+      assert.equal(
+        await page
+          .getByRole("textbox", { name: "Colour 1 hex", exact: true })
+          .inputValue(),
+        "#FF0000",
+      );
+      assert.equal(
+        await page
+          .getByRole("textbox", { name: "Colour 2 hex", exact: true })
+          .inputValue(),
+        "#0000FF",
+      );
+      const paletteAudit = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+        .analyze();
+      assert.deepEqual(
+        paletteAudit.violations.map((v) => ({
+          id: v.id,
+          nodes: v.nodes.map((n) => n.target),
+        })),
+        [],
+      );
+      if (process.env.FILEWIRL_CAPTURE_DIR) {
+        await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });
+        await page.screenshot({
+          path: resolve(
+            process.env.FILEWIRL_CAPTURE_DIR,
+            `palette-${width}-${theme}.png`,
+          ),
+        });
+      }
+      await page.getByText("Colour palette", { exact: true }).click();
 
       if (process.env.FILEWIRL_CAPTURE_DIR) {
         await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });

@@ -458,3 +458,54 @@ fn batch_naming_numbers_in_input_order_and_rejects_overflow_before_writing() {
     assert!(!out.status.success());
     assert_eq!(std::fs::read_dir(output).unwrap().count(), 2);
 }
+
+#[test]
+fn palette_cli_and_worker_return_srgb_colours_without_writing_outputs() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("palette.png");
+    image::RgbaImage::from_pixel(8, 8, image::Rgba([12, 34, 56, 120]))
+        .save(&input)
+        .unwrap();
+    let before = std::fs::read(&input).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .arg("palette")
+        .arg(&input)
+        .args(["--colours", "5"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let direct: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(direct["colours"][0]["hex"], "#0C2238");
+    let out = worker(
+        &serde_json::to_vec(
+            &serde_json::json!({"protocol":1,"input":input,"operation":{"palette":{"colours":5}}}),
+        )
+        .unwrap(),
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let events: Vec<serde_json::Value> = out
+        .stdout
+        .split(|b| *b == b'\n')
+        .filter(|line| !line.is_empty())
+        .map(|line| serde_json::from_slice(line).unwrap())
+        .collect();
+    assert_eq!(events.last().unwrap()["result"], direct);
+    assert_eq!(std::fs::read(input).unwrap(), before);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn palette_worker_rejects_unknown_nested_settings() {
+    let out=worker(br#"{"protocol":1,"operation":{"palette":{"colours":5,"path":"missing.png"}},"input":"missing.png"}"#);
+    assert!(!out.status.success());
+    let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(value["error"], "invalid_request");
+}
