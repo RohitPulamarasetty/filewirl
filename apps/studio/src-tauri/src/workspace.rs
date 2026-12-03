@@ -147,6 +147,21 @@ struct AnimationSaved {
     bytes: u64,
     delay_ms: u32,
 }
+#[derive(Serialize)]
+struct AnimationGroupSaved {
+    id: String,
+    name: String,
+    frames: u16,
+    width: u32,
+    height: u32,
+    bytes: u64,
+}
+#[derive(Clone, Serialize)]
+struct FrameExportProgress {
+    stage: String,
+    completed_frames: Option<u16>,
+    total_frames: Option<u16>,
+}
 #[derive(Default)]
 struct Inner {
     animation: Option<AnimationSelection>,
@@ -251,6 +266,7 @@ struct Workspace {
     previewing: Arc<AtomicBool>,
     smoke_mode: SmokeMode,
     smoke_animation: bool,
+    smoke_all_frames: bool,
     smoke_checksum: bool,
     smoke_palette: bool,
     smoke_metadata: bool,
@@ -286,6 +302,7 @@ impl Drop for PreviewPermit {
 }
 #[derive(Serialize)]
 struct Bootstrap {
+    all_frames: bool,
     animation: bool,
     format: Option<Format>,
     destination: Option<Destination>,
@@ -530,6 +547,7 @@ fn bootstrap(state: &Workspace) -> Bootstrap {
     let drop_smoke = opening && state.smoke_receipt.is_some();
     let inner = state.inner.lock().unwrap();
     Bootstrap {
+        all_frames: state.smoke_all_frames,
         animation: state.smoke_animation,
         format: state.smoke_format,
         files: inner.files.clone(),
@@ -827,6 +845,54 @@ async fn save_animation_frame(
         }
         saved
     }).await.map_err(|_|"Frame extraction ended unexpectedly.".to_owned())?
+}
+#[tauri::command]
+async fn save_animation_frames(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    id: String,
+    progress: Channel<FrameExportProgress>,
+) -> Result<AnimationGroupSaved, String> {
+    let job = Arc::new(ActiveJob::default());
+    let path = {
+        let mut inner = state.inner.lock().unwrap();
+        if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
+            return Err("Another operation is active.".into());
+        }
+        let path = animation_path(&inner, &id)?;
+        inner.active = Some(job.clone());
+        path
+    };
+    let mode = state.smoke_mode;
+    let receipt = if state.smoke_all_frames {
+        state.smoke_receipt.clone()
+    } else {
+        None
+    };
+    let smoke = receipt.is_some();
+    tauri::async_runtime::spawn_blocking(move|| {
+        let result=runner::extract_frames(&path,&job,|stage,completed_frames,total_frames| {
+            if smoke && completed_frames==Some(1) {
+                match mode {SmokeMode::Convert=>{},SmokeMode::Cancel=>job.cancel(),SmokeMode::Close=>{if let Some(window)=app.get_webview_window("studio"){let _=window.close();}}}
+            }
+            let _=progress.send(FrameExportProgress{stage,completed_frames,total_frames});
+        });
+        let output=result.as_ref().ok().map(|r|r.output.clone());
+        let saved=result.and_then(|done| {
+            if done.output.parent()!=path.parent()||done.output==path||!done.output.is_dir()||done.frames==0||done.frames>200 {return Err("The extracted folder could not be validated.".into());}
+            let token=Uuid::new_v4().to_string();let name=done.output.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            app.state::<Workspace>().inner.lock().unwrap().remember_animation_output(token.clone(),done.output);
+            Ok(AnimationGroupSaved{id:token,name,frames:done.frames,width:done.width,height:done.height,bytes:done.bytes})
+        });
+        app.state::<Workspace>().inner.lock().unwrap().active=None;
+        if let Some(receipt)=receipt {
+            let record=serde_json::json!({"result":saved.as_ref().ok(),"error":saved.as_ref().err(),"output":output,"cancelled":job.cancelled()});
+            let mut file=OpenOptions::new().write(true).create_new(true).open(receipt).map_err(|_|"The frame-folder test receipt could not be created.")?;
+            file.write_all(&serde_json::to_vec_pretty(&record).unwrap()).map_err(|_|"The frame-folder test receipt could not be saved.")?;
+            std::thread::spawn(move||{std::thread::sleep(Duration::from_millis(700));app.exit(0);});
+        }
+        saved
+    }).await.map_err(|_|"Frame folder extraction ended unexpectedly.".to_owned())?
 }
 #[tauri::command]
 fn utility_selection(state: State<'_, Workspace>) -> Vec<UtilityFile> {
@@ -1583,10 +1649,17 @@ pub fn start() {
                 });
             workspace.inner.get_mut().unwrap().animation = Some(AnimationSelection { file, info });
             workspace.smoke_animation = true;
+            workspace.smoke_all_frames = args.iter().any(|arg| arg == "--all-frames");
             workspace.smoke_receipt = Some(PathBuf::from(receipt));
-            workspace.smoke_mode = if args.iter().any(|arg| arg == "--close-on-frame") {
+            workspace.smoke_mode = if args
+                .iter()
+                .any(|arg| arg == "--close-on-frame" || arg == "--close-on-frames")
+            {
                 SmokeMode::Close
-            } else if args.iter().any(|arg| arg == "--cancel-on-frame") {
+            } else if args
+                .iter()
+                .any(|arg| arg == "--cancel-on-frame" || arg == "--cancel-on-frames")
+            {
                 SmokeMode::Cancel
             } else {
                 SmokeMode::Convert
@@ -1786,6 +1859,7 @@ pub fn start() {
             choose_animation,
             preview_animation,
             save_animation_frame,
+            save_animation_frames,
             subscribe_image_drop,
             enable_image_drop,
             cancel_image_drop,

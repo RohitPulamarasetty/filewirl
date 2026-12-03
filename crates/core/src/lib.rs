@@ -2,7 +2,10 @@
 //! Inputs are read-only; results are decoded before an exclusive final commit.
 mod adjustments;
 mod animation;
-pub use animation::{extract_animation_frame, inspect_animation, preview_animation_frame};
+pub use animation::{
+    extract_animation_frame, extract_animation_frames, extract_animation_frames_with_progress,
+    inspect_animation, preview_animation_frame,
+};
 mod codec;
 pub mod colour;
 mod geometry;
