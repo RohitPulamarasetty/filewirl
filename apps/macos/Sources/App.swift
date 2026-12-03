@@ -228,17 +228,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
       options = settings
     case .compress:
-      guard
-        let value = numberSetting(
-          title: "Compress to a JPEG size limit", label: "Maximum KB (1 KB = 1,000 bytes)",
-          value: "100",
-          message:
-            "Quality is adjusted above a minimum of 40. A new JPEG is saved; transparent pixels use a white background.",
-          allowDownscale: true), value.number <= 131072
-      else { return }
-      target = "jpeg"
-      options["target_bytes"] = value.number * 1000
-      options["allow_downscale"] = value.downscale
+      let settings: ImageCompressionSettings?
+      if CommandLine.arguments.contains("--smoke"), let value = argument("--compress") {
+        let fields = value.components(separatedBy: ",")
+        settings = fields.count == 5 ? compressionOptions(mode: Int(fields[0]) ?? -1,
+          kilobytes: fields[1], maximum: fields[2], minimum: fields[3], downscale: fields[4] == "1") : nil
+      } else { settings = compressionSettings() }
+      guard let settings else {
+        if CommandLine.arguments.contains("--smoke") { finishSmoke(error: "Invalid compression settings.") }
+        return
+      }
+      target = settings.format
+      options = settings.options
     }
     busy = true
     let process = ActiveProcess()
@@ -323,35 +324,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     NSApp.activate(ignoringOtherApps: true)
     alert.runModal()
   }
-  private func numberSetting(
-    title: String, label: String, value: String, message: String, allowDownscale: Bool
-  ) -> (number: Int, downscale: Bool)? {
+  private func compressionSettings() -> ImageCompressionSettings? {
     let alert = NSAlert()
-    alert.messageText = title
-    alert.informativeText = message
-    alert.addButton(withTitle: "Create new files")
-    alert.addButton(withTitle: "Cancel")
-    let view = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: allowDownscale ? 93 : 64))
-    let caption = NSTextField(labelWithString: label)
-    caption.frame = NSRect(x: 0, y: view.bounds.height - 20, width: 300, height: 20)
-    view.addSubview(caption)
-    let input = NSTextField(string: value)
-    input.frame = NSRect(x: 0, y: view.bounds.height - 51, width: 300, height: 25)
-    input.setAccessibilityLabel(label)
-    view.addSubview(input)
-    let check = NSButton(
-      checkboxWithTitle: "Allow smaller dimensions if needed", target: nil, action: nil)
-    check.frame = NSRect(x: 0, y: 0, width: 300, height: 23)
-    check.state = .on
-    if allowDownscale { view.addSubview(check) }
-    alert.accessoryView = view
+    alert.messageText = "Compress to a size limit"
+    alert.informativeText = "Save a new JPEG or WebP within the measured byte limit. WebP preserves transparency; JPEG uses white behind transparent pixels. Quality and dimensions change only within your settings. Originals stay untouched."
+    let view = NSView(frame: NSRect(x: 0, y: 0, width: 350, height: 192))
+    let format = NSPopUpButton(frame: NSRect(x: 180, y: 156, width: 170, height: 28), pullsDown: false)
+    format.addItems(withTitles: ["JPEG", "WebP (lossy RGB)"])
+    format.setAccessibilityLabel("Compression format")
+    let formatLabel = NSTextField(labelWithString: "Format")
+    formatLabel.frame = NSRect(x: 0, y: 160, width: 170, height: 20)
+    view.addSubview(formatLabel); view.addSubview(format)
+    var fields: [NSTextField] = []
+    for (index, entry) in [("Maximum KB", "100"), ("Maximum quality", "80"), ("Minimum quality", "40")].enumerated() {
+      let y = CGFloat(120 - index * 36)
+      let label = NSTextField(labelWithString: entry.0); label.frame = NSRect(x: 0, y: y + 4, width: 170, height: 20)
+      let field = NSTextField(string: entry.1); field.frame = NSRect(x: 180, y: y, width: 170, height: 26)
+      field.setAccessibilityLabel(entry.0); fields.append(field); view.addSubview(label); view.addSubview(field)
+    }
+    let smaller = NSButton(checkboxWithTitle: "Allow smaller dimensions if needed", target: nil, action: nil)
+    smaller.frame = NSRect(x: 0, y: 4, width: 350, height: 24); smaller.state = .off
+    view.addSubview(smaller); alert.accessoryView = view
+    alert.addButton(withTitle: "Create new copies"); alert.addButton(withTitle: "Cancel")
     NSApp.activate(ignoringOtherApps: true)
     guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-    guard let number = Int(input.stringValue), number > 0 else {
-      showError("Enter a positive whole number.")
-      return nil
-    }
-    return (number, allowDownscale && check.state == .on)
+    guard let value = compressionOptions(mode: format.indexOfSelectedItem, kilobytes: fields[0].stringValue,
+      maximum: fields[1].stringValue, minimum: fields[2].stringValue, downscale: smaller.state == .on)
+    else { showError("Use a size from 0.001 to 134217.728 KB (1 KB = 1,000 bytes) and qualities from 1 to 100, with minimum no higher than maximum."); return nil }
+    return value
   }
   @objc private func toggleGesture() {
     let enabled = !monitor.enabled

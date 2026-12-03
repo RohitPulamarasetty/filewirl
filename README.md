@@ -26,7 +26,7 @@ A [macOS developer-preview DMG](https://github.com/RohitPulamarasetty/filewirl/r
 
 - Static JPEG, PNG, WebP, single-page 8-bit TIFF, sRGB BMP, ICO and single-frame GIF conversion. GIF uses up to 256 colours; choose binary transparency, an alpha cutoff or a matte background. Animated GIFs are rejected by static operations. The separate Animation frames workspace inspects timing and extracts an explicitly selected composited frame as PNG, or all frames and a timing manifest into a new folder. ICO imports use the largest representation; icon exports can contain multiple square sizes up to 256 pixels. Lossless formats retain decoded samples; profiled BMP, ICO and GIF exports require explicit sRGB conversion.
 - WebP lossless output by default, or explicit lossy compression with quality 1–100 and lossless alpha (up to 8 million output pixels).
-- JPEG quality and measured target-byte compression, with optional downscaling. Lossless PNG encoding with Fast, Balanced and High effort controls, including edit previews and measured sizes.
+- JPEG and explicitly lossy WebP target-byte compression, with minimum/maximum quality and optional downscaling. Encoded metadata counts towards the limit. Lossless PNG encoding with Fast, Balanced and High effort controls, including edit previews and measured sizes.
 - Pixel cropping with a visual preview and aspect presets, percentage or pixel resizing, explicit exact dimensions, rotation, flips and orientation normalization.
 - Inspect EXIF/GPS details and explicitly retain authorship, camera, capture-date or GPS groups in JPEG, PNG, WebP and TIFF copies. EXIF/XMP removal remains the default; colour profiles are handled separately.
 - Image thumbnails, colour-managed previews up to 2048 pixels, zoom and keyboard panning, plus comparisons with saved copies or trial edits. Preview edits and encoded sizes before exporting; temporary trial files are removed before the preview returns.
@@ -41,6 +41,7 @@ A [macOS developer-preview DMG](https://github.com/RohitPulamarasetty/filewirl/r
 ```sh
 cargo run -p filewirl-cli -- convert photo.jpg --to webp
 cargo run -p filewirl-cli -- convert photo.jpg --to jpeg --target-bytes 100000 --allow-downscale
+cargo run -p filewirl-cli -- convert photo.png --to webp --webp-lossy --target-bytes 100000 --allow-downscale
 cargo run -p filewirl-cli -- convert photo.png --to webp --crop 40,20,640,480
 cargo run -p filewirl-cli -- convert photo.png --to webp --resize-percent 50
 cargo run -p filewirl-cli -- inspect photo.jpg

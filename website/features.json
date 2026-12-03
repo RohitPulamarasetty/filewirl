@@ -28,7 +28,7 @@
         {
           "id": "image-target",
           "name": "Target-size compression",
-          "description": "Fit a JPEG within a byte limit, with optional downscaling.",
+          "description": "Fit JPEG or explicitly lossy WebP within a measured byte limit, including retained metadata. Choose a quality range and allow smaller dimensions when needed.",
           "status": "source"
         },
         {

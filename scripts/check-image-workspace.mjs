@@ -57,7 +57,9 @@ try {
       ? { executablePath: process.env.FILEWIRL_CHROMIUM }
       : {}),
   });
-  for (const width of (process.env.FILEWIRL_UI_WIDTHS?.split(",").map(Number) ?? [1160, 760, 360]))
+  for (const width of process.env.FILEWIRL_UI_WIDTHS?.split(",").map(
+    Number,
+  ) ?? [1160, 760, 360])
     for (const theme of ["light", "dark"]) {
       const context = await browser.newContext({
         viewport: { width, height: width <= 760 ? 580 : 850 },
@@ -279,7 +281,9 @@ try {
                     input_id: args.id,
                     width: 256,
                     height: 256,
-                    bytes: 12345,
+                    bytes: Math.min(12345, args.options.target_bytes ?? 12345),
+                    webp_compression: args.options.webp_compression,
+                    quality: args.options.quality,
                     image: preview,
                     metadata_retained: [],
                   };
@@ -322,11 +326,18 @@ try {
         errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       const openNavigation = async () => {
-        if (await page.getByRole("button", { name: "Expand sidebar", exact: true }).isVisible()) await page.getByRole("button", { name: "Expand sidebar", exact: true }).click();
+        if (
+          await page
+            .getByRole("button", { name: "Expand sidebar", exact: true })
+            .isVisible()
+        )
+          await page
+            .getByRole("button", { name: "Expand sidebar", exact: true })
+            .click();
       };
-      const selectWorkspace = async name => {
+      const selectWorkspace = async (name) => {
         const control = page.getByRole("button", { name, exact: true });
-        if (!await control.isVisible()) await openNavigation();
+        if (!(await control.isVisible())) await openNavigation();
         await control.click();
       };
       await page.goto(base);
@@ -1727,7 +1738,8 @@ try {
         await page.locator(".result-note").innerText(),
         /less than 1% smaller/,
       );
-      if (!await page.locator(".theme-toggle").isVisible()) await openNavigation();
+      if (!(await page.locator(".theme-toggle").isVisible()))
+        await openNavigation();
       await page.locator(".theme-toggle").click();
       await page.reload();
       await page.waitForLoadState("networkidle");
@@ -1735,7 +1747,8 @@ try {
         await page.evaluate(() => StudioAppearance.theme()),
         theme === "light" ? "dark" : "light",
       );
-      if (!await page.locator(".theme-system").isVisible()) await openNavigation();
+      if (!(await page.locator(".theme-system").isVisible()))
+        await openNavigation();
       await page.locator(".theme-system").click();
       assert.equal(
         await page.evaluate(() => StudioAppearance.preference()),
@@ -1932,6 +1945,74 @@ try {
         "Cancellation retains completed folders",
       );
 
+      await selectWorkspace("Images");
+      await page
+        .getByRole("button", { name: "+ Choose images", exact: true })
+        .click();
+      await page
+        .getByRole("combobox", { name: "WebP compression", exact: true })
+        .selectOption("lossy");
+      await page
+        .getByRole("checkbox", { name: "Set a size limit", exact: true })
+        .check();
+      const byteLimit = page.getByRole("spinbutton", {
+        name: "Maximum KB",
+        exact: true,
+      });
+      await byteLimit.fill("9.001");
+      await page
+        .getByRole("spinbutton", { name: "Minimum quality", exact: true })
+        .fill("35");
+      await page
+        .getByRole("checkbox", {
+          name: "Allow smaller dimensions",
+          exact: true,
+        })
+        .check();
+      await page
+        .getByRole("button", { name: "Preview selected image", exact: true })
+        .click();
+      await page.waitForFunction(
+        () => window.__editRequests.at(-1).options.target_bytes === 9001,
+      );
+      assert.equal(
+        await page.evaluate(
+          () => window.__editRequests.at(-1).options.min_quality,
+        ),
+        35,
+      );
+      assert.equal(
+        await page.evaluate(
+          () => window.__editRequests.at(-1).options.allow_downscale,
+        ),
+        true,
+      );
+      await byteLimit.fill("134217.729");
+      assert(
+        await page
+          .getByRole("button", { name: "Create 2 new copies", exact: true })
+          .isDisabled(),
+      );
+      await byteLimit.fill("0.001");
+      assert(
+        !(await page
+          .getByRole("button", { name: "Create 2 new copies", exact: true })
+          .isDisabled()),
+      );
+      await page.getByRole("button", { name: "PNG", exact: true }).click();
+      assert.equal(await byteLimit.count(), 0);
+      await page
+        .getByRole("button", { name: "Update edit preview", exact: true })
+        .click();
+      await page.waitForFunction(
+        () => window.__editRequests.at(-1).format === "png",
+      );
+      assert.equal(
+        await page.evaluate(
+          () => window.__editRequests.at(-1).options.target_bytes,
+        ),
+        null,
+      );
       if (width === 1160) {
         for (const size of [
           { width: 320, height: 568 },

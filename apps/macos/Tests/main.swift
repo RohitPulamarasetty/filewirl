@@ -169,10 +169,19 @@ check(
   "Supported profiled alpha exposes managed JPEG backgrounds")
 
 check(!titles([info("gif")]).contains("Resize…"), "GIF gestures do not silently quantize resized alpha")
-check(titles([info("gif")]) == ["WebP", "PNG", "JPEG"], "Static GIF quick actions expose tested conversion routes")
+check(titles([info("gif")]) == ["WebP", "PNG", "JPEG", "Compress…"], "Static GIF quick actions expose tested conversion and target-size routes")
 check(!titles([info("ico")]).contains("Rotate 90°"), "ICO gestures do not silently discard other representations through same-format edits")
 check(WirlAction.forSelection([info("ico")]).allSatisfy({ $0.detail.contains("largest image") }), "ICO conversion gestures state their representation policy")
 
-print(
-  "\(checks) native appearance, geometry, availability, gesture ownership and cancellation checks passed"
-)
+for mode in [0,1] {
+  let setting = compressionOptions(mode: mode, kilobytes: "9.001", maximum: "80", minimum: "35", downscale: true)
+  check(setting?.format == (mode == 0 ? "jpeg" : "webp"), "Compression output follows the native format choice")
+  check(setting?.options["target_bytes"] as? Int == 9001, "Native KB is converted to exact bytes")
+  check(setting?.options["allow_downscale"] as? Bool == true, "Downscaling is explicit")
+}
+for size in ["0", "nan", "inf", "0.0001", "134217.729"] {
+  check(compressionOptions(mode: 1, kilobytes: size, maximum: "80", minimum: "40", downscale: false) == nil, "Invalid native size cannot reach the worker")
+}
+check(compressionOptions(mode: 1, kilobytes: "0.001", maximum: "1", minimum: "1", downscale: false)?.options["target_bytes"] as? Int == 1, "One-byte targets are valid requests, even if no image can fit")
+check(compressionOptions(mode: 1, kilobytes: "1", maximum: "40", minimum: "80", downscale: false) == nil, "Impossible native quality ranges are rejected")
+print("\(checks) native appearance, geometry, availability, gesture, cancellation and target-size checks passed")

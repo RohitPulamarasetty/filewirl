@@ -153,6 +153,7 @@ struct ConvertArgs {
     /// Permit enlargement, subject to image resource limits.
     #[arg(long)]
     allow_upscale: bool,
+    /// Maximum encoded bytes, including metadata; JPEG or explicitly lossy WebP.
     #[arg(long)]
     target_bytes: Option<u64>,
     #[arg(long, default_value_t = 40)]

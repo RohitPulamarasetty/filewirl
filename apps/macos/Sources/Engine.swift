@@ -217,3 +217,26 @@ func resizeOptions(
   }
   return options
 }
+
+struct ImageCompressionSettings: Sendable {
+  let format: String
+  let options: [String: any Sendable]
+}
+
+func compressionOptions(
+  mode: Int, kilobytes: String, maximum: String, minimum: String, downscale: Bool
+) -> ImageCompressionSettings? {
+  guard (0...1).contains(mode), let kb = Double(kilobytes), kb.isFinite,
+    kb > 0, kb <= 134217.728,
+    let ceiling = Int(maximum), let floor = Int(minimum),
+    (1...100).contains(ceiling), (1...ceiling).contains(floor)
+  else { return nil }
+  let bytes = kb * 1000
+  guard bytes >= 1, abs(bytes - bytes.rounded()) < 0.000001 else { return nil }
+  var options: [String: any Sendable] = [
+    "target_bytes": Int(bytes.rounded()), "quality": ceiling,
+    "min_quality": floor, "allow_downscale": downscale,
+  ]
+  if mode == 1 { options["webp_compression"] = "lossy" }
+  return .init(format: mode == 0 ? "jpeg" : "webp", options: options)
+}

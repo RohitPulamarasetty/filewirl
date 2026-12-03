@@ -184,6 +184,43 @@ def main():
             assert trial["sha256"]==digest(webp_output) and trial["preview"]["bytes"]==result["bytes"]
             assert set(work.iterdir())==files_before|{receipt} and digest(png_source)==png_before
         print("Native lossy WebP quality 1/80/100: independent alpha/orientation/ICC/EXIF decode, measured bytes, identical trial/Save and original preserved.")
+        target_source=work / "target-profile.png"
+        target_image=Image.frombytes("RGBA",(320,160),bytes((i*73+i//127)%256 if i%4!=3 else 128 for i in range(320*160*4)))
+        target_exif=Image.Exif();target_exif[274]=6;target_exif[315]="Target fixture"
+        target_image.save(target_source,icc_profile=png_profile,exif=target_exif)
+        target_before=digest(target_source)
+        for target_format in ["webp","jpeg"]:
+            target_settings={"quality":80,"min_quality":80,"target_bytes":2000,"allow_downscale":True,"metadata":{"authorship":True}}
+            if target_format=="webp":target_settings["webp_compression"]="lossy"
+            receipt=work / (target_format+"-target.json")
+            run(binary,["--smoke",target_source,receipt,"--to",target_format,"--settings",json.dumps(target_settings)])
+            payload=json.loads(receipt.read_text());assert not payload["result"]["failures"] and len(payload["outputs"])==1,payload
+            done=payload["result"]["results"][0];target_output=Path(payload["outputs"][0])
+            assert done["bytes"]==target_output.stat().st_size<=2000 and done["quality"]==80,done
+            assert done["width"]<=160 and done["height"]<=320
+            with Image.open(target_output) as decoded:
+                assert decoded.size==(done["width"],done["height"])
+                assert decoded.info.get("icc_profile")==png_profile and decoded.getexif().get(315)=="Target fixture"
+                assert decoded.getexif().get(274)==1
+                if target_format=="webp":assert set(decoded.convert("RGBA").getchannel("A").getdata())=={128}
+            receipt=work / (target_format+"-target-trial.json");before_files=set(work.iterdir())
+            run(binary,["--smoke",target_source,receipt,"--to",target_format,"--edit-preview","--settings",json.dumps(target_settings)])
+            trial=json.loads(receipt.read_text());assert not trial["error"] and trial["cache_removed"],trial
+            assert trial["preview"]["bytes"]==done["bytes"] and trial["sha256"]==digest(target_output),trial
+            assert set(work.iterdir())==before_files|{receipt} and digest(target_source)==target_before
+        print("Native WebP/JPEG byte targets: mounted controls, exact measured budgets, explicit downscaling, independent profile/EXIF/orientation/alpha decode and identical trial/Save.")
+        if host.is_file():
+            for mode,extension in [(0,"jpeg"),(1,"webp")]:
+                receipt=work / ("wirl-target-"+extension+".json")
+                run(host,["--smoke",target_source,"--format","Compress…","--compress",f"{mode},2,80,80,1","--receipt",receipt])
+                payload=json.loads(receipt.read_text());assert not payload["error"] and len(payload["outputs"])==1,payload
+                path=Path(payload["outputs"][0]["path"]);assert path.stat().st_size==payload["outputs"][0]["bytes"]<=2000
+                with Image.open(path) as decoded:
+                    assert decoded.format==("JPEG" if mode==0 else "WEBP")
+                    assert decoded.info.get("icc_profile")==png_profile
+                    if mode==1:assert set(decoded.convert("RGBA").getchannel("A").getdata())=={128}
+                assert digest(target_source)==target_before
+            print("Native Wirl Compress button → shared worker: actual JPEG and WebP budgets, preserved profile/transparency and unchanged original.")
         gif_source=work / "gif-alpha.png"
         raster=Image.new("RGBA",(48,32)); raster.putdata([(20,80,140,127 if x<24 else 128) for y in range(32) for x in range(48)])
         raster.save(gif_source); gif_before=digest(gif_source)

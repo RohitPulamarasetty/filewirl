@@ -498,9 +498,11 @@ impl Options {
                 "Quality must be between 1 and 100.".into(),
             ));
         }
-        if to != Format::Jpeg && self.target_bytes.is_some() {
+        let lossy_webp =
+            to == Format::Webp && self.webp_compression == Some(WebpCompression::Lossy);
+        if to != Format::Jpeg && !lossy_webp && self.target_bytes.is_some() {
             return Err(Error::InvalidOptions(
-                "Target-byte compression currently requires JPEG output.".into(),
+                "Target-byte compression requires JPEG or explicitly lossy WebP output.".into(),
             ));
         }
         if to != Format::Jpeg
@@ -519,7 +521,8 @@ impl Options {
                 "Target size must be positive and at most 128 MiB.".into(),
             ));
         }
-        if self.target_bytes.is_some() && self.min_quality > self.quality.unwrap_or(90) {
+        let maximum_quality = self.quality.unwrap_or(if lossy_webp { 80 } else { 90 });
+        if self.target_bytes.is_some() && self.min_quality > maximum_quality {
             return Err(Error::InvalidOptions(
                 "Minimum quality exceeds maximum quality.".into(),
             ));
@@ -692,6 +695,7 @@ pub struct Capability {
     pub webp_compression: Vec<WebpCompression>,
     pub lossy_webp_max_pixels: Option<u64>,
     pub supports_target_bytes: bool,
+    pub target_requires_lossy: bool,
     pub animation: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -768,7 +772,7 @@ pub enum Error {
     )]
     Colour,
     #[error(
-        "No acceptable JPEG fits the requested byte limit. Try a larger limit or allow smaller dimensions."
+        "No acceptable image fits the requested byte limit. Try a larger limit or allow smaller dimensions."
     )]
     TargetTooSmall,
     #[error("The source changed during processing. No result was committed.")]

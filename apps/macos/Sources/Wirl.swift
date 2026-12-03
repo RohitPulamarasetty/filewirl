@@ -87,12 +87,15 @@ struct WirlAction: Sendable {
       values.append(
         .init(title: "JPEG", detail: iconInput ? "ICO inputs: largest image" : "Quality 85 · white background", kind: .convert("jpeg")))
     }
-    if iconInput || infos.contains(where: { $0.format == "gif" }) { return values }
+    if iconInput || infos.contains(where: { $0.format == "gif" }) {
+      values.append(.init(title: "Compress…", detail: iconInput ? "ICO inputs: largest image · JPEG or WebP size limit" : "JPEG or WebP size limit", kind: .compress))
+      return values
+    }
     if infos.allSatisfy({ $0.colourEditable }) {
       values.append(.init(title: "Resize…", detail: "Keep proportions", kind: .resize))
     }
     if !infos.contains(where: { $0.hasAlpha && !$0.colourEditable }) {
-      values.append(.init(title: "Compress…", detail: "JPEG byte limit", kind: .compress))
+      values.append(.init(title: "Compress…", detail: "JPEG or WebP size limit", kind: .compress))
     }
     values.append(
       .init(
