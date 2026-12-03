@@ -99,3 +99,20 @@ These disk images are ad-hoc signed developer previews. They are not Developer I
 signed or notarized, and macOS may require explicit approval before opening them.
 Publishing a preview must preserve that description. Windows/Linux installer
 entries remain unavailable until their artifacts and native behavior are verified.
+
+### Shared appearance and responsive checks
+
+`website/palette.css` owns the shared graphite/silver surfaces, text colours and
+blue accent. The static website imports it directly; Vite bundles it into Studio.
+Keep the native Wirl palette and prepaint colours aligned when changing it.
+
+Studio allows windows down to 360 × 480 logical pixels. Wide windows keep image
+settings beside the preview; narrow windows stack them with natural scrolling.
+Navigation becomes a dismissible drawer, with Escape returning keyboard focus to
+the toggle. Native file processing and window close/cancellation are checked
+separately from browser layout contracts.
+
+The UI checks exercise 360/760/1160-pixel workspaces, plus resizing across
+320–2560 pixels; website checks cover 320–2560 pixels in both themes. These are
+layout and automated accessibility checks, not a claim that every assistive
+technology or physical file-manager gesture has been tested.

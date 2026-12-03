@@ -1035,6 +1035,7 @@
   let sidebarCollapsed = $state(false);
   let toolSearch = $state("");
   let searchInput: HTMLInputElement;
+  let navigationButton: HTMLButtonElement;
   function matchesTool(text: string) {
     return text.toLowerCase().includes(toolSearch.trim().toLowerCase());
   }
@@ -1045,6 +1046,17 @@
     activity = index === 1;
     toolSearch = "";
     if (matchMedia("(max-width: 850px)").matches) sidebarCollapsed = true;
+    void tick().then(() =>
+      document.querySelector<HTMLElement>("main h1")?.focus(),
+    );
+  }
+  function closeSidebar() {
+    sidebarCollapsed = true;
+    toolSearch = "";
+    try {
+      localStorage.setItem("filewirl-sidebar", "compact");
+    } catch {}
+    void tick().then(() => navigationButton?.focus());
   }
   function toggleSidebar() {
     sidebarCollapsed = !sidebarCollapsed;
@@ -1077,12 +1089,31 @@
         toggleSidebar();
       }
     };
+    const compactWindow = matchMedia("(max-width: 850px)");
+    const resizeNavigation = () => {
+      if (compactWindow.matches) closeSidebar();
+      else {
+        try {
+          sidebarCollapsed =
+            localStorage.getItem("filewirl-sidebar") === "compact";
+        } catch {}
+      }
+    };
+    compactWindow.addEventListener("change", resizeNavigation);
     addEventListener("keydown", shortcuts);
     addEventListener("studio-appearance", syncAppearance);
     const escapeDrop = (event: KeyboardEvent) => {
       if (event.key === "Escape" && dropState === "loading") {
         event.preventDefault();
         void cancelDrop();
+      } else if (
+        event.key === "Escape" &&
+        !sidebarCollapsed &&
+        compactWindow.matches &&
+        !document.querySelector("dialog[open]")
+      ) {
+        event.preventDefault();
+        closeSidebar();
       }
     };
     addEventListener("keydown", escapeDrop);
@@ -1293,6 +1324,7 @@
       }
     })();
     return () => {
+      compactWindow.removeEventListener("change", resizeNavigation);
       removeEventListener("keydown", shortcuts);
       removeEventListener("studio-appearance", syncAppearance);
       removeEventListener("keydown", escapeDrop);
@@ -1311,12 +1343,35 @@
   class:sidebar-collapsed={sidebarCollapsed}
   class="studio"
 >
+  {#if !sidebarCollapsed}<button
+      class="nav-scrim"
+      aria-label="Dismiss navigation"
+      tabindex="-1"
+      onclick={closeSidebar}
+    ></button>{/if}
   <aside id="studio-navigation" class="sidebar" aria-label="Studio navigation">
     <a class="brand" href="#workspace" aria-label="Filewirl Studio workspace">
       <img src={logo} alt="" width="36" height="36" /><span>
         filewirl<span class="edition">STUDIO</span>
       </span>
     </a>
+    <button
+      class="sidebar-close"
+      aria-label="Close navigation"
+      onclick={closeSidebar}
+    >
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 20 20"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        aria-hidden="true"
+      >
+        <path d="m5 5 10 10M15 5 5 15" />
+      </svg>
+    </button>
     <div class="tool-search">
       <input
         bind:this={searchInput}
@@ -1430,6 +1485,7 @@
   <main id="workspace">
     <header class="topbar">
       <button
+        bind:this={navigationButton}
         class="sidebar-toggle"
         aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
         title="Toggle sidebar (⌘ \)"
@@ -1475,11 +1531,11 @@
       <section class="heading">
         <div>
           <p class="eyebrow">{activity ? "THIS SESSION" : "IMAGE WORKSPACE"}</p>
-          <h1>{activity ? "Recent results" : "Image tools"}</h1>
+          <h1 tabindex="-1">{activity ? "Recent results" : "Image tools"}</h1>
           <p>
             {activity
-              ? "Completed files remain on disk. This list shows the latest operation and clears when Studio closes."
-              : "Convert, resize and rotate. Keep the original."}
+              ? "Your latest exports. Saved files stay on disk when Studio closes."
+              : "Edit, compare, and save new copies."}
           </p>
         </div>
         <button class="choose" onclick={choose} disabled={busy || choosing}>

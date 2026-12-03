@@ -34,11 +34,11 @@ enum Palette {
   static var dark: Bool {
     NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
   }
-  static var paper: NSColor { dark ? color(0x11141b) : color(0xf1f3f7) }
-  static var ink: NSColor { dark ? color(0xe7ecf5) : color(0x202632) }
-  static var muted: NSColor { dark ? color(0xa8b3c7) : color(0x596478) }
-  static var surface: NSColor { dark ? color(0x1b202b) : color(0xe3e8f1) }
-  static var accent: NSColor { dark ? color(0xbfd0f8) : color(0x486697) }
+  static var paper: NSColor { dark ? color(0x10141b) : color(0xf6f7fa) }
+  static var ink: NSColor { dark ? color(0xedf1f7) : color(0x202838) }
+  static var muted: NSColor { dark ? color(0xa8b5c9) : color(0x536078) }
+  static var surface: NSColor { dark ? color(0x202938) : color(0xedf0f5) }
+  static var accent: NSColor { dark ? color(0xb9cdf4) : color(0x355885) }
   static var selectionInk: NSColor { dark ? color(0x182030) : .white }
   private static func color(_ hex: UInt32) -> NSColor {
     NSColor(

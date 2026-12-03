@@ -1,0 +1,23 @@
+/* Shared Filewirl palette: graphite, silver and one blue accent. */
+:root {
+  --fw-page: #10141b;
+  --fw-panel: #161c26;
+  --fw-raised: #202938;
+  --fw-ink: #edf1f7;
+  --fw-muted: #a8b5c9;
+  --fw-line: #344055;
+  --fw-accent: #b9cdf4;
+  --fw-selection: #28364d;
+  --fw-header: #10141bf0;
+}
+:root[data-theme="light"] {
+  --fw-page: #f6f7fa;
+  --fw-panel: #ffffff;
+  --fw-raised: #edf0f5;
+  --fw-ink: #202838;
+  --fw-muted: #536078;
+  --fw-line: #d5dce7;
+  --fw-accent: #355885;
+  --fw-selection: #dfe7f3;
+  --fw-header: #f6f7faf0;
+}
