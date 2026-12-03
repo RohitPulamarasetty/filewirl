@@ -15,6 +15,7 @@ fn main() {
             "choose_output_directory",
             "clear_selection",
             "run_job",
+            "preview_edits",
             "extract_palette",
             "inspect_image_metadata",
             "cancel_job",

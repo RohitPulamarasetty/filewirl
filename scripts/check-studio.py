@@ -96,6 +96,33 @@ def main():
         assert digest(preview_source)==preview_before
         assert set(work.iterdir())==files_before|{receipt}
         print("Native mounted preview → token IPC: 2048 px bound, EXIF orientation, sRGB pixels, alpha-correct edges, no metadata/image outputs and unchanged original.")
+        settings={"width":256,"height":192,"keep_aspect":False,"rotate":90,"adjustments":{"exposure":10},"name_template":"{name}-{n}-{width}x{height}"}
+        receipt=work / "edit-preview.json"
+        files_before=set(work.iterdir())
+        run(binary,["--smoke",source,receipt,"--edit-preview","--settings",json.dumps(settings)])
+        trial=json.loads(receipt.read_text())
+        assert trial["error"] is None and not trial["cancelled"] and trial["cache_removed"],trial
+        assert set(work.iterdir())==files_before|{receipt} and digest(source)==before
+        preview_png=base64.b64decode(trial["preview"]["image"].split(",",1)[1],validate=True)
+        receipt=work / "edit-preview-save.json"
+        run(binary,["--smoke",source,receipt,"--settings",json.dumps(settings)])
+        saved=json.loads(receipt.read_text())
+        assert not saved["result"]["failures"] and len(saved["outputs"])==1,saved
+        saved_path=Path(saved["outputs"][0])
+        assert digest(saved_path)==trial["sha256"] and saved_path.stat().st_size==trial["preview"]["bytes"]
+        with Image.open(io.BytesIO(preview_png)) as raster,Image.open(saved_path) as final:
+            assert raster.size==final.size==(192,256)
+            assert raster.convert("RGBA").tobytes()==final.convert("RGBA").tobytes()
+        assert digest(source)==before
+        print("Native edit trial → same worker/settings → Save: byte-identical encode, independent display pixels/dimensions, no user image outputs during preview and temporary folder removed before response.")
+        for mode in ["cancel","close"]:
+            receipt=work / (mode+"-edit-preview.json")
+            files_before=set(work.iterdir())
+            run(binary,["--smoke",source,receipt,"--edit-preview","--"+mode+"-on-preview"])
+            stopped=json.loads(receipt.read_text())
+            assert stopped["cancelled"] and stopped["preview"] is None and stopped["error"] and stopped["cache_removed"],stopped
+            assert set(work.iterdir())==files_before|{receipt} and digest(source)==before
+            print(f"Native {mode} during edit preview: no preview result/user image outputs, temporary folder removed, original unchanged and process exited.")
         crop = {"x": 64, "y": 80, "width": 256, "height": 192}
         receipt = work / "crop.json"
         run(binary, ["--smoke", source, receipt, "--crop", json.dumps(crop)])

@@ -6,7 +6,11 @@
   import { revealAppearance } from "../../../website/appearance-reveal.js";
   import ImageViewer from "./ImageViewer.svelte";
   import ImageThumbnail from "./ImageThumbnail.svelte";
-  import { requestPreview, clearPreviewCache } from "./previewClient";
+  import {
+    requestPreview,
+    clearPreviewCache,
+    runPreviewOperation,
+  } from "./previewClient";
   import CropPreview from "./CropPreview.svelte";
   import NavIcon from "./NavIcon.svelte";
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
@@ -27,6 +31,14 @@
       icc: boolean;
       editable: boolean;
     };
+  };
+  type EditedPreview = {
+    input_id: string;
+    width: number;
+    height: number;
+    bytes: number;
+    image: string | null;
+    metadata_retained: string[];
   };
   type ResultItem = {
     metadata_retained?: string[];
@@ -351,28 +363,130 @@
   let licenses = $state("");
   let licenseTitle = $state("Apache License 2.0");
   let runButton = $state<HTMLButtonElement>();
+  let editButton = $state<HTMLButtonElement>();
+  let editedPreview = $state<EditedPreview | null>(null);
+  let editedSignature = $state("");
+  let showingEdit = $state(false);
+  let editingPreview = $state(false);
+  let editAbort: AbortController | undefined;
   let previewTicket = 0;
   let previewAbort: AbortController | undefined;
   let previewZoom = $state("fit");
   const selected = $derived(files.find((f) => f.id === selectedId));
   const output = $derived(results.find((r) => r.input_id === selectedId));
+  const currentEdit = $derived(
+    editedPreview?.input_id === selectedId ? editedPreview : null,
+  );
+  const activeCopy = $derived(
+    showingEdit && currentEdit
+      ? { ...currentEdit, name: "Edit preview" }
+      : output,
+  );
+  const activeCopyPreview = $derived(
+    showingEdit && currentEdit ? currentEdit.image : outputPreview,
+  );
+  const colourBlocked = $derived(files.some((f) => !f.info.editable));
+  const imageOptions = $derived({
+    colour_policy: colourPolicy,
+    metadata: metadataPolicy,
+    name_template: namingEnabled ? nameTemplate : null,
+    name_index: namingEnabled ? nameIndex : 1,
+    image_watermark: imageWatermarkEnabled
+      ? {
+          width_percent: imageMarkWidth,
+          opacity: imageMarkOpacity,
+          anchor: imageMarkAnchor,
+          margin: imageMarkMargin,
+          allow_upscale: imageMarkUpscale,
+        }
+      : null,
+    text_watermark: textWatermarkEnabled
+      ? {
+          text: watermarkText,
+          font_size: watermarkSize,
+          opacity: watermarkOpacity,
+          anchor: watermarkAnchor,
+          margin: watermarkMargin,
+          colour: rgba(watermarkColour).slice(0, 3),
+        }
+      : null,
+    canvas: canvasEnabled
+      ? {
+          width: canvasWidth,
+          height: canvasHeight,
+          anchor: canvasAnchor,
+          background: rgba(canvasColour, canvasTransparent),
+        }
+      : null,
+    border: borderEnabled
+      ? { width: borderWidth, colour: rgba(borderColour) }
+      : null,
+    adjustments: adjusting
+      ? {
+          grayscale,
+          exposure: Math.round(exposure * 10),
+          contrast,
+          saturation,
+        }
+      : {},
+    background: [1, 3, 5].map((i) => parseInt(background.slice(i, i + 2), 16)),
+    crop: cropping
+      ? { x: cropX, y: cropY, width: cropWidth, height: cropHeight }
+      : null,
+    quality: format === "jpeg" ? quality : null,
+    width: resize && !colourBlocked && resizeMode !== "percent" ? width : null,
+    height:
+      resize &&
+      !colourBlocked &&
+      (resizeMode === "fit" || resizeMode === "exact")
+        ? height
+        : null,
+    resize_percent:
+      resize && !colourBlocked && resizeMode === "percent" ? percent : null,
+    keep_aspect: !resize || resizeMode !== "exact",
+    allow_upscale: resize && allowUpscale,
+    rotate,
+    flip_horizontal: flipH,
+    flip_vertical: flipV,
+    target_bytes: format === "jpeg" && targetEnabled ? targetKB * 1000 : null,
+    min_quality: Math.min(40, quality),
+    allow_downscale: allowDownscale,
+  });
+  const previewOptions = $derived({
+    ...imageOptions,
+    name_index:
+      imageOptions.name_index +
+      Math.max(
+        0,
+        files.findIndex((file) => file.id === selectedId),
+      ),
+  });
+  const editSignature = $derived(
+    JSON.stringify({
+      id: selectedId,
+      format,
+      options: previewOptions,
+      watermark: imageWatermarkEnabled ? watermarkImage?.id : null,
+    }),
+  );
+  const editStale = $derived(
+    !!currentEdit && editedSignature !== editSignature,
+  );
   const metadataTarget = $derived(
     metadataSource === "saved" ? output?.id : selectedId,
   );
   const paletteTarget = $derived(
     paletteSource === "saved" ? output?.id : selectedId,
   );
-  const colourBlocked = $derived(files.some((f) => !f.info.editable));
   const flattenBlocked = $derived(
     format === "jpeg" && files.some((f) => !f.info.editable && f.info.alpha),
   );
-  const optionsValid = $derived(
+  const settingsValid = $derived(
     cropValid &&
       !metadataBlocked &&
       watermarkValid &&
       imageMarkValid &&
       namingValid &&
-      (outputMode === "originals" || !!outputFolder) &&
       (!canvasEnabled ||
         (Number.isInteger(canvasWidth) &&
           Number.isInteger(canvasHeight) &&
@@ -418,6 +532,9 @@
       (!targetEnabled ||
         format !== "jpeg" ||
         (Number.isInteger(targetKB) && targetKB > 0 && targetKB <= 131072)),
+  );
+  const optionsValid = $derived(
+    settingsValid && (outputMode === "originals" || !!outputFolder),
   );
   const sizes = (n: number) =>
     new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(
@@ -489,6 +606,8 @@
     if (picked.map((f) => f.id).join() === files.map((f) => f.id).join())
       return;
     clearPreviewCache();
+    editedPreview = null;
+    showingEdit = false;
     files = picked;
     cropping = false;
     selectedId = files[0]?.id ?? "";
@@ -657,6 +776,8 @@
     try {
       await invoke("clear_selection");
       clearPreviewCache();
+      editedPreview = null;
+      showingEdit = false;
       files = [];
       cropping = false;
       selectedId = "";
@@ -667,6 +788,72 @@
       after = false;
     } catch (e) {
       error = message(e);
+    }
+  }
+  async function previewEdits() {
+    if (
+      busy ||
+      choosing ||
+      !selected ||
+      flattenBlocked ||
+      exportBlocked ||
+      !settingsValid
+    )
+      return;
+    busy = true;
+    editingPreview = true;
+    error = "";
+    const controller = new AbortController();
+    editAbort = controller;
+    const id = selected.id,
+      signature = editSignature;
+    const previewFormat = format,
+      options = previewOptions;
+    const watermark = imageWatermarkEnabled ? watermarkImage?.id : null;
+    status = "Preparing an edit preview. Nothing will be saved…";
+    const progress = new Channel<{ input_id: string; stage: string }>();
+    progress.onmessage = (event) => {
+      if (editingPreview)
+        status =
+          event.stage === "committing"
+            ? "Finalizing edit preview…"
+            : `${stages[event.stage] ?? "Processing…"} Preview only.`;
+    };
+    try {
+      const result = await runPreviewOperation(
+        () =>
+          invoke<EditedPreview>("preview_edits", {
+            id,
+            format: previewFormat,
+            options,
+            attachments: { watermark_id: watermark },
+            progress,
+          }),
+        controller.signal,
+      );
+      if (controller.signal.aborted) {
+        status = "Preview stopped. Nothing saved.";
+        return;
+      }
+      editedPreview = result;
+      editedSignature = signature;
+      if (selectedId === id) {
+        showingEdit = true;
+        after = true;
+        comparing = false;
+        previewZoom = "fit";
+      }
+      status = "Edit preview ready. Nothing saved.";
+    } catch (e) {
+      if (controller.signal.aborted) status = "Preview stopped. Nothing saved.";
+      else {
+        error = message(e);
+        status = "The preview could not be prepared. Nothing saved.";
+      }
+    } finally {
+      editingPreview = false;
+      editAbort = undefined;
+      busy = false;
     }
   }
   async function run() {
@@ -684,6 +871,8 @@
     results = [];
     failures = [];
     after = false;
+    editedPreview = null;
+    showingEdit = false;
     status = "Preparing your new files…";
     const progress = new Channel<{ input_id: string; stage: string }>();
     progress.onmessage = (event) => {
@@ -699,78 +888,7 @@
             outputMode === "folder" ? outputFolder?.id : null,
         },
         format,
-        options: {
-          colour_policy: colourPolicy,
-          metadata: metadataPolicy,
-          name_template: namingEnabled ? nameTemplate : null,
-          name_index: namingEnabled ? nameIndex : 1,
-          image_watermark: imageWatermarkEnabled
-            ? {
-                width_percent: imageMarkWidth,
-                opacity: imageMarkOpacity,
-                anchor: imageMarkAnchor,
-                margin: imageMarkMargin,
-                allow_upscale: imageMarkUpscale,
-              }
-            : null,
-          text_watermark: textWatermarkEnabled
-            ? {
-                text: watermarkText,
-                font_size: watermarkSize,
-                opacity: watermarkOpacity,
-                anchor: watermarkAnchor,
-                margin: watermarkMargin,
-                colour: rgba(watermarkColour).slice(0, 3),
-              }
-            : null,
-          canvas: canvasEnabled
-            ? {
-                width: canvasWidth,
-                height: canvasHeight,
-                anchor: canvasAnchor,
-                background: rgba(canvasColour, canvasTransparent),
-              }
-            : null,
-          border: borderEnabled
-            ? { width: borderWidth, colour: rgba(borderColour) }
-            : null,
-          adjustments: adjusting
-            ? {
-                grayscale,
-                exposure: Math.round(exposure * 10),
-                contrast,
-                saturation,
-              }
-            : {},
-          background: [1, 3, 5].map((i) =>
-            parseInt(background.slice(i, i + 2), 16),
-          ),
-          crop: cropping
-            ? { x: cropX, y: cropY, width: cropWidth, height: cropHeight }
-            : null,
-          quality: format === "jpeg" ? quality : null,
-          width:
-            resize && !colourBlocked && resizeMode !== "percent" ? width : null,
-          height:
-            resize &&
-            !colourBlocked &&
-            (resizeMode === "fit" || resizeMode === "exact")
-              ? height
-              : null,
-          resize_percent:
-            resize && !colourBlocked && resizeMode === "percent"
-              ? percent
-              : null,
-          keep_aspect: !resize || resizeMode !== "exact",
-          allow_upscale: resize && allowUpscale,
-          rotate,
-          flip_horizontal: flipH,
-          flip_vertical: flipV,
-          target_bytes:
-            format === "jpeg" && targetEnabled ? targetKB * 1000 : null,
-          min_quality: Math.min(40, quality),
-          allow_downscale: allowDownscale,
-        },
+        options: imageOptions,
         progress,
       });
       results = receipt.results;
@@ -787,6 +905,7 @@
     }
   }
   async function cancel() {
+    editAbort?.abort();
     status = "Stopping after the current safe checkpoint…";
     try {
       await invoke("cancel_job");
@@ -856,6 +975,7 @@
           palette?: boolean;
           metadata?: boolean;
           preview?: boolean;
+          edit_preview?: boolean;
           drop_smoke?: boolean;
           resize?: {
             metadata?: MetadataPolicy;
@@ -895,6 +1015,9 @@
             resize_percent?: number;
             keep_aspect: boolean;
             allow_upscale: boolean;
+            rotate: number;
+            flip_horizontal: boolean;
+            flip_vertical: boolean;
           };
           crop?: { x: number; y: number; width: number; height: number };
         }>("selection");
@@ -981,6 +1104,9 @@
           height = value.height ?? 1200;
           percent = value.resize_percent ?? 50;
           allowUpscale = value.allow_upscale;
+          rotate = value.rotate;
+          flipH = value.flip_horizontal;
+          flipV = value.flip_vertical;
         }
         if (initial.crop) {
           cropping = true;
@@ -998,6 +1124,7 @@
           await tick();
           if (initial.metadata) metadataButton?.click();
           else if (initial.palette) paletteButton?.click();
+          else if (initial.edit_preview) editButton?.click();
           else if (!initial.preview) runButton?.click();
         }
       } catch {
@@ -1189,6 +1316,7 @@
                 class:selected={file.id === selectedId}
                 onclick={() => {
                   selectedId = file.id;
+                  showingEdit = false;
                   after = false;
                 }}
                 aria-pressed={file.id === selectedId}
@@ -1219,10 +1347,12 @@
               <span>
                 {comparing
                   ? "COMPARE"
-                  : after && output
-                    ? "NEW COPY"
+                  : after && activeCopy
+                    ? showingEdit
+                      ? "EDIT PREVIEW"
+                      : "NEW COPY"
                     : "ORIGINAL"}
-              </span>{#if output}<div
+              </span>{#if output || currentEdit}<div
                   class="view-switch"
                   aria-label="Preview version"
                 >
@@ -1235,16 +1365,27 @@
                     aria-pressed={!after && !comparing}
                   >
                     Before
-                  </button><button
-                    class:active={after && !comparing}
-                    onclick={() => {
-                      after = true;
-                      comparing = false;
-                    }}
-                    aria-pressed={after && !comparing}
-                  >
-                    After
-                  </button>{#if inputPreview && outputPreview}<button
+                  </button>{#if output}<button
+                      class:active={after && !showingEdit && !comparing}
+                      onclick={() => {
+                        after = true;
+                        showingEdit = false;
+                        comparing = false;
+                      }}
+                      aria-pressed={after && !showingEdit && !comparing}
+                    >
+                      After
+                    </button>{/if}{#if currentEdit}<button
+                      class:active={after && showingEdit && !comparing}
+                      aria-pressed={after && showingEdit && !comparing}
+                      onclick={() => {
+                        showingEdit = true;
+                        after = true;
+                        comparing = false;
+                      }}
+                    >
+                      Edit preview
+                    </button>{/if}{#if inputPreview && activeCopyPreview}<button
                       class:active={comparing}
                       aria-pressed={comparing}
                       onclick={() => (comparing = true)}
@@ -1253,7 +1394,7 @@
                     </button>{/if}
                 </div>{/if}
             </div>
-            {#if inputPreview && !cropping && !previewLoading}
+            {#if inputPreview && (!cropping || after || comparing) && !previewLoading}
               <label class="preview-zoom">
                 Preview zoom
                 <select bind:value={previewZoom}>
@@ -1275,12 +1416,17 @@
                 !!inputPreview}
               class:comparison-stage={comparing &&
                 !!inputPreview &&
-                !!outputPreview}
+                !!activeCopyPreview}
             >
               {#if previewLoading}<p>
                   Preparing preview…
-                </p>{:else if comparing && inputPreview && outputPreview && selected && output}
-                <div class="comparison" aria-label="Original and saved result">
+                </p>{:else if comparing && inputPreview && activeCopyPreview && selected && activeCopy}
+                <div
+                  class="comparison"
+                  aria-label={showingEdit
+                    ? "Original and edit preview"
+                    : "Original and saved result"}
+                >
                   <figure>
                     <ImageViewer
                       source={inputPreview}
@@ -1297,20 +1443,24 @@
                   </figure>
                   <figure>
                     <ImageViewer
-                      source={outputPreview}
-                      name={`Saved ${output.name}`}
+                      source={activeCopyPreview}
+                      name={`${showingEdit ? "Preview" : "Saved"} ${activeCopy.name}`}
                       zoom={previewZoom}
                     />
                     <figcaption>
-                      <strong>Saved copy</strong><span>
-                        {output.width} × {output.height} · {sizes(output.bytes)}
+                      <strong>
+                        {showingEdit ? "Edit preview" : "Saved copy"}
+                      </strong><span>
+                        {activeCopy.width} × {activeCopy.height} · {sizes(
+                          activeCopy.bytes,
+                        )}
                       </span>
                     </figcaption>
                   </figure>
                 </div>
-              {:else if after && outputPreview}<ImageViewer
-                  source={outputPreview}
-                  name={`New copy of ${selected?.name}`}
+              {:else if after && activeCopyPreview}<ImageViewer
+                  source={activeCopyPreview}
+                  name={`${showingEdit ? "Edit preview" : "New copy"} of ${selected?.name}`}
                   zoom={previewZoom}
                 />
               {:else if !after && inputPreview}
@@ -1359,19 +1509,32 @@
             <div class="image-caption">
               <strong>
                 {comparing
-                  ? "Original and saved copy"
-                  : after && output
-                    ? output.name
+                  ? showingEdit
+                    ? "Original and edit preview"
+                    : "Original and saved copy"
+                  : after && activeCopy
+                    ? activeCopy.name
                     : selected?.name}
               </strong><span>
                 {comparing
-                  ? "Scaled previews · sizes from the actual files"
-                  : after && output
-                    ? `${output.width} × ${output.height} · ${sizes(output.bytes)}`
+                  ? showingEdit
+                    ? "Trial encode · nothing saved"
+                    : "Scaled previews · sizes from the actual files"
+                  : after && activeCopy
+                    ? `${activeCopy.width} × ${activeCopy.height} · ${sizes(activeCopy.bytes)}`
                     : `${selected?.info.width} × ${selected?.info.height} · ${sizes(selected?.info.bytes ?? 0)}`}
               </span>
             </div>
-            {#if output}<div class="result-note">
+            {#if currentEdit && showingEdit}<p
+                class="edit-preview-note"
+                role="status"
+              >
+                {editStale
+                  ? "Settings changed. Update the edit preview."
+                  : "Preview only. Nothing saved."}
+                Saving processes the current originals again.
+              </p>{/if}
+            {#if output && !showingEdit}<div class="result-note">
                 <span>
                   ✓ New copy saved{selected && selected.info.bytes > 0
                     ? output.bytes < selected.info.bytes
@@ -1962,7 +2125,24 @@
                     : outputMode === "folder" && !outputFolder
                       ? "Choose an output folder."
                       : "Check the settings above and their displayed limits."}
-              </p>{/if}<button
+              </p>{/if}
+            <button
+              bind:this={editButton}
+              class="preview-edit"
+              onclick={previewEdits}
+              disabled={busy ||
+                choosing ||
+                flattenBlocked ||
+                exportBlocked ||
+                !settingsValid}
+            >
+              {editingPreview
+                ? "Preparing preview…"
+                : editStale
+                  ? "Update edit preview"
+                  : "Preview selected image"}
+            </button>
+            <button
               bind:this={runButton}
               class="run"
               onclick={run}
@@ -1973,7 +2153,9 @@
                 !optionsValid}
             >
               {busy
-                ? "Creating new files…"
+                ? editingPreview
+                  ? "Preparing preview…"
+                  : "Creating new files…"
                 : `Create ${files.length === 1 ? "new copy" : `${files.length} new copies`}`}
               <span aria-hidden="true">↗</span>
             </button>{#if busy}<button class="cancel" onclick={cancel}>
@@ -2043,7 +2225,7 @@
       <p>
         {dropState === "loading"
           ? "Checking the files. Your previous selection stays safe."
-          : "JPEG, PNG and WebP. Processing stays on your computer."}
+          : "Static JPEG, PNG, WebP, TIFF and BMP. Processing stays on your computer."}
       </p>
       {#if dropState === "loading"}<button onclick={cancelDrop}>
           Cancel selection

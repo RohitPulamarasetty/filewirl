@@ -112,7 +112,7 @@
         {
           "id": "image-preview",
           "name": "Image previews and comparison",
-          "description": "Local thumbnails, colour-managed previews up to 2048 pixels, preview zoom, keyboard panning and comparisons with saved copies. No image files are written for previews.",
+          "description": "Local thumbnails, colour-managed previews up to 2048 pixels, zoom and keyboard panning. Compare originals with saved copies or trial edits and see encoded sizes before saving; temporary trials are removed.",
           "status": "source"
         }
       ]
