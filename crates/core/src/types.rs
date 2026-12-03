@@ -209,6 +209,25 @@ impl TextWatermark {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PngCompression {
+    Fast,
+    Balanced,
+    High,
+}
+impl FromStr for PngCompression {
+    type Err = String;
+    fn from_str(value: &str) -> Result<Self, String> {
+        match value {
+            "fast" => Ok(Self::Fast),
+            "balanced" => Ok(Self::Balanced),
+            "high" => Ok(Self::High),
+            _ => Err("Choose PNG compression fast, balanced or high.".into()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ColourPolicy {
@@ -281,6 +300,7 @@ pub struct Options {
     pub crop: Option<Crop>,
     /// JPEG quality, 1–100. WebP is lossless and has no quality slider.
     pub quality: Option<u8>,
+    pub png_compression: Option<PngCompression>,
     /// Bounding box; resize keeps aspect ratio and never upscales by default.
     pub width: Option<u32>,
     pub height: Option<u32>,
@@ -313,6 +333,7 @@ impl Default for Options {
             adjustments: Adjustments::default(),
             crop: None,
             quality: None,
+            png_compression: None,
             width: None,
             height: None,
             resize_percent: None,
@@ -331,6 +352,11 @@ impl Default for Options {
 impl Options {
     pub fn validate(&self, to: Format) -> Result<(), Error> {
         self.adjustments.validate()?;
+        if to != Format::Png && self.png_compression.is_some() {
+            return Err(Error::InvalidOptions(
+                "PNG compression is available only for PNG output.".into(),
+            ));
+        }
         if to == Format::Bmp && self.metadata.any() {
             return Err(Error::InvalidOptions(
                 "BMP cannot retain EXIF metadata. Turn off retention or choose another format."
@@ -524,6 +550,7 @@ pub struct Capability {
     pub supports_resize_percent: bool,
     pub supports_exact_resize: bool,
     pub supports_quality: bool,
+    pub png_compression: Vec<PngCompression>,
     pub supports_target_bytes: bool,
     pub animation: bool,
 }
@@ -548,6 +575,7 @@ pub struct Completed {
     pub width: u32,
     pub height: u32,
     pub quality: Option<u8>,
+    pub png_compression: Option<PngCompression>,
     pub duration_ms: u128,
     pub metadata_removed: bool,
     pub metadata_retained: Vec<String>,

@@ -18,6 +18,7 @@
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import logo from "../../../assets/brand/filewirl-192.png";
+  type PngCompression = "fast" | "balanced" | "high";
   type Format = "webp" | "png" | "jpeg" | "tiff" | "bmp";
   type FileItem = {
     id: string;
@@ -33,6 +34,7 @@
     };
   };
   type EditedPreview = {
+    png_compression?: PngCompression | null;
     input_id: string;
     width: number;
     height: number;
@@ -41,6 +43,7 @@
     metadata_retained: string[];
   };
   type ResultItem = {
+    png_compression?: PngCompression | null;
     metadata_retained?: string[];
     id: string;
     name: string;
@@ -328,6 +331,7 @@
     saturation = 0;
   }
   let quality = $state(85);
+  let pngCompression = $state<PngCompression>("fast");
   let targetEnabled = $state(false);
   let targetKB = $state(100);
   let allowDownscale = $state(false);
@@ -434,6 +438,7 @@
       ? { x: cropX, y: cropY, width: cropWidth, height: cropHeight }
       : null,
     quality: format === "jpeg" ? quality : null,
+    png_compression: format === "png" ? pngCompression : null,
     width: resize && !colourBlocked && resizeMode !== "percent" ? width : null,
     height:
       resize &&
@@ -968,6 +973,7 @@
         await invoke("subscribe_image_drop", { updates });
         const initial = await invoke<{
           files: FileItem[];
+          format?: Format;
           watermark?: FileItem;
           destination?: OutputFolder;
           smoke: boolean;
@@ -978,6 +984,7 @@
           edit_preview?: boolean;
           drop_smoke?: boolean;
           resize?: {
+            png_compression?: PngCompression | null;
             metadata?: MetadataPolicy;
             name_template?: string;
             name_index?: number;
@@ -1021,6 +1028,7 @@
           };
           crop?: { x: number; y: number; width: number; height: number };
         }>("selection");
+        if (initial.format) format = initial.format;
         dropSmoke = !!initial.drop_smoke;
         files = initial.files;
         watermarkImage = initial.watermark ?? null;
@@ -1029,6 +1037,7 @@
         selectedId = files[0]?.id ?? "";
         if (initial.resize) {
           const value = initial.resize;
+          if (value.png_compression) pngCompression = value.png_compression;
           resize = !!(value.width || value.height || value.resize_percent);
           if (value.metadata) metadataPolicy = value.metadata;
           if (value.name_template) {
@@ -1583,6 +1592,19 @@
                     ? "BMP cannot retain ICC data. Choose Convert to sRGB or another output format."
                     : "This profile cannot be converted safely yet."}
                 </p>{/if}
+              {#if format === "png"}
+                <label class="input-row">
+                  PNG compression<select bind:value={pngCompression}>
+                    <option value="fast">Fast</option><option value="balanced">
+                      Balanced
+                    </option><option value="high">High effort</option>
+                  </select>
+                </label>
+                <p class="help">
+                  All levels retain pixel values. Higher effort may take longer.
+                  Preview edits to compare the measured file size.
+                </p>
+              {/if}
               {#if format === "jpeg"}<label class="input-row">
                   JPEG background<input type="color" bind:value={background} />
                 </label><label for="quality">

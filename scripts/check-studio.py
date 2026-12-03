@@ -123,6 +123,40 @@ def main():
             assert stopped["cancelled"] and stopped["preview"] is None and stopped["error"] and stopped["cache_removed"],stopped
             assert set(work.iterdir())==files_before|{receipt} and digest(source)==before
             print(f"Native {mode} during edit preview: no preview result/user image outputs, temporary folder removed, original unchanged and process exited.")
+        png_source=work / "png-compression.png"
+        png_profile=ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+        png_exif=Image.Exif(); png_exif[274]=6; png_exif[315]="Compression fixture"
+        png_raster=Image.new("RGBA",(512,256))
+        png_raster.putdata([((x//32)*15,(y//32)*25,90,20+(y//64)*60) for y in range(256) for x in range(512)])
+        png_raster.save(png_source,compress_level=0,icc_profile=png_profile,exif=png_exif)
+        png_before=digest(png_source)
+        with Image.open(png_source) as original:
+            expected_png=ImageOps.exif_transpose(original).convert("RGBA").tobytes()
+        png_sizes={}
+        for effort in ["fast","balanced","high"]:
+            receipt=work / ("png-"+effort+".json")
+            run(binary,["--smoke",png_source,receipt,"--to","png","--settings",json.dumps({"png_compression":effort,"metadata":{"authorship":True}})])
+            payload=json.loads(receipt.read_text())
+            assert not payload["result"]["failures"] and len(payload["outputs"])==1,payload
+            result=payload["result"]["results"][0]
+            assert result["png_compression"]==effort,result
+            png_output=Path(payload["outputs"][0]); png_sizes[effort]=png_output.stat().st_size
+            assert png_sizes[effort]==result["bytes"]
+            with Image.open(png_output) as decoded:
+                assert decoded.size==(256,512)
+                assert decoded.convert("RGBA").tobytes()==expected_png
+                assert decoded.info.get("icc_profile")==png_profile
+                assert decoded.getexif().get(315)=="Compression fixture" and decoded.getexif().get(274)==1
+            assert digest(png_source)==png_before
+        assert png_sizes["high"]<png_sizes["fast"],png_sizes
+        receipt=work / "png-high-preview.json"
+        files_before=set(work.iterdir())
+        run(binary,["--smoke",png_source,receipt,"--to","png","--edit-preview","--settings",json.dumps({"png_compression":"high","metadata":{"authorship":True}})])
+        trial=json.loads(receipt.read_text())
+        assert trial["error"] is None and trial["cache_removed"] and trial["preview"]["png_compression"]=="high",trial
+        assert trial["sha256"]==digest(png_output) and trial["preview"]["bytes"]==png_sizes["high"]
+        assert set(work.iterdir())==files_before|{receipt} and digest(png_source)==png_before
+        print("Native PNG fast/balanced/high controls → worker: independent exact RGBA/orientation/ICC/selected EXIF, measured fixture compression benefit and byte-identical high-effort trial/Save with temporary cleanup.")
         crop = {"x": 64, "y": 80, "width": 256, "height": 192}
         receipt = work / "crop.json"
         run(binary, ["--smoke", source, receipt, "--crop", json.dumps(crop)])

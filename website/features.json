@@ -22,7 +22,7 @@
         {
           "id": "image-compress",
           "name": "Compress images",
-          "description": "Choose JPEG quality and measure the saved file size.",
+          "description": "Choose JPEG quality or lossless PNG encoding effort. Preview edits and compare measured file sizes before saving.",
           "status": "source"
         },
         {
