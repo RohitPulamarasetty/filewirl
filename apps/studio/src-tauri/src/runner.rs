@@ -121,6 +121,7 @@ pub fn convert(
     format: Format,
     options: &Options,
     watermark_input: Option<&Path>,
+    output_dir: Option<&Path>,
     job: &ActiveJob,
     progress: impl Fn(String),
 ) -> Result<Completed, String> {
@@ -129,7 +130,7 @@ pub fn convert(
         input: input.to_owned(),
         to: format,
         options: options.clone(),
-        output_dir: None,
+        output_dir: output_dir.map(Path::to_owned),
         watermark_input: watermark_input.map(Path::to_owned),
     };
     execute(&request, job, |stage, _, _| progress(stage))
@@ -282,6 +283,7 @@ mod tests {
                 Path::new("missing.png"),
                 Format::Png,
                 &Options::default(),
+                None,
                 None,
                 &job,
                 |_| {}

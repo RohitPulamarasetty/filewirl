@@ -104,6 +104,8 @@ try {
               }
               if (command === "selection")
                 return { files: [], smoke: false, checksum: false };
+              if (command === "choose_output_directory")
+                return { id: "output-folder-token", name: "Exports" };
               if (command === "choose_watermark")
                 return { ...file, id: "watermark-token", name: "logo.png" };
               if (command === "choose_images")
@@ -526,7 +528,10 @@ try {
       const watermarkRequest = await page.evaluate(() =>
         window.__cropRequests.at(-1),
       );
-      assert.equal(watermarkRequest.watermarkId, "watermark-token");
+      assert.equal(
+        watermarkRequest.attachments.watermark_id,
+        "watermark-token",
+      );
       assert.deepEqual(watermarkRequest.options.image_watermark, {
         width_percent: 30,
         opacity: 60,
@@ -554,6 +559,63 @@ try {
       await page
         .getByRole("checkbox", { name: "Image watermark", exact: true })
         .uncheck();
+      await page
+        .getByRole("combobox", { name: "Save new files", exact: true })
+        .selectOption("folder");
+      assert(await run.isDisabled());
+      await page
+        .getByRole("button", { name: "Choose output folder", exact: true })
+        .click();
+      await page
+        .getByRole("checkbox", { name: "Custom filenames", exact: true })
+        .check();
+      await page
+        .getByRole("textbox", { name: "Filename template", exact: true })
+        .fill("{name}-{width}x{height}-{n}");
+      await field("Start number").fill("3");
+      await run.click();
+      const namedRequest = await page.evaluate(() =>
+        window.__cropRequests.at(-1),
+      );
+      assert.equal(
+        namedRequest.attachments.output_directory_id,
+        "output-folder-token",
+      );
+      assert.equal(
+        namedRequest.options.name_template,
+        "{name}-{width}x{height}-{n}",
+      );
+      assert.equal(namedRequest.options.name_index, 3);
+      await page
+        .getByRole("textbox", { name: "Filename template", exact: true })
+        .fill("../escape");
+      assert(await run.isDisabled());
+      await page
+        .getByRole("textbox", { name: "Filename template", exact: true })
+        .fill("{unknown}");
+      assert(await run.isDisabled());
+      await page
+        .getByRole("textbox", { name: "Filename template", exact: true })
+        .fill("photo-{n}");
+      await field("Start number").fill("1000000");
+      assert(await run.isDisabled());
+      await field("Start number").fill("3");
+      const exportAudit = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+        .analyze();
+      assert.deepEqual(
+        exportAudit.violations.map((v) => ({
+          id: v.id,
+          nodes: v.nodes.map((n) => n.target),
+        })),
+        [],
+      );
+      await page
+        .getByRole("checkbox", { name: "Custom filenames", exact: true })
+        .uncheck();
+      await page
+        .getByRole("combobox", { name: "Save new files", exact: true })
+        .selectOption("originals");
 
       if (process.env.FILEWIRL_CAPTURE_DIR) {
         await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });

@@ -12,6 +12,7 @@ fn main() {
             "preview_image",
             "choose_images",
             "choose_watermark",
+            "choose_output_directory",
             "clear_selection",
             "run_job",
             "cancel_job",
