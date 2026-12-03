@@ -4,8 +4,20 @@
       "id": "macos",
       "name": "macOS",
       "icon": "assets/icons/apple.svg",
-      "description": "A macOS developer preview is being prepared. The installer is not available yet.",
-      "artifacts": []
+      "description": "Developer preview for macOS 13 or later. Apple silicon and Intel. Not notarized; macOS may require approval before opening.",
+      "artifacts": [
+        {
+          "verified": true,
+          "version": "0.1.0-preview.1",
+          "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.1.0-preview.1/Filewirl-0.1.0-preview.1-universal.dmg",
+          "sha256": "82e67fc026a790a2a99353a8a6cb680537fe8de731f284eb422ecc311b0378b9",
+          "bytes": 19102258,
+          "format": "DMG",
+          "architecture": "Apple silicon & Intel",
+          "development": true,
+          "notarized": false
+        }
+      ]
     },
     {
       "id": "windows",

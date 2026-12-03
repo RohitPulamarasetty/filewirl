@@ -90,7 +90,8 @@ def main():
         finally:
             if attached:
                 run("hdiutil", "detach", mount)
-        digest = hashlib.file_digest(image.open("rb"), "sha256").hexdigest()
+        with image.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
         size = image.stat().st_size
         os.link(image, output)  # atomic no-clobber commit on the same volume
     print(json.dumps({"file": output.name, "sha256": digest, "bytes": size, "app_version": info["CFBundleShortVersionString"], "architecture": "Apple silicon & Intel", "development": True, "notarized": False}))

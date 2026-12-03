@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "availability": "Image tools and SHA-256 checksums work from source. The catalogue also includes planned tools; desktop installers are not yet released.",
+  "availability": "Image tools and SHA-256 checksums work in the macOS developer preview and from source. The catalogue also includes planned tools; Windows/Linux installers are not yet available.",
   "statuses": {
     "source": "Working in source",
     "development": "In development",
@@ -22,7 +22,7 @@
         {
           "id": "image-compress",
           "name": "Compress images",
-          "description": "Choose JPEG quality, lossless PNG encoding effort, or WebP lossless/lossy mode with quality 1–100. Lossy WebP keeps alpha lossless and supports up to 8 million output pixels. Preview edits and compare measured file sizes before saving.",
+          "description": "Choose JPEG quality, lossless PNG encoding effort, or WebP lossless/lossy mode with quality 1\u2013100. Lossy WebP keeps alpha lossless and supports up to 8 million output pixels. Preview edits and compare measured file sizes before saving.",
           "status": "source"
         },
         {
