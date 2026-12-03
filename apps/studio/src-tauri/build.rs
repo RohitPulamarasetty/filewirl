@@ -2,6 +2,10 @@ fn main() {
     let attributes =
         tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
             "selection",
+            "animation_selection",
+            "choose_animation",
+            "preview_animation",
+            "save_animation_frame",
             "subscribe_image_drop",
             "enable_image_drop",
             "cancel_image_drop",

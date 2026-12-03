@@ -39,6 +39,9 @@ fn blocks(bytes: &[u8], at: &mut usize) -> Result<(), Error> {
 // Validate all framing before a decoder can allocate from logical dimensions.
 // Static operations deliberately reject animation, text graphics and ICC data.
 pub(crate) fn check(bytes: &[u8]) -> Result<(), Error> {
+    scan(bytes, false).map(|_| ())
+}
+pub(crate) fn scan(bytes: &[u8], animated: bool) -> Result<crate::AnimationInfo, Error> {
     if bytes.len() < 13 || !matches!(&bytes[..6], b"GIF87a" | b"GIF89a") {
         return Err(invalid());
     }
@@ -62,29 +65,48 @@ pub(crate) fn check(bytes: &[u8]) -> Result<(), Error> {
         0
     };
     take(bytes, &mut at, global * 3)?;
-    let mut images = 0;
+    let mut frames = Vec::new();
+    let mut duration_ms = 0u64;
+    let mut loop_count = None;
+    let mut delay_ms = 0;
+    let mut disposal = 0;
     let mut transparency = None;
     loop {
         let marker = take(bytes, &mut at, 1)?[0];
         match marker {
             0x3b => {
-                return if images == 1 && at == bytes.len() {
-                    Ok(())
+                return if !frames.is_empty() && at == bytes.len() {
+                    Ok(crate::AnimationInfo {
+                        width,
+                        height,
+                        bytes: bytes.len() as u64,
+                        loop_count,
+                        duration_ms,
+                        frames,
+                    })
                 } else {
                     Err(invalid())
                 };
             }
             0x2c => {
-                images += 1;
-                if images > 1 {
+                if !animated && !frames.is_empty() {
                     return Err(Error::Animation);
                 }
                 let descriptor = take(bytes, &mut at, 9)?;
-                if u16_at(descriptor, 0)? != 0
-                    || u16_at(descriptor, 2)? != 0
-                    || u16_at(descriptor, 4)? != width
-                    || u16_at(descriptor, 6)? != height
+                let left = u16_at(descriptor, 0)?;
+                let top = u16_at(descriptor, 2)?;
+                let frame_width = u16_at(descriptor, 4)?;
+                let frame_height = u16_at(descriptor, 6)?;
+                if frame_width == 0
+                    || frame_height == 0
+                    || left + frame_width > width
+                    || top + frame_height > height
                     || descriptor[8] & 0x18 != 0
+                    || (!animated
+                        && (left != 0
+                            || top != 0
+                            || frame_width != width
+                            || frame_height != height))
                 {
                     return Err(invalid());
                 }
@@ -104,6 +126,26 @@ pub(crate) fn check(bytes: &[u8]) -> Result<(), Error> {
                     return Err(invalid());
                 }
                 blocks(bytes, &mut at)?;
+                if frames.len() >= 200
+                    || u64::from(width) * u64::from(height) * (frames.len() as u64 + 1)
+                        > 100_000_000
+                {
+                    return Err(Error::TooLarge);
+                }
+                frames.push(crate::AnimationFrameInfo {
+                    index: frames.len() as u16,
+                    left,
+                    top,
+                    width: frame_width,
+                    height: frame_height,
+                    delay_ms,
+                    disposal,
+                    transparent: transparency.is_some(),
+                    interlaced: descriptor[8] & 0x40 != 0,
+                });
+                duration_ms += u64::from(delay_ms);
+                delay_ms = 0;
+                disposal = 0;
                 transparency = None;
             }
             0x21 => match take(bytes, &mut at, 1)?[0] {
@@ -116,6 +158,8 @@ pub(crate) fn check(bytes: &[u8]) -> Result<(), Error> {
                     {
                         return Err(invalid());
                     }
+                    delay_ms = u16_at(control, 2)? * 10;
+                    disposal = (control[1] >> 2) & 7;
                     transparency = if control[1] & 1 != 0 {
                         Some(control[4])
                     } else {
@@ -131,7 +175,15 @@ pub(crate) fn check(bytes: &[u8]) -> Result<(), Error> {
                     if identifier == b"ICCRGBG1012" {
                         return Err(Error::Colour);
                     }
-                    blocks(bytes, &mut at)?;
+                    if animated && matches!(identifier, b"NETSCAPE2.0" | b"ANIMEXTS1.0") {
+                        let data = take(bytes, &mut at, 5)?;
+                        if data[0] != 3 || data[1] != 1 || data[4] != 0 || loop_count.is_some() {
+                            return Err(invalid());
+                        }
+                        loop_count = Some(u16::from_le_bytes([data[2], data[3]]));
+                    } else {
+                        blocks(bytes, &mut at)?;
+                    }
                 }
                 // Plain text is a visual graphic, not removable metadata.
                 _ => return Err(invalid()),

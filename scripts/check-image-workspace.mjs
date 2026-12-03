@@ -112,6 +112,58 @@ try {
                 return { id: "output-folder-token", name: "Exports" };
               if (command === "choose_watermark")
                 return { ...file, id: "watermark-token", name: "logo.png" };
+              if (command === "animation_selection") return null;
+              if (command === "choose_animation")
+                return {
+                  id: "animation-token",
+                  name: "motion.gif",
+                  bytes: 4096,
+                  info: {
+                    width: 200,
+                    height: 100,
+                    loop_count: 0,
+                    duration_ms: 60,
+                    frames: [0, 1, 2].map((index) => ({
+                      index,
+                      delay_ms: index * 20,
+                      left: 0,
+                      top: 0,
+                      width: 200,
+                      height: 100,
+                      disposal: 1,
+                      transparent: true,
+                      interlaced: false,
+                    })),
+                  },
+                };
+              if (command === "preview_animation") {
+                window.__animationPreviews ??= [];
+                window.__animationPreviews.push(args);
+                return preview;
+              }
+              if (command === "save_animation_frame") {
+                window.__animationSaves ??= [];
+                window.__animationSaves.push(args);
+                if (window.__holdAnimation) {
+                  await new Promise(
+                    (resolve) => (window.__releaseAnimation = resolve),
+                  );
+                  throw "Cancelled.";
+                }
+                return {
+                  id: "frame-token",
+                  name: `motion-frame-00${args.index + 1}.png`,
+                  index: args.index,
+                  width: 200,
+                  height: 100,
+                  bytes: 2048,
+                  delay_ms: args.index * 20,
+                };
+              }
+              if (command === "reveal_result") {
+                window.__revealed = args.id;
+                return null;
+              }
               if (command === "choose_images")
                 return [
                   file,
@@ -181,6 +233,7 @@ try {
               if (command === "cancel_job") {
                 window.__editCancelled = true;
                 window.__releaseEditPreview?.();
+                window.__releaseAnimation?.();
                 return null;
               }
               if (command === "preview_edits") {
@@ -1621,9 +1674,112 @@ try {
         await page.evaluate(() => StudioAppearance.preference()),
         "system",
       );
+      await page
+        .getByRole("button", { name: "Animation frames", exact: true })
+        .click();
+      await page
+        .getByRole("button", { name: "+ Choose GIF", exact: true })
+        .click();
+      await page
+        .getByRole("heading", { name: "motion.gif", exact: true })
+        .waitFor();
+      const frameNumber = page.getByRole("spinbutton", {
+        name: "Frame number",
+        exact: true,
+      });
+      const saveFrame = page.getByRole("button", {
+        name: "Save selected frame as PNG",
+        exact: true,
+      });
+      await frameNumber.fill("0");
+      assert(await saveFrame.isDisabled());
+      await frameNumber.fill("4");
+      assert(await saveFrame.isDisabled());
+      await frameNumber.fill("2");
+      await page
+        .getByRole("button", { name: "Preview selected frame", exact: true })
+        .click();
+      await page
+        .getByAltText("Composited frame 2 of motion.gif", { exact: true })
+        .waitFor();
+      assert.deepEqual(
+        await page.evaluate(() => window.__animationPreviews.at(-1)),
+        { id: "animation-token", index: 1 },
+      );
+      await frameNumber.fill("3");
+      await page
+        .getByText("Showing frame 2. Preview the selected frame to update.", {
+          exact: true,
+        })
+        .waitFor();
+      await saveFrame.click();
+      const revealFrame = page.getByRole("button", {
+        name: "Reveal motion-frame-003.png",
+        exact: true,
+      });
+      await revealFrame.waitFor();
+      await revealFrame.click();
+      assert.equal(await page.evaluate(() => window.__revealed), "frame-token");
+      const frameRequest = await page.evaluate(() =>
+        window.__animationSaves.at(-1),
+      );
+      assert.equal(frameRequest.id, "animation-token");
+      assert.equal(frameRequest.index, 2);
+      assert(!JSON.stringify(frameRequest).includes("path"));
+      const animationAudit = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+        .analyze();
+      assert.deepEqual(
+        animationAudit.violations.map((v) => v.id),
+        [],
+        JSON.stringify(
+          animationAudit.violations.map((v) => ({
+            id: v.id,
+            nodes: v.nodes.map((n) => ({
+              target: n.target,
+              summary: n.failureSummary,
+            })),
+          })),
+        ),
+      );
+      assert(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      await page.evaluate(() => window.scrollTo(0, 0));
+      if (process.env.FILEWIRL_CAPTURE_DIR)
+        await page.screenshot({
+          path: resolve(
+            process.env.FILEWIRL_CAPTURE_DIR,
+            `animation-${width}-${theme}.png`,
+          ),
+          fullPage: true,
+        });
+      await page.evaluate(() => (window.__holdAnimation = true));
+      await saveFrame.click();
+      await page
+        .getByRole("button", { name: "Cancel operation", exact: true })
+        .click();
+      await page.getByRole("alert").filter({ hasText: "Cancelled." }).waitFor();
+      assert.equal(
+        await revealFrame.count(),
+        1,
+        "Cancellation retains completed frames",
+      );
+      await page.getByRole("button", { name: /^Images/ }).click();
+      assert.equal(await revealFrame.isVisible(), false);
+      await page
+        .getByRole("button", { name: "Animation frames", exact: true })
+        .click();
+      assert(
+        await revealFrame.isVisible(),
+        "Completed frames stay available across workspace navigation",
+      );
+
       await context.close();
       console.log(
-        `✓ ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, edit trials/cancellation, PNG effort/ICO/GIF controls, saved comparison, sizes, keyboard, appearance and accessibility`,
+        `✓ ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, edit trials/cancellation, PNG effort/ICO/GIF controls, animation frame selection/extraction/cancellation, saved comparison, sizes, keyboard, appearance and accessibility`,
       );
     }
 } finally {

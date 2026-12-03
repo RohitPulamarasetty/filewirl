@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-choose-animation"
+description = "Enables the choose_animation command without any pre-configured scope."
+commands.allow = ["choose_animation"]
+
+[[permission]]
+identifier = "deny-choose-animation"
+description = "Denies the choose_animation command without any pre-configured scope."
+commands.deny = ["choose_animation"]

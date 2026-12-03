@@ -1,6 +1,8 @@
 //! Offline operations shared by desktop entry points and the CLI.
 //! Inputs are read-only; results are decoded before an exclusive final commit.
 mod adjustments;
+mod animation;
+pub use animation::{extract_animation_frame, inspect_animation, preview_animation_frame};
 mod codec;
 pub mod colour;
 mod geometry;
