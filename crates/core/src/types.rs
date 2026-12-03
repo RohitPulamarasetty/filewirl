@@ -481,6 +481,16 @@ pub struct ChecksumInfo {
     pub bytes: u64,
 }
 
+#[derive(Debug)]
+pub struct ImagePreview {
+    pub png: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+    pub source_width: u32,
+    pub source_height: u32,
+    pub has_icc_profile: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PaletteColour {
     pub rgb: [u8; 3],

@@ -108,6 +108,12 @@
           "name": "Inspect and select image metadata",
           "description": "Inspect EXIF/GPS details and explicitly keep authorship, camera, capture-date or GPS groups in JPEG, PNG, WebP and TIFF copies. Metadata removal remains the default; colour profiles are separate.",
           "status": "source"
+        },
+        {
+          "id": "image-preview",
+          "name": "Image previews and comparison",
+          "description": "Local thumbnails, colour-managed previews up to 2048 pixels, preview zoom, keyboard panning and comparisons with saved copies. No image files are written for previews.",
+          "status": "source"
         }
       ]
     },

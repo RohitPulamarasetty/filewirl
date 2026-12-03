@@ -9,10 +9,11 @@ mod naming;
 mod output;
 mod overlay;
 mod palette;
+mod preview;
 mod types;
 mod watermark;
 
-pub use codec::{convert, inspect, inspect_metadata, palette, tiff_rgb_profile};
+pub use codec::{convert, inspect, inspect_metadata, make_preview, palette, tiff_rgb_profile};
 pub use types::*;
 
 use sha2::{Digest, Sha256};

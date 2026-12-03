@@ -1,3 +1,4 @@
+#[cfg(test)]
 mod colour;
 mod runner;
 mod workspace;
