@@ -164,6 +164,25 @@
   let borderEnabled = $state(false),
     borderWidth = $state(16),
     borderColour = $state("#ffffff");
+  type OutputFolder = { id: string; name: string };
+  let outputMode = $state("originals"),
+    outputFolder = $state<OutputFolder | null>(null);
+  let namingEnabled = $state(false),
+    nameTemplate = $state("{name}-edited"),
+    nameIndex = $state(1);
+  const namingValid = $derived(
+    !namingEnabled ||
+      (nameTemplate.trim().length > 0 &&
+        new TextEncoder().encode(nameTemplate).length <= 240 &&
+        !/[\x00-\x1f\x7f/\\<>:"|?*]/.test(nameTemplate) &&
+        !nameTemplate
+          .replace(/\{(?:name|width|height|format|n)\}/g, "image")
+          .match(/[{}]/) &&
+        !/[. ]$/.test(nameTemplate) &&
+        Number.isInteger(nameIndex) &&
+        nameIndex >= 1 &&
+        nameIndex + files.length - 1 <= 1000000),
+  );
   let imageWatermarkEnabled = $state(false),
     watermarkImage = $state<FileItem | null>(null);
   let imageMarkWidth = $state(20),
@@ -287,6 +306,8 @@
     cropValid &&
       watermarkValid &&
       imageMarkValid &&
+      namingValid &&
+      (outputMode === "originals" || !!outputFolder) &&
       (!canvasEnabled ||
         (Number.isInteger(canvasWidth) &&
           Number.isInteger(canvasHeight) &&
@@ -475,6 +496,23 @@
       choosing = false;
     }
   }
+  async function chooseOutputFolder() {
+    choosing = true;
+    error = "";
+    try {
+      const folder = await invoke<OutputFolder | null>(
+        "choose_output_directory",
+      );
+      if (folder) {
+        outputFolder = folder;
+        outputMode = "folder";
+      }
+    } catch (e) {
+      error = message(e);
+    } finally {
+      choosing = false;
+    }
+  }
   async function chooseWatermark() {
     choosing = true;
     error = "";
@@ -525,10 +563,16 @@
     try {
       const receipt = await invoke<Receipt>("run_job", {
         ids: files.map((f) => f.id),
-        watermarkId: imageWatermarkEnabled ? watermarkImage?.id : null,
+        attachments: {
+          watermark_id: imageWatermarkEnabled ? watermarkImage?.id : null,
+          output_directory_id:
+            outputMode === "folder" ? outputFolder?.id : null,
+        },
         format,
         options: {
           colour_policy: colourPolicy,
+          name_template: namingEnabled ? nameTemplate : null,
+          name_index: namingEnabled ? nameIndex : 1,
           image_watermark: imageWatermarkEnabled
             ? {
                 width_percent: imageMarkWidth,
@@ -675,10 +719,13 @@
         const initial = await invoke<{
           files: FileItem[];
           watermark?: FileItem;
+          destination?: OutputFolder;
           smoke: boolean;
           checksum: boolean;
           drop_smoke?: boolean;
           resize?: {
+            name_template?: string;
+            name_index?: number;
             image_watermark?: {
               width_percent: number;
               opacity: number;
@@ -719,10 +766,17 @@
         dropSmoke = !!initial.drop_smoke;
         files = initial.files;
         watermarkImage = initial.watermark ?? null;
+        outputFolder = initial.destination ?? null;
+        if (initial.destination) outputMode = "folder";
         selectedId = files[0]?.id ?? "";
         if (initial.resize) {
           const value = initial.resize;
           resize = !!(value.width || value.height || value.resize_percent);
+          if (value.name_template) {
+            namingEnabled = true;
+            nameTemplate = value.name_template;
+            nameIndex = value.name_index ?? 1;
+          }
           if (value.image_watermark) {
             const mark = value.image_watermark;
             imageWatermarkEnabled = true;
@@ -1013,7 +1067,10 @@
                   </span>{/if}
               </button>{/each}
             <p class="selection-note">
-              Originals stay untouched.<br />New files save beside them.
+              Originals stay untouched.<br />{outputMode === "folder" &&
+              outputFolder
+                ? `New files save in ${outputFolder.name}.`
+                : "New files save beside them."}
             </p>
           </section>
           <section class="preview-area" aria-label="Image preview">
@@ -1627,6 +1684,55 @@
                   selected original. Applies before the text watermark.
                 </p>
               {/if}
+              <hr />
+              <label class="input-row">
+                Save new files<select bind:value={outputMode}>
+                  <option value="originals">Beside originals</option><option
+                    value="folder"
+                  >
+                    Selected folder
+                  </option>
+                </select>
+              </label>
+              {#if outputMode === "folder"}
+                <button
+                  class="choose watermark-picker"
+                  onclick={chooseOutputFolder}
+                  disabled={busy || choosing}
+                >
+                  Choose output folder
+                </button>
+                <p class="help">
+                  {outputFolder
+                    ? outputFolder.name
+                    : "Choose a folder to enable export."}
+                </p>
+              {/if}
+              <label class="check">
+                <input type="checkbox" bind:checked={namingEnabled} /> Custom filenames
+              </label>
+              {#if namingEnabled}
+                <label class="input-row">
+                  Filename template<input
+                    type="text"
+                    maxlength="240"
+                    bind:value={nameTemplate}
+                    spellcheck="false"
+                  />
+                </label>
+                <label class="input-row">
+                  Start number<input
+                    type="number"
+                    min="1"
+                    max="1000000"
+                    step="1"
+                    bind:value={nameIndex}
+                  />
+                </label>
+                <p class="help">
+                  {"Use {name}, {width}, {height}, {format} and {n}. The extension is added. Existing files receive a number and are never replaced."}
+                </p>
+              {/if}
               <label class="input-row rotation">
                 Rotation<select bind:value={rotate}>
                   <option value={0}>None</option><option value={90}>
@@ -1656,7 +1762,11 @@
                 Profiled transparency cannot be flattened safely yet. Choose PNG
                 or WebP.
               </p>{/if}{#if !optionsValid}<p class="error">
-                Enter whole numbers within the displayed limits.
+                {!namingValid
+                  ? "Check the filename template and sequence number."
+                  : outputMode === "folder" && !outputFolder
+                    ? "Choose an output folder."
+                    : "Check the settings above and their displayed limits."}
               </p>{/if}<button
               bind:this={runButton}
               class="run"

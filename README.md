@@ -27,6 +27,7 @@ Filewirl is a free, open-source desktop file utility being built to convert, com
 - Static JPEG, PNG, WebP, single-page 8-bit TIFF and sRGB BMP conversion. Lossless formats retain decoded samples; profiled BMP exports require explicit sRGB conversion.
 - JPEG quality and measured target-byte compression, with optional downscaling.
 - Pixel cropping with a visual preview and aspect presets, percentage or pixel resizing, explicit exact dimensions, rotation, flips and orientation normalization.
+- Export beside originals or into a chosen folder, with filename templates and ordered batch numbering. Existing files are never replaced.
 - Canvas sizing with anchor positions and transparent or coloured backgrounds, plus pixel borders.
 - Text and selected-image watermarks with nine positions, size, opacity and margins. Text supports multiline shaping and colour; the included OFL font has bounded character coverage. Image overlays retain proportions and transparency.
 - Grayscale, exposure, contrast and saturation, plus a chosen JPEG background. Supported RGB colour profiles are retained.

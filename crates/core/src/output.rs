@@ -13,6 +13,7 @@ pub(crate) fn commit(
     input: &Path,
     directory: &Path,
     extension: &str,
+    custom_stem: Option<&std::ffi::OsStr>,
     cancel: &Cancellation,
 ) -> Result<PathBuf, Error> {
     cancel.check()?;
@@ -28,8 +29,8 @@ pub(crate) fn commit(
         .tempfile_in(&directory)?;
     stage.write_all(bytes)?;
     stage.as_file().sync_all()?;
-    let stem = input
-        .file_stem()
+    let stem = custom_stem
+        .or_else(|| input.file_stem())
         .ok_or_else(|| Error::InvalidInput("The file needs a name.".into()))?;
     for attempt in 0..10_000 {
         cancel.check()?;

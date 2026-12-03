@@ -209,6 +209,28 @@ def main():
                         assert p==(0,0,0,255), (x,y,p)
         assert digest(watermark_source)==watermark_before and digest(logo_source)==logo_before
         print("Native image watermark selection token → worker: independent linear opacity, exact placement, both originals unchanged.")
+        output_directory=work / "exports"
+        output_directory.mkdir()
+        sentinel=output_directory / "watermark-256x96-5.webp"
+        sentinel.write_bytes(b"existing")
+        receipt=work / "export-names.json"
+        run(binary,["--smoke",watermark_source,receipt,"--also",adjustment_source,"--output-directory",output_directory,"--settings",json.dumps({"name_template":"{name}-{width}x{height}-{n}","name_index":5})])
+        exported=json.loads(receipt.read_text())
+        assert not exported["result"]["failures"] and len(exported["outputs"])==2, exported
+        expected_names=["watermark-256x96-5-1.webp","adjustment-16x16-6.webp"]
+        assert [result["name"] for result in exported["result"]["results"]]==expected_names, exported
+        assert {Path(path).name for path in exported["outputs"]}==set(expected_names), exported
+        originals=dict(zip(expected_names,[watermark_source,adjustment_source]))
+        for path in exported["outputs"]:
+            original=originals[Path(path).name]
+            assert Path(path).parent==output_directory.resolve()
+            with Image.open(path) as result, Image.open(original) as source_image:
+                assert result.size==source_image.size
+                assert result.convert("RGBA").tobytes()==source_image.convert("RGBA").tobytes()
+        assert sentinel.read_bytes()==b"existing"
+        assert digest(watermark_source)==watermark_before and digest(adjustment_source)==adjustment_before
+        assert len(list(output_directory.iterdir()))==3
+        print("Native output folder token and batch filename templates → worker: final dimensions, ordered numbering, collision copy, unchanged originals and existing destination.")
         for kind, mode in [("tiff","RGBA"),("bmp","RGB")]:
             fixture = work / f"native-input.{kind}"
             sample = Image.new(mode,(13,9),(33,77,121,88) if mode=="RGBA" else (33,77,121))

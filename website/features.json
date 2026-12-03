@@ -64,8 +64,8 @@
         {
           "id": "image-watermark",
           "name": "Add watermarks",
-          "description": "Apply text or image watermarks.",
-          "status": "planned"
+          "description": "Text and selected-image watermarks with size, opacity, margins and nine positions. Retains supported RGB colour profiles and alpha.",
+          "status": "source"
         },
         {
           "id": "image-metadata",
@@ -89,6 +89,12 @@
           "id": "image-batch",
           "name": "Batch image processing",
           "description": "Apply verified image operations to multiple files with per-file results.",
+          "status": "source"
+        },
+        {
+          "id": "image-export",
+          "name": "Image export folders and filenames",
+          "description": "Save image copies to a selected folder with filename templates, final dimensions and ordered batch numbering. Existing files are never replaced.",
           "status": "source"
         }
       ]

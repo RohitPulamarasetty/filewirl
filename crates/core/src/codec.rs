@@ -369,11 +369,20 @@ pub fn convert(
         .path
         .parent()
         .ok_or_else(|| Error::InvalidInput("The source has no parent folder.".into()))?;
+    let name = crate::naming::render(
+        options.name_template.as_deref(),
+        &input.path,
+        width,
+        height,
+        request.to,
+        options.name_index,
+    )?;
     let output = output::commit(
         &bytes,
         &input.path,
         request.output_dir.as_deref().unwrap_or(parent),
         request.to.extension(),
+        name.as_deref(),
         cancel,
     )?;
     Ok(Completed {
