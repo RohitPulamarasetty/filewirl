@@ -120,6 +120,12 @@
           "name": "Create icon sizes",
           "description": "Create PNG-backed ICO files with up to 16 square sizes, transparent centred padding and opt-in enlargement. Preview the largest image before saving.",
           "status": "source"
+        },
+        {
+          "id": "image-animation-frames",
+          "name": "Inspect GIF animation frames",
+          "description": "Inspect stored timing and repeats, preview an explicit frame and save its composited appearance as a new PNG. Uses transparent web-style canvas disposal; other players can differ.",
+          "status": "source"
         }
       ]
     },

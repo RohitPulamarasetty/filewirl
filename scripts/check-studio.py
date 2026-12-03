@@ -191,6 +191,50 @@ def main():
                 assert decoded.size==(25,17) and decoded.convert("RGB").tobytes()==expected.tobytes()
             assert digest(static_source)==source_before
         print("Native GIF controls → worker: independent Pillow interlaced/noninterlaced static imports and binary alpha export; byte-identical trial/Save, temporary cleanup and unchanged source.")
+        animation_corpus=work / "animation-corpus"; animation_corpus.mkdir()
+        for transparent in [False,True]:
+            for disposal in [1,2,3]:
+                frames=[]
+                for n in range(4):
+                    frame=Image.new("RGBA",(41,29),(0,0,0,0) if transparent else (180,20,30,255))
+                    for x in range(n*7,n*7+10):
+                        for y in range(7,18): frame.putpixel((x,y),(20,60+n*40,200,255))
+                    frames.append(frame)
+                fixture=animation_corpus / (f"animation-{transparent}-{disposal}.gif")
+                kwargs={"transparency":0} if transparent else {}
+                frames[0].save(fixture,save_all=True,append_images=frames[1:],duration=[0,10,20,30],loop=2,disposal=disposal,optimize=True,**kwargs)
+                info=json.loads(run(engine,["animation-info",fixture]).stdout)
+                assert info["loop_count"]==2 and info["duration_ms"]==60 and len(info["frames"])==4,info
+                assert [f["delay_ms"] for f in info["frames"]]==[0,10,20,30]
+        chromium=subprocess.run(["node",str(ROOT / "scripts/check-animation-decoder.mjs"),str(engine),str(animation_corpus)],capture_output=True,timeout=90)
+        assert chromium.returncode==0,chromium.stderr.decode(errors="replace")
+        print(chromium.stdout.decode().strip())
+        animation_source=animation_corpus / "animation-True-3.gif"
+        animation_before=digest(animation_source)
+        receipt=work / "animation-native.json"
+        run(binary,["--smoke",animation_source,receipt,"--animation"])
+        extracted=json.loads(receipt.read_text()); assert extracted["error"] is None and extracted["result"]["index"]==3,extracted
+        assert extracted["result"]["bytes"]==Path(extracted["output"]).stat().st_size
+        with Image.open(animation_source) as reference, Image.open(extracted["output"]) as decoded:
+            reference.seek(3); expected=reference.convert("RGBA"); actual=decoded.convert("RGBA")
+            assert actual.size==expected.size
+            assert all(a[3]==b[3] and (a[3]==0 or a==b) for a,b in zip(actual.get_flattened_data(),expected.get_flattened_data()))
+        assert digest(animation_source)==animation_before
+        print("Native animation selection → frame preview → Save button → worker: explicit last frame matches independent Pillow; measured bytes and original preserved.")
+        large_animation=work / "large-animation.gif"
+        animation_palette=[v for i in range(256) for v in ((i*7)%256,(i*13)%256,(i*23)%256)]
+        large_frames=[]
+        for n in range(20):
+            frame=Image.new("P",(2000,1000),n+1); frame.putpalette(animation_palette); large_frames.append(frame)
+        large_frames[0].save(large_animation,save_all=True,append_images=large_frames[1:],duration=20,disposal=1,transparency=0,loop=0)
+        large_before=digest(large_animation)
+        for mode in ["cancel","close"]:
+            receipt=work / ("frame-"+mode+".json"); before_files=set(work.iterdir())
+            run(binary,["--smoke",large_animation,receipt,"--animation","--"+mode+"-on-frame"])
+            stopped=json.loads(receipt.read_text())
+            assert stopped["cancelled"] and stopped["result"] is None and stopped["output"] is None,stopped
+            assert set(work.iterdir())==before_files|{receipt} and digest(large_animation)==large_before
+            print(f"Native {mode} during frame extraction: no output or partial receipt result; original preserved and process exited.")
         icon_source=work / "icon-source.png"
         Image.new("RGBA",(100,50),(40,80,120,128)).save(icon_source)
         icon_before=digest(icon_source)
