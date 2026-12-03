@@ -53,3 +53,23 @@ npm test
 `FILEWIRL_CHROMIUM` may point to an existing Chrome/Chromium executable. Browser checks cover complete-file dragging, touch/keyboard controls, both themes, saved/system appearance, catalogue filtering, downloads and automated accessibility.
 
 Studio’s Windows/Linux compile and unit checks use the [Tauri system prerequisites](https://v2.tauri.app/start/prerequisites/). These checks do not certify native dialogs, file-manager integration or installed application behavior; those require separate runtime testing on each platform.
+
+### Keeping one local application
+
+After building and testing a fresh combined desktop bundle, install it into the
+user Applications folder with `python3 scripts/install-macos.py /path/to/build/Filewirl.app`.
+Pass `--start-at-login` to launch the installed menu-bar host and request macOS
+Login Items registration. Quit the installed copy first. The installer checks bundle identity and signatures,
+stages on the destination volume, and validates the staged copy before replacement.
+If replacement verification fails, it restores the previous copy.
+
+Pass `--prune-builds /path/to/dedicated/builds --dry-run` to review old development
+bundles. Remove `--dry-run` to install and delete those recognized duplicate apps
+after the new copy verifies. Sources, build caches, fixtures and other applications
+are preserved. The freshly built source bundle is retained for validation.
+
+In the menu-bar Settings, enable **Start Filewirl when I log in** to register with
+macOS Login Items. System approval may be required. Shift-drag Wirl is a separate
+experimental opt-in. The Finder Service and menu-bar chooser work without Studio.
+Studio navigation supports tool search (Command/Ctrl-K), workspaces
+(Command/Ctrl-1 through 4), and a remembered compact sidebar (Command/Ctrl-\).

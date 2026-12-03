@@ -322,6 +322,56 @@ try {
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(base);
       await page.waitForLoadState("networkidle");
+      // Sidebar search, keyboard navigation and persisted compact state use the real UI.
+      if (
+        await page
+          .getByRole("button", { name: "Expand sidebar", exact: true })
+          .isVisible()
+      )
+        await page
+          .getByRole("button", { name: "Expand sidebar", exact: true })
+          .click();
+      await page
+        .getByRole("button", { name: "Collapse sidebar", exact: true })
+        .click();
+      assert.equal(
+        await page
+          .locator(".studio")
+          .evaluate((el) => el.classList.contains("sidebar-collapsed")),
+        true,
+      );
+      await page.reload();
+      await page
+        .getByRole("button", { name: "Expand sidebar", exact: true })
+        .waitFor();
+      await page.keyboard.press("Control+k");
+      const toolSearch = page.getByRole("searchbox", { name: "Find a tool" });
+      // At narrow sizes the sidebar remains compact by default; explicit expansion exposes search.
+      await toolSearch.fill("no such tool");
+      await page.getByText("No matching tool.", { exact: true }).waitFor();
+      await toolSearch.fill("sha256");
+      assert.equal(
+        await page
+          .getByRole("button", { name: "File utilities", exact: true })
+          .isVisible(),
+        true,
+      );
+      assert.equal(
+        await page
+          .getByRole("button", { name: "Images", exact: true })
+          .isVisible(),
+        false,
+      );
+      await toolSearch.fill("");
+      await page.keyboard.press("Control+4");
+      await page
+        .getByRole("heading", { name: "Inspect a GIF", exact: true })
+        .waitFor();
+      await page.keyboard.press("Control+1");
+      await page
+        .getByRole("heading", { name: "Image tools", exact: true })
+        .waitFor();
+
       await page
         .getByRole("button", { name: "+ Choose images", exact: true })
         .click();
@@ -354,6 +404,18 @@ try {
           (request) => Object.keys(request).sort().join() === "id,maxEdge",
         ),
       );
+      const webpMode = page.getByRole("combobox", {
+        name: "WebP compression",
+        exact: true,
+      });
+      await webpMode.selectOption("lossy");
+      const webpQuality = page.getByRole("slider", { name: /WebP quality/ });
+      await webpQuality.evaluate((el) => {
+        el.value = "35";
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await webpMode.selectOption("lossless");
+      assert.equal(await webpQuality.count(), 0);
       const zoom = page.getByRole("combobox", { name: "Preview zoom" });
       await zoom.selectOption("400");
       const panButton = page.getByRole("button", { name: /^Center Original/ });
@@ -487,9 +549,12 @@ try {
         .getByRole("button", { name: "Cancel operation", exact: true })
         .click();
       await page.waitForFunction(() =>
-        document
-          .querySelector('[role="status"][aria-live="polite"]')
-          ?.textContent.includes("Preview stopped"),
+        [
+          ...document.querySelectorAll('[role="status"][aria-live="polite"]'),
+        ].some(
+          (el) =>
+            el.checkVisibility() && el.textContent.includes("Preview stopped"),
+        ),
       );
       assert.equal(await page.locator(".result-note").count(), 0);
       assert.equal(await page.evaluate(() => window.__previewMaximum), 1);

@@ -1,5 +1,6 @@
 import AppKit
 import UniformTypeIdentifiers
+import ServiceManagement
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -30,6 +31,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       button.setAccessibilityLabel("Filewirl file tools")
     }
     buildMenu()
+    if CommandLine.arguments.contains("--enable-login") {
+      do { try setLoginEnabled(true) }
+      catch { showError("Filewirl could not start at login. " + error.localizedDescription) }
+    }
     NSApp.servicesProvider = self
     NSUpdateDynamicServices()
     let gestureEnabled = UserDefaults.standard.bool(forKey: "shiftGesture")
@@ -417,8 +422,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let alert = NSAlert()
     alert.messageText = "Filewirl settings"
     alert.informativeText =
-      "Shift-drag Wirl is experimental and off by default. It may conflict with apps that use Shift while dragging. The file chooser and Finder Service remain available. Processing stays local, and originals are preserved."
-    let view = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 32))
+      "Filewirl stays in the menu bar when Studio closes. Use the Finder Quick Action or enable Shift-drag to bring Wirl to your files. Shift-drag is experimental and may conflict with other apps. All processing stays on this Mac."
+    let view = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 116))
+    let login = NSButton(checkboxWithTitle: "Start Filewirl when I log in", target: nil, action: nil)
+    login.frame = NSRect(x: 0, y: 76, width: 340, height: 24)
+    login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+    let gesture = NSButton(checkboxWithTitle: "Show Wirl with Shift-drag (experimental)", target: nil, action: nil)
+    gesture.frame = NSRect(x: 0, y: 42, width: 340, height: 24)
+    gesture.state = monitor.enabled ? .on : .off
+    view.addSubview(login)
+    view.addSubview(gesture)
     let label = NSTextField(labelWithString: "Appearance")
     label.frame = NSRect(x: 0, y: 6, width: 100, height: 20)
     let appearance = NSSegmentedControl(
@@ -437,6 +450,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       let theme = FilewirlTheme.allCases[appearance.selectedSegment]
       UserDefaults.standard.set(theme.rawValue, forKey: "appearance")
       NSApp.appearance = theme.appearance
+      let requested = gesture.state == .on
+      if monitor.setEnabled(requested) {
+        UserDefaults.standard.set(requested, forKey: "shiftGesture")
+        gestureItem.state = requested ? .on : .off
+      } else {
+        showError("macOS could not start the drag observer. Use the Finder Quick Action or image chooser.")
+      }
+      do {
+        try setLoginEnabled(login.state == .on)
+      } catch {
+        showError("The login setting could not be changed. Install Filewirl in Applications and try again. " + error.localizedDescription)
+      }
+    }
+  }
+  private func setLoginEnabled(_ enabled: Bool) throws {
+    if enabled {
+      if SMAppService.mainApp.status != .enabled { try SMAppService.mainApp.register() }
+      if SMAppService.mainApp.status == .requiresApproval {
+        SMAppService.openSystemSettingsLoginItems()
+      }
+    } else if SMAppService.mainApp.status != .notRegistered {
+      try SMAppService.mainApp.unregister()
     }
   }
   @objc private func about() {

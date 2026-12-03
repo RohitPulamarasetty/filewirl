@@ -1,0 +1,64 @@
+# Filewirl implementation roadmap
+
+Filewirl is an offline desktop toolkit. This roadmap separates verified tools
+from the remaining work; the website catalogue records availability per tool.
+Resource guards and format checks protect originals and keep jobs cancellable.
+They are not account, subscription or usage quotas.
+
+## Implemented
+
+- Static JPEG, PNG, WebP, TIFF, BMP, ICO and GIF routes with explicit format,
+  colour, transparency and metadata policies.
+- Lossless WebP plus explicit lossy RGB quality controls; JPEG quality and
+  target bytes; PNG encoding effort.
+- Batch resize, crop, rotation, flips, canvas, borders, adjustments and text or
+  image watermarks. Folder exports, naming templates and collision-safe copies.
+- Colour-managed previews, measured trial encodes, original/result comparisons,
+  metadata inspection and selected retention, and palette extraction.
+- GIF timing inspection, selected-frame PNG export and complete frame folders.
+- Streaming SHA-256 verification.
+- macOS menu-bar Wirl and Finder Service, separate on-demand Studio,
+  cancellation and safe close, native appearance, login-start settings and an
+  optional experimental Shift-drag gesture.
+- Searchable Studio navigation, compact sidebar, workspace shortcuts and
+  reduced-motion-aware transitions.
+- A static website with interactive prepared samples and availability filters.
+
+## Complete the image family
+
+1. Target-byte WebP compression with a measured fitting candidate, explicit
+   downscaling, unreachable-budget errors and independently decoded outputs.
+2. Offline SVG rasterization with remote resources disabled and bounded fonts,
+   dimensions and rendered output.
+3. HEIC/HEIF and AVIF routes enabled only where the installed native or bundled
+   codec supports the exact bit depth, colour space and image cardinality.
+4. Animated-image editing and export with timing, loop and disposal preservation.
+   Static operations must never silently discard animation.
+5. Optional local background removal and upscaling, after model provenance,
+   distribution terms, quality, memory and cancellation are verified.
+
+## Extend the toolkit
+
+1. PDF page operations, previews, image export, images-to-PDF, text extraction,
+   password handling and compression. Validate page content, forms, links and
+   rendering. Genuine redaction requires content-removal verification.
+2. Audio and video conversion, compression, trim, merge, extraction and metadata
+   using a verified offline engine with real stream inspection and cancellation.
+3. Document conversions and OCR with isolated processing, explicit language/font
+   requirements and layout or recognition limits shown in previews.
+4. Archives, structured-data utilities, safe bulk naming and organization.
+5. Typed presets and repeatable workflows, then explicit opt-in watch folders.
+   Every automation should use the same validated operations as Studio and Wirl.
+
+## Desktop and release acceptance
+
+- Exercise Finder dragging, login-start approval, native file permissions,
+  keyboard navigation and assistive technology independently of processing tests.
+- Verify Windows and Linux native integration before declaring desktop support.
+- Keep one installed application. Stage and verify replacements before removing
+  prior copies; prune only recognized development bundles from explicit build
+  directories. Keep dependency caches separate from app installations.
+- Package full dependency notices. Sign and notarize release artifacts, verify
+  downloaded hashes and publish installers only after runtime acceptance.
+- Add operations to Wirl and mark catalogue entries as working only after their
+  actual engine path passes output, cancellation and original-preservation checks.
