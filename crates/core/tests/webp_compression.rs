@@ -156,7 +156,7 @@ fn settings_are_scoped_and_odd_sizes_and_transparent_edges_decode_independently(
         (Some(WebpCompression::Lossless), Some(80), None),
         (Some(WebpCompression::Lossy), Some(0), None),
         (Some(WebpCompression::Lossy), Some(101), None),
-        (Some(WebpCompression::Lossy), None, Some(1000)),
+        (Some(WebpCompression::Lossless), None, Some(1000)),
     ] {
         let options = Options {
             webp_compression: mode,

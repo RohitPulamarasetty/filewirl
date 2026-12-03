@@ -9,8 +9,8 @@ They are not account, subscription or usage quotas.
 
 - Static JPEG, PNG, WebP, TIFF, BMP, ICO and GIF routes with explicit format,
   colour, transparency and metadata policies.
-- Lossless WebP plus explicit lossy RGB quality controls; JPEG quality and
-  target bytes; PNG encoding effort.
+- Lossless WebP plus explicit lossy RGB quality controls; JPEG/WebP byte targets,
+  quality ranges, measured previews and explicit downscaling; PNG encoding effort.
 - Batch resize, crop, rotation, flips, canvas, borders, adjustments and text or
   image watermarks. Folder exports, naming templates and collision-safe copies.
 - Colour-managed previews, measured trial encodes, original/result comparisons,
@@ -26,15 +26,13 @@ They are not account, subscription or usage quotas.
 
 ## Complete the image family
 
-1. Target-byte WebP compression with a measured fitting candidate, explicit
-   downscaling, unreachable-budget errors and independently decoded outputs.
-2. Offline SVG rasterization with remote resources disabled and bounded fonts,
+1. Offline SVG rasterization with remote resources disabled and bounded fonts,
    dimensions and rendered output.
-3. HEIC/HEIF and AVIF routes enabled only where the installed native or bundled
+2. HEIC/HEIF and AVIF routes enabled only where the installed native or bundled
    codec supports the exact bit depth, colour space and image cardinality.
-4. Animated-image editing and export with timing, loop and disposal preservation.
+3. Animated-image editing and export with timing, loop and disposal preservation.
    Static operations must never silently discard animation.
-5. Optional local background removal and upscaling, after model provenance,
+4. Optional local background removal and upscaling, after model provenance,
    distribution terms, quality, memory and cancellation are verified.
 
 ## Extend the toolkit

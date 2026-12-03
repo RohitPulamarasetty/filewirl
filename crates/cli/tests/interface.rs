@@ -38,6 +38,8 @@ fn capabilities_are_machine_readable_and_truthful() {
     assert_eq!(webp["supports_resize_percent"], true);
     assert_eq!(webp["supports_exact_resize"], true);
     assert_eq!(webp["supports_quality"], true);
+    assert_eq!(webp["supports_target_bytes"], true);
+    assert_eq!(webp["target_requires_lossy"], true);
     assert_eq!(
         webp["webp_compression"],
         serde_json::json!(["lossless", "lossy"])
@@ -884,4 +886,63 @@ fn lossy_webp_cli_and_worker_keep_alpha_and_report_actual_settings() {
         assert!(!out.status.success());
     }
     assert_eq!(std::fs::read(input).unwrap(), before);
+}
+
+#[test]
+fn webp_target_flags_and_worker_enforce_bytes_without_replacing_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("target.png");
+    image::RgbaImage::from_fn(113, 77, |x, y| {
+        image::Rgba([
+            (x * 43 + y * 7) as u8,
+            (y * 61 + x * 17) as u8,
+            (x * y) as u8,
+            128,
+        ])
+    })
+    .save(&input)
+    .unwrap();
+    let original = std::fs::read(&input).unwrap();
+    let sentinel = dir.path().join("target.webp");
+    std::fs::write(&sentinel, b"existing output").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .arg("convert")
+        .arg(&input)
+        .args([
+            "--to",
+            "webp",
+            "--webp-lossy",
+            "--quality",
+            "80",
+            "--min-quality",
+            "80",
+            "--target-bytes",
+            "200",
+            "--allow-downscale",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let payload: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let result = &payload["results"][0]["result"];
+    assert!(result["output_bytes"].as_u64().unwrap() <= 200);
+    assert_eq!(result["quality"], 80);
+    assert!(result["width"].as_u64().unwrap() < 64 && result["height"].as_u64().unwrap() < 64);
+    assert_ne!(
+        result["output"].as_str().unwrap(),
+        sentinel.to_str().unwrap()
+    );
+    let out=worker(&serde_json::to_vec(&serde_json::json!({"protocol":1,"input":input,"to":"webp","options":{"webp_compression":"lossy","quality":80,"min_quality":80,"target_bytes":200,"allow_downscale":true}})).unwrap());
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    let event: serde_json::Value = serde_json::from_str(text.lines().last().unwrap()).unwrap();
+    assert_eq!(event["event"], "completed");
+    assert!(event["result"]["output_bytes"].as_u64().unwrap() <= 200);
+    assert_eq!(std::fs::read(sentinel).unwrap(), b"existing output");
+    assert_eq!(std::fs::read(input).unwrap(), original);
 }

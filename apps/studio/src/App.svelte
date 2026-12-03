@@ -389,6 +389,15 @@
   );
   let targetEnabled = $state(false);
   let targetKB = $state(100);
+  let minQuality = $state(40);
+  const targetSupported = $derived(
+    format === "jpeg" || (format === "webp" && webpCompression === "lossy"),
+  );
+  const maximumQuality = $derived(format === "webp" ? webpQuality : quality);
+  const targetBytes = $derived(Math.round(targetKB * 1000));
+  $effect(() => {
+    if (minQuality > maximumQuality) minQuality = maximumQuality;
+  });
   let allowDownscale = $state(false);
   let rotate = $state(0);
   let flipH = $state(false);
@@ -526,8 +535,8 @@
     rotate,
     flip_horizontal: flipH,
     flip_vertical: flipV,
-    target_bytes: format === "jpeg" && targetEnabled ? targetKB * 1000 : null,
-    min_quality: Math.min(40, quality),
+    target_bytes: targetSupported && targetEnabled ? targetBytes : null,
+    min_quality: minQuality,
     allow_downscale: allowDownscale,
   });
   const previewOptions = $derived({
@@ -611,8 +620,14 @@
                   height <= (cropping ? cropHeight : f.info.height),
               )))) &&
       (!targetEnabled ||
-        format !== "jpeg" ||
-        (Number.isInteger(targetKB) && targetKB > 0 && targetKB <= 131072)),
+        !targetSupported ||
+        (Number.isFinite(targetKB) &&
+          targetBytes >= 1 &&
+          targetBytes <= 134217728 &&
+          Math.abs(targetKB * 1000 - targetBytes) < 0.000001 &&
+          Number.isInteger(minQuality) &&
+          minQuality >= 1 &&
+          minQuality <= maximumQuality)),
   );
   const optionsValid = $derived(
     settingsValid && (outputMode === "originals" || !!outputFolder),
@@ -1141,6 +1156,9 @@
             png_compression?: PngCompression | null;
             webp_compression?: WebpCompression | null;
             quality?: number | null;
+            target_bytes?: number | null;
+            min_quality?: number;
+            allow_downscale?: boolean;
             icon_sizes?: number[];
             gif_transparency?: GifTransparency | null;
             colour_policy: "preserve" | "srgb";
@@ -1202,6 +1220,13 @@
         if (initial.resize) {
           const value = initial.resize;
           if (value.webp_compression) webpCompression = value.webp_compression;
+          if (value.target_bytes != null) {
+            targetEnabled = true;
+            targetKB = value.target_bytes / 1000;
+          }
+          if (value.min_quality != null) minQuality = value.min_quality;
+          if (value.allow_downscale != null)
+            allowDownscale = value.allow_downscale;
           if (value.quality !== null && value.quality !== undefined) {
             if (format === "webp") webpQuality = value.quality;
             else quality = value.quality;
@@ -1992,18 +2017,32 @@
                   min="1"
                   max="100"
                   bind:value={quality}
-                /><label class="check">
+                />{/if}
+              {#if targetSupported}
+                <label class="check">
                   <input type="checkbox" bind:checked={targetEnabled} /> Set a size
                   limit
-                </label>{#if targetEnabled}<label class="input-row">
+                </label>
+                {#if targetEnabled}
+                  <label class="input-row">
                     Maximum KB<input
                       type="number"
-                      min="1"
-                      max="131072"
-                      step="1"
+                      min="0.001"
+                      max="134217.728"
+                      step="0.001"
                       bind:value={targetKB}
                     />
-                  </label><label class="check">
+                  </label>
+                  <label class="input-row">
+                    Minimum quality<input
+                      type="number"
+                      min="1"
+                      max={maximumQuality}
+                      step="1"
+                      bind:value={minQuality}
+                    />
+                  </label>
+                  <label class="check">
                     <input
                       type="checkbox"
                       bind:checked={allowDownscale}
@@ -2011,9 +2050,12 @@
                     /> Allow smaller dimensions
                   </label>
                   <p class="help">
-                    1 KB = 1,000 bytes. If the limit is unreachable, no new file
-                    is saved.
-                  </p>{/if}{/if}
+                    1 KB = 1,000 bytes. The quality slider is the maximum; the
+                    search keeps the best fitting quality. Dimensions change
+                    only when allowed. If no result fits, nothing is saved.
+                  </p>
+                {/if}
+              {/if}
               <hr />
               <label class="check">
                 <input

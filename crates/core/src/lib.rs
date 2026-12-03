@@ -17,6 +17,7 @@ mod output;
 mod overlay;
 mod palette;
 mod preview;
+mod streamed_resize;
 mod types;
 mod watermark;
 mod webp_lossy;
@@ -189,7 +190,8 @@ pub fn capabilities() -> Vec<Capability> {
             } else {
                 vec![]
             },
-            supports_target_bytes: format == Format::Jpeg,
+            supports_target_bytes: matches!(format, Format::Jpeg | Format::Webp),
+            target_requires_lossy: format == Format::Webp,
             animation: false,
         })
         .collect()
