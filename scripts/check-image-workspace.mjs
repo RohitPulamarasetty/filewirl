@@ -575,6 +575,34 @@ try {
       assert.equal(await resizeToggle.isEnabled(), true);
       await resizeToggle.check();
       await resizeToggle.uncheck();
+      await page.getByRole("button", { name: "BMP", exact: true }).click();
+      const singleRun = page.getByRole("button", {
+        name: "Create new copy",
+        exact: true,
+      });
+      assert(await singleRun.isDisabled());
+      await page
+        .getByRole("combobox", { name: "Colour profile", exact: true })
+        .selectOption("srgb");
+      assert(await singleRun.isEnabled());
+      await singleRun.click();
+      assert.equal(
+        await page.evaluate(
+          () => window.__cropRequests.at(-1).options.colour_policy,
+        ),
+        "srgb",
+      );
+      await page.getByRole("button", { name: "TIFF", exact: true }).click();
+      await singleRun.click();
+      assert.equal(
+        await page.evaluate(() => window.__cropRequests.at(-1).format),
+        "tiff",
+      );
+      await page.getByRole("button", { name: "WebP", exact: true }).click();
+      await page
+        .getByRole("combobox", { name: "Colour profile", exact: true })
+        .selectOption("preserve");
+
       await drop({
         state: "accepted",
         files: [

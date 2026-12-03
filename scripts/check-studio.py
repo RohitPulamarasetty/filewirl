@@ -6,6 +6,7 @@ permissions, the native chooser or assistive technology acceptance.
 """
 import argparse
 import hashlib
+import io
 import json
 from pathlib import Path
 import shutil
@@ -173,6 +174,45 @@ def main():
             assert rgba.getpixel((6,4)) == (128,128,128,77)
         assert digest(adjustment_source)==adjustment_before
         print("Native Studio canvas+border controls → worker: exact dimensions, pixel position, transparency and unchanged original.")
+        for kind, mode in [("tiff","RGBA"),("bmp","RGB")]:
+            fixture = work / f"native-input.{kind}"
+            sample = Image.new(mode,(13,9),(33,77,121,88) if mode=="RGBA" else (33,77,121))
+            sample.save(fixture)
+            fixture_before=digest(fixture)
+            receipt=work / f"native-{kind}.json"
+            run(binary,["--smoke",fixture,receipt])
+            payload=json.loads(receipt.read_text())
+            assert not payload["result"]["failures"] and len(payload["outputs"])==1,payload
+            with Image.open(fixture) as original,Image.open(payload["outputs"][0]) as converted:
+                assert converted.size==original.size and converted.convert("RGBA").tobytes()==original.convert("RGBA").tobytes()
+            assert digest(fixture)==fixture_before
+        print("Native TIFF/BMP selection → workspace → worker: independently decoded exact static pixels, alpha and unchanged inputs.")
+        # Verify exported containers using Pillow, separately from Rust codecs.
+        result = json.loads(run(engine,["convert",profiled,"--to","tiff","--json"]).stdout)
+        output = Path(result["results"][0]["result"]["output"])
+        with Image.open(profiled) as original,Image.open(output) as exported:
+            expected=ImageOps.exif_transpose(original)
+            assert exported.size==expected.size and exported.convert("RGBA").tobytes()==expected.convert("RGBA").tobytes()
+            assert exported.info.get("icc_profile")==profile
+            assert exported.getexif().get(274,1)==1 and 315 not in exported.getexif()
+        entries=set(work.iterdir())
+        rejected=subprocess.run([str(engine),"convert",str(profiled),"--to","bmp","--json"],capture_output=True,timeout=60)
+        assert rejected.returncode!=0 and set(work.iterdir())==entries
+        result=json.loads(run(engine,["convert",profiled,"--to","bmp","--colour-policy","srgb","--json"]).stdout)
+        report=result["results"][0]["result"]
+        assert report["colour_converted"] and not report["icc_preserved"]
+        with Image.open(profiled) as original,Image.open(report["output"]) as exported:
+            expected=ImageCms.profileToProfile(ImageOps.exif_transpose(original),ImageCms.ImageCmsProfile(io.BytesIO(profile)),ImageCms.createProfile("sRGB"),renderingIntent=1)
+            assert exported.size==expected.size and not exported.info.get("icc_profile")
+            assert max(abs(a-b) for a,b in zip(exported.convert("RGB").tobytes(),expected.convert("RGB").tobytes()))<=2
+        assert digest(profiled)==profiled_before
+        multi=work / "two-pages.tiff"
+        Image.new("RGB",(3,2),"red").save(multi,save_all=True,append_images=[Image.new("RGB",(3,2),"blue")])
+        multi_before=digest(multi);entries=set(work.iterdir())
+        rejected=subprocess.run([str(engine),"convert",str(multi),"--to","png","--json"],capture_output=True,timeout=60)
+        assert rejected.returncode!=0 and b"animation_requires_engine" in rejected.stdout
+        assert set(work.iterdir())==entries and digest(multi)==multi_before
+        print("Independent TIFF/BMP exports: exact TIFF pixels/ICC/orientation; explicit sRGB BMP matches LittleCMS; true multipage TIFF refused without writes.")
         second = work / "photo.jpg"
         shutil.copyfile(ROOT / "website/samples/sample-jpeg.jpg", second)
         originals = {path.name: (path, digest(path)) for path in (source, second)}

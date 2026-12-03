@@ -249,6 +249,7 @@ fn preview_bytes(path: &Path) -> Option<Vec<u8>> {
 }
 fn preview(path: &Path, icc: bool) -> Option<String> {
     let bytes = preview_bytes(path)?;
+    let tiff_profile=if image::guess_format(&bytes).ok()==Some(ImageFormat::Tiff) {Some(filewirl_core::tiff_rgb_profile(&bytes).ok()?)} else {None};
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
@@ -268,7 +269,7 @@ fn preview(path: &Path, icc: bool) -> Option<String> {
         return None;
     }
     let orientation = decoder.orientation().ok()?;
-    let profile = decoder.icc_profile().ok()?;
+    let profile = match tiff_profile { Some(profile)=>profile,None=>decoder.icc_profile().ok()? };
     if icc != profile.is_some() {
         return None;
     }
@@ -499,7 +500,7 @@ async fn choose_images(
     let paths = tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .file()
-            .add_filter("Static images", &["jpg", "jpeg", "png", "webp"])
+            .add_filter("Static images", &["jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp"])
             .blocking_pick_files()
     })
     .await

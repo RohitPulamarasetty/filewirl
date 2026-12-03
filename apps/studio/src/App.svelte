@@ -7,7 +7,7 @@
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import logo from "../../../assets/brand/filewirl-192.png";
-  type Format = "webp" | "png" | "jpeg";
+  type Format = "webp" | "png" | "jpeg" | "tiff" | "bmp";
   type FileItem = {
     id: string;
     name: string;
@@ -49,6 +49,28 @@
   let results = $state<ResultItem[]>([]);
   let failures = $state<Receipt["failures"]>([]);
   let format = $state<Format>("webp");
+  let colourPolicy = $state<"preserve" | "srgb">("preserve");
+  const formatLabels: Record<Format, string> = {
+    webp: "WebP",
+    png: "PNG",
+    jpeg: "JPEG",
+    tiff: "TIFF",
+    bmp: "BMP",
+  };
+  const formatHelp: Record<Format, string> = {
+    webp: "Lossless pixels. A modern, compact format.",
+    png: "Lossless pixels with transparency.",
+    jpeg: "Smaller photos with adjustable quality and a chosen background.",
+    tiff: "Single-page, lossless 8-bit TIFF with supported colour profiles.",
+    bmp: "Lossless sRGB bitmap. Profiled images need explicit sRGB conversion.",
+  };
+  const exportBlocked = $derived(
+    (format === "bmp" &&
+      colourPolicy === "preserve" &&
+      files.some((f) => f.info.icc)) ||
+      (colourPolicy === "srgb" &&
+        files.some((f) => f.info.icc && !f.info.editable)),
+  );
   let width = $state(1200);
   let resize = $state(false);
   let resizeMode = $state<"width" | "fit" | "exact" | "percent">("width");
@@ -419,7 +441,14 @@
     }
   }
   async function run() {
-    if (busy || !files.length || flattenBlocked || !optionsValid) return;
+    if (
+      busy ||
+      !files.length ||
+      flattenBlocked ||
+      exportBlocked ||
+      !optionsValid
+    )
+      return;
     busy = true;
     comparing = false;
     error = "";
@@ -437,6 +466,7 @@
         ids: files.map((f) => f.id),
         format,
         options: {
+          colour_policy: colourPolicy,
           canvas: canvasEnabled
             ? {
                 width: canvasWidth,
@@ -823,8 +853,8 @@
             </em>
           </h2>
           <p>
-            Static JPEG, PNG and WebP.<br />Drop a batch here, or choose files.
-            Always a separate copy.
+            Static JPEG, PNG, WebP, TIFF and BMP.<br />Drop a batch here, or
+            choose files. Always a separate copy.
           </p>
           <button class="choose" onclick={choose} disabled={choosing}>
             Choose images <span aria-hidden="true">↗</span>
@@ -1024,25 +1054,29 @@
             <fieldset disabled={busy}>
               <legend>File format</legend>
               <div class="formats">
-                {#each ["webp", "png", "jpeg"] as value}<button
+                {#each ["webp", "png", "jpeg", "tiff", "bmp"] as value}<button
                     class:active={format === value}
                     onclick={() => (format = value as Format)}
                     aria-pressed={format === value}
                   >
-                    {value === "jpeg"
-                      ? "JPEG"
-                      : value === "webp"
-                        ? "WebP"
-                        : "PNG"}
+                    {formatLabels[value as Format]}
                   </button>{/each}
               </div>
-              <p class="help">
-                {format === "webp"
-                  ? "Lossless pixels. A modern, compact format."
-                  : format === "png"
-                    ? "Lossless pixels with transparency."
-                    : "Smaller photos with adjustable quality and a chosen background."}
-              </p>
+              <p class="help">{formatHelp[format]}</p>
+              <label class="input-row">
+                Colour profile<select bind:value={colourPolicy}>
+                  <option value="preserve">Keep original</option><option
+                    value="srgb"
+                  >
+                    Convert to sRGB
+                  </option>
+                </select>
+              </label>
+              {#if exportBlocked}<p class="error">
+                  {colourPolicy === "preserve"
+                    ? "BMP cannot retain ICC data. Choose Convert to sRGB or another output format."
+                    : "This profile cannot be converted safely yet."}
+                </p>{/if}
               {#if format === "jpeg"}<label class="input-row">
                   JPEG background<input type="color" bind:value={background} />
                 </label><label for="quality">
@@ -1368,8 +1402,10 @@
                 </label>
               </div>
               <div class="policy">
-                EXIF/XMP removed. Supported RGB colour profiles retained. {format ===
-                "jpeg"
+                EXIF/XMP removed. {colourPolicy === "srgb"
+                  ? "Colours converted to sRGB."
+                  : "Supported RGB colour profiles retained."}
+                {format === "jpeg"
                   ? "JPEG re-encodes your image."
                   : "Orientation is normalized."}
               </div>
@@ -1383,7 +1419,11 @@
               bind:this={runButton}
               class="run"
               onclick={run}
-              disabled={busy || choosing || flattenBlocked || !optionsValid}
+              disabled={busy ||
+                choosing ||
+                flattenBlocked ||
+                exportBlocked ||
+                !optionsValid}
             >
               {busy
                 ? "Creating new files…"
