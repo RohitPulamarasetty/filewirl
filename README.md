@@ -28,7 +28,7 @@ Filewirl is a free, open-source desktop file utility being built to convert, com
 - JPEG quality and measured target-byte compression, with optional downscaling.
 - Pixel cropping with a visual preview and aspect presets, percentage or pixel resizing, explicit exact dimensions, rotation, flips and orientation normalization.
 - Canvas sizing with anchor positions and transparent or coloured backgrounds, plus pixel borders.
-- Text watermarks with nine positions, multiline shaping, size, opacity, margin and colour. The included OFL font has bounded character coverage.
+- Text and selected-image watermarks with nine positions, size, opacity and margins. Text supports multiline shaping and colour; the included OFL font has bounded character coverage. Image overlays retain proportions and transparency.
 - Grayscale, exposure, contrast and saturation, plus a chosen JPEG background. Supported RGB colour profiles are retained.
 - Safe output naming, original-file preservation, cancellation and per-file batch results.
 - Image inspection and streaming SHA-256 checksums.

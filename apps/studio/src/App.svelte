@@ -164,6 +164,26 @@
   let borderEnabled = $state(false),
     borderWidth = $state(16),
     borderColour = $state("#ffffff");
+  let imageWatermarkEnabled = $state(false),
+    watermarkImage = $state<FileItem | null>(null);
+  let imageMarkWidth = $state(20),
+    imageMarkOpacity = $state(80),
+    imageMarkMargin = $state(24);
+  let imageMarkAnchor = $state("bottom_right"),
+    imageMarkUpscale = $state(false);
+  const imageMarkValid = $derived(
+    !imageWatermarkEnabled ||
+      (!!watermarkImage &&
+        Number.isInteger(imageMarkWidth) &&
+        imageMarkWidth >= 1 &&
+        imageMarkWidth <= 100 &&
+        Number.isInteger(imageMarkOpacity) &&
+        imageMarkOpacity >= 1 &&
+        imageMarkOpacity <= 100 &&
+        Number.isInteger(imageMarkMargin) &&
+        imageMarkMargin >= 0 &&
+        imageMarkMargin <= 16384),
+  );
   let textWatermarkEnabled = $state(false);
   let watermarkText = $state("");
   let watermarkSize = $state(32),
@@ -266,6 +286,7 @@
   const optionsValid = $derived(
     cropValid &&
       watermarkValid &&
+      imageMarkValid &&
       (!canvasEnabled ||
         (Number.isInteger(canvasWidth) &&
           Number.isInteger(canvasHeight) &&
@@ -370,6 +391,7 @@
       canvasEnabled = false;
       borderEnabled = false;
       textWatermarkEnabled = false;
+      imageWatermarkEnabled = false;
       adjusting = false;
       allowDownscale = false;
     }
@@ -453,6 +475,17 @@
       choosing = false;
     }
   }
+  async function chooseWatermark() {
+    choosing = true;
+    error = "";
+    try {
+      watermarkImage = await invoke<FileItem | null>("choose_watermark");
+    } catch (e) {
+      error = message(e);
+    } finally {
+      choosing = false;
+    }
+  }
   async function clear() {
     try {
       await invoke("clear_selection");
@@ -492,9 +525,19 @@
     try {
       const receipt = await invoke<Receipt>("run_job", {
         ids: files.map((f) => f.id),
+        watermarkId: imageWatermarkEnabled ? watermarkImage?.id : null,
         format,
         options: {
           colour_policy: colourPolicy,
+          image_watermark: imageWatermarkEnabled
+            ? {
+                width_percent: imageMarkWidth,
+                opacity: imageMarkOpacity,
+                anchor: imageMarkAnchor,
+                margin: imageMarkMargin,
+                allow_upscale: imageMarkUpscale,
+              }
+            : null,
           text_watermark: textWatermarkEnabled
             ? {
                 text: watermarkText,
@@ -631,10 +674,18 @@
         await invoke("subscribe_image_drop", { updates });
         const initial = await invoke<{
           files: FileItem[];
+          watermark?: FileItem;
           smoke: boolean;
           checksum: boolean;
           drop_smoke?: boolean;
           resize?: {
+            image_watermark?: {
+              width_percent: number;
+              opacity: number;
+              anchor: string;
+              margin: number;
+              allow_upscale: boolean;
+            };
             text_watermark?: {
               text: string;
               font_size: number;
@@ -667,10 +718,20 @@
         }>("selection");
         dropSmoke = !!initial.drop_smoke;
         files = initial.files;
+        watermarkImage = initial.watermark ?? null;
         selectedId = files[0]?.id ?? "";
         if (initial.resize) {
           const value = initial.resize;
           resize = !!(value.width || value.height || value.resize_percent);
+          if (value.image_watermark) {
+            const mark = value.image_watermark;
+            imageWatermarkEnabled = true;
+            imageMarkWidth = mark.width_percent;
+            imageMarkOpacity = mark.opacity;
+            imageMarkAnchor = mark.anchor;
+            imageMarkMargin = mark.margin;
+            imageMarkUpscale = mark.allow_upscale;
+          }
           if (value.text_watermark) {
             const mark = value.text_watermark;
             textWatermarkEnabled = true;
@@ -1499,6 +1560,71 @@
                   Uses the included Filewirl Sans font. Up to eight lines. Text
                   must fit inside the finished canvas; unavailable characters
                   produce an error.
+                </p>
+              {/if}
+              <label class="check">
+                <input
+                  type="checkbox"
+                  bind:checked={imageWatermarkEnabled}
+                  disabled={colourBlocked}
+                /> Image watermark
+              </label>
+              {#if imageWatermarkEnabled}
+                <button
+                  class="choose watermark-picker"
+                  onclick={chooseWatermark}
+                  disabled={busy || choosing}
+                >
+                  Choose watermark image
+                </button>
+                {#if watermarkImage}<p class="help">
+                    {watermarkImage.name} · {watermarkImage.info.width} × {watermarkImage
+                      .info.height}
+                  </p>{:else}<p class="help">
+                    Choose a local image to enable export.
+                  </p>{/if}
+                <label class="input-row">
+                  Image width (%)<input
+                    type="number"
+                    min="1"
+                    max="100"
+                    step="1"
+                    bind:value={imageMarkWidth}
+                  />
+                </label>
+                <label class="input-row">
+                  Image opacity (%)<input
+                    type="number"
+                    min="1"
+                    max="100"
+                    step="1"
+                    bind:value={imageMarkOpacity}
+                  />
+                </label>
+                <label class="input-row">
+                  Watermark position<select bind:value={imageMarkAnchor}>
+                    {#each anchors as anchor}<option value={anchor}>
+                        {anchor.replaceAll("_", " ")}
+                      </option>{/each}
+                  </select>
+                </label>
+                <label class="input-row">
+                  Image margin (px)<input
+                    type="number"
+                    min="0"
+                    max="16384"
+                    step="1"
+                    bind:value={imageMarkMargin}
+                  />
+                </label>
+                <label class="check">
+                  <input type="checkbox" bind:checked={imageMarkUpscale} /> Enlarge
+                  watermark if needed
+                </label>
+                <p class="help">
+                  Fits within the chosen percentage of the finished image width
+                  and available height. Keeps proportions, transparency and the
+                  selected original. Applies before the text watermark.
                 </p>
               {/if}
               <label class="input-row rotation">

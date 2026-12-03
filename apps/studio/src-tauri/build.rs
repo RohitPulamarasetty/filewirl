@@ -11,6 +11,7 @@ fn main() {
             "hash_files",
             "preview_image",
             "choose_images",
+            "choose_watermark",
             "clear_selection",
             "run_job",
             "cancel_job",

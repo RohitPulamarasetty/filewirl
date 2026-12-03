@@ -149,6 +149,11 @@ pub fn convert(
         ));
     }
     request.options.validate(request.to)?;
+    if request.options.image_watermark.is_some() != request.watermark_input.is_some() {
+        return Err(Error::InvalidOptions(
+            "Choose an image watermark and its settings together.".into(),
+        ));
+    }
     cancel.check()?;
     progress(Stage::Reading);
     let input = load(&request.input, cancel)?;
@@ -189,6 +194,7 @@ pub fn convert(
         || ((has_alpha || options.canvas.is_some() || options.border.is_some())
             && request.to == Format::Jpeg)
         || (options.target_bytes.is_some() && options.allow_downscale)
+        || options.image_watermark.is_some()
         || options.text_watermark.is_some()
         || !options.adjustments.is_neutral()
         || options
@@ -270,6 +276,26 @@ pub fn convert(
         colour.as_ref(),
         cancel,
     )?;
+    let mut watermark_source = None;
+    if let (Some(path), Some(settings)) = (&request.watermark_input, &options.image_watermark) {
+        let attachment = load(path, cancel)?;
+        let mut source = decoder(&attachment.bytes, attachment.format)?;
+        let (ow, oh) = source.dimensions();
+        let base_pixels = u64::from(img.width()) * u64::from(img.height());
+        if base_pixels * 12 + u64::from(ow) * u64::from(oh) * 32 > MAX_DECODE_BYTES {
+            return Err(Error::TooLarge);
+        }
+        let orientation = source.orientation()?;
+        let profile = profile(&mut source, &attachment.bytes, attachment.format)?;
+        let mut overlay = DynamicImage::from_decoder(source)?;
+        drop(attachment.bytes);
+        overlay.apply_orientation(orientation);
+        if let Some(profile) = profile {
+            overlay = crate::colour::to_srgb(overlay, &profile, cancel)?;
+        }
+        img = crate::overlay::apply(img, overlay, settings, colour.as_ref(), cancel)?;
+        watermark_source = Some((attachment.path, attachment.metadata));
+    }
     img = crate::watermark::apply(
         img,
         options.text_watermark.as_ref(),
@@ -330,6 +356,12 @@ pub fn convert(
         || current.modified().ok() != input.metadata.modified().ok()
     {
         return Err(Error::InputChanged);
+    }
+    if let Some((path, before)) = watermark_source {
+        let current = fs::metadata(path)?;
+        if current.len() != before.len() || current.modified().ok() != before.modified().ok() {
+            return Err(Error::InputChanged);
+        }
     }
     cancel.check()?;
     progress(Stage::Committing);
@@ -579,7 +611,7 @@ fn flatten(
     }
     Ok(DynamicImage::ImageRgb8(rgb))
 }
-fn resize(
+pub(crate) fn resize(
     img: &DynamicImage,
     w: u32,
     h: u32,

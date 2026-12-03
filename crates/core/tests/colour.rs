@@ -26,6 +26,7 @@ fn run(path: &Path, to: Format, options: Options) -> Result<filewirl_core::Compl
             to,
             options,
             output_dir: None,
+            watermark_input: None,
         },
         &Cancellation::default(),
         &|_| {},

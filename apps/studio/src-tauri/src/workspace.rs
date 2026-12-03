@@ -102,11 +102,25 @@ struct HashProgress {
 #[derive(Default)]
 struct Inner {
     files: Vec<Selected>,
+    watermark: Option<Selected>,
     utility_files: Vec<UtilityFile>,
     outputs: HashMap<String, PathBuf>,
     active: Option<Arc<ActiveJob>>,
 }
 impl Inner {
+    fn watermark_path(&self, id: Option<&str>, enabled: bool) -> Result<Option<PathBuf>, String> {
+        match (id, enabled) {
+            (None, false) => Ok(None),
+            (Some(id), true) => self
+                .watermark
+                .as_ref()
+                .filter(|file| file.id == id)
+                .map(|file| Some(file.path.clone()))
+                .ok_or_else(|| "This image watermark expired. Choose it again.".into()),
+            _ => Err("Choose an image watermark and enable its settings together.".into()),
+        }
+    }
+
     fn preview_path(&self, id: &str) -> Result<PathBuf, String> {
         self.files
             .iter()
@@ -191,6 +205,7 @@ impl Drop for PreviewPermit {
 #[derive(Serialize)]
 struct Bootstrap {
     files: Vec<Selected>,
+    watermark: Option<Selected>,
     smoke: bool,
     checksum: bool,
     crop: Option<Crop>,
@@ -249,7 +264,11 @@ fn preview_bytes(path: &Path) -> Option<Vec<u8>> {
 }
 fn preview(path: &Path, icc: bool) -> Option<String> {
     let bytes = preview_bytes(path)?;
-    let tiff_profile=if image::guess_format(&bytes).ok()==Some(ImageFormat::Tiff) {Some(filewirl_core::tiff_rgb_profile(&bytes).ok()?)} else {None};
+    let tiff_profile = if image::guess_format(&bytes).ok() == Some(ImageFormat::Tiff) {
+        Some(filewirl_core::tiff_rgb_profile(&bytes).ok()?)
+    } else {
+        None
+    };
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
@@ -269,7 +288,10 @@ fn preview(path: &Path, icc: bool) -> Option<String> {
         return None;
     }
     let orientation = decoder.orientation().ok()?;
-    let profile = match tiff_profile { Some(profile)=>profile,None=>decoder.icc_profile().ok()? };
+    let profile = match tiff_profile {
+        Some(profile) => profile,
+        None => decoder.icc_profile().ok()?,
+    };
     if icc != profile.is_some() {
         return None;
     }
@@ -470,14 +492,63 @@ fn selection(state: State<'_, Workspace>) -> Bootstrap {
 fn bootstrap(state: &Workspace) -> Bootstrap {
     let opening = state.pending_open_paths.lock().unwrap().is_some();
     let drop_smoke = opening && state.smoke_receipt.is_some();
+    let inner = state.inner.lock().unwrap();
     Bootstrap {
-        files: state.inner.lock().unwrap().files.clone(),
+        files: inner.files.clone(),
+        watermark: inner.watermark.clone(),
         smoke: state.smoke_receipt.is_some() && !opening,
         checksum: state.smoke_checksum,
         crop: state.smoke_crop,
         drop_smoke,
         resize: state.smoke_resize.clone(),
     }
+}
+#[tauri::command]
+async fn choose_watermark(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+) -> Result<Option<Selected>, String> {
+    if state.choosing.swap(true, Ordering::AcqRel) {
+        return Err("A chooser is already open.".into());
+    }
+    struct Reset<'a>(&'a AtomicBool);
+    impl Drop for Reset<'_> {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::Release);
+        }
+    }
+    let _reset = Reset(&state.choosing);
+    if state.inner.lock().unwrap().active.is_some() {
+        return Err("Finish or cancel the current operation first.".into());
+    }
+    let path = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter(
+                "Image watermark",
+                &["jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp"],
+            )
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let Some(path) = path else {
+        return Ok(state.inner.lock().unwrap().watermark.clone());
+    };
+    let file = tauri::async_runtime::spawn_blocking(move || {
+        selected(path.into_path().map_err(|e| e.to_string())?)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if !file.info.editable {
+        return Err("This watermark's colour profile is unavailable for compositing. Choose an sRGB image or a supported RGB matrix profile.".into());
+    }
+    let mut inner = state.inner.lock().unwrap();
+    if inner.active.is_some() {
+        return Err("An operation started while the chooser was open.".into());
+    }
+    inner.watermark = Some(file);
+    Ok(inner.watermark.clone())
 }
 #[tauri::command]
 async fn choose_images(
@@ -500,7 +571,10 @@ async fn choose_images(
     let paths = tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .file()
-            .add_filter("Static images", &["jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp"])
+            .add_filter(
+                "Static images",
+                &["jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp"],
+            )
             .blocking_pick_files()
     })
     .await
@@ -733,19 +807,22 @@ async fn run_job(
     ids: Vec<String>,
     format: Format,
     options: Options,
+    watermark_id: Option<String>,
     progress: Channel<Progress>,
 ) -> Result<JobResults, String> {
     options.validate(format).map_err(|e| e.to_string())?;
     let job = Arc::new(ActiveJob::default());
-    let files = {
+    let (files, watermark) = {
         let mut inner = state.inner.lock().unwrap();
         if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
             return Err("Another operation is active.".into());
         }
         let files = inner.input_selection(&ids)?;
+        let watermark =
+            inner.watermark_path(watermark_id.as_deref(), options.image_watermark.is_some())?;
         inner.outputs.clear();
         inner.active = Some(job.clone());
-        files
+        (files, watermark)
     };
     let worker = job.clone();
     let smoke_stages = state
@@ -770,26 +847,33 @@ async fn run_job(
                 result.cancelled = true;
                 break;
             }
-            match runner::convert(&file.path, format, &options, &worker, |stage| {
-                if let Some(stages) = &observed {
-                    stages.lock().unwrap().push(stage.clone());
-                    if stage == "encoding" {
-                        match smoke_mode {
-                            SmokeMode::Convert => {}
-                            SmokeMode::Cancel => worker.cancel(),
-                            SmokeMode::Close => {
-                                if let Some(window) = &smoke_window {
-                                    let _ = window.close();
+            match runner::convert(
+                &file.path,
+                format,
+                &options,
+                watermark.as_deref(),
+                &worker,
+                |stage| {
+                    if let Some(stages) = &observed {
+                        stages.lock().unwrap().push(stage.clone());
+                        if stage == "encoding" {
+                            match smoke_mode {
+                                SmokeMode::Convert => {}
+                                SmokeMode::Cancel => worker.cancel(),
+                                SmokeMode::Close => {
+                                    if let Some(window) = &smoke_window {
+                                        let _ = window.close();
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                let _ = progress.send(Progress {
-                    input_id: file.id.clone(),
-                    stage,
-                });
-            }) {
+                    let _ = progress.send(Progress {
+                        input_id: file.id.clone(),
+                        stage,
+                    });
+                },
+            ) {
                 Ok(done) => {
                     if done.output.parent() != file.path.parent()
                         || done.output == file.path
@@ -1034,6 +1118,24 @@ pub fn start() {
         }
         workspace.smoke_resize = options;
     }
+    if workspace.smoke_receipt.is_some()
+        && !workspace.smoke_checksum
+        && let Some(index) = args.iter().position(|arg| arg == "--watermark")
+    {
+        let file = args
+            .get(index + 1)
+            .ok_or("Choose a watermark test image.")
+            .and_then(|path| {
+                selected(PathBuf::from(path)).map_err(|_| "The watermark test image is invalid.")
+            });
+        match file {
+            Ok(file) => workspace.inner.get_mut().unwrap().watermark = Some(file),
+            Err(message) => {
+                eprintln!("{message}");
+                std::process::exit(1);
+            }
+        }
+    }
     // Native command-line paths follow the same asynchronous admission as OS drops.
     // Renderer commands still accept opaque tokens only.
     if workspace.smoke_receipt.is_none()
@@ -1056,6 +1158,7 @@ pub fn start() {
             hash_files,
             preview_image,
             choose_images,
+            choose_watermark,
             clear_selection,
             run_job,
             cancel_job,
@@ -1224,6 +1327,35 @@ mod tests {
         assert!(inner.input_selection(std::slice::from_ref(&id)).is_err());
         inner.outputs.clear();
         assert!(inner.preview_path(&id).is_err());
+    }
+    #[test]
+    fn watermark_tokens_cannot_be_paths_or_other_selections() {
+        let file = file();
+        let id = file.id.clone();
+        let path = file.path.clone();
+        let mut inner = Inner {
+            files: vec![file.clone()],
+            watermark: Some(file),
+            ..Inner::default()
+        };
+        assert_eq!(inner.watermark_path(Some(&id), true).unwrap(), Some(path));
+        assert!(
+            inner
+                .watermark_path(Some("../../private-input/photo.png"), true)
+                .is_err()
+        );
+        assert!(inner.watermark_path(None, true).is_err());
+        assert!(inner.watermark_path(Some(&id), false).is_err());
+        assert!(inner.watermark_path(None, false).unwrap().is_none());
+        inner.watermark = None;
+        assert!(inner.watermark_path(Some(&id), true).is_err());
+        assert!(
+            serde_json::from_value::<Options>(
+                serde_json::json!({"watermark_input":"private-input/photo.png"})
+            )
+            .is_err()
+        );
+        assert!(serde_json::from_value::<Options>(serde_json::json!({"image_watermark":{"path":"photo.png","width_percent":20,"opacity":80,"anchor":"center","margin":4,"allow_upscale":false}})).is_err());
     }
     #[test]
     fn selection_serialization_omits_host_paths() {

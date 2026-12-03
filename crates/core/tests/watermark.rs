@@ -24,6 +24,7 @@ fn run(path: &Path, mark: TextWatermark) -> Result<filewirl_core::Completed, Err
                 ..Options::default()
             },
             output_dir: None,
+            watermark_input: None,
         },
         &Cancellation::default(),
         &|_| {},

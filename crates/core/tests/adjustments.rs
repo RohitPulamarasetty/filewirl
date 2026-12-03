@@ -12,6 +12,7 @@ fn run(path: &Path, adjustments: Adjustments) -> Result<filewirl_core::Completed
                 ..Options::default()
             },
             output_dir: None,
+            watermark_input: None,
         },
         &Cancellation::default(),
         &|_| {},

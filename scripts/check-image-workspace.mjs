@@ -104,6 +104,8 @@ try {
               }
               if (command === "selection")
                 return { files: [], smoke: false, checksum: false };
+              if (command === "choose_watermark")
+                return { ...file, id: "watermark-token", name: "logo.png" };
               if (command === "choose_images")
                 return [
                   file,
@@ -500,6 +502,57 @@ try {
       }
       await page
         .getByRole("checkbox", { name: "Text watermark", exact: true })
+        .uncheck();
+      await page
+        .getByRole("checkbox", { name: "Image watermark", exact: true })
+        .check();
+      assert(await run.isDisabled());
+      await page
+        .getByRole("button", { name: "Choose watermark image", exact: true })
+        .click();
+      await field("Image width (%)").fill("30");
+      await field("Image opacity (%)").fill("60");
+      await field("Image margin (px)").fill("8");
+      await page
+        .getByRole("combobox", { name: "Watermark position", exact: true })
+        .selectOption("top_left");
+      await page
+        .getByRole("checkbox", {
+          name: "Enlarge watermark if needed",
+          exact: true,
+        })
+        .check();
+      await run.click();
+      const watermarkRequest = await page.evaluate(() =>
+        window.__cropRequests.at(-1),
+      );
+      assert.equal(watermarkRequest.watermarkId, "watermark-token");
+      assert.deepEqual(watermarkRequest.options.image_watermark, {
+        width_percent: 30,
+        opacity: 60,
+        anchor: "top_left",
+        margin: 8,
+        allow_upscale: true,
+      });
+      assert(!JSON.stringify(watermarkRequest).includes("path"));
+      await field("Image width (%)").fill("0");
+      assert(await run.isDisabled());
+      await field("Image width (%)").fill("30");
+      const imageWatermarkAudit = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+        .analyze();
+      assert.deepEqual(
+        imageWatermarkAudit.violations.map((v) => ({
+          id: v.id,
+          nodes: v.nodes.map((n) => ({
+            target: n.target,
+            summary: n.failureSummary,
+          })),
+        })),
+        [],
+      );
+      await page
+        .getByRole("checkbox", { name: "Image watermark", exact: true })
         .uncheck();
 
       if (process.env.FILEWIRL_CAPTURE_DIR) {
