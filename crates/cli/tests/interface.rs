@@ -350,3 +350,58 @@ fn canvas_and_border_flags_create_the_requested_geometry() {
     }
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
 }
+
+#[test]
+fn cli_combines_text_and_image_watermarks_without_modifying_either_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().join("base.png");
+    let logo = dir.path().join("logo.png");
+    image::RgbaImage::from_pixel(256, 96, image::Rgba([0, 0, 0, 255]))
+        .save(&base)
+        .unwrap();
+    image::RgbaImage::from_pixel(4, 3, image::Rgba([255, 255, 255, 128]))
+        .save(&logo)
+        .unwrap();
+    let before = [std::fs::read(&base).unwrap(), std::fs::read(&logo).unwrap()];
+    let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .arg("convert")
+        .arg(&base)
+        .args(["--to", "png", "--watermark-image"])
+        .arg(&logo)
+        .args([
+            "--watermark-image-opacity",
+            "50",
+            "--watermark-image-margin",
+            "2",
+            "--watermark-image-anchor",
+            "top_left",
+            "--watermark-text",
+            "H",
+            "--watermark-opacity",
+            "50",
+            "--watermark-size",
+            "32",
+            "--watermark-margin",
+            "4",
+            "--watermark-anchor",
+            "center",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{} {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let payload: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let output = payload["results"][0]["result"]["output"].as_str().unwrap();
+    let image = image::open(output).unwrap().into_rgba8();
+    assert!(image.get_pixel(2, 2)[0].abs_diff(137) <= 1);
+    assert!(image.pixels().any(|p| p[0].abs_diff(188) <= 1));
+    assert_eq!(
+        before,
+        [std::fs::read(base).unwrap(), std::fs::read(logo).unwrap()]
+    );
+}

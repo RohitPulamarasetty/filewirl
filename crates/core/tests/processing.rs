@@ -29,6 +29,7 @@ fn request(input: &Path, to: Format) -> Request {
         to,
         options: Options::default(),
         output_dir: None,
+        watermark_input: None,
     }
 }
 fn run(request: &Request) -> filewirl_core::Completed {

@@ -190,6 +190,25 @@ def main():
             assert result.convert("RGBA").getpixel((0,0)) == (0,0,0,255)
         assert digest(watermark_source) == watermark_before
         print("Native text watermark controls → worker: independent linear opacity, bounded ink, original unchanged.")
+        logo_source = work / "logo.png"
+        Image.new("RGBA",(4,3),(255,255,255,128)).save(logo_source)
+        logo_before = digest(logo_source)
+        receipt = work / "image-watermark.json"
+        settings = {"image_watermark":{"width_percent":20,"opacity":50,"anchor":"bottom_right","margin":2,"allow_upscale":False}}
+        run(binary,["--smoke",watermark_source,receipt,"--watermark",logo_source,"--settings",json.dumps(settings)])
+        marked = json.loads(receipt.read_text())
+        assert not marked["result"]["failures"] and len(marked["outputs"]) == 1, marked
+        with Image.open(marked["outputs"][0]) as result:
+            rgba=result.convert("RGBA")
+            for y in range(96):
+                for x in range(256):
+                    p=rgba.getpixel((x,y))
+                    if 250<=x<254 and 91<=y<94:
+                        assert abs(p[0]-137)<=1 and p[0]==p[1]==p[2] and p[3]==255, p
+                    else:
+                        assert p==(0,0,0,255), (x,y,p)
+        assert digest(watermark_source)==watermark_before and digest(logo_source)==logo_before
+        print("Native image watermark selection token → worker: independent linear opacity, exact placement, both originals unchanged.")
         for kind, mode in [("tiff","RGBA"),("bmp","RGB")]:
             fixture = work / f"native-input.{kind}"
             sample = Image.new(mode,(13,9),(33,77,121,88) if mode=="RGBA" else (33,77,121))

@@ -2,7 +2,8 @@ mod worker_gate;
 use clap::{Parser, Subcommand};
 use filewirl_core::{
     Adjustments, Anchor, Border, Cancellation, Canvas, ColourPolicy, Crop, FileRequest, Format,
-    Options, Request, TextWatermark, capabilities, checksum_with_progress, convert, inspect,
+    ImageWatermark, Options, Request, TextWatermark, capabilities, checksum_with_progress, convert,
+    inspect,
 };
 use serde_json::{Value, json};
 use std::{
@@ -29,91 +30,106 @@ enum Command {
     /// Inspect a supported static image without converting it.
     Inspect { input: PathBuf },
     /// Create a validated image beside the input, or in an existing directory.
-    Convert {
-        #[arg(required = true)]
-        input: Vec<PathBuf>,
-        #[arg(long)]
-        to: Format,
-        /// Crop oriented input pixels before resizing: X,Y,WIDTH,HEIGHT.
-        #[arg(long, value_parser = parse_crop)]
-        crop: Option<Crop>,
-        #[arg(long)]
-        watermark_text: Option<String>,
-        #[arg(long, requires = "watermark_text")]
-        watermark_size: Option<u16>,
-        #[arg(long, requires = "watermark_text")]
-        watermark_opacity: Option<u8>,
-        #[arg(long, requires = "watermark_text")]
-        watermark_anchor: Option<Anchor>,
-        #[arg(long, requires = "watermark_text")]
-        watermark_margin: Option<u32>,
-        #[arg(long, requires="watermark_text", value_parser=parse_background)]
-        watermark_colour: Option<[u8; 3]>,
-        /// Keep the original ICC profile, or explicitly convert to sRGB.
-        #[arg(long, default_value = "preserve")]
-        colour_policy: ColourPolicy,
-        /// Resize the canvas: WIDTHxHEIGHT; smaller canvases clip edges.
-        #[arg(long, value_parser=parse_dimensions)]
-        canvas: Option<[u32; 2]>,
-        #[arg(long, requires = "canvas")]
-        canvas_anchor: Option<Anchor>,
-        /// RRGGBB, RRGGBBAA, or transparent.
-        #[arg(long, requires="canvas", value_parser=parse_rgba)]
-        canvas_background: Option<[u8; 4]>,
-        #[arg(long)]
-        border: Option<u32>,
-        #[arg(long, requires="border", value_parser=parse_rgba)]
-        border_colour: Option<[u8; 4]>,
-        /// Convert to grayscale using linear-light luminance.
-        #[arg(long)]
-        grayscale: bool,
-        /// Exposure in EV, -5..5 in increments of 0.1.
-        #[arg(long, default_value="0", value_parser=parse_exposure, allow_negative_numbers=true)]
-        exposure: i16,
-        #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
-        contrast: i16,
-        #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
-        saturation: i16,
-        /// JPEG background in sRGB: RRGGBB or #RRGGBB.
-        #[arg(long, default_value="ffffff", value_parser=parse_background)]
-        background: [u8; 3],
-        #[arg(long)]
-        quality: Option<u8>,
-        #[arg(long)]
-        width: Option<u32>,
-        #[arg(long)]
-        height: Option<u32>,
-        /// Scale oriented/cropped dimensions; excludes --width/--height.
-        #[arg(long, conflicts_with_all = ["width", "height", "exact_size"])]
-        resize_percent: Option<u16>,
-        /// Use exact pixel dimensions; may distort the image.
-        #[arg(long, requires_all = ["width", "height"])]
-        exact_size: bool,
-        /// Permit enlargement, subject to image resource limits.
-        #[arg(long)]
-        allow_upscale: bool,
-        #[arg(long)]
-        target_bytes: Option<u64>,
-        #[arg(long, default_value_t = 40)]
-        min_quality: u8,
-        #[arg(long)]
-        allow_downscale: bool,
-        #[arg(long, default_value_t = 0)]
-        rotate: u16,
-        #[arg(long)]
-        flip_horizontal: bool,
-        #[arg(long)]
-        flip_vertical: bool,
-        #[arg(long)]
-        output_dir: Option<PathBuf>,
-        #[arg(long)]
-        json: bool,
-    },
+    Convert(Box<ConvertArgs>),
     /// Calculate a streaming SHA-256 checksum.
     Checksum { input: PathBuf },
     /// Bounded, versioned JSON stdin/stdout interface for native frontends.
     #[command(hide = true)]
     Worker,
+}
+#[derive(clap::Args)]
+struct ConvertArgs {
+    #[arg(required = true)]
+    input: Vec<PathBuf>,
+    #[arg(long)]
+    to: Format,
+    /// Crop oriented input pixels before resizing: X,Y,WIDTH,HEIGHT.
+    #[arg(long, value_parser = parse_crop)]
+    crop: Option<Crop>,
+    #[arg(long)]
+    watermark_text: Option<String>,
+    /// Image selected locally as the watermark (never modified).
+    #[arg(long)]
+    watermark_image: Option<PathBuf>,
+    #[arg(long, requires = "watermark_image")]
+    watermark_image_width: Option<u8>,
+    #[arg(long, requires = "watermark_image")]
+    watermark_image_opacity: Option<u8>,
+    #[arg(long, requires = "watermark_image")]
+    watermark_image_anchor: Option<Anchor>,
+    #[arg(long, requires = "watermark_image")]
+    watermark_image_margin: Option<u32>,
+    #[arg(long, requires = "watermark_image")]
+    watermark_image_upscale: bool,
+    #[arg(long, requires = "watermark_text")]
+    watermark_size: Option<u16>,
+    #[arg(long, requires = "watermark_text")]
+    watermark_opacity: Option<u8>,
+    #[arg(long, requires = "watermark_text")]
+    watermark_anchor: Option<Anchor>,
+    #[arg(long, requires = "watermark_text")]
+    watermark_margin: Option<u32>,
+    #[arg(long, requires="watermark_text", value_parser=parse_background)]
+    watermark_colour: Option<[u8; 3]>,
+    /// Keep the original ICC profile, or explicitly convert to sRGB.
+    #[arg(long, default_value = "preserve")]
+    colour_policy: ColourPolicy,
+    /// Resize the canvas: WIDTHxHEIGHT; smaller canvases clip edges.
+    #[arg(long, value_parser=parse_dimensions)]
+    canvas: Option<[u32; 2]>,
+    #[arg(long, requires = "canvas")]
+    canvas_anchor: Option<Anchor>,
+    /// RRGGBB, RRGGBBAA, or transparent.
+    #[arg(long, requires="canvas", value_parser=parse_rgba)]
+    canvas_background: Option<[u8; 4]>,
+    #[arg(long)]
+    border: Option<u32>,
+    #[arg(long, requires="border", value_parser=parse_rgba)]
+    border_colour: Option<[u8; 4]>,
+    /// Convert to grayscale using linear-light luminance.
+    #[arg(long)]
+    grayscale: bool,
+    /// Exposure in EV, -5..5 in increments of 0.1.
+    #[arg(long, default_value="0", value_parser=parse_exposure, allow_negative_numbers=true)]
+    exposure: i16,
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    contrast: i16,
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    saturation: i16,
+    /// JPEG background in sRGB: RRGGBB or #RRGGBB.
+    #[arg(long, default_value="ffffff", value_parser=parse_background)]
+    background: [u8; 3],
+    #[arg(long)]
+    quality: Option<u8>,
+    #[arg(long)]
+    width: Option<u32>,
+    #[arg(long)]
+    height: Option<u32>,
+    /// Scale oriented/cropped dimensions; excludes --width/--height.
+    #[arg(long, conflicts_with_all = ["width", "height", "exact_size"])]
+    resize_percent: Option<u16>,
+    /// Use exact pixel dimensions; may distort the image.
+    #[arg(long, requires_all = ["width", "height"])]
+    exact_size: bool,
+    /// Permit enlargement, subject to image resource limits.
+    #[arg(long)]
+    allow_upscale: bool,
+    #[arg(long)]
+    target_bytes: Option<u64>,
+    #[arg(long, default_value_t = 40)]
+    min_quality: u8,
+    #[arg(long)]
+    allow_downscale: bool,
+    #[arg(long, default_value_t = 0)]
+    rotate: u16,
+    #[arg(long)]
+    flip_horizontal: bool,
+    #[arg(long)]
+    flip_vertical: bool,
+    #[arg(long)]
+    output_dir: Option<PathBuf>,
+    #[arg(long)]
+    json: bool,
 }
 fn parse_dimensions(value: &str) -> Result<[u32; 2], String> {
     let (width, height) = value
@@ -253,43 +269,57 @@ fn main() -> ExitCode {
             }
         }
         Command::Worker => worker(&cancel),
-        Command::Convert {
-            input,
-            to,
-            crop,
-            watermark_text,
-            watermark_size,
-            watermark_opacity,
-            watermark_anchor,
-            watermark_margin,
-            watermark_colour,
-            colour_policy,
-            canvas,
-            canvas_anchor,
-            canvas_background,
-            border,
-            border_colour,
-            grayscale,
-            exposure,
-            contrast,
-            saturation,
-            background,
-            quality,
-            width,
-            height,
-            resize_percent,
-            exact_size,
-            allow_upscale,
-            target_bytes,
-            min_quality,
-            allow_downscale,
-            rotate,
-            flip_horizontal,
-            flip_vertical,
-            output_dir,
-            json: as_json,
-        } => {
+        Command::Convert(args) => {
+            let ConvertArgs {
+                input,
+                to,
+                crop,
+                watermark_image,
+                watermark_image_width,
+                watermark_image_opacity,
+                watermark_image_anchor,
+                watermark_image_margin,
+                watermark_image_upscale,
+                watermark_text,
+                watermark_size,
+                watermark_opacity,
+                watermark_anchor,
+                watermark_margin,
+                watermark_colour,
+                colour_policy,
+                canvas,
+                canvas_anchor,
+                canvas_background,
+                border,
+                border_colour,
+                grayscale,
+                exposure,
+                contrast,
+                saturation,
+                background,
+                quality,
+                width,
+                height,
+                resize_percent,
+                exact_size,
+                allow_upscale,
+                target_bytes,
+                min_quality,
+                allow_downscale,
+                rotate,
+                flip_horizontal,
+                flip_vertical,
+                output_dir,
+                json: as_json,
+            } = *args;
             let options = Options {
+                image_watermark: watermark_image.as_ref().map(|_| ImageWatermark {
+                    width_percent: watermark_image_width.unwrap_or(20),
+                    opacity: watermark_image_opacity.unwrap_or(80),
+                    anchor: watermark_image_anchor.unwrap_or(Anchor::BottomRight),
+                    margin: watermark_image_margin.unwrap_or(24),
+                    allow_upscale: watermark_image_upscale,
+                }),
                 text_watermark: watermark_text.map(|text| TextWatermark {
                     text,
                     font_size: watermark_size.unwrap_or(32),
@@ -350,6 +380,7 @@ fn main() -> ExitCode {
                     to,
                     options: options.clone(),
                     output_dir: output_dir.clone(),
+                    watermark_input: watermark_image.clone(),
                 };
                 match convert(&request, &cancel, &|_| {}) {
                     Ok(result) => {
