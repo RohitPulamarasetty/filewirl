@@ -55,7 +55,10 @@ Command+ / Command− / Command 0 on macOS, and Control on Windows and Linux,
 scale the whole interface between 75% and 200% using native webview zoom
 (CSS zoom only in a plain browser preview). The shortcut is handled in the
 capture phase, accepts Shift+= and keypad keys, persists locally and never
-changes canvas zoom. Settings offers the same control.
+changes canvas zoom. Settings offers the same control. On macOS the View menu
+lists Zoom In, Zoom Out and Actual Size with the same shortcuts; menu commands
+reach the page through a native channel, and a menu command that follows the
+same key press within 250 ms is ignored so a shortcut never applies twice.
 
 History is stored natively in `history.json` in the app data directory,
 written atomically and bounded to 500 entries, with 7/30/90/365-day or

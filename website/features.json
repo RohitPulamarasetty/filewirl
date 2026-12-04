@@ -80,6 +80,12 @@
           "status": "source"
         },
         {
+          "id": "redact",
+          "name": "Blur and redact",
+          "description": "Pixelate, blur or black out faces, number plates and text. Hidden pixels are replaced in the saved copy.",
+          "status": "source"
+        },
+        {
           "id": "image-background",
           "name": "Remove backgrounds",
           "description": "Use an optional offline background-removal model.",
@@ -710,6 +716,27 @@
       "keywords": "privacy exif gps camera copyright metadata remove",
       "title": "Image metadata",
       "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-metadata\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#39486a\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-metadata)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 18.8s-5-4.7-5-8.3a5 5 0 0 1 10 0c0 3.6-5 8.3-5 8.3Z\" fill=\"#fff\" fill-opacity=\".3\" /> <circle cx=\"12\" cy=\"10.5\" r=\"1.7\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m5.6 5.6 12.8 12.8\" stroke=\"#ff7b7f\" stroke-width=\"2\" /></g></svg>",
+      "output": "New image copies or an on-screen report"
+    },
+    {
+      "animation": "static_only",
+      "description": "Pixelate, blur or black out faces, plates and text for good.",
+      "group": "Privacy",
+      "icon": "redact",
+      "id": "redact",
+      "input_formats": [
+        "jpeg",
+        "png",
+        "webp",
+        "tiff",
+        "bmp",
+        "ico",
+        "gif",
+        "svg"
+      ],
+      "keywords": "privacy blur pixelate redact hide censor mosaic face licence license number plate text black out anonymise anonymize",
+      "title": "Blur and redact",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-redact\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#b45309\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-redact)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"5.4\" width=\"14.4\" height=\"13.2\" rx=\"2\" stroke-opacity=\".55\" /> <rect x=\"8.4\" y=\"8.8\" width=\"3.6\" height=\"3.2\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"12\" y=\"8.8\" width=\"3.6\" height=\"3.2\" fill=\"#fff\" fill-opacity=\".55\" stroke=\"none\" /> <rect x=\"8.4\" y=\"12\" width=\"3.6\" height=\"3.2\" fill=\"#fff\" fill-opacity=\".55\" stroke=\"none\" /> <rect x=\"12\" y=\"12\" width=\"3.6\" height=\"3.2\" fill=\"#fff\" stroke=\"none\" /></g></svg>",
       "output": "New image copies or an on-screen report"
     },
     {
