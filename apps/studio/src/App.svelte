@@ -453,6 +453,8 @@
   let allowedTools = $state<string[] | undefined>();
   let checkingTools = $state(false);
   const selectedTool = $derived(toolRegistry.find(t=>t.id===imageToolId));
+  /** Tools that accept every selected file; shown in the breadcrumb switcher. */
+  const toolSwitchOptions = $derived([{value:'all',label:'Full image editor'},...toolRegistry.filter(t=>t.group!=="Utilities"&&t.id!=="animation"&&(!allowedTools||allowedTools.includes(t.id))).map(t=>({value:t.id,label:t.title}))]);
   let compatibilityTicket=0;
   $effect(()=>{const ids=files.map(f=>f.id);const ticket=++compatibilityTicket;if(!ids.length){allowedTools=undefined;checkingTools=false;return;}checkingTools=true;void invoke<string[]>("compatible_image_tools",{ids}).then(ids=>{if(ticket===compatibilityTicket)allowedTools=ids;}).catch(()=>{if(ticket===compatibilityTicket)allowedTools=[];}).finally(()=>{if(ticket===compatibilityTicket)checkingTools=false;});});
   function activateImageTool(id:string) {
@@ -1850,7 +1852,7 @@
         {:else if settings}<span aria-current="page">Settings</span>
         {:else if activity}<span aria-current="page">{tools.find(t=>t.index===1)?.title}</span>
         {:else if utilities}<span aria-current="page">File utilities</span>
-        {:else}<button class="crumb" onclick={()=>{if(!needsTool||imagePdf||animations){remember();navigateTool(0,false);needsTool=true;}}} disabled={busy||utilityBusy||choosing}>Images</button>{#if !needsTool||imagePdf||animations}<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><span aria-current="page">{imagePdf?"Images to PDF":animations?"Extract GIF frames":selectedTool?.title??"Image editor"}</span>{/if}{/if}
+        {:else}<button class="crumb" title="All image tools" onclick={()=>{if(!needsTool||imagePdf||animations){remember();navigateTool(0,false);needsTool=true;}}} disabled={busy||utilityBusy||choosing}>Images</button>{#if !needsTool||imagePdf||animations}<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>{#if files.length&&!imagePdf&&!animations}<span class="crumb-switch" aria-current="page"><ChoiceSelect label="Image tool" value={imageToolId} searchable quiet disabled={busy||choosing} options={toolSwitchOptions} onchange={id=>{if(id==='all'){remember();imageToolId='all';}else activateImageTool(id);}}/></span>{:else}<span aria-current="page">{imagePdf?"Images to PDF":animations?"Extract GIF frames":selectedTool?.title??"Image editor"}</span>{/if}{/if}{/if}
       </nav>
     </header>
     {#if utilities || utilityOpened}
@@ -1907,6 +1909,7 @@
     {#if !imagePdf && !home && !settings && !utilities && !animations}
       <section class="heading">
         <div>
+          {#if selectedTool && !needsTool && !activity}<span class="heading-icon"><OperationIcon kind={selectedTool.icon} size={36} /></span>{/if}
           <h1 tabindex="-1">{activity ? "History" : needsTool?"Images":selectedTool?.title??"Image tools"}</h1>
           <p>
             {activity
@@ -1919,7 +1922,6 @@
         </button>{/if}
       </section>
       {#if error}<div role="alert" class="error">{error}</div>{/if}
-      {#if files.length&&!activity&&!needsTool}<div class="operation-picker"><ChoiceSelect label="Image tool" value={imageToolId} searchable disabled={busy||choosing} options={[{value:'all',label:'Full image editor'},...toolRegistry.filter(t=>t.group!=="Utilities"&&t.id!=="animation"&&(!allowedTools||allowedTools.includes(t.id))).map(t=>({value:t.id,label:t.title}))]} onchange={id=>{if(id==='all'){remember();imageToolId='all';}else activateImageTool(id);}}/><button class="crop-reset" onclick={()=>{remember();needsTool=true;}} disabled={busy||choosing}>Browse tools</button></div>{/if}
       {#if needsTool&&!activity}<div class="category-intro"><button class="preview-edit" onclick={()=>{remember();needsTool=false;imageToolId="all";if(matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;}}>Full image editor</button><p>Choose a focused tool below, or combine edits in one workspace.</p></div><ToolCatalog bind:query={imageQuery} allowed={(allowedTools??toolRegistry.map(t=>t.id)).filter(id=>id!=="checksum")} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>
       {:else if activity}
         {#if results.length}<section class="session" aria-label="Completed files">
@@ -2224,7 +2226,7 @@
           </section>
           <PanelHandle label="Settings panel width" bind:value={settingsWidth} min={280} max={440} initial={312} reverse storageKey="filewirl-settings-width"/>
           <section class="inspector" aria-label="Image settings">
-            <h2 class="inspector-title">{selectedTool?.title??'Image settings'}</h2>
+            <h2 class="inspector-title">Settings</h2>
             {#if files.some(f => f.info.format === "svg")}<p class="help svg-policy">
               SVGs become images at their natural size (96 DPI) before edits. Text uses Filewirl Sans; outline text first to keep exact lettering. Linked/embedded images, external resources, scripts and animation are unsupported.
             </p>{/if}

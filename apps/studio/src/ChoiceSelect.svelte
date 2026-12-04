@@ -7,6 +7,7 @@
     label,
     disabled = false,
     searchable = false,
+    quiet = false,
     onchange,
   }: {
     value?: string;
@@ -14,6 +15,8 @@
     label: string;
     disabled?: boolean;
     searchable?: boolean;
+    /** Borderless trigger that sizes to its label, for inline places such as breadcrumbs. */
+    quiet?: boolean;
     onchange?: (value: string) => void;
   } = $props();
   const id = $props.id();
@@ -149,7 +152,7 @@
   });
 </script>
 
-<div class="choice-select" bind:this={root}>
+<div class="choice-select" class:quiet bind:this={root}>
   <button
     bind:this={trigger}
     type="button"
@@ -237,6 +240,20 @@
     font: inherit;
     min-height: 36px;
     text-align: left;
+  }
+  .quiet {
+    min-width: 0;
+  }
+  .quiet > button {
+    gap: 6px;
+    min-height: 30px;
+    padding: 4px 8px;
+    border-color: transparent;
+    background: transparent;
+    font-weight: 620;
+  }
+  .quiet > button:hover:not(:disabled) {
+    background: var(--hover);
   }
   .choice-select > button > span {
     overflow: hidden;
