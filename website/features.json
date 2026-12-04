@@ -144,38 +144,38 @@
         {
           "id": "pdf-merge",
           "name": "Merge PDFs",
-          "description": "Combine documents into a single PDF.",
-          "status": "planned"
+          "description": "Combine PDFs into one document in any order.",
+          "status": "source"
         },
         {
           "id": "pdf-split",
-          "name": "Split PDFs",
-          "description": "Separate a document into smaller PDFs.",
-          "status": "planned"
+          "name": "Split PDF",
+          "description": "Save every page, every few pages or chosen ranges as new PDFs.",
+          "status": "source"
         },
         {
           "id": "pdf-compress",
-          "name": "Compress PDFs",
-          "description": "Reduce PDF file size with appropriate quality controls.",
-          "status": "planned"
+          "name": "Compress PDF",
+          "description": "Shrink pictures and repack the file, with a lossless option.",
+          "status": "source"
         },
         {
-          "id": "pdf-reorder",
-          "name": "Reorder pages",
-          "description": "Arrange pages in a visual workspace.",
-          "status": "planned"
+          "id": "pdf-organize",
+          "name": "Organise PDF pages",
+          "description": "Reorder, rotate, repeat or delete pages.",
+          "status": "source"
         },
         {
           "id": "pdf-rotate",
-          "name": "Rotate PDF pages",
-          "description": "Correct page orientation.",
-          "status": "planned"
+          "name": "Rotate PDF",
+          "description": "Turn all pages or only the ones you choose.",
+          "status": "source"
         },
         {
           "id": "pdf-extract",
-          "name": "Extract pages",
-          "description": "Save selected pages as a new PDF.",
-          "status": "planned"
+          "name": "Extract PDF pages",
+          "description": "Pick pages and save them as a new PDF.",
+          "status": "source"
         },
         {
           "id": "pdf-from-images",
@@ -190,16 +190,22 @@
           "status": "planned"
         },
         {
-          "id": "pdf-password",
-          "name": "Protect PDFs",
-          "description": "Set supported document passwords and permissions.",
-          "status": "planned"
+          "id": "pdf-protect",
+          "name": "Protect PDF",
+          "description": "Add a password that's needed to open the file.",
+          "status": "source"
         },
         {
-          "id": "pdf-metadata",
-          "name": "Remove PDF metadata",
-          "description": "Remove supported document metadata.",
-          "status": "planned"
+          "id": "pdf-unlock",
+          "name": "Unlock PDF",
+          "description": "Save a copy without its password, using the password you know.",
+          "status": "source"
+        },
+        {
+          "id": "pdf-properties",
+          "name": "PDF properties",
+          "description": "Edit or remove the title, author and other details.",
+          "status": "source"
         },
         {
           "id": "pdf-ocr",
@@ -855,7 +861,7 @@
     },
     {
       "animation": "any",
-      "description": "Repack the file losslessly; pictures keep their exact quality.",
+      "description": "Shrink pictures and repack the file, with a lossless option.",
       "group": "PDF",
       "icon": "compress",
       "id": "pdf-compress",
@@ -879,6 +885,34 @@
       "keywords": "pdf metadata properties title author subject keywords remove privacy information",
       "title": "PDF properties",
       "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-pdf-properties\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#39486a\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-pdf-properties)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 18.8s-5-4.7-5-8.3a5 5 0 0 1 10 0c0 3.6-5 8.3-5 8.3Z\" fill=\"#fff\" fill-opacity=\".3\" /> <circle cx=\"12\" cy=\"10.5\" r=\"1.7\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m5.6 5.6 12.8 12.8\" stroke=\"#ff7b7f\" stroke-width=\"2\" /></g></svg>",
+      "output": "A new PDF"
+    },
+    {
+      "animation": "any",
+      "description": "Add a password that's needed to open the file.",
+      "group": "PDF",
+      "icon": "lock",
+      "id": "pdf-protect",
+      "input_formats": [
+        "pdf"
+      ],
+      "keywords": "pdf protect password encrypt lock secure aes permissions",
+      "title": "Protect PDF",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-pdf-protect\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#1d4ed8\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-pdf-protect)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"6.2\" y=\"10.6\" width=\"11.6\" height=\"8.6\" rx=\"2\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M8.8 10.6V8.4a3.2 3.2 0 0 1 6.4 0v2.2\" /> <path d=\"M12 13.8v2.2\" stroke=\"#1d4ed8\" stroke-width=\"1.9\" /></g></svg>",
+      "output": "A new PDF"
+    },
+    {
+      "animation": "any",
+      "description": "Save a copy without its password, using the password you know.",
+      "group": "PDF",
+      "icon": "unlock",
+      "id": "pdf-unlock",
+      "input_formats": [
+        "pdf"
+      ],
+      "keywords": "pdf unlock remove password decrypt open protected",
+      "title": "Unlock PDF",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-pdf-unlock\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0e7490\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-pdf-unlock)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"6.2\" y=\"10.6\" width=\"11.6\" height=\"8.6\" rx=\"2\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M8.8 10.6V8.4a3.2 3.2 0 0 1 6.2-1.1\" /> <path d=\"M12 13.8v2.2\" stroke=\"#0e7490\" stroke-width=\"1.9\" /></g></svg>",
       "output": "A new PDF"
     },
     {

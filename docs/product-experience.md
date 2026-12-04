@@ -141,21 +141,36 @@ delivered. WebKit, Windows and Linux runs were not performed for this milestone.
 ## PDF page tools
 
 The PDF category (sidebar, Home shelf and catalogue search) opens one workspace
-in seven modes: Organise pages, Merge, Split, Extract pages, Rotate, Compress
-and Properties. Documents are chosen through the native chooser and inspected
-in the engine worker; the renderer sees ids, names, page sizes and document
-details, never paths. Edits are page runs (`document`, `first`, `last`,
-`rotate`) so long page orders stay inside the 64 KiB worker request. The tool
-switcher sits in the breadcrumb, like the image tools, and chosen documents stay
-loaded while switching modes. Essential controls are visible; file name,
-compression and document details live under Advanced. Saves are recorded in
-local History without paths.
+in nine modes: Organise pages, Merge, Split, Extract pages, Rotate, Compress,
+Protect, Unlock and Properties. Documents arrive through the native chooser or
+a drop on the window and are inspected in the engine worker; the renderer sees
+ids, names, page sizes and document details, never paths or passwords. Edits
+are page runs (`document`, `first`, `last`, `rotate`) so long page orders stay
+inside the 64 KiB worker request. The tool switcher sits in the breadcrumb, and
+chosen documents stay loaded while switching modes.
 
-Limits: page cards show size and orientation, not rendered content. Results
-that keep every page of one PDF keep its bookmarks, forms, tags and
-attachments; partial or merged results do not. Encrypted PDFs are refused
-rather than unlocked. Compression is lossless and may not reduce already
-optimised files. OS file drops are admitted for images only.
+Page cards show real thumbnails drawn by the worker as they scroll into view,
+eight at a time, with added rotation applied on screen. Pages are selected by
+click, Cmd/Ctrl-click and Shift-click or by typing page numbers, moved together
+by pointer drag with insertion markers or by keyboard, and every edit can be
+undone and redone (Cmd+Z, Shift+Cmd+Z). Double-click or Space opens a larger
+preview that pages with the arrow keys. Reordering uses pointer events rather
+than HTML drag and drop, which is unreliable in WebView2 when native file drops
+are enabled.
+
+Compress offers Recommended, Smallest, High quality and Lossless. Picture
+levels re-save eligible images as JPEG at a bounded size and keep the original
+whenever re-saving would not save at least 10%. The result card compares the
+original and new sizes and says plainly when a PDF was already compact.
+Protect writes AES-256 encryption with optional print and copy restrictions
+under Advanced; Unlock saves an unprotected copy using the password the person
+enters. A locked document asks for its password in place; the password stays in
+the native process for that session and is never stored or recorded.
+
+Limits: results that keep every page of one PDF keep its bookmarks, forms, tags
+and attachments; partial or merged results do not. Pictures with masks, colour
+keys or unusual colour spaces are not re-saved. Release-build rendering speed,
+native PDF drops and the installed-bundle runs have not yet been verified.
 
 ## Remaining work
 
