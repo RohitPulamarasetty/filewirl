@@ -301,7 +301,7 @@
   },
   {
     "animation": "any",
-    "description": "Repack the file losslessly; pictures keep their exact quality.",
+    "description": "Shrink pictures and repack the file, with a lossless option.",
     "group": "PDF",
     "icon": "compress",
     "id": "pdf-compress",
@@ -322,6 +322,30 @@
     ],
     "keywords": "pdf metadata properties title author subject keywords remove privacy information",
     "title": "PDF properties"
+  },
+  {
+    "animation": "any",
+    "description": "Add a password that's needed to open the file.",
+    "group": "PDF",
+    "icon": "lock",
+    "id": "pdf-protect",
+    "input_formats": [
+      "pdf"
+    ],
+    "keywords": "pdf protect password encrypt lock secure aes permissions",
+    "title": "Protect PDF"
+  },
+  {
+    "animation": "any",
+    "description": "Save a copy without its password, using the password you know.",
+    "group": "PDF",
+    "icon": "unlock",
+    "id": "pdf-unlock",
+    "input_formats": [
+      "pdf"
+    ],
+    "keywords": "pdf unlock remove password decrypt open protected",
+    "title": "Unlock PDF"
   },
   {
     "animation": "any",

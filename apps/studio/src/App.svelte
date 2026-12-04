@@ -1938,7 +1938,7 @@
     {#if pdfTools || pdfToolsOpened}<div hidden={!pdfTools}>
       {#if !pdfMode}<section class="heading"><div><h1 tabindex="-1">PDF</h1><p>Merge, split and arrange pages. Every tool works on copies, offline.</p></div></section>
         <ToolCatalog allowed={pdfToolIds} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
-      <div hidden={!pdfMode}><PdfToolsWorkspace mode={pdfWorkspaceMode} bind:busy={utilityBusy} onsaved={recordPdf}/></div>
+      <div hidden={!pdfMode}><PdfToolsWorkspace mode={pdfWorkspaceMode} active={pdfTools && !!pdfMode} bind:busy={utilityBusy} onsaved={recordPdf}/></div>
     </div>{/if}
     {#if !imagePdf && !home && !settings && !utilities && !animations && !pdfTools}
       <section class="heading">

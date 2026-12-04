@@ -1,6 +1,6 @@
 // Edge cases of Studio's PDF page model. Runs with Node's built-in TypeScript support.
 import assert from "node:assert/strict";
-import { pagesOf, paperName, parseRanges, shown, splitParts, toRuns } from "../apps/studio/src/pdfPages.ts";
+import { moveKeys, pagesOf, paperName, parseRanges, rangeKeys, shown, splitParts, toRuns } from "../apps/studio/src/pdfPages.ts";
 
 const doc = (id, pages) => ({ id, name: `${id}.pdf`, info: { pages, sizes: Array.from({ length: pages }, (_, i) => [595, 842, i === 2 ? 90 : 0]) } });
 const a = pagesOf(doc("a", 5));
@@ -34,4 +34,12 @@ assert.deepEqual(splitParts("ranges", 9, 1, [[2, 3]]), [[2, 3]]);
 assert.equal(paperName(842, 595), "A4");
 assert.equal(paperName(612, 792), "Letter");
 assert.equal(paperName(300, 400), "106 × 141 mm");
-console.log("✓ PDF page model: runs, rotation, ranges, split parts and paper names");
+const keys = (list) => list.map((p) => p.page);
+// Selected pages move together, keeping their order, to the drop position.
+assert.deepEqual(keys(moveKeys(a, [a[3].key, a[0].key], 1)), [2, 1, 4, 3, 5]);
+assert.deepEqual(keys(moveKeys(a, [a[0].key], 99)), [2, 3, 4, 5, 1]);
+assert.deepEqual(keys(moveKeys(a, [a[4].key], -3)), [5, 1, 2, 3, 4]);
+assert.deepEqual(keys(moveKeys(a, [], 2)), [1, 2, 3, 4, 5]);
+assert.deepEqual(rangeKeys(a, a[3].key, a[1].key), [a[1].key, a[2].key, a[3].key]);
+assert.deepEqual(rangeKeys(a, "missing", a[1].key), [a[1].key]);
+console.log("✓ PDF page model: runs, rotation, ranges, split parts, moves, selection and paper names");
