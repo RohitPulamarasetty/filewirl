@@ -53,11 +53,11 @@ cargo run -p filewirl-cli -- checksum download.zip
 
 Use the toolchain in `rust-toolchain.toml`. See [contributing](CONTRIBUTING.md) for builds/tests and the [processing architecture](docs/architecture.md) for format, colour, resource and cancellation limits.
 
-The macOS Wirl and Studio image workspace connect to the same verified tools. Studio offers task cards, format/task search, favourites and recent tools, grouped navigation and appearance settings. A generated core tool registry keeps discovery aligned with implemented routes. Native Wirl offers experimental Hold Shift and Automatic drag modes; see the [platform integration limits](docs/wirl-platforms.md). Studio compares original and saved images side by side, with measured file sizes. It also calculates SHA-256 checksums for regular files, with batch results and comparison against an expected hash. These are development builds available from source. Additional processing tools remain planned; see the [implementation roadmap](docs/roadmap.md). The website’s feature catalogue distinguishes working source features, development work and planned tools.
+The macOS Wirl and Studio image workspace connect to the same verified tools. Studio offers task cards, intent search, favourites and recent tools, an image category, compact navigation and appearance settings. The workspace has remembered panel widths, keyboard resizing, file selection/removal/order, continuous preview zoom, drag panning, linked side-by-side views and a before/after slider for matching dimensions. Back and Forward restore tool settings during the session. A generated core tool registry keeps discovery aligned with implemented routes. Native Wirl offers experimental Hold Shift and Automatic drag modes; see the [platform integration limits](docs/wirl-platforms.md). Studio compares original and saved images side by side, with measured file sizes. It also calculates SHA-256 checksums for regular files, with batch results and comparison against an expected hash. These are development builds available from source. Additional processing tools remain planned; see the [implementation roadmap](docs/roadmap.md). The website’s feature catalogue distinguishes working source features, development work and planned tools.
 
 ### Explore the website
 
-The [website source](website/) includes a searchable feature catalogue, light/dark/system appearance, platform release selection and an interactive Wirl demonstration. Prepared photo outputs come from the verified image engine; visitors’ files are never opened or uploaded.
+The [Filewirl website](https://filewirl.vercel.app/) and [website source](website/) include a searchable feature catalogue, light/dark/system appearance, platform release selection and an interactive Wirl demonstration. Prepared photo outputs come from the verified image engine; visitors’ files are never opened or uploaded.
 
 ```sh
 python3 -m http.server 4173 --directory website
@@ -65,7 +65,7 @@ python3 -m http.server 4173 --directory website
 
 Open `http://localhost:4173`. No package installation or backend is needed.
 
-For a temporary Vercel preview, import this repository and select **Root Directory: `website`**, **Framework Preset: Other**, **Output Directory: `.`**, with empty build and install commands. The checked-in `website/vercel.json` supplies the static settings. Preview deployments show the selected Git branch; local changes must be pushed to that branch before Vercel can see them.
+For a temporary Vercel preview, import this repository and select **Root Directory: `website`**, **Framework Preset: Other**, **Output Directory: `.output`**, with an empty install command. The checked-in build command prepares a static output with canonical metadata; Vercel previews receive `noindex` directives. The checked-in `website/vercel.json` supplies the static settings. `website/site-config.json` is the production-domain source; run `node website/scripts/prepare-site.mjs` after changing it. Preview deployments show the selected Git branch; local changes must be pushed to that branch before Vercel can see them.
 
 ### Open by nature
 

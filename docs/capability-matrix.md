@@ -56,7 +56,7 @@ admission rules; extensions alone do not establish a capability.
 | macOS Wirl | Automatic/Hold Shift global drag | Experimental, opt-in | Native observer, new file-drag generation, validated drop payload, cancel tests | Physical Finder/Spaces/scaling/multiple displays open |
 | Windows Wirl | Native global integration | Missing | OLE destination API research documented separately | None |
 | Linux Wirl | Native global integration | Missing | Wayland destination restrictions documented separately | None |
-| Studio | Home, grouped/collapsible navigation, search, Settings | Implemented | Browser layout/keyboard/axe contracts | Native compilation/worker separate from physical acceptance |
+| Studio | Home/Images discovery, settings history, resizable image panels, file ordering/removal, continuous zoom/pan and comparison | Implemented with limits | Chromium/WebKit layout, keyboard and axe contracts; 2048px proxies; specialized PDF/animation panels retain existing layouts | Local macOS bundle installed and visually inspected; worker regression separate from physical Finder/assistive-technology acceptance |
 | Website/Studio/Wirl | Appearance | Implemented separately | Shared palette; website/Studio transitions; native Wirl appearance | Cross-process preference synchronization still missing |
 | macOS distribution | Install/update local app | Implemented development installer | Staged signature validation and rollback; no clobber | Ad-hoc only; Developer ID/notarization missing |
 | Windows/Linux distribution | Installers/tray/file manager | Missing/unverified | Source builds are not installers | None |
