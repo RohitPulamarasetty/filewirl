@@ -16,10 +16,12 @@ They are not account, subscription or usage quotas.
   image watermarks. Folder exports, naming templates and collision-safe copies.
 - Colour-managed previews, measured trial encodes, original/result comparisons,
   metadata inspection and selected retention, and palette extraction.
+- Self-contained static SVG input through the same image pipeline, with
+  external resources disabled, bounded XML/rendering and a bundled-font policy.
 - GIF timing inspection, selected-frame PNG export and complete frame folders.
 - Streaming SHA-256 verification.
 - macOS menu-bar Wirl and Finder Service, separate on-demand Studio,
-  cancellation and safe close, native appearance, login-start settings and an
+  cancellation and safe close, native appearance, login-start settings and
   optional experimental Hold Shift and Automatic drag modes.
 - Studio Home, grouped searchable navigation, compact sidebar, Settings,
   progressive image/export controls, workspace shortcuts and
@@ -28,12 +30,12 @@ They are not account, subscription or usage quotas.
 
 ## Complete the image family
 
-1. Offline SVG rasterization with remote resources disabled and bounded fonts,
-   dimensions and rendered output.
-2. HEIC/HEIF and AVIF routes enabled only where the installed native or bundled
+1. HEIC/HEIF and AVIF routes enabled only where the installed native or bundled
    codec supports the exact bit depth, colour space and image cardinality.
-3. Animated-image editing and export with timing, loop and disposal preservation.
+2. Animated-image editing and export with timing, loop and disposal preservation.
    Static operations must never silently discard animation.
+3. Image splitting, horizontal/vertical/grid merging, contact sheets and
+   images-to-PDF with page layout and ordering.
 4. Optional local background removal and upscaling, after model provenance,
    distribution terms, quality, memory and cancellation are verified.
 

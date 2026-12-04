@@ -80,6 +80,8 @@ check(
 check(
   !titles([info("png"), info("png", alpha: true, icc: true)]).contains("Compress…"),
   "One unsupported file disables a lossy batch action")
+check(titles([info("svg")]) == ["WebP", "PNG", "JPEG"], "SVG offers only actual raster destinations")
+check(!titles([info("png"), info("svg")]).contains("Rotate 90°"), "A mixed SVG batch cannot request SVG output")
 let process = ActiveProcess()
 process.cancel()
 do {

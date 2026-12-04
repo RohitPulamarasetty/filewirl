@@ -20,6 +20,12 @@
           "status": "source"
         },
         {
+          "id": "image-svg-rasterize",
+          "name": "SVG to images",
+          "description": "Current source builds rasterize self-contained static SVG to PNG, WebP and other raster outputs at natural dimensions. External resources, embedded images, scripts and animation are rejected. Text uses the bundled font; outline lettering for exact fidelity. Not included in preview.2.",
+          "status": "source"
+        },
+        {
           "id": "image-compress",
           "name": "Compress images",
           "description": "Choose JPEG quality, lossless PNG encoding effort, or WebP lossless/lossy mode with quality 1\u2013100. Lossy WebP keeps alpha lossless and supports up to 8 million output pixels. Preview edits and compare measured file sizes before saving.",
@@ -468,7 +474,7 @@
         {
           "id": "flow-context",
           "name": "Contextual Wirl",
-          "description": "Native macOS image actions, with experimental Shift-drag off by default.",
+          "description": "Native macOS image actions. Preview.2 offers experimental Shift-drag; current source builds also offer experimental Automatic mode. Global gestures remain opt-in and need physical file-manager acceptance.",
           "status": "development"
         },
         {

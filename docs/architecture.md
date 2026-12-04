@@ -106,3 +106,41 @@ during coefficient construction and source/destination row processing.
 
 See [native Wirl integration](wirl-platforms.md) for the implemented drag modes,
 platform APIs, supported fallbacks and remaining physical acceptance tests.
+
+### Static SVG input
+
+Self-contained UTF-8 SVG is an input-only format in the same typed conversion
+registry as raster images. `resvg`/`usvg` 0.48.1 render sRGB at natural document
+dimensions and 96 DPI before existing pixel edits. All seven raster outputs,
+preview/trial encoding, metadata removal, colour palette, mixed image batches
+and collision-safe exports use the existing pipeline. SVG output, vector-aware
+rescaling and SVGZ are not advertised. Increasing dimensions resamples the
+natural-size raster and requires the normal enlargement option.
+
+Default engine features for system fonts, memory-mapped fonts, compressed SVG
+and raster-image loading are disabled. Both image resolvers are independently
+replaced with deny callbacks; no engine path can resolve arbitrary local files.
+A streaming XML token pass rejects DTDs/entities and nesting beyond 32 levels
+before DOM construction. Source XML is limited to 4 MiB/20,000 nodes. Duplicate
+IDs, cyclic/missing use references and a projected expansion above 100,000 nodes
+are rejected before usvg conversion. Raster admission is at most 12 million
+pixels/16,384 per side. A conservative layer/filter work estimate must fit the
+existing 256 MiB raster budget. This is admission accounting, not an OS memory
+sandbox or a total worker RSS guarantee.
+
+Scripts, events, foreign HTML, image/feImage elements (including data images),
+external references, linked stylesheets, CSS imports/fonts/escapes, SMIL and
+recognized CSS animation declarations are explicit errors. They are not silently
+removed into a misleading successful conversion. Supported local definitions,
+use references, gradients, clips, masks and transforms stay inside the document.
+Text uses only the bundled Filewirl Sans; unavailable glyphs fail. Studio states
+this substitution policy and recommends outlining lettering for exact fonts.
+SVG rendering is a static subset of browser SVG, not a browser-layout guarantee.
+
+The renderer call is synchronous inside the worker. Cancellation is checked
+before/after decoding and at existing processing checkpoints; it cannot interrupt
+an individual resvg call. Source preservation, output validation and exclusive
+commit are unchanged. Independent Chromium comparisons cover a generated static
+corpus with full-raster channel tolerance 1; they are not universal rendering
+fidelity evidence. Native tests separately cover SVG selection/drop-token
+admission, previews/trials, mixed batches, Wirl PNG conversion and cancellation.

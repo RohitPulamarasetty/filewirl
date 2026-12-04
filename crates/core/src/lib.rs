@@ -18,6 +18,7 @@ mod overlay;
 mod palette;
 mod preview;
 mod streamed_resize;
+mod svg;
 mod types;
 mod watermark;
 mod webp_lossy;
@@ -136,7 +137,7 @@ pub fn capabilities() -> Vec<Capability> {
         .into_iter()
         .map(|format| Capability {
             id: format!("image.{}", format.extension()),
-            input_formats: Format::ALL.to_vec(),
+            input_formats: Format::INPUTS.to_vec(),
             output_format: format,
             description: match format {
                 Format::Webp => {
@@ -149,6 +150,7 @@ pub fn capabilities() -> Vec<Capability> {
                 Format::Gif => {
                     "Single-frame GIF with colour quantization and explicit partial-alpha policy"
                 }
+                Format::Svg => unreachable!("SVG is input-only"),
                 Format::Ico => {
                     "ICO with PNG images up to 256 pixels; imports select the largest image"
                 }

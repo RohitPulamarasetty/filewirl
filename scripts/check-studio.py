@@ -61,6 +61,53 @@ def main():
             assert original.size == converted.size
             assert original.convert("RGBA").tobytes() == converted.convert("RGBA").tobytes()
         print("Native Studio → IPC → worker: exact WebP pixels; original preserved; process exited.")
+        # SVG follows the same native chooser/drop tokens, preview and worker path.
+        vector=work / "绘图 café.svg"
+        vector.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="20" height="20" fill="#2468ac"/><rect x="20" width="10" height="20" fill="red" fill-opacity="0.5"/></svg>')
+        vector_before=digest(vector)
+        receipt=work / "svg-preview.json"
+        run(binary,["--smoke",vector,receipt,"--preview"])
+        shown=json.loads(receipt.read_text())
+        assert shown["error"] is None and shown["preview"],shown
+        with Image.open(io.BytesIO(base64.b64decode(shown["preview"].split(",",1)[1]))) as raster:
+            assert raster.size==(40,20)
+            assert raster.convert("RGBA").getpixel((2,2))==(0x24,0x68,0xac,255)
+            assert raster.convert("RGBA").getpixel((22,2))==(255,0,0,128)
+            assert raster.convert("RGBA").getpixel((32,2))[3]==0
+        receipt=work / "svg-drop.json"
+        run(binary,["--smoke",vector,receipt,"--drop-selection","--to","png"])
+        vector_saved=json.loads(receipt.read_text())
+        assert not vector_saved["result"]["failures"] and len(vector_saved["outputs"])==1,vector_saved
+        vector_png=Path(vector_saved["outputs"][0])
+        with Image.open(vector_png) as raster:
+            assert raster.size==(40,20) and raster.convert("RGBA").getpixel((22,2))==(255,0,0,128)
+        receipt=work / "svg-trial.json"
+        run(binary,["--smoke",vector,receipt,"--to","png","--edit-preview"])
+        vector_trial=json.loads(receipt.read_text())
+        assert vector_trial["error"] is None and vector_trial["cache_removed"],vector_trial
+        assert vector_trial["sha256"]==digest(vector_png),vector_trial
+        receipt=work / "svg-mixed.json"
+        run(binary,["--smoke",vector,receipt,"--to","webp","--also",source])
+        mixed=json.loads(receipt.read_text())
+        assert not mixed["result"]["failures"] and len(mixed["outputs"])==2,mixed
+        assert digest(vector)==vector_before and digest(source)==before
+        if host.is_file():
+            receipt=work / "svg-wirl.json"
+            run(host,["--smoke",vector,"--format","PNG","--receipt",receipt])
+            wirl=json.loads(receipt.read_text())
+            assert wirl["error"] is None and len(wirl["outputs"])==1,wirl
+            with Image.open(wirl["outputs"][0]["path"]) as raster:
+                assert raster.size==(40,20) and raster.convert("RGBA").getpixel((22,2))==(255,0,0,128)
+        for mode in ("cancel","close"):
+            receipt=work / ("svg-"+mode+".json")
+            run(binary,["--smoke",vector,receipt,"--to","png","--"+mode+"-on-encode"])
+            stopped=json.loads(receipt.read_text())
+            assert stopped["result"]["cancelled"] and not stopped["outputs"],stopped
+        assert digest(vector)==vector_before
+        reference=subprocess.run(["node",str(ROOT/"scripts/check-svg-decoder.mjs"),str(engine)],capture_output=True,timeout=60)
+        assert reference.returncode==0,reference.stderr.decode(errors="replace")
+        print(reference.stdout.decode().strip())
+        print("Native SVG preview/drop/trial/Save, mixed raster batch and Wirl conversion: independently decoded alpha/pixels, measured output, byte-identical trial, cancellation and unchanged originals.")
         # Inject the native event into the same backend handler used by Wry.
         # This verifies the real channel/UI/worker path, not physical Finder dragging.
         receipt = work / "native-drop.json"

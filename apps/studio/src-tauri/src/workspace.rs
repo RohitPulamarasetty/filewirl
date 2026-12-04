@@ -629,7 +629,7 @@ async fn choose_watermark(
             .add_filter(
                 "Image watermark",
                 &[
-                    "jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp", "ico", "gif",
+                    "jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp", "ico", "gif", "svg",
                 ],
             )
             .blocking_pick_file()
@@ -678,7 +678,7 @@ async fn choose_images(
             .add_filter(
                 "Static images",
                 &[
-                    "jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp", "ico", "gif",
+                    "jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp", "ico", "gif", "svg",
                 ],
             )
             .blocking_pick_files()
@@ -2300,6 +2300,23 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+    #[test]
+    fn svg_selection_and_preview_use_real_bounded_native_rasterization() {
+        let fixture = Fixture::new();
+        let path = fixture.0.join("vector.svg");
+        let bytes = br##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="#2468ac"/></svg>"##;
+        std::fs::write(&path, bytes).unwrap();
+        let files = inspect_dropped_images(vec![path.clone()], &Cancellation::default()).unwrap();
+        assert_eq!(files[0].info.format, Format::Svg);
+        assert_eq!((files[0].info.width, files[0].info.height), (20, 10));
+        let encoded = preview(&path, 640, 480).unwrap();
+        let png = STANDARD.decode(encoded.strip_prefix("data:image/png;base64,").unwrap()).unwrap();
+        let raster = image::load_from_memory(&png).unwrap().to_rgba8();
+        assert_eq!(raster.get_pixel(5,5).0, [0x24,0x68,0xac,255]);
+        assert_eq!(std::fs::read(&path).unwrap(),bytes);
+        let message = serde_json::to_value(&files).unwrap().to_string();
+        assert!(!message.contains("path") && !message.contains(&fixture.0.to_string_lossy().to_string()));
     }
     #[test]
     fn image_drop_inspects_actual_files_deduplicates_and_hides_paths() {

@@ -45,6 +45,21 @@ fn capabilities_are_machine_readable_and_truthful() {
         serde_json::json!(["lossless", "lossy"])
     );
     assert_eq!(webp["animation"], false);
+    assert!(
+        webp["input_formats"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!("svg"))
+    );
+    assert_eq!(v["svg_input"]["input_only"], true);
+    assert_eq!(v["svg_input"]["external_resources"], false);
+    assert!(
+        !v["capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["output_format"] == "svg")
+    );
 }
 #[test]
 fn worker_rejects_unknown_commands_before_accessing_files() {
@@ -945,4 +960,47 @@ fn webp_target_flags_and_worker_enforce_bytes_without_replacing_files() {
     assert!(event["result"]["output_bytes"].as_u64().unwrap() <= 200);
     assert_eq!(std::fs::read(sentinel).unwrap(), b"existing output");
     assert_eq!(std::fs::read(input).unwrap(), original);
+}
+
+#[test]
+fn svg_worker_rasterizes_without_publishing_an_svg_output_route() {
+    let folder = tempfile::tempdir().unwrap();
+    let input = folder.path().join("drawing.svg");
+    let source = r##"<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20"><rect width="30" height="20" fill="#2468ac"/></svg>"##;
+    std::fs::write(&input, source).unwrap();
+    let out = worker(
+        &serde_json::to_vec(
+            &serde_json::json!({"protocol":1,"input":input,"to":"png","options":{}}),
+        )
+        .unwrap(),
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let events: Vec<serde_json::Value> = String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let result = &events.last().unwrap()["result"];
+    assert_eq!(events.last().unwrap()["event"], "completed");
+    let output = std::path::Path::new(result["output"].as_str().unwrap());
+    let image = image::open(output).unwrap().to_rgba8();
+    assert_eq!(image.dimensions(), (30, 20));
+    assert_eq!(image.get_pixel(4, 4).0, [0x24, 0x68, 0xac, 255]);
+    assert_eq!(
+        result["output_bytes"],
+        std::fs::metadata(output).unwrap().len()
+    );
+    let out = worker(
+        &serde_json::to_vec(
+            &serde_json::json!({"protocol":1,"input":input,"to":"svg","options":{}}),
+        )
+        .unwrap(),
+    );
+    assert!(!out.status.success());
+    assert_eq!(std::fs::read_to_string(input).unwrap(), source);
+    assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 2);
 }

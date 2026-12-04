@@ -1,6 +1,11 @@
 use serde::{Deserialize, Serialize};
 use std::{fmt, path::PathBuf, str::FromStr};
 
+pub const MAX_SVG_INPUT_BYTES: u64 = 4 * 1024 * 1024;
+pub const MAX_SVG_NODES: u32 = 20_000;
+pub const MAX_SVG_DEPTH: u32 = 32;
+pub const MAX_SVG_PIXELS: u64 = 12_000_000;
+pub const MAX_SVG_EXPANDED_NODES: u64 = 100_000;
 pub const MAX_INPUT_BYTES: u64 = 128 * 1024 * 1024;
 pub const MAX_PIXELS: u64 = 40_000_000;
 pub const MAX_GIF_PIXELS: u64 = 12_000_000;
@@ -17,6 +22,8 @@ pub enum Format {
     Bmp,
     Ico,
     Gif,
+    /// Input-only vector format. Outputs must use a raster format.
+    Svg,
 }
 impl Format {
     pub const ALL: [Self; 7] = [
@@ -28,6 +35,16 @@ impl Format {
         Self::Ico,
         Self::Gif,
     ];
+    pub const INPUTS: [Self; 8] = [
+        Self::Jpeg,
+        Self::Png,
+        Self::Webp,
+        Self::Tiff,
+        Self::Bmp,
+        Self::Ico,
+        Self::Gif,
+        Self::Svg,
+    ];
     pub fn extension(self) -> &'static str {
         match self {
             Self::Jpeg => "jpg",
@@ -37,13 +54,14 @@ impl Format {
             Self::Bmp => "bmp",
             Self::Ico => "ico",
             Self::Gif => "gif",
+            Self::Svg => "svg",
         }
     }
     pub fn supports_icc(self) -> bool {
-        !matches!(self, Self::Bmp | Self::Ico | Self::Gif)
+        !matches!(self, Self::Bmp | Self::Ico | Self::Gif | Self::Svg)
     }
-    pub(crate) fn image_format(self) -> image::ImageFormat {
-        match self {
+    pub(crate) fn image_format(self) -> Result<image::ImageFormat, Error> {
+        Ok(match self {
             Self::Jpeg => image::ImageFormat::Jpeg,
             Self::Png => image::ImageFormat::Png,
             Self::Webp => image::ImageFormat::WebP,
@@ -51,7 +69,12 @@ impl Format {
             Self::Bmp => image::ImageFormat::Bmp,
             Self::Ico => image::ImageFormat::Ico,
             Self::Gif => image::ImageFormat::Gif,
-        }
+            Self::Svg => {
+                return Err(Error::InvalidOptions(
+                    "SVG is an input format. Choose a raster output.".into(),
+                ));
+            }
+        })
     }
 }
 impl fmt::Display for Format {
@@ -70,6 +93,7 @@ impl FromStr for Format {
             "bmp" => Ok(Self::Bmp),
             "ico" => Ok(Self::Ico),
             "gif" => Ok(Self::Gif),
+            "svg" => Ok(Self::Svg),
             _ => Err("Choose jpeg, png, webp, tiff, bmp, ico or gif.".into()),
         }
     }
@@ -401,6 +425,11 @@ impl Default for Options {
 }
 impl Options {
     pub fn validate(&self, to: Format) -> Result<(), Error> {
+        if to == Format::Svg {
+            return Err(Error::InvalidOptions(
+                "SVG is an input format. Choose PNG, WebP or another raster output.".into(),
+            ));
+        }
         self.adjustments.validate()?;
         if self.webp_compression.is_some() && to != Format::Webp {
             return Err(Error::InvalidOptions(
@@ -760,7 +789,7 @@ pub enum Error {
     #[error("This file is too large for the current image limits.")]
     TooLarge,
     #[error(
-        "This engine supports static JPEG, PNG, WebP, single-page 8-bit TIFF, sRGB BMP, ICO and single-frame GIF images."
+        "This engine supports static JPEG, PNG, WebP, single-page 8-bit TIFF, sRGB BMP, ICO, single-frame GIF and self-contained static SVG images."
     )]
     Unsupported,
     #[error("Animated or multi-image inputs require an animation-aware engine.")]
