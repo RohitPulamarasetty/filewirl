@@ -344,25 +344,36 @@ try {
                 if (command === "history_configure") Object.assign(view, { enabled: args.enabled, retention_days: args.retentionDays });
                 return null;
               }
-              if (["pdf_selection", "choose_pdfs", "remove_pdf", "clear_pdfs", "save_pdf"].includes(command)) {
+              if (command === "subscribe_pdf_drop" || command === "enable_pdf_drop") return null;
+              if (command === "pdf_pages") {
+                window.__pdfDrawn ??= [];
+                window.__pdfDrawn.push(structuredClone(args));
+                const sheet = (n) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="60" height="85"><rect width="60" height="85" fill="#fff"/><text x="30" y="50" font-size="30" text-anchor="middle">${n}</text></svg>`)}`;
+                return args.pages.map((n) => ({ page: n, width: 60, height: 85, picture: sheet(n) }));
+              }
+              if (["pdf_selection", "choose_pdfs", "remove_pdf", "clear_pdfs", "save_pdf", "unlock_pdf"].includes(command)) {
                 const docs = (window.__pdfDocs ??= []);
                 window.__pdfCalls ??= [];
                 window.__pdfCalls.push([command, command === "save_pdf" ? structuredClone(args.request) : structuredClone(args ?? null)]);
-                const make = (id, name, pages) => ({ id, name, info: { pages, version: "1.7", bytes: 120000 * pages, title: name === "report.pdf" ? "Quarterly report" : null, author: null, subject: null, keywords: null, creator: "Writer", producer: null, xmp: true, outlines: name === "report.pdf", forms: false, tagged: false, sizes: Array.from({ length: pages }, (_, i) => (i === 1 ? [842, 595, 0] : [595, 842, 0])) } });
+                const make = (id, name, pages) => ({ id, name, info: { pages, version: "1.7", bytes: 120000 * pages, title: name === "report.pdf" ? "Quarterly report" : null, author: null, subject: null, keywords: null, creator: "Writer", producer: null, xmp: true, outlines: name === "report.pdf", forms: false, tagged: false, protected: name === "locked.pdf", links: false, sizes: Array.from({ length: pages }, (_, i) => (i === 1 ? [842, 595, 0] : [595, 842, 0])) } });
                 if (command === "pdf_selection") return structuredClone(docs);
                 if (command === "choose_pdfs") {
                   const next = args.append ? [...docs] : [];
                   for (const doc of [make("pdf-a", "report.pdf", 4), make("pdf-b", "appendix.pdf", 2)].slice(0, args.append ? 2 : window.__pdfFirstChoice ?? 2))
                     if (!next.some((d) => d.id === doc.id)) next.push(doc);
                   window.__pdfDocs = next;
-                  return { documents: structuredClone(next), rejected: args.append ? [] : [{ name: "locked.pdf", message: "Password-protected and encrypted PDFs aren't supported." }] };
+                  return { documents: structuredClone(next), rejected: args.append ? [] : [{ name: "locked.pdf", message: "This PDF is protected. Enter its password to open it.", locked: "lock-1" }, { name: "notes.txt", message: "Only PDF files open here.", locked: null }] };
+                }
+                if (command === "unlock_pdf") {
+                  if (args.id !== "lock-1" || args.password !== "secret") throw "That password doesn't open this PDF.";
+                  return structuredClone((window.__pdfDocs = [...docs, make("pdf-c", "locked.pdf", 3)]));
                 }
                 if (command === "remove_pdf") return structuredClone((window.__pdfDocs = docs.filter((d) => d.id !== args.id)));
                 if (command === "clear_pdfs") return (window.__pdfDocs = []), null;
                 const r = args.request;
                 args.progress.onmessage({ stage: "validating" });
                 const split = r.mode === "split";
-                return { id: `pdf-out-${(window.__pdfSaves = (window.__pdfSaves ?? 0) + 1)}`, name: split ? "report-split" : `${r.options.name ?? "report-edited"}.pdf`, pages: split ? 4 : r.pages.reduce((n, p) => n + p.last - p.first + 1, 0), files: split ? 4 : 1, bytes: 90000, directory: split };
+                return { id: `pdf-out-${(window.__pdfSaves = (window.__pdfSaves ?? 0) + 1)}`, name: split ? "report-split" : `${r.options.name ?? "report-edited"}.pdf`, pages: split ? 4 : r.pages.reduce((n, p) => n + p.last - p.first + 1, 0), files: split ? 4 : 1, bytes: r.options.images ? 180000 : 90000, source_bytes: 480000, images: r.options.images ? 3 : 0, directory: split, protected: !!r.options.protect };
               }
               if (command === "clear_selection") return null;
               throw Error(`Unexpected IPC: ${command}`);
@@ -397,7 +408,7 @@ try {
       await page.waitForLoadState("networkidle");
       await selectWorkspace("Home");
       await page.getByRole("heading", { name: "Your files, made simple.", exact: true }).waitFor();
-      assert.equal(await page.getByRole("region", { name: "Available tools" }).locator(".catalog-open").count(), 21);
+      assert.equal(await page.getByRole("region", { name: "Available tools" }).locator(".catalog-open").count(), 23);
       assert.equal(await page.locator(".theme-system").count(), 0);
       await selectWorkspace("Settings");
       await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
@@ -2269,7 +2280,7 @@ try {
       if(process.env.FILEWIRL_CAPTURE_DIR)await page.screenshot({path:resolve(process.env.FILEWIRL_CAPTURE_DIR,`workspace-new-${width}-${theme}.png`)});
       // PDF page tools: documents are opaque ids, edits become page runs, and every mode saves through one verified command.
       {
-        const axe = async () => assert.deepEqual((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations.map((v) => v.id), []);
+        const axe = async () => { const found = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations; assert.deepEqual(found.map((v) => v.id), [], JSON.stringify(found.map((v) => v.nodes.map((n) => [n.target, n.failureSummary])))); };
         const noOverflow = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
         const lastSave = () => page.evaluate(() => window.__pdfCalls.filter(([c]) => c === "save_pdf").at(-1)[1]);
         await selectWorkspace("PDF");
@@ -2277,10 +2288,15 @@ try {
         await page.getByRole("button", { name: /^Organise PDF pages/ }).click();
         await page.getByRole("heading", { name: "Organise PDF pages", exact: true, level: 1 }).waitFor();
         await page.getByRole("button", { name: "Choose PDFs", exact: true }).click();
-        await page.getByText("locked.pdf: Password-protected", { exact: false }).waitFor();
+        await page.getByText("locked.pdf is protected", { exact: true }).waitFor();
+        await page.getByText("notes.txt: Only PDF files open here.", { exact: true }).waitFor();
         const pages = page.getByRole("list", { name: "Pages in output order" });
         assert.equal(await pages.getByRole("listitem").count(), 6);
-        await pages.getByRole("button", { name: "Page 2 of report.pdf, A4", exact: true }).click();
+        // Real page pictures are drawn lazily in small batches.
+        await pages.getByRole("listitem").last().scrollIntoViewIfNeeded();
+        await page.waitForFunction(() => document.querySelectorAll(".pdf-pages .pdf-paper img").length === 6);
+        assert(await page.evaluate(() => window.__pdfDrawn.every((r) => r.pages.length <= 8 && r.maxEdge === 240)));
+        await pages.getByRole("button", { name: "Page 2: page 2 of report.pdf, A4", exact: true }).click();
         await page.getByRole("button", { name: "Rotate right", exact: true }).click();
         await pages.getByRole("button", { name: "Move page 1 later", exact: true }).first().click();
         await pages.getByRole("button", { name: "Remove page 4", exact: true }).click();
@@ -2295,6 +2311,33 @@ try {
           { document: "pdf-b", first: 1, last: 2, rotate: 0 },
         ]);
         assert(!JSON.stringify(await lastSave()).includes("/"), "PDF requests carry ids, not paths");
+        // Undo and redo the last edit, then drag the last page to the front.
+        await page.getByRole("button", { name: "Undo", exact: true }).click();
+        assert.equal(await pages.getByRole("listitem").count(), 6);
+        await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+z" : "Control+Shift+z");
+        assert.equal(await pages.getByRole("listitem").count(), 5);
+        const cards = pages.getByRole("listitem");
+        await pages.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        const from = await cards.nth(4).boundingBox();
+        const to = await cards.nth(0).boundingBox();
+        await page.mouse.move(from.x + from.width / 2, from.y + 30);
+        await page.mouse.down();
+        await page.mouse.move(from.x + from.width / 2 - 20, from.y + 30, { steps: 3 });
+        await page.mouse.move(to.x + 8, to.y + 30, { steps: 6 });
+        await page.locator(".pdf-page-card.insert-before").first().waitFor();
+        await page.mouse.up();
+        await pages.getByRole("button", { name: /^Page 1: page 2 of appendix\.pdf/ }).waitFor();
+        await page.getByRole("button", { name: "Undo", exact: true }).click();
+        await pages.getByRole("button", { name: /^Page 1: page 2 of report\.pdf/ }).waitFor();
+        // A closer look at one page, with keyboard paging.
+        await pages.getByRole("button", { name: /^Page 3:/ }).dblclick();
+        const preview = page.getByRole("dialog", { name: "Page 3 preview" });
+        await preview.waitFor();
+        await page.keyboard.press("ArrowRight");
+        await page.getByRole("dialog", { name: "Page 4 preview" }).waitFor();
+        await axe();
+        await page.keyboard.press("Escape");
+        await preview.waitFor({ state: "detached" });
         // Switch tools from the breadcrumb; the same documents stay chosen.
         const switchTool = async (name) => {
           await page.getByRole("combobox", { name: "PDF tool" }).click();
@@ -2320,9 +2363,9 @@ try {
         assert.deepEqual((await lastSave()).split, { kind: "ranges", ranges: [[1, 2], [3, 4]] });
         await switchTool("Extract PDF pages");
         assert(await page.getByRole("button", { name: "Extract pages", exact: true }).isDisabled());
-        await page.getByRole("textbox", { name: "Select pages" }).fill("2-3");
-        await page.getByRole("button", { name: "Select", exact: true }).click();
-        await page.getByRole("button", { name: "Extract pages", exact: true }).click();
+        await page.getByRole("textbox", { name: "Select pages by number" }).fill("2-3");
+        await page.getByRole("textbox", { name: "Select pages by number" }).press("Enter");
+        await page.getByRole("button", { name: "Extract 2 pages", exact: true }).click();
         await page.getByRole("status").getByText("ready", { exact: false }).waitFor();
         assert.deepEqual((await lastSave()).pages, [{ document: "pdf-a", first: 2, last: 3, rotate: 0 }]);
         await switchTool("PDF properties");
@@ -2333,8 +2376,42 @@ try {
         assert.deepEqual((await lastSave()).options.metadata, { kind: "remove" });
         await axe();
         await noOverflow();
+        // Compression levels and the before/after comparison.
+        await switchTool("Compress PDF");
+        await page.getByRole("radio", { name: /^Smallest/ }).check();
+        await page.getByRole("button", { name: "Compress PDF", exact: true }).click();
+        await page.getByText("63% smaller", { exact: false }).waitFor();
+        assert.deepEqual((await lastSave()).options.images, { quality: 50, max_edge: 1400 });
+        assert.equal((await lastSave()).options.name, "report-compressed");
+        await axe();
+        // Protect asks for a confirmed password and never echoes it back.
+        await switchTool("Protect PDF");
+        await page.getByLabel("Password", { exact: true }).fill("open sesame");
+        await page.getByLabel("Confirm", { exact: true }).fill("open sesam");
+        await page.getByText("The passwords don't match.", { exact: true }).waitFor();
+        await page.getByLabel("Confirm", { exact: true }).fill("open sesame");
+        await page.getByRole("button", { name: "Protect PDF", exact: true }).click();
+        await page.getByText("Password protected", { exact: false }).waitFor();
+        assert.equal((await lastSave()).options.protect.password, "open sesame");
+        assert.equal(await page.getByLabel("Password", { exact: true }).inputValue(), "");
+        // Unlock opens a protected file with the password the user enters.
+        await switchTool("Unlock PDF");
+        await page.getByText("This PDF has no password to remove.", { exact: true }).waitFor();
+        const secret = page.getByLabel("Password for locked.pdf", { exact: true });
+        await secret.fill("wrong");
+        await page.getByRole("button", { name: "Open", exact: true }).click();
+        await page.getByText("That password doesn't open this PDF.", { exact: true }).waitFor();
+        await secret.fill("secret");
+        await page.getByRole("button", { name: "Open", exact: true }).click();
+        await page.getByText("locked.pdf is open.", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "Save unlocked copy", exact: true }).click();
+        await page.getByRole("status").getByText("ready", { exact: false }).waitFor();
+        assert.equal((await lastSave()).pages[0].document, "pdf-c");
+        assert.equal((await lastSave()).options.name, "locked-unlocked");
+        await axe();
+        await noOverflow();
         await page.getByRole("button", { name: "Remove appendix.pdf", exact: true }).click();
-        assert.equal(await page.evaluate(() => window.__pdfDocs.length), 1);
+        assert.equal(await page.evaluate(() => window.__pdfDocs.length), 2);
         // Image tools never offer PDF tools for images.
         assert.equal(await page.evaluate(() => window.__pdfCalls.some(([c]) => c === "compatible_image_tools")), false);
       }
@@ -2349,7 +2426,7 @@ try {
         await page.getByRole("heading", { name: "History", exact: true, level: 1 }).waitFor();
         const historyRegion = page.getByRole("region", { name: "History" });
         await historyRegion.getByText("beach.webp", { exact: false }).waitFor();
-        assert(await historyRegion.getByText("75% smaller").isVisible());
+        assert(await historyRegion.getByText("75% smaller").first().isVisible());
         await historyRegion.getByRole("searchbox", { name: "Search history" }).fill("beach");
         assert.equal(await historyRegion.locator(".history-entry").count(), 1);
         await historyRegion.getByRole("button", { name: "Show beach.webp in folder", exact: true }).click();

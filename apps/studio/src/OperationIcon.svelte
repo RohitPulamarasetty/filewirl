@@ -17,6 +17,8 @@
     "pdf-merge": "#c2410c",
     "pdf-split": "#be185d",
     "pdf-extract": "#b42318",
+    lock: "#1d4ed8",
+    unlock: "#0e7490",
     frames: "#0f9a8c",
     checksum: "#4d7c0f",
   };
@@ -116,6 +118,14 @@
       <rect x="5" y="5.4" width="9" height="11.6" rx="1.3" stroke-opacity=".6" />
       <rect x="10.2" y="8.6" width="8.8" height="10.6" rx="1.3" fill="#fff" stroke="none" />
       <path d="M12.6 12.4h4M12.6 15h2.6" stroke="var(--op)" stroke-width="1.4" />
+    {:else if kind === "lock"}
+      <rect x="6.2" y="10.6" width="11.6" height="8.6" rx="2" fill="#fff" stroke="none" />
+      <path d="M8.8 10.6V8.4a3.2 3.2 0 0 1 6.4 0v2.2" />
+      <path d="M12 13.8v2.2" stroke="var(--op)" stroke-width="1.9" />
+    {:else if kind === "unlock"}
+      <rect x="6.2" y="10.6" width="11.6" height="8.6" rx="2" fill="#fff" stroke="none" />
+      <path d="M8.8 10.6V8.4a3.2 3.2 0 0 1 6.2-1.1" />
+      <path d="M12 13.8v2.2" stroke="var(--op)" stroke-width="1.9" />
     {:else if kind === "frames"}
       <rect x="4.8" y="7.6" width="10.6" height="9.2" rx="1.6" stroke-opacity=".55" />
       <rect x="8.6" y="5.2" width="10.6" height="9.2" rx="1.6" fill="#fff" stroke="none" />

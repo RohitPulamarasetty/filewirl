@@ -13,6 +13,10 @@ export type PdfInfo = {
   outlines: boolean;
   forms: boolean;
   tagged: boolean;
+  /** Opened with a password. */
+  protected: boolean;
+  /** Some pages have links or notes. */
+  links: boolean;
   /** `[width, height, rotate]` in points, before rotation. */
   sizes: [number, number, number][];
 };
@@ -133,3 +137,33 @@ export function paperName(width: number, height: number): string {
   const found = sizes.find(([, w, h]) => Math.abs(a - w) <= 1.5 && Math.abs(b - h) <= 1.5);
   return found ? found[0] : `${Math.round((a * 25.4) / 72)} × ${Math.round((b * 25.4) / 72)} mm`;
 }
+
+/**
+ * Moves the pages with `keys` together so they start at `index` of the list
+ * without them; their relative order is kept.
+ */
+export function moveKeys(pages: PdfPage[], keys: string[], index: number): PdfPage[] {
+  const set = new Set(keys);
+  const moving = pages.filter((p) => set.has(p.key));
+  const rest = pages.filter((p) => !set.has(p.key));
+  const at = Math.max(0, Math.min(index, rest.length));
+  return [...rest.slice(0, at), ...moving, ...rest.slice(at)];
+}
+
+/** Keys from `anchor` to `key` inclusive, in list order, for shift-selection. */
+export function rangeKeys(pages: PdfPage[], anchor: string, key: string): string[] {
+  const a = pages.findIndex((p) => p.key === anchor);
+  const b = pages.findIndex((p) => p.key === key);
+  if (a < 0 || b < 0) return [key];
+  const [from, to] = a < b ? [a, b] : [b, a];
+  return pages.slice(from, to + 1).map((p) => p.key);
+}
+
+/** Lossy picture settings offered by Compress PDF; `null` keeps pictures as they are. */
+export const compressionLevels = [
+  { id: "balanced", label: "Recommended", note: "Smaller file, pictures still look good", images: { quality: 70, max_edge: 2000 } },
+  { id: "small", label: "Smallest", note: "For email and the web; pictures look softer", images: { quality: 50, max_edge: 1400 } },
+  { id: "high", label: "High quality", note: "For printing; a smaller saving", images: { quality: 85, max_edge: 3000 } },
+  { id: "lossless", label: "Lossless", note: "Pictures stay exactly as they are", images: null },
+] as const;
+export type CompressionLevel = (typeof compressionLevels)[number]["id"];
