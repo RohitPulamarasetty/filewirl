@@ -24,6 +24,7 @@
   import NavIcon from "./NavIcon.svelte";
   import { applyScale, clampScale, maxScale, minScale, modKey, savedScale, scaleShortcut, stepScale } from "./interfaceScale";
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
+  import PdfToolsWorkspace, { type PdfSaveRecord } from "./PdfToolsWorkspace.svelte";
   import HistoryWorkspace, { type HistoryEntry } from "./HistoryWorkspace.svelte";
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
@@ -454,7 +455,7 @@
   let checkingTools = $state(false);
   const selectedTool = $derived(toolRegistry.find(t=>t.id===imageToolId));
   /** Tools that accept every selected file; shown in the breadcrumb switcher. */
-  const toolSwitchOptions = $derived([{value:'all',label:'Full image editor'},...toolRegistry.filter(t=>t.group!=="Utilities"&&t.id!=="animation"&&(!allowedTools||allowedTools.includes(t.id))).map(t=>({value:t.id,label:t.title}))]);
+  const toolSwitchOptions = $derived([{value:'all',label:'Full image editor'},...toolRegistry.filter(t=>t.group!=="Utilities"&&t.group!=="PDF"&&t.id!=="animation"&&(!allowedTools||allowedTools.includes(t.id))).map(t=>({value:t.id,label:t.title}))]);
   let compatibilityTicket=0;
   $effect(()=>{const ids=files.map(f=>f.id);const ticket=++compatibilityTicket;if(!ids.length){allowedTools=undefined;checkingTools=false;return;}checkingTools=true;void invoke<string[]>("compatible_image_tools",{ids}).then(ids=>{if(ticket===compatibilityTicket)allowedTools=ids;}).catch(()=>{if(ticket===compatibilityTicket)allowedTools=[];}).finally(()=>{if(ticket===compatibilityTicket)checkingTools=false;});});
   function activateImageTool(id:string) {
@@ -462,6 +463,7 @@
     if(id==="animation"){navigateTool(3);return;}
     if(id==="checksum"){navigateTool(2);return;}
     if(id==="images-pdf"){navigateTool(7);return;}
+    if(pdfToolIds.includes(id)){navigateTool(6);pdfMode=id;return;}
     if(!toolRegistry.some(t=>t.id===id))return;
     remember();navigateTool(0,false);imageToolId=id;needsTool=false;
     resize=false;cropping=false;rotate=0;flipH=false;flipV=false;
@@ -496,10 +498,31 @@
   let allFramesSmoke = $state(false);
   let utilityOpened = $state(false);
   let animationOpened = $state(false);
+  /** PDF page tools; an empty mode shows the PDF tool list. */
+  let pdfTools = $state(false);
+  let pdfMode = $state("");
+  let pdfWorkspaceMode = $state("pdf-organize");
+  let pdfToolsOpened = $state(false);
   $effect(() => {
     if (utilities) utilityOpened = true;
     if (animations) animationOpened = true;
+    if (pdfTools) pdfToolsOpened = true;
+    if (pdfMode) pdfWorkspaceMode = pdfMode;
   });
+  const pdfToolIds = toolRegistry.filter((t) => t.group === "PDF").map((t) => t.id);
+  function recordPdf(record: PdfSaveRecord) {
+    void recordHistory({
+      operation: record.mode,
+      title: record.title,
+      files: record.documents.length,
+      failed: 0,
+      cancelled: false,
+      input_formats: ["pdf"],
+      input_bytes: record.documents.reduce((n, d) => n + d.info.bytes, 0),
+      outputs: [{ id: record.saved.id, bytes: record.saved.bytes, width: 0, height: 0 }],
+      settings: null,
+    });
+  }
   let checksumSmoke = $state(false);
   let appearance = $state<AppearancePreference>(
     window.StudioAppearance.preference(),
@@ -842,7 +865,7 @@
   $effect(() => {
     if (!dropReady) return;
     void invoke("enable_image_drop", {
-      enabled: !settings && !animations && !utilities && !activity && !busy && !utilityBusy,
+      enabled: !settings && !animations && !utilities && !pdfTools && !activity && !busy && !utilityBusy,
     }).catch(() => {
       error = "Native image drops could not start. Use Choose images.";
     });
@@ -1116,7 +1139,7 @@
     const saved = entry.settings as ReturnType<typeof captureSettings> | null;
     if (saved && typeof saved === "object" && "format" in saved)
       restoreSettings({ ...captureSettings(), ...saved, outputFolder: null, watermarkImage: null });
-    status = `${entry.title} is ready with the settings you used before.`;
+    status = saved ? `${entry.title} is ready with the settings you used before.` : `${entry.title} is open.`;
   }
   async function cancel() {
     editAbort?.abort();
@@ -1329,6 +1352,8 @@
           ? 5
           : imagePdf
             ? 7
+            : pdfTools
+            ? 6
             : animations
               ? 3
               : utilities
@@ -1336,7 +1361,7 @@
                 : activity
                   ? 1
                   : 0,
-      tool: imageToolId,
+      tool: pdfTools ? pdfMode : imageToolId,
       catalog: needsTool,
       options: captureSettings(),
     };
@@ -1347,7 +1372,8 @@
   }
   function restore(r: Route) {
     navigateTool(r.index, false);
-    imageToolId = r.tool;
+    if (r.index === 6) pdfMode = r.tool;
+    else imageToolId = r.tool;
     needsTool = r.catalog;
     restoreSettings(r.options);
   }
@@ -1384,6 +1410,8 @@
     if(index===0 && !record && matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;
     if(index===4 && !matchMedia('(max-width: 850px)').matches){try{sidebarCollapsed=localStorage.getItem('filewirl-sidebar')==='compact';}catch{}}
     imagePdf = index === 7;
+    if (index === 6 && !pdfTools) pdfMode = "";
+    pdfTools = index === 6;
     home = index === 4;
     settings = index === 5;
     animations = index === 3;
@@ -1714,7 +1742,7 @@
 
 <div
   class:dark
-  class:image-workspace={!needsTool && !imagePdf && !home && !settings && !animations &&
+  class:image-workspace={!needsTool && !imagePdf && !pdfTools && !home && !settings && !animations &&
     !utilities &&
     !activity &&
     files.length > 0}
@@ -1771,7 +1799,7 @@
           <button
             aria-label={tool.title}
             title={tool.title}
-            class:active={tool.index === 4 ? home : !home && !settings && (tool.index === 2 ? utilities : tool.index === 1 ? activity : !utilities && !activity)}
+            class:active={tool.index === 4 ? home : !home && !settings && (tool.index === 2 ? utilities : tool.index === 1 ? activity : tool.index === 6 ? pdfTools : !utilities && !activity && !pdfTools)}
             disabled={busy || utilityBusy || choosing}
             onclick={() => navigateTool(tool.index)}
           >
@@ -1852,6 +1880,7 @@
         {:else if settings}<span aria-current="page">Settings</span>
         {:else if activity}<span aria-current="page">{tools.find(t=>t.index===1)?.title}</span>
         {:else if utilities}<span aria-current="page">File utilities</span>
+        {:else if pdfTools}{#if pdfMode}<button class="crumb" title="All PDF tools" onclick={()=>{remember();pdfMode="";}} disabled={utilityBusy}>PDF</button><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><span class="crumb-switch" aria-current="page"><ChoiceSelect label="PDF tool" value={pdfMode} quiet disabled={utilityBusy} options={toolRegistry.filter(t=>t.group==="PDF").map(t=>({value:t.id,label:t.title}))} onchange={id=>{remember();pdfMode=id;}}/></span>{:else}<span aria-current="page">PDF</span>{/if}
         {:else}<button class="crumb" title="All image tools" onclick={()=>{if(!needsTool||imagePdf||animations){remember();navigateTool(0,false);needsTool=true;}}} disabled={busy||utilityBusy||choosing}>Images</button>{#if !needsTool||imagePdf||animations}<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>{#if files.length&&!imagePdf&&!animations}<span class="crumb-switch" aria-current="page"><ChoiceSelect label="Image tool" value={imageToolId} searchable quiet disabled={busy||choosing} options={toolSwitchOptions} onchange={id=>{if(id==='all'){remember();imageToolId='all';}else activateImageTool(id);}}/></span>{:else}<span aria-current="page">{imagePdf?"Images to PDF":animations?"Extract GIF frames":selectedTool?.title??"Image editor"}</span>{/if}{/if}{/if}
       </nav>
     </header>
@@ -1906,7 +1935,12 @@
       </section>
     {/if}
     {#if pdfOpened || imagePdf}<div hidden={!imagePdf}><ImagesPdfWorkspace {files} onchoose={(append=false)=>choose(append)} onsaved={(saved)=>recordHistory({operation:"images-pdf",title:"Images to PDF",files:files.length,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy} smoke={pdfSmoke}/></div>{/if}
-    {#if !imagePdf && !home && !settings && !utilities && !animations}
+    {#if pdfTools || pdfToolsOpened}<div hidden={!pdfTools}>
+      {#if !pdfMode}<section class="heading"><div><h1 tabindex="-1">PDF</h1><p>Merge, split and arrange pages. Every tool works on copies, offline.</p></div></section>
+        <ToolCatalog allowed={pdfToolIds} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
+      <div hidden={!pdfMode}><PdfToolsWorkspace mode={pdfWorkspaceMode} bind:busy={utilityBusy} onsaved={recordPdf}/></div>
+    </div>{/if}
+    {#if !imagePdf && !home && !settings && !utilities && !animations && !pdfTools}
       <section class="heading">
         <div>
           {#if selectedTool && !needsTool && !activity}<span class="heading-icon"><OperationIcon kind={selectedTool.icon} size={36} /></span>{/if}
@@ -1922,7 +1956,7 @@
         </button>{/if}
       </section>
       {#if error}<div role="alert" class="error">{error}</div>{/if}
-      {#if needsTool&&!activity}<div class="category-intro"><button class="preview-edit" onclick={()=>{remember();needsTool=false;imageToolId="all";if(matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;}}>Full image editor</button><p>Choose a focused tool below, or combine edits in one workspace.</p></div><ToolCatalog bind:query={imageQuery} allowed={(allowedTools??toolRegistry.map(t=>t.id)).filter(id=>id!=="checksum")} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>
+      {#if needsTool&&!activity}<div class="category-intro"><button class="preview-edit" onclick={()=>{remember();needsTool=false;imageToolId="all";if(matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;}}>Full image editor</button><p>Choose a focused tool below, or combine edits in one workspace.</p></div><ToolCatalog bind:query={imageQuery} allowed={(allowedTools??toolRegistry.map(t=>t.id)).filter(id=>id!=="checksum"&&!pdfToolIds.includes(id))} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>
       {:else if activity}
         {#if results.length}<section class="session" aria-label="Completed files">
           <h2 class="session-title">This session</h2>

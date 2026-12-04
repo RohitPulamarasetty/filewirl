@@ -20,6 +20,8 @@ use tauri::{Manager, State, ipc::Channel};
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
+mod pdf;
+
 #[derive(Clone, Serialize)]
 struct Selected {
     id: String,
@@ -171,6 +173,7 @@ struct Inner {
     watermark: Option<Selected>,
     destination: Option<Destination>,
     utility_files: Vec<UtilityFile>,
+    pdfs: Vec<pdf::PdfDocument>,
     outputs: HashMap<String, PathBuf>,
     active: Option<Arc<ActiveJob>>,
 }
@@ -2251,7 +2254,12 @@ pub fn start() {
             history_clear,
             history_configure,
             history_open,
-            history_reveal
+            history_reveal,
+            pdf::pdf_selection,
+            pdf::choose_pdfs,
+            pdf::remove_pdf,
+            pdf::clear_pdfs,
+            pdf::save_pdf
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::DragDrop(event) = event {

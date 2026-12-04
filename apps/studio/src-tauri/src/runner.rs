@@ -157,6 +157,34 @@ pub fn images_to_pdf(
     execute(request, job, progress)
 }
 
+pub fn inspect_pdf(
+    input: &Path,
+    job: &ActiveJob,
+) -> Result<filewirl_core::PdfDocumentInfo, String> {
+    let request = filewirl_core::PdfToolRequest {
+        protocol: 1,
+        operation: filewirl_core::PdfToolOperation::PdfInspect,
+        inputs: vec![input.to_owned()],
+        pages: Vec::new(),
+        split: None,
+        options: filewirl_core::PdfWriteOptions::default(),
+        output_dir: None,
+    };
+    let mut result: filewirl_core::PdfInspection = execute(&request, job, |_, _, _| {})?;
+    result
+        .documents
+        .pop()
+        .ok_or_else(|| "The engine returned no PDF details.".into())
+}
+
+pub fn edit_pdfs(
+    request: &filewirl_core::PdfToolRequest,
+    job: &ActiveJob,
+    progress: impl Fn(String, Option<u64>, Option<u64>),
+) -> Result<filewirl_core::PdfToolCompleted, String> {
+    execute(request, job, progress)
+}
+
 pub fn convert(
     input: &Path,
     format: Format,

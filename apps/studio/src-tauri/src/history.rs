@@ -293,14 +293,21 @@ mod tests {
         fs::write(&output, b"x").unwrap();
         let file = dir.path().join("data").join("history.json");
         let history = History::load(file.clone());
-        assert!(history.record(entry("one", now_ms(), output.clone())).unwrap());
+        assert!(
+            history
+                .record(entry("one", now_ms(), output.clone()))
+                .unwrap()
+        );
         let reloaded = History::load(file.clone());
         let view = reloaded.view();
         assert_eq!(view.entries.len(), 1);
         assert_eq!(view.entries[0].folder.as_deref(), Some("out"));
         assert!(view.entries[0].outputs[0].available);
         let json = serde_json::to_string(&view).unwrap();
-        assert!(!json.contains(dir.path().to_str().unwrap()), "view leaks a host path");
+        assert!(
+            !json.contains(dir.path().to_str().unwrap()),
+            "view leaks a host path"
+        );
         assert_eq!(reloaded.output_path("one", 0).unwrap(), output);
         reloaded.remove("one").unwrap();
         assert!(output.exists(), "removing history must not delete outputs");
@@ -312,9 +319,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("history.json");
         let history = History::load(file.clone());
-        history.record(entry("a", now_ms(), dir.path().join("missing"))).unwrap();
+        history
+            .record(entry("a", now_ms(), dir.path().join("missing")))
+            .unwrap();
         history.configure(false, 30).unwrap();
-        assert!(!history.record(entry("b", now_ms(), dir.path().join("x"))).unwrap());
+        assert!(
+            !history
+                .record(entry("b", now_ms(), dir.path().join("x")))
+                .unwrap()
+        );
         let view = History::load(file.clone()).view();
         assert!(!view.enabled);
         assert_eq!(view.retention_days, 30);
@@ -330,11 +343,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let history = History::load(dir.path().join("history.json"));
         history.configure(true, 7).unwrap();
-        history.record(entry("old", now_ms() - 8 * DAY_MS, dir.path().into())).unwrap();
+        history
+            .record(entry("old", now_ms() - 8 * DAY_MS, dir.path().into()))
+            .unwrap();
         assert!(history.view().entries.is_empty());
         history.configure(true, 0).unwrap();
         for i in 0..LIMIT + 5 {
-            history.record(entry(&i.to_string(), now_ms(), dir.path().into())).unwrap();
+            history
+                .record(entry(&i.to_string(), now_ms(), dir.path().into()))
+                .unwrap();
         }
         let view = history.view();
         assert_eq!(view.entries.len(), LIMIT);
@@ -355,7 +372,11 @@ mod tests {
     #[test]
     fn smoke_history_is_never_persisted() {
         let history = History::disabled();
-        assert!(!history.record(entry("a", now_ms(), PathBuf::from("x"))).unwrap());
+        assert!(
+            !history
+                .record(entry("a", now_ms(), PathBuf::from("x")))
+                .unwrap()
+        );
         assert!(!history.view().available);
     }
 }

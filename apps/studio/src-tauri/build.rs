@@ -38,6 +38,11 @@ fn main() {
             "history_configure",
             "history_open",
             "history_reveal",
+            "pdf_selection",
+            "choose_pdfs",
+            "remove_pdf",
+            "clear_pdfs",
+            "save_pdf",
         ]));
     tauri_build::try_build(attributes).expect("Studio configuration must validate");
 }

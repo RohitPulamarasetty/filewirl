@@ -27,6 +27,7 @@
     Optimise: "Make files smaller",
     Edit: "Size, shape and colour",
     Create: "Make something new",
+    PDF: "Merge, split and arrange pages",
     Privacy: "Control what you share",
     Utilities: "Check and verify files",
   };
@@ -46,6 +47,7 @@
     optimise: "compress",
     optimize: "compress",
     lighter: "compress",
+    image: "images",
     photo: "images",
     photos: "images",
     picture: "images",
@@ -63,9 +65,14 @@
     exif: "metadata",
     private: "metadata",
     information: "metadata",
-    combine: "pdf",
-    merge: "pdf",
+    combine: "merge",
+    join: "merge",
     document: "pdf",
+    documents: "pdf",
+    separate: "split",
+    reorder: "organise",
+    rearrange: "organise",
+    organize: "organise",
     logo: "watermark",
     stamp: "watermark",
     copyright: "watermark",
@@ -81,7 +88,7 @@
     hash: "sha256",
     verify: "checksum",
   };
-  const stop = new Set(["make", "a", "an", "the", "to", "into", "my", "file", "files", "image", "size", "of", "for", "from", "with", "and", "i", "want", "please", "me", "how", "do", "can"]);
+  const stop = new Set(["make", "a", "an", "the", "to", "into", "my", "file", "files", "size", "of", "for", "from", "with", "and", "i", "want", "please", "me", "how", "do", "can"]);
   const words = $derived(
     query
       .toLowerCase()
@@ -129,6 +136,7 @@
     { name: "Convert and compress", note: "Change formats or make files smaller", groups: ["Convert", "Optimise"] },
     { name: "Edit", note: "Size, shape and colour", groups: ["Edit"] },
     { name: "Create", note: "Make something new from your images", groups: ["Create"] },
+    { name: "PDF", note: "Merge, split and arrange pages", groups: ["PDF"] },
     { name: "Protect and verify", note: "Control what you share", groups: ["Privacy", "Utilities"] },
   ];
   const sections = $derived(
