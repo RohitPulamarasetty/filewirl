@@ -100,6 +100,14 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "privacy exif gps camera copyright metadata remove",
         ),
         (
+            "redact",
+            "Blur and redact",
+            "Pixelate, blur or black out faces, plates and text for good.",
+            "Privacy",
+            "redact",
+            "privacy blur pixelate redact hide censor mosaic face licence license number plate text black out anonymise anonymize",
+        ),
+        (
             "palette",
             "Extract colours",
             "Find dominant colours without changing a file.",

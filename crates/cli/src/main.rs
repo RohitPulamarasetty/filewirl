@@ -3,8 +3,8 @@ mod worker_gate;
 use clap::{Parser, Subcommand};
 use filewirl_core::{
     Adjustments, Anchor, Border, Cancellation, Canvas, ColourPolicy, Crop, FileRequest, Format,
-    GifTransparency, ImageWatermark, Options, PngCompression, Request, TextWatermark, capabilities,
-    checksum_with_progress, convert, inspect, palette,
+    GifTransparency, ImageWatermark, Options, PngCompression, RedactStyle, Redaction, Request,
+    TextWatermark, capabilities, checksum_with_progress, convert, inspect, palette,
 };
 use serde_json::{Value, json};
 use std::{
@@ -86,6 +86,19 @@ struct ConvertArgs {
     /// Crop oriented input pixels before resizing: X,Y,WIDTH,HEIGHT.
     #[arg(long, value_parser = parse_crop)]
     crop: Option<Crop>,
+    /// Hide an area for good before any other edit: X,Y,WIDTH,HEIGHT in
+    /// oriented input pixels. Repeat for more areas.
+    #[arg(long, value_parser = parse_crop)]
+    redact: Vec<Crop>,
+    /// How hidden areas look: pixelate, blur or fill.
+    #[arg(long, default_value = "pixelate", value_parser = parse_redact_style, requires = "redact")]
+    redact_style: RedactStyle,
+    /// Block size for pixelate and blur, 1–100.
+    #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u8).range(1..=100), requires = "redact")]
+    redact_strength: u8,
+    /// Fill colour: RRGGBB.
+    #[arg(long, default_value = "000000", value_parser = parse_background, requires = "redact")]
+    redact_colour: [u8; 3],
     #[arg(long)]
     watermark_text: Option<String>,
     /// Image selected locally as the watermark (never modified).
@@ -254,6 +267,14 @@ fn parse_background(value: &str) -> Result<[u8; 3], String> {
         u8::from_str_radix(&value[2..4], 16).unwrap(),
         u8::from_str_radix(&value[4..6], 16).unwrap(),
     ])
+}
+fn parse_redact_style(value: &str) -> Result<RedactStyle, String> {
+    match value {
+        "pixelate" => Ok(RedactStyle::Pixelate),
+        "blur" => Ok(RedactStyle::Blur),
+        "fill" => Ok(RedactStyle::Fill),
+        _ => Err("Use pixelate, blur or fill.".into()),
+    }
 }
 fn parse_crop(value: &str) -> Result<Crop, String> {
     let values = value
@@ -466,6 +487,10 @@ fn main() -> ExitCode {
                 input,
                 to,
                 crop,
+                redact,
+                redact_style,
+                redact_strength,
+                redact_colour,
                 watermark_image,
                 watermark_image_width,
                 watermark_image_opacity,
@@ -569,6 +594,18 @@ fn main() -> ExitCode {
                 },
                 background,
                 crop,
+                redactions: redact
+                    .into_iter()
+                    .map(|r| Redaction {
+                        x: r.x,
+                        y: r.y,
+                        width: r.width,
+                        height: r.height,
+                        style: redact_style,
+                        strength: redact_strength,
+                        colour: redact_colour,
+                    })
+                    .collect(),
                 quality,
                 png_compression,
                 webp_compression: webp_lossy.then_some(filewirl_core::WebpCompression::Lossy),

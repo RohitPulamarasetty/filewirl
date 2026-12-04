@@ -109,6 +109,41 @@ pub struct Crop {
     pub height: u32,
 }
 
+/// How a redacted area is hidden. Every style replaces the original pixels.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RedactStyle {
+    #[default]
+    Pixelate,
+    /// Pixelated first, then smoothed, so detail is gone rather than softened.
+    Blur,
+    /// A solid colour.
+    Fill,
+}
+
+/// An area to hide, in the same orientation-normalized input coordinates as [`Crop`].
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Redaction {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+    #[serde(default)]
+    pub style: RedactStyle,
+    /// Block size for pixelate and blur, 1–100; larger hides more.
+    #[serde(default = "default_redact_strength")]
+    pub strength: u8,
+    /// Fill colour.
+    #[serde(default)]
+    pub colour: [u8; 3],
+}
+fn default_redact_strength() -> u8 {
+    50
+}
+/// Most areas hidden in one image.
+pub const MAX_REDACTIONS: usize = 64;
+
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Anchor {
@@ -366,6 +401,8 @@ pub struct Options {
     pub border: Option<Border>,
     pub adjustments: Adjustments,
     pub crop: Option<Crop>,
+    /// Areas hidden before cropping and every later edit.
+    pub redactions: Vec<Redaction>,
     /// JPEG or explicitly lossy WebP quality, 1–100.
     pub quality: Option<u8>,
     pub png_compression: Option<PngCompression>,
@@ -403,6 +440,7 @@ impl Default for Options {
             border: None,
             adjustments: Adjustments::default(),
             crop: None,
+            redactions: vec![],
             quality: None,
             png_compression: None,
             webp_compression: None,
@@ -584,6 +622,20 @@ impl Options {
         if ![0, 90, 180, 270].contains(&self.rotate) {
             return Err(Error::InvalidOptions(
                 "Rotation must be 0, 90, 180 or 270 degrees.".into(),
+            ));
+        }
+        if self.redactions.len() > MAX_REDACTIONS {
+            return Err(Error::InvalidOptions(format!(
+                "Hide at most {MAX_REDACTIONS} areas in one image."
+            )));
+        }
+        if self
+            .redactions
+            .iter()
+            .any(|r| r.width == 0 || r.height == 0 || !(1..=100).contains(&r.strength))
+        {
+            return Err(Error::InvalidOptions(
+                "Each hidden area needs a size, and a strength of 1–100.".into(),
             ));
         }
         Ok(())

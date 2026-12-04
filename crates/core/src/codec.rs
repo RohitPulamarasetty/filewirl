@@ -400,6 +400,7 @@ pub fn convert(
     };
     progress(Stage::Transforming);
     cancel.check()?;
+    img = crate::redact::apply(img, &options.redactions, cancel)?;
     if let Some(crop) = options.crop {
         let (w, h) = img.dimensions();
         if crop.x >= w || crop.y >= h || crop.width > w - crop.x || crop.height > h - crop.y {
