@@ -41,6 +41,31 @@ stay in an export disclosure. The full editor retains compound editing. The
 searchable operation picker and collection menu use a shared keyboard-operated
 combobox; other form controls retain native semantics with shared styling.
 
+## Design system, interface scale and local history
+
+`apps/studio/src/design.css` holds the Studio tokens (type, spacing, radii,
+elevation, motion) and the shared control styles for both themes; reduced
+motion zeroes transition durations. Operations use one coloured tile family,
+`OperationIcon.svelte`, which `scripts/sync-website-tools.py` also renders for
+the website catalogue. Navigation glyphs stay monochrome. Home groups tools
+into intent shelves; search requires every word to match and otherwise falls
+back to ranked partial matches.
+
+Command+ / Command− / Command 0 on macOS, and Control on Windows and Linux,
+scale the whole interface between 75% and 200% using native webview zoom
+(CSS zoom only in a plain browser preview). The shortcut is handled in the
+capture phase, accepts Shift+= and keypad keys, persists locally and never
+changes canvas zoom. Settings offers the same control.
+
+History is stored natively in `history.json` in the app data directory,
+written atomically and bounded to 500 entries, with 7/30/90/365-day or
+until-cleared retention and an off switch. The renderer receives names,
+sizes, folder names and availability, never host paths. Image jobs and image
+PDFs are recorded; animation frames and checksums are not yet. Removing or
+clearing entries never deletes outputs. Smoke runs do not read or write it.
+Open and Show in folder use `open`/`open -R` on macOS, Explorer on Windows and
+`xdg-open` (containing folder) on Linux; only macOS has been runtime checked.
+
 ## Native Wirl
 
 The existing opt-in drag activation preference is preserved. Wirl supports arrow
@@ -100,6 +125,18 @@ converted by ColorSync into a fresh sRGB copy, and encoded losslessly by the
 Filewirl engine with metadata removed. No personal files appear in the capture.
 The website deployment is prepared but intentionally unpublished at the user's
 request. Repository description, topics and homepage were updated separately.
+
+## Verification of the redesign milestone
+
+Chromium UI contracts passed at 1160, 760 and 360px in both themes, including
+interface-scale shortcuts, the Settings scale control and History (record
+contents carry no paths or session tokens, search, reveal, reuse, remove,
+clear, off switch) with axe WCAG A/AA checks. Native history store unit tests
+(5) passed. The rebuilt ad-hoc-signed bundle passed all 43 native Studio
+IPC/worker regressions and was installed with staged verification. Physical
+Command +/− in the native window was not verified: the window was on a
+separate Space while a full-screen app was active, so keystrokes could not be
+delivered. WebKit, Windows and Linux runs were not performed for this milestone.
 
 ## Remaining work
 
