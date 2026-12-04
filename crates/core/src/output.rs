@@ -29,6 +29,22 @@ pub(crate) fn commit(
         .tempfile_in(&directory)?;
     stage.write_all(bytes)?;
     stage.as_file().sync_all()?;
+    commit_staged(stage, input, &directory, extension, custom_stem, cancel)
+}
+
+/// Publish an independently validated file already staged on the destination volume.
+pub(crate) fn commit_staged(
+    mut stage: tempfile::NamedTempFile,
+    input: &Path,
+    directory: &Path,
+    extension: &str,
+    custom_stem: Option<&std::ffi::OsStr>,
+    cancel: &Cancellation,
+) -> Result<PathBuf, Error> {
+    let directory = fs::canonicalize(directory)?;
+    if stage.path().parent() != Some(directory.as_path()) {
+        return Err(Error::InvalidOutput);
+    }
     let stem = custom_stem
         .or_else(|| input.file_stem())
         .ok_or_else(|| Error::InvalidInput("The file needs a name.".into()))?;

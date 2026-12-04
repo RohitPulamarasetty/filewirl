@@ -1004,3 +1004,67 @@ fn svg_worker_rasterizes_without_publishing_an_svg_output_route() {
     assert_eq!(std::fs::read_to_string(input).unwrap(), source);
     assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 2);
 }
+
+#[test]
+fn image_pdf_worker_publishes_real_counts_and_rejects_invalid_requests() {
+    let root = tempfile::tempdir().unwrap();
+    let input = root.path().join("résumé 照片.svg");
+    std::fs::write(&input, r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="40"><rect width="20" height="40" fill="#2468ac"/></svg>"##).unwrap();
+    let original = std::fs::read(&input).unwrap();
+    let request = serde_json::json!({"protocol":1,"operation":"images_to_pdf","inputs":[{"input":input},{"input":input,"rotate":90}],"options":{},"output_dir":null});
+    let out = worker(&serde_json::to_vec(&request).unwrap());
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let events: Vec<serde_json::Value> = String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let done = events.last().unwrap();
+    assert_eq!(done["event"], "completed");
+    assert_eq!(done["result"]["pages"], 2);
+    assert_eq!(done["result"]["images"], 2);
+    let path = std::path::Path::new(done["result"]["output"].as_str().unwrap());
+    let data = std::fs::read(path).unwrap();
+    assert!(data.starts_with(b"%PDF-"));
+    assert_eq!(done["result"]["bytes"].as_u64().unwrap(), data.len() as u64);
+    for event in events.iter().filter(|e| e.get("total_items").is_some()) {
+        assert!(
+            event["completed_items"].as_u64().unwrap() <= event["total_items"].as_u64().unwrap()
+        );
+        assert_eq!(event["total_items"], 2);
+        assert!(event.get("completed_bytes").is_none());
+    }
+    assert!(events.iter().any(|e| e["stage"] == "validating"));
+    for (field, value, expected) in [
+        ("protocol", serde_json::json!(2), "protocol_version"),
+        (
+            "options",
+            serde_json::json!({"jpeg_quality":0}),
+            "invalid_options",
+        ),
+        (
+            "options",
+            serde_json::json!({"execute":"no"}),
+            "invalid_request",
+        ),
+    ] {
+        let mut invalid = request.clone();
+        invalid[field] = value;
+        let failed = worker(&serde_json::to_vec(&invalid).unwrap());
+        assert!(!failed.status.success());
+        let last: serde_json::Value = serde_json::from_str(
+            String::from_utf8_lossy(&failed.stdout)
+                .lines()
+                .last()
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(last["error"], expected);
+    }
+    assert_eq!(std::fs::read(&input).unwrap(), original);
+    assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 2);
+}

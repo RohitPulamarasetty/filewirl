@@ -27,6 +27,15 @@ struct Cli {
 enum Command {
     /// Show exact currently implemented conversion capabilities.
     Capabilities,
+    /// Combine ordered images into a verified PDF; JSON options are shared with Studio.
+    ImagesToPdf {
+        #[arg(required = true)]
+        input: Vec<PathBuf>,
+        #[arg(long)]
+        output_dir: Option<PathBuf>,
+        #[arg(long, default_value = "{}")]
+        options: String,
+    },
     /// Inspect a supported static image without converting it.
     Inspect { input: PathBuf },
     /// Create a validated image beside the input, or in an existing directory.
@@ -285,6 +294,48 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     match cli.command {
+        Command::ImagesToPdf {
+            input,
+            output_dir,
+            options,
+        } => {
+            let _lease = match worker_gate::acquire(&cancel) {
+                Ok(lease) => lease,
+                Err(error) => {
+                    emit(&json!({"error":error.code(),"message":safe_message(error)}));
+                    return ExitCode::FAILURE;
+                }
+            };
+            let options = match serde_json::from_str::<filewirl_core::ImagePdfOptions>(&options) {
+                Ok(v) => v,
+                Err(_) => {
+                    emit(
+                        &json!({"error":"invalid_options","message":"Expected typed image-to-PDF options."}),
+                    );
+                    return ExitCode::FAILURE;
+                }
+            };
+            let request = filewirl_core::ImagePdfRequest {
+                protocol: 1,
+                operation: filewirl_core::ImagePdfOperation::ImagesToPdf,
+                inputs: input
+                    .into_iter()
+                    .map(|input| filewirl_core::PdfImageInput { input, rotate: 0 })
+                    .collect(),
+                options,
+                output_dir,
+            };
+            match filewirl_core::images_to_pdf(&request, &cancel, &|_| {}) {
+                Ok(result) => {
+                    emit(&json!(result));
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    emit(&json!({"error":e.code(),"message":safe_message(&e)}));
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Command::AnimationInfo { input } => match filewirl_core::inspect_animation(&input, &cancel)
         {
             Ok(info) => {
@@ -329,7 +380,7 @@ fn main() -> ExitCode {
         },
         Command::Capabilities => {
             emit(
-                &json!({"protocol":1,"svg_input":{"input_only":true,"rasterization":"natural_dimensions_96_dpi_before_pixel_edits","max_input_bytes":filewirl_core::MAX_SVG_INPUT_BYTES,"max_pixels":filewirl_core::MAX_SVG_PIXELS,"max_xml_nodes":filewirl_core::MAX_SVG_NODES,"max_depth":filewirl_core::MAX_SVG_DEPTH,"max_expanded_nodes":filewirl_core::MAX_SVG_EXPANDED_NODES,"font":"Filewirl Sans","external_resources":false,"embedded_images":false,"animation":false},"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}],"animation_tools":[{"id":"gif.extract_frames","output_format":"png","timing_manifest":true,"max_output_bytes":filewirl_core::MAX_FRAME_EXPORT_BYTES,"exclusive_folder_commit":true,"platforms":["macos","windows","linux"]},{"id":"gif.inspect","max_frames":200,"max_canvas_pixels":12000000,"max_composited_pixels":100000000,"writes_files":false},{"id":"gif.extract_frame","output_format":"png","explicit_frame":true,"preserves_animation":false}],"image_tools":[{"id":"image.palette","input_formats":Format::INPUTS,"min_colours":1,"max_colours":16,"colour_space":"srgb","alpha_weighted":true,"writes_files":false},{"id":"image.metadata","input_formats":Format::INPUTS,"writes_files":false,"field_limit":256}]}),
+                &json!({"protocol":1,"tools":filewirl_core::tool_capabilities(),"svg_input":{"input_only":true,"rasterization":"natural_dimensions_96_dpi_before_pixel_edits","max_input_bytes":filewirl_core::MAX_SVG_INPUT_BYTES,"max_pixels":filewirl_core::MAX_SVG_PIXELS,"max_xml_nodes":filewirl_core::MAX_SVG_NODES,"max_depth":filewirl_core::MAX_SVG_DEPTH,"max_expanded_nodes":filewirl_core::MAX_SVG_EXPANDED_NODES,"font":"Filewirl Sans","external_resources":false,"embedded_images":false,"animation":false},"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}],"animation_tools":[{"id":"gif.extract_frames","output_format":"png","timing_manifest":true,"max_output_bytes":filewirl_core::MAX_FRAME_EXPORT_BYTES,"exclusive_folder_commit":true,"platforms":["macos","windows","linux"]},{"id":"gif.inspect","max_frames":200,"max_canvas_pixels":12000000,"max_composited_pixels":100000000,"writes_files":false},{"id":"gif.extract_frame","output_format":"png","explicit_frame":true,"preserves_animation":false}],"image_tools":[{"id":"image.palette","input_formats":Format::INPUTS,"min_colours":1,"max_colours":16,"colour_space":"srgb","alpha_weighted":true,"writes_files":false},{"id":"image.metadata","input_formats":Format::INPUTS,"writes_files":false,"field_limit":256}]}),
             );
             ExitCode::SUCCESS
         }
@@ -619,6 +670,11 @@ fn worker(cancel: &Cancellation) -> ExitCode {
         );
         return ExitCode::FAILURE;
     }
+    if serde_json::from_slice::<Value>(&bytes)
+        .is_ok_and(|value| value.get("operation").and_then(Value::as_str) == Some("images_to_pdf"))
+    {
+        return image_pdf_worker(&bytes, cancel);
+    }
     if serde_json::from_slice::<Value>(&bytes).is_ok_and(|value| value.get("operation").is_some()) {
         return file_worker(&bytes, cancel);
     }
@@ -663,6 +719,50 @@ fn worker(cancel: &Cancellation) -> ExitCode {
         Err(error) => {
             emit(
                 &json!({"protocol":1,"event":"failed","error":error.code(),"message":safe_message(&error)}),
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn image_pdf_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
+    let request: filewirl_core::ImagePdfRequest = match serde_json::from_slice(bytes) {
+        Ok(v) => v,
+        Err(_) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":"invalid_request","message":"Expected typed image-to-PDF inputs and settings."}),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    if request.protocol != 1 {
+        emit(
+            &json!({"protocol":1,"event":"failed","error":"protocol_version","message":"Unsupported worker protocol version."}),
+        );
+        return ExitCode::FAILURE;
+    }
+    emit(&json!({"protocol":1,"event":"stage","stage":"waiting"}));
+    let _lease = match worker_gate::acquire(cancel) {
+        Ok(v) => v,
+        Err(e) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":e.code(),"message":safe_message(&e)}),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    match filewirl_core::images_to_pdf(&request, cancel, &|p| {
+        emit(
+            &json!({"protocol":1,"event":"stage","stage":p.stage,"completed_items":p.completed,"total_items":p.total}),
+        )
+    }) {
+        Ok(result) => {
+            emit(&json!({"protocol":1,"event":"completed","result":result}));
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":e.code(),"message":safe_message(&e)}),
             );
             ExitCode::FAILURE
         }

@@ -9,6 +9,8 @@ repository.workspace = true
 description = "Offline file processing with validated, non-overwriting outputs"
 
 [dependencies]
+lopdf = { version = "=0.48.0", default-features = false }
+flate2 = "=1.1.11"
 resvg = { version = "=0.48.1", default-features = false, features = ["text"] }
 roxmltree = "=0.21.1"
 xmlparser = "=0.13.6"

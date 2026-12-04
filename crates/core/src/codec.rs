@@ -282,6 +282,45 @@ pub fn palette(path: &Path, colours: u8, cancel: &Cancellation) -> Result<crate:
     Ok(result)
 }
 
+/// Shared, oriented sRGB raster for composition and PDF adapters.
+pub(crate) struct RasterSource {
+    pub path: PathBuf,
+    pub image: DynamicImage,
+    pub before: Metadata,
+}
+pub(crate) fn read_srgb(path: &Path, cancel: &Cancellation) -> Result<RasterSource, Error> {
+    let input = load(path, cancel)?;
+    let mut source = decoder(&input.bytes, input.format)?;
+    let orientation = source.orientation()?;
+    let icc = profile(&mut source, &input.bytes, input.format)?;
+    let mut image = DynamicImage::from_decoder(source)?;
+    drop(input.bytes);
+    image.apply_orientation(orientation);
+    cancel.check()?;
+    if let Some(icc) = icc {
+        image = crate::colour::to_srgb(image, &icc, cancel)?;
+    }
+    Ok(RasterSource {
+        path: input.path,
+        image,
+        before: input.metadata,
+    })
+}
+pub(crate) fn unchanged(path: &Path, before: &Metadata) -> Result<(), Error> {
+    let current = fs::metadata(path)?;
+    if current.len() != before.len() || current.modified().ok() != before.modified().ok() {
+        return Err(Error::InputChanged);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if current.dev() != before.dev() || current.ino() != before.ino() {
+            return Err(Error::InputChanged);
+        }
+    }
+    Ok(())
+}
+
 pub fn convert(
     request: &Request,
     cancel: &Cancellation,
