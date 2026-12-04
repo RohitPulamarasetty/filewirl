@@ -67,6 +67,8 @@
     publish();
   }
   function keys(e: KeyboardEvent) {
+    // Modified +/−/0 belong to application-wide interface scale, never the canvas.
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     const moves: Record<string, [number, number]> = {
       ArrowLeft: [-60, 0],
       ArrowRight: [60, 0],

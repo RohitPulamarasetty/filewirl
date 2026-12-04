@@ -351,7 +351,8 @@ try {
       const collection=async(name)=>{await page.getByRole('combobox',{name:'Tool collection',exact:true}).click();await page.getByRole('option',{name,exact:true}).click();};
       const selectWorkspace = async (name) => {
         if(name==='Animation frames'){await page.keyboard.press('Control+4');return;}
-        const control = page.getByRole("button", { name, exact: true });
+        // Sidebar entries only; the breadcrumb also offers an "Images" link back.
+        const control = page.getByRole("complementary", { name: "Studio navigation" }).getByRole("button", { name, exact: true });
         if (!(await control.isVisible())) await openNavigation();
         await control.click();
         if(name==='Images')await page.getByRole('button',{name:'Full image editor',exact:true}).click();
@@ -365,6 +366,28 @@ try {
       await selectWorkspace("Settings");
       await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
       assert.equal(await page.getByRole("combobox", { name: "Theme", exact: true }).inputValue(), "system");
+      // Application interface scale: Cmd/Ctrl +, -, 0 and the Settings control.
+      {
+        const mod = await page.evaluate(() => /Mac/.test(navigator.platform)) ? "Meta" : "Control";
+        const scale = () => page.evaluate(() => document.documentElement.dataset.interfaceScale);
+        await page.keyboard.press(`${mod}+Equal`);
+        assert.equal(await scale(), "1.1");
+        await page.keyboard.press(`${mod}+Shift+Equal`);
+        assert.equal(await scale(), "1.25");
+        await page.keyboard.press(`${mod}+Minus`);
+        assert.equal(await scale(), "1.1");
+        assert.equal(await page.evaluate(() => localStorage.getItem("filewirl-interface-scale")), "1.1");
+        assert.equal(await page.getByRole("group", { name: "Interface size" }).locator("output").textContent(), "110%");
+        await page.keyboard.press(`${mod}+Digit0`);
+        assert.equal(await scale(), "1");
+        await page.getByRole("button", { name: "Larger interface", exact: true }).click();
+        assert.equal(await scale(), "1.1");
+        await page.getByRole("button", { name: "Reset", exact: true }).click();
+        assert.equal(await scale(), "1");
+        for (let i = 0; i < 12; i++) await page.keyboard.press(`${mod}+Minus`);
+        assert.equal(await scale(), "0.75");
+        await page.keyboard.press(`${mod}+Digit0`);
+      }
       await page.getByRole("button",{name:"Open Wirl settings",exact:true}).click();
       assert.equal(await page.evaluate(()=>window.__wirlSettingsOpened),true);
       assert.deepEqual((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations.map(v => v.id), []);

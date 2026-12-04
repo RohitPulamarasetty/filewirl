@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tools, findTools } from "./tools";
   import ToolCatalog from "./ToolCatalog.svelte";
+  import OperationIcon, { operationHue } from "./OperationIcon.svelte";
   import toolRegistry from "./toolRegistry.json";
   import ImagesPdfWorkspace from "./ImagesPdfWorkspace.svelte";
   import AnimationWorkspace from "./AnimationWorkspace.svelte";
@@ -21,6 +22,7 @@
   } from "./previewClient";
   import CropPreview from "./CropPreview.svelte";
   import NavIcon from "./NavIcon.svelte";
+  import { applyScale, clampScale, maxScale, minScale, modKey, savedScale, scaleShortcut, stepScale } from "./interfaceScale";
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
@@ -474,7 +476,7 @@
     if(id==="metadata")metadataOpen=true;
     if(id==="palette")paletteOpen=true;
     if(id==="icons"){format="ico";colourPolicy="srgb";}
-    status=`${toolRegistry.find(t=>t.id===id)?.title??"Image tools"}. Originals stay untouched.`;
+    status=`${toolRegistry.find(t=>t.id===id)?.title??"Image tools"} is ready.`;
   }
   let imagePdf = $state(false);
   let pdfOpened = $state(false);
@@ -786,7 +788,7 @@
     home = false;
     settings = false;
     status = files.length
-      ? `${files.length} image${files.length === 1 ? "" : "s"} selected. Originals stay untouched.`
+      ? `${files.length} image${files.length === 1 ? "" : "s"} selected.`
       : "Choose a few images to begin.";
   }
   function receiveDrop(update: ImageDropUpdate) {
@@ -1322,6 +1324,11 @@
     restore(target);
   }
   let sidebarCollapsed = $state(false);
+  let interfaceScale = $state(1);
+  async function setInterfaceScale(value: number) {
+    interfaceScale = clampScale(value);
+    interfaceScale = await applyScale(interfaceScale);
+  }
   let toolSearch = $state("");
   let searchInput: HTMLInputElement;
   let navigationButton: HTMLButtonElement;
@@ -1399,6 +1406,17 @@
     };
     compactWindow.addEventListener("change", resizeNavigation);
     addEventListener("keydown", shortcuts);
+    // Capture phase: interface scale wins over focused canvases and inputs.
+    const scaleKeys = (event: KeyboardEvent) => {
+      const action = scaleShortcut(event);
+      if (action === null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat && action === 0) return;
+      void setInterfaceScale(action === 0 ? 1 : stepScale(interfaceScale, action));
+    };
+    addEventListener("keydown", scaleKeys, { capture: true });
+    void setInterfaceScale(savedScale());
     addEventListener("studio-appearance", syncAppearance);
     const escapeDrop = (event: KeyboardEvent) => {
       if (event.key === "Escape" && dropState === "loading") {
@@ -1643,6 +1661,7 @@
     return () => {
       compactWindow.removeEventListener("change", resizeNavigation);
       removeEventListener("keydown", shortcuts);
+      removeEventListener("keydown", scaleKeys, { capture: true });
       removeEventListener("studio-appearance", syncAppearance);
       removeEventListener("keydown", escapeDrop);
       if (dropReady)
@@ -1700,13 +1719,13 @@
         aria-label="Find a tool"
         placeholder="Find a tool…"
       />
-      <kbd aria-hidden="true">⌘ K</kbd>
+      <kbd aria-hidden="true">{modKey} K</kbd>
     </div>
     <nav class="tool-navigation" aria-label="File tools">
       {#each tools as tool}
         {#if findTools(toolSearch).includes(tool)}
-          {#if tool.index === 0}<p class="nav-caption">IMAGES</p>{/if}
-          {#if tool.index === 2}<p class="nav-caption">OTHER UTILITIES</p>{/if}
+          {#if tool.index === 0}<p class="nav-caption">Categories</p>{/if}
+          {#if tool.index === 1}<p class="nav-caption">Activity</p>{/if}
           <button
             aria-label={tool.title}
             title={tool.title}
@@ -1720,12 +1739,11 @@
           </button>
         {/if}
       {/each}
-      {#if toolSearch.trim()}{#each toolRegistry.filter(t=>`${t.title} ${t.keywords}`.toLowerCase().includes(toolSearch.trim().toLowerCase())).slice(0,6) as operation}<button disabled={busy||utilityBusy||choosing} onclick={()=>activateImageTool(operation.id)}>{operation.title}</button>{/each}{/if}
+      {#if toolSearch.trim()}{#each toolRegistry.filter(t=>`${t.title} ${t.keywords}`.toLowerCase().includes(toolSearch.trim().toLowerCase())).slice(0,6) as operation}<button class="nav-operation" disabled={busy||utilityBusy||choosing} onclick={()=>activateImageTool(operation.id)}><OperationIcon kind={operation.icon} size={18}/><span class="nav-label">{operation.title}</span></button>{/each}{/if}
       {#if toolSearch && !findTools(toolSearch).length && !toolRegistry.some(t=>`${t.title} ${t.keywords}`.toLowerCase().includes(toolSearch.trim().toLowerCase()))}
         <p class="search-empty" role="status">No matching tool.</p>
       {/if}
     </nav>
-    <div class="sidebar-note"><span class="privacy-dot"></span> Local by design.</div>
     <div class="sidebar-bottom">
       <div class="appearance-controls">
         <button
@@ -1769,7 +1787,7 @@
         bind:this={navigationButton}
         class="sidebar-toggle"
         aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-        title="Toggle sidebar (⌘ \)"
+        title={`Toggle sidebar (${modKey} \\)`}
         aria-controls="studio-navigation"
         aria-expanded={!sidebarCollapsed}
         onclick={toggleSidebar}
@@ -1786,16 +1804,14 @@
           <rect x="2" y="3" width="16" height="14" rx="3" /><path d="M7 3v14" />
         </svg>
       </button>
-      <div class="history-actions"><button aria-label="Go back" title="Go back (⌘ [)" onclick={()=>travel()} disabled={!history.length||busy||utilityBusy||choosing}>←</button><button aria-label="Go forward" title="Go forward (⌘ ])" onclick={()=>travel(true)} disabled={!future.length||busy||utilityBusy||choosing}>→</button></div>
-      <span>
-        {home ? "WELCOME TO FILEWIRL" : imagePdf ? "IMAGES TO PDF" : settings ? "SETTINGS" : animations
-          ? "ANIMATION FRAMES"
-          : utilities
-            ? "FILE UTILITIES"
-            : "OFFLINE IMAGE TOOLS"}
-      </span><span class="offline">
-        <span class="privacy-dot"></span> Files stay on this computer
-      </span>
+      <div class="history-actions"><button aria-label="Go back" title={`Go back (${modKey} [)`} onclick={()=>travel()} disabled={!history.length||busy||utilityBusy||choosing}><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button><button aria-label="Go forward" title={`Go forward (${modKey} ])`} onclick={()=>travel(true)} disabled={!future.length||busy||utilityBusy||choosing}><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button></div>
+      <nav class="breadcrumb" aria-label="Location">
+        {#if home}<span aria-current="page">Home</span>
+        {:else if settings}<span aria-current="page">Settings</span>
+        {:else if activity}<span aria-current="page">{tools.find(t=>t.index===1)?.title}</span>
+        {:else if utilities}<span aria-current="page">File utilities</span>
+        {:else}<button class="crumb" onclick={()=>{if(!needsTool||imagePdf||animations){remember();navigateTool(0,false);needsTool=true;}}} disabled={busy||utilityBusy||choosing}>Images</button>{#if !needsTool||imagePdf||animations}<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><span aria-current="page">{imagePdf?"Images to PDF":animations?"Extract GIF frames":selectedTool?.title??"Image editor"}</span>{/if}{/if}
+      </nav>
     </header>
     {#if utilities || utilityOpened}
       <div hidden={!utilities}>
@@ -1810,13 +1826,17 @@
         />
       </div>{/if}
     {#if home}
-      <section class="heading"><div><p class="eyebrow">YOUR FILES. YOUR COMPUTER.</p>
-        <h1 tabindex="-1">Your files, made simple.</h1>
-        <p>Choose a tool or drop supported images anywhere here.</p></div></section>
+      <section class="home-hero">
+        <div class="home-intro"><h1 tabindex="-1">Your files, made simple.</h1>
+          <p>Convert, compress and edit images right on your computer. Nothing is uploaded, and your originals are never changed.</p></div>
+        <section class="home-drop" aria-label="Add images first">
+          <div class="drop-art" aria-hidden="true"><span class="sheet s1"></span><span class="sheet s2"></span><span class="sheet s3"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V6m-4 4 4-4 4 4M6 18.5h12"/></svg></span></div>
+          <div><strong>Drop images to see what you can do.</strong><p>Or choose a tool below, then add your files.</p></div>
+          <button class="choose" onclick={()=>choose()} disabled={choosing}>Choose images</button>
+        </section>
+      </section>
       {#if error}<div role="alert" class="error">{error}</div>{/if}
-      <section class="home-drop" aria-label="Add images first"><div><strong>Drop images to see what you can do.</strong><p>Or choose a tool below, then add your files.</p></div><button class="choose" onclick={()=>choose()} disabled={choosing}>Choose images</button></section>
       <ToolCatalog onselect={activateImageTool} disabled={busy||utilityBusy||choosing} bind:query={catalogQuery} bind:group={catalogGroup} bind:filter={catalogFilter}/>
-      <p class="home-note">Originals stay untouched. Every tool runs on your computer.</p>
     {:else if settings}
       <section class="heading"><div><p class="eyebrow">MAKE IT YOURS</p><h1 tabindex="-1">Settings</h1>
         <p>Simple defaults, with control when you need it.</p></div></section>
@@ -1827,18 +1847,26 @@
             <option value="system">Follow system</option><option value="light">Light</option><option value="dark">Dark</option>
           </select>
         </div>
+        <div><h2>Interface size</h2><p>Scale text, controls and panels together. Image zoom is separate.</p>
+          <div class="scale-control" role="group" aria-label="Interface size">
+            <button aria-label="Smaller interface" onclick={()=>setInterfaceScale(stepScale(interfaceScale,-1))} disabled={interfaceScale<=minScale}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9"/></svg></button>
+            <output aria-live="polite" aria-label="Current interface size">{Math.round(interfaceScale*100)}%</output>
+            <button aria-label="Larger interface" onclick={()=>setInterfaceScale(stepScale(interfaceScale,1))} disabled={interfaceScale>=maxScale}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9"/></svg></button>
+            <button class="scale-reset" onclick={()=>setInterfaceScale(1)} disabled={interfaceScale===1}>Reset</button>
+          </div>
+          <p class="help">{modKey} + and {modKey} − change the size; {modKey} 0 resets it.</p>
+        </div>
         <div><h2>Wirl and startup</h2><p>Choose when Wirl appears and whether Filewirl starts when you log in.</p>
           {#if hostSettings}<button class="choose" onclick={async()=>{try{await invoke("open_wirl_settings");}catch(e){error=message(e);}}}>Open Wirl settings</button>{:else}<p>Open the combined macOS app to configure Wirl, or use Settings from its menu-bar icon.</p>{/if}
           <p>Wirl works independently of Studio. Global dragging is currently experimental; the menu-bar chooser and Finder Service are also available.</p></div>
         <div><h2>Files and privacy</h2><p>Processing happens on this computer. New copies save beside your originals unless you choose another folder in the image workspace. Existing files are never replaced.</p></div>
-        <div><h2>Keyboard shortcuts</h2><dl><dt>Find a tool</dt><dd>⌘ / Ctrl K</dd><dt>Toggle sidebar</dt><dd>⌘ / Ctrl \</dd><dt>Images · Session · Utilities · Frames</dt><dd>⌘ / Ctrl 1–4</dd></dl></div>
+        <div><h2>Keyboard shortcuts</h2><dl><dt>Find a tool</dt><dd>{modKey} K</dd><dt>Toggle sidebar</dt><dd>{modKey} \</dd><dt>Back · Forward</dt><dd>{modKey} [ · {modKey} ]</dd><dt>Interface size</dt><dd>{modKey} + · {modKey} − · {modKey} 0</dd><dt>Images · Activity · Utilities · Frames</dt><dd>{modKey} 1–4</dd></dl></div>
       </section>
     {/if}
     {#if pdfOpened || imagePdf}<div hidden={!imagePdf}><ImagesPdfWorkspace {files} onchoose={(append=false)=>choose(append)} bind:busy={utilityBusy} smoke={pdfSmoke}/></div>{/if}
     {#if !imagePdf && !home && !settings && !utilities && !animations}
       <section class="heading">
         <div>
-          <p class="eyebrow">{activity ? "THIS SESSION" : "IMAGE WORKSPACE"}</p>
           <h1 tabindex="-1">{activity ? "Recent results" : needsTool?"Images":selectedTool?.title??"Image tools"}</h1>
           <p>
             {activity
@@ -1879,25 +1907,14 @@
             </article>{/each}
         </section>
       {:else if !files.length}
-        <section class="empty">
-          <div class="empty-art" aria-hidden="true">
-            <span class="paper back"></span><span class="paper front">
-              ↗
-            </span><span class="orbit"></span>
+        <section class="empty tool-empty" style={`--op:${operationHue[selectedTool?.icon??"convert"]}`}>
+          <div class="empty-drop" class:ready={dropReady}>
+            <OperationIcon kind={selectedTool?.icon ?? "convert"} size={64} />
+            <h2>{dropReady ? "Release to add your images" : "Drop images here"}</h2>
+            <p>or choose them from your computer. New copies are saved; originals stay as they are.</p>
+            <button class="choose" onclick={() => choose()} disabled={choosing}>Choose images</button>
+            <p class="empty-formats">JPEG · PNG · WebP · TIFF · BMP · ICO · GIF · SVG</p>
           </div>
-          <p class="eyebrow">OFFLINE IMAGE TOOLS</p>
-          <h2>
-            {dropReady ? "Drop your images." : "Choose images."}<br /><em>
-              Keep the originals.
-            </em>
-          </h2>
-          <p>
-            JPEG, PNG, WebP, TIFF, BMP, ICO, GIF and static SVG.<br />Drop a batch
-            here, or choose files. Always a separate copy.
-          </p>
-          <button class="choose" onclick={() => choose()} disabled={choosing}>
-            Choose images <span aria-hidden="true">↗</span>
-          </button><span class="empty-foot">No file leaves your computer.</span>
         </section>
       {:else}
         <div class="workbench">
@@ -2935,9 +2952,7 @@
           <strong>{failure.name}</strong> — {failure.message}
         </div>{/each}
       <footer class="statusbar">
-        <span role="status" aria-live="polite">{status}</span><span>
-          Nothing uploaded. Nothing overwritten.
-        </span>
+        <span role="status" aria-live="polite">{status}</span>
       </footer>
     {/if}
   </main>

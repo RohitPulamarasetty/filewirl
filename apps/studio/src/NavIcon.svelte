@@ -1,35 +1,46 @@
 <script lang="ts">
+  /** Navigation glyphs: one 20px grid, 1.6 stroke, rounded joins. Operation tiles live in OperationIcon. */
   let { kind } = $props<{
-    kind: "image" | "history" | "checksum" | "info" | "home" | "settings";
+    kind: "image" | "history" | "checksum" | "info" | "home" | "settings" | "session";
   }>();
 </script>
 
 <svg
+  class="nav-icon"
   width="18"
   height="18"
   viewBox="0 0 20 20"
   fill="none"
   stroke="currentColor"
-  stroke-width="1.5"
+  stroke-width="1.6"
   stroke-linecap="round"
   stroke-linejoin="round"
   aria-hidden="true"
   focusable="false"
 >
   {#if kind === "image"}
-    <rect x="2.5" y="2.5" width="15" height="15" rx="3" />
-    <circle cx="7" cy="7" r="1.5" />
-    <path d="m3 14 4-4 3.5 3 3-5 4 6" />
+    <rect x="2.6" y="3.4" width="14.8" height="13.2" rx="3" />
+    <circle cx="7.4" cy="7.9" r="1.4" fill="currentColor" stroke="none" />
+    <path d="m3.2 14.6 3.9-3.7a1.2 1.2 0 0 1 1.6 0l1.6 1.5 2.7-3a1.2 1.2 0 0 1 1.8 0l2.4 2.7" />
   {:else if kind === "home"}
-    <path d="m2 9 8-7 8 7M4 8v9h4v-5h4v5h4V8" />
+    <path d="M3.2 8.6 9.2 3.5a1.2 1.2 0 0 1 1.6 0l6 5.1" />
+    <path d="M4.8 7.4v8a1.2 1.2 0 0 0 1.2 1.2h2.6v-4.3h2.8v4.3H14a1.2 1.2 0 0 0 1.2-1.2v-8" />
   {:else if kind === "settings"}
-    <path d="M3 5h14M3 10h14M3 15h14" /><circle cx="7" cy="5" r="2" fill="var(--surface)" /><circle cx="13" cy="10" r="2" fill="var(--surface)" /><circle cx="8" cy="15" r="2" fill="var(--surface)" />
+    <circle cx="10" cy="10" r="2.5" />
+    <path d="M10 2.6v1.8M10 15.6v1.8M17.4 10h-1.8M4.4 10H2.6M15.2 4.8 14 6M6 14l-1.2 1.2M15.2 15.2 14 14M6 6 4.8 4.8" />
+    <circle cx="10" cy="10" r="5.6" stroke-opacity=".55" />
   {:else if kind === "history"}
-    <path d="M3 8a7 7 0 1 1 .5 5M3 3v5h5M10 6v4l3 2" />
+    <path d="M3.4 10a6.6 6.6 0 1 0 1.9-4.7" />
+    <path d="M3.2 3.6v3.2h3.2M10 6.6V10l2.4 1.6" />
+  {:else if kind === "session"}
+    <rect x="3" y="3" width="14" height="14" rx="3.2" />
+    <path d="m6.8 10.2 2.2 2.2 4.4-4.6" />
   {:else if kind === "checksum"}
-    <path d="M7 3 5 17M14 3l-2 14M3 7h14M2 13h14" />
+    <path d="M10 2.8 16 5v4.6c0 3.6-2.6 6.2-6 7.4-3.4-1.2-6-3.8-6-7.4V5Z" />
+    <path d="m7.4 9.9 1.8 1.8 3.4-3.6" />
   {:else}
-    <circle cx="10" cy="10" r="7.5" />
-    <path d="M10 9v5M10 6v.1" />
+    <circle cx="10" cy="10" r="7.2" />
+    <path d="M10 9v4.6" />
+    <circle cx="10" cy="6.4" r=".9" fill="currentColor" stroke="none" />
   {/if}
 </svg>

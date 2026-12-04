@@ -769,9 +769,6 @@ hr {
   .preview-area {
     padding: 16px 14px;
   }
-  .statusbar span:last-child {
-    display: none;
-  }
   .topbar {
     padding: 0 22px;
   }

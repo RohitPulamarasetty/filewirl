@@ -34,6 +34,7 @@
     "allow-reveal-result",
     "allow-license-text",
     "core:window:allow-is-focused",
-    "core:window:allow-set-theme"
+    "core:window:allow-set-theme",
+    "core:webview:allow-set-webview-zoom"
   ]
 }
