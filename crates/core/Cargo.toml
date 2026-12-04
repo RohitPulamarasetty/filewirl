@@ -26,6 +26,9 @@ moxcms = { version = "=0.8.1", default-features = false }
 ab_glyph = "=0.2.32"
 rustybuzz = "=0.20.1"
 exif = { package = "kamadak-exif", version = "=0.6.2" }
+hayro = "=0.9.0"
+getrandom = "=0.4.3"
+base64 = "=0.22.1"
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"

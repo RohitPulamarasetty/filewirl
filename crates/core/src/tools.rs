@@ -174,7 +174,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
         (
             "pdf-compress",
             "Compress PDF",
-            "Repack the file losslessly; pictures keep their exact quality.",
+            "Shrink pictures and repack the file, with a lossless option.",
             "PDF",
             "compress",
             "pdf compress smaller reduce size optimise optimize lossless",
@@ -186,6 +186,22 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "PDF",
             "metadata",
             "pdf metadata properties title author subject keywords remove privacy information",
+        ),
+        (
+            "pdf-protect",
+            "Protect PDF",
+            "Add a password that's needed to open the file.",
+            "PDF",
+            "lock",
+            "pdf protect password encrypt lock secure aes permissions",
+        ),
+        (
+            "pdf-unlock",
+            "Unlock PDF",
+            "Save a copy without its password, using the password you know.",
+            "PDF",
+            "unlock",
+            "pdf unlock remove password decrypt open protected",
         ),
         (
             "checksum",

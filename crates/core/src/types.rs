@@ -808,6 +808,8 @@ pub enum Error {
     InputChanged,
     #[error("PDF processing failed: {0}")]
     Pdf(String),
+    #[error("{0}")]
+    PasswordRequired(String),
     #[error("The completed output failed validation.")]
     InvalidOutput,
     #[error("No safe output name is available.")]
@@ -831,6 +833,7 @@ impl Error {
             Self::TargetTooSmall => "target_unreachable",
             Self::InputChanged => "input_changed",
             Self::Pdf(_) => "pdf_failure",
+            Self::PasswordRequired(_) => "password_required",
             Self::InvalidOutput => "invalid_output",
             Self::CollisionLimit => "output_collision",
             Self::Io(_) => "file_access",
