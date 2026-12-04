@@ -3193,5 +3193,5 @@ html.file-dragging * {
   }
 }
 /* Catalogue uses the same operation vectors as Studio. */
-.tool-formats{display:block;font-size:11px;line-height:1.7;color:var(--muted);margin-top:10px}.tool-operation-icon{display:grid;place-items:center;width:38px;height:38px;flex-shrink:0;background:var(--surface);border-radius:10px;color:var(--accent)}.tool-row>div{flex:1}
+.tool-formats{display:block;font-size:11px;line-height:1.7;color:var(--muted);margin-top:10px}.tool-operation-icon{display:grid;place-items:center;width:38px;height:38px;flex-shrink:0}.tool-operation-icon .op-icon{width:36px;height:36px;border-radius:28%;box-shadow:0 1px 1px #00000024,0 6px 14px -8px #0008}.tool-row>div{flex:1}
 .studio-showcase{padding-block:80px}.studio-showcase>div{max-width:650px;margin-bottom:36px}.studio-showcase h2{font-size:clamp(30px,5vw,48px);font-weight:550;letter-spacing:-.04em;line-height:1.12;margin:12px 0 20px}.studio-showcase p{color:var(--muted);font-size:15px;line-height:1.8}.studio-showcase a{display:inline-block;margin-top:10px;font-size:14px}.studio-showcase figure{margin:0}.studio-showcase img{display:block;width:100%;height:auto}.studio-showcase figcaption{font-size:11px;line-height:1.6;color:var(--muted);text-align:center;margin-top:16px}@media(max-width:640px){.studio-showcase{padding-block:48px}.studio-showcase p{font-size:14px}}
