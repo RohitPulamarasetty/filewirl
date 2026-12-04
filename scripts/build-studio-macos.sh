@@ -23,9 +23,10 @@ export TAURI_CONFIG
 TAURI_CONFIG=$(python3 -c 'import json,sys; print(json.dumps({"build":{"frontendDist":sys.argv[1]}}))' "$DEST/web")
 npm ci --prefix apps/studio --ignore-scripts --no-audit --no-fund
 python3 scripts/collect-web-notices.py --check
+cargo build --locked --release -p filewirl-cli
+python3 scripts/sync-tool-registry.py "$CARGO_TARGET_DIR/release/filewirl" --check
 npm run check --prefix apps/studio
 npm run build --prefix apps/studio -- --outDir "$DEST/web"
-cargo build --locked --release -p filewirl-cli
 cargo build --locked --release --manifest-path apps/studio/src-tauri/Cargo.toml
 STAGE=$(mktemp -d "$DEST/.studio-build.XXXXXX")
 trap 'rm -rf "$STAGE"' EXIT

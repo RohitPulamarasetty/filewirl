@@ -239,8 +239,8 @@ impl Inner {
         Ok(files)
     }
     fn input_selection(&self, ids: &[String]) -> Result<Vec<Selected>, String> {
-        if ids.is_empty() || ids.len() > 100 {
-            return Err("Choose between 1 and 100 images.".into());
+        if ids.is_empty() {
+            return Err("Choose at least one image.".into());
         }
         let mut files = Vec::new();
         for id in ids {
@@ -278,6 +278,7 @@ struct Workspace {
     drop_updates: Mutex<Option<Channel<ImageDropUpdate>>>,
     drop_cancel: Mutex<Option<Arc<Cancellation>>>,
     smoke_resize: Option<Options>,
+    smoke_image_pdf: bool,
     smoke_format: Option<Format>,
 }
 #[derive(Clone, Copy, Default)]
@@ -302,6 +303,7 @@ impl Drop for PreviewPermit {
 }
 #[derive(Serialize)]
 struct Bootstrap {
+    image_pdf: bool,
     all_frames: bool,
     animation: bool,
     format: Option<Format>,
@@ -438,16 +440,16 @@ fn inspect_dropped_images(
     paths: Vec<PathBuf>,
     cancel: &Cancellation,
 ) -> Result<Vec<Selected>, String> {
-    if paths.is_empty() || paths.len() > 100 {
-        return Err("Drop between 1 and 100 images at a time.".into());
+    if paths.is_empty() {
+        return Err("Drop at least one image.".into());
     }
     let mut seen = HashSet::new();
     let mut files = Vec::new();
     for path in paths {
         cancel.check().map_err(|e| e.to_string())?;
-        let file = selected_with_cancel(path, cancel)?;
-        if seen.insert(file.path.clone()) {
-            files.push(file);
+        let path = std::fs::canonicalize(path).map_err(|e| e.to_string())?;
+        if seen.insert(path.clone()) {
+            files.push(selected_with_cancel(path, cancel)?);
         }
     }
     Ok(files)
@@ -497,9 +499,9 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
             if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
                 return;
             }
-            if paths.is_empty() || paths.len() > 100 {
+            if paths.is_empty() {
                 let _ = updates.send(ImageDropUpdate::Failed {
-                    message: "Drop between 1 and 100 images at a time.".into(),
+                    message: "Drop at least one image.".into(),
                 });
                 return;
             }
@@ -551,6 +553,7 @@ fn bootstrap(state: &Workspace) -> Bootstrap {
     let drop_smoke = opening && state.smoke_receipt.is_some();
     let inner = state.inner.lock().unwrap();
     Bootstrap {
+        image_pdf: state.smoke_image_pdf,
         all_frames: state.smoke_all_frames,
         animation: state.smoke_animation,
         format: state.smoke_format,
@@ -658,6 +661,7 @@ async fn choose_watermark(
 async fn choose_images(
     app: tauri::AppHandle,
     state: State<'_, Workspace>,
+    append: Option<bool>,
 ) -> Result<Vec<Selected>, String> {
     if state.choosing.swap(true, Ordering::AcqRel) {
         return Err("A chooser is already open.".into());
@@ -688,9 +692,6 @@ async fn choose_images(
     let Some(paths) = paths else {
         return Ok(state.inner.lock().unwrap().files.clone());
     };
-    if paths.len() > 100 {
-        return Err("Choose up to 100 images at a time.".into());
-    }
     let files = tauri::async_runtime::spawn_blocking(move || {
         paths
             .into_iter()
@@ -703,8 +704,16 @@ async fn choose_images(
     if inner.active.is_some() {
         return Err("An operation started while the chooser was open.".into());
     }
-    inner.files = files;
-    inner.clear_image_outputs();
+    if append.unwrap_or(false) {
+        for file in files {
+            if !inner.files.iter().any(|old| old.path == file.path) {
+                inner.files.push(file);
+            }
+        }
+    } else {
+        inner.files = files;
+        inner.clear_image_outputs();
+    }
     Ok(inner.files.clone())
 }
 #[tauri::command]
@@ -1403,6 +1412,217 @@ async fn preview_edits(
     result
 }
 #[tauri::command]
+fn compatible_image_tools(
+    state: State<'_, Workspace>,
+    ids: Vec<String>,
+) -> Result<Vec<String>, String> {
+    let inner = state.inner.lock().unwrap();
+    let files = inner.input_selection(&ids)?;
+    let infos = files
+        .into_iter()
+        .map(|f| ImageInfo {
+            icon_images: f.info.icon_images,
+            format: f.info.format,
+            width: f.info.width,
+            height: f.info.height,
+            bytes: f.info.bytes,
+            has_alpha: f.info.alpha,
+            has_icc_profile: f.info.icc,
+            colour_editable: f.info.editable,
+            orientation_normalized: false,
+        })
+        .collect::<Vec<_>>();
+    Ok(filewirl_core::compatible_tools(&infos)
+        .into_iter()
+        .map(|t| t.id.to_owned())
+        .collect())
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PdfSelection {
+    id: String,
+    rotate: u16,
+}
+#[derive(Clone, Serialize)]
+struct PdfProgress {
+    stage: String,
+    completed: Option<u64>,
+    total: Option<u64>,
+}
+#[derive(Serialize)]
+struct PdfSaved {
+    id: String,
+    name: String,
+    pages: u32,
+    images: u32,
+    bytes: u64,
+    files: u32,
+    directory: bool,
+}
+#[tauri::command]
+fn image_pdf_layout(
+    state: State<'_, Workspace>,
+    items: Vec<PdfSelection>,
+    options: filewirl_core::ImagePdfOptions,
+) -> Result<Vec<filewirl_core::PdfPageLayout>, String> {
+    let inner = state.inner.lock().unwrap();
+    let files = inner.input_selection(&items.iter().map(|i| i.id.clone()).collect::<Vec<_>>())?;
+    let mut dimensions = Vec::new();
+    for (file, item) in files.iter().zip(&items) {
+        if ![0, 90, 180, 270].contains(&item.rotate) {
+            return Err("Use quarter-turn rotations.".into());
+        }
+        if !file.info.editable {
+            return Err("This image's colour profile cannot be converted to PDF safely.".into());
+        }
+        dimensions.push(if item.rotate % 180 == 0 {
+            (file.info.width, file.info.height)
+        } else {
+            (file.info.height, file.info.width)
+        });
+    }
+    filewirl_core::image_pdf_layout(&dimensions, &options).map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn create_image_pdf(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    items: Vec<PdfSelection>,
+    options: filewirl_core::ImagePdfOptions,
+    output_directory_id: Option<String>,
+    progress: Channel<PdfProgress>,
+) -> Result<PdfSaved, String> {
+    options.validate().map_err(|e| e.to_string())?;
+    let job = Arc::new(ActiveJob::default());
+    let (request, directory) = {
+        let mut inner = state.inner.lock().unwrap();
+        if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
+            return Err("Finish or cancel the current operation first.".into());
+        }
+        let files =
+            inner.input_selection(&items.iter().map(|i| i.id.clone()).collect::<Vec<_>>())?;
+        let directory = inner
+            .output_directory(output_directory_id.as_deref())?
+            .unwrap_or_else(|| files[0].path.parent().unwrap().into());
+        let inputs = files
+            .iter()
+            .zip(&items)
+            .map(|(file, item)| filewirl_core::PdfImageInput {
+                input: file.path.clone(),
+                rotate: item.rotate,
+            })
+            .collect();
+        let request = filewirl_core::ImagePdfRequest {
+            protocol: 1,
+            operation: filewirl_core::ImagePdfOperation::ImagesToPdf,
+            inputs,
+            options,
+            output_dir: Some(directory.clone()),
+        };
+        if serde_json::to_vec(&request)
+            .map_err(|e| e.to_string())?
+            .len()
+            > 65536
+        {
+            return Err("This document's file paths exceed the worker request budget. Choose a smaller group or shorter paths.".into());
+        }
+        inner.active = Some(job.clone());
+        (request, directory)
+    };
+    let worker = job.clone();
+    let smoke = state.smoke_receipt.is_some();
+    let smoke_mode = state.smoke_mode;
+    let window = app.get_webview_window("studio");
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        runner::images_to_pdf(&request, &worker, |stage, completed, total| {
+            if smoke && stage == "validating" {
+                match smoke_mode {
+                    SmokeMode::Convert => {}
+                    SmokeMode::Cancel => worker.cancel(),
+                    SmokeMode::Close => {
+                        if let Some(w) = &window {
+                            let _ = w.close();
+                        }
+                    }
+                }
+            }
+            let _ = progress.send(PdfProgress {
+                stage,
+                completed,
+                total,
+            });
+        })
+    })
+    .await;
+    let mut inner = state.inner.lock().unwrap();
+    inner.active = None;
+    let result = result.map_err(|_| "The PDF task ended unexpectedly.".to_owned())?;
+    if smoke && let Some(path) = &state.smoke_receipt {
+        let value = serde_json::json!({"pdf":result.as_ref().ok(),"error":result.as_ref().err(),"cancelled":job.cancelled()});
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map_err(|e| e.to_string())?;
+        file.write_all(&serde_json::to_vec_pretty(&value).unwrap())
+            .map_err(|e| e.to_string())?;
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(700));
+            handle.exit(0);
+        });
+    }
+    let done = result?;
+    if done.output.parent() != Some(directory.as_path())
+        || (done.directory && !done.output.is_dir())
+        || (!done.directory && !done.output.is_file())
+    {
+        return Err("The PDF output location could not be verified.".into());
+    }
+    let id = Uuid::new_v4().to_string();
+    let name = done
+        .output
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into();
+    inner.outputs.insert(id.clone(), done.output);
+    Ok(PdfSaved {
+        id,
+        name,
+        pages: done.pages,
+        images: done.images,
+        bytes: done.bytes,
+        files: done.files,
+        directory: done.directory,
+    })
+}
+#[tauri::command]
+fn open_result(state: State<'_, Workspace>, id: String) -> Result<(), String> {
+    let path = state
+        .inner
+        .lock()
+        .unwrap()
+        .outputs
+        .get(&id)
+        .cloned()
+        .ok_or("This result expired.")?;
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("/usr/bin/open")
+            .arg(path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        Err("Opening results is not implemented on this platform yet.".into())
+    }
+}
+
+#[tauri::command]
 async fn run_job(
     app: tauri::AppHandle,
     state: State<'_, Workspace>,
@@ -1703,12 +1923,8 @@ pub fn start() {
                     workspace.inner.get_mut().unwrap().files.push(file);
                     for pair in args.windows(2).filter(|pair| pair[0] == "--also") {
                         match selected(PathBuf::from(&pair[1])) {
-                            Ok(file) if workspace.inner.get_mut().unwrap().files.len() < 100 => {
+                            Ok(file) => {
                                 workspace.inner.get_mut().unwrap().files.push(file);
-                            }
-                            Ok(_) => {
-                                eprintln!("Choose up to 100 images.");
-                                std::process::exit(1);
                             }
                             Err(error) => {
                                 eprintln!("{error}");
@@ -1858,6 +2074,7 @@ pub fn start() {
         *workspace.pending_open_paths.get_mut().unwrap() =
             Some(args[index + 1..].iter().map(PathBuf::from).collect());
     }
+    workspace.smoke_image_pdf = args.iter().any(|arg| arg == "--image-pdf");
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(workspace)
@@ -1881,6 +2098,10 @@ pub fn start() {
             choose_output_directory,
             clear_selection,
             run_job,
+            image_pdf_layout,
+            create_image_pdf,
+            compatible_image_tools,
+            open_result,
             preview_edits,
             extract_palette,
             inspect_image_metadata,
@@ -2150,6 +2371,22 @@ mod tests {
         std::fs::remove_dir_all(directory).unwrap();
     }
     #[test]
+    fn image_selections_have_no_arbitrary_hundred_file_quota() {
+        let files: Vec<_> = (0..151)
+            .map(|n| {
+                let mut f = file();
+                f.id = format!("image-{n}");
+                f
+            })
+            .collect();
+        let ids = files.iter().map(|f| f.id.clone()).collect::<Vec<_>>();
+        let inner = Inner {
+            files,
+            ..Inner::default()
+        };
+        assert_eq!(inner.input_selection(&ids).unwrap().len(), 151);
+    }
+    #[test]
     fn watermark_tokens_cannot_be_paths_or_other_selections() {
         let file = file();
         let id = file.id.clone();
@@ -2311,12 +2548,17 @@ mod tests {
         assert_eq!(files[0].info.format, Format::Svg);
         assert_eq!((files[0].info.width, files[0].info.height), (20, 10));
         let encoded = preview(&path, 640, 480).unwrap();
-        let png = STANDARD.decode(encoded.strip_prefix("data:image/png;base64,").unwrap()).unwrap();
+        let png = STANDARD
+            .decode(encoded.strip_prefix("data:image/png;base64,").unwrap())
+            .unwrap();
         let raster = image::load_from_memory(&png).unwrap().to_rgba8();
-        assert_eq!(raster.get_pixel(5,5).0, [0x24,0x68,0xac,255]);
-        assert_eq!(std::fs::read(&path).unwrap(),bytes);
+        assert_eq!(raster.get_pixel(5, 5).0, [0x24, 0x68, 0xac, 255]);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
         let message = serde_json::to_value(&files).unwrap().to_string();
-        assert!(!message.contains("path") && !message.contains(&fixture.0.to_string_lossy().to_string()));
+        assert!(
+            !message.contains("path")
+                && !message.contains(&fixture.0.to_string_lossy().to_string())
+        );
     }
     #[test]
     fn image_drop_inspects_actual_files_deduplicates_and_hides_paths() {
@@ -2368,12 +2610,7 @@ mod tests {
             .outputs
             .insert("existing-result".into(), PathBuf::from("existing.png"));
         let cancel = Cancellation::default();
-        for paths in [
-            vec![],
-            vec![good.clone(); 101],
-            vec![good.clone(), bad],
-            vec![fixture.0.clone()],
-        ] {
+        for paths in [vec![], vec![good.clone(), bad], vec![fixture.0.clone()]] {
             let result = inspect_dropped_images(paths, &cancel);
             assert!(result.is_err());
             assert!(matches!(

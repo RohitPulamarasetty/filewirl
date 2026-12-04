@@ -28,6 +28,7 @@ A [macOS developer-preview DMG](https://github.com/RohitPulamarasetty/filewirl/r
 - WebP lossless output by default, or explicit lossy compression with quality 1–100 and lossless alpha (up to 8 million output pixels).
 - JPEG and explicitly lossy WebP target-byte compression, with minimum/maximum quality and optional downscaling. Encoded metadata counts towards the limit. Lossless PNG encoding with Fast, Balanced and High effort controls, including edit previews and measured sizes.
 - Self-contained static SVG input to raster images in current source builds. External resources, embedded images, scripts and animation are rejected. Rendering uses natural dimensions and the bundled font; outline text for exact lettering. This is newer than the downloadable preview.
+- Combine mixed supported static images into a PDF, or create individual PDFs in one safely published folder. Arrange pages, rotate inputs, choose paper size/orientation/margins/fit, make grids and add page numbers. Lossless sRGB image storage is the default; JPEG compression is explicit. Current source builds only, newer than the downloadable preview.
 - Pixel cropping with a visual preview and aspect presets, percentage or pixel resizing, explicit exact dimensions, rotation, flips and orientation normalization.
 - Inspect EXIF/GPS details and explicitly retain authorship, camera, capture-date or GPS groups in JPEG, PNG, WebP and TIFF copies. EXIF/XMP removal remains the default; colour profiles are handled separately.
 - Image thumbnails, colour-managed previews up to 2048 pixels, zoom and keyboard panning, plus comparisons with saved copies or trial edits. Preview edits and encoded sizes before exporting; temporary trial files are removed before the preview returns.
@@ -45,13 +46,14 @@ cargo run -p filewirl-cli -- convert photo.jpg --to jpeg --target-bytes 100000 -
 cargo run -p filewirl-cli -- convert photo.png --to webp --webp-lossy --target-bytes 100000 --allow-downscale
 cargo run -p filewirl-cli -- convert photo.png --to webp --crop 40,20,640,480
 cargo run -p filewirl-cli -- convert photo.png --to webp --resize-percent 50
+cargo run -p filewirl-cli -- images-to-pdf photo.jpg diagram.png --options '{"paper":{"kind":"a4"},"margin_mm":10}'
 cargo run -p filewirl-cli -- inspect photo.jpg
 cargo run -p filewirl-cli -- checksum download.zip
 ```
 
 Use the toolchain in `rust-toolchain.toml`. See [contributing](CONTRIBUTING.md) for builds/tests and the [processing architecture](docs/architecture.md) for format, colour, resource and cancellation limits.
 
-The macOS Wirl and Studio image workspace connect to the same verified tools. Studio opens with a simple Home screen, grouped tool navigation and appearance settings. Native Wirl offers experimental Hold Shift and Automatic drag modes; see the [platform integration limits](docs/wirl-platforms.md). Studio compares original and saved images side by side, with measured file sizes. It also calculates SHA-256 checksums for regular files, with batch results and comparison against an expected hash. These are development builds available from source. Additional processing tools remain planned; see the [implementation roadmap](docs/roadmap.md). The website’s feature catalogue distinguishes working source features, development work and planned tools.
+The macOS Wirl and Studio image workspace connect to the same verified tools. Studio offers task cards, format/task search, favourites and recent tools, grouped navigation and appearance settings. A generated core tool registry keeps discovery aligned with implemented routes. Native Wirl offers experimental Hold Shift and Automatic drag modes; see the [platform integration limits](docs/wirl-platforms.md). Studio compares original and saved images side by side, with measured file sizes. It also calculates SHA-256 checksums for regular files, with batch results and comparison against an expected hash. These are development builds available from source. Additional processing tools remain planned; see the [implementation roadmap](docs/roadmap.md). The website’s feature catalogue distinguishes working source features, development work and planned tools.
 
 ### Explore the website
 

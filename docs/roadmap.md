@@ -19,6 +19,9 @@ They are not account, subscription or usage quotas.
 - Self-contained static SVG input through the same image pipeline, with
   external resources disabled, bounded XML/rendering and a bundled-font policy.
 - GIF timing inspection, selected-frame PNG export and complete frame folders.
+- Mixed supported images to combined or individual PDFs, page ordering and rotation,
+  standard/custom/image-sized pages, fit/margins/alignment, grids and page numbers.
+  Lossless sRGB image storage or explicit JPEG quality; source EXIF/GPS omitted.
 - Streaming SHA-256 verification.
 - macOS menu-bar Wirl and Finder Service, separate on-demand Studio,
   cancellation and safe close, native appearance, login-start settings and
@@ -34,14 +37,13 @@ They are not account, subscription or usage quotas.
    codec supports the exact bit depth, colour space and image cardinality.
 2. Animated-image editing and export with timing, loop and disposal preservation.
    Static operations must never silently discard animation.
-3. Image splitting, horizontal/vertical/grid merging, contact sheets and
-   images-to-PDF with page layout and ordering.
+3. Image splitting, horizontal/vertical/grid merging and contact sheets.
 4. Optional local background removal and upscaling, after model provenance,
    distribution terms, quality, memory and cancellation are verified.
 
 ## Extend the toolkit
 
-1. PDF page operations, previews, image export, images-to-PDF, text extraction,
+1. PDF page operations, previews, image export, text extraction,
    password handling and compression. Validate page content, forms, links and
    rendering. Genuine redaction requires content-removal verification.
 2. Audio and video conversion, compression, trim, merge, extraction and metadata

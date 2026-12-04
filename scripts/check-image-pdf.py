@@ -67,7 +67,7 @@ def main():
                 else:
                     assert not payload['error'] and payload['pdf']['pages']==2,payload
                     assert len(inspect(payload['pdf']['output'])['pages'])==2
-            print('Real Studio: chooser tokens/native drop channel → shared layout → Create PDF button → bundled worker, with cancellation and close cleanup passed.')
+            print('Real Studio: selected-file tokens/injected native drop channel → shared layout → Create PDF button → bundled worker, with cancellation and close cleanup passed.')
         for path,before in hashes.items():assert hashlib.sha256(path.read_bytes()).digest()==before
         assert not list(root.glob('*.part'))
         print('All original hashes preserved; no partial PDF outputs remain.')

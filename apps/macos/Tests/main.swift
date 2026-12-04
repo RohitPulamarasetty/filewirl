@@ -182,9 +182,9 @@ generation += 1
 payload = [URL(string: "https://example.invalid/image.png")!]
 automatic.poll()
 check(gestures == 1, "Non-file drags are rejected")
-payload = Array(repeating: URL(fileURLWithPath: "/tmp/filewirl.png"), count: 101)
+payload = []
 automatic.poll()
-check(gestures == 1, "Oversized selections do not launch preflight")
+check(gestures == 1, "Empty selections do not launch preflight")
 automatic.setMode(.shift)
 automatic.event(.leftMouseDown)
 generation += 1

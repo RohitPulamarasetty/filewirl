@@ -180,8 +180,8 @@
         {
           "id": "pdf-from-images",
           "name": "Images to PDF",
-          "description": "Create a PDF from selected images.",
-          "status": "planned"
+          "description": "Current source builds combine supported static JPEG, PNG, WebP, TIFF, BMP, ICO, GIF and self-contained SVG into a PDF, or individual PDFs. Reorder/rotate images, choose paper, margins and fit, grids and page numbers. Lossless sRGB pixels/alpha by default; optional JPEG quality. Source EXIF/GPS omitted. Newer than preview.2; existing PDF input is not supported here.",
+          "status": "source"
         },
         {
           "id": "pdf-to-images",

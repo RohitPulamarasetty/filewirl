@@ -68,7 +68,9 @@ struct Event<T> {
     stage: Option<String>,
     message: Option<String>,
     result: Option<T>,
+    #[serde(alias = "completed_items")]
     completed_bytes: Option<u64>,
+    #[serde(alias = "total_items")]
     total_bytes: Option<u64>,
     completed_frames: Option<u16>,
     total_frames: Option<u16>,
@@ -128,6 +130,14 @@ fn worker_command(executable: &Path, temporary: &Path) -> Command {
             .env("SystemRoot", root);
     }
     command
+}
+
+pub fn images_to_pdf(
+    request: &filewirl_core::ImagePdfRequest,
+    job: &ActiveJob,
+    progress: impl Fn(String, Option<u64>, Option<u64>),
+) -> Result<filewirl_core::ImagePdfCompleted, String> {
+    execute(request, job, progress)
 }
 
 pub fn convert(

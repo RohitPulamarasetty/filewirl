@@ -117,7 +117,7 @@ final class DragMonitor {
     }
     guard !activated, changeCount() != baseline else { return }
     let files = readFiles()
-    guard !files.isEmpty, files.count <= 100, files.allSatisfy(\.isFileURL) else { return }
+    guard !files.isEmpty, files.allSatisfy(\.isFileURL) else { return }
     activated = true
     onGesture?(files)
   }

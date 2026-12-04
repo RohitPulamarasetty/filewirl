@@ -108,6 +108,17 @@ try {
                 window.__dropUpdates.onmessage({ state: "cancelled" });
                 return null;
               }
+              if (command === "image_pdf_layout") {
+                window.__pdfLayouts ??= [];window.__pdfLayouts.push(args);
+                return args.items.map((_,i)=>({width:595.2756,height:841.8898,placements:[{input_index:i,x:28,y:300,width:539,height:300,clip:[28,28,539,786]}]}));
+              }
+              if (command === "create_image_pdf") {
+                window.__pdfSaves ??= [];window.__pdfSaves.push(args);
+                args.progress.onmessage({stage:"reading",completed:1,total:args.items.length});
+                return {id:"pdf-token",name:"Images.pdf",pages:args.items.length,images:args.items.length,bytes:4500,files:1,directory:false};
+              }
+              if (command === "open_result") {window.__opened=args.id;return null;}
+              if (command === "compatible_image_tools") return ["convert","compress","resize","crop","rotate","adjust","watermark","canvas","metadata","palette","icons","images-pdf"];
               if (command === "selection")
                 return { files: [], smoke: false, checksum: false };
               if (command === "choose_output_directory")
@@ -343,8 +354,8 @@ try {
       await page.goto(base);
       await page.waitForLoadState("networkidle");
       await selectWorkspace("Home");
-      await page.getByRole("heading", { name: "What would you like to do?", exact: true }).waitFor();
-      assert.equal(await page.getByRole("region", { name: "Available tools" }).getByRole("button").count(), 3);
+      await page.getByRole("heading", { name: "Your files, made simple.", exact: true }).waitFor();
+      assert.equal(await page.getByRole("region", { name: "Available tools" }).locator(".catalog-open").count(), 14);
       assert.equal(await page.locator(".theme-system").count(), 0);
       await selectWorkspace("Settings");
       await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
@@ -418,7 +429,7 @@ try {
         .waitFor();
 
       await page
-        .getByRole("button", { name: "+ Choose images", exact: true })
+        .getByRole("button", { name: "Choose images", exact: true })
         .click();
       await page.locator(".image-stage img").waitFor();
       await page.waitForFunction(
@@ -1317,7 +1328,7 @@ try {
         });
       }
       await page.getByText("Colour palette", { exact: true }).click();
-      await page.getByText("Image metadata", { exact: true }).click();
+      await page.locator("summary").filter({hasText:/^Image metadata$/}).click();
       await page
         .getByRole("button", { name: "Inspect metadata", exact: true })
         .click();
@@ -1419,7 +1430,7 @@ try {
         .uncheck();
       await page.evaluate(() => (window.__comparisonResult = false));
       await run.click();
-      await page.getByText("Image metadata", { exact: true }).click();
+      await page.locator("summary").filter({hasText:/^Image metadata$/}).click();
 
       if (process.env.FILEWIRL_CAPTURE_DIR) {
         await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });
@@ -1971,7 +1982,7 @@ try {
 
       await selectWorkspace("Images");
       await page
-        .getByRole("button", { name: "+ Choose images", exact: true })
+        .getByRole("button", { name: "Choose images", exact: true })
         .click();
       await page
         .getByRole("combobox", { name: "WebP compression", exact: true })
@@ -2080,9 +2091,37 @@ try {
           "Escape restores focus to the navigation toggle",
         );
       }
+
+      await selectWorkspace("Home");
+      const catalog=page.getByRole("region",{name:"Available tools"});
+      await catalog.getByRole("button",{name:"Favourite Images to PDF",exact:true}).click();
+      await catalog.getByRole("combobox",{name:"Tool collection"}).selectOption("Favourites");
+      assert.equal(await catalog.locator(".catalog-open").count(),1);
+      await catalog.getByRole("button",{name:"Images to PDF",exact:true}).click();
+      await page.getByRole("heading",{name:"Images to PDF",exact:true}).waitFor();
+      const pdfSettings=page.getByRole("region",{name:"PDF settings"});
+      if(!(await pdfSettings.isVisible())) await page.getByRole("button",{name:"Choose images",exact:true}).click();
+      await page.getByRole("button",{name:"Create PDF",exact:true}).waitFor();
+      await page.waitForFunction(()=>!document.querySelector('.pdf-settings .run')?.disabled);
+      await page.getByRole("button",{name:"Move smaller.png earlier",exact:true}).click();
+      await page.waitForFunction(()=>window.__pdfLayouts.at(-1).items[0].id==="second");
+      await page.getByRole("button",{name:"Rotate smaller.png",exact:true}).click();
+      await page.waitForFunction(()=>window.__pdfLayouts.at(-1).items[0].rotate===90);
+      const margin=pdfSettings.getByRole("spinbutton",{name:"Margins (mm)",exact:true});
+      await margin.fill("");
+      assert(await page.getByRole("button",{name:"Create PDF",exact:true}).isDisabled());
+      await margin.fill("12");
+      await page.waitForFunction(()=>!document.querySelector('.pdf-settings .run')?.disabled);
+      await page.getByRole("button",{name:"Create PDF",exact:true}).click();
+      await page.getByRole("button",{name:"Open PDF",exact:true}).click();
+      assert.equal(await page.evaluate(()=>window.__opened),"pdf-token");
+      assert.equal(await page.evaluate(()=>window.__pdfSaves.at(-1).items[0].id),"second");
+      assert.equal(await page.evaluate(()=>window.__pdfSaves.at(-1).options.margin_mm),12);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      assert.deepEqual((await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21aa"]).analyze()).violations.map(v=>v.id),[]);
       await context.close();
       console.log(
-        `✓ ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, edit trials/cancellation, PNG effort/ICO/GIF controls, animation frame/folder extraction/progress/cancellation, saved comparison, sizes, keyboard, appearance and accessibility`,
+        `✓ ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, edit trials/cancellation, PNG effort/ICO/GIF controls, animation frame/folder extraction/progress/cancellation, saved comparison, sizes, catalog favourites, PDF order/rotation/settings/export, keyboard, appearance and accessibility`,
       );
     }
 } finally {
