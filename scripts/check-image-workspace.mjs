@@ -397,7 +397,7 @@ try {
       };
       const collection=async(name)=>{await page.getByRole('combobox',{name:'Tool collection',exact:true}).click();await page.getByRole('option',{name,exact:true}).click();};
       const selectWorkspace = async (name) => {
-        if(name==='Animation frames'){await page.keyboard.press('Control+4');return;}
+        if(name==='Animation frames'){await page.keyboard.press('Control+1');await page.locator('.catalog-open[aria-label="Extract GIF frames"]').click();return;}
         // Sidebar entries only; the breadcrumb also offers an "Images" link back.
         const control = page.getByRole("complementary", { name: "Studio navigation" }).getByRole("button", { name, exact: true });
         if (!(await control.isVisible())) await openNavigation();
@@ -412,7 +412,7 @@ try {
       assert.equal(await page.locator(".theme-system").count(), 0);
       await selectWorkspace("Settings");
       await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
-      assert.equal(await page.getByRole("combobox", { name: "Theme", exact: true }).inputValue(), "system");
+      assert(await page.getByRole("radiogroup", { name: "Theme", exact: true }).getByRole("radio", { name: "System", exact: true }).isChecked());
       // Application interface scale: Cmd/Ctrl +, -, 0 and the Settings control.
       {
         const mod = await page.evaluate(() => /Mac/.test(navigator.platform)) ? "Meta" : "Control";
@@ -491,16 +491,21 @@ try {
       );
       assert.equal(
         await page
+          .getByRole("navigation", { name: "File tools" })
           .getByRole("button", { name: "Images", exact: true })
           .isVisible(),
         false,
       );
       await toolSearch.fill("");
-      await page.keyboard.press("Control+4");
+      await page.keyboard.press("Control+3");
+      await page
+        .getByRole("heading", { name: "PDF tools", exact: true })
+        .waitFor();
+      await selectWorkspace("Animation frames");
       await page
         .getByRole("heading", { name: "Inspect a GIF", exact: true })
         .waitFor();
-      await page.keyboard.press("Control+1");
+      await page.keyboard.press("Control+2");
       await page.getByRole('button',{name:'Full image editor',exact:true}).click();
       await page
         .getByRole("heading", { name: "Image tools", exact: true })
@@ -1872,7 +1877,7 @@ try {
         theme === "light" ? "dark" : "light",
       );
       await selectWorkspace("Settings");
-      await page.getByRole("combobox", { name: "Theme", exact: true }).selectOption("system");
+      await page.getByRole("radiogroup", { name: "Theme", exact: true }).locator("label", { hasText: "System" }).click();
       assert.equal(
         await page.evaluate(() => StudioAppearance.preference()),
         "system",
@@ -1923,7 +1928,7 @@ try {
       );
       await page.emulateMedia({ reducedMotion: "reduce" });
       await selectWorkspace("Settings");
-      await page.getByRole("combobox", { name: "Theme", exact: true }).selectOption("system");
+      await page.getByRole("radiogroup", { name: "Theme", exact: true }).locator("label", { hasText: "System" }).click();
       assert.equal(
         await page.evaluate(() => StudioAppearance.preference()),
         "system",
@@ -2158,7 +2163,7 @@ try {
               `Workspace ${key} overflows at ${size.width}px`,
             );
           }
-          await page.keyboard.press("Control+1");
+          await page.keyboard.press("Control+2");
           if (
             process.env.FILEWIRL_CAPTURE_DIR &&
             [320, 900, 1920].includes(size.width)
@@ -2350,7 +2355,7 @@ try {
         const noOverflow = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
         const lastSave = () => page.evaluate(() => window.__pdfCalls.filter(([c]) => c === "save_pdf").at(-1)[1]);
         await selectWorkspace("PDF");
-        await page.getByRole("heading", { name: "PDF", exact: true, level: 1 }).waitFor();
+        await page.getByRole("heading", { name: "PDF tools", exact: true, level: 1 }).waitFor();
         await page.getByRole("button", { name: /^Organise PDF pages/ }).click();
         await page.getByRole("heading", { name: "Organise PDF pages", exact: true, level: 1 }).waitFor();
         await page.getByRole("button", { name: "Choose PDFs", exact: true }).click();

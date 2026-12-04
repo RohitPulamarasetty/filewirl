@@ -11,8 +11,14 @@
     query = $bindable(""),
     group = $bindable("All"),
     filter = $bindable("All tools"),
+    layout = "category",
+    onopen,
   } = $props<{
     onselect: (id: string) => void;
+    /** Home shows one section per file family; a category page shows its subgroups. */
+    layout?: "home" | "category";
+    /** Opens a family's own page from its Home section. */
+    onopen?: (family: Family) => void;
     disabled?: boolean;
     allowed?: string[];
     query?: string;
@@ -22,23 +28,58 @@
   const uid = $props.id();
   let favourites = $state<string[]>([]),
     recent = $state<string[]>([]);
-  const groupInfo: Record<string, string> = {
-    Convert: "Change formats",
-    Optimise: "Make files smaller",
-    Edit: "Size, shape and colour",
-    Create: "Make something new",
-    PDF: "Merge, split and arrange pages",
-    Privacy: "Control what you share",
-    Utilities: "Check and verify files",
+  type Family = "images" | "pdf" | "files";
+  const families: Record<Family, { name: string; note: string }> = {
+    images: { name: "Images", note: "Convert, edit and protect photos and graphics" },
+    pdf: { name: "PDF", note: "Arrange, compress and protect documents" },
+    files: { name: "Files", note: "Check and verify any file" },
   };
-  const order = Object.keys(groupInfo);
+  const familyOf = (t: CatalogTool): Family =>
+    t.group === "PDF" ? "pdf" : t.group === "Utilities" ? "files" : "images";
+  /** PDF tools share one registry group; subgroups follow what each tool does. */
+  const pdfSub: Record<string, string> = {
+    "pdf-organize": "Arrange",
+    "pdf-merge": "Arrange",
+    "pdf-split": "Arrange",
+    "pdf-extract": "Arrange",
+    "pdf-rotate": "Arrange",
+    "pdf-compress": "Optimise",
+    "pdf-protect": "Security",
+    "pdf-unlock": "Security",
+    "pdf-properties": "Details",
+  };
+  const subOf = (t: CatalogTool) => pdfSub[t.id] ?? t.group;
+  const subOrder = ["Arrange", "Convert", "Optimise", "Edit", "Create", "Privacy", "Security", "Details", "Utilities"];
+  /** Shelves group subgroups so no section is a lone card. */
+  const shelves: Record<Family, { name: string; note: string; subs: string[] }[]> = {
+    images: [
+      { name: "Convert and compress", note: "Change formats or make files smaller", subs: ["Convert", "Optimise"] },
+      { name: "Edit", note: "Size, shape and colour", subs: ["Edit"] },
+      { name: "Create", note: "Make something new from your images", subs: ["Create"] },
+      { name: "Privacy", note: "Hide what you don’t want to share", subs: ["Privacy"] },
+    ],
+    pdf: [
+      { name: "Arrange pages", note: "Reorder, combine, split and turn pages", subs: ["Arrange"] },
+      { name: "Optimise and protect", note: "Smaller files, passwords and document details", subs: ["Optimise", "Security", "Details"] },
+    ],
+    files: [{ name: "Check files", note: "Fingerprints that prove a file is unchanged", subs: ["Utilities"] }],
+  };
   const usable = $derived(
     registry.filter((t) => !allowed || allowed.includes(t.id)),
   );
-  const groups = $derived([
-    "All",
-    ...order.filter((g) => usable.some((t) => t.group === g)),
-  ]);
+  const familyList = $derived(
+    (Object.keys(families) as Family[]).filter((f) => usable.some((t) => familyOf(t) === f)),
+  );
+  /** Home filters by file family; a category page filters by subgroup. */
+  const groups = $derived(
+    layout === "home"
+      ? ["All", ...familyList.map((f) => families[f].name)]
+      : ["All", ...subOrder.filter((g) => usable.some((t) => subOf(t) === g))],
+  );
+  const active = $derived(groups.includes(group) ? group : "All");
+  const inGroup = (t: CatalogTool) =>
+    active === "All" ||
+    (layout === "home" ? families[familyOf(t)].name === active : subOf(t) === active);
   /** Everyday words mapped onto registry vocabulary. */
   const aliases: Record<string, string> = {
     smaller: "compress",
@@ -110,7 +151,7 @@
   const pool = $derived(
     usable.filter(
       (t) =>
-        (group === "All" || t.group === group) &&
+        inGroup(t) &&
         (filter !== "Favourites" || favourites.includes(t.id)) &&
         (filter !== "Recent" || recent.includes(t.id)),
     ),
@@ -131,21 +172,23 @@
       .sort((a, b) => b[1] - a[1])
       .map(([t]) => t);
   });
-  /** Home groups intentions, not registry groups, so no section is a lone card. */
-  const shelves: { name: string; note: string; groups: string[] }[] = [
-    { name: "Convert and compress", note: "Change formats or make files smaller", groups: ["Convert", "Optimise"] },
-    { name: "Edit", note: "Size, shape and colour", groups: ["Edit"] },
-    { name: "Create", note: "Make something new from your images", groups: ["Create"] },
-    { name: "PDF", note: "Merge, split and arrange pages", groups: ["PDF"] },
-    { name: "Protect and verify", note: "Control what you share", groups: ["Privacy", "Utilities"] },
-  ];
-  const sections = $derived(
-    group === "All" && !words.length && filter === "All tools"
-      ? shelves
-          .map((s) => ({ name: s.name, note: s.note, tools: visible.filter((t) => s.groups.includes(t.group)) }))
-          .filter((s) => s.tools.length)
-      : [{ name: "", note: "", tools: visible }],
-  );
+  type Section = { key: string; name: string; note: string; family?: Family; tools: CatalogTool[] };
+  const browsing = $derived(!words.length && filter === "All tools");
+  const sections = $derived.by((): Section[] => {
+    if (!browsing) return [{ key: "results", name: "", note: "", tools: visible }];
+    // Home, unfiltered: one section per file family.
+    if (layout === "home" && active === "All")
+      return familyList
+        .map((f) => ({ key: f, name: families[f].name, note: families[f].note, family: f, tools: visible.filter((t) => familyOf(t) === f) }))
+        .filter((s) => s.tools.length);
+    if (active !== "All" && layout === "category")
+      return [{ key: "results", name: "", note: "", tools: visible }];
+    // One family: its subgroup shelves.
+    const present = [...new Set(visible.map(familyOf))];
+    return present
+      .flatMap((f) => shelves[f].map((s) => ({ key: `${f}-${s.name}`, name: s.name, note: s.note, tools: visible.filter((t) => familyOf(t) === f && s.subs.includes(subOf(t))) })))
+      .filter((s) => s.tools.length);
+  });
   const recentTools = $derived(
     recent
       .map((id) => usable.find((t) => t.id === id))
@@ -211,25 +254,29 @@
       }))}
     />
   </div>
-  <div class="catalog-groups" aria-label="Tool categories">
+  <div class="catalog-groups" aria-label={layout === "home" ? "File types" : "Tool categories"}>
     {#each groups as value}<button
-        aria-pressed={group === value}
-        class:active={group === value}
+        aria-pressed={active === value}
+        class:active={active === value}
         onclick={() => (group = value)}
       >
         {value}
       </button>{/each}
   </div>
-  {#if recentTools.length && sections.length > 1}<div class="catalog-recent" aria-label="Recently used">
+  {#if recentTools.length && browsing && active === "All"}<div class="catalog-recent" aria-label="Recently used">
       <span>Recent</span>
       {#each recentTools as tool (tool.id)}<button class="recent-chip" {disabled} onclick={() => select(tool.id)}>
           <OperationIcon kind={tool.icon} size={20} />{tool.title}
         </button>{/each}
     </div>{/if}
-  {#each sections as section (section.name)}
-    {#if section.name}<header class="catalog-section">
+  {#each sections as section (section.key)}
+    {#if section.name}<header class="catalog-section" class:family={!!section.family}>
+        {#if section.family}<OperationIcon kind={section.family === "images" ? "image" : section.family === "pdf" ? "pdf" : "checksum"} size={28} />{/if}
         <h2>{section.name}</h2>
         <p>{section.note}</p>
+        {#if section.family && onopen}<button class="catalog-more" onclick={() => onopen(section.family!)} {disabled}>
+            Open {section.name}<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h9m-3.5-3.5L12.5 8 9 11.5" /></svg>
+          </button>{/if}
       </header>{/if}
     <div class="catalog-grid">
       {#each section.tools as tool (tool.id)}<article class="catalog-tool" style={`--op:${operationHue[tool.icon] ?? "var(--accent)"}`}>
