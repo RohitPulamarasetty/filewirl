@@ -3,10 +3,11 @@
 //!
 //! Sources are read once under a size limit and never modified. Each output is
 //! rebuilt from only the pages it keeps, reloaded and checked page by page, and
-//! then committed without replacing any existing file. Password-protected and
-//! encrypted documents are refused rather than unlocked.
+//! then committed without replacing any existing file. Protected documents
+//! open only with a password the user supplies; their outputs are written
+//! without protection unless new protection is requested.
 use crate::{Cancellation, Error, codec, naming, output};
-use lopdf::{Dictionary, Document, Object, ObjectId, SaveOptions, dictionary};
+use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId, SaveOptions, dictionary};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
@@ -33,6 +34,8 @@ pub enum PdfToolOperation {
     PdfInspect,
     PdfOrganize,
     PdfSplit,
+    /// Renders pages to small JPEG pictures for previews; writes nothing.
+    PdfRender,
 }
 
 /// Consecutive pages of one source as `[source, first, last, rotate]`: pages are
@@ -78,8 +81,13 @@ pub enum PdfMetadataEdit {
 pub struct PdfWriteOptions {
     pub metadata: PdfMetadataEdit,
     /// Lossless: compresses uncompressed streams and packs objects into
-    /// object streams. Images and fonts are never re-encoded.
+    /// object streams. Fonts are never re-encoded.
     pub compress: bool,
+    /// Lossy: re-saves photos as JPEG at this quality, and reduces very large
+    /// ones. `None` leaves every picture exactly as it is.
+    pub images: Option<PdfImageQuality>,
+    /// Protects the output with a password. `None` writes it unprotected.
+    pub protect: Option<PdfProtection>,
     /// Output file name without extension. Defaults to the first source's
     /// name with `-edited`, `-merged` or `-split`.
     pub name: Option<String>,
@@ -89,9 +97,60 @@ impl Default for PdfWriteOptions {
         Self {
             metadata: PdfMetadataEdit::Keep,
             compress: true,
+            images: None,
+            protect: None,
             name: None,
         }
     }
+}
+
+/// How pictures inside a PDF are re-saved.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PdfImageQuality {
+    /// JPEG quality, 20 to 95.
+    pub quality: u8,
+    /// Longest side in pixels; larger pictures are scaled down. 256 to 10000.
+    pub max_edge: u32,
+}
+
+/// AES-256 protection for a written PDF.
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PdfProtection {
+    /// Needed to open the file.
+    pub password: String,
+    /// When set, viewers may allow printing and copying but not editing
+    /// unless this owner password is given. Defaults to the open password.
+    #[serde(default)]
+    pub owner_password: Option<String>,
+    /// Allow printing.
+    #[serde(default = "yes")]
+    pub print: bool,
+    /// Allow copying text and pictures.
+    #[serde(default = "yes")]
+    pub copy: bool,
+}
+fn yes() -> bool {
+    true
+}
+impl std::fmt::Debug for PdfProtection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PdfProtection")
+            .field("print", &self.print)
+            .field("copy", &self.copy)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Pages to render for previews.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PdfRenderPages {
+    /// 1-based page numbers, at most 64.
+    pub pages: Vec<u32>,
+    /// Longest side of each picture in pixels, 32 to 2048.
+    pub max_edge: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -108,6 +167,33 @@ pub struct PdfToolRequest {
     pub options: PdfWriteOptions,
     #[serde(default)]
     pub output_dir: Option<PathBuf>,
+    /// Passwords for protected inputs, in input order; empty for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub passwords: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub render: Option<PdfRenderPages>,
+}
+impl PdfToolRequest {
+    /// A request with no pages, split, render or passwords.
+    pub fn new(operation: PdfToolOperation, inputs: Vec<PathBuf>) -> Self {
+        Self {
+            protocol: 1,
+            operation,
+            inputs,
+            pages: Vec::new(),
+            split: None,
+            options: PdfWriteOptions::default(),
+            output_dir: None,
+            passwords: Vec::new(),
+            render: None,
+        }
+    }
+    fn password(&self, index: usize) -> Option<&str> {
+        self.passwords
+            .get(index)
+            .map(String::as_str)
+            .filter(|p| !p.is_empty())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -125,6 +211,12 @@ pub struct PdfDocumentInfo {
     pub outlines: bool,
     pub forms: bool,
     pub tagged: bool,
+    /// The file is password-protected and was opened with a password.
+    #[serde(default)]
+    pub protected: bool,
+    /// Pages with links or other annotations.
+    #[serde(default)]
+    pub links: bool,
     /// Visible `[width, height, rotate]` per page, in points before rotation.
     pub sizes: Vec<(f32, f32, u16)>,
 }
@@ -139,6 +231,12 @@ pub struct PdfToolCompleted {
     pub pages: u32,
     pub bytes: u64,
     pub directory: bool,
+    /// Size of the sources the output was made from.
+    #[serde(default)]
+    pub source_bytes: u64,
+    /// Pictures re-saved by lossy compression.
+    #[serde(default)]
+    pub images_recompressed: u32,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PdfToolProgress {
@@ -160,10 +258,15 @@ struct Source {
     bytes: u64,
     doc: Document,
     pages: Vec<ObjectId>,
+    protected: bool,
 }
 
-/// Reads a regular file under the per-file and per-task limits and parses it.
-fn load(path: &Path, budget: &mut u64, cancel: &Cancellation) -> Result<Source, Error> {
+/// Reads a regular PDF file under the size limits, unchanged on disk.
+pub(crate) fn read_pdf(
+    path: &Path,
+    budget: &mut u64,
+    cancel: &Cancellation,
+) -> Result<(PathBuf, Metadata, Vec<u8>), Error> {
     cancel.check()?;
     let path = path.canonicalize()?;
     let mut file = crate::open_regular(&path)?;
@@ -186,13 +289,59 @@ fn load(path: &Path, budget: &mut u64, cancel: &Cancellation) -> Result<Source, 
     if !head.windows(5).any(|w| w == b"%PDF-") {
         return Err(unreadable());
     }
-    cancel.check()?;
-    let doc = Document::load_mem(&bytes).map_err(|_| unreadable())?;
-    if doc.was_encrypted() || doc.trailer.has(b"Encrypt") {
+    Ok((path, before, bytes))
+}
+
+fn password_error(supplied: bool) -> Error {
+    Error::PasswordRequired(if supplied {
+        "That password doesn't open this PDF.".into()
+    } else {
+        "This PDF is protected. Enter its password to open it.".into()
+    })
+}
+
+/// Parses a PDF, unlocking it with `password` when it is protected. Files
+/// protected only against editing open with an empty password.
+fn parse(bytes: &[u8], password: Option<&str>) -> Result<(Document, bool), Error> {
+    let doc = Document::load_mem(bytes).map_err(|_| unreadable())?;
+    if !doc.is_encrypted() && !doc.was_encrypted() {
+        return Ok((doc, false));
+    }
+    let open = |password: &str| {
+        Document::load_mem_with_options(bytes, LoadOptions::with_password(password))
+    };
+    let doc = match open("") {
+        Ok(doc) => doc,
+        Err(lopdf::Error::InvalidPassword) => match password {
+            Some(password) => open(password).map_err(|e| match e {
+                lopdf::Error::InvalidPassword => password_error(true),
+                _ => unreadable(),
+            })?,
+            None => return Err(password_error(false)),
+        },
+        Err(_) => return Err(unreadable()),
+    };
+    if doc.is_encrypted() {
         return Err(Error::InvalidInput(
-            "Password-protected and encrypted PDFs aren't supported. Remove the protection in the app that made it, then try again.".into(),
+            "This PDF uses a kind of protection Filewirl can't open.".into(),
         ));
     }
+    Ok((doc, true))
+}
+
+/// Reads a regular file under the per-file and per-task limits and parses it.
+fn load(
+    path: &Path,
+    password: Option<&str>,
+    budget: &mut u64,
+    cancel: &Cancellation,
+) -> Result<Source, Error> {
+    let (path, before, bytes) = read_pdf(path, budget, cancel)?;
+    let size = bytes.len() as u64;
+    cancel.check()?;
+    let (mut doc, protected) = parse(&bytes, password)?;
+    // Outputs are written without the old protection.
+    doc.encryption_state = None;
     let pages: Vec<ObjectId> = doc.get_pages().into_values().collect();
     if pages.is_empty() {
         return Err(Error::InvalidInput("This PDF has no pages.".into()));
@@ -208,6 +357,7 @@ fn load(path: &Path, budget: &mut u64, cancel: &Cancellation) -> Result<Source, 
         bytes: size,
         doc,
         pages,
+        protected,
     })
 }
 
@@ -346,6 +496,11 @@ fn describe(source: &Source) -> PdfDocumentInfo {
         outlines: has(b"Outlines"),
         forms: has(b"AcroForm"),
         tagged: marked || has(b"StructTreeRoot"),
+        protected: source.protected,
+        links: source
+            .pages
+            .iter()
+            .any(|&id| doc.get_dictionary(id).is_ok_and(|page| page.has(b"Annots"))),
         sizes,
     }
 }
@@ -379,7 +534,7 @@ fn load_all(
             completed: index,
             total,
         });
-        sources.push(load(path, &mut budget, cancel)?);
+        sources.push(load(path, request.password(index), &mut budget, cancel)?);
     }
     Ok(sources)
 }
@@ -396,8 +551,8 @@ pub fn inspect_pdfs(
     let mut budget = MAX_PDF_TOTAL_BYTES;
     let mut pages = 0;
     let mut documents = Vec::with_capacity(request.inputs.len());
-    for path in &request.inputs {
-        let source = load(path, &mut budget, cancel)?;
+    for (index, path) in request.inputs.iter().enumerate() {
+        let source = load(path, request.password(index), &mut budget, cancel)?;
         pages += source.pages.len();
         if pages > MAX_PDF_PAGES {
             return Err(Error::InvalidInput(format!(
@@ -784,6 +939,12 @@ fn rearrange(
     Ok(doc)
 }
 
+/// Total size of the sources that contribute pages.
+fn used_bytes(sources: &[Source], picks: &[Pick]) -> u64 {
+    let used: BTreeSet<usize> = picks.iter().map(|p| p.0).collect();
+    used.iter().map(|&i| sources[i].bytes).sum()
+}
+
 fn is_whole_document(sources: &[Source], picks: &[Pick]) -> bool {
     let source = picks[0].0;
     let count = sources[source].pages.len();
@@ -794,10 +955,82 @@ fn is_whole_document(sources: &[Source], picks: &[Pick]) -> bool {
             .all(|&(s, page, _)| s == source && !std::mem::replace(&mut seen[page], true))
 }
 
-fn save(mut doc: Document, compress: bool) -> Result<Vec<u8>, Error> {
-    let mut bytes = Vec::new();
-    let result = if compress {
+fn validate_protection(protect: &PdfProtection) -> Result<(), Error> {
+    let fine = |p: &str| !p.is_empty() && p.len() <= 127 && !p.chars().any(char::is_control);
+    if !fine(&protect.password) || protect.owner_password.as_deref().is_some_and(|p| !fine(p)) {
+        return Err(options_error(
+            "Use a password of 1 to 127 bytes without control characters.",
+        ));
+    }
+    Ok(())
+}
+
+/// Encrypts with AES-256. Without an owner password a random one is used, so
+/// the print and copy choices hold for everyone who opens the file.
+fn protect(doc: &mut Document, protect: &PdfProtection) -> Result<(), Error> {
+    use lopdf::encryption::crypt_filters::{Aes256CryptFilter, CryptFilter};
+    use lopdf::{EncryptionState, EncryptionVersion, Permissions};
+    let mut key = [0u8; 32];
+    let mut random = [0u8; 24];
+    getrandom::fill(&mut key).map_err(|_| Error::Pdf("No secure random source.".into()))?;
+    getrandom::fill(&mut random).map_err(|_| Error::Pdf("No secure random source.".into()))?;
+    let generated: String = random.iter().map(|b| format!("{b:02x}")).collect();
+    let owner = protect.owner_password.as_deref().unwrap_or(&generated);
+    let mut permissions = Permissions::COPYABLE_FOR_ACCESSIBILITY;
+    if protect.print {
+        permissions |= Permissions::PRINTABLE | Permissions::PRINTABLE_IN_HIGH_QUALITY;
+    }
+    if protect.copy {
+        permissions |= Permissions::COPYABLE;
+    }
+    let filter: std::sync::Arc<dyn CryptFilter> = std::sync::Arc::new(Aes256CryptFilter);
+    let state = EncryptionState::try_from(EncryptionVersion::V5 {
+        encrypt_metadata: true,
+        crypt_filters: std::collections::BTreeMap::from([(b"StdCF".to_vec(), filter)]),
+        file_encryption_key: &key,
+        stream_filter: b"StdCF".to_vec(),
+        string_filter: b"StdCF".to_vec(),
+        owner_password: owner,
+        user_password: &protect.password,
+        permissions,
+    })
+    .map_err(|e| Error::Pdf(e.to_string()))?;
+    doc.encrypt(&state).map_err(|e| Error::Pdf(e.to_string()))?;
+    if doc.version.as_str() < "1.7" {
+        doc.version = "1.7".into();
+    }
+    Ok(())
+}
+
+/// Applies picture compression and protection, then serialises. Returns the
+/// bytes and the number of pictures re-saved.
+fn save(
+    mut doc: Document,
+    options: &PdfWriteOptions,
+    cancel: &Cancellation,
+) -> Result<(Vec<u8>, u32), Error> {
+    let images = match &options.images {
+        Some(quality) => {
+            if crate::pdf_images::externalize_inline(&mut doc, cancel)? > 0 {
+                // The replaced page contents are no longer referenced.
+                doc.prune_objects();
+            }
+            crate::pdf_images::recompress(&mut doc, quality, cancel)?
+        }
+        None => 0,
+    };
+    cancel.check()?;
+    if options.compress {
         doc.compress();
+    }
+    let mut bytes = Vec::new();
+    if let Some(settings) = &options.protect {
+        protect(&mut doc, settings)?;
+        doc.save_to(&mut bytes)
+            .map_err(|e| Error::Pdf(e.to_string()))?;
+        return Ok((bytes, images));
+    }
+    let result = if options.compress {
         doc.save_with_options(
             &mut bytes,
             SaveOptions::builder()
@@ -809,7 +1042,7 @@ fn save(mut doc: Document, compress: bool) -> Result<Vec<u8>, Error> {
         doc.save_to(&mut bytes)
     };
     result.map_err(|e| Error::Pdf(e.to_string()))?;
-    Ok(bytes)
+    Ok((bytes, images))
 }
 
 /// Expected `[width, height, rotate]` of each output page.
@@ -826,8 +1059,19 @@ fn expected(sources: &[Source], picks: &[Pick]) -> Result<Vec<(f32, f32, u16)>, 
 }
 
 /// Reloads a finished document and checks every page's size and rotation.
-fn verify(bytes: &[u8], expected: &[(f32, f32, u16)], edit: &PdfMetadataEdit) -> Result<(), Error> {
-    let doc = Document::load_mem(bytes).map_err(|_| Error::InvalidOutput)?;
+fn verify(
+    bytes: &[u8],
+    expected: &[(f32, f32, u16)],
+    options: &PdfWriteOptions,
+) -> Result<(), Error> {
+    let edit = &options.metadata;
+    let doc = match &options.protect {
+        Some(p) => Document::load_mem_with_options(bytes, LoadOptions::with_password(&p.password))
+            .ok()
+            .filter(|d| d.was_encrypted() && !d.is_encrypted()),
+        None => Document::load_mem(bytes).ok(),
+    }
+    .ok_or(Error::InvalidOutput)?;
     let pages = doc.get_pages();
     if pages.len() != expected.len() {
         return Err(Error::InvalidOutput);
@@ -943,8 +1187,16 @@ pub fn edit_pdfs(
 ) -> Result<PdfToolCompleted, Error> {
     check_inputs(request)?;
     validate_metadata(&request.options.metadata)?;
+    if let Some(quality) = &request.options.images {
+        crate::pdf_images::validate(quality)?;
+    }
+    if let Some(protection) = &request.options.protect {
+        validate_protection(protection)?;
+    }
     match request.operation {
-        PdfToolOperation::PdfInspect => Err(options_error("Inspection doesn't write files.")),
+        PdfToolOperation::PdfInspect | PdfToolOperation::PdfRender => {
+            Err(options_error("This request doesn't write files."))
+        }
         PdfToolOperation::PdfOrganize => organize(request, cancel, progress),
         PdfToolOperation::PdfSplit => split(request, cancel, progress),
     }
@@ -979,13 +1231,10 @@ fn organize(
         assemble(&sources, &picks, &request.options, cancel)?
     };
     cancel.check()?;
-    let bytes = save(doc, request.options.compress)?;
+    stage("compressing");
+    let (bytes, images) = save(doc, &request.options, cancel)?;
     stage("validating");
-    verify(
-        &bytes,
-        &expected(&sources, &picks)?,
-        &request.options.metadata,
-    )?;
+    verify(&bytes, &expected(&sources, &picks)?, &request.options)?;
     unchanged(&sources)?;
     stage("saving");
     let output = output::commit(&bytes, first, &directory, "pdf", Some(&stem), cancel)?;
@@ -995,6 +1244,8 @@ fn organize(
         pages: picks.len() as u32,
         bytes: bytes.len() as u64,
         directory: false,
+        source_bytes: used_bytes(&sources, &picks),
+        images_recompressed: images,
     })
 }
 
@@ -1017,15 +1268,13 @@ fn split(
     let stem = output_stem(&request.options, &source.path, "")?;
     let width = source.pages.len().to_string().len();
     let total = parts.len();
+    let images = std::cell::Cell::new(0);
     let build = |&(first, last): &(usize, usize)| -> Result<(Vec<u8>, usize), Error> {
         let picks: Vec<Pick> = (first..=last).map(|page| (0, page, 0)).collect();
         let doc = assemble(&sources, &picks, &request.options, cancel)?;
-        let bytes = save(doc, request.options.compress)?;
-        verify(
-            &bytes,
-            &expected(&sources, &picks)?,
-            &request.options.metadata,
-        )?;
+        let (bytes, recompressed) = save(doc, &request.options, cancel)?;
+        images.set(images.get() + recompressed);
+        verify(&bytes, &expected(&sources, &picks)?, &request.options)?;
         Ok((bytes, picks.len()))
     };
     if total == 1 {
@@ -1045,6 +1294,8 @@ fn split(
             pages: pages as u32,
             bytes: bytes.len() as u64,
             directory: false,
+            source_bytes: source.bytes,
+            images_recompressed: images.get(),
         });
     }
     let stage = tempfile::Builder::new()
@@ -1099,6 +1350,8 @@ fn split(
         pages: pages_total as u32,
         bytes: bytes_total,
         directory: true,
+        source_bytes: source.bytes,
+        images_recompressed: images.get(),
     })
 }
 
@@ -1185,15 +1438,45 @@ mod tests {
     }
 
     fn request(operation: PdfToolOperation, inputs: Vec<PathBuf>) -> PdfToolRequest {
-        PdfToolRequest {
-            protocol: 1,
-            operation,
-            inputs,
-            pages: vec![],
-            split: None,
-            options: PdfWriteOptions::default(),
-            output_dir: None,
-        }
+        PdfToolRequest::new(operation, inputs)
+    }
+
+    /// A one-page PDF whose page shows a noisy RGB picture of `size` pixels.
+    fn picture_pdf(size: u32) -> Vec<u8> {
+        let mut doc = Document::with_version("1.4");
+        let pixels: Vec<u8> = (0..size * size * 3)
+            .map(|i: u32| (i.wrapping_mul(2654435761) >> 13) as u8 / 2 + (i % 97) as u8)
+            .collect();
+        let mut picture = Stream::new(
+            dictionary! {
+                "Type" => "XObject", "Subtype" => "Image", "Width" => size as i64,
+                "Height" => size as i64, "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8,
+            },
+            pixels,
+        );
+        picture.compress().unwrap();
+        let picture = doc.add_object(picture);
+        let content = doc.add_object(Stream::new(
+            dictionary! {},
+            b"q 500 0 0 500 40 40 cm /Im1 Do Q".to_vec(),
+        ));
+        let pages = doc.new_object_id();
+        let page = doc.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages, "Contents" => content,
+            "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+            "Resources" => dictionary! { "XObject" => dictionary! { "Im1" => picture } },
+        });
+        doc.objects.insert(
+            pages,
+            Object::Dictionary(
+                dictionary! { "Type" => "Pages", "Count" => 1, "Kids" => vec![page.into()] },
+            ),
+        );
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+        doc.trailer.set("Root", catalog);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        bytes
     }
 
     fn text_of(doc: &Document, page: ObjectId) -> String {
@@ -1385,21 +1668,144 @@ mod tests {
     }
 
     #[test]
-    fn encrypted_documents_are_refused() {
+    fn protected_documents_open_only_with_their_password() {
         let dir = tempfile::tempdir().unwrap();
-        let mut doc = Document::load_mem(&sample(1, "A")).unwrap();
-        let encrypt = doc.add_object(dictionary! { "Filter" => "Standard", "V" => 1, "R" => 2, "O" => Object::string_literal(vec![0u8; 32]), "U" => Object::string_literal(vec![0u8; 32]), "P" => -4 });
-        doc.trailer.set("Encrypt", encrypt);
-        let mut bytes = Vec::new();
-        doc.save_to(&mut bytes).unwrap();
-        let a = write(dir.path(), "a.pdf", &bytes);
+        let a = write(dir.path(), "a.pdf", &sample(3, "A"));
+        let mut protect = request(PdfToolOperation::PdfOrganize, vec![a.clone()]);
+        protect.pages = vec![PdfPageRun(0, 1, 3, 0)];
+        protect.options.protect = Some(PdfProtection {
+            password: "s3cret".into(),
+            owner_password: None,
+            print: true,
+            copy: false,
+        });
+        protect.options.name = Some("locked".into());
+        let locked = edit_pdfs(&protect, &Cancellation::default(), &quiet)
+            .unwrap()
+            .output;
         assert!(
-            inspect_pdfs(
-                &request(PdfToolOperation::PdfInspect, vec![a]),
-                &Cancellation::default()
-            )
-            .is_err()
+            Document::load_mem(&fs::read(&locked).unwrap())
+                .unwrap()
+                .is_encrypted()
         );
+        let mut inspect = request(PdfToolOperation::PdfInspect, vec![locked.clone()]);
+        let code = |r: Result<PdfInspection, Error>| r.err().map(|e| e.code());
+        assert_eq!(
+            code(inspect_pdfs(&inspect, &Cancellation::default())),
+            Some("password_required")
+        );
+        inspect.passwords = vec!["wrong".into()];
+        assert_eq!(
+            code(inspect_pdfs(&inspect, &Cancellation::default())),
+            Some("password_required")
+        );
+        inspect.passwords = vec!["s3cret".into()];
+        let info = inspect_pdfs(&inspect, &Cancellation::default()).unwrap();
+        assert!(info.documents[0].protected);
+        assert_eq!(info.documents[0].pages, 3);
+        // Editing an unlocked file writes an unprotected copy.
+        let mut edit = request(PdfToolOperation::PdfOrganize, vec![locked.clone()]);
+        edit.passwords = vec!["s3cret".into()];
+        edit.pages = vec![PdfPageRun(0, 3, 3, 0)];
+        let out = edit_pdfs(&edit, &Cancellation::default(), &quiet).unwrap();
+        let doc = Document::load_mem(&fs::read(&out.output).unwrap()).unwrap();
+        assert!(!doc.is_encrypted());
+        let page = *doc.get_pages().values().next().unwrap();
+        assert!(text_of(&doc, page).contains("A-PAGE-3"));
+        // Pages render with the password too.
+        let mut draw = request(PdfToolOperation::PdfRender, vec![locked]);
+        draw.render = Some(PdfRenderPages {
+            pages: vec![1],
+            max_edge: 64,
+        });
+        assert_eq!(
+            crate::render_pdf(&draw, &Cancellation::default())
+                .err()
+                .map(|e| e.code()),
+            Some("password_required")
+        );
+        draw.passwords = vec!["s3cret".into()];
+        assert_eq!(
+            crate::render_pdf(&draw, &Cancellation::default())
+                .unwrap()
+                .pages
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn pictures_are_recompressed_only_when_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "photo.pdf", &picture_pdf(900));
+        let mut lossless = request(PdfToolOperation::PdfOrganize, vec![a.clone()]);
+        lossless.pages = vec![PdfPageRun(0, 1, 1, 0)];
+        let kept = edit_pdfs(&lossless, &Cancellation::default(), &quiet).unwrap();
+        assert_eq!(kept.images_recompressed, 0);
+        let mut lossy = lossless.clone();
+        lossy.options.images = Some(PdfImageQuality {
+            quality: 60,
+            max_edge: 600,
+        });
+        let smaller = edit_pdfs(&lossy, &Cancellation::default(), &quiet).unwrap();
+        assert_eq!(smaller.images_recompressed, 1);
+        assert!(
+            smaller.bytes * 2 < kept.bytes,
+            "{} vs {}",
+            smaller.bytes,
+            kept.bytes
+        );
+        assert_eq!(smaller.source_bytes, fs::metadata(&a).unwrap().len());
+        let doc = Document::load_mem(&fs::read(&smaller.output).unwrap()).unwrap();
+        let picture = doc
+            .objects
+            .values()
+            .filter_map(|o| o.as_stream().ok())
+            .find(|s| s.dict.has(b"Width"))
+            .unwrap();
+        assert_eq!(picture.dict.get(b"Width").unwrap().as_i64().unwrap(), 600);
+        assert_eq!(
+            picture.dict.get(b"Filter").unwrap().as_name().unwrap(),
+            b"DCTDecode"
+        );
+        lossy.options.images = Some(PdfImageQuality {
+            quality: 5,
+            max_edge: 600,
+        });
+        assert!(edit_pdfs(&lossy, &Cancellation::default(), &quiet).is_err());
+    }
+
+    #[test]
+    fn pages_render_as_pictures_with_their_rotation() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "a.pdf", &sample(3, "A"));
+        let mut draw = request(PdfToolOperation::PdfRender, vec![a.clone()]);
+        draw.render = Some(PdfRenderPages {
+            pages: vec![1, 2],
+            max_edge: 200,
+        });
+        let rendered = crate::render_pdf(&draw, &Cancellation::default()).unwrap();
+        assert_eq!(rendered.pages.len(), 2);
+        let first = &rendered.pages[0];
+        assert!(first.picture.starts_with("data:image/jpeg;base64,"));
+        assert_eq!(
+            (first.width.max(first.height), first.width < first.height),
+            (200, true)
+        );
+        // Page 2 is 842×595 rotated by 90°, so it shows upright as portrait.
+        let second = &rendered.pages[1];
+        assert!(second.width < second.height);
+        draw.render = Some(PdfRenderPages {
+            pages: vec![4],
+            max_edge: 200,
+        });
+        assert!(crate::render_pdf(&draw, &Cancellation::default()).is_err());
+        draw.render = Some(PdfRenderPages {
+            pages: vec![1],
+            max_edge: 5000,
+        });
+        assert!(crate::render_pdf(&draw, &Cancellation::default()).is_err());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     #[test]
