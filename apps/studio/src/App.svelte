@@ -9,6 +9,9 @@
   import PalettePanel from "./PalettePanel.svelte";
   import type { Palette } from "./palette";
   import { revealAppearance } from "../../../website/appearance-reveal.js";
+  import AnchorPicker from "./AnchorPicker.svelte";
+  import ChoiceSelect from "./ChoiceSelect.svelte";
+  import PanelHandle from "./PanelHandle.svelte";
   import ImageViewer from "./ImageViewer.svelte";
   import ImageThumbnail from "./ImageThumbnail.svelte";
   import {
@@ -424,6 +427,26 @@
   let imageToolId = $state("all");
   let needsTool = $state(false);
   let catalogQuery = $state("");
+  let catalogGroup=$state("All"),catalogFilter=$state("All tools"),imageQuery=$state("");
+  let markedFiles = $state<string[]>([]),
+    draggedFile = "";
+  function removeMarked() {
+    if (busy || choosing) return;
+    const ids = markedFiles.length ? markedFiles : [selectedId];
+    files = files.filter((f) => !ids.includes(f.id));
+    markedFiles = [];
+    if (!files.some((f) => f.id === selectedId)) selectedId = files[0]?.id ?? "";
+  }
+  function reorderFile(id: string) {
+    if (busy || choosing || !draggedFile || draggedFile === id) return;
+    const from = files.findIndex((f) => f.id === draggedFile),
+      to = files.findIndex((f) => f.id === id);
+    if (from < 0 || to < 0) return;
+    const reordered = [...files];
+    reordered.splice(to, 0, ...reordered.splice(from, 1));
+    files = reordered;
+    draggedFile = "";
+  }
   let allowedTools = $state<string[] | undefined>();
   let checkingTools = $state(false);
   const selectedTool = $derived(toolRegistry.find(t=>t.id===imageToolId));
@@ -435,7 +458,7 @@
     if(id==="checksum"){navigateTool(2);return;}
     if(id==="images-pdf"){navigateTool(7);return;}
     if(!toolRegistry.some(t=>t.id===id))return;
-    navigateTool(0);imageToolId=id;needsTool=false;
+    remember();navigateTool(0,false);imageToolId=id;needsTool=false;
     resize=false;cropping=false;rotate=0;flipH=false;flipV=false;
     adjusting=false;canvasEnabled=false;borderEnabled=false;textWatermarkEnabled=false;imageWatermarkEnabled=false;
     metadataPolicy={authorship:false,camera:false,capture_time:false,location:false};metadataOpen=false;paletteOpen=false;
@@ -490,6 +513,7 @@
   let previewTicket = 0;
   let previewAbort: AbortController | undefined;
   let previewZoom = $state("fit");
+  let fitPercent=$state(100),comparisonSplit=$state(50),wipeComparison=$state(false);
   const selected = $derived(files.find((f) => f.id === selectedId));
   const output = $derived(results.find((r) => r.input_id === selectedId));
   const currentEdit = $derived(
@@ -1097,6 +1121,206 @@
         error = "The window appearance could not be updated.";
       });
   }
+  let navWidth = $state(216),
+    fileWidth = $state(240),
+    settingsWidth = $state(312);
+  let filesCollapsed = $state(false),
+    focusPreview = $state(false);
+  let previewPan = $state({ x: 0.5, y: 0.5 });
+  function captureSettings() {
+    return $state.snapshot({
+      format,
+      colourPolicy,
+      width,
+      resize,
+      resizeMode,
+      height,
+      percent,
+      allowUpscale,
+      cropping,
+      cropX,
+      cropY,
+      cropWidth,
+      cropHeight,
+      cropAspect,
+      canvasEnabled,
+      canvasWidth,
+      canvasHeight,
+      canvasAnchor,
+      canvasTransparent,
+      canvasColour,
+      borderEnabled,
+      borderWidth,
+      borderColour,
+      metadataOpen,
+      metadataPolicy,
+      paletteOpen,
+      paletteSize,
+      outputMode,
+      outputFolder,
+      namingEnabled,
+      nameTemplate,
+      nameIndex,
+      imageWatermarkEnabled,
+      watermarkImage,
+      imageMarkWidth,
+      imageMarkOpacity,
+      imageMarkMargin,
+      imageMarkAnchor,
+      imageMarkUpscale,
+      textWatermarkEnabled,
+      watermarkText,
+      watermarkSize,
+      watermarkOpacity,
+      watermarkMargin,
+      watermarkAnchor,
+      watermarkColour,
+      adjusting,
+      grayscale,
+      exposure,
+      contrast,
+      saturation,
+      background,
+      quality,
+      webpCompression,
+      webpQuality,
+      pngCompression,
+      gifAlpha,
+      gifCutoff,
+      iconSizes,
+      targetEnabled,
+      targetKB,
+      minQuality,
+      allowDownscale,
+      rotate,
+      flipH,
+      flipV,
+      moreEditsOpen,
+      exportOptionsOpen,
+    });
+  }
+  function restoreSettings(v: ReturnType<typeof captureSettings>) {
+    format = v.format;
+    colourPolicy = v.colourPolicy;
+    width = v.width;
+    resize = v.resize;
+    resizeMode = v.resizeMode;
+    height = v.height;
+    percent = v.percent;
+    allowUpscale = v.allowUpscale;
+    cropping = v.cropping;
+    cropX = v.cropX;
+    cropY = v.cropY;
+    cropWidth = v.cropWidth;
+    cropHeight = v.cropHeight;
+    cropAspect = v.cropAspect;
+    canvasEnabled = v.canvasEnabled;
+    canvasWidth = v.canvasWidth;
+    canvasHeight = v.canvasHeight;
+    canvasAnchor = v.canvasAnchor;
+    canvasTransparent = v.canvasTransparent;
+    canvasColour = v.canvasColour;
+    borderEnabled = v.borderEnabled;
+    borderWidth = v.borderWidth;
+    borderColour = v.borderColour;
+    metadataOpen = v.metadataOpen;
+    metadataPolicy = v.metadataPolicy;
+    paletteOpen = v.paletteOpen;
+    paletteSize = v.paletteSize;
+    outputMode = v.outputMode;
+    outputFolder = v.outputFolder;
+    namingEnabled = v.namingEnabled;
+    nameTemplate = v.nameTemplate;
+    nameIndex = v.nameIndex;
+    imageWatermarkEnabled = v.imageWatermarkEnabled;
+    watermarkImage = v.watermarkImage;
+    imageMarkWidth = v.imageMarkWidth;
+    imageMarkOpacity = v.imageMarkOpacity;
+    imageMarkMargin = v.imageMarkMargin;
+    imageMarkAnchor = v.imageMarkAnchor;
+    imageMarkUpscale = v.imageMarkUpscale;
+    textWatermarkEnabled = v.textWatermarkEnabled;
+    watermarkText = v.watermarkText;
+    watermarkSize = v.watermarkSize;
+    watermarkOpacity = v.watermarkOpacity;
+    watermarkMargin = v.watermarkMargin;
+    watermarkAnchor = v.watermarkAnchor;
+    watermarkColour = v.watermarkColour;
+    adjusting = v.adjusting;
+    grayscale = v.grayscale;
+    exposure = v.exposure;
+    contrast = v.contrast;
+    saturation = v.saturation;
+    background = v.background;
+    quality = v.quality;
+    webpCompression = v.webpCompression;
+    webpQuality = v.webpQuality;
+    pngCompression = v.pngCompression;
+    gifAlpha = v.gifAlpha;
+    gifCutoff = v.gifCutoff;
+    iconSizes = v.iconSizes;
+    targetEnabled = v.targetEnabled;
+    targetKB = v.targetKB;
+    minQuality = v.minQuality;
+    allowDownscale = v.allowDownscale;
+    rotate = v.rotate;
+    flipH = v.flipH;
+    flipV = v.flipV;
+    moreEditsOpen = v.moreEditsOpen;
+    exportOptionsOpen = v.exportOptionsOpen;
+  }
+  type Route = {
+    index: number;
+    tool: string;
+    catalog: boolean;
+    options: ReturnType<typeof captureSettings>;
+  };
+  let history = $state<Route[]>([]),
+    future = $state<Route[]>([]);
+  function route(): Route {
+    return {
+      index: home
+        ? 4
+        : settings
+          ? 5
+          : imagePdf
+            ? 7
+            : animations
+              ? 3
+              : utilities
+                ? 2
+                : activity
+                  ? 1
+                  : 0,
+      tool: imageToolId,
+      catalog: needsTool,
+      options: captureSettings(),
+    };
+  }
+  function remember() {
+    history = [...history, route()].slice(-40);
+    future = [];
+  }
+  function restore(r: Route) {
+    navigateTool(r.index, false);
+    imageToolId = r.tool;
+    needsTool = r.catalog;
+    restoreSettings(r.options);
+  }
+  function travel(forward = false) {
+    if (busy || utilityBusy || choosing) return;
+    const list = forward ? future : history;
+    if (!list.length) return;
+    const target = list[list.length - 1];
+    if (forward) {
+      history = [...history, route()];
+      future = future.slice(0, -1);
+    } else {
+      future = [...future, route()];
+      history = history.slice(0, -1);
+    }
+    restore(target);
+  }
   let sidebarCollapsed = $state(false);
   let toolSearch = $state("");
   let searchInput: HTMLInputElement;
@@ -1104,8 +1328,12 @@
   function matchesTool(text: string) {
     return text.toLowerCase().includes(toolSearch.trim().toLowerCase());
   }
-  function navigateTool(index: number) {
+  function navigateTool(index: number, record=true) {
     if (busy || utilityBusy || choosing) return;
+    if(record)remember();
+    if(index===0 && record)needsTool=true;
+    if(index===0 && !record && matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;
+    if(index===4 && !matchMedia('(max-width: 850px)').matches){try{sidebarCollapsed=localStorage.getItem('filewirl-sidebar')==='compact';}catch{}}
     imagePdf = index === 7;
     home = index === 4;
     settings = index === 5;
@@ -1144,6 +1372,8 @@
         : matchMedia("(max-width: 850px)").matches;
     } catch {}
     const shortcuts = (event: KeyboardEvent) => {
+      if(event.altKey && ['ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();travel(event.key==='ArrowRight');return;}
+      if ((event.metaKey||event.ctrlKey)&&['[',']'].includes(event.key)){event.preventDefault();travel(event.key===']');return;}
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
       if (event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -1428,6 +1658,9 @@
     !activity &&
     files.length > 0}
   class:sidebar-collapsed={sidebarCollapsed}
+  class:files-collapsed={filesCollapsed}
+  class:focus-preview={focusPreview}
+  style={`--nav-width:${navWidth}px;--file-width:${fileWidth}px;--settings-width:${settingsWidth}px`}
   class="studio"
 >
   {#if !sidebarCollapsed}<button
@@ -1477,13 +1710,13 @@
           <button
             aria-label={tool.title}
             title={tool.title}
-            class:active={tool.index === 4 ? home : !home && !settings && (tool.index === 3 ? animations : tool.index === 2 ? utilities : tool.index === 1 ? activity : !animations && !utilities && !activity)}
+            class:active={tool.index === 4 ? home : !home && !settings && (tool.index === 2 ? utilities : tool.index === 1 ? activity : !utilities && !activity)}
             disabled={busy || utilityBusy || choosing}
             onclick={() => navigateTool(tool.index)}
           >
             <NavIcon kind={tool.icon} /><span class="nav-label">{tool.title}</span>
-            {#if tool.index === 0}<span class="count">{files.length}</span>{/if}
-            {#if tool.index === 1}<span class="count">{results.length}</span>{/if}
+            {#if tool.index === 0 && files.length}<span class="count">{files.length}</span>{/if}
+            {#if tool.index === 1 && results.length}<span class="count">{results.length}</span>{/if}
           </button>
         {/if}
       {/each}
@@ -1492,10 +1725,7 @@
         <p class="search-empty" role="status">No matching tool.</p>
       {/if}
     </nav>
-    <div class="sidebar-note">
-      <span class="privacy-dot"></span> Local by design.
-      <p>No uploads. No accounts.<br />Your files stay with you.</p>
-    </div>
+    <div class="sidebar-note"><span class="privacy-dot"></span> Local by design.</div>
     <div class="sidebar-bottom">
       <div class="appearance-controls">
         <button
@@ -1532,6 +1762,7 @@
       </button><span class="development">Development build · 0.1.0</span>
     </div>
   </aside>
+  <PanelHandle label="Navigation width" bind:value={navWidth} min={192} max={280} initial={216} storageKey="filewirl-nav-width"/>
   <main id="workspace">
     <header class="topbar">
       <button
@@ -1555,6 +1786,7 @@
           <rect x="2" y="3" width="16" height="14" rx="3" /><path d="M7 3v14" />
         </svg>
       </button>
+      <div class="history-actions"><button aria-label="Go back" title="Go back (⌘ [)" onclick={()=>travel()} disabled={!history.length||busy||utilityBusy||choosing}>←</button><button aria-label="Go forward" title="Go forward (⌘ ])" onclick={()=>travel(true)} disabled={!future.length||busy||utilityBusy||choosing}>→</button></div>
       <span>
         {home ? "WELCOME TO FILEWIRL" : imagePdf ? "IMAGES TO PDF" : settings ? "SETTINGS" : animations
           ? "ANIMATION FRAMES"
@@ -1583,8 +1815,8 @@
         <p>Choose a tool or drop supported images anywhere here.</p></div></section>
       {#if error}<div role="alert" class="error">{error}</div>{/if}
       <section class="home-drop" aria-label="Add images first"><div><strong>Drop images to see what you can do.</strong><p>Or choose a tool below, then add your files.</p></div><button class="choose" onclick={()=>choose()} disabled={choosing}>Choose images</button></section>
-      <ToolCatalog onselect={activateImageTool} disabled={busy||utilityBusy||choosing} bind:query={catalogQuery}/>
-      <p class="home-note">No uploads or accounts. Originals stay untouched.<br />Document, audio, video and archive tools are still being built.</p>
+      <ToolCatalog onselect={activateImageTool} disabled={busy||utilityBusy||choosing} bind:query={catalogQuery} bind:group={catalogGroup} bind:filter={catalogFilter}/>
+      <p class="home-note">Originals stay untouched. Every tool runs on your computer.</p>
     {:else if settings}
       <section class="heading"><div><p class="eyebrow">MAKE IT YOURS</p><h1 tabindex="-1">Settings</h1>
         <p>Simple defaults, with control when you need it.</p></div></section>
@@ -1607,11 +1839,11 @@
       <section class="heading">
         <div>
           <p class="eyebrow">{activity ? "THIS SESSION" : "IMAGE WORKSPACE"}</p>
-          <h1 tabindex="-1">{activity ? "Recent results" : needsTool?"Choose an image tool":selectedTool?.title??"Image tools"}</h1>
+          <h1 tabindex="-1">{activity ? "Recent results" : needsTool?"Images":selectedTool?.title??"Image tools"}</h1>
           <p>
             {activity
               ? "Your latest exports. Saved files stay on disk when Studio closes."
-              : needsTool?`${files.length} images ready. Choose what to do next.`:selectedTool?.description??"Edit, compare, and save new copies."}
+              : needsTool?(files.length?`${files.length} images ready. Choose what to do next.`:"Convert, refine and create. All on your computer."):selectedTool?.description??"Edit, compare, and save new copies."}
           </p>
         </div>
         {#if files.length||activity}<button class="choose" onclick={() => choose(true)} disabled={busy || choosing}>
@@ -1619,8 +1851,8 @@
         </button>{/if}
       </section>
       {#if error}<div role="alert" class="error">{error}</div>{/if}
-      {#if files.length&&!activity&&!needsTool}<div class="operation-picker"><label for="active-image-tool">Tool</label><select id="active-image-tool" value={imageToolId} disabled={busy||choosing} onchange={e=>{if(e.currentTarget.value==="all"){imageToolId="all";}else activateImageTool(e.currentTarget.value);}}><option value="all">Full image editor</option>{#each toolRegistry.filter(t=>t.group!=="Utilities"&&t.id!=="animation"&&(!allowedTools||allowedTools.includes(t.id))) as tool}<option value={tool.id}>{tool.title}</option>{/each}</select><button class="crop-reset" onclick={()=>needsTool=true} disabled={busy||choosing}>Browse tools</button></div>{/if}
-      {#if needsTool&&!activity}<ToolCatalog allowed={allowedTools?.filter(id=>id!=="checksum")} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>
+      {#if files.length&&!activity&&!needsTool}<div class="operation-picker"><ChoiceSelect label="Image tool" value={imageToolId} searchable disabled={busy||choosing} options={[{value:'all',label:'Full image editor'},...toolRegistry.filter(t=>t.group!=="Utilities"&&t.id!=="animation"&&(!allowedTools||allowedTools.includes(t.id))).map(t=>({value:t.id,label:t.title}))]} onchange={id=>{if(id==='all'){remember();imageToolId='all';}else activateImageTool(id);}}/><button class="crop-reset" onclick={()=>{remember();needsTool=true;}} disabled={busy||choosing}>Browse tools</button></div>{/if}
+      {#if needsTool&&!activity}<div class="category-intro"><button class="preview-edit" onclick={()=>{remember();needsTool=false;imageToolId="all";if(matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;}}>Full image editor</button><p>Choose a focused tool below, or combine edits in one workspace.</p></div><ToolCatalog bind:query={imageQuery} allowed={(allowedTools??toolRegistry.map(t=>t.id)).filter(id=>id!=="checksum")} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>
       {:else if activity}
         <section class="session" aria-label="Completed files">
           {#if !results.length}<div class="session-empty">
@@ -1671,15 +1903,18 @@
         <div class="workbench">
           <section class="file-list" aria-label="Selected images">
             <div class="section-title">
-              <span>IMAGES · {files.length}</span><button
+              <span>Files · {files.length}</span><button aria-label="Add images" title="Add images" onclick={()=>choose()} disabled={busy||choosing}>＋</button><button aria-label="Collapse files" title="Collapse files" onclick={()=>filesCollapsed=true}>‹</button><button
                 onclick={clear}
                 disabled={busy || choosing}
               >
                 Clear
               </button>
             </div>
-            {#each files as file (file.id)}<button
+            <div class="file-batch-actions"><button onclick={removeMarked} disabled={busy||choosing}>Remove {markedFiles.length?`(${markedFiles.length})`:'selected'}</button><button onclick={()=>markedFiles=markedFiles.length===files.length?[]:files.map(f=>f.id)} disabled={busy||choosing}>{markedFiles.length===files.length?'Deselect all':'Select all'}</button></div>
+            {#each files as file (file.id)}<div class="file-row" draggable={!busy&&!choosing} ondragstart={()=>draggedFile=file.id} ondragover={e=>e.preventDefault()} ondrop={e=>{e.preventDefault();reorderFile(file.id);}} role="group" aria-label={file.name}>
+              <input class="file-mark" type="checkbox" aria-label={`Select ${file.name} for removal`} checked={markedFiles.includes(file.id)} onchange={e=>markedFiles=e.currentTarget.checked?[...markedFiles,file.id]:markedFiles.filter(id=>id!==file.id)} disabled={busy||choosing}/><button
                 class="file-item"
+                title={`${file.name} · ${file.info.format.toUpperCase()} · ${file.info.width} × ${file.info.height}`}
                 class:selected={file.id === selectedId}
                 onclick={() => {
                   selectedId = file.id;
@@ -1693,7 +1928,7 @@
                   available={file.info.editable}
                 /><span>
                   <strong>{file.name}</strong><small>
-                    {file.info.format.toUpperCase()} · {sizes(file.info.bytes)}
+                    {file.info.width} × {file.info.height} · {sizes(file.info.bytes)}
                   </small>
                 </span>{#if results.some((r) => r.input_id === file.id)}<span
                     class="done"
@@ -1701,15 +1936,11 @@
                   >
                     ✓
                   </span>{/if}
-              </button>{/each}
-            <p class="selection-note">
-              Originals stay untouched.<br />{outputMode === "folder" &&
-              outputFolder
-                ? `New files save in ${outputFolder.name}.`
-                : "New files save beside them."}
-            </p>
+              </button><div class="file-order"><button aria-label={`Move ${file.name} earlier`} disabled={busy||choosing||file.id===files[0]?.id} onclick={()=>{draggedFile=file.id;reorderFile(files[files.indexOf(file)-1].id);}}>↑</button><button aria-label={`Move ${file.name} later`} disabled={busy||choosing||file.id===files[files.length-1]?.id} onclick={()=>{draggedFile=file.id;reorderFile(files[files.indexOf(file)+1].id);}}>↓</button></div></div>{/each}
           </section>
+          <PanelHandle label="File panel width" bind:value={fileWidth} min={200} max={360} initial={240} storageKey="filewirl-file-width"/>
           <section class="preview-area" aria-label="Image preview">
+            <div class="workspace-actions"><button onclick={()=>filesCollapsed=!filesCollapsed} aria-pressed={!filesCollapsed}>{filesCollapsed?'Show files':'Hide files'} · {files.length}</button><button onclick={()=>focusPreview=!focusPreview} aria-pressed={focusPreview}>{focusPreview?'Exit focus':'Focus preview'}</button></div>
             <div class="preview-toolbar">
               <span>
                 {comparing
@@ -1762,19 +1993,17 @@
                 </div>{/if}
             </div>
             {#if inputPreview && (!cropping || after || comparing) && !previewLoading}
-              <label class="preview-zoom">
-                Preview zoom
-                <select bind:value={previewZoom}>
-                  <option value="fit">Fit</option>
-                  {#each [50, 100, 200, 400] as percent}<option
-                      value={String(percent)}
-                    >
-                      {percent}%
-                    </option>{/each}
-                </select>
-                <span>Preview limited to 2048 px · scroll to pan</span>
-              </label>
+              <div class="preview-zoom" aria-label="Canvas controls">
+                <button aria-label="Zoom out" onclick={()=>previewZoom=String(Math.max(10,Number(previewZoom==='fit'?String(fitPercent):previewZoom)-10))}>−</button>
+                <input aria-label="Preview zoom" type="range" min="10" max="800" step="1" value={previewZoom==='fit'?fitPercent:Number(previewZoom)} oninput={e=>previewZoom=e.currentTarget.value}/>
+                <label class="zoom-number"><input aria-label="Zoom percentage" type="number" min="10" max="800" oninput={e=>{const n=Number(e.currentTarget.value);if(n>=10&&n<=800)previewZoom=String(n);}} value={previewZoom==='fit'?fitPercent:Number(previewZoom)} onchange={e=>{const n=Number(e.currentTarget.value);if(Number.isFinite(n))previewZoom=String(Math.max(10,Math.min(800,n)));}}/>%</label>
+                <button aria-label="Zoom in" onclick={()=>previewZoom=String(Math.min(800,Number(previewZoom==='fit'?String(fitPercent):previewZoom)+10))}>＋</button>
+                <button class:active={previewZoom==='fit'} onclick={()=>{previewZoom='fit';previewPan={x:.5,y:.5};}}>Fit</button>
+                <button onclick={()=>{previewZoom='100';previewPan={x:.5,y:.5};}} title="Actual preview pixels (preview limited to 2048 px)">1:1</button>
+                <span title="Previews use up to 2048 pixels. Exports use the original files.">Preview · up to 2048 px</span>
+              </div>
             {/if}
+            {#if comparing && selected && activeCopy && selected.info.width===activeCopy.width && selected.info.height===activeCopy.height}<div class="comparison-controls"><button aria-pressed={!wipeComparison} onclick={()=>wipeComparison=false}>Side by side</button><button aria-pressed={wipeComparison} onclick={()=>wipeComparison=true}>Before / after slider</button>{#if wipeComparison}<label>Reveal edited<input aria-label="Reveal edited image" type="range" min="0" max="100" bind:value={comparisonSplit}/></label>{/if}</div>{/if}
             <div
               class="image-stage"
               class:crop-stage={cropping &&
@@ -1788,6 +2017,9 @@
               {#if previewLoading}<p>
                   Preparing preview…
                 </p>{:else if comparing && inputPreview && activeCopyPreview && selected && activeCopy}
+                {#if wipeComparison && selected.info.width===activeCopy.width && selected.info.height===activeCopy.height}
+                  <ImageViewer source={inputPreview} name={`Original ${selected.name}`} comparisonSource={activeCopyPreview} split={comparisonSplit} bind:zoom={previewZoom} bind:pan={previewPan} onfit={p=>fitPercent=p}/>
+                {:else}
                 <div
                   class="comparison"
                   aria-label={showingEdit
@@ -1798,7 +2030,9 @@
                     <ImageViewer
                       source={inputPreview}
                       name={`Original ${selected.name}`}
-                      zoom={previewZoom}
+                      onfit={p=>fitPercent=p}
+                      bind:zoom={previewZoom}
+                      bind:pan={previewPan}
                     />
                     <figcaption>
                       <strong>Original</strong><span>
@@ -1812,7 +2046,8 @@
                     <ImageViewer
                       source={activeCopyPreview}
                       name={`${showingEdit ? "Preview" : "Saved"} ${activeCopy.name}`}
-                      zoom={previewZoom}
+                      bind:zoom={previewZoom}
+                      bind:pan={previewPan}
                     />
                     <figcaption>
                       <strong>
@@ -1824,17 +2059,21 @@
                       </span>
                     </figcaption>
                   </figure>
-                </div>
+                </div>{/if}
               {:else if after && activeCopyPreview}<ImageViewer
                   source={activeCopyPreview}
                   name={`${showingEdit ? "Edit preview" : "New copy"} of ${selected?.name}`}
-                  zoom={previewZoom}
+                  onfit={p=>fitPercent=p}
+                  bind:zoom={previewZoom}
+                      bind:pan={previewPan}
                 />
               {:else if !after && inputPreview}
                 {#if !cropping}<ImageViewer
                     source={inputPreview}
                     name={`Original ${selected?.name}`}
-                    zoom={previewZoom}
+                    onfit={p=>fitPercent=p}
+                    bind:zoom={previewZoom}
+                      bind:pan={previewPan}
                   />
                 {:else}<img
                     src={inputPreview}
@@ -1906,7 +2145,6 @@
                   : "Preview only. Nothing saved."}
                 {#if currentEdit.webp_compression === "lossy"}
                   Lossy WebP · quality {currentEdit.quality}.{/if}
-                Saving processes the current originals again.
               </p>{/if}
             {#if output && !showingEdit}<div class="result-note">
                 <span>
@@ -1931,13 +2169,14 @@
                 </button>
               </div>{/if}
           </section>
+          <PanelHandle label="Settings panel width" bind:value={settingsWidth} min={280} max={440} initial={312} reverse storageKey="filewirl-settings-width"/>
           <section class="inspector" aria-label="Image settings">
-            <p class="section-title">MAKE IT YOURS</p>
+            <h2 class="inspector-title">{selectedTool?.title??'Image settings'}</h2>
             {#if files.some(f => f.info.format === "svg")}<p class="help svg-policy">
               SVGs become images at their natural size (96 DPI) before edits. Text uses Filewirl Sans; outline text first to keep exact lettering. Linked/embedded images, external resources, scripts and animation are unsupported.
             </p>{/if}
             <fieldset disabled={busy}>
-              <legend>Image settings</legend>
+              <legend class="sr-only">Image settings</legend>
               <div hidden={!["all","convert","compress","icons","metadata"].includes(imageToolId)}>
               <div class="formats">
                 {#each ["webp", "png", "jpeg", "tiff", "bmp", "ico", "gif"] as value}<button
@@ -2269,8 +2508,8 @@
                   This colour profile cannot be resized yet.
                 </p>{/if}
               </div>
-              <details class="edit-disclosure" bind:open={moreEditsOpen} hidden={!["all","adjust","watermark","canvas"].includes(imageToolId)}>
-                <summary>More image edits</summary>
+              <details class="edit-disclosure" class:primary-edits={imageToolId!=="all"} bind:open={moreEditsOpen} hidden={!["all","adjust","watermark","canvas"].includes(imageToolId)}>
+                <summary>{imageToolId==="all"?"More image edits":selectedTool?.title??"Edit settings"}</summary>
               <div hidden={!["all","adjust"].includes(imageToolId)}>
               <label class="check">
                 <input
@@ -2400,8 +2639,9 @@
               {/if}
               </div>
               <div hidden={!["all","watermark"].includes(imageToolId)}>
+              {#if imageToolId==='watermark'}<div class="watermark-modes" role="group" aria-label="Watermark content"><button aria-pressed={textWatermarkEnabled&&!imageWatermarkEnabled} onclick={()=>{textWatermarkEnabled=true;imageWatermarkEnabled=false;}}>Text</button><button aria-pressed={imageWatermarkEnabled&&!textWatermarkEnabled} onclick={()=>{textWatermarkEnabled=false;imageWatermarkEnabled=true;}}>Image</button><button aria-pressed={imageWatermarkEnabled&&textWatermarkEnabled} onclick={()=>{textWatermarkEnabled=true;imageWatermarkEnabled=true;}}>Both</button></div>{/if}
               <hr />
-              <label class="check">
+              <label class="check" hidden={imageToolId==='watermark'}>
                 <input
                   type="checkbox"
                   bind:checked={textWatermarkEnabled}
@@ -2433,7 +2673,8 @@
                     bind:value={watermarkOpacity}
                   />
                 </label>
-                <label class="input-row">
+                {#if imageToolId==='watermark'}<AnchorPicker label="Text position" bind:value={watermarkAnchor}/>{/if}
+                <label class="input-row" hidden={imageToolId==='watermark'}>
                   Text position<select bind:value={watermarkAnchor}>
                     {#each anchors as anchor}<option value={anchor}>
                         {anchor.replaceAll("_", " ")}
@@ -2458,7 +2699,7 @@
                   produce an error.
                 </p>
               {/if}
-              <label class="check">
+              <label class="check" hidden={imageToolId==='watermark'}>
                 <input
                   type="checkbox"
                   bind:checked={imageWatermarkEnabled}
@@ -2497,7 +2738,8 @@
                     bind:value={imageMarkOpacity}
                   />
                 </label>
-                <label class="input-row">
+                {#if imageToolId==='watermark'}<AnchorPicker label="Watermark position" bind:value={imageMarkAnchor}/>{/if}
+                <label class="input-row" hidden={imageToolId==='watermark'}>
                   Watermark position<select bind:value={imageMarkAnchor}>
                     {#each anchors as anchor}<option value={anchor}>
                         {anchor.replaceAll("_", " ")}
@@ -2646,6 +2888,8 @@
                       ? "Choose an output folder."
                       : "Check the settings above and their displayed limits."}
               </p>{/if}
+            <div class="export-actions">
+            <div class="output-summary"><span>Output</span><strong>{formatLabels[format]} · {outputMode==='folder'?'Chosen folder':'Original folder'}</strong></div>
             <button
               bind:this={editButton}
               class="preview-edit"
@@ -2678,11 +2922,12 @@
                 ? editingPreview
                   ? "Preparing preview…"
                   : "Creating new files…"
-                : `Create ${files.length === 1 ? "new copy" : `${files.length} new copies`}`}
+                : imageToolId==='all'?`Create ${files.length === 1 ? "new copy" : `${files.length} new copies`}`:imageToolId==='compress'?'Compress images':imageToolId==='convert'?'Convert images':`Export ${files.length===1?'image':`${files.length} images`}`}
               <span aria-hidden="true">↗</span>
             </button>{#if busy}<button class="cancel" onclick={cancel}>
                 Cancel operation
               </button>{/if}
+            </div>
           </section>
         </div>
       {/if}
