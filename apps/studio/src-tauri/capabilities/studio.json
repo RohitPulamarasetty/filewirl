@@ -45,6 +45,10 @@
     "allow-remove-pdf",
     "allow-clear-pdfs",
     "allow-save-pdf",
+    "allow-unlock-pdf",
+    "allow-pdf-pages",
+    "allow-subscribe-pdf-drop",
+    "allow-enable-pdf-drop",
     "core:window:allow-is-focused",
     "core:window:allow-set-theme",
     "core:webview:allow-set-webview-zoom"

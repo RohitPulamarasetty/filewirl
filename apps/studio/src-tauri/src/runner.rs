@@ -66,6 +66,8 @@ pub struct Completed {
 struct Event<T> {
     event: String,
     stage: Option<String>,
+    #[serde(default)]
+    error: Option<String>,
     message: Option<String>,
     result: Option<T>,
     #[serde(alias = "completed_items")]
@@ -157,24 +159,50 @@ pub fn images_to_pdf(
     execute(request, job, progress)
 }
 
+/// A worker failure with its machine-readable code, such as `password_required`.
+pub struct WorkerError {
+    pub code: Option<String>,
+    pub message: String,
+}
+impl From<WorkerError> for String {
+    fn from(error: WorkerError) -> Self {
+        error.message
+    }
+}
+
 pub fn inspect_pdf(
     input: &Path,
+    password: Option<&str>,
     job: &ActiveJob,
-) -> Result<filewirl_core::PdfDocumentInfo, String> {
-    let request = filewirl_core::PdfToolRequest {
-        protocol: 1,
-        operation: filewirl_core::PdfToolOperation::PdfInspect,
-        inputs: vec![input.to_owned()],
-        pages: Vec::new(),
-        split: None,
-        options: filewirl_core::PdfWriteOptions::default(),
-        output_dir: None,
-    };
-    let mut result: filewirl_core::PdfInspection = execute(&request, job, |_, _, _| {})?;
-    result
-        .documents
-        .pop()
-        .ok_or_else(|| "The engine returned no PDF details.".into())
+) -> Result<filewirl_core::PdfDocumentInfo, WorkerError> {
+    let mut request = filewirl_core::PdfToolRequest::new(
+        filewirl_core::PdfToolOperation::PdfInspect,
+        vec![input.to_owned()],
+    );
+    request.passwords = password.map(|p| vec![p.to_owned()]).unwrap_or_default();
+    let mut result: filewirl_core::PdfInspection =
+        execute_coded(&request, job, |_, _, _, _, _| {})?;
+    result.documents.pop().ok_or_else(|| WorkerError {
+        code: None,
+        message: "The engine returned no PDF details.".into(),
+    })
+}
+
+/// Draws page pictures of one PDF for previews.
+pub fn render_pdf(
+    input: &Path,
+    password: Option<&str>,
+    pages: Vec<u32>,
+    max_edge: u32,
+    job: &ActiveJob,
+) -> Result<filewirl_core::PdfRendered, String> {
+    let mut request = filewirl_core::PdfToolRequest::new(
+        filewirl_core::PdfToolOperation::PdfRender,
+        vec![input.to_owned()],
+    );
+    request.passwords = password.map(|p| vec![p.to_owned()]).unwrap_or_default();
+    request.render = Some(filewirl_core::PdfRenderPages { pages, max_edge });
+    execute(&request, job, |_, _, _| {})
 }
 
 pub fn edit_pdfs(
@@ -315,28 +343,39 @@ fn execute_with_frames<T: serde::de::DeserializeOwned>(
     job: &ActiveJob,
     progress: impl Fn(String, Option<u64>, Option<u64>, Option<u16>, Option<u16>),
 ) -> Result<T, String> {
+    execute_coded(request, job, progress).map_err(String::from)
+}
+fn execute_coded<T: serde::de::DeserializeOwned>(
+    request: &impl serde::Serialize,
+    job: &ActiveJob,
+    progress: impl Fn(String, Option<u64>, Option<u64>, Option<u16>, Option<u16>),
+) -> Result<T, WorkerError> {
+    let plain = |message: String| WorkerError {
+        code: None,
+        message,
+    };
     if job.cancelled() {
-        return Err("Cancelled.".into());
+        return Err(plain("Cancelled.".into()));
     }
-    let executable = engine_candidates(&std::env::current_exe().map_err(|e| e.to_string())?)
+    let executable = engine_candidates(&std::env::current_exe().map_err(|e| plain(e.to_string()))?)
         .into_iter()
         .find(|path| path.is_file())
-        .ok_or("The bundled processing engine is missing.")?;
+        .ok_or_else(|| plain("The bundled processing engine is missing.".into()))?;
     let mut child = worker_command(&executable, &std::env::temp_dir())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| "The bundled processing engine could not start.".to_owned())?;
+        .map_err(|_| plain("The bundled processing engine could not start.".into()))?;
     let mut stdout = child.stdout.take().unwrap();
     let mut stdin = child.stdin.take().unwrap();
     *job.child.lock().unwrap() = Some(child);
     if job.cancelled() {
         job.cancel();
     }
-    let operation = (|| {
-        serde_json::to_writer(&mut stdin, &request).map_err(|e| e.to_string())?;
-        stdin.flush().map_err(|e| e.to_string())?;
+    let operation = (|| -> Result<T, WorkerError> {
+        serde_json::to_writer(&mut stdin, &request).map_err(|e| plain(e.to_string()))?;
+        stdin.flush().map_err(|e| plain(e.to_string()))?;
         drop(stdin);
         let mut pending = Vec::new();
         let mut total = 0;
@@ -344,18 +383,18 @@ fn execute_with_frames<T: serde::de::DeserializeOwned>(
         let mut failure = None;
         let mut chunk = [0; 4096];
         loop {
-            let count = stdout.read(&mut chunk).map_err(|e| e.to_string())?;
+            let count = stdout.read(&mut chunk).map_err(|e| plain(e.to_string()))?;
             if count == 0 {
                 break;
             }
             total += count;
             if total > 262_144 {
-                return Err("The engine response exceeded its limit.".into());
+                return Err(plain("The engine response exceeded its limit.".into()));
             }
             pending.extend_from_slice(&chunk[..count]);
             while let Some(end) = pending.iter().position(|b| *b == b'\n') {
                 let event: Event<T> = serde_json::from_slice(&pending[..end])
-                    .map_err(|_| "The engine returned an invalid response.".to_owned())?;
+                    .map_err(|_| plain("The engine returned an invalid response.".into()))?;
                 pending.drain(..=end);
                 if let Some(stage) = event.stage {
                     progress(
@@ -370,22 +409,24 @@ fn execute_with_frames<T: serde::de::DeserializeOwned>(
                     completed = event.result;
                 }
                 if event.event == "failed" {
-                    failure = event.message;
+                    failure = Some((event.error, event.message));
                 }
             }
         }
         let mut child = job.child.lock().unwrap().take().unwrap();
-        let status = child.wait().map_err(|e| e.to_string())?;
+        let status = child.wait().map_err(|e| plain(e.to_string()))?;
         if status.success() {
-            completed.ok_or_else(|| "The engine returned no validated result.".into())
+            completed.ok_or_else(|| plain("The engine returned no validated result.".into()))
         } else {
-            Err(failure.unwrap_or_else(|| {
-                if job.cancelled() {
-                    "Cancelled.".into()
-                } else {
-                    "The file could not be processed.".into()
-                }
-            }))
+            Err(match failure {
+                Some((code, Some(message))) => WorkerError { code, message },
+                Some((code, None)) => WorkerError {
+                    code,
+                    message: "The file could not be processed.".into(),
+                },
+                None if job.cancelled() => plain("Cancelled.".into()),
+                None => plain("The file could not be processed.".into()),
+            })
         }
     })();
     // Protocol/I/O failures must not orphan a worker or retain its processing lease.

@@ -174,6 +174,7 @@ struct Inner {
     destination: Option<Destination>,
     utility_files: Vec<UtilityFile>,
     pdfs: Vec<pdf::PdfDocument>,
+    pdf_locked: Vec<pdf::LockedPdf>,
     outputs: HashMap<String, PathBuf>,
     active: Option<Arc<ActiveJob>>,
 }
@@ -281,6 +282,8 @@ struct Workspace {
     drop_enabled: AtomicBool,
     drop_updates: Mutex<Option<Channel<ImageDropUpdate>>>,
     drop_cancel: Mutex<Option<Arc<Cancellation>>>,
+    pdf_drop_enabled: AtomicBool,
+    pdf_drop_updates: Mutex<Option<Channel<pdf::PdfDropUpdate>>>,
     smoke_resize: Option<Options>,
     smoke_image_pdf: bool,
     smoke_format: Option<Format>,
@@ -2259,10 +2262,16 @@ pub fn start() {
             pdf::choose_pdfs,
             pdf::remove_pdf,
             pdf::clear_pdfs,
-            pdf::save_pdf
+            pdf::save_pdf,
+            pdf::unlock_pdf,
+            pdf::pdf_pages,
+            pdf::subscribe_pdf_drop,
+            pdf::enable_pdf_drop
         ])
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::DragDrop(event) = event {
+            if let tauri::WindowEvent::DragDrop(event) = event
+                && (window.label() != "studio" || !pdf::pdf_drop(window, event))
+            {
                 image_drop(window, event);
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-subscribe-pdf-drop"
+description = "Enables the subscribe_pdf_drop command without any pre-configured scope."
+commands.allow = ["subscribe_pdf_drop"]
+
+[[permission]]
+identifier = "deny-subscribe-pdf-drop"
+description = "Denies the subscribe_pdf_drop command without any pre-configured scope."
+commands.deny = ["subscribe_pdf_drop"]
