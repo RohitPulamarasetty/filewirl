@@ -36,22 +36,56 @@ def output_for(tool):
         return 'A folder of new PDFs' if tool['id']=='pdf-split' else 'A new PDF'
     return {'convert':'PNG, JPEG, WebP, TIFF, BMP, ICO, GIF', 'compress':'JPEG, WebP or PNG (mode dependent)', 'icons':'ICO', 'images-pdf':'PDF', 'animation':'PNG frames'}.get(tool['id'],'New image copies or an on-screen report')
 data['studio_tools']=[dict(t,icon_svg=svg_for(t['icon'],t['id']),output=output_for(t)) for t in registry]
+# Every catalogue row gets an operation tile: planned rows use the glyph of
+# the operation they will provide, so the directory reads as one family.
+FEATURE_ICONS={
+ 'image-convert':'convert','image-svg-rasterize':'image','image-compress':'compress','image-target':'compress','image-resize':'resize','image-crop':'crop','image-rotate':'rotate','image-adjustments':'adjust','image-canvas':'canvas','image-watermark':'watermark','image-metadata':'metadata','redact':'redact','image-background':'background','image-optimize':'compress','image-batch':'batch','image-export':'folder','image-palette':'palette','image-exif-inspect':'metadata','image-preview':'preview','image-icons':'icons','image-animation-frames':'frames',
+ 'pdf-merge':'pdf-merge','pdf-split':'pdf-split','pdf-compress':'compress','pdf-organize':'pdf-pages','pdf-rotate':'rotate','pdf-extract':'pdf-extract','pdf-from-images':'pdf','pdf-to-images':'image','pdf-protect':'lock','pdf-unlock':'unlock','pdf-properties':'metadata','pdf-ocr':'ocr',
+ 'video-convert':'video','video-compress':'compress','video-trim':'trim','video-resize':'resize','video-audio':'audio','video-gif':'frames','video-thumbnail':'image',
+ 'audio-convert':'audio','audio-compress':'compress','audio-trim':'trim','audio-merge':'pdf-merge','audio-normalize':'adjust','audio-transcribe':'transcribe',
+ 'doc-office':'document','doc-transform':'convert','doc-markdown':'text','doc-text':'text','doc-spreadsheets':'sheet','doc-data':'data',
+ 'archive-create':'archive','archive-extract':'folder','archive-compress':'compress','archive-preview':'preview',
+ 'file-rename':'rename','file-checksum':'checksum','file-duplicates':'duplicates','file-inspect':'preview','file-metadata':'metadata','file-qr':'qr','file-encoding':'text','file-developer':'data',
+ 'flow-batch':'batch','flow-presets':'adjust','flow-reusable':'workflow','flow-watch':'folder','flow-palette':'keyboard','flow-context':'drop','flow-drop':'drop','flow-shortcuts':'keyboard','flow-manager':'folder','flow-tray':'menubar','flow-studio':'studio','flow-custom':'workflow',
+}
+CATEGORY_ICONS={'images':'image','pdfs':'pdf','video':'video','audio':'audio','documents':'document','archives':'archive','utilities':'checksum','workflows':'workflow'}
+for category in data['categories']:
+    kind=CATEGORY_ICONS.get(category['id'],'convert')
+    category['icon']=kind
+    category['hue']=hues.get(kind,hues['convert'])
+    category['icon_svg']=svg_for(kind,'category-'+category['id'])
+    for tool in category['tools']:
+        missing=tool['id'] not in FEATURE_ICONS
+        if missing: raise SystemExit(f"No icon for catalogue row {tool['id']}")
+        tool['icon']=FEATURE_ICONS[tool['id']]
+        tool['icon_svg']=svg_for(tool['icon'],tool['id'])
+by_title={t['title'].lower():t for t in data['studio_tools']}
 path.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n')
-rows=[]
-for tool in registry:
-    formats=', '.join(tool['input_formats']).upper()
-    rows.append(f'<li class="tool-row" data-tool="{tool["id"]}" data-availability="source"><span class="tool-operation-icon">{svg_for(tool["icon"],tool["id"])}</span><div><h3>{html.escape(tool["title"])}</h3><p>{html.escape(tool["description"])}</p><small class="tool-formats">Inputs: {html.escape(formats)}. Output: {html.escape(output_for(tool))}. Current source build.</small></div></li>')
+e=html.escape
+def card(tool):
+    implemented=by_title.get(tool['name'].lower())
+    formats=f'<small class="tool-formats">Inputs: {e(", ".join(implemented["input_formats"]).upper())} · Output: {e(implemented["output"])}</small>' if implemented else ''
+    return (f'<li class="tool-card" data-tool="{tool["id"]}" data-availability="{tool["status"]}">'
+            f'<span class="tool-operation-icon" aria-hidden="true">{tool["icon_svg"]}</span>'
+            f'<span class="tool-badge status-{tool["status"]}">{e(data["statuses"][tool["status"]])}</span>'
+            f'<h3>{e(tool["name"])}</h3><p>{e(tool["description"])}</p>{formats}</li>')
+groups=[]
+for c in data['categories']:
+    groups.append(f'<section class="tool-group" aria-labelledby="category-{c["id"]}" style="--group:{c["hue"]}"><div class="tool-group-heading"><span class="group-icon" aria-hidden="true">{c["icon_svg"]}</span><div><h2 id="category-{c["id"]}">{e(c["name"])}</h2><p>{e(c["summary"])}</p></div><span class="group-tool-count">{len(c["tools"])} tools</span></div><ul class="tool-cards">'+''.join(card(t) for t in c['tools'])+'</ul></section>')
 p=root/'website/features.html'
 s=p.read_text()
 s=re.sub(r'\s*<!-- implemented:start -->.*?<!-- implemented:end -->','',s,flags=re.S)
 s=re.sub(r'<div id="tool-directory">.*?</div>\s*<!-- directory:end -->','<div id="tool-directory"></div>',s,flags=re.S)
-block='<div id="tool-directory"><section class="tool-group" aria-labelledby="implemented-title"><div class="tool-group-heading"><h2 id="implemented-title">Current source tools</h2></div><ul class="tool-list">'+''.join(rows)+'</ul></section></div><!-- directory:end -->'
-s=s.replace('<div id="tool-directory"></div>',block)
-s=s.replace('The searchable catalogue needs JavaScript.','Search and filters need JavaScript. The current source tools are listed above.')
+s=s.replace('<div id="tool-directory"></div>','<div id="tool-directory">'+''.join(groups)+'</div><!-- directory:end -->')
+s=s.replace('Search and filters need JavaScript. The current source tools are listed above.','Search and filters need JavaScript. Every tool is listed above.')
 # Reserve the initial catalogue layout before the enhancement script loads.
 path_data='M12 1h28l31 31v43a12 12 0 0 1-12 12H12A11 11 0 0 1 1 76V12A11 11 0 0 1 12 1Zm28 0v20a11 11 0 0 0 11 11h20'
-formats=''.join(f'<button type="button" class="format-choice" data-category="{c["id"]}" aria-label="Browse {html.escape(c["name"])}" aria-pressed="false"><span class="format-file"><svg viewBox="0 0 72 88" aria-hidden="true"><path d="{path_data}"/></svg><b>{html.escape(c["format"])}</b></span><span>{html.escape(c["name"])}</span></button>' for c in data['categories'])
+def chip(cid,name,fmt,hue,count):
+    return (f'<button type="button" class="format-choice" data-category="{cid}" aria-label="Browse {e(name)}" aria-pressed="{"true" if cid=="all" else "false"}" style="--hue:{hue}">'
+            f'<span class="format-file"><svg viewBox="0 0 72 88" aria-hidden="true"><path d="{path_data}"/></svg><b>{e(fmt)}</b></span><span>{e(name)}<small>{count}</small></span></button>')
+total=sum(len(c['tools']) for c in data['categories'])
+formats=chip('all','All tools','ALL','#5b5bf0',total)+''.join(chip(c['id'],c['name'],c['format'],c['hue'],len(c['tools'])) for c in data['categories'])
 s=re.sub(r'(<div\s+class="format-browser"[\s\S]*?aria-label="Browse file types"\s*>)[\s\S]*?</div>',lambda m:m[1]+formats+'</div>',s,count=1)
 s=re.sub(r'(<p class="availability-note" data-availability>)[\s\S]*?</p>',lambda m:m[1]+html.escape(data['availability'])+'</p>',s,count=1)
 p.write_text(s)
-print(f'Website references {len(registry)} implemented engine tools.')
+print(f'Website references {len(registry)} implemented engine tools and {total} catalogue rows.')

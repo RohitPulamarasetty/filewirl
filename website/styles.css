@@ -3195,3 +3195,303 @@ html.file-dragging * {
 /* Catalogue uses the same operation vectors as Studio. */
 .tool-formats{display:block;font-size:11px;line-height:1.7;color:var(--muted);margin-top:10px}.tool-operation-icon{display:grid;place-items:center;width:38px;height:38px;flex-shrink:0}.tool-operation-icon .op-icon{width:36px;height:36px;border-radius:28%;box-shadow:0 1px 1px #00000024,0 6px 14px -8px #0008}.tool-row>div{flex:1}
 .studio-showcase{padding-block:80px}.studio-showcase>div{max-width:650px;margin-bottom:36px}.studio-showcase h2{font-size:clamp(30px,5vw,48px);font-weight:550;letter-spacing:-.04em;line-height:1.12;margin:12px 0 20px}.studio-showcase p{color:var(--muted);font-size:15px;line-height:1.8}.studio-showcase a{display:inline-block;margin-top:10px;font-size:14px}.studio-showcase figure{margin:0}.studio-showcase img{display:block;width:100%;height:auto}.studio-showcase figcaption{font-size:11px;line-height:1.6;color:var(--muted);text-align:center;margin-top:16px}@media(max-width:640px){.studio-showcase{padding-block:48px}.studio-showcase p{font-size:14px}}
+
+/* ── Feature directory: one card per tool, filtered by file type ─────────── */
+.format-browser {
+  justify-content: center;
+  flex-wrap: wrap;
+  max-width: 1080px;
+  gap: 6px;
+}
+.format-choice {
+  min-width: 96px;
+  padding: 12px 6px 10px;
+  border-radius: 14px;
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease,
+    transform 0.18s ease;
+}
+.format-choice > span:last-child {
+  display: grid;
+  gap: 2px;
+  font-weight: 560;
+}
+.format-choice small {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+}
+.format-choice:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+.format-choice .format-file b {
+  color: var(--hue, var(--accent));
+  font-weight: 650;
+}
+.format-choice[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--hue, var(--accent)) 45%, var(--line)),
+    0 10px 24px -16px color-mix(in srgb, var(--hue, var(--accent)) 80%, transparent);
+}
+.format-choice[aria-pressed="true"] .format-file svg {
+  fill: color-mix(in srgb, var(--hue, var(--accent)) 12%, var(--surface));
+  stroke: var(--hue, var(--accent));
+}
+.format-choice[aria-pressed="true"] .format-file b {
+  color: var(--hue, var(--accent));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .format-choice:hover .format-file {
+    transform: translateY(-3px) rotate(-2deg);
+  }
+  .format-file {
+    transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+.directory {
+  display: block;
+}
+.directory-content {
+  max-width: none;
+  margin: 0;
+}
+.tool-group {
+  margin: 0 0 56px;
+}
+.tool-group-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 18px;
+  padding: 0 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.tool-group-heading h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.tool-group-heading p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.tool-group-heading .group-tool-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.group-icon .op-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 28%;
+  box-shadow:
+    0 1px 1px #00000024,
+    0 10px 20px -10px var(--group, #0008);
+}
+.tool-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tool-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto 1fr auto;
+  align-content: start;
+  column-gap: 14px;
+  padding: 18px 18px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
+}
+.tool-card:hover {
+  border-color: color-mix(in srgb, var(--group, var(--accent)) 40%, var(--line));
+  box-shadow: 0 18px 40px -28px color-mix(in srgb, var(--group, #000) 70%, #000);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tool-card:hover {
+    transform: translateY(-2px);
+  }
+}
+.tool-card .tool-operation-icon {
+  grid-row: 1 / span 2;
+  width: 40px;
+  height: 40px;
+}
+.tool-card .tool-operation-icon .op-icon {
+  width: 40px;
+  height: 40px;
+}
+.tool-card h3 {
+  grid-column: 2;
+  align-self: end;
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+.tool-card .tool-badge {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: start;
+  align-self: start;
+  margin-top: 5px;
+}
+.tool-card > p {
+  grid-column: 1 / -1;
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.tool-card .tool-formats {
+  grid-column: 1 / -1;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.tool-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 560;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.tool-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.tool-badge.status-source {
+  color: color-mix(in srgb, var(--fw-success) 78%, var(--ink));
+  background: color-mix(in srgb, var(--fw-success) 10%, transparent);
+}
+.tool-badge.status-development {
+  color: color-mix(in srgb, var(--fw-warning) 78%, var(--ink));
+  background: color-mix(in srgb, var(--fw-warning) 10%, transparent);
+}
+.tool-badge.status-planned {
+  color: var(--muted);
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
+}
+.tool-card[data-availability="planned"] .tool-operation-icon {
+  opacity: 0.72;
+  filter: saturate(0.7);
+}
+@media (max-width: 560px) {
+  .format-browser {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+  }
+  .tool-group-heading .group-tool-count {
+    display: none;
+  }
+  .tool-card {
+    padding: 16px;
+  }
+}
+
+/* ── Studio showcase: a full-width band in the alternating section rhythm ── */
+.studio-showcase {
+  padding-block: 112px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.studio-showcase .showcase-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 56px;
+  align-items: end;
+  max-width: none;
+  margin: 0 0 48px;
+}
+.studio-showcase .showcase-intro > div {
+  max-width: 600px;
+}
+.showcase-points {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.showcase-points li {
+  display: grid;
+  gap: 2px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.showcase-points li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.showcase-points b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.showcase-points span {
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.showcase-shot img {
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 40px 80px -40px #000c;
+}
+.shot-light {
+  display: none !important;
+}
+:root[data-theme="light"] .shot-light {
+  display: block !important;
+}
+:root[data-theme="light"] .shot-dark {
+  display: none !important;
+}
+@media (max-width: 860px) {
+  .studio-showcase {
+    padding-block: 72px;
+  }
+  .studio-showcase .showcase-intro {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+}
+.catalogue-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.catalogue-icon .op-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 28%;
+  box-shadow:
+    0 1px 1px #00000024,
+    0 8px 18px -10px #0009;
+}
