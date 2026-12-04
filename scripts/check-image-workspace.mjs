@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, stat, mkdir } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
-import { chromium } from "../website/node_modules/playwright/index.mjs";
+import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(
@@ -51,9 +51,10 @@ const preview =
   );
 let browser;
 try {
-  browser = await chromium.launch({
+  const webkitRun=process.env.FILEWIRL_TEST_BROWSER==="webkit";
+  browser = await (webkitRun ? webkit : chromium).launch({
     headless: true,
-    ...(process.env.FILEWIRL_CHROMIUM
+    ...(!webkitRun && process.env.FILEWIRL_CHROMIUM
       ? { executablePath: process.env.FILEWIRL_CHROMIUM }
       : {}),
   });
@@ -118,9 +119,10 @@ try {
                 return {id:"pdf-token",name:"Images.pdf",pages:args.items.length,images:args.items.length,bytes:4500,files:1,directory:false};
               }
               if (command === "open_result") {window.__opened=args.id;return null;}
+              if (command === "open_wirl_settings") {window.__wirlSettingsOpened=true;return null;}
               if (command === "compatible_image_tools") return ["convert","compress","resize","crop","rotate","adjust","watermark","canvas","metadata","palette","icons","images-pdf"];
               if (command === "selection")
-                return { files: [], smoke: false, checksum: false };
+                return { files: [], smoke: false, checksum: false, host_settings: true };
               if (command === "choose_output_directory")
                 return { id: "output-folder-token", name: "Exports" };
               if (command === "choose_watermark")
@@ -360,6 +362,8 @@ try {
       await selectWorkspace("Settings");
       await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
       assert.equal(await page.getByRole("combobox", { name: "Theme", exact: true }).inputValue(), "system");
+      await page.getByRole("button",{name:"Open Wirl settings",exact:true}).click();
+      assert.equal(await page.evaluate(()=>window.__wirlSettingsOpened),true);
       assert.deepEqual((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations.map(v => v.id), []);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       await selectWorkspace("Home");
@@ -848,7 +852,7 @@ try {
       const svg = page.locator(".crop-overlay");
       const cropPoints = async () => {
         await svg.scrollIntoViewIfNeeded();
-        return svg.evaluate((svg) => {
+        return svg.evaluate((svg, wholePixels) => {
           const matrix = svg.getScreenCTM();
           return [
             { x: 30, y: 40 },
@@ -858,28 +862,39 @@ try {
             point.x = p.x;
             point.y = p.y;
             const q = point.matrixTransform(matrix);
-            return { x: q.x, y: q.y };
+            return { x: wholePixels?Math.round(q.x):q.x, y: wholePixels?Math.round(q.y):q.y };
           });
-        });
+        },webkitRun);
       };
       let points = await cropPoints();
+      const canvas=await svg.boundingBox();
+      assert(canvas.width>=200&&canvas.height>=200,"Short windows retain a usable crop canvas");
+      // WebKit delivers integer mouse coordinates. At reduced preview scale a
+      // screen pixel can span several source pixels; numeric fields stay exact.
+      const pointerCrop=await svg.evaluate((svg,points)=>{
+        const inverse=svg.getScreenCTM().inverse();
+        const [a,b]=points.map(p=>{const q=svg.createSVGPoint();q.x=p.x;q.y=p.y;const local=q.matrixTransform(inverse);return {x:Math.round(local.x),y:Math.round(local.y)};});
+        return {x:a.x,y:a.y,width:b.x-a.x,height:b.y-a.y};
+      },points);
       await page.mouse.move(points[0].x, points[0].y);
       await page.mouse.down();
       await page.mouse.move(points[1].x, points[1].y, { steps: 8 });
       await page.mouse.up();
-      assert.equal(await field("X").inputValue(), "30");
-      assert.equal(await field("Y").inputValue(), "40");
-      assert.equal(await field("Crop width").inputValue(), "180");
-      assert.equal(await field("Crop height").inputValue(), "140");
+      assert.equal(await field("X").inputValue(), String(pointerCrop.x));
+      assert.equal(await field("Y").inputValue(), String(pointerCrop.y));
+      assert.equal(await field("Crop width").inputValue(), String(pointerCrop.width));
+      assert.equal(await field("Crop height").inputValue(), String(pointerCrop.height));
       await field("Crop width").focus();
       await page.keyboard.press("ArrowUp");
-      assert.equal(await field("Crop width").inputValue(), "181");
+      assert.equal(await field("Crop width").inputValue(), String(pointerCrop.width+1));
       await run.click();
       assert.deepEqual(
         await page.evaluate(() => window.__cropRequests.at(-1).options.crop),
-        { x: 30, y: 40, width: 181, height: 140 },
+        {...pointerCrop,width:pointerCrop.width+1},
       );
       points = await cropPoints();
+      // CDP touch injection is Chromium-only; WebKit covers mouse/keyboard.
+      if(!webkitRun) {
       const touch = await context.newCDPSession(page);
       await touch.send("Input.dispatchTouchEvent", {
         type: "touchStart",
@@ -914,6 +929,7 @@ try {
       );
       assert.equal(await field("Crop height").inputValue(), "140");
       await touch.detach();
+      }
       const aspect = page.getByRole("combobox", {
         name: "Crop aspect",
         exact: true,
@@ -1461,8 +1477,8 @@ try {
         await page.evaluate(
           () => document.documentElement.scrollHeight > innerHeight,
         ),
-        width <= 640,
-        "Narrow layouts scroll naturally; desktop settings scroll beside the preview",
+        width <= 640 || page.viewportSize().height <= 680,
+        "Narrow or short windows scroll naturally; roomy desktop settings scroll beside the preview",
       );
       assert.equal(
         await page
@@ -1700,7 +1716,7 @@ try {
         await page.evaluate(
           () => document.documentElement.scrollHeight > innerHeight,
         ),
-        width <= 640,
+        width <= 640 || page.viewportSize().height <= 680,
       );
       if (process.env.FILEWIRL_CAPTURE_DIR) {
         await page.screenshot({
@@ -2103,6 +2119,11 @@ try {
       if(!(await pdfSettings.isVisible())) await page.getByRole("button",{name:"Choose images",exact:true}).click();
       await page.getByRole("button",{name:"Create PDF",exact:true}).waitFor();
       await page.waitForFunction(()=>!document.querySelector('.pdf-settings .run')?.disabled);
+      const pdfItems=page.locator(".pdf-order-item");
+      await pdfItems.nth(1).dragTo(pdfItems.nth(0));
+      await page.waitForFunction(()=>window.__pdfLayouts.at(-1).items[0].id==="second");
+      await page.getByRole("button",{name:"Move smaller.png later",exact:true}).click();
+      await page.waitForFunction(()=>window.__pdfLayouts.at(-1).items[0].id!=="second");
       await page.getByRole("button",{name:"Move smaller.png earlier",exact:true}).click();
       await page.waitForFunction(()=>window.__pdfLayouts.at(-1).items[0].id==="second");
       await page.getByRole("button",{name:"Rotate smaller.png",exact:true}).click();
@@ -2117,11 +2138,13 @@ try {
       assert.equal(await page.evaluate(()=>window.__opened),"pdf-token");
       assert.equal(await page.evaluate(()=>window.__pdfSaves.at(-1).items[0].id),"second");
       assert.equal(await page.evaluate(()=>window.__pdfSaves.at(-1).options.margin_mm),12);
+      await margin.fill("15");
+      await page.getByText("Saved with earlier settings. Create another PDF to apply your changes.",{exact:true}).waitFor();
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       assert.deepEqual((await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21aa"]).analyze()).violations.map(v=>v.id),[]);
       await context.close();
       console.log(
-        `✓ ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, edit trials/cancellation, PNG effort/ICO/GIF controls, animation frame/folder extraction/progress/cancellation, saved comparison, sizes, catalog favourites, PDF order/rotation/settings/export, keyboard, appearance and accessibility`,
+        `✓ ${webkitRun?"WebKit mouse/keyboard":"Chromium mouse/keyboard/touch"} ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, edit trials/cancellation, PNG effort/ICO/GIF controls, animation frame/folder extraction/progress/cancellation, saved comparison, sizes, catalog favourites, PDF order/rotation/settings/export, keyboard, appearance and accessibility`,
       );
     }
 } finally {

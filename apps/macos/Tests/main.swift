@@ -257,4 +257,10 @@ for size in ["0", "nan", "inf", "0.0001", "134217.729"] {
 }
 check(compressionOptions(mode: 1, kilobytes: "0.001", maximum: "1", minimum: "1", downscale: false)?.options["target_bytes"] as? Int == 1, "One-byte targets are valid requests, even if no image can fit")
 check(compressionOptions(mode: 1, kilobytes: "1", maximum: "40", minimum: "80", downscale: false) == nil, "Impossible native quality ranges are rejected")
+for link in ["filewirl://settings", "filewirl://settings/"] {
+  check(isWirlSettingsLink(URL(string:link)!), "Only a fixed preferences link opens native settings")
+}
+for link in ["https://settings", "filewirl://convert", "filewirl://settings/files", "filewirl://settings?mode=automatic", "filewirl://settings#dark", "filewirl://user@settings", "filewirl://settings:123"] {
+  check(!isWirlSettingsLink(URL(string:link)!), "A settings link cannot carry file paths or mutations")
+}
 print("\(checks) native appearance, geometry, availability, gesture, cancellation and target-size checks passed")

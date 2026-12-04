@@ -240,3 +240,10 @@ func compressionOptions(
   if mode == 1 { options["webp_compression"] = "lossy" }
   return .init(format: mode == 0 ? "jpeg" : "webp", options: options)
 }
+
+/// A link may open preferences, but cannot change settings or submit files.
+func isWirlSettingsLink(_ url: URL) -> Bool {
+  url.scheme?.lowercased() == "filewirl" && url.host?.lowercased() == "settings"
+    && (url.path.isEmpty || url.path == "/") && url.query == nil && url.fragment == nil
+    && url.user == nil && url.password == nil && url.port == nil
+}

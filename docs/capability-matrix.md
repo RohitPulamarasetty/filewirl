@@ -73,9 +73,12 @@ bounds and [Wirl platforms](wirl-platforms.md) for OS APIs and limitations.
 The installed macOS bundle passed the image worker regression and image-document
 creation/cancellation/close suites. Direct UI inspection confirmed the new Home
 catalogue and PDF entry point. These do not establish physical Finder dragging.
-During accessibility-driven chooser inspection, a supported PNG row was selected
-but Open remained disabled; mouse-confirmed chooser acceptance remains unresolved.
-The available automation session could not obtain a Finder window or target the
-menu-bar-only host, so end-to-end Finder-to-Wirl drops, physical page dragging,
-multiple displays and OS permissions are still open acceptance gates. Do not
-substitute injected drop events or processing tests for those checks.
+The native chooser is now attached to Studio's window. Direct UI acceptance
+selected a real PNG, created a PDF and revealed the result in Finder. Native Wirl
+preferences opened both on cold start and again on the running background host.
+Existing login, appearance and Hold Shift settings were preserved after testing.
+A Finder drag attempt landed on the Desktop rather than Wirl; the isolated test
+fixture was restored with its original bytes. This does not establish a working
+Finder-to-Wirl operation. Physical page dragging, multiple displays and OS
+permissions remain open acceptance gates. Do not substitute injected drop events
+or processing tests for those checks.

@@ -303,6 +303,7 @@ impl Drop for PreviewPermit {
 }
 #[derive(Serialize)]
 struct Bootstrap {
+    host_settings: bool,
     image_pdf: bool,
     all_frames: bool,
     animation: bool,
@@ -553,6 +554,7 @@ fn bootstrap(state: &Workspace) -> Bootstrap {
     let drop_smoke = opening && state.smoke_receipt.is_some();
     let inner = state.inner.lock().unwrap();
     Bootstrap {
+        host_settings: runner::desktop_host_bundle().is_some(),
         image_pdf: state.smoke_image_pdf,
         all_frames: state.smoke_all_frames,
         animation: state.smoke_animation,
@@ -569,6 +571,16 @@ fn bootstrap(state: &Workspace) -> Bootstrap {
         crop: state.smoke_crop,
         drop_smoke,
         resize: state.smoke_resize.clone(),
+    }
+}
+// Parent OS dialogs to the live Studio window so focus, modality and accessible
+// window ownership stay consistent, including when Studio was opened in background.
+fn studio_picker(app: &tauri::AppHandle) -> tauri_plugin_dialog::FileDialogBuilder<tauri::Wry> {
+    let dialog = app.dialog().file();
+    if let Some(window) = app.get_webview_window("studio") {
+        dialog.set_parent(&window)
+    } else {
+        dialog
     }
 }
 #[tauri::command]
@@ -590,7 +602,7 @@ async fn choose_output_directory(
         return Err("Finish or cancel the current operation first.".into());
     }
     let path =
-        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
+        tauri::async_runtime::spawn_blocking(move || studio_picker(&app).blocking_pick_folder())
             .await
             .map_err(|e| e.to_string())?;
     let Some(path) = path else {
@@ -627,8 +639,7 @@ async fn choose_watermark(
         return Err("Finish or cancel the current operation first.".into());
     }
     let path = tauri::async_runtime::spawn_blocking(move || {
-        app.dialog()
-            .file()
+        studio_picker(&app)
             .add_filter(
                 "Image watermark",
                 &[
@@ -677,8 +688,7 @@ async fn choose_images(
         return Err("Finish or cancel the current operation first.".into());
     }
     let paths = tauri::async_runtime::spawn_blocking(move || {
-        app.dialog()
-            .file()
+        studio_picker(&app)
             .add_filter(
                 "Static images",
                 &[
@@ -740,9 +750,7 @@ async fn choose_animation(
     }
     let picker = app.clone();
     let path = tauri::async_runtime::spawn_blocking(move || {
-        picker
-            .dialog()
-            .file()
+        studio_picker(&picker)
             .add_filter("GIF animation", &["gif"])
             .blocking_pick_file()
     })
@@ -930,7 +938,7 @@ async fn choose_files(
         return Err("Finish or cancel the current operation first.".into());
     }
     let paths =
-        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_files())
+        tauri::async_runtime::spawn_blocking(move || studio_picker(&app).blocking_pick_files())
             .await
             .map_err(|_| "The chooser could not open.")?;
     let Some(paths) = paths else {
@@ -1598,6 +1606,33 @@ async fn create_image_pdf(
     })
 }
 #[tauri::command]
+async fn open_wirl_settings() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let host = runner::desktop_host_bundle()
+            .ok_or("Open Studio from the combined Filewirl application to configure Wirl.")?;
+        let status = tauri::async_runtime::spawn_blocking(move || {
+            std::process::Command::new("/usr/bin/open")
+                .arg("-a")
+                .arg(host)
+                .arg("filewirl://settings")
+                .status()
+        })
+        .await
+        .map_err(|_| "The native settings task ended unexpectedly.".to_owned())?
+        .map_err(|e| e.to_string())?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err("The native settings window could not open. Use the Filewirl menu-bar icon.".into())
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Err("Native Wirl settings are not yet available on this platform.".into())
+    }
+}
+#[tauri::command]
 fn open_result(state: State<'_, Workspace>, id: String) -> Result<(), String> {
     let path = state
         .inner
@@ -2102,6 +2137,7 @@ pub fn start() {
             create_image_pdf,
             compatible_image_tools,
             open_result,
+            open_wirl_settings,
             preview_edits,
             extract_palette,
             inspect_image_metadata,

@@ -455,6 +455,7 @@
   }
   let imagePdf = $state(false);
   let pdfOpened = $state(false);
+  let hostSettings = $state(false);
   let pdfSmoke = $state(false);
   $effect(()=>{if(imagePdf)pdfOpened=true;});
   let home = $state(true);
@@ -1191,6 +1192,7 @@
         updates.onmessage = receiveDrop;
         await invoke("subscribe_image_drop", { updates });
         const initial = await invoke<{
+          host_settings?: boolean;
           image_pdf?: boolean;
           files: FileItem[];
           format?: Format;
@@ -1265,6 +1267,7 @@
           allFramesSmoke = !!initial.all_frames;
           animations = true;
         }
+        hostSettings = !!initial.host_settings;
         imagePdf = !!initial.image_pdf;
         pdfSmoke = !!initial.image_pdf && (initial.smoke || !!initial.drop_smoke);
         files = initial.files;
@@ -1592,7 +1595,8 @@
             <option value="system">Follow system</option><option value="light">Light</option><option value="dark">Dark</option>
           </select>
         </div>
-        <div><h2>Wirl and startup</h2><p>On macOS, open Settings from the Filewirl menu-bar icon to configure Wirl and starting at login.</p>
+        <div><h2>Wirl and startup</h2><p>Choose when Wirl appears and whether Filewirl starts when you log in.</p>
+          {#if hostSettings}<button class="choose" onclick={async()=>{try{await invoke("open_wirl_settings");}catch(e){error=message(e);}}}>Open Wirl settings</button>{:else}<p>Open the combined macOS app to configure Wirl, or use Settings from its menu-bar icon.</p>{/if}
           <p>Wirl works independently of Studio. Global dragging is currently experimental; the menu-bar chooser and Finder Service are also available.</p></div>
         <div><h2>Files and privacy</h2><p>Processing happens on this computer. New copies save beside your originals unless you choose another folder in the image workspace. Existing files are never replaced.</p></div>
         <div><h2>Keyboard shortcuts</h2><dl><dt>Find a tool</dt><dd>⌘ / Ctrl K</dd><dt>Toggle sidebar</dt><dd>⌘ / Ctrl \</dd><dt>Images · Session · Utilities · Frames</dt><dd>⌘ / Ctrl 1–4</dd></dl></div>

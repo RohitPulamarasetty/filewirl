@@ -24,6 +24,7 @@ fn main() {
             "create_image_pdf",
             "compatible_image_tools",
             "open_result",
+            "open_wirl_settings",
             "preview_edits",
             "extract_palette",
             "inspect_image_metadata",
