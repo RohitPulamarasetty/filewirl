@@ -1,0 +1,12 @@
+# Filewirl
+
+> Free, open-source desktop file tools that process files offline and preserve originals.
+
+The macOS developer-preview download supports Apple silicon and Intel on macOS 13 or later. Windows and Linux installers are not available. Current source builds add capabilities beyond the published preview; consult the capability matrix before describing availability.
+
+- [Product and downloads](https://filewirl.vercel.app/): Studio provides a full workspace. Wirl offers contextual native actions; global drag activation is experimental and opt-in.
+- [Features](https://filewirl.vercel.app/features.html): Current source capabilities and a separately labelled roadmap.
+- [Capability matrix](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/capability-matrix.md): Supported formats, processing evidence and native acceptance gaps.
+- [Source and license](https://github.com/RohitPulamarasetty/filewirl): Apache-2.0; branding and third-party licenses have separate notices.
+
+Current source capabilities include static image conversion, compression, target-size encoding, resizing, cropping, rotation, colour adjustments, text/image watermarking, metadata inspection/removal, colour extraction, ICO generation, GIF frame extraction, images to PDF and SHA-256 verification. HEIC/HEIF/AVIF, PDF input editing, OCR and offline AI enhancement are not implemented. No accounts, file uploads or processing telemetry are required. Exports use new paths beside originals or a chosen folder; existing files are never overwritten.

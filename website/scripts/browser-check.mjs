@@ -61,7 +61,7 @@ const ready = async (page) => {
     await document.fonts.ready;
     await Promise.all(
       [...document.images]
-        .filter((i) => i.getAttribute("src"))
+        .filter((i) => i.getAttribute("src") && i.loading!=="lazy")
         .map((i) => i.decode()),
     );
   });
@@ -102,6 +102,13 @@ try {
           `${document} overflows at ${width}px`,
         );
         await capture(page, `${theme}-${width}-${document}`);
+        if(document==='index.html'){
+          const image=page.locator('.studio-showcase img');
+          await image.scrollIntoViewIfNeeded();
+          await image.evaluate(el=>el.decode());
+          assert(await image.evaluate(el=>el.naturalWidth>1000));
+          assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+        }
         const audit = await new AxeBuilder({ page })
           .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
           .analyze();
@@ -586,8 +593,7 @@ try {
   await faq.tap();
   assert.equal(
     await mobile
-      .locator(".workflow-questions details")
-      .first()
+      .locator(".workflow-questions details").filter({has:mobile.getByText("Which tools can I use today?",{exact:true})})
       .getAttribute("open"),
     "",
   );
@@ -595,8 +601,7 @@ try {
   await mobile.keyboard.press("Enter");
   assert.equal(
     await mobile
-      .locator(".workflow-questions details")
-      .first()
+      .locator(".workflow-questions details").filter({has:mobile.getByText("Which tools can I use today?",{exact:true})})
       .getAttribute("open"),
     null,
   );

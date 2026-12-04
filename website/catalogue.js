@@ -43,6 +43,7 @@
         filters = document.querySelector("#category-filters");
       const total = data.categories.reduce((n, c) => n + c.tools.length, 0);
       const formats = document.querySelector("[data-format-browser]");
+      formats?.replaceChildren();
       for (const group of data.categories) {
         const button = create("button", "format-choice");
         button.type = "button";
@@ -169,6 +170,12 @@
               create("h3", "", tool.name),
               create("p", "", tool.description),
             );
+            const implemented=data.studio_tools?.find(t=>t.title.toLowerCase()===tool.name.toLowerCase());
+            if(implemented){copy.append(create('small','tool-formats',`Inputs: ${implemented.input_formats.join(', ').toUpperCase()} · Output: ${implemented.output}`));}
+            const aliases={'image-svg-rasterize':'convert','image-target':'compress','image-adjustments':'adjust','image-canvas':'canvas','image-watermark':'watermark','image-metadata':'metadata','image-batch':'convert','image-export':'convert','image-palette':'palette','image-exif-inspect':'metadata','image-preview':'resize','image-icons':'icons','image-animation-frames':'animation','file-checksum':'checksum','file-inspect':'metadata'};
+            const visual=implemented??data.studio_tools?.find(t=>t.id===aliases[tool.id]);
+            const mark=create('span','tool-operation-icon');mark.setAttribute('aria-hidden','true');
+            if(visual?.icon_svg){mark.innerHTML=visual.icon_svg;row.append(mark);}
             const status = create(
               "span",
               `tool-status status-${tool.status}`,

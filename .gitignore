@@ -12,3 +12,6 @@ target/
 /docs/RESEARCH.md
 __pycache__/
 *.py[cod]
+
+website/.output/
+website/.vercel/

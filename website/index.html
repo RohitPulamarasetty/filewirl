@@ -6,22 +6,22 @@
     <meta name="theme-color" content="#090a0d" />
     <meta
       name="description"
-      content="Filewirl brings all your file tools into one desktop app. Explore image, PDF, video, audio, document, archive and workflow tools."
+      content="Convert, compress, resize and watermark images locally. Filewirl is free, open source, and preserves your originals. macOS developer preview available."
     />
-    <meta property="og:title" content="Filewirl — Offline desktop file tools" />
+    <meta property="og:title" content="Filewirl — Offline image tools for Mac" />
     <meta
       property="og:description"
-      content="All your file tools. One app. Free and open source."
+      content="Convert, compress, resize and watermark images locally. Filewirl is free, open source, and preserves your originals. macOS developer preview available."
     />
     <meta property="og:type" content="website" />
     <meta
       property="og:image"
-      content="https://raw.githubusercontent.com/RohitPulamarasetty/filewirl/main/website/assets/social-preview.png"
+      content="https://filewirl.vercel.app/assets/social-preview.png"
     />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <title>Filewirl — Offline desktop file tools</title>
+    <title>Filewirl — Offline image tools for Mac</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
     <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
     <link
@@ -36,6 +36,17 @@
     <script src="site.js" defer></script>
     <script src="catalogue.js" defer></script>
     <script src="app.js" defer></script>
+
+    <!-- discovery:start -->
+    <link rel="canonical" href="https://filewirl.vercel.app/" />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:url" content="https://filewirl.vercel.app/" />
+    <meta name="twitter:title" content="Filewirl — Offline image tools for Mac" />
+    <meta name="twitter:description" content="Convert, compress, resize and watermark images locally. Filewirl is free, open source, and preserves your originals. macOS developer preview available." />
+    <meta name="twitter:image" content="https://filewirl.vercel.app/assets/social-preview.png" />
+    <link rel="apple-touch-icon" href="assets/filewirl-192.png" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://filewirl.vercel.app/#website","url":"https://filewirl.vercel.app/","name":"Filewirl"},{"@type":"SoftwareApplication","@id":"https://filewirl.vercel.app/#software","name":"Filewirl","url":"https://filewirl.vercel.app/","applicationCategory":"MultimediaApplication","operatingSystem":"macOS 13 or later (developer preview)","description":"Convert, compress, resize and watermark images locally. Filewirl is free, open source, and preserves your originals. macOS developer preview available.","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Rohit Kumar Pulamarasetty","url":"https://github.com/RohitPulamarasetty"}}]}</script>
+    <!-- discovery:end -->
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -581,13 +592,17 @@
             </article>
           </div>
           <div class="workflow-questions">
+            <details><summary>What is Filewirl Studio?</summary><p>Studio is the desktop workspace for choosing tools, managing image batches, configuring edits, comparing previews and exporting new copies. Wirl is its companion for quick contextual actions.</p></details>
+            <details><summary>Is Filewirl free and open source?</summary><p>Yes. Filewirl is free software under Apache-2.0. The official logo and bundled dependencies retain their separate branding and license notices.</p></details>
+            <details><summary>Can Filewirl convert HEIC to JPEG?</summary><p>HEIC, HEIF and AVIF are not implemented. Current static inputs include JPEG, PNG, WebP, TIFF, BMP, ICO, single-frame GIF and self-contained SVG. Supported input details vary by operation.</p></details>
+            <details><summary>Can I combine photos into a PDF?</summary><p>Current source builds can arrange mixed supported images into a PDF, with paper sizes, margins, rotation and page layouts. This feature is newer than the published preview.2 download. Existing PDF input is not supported.</p></details>
             <details>
               <summary>Which tools can I use today?</summary>
               <p>
                 Image conversion, compression, editing, GIF frame extraction and
                 SHA-256 verification work in the macOS preview and source
                 builds. The feature catalogue marks each tool’s availability.
-                PDF, media and document tools are still planned.
+                Current source builds also create PDFs from images. Existing PDF editing, media and document tools remain planned.
               </p>
               <a href="features.html">Explore the feature catalogue</a>
             </details>
@@ -609,6 +624,10 @@
             </details>
           </div>
         </div>
+      </section>
+      <section class="studio-showcase wrap" aria-labelledby="studio-showcase-title">
+        <div><p class="eyebrow">FILEWIRL STUDIO</p><h2 id="studio-showcase-title">Your tools, with room to work.</h2><p>Find a tool, bring your images, and save a new copy. Studio keeps your batch, preview and settings together.</p><a href="features.html">Explore the image toolkit →</a></div>
+        <figure><img src="assets/studio-home.webp" width="2544" height="1784" loading="lazy" decoding="async" alt="Filewirl Studio’s Home tool catalogue running in the installed macOS app in dark appearance" /><figcaption>The current source build on macOS. The published preview has fewer tools.</figcaption></figure>
       </section>
       <section
         class="download-section section-space reveal"
