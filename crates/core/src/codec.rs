@@ -38,14 +38,15 @@ fn load(path: &Path, cancel: &Cancellation) -> Result<Input, Error> {
         return Err(Error::TooLarge);
     }
     cancel.check()?;
-    let format = match image::guess_format(&bytes).map_err(|_| Error::Unsupported)? {
-        image::ImageFormat::Jpeg => Format::Jpeg,
-        image::ImageFormat::Png => Format::Png,
-        image::ImageFormat::WebP => Format::Webp,
-        image::ImageFormat::Tiff => Format::Tiff,
-        image::ImageFormat::Bmp => Format::Bmp,
-        image::ImageFormat::Ico => Format::Ico,
-        image::ImageFormat::Gif => Format::Gif,
+    let format = match image::guess_format(&bytes) {
+        Ok(image::ImageFormat::Jpeg) => Format::Jpeg,
+        Ok(image::ImageFormat::Png) => Format::Png,
+        Ok(image::ImageFormat::WebP) => Format::Webp,
+        Ok(image::ImageFormat::Tiff) => Format::Tiff,
+        Ok(image::ImageFormat::Bmp) => Format::Bmp,
+        Ok(image::ImageFormat::Ico) => Format::Ico,
+        Ok(image::ImageFormat::Gif) => Format::Gif,
+        _ if crate::svg::looks_like_xml(&bytes) => Format::Svg,
         _ => return Err(Error::Unsupported),
     };
     if let Some(extension) = path
@@ -71,10 +72,12 @@ fn decoder(bytes: &[u8], format: Format) -> Result<Decoder<'_>, Error> {
     limits.max_alloc = Some(MAX_DECODE_BYTES);
     let decoder: Decoder<'_> = if format == Format::Ico {
         crate::ico::decoder(bytes, limits)?
+    } else if format == Format::Svg {
+        Box::new(crate::svg::SvgDecoder::new(bytes)?)
     } else if format == Format::Gif {
         crate::gif::decoder(bytes)?
     } else {
-        let mut reader = ImageReader::with_format(Cursor::new(bytes), format.image_format());
+        let mut reader = ImageReader::with_format(Cursor::new(bytes), format.image_format()?);
         reader.limits(limits);
         Box::new(reader.into_decoder()?)
     };
@@ -509,7 +512,7 @@ pub fn convert(
     {
         return Err(Error::InvalidOutput);
     }
-    if image::guess_format(&bytes).ok() != Some(request.to.image_format()) {
+    if image::guess_format(&bytes).ok() != Some(request.to.image_format()?) {
         return Err(Error::InvalidOutput);
     }
     if request.to == Format::Ico {
@@ -622,6 +625,7 @@ fn encode(
     let img = expanded.as_ref().unwrap_or(img);
     let mut bytes = BoundedBytes::default();
     match to {
+        Format::Svg => return Err(Error::InvalidOptions("SVG output is unavailable.".into())),
         Format::Gif => return crate::gif::encode(img, &Cancellation::default()),
         Format::Ico => {
             return crate::ico::encode(img, &[], false, &Cancellation::default())
@@ -928,6 +932,7 @@ pub(crate) fn resize(
 // Parse bounded chunk boundaries, not arbitrary byte matches inside compressed pixels.
 fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
     match format {
+        Format::Svg => return crate::svg::check(bytes),
         Format::Gif => return crate::gif::check(bytes),
         Format::Ico => {
             let directory = crate::ico::directory(bytes)?;

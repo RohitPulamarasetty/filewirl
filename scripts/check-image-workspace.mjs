@@ -1591,6 +1591,11 @@ try {
         ],
       });
       assert.equal(await resizeToggle.isDisabled(), true);
+      await drop({ state: "accepted", files: [{ id: "svg-token", name: "drawing.svg", info: { format: "svg", width: 40, height: 20, bytes: 350, alpha: true, icc: false, editable: true } }] });
+      await page.locator(".svg-policy").waitFor();
+      assert.match(await page.locator(".svg-policy").innerText(), /Filewirl Sans/);
+      assert.equal(await page.getByRole("button", { name: "SVG", exact: true }).count(), 0);
+
       await drop({
         state: "accepted",
         files: [

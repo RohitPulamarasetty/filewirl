@@ -39,7 +39,7 @@
     name: string;
     info: {
       icon_images?: IconImage[];
-      format: Format;
+      format: Format | "svg";
       width: number;
       height: number;
       bytes: number;
@@ -1613,7 +1613,7 @@
             </em>
           </h2>
           <p>
-            Static JPEG, PNG, WebP, TIFF, BMP, ICO and GIF.<br />Drop a batch
+            JPEG, PNG, WebP, TIFF, BMP, ICO, GIF and static SVG.<br />Drop a batch
             here, or choose files. Always a separate copy.
           </p>
           <button class="choose" onclick={choose} disabled={choosing}>
@@ -1886,6 +1886,9 @@
           </section>
           <section class="inspector" aria-label="Image settings">
             <p class="section-title">MAKE IT YOURS</p>
+            {#if files.some(f => f.info.format === "svg")}<p class="help svg-policy">
+              SVGs become images at their natural size (96 DPI) before edits. Text uses Filewirl Sans; outline text first to keep exact lettering. Linked/embedded images, external resources, scripts and animation are unsupported.
+            </p>{/if}
             <fieldset disabled={busy}>
               <legend>File format</legend>
               <div class="formats">
@@ -2677,7 +2680,7 @@
       <p>
         {dropState === "loading"
           ? "Checking the files. Your previous selection stays safe."
-          : "Static JPEG, PNG, WebP, TIFF, BMP, ICO and GIF. Processing stays on your computer."}
+          : "JPEG, PNG, WebP, TIFF, BMP, ICO, GIF and static SVG. Processing stays on your computer."}
       </p>
       {#if dropState === "loading"}<button onclick={cancelDrop}>
           Cancel selection

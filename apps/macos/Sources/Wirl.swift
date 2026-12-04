@@ -76,6 +76,7 @@ struct WirlAction: Sendable {
   static func forSelection(_ infos: [ImageInfo]) -> [WirlAction] {
     guard !infos.isEmpty else { return [] }
     var values: [WirlAction] = []
+    let svgInput = infos.contains(where: { $0.format == "svg" })
     let iconInput = infos.contains(where: { $0.format == "ico" })
     if !infos.allSatisfy({ $0.format == "webp" }) {
       values.append(.init(title: "WebP", detail: iconInput ? "ICO inputs: largest image" : "Lossless image", kind: .convert("webp")))
@@ -86,6 +87,10 @@ struct WirlAction: Sendable {
     if !infos.contains(where: { $0.hasAlpha && !$0.colourEditable }) {
       values.append(
         .init(title: "JPEG", detail: iconInput ? "ICO inputs: largest image" : "Quality 85 · white background", kind: .convert("jpeg")))
+    }
+    // Same-format edits cannot export SVG. Expose only explicit raster destinations.
+    if svgInput {
+      return values.map { .init(title: $0.title, detail: "SVG: natural size · bundled font · new raster copy", kind: $0.kind) }
     }
     if iconInput || infos.contains(where: { $0.format == "gif" }) {
       values.append(.init(title: "Compress…", detail: iconInput ? "ICO inputs: largest image · JPEG or WebP size limit" : "JPEG or WebP size limit", kind: .compress))

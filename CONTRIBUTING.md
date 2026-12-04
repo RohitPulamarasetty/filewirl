@@ -116,3 +116,9 @@ The UI checks exercise 360/760/1160-pixel workspaces, plus resizing across
 320–2560 pixels; website checks cover 320–2560 pixels in both themes. These are
 layout and automated accessibility checks, not a claim that every assistive
 technology or physical file-manager gesture has been tested.
+
+`scripts/check-svg-decoder.mjs ENGINE` compares generated SVG references with
+Chromium (full-raster channel tolerance 1), including transparency, gradients,
+local use, clips, masks and transforms. `check-studio.py` also exercises actual
+SVG IPC, trial/Save, mixed-image batches, cancellation and native Wirl output.
+This does not certify arbitrary browser SVG, embedded images or font fidelity.

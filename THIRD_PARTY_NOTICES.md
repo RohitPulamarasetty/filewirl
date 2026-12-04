@@ -24,3 +24,9 @@ Explicit lossy WebP encoding uses libwebp 1.5.0, statically built from the exact
 `libwebp-sys2` packages in both lockfiles. The BSD license, patent grant, C source
 copyright notices and binding/build-script license texts are included in both
 Rust inventories. Default lossless encoding continues to use the Rust codec.
+
+Static SVG input uses resvg/usvg 0.48.1 under their MIT license option, with
+tiny-skia and bounded XML/font support from the exact lockfile resolution. All
+required transitive license texts are retained in both Rust inventories. System
+font discovery and external SVG image loading are disabled. Filewirl Sans retains
+its OFL terms when used for SVG text as well as watermarks.

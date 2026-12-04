@@ -22,7 +22,7 @@ admission rules; extensions alone do not establish a capability.
 | Same static inputs | Horizontal/vertical/grid merge, contact sheet | Missing | No route | None |
 | Same static inputs | Split image into tiles | Missing | No route | None |
 | Same static inputs | One PDF, separate PDFs, mixed-image PDF | Missing | No route | None |
-| SVG | Offline rasterization | Missing | No route; must disable external resources and bound rendering | None |
+| Self-contained static SVG | Offline rasterization and existing image edits | Implemented with limits | Core XML/resource/expansion/alpha/format tests; natural-size raster, bundled font, no linked/embedded images | Native SVG suite; physical chooser/drop acceptance open |
 | AVIF, HEIC, HEIF | Decode/convert | Missing | No installed route advertised | None |
 | ICO | Multiple-resolution generation | Implemented | Core directory/payload/size/colour tests, 1–256px sizes | macOS worker suite; Windows shell acceptance open |
 | GIF animation | Inspect, extract one/all composited frames | Implemented | Timing/disposal/interlace tests; 200 frames, 12M canvas pixels, bounded aggregate work/output | Native worker plus independent Pillow/Chromium checks |
@@ -61,7 +61,7 @@ admission rules; extensions alone do not establish a capability.
 | macOS distribution | Install/update local app | Implemented development installer | Staged signature validation and rollback; no clobber | Ad-hoc only; Developer ID/notarization missing |
 | Windows/Linux distribution | Installers/tray/file manager | Missing/unverified | Source builds are not installers | None |
 
-No category is marked complete. Next image gates remain SVG, modern codecs,
+No category is marked complete. Next image gates remain modern codecs,
 animated editing, image assembly/splitting and images-to-PDF, with runtime and
 resource acceptance. The engine's typed `capabilities` output is authoritative
 for current static conversions. Studio's `tools.ts` is only navigation metadata;

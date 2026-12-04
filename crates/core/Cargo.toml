@@ -9,6 +9,9 @@ repository.workspace = true
 description = "Offline file processing with validated, non-overwriting outputs"
 
 [dependencies]
+resvg = { version = "=0.48.1", default-features = false, features = ["text"] }
+roxmltree = "=0.21.1"
+xmlparser = "=0.13.6"
 image.workspace = true
 libwebp-sys = { package = "libwebp-sys2", version = "=0.2.0", default-features = false, features = ["std", "static", "1_5"] }
 gif = "=0.14.2"
