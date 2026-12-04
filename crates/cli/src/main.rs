@@ -1,3 +1,4 @@
+mod pdf;
 mod worker_gate;
 use clap::{Parser, Subcommand};
 use filewirl_core::{
@@ -66,6 +67,11 @@ enum Command {
         frame: u16,
         #[arg(long)]
         output_dir: Option<PathBuf>,
+    },
+    /// Merge, reorder, rotate, extract or split PDF pages.
+    Pdf {
+        #[command(subcommand)]
+        command: pdf::PdfCommand,
     },
     /// Bounded, versioned JSON stdin/stdout interface for native frontends.
     #[command(hide = true)]
@@ -294,6 +300,7 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     match cli.command {
+        Command::Pdf { command } => pdf::run(command, &cancel),
         Command::ImagesToPdf {
             input,
             output_dir,
@@ -670,10 +677,18 @@ fn worker(cancel: &Cancellation) -> ExitCode {
         );
         return ExitCode::FAILURE;
     }
-    if serde_json::from_slice::<Value>(&bytes)
-        .is_ok_and(|value| value.get("operation").and_then(Value::as_str) == Some("images_to_pdf"))
-    {
-        return image_pdf_worker(&bytes, cancel);
+    let operation = serde_json::from_slice::<Value>(&bytes)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("operation")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        });
+    match operation.as_deref() {
+        Some("images_to_pdf") => return image_pdf_worker(&bytes, cancel),
+        Some(op) if op.starts_with("pdf_") => return pdf::worker(&bytes, cancel),
+        _ => {}
     }
     if serde_json::from_slice::<Value>(&bytes).is_ok_and(|value| value.get("operation").is_some()) {
         return file_worker(&bytes, cancel);

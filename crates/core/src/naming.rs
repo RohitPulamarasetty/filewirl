@@ -4,7 +4,7 @@ use std::{ffi::OsString, path::Path};
 fn invalid() -> Error {
     Error::InvalidOptions("Use a filename template with {name}, {width}, {height}, {format} or {n}; no paths or reserved filename characters. The expanded name must fit 240 bytes.".into())
 }
-fn safe_stem(value: &str) -> bool {
+pub(crate) fn safe_stem(value: &str) -> bool {
     let root = value
         .split('.')
         .next()

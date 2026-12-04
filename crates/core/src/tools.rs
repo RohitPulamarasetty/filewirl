@@ -132,6 +132,62 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "animated gif animation frame extraction",
         ),
         (
+            "pdf-organize",
+            "Organise PDF pages",
+            "Reorder, rotate, repeat or delete pages.",
+            "PDF",
+            "pdf-pages",
+            "pdf pages reorder rearrange sort delete remove rotate arrange organize organise",
+        ),
+        (
+            "pdf-merge",
+            "Merge PDFs",
+            "Combine PDFs into one document in any order.",
+            "PDF",
+            "pdf-merge",
+            "pdf merge combine join append documents",
+        ),
+        (
+            "pdf-split",
+            "Split PDF",
+            "Save every page, every few pages or chosen ranges as new PDFs.",
+            "PDF",
+            "pdf-split",
+            "pdf split separate divide break pages ranges",
+        ),
+        (
+            "pdf-extract",
+            "Extract PDF pages",
+            "Pick pages and save them as a new PDF.",
+            "PDF",
+            "pdf-extract",
+            "pdf extract select pick copy pages subset",
+        ),
+        (
+            "pdf-rotate",
+            "Rotate PDF",
+            "Turn all pages or only the ones you choose.",
+            "PDF",
+            "rotate",
+            "pdf rotate turn landscape portrait sideways upside down",
+        ),
+        (
+            "pdf-compress",
+            "Compress PDF",
+            "Repack the file losslessly; pictures keep their exact quality.",
+            "PDF",
+            "compress",
+            "pdf compress smaller reduce size optimise optimize lossless",
+        ),
+        (
+            "pdf-properties",
+            "PDF properties",
+            "Edit or remove the title, author and other details.",
+            "PDF",
+            "metadata",
+            "pdf metadata properties title author subject keywords remove privacy information",
+        ),
+        (
             "checksum",
             "Verify a file",
             "Calculate SHA-256 and compare an expected hash.",
@@ -153,11 +209,12 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
                 input_formats: match id {
                     "animation" => vec!["gif"],
                     "checksum" => vec!["any_regular_file"],
+                    id if id.starts_with("pdf-") => vec!["pdf"],
                     _ => inputs.clone(),
                 },
                 animation: if id == "animation" {
                     "gif_frames"
-                } else if id == "checksum" {
+                } else if id == "checksum" || id.starts_with("pdf-") {
                     "any"
                 } else {
                     "static_only"
@@ -172,6 +229,7 @@ pub fn compatible_tools(infos: &[ImageInfo]) -> Vec<ToolCapability> {
         .filter(|t| match t.id {
             "checksum" => true,
             "animation" => false,
+            id if id.starts_with("pdf-") => false,
             "resize" | "adjust" | "canvas" | "watermark" | "palette" | "icons" | "images-pdf" => {
                 !infos.is_empty() && infos.iter().all(|i| i.colour_editable)
             }
@@ -211,6 +269,7 @@ mod tests {
         }
         assert!(filtered.contains(&"convert"));
         assert_eq!(ids(&[]), vec!["checksum"]);
+        assert!(!filtered.iter().any(|id| id.starts_with("pdf-")));
         let tools = tool_capabilities();
         let unique = tools
             .iter()
