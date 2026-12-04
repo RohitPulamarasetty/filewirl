@@ -7,6 +7,8 @@ pub use animation::{
     inspect_animation, preview_animation_frame,
 };
 mod codec;
+mod combine;
+pub use combine::*;
 pub mod colour;
 mod geometry;
 mod gif;

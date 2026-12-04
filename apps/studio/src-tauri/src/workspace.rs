@@ -1669,6 +1669,105 @@ async fn create_image_pdf(
         directory: done.directory,
     })
 }
+#[derive(Serialize)]
+struct CombineSaved {
+    id: String,
+    name: String,
+    width: u32,
+    height: u32,
+    images: u32,
+    bytes: u64,
+}
+#[tauri::command]
+fn combine_layout(
+    state: State<'_, Workspace>,
+    ids: Vec<String>,
+    options: filewirl_core::CombineOptions,
+) -> Result<filewirl_core::CombineSheet, String> {
+    options.validate().map_err(|e| e.to_string())?;
+    let inner = state.inner.lock().unwrap();
+    let files = inner.input_selection(&ids)?;
+    let dimensions: Vec<_> = files
+        .iter()
+        .map(|f| (f.info.width, f.info.height))
+        .collect();
+    filewirl_core::combine_layout(&dimensions, &options).map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn combine_images(
+    state: State<'_, Workspace>,
+    ids: Vec<String>,
+    options: filewirl_core::CombineOptions,
+    output_directory_id: Option<String>,
+    progress: Channel<PdfProgress>,
+) -> Result<CombineSaved, String> {
+    options.validate().map_err(|e| e.to_string())?;
+    let job = Arc::new(ActiveJob::default());
+    let (request, directory) = {
+        let mut inner = state.inner.lock().unwrap();
+        if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
+            return Err("Finish or cancel the current operation first.".into());
+        }
+        let files = inner.input_selection(&ids)?;
+        if files.iter().any(|f| !f.info.editable) {
+            return Err(
+                "One of these images uses a colour profile that cannot be combined safely.".into(),
+            );
+        }
+        let directory = inner
+            .output_directory(output_directory_id.as_deref())?
+            .unwrap_or_else(|| files[0].path.parent().unwrap().into());
+        let request = filewirl_core::CombineRequest {
+            protocol: 1,
+            operation: filewirl_core::CombineOperation::CombineImages,
+            inputs: files.iter().map(|f| f.path.clone()).collect(),
+            options,
+            output_dir: Some(directory.clone()),
+        };
+        if serde_json::to_vec(&request)
+            .map_err(|e| e.to_string())?
+            .len()
+            > 65536
+        {
+            return Err("These file paths exceed the worker request budget. Choose fewer images or shorter paths.".into());
+        }
+        inner.active = Some(job.clone());
+        (request, directory)
+    };
+    let worker = job.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        runner::combine_images(&request, &worker, |stage, completed, total| {
+            let _ = progress.send(PdfProgress {
+                stage,
+                completed,
+                total,
+            });
+        })
+    })
+    .await;
+    let mut inner = state.inner.lock().unwrap();
+    inner.active = None;
+    let done = result.map_err(|_| "The combine task ended unexpectedly.".to_owned())??;
+    if done.output.parent() != Some(directory.as_path()) || !done.output.is_file() {
+        return Err("The combined image's location could not be verified.".into());
+    }
+    let id = Uuid::new_v4().to_string();
+    let name = done
+        .output
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into();
+    inner.outputs.insert(id.clone(), done.output);
+    Ok(CombineSaved {
+        id,
+        name,
+        width: done.width,
+        height: done.height,
+        images: done.images,
+        bytes: done.bytes,
+    })
+}
 #[tauri::command]
 async fn open_wirl_settings() -> Result<(), String> {
     #[cfg(target_os = "macos")]
@@ -2322,6 +2421,8 @@ pub fn start() {
             run_job,
             image_pdf_layout,
             create_image_pdf,
+            combine_layout,
+            combine_images,
             compatible_image_tools,
             open_result,
             open_wirl_settings,

@@ -159,6 +159,14 @@ pub fn images_to_pdf(
     execute(request, job, progress)
 }
 
+pub fn combine_images(
+    request: &filewirl_core::CombineRequest,
+    job: &ActiveJob,
+    progress: impl Fn(String, Option<u64>, Option<u64>),
+) -> Result<filewirl_core::CombineCompleted, String> {
+    execute(request, job, progress)
+}
+
 /// A worker failure with its machine-readable code, such as `password_required`.
 pub struct WorkerError {
     pub code: Option<String>,
