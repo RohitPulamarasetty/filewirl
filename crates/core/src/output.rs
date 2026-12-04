@@ -48,6 +48,7 @@ pub(crate) fn commit_staged(
     let stem = custom_stem
         .or_else(|| input.file_stem())
         .ok_or_else(|| Error::InvalidInput("The file needs a name.".into()))?;
+    publishable(stage.path(), 0o644)?;
     for attempt in 0..10_000 {
         cancel.check()?;
         let mut name = OsString::from(stem);
@@ -84,6 +85,7 @@ pub(crate) fn commit_directory(
             "Folder staging must use the destination filesystem.".into(),
         ));
     }
+    publishable(stage.path(), 0o755)?;
     for attempt in 0..10_000 {
         cancel.check()?;
         let mut name = OsString::from(stem);
@@ -103,6 +105,19 @@ pub(crate) fn commit_directory(
         }
     }
     Err(Error::CollisionLimit)
+}
+
+/// Stages are private while they are written. A published output gets the
+/// ordinary permissions of a document the person saved themselves.
+#[cfg(unix)]
+fn publishable(path: &Path, mode: u32) -> Result<(), Error> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(mode))?;
+    Ok(())
+}
+#[cfg(not(unix))]
+fn publishable(_path: &Path, _mode: u32) -> Result<(), Error> {
+    Ok(())
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -168,4 +183,31 @@ fn rename_directory_exclusive(_source: &Path, _destination: &Path) -> std::io::R
         std::io::ErrorKind::Unsupported,
         "Exclusive folder commits are unavailable on this platform.",
     ))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn published_outputs_are_readable_like_saved_documents() {
+        let folder = tempfile::tempdir().unwrap();
+        let input = folder.path().join("photo.png");
+        fs::write(&input, b"source").unwrap();
+        let cancel = Cancellation::default();
+        let file = commit(b"output", &input, folder.path(), "webp", None, &cancel).unwrap();
+        assert_eq!(
+            fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+            0o644
+        );
+        let root = folder.path().canonicalize().unwrap();
+        let stage = tempfile::Builder::new().tempdir_in(&root).unwrap();
+        let published = commit_directory(stage, folder.path(), "frames".as_ref(), &cancel).unwrap();
+        assert_eq!(
+            fs::metadata(&published).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
+        assert_eq!(fs::read(&input).unwrap(), b"source");
+    }
 }
