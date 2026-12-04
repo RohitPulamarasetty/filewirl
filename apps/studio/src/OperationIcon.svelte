@@ -13,6 +13,10 @@
     palette: "#e8763a",
     icons: "#c026d3",
     pdf: "#d92d20",
+    "pdf-pages": "#e04f2c",
+    "pdf-merge": "#c2410c",
+    "pdf-split": "#be185d",
+    "pdf-extract": "#b42318",
     frames: "#0f9a8c",
     checksum: "#4d7c0f",
   };
@@ -94,6 +98,24 @@
       <path d="M7.5 4.8h6.2l3.8 3.8v10.1a.9.9 0 0 1-.9.9H7.5a.9.9 0 0 1-.9-.9V5.7a.9.9 0 0 1 .9-.9Z" fill="#fff" stroke="none" />
       <path d="M13.5 4.9v3.9h3.9" stroke="var(--op)" stroke-width="1.2" />
       <path d="M9.2 12.6h5.6M9.2 15.6h3.6" stroke="var(--op)" stroke-width="1.5" />
+    {:else if kind === "pdf-pages"}
+      <rect x="5" y="5.2" width="6" height="7.6" rx="1.1" fill="#fff" stroke="none" />
+      <rect x="13" y="5.2" width="6" height="7.6" rx="1.1" stroke-opacity=".6" />
+      <rect x="9" y="13.6" width="6" height="5.4" rx="1.1" fill="#fff" stroke="none" />
+      <path d="M11.8 9h1.6" stroke-opacity=".9" />
+    {:else if kind === "pdf-merge"}
+      <rect x="4.8" y="5" width="5.8" height="7.4" rx="1.1" stroke-opacity=".7" />
+      <rect x="13.4" y="5" width="5.8" height="7.4" rx="1.1" stroke-opacity=".7" />
+      <path d="M7.7 12.4v1.4a2 2 0 0 0 2 2H12m4.3-3.4v1.4a2 2 0 0 1-2 2H12m0 0v3.4m-1.6-1.6L12 19.4l1.6-1.6" />
+    {:else if kind === "pdf-split"}
+      <rect x="9" y="4.6" width="6" height="7.4" rx="1.1" fill="#fff" stroke="none" />
+      <path d="M12 12v1.6m0 0-4.2 2.4m4.2-2.4 4.2 2.4" />
+      <rect x="4.6" y="15.4" width="4.6" height="4" rx=".9" stroke-opacity=".75" />
+      <rect x="14.8" y="15.4" width="4.6" height="4" rx=".9" stroke-opacity=".75" />
+    {:else if kind === "pdf-extract"}
+      <rect x="5" y="5.4" width="9" height="11.6" rx="1.3" stroke-opacity=".6" />
+      <rect x="10.2" y="8.6" width="8.8" height="10.6" rx="1.3" fill="#fff" stroke="none" />
+      <path d="M12.6 12.4h4M12.6 15h2.6" stroke="var(--op)" stroke-width="1.4" />
     {:else if kind === "frames"}
       <rect x="4.8" y="7.6" width="10.6" height="9.2" rx="1.6" stroke-opacity=".55" />
       <rect x="8.6" y="5.2" width="10.6" height="9.2" rx="1.6" fill="#fff" stroke="none" />

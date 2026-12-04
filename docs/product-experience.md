@@ -138,6 +138,25 @@ Command +/− in the native window was not verified: the window was on a
 separate Space while a full-screen app was active, so keystrokes could not be
 delivered. WebKit, Windows and Linux runs were not performed for this milestone.
 
+## PDF page tools
+
+The PDF category (sidebar, Home shelf and catalogue search) opens one workspace
+in seven modes: Organise pages, Merge, Split, Extract pages, Rotate, Compress
+and Properties. Documents are chosen through the native chooser and inspected
+in the engine worker; the renderer sees ids, names, page sizes and document
+details, never paths. Edits are page runs (`document`, `first`, `last`,
+`rotate`) so long page orders stay inside the 64 KiB worker request. The tool
+switcher sits in the breadcrumb, like the image tools, and chosen documents stay
+loaded while switching modes. Essential controls are visible; file name,
+compression and document details live under Advanced. Saves are recorded in
+local History without paths.
+
+Limits: page cards show size and orientation, not rendered content. Results
+that keep every page of one PDF keep its bookmarks, forms, tags and
+attachments; partial or merged results do not. Encrypted PDFs are refused
+rather than unlocked. Compression is lossless and may not reduce already
+optimised files. OS file drops are admitted for images only.
+
 ## Remaining work
 
 This is a foundation and workspace milestone, not completion of the full product

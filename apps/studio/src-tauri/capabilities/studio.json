@@ -40,6 +40,11 @@
     "allow-history-configure",
     "allow-history-open",
     "allow-history-reveal",
+    "allow-pdf-selection",
+    "allow-choose-pdfs",
+    "allow-remove-pdf",
+    "allow-clear-pdfs",
+    "allow-save-pdf",
     "core:window:allow-is-focused",
     "core:window:allow-set-theme",
     "core:webview:allow-set-webview-zoom"

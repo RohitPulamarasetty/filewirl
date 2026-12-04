@@ -344,6 +344,26 @@ try {
                 if (command === "history_configure") Object.assign(view, { enabled: args.enabled, retention_days: args.retentionDays });
                 return null;
               }
+              if (["pdf_selection", "choose_pdfs", "remove_pdf", "clear_pdfs", "save_pdf"].includes(command)) {
+                const docs = (window.__pdfDocs ??= []);
+                window.__pdfCalls ??= [];
+                window.__pdfCalls.push([command, command === "save_pdf" ? structuredClone(args.request) : structuredClone(args ?? null)]);
+                const make = (id, name, pages) => ({ id, name, info: { pages, version: "1.7", bytes: 120000 * pages, title: name === "report.pdf" ? "Quarterly report" : null, author: null, subject: null, keywords: null, creator: "Writer", producer: null, xmp: true, outlines: name === "report.pdf", forms: false, tagged: false, sizes: Array.from({ length: pages }, (_, i) => (i === 1 ? [842, 595, 0] : [595, 842, 0])) } });
+                if (command === "pdf_selection") return structuredClone(docs);
+                if (command === "choose_pdfs") {
+                  const next = args.append ? [...docs] : [];
+                  for (const doc of [make("pdf-a", "report.pdf", 4), make("pdf-b", "appendix.pdf", 2)].slice(0, args.append ? 2 : window.__pdfFirstChoice ?? 2))
+                    if (!next.some((d) => d.id === doc.id)) next.push(doc);
+                  window.__pdfDocs = next;
+                  return { documents: structuredClone(next), rejected: args.append ? [] : [{ name: "locked.pdf", message: "Password-protected and encrypted PDFs aren't supported." }] };
+                }
+                if (command === "remove_pdf") return structuredClone((window.__pdfDocs = docs.filter((d) => d.id !== args.id)));
+                if (command === "clear_pdfs") return (window.__pdfDocs = []), null;
+                const r = args.request;
+                args.progress.onmessage({ stage: "validating" });
+                const split = r.mode === "split";
+                return { id: `pdf-out-${(window.__pdfSaves = (window.__pdfSaves ?? 0) + 1)}`, name: split ? "report-split" : `${r.options.name ?? "report-edited"}.pdf`, pages: split ? 4 : r.pages.reduce((n, p) => n + p.last - p.first + 1, 0), files: split ? 4 : 1, bytes: 90000, directory: split };
+              }
               if (command === "clear_selection") return null;
               throw Error(`Unexpected IPC: ${command}`);
             },
@@ -377,7 +397,7 @@ try {
       await page.waitForLoadState("networkidle");
       await selectWorkspace("Home");
       await page.getByRole("heading", { name: "Your files, made simple.", exact: true }).waitFor();
-      assert.equal(await page.getByRole("region", { name: "Available tools" }).locator(".catalog-open").count(), 14);
+      assert.equal(await page.getByRole("region", { name: "Available tools" }).locator(".catalog-open").count(), 21);
       assert.equal(await page.locator(".theme-system").count(), 0);
       await selectWorkspace("Settings");
       await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
@@ -2247,6 +2267,77 @@ try {
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       assert.deepEqual((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations.map(v=>v.id),[]);
       if(process.env.FILEWIRL_CAPTURE_DIR)await page.screenshot({path:resolve(process.env.FILEWIRL_CAPTURE_DIR,`workspace-new-${width}-${theme}.png`)});
+      // PDF page tools: documents are opaque ids, edits become page runs, and every mode saves through one verified command.
+      {
+        const axe = async () => assert.deepEqual((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations.map((v) => v.id), []);
+        const noOverflow = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+        const lastSave = () => page.evaluate(() => window.__pdfCalls.filter(([c]) => c === "save_pdf").at(-1)[1]);
+        await selectWorkspace("PDF");
+        await page.getByRole("heading", { name: "PDF", exact: true, level: 1 }).waitFor();
+        await page.getByRole("button", { name: /^Organise PDF pages/ }).click();
+        await page.getByRole("heading", { name: "Organise PDF pages", exact: true, level: 1 }).waitFor();
+        await page.getByRole("button", { name: "Choose PDFs", exact: true }).click();
+        await page.getByText("locked.pdf: Password-protected", { exact: false }).waitFor();
+        const pages = page.getByRole("list", { name: "Pages in output order" });
+        assert.equal(await pages.getByRole("listitem").count(), 6);
+        await pages.getByRole("button", { name: "Page 2 of report.pdf, A4", exact: true }).click();
+        await page.getByRole("button", { name: "Rotate right", exact: true }).click();
+        await pages.getByRole("button", { name: "Move page 1 later", exact: true }).first().click();
+        await pages.getByRole("button", { name: "Remove page 4", exact: true }).click();
+        await axe();
+        await noOverflow();
+        await page.getByRole("button", { name: "Save PDF", exact: true }).click();
+        await page.getByText("report-edited.pdf ready. Originals unchanged.").waitFor();
+        assert.deepEqual((await lastSave()).pages, [
+          { document: "pdf-a", first: 2, last: 2, rotate: 90 },
+          { document: "pdf-a", first: 1, last: 1, rotate: 0 },
+          { document: "pdf-a", first: 3, last: 3, rotate: 0 },
+          { document: "pdf-b", first: 1, last: 2, rotate: 0 },
+        ]);
+        assert(!JSON.stringify(await lastSave()).includes("/"), "PDF requests carry ids, not paths");
+        // Switch tools from the breadcrumb; the same documents stay chosen.
+        const switchTool = async (name) => {
+          await page.getByRole("combobox", { name: "PDF tool" }).click();
+          await page.getByRole("option", { name, exact: true }).click();
+          await page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
+        };
+        await switchTool("Merge PDFs");
+        await page.getByRole("button", { name: "Move appendix.pdf earlier", exact: true }).click();
+        await page.getByRole("button", { name: "Merge PDFs", exact: true }).click();
+        await page.getByRole("status").getByText("ready", { exact: false }).waitFor();
+        assert.deepEqual((await lastSave()).pages.map((r) => [r.document, r.first, r.last]), [["pdf-b", 1, 2], ["pdf-a", 1, 4]]);
+        await switchTool("Split PDF");
+        await page.getByRole("button", { name: "report.pdf", exact: true }).click();
+        await page.getByRole("radio", { name: "Ranges" }).check();
+        await page.getByRole("textbox", { name: "Ranges" }).fill("1-2, 9");
+        await page.getByText("“9” is outside pages 1–4.").waitFor();
+        assert(await page.getByRole("button", { name: "Split PDF", exact: true }).isDisabled());
+        await page.getByRole("textbox", { name: "Ranges" }).fill("1-2, 3-");
+        assert.equal(await page.getByRole("list", { name: "Files that will be created" }).getByRole("listitem").count(), 2);
+        await axe();
+        await page.getByRole("button", { name: "Split PDF", exact: true }).click();
+        await page.getByRole("button", { name: "Open folder", exact: true }).waitFor();
+        assert.deepEqual((await lastSave()).split, { kind: "ranges", ranges: [[1, 2], [3, 4]] });
+        await switchTool("Extract PDF pages");
+        assert(await page.getByRole("button", { name: "Extract pages", exact: true }).isDisabled());
+        await page.getByRole("textbox", { name: "Select pages" }).fill("2-3");
+        await page.getByRole("button", { name: "Select", exact: true }).click();
+        await page.getByRole("button", { name: "Extract pages", exact: true }).click();
+        await page.getByRole("status").getByText("ready", { exact: false }).waitFor();
+        assert.deepEqual((await lastSave()).pages, [{ document: "pdf-a", first: 2, last: 3, rotate: 0 }]);
+        await switchTool("PDF properties");
+        assert.equal(await page.getByRole("textbox", { name: "Title" }).inputValue(), "Quarterly report");
+        await page.getByRole("radio", { name: "Remove all" }).check();
+        await page.getByRole("button", { name: "Save PDF", exact: true }).click();
+        await page.getByRole("status").getByText("ready", { exact: false }).waitFor();
+        assert.deepEqual((await lastSave()).options.metadata, { kind: "remove" });
+        await axe();
+        await noOverflow();
+        await page.getByRole("button", { name: "Remove appendix.pdf", exact: true }).click();
+        assert.equal(await page.evaluate(() => window.__pdfDocs.length), 1);
+        // Image tools never offer PDF tools for images.
+        assert.equal(await page.evaluate(() => window.__pdfCalls.some(([c]) => c === "compatible_image_tools")), false);
+      }
       // Local history: completed jobs are recorded without session tokens and can be reopened, repeated and removed.
       {
         const recorded = await page.evaluate(() => window.__historyCalls.filter(([c]) => c === "history_record").map(([, a]) => a.record));

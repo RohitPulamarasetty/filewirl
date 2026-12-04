@@ -1,7 +1,7 @@
 <script lang="ts">
   /** Navigation glyphs: one 20px grid, 1.6 stroke, rounded joins. Operation tiles live in OperationIcon. */
   let { kind } = $props<{
-    kind: "image" | "history" | "checksum" | "info" | "home" | "settings" | "session";
+    kind: "image" | "history" | "checksum" | "info" | "home" | "settings" | "session" | "pdf";
   }>();
 </script>
 
@@ -35,6 +35,9 @@
   {:else if kind === "session"}
     <rect x="3" y="3" width="14" height="14" rx="3.2" />
     <path d="m6.8 10.2 2.2 2.2 4.4-4.6" />
+  {:else if kind === "pdf"}
+    <path d="M5.4 2.8h6.2l3.8 3.8v9.6a1 1 0 0 1-1 1H5.4a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1Z" />
+    <path d="M11.4 3v3.8h3.8M7.4 11h5.2M7.4 13.8h3.2" />
   {:else if kind === "checksum"}
     <path d="M10 2.8 16 5v4.6c0 3.6-2.6 6.2-6 7.4-3.4-1.2-6-3.8-6-7.4V5Z" />
     <path d="m7.4 9.9 1.8 1.8 3.4-3.6" />

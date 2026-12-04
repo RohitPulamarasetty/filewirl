@@ -13,31 +13,34 @@ data=json.loads(path.read_text())
 # Operation icons come from Studio's OperationIcon component, so the app and
 # website always show the same colour tile and glyph for an operation.
 icons_source=(root/'apps/studio/src/OperationIcon.svelte').read_text()
-hues=dict(re.findall(r'^\s+([a-z-]+): "(#[0-9a-f]{6})",$',icons_source,flags=re.M))
+hues=dict(re.findall(r'^\s+"?([a-z-]+)"?: "(#[0-9a-f]{6})",$',icons_source,flags=re.M))
 glyph_block=icons_source[icons_source.index('<g fill="none"'):]
 glyph_block=glyph_block[glyph_block.index('>')+1:glyph_block.index('</g>')]
 parts=re.split(r'\{(?:#if|:else if) kind === "([a-z-]+)"\}|\{:else\}|\{/if\}',glyph_block)
 glyphs={parts[i]:re.sub(r'\s+',' ',parts[i+1]).strip() for i in range(1,len(parts)-1,2) if parts[i]}
-def svg_for(kind):
+def svg_for(kind,uid=None):
+    uid=uid or kind
     hue=hues.get(kind,hues['convert'])
     body=glyphs.get(kind,glyphs['convert']).replace('var(--op)',hue)
     fill=hue
-    defs=f'<linearGradient id="op-sheen-{kind}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient>'
+    defs=f'<linearGradient id="op-sheen-{uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient>'
     if kind=='palette':
-        defs+=f'<linearGradient id="op-spectrum-{kind}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6a531"/><stop offset=".5" stop-color="#e5487a"/><stop offset="1" stop-color="#6a5cf2"/></linearGradient>'
-        fill=f'url(#op-spectrum-{kind})'
+        defs+=f'<linearGradient id="op-spectrum-{uid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6a531"/><stop offset=".5" stop-color="#e5487a"/><stop offset="1" stop-color="#6a5cf2"/></linearGradient>'
+        fill=f'url(#op-spectrum-{uid})'
     return (f'<svg class="op-icon" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs>{defs}</defs>'
-            f'<rect width="24" height="24" rx="6.5" fill="{fill}"/><rect width="24" height="24" rx="6.5" fill="url(#op-sheen-{kind})"/>'
+            f'<rect width="24" height="24" rx="6.5" fill="{fill}"/><rect width="24" height="24" rx="6.5" fill="url(#op-sheen-{uid})"/>'
             f'<rect x=".5" y=".5" width="23" height="23" rx="6" fill="none" stroke="#fff" stroke-opacity=".16"/>'
             f'<g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">{body}</g></svg>')
 def output_for(tool):
+    if tool['id'].startswith('pdf-'):
+        return 'A folder of new PDFs' if tool['id']=='pdf-split' else 'A new PDF'
     return {'convert':'PNG, JPEG, WebP, TIFF, BMP, ICO, GIF', 'compress':'JPEG, WebP or PNG (mode dependent)', 'icons':'ICO', 'images-pdf':'PDF', 'animation':'PNG frames'}.get(tool['id'],'New image copies or an on-screen report')
-data['studio_tools']=[dict(t,icon_svg=svg_for(t['icon']),output=output_for(t)) for t in registry]
+data['studio_tools']=[dict(t,icon_svg=svg_for(t['icon'],t['id']),output=output_for(t)) for t in registry]
 path.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n')
 rows=[]
 for tool in registry:
     formats=', '.join(tool['input_formats']).upper()
-    rows.append(f'<li class="tool-row" data-tool="{tool["id"]}" data-availability="source"><span class="tool-operation-icon">{svg_for(tool["icon"])}</span><div><h3>{html.escape(tool["title"])}</h3><p>{html.escape(tool["description"])}</p><small class="tool-formats">Inputs: {html.escape(formats)}. Output: {html.escape(output_for(tool))}. Current source build.</small></div></li>')
+    rows.append(f'<li class="tool-row" data-tool="{tool["id"]}" data-availability="source"><span class="tool-operation-icon">{svg_for(tool["icon"],tool["id"])}</span><div><h3>{html.escape(tool["title"])}</h3><p>{html.escape(tool["description"])}</p><small class="tool-formats">Inputs: {html.escape(formats)}. Output: {html.escape(output_for(tool))}. Current source build.</small></div></li>')
 p=root/'website/features.html'
 s=p.read_text()
 s=re.sub(r'\s*<!-- implemented:start -->.*?<!-- implemented:end -->','',s,flags=re.S)

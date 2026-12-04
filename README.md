@@ -29,6 +29,7 @@ A [macOS developer-preview DMG](https://github.com/RohitPulamarasetty/filewirl/r
 - JPEG and explicitly lossy WebP target-byte compression, with minimum/maximum quality and optional downscaling. Encoded metadata counts towards the limit. Lossless PNG encoding with Fast, Balanced and High effort controls, including edit previews and measured sizes.
 - Self-contained static SVG input to raster images in current source builds. External resources, embedded images, scripts and animation are rejected. Rendering uses natural dimensions and the bundled font; outline text for exact lettering. This is newer than the downloadable preview.
 - Combine mixed supported static images into a PDF, or create individual PDFs in one safely published folder. Arrange pages, rotate inputs, choose paper size/orientation/margins/fit, make grids and add page numbers. Lossless sRGB image storage is the default; JPEG compression is explicit. Current source builds only, newer than the downloadable preview.
+- PDF page tools: merge PDFs, organise pages (reorder, repeat, rotate, delete), extract pages, split by every page, groups or ranges, edit or remove document details, and lossless compression. Everything runs offline; originals and existing files are never replaced. Password-protected PDFs are refused. Current source builds only.
 - Pixel cropping with a visual preview and aspect presets, percentage or pixel resizing, explicit exact dimensions, rotation, flips and orientation normalization.
 - Inspect EXIF/GPS details and explicitly retain authorship, camera, capture-date or GPS groups in JPEG, PNG, WebP and TIFF copies. EXIF/XMP removal remains the default; colour profiles are handled separately.
 - Image thumbnails, colour-managed previews up to 2048 pixels, zoom and keyboard panning, plus comparisons with saved copies or trial edits. Preview edits and encoded sizes before exporting; temporary trial files are removed before the preview returns.
@@ -47,6 +48,9 @@ cargo run -p filewirl-cli -- convert photo.png --to webp --webp-lossy --target-b
 cargo run -p filewirl-cli -- convert photo.png --to webp --crop 40,20,640,480
 cargo run -p filewirl-cli -- convert photo.png --to webp --resize-percent 50
 cargo run -p filewirl-cli -- images-to-pdf photo.jpg diagram.png --options '{"paper":{"kind":"a4"},"margin_mm":10}'
+cargo run -p filewirl-cli -- pdf merge report.pdf appendix.pdf
+cargo run -p filewirl-cli -- pdf pages report.pdf --pages "3,1-2@90" --remove-metadata
+cargo run -p filewirl-cli -- pdf split report.pdf --ranges 1-3,4-9
 cargo run -p filewirl-cli -- inspect photo.jpg
 cargo run -p filewirl-cli -- checksum download.zip
 ```

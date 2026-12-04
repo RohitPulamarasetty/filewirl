@@ -241,6 +241,90 @@
   },
   {
     "animation": "any",
+    "description": "Reorder, rotate, repeat or delete pages.",
+    "group": "PDF",
+    "icon": "pdf-pages",
+    "id": "pdf-organize",
+    "input_formats": [
+      "pdf"
+    ],
+    "keywords": "pdf pages reorder rearrange sort delete remove rotate arrange organize organise",
+    "title": "Organise PDF pages"
+  },
+  {
+    "animation": "any",
+    "description": "Combine PDFs into one document in any order.",
+    "group": "PDF",
+    "icon": "pdf-merge",
+    "id": "pdf-merge",
+    "input_formats": [
+      "pdf"
+    ],
+    "keywords": "pdf merge combine join append documents",
+    "title": "Merge PDFs"
+  },
+  {
+    "animation": "any",
+    "description": "Save every page, every few pages or chosen ranges as new PDFs.",
+    "group": "PDF",
+    "icon": "pdf-split",
+    "id": "pdf-split",
+    "input_formats": [
+      "pdf"
+    ],
+    "keywords": "pdf split separate divide break pages ranges",
+    "title": "Split PDF"
+  },
+  {
+    "animation": "any",
+    "description": "Pick pages and save them as a new PDF.",
+    "group": "PDF",
+    "icon": "pdf-extract",
+    "id": "pdf-extract",
+    "input_formats": [
+      "pdf"
+    ],
+    "keywords": "pdf extract select pick copy pages subset",
+    "title": "Extract PDF pages"
+  },
+  {
+    "animation": "any",
+    "description": "Turn all pages or only the ones you choose.",
+    "group": "PDF",
+    "icon": "rotate",
+    "id": "pdf-rotate",
+    "input_formats": [
+      "pdf"
+    ],
+    "keywords": "pdf rotate turn landscape portrait sideways upside down",
+    "title": "Rotate PDF"
+  },
+  {
+    "animation": "any",
+    "description": "Repack the file losslessly; pictures keep their exact quality.",
+    "group": "PDF",
+    "icon": "compress",
+    "id": "pdf-compress",
+    "input_formats": [
+      "pdf"
+    ],
+    "keywords": "pdf compress smaller reduce size optimise optimize lossless",
+    "title": "Compress PDF"
+  },
+  {
+    "animation": "any",
+    "description": "Edit or remove the title, author and other details.",
+    "group": "PDF",
+    "icon": "metadata",
+    "id": "pdf-properties",
+    "input_formats": [
+      "pdf"
+    ],
+    "keywords": "pdf metadata properties title author subject keywords remove privacy information",
+    "title": "PDF properties"
+  },
+  {
+    "animation": "any",
     "description": "Calculate SHA-256 and compare an expected hash.",
     "group": "Utilities",
     "icon": "checksum",
