@@ -84,6 +84,9 @@ fn destination(directory: PathBuf) -> Result<Destination, String> {
 struct JobAttachments {
     watermark_id: Option<String>,
     output_directory_id: Option<String>,
+    /// Areas to hide, per input id, in that image's own pixels.
+    #[serde(default)]
+    redactions: HashMap<String, Vec<filewirl_core::Redaction>>,
 }
 #[derive(Clone, Serialize)]
 struct UtilityFile {
@@ -284,6 +287,8 @@ struct Workspace {
     drop_cancel: Mutex<Option<Arc<Cancellation>>>,
     pdf_drop_enabled: AtomicBool,
     pdf_drop_updates: Mutex<Option<Channel<pdf::PdfDropUpdate>>>,
+    /// View menu zoom commands: 1 larger, -1 smaller, 0 actual size.
+    zoom_updates: Mutex<Option<Channel<i8>>>,
     smoke_resize: Option<Options>,
     smoke_image_pdf: bool,
     smoke_format: Option<Format>,
@@ -411,6 +416,33 @@ enum ImageDropUpdate {
     Cancelled,
     Failed { message: String },
 }
+#[tauri::command]
+fn subscribe_interface_zoom(state: State<'_, Workspace>, updates: Channel<i8>) {
+    *state.zoom_updates.lock().unwrap() = Some(updates);
+}
+
+/// macOS keeps zoom commands in the View menu, which also makes the
+/// shortcuts discoverable. Other platforms rely on the page's own shortcuts.
+#[cfg(target_os = "macos")]
+fn add_zoom_menu(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem};
+    let menu = Menu::default(app.handle())?;
+    for item in menu.items()? {
+        if let MenuItemKind::Submenu(view) = item
+            && view.text()? == "View"
+        {
+            view.prepend_items(&[
+                &MenuItem::with_id(app, "zoom-reset", "Actual Size", true, Some("CmdOrCtrl+0"))?,
+                &MenuItem::with_id(app, "zoom-in", "Zoom In", true, Some("CmdOrCtrl+="))?,
+                &MenuItem::with_id(app, "zoom-out", "Zoom Out", true, Some("CmdOrCtrl+-"))?,
+                &PredefinedMenuItem::separator(app)?,
+            ])?;
+        }
+    }
+    app.set_menu(menu)?;
+    Ok(())
+}
+
 #[tauri::command]
 fn subscribe_image_drop(state: State<'_, Workspace>, updates: Channel<ImageDropUpdate>) {
     if let Some(cancel) = state.drop_cancel.lock().unwrap().take() {
@@ -1663,7 +1695,8 @@ async fn run_job(
     progress: Channel<Progress>,
 ) -> Result<JobResults, String> {
     options.validate(format).map_err(|e| e.to_string())?;
-    let attachments = attachments.unwrap_or_default();
+    let mut attachments = attachments.unwrap_or_default();
+    let redactions = std::mem::take(&mut attachments.redactions);
     let job = Arc::new(ActiveJob::default());
     let (files, watermark, directory) = {
         let mut inner = state.inner.lock().unwrap();
@@ -1708,6 +1741,9 @@ async fn run_job(
         for (index, file) in files.into_iter().enumerate() {
             let mut options = options.clone();
             options.name_index += index as u32;
+            if let Some(areas) = redactions.get(&file.id) {
+                options.redactions.clone_from(areas);
+            }
             if worker.cancelled() {
                 result.cancelled = true;
                 break;
@@ -2210,7 +2246,26 @@ pub fn start() {
     let smoke = workspace.smoke_receipt.is_some();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .on_menu_event(|app, event| {
+            let action = match event.id().as_ref() {
+                "zoom-in" => 1,
+                "zoom-out" => -1,
+                "zoom-reset" => 0,
+                _ => return,
+            };
+            let updates = app
+                .state::<Workspace>()
+                .zoom_updates
+                .lock()
+                .unwrap()
+                .clone();
+            if let Some(updates) = updates {
+                let _ = updates.send(action);
+            }
+        })
         .setup(move |app| {
+            #[cfg(target_os = "macos")]
+            add_zoom_menu(app)?;
             // Smoke runs never read or write the person's real history.
             let history = match app.path().app_data_dir() {
                 Ok(folder) if !smoke => History::load(folder.join("history.json")),
@@ -2266,7 +2321,8 @@ pub fn start() {
             pdf::unlock_pdf,
             pdf::pdf_pages,
             pdf::subscribe_pdf_drop,
-            pdf::enable_pdf_drop
+            pdf::enable_pdf_drop,
+            subscribe_interface_zoom
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::DragDrop(event) = event

@@ -47,6 +47,7 @@ fn main() {
             "pdf_pages",
             "subscribe_pdf_drop",
             "enable_pdf_drop",
+            "subscribe_interface_zoom",
         ]));
     tauri_build::try_build(attributes).expect("Studio configuration must validate");
 }

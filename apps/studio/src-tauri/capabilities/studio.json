@@ -49,6 +49,7 @@
     "allow-pdf-pages",
     "allow-subscribe-pdf-drop",
     "allow-enable-pdf-drop",
+    "allow-subscribe-interface-zoom",
     "core:window:allow-is-focused",
     "core:window:allow-set-theme",
     "core:webview:allow-set-webview-zoom"

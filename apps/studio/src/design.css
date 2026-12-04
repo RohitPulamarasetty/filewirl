@@ -1935,3 +1935,130 @@ h1[tabindex="-1"]:focus,
     transition: none;
   }
 }
+
+/* ── Blur and redact ────────────────────────────────────────────────────── */
+.redact-overlay {
+  cursor: crosshair;
+  touch-action: none;
+}
+.redact-overlay:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.redact-styles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: var(--s-2) 0 var(--s-3);
+}
+.redact-style {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
+}
+.redact-style:has(input:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.redact-style:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.redact-style input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.redact-style strong {
+  display: block;
+  font-size: var(--t-sm);
+}
+.redact-style small {
+  color: var(--muted);
+  font-size: var(--t-xs);
+}
+.redact-swatch {
+  width: 40px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline);
+}
+.redact-swatch.pixelate {
+  background: conic-gradient(#8b93a7 25%, #c7ccd8 0 50%, #8b93a7 0 75%, #c7ccd8 0) 0 0 / 10px 10px;
+}
+.redact-swatch.blur {
+  background: radial-gradient(circle at 35% 40%, #c7ccd8, transparent 60%), linear-gradient(135deg, #8b93a7, #b6bccb);
+  filter: blur(0.6px);
+}
+.redact-swatch.fill {
+  background: #000;
+}
+.redact-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+  font-size: var(--t-sm);
+}
+.redact-list-head button {
+  border: 0;
+  border-radius: var(--r-sm);
+  padding: 5px 10px;
+  background: var(--hover);
+  color: var(--ink);
+  font-weight: 560;
+}
+.redact-list-head button:hover:not(:disabled) {
+  background: var(--press);
+}
+.redact-list {
+  display: grid;
+  gap: 4px;
+  margin: var(--s-2) 0;
+  padding: 0;
+  list-style: none;
+}
+.redact-list li {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+}
+.redact-list li.selected {
+  border-color: var(--accent);
+}
+.redact-pick {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: var(--t-sm);
+  text-align: left;
+}
+.redact-pick small {
+  color: var(--muted);
+}
+.redact-remove {
+  width: 30px;
+  align-self: stretch;
+  border: 0;
+  border-left: 1px solid var(--hairline);
+  background: none;
+  color: var(--muted);
+  font-size: 16px;
+}
+.redact-remove:hover {
+  color: var(--danger, #d92d20);
+}

@@ -120,7 +120,7 @@ try {
               }
               if (command === "open_result") {window.__opened=args.id;return null;}
               if (command === "open_wirl_settings") {window.__wirlSettingsOpened=true;return null;}
-              if (command === "compatible_image_tools") return ["convert","compress","resize","crop","rotate","adjust","watermark","canvas","metadata","palette","icons","images-pdf"];
+              if (command === "compatible_image_tools") return ["convert","compress","resize","crop","rotate","adjust","watermark","canvas","metadata","redact","palette","icons","images-pdf"];
               if (command === "selection")
                 return { files: [], smoke: false, checksum: false, host_settings: true };
               if (command === "choose_output_directory")
@@ -344,7 +344,7 @@ try {
                 if (command === "history_configure") Object.assign(view, { enabled: args.enabled, retention_days: args.retentionDays });
                 return null;
               }
-              if (command === "subscribe_pdf_drop" || command === "enable_pdf_drop") return null;
+              if (command === "subscribe_pdf_drop" || command === "enable_pdf_drop" || command === "subscribe_interface_zoom") return null;
               if (command === "pdf_pages") {
                 window.__pdfDrawn ??= [];
                 window.__pdfDrawn.push(structuredClone(args));
@@ -408,7 +408,7 @@ try {
       await page.waitForLoadState("networkidle");
       await selectWorkspace("Home");
       await page.getByRole("heading", { name: "Your files, made simple.", exact: true }).waitFor();
-      assert.equal(await page.getByRole("region", { name: "Available tools" }).locator(".catalog-open").count(), 23);
+      assert.equal(await page.getByRole("region", { name: "Available tools" }).locator(".catalog-open").count(), 24);
       assert.equal(await page.locator(".theme-system").count(), 0);
       await selectWorkspace("Settings");
       await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
@@ -2278,6 +2278,72 @@ try {
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       assert.deepEqual((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations.map(v=>v.id),[]);
       if(process.env.FILEWIRL_CAPTURE_DIR)await page.screenshot({path:resolve(process.env.FILEWIRL_CAPTURE_DIR,`workspace-new-${width}-${theme}.png`)});
+      // Blur and redact: areas are drawn per image on the original and travel with each request.
+      {
+        await page.getByRole("combobox", { name: "Image tool", exact: true }).click();
+        await page.getByRole("option", { name: "Blur and redact", exact: true }).click();
+        const overlay = page.locator(".redact-overlay");
+        await overlay.waitFor();
+        const run = page.getByRole("button", { name: "Export image", exact: true });
+        assert(await run.isDisabled(), "Redaction needs at least one area");
+        await page.getByText("Draw at least one area to continue.", { exact: true }).waitFor();
+        await overlay.scrollIntoViewIfNeeded();
+        const screen = (x, y) => overlay.evaluate((svg, [x, y]) => {
+          const q = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM());
+          return { x: q.x, y: q.y };
+        }, [x, y]);
+        const from = await screen(40, 40), to = await screen(200, 160);
+        await page.mouse.move(from.x, from.y);
+        await page.mouse.down();
+        await page.mouse.move(to.x, to.y, { steps: 6 });
+        await page.mouse.up();
+        await page.getByText("1 area in this image", { exact: true }).waitFor();
+        const drawn = await page.evaluate(() => document.querySelectorAll(".redact-overlay rect[stroke]").length);
+        assert.equal(drawn, 1);
+        // A click without a drag does not add an area.
+        const empty = await screen(280, 200);
+        await page.mouse.click(empty.x, empty.y);
+        await page.getByText("1 area in this image", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "Add area", exact: true }).click();
+        await page.getByText("2 areas in this image", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "Remove area 2", exact: true }).click();
+        await page.getByText("1 area in this image", { exact: true }).waitFor();
+        // Select by clicking, nudge with the keyboard.
+        const box = () => page.locator(".redact-overlay rect[stroke]").first().evaluate((r) => [+r.getAttribute("x"), +r.getAttribute("y")]);
+        const [startX, startY] = await box();
+        assert(Math.abs(startX - 40) <= 4 && Math.abs(startY - 40) <= 4, `${startX},${startY}`);
+        await overlay.scrollIntoViewIfNeeded();
+        const inside = await screen(100, 100);
+        await page.mouse.click(inside.x, inside.y);
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("Shift+ArrowDown");
+        await page.locator(".redact-style", { hasText: "Blur" }).click();
+        assert(await page.getByRole("radio", { name: /^Blur/ }).isChecked());
+        assert(!(await run.isDisabled()));
+        await page.locator("button.preview-edit").click();
+        await page.waitForFunction(() => window.__editRequests.at(-1)?.options.redactions?.length === 1);
+        const previewed = await page.evaluate(() => window.__editRequests.at(-1).options.redactions[0]);
+        assert.equal(previewed.style, "blur");
+        assert.equal(previewed.strength, 50);
+        assert.equal(previewed.x, startX + 1);
+        assert.equal(previewed.y, startY + 10);
+        assert(previewed.width >= 150 && previewed.height >= 110, JSON.stringify(previewed));
+        await run.click();
+        await page.waitForFunction(() => window.__cropRequests.at(-1)?.attachments?.redactions);
+        const job = await page.evaluate(() => window.__cropRequests.at(-1));
+        assert.deepEqual(job.options.redactions, []);
+        assert.equal(Object.values(job.attachments.redactions).flat().length, 1);
+        assert.equal(Object.keys(job.attachments.redactions)[0], job.ids[0]);
+        const found = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations;
+        assert.deepEqual(found.map((v) => v.id), [], JSON.stringify(found.map((v) => v.nodes.map((n) => [n.target, n.failureSummary]))));
+        await page.getByRole("combobox", { name: "Image tool", exact: true }).click();
+        await page.getByRole("option", { name: "Full image editor", exact: true }).click();
+        // The full editor keeps the areas, behind its own switch.
+        const hide = page.getByRole("checkbox", { name: "Blur or hide areas", exact: true });
+        assert(await hide.isChecked());
+        await hide.uncheck();
+        assert.equal(await overlay.count(), 0);
+      }
       // PDF page tools: documents are opaque ids, edits become page runs, and every mode saves through one verified command.
       {
         const axe = async () => { const found = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations; assert.deepEqual(found.map((v) => v.id), [], JSON.stringify(found.map((v) => v.nodes.map((n) => [n.target, n.failureSummary])))); };
