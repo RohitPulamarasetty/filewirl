@@ -2,7 +2,8 @@
 
 Filewirl is an offline desktop toolkit. This roadmap separates verified tools
 from the remaining work; the website catalogue records availability per tool.
-Resource guards and format checks protect originals and keep jobs cancellable.
+The [capability matrix](capability-matrix.md) records implemented routes, missing
+operations, platform evidence and remaining acceptance. Resource guards and format checks protect originals and keep jobs cancellable.
 They are not account, subscription or usage quotas.
 
 ## Implemented
@@ -19,8 +20,9 @@ They are not account, subscription or usage quotas.
 - Streaming SHA-256 verification.
 - macOS menu-bar Wirl and Finder Service, separate on-demand Studio,
   cancellation and safe close, native appearance, login-start settings and an
-  optional experimental Shift-drag gesture.
-- Searchable Studio navigation, compact sidebar, workspace shortcuts and
+  optional experimental Hold Shift and Automatic drag modes.
+- Studio Home, grouped searchable navigation, compact sidebar, Settings,
+  progressive image/export controls, workspace shortcuts and
   reduced-motion-aware transitions.
 - A static website with interactive prepared samples and availability filters.
 

@@ -143,22 +143,39 @@ final class WirlPanel: NSPanel {
       onAction(files, action)
     }
     contentView = view
+    let animate = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    if animate { alphaValue = 0 }
     if dragging {
       orderFrontRegardless()
     } else {
       NSApp.activate(ignoringOtherApps: true)
-      let animate = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-      if animate { alphaValue = 0 }
       makeKeyAndOrderFront(nil)
       makeFirstResponder(view)
-      if animate {
-        NSAnimationContext.runAnimationGroup { context in
-          context.duration = 0.12
-          animator().alphaValue = 1
-        }
+    }
+    if animate {
+      NSAnimationContext.runAnimationGroup { context in
+        context.duration = 0.14
+        animator().alphaValue = 1
       }
     }
   }
+  private var closing = false
+  override func close() {
+    guard !closing else { return }
+    closing = true
+    ignoresMouseEvents = true
+    guard isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+      super.close()
+      return
+    }
+    NSAnimationContext.runAnimationGroup({ context in
+      context.duration = 0.1
+      animator().alphaValue = 0
+    }, completionHandler: { [weak self] in
+      Task { @MainActor [weak self] in self?.finishClose() }
+    })
+  }
+  private func finishClose() { super.close() }
   func activateActionForTesting(_ title: String) -> Bool {
     guard let view = contentView as? WirlView,
       let button = view.actionButtons.first(where: { $0.title == title })

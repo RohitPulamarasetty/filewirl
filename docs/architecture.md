@@ -25,13 +25,13 @@ The CLI uses a private per-user OS file lock to admit one processing job across 
 
 ## Native macOS shell
 
-`apps/macos` is an AppKit menu-bar process. It inspects selected files asynchronously before constructing the available Wirl actions. The chooser and Finder Service open a keyboard-accessible panel; optional Shift-drag uses a nonactivating panel and native file-URL drop registration. Drop payloads must match the inspected selection. The experimental gesture is disabled by default.
+`apps/macos` is an AppKit menu-bar process. It inspects selected files asynchronously before constructing the available Wirl actions. The chooser and Finder Service open a keyboard-accessible panel; optional Hold Shift or Automatic drag mode uses a nonactivating panel and native file-URL drop registration. Drop payloads must match the inspected selection. The experimental gesture is disabled by default.
 
 Each operation starts the bundled CLI through Foundation Process with fixed executable and argument arrays, a minimal environment and bounded JSON output/diagnostics. No shell interprets filenames. One serial batch reports real worker stages and result paths, with cancellation forwarded to its child. No webview or codec is resident in the idle shell. The macOS build script packages the worker, optimized brand derivatives and license notices into a locally signed development bundle.
 
 Automated checks cover action availability, radial geometry and cancellation before process launch. A native button-to-worker conversion has been tested on Apple silicon. Finder gestures, protected-folder chooser access, VoiceOver, multiple displays/Spaces and signed distribution require further interactive validation. Compilation and geometry tests do not establish that integration evidence.
 
-The experimental Shift gesture installs a mouse observer only after opt-in.
+Experimental drag Wirl installs a mouse observer only after opt-in.
 Disabling it removes observation and its polling timer; ordinary startup does
 not access the drag pasteboard for this feature. Failed observer registration
 leaves the gesture disabled and the file chooser remains available.
@@ -44,7 +44,7 @@ The native chooser issues opaque selection tokens. Renderer commands accept toke
 
 Edit trials use the same validated worker conversion and shared UI settings as Save. The narrow `preview_edits` command accepts one original token, typed options and an optional watermark token; it rejects export-folder attachments. A host-created temporary directory owns the encoded trial, then the bounded display renderer returns a PNG data URI and the actual trial dimensions/byte count. The directory is explicitly removed before the response or job-admission release, including worker failure/cancellation. A trial creates no saved-result token or Reveal action and preserves existing saved results. One cancellation signal covers both the worker and display renderer; close waits for job cleanup. The frontend queue also serializes trials with thumbnail/main preview decoders. Settings changes mark a trial stale; Save processes the current originals again rather than treating an old preview as a saved file. Neither byte equality nor source identity is guaranteed if inputs change between Preview and Save.
 
-Studio provides image format, quality, target-byte, resize, rotation and flip controls, per-file batch results, on-demand previews, cancellation and native reveal. A sun/moon toggle saves appearance locally; Use system restores OS appearance. Website and Studio share a 480 ms circular reveal with reduced-motion and unsupported-WebView fallbacks. Studio checks native window focus: active views use the circular reveal; inactive views use a bounded surface fade because their animation clocks may be throttled. Native window chrome follows the selected appearance through Tauri. The About dialog provides the software license and packaged third-party notices. Actual native-webview IPC, output pixels, cancellation and close-during-encoding have been exercised on Apple silicon macOS. Browser mock tests establish UI behavior only. Native chooser permissions, assistive technology, Windows/Linux GUI integration and release packaging need separate acceptance; Linux portal dependencies also need maintenance review before distribution. Other category-specific processing engines remain unimplemented.
+Studio provides image format, quality, target-byte, resize, rotation and flip controls, per-file batch results, on-demand previews, cancellation and native reveal. A sun/moon toggle saves appearance locally; Settings → Appearance → Follow system restores OS appearance. Home lists working tools, grouped navigation keeps GIF tools with images, and Settings explains output defaults, privacy and shortcuts. Website and Studio share a 480 ms circular reveal with reduced-motion and unsupported-WebView fallbacks. Studio checks native window focus: active views use the circular reveal; inactive views use a bounded surface fade because their animation clocks may be throttled. Native window chrome follows the selected appearance through Tauri. The About dialog provides the software license and packaged third-party notices. Actual native-webview IPC, output pixels, cancellation and close-during-encoding have been exercised on Apple silicon macOS. Browser mock tests establish UI behavior only. Native chooser permissions, assistive technology, Windows/Linux GUI integration and release packaging need separate acceptance; Linux portal dependencies also need maintenance review before distribution. Other category-specific processing engines remain unimplemented.
 
 Studio’s file utility workspace hashes any regular file through the same worker
 and admission lease as image jobs. The chooser issues opaque input tokens;
@@ -103,3 +103,6 @@ Colour channels are unpremultiplied using the un-clipped filtered alpha before
 alpha is clamped for output. Invisible RGB cannot bleed into visible pixels, and
 Lanczos alpha overshoot does not brighten edge colours. Cancellation is checked
 during coefficient construction and source/destination row processing.
+
+See [native Wirl integration](wirl-platforms.md) for the implemented drag modes,
+platform APIs, supported fallbacks and remaining physical acceptance tests.

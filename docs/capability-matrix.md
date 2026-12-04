@@ -1,0 +1,70 @@
+# Capability and acceptance matrix
+
+This is the implementation inventory, not a promise of release availability.
+“Core tested” means repository tests cover the implemented route and its stated
+limits; it does not mean every requested edge case or platform has passed.
+macOS is a developer preview. Windows/Linux GUI, installers, signing and
+notarization remain unverified. Format combinations inherit every input's
+admission rules; extensions alone do not establish a capability.
+
+| Family / input formats | Operation | Implementation | Processing evidence / limits | Native acceptance |
+| --- | --- | --- | --- | --- |
+| JPEG/JPG, PNG, WebP, TIFF, BMP, ICO, GIF | Convert, batch export | Implemented | Core format tests; static 8-bit RGB/gray only, TIFF single page, ICO largest representation, GIF one full-canvas frame | macOS worker suite; Windows/Linux GUI open |
+| Same static inputs | Lossless compression | Implemented for PNG/WebP | PNG effort and lossless WebP tests; no guaranteed reduction; GIF palette conversion changes colours | macOS worker suite |
+| Same static inputs | Lossy quality and target size | Implemented for JPEG/lossy WebP | Actual complete encoded bytes, bounded quality/downscale search; WebP alpha retained | macOS worker suite |
+| Same static inputs | Resize dimensions/percentage/aspect | Implemented | Core geometry, colour and bounded-resampling tests; unsupported profiles rejected | macOS worker suite |
+| Same static inputs | Crop, rotate, flip | Implemented | Oriented pixel bounds; originals preserved | macOS worker suite; physical overlay interaction open |
+| Same static inputs | Metadata view/remove/selected retention | Implemented with limits | Bounded EXIF allowlist; ICC separate; no EXIF retention in BMP/ICO/GIF | macOS worker suite |
+| Same static inputs | DPI adjustment | Missing | No route | None |
+| Same static inputs | Transparency, colour profiles, orientation | Implemented with limits | Core colour/alpha tests; non-RGB/HDR/LUT unsupported; GIF binary alpha policy | Independent native fixture decoding |
+| Same static inputs | Text/image watermark, canvas, borders | Implemented | Core linear-light compositing and profile tests; bundled font coverage bounded | macOS worker suite |
+| Same static inputs | Preview and before/after | Implemented | Bounded 2048px sRGB preview; trial encoding measures actual bytes | Native IPC suite and browser contracts |
+| Same static inputs | Horizontal/vertical/grid merge, contact sheet | Missing | No route | None |
+| Same static inputs | Split image into tiles | Missing | No route | None |
+| Same static inputs | One PDF, separate PDFs, mixed-image PDF | Missing | No route | None |
+| SVG | Offline rasterization | Missing | No route; must disable external resources and bound rendering | None |
+| AVIF, HEIC, HEIF | Decode/convert | Missing | No installed route advertised | None |
+| ICO | Multiple-resolution generation | Implemented | Core directory/payload/size/colour tests, 1–256px sizes | macOS worker suite; Windows shell acceptance open |
+| GIF animation | Inspect, extract one/all composited frames | Implemented | Timing/disposal/interlace tests; 200 frames, 12M canvas pixels, bounded aggregate work/output | Native worker plus independent Pillow/Chromium checks |
+| GIF/WebP/other animation | Resize/compress/convert animation | Missing | Static paths reject animation | None |
+| PDF | Merge, split, extract/delete/reorder/rotate pages | Missing in current branch | No current engine route | None |
+| PDF | Page previews and drag ordering | Missing | No current engine route | None |
+| PDF | Compress, rasterize, extract text/images | Missing | No current engine route | None |
+| PDF | Page numbers, watermarks, crop, page size | Missing | No current engine route | None |
+| PDF | Password protection/unlock, metadata | Missing | No current engine route | None |
+| PDF | OCR/searchable PDF | Missing | Needs bundled engine/languages and validated text layer | None |
+| PDF | Repair, content-removing redaction, validated PDF/A | Missing | Must verify semantics; no superficial fallback | None |
+| DOCX/DOC/ODT, PPTX/PPT/ODP, XLSX/XLS/ODS | Convert, PDF, text extraction | Missing | Needs reliable offline office adapter and font/layout corpus | None |
+| TXT/Markdown/RTF/HTML/EPUB | Convert, PDF, extraction, merge | Missing | Needs explicit supported edges and offline resource policy | None |
+| CSV/TSV/JSON/XML/YAML | Format/convert/merge | Missing | Needs typed schema, encoding and entity policy | None |
+| Text/data | Encoding conversion | Missing | No route | None |
+| MP3/WAV/FLAC/AAC/M4A/OGG/Opus/AIFF | Convert/compress/bitrate/sample rate/channels | Missing | No bundled route | None |
+| Same audio | Trim, merge, volume/normalize, silence, fades, batch | Missing | No bundled route | None |
+| Same audio | Metadata view/edit/remove | Missing | No bundled route | None |
+| MP4/MOV/MKV/WebM/AVI and engine-supported containers | Convert/compress/target size/resolution/frame rate | Missing | No bundled route | None |
+| Same video | Trim/split/merge/crop/rotate/flip/speed | Missing | No bundled route | None |
+| Audio/video | Extract/remove/replace audio | Missing | No bundled route | None |
+| Video/GIF | GIF/video conversion, frames/thumbnails | Missing | No bundled route | None |
+| Same video | Subtitle embedding/extraction, metadata removal | Missing | No bundled route | None |
+| Same video | Hardware acceleration | Missing | Requires platform/codec-specific reliability evidence | None |
+| ZIP/TAR/GZIP/7Z/BZIP2/XZ | Create/extract/inspect/password/batch | Missing | Needs traversal/link/resource/CRC/conflict/cancel tests | None |
+| Any regular file | Streaming SHA-256/expected-hash verification | Implemented | Fixed-size reads, source-change/cancel tests; no source writes | macOS worker suite |
+| Files/folders | Batch rename, duplicate detection | Missing | Needs collision-safe planning; no automatic deletions | None |
+| Files | Split/join, general metadata | Missing | No route | None |
+| Mixed supported files | Combined document PDF, ZIP, grouped export | Missing | No route; image batches are separate per-file commits | None |
+| macOS Wirl | Chooser/Finder Service → real worker | Implemented | Swift action/geometry checks and native processing suite | Physical chooser permissions/VoiceOver still open |
+| macOS Wirl | Automatic/Hold Shift global drag | Experimental, opt-in | Native observer, new file-drag generation, validated drop payload, cancel tests | Physical Finder/Spaces/scaling/multiple displays open |
+| Windows Wirl | Native global integration | Missing | OLE destination API research documented separately | None |
+| Linux Wirl | Native global integration | Missing | Wayland destination restrictions documented separately | None |
+| Studio | Home, grouped/collapsible navigation, search, Settings | Implemented | Browser layout/keyboard/axe contracts | Native compilation/worker separate from physical acceptance |
+| Website/Studio/Wirl | Appearance | Implemented separately | Shared palette; website/Studio transitions; native Wirl appearance | Cross-process preference synchronization still missing |
+| macOS distribution | Install/update local app | Implemented development installer | Staged signature validation and rollback; no clobber | Ad-hoc only; Developer ID/notarization missing |
+| Windows/Linux distribution | Installers/tray/file manager | Missing/unverified | Source builds are not installers | None |
+
+No category is marked complete. Next image gates remain SVG, modern codecs,
+animated editing, image assembly/splitting and images-to-PDF, with runtime and
+resource acceptance. The engine's typed `capabilities` output is authoritative
+for current static conversions. Studio's `tools.ts` is only navigation metadata;
+a unified cross-family capability registry remains to be implemented as new
+engines are integrated. See [architecture](architecture.md) for precise existing
+bounds and [Wirl platforms](wirl-platforms.md) for OS APIs and limitations.

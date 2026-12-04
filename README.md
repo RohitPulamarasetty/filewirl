@@ -50,7 +50,7 @@ cargo run -p filewirl-cli -- checksum download.zip
 
 Use the toolchain in `rust-toolchain.toml`. See [contributing](CONTRIBUTING.md) for builds/tests and the [processing architecture](docs/architecture.md) for format, colour, resource and cancellation limits.
 
-The macOS Wirl and Studio image workspace connect to the same verified tools. Studio compares original and saved images side by side, with measured file sizes. It also calculates SHA-256 checksums for regular files, with batch results and comparison against an expected hash. These are development builds available from source. Additional processing tools remain planned; see the [implementation roadmap](docs/roadmap.md). The website’s feature catalogue distinguishes working source features, development work and planned tools.
+The macOS Wirl and Studio image workspace connect to the same verified tools. Studio opens with a simple Home screen, grouped tool navigation and appearance settings. Native Wirl offers experimental Hold Shift and Automatic drag modes; see the [platform integration limits](docs/wirl-platforms.md). Studio compares original and saved images side by side, with measured file sizes. It also calculates SHA-256 checksums for regular files, with batch results and comparison against an expected hash. These are development builds available from source. Additional processing tools remain planned; see the [implementation roadmap](docs/roadmap.md). The website’s feature catalogue distinguishes working source features, development work and planned tools.
 
 ### Explore the website
 

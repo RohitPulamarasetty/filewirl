@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     NSApp.servicesProvider = self
     NSUpdateDynamicServices()
-    let gestureEnabled = UserDefaults.standard.bool(forKey: "shiftGesture")
+    let gestureMode = WirlDragMode.stored()
     monitor.onGesture = { [weak self] files in self?.present(files, dragging: true) }
     monitor.onEnd = { [weak self] mouseUp in
       guard let self else { return }
@@ -56,7 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.wheel = nil
       }
     }
-    monitor.setEnabled(gestureEnabled)
+    monitor.setMode(gestureMode)
     gestureItem.state = monitor.enabled ? .on : .off
     if let index = CommandLine.arguments.firstIndex(of: "--smoke"),
       index + 1 < CommandLine.arguments.count
@@ -93,9 +93,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     menu.addItem(.separator())
     gestureItem = NSMenuItem(
-      title: "Experimental Shift-drag Wirl", action: #selector(toggleGesture), keyEquivalent: "")
+      title: "Experimental drag Wirl", action: #selector(toggleGesture), keyEquivalent: "")
     gestureItem.target = self
-    gestureItem.state = UserDefaults.standard.bool(forKey: "shiftGesture") ? .on : .off
+    gestureItem.state = WirlDragMode.stored() != .off ? .on : .off
     menu.addItem(gestureItem)
     let preferences = NSMenuItem(
       title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
@@ -149,14 +149,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var infos: [ImageInfo] = []
         for file in files { infos.append(try await Engine.inspect(file, active: process)) }
         guard invocation == ticket else { return }
-        if dragging
-          && (NSEvent.pressedMouseButtons & 1 == 0 || !NSEvent.modifierFlags.contains(.shift))
+        if dragging && !monitor.mode.acceptsDrag(
+          mousePressed: NSEvent.pressedMouseButtons & 1 != 0,
+          shiftPressed: NSEvent.modifierFlags.contains(.shift))
         {
           return
         }
         let actions = WirlAction.forSelection(infos)
         wheel = WirlPanel(
-          files: files, actions: actions, dragging: dragging, requireShift: dragging
+          files: files, actions: actions, dragging: dragging, requireShift: dragging && monitor.mode == .shift
         ) { [weak self] selected, action in self?.perform(selected, action: action) }
         if CommandLine.arguments.contains("--smoke") {
           if let path = argument("--capture"), let view = wheel?.contentView,
@@ -355,13 +356,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
   @objc private func toggleGesture() {
     let enabled = !monitor.enabled
-    guard monitor.setEnabled(enabled) else {
+    guard monitor.setMode(enabled ? .shift : .off) else {
       gestureItem.state = .off
       showError(
         "Mouse observation could not start. Use Choose images or the Finder Service instead.")
       return
     }
-    UserDefaults.standard.set(enabled, forKey: "shiftGesture")
+    UserDefaults.standard.set(monitor.mode.rawValue, forKey: "wirlDragMode")
     gestureItem.state = enabled ? .on : .off
   }
   private func resizeSettings() -> [String: any Sendable]? {
@@ -422,15 +423,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let alert = NSAlert()
     alert.messageText = "Filewirl settings"
     alert.informativeText =
-      "Filewirl stays in the menu bar when Studio closes. Use the Finder Quick Action or enable Shift-drag to bring Wirl to your files. Shift-drag is experimental and may conflict with other apps. All processing stays on this Mac."
-    let view = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 116))
+      "Filewirl stays in the menu bar when Studio closes. Use the Finder Service or enable experimental drag Wirl. Automatic mode watches for a new file drag; Hold Shift requires the modifier too. File managers may not expose their drag data, and gestures need runtime testing on your Mac. All processing stays on this Mac."
+    let view = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 156))
     let login = NSButton(checkboxWithTitle: "Start Filewirl when I log in", target: nil, action: nil)
-    login.frame = NSRect(x: 0, y: 76, width: 340, height: 24)
+    login.frame = NSRect(x: 0, y: 126, width: 340, height: 24)
     login.state = SMAppService.mainApp.status == .enabled ? .on : .off
-    let gesture = NSButton(checkboxWithTitle: "Show Wirl with Shift-drag (experimental)", target: nil, action: nil)
-    gesture.frame = NSRect(x: 0, y: 42, width: 340, height: 24)
-    gesture.state = monitor.enabled ? .on : .off
+    let gestureLabel = NSTextField(labelWithString: "Drag Wirl (experimental)")
+    gestureLabel.frame = NSRect(x: 0, y: 98, width: 340, height: 20)
+    let gesture = NSPopUpButton(frame: NSRect(x: 0, y: 66, width: 340, height: 26))
+    gesture.addItems(withTitles: WirlDragMode.allCases.map(\.title))
+    gesture.selectItem(at: WirlDragMode.allCases.firstIndex(of: monitor.mode) ?? 0)
+    gesture.setAccessibilityLabel("Drag Wirl mode")
     view.addSubview(login)
+    view.addSubview(gestureLabel)
     view.addSubview(gesture)
     let label = NSTextField(labelWithString: "Appearance")
     label.frame = NSRect(x: 0, y: 6, width: 100, height: 20)
@@ -450,10 +455,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       let theme = FilewirlTheme.allCases[appearance.selectedSegment]
       UserDefaults.standard.set(theme.rawValue, forKey: "appearance")
       NSApp.appearance = theme.appearance
-      let requested = gesture.state == .on
-      if monitor.setEnabled(requested) {
-        UserDefaults.standard.set(requested, forKey: "shiftGesture")
-        gestureItem.state = requested ? .on : .off
+      let requested = WirlDragMode.allCases[gesture.indexOfSelectedItem]
+      if monitor.setMode(requested) {
+        UserDefaults.standard.set(requested.rawValue, forKey: "wirlDragMode")
+        gestureItem.state = monitor.enabled ? .on : .off
       } else {
         showError("macOS could not start the drag observer. Use the Finder Quick Action or image chooser.")
       }

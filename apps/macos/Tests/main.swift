@@ -132,6 +132,77 @@ check(monitor.setEnabled(false) && removed == 1, "Repeated disable must not remo
 check(monitor.setEnabled(true) && installed == 2, "Re-enable creates a fresh observer")
 monitor.setEnabled(false)
 check(removed == 2, "Re-enabled observation is also released")
+for mode in WirlDragMode.allCases {
+  for pressed in [false, true] {
+    for shifted in [false, true] {
+      check(mode.acceptsDrag(mousePressed: pressed, shiftPressed: shifted)
+        == (pressed && (mode == .automatic || (mode == .shift && shifted))),
+        "Preflight and observation use the same modifier and mouse-release policy")
+    }
+  }
+}
+// A fresh drag-board generation is required even in automatic mode.
+check(WirlDragMode.stored(in: defaults) == .off, "Drag observation is opt-in")
+defaults.set(true, forKey: "shiftGesture")
+check(WirlDragMode.stored(in: defaults) == .shift, "Migrate the existing Shift preference")
+defaults.set("automatic", forKey: "wirlDragMode")
+check(WirlDragMode.stored(in: defaults) == .automatic, "Persist automatic mode")
+defaults.set("invalid", forKey: "wirlDragMode")
+check(WirlDragMode.stored(in: defaults) == .off, "Unknown modes must not install observation")
+var generation = 10
+var held = true
+var shift = false
+var payload = [URL(fileURLWithPath: "/tmp/filewirl-gesture.png")]
+var fileReads = 0
+var gestures = 0
+var endings: [Bool] = []
+let automatic = DragMonitor(install: { _ in UUID() }, remove: { _ in },
+  changeCount: { generation }, readFiles: { fileReads += 1; return payload },
+  mousePressed: { held }, shiftPressed: { shift })
+automatic.onGesture = { _ in gestures += 1 }
+automatic.onEnd = { endings.append($0) }
+check(automatic.setMode(.automatic), "Automatic mode installs a native observer")
+automatic.event(.leftMouseDown)
+automatic.poll()
+check(gestures == 0 && fileReads == 0, "Old drag-board contents never trigger Wirl")
+generation += 1
+automatic.poll()
+automatic.poll()
+check(gestures == 1 && fileReads == 1, "Automatic mode activates once without Shift")
+held = false
+automatic.poll()
+check(endings == [true], "Mouse release ends the active gesture")
+held = true
+automatic.event(.leftMouseDown)
+automatic.poll()
+check(gestures == 1, "A second drag cannot reuse the previous payload")
+generation += 1
+payload = [URL(string: "https://example.invalid/image.png")!]
+automatic.poll()
+check(gestures == 1, "Non-file drags are rejected")
+payload = Array(repeating: URL(fileURLWithPath: "/tmp/filewirl.png"), count: 101)
+automatic.poll()
+check(gestures == 1, "Oversized selections do not launch preflight")
+automatic.setMode(.shift)
+automatic.event(.leftMouseDown)
+generation += 1
+payload = [URL(fileURLWithPath: "/tmp/filewirl.png")]
+automatic.poll()
+check(gestures == 1, "Shift mode waits for the modifier")
+shift = true
+automatic.poll()
+check(gestures == 2, "Shift mode activates on fresh file data with Shift")
+shift = false
+automatic.poll()
+check(endings == [true, false], "Releasing Shift cancels the gesture")
+automatic.setMode(.automatic)
+automatic.event(.leftMouseDown)
+generation += 1
+automatic.poll()
+check(gestures == 3, "Switching modes begins a new observed session")
+automatic.setMode(.off)
+check(endings == [true, false, false] && !automatic.enabled,
+  "Turning Wirl off cancels the active gesture and stops observing")
 let unavailable = DragMonitor(
   install: { _ in nil }, remove: { _ in fatalError("No observer to remove") }, changeCount: { 0 })
 check(
