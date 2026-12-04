@@ -47,6 +47,11 @@ enum Palette {
   }
 }
 struct WirlGeometry {
+  static func shortcutIndex(_ characters: String?, count: Int) -> Int? {
+    guard let characters, characters.count == 1, let number = Int(characters),
+      number >= 1, number <= count else { return nil }
+    return number - 1
+  }
   static func frame(at point: NSPoint, inside screen: NSRect, diameter: CGFloat = 430) -> NSRect {
     let side = min(diameter, screen.width, screen.height)
     return NSRect(
@@ -212,6 +217,7 @@ private final class WirlView: NSView {
     registerForDraggedTypes([.fileURL])
     setAccessibilityRole(.group)
     setAccessibilityLabel("Filewirl contextual actions")
+    setAccessibilityHelp("Use arrow keys to choose, Return to run, or Escape to cancel. Number keys run the corresponding action.")
     for (index, action) in actions.enumerated() {
       let button = NSButton(title: action.title, target: self, action: #selector(choose(_:)))
       button.tag = index
@@ -232,8 +238,9 @@ private final class WirlView: NSView {
       button.imagePosition = .imageAbove
       button.wantsLayer = true
       button.layer?.backgroundColor = NSColor.clear.cgColor
-      button.toolTip = action.detail
+      button.toolTip = "\(action.detail) · Shortcut \(index + 1)"
       button.setAccessibilityLabel(action.title + ". " + action.detail)
+      button.setAccessibilityHelp("Press \(index + 1) to run this action, or choose with arrow keys and Return.")
       let angle = CGFloat(index) * 2 * .pi / CGFloat(actions.count)
       let radius = bounds.width * 0.335
       button.frame = NSRect(
@@ -263,6 +270,13 @@ private final class WirlView: NSView {
     name.toolTip = name.stringValue
     name.frame = NSRect(x: bounds.midX - 53, y: bounds.midY - 66, width: 106, height: 15)
     addSubview(name)
+    let hint = NSTextField(labelWithString: "← → Choose   ↵ Run   Esc Cancel")
+    hint.alignment = .center
+    hint.font = .systemFont(ofSize: 9, weight: .medium)
+    hint.textColor = Palette.muted
+    hint.frame = NSRect(x: bounds.midX - 105, y: 10, width: 210, height: 14)
+    hint.setAccessibilityElement(false)
+    addSubview(hint)
   }
   required init?(coder: NSCoder) { fatalError("Programmatic view") }
   override func viewDidChangeEffectiveAppearance() {
@@ -357,6 +371,15 @@ private final class WirlView: NSView {
   }
   override func mouseExited(with event: NSEvent) { highlight(nil) }
   override func keyDown(with event: NSEvent) {
+    if !event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+      super.keyDown(with: event)
+      return
+    }
+    if let index = WirlGeometry.shortcutIndex(event.charactersIgnoringModifiers, count: actions.count) {
+      highlight(index)
+      onAction?(files, actions[index])
+      return
+    }
     switch event.keyCode {
     case 53: onCancel?()
     case 36, 76: if let selected { onAction?(files, actions[selected]) }
@@ -365,6 +388,9 @@ private final class WirlView: NSView {
         (event.keyCode == 123 || event.keyCode == 126
           || (event.keyCode == 48 && event.modifierFlags.contains(.shift))) ? -1 : 1
       highlight(((selected ?? (step > 0 ? -1 : 0)) + step + actions.count) % actions.count)
+      if let selected {
+        NSAccessibility.post(element: actionButtons[selected], notification: .focusedUIElementChanged)
+      }
     default: super.keyDown(with: event)
     }
   }
