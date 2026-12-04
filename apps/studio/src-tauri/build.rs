@@ -22,6 +22,8 @@ fn main() {
             "run_job",
             "image_pdf_layout",
             "create_image_pdf",
+            "combine_layout",
+            "combine_images",
             "compatible_image_tools",
             "open_result",
             "open_wirl_settings",

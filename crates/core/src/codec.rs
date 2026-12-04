@@ -647,7 +647,7 @@ pub fn convert(
     })
 }
 
-fn encode(
+pub(crate) fn encode(
     img: &DynamicImage,
     to: Format,
     quality: u8,

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-combine-images"
+description = "Enables the combine_images command without any pre-configured scope."
+commands.allow = ["combine_images"]
+
+[[permission]]
+identifier = "deny-combine-images"
+description = "Denies the combine_images command without any pre-configured scope."
+commands.deny = ["combine_images"]

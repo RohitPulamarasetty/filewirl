@@ -24,6 +24,8 @@
     "allow-run-job",
     "allow-image-pdf-layout",
     "allow-create-image-pdf",
+    "allow-combine-layout",
+    "allow-combine-images",
     "allow-compatible-image-tools",
     "allow-open-result",
     "allow-open-wirl-settings",

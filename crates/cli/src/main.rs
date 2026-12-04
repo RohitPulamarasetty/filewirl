@@ -37,6 +37,15 @@ enum Command {
         #[arg(long, default_value = "{}")]
         options: String,
     },
+    /// Combine images into one new image: a row, column, grid or labelled contact sheet.
+    CombineImages {
+        #[arg(required = true)]
+        input: Vec<PathBuf>,
+        #[arg(long)]
+        output_dir: Option<PathBuf>,
+        #[arg(long, default_value = "{}")]
+        options: String,
+    },
     /// Inspect a supported static image without converting it.
     Inspect { input: PathBuf },
     /// Create a validated image beside the input, or in an existing directory.
@@ -354,6 +363,45 @@ fn main() -> ExitCode {
                 output_dir,
             };
             match filewirl_core::images_to_pdf(&request, &cancel, &|_| {}) {
+                Ok(result) => {
+                    emit(&json!(result));
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    emit(&json!({"error":e.code(),"message":safe_message(&e)}));
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Command::CombineImages {
+            input,
+            output_dir,
+            options,
+        } => {
+            let _lease = match worker_gate::acquire(&cancel) {
+                Ok(lease) => lease,
+                Err(error) => {
+                    emit(&json!({"error":error.code(),"message":safe_message(error)}));
+                    return ExitCode::FAILURE;
+                }
+            };
+            let options = match serde_json::from_str::<filewirl_core::CombineOptions>(&options) {
+                Ok(v) => v,
+                Err(_) => {
+                    emit(
+                        &json!({"error":"invalid_options","message":"Expected typed combine options."}),
+                    );
+                    return ExitCode::FAILURE;
+                }
+            };
+            let request = filewirl_core::CombineRequest {
+                protocol: 1,
+                operation: filewirl_core::CombineOperation::CombineImages,
+                inputs: input,
+                options,
+                output_dir,
+            };
+            match filewirl_core::combine_images(&request, &cancel, &|_| {}) {
                 Ok(result) => {
                     emit(&json!(result));
                     ExitCode::SUCCESS
@@ -724,6 +772,7 @@ fn worker(cancel: &Cancellation) -> ExitCode {
         });
     match operation.as_deref() {
         Some("images_to_pdf") => return image_pdf_worker(&bytes, cancel),
+        Some("combine_images") => return combine_worker(&bytes, cancel),
         Some(op) if op.starts_with("pdf_") => return pdf::worker(&bytes, cancel),
         _ => {}
     }
@@ -804,6 +853,44 @@ fn image_pdf_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
         }
     };
     match filewirl_core::images_to_pdf(&request, cancel, &|p| {
+        emit(
+            &json!({"protocol":1,"event":"stage","stage":p.stage,"completed_items":p.completed,"total_items":p.total}),
+        )
+    }) {
+        Ok(result) => {
+            emit(&json!({"protocol":1,"event":"completed","result":result}));
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":e.code(),"message":safe_message(&e)}),
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn combine_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
+    let request: filewirl_core::CombineRequest = match serde_json::from_slice(bytes) {
+        Ok(v) => v,
+        Err(_) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":"invalid_request","message":"Expected typed images and combine settings."}),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    emit(&json!({"protocol":1,"event":"stage","stage":"waiting"}));
+    let _lease = match worker_gate::acquire(cancel) {
+        Ok(v) => v,
+        Err(e) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":e.code(),"message":safe_message(&e)}),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    match filewirl_core::combine_images(&request, cancel, &|p| {
         emit(
             &json!({"protocol":1,"event":"stage","stage":p.stage,"completed_items":p.completed,"total_items":p.total}),
         )
