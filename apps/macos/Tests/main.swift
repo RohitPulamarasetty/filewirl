@@ -263,4 +263,16 @@ for link in ["filewirl://settings", "filewirl://settings/"] {
 for link in ["https://settings", "filewirl://convert", "filewirl://settings/files", "filewirl://settings?mode=automatic", "filewirl://settings#dark", "filewirl://user@settings", "filewirl://settings:123"] {
   check(!isWirlSettingsLink(URL(string:link)!), "A settings link cannot carry file paths or mutations")
 }
-print("\(checks) native appearance, geometry, availability, gesture, cancellation and target-size checks passed")
+
+for count in 1...7 {
+  for number in 1...count {
+    check(WirlGeometry.shortcutIndex(String(number), count: count) == number - 1,
+      "Wirl number shortcuts map to the visible operation order")
+  }
+  for value in ["0", "8", "9", "10", "-1", "x", "", " "] {
+    check(WirlGeometry.shortcutIndex(value, count: count) == nil,
+      "Unavailable number shortcuts cannot activate an operation")
+  }
+}
+
+print("\(checks) native appearance, geometry, availability, gesture, cancellation, shortcuts and target-size checks passed")
