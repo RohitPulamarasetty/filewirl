@@ -24,6 +24,7 @@
   import NavIcon from "./NavIcon.svelte";
   import { applyScale, clampScale, maxScale, minScale, modKey, savedScale, scaleShortcut, stepScale } from "./interfaceScale";
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
+  import HistoryWorkspace, { type HistoryEntry } from "./HistoryWorkspace.svelte";
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -1065,6 +1066,18 @@
       });
       results = receipt.results;
       failures = receipt.failures;
+      if (results.length || failures.length)
+        void recordHistory({
+          operation: imageToolId,
+          title: selectedTool?.title ?? "Image editor",
+          files: files.length,
+          failed: failures.length,
+          cancelled: receipt.cancelled,
+          input_formats: [...new Set(files.map((f) => f.info.format))],
+          input_bytes: files.reduce((n, f) => n + (f.info.bytes ?? 0), 0),
+          outputs: results.map((r) => ({ id: r.id, bytes: r.bytes, width: r.width, height: r.height })),
+          settings: historySettings(),
+        });
       status = receipt.cancelled
         ? `Stopped. ${results.length} completed file${results.length === 1 ? "" : "s"} kept.`
         : `${results.length} new file${results.length === 1 ? " is" : "s are"} ready${failures.length ? `; ${failures.length} could not be processed` : ""}.`;
@@ -1075,6 +1088,33 @@
     } finally {
       busy = false;
     }
+  }
+  let historyVersion = $state(0);
+  /** Settings safe to reuse later: session-only tokens are dropped. */
+  function historySettings() {
+    const v = captureSettings();
+    return { ...v, outputFolder: null, outputMode: v.outputMode === "folder" ? "originals" : v.outputMode, watermarkImage: null, imageWatermarkEnabled: false };
+  }
+  async function recordHistory(record: Record<string, unknown>) {
+    try {
+      await invoke("history_record", { record });
+      historyVersion++;
+    } catch {
+      /* History is optional; processing results are unaffected. */
+    }
+  }
+  function repeatFromHistory(entry: HistoryEntry) {
+    if (busy || utilityBusy || choosing) return;
+    if (entry.operation === "all") {
+      remember();
+      navigateTool(0, false);
+      imageToolId = "all";
+      needsTool = false;
+    } else activateImageTool(entry.operation);
+    const saved = entry.settings as ReturnType<typeof captureSettings> | null;
+    if (saved && typeof saved === "object" && "format" in saved)
+      restoreSettings({ ...captureSettings(), ...saved, outputFolder: null, watermarkImage: null });
+    status = `${entry.title} is ready with the settings you used before.`;
   }
   async function cancel() {
     editAbort?.abort();
@@ -1863,18 +1903,18 @@
         <div><h2>Keyboard shortcuts</h2><dl><dt>Find a tool</dt><dd>{modKey} K</dd><dt>Toggle sidebar</dt><dd>{modKey} \</dd><dt>Back · Forward</dt><dd>{modKey} [ · {modKey} ]</dd><dt>Interface size</dt><dd>{modKey} + · {modKey} − · {modKey} 0</dd><dt>Images · Activity · Utilities · Frames</dt><dd>{modKey} 1–4</dd></dl></div>
       </section>
     {/if}
-    {#if pdfOpened || imagePdf}<div hidden={!imagePdf}><ImagesPdfWorkspace {files} onchoose={(append=false)=>choose(append)} bind:busy={utilityBusy} smoke={pdfSmoke}/></div>{/if}
+    {#if pdfOpened || imagePdf}<div hidden={!imagePdf}><ImagesPdfWorkspace {files} onchoose={(append=false)=>choose(append)} onsaved={(saved)=>recordHistory({operation:"images-pdf",title:"Images to PDF",files:files.length,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy} smoke={pdfSmoke}/></div>{/if}
     {#if !imagePdf && !home && !settings && !utilities && !animations}
       <section class="heading">
         <div>
-          <h1 tabindex="-1">{activity ? "Recent results" : needsTool?"Images":selectedTool?.title??"Image tools"}</h1>
+          <h1 tabindex="-1">{activity ? "History" : needsTool?"Images":selectedTool?.title??"Image tools"}</h1>
           <p>
             {activity
-              ? "Your latest exports. Saved files stay on disk when Studio closes."
+              ? "Open, find or repeat your recent work."
               : needsTool?(files.length?`${files.length} images ready. Choose what to do next.`:"Convert, refine and create. All on your computer."):selectedTool?.description??"Edit, compare, and save new copies."}
           </p>
         </div>
-        {#if files.length||activity}<button class="choose" onclick={() => choose(true)} disabled={busy || choosing}>
+        {#if files.length&&!activity}<button class="choose" onclick={() => choose(true)} disabled={busy || choosing}>
           {choosing ? "Opening chooser…" : "+ Choose images"}
         </button>{/if}
       </section>
@@ -1882,13 +1922,8 @@
       {#if files.length&&!activity&&!needsTool}<div class="operation-picker"><ChoiceSelect label="Image tool" value={imageToolId} searchable disabled={busy||choosing} options={[{value:'all',label:'Full image editor'},...toolRegistry.filter(t=>t.group!=="Utilities"&&t.id!=="animation"&&(!allowedTools||allowedTools.includes(t.id))).map(t=>({value:t.id,label:t.title}))]} onchange={id=>{if(id==='all'){remember();imageToolId='all';}else activateImageTool(id);}}/><button class="crop-reset" onclick={()=>{remember();needsTool=true;}} disabled={busy||choosing}>Browse tools</button></div>{/if}
       {#if needsTool&&!activity}<div class="category-intro"><button class="preview-edit" onclick={()=>{remember();needsTool=false;imageToolId="all";if(matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;}}>Full image editor</button><p>Choose a focused tool below, or combine edits in one workspace.</p></div><ToolCatalog bind:query={imageQuery} allowed={(allowedTools??toolRegistry.map(t=>t.id)).filter(id=>id!=="checksum")} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>
       {:else if activity}
-        <section class="session" aria-label="Completed files">
-          {#if !results.length}<div class="session-empty">
-              <span aria-hidden="true">↗</span>
-              <h2>No completed files yet.</h2>
-              <p>Your completed files will appear here during this session.</p>
-              <button onclick={() => (activity = false)}>Back to images</button>
-            </div>{/if}
+        {#if results.length}<section class="session" aria-label="Completed files">
+          <h2 class="session-title">This session</h2>
           {#each results as result}<article>
               <span class="file-glyph" aria-hidden="true">↗</span>
               <div>
@@ -1900,12 +1935,13 @@
               </div>
               <button
                 onclick={() => reveal(result.id)}
-                aria-label={`Reveal ${result.name} in Finder`}
+                aria-label={`Show ${result.name} in folder`}
               >
-                Reveal ↗
+                Show in folder
               </button>
             </article>{/each}
-        </section>
+        </section>{/if}
+        <HistoryWorkspace version={historyVersion} onrepeat={repeatFromHistory} disabled={busy || utilityBusy || choosing} />
       {:else if !files.length}
         <section class="empty tool-empty" style={`--op:${operationHue[selectedTool?.icon??"convert"]}`}>
           <div class="empty-drop" class:ready={dropReady}>

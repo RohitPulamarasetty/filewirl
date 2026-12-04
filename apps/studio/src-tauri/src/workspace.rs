@@ -1,3 +1,4 @@
+use crate::history::{History, HistoryView, StoredEntry, StoredOutput};
 use crate::runner::{self, ActiveJob};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use filewirl_core::{Cancellation, Crop, Format, ImageInfo, Options};
@@ -1642,19 +1643,7 @@ fn open_result(state: State<'_, Workspace>, id: String) -> Result<(), String> {
         .get(&id)
         .cloned()
         .ok_or("This result expired.")?;
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("/usr/bin/open")
-            .arg(path)
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        Ok(())
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = path;
-        Err("Opening results is not implemented on this platform yet.".into())
-    }
+    crate::platform::open(&path)
 }
 
 #[tauri::command]
@@ -1828,20 +1817,122 @@ fn reveal_result(state: State<'_, Workspace>, id: String) -> Result<(), String> 
         .get(&id)
         .cloned()
         .ok_or("This result expired.")?;
-    #[cfg(target_os = "macos")]
+    crate::platform::reveal(&path)
+}
+
+#[derive(Deserialize)]
+struct HistoryOutputRequest {
+    id: String,
+    bytes: u64,
+    width: u32,
+    height: u32,
+}
+#[derive(Deserialize)]
+struct HistoryRequest {
+    operation: String,
+    title: String,
+    files: u32,
+    failed: u32,
+    cancelled: bool,
+    input_formats: Vec<String>,
+    input_bytes: u64,
+    outputs: Vec<HistoryOutputRequest>,
+    settings: Option<serde_json::Value>,
+}
+#[tauri::command]
+fn history_list(history: State<'_, History>) -> HistoryView {
+    history.view()
+}
+/// Records a finished operation. Output paths are resolved natively from the
+/// session's result tokens; the renderer never supplies a path.
+#[tauri::command]
+fn history_record(
+    state: State<'_, Workspace>,
+    history: State<'_, History>,
+    record: HistoryRequest,
+) -> Result<bool, String> {
+    let settings_size = record
+        .settings
+        .as_ref()
+        .map(|v| v.to_string().len())
+        .unwrap_or(0);
+    if record.operation.len() > 40
+        || record.title.len() > 120
+        || record.input_formats.len() > 32
+        || record.outputs.len() > 100_000
+        || settings_size > 64 * 1024
     {
-        std::process::Command::new("/usr/bin/open")
-            .arg("-R")
-            .arg(path)
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        Ok(())
+        return Err("This history record is too large.".into());
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = path;
-        Err("Reveal is not implemented on this platform yet.".into())
+    let outputs: Vec<StoredOutput> = {
+        let inner = state.inner.lock().unwrap();
+        record
+            .outputs
+            .iter()
+            .filter_map(|o| {
+                inner.outputs.get(&o.id).map(|path| StoredOutput {
+                    name: path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                    path: path.clone(),
+                    bytes: o.bytes,
+                    width: o.width,
+                    height: o.height,
+                })
+            })
+            .collect()
+    };
+    let mut output_formats: Vec<String> = Vec::new();
+    for output in &outputs {
+        let ext = output
+            .path
+            .extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_else(|| "folder".into());
+        if !output_formats.contains(&ext) {
+            output_formats.push(ext);
+        }
     }
+    history.record(StoredEntry {
+        id: uuid::Uuid::new_v4().to_string(),
+        at_ms: crate::history::now_ms(),
+        operation: record.operation,
+        title: record.title,
+        files: record.files,
+        failed: record.failed,
+        cancelled: record.cancelled,
+        input_formats: record.input_formats,
+        output_formats,
+        input_bytes: record.input_bytes,
+        output_bytes: outputs.iter().map(|o| o.bytes).sum(),
+        outputs,
+        settings: record.settings,
+    })
+}
+#[tauri::command]
+fn history_remove(history: State<'_, History>, id: String) -> Result<(), String> {
+    history.remove(&id)
+}
+#[tauri::command]
+fn history_clear(history: State<'_, History>) -> Result<(), String> {
+    history.clear()
+}
+#[tauri::command]
+fn history_configure(
+    history: State<'_, History>,
+    enabled: bool,
+    retention_days: u32,
+) -> Result<(), String> {
+    history.configure(enabled, retention_days)
+}
+#[tauri::command]
+fn history_open(history: State<'_, History>, id: String, index: usize) -> Result<(), String> {
+    crate::platform::open(&history.output_path(&id, index)?)
+}
+#[tauri::command]
+fn history_reveal(history: State<'_, History>, id: String, index: usize) -> Result<(), String> {
+    crate::platform::reveal(&history.output_path(&id, index)?)
 }
 #[tauri::command]
 fn license_text(app: tauri::AppHandle, third_party: Option<bool>) -> Result<String, String> {
@@ -2110,8 +2201,18 @@ pub fn start() {
             Some(args[index + 1..].iter().map(PathBuf::from).collect());
     }
     workspace.smoke_image_pdf = args.iter().any(|arg| arg == "--image-pdf");
+    let smoke = workspace.smoke_receipt.is_some();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .setup(move |app| {
+            // Smoke runs never read or write the person's real history.
+            let history = match app.path().app_data_dir() {
+                Ok(folder) if !smoke => History::load(folder.join("history.json")),
+                _ => History::disabled(),
+            };
+            app.manage(history);
+            Ok(())
+        })
         .manage(workspace)
         .invoke_handler(tauri::generate_handler![
             selection,
@@ -2143,7 +2244,14 @@ pub fn start() {
             inspect_image_metadata,
             cancel_job,
             reveal_result,
-            license_text
+            license_text,
+            history_list,
+            history_record,
+            history_remove,
+            history_clear,
+            history_configure,
+            history_open,
+            history_reveal
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::DragDrop(event) = event {
