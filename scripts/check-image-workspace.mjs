@@ -2199,7 +2199,7 @@ try {
       assert.equal(await intent.inputValue(),'Make image smaller');
       await page.getByRole('button',{name:'Go forward',exact:true}).click();
       await page.getByRole('heading',{name:'Compress images',exact:true,level:1}).waitFor();
-      await page.getByRole('button',{name:'Browse tools',exact:true}).click();
+      await page.getByRole('navigation',{name:'Location'}).getByRole('button',{name:'Images',exact:true}).click();
       await page.getByRole('button',{name:'Watermark images',exact:true}).click();
       await page.getByRole('textbox',{name:'Watermark text',exact:true}).fill('Keep my settings');
       await selectWorkspace('Settings');
