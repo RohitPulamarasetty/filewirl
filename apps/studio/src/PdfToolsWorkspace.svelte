@@ -98,6 +98,7 @@
   let completed = $state(0);
   let total = $state(0);
   let saved = $state<PdfSaved | null>(null);
+  let savedCard = $state<HTMLElement | null>(null);
 
   const hues = ["#d92d20", "#2563eb", "#0f9f6e", "#c026d3", "#e0820a", "#0891b2", "#7c4ff0", "#4d7c0f"];
   const hue = (id: string) => hues[Math.max(0, documents.findIndex((d) => d.id === id)) % hues.length];
@@ -621,6 +622,9 @@
       onsaved?.({ mode, title: tool?.title ?? "PDF", documents: used, saved });
       status = `${saved.files > 1 ? `${saved.files} PDFs` : saved.name} ready. Originals unchanged.`;
       if (mode === "pdf-protect") password = confirm = "";
+      // The result sits under the settings; bring it into view once it exists.
+      await tick();
+      savedCard?.scrollIntoView({ block: "nearest" });
     } catch (e) {
       error = String(e);
       status = "Nothing was saved. Your originals are unchanged.";
@@ -960,7 +964,7 @@
       {#if busy}<button class="cancel" onclick={cancel}>Cancel</button>{/if}
       {#if busy && stage === "writing" && total > 1}<progress value={completed} max={total} aria-label="Files written"></progress>{/if}
       {#if saved}
-        <div class="pdf-saved">
+        <div class="pdf-saved" bind:this={savedCard}>
           <strong>{saved.name}</strong>
           <p>
             {saved.files > 1 ? `${saved.files} files · ` : ""}{plural(saved.pages, "page")}{saved.protected ? " · Password protected" : ""}
