@@ -20,7 +20,7 @@ scripts/build-macos.sh ../filewirl-build
 open ../filewirl-build/Filewirl.app
 ```
 
-Choose a fresh build directory outside the checkout. The bundle is ad-hoc signed for local development, not notarized or ready for redistribution. Use **Choose images…** in the menu bar, or the Finder **Transform with Filewirl** Service when registered by macOS. Shift-drag is experimental and off by default; it still needs native gesture acceptance testing. macOS may ask for access to protected folders. Grant access through the normal OS dialog or choose files through the file chooser.
+Choose a fresh build directory outside the checkout. The bundle is ad-hoc signed for local development, not notarized or ready for redistribution. Use **Choose images…** in the menu bar, or the Finder **Transform with Filewirl** Service when registered by macOS. Drag Wirl is experimental and off by default; Settings offers Hold Shift and Automatic. It it still needs native gesture acceptance testing. macOS may ask for access to protected folders. Grant access through the normal OS dialog or choose files through the file chooser.
 
 To include the on-demand Studio workspace, also install Node.js 22.12 or newer:
 
@@ -69,8 +69,8 @@ after the new copy verifies. Sources, build caches, fixtures and other applicati
 are preserved. The freshly built source bundle is retained for validation.
 
 In the menu-bar Settings, enable **Start Filewirl when I log in** to register with
-macOS Login Items. System approval may be required. Shift-drag Wirl is a separate
-experimental opt-in. The Finder Service and menu-bar chooser work without Studio.
+macOS Login Items. System approval may be required. Drag Wirl is a separate
+experimental opt-in with Hold Shift and Automatic modes. The Finder Service and menu-bar chooser work without Studio.
 Studio navigation supports tool search (Command/Ctrl-K), workspaces
 (Command/Ctrl-1 through 4), and a remembered compact sidebar (Command/Ctrl-\).
 

@@ -342,6 +342,21 @@ try {
       };
       await page.goto(base);
       await page.waitForLoadState("networkidle");
+      await selectWorkspace("Home");
+      await page.getByRole("heading", { name: "What would you like to do?", exact: true }).waitFor();
+      assert.equal(await page.getByRole("region", { name: "Available tools" }).getByRole("button").count(), 3);
+      assert.equal(await page.locator(".theme-system").count(), 0);
+      await selectWorkspace("Settings");
+      await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
+      assert.equal(await page.getByRole("combobox", { name: "Theme", exact: true }).inputValue(), "system");
+      assert.deepEqual((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations.map(v => v.id), []);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      await selectWorkspace("Home");
+      assert.deepEqual((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations.map(v => v.id), []);
+      if (process.env.FILEWIRL_CAPTURE_DIR) {
+        await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });
+        await page.screenshot({ path: resolve(process.env.FILEWIRL_CAPTURE_DIR, `home-${width}-${theme}.png`) });
+      }
       // Sidebar search, keyboard navigation and persisted compact state use the real UI.
       if (
         await page
@@ -986,6 +1001,8 @@ try {
         true,
       );
 
+      if (!(await page.getByRole("checkbox", { name: "Adjust colours", exact: true }).isVisible()))
+        await page.getByText("More image edits", { exact: true }).click();
       await page
         .getByRole("checkbox", { name: "Adjust colours", exact: true })
         .check();
@@ -1188,6 +1205,7 @@ try {
       await page
         .getByRole("checkbox", { name: "Image watermark", exact: true })
         .uncheck();
+      await page.getByText("Export options", { exact: true }).click();
       await page
         .getByRole("combobox", { name: "Save new files", exact: true })
         .selectOption("folder");
@@ -1747,9 +1765,8 @@ try {
         await page.evaluate(() => StudioAppearance.theme()),
         theme === "light" ? "dark" : "light",
       );
-      if (!(await page.locator(".theme-system").isVisible()))
-        await openNavigation();
-      await page.locator(".theme-system").click();
+      await selectWorkspace("Settings");
+      await page.getByRole("combobox", { name: "Theme", exact: true }).selectOption("system");
       assert.equal(
         await page.evaluate(() => StudioAppearance.preference()),
         "system",
@@ -1763,6 +1780,7 @@ try {
           return start(update);
         };
       });
+      await openNavigation();
       await page.locator(".theme-toggle").click();
       await page.waitForFunction(() => window.__captures === 1);
       await page.waitForFunction(
@@ -1798,7 +1816,8 @@ try {
           !document.documentElement.classList.contains("appearance-changing"),
       );
       await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.locator(".theme-system").click();
+      await selectWorkspace("Settings");
+      await page.getByRole("combobox", { name: "Theme", exact: true }).selectOption("system");
       assert.equal(
         await page.evaluate(() => StudioAppearance.preference()),
         "system",

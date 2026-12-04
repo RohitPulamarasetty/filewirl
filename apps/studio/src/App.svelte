@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tools, findTools } from "./tools";
   import AnimationWorkspace from "./AnimationWorkspace.svelte";
   import MetadataPanel from "./MetadataPanel.svelte";
   import type { MetadataPolicy, MetadataReport } from "./metadata";
@@ -415,6 +416,10 @@
     selectedId;
     comparing = false;
   });
+  let moreEditsOpen = $state(false);
+  let exportOptionsOpen = $state(false);
+  let home = $state(true);
+  let settings = $state(false);
   let activity = $state(false);
   let utilities = $state(false);
   let utilityBusy = $state(false);
@@ -711,6 +716,8 @@
     failures = [];
     after = false;
     activity = false;
+    home = false;
+    settings = false;
     status = files.length
       ? `${files.length} image${files.length === 1 ? "" : "s"} selected. Originals stay untouched.`
       : "Choose a few images to begin.";
@@ -763,7 +770,7 @@
   $effect(() => {
     if (!dropReady) return;
     void invoke("enable_image_drop", {
-      enabled: !animations && !utilities && !activity && !busy && !utilityBusy,
+      enabled: !settings && !animations && !utilities && !activity && !busy && !utilityBusy,
     }).catch(() => {
       error = "Native image drops could not start. Use Choose images.";
     });
@@ -1056,13 +1063,15 @@
   }
   function navigateTool(index: number) {
     if (busy || utilityBusy || choosing) return;
+    home = index === 4;
+    settings = index === 5;
     animations = index === 3;
     utilities = index === 2;
     activity = index === 1;
     toolSearch = "";
     if (matchMedia("(max-width: 850px)").matches) sidebarCollapsed = true;
     void tick().then(() =>
-      document.querySelector<HTMLElement>("main h1")?.focus(),
+      document.querySelector<HTMLElement>("main > section h1, main > div:not([hidden]) h1")?.focus(),
     );
   }
   function closeSidebar() {
@@ -1213,6 +1222,7 @@
           animations = true;
         }
         files = initial.files;
+        home = !initial.files.length && !initial.animation && !initial.checksum && !initial.smoke;
         watermarkImage = initial.watermark ?? null;
         outputFolder = initial.destination ?? null;
         if (initial.destination) outputMode = "folder";
@@ -1326,6 +1336,8 @@
           cropWidth = initial.crop.width;
           cropHeight = initial.crop.height;
         }
+        moreEditsOpen = adjusting || canvasEnabled || borderEnabled || textWatermarkEnabled || imageWatermarkEnabled;
+        exportOptionsOpen = outputMode === "folder" || namingEnabled;
         dropReady = true;
         checksumSmoke = initial.checksum;
         utilities = initial.checksum;
@@ -1361,7 +1373,7 @@
 
 <div
   class:dark
-  class:image-workspace={!animations &&
+  class:image-workspace={!home && !settings && !animations &&
     !utilities &&
     !activity &&
     files.length > 0}
@@ -1407,62 +1419,28 @@
       />
       <kbd aria-hidden="true">⌘ K</kbd>
     </div>
-    <p class="nav-caption">YOUR WORKSPACE</p>
-    <button
-      hidden={!matchesTool(
-        "images convert compress resize crop rotate watermark metadata palette",
-      )}
-      aria-label="Images"
-      title="Images"
-      class:active={!animations && !activity && !utilities}
-      disabled={busy || utilityBusy || choosing}
-      onclick={() => {
-        navigateTool(0);
-      }}
-    >
-      <NavIcon kind="image" /><span class="nav-label">Images</span>
-      <span class="count">{files.length}</span>
-    </button>
-    <button
-      hidden={!matchesTool("this session recent results history")}
-      aria-label="This session"
-      title="This session"
-      class:active={!animations && activity && !utilities}
-      disabled={busy || utilityBusy || choosing}
-      onclick={() => {
-        navigateTool(1);
-      }}
-    >
-      <NavIcon kind="history" /><span class="nav-label">This session</span>
-      <span class="count">{results.length}</span>
-    </button>
-    <button
-      hidden={!matchesTool("file utilities sha256 checksum hash verify")}
-      aria-label="File utilities"
-      title="File utilities"
-      class:active={!animations && utilities}
-      disabled={busy || utilityBusy || choosing}
-      onclick={() => {
-        navigateTool(2);
-      }}
-    >
-      <NavIcon kind="checksum" /><span class="nav-label">File utilities</span>
-    </button>
-    <button
-      hidden={!matchesTool("animation frames gif extract")}
-      aria-label="Animation frames"
-      title="Animation frames"
-      class:active={animations}
-      disabled={busy || utilityBusy || choosing}
-      onclick={() => {
-        navigateTool(3);
-      }}
-    >
-      <NavIcon kind="image" /><span class="nav-label">Animation frames</span>
-    </button>
-    {#if toolSearch && !["images convert compress resize crop rotate watermark metadata palette", "this session recent results history", "file utilities sha256 checksum hash verify", "animation frames gif extract"].some(matchesTool)}
-      <p class="search-empty" role="status">No matching tool.</p>
-    {/if}
+    <nav class="tool-navigation" aria-label="File tools">
+      {#each tools as tool}
+        {#if findTools(toolSearch).includes(tool)}
+          {#if tool.index === 0}<p class="nav-caption">IMAGES</p>{/if}
+          {#if tool.index === 2}<p class="nav-caption">OTHER UTILITIES</p>{/if}
+          <button
+            aria-label={tool.title}
+            title={tool.title}
+            class:active={tool.index === 4 ? home : !home && !settings && (tool.index === 3 ? animations : tool.index === 2 ? utilities : tool.index === 1 ? activity : !animations && !utilities && !activity)}
+            disabled={busy || utilityBusy || choosing}
+            onclick={() => navigateTool(tool.index)}
+          >
+            <NavIcon kind={tool.icon} /><span class="nav-label">{tool.title}</span>
+            {#if tool.index === 0}<span class="count">{files.length}</span>{/if}
+            {#if tool.index === 1}<span class="count">{results.length}</span>{/if}
+          </button>
+        {/if}
+      {/each}
+      {#if toolSearch && !findTools(toolSearch).length}
+        <p class="search-empty" role="status">No matching tool.</p>
+      {/if}
+    </nav>
     <div class="sidebar-note">
       <span class="privacy-dot"></span> Local by design.
       <p>No uploads. No accounts.<br />Your files stay with you.</p>
@@ -1489,15 +1467,11 @@
           </svg>
           <span>{dark ? "Dark" : "Light"}</span>
         </button>
-        <button
-          class="theme-system"
-          title="Follow system appearance"
-          disabled={appearance === "system"}
-          onclick={(event) => changeAppearance("system", event.currentTarget)}
-        >
-          Use system
-        </button>
       </div>
+      <button aria-label="Settings" title="Settings" class:active={settings}
+        disabled={busy || utilityBusy || choosing} onclick={() => navigateTool(5)}>
+        <NavIcon kind="settings" /><span class="nav-label">Settings</span>
+      </button>
       <button
         aria-label="About Filewirl"
         title="About Filewirl"
@@ -1531,7 +1505,7 @@
         </svg>
       </button>
       <span>
-        {animations
+        {home ? "WELCOME TO FILEWIRL" : settings ? "SETTINGS" : animations
           ? "ANIMATION FRAMES"
           : utilities
             ? "FILE UTILITIES"
@@ -1552,7 +1526,39 @@
           {allFramesSmoke}
         />
       </div>{/if}
-    {#if !utilities && !animations}
+    {#if home}
+      <section class="heading"><div><p class="eyebrow">YOUR FILES. YOUR COMPUTER.</p>
+        <h1 tabindex="-1">What would you like to do?</h1>
+        <p>Choose a tool or drop supported images anywhere here.</p></div></section>
+      {#if error}<div role="alert" class="error">{error}</div>{/if}
+      <section class="home-tools" aria-label="Available tools">
+        <button onclick={() => { navigateTool(0); void choose(); }} disabled={choosing}>
+          <NavIcon kind="image" /><strong>Edit images</strong>
+          <span>Convert, compress, resize and more. Save a separate copy.</span><small>Choose images →</small>
+        </button>
+        <button onclick={() => navigateTool(3)}><NavIcon kind="image" /><strong>Extract GIF frames</strong>
+          <span>Save one frame or every frame as images.</span><small>Open animation tools →</small></button>
+        <button onclick={() => navigateTool(2)}><NavIcon kind="checksum" /><strong>Verify a file</strong>
+          <span>Calculate a checksum and compare it with an expected value.</span><small>Open file utilities →</small></button>
+      </section>
+      <p class="home-note">No uploads or accounts. Originals stay untouched.<br />PDF, document, audio, video and archive tools are still being built.</p>
+    {:else if settings}
+      <section class="heading"><div><p class="eyebrow">MAKE IT YOURS</p><h1 tabindex="-1">Settings</h1>
+        <p>Simple defaults, with control when you need it.</p></div></section>
+      <section class="preferences" aria-label="Studio settings">
+        <div><h2>Appearance</h2><p>{appearance === "system" ? "Following your computer’s appearance." : `Using ${appearance} appearance.`}</p>
+          <label for="appearance-preference">Theme</label>
+          <select id="appearance-preference" value={appearance} onchange={(event) => changeAppearance(event.currentTarget.value as AppearancePreference, event.currentTarget)}>
+            <option value="system">Follow system</option><option value="light">Light</option><option value="dark">Dark</option>
+          </select>
+        </div>
+        <div><h2>Wirl and startup</h2><p>On macOS, open Settings from the Filewirl menu-bar icon to configure Wirl and starting at login.</p>
+          <p>Wirl works independently of Studio. Global dragging is currently experimental; the menu-bar chooser and Finder Service are also available.</p></div>
+        <div><h2>Files and privacy</h2><p>Processing happens on this computer. New copies save beside your originals unless you choose another folder in the image workspace. Existing files are never replaced.</p></div>
+        <div><h2>Keyboard shortcuts</h2><dl><dt>Find a tool</dt><dd>⌘ / Ctrl K</dd><dt>Toggle sidebar</dt><dd>⌘ / Ctrl \</dd><dt>Images · Session · Utilities · Frames</dt><dd>⌘ / Ctrl 1–4</dd></dl></div>
+      </section>
+    {/if}
+    {#if !home && !settings && !utilities && !animations}
       <section class="heading">
         <div>
           <p class="eyebrow">{activity ? "THIS SESSION" : "IMAGE WORKSPACE"}</p>
@@ -2207,7 +2213,8 @@
               {#if colourBlocked}<p class="help">
                   This colour profile cannot be resized yet.
                 </p>{/if}
-              <hr />
+              <details class="edit-disclosure" bind:open={moreEditsOpen}>
+                <summary>More image edits</summary>
               <label class="check">
                 <input
                   type="checkbox"
@@ -2455,6 +2462,7 @@
                   selected original. Applies before the text watermark.
                 </p>
               {/if}
+              </details>
               <hr />
               <MetadataPanel
                 bind:open={metadataOpen}
@@ -2479,6 +2487,8 @@
                 savedAvailable={!!output}
                 onextract={extractPalette}
               />
+              <details class="edit-disclosure" bind:open={exportOptionsOpen}>
+                <summary>Export options</summary>
               <label class="input-row">
                 Save new files<select bind:value={outputMode}>
                   <option value="originals">Beside originals</option><option
@@ -2527,6 +2537,7 @@
                   {"Use {name}, {width}, {height}, {format} and {n}. The extension is added. Existing files receive a number and are never replaced."}
                 </p>
               {/if}
+              </details>
               <label class="input-row rotation">
                 Rotation<select bind:value={rotate}>
                   <option value={0}>None</option><option value={90}>
