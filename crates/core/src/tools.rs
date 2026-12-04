@@ -1,0 +1,226 @@
+//! Shipped tool discovery. Processing admission remains specific to each engine.
+use crate::{Format, ImageInfo};
+use serde::Serialize;
+#[derive(Debug, Clone, Serialize)]
+pub struct ToolCapability {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub description: &'static str,
+    pub group: &'static str,
+    pub icon: &'static str,
+    pub keywords: &'static str,
+    pub input_formats: Vec<&'static str>,
+    pub animation: &'static str,
+}
+pub fn tool_capabilities() -> Vec<ToolCapability> {
+    let inputs = Format::INPUTS
+        .iter()
+        .map(|f| match f {
+            Format::Jpeg => "jpeg",
+            Format::Png => "png",
+            Format::Webp => "webp",
+            Format::Tiff => "tiff",
+            Format::Bmp => "bmp",
+            Format::Ico => "ico",
+            Format::Gif => "gif",
+            Format::Svg => "svg",
+        })
+        .collect::<Vec<_>>();
+    let records = [
+        (
+            "convert",
+            "Convert images",
+            "Save images in another format.",
+            "Convert",
+            "convert",
+            "jpg jpeg png webp tiff tif bmp ico gif svg format conversion",
+        ),
+        (
+            "compress",
+            "Compress images",
+            "Choose quality or a measured file-size limit.",
+            "Optimise",
+            "compress",
+            "smaller size compression 100kb 200kb 500kb 1mb quality jpeg webp png",
+        ),
+        (
+            "resize",
+            "Resize images",
+            "Change dimensions while keeping proportions.",
+            "Edit",
+            "resize",
+            "width height dimensions percentage scale enlarge",
+        ),
+        (
+            "crop",
+            "Crop images",
+            "Keep the part you want with a visual crop.",
+            "Edit",
+            "crop",
+            "cut trim rectangle aspect ratio",
+        ),
+        (
+            "rotate",
+            "Rotate and flip",
+            "Turn images or mirror them.",
+            "Edit",
+            "rotate",
+            "rotation clockwise counterclockwise horizontal vertical",
+        ),
+        (
+            "adjust",
+            "Adjust colours",
+            "Change exposure, contrast and saturation.",
+            "Edit",
+            "adjust",
+            "photo editor grayscale exposure contrast saturation colour color",
+        ),
+        (
+            "watermark",
+            "Watermark images",
+            "Add text or a logo to a batch.",
+            "Privacy",
+            "watermark",
+            "branding overlay text logo opacity",
+        ),
+        (
+            "canvas",
+            "Canvas and borders",
+            "Add padding, backgrounds or a border.",
+            "Create",
+            "canvas",
+            "padding border frame background canvas",
+        ),
+        (
+            "metadata",
+            "Image metadata",
+            "Inspect EXIF/GPS or remove it from new copies.",
+            "Privacy",
+            "metadata",
+            "privacy exif gps camera copyright metadata remove",
+        ),
+        (
+            "palette",
+            "Extract colours",
+            "Find dominant colours without changing a file.",
+            "Create",
+            "palette",
+            "palette dominant colors colours hex",
+        ),
+        (
+            "icons",
+            "Create icons",
+            "Build ICO files with multiple sizes.",
+            "Create",
+            "icons",
+            "favicon ico app icons resolutions",
+        ),
+        (
+            "images-pdf",
+            "Images to PDF",
+            "Arrange mixed images into one document or separate PDFs.",
+            "Create",
+            "pdf",
+            "document pages pdf print combine merge images to pdf",
+        ),
+        (
+            "animation",
+            "Extract GIF frames",
+            "Save one frame or a complete frame collection.",
+            "Create",
+            "frames",
+            "animated gif animation frame extraction",
+        ),
+        (
+            "checksum",
+            "Verify a file",
+            "Calculate SHA-256 and compare an expected hash.",
+            "Utilities",
+            "checksum",
+            "integrity checksum sha256 hash verify",
+        ),
+    ];
+    records
+        .into_iter()
+        .map(
+            |(id, title, description, group, icon, keywords)| ToolCapability {
+                id,
+                title,
+                description,
+                group,
+                icon,
+                keywords,
+                input_formats: match id {
+                    "animation" => vec!["gif"],
+                    "checksum" => vec!["any_regular_file"],
+                    _ => inputs.clone(),
+                },
+                animation: if id == "animation" {
+                    "gif_frames"
+                } else if id == "checksum" {
+                    "any"
+                } else {
+                    "static_only"
+                },
+            },
+        )
+        .collect()
+}
+pub fn compatible_tools(infos: &[ImageInfo]) -> Vec<ToolCapability> {
+    tool_capabilities()
+        .into_iter()
+        .filter(|t| match t.id {
+            "checksum" => true,
+            "animation" => false,
+            "resize" | "adjust" | "canvas" | "watermark" | "palette" | "icons" | "images-pdf" => {
+                !infos.is_empty() && infos.iter().all(|i| i.colour_editable)
+            }
+            _ => !infos.is_empty(),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn compatibility_filters_profile_dependent_routes_and_static_animation() {
+        let mut info = ImageInfo {
+            format: Format::Png,
+            width: 40,
+            height: 20,
+            bytes: 200,
+            has_alpha: true,
+            has_icc_profile: false,
+            colour_editable: true,
+            orientation_normalized: false,
+            icon_images: Vec::new(),
+        };
+        let ids = |infos: &[ImageInfo]| {
+            compatible_tools(infos)
+                .into_iter()
+                .map(|t| t.id)
+                .collect::<Vec<_>>()
+        };
+        assert!(ids(&[info.clone()]).contains(&"images-pdf"));
+        assert!(!ids(&[info.clone()]).contains(&"animation"));
+        info.colour_editable = false;
+        let filtered = ids(&[info]);
+        for id in ["images-pdf", "adjust", "resize", "watermark", "palette"] {
+            assert!(!filtered.contains(&id));
+        }
+        assert!(filtered.contains(&"convert"));
+        assert_eq!(ids(&[]), vec!["checksum"]);
+        let tools = tool_capabilities();
+        let unique = tools
+            .iter()
+            .map(|t| t.id)
+            .collect::<std::collections::HashSet<_>>();
+        assert_eq!(unique.len(), tools.len());
+        assert!(
+            tools
+                .iter()
+                .all(|t| !t.input_formats.contains(&"heic") && !t.input_formats.contains(&"avif"))
+        );
+    }
+}

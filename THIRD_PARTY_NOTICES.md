@@ -30,3 +30,8 @@ tiny-skia and bounded XML/font support from the exact lockfile resolution. All
 required transitive license texts are retained in both Rust inventories. System
 font discovery and external SVG image loading are disabled. Filewirl Sans retains
 its OFL terms when used for SVG text as well as watermarks.
+
+Image-to-PDF creation uses lopdf 0.48.0 under MIT, with default features disabled.
+Its pinned transitive dependencies, including encoding_rs's additional BSD terms,
+retain their full notices in both Rust inventories. The PDFKit acceptance probe
+is a development-only test and is not distributed in application bundles.

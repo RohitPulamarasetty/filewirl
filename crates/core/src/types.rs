@@ -806,6 +806,8 @@ pub enum Error {
     TargetTooSmall,
     #[error("The source changed during processing. No result was committed.")]
     InputChanged,
+    #[error("PDF processing failed: {0}")]
+    Pdf(String),
     #[error("The completed output failed validation.")]
     InvalidOutput,
     #[error("No safe output name is available.")]
@@ -828,6 +830,7 @@ impl Error {
             Self::Colour => "unsupported_colour",
             Self::TargetTooSmall => "target_unreachable",
             Self::InputChanged => "input_changed",
+            Self::Pdf(_) => "pdf_failure",
             Self::InvalidOutput => "invalid_output",
             Self::CollisionLimit => "output_collision",
             Self::Io(_) => "file_access",
