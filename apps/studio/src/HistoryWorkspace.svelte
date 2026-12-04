@@ -179,7 +179,7 @@
             <strong>{entry.title}</strong>
             <span class="history-meta">
               {summary(entry)}{#if entry.input_formats.length} · {entry.input_formats.join(", ").toUpperCase()} → {entry.output_formats.join(", ").toUpperCase()}{/if}
-              · {size(entry.output_bytes)}{#if saving(entry)} <em>{saving(entry)}</em>{/if}
+              · {size(entry.output_bytes)}{#if saving(entry)}{" · "}<em>{saving(entry)}</em>{/if}
             </span>
             {#if first}<span class="history-file" class:missing={!first.available}>
                 {first.name}{#if entry.outputs.length > 1} and {entry.outputs.length - 1} more{/if}{#if entry.folder} · in {entry.folder}{/if}{#if !first.available} · moved or deleted{/if}

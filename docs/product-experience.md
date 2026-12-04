@@ -6,11 +6,16 @@ UI state holds opaque file IDs rather than host paths.
 
 ## Studio workspace
 
-Home searches implemented operations by title, format and common intentions.
-The Images category contains image workflows, including GIF frame extraction
-and image-to-PDF creation. Unsupported file families are not Studio navigation
-entries. Favourite and recent collections persist locally; Home search and
-filters survive a visit to a tool.
+Home shows one section per file family (Images, PDF, Files), each with a link
+into that family's page, and its filter chips choose a family. Family pages
+group their tools into subgroups: Images into convert and compress, edit,
+create and privacy; PDF into arrange pages and optimise and protect. Home
+search covers every implemented operation by title, format and common
+intentions. Unsupported file families are not Studio navigation entries.
+Favourite and recent collections persist locally; Home search and filters
+survive a visit to a tool. Images dropped on Home open the image tools; PDFs
+dropped on Home (or a Finder Open of PDFs) open Organise PDF pages with those
+documents; a mixed drop is refused with an explanation.
 
 Back/Forward buttons, Alt+Left/Right and Command/Control+[ / ] restore the
 visited tool and its processing settings. History is bounded to 40 entries and
@@ -50,6 +55,11 @@ motion zeroes transition durations. Operations use one coloured tile family,
 the website catalogue. Navigation glyphs stay monochrome. Home groups tools
 into intent shelves; search requires every word to match and otherwise falls
 back to ranked partial matches.
+
+Settings groups common choices first (theme, interface size, where copies
+go, history, Wirl) as labelled rows; keyboard shortcuts sit in a collapsed
+section. Command/Control 1–5 open Home, Images, PDF, File utilities and
+History in sidebar order.
 
 Command+ / Command− / Command 0 on macOS, and Control on Windows and Linux,
 scale the whole interface between 75% and 200% using native webview zoom

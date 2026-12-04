@@ -282,6 +282,8 @@ struct Workspace {
     smoke_edit_preview: bool,
     smoke_crop: Option<Crop>,
     pending_open_paths: Mutex<Option<Vec<PathBuf>>>,
+    /// PDFs dropped or opened outside the PDF workspace, waiting for it to open.
+    pending_pdf_paths: Mutex<Option<Vec<PathBuf>>>,
     drop_enabled: AtomicBool,
     drop_updates: Mutex<Option<Channel<ImageDropUpdate>>>,
     drop_cancel: Mutex<Option<Arc<Cancellation>>>,
@@ -409,12 +411,22 @@ fn selected_with_cancel(path: PathBuf, cancel: &Cancellation) -> Result<Selected
 #[derive(Clone, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 enum ImageDropUpdate {
-    Hover { count: usize },
+    Hover {
+        count: usize,
+    },
     Leave,
     Loading,
-    Accepted { files: Vec<Selected> },
+    Accepted {
+        files: Vec<Selected>,
+    },
+    /// Only PDFs arrived: the page opens the PDF workspace, which takes them.
+    Pdfs {
+        count: usize,
+    },
     Cancelled,
-    Failed { message: String },
+    Failed {
+        message: String,
+    },
 }
 #[tauri::command]
 fn subscribe_interface_zoom(state: State<'_, Workspace>, updates: Channel<i8>) {
@@ -543,6 +555,19 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
                 let _ = updates.send(ImageDropUpdate::Failed {
                     message: "Drop at least one image.".into(),
                 });
+                return;
+            }
+            let pdfs = paths.iter().filter(|p| pdf::is_pdf(p)).count();
+            if pdfs > 0 {
+                let update = if pdfs == paths.len() {
+                    *state.pending_pdf_paths.lock().unwrap() = Some(paths.clone());
+                    ImageDropUpdate::Pdfs { count: pdfs }
+                } else {
+                    ImageDropUpdate::Failed {
+                        message: "Drop images or PDFs, not both at once.".into(),
+                    }
+                };
+                let _ = updates.send(update);
                 return;
             }
             if state.choosing.swap(true, Ordering::AcqRel) {

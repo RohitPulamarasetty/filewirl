@@ -96,6 +96,7 @@
     | { state: "hover"; count: number }
     | { state: "leave" | "loading" | "cancelled" }
     | { state: "accepted"; files: FileItem[] }
+    | { state: "pdfs"; count: number }
     | { state: "failed"; message: string };
   let dropReady = $state(false);
   let dropSmoke = $state(false);
@@ -887,6 +888,12 @@
     }
     dropState = "idle";
     choosing = false;
+    if (update.state === "pdfs") {
+      // The PDF workspace collects the dropped documents once it opens.
+      remember();
+      activateImageTool("pdf-organize");
+      return;
+    }
     if (update.state === "accepted") {
       acceptImages(update.files);
       if (dropSmoke) {
@@ -1508,9 +1515,10 @@
         event.preventDefault();
         sidebarCollapsed = false;
         void tick().then(() => searchInput?.focus());
-      } else if (/^[1-4]$/.test(event.key)) {
+      } else if (/^[1-5]$/.test(event.key)) {
         event.preventDefault();
-        navigateTool(Number(event.key) - 1);
+        // Home, Images, PDF, File utilities, History: the sidebar order.
+        navigateTool([4, 0, 6, 2, 1][Number(event.key) - 1]);
       } else if (event.key === "\\") {
         event.preventDefault();
         toggleSidebar();
@@ -1960,44 +1968,54 @@
     {#if home}
       <section class="home-hero">
         <div class="home-intro"><h1 tabindex="-1">Your files, made simple.</h1>
-          <p>Convert, compress and edit images right on your computer. Nothing is uploaded, and your originals are never changed.</p></div>
-        <section class="home-drop" aria-label="Add images first">
+          <p>Convert, compress, edit and organise images and PDFs right on your computer. Nothing is uploaded, and your originals are never changed.</p></div>
+        <section class="home-drop" aria-label="Add files">
           <div class="drop-art" aria-hidden="true"><span class="sheet s1"></span><span class="sheet s2"></span><span class="sheet s3"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V6m-4 4 4-4 4 4M6 18.5h12"/></svg></span></div>
-          <div><strong>Drop images to see what you can do.</strong><p>Or choose a tool below, then add your files.</p></div>
-          <button class="choose" onclick={()=>choose()} disabled={choosing}>Choose images</button>
+          <div><strong>Drop files to see what you can do.</strong><p>Images open the image tools; PDFs open the page organiser.</p></div>
+          <div class="home-drop-actions">
+            <button class="choose" onclick={()=>choose()} disabled={choosing}>Choose images</button>
+            <button class="secondary" onclick={()=>{remember();activateImageTool("pdf-organize");}} disabled={choosing||busy||utilityBusy}>Choose PDFs</button>
+          </div>
         </section>
       </section>
       {#if error}<div role="alert" class="error">{error}</div>{/if}
-      <ToolCatalog onselect={activateImageTool} disabled={busy||utilityBusy||choosing} bind:query={catalogQuery} bind:group={catalogGroup} bind:filter={catalogFilter}/>
+      <ToolCatalog layout="home" onselect={activateImageTool} onopen={(family)=>{remember();navigateTool(family==="images"?0:family==="pdf"?6:2);}} disabled={busy||utilityBusy||choosing} bind:query={catalogQuery} bind:group={catalogGroup} bind:filter={catalogFilter}/>
     {:else if settings}
       <section class="heading"><div><p class="eyebrow">MAKE IT YOURS</p><h1 tabindex="-1">Settings</h1>
         <p>Simple defaults, with control when you need it.</p></div></section>
       <section class="preferences" aria-label="Studio settings">
-        <div><h2>Appearance</h2><p>{appearance === "system" ? "Following your computer’s appearance." : `Using ${appearance} appearance.`}</p>
-          <label for="appearance-preference">Theme</label>
-          <select id="appearance-preference" value={appearance} onchange={(event) => changeAppearance(event.currentTarget.value as AppearancePreference, event.currentTarget)}>
-            <option value="system">Follow system</option><option value="light">Light</option><option value="dark">Dark</option>
-          </select>
-        </div>
-        <div><h2>Interface size</h2><p>Scale text, controls and panels together. Image zoom is separate.</p>
-          <div class="scale-control" role="group" aria-label="Interface size">
-            <button aria-label="Smaller interface" onclick={()=>setInterfaceScale(stepScale(interfaceScale,-1))} disabled={interfaceScale<=minScale}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9"/></svg></button>
-            <output aria-live="polite" aria-label="Current interface size">{Math.round(interfaceScale*100)}%</output>
-            <button aria-label="Larger interface" onclick={()=>setInterfaceScale(stepScale(interfaceScale,1))} disabled={interfaceScale>=maxScale}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9"/></svg></button>
-            <button class="scale-reset" onclick={()=>setInterfaceScale(1)} disabled={interfaceScale===1}>Reset</button>
-          </div>
-          <p class="help">{modKey} + and {modKey} − change the size; {modKey} 0 resets it.</p>
-        </div>
-        <div><h2>Wirl and startup</h2><p>Choose when Wirl appears and whether Filewirl starts when you log in.</p>
-          {#if hostSettings}<button class="choose" onclick={async()=>{try{await invoke("open_wirl_settings");}catch(e){error=message(e);}}}>Open Wirl settings</button>{:else}<p>Open the combined macOS app to configure Wirl, or use Settings from its menu-bar icon.</p>{/if}
-          <p>Wirl works independently of Studio. Global dragging is currently experimental; the menu-bar chooser and Finder Service are also available.</p></div>
-        <div><h2>Files and privacy</h2><p>Processing happens on this computer. New copies save beside your originals unless you choose another folder in the image workspace. Existing files are never replaced.</p></div>
-        <div><h2>Keyboard shortcuts</h2><dl><dt>Find a tool</dt><dd>{modKey} K</dd><dt>Toggle sidebar</dt><dd>{modKey} \</dd><dt>Back · Forward</dt><dd>{modKey} [ · {modKey} ]</dd><dt>Interface size</dt><dd>{modKey} + · {modKey} − · {modKey} 0</dd><dt>Images · Activity · Utilities · Frames</dt><dd>{modKey} 1–4</dd></dl></div>
+        <section class="pref-group" aria-labelledby="pref-general"><h2 id="pref-general">General</h2>
+          <div class="pref-row"><div><strong id="pref-theme">Theme</strong><p>{appearance === "system" ? "Following your computer’s appearance." : `Always ${appearance}.`}</p></div>
+            <div class="segmented" role="radiogroup" aria-labelledby="pref-theme">
+              {#each [["system","System"],["light","Light"],["dark","Dark"]] as [value,label]}
+                <label><input type="radio" name="appearance-preference" {value} checked={appearance===value} onchange={(event) => changeAppearance(value as AppearancePreference, event.currentTarget)}/>{label}</label>
+              {/each}
+            </div></div>
+          <div class="pref-row"><div><strong>Interface size</strong><p>Text, controls and panels scale together. {modKey} + and {modKey} − also work; {modKey} 0 resets.</p></div>
+            <div class="scale-control" role="group" aria-label="Interface size">
+              <button aria-label="Smaller interface" onclick={()=>setInterfaceScale(stepScale(interfaceScale,-1))} disabled={interfaceScale<=minScale}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9"/></svg></button>
+              <output aria-live="polite" aria-label="Current interface size">{Math.round(interfaceScale*100)}%</output>
+              <button aria-label="Larger interface" onclick={()=>setInterfaceScale(stepScale(interfaceScale,1))} disabled={interfaceScale>=maxScale}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9"/></svg></button>
+              <button class="scale-reset" onclick={()=>setInterfaceScale(1)} disabled={interfaceScale===1}>Reset</button>
+            </div></div>
+        </section>
+        <section class="pref-group" aria-labelledby="pref-files"><h2 id="pref-files">Files and privacy</h2>
+          <div class="pref-row"><div><strong>Where new copies go</strong><p>Beside the originals, unless you pick a folder in a tool. Existing files are never replaced and nothing is uploaded.</p></div></div>
+          <div class="pref-row"><div><strong>History</strong><p>A private list of what you made, kept on this computer. Choose how long it lasts or turn it off.</p></div>
+            <button class="secondary" onclick={()=>navigateTool(1)}>Manage history</button></div>
+        </section>
+        <section class="pref-group" aria-labelledby="pref-wirl"><h2 id="pref-wirl">Wirl and startup</h2>
+          <div class="pref-row"><div><strong>Wirl</strong><p>Choose when Wirl appears and whether Filewirl starts when you log in. Global dragging is experimental; the menu-bar chooser and Finder Service also work.</p></div>
+            {#if hostSettings}<button class="secondary" onclick={async()=>{try{await invoke("open_wirl_settings");}catch(e){error=message(e);}}}>Open Wirl settings</button>{:else}<p class="pref-note">Open the combined macOS app, or use Settings from the Wirl menu-bar icon.</p>{/if}</div>
+        </section>
+        <details class="pref-group pref-advanced"><summary><h2>Keyboard shortcuts</h2></summary>
+          <dl><dt>Find a tool</dt><dd><kbd>{modKey}</kbd><kbd>K</kbd></dd><dt>Home · Images · PDF · Utilities · History</dt><dd><kbd>{modKey}</kbd><kbd>1–5</kbd></dd><dt>Toggle sidebar</dt><dd><kbd>{modKey}</kbd><kbd>\</kbd></dd><dt>Back · Forward</dt><dd><kbd>{modKey}</kbd><kbd>[</kbd> · <kbd>{modKey}</kbd><kbd>]</kbd></dd><dt>Interface size</dt><dd><kbd>{modKey}</kbd><kbd>+</kbd> · <kbd>{modKey}</kbd><kbd>−</kbd> · <kbd>{modKey}</kbd><kbd>0</kbd></dd></dl>
+        </details>
       </section>
     {/if}
     {#if pdfOpened || imagePdf}<div hidden={!imagePdf}><ImagesPdfWorkspace {files} onchoose={(append=false)=>choose(append)} onsaved={(saved)=>recordHistory({operation:"images-pdf",title:"Images to PDF",files:files.length,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy} smoke={pdfSmoke}/></div>{/if}
     {#if pdfTools || pdfToolsOpened}<div hidden={!pdfTools}>
-      {#if !pdfMode}<section class="heading"><div><h1 tabindex="-1">PDF</h1><p>Merge, split and arrange pages. Every tool works on copies, offline.</p></div></section>
+      {#if !pdfMode}<section class="heading"><div><h1 tabindex="-1">PDF tools</h1><p>Arrange, compress and protect documents. Every tool works on copies, offline.</p></div></section>
         <ToolCatalog allowed={pdfToolIds} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
       <div hidden={!pdfMode}><PdfToolsWorkspace mode={pdfWorkspaceMode} active={pdfTools && !!pdfMode} bind:busy={utilityBusy} onsaved={recordPdf}/></div>
     </div>{/if}
@@ -3200,8 +3218,8 @@
       <NavIcon kind="image" />
       <h2>
         {dropState === "loading"
-          ? "Opening your images…"
-          : `Drop ${dropCount === 1 ? "your image" : `${dropCount} images`}`}
+          ? "Opening your files…"
+          : `Drop ${dropCount === 1 ? "your file" : `${dropCount} files`}`}
       </h2>
       <p>
         {dropState === "loading"

@@ -104,7 +104,7 @@ fn file_name(path: &std::path::Path) -> String {
         .into_owned()
 }
 
-fn is_pdf(path: &std::path::Path) -> bool {
+pub(super) fn is_pdf(path: &std::path::Path) -> bool {
     path.extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
 }
@@ -499,8 +499,18 @@ pub(super) fn subscribe_pdf_drop(state: State<'_, Workspace>, updates: Channel<P
     *state.pdf_drop_updates.lock().unwrap() = Some(updates);
 }
 #[tauri::command]
-pub(super) fn enable_pdf_drop(state: State<'_, Workspace>, enabled: bool) {
+pub(super) fn enable_pdf_drop(window: tauri::Window, state: State<'_, Workspace>, enabled: bool) {
     state.pdf_drop_enabled.store(enabled, Ordering::Release);
+    // PDFs dropped on Home arrive here once the PDF workspace is ready for them.
+    if enabled && let Some(paths) = state.pending_pdf_paths.lock().unwrap().take() {
+        pdf_drop(
+            &window,
+            &tauri::DragDropEvent::Drop {
+                paths,
+                position: tauri::PhysicalPosition::new(0., 0.),
+            },
+        );
+    }
 }
 
 /// Handles files dropped onto the window while the PDF workspace is open.

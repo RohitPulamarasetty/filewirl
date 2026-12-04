@@ -22,6 +22,29 @@
     redact: "#b45309",
     frames: "#0f9a8c",
     checksum: "#4d7c0f",
+    image: "#0284c7",
+    video: "#6d28d9",
+    trim: "#db2777",
+    audio: "#0d9488",
+    transcribe: "#0369a1",
+    document: "#2563eb",
+    sheet: "#15803d",
+    text: "#475569",
+    data: "#9333ea",
+    archive: "#a16207",
+    qr: "#1f2937",
+    duplicates: "#4f46e5",
+    rename: "#ca8a04",
+    workflow: "#7c3aed",
+    background: "#059669",
+    ocr: "#0f766e",
+    preview: "#0ea5e9",
+    batch: "#4338ca",
+    folder: "#d97706",
+    keyboard: "#334155",
+    menubar: "#64748b",
+    drop: "#6366f1",
+    studio: "#5b5bf0",
   };
 </script>
 
@@ -140,6 +163,88 @@
     {:else if kind === "checksum"}
       <path d="M12 4.8 18 7v4.6c0 3.6-2.6 6.3-6 7.4-3.4-1.1-6-3.8-6-7.4V7Z" fill="#fff" stroke="none" />
       <path d="m9.3 11.9 1.9 1.9 3.6-3.8" stroke="var(--op)" stroke-width="1.8" />
+    {:else if kind === "image"}
+      <rect x="4.8" y="5.6" width="14.4" height="12.8" rx="2.2" fill="#fff" fill-opacity=".3" stroke="none" />
+      <path d="m5.4 16.6 4.2-4.4 3 3 2.2-2.2 3.8 3.8" />
+      <circle cx="15.2" cy="9.4" r="1.6" fill="#fff" stroke="none" />
+    {:else if kind === "video"}
+      <rect x="4.6" y="6.4" width="11" height="11.2" rx="2" fill="#fff" stroke="none" />
+      <path d="m15.6 10.6 3.8-2.2v7.2l-3.8-2.2" />
+      <path d="m8.8 9.6 3.4 2.4-3.4 2.4Z" fill="var(--op)" stroke="var(--op)" stroke-width="1" />
+    {:else if kind === "trim"}
+      <rect x="4.6" y="9.2" width="14.8" height="5.6" rx="1.4" stroke-opacity=".55" />
+      <rect x="8.2" y="9.2" width="7.6" height="5.6" fill="#fff" stroke="none" />
+      <path d="M8.2 6.4v11.2M15.8 6.4v11.2" stroke-width="2" />
+    {:else if kind === "audio"}
+      <path d="M5.4 10.6v2.8M8.4 8.2v7.6M11.4 5.6v12.8M14.4 8.8v6.4M17.4 7.4v9.2M20 10.8v2.4" stroke-width="2" />
+    {:else if kind === "transcribe"}
+      <path d="M5.2 8.6v3.8M7.8 6.6v7.8M10.4 8.2v4.6" stroke-width="1.9" />
+      <path d="M13.4 8h5.4M13.4 11.2h5.4M5.4 17.4h13.4" />
+    {:else if kind === "document"}
+      <path d="M7.5 4.8h6.2l3.8 3.8v10.1a.9.9 0 0 1-.9.9H7.5a.9.9 0 0 1-.9-.9V5.7a.9.9 0 0 1 .9-.9Z" fill="#fff" stroke="none" />
+      <path d="M13.5 4.9v3.9h3.9" stroke="var(--op)" stroke-width="1.2" />
+      <path d="M9.2 11.2h5.6M9.2 13.8h5.6M9.2 16.4h3.2" stroke="var(--op)" stroke-width="1.3" />
+    {:else if kind === "sheet"}
+      <rect x="5" y="5.4" width="14" height="13.2" rx="1.8" fill="#fff" stroke="none" />
+      <path d="M5.4 10h13.2M5.4 14.2h13.2M10.2 5.8v12.4" stroke="var(--op)" stroke-width="1.3" />
+    {:else if kind === "text"}
+      <path d="M6 7.2V5.8h12v1.4M12 5.8v12.4M9.6 18.2h4.8" stroke-width="2" />
+    {:else if kind === "data"}
+      <path d="M9.2 5.6c-1.8 0-2.4.8-2.4 2.2v1.8c0 1.2-.7 2-1.8 2.4 1.1.4 1.8 1.2 1.8 2.4v1.8c0 1.4.6 2.2 2.4 2.2M14.8 5.6c1.8 0 2.4.8 2.4 2.2v1.8c0 1.2.7 2 1.8 2.4-1.1.4-1.8 1.2-1.8 2.4v1.8c0 1.4-.6 2.2-2.4 2.2" />
+      <circle cx="12" cy="12" r="1.3" fill="#fff" stroke="none" />
+    {:else if kind === "archive"}
+      <rect x="5.2" y="5" width="13.6" height="14" rx="2" fill="#fff" fill-opacity=".3" stroke="none" />
+      <path d="M12 5.4v2m0 1.4v2m0 1.4v2" stroke-width="2.2" />
+      <rect x="10.4" y="14.4" width="3.2" height="3.6" rx=".8" fill="#fff" stroke="none" />
+    {:else if kind === "qr"}
+      <rect x="5" y="5" width="5.6" height="5.6" rx="1" stroke-width="1.6" />
+      <rect x="13.4" y="5" width="5.6" height="5.6" rx="1" stroke-width="1.6" />
+      <rect x="5" y="13.4" width="5.6" height="5.6" rx="1" stroke-width="1.6" />
+      <path d="M13.6 13.6h2v2h-2zM17 17h2v2h-2zM17 13.6h2M13.6 17.2v1.8" fill="#fff" stroke-width="1.4" />
+    {:else if kind === "duplicates"}
+      <rect x="5" y="5" width="9" height="9" rx="1.8" stroke-opacity=".6" />
+      <rect x="10" y="10" width="9" height="9" rx="1.8" fill="#fff" stroke="none" />
+      <path d="M12.6 13.6h3.8M12.6 15.8h3.8" stroke="var(--op)" stroke-width="1.4" />
+    {:else if kind === "rename"}
+      <rect x="4.8" y="8.4" width="14.4" height="7.2" rx="1.8" stroke-opacity=".6" />
+      <path d="M7.6 12h4" stroke-width="2" />
+      <path d="M15 6.2v11.6M13.6 6.2h2.8M13.6 17.8h2.8" />
+    {:else if kind === "workflow"}
+      <circle cx="7" cy="7.4" r="2.2" fill="#fff" stroke="none" />
+      <circle cx="17" cy="12" r="2.2" fill="#fff" stroke="none" />
+      <circle cx="7" cy="16.6" r="2.2" fill="#fff" stroke="none" />
+      <path d="M9.2 7.4h1.6a2 2 0 0 1 2 2v.6a2 2 0 0 0 2 2M9.2 16.6h1.6a2 2 0 0 0 2-2V14a2 2 0 0 1 2-2" stroke-opacity=".8" />
+    {:else if kind === "background"}
+      <path d="M5 5h3.5v3.5H5zM12 5h3.5v3.5H12zM8.5 8.5H12V12H8.5zM15.5 8.5H19V12h-3.5zM5 12h3.5v3.5H5z" fill="#fff" fill-opacity=".28" stroke="none" />
+      <circle cx="12" cy="10" r="2.6" fill="#fff" stroke="none" />
+      <path d="M7.4 19a4.6 4.6 0 0 1 9.2 0Z" fill="#fff" stroke="none" />
+    {:else if kind === "ocr"}
+      <path d="M5 8.4V6.6A1.6 1.6 0 0 1 6.6 5h1.8M15.6 5h1.8A1.6 1.6 0 0 1 19 6.6v1.8M19 15.6v1.8a1.6 1.6 0 0 1-1.6 1.6h-1.8M8.4 19H6.6A1.6 1.6 0 0 1 5 17.4v-1.8" />
+      <path d="M8.6 9.6h6.8M8.6 12h6.8M8.6 14.4h4.2" stroke-width="1.5" />
+    {:else if kind === "preview"}
+      <path d="M4.4 12s2.8-5.2 7.6-5.2 7.6 5.2 7.6 5.2-2.8 5.2-7.6 5.2S4.4 12 4.4 12Z" fill="#fff" fill-opacity=".3" />
+      <circle cx="12" cy="12" r="2.6" fill="#fff" stroke="none" />
+    {:else if kind === "batch"}
+      <rect x="8" y="4.8" width="11" height="8.4" rx="1.6" stroke-opacity=".5" />
+      <rect x="6.5" y="7.6" width="11" height="8.4" rx="1.6" stroke-opacity=".75" />
+      <rect x="5" y="10.4" width="11" height="8.4" rx="1.6" fill="#fff" stroke="none" />
+    {:else if kind === "folder"}
+      <path d="M4.8 7.4a1.6 1.6 0 0 1 1.6-1.6h3.4l1.8 2h6a1.6 1.6 0 0 1 1.6 1.6v7.8a1.6 1.6 0 0 1-1.6 1.6H6.4a1.6 1.6 0 0 1-1.6-1.6Z" fill="#fff" stroke="none" />
+      <path d="M9.4 13.2h5.2" stroke="var(--op)" stroke-width="1.5" />
+    {:else if kind === "keyboard"}
+      <rect x="4.4" y="7" width="15.2" height="10" rx="2" fill="#fff" fill-opacity=".3" />
+      <path d="M7.4 10h.2M10.4 10h.2M13.4 10h.2M16.4 10h.2M7.4 12.6h.2M16.4 12.6h.2M10 14.4h4" stroke-width="1.8" />
+    {:else if kind === "menubar"}
+      <rect x="4.6" y="5.4" width="14.8" height="13.2" rx="2" stroke-opacity=".55" />
+      <path d="M4.8 8.8h14.4" />
+      <rect x="11.6" y="10.6" width="6.4" height="6" rx="1.2" fill="#fff" stroke="none" />
+    {:else if kind === "drop"}
+      <rect x="4.8" y="11" width="14.4" height="8" rx="2" stroke-opacity=".6" stroke-dasharray="2 2" />
+      <path d="M12 4.6v8.6m-3.2-3.2 3.2 3.2 3.2-3.2" stroke-width="1.9" />
+    {:else if kind === "studio"}
+      <rect x="4.4" y="5.6" width="15.2" height="12.8" rx="2" fill="#fff" stroke="none" />
+      <path d="M4.8 9h14.4M9 9.2v8.8" stroke="var(--op)" stroke-width="1.3" />
+      <circle cx="6.6" cy="7.3" r=".6" fill="var(--op)" stroke="none" />
     {:else}
       <path d="M7 9.5h9l-2.5-2.5M17 14.5H8l2.5 2.5" />
     {/if}
