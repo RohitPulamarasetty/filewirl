@@ -103,7 +103,7 @@ try {
         );
         await capture(page, `${theme}-${width}-${document}`);
         if(document==='index.html'){
-          const image=page.locator('.studio-showcase img');
+          const image=page.locator('.studio-showcase img').filter({visible:true});
           await image.scrollIntoViewIfNeeded();
           await image.evaluate(el=>el.decode());
           assert(await image.evaluate(el=>el.naturalWidth>1000));
@@ -273,15 +273,15 @@ try {
   );
   checks.push("Saved/system appearance, prepaint persistence and navigation");
   await page.locator("#tool-search").fill("OCR");
-  assert.equal(await page.locator(".tool-row").count(), 1);
+  assert.equal(await page.locator(".tool-card").count(), 1);
   assert.equal(
-    await page.locator(".tool-row").getAttribute("data-tool"),
+    await page.locator(".tool-card").getAttribute("data-tool"),
     "pdf-ocr",
   );
   await page.locator("#availability-filter").selectOption("source");
   assert(await page.locator("#empty-search").isVisible());
   await page.locator("#clear-filters").click();
-  await page.locator('.category-filter[data-category="audio"]').click();
+  await page.locator('.format-choice[data-category="audio"]').click();
   assert.equal(await page.locator(".tool-group").count(), 1);
   assert.equal(await page.locator(".tool-group h2").textContent(), "Audio");
   await page.goto(`${base}/features.html?category=pdfs`);
@@ -296,8 +296,13 @@ try {
       .locator("#tool-search")
       .evaluate((el) => el === document.activeElement),
   );
+  // Every catalogue row is a card with its own operation tile.
+  await page.getByRole("button", { name: "Browse All tools", exact: true }).click();
+  const cards = await page.locator(".tool-card").count();
+  assert.equal(cards, 76);
+  assert.equal(await page.locator(".tool-card .tool-operation-icon svg").count(), cards);
   checks.push(
-    "Tool search, availability intersection, empty/reset and linked categories",
+    "Tool search, availability intersection, empty/reset, linked categories and icon cards",
   );
   await page.goto(base);
   await ready(page);
