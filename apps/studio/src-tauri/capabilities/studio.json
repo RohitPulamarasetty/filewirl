@@ -33,6 +33,13 @@
     "allow-cancel-job",
     "allow-reveal-result",
     "allow-license-text",
+    "allow-history-list",
+    "allow-history-record",
+    "allow-history-remove",
+    "allow-history-clear",
+    "allow-history-configure",
+    "allow-history-open",
+    "allow-history-reveal",
     "core:window:allow-is-focused",
     "core:window:allow-set-theme",
     "core:webview:allow-set-webview-zoom"

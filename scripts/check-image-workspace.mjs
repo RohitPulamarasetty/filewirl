@@ -328,6 +328,22 @@ try {
                   cancelled: false,
                 };
               }
+              if (command.startsWith("history_")) {
+                const view = (window.__historyView ??= { enabled: true, retention_days: 90, available: true, entries: [] });
+                window.__historyCalls ??= [];
+                window.__historyCalls.push([command, args]);
+                if (command === "history_list") return structuredClone(view);
+                if (command === "history_record") {
+                  if (!view.enabled) return false;
+                  const r = args.record;
+                  view.entries.unshift({ id: `h${view.entries.length}`, at_ms: Date.now(), operation: r.operation, title: r.title, files: r.files, failed: r.failed, cancelled: r.cancelled, input_formats: r.input_formats, output_formats: ["webp"], input_bytes: r.input_bytes, output_bytes: r.outputs.reduce((n, o) => n + o.bytes, 0), folder: "Pictures", outputs: r.outputs.map((o) => ({ name: "saved.webp", bytes: o.bytes, width: o.width, height: o.height, available: true })), settings: r.settings });
+                  return true;
+                }
+                if (command === "history_remove") view.entries = view.entries.filter((e) => e.id !== args.id);
+                if (command === "history_clear") view.entries = [];
+                if (command === "history_configure") Object.assign(view, { enabled: args.enabled, retention_days: args.retentionDays });
+                return null;
+              }
               if (command === "clear_selection") return null;
               throw Error(`Unexpected IPC: ${command}`);
             },
@@ -2231,6 +2247,38 @@ try {
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       assert.deepEqual((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations.map(v=>v.id),[]);
       if(process.env.FILEWIRL_CAPTURE_DIR)await page.screenshot({path:resolve(process.env.FILEWIRL_CAPTURE_DIR,`workspace-new-${width}-${theme}.png`)});
+      // Local history: completed jobs are recorded without session tokens and can be reopened, repeated and removed.
+      {
+        const recorded = await page.evaluate(() => window.__historyCalls.filter(([c]) => c === "history_record").map(([, a]) => a.record));
+        assert(recorded.length >= 1);
+        assert(recorded.every((r) => r.settings === null || (r.settings.outputFolder === null && r.settings.watermarkImage === null)));
+        assert(recorded.every((r) => !JSON.stringify(r).includes("/")) , "history record must not carry paths");
+        await page.evaluate(() => { window.__historyView.entries.unshift({ id: "seed", at_ms: Date.now() - 86400000 * 3, operation: "compress", title: "Compress images", files: 2, failed: 0, cancelled: false, input_formats: ["png"], output_formats: ["webp"], input_bytes: 4000, output_bytes: 1000, folder: "Pictures", outputs: [{ name: "beach.webp", bytes: 600, width: 10, height: 10, available: true }, { name: "dune.webp", bytes: 400, width: 10, height: 10, available: false }], settings: { format: "jpeg", quality: 61 } }); });
+        await selectWorkspace("History");
+        await page.getByRole("heading", { name: "History", exact: true, level: 1 }).waitFor();
+        const historyRegion = page.getByRole("region", { name: "History" });
+        await historyRegion.getByText("beach.webp", { exact: false }).waitFor();
+        assert(await historyRegion.getByText("75% smaller").isVisible());
+        await historyRegion.getByRole("searchbox", { name: "Search history" }).fill("beach");
+        assert.equal(await historyRegion.locator(".history-entry").count(), 1);
+        await historyRegion.getByRole("button", { name: "Show beach.webp in folder", exact: true }).click();
+        assert.deepEqual(await page.evaluate(() => window.__historyCalls.at(-1)), ["history_reveal", { id: "seed", index: 0 }]);
+        assert.deepEqual((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations.map(v=>v.id),[]);
+        await historyRegion.getByRole("button", { name: "Use Compress images again with the same settings", exact: true }).click();
+        await page.getByRole("heading", { name: "Compress images", exact: true, level: 1 }).waitFor();
+        await selectWorkspace("History");
+        await historyRegion.getByRole("searchbox", { name: "Search history" }).fill("beach");
+        await historyRegion.getByRole("button", { name: "Remove Compress images from history", exact: true }).click();
+        await historyRegion.getByText("No history matches your search.").waitFor();
+        await historyRegion.getByRole("searchbox", { name: "Search history" }).fill("");
+        await historyRegion.getByRole("button", { name: "Clear history", exact: true }).click();
+        await historyRegion.getByRole("button", { name: "Click again to clear all", exact: true }).click();
+        await historyRegion.getByRole("heading", { name: "Nothing here yet" }).waitFor();
+        await historyRegion.getByRole("checkbox", { name: "Keep history" }).uncheck();
+        await historyRegion.getByRole("heading", { name: "History is off" }).waitFor();
+        assert.equal(await page.evaluate(() => window.__historyView.enabled), false);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      }
       await context.close();
       console.log(
         `✓ ${webkitRun?"WebKit mouse/keyboard":"Chromium mouse/keyboard/touch"} ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, edit trials/cancellation, PNG effort/ICO/GIF controls, animation frame/folder extraction/progress/cancellation, saved comparison, sizes, catalog favourites, PDF order/rotation/settings/export, keyboard, appearance and accessibility`,

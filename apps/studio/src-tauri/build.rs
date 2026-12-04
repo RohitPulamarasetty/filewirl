@@ -31,6 +31,13 @@ fn main() {
             "cancel_job",
             "reveal_result",
             "license_text",
+            "history_list",
+            "history_record",
+            "history_remove",
+            "history_clear",
+            "history_configure",
+            "history_open",
+            "history_reveal",
         ]));
     tauri_build::try_build(attributes).expect("Studio configuration must validate");
 }
