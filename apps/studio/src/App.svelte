@@ -1,5 +1,8 @@
 <script lang="ts">
   import { tools, findTools } from "./tools";
+  import ToolCatalog from "./ToolCatalog.svelte";
+  import toolRegistry from "./toolRegistry.json";
+  import ImagesPdfWorkspace from "./ImagesPdfWorkspace.svelte";
   import AnimationWorkspace from "./AnimationWorkspace.svelte";
   import MetadataPanel from "./MetadataPanel.svelte";
   import type { MetadataPolicy, MetadataReport } from "./metadata";
@@ -418,6 +421,42 @@
   });
   let moreEditsOpen = $state(false);
   let exportOptionsOpen = $state(false);
+  let imageToolId = $state("all");
+  let needsTool = $state(false);
+  let catalogQuery = $state("");
+  let allowedTools = $state<string[] | undefined>();
+  let checkingTools = $state(false);
+  const selectedTool = $derived(toolRegistry.find(t=>t.id===imageToolId));
+  let compatibilityTicket=0;
+  $effect(()=>{const ids=files.map(f=>f.id);const ticket=++compatibilityTicket;if(!ids.length){allowedTools=undefined;checkingTools=false;return;}checkingTools=true;void invoke<string[]>("compatible_image_tools",{ids}).then(ids=>{if(ticket===compatibilityTicket)allowedTools=ids;}).catch(()=>{if(ticket===compatibilityTicket)allowedTools=[];}).finally(()=>{if(ticket===compatibilityTicket)checkingTools=false;});});
+  function activateImageTool(id:string) {
+    if(busy||utilityBusy||choosing)return;
+    if(id==="animation"){navigateTool(3);return;}
+    if(id==="checksum"){navigateTool(2);return;}
+    if(id==="images-pdf"){navigateTool(7);return;}
+    if(!toolRegistry.some(t=>t.id===id))return;
+    navigateTool(0);imageToolId=id;needsTool=false;
+    resize=false;cropping=false;rotate=0;flipH=false;flipV=false;
+    adjusting=false;canvasEnabled=false;borderEnabled=false;textWatermarkEnabled=false;imageWatermarkEnabled=false;
+    metadataPolicy={authorship:false,camera:false,capture_time:false,location:false};metadataOpen=false;paletteOpen=false;
+    format="webp";webpCompression="lossless";targetEnabled=false;allowDownscale=false;colourPolicy="preserve";
+    moreEditsOpen=false;
+    if(id==="compress"){webpCompression="lossy";webpQuality=80;}
+    if(id==="resize"){resize=true;resizeMode="width";width=1200;allowUpscale=false;}
+    if(id==="crop"){cropping=true;if(files.length)resetCrop();}
+    if(id==="rotate")rotate=90;
+    if(id==="adjust"){adjusting=true;moreEditsOpen=true;}
+    if(id==="watermark"){textWatermarkEnabled=true;watermarkText="";moreEditsOpen=true;}
+    if(id==="canvas"){canvasEnabled=true;moreEditsOpen=true;if(selected){canvasWidth=selected.info.width;canvasHeight=selected.info.height;}}
+    if(id==="metadata")metadataOpen=true;
+    if(id==="palette")paletteOpen=true;
+    if(id==="icons"){format="ico";colourPolicy="srgb";}
+    status=`${toolRegistry.find(t=>t.id===id)?.title??"Image tools"}. Originals stay untouched.`;
+  }
+  let imagePdf = $state(false);
+  let pdfOpened = $state(false);
+  let pdfSmoke = $state(false);
+  $effect(()=>{if(imagePdf)pdfOpened=true;});
   let home = $state(true);
   let settings = $state(false);
   let activity = $state(false);
@@ -706,11 +745,14 @@
   function acceptImages(picked: FileItem[]) {
     if (picked.map((f) => f.id).join() === files.map((f) => f.id).join())
       return;
+    const fromHome=home;
     clearPreviewCache();
     editedPreview = null;
     showingEdit = false;
     files = picked;
-    cropping = false;
+    cropping = imageToolId==="crop";
+    if(cropping&&files.length)resetCrop();
+    if(fromHome)needsTool=true;
     selectedId = files[0]?.id ?? "";
     results = [];
     failures = [];
@@ -750,7 +792,7 @@
       acceptImages(update.files);
       if (dropSmoke) {
         dropSmoke = false;
-        void tick().then(() => runButton?.click());
+        if (!pdfSmoke) void tick().then(() => runButton?.click());
       }
     } else if (update.state === "cancelled")
       status = "Selection cancelled. Your previous images are unchanged.";
@@ -775,11 +817,11 @@
       error = "Native image drops could not start. Use Choose images.";
     });
   });
-  async function choose() {
+  async function choose(append=false) {
     choosing = true;
     error = "";
     try {
-      const picked = await invoke<FileItem[]>("choose_images");
+      const picked = await invoke<FileItem[]>("choose_images", { append });
       acceptImages(picked);
     } catch (e) {
       error = message(e);
@@ -1063,6 +1105,7 @@
   }
   function navigateTool(index: number) {
     if (busy || utilityBusy || choosing) return;
+    imagePdf = index === 7;
     home = index === 4;
     settings = index === 5;
     animations = index === 3;
@@ -1148,6 +1191,7 @@
         updates.onmessage = receiveDrop;
         await invoke("subscribe_image_drop", { updates });
         const initial = await invoke<{
+          image_pdf?: boolean;
           files: FileItem[];
           format?: Format;
           watermark?: FileItem;
@@ -1221,8 +1265,10 @@
           allFramesSmoke = !!initial.all_frames;
           animations = true;
         }
+        imagePdf = !!initial.image_pdf;
+        pdfSmoke = !!initial.image_pdf && (initial.smoke || !!initial.drop_smoke);
         files = initial.files;
-        home = !initial.files.length && !initial.animation && !initial.checksum && !initial.smoke;
+        home = !initial.files.length && !initial.animation && !initial.checksum && !initial.smoke && !initial.drop_smoke && !initial.image_pdf;
         watermarkImage = initial.watermark ?? null;
         outputFolder = initial.destination ?? null;
         if (initial.destination) outputMode = "folder";
@@ -1345,6 +1391,7 @@
           initial.smoke &&
           !initial.checksum &&
           !initial.animation &&
+          !initial.image_pdf &&
           !error
         ) {
           if (initial.palette) paletteOpen = true;
@@ -1373,7 +1420,7 @@
 
 <div
   class:dark
-  class:image-workspace={!home && !settings && !animations &&
+  class:image-workspace={!needsTool && !imagePdf && !home && !settings && !animations &&
     !utilities &&
     !activity &&
     files.length > 0}
@@ -1437,7 +1484,8 @@
           </button>
         {/if}
       {/each}
-      {#if toolSearch && !findTools(toolSearch).length}
+      {#if toolSearch.trim()}{#each toolRegistry.filter(t=>`${t.title} ${t.keywords}`.toLowerCase().includes(toolSearch.trim().toLowerCase())).slice(0,6) as operation}<button disabled={busy||utilityBusy||choosing} onclick={()=>activateImageTool(operation.id)}>{operation.title}</button>{/each}{/if}
+      {#if toolSearch && !findTools(toolSearch).length && !toolRegistry.some(t=>`${t.title} ${t.keywords}`.toLowerCase().includes(toolSearch.trim().toLowerCase()))}
         <p class="search-empty" role="status">No matching tool.</p>
       {/if}
     </nav>
@@ -1505,7 +1553,7 @@
         </svg>
       </button>
       <span>
-        {home ? "WELCOME TO FILEWIRL" : settings ? "SETTINGS" : animations
+        {home ? "WELCOME TO FILEWIRL" : imagePdf ? "IMAGES TO PDF" : settings ? "SETTINGS" : animations
           ? "ANIMATION FRAMES"
           : utilities
             ? "FILE UTILITIES"
@@ -1528,20 +1576,12 @@
       </div>{/if}
     {#if home}
       <section class="heading"><div><p class="eyebrow">YOUR FILES. YOUR COMPUTER.</p>
-        <h1 tabindex="-1">What would you like to do?</h1>
+        <h1 tabindex="-1">Your files, made simple.</h1>
         <p>Choose a tool or drop supported images anywhere here.</p></div></section>
       {#if error}<div role="alert" class="error">{error}</div>{/if}
-      <section class="home-tools" aria-label="Available tools">
-        <button onclick={() => { navigateTool(0); void choose(); }} disabled={choosing}>
-          <NavIcon kind="image" /><strong>Edit images</strong>
-          <span>Convert, compress, resize and more. Save a separate copy.</span><small>Choose images →</small>
-        </button>
-        <button onclick={() => navigateTool(3)}><NavIcon kind="image" /><strong>Extract GIF frames</strong>
-          <span>Save one frame or every frame as images.</span><small>Open animation tools →</small></button>
-        <button onclick={() => navigateTool(2)}><NavIcon kind="checksum" /><strong>Verify a file</strong>
-          <span>Calculate a checksum and compare it with an expected value.</span><small>Open file utilities →</small></button>
-      </section>
-      <p class="home-note">No uploads or accounts. Originals stay untouched.<br />PDF, document, audio, video and archive tools are still being built.</p>
+      <section class="home-drop" aria-label="Add images first"><div><strong>Drop images to see what you can do.</strong><p>Or choose a tool below, then add your files.</p></div><button class="choose" onclick={()=>choose()} disabled={choosing}>Choose images</button></section>
+      <ToolCatalog onselect={activateImageTool} disabled={busy||utilityBusy||choosing} bind:query={catalogQuery}/>
+      <p class="home-note">No uploads or accounts. Originals stay untouched.<br />Document, audio, video and archive tools are still being built.</p>
     {:else if settings}
       <section class="heading"><div><p class="eyebrow">MAKE IT YOURS</p><h1 tabindex="-1">Settings</h1>
         <p>Simple defaults, with control when you need it.</p></div></section>
@@ -1558,23 +1598,26 @@
         <div><h2>Keyboard shortcuts</h2><dl><dt>Find a tool</dt><dd>⌘ / Ctrl K</dd><dt>Toggle sidebar</dt><dd>⌘ / Ctrl \</dd><dt>Images · Session · Utilities · Frames</dt><dd>⌘ / Ctrl 1–4</dd></dl></div>
       </section>
     {/if}
-    {#if !home && !settings && !utilities && !animations}
+    {#if pdfOpened || imagePdf}<div hidden={!imagePdf}><ImagesPdfWorkspace {files} onchoose={(append=false)=>choose(append)} bind:busy={utilityBusy} smoke={pdfSmoke}/></div>{/if}
+    {#if !imagePdf && !home && !settings && !utilities && !animations}
       <section class="heading">
         <div>
           <p class="eyebrow">{activity ? "THIS SESSION" : "IMAGE WORKSPACE"}</p>
-          <h1 tabindex="-1">{activity ? "Recent results" : "Image tools"}</h1>
+          <h1 tabindex="-1">{activity ? "Recent results" : needsTool?"Choose an image tool":selectedTool?.title??"Image tools"}</h1>
           <p>
             {activity
               ? "Your latest exports. Saved files stay on disk when Studio closes."
-              : "Edit, compare, and save new copies."}
+              : needsTool?`${files.length} images ready. Choose what to do next.`:selectedTool?.description??"Edit, compare, and save new copies."}
           </p>
         </div>
-        <button class="choose" onclick={choose} disabled={busy || choosing}>
+        {#if files.length||activity}<button class="choose" onclick={() => choose(true)} disabled={busy || choosing}>
           {choosing ? "Opening chooser…" : "+ Choose images"}
-        </button>
+        </button>{/if}
       </section>
       {#if error}<div role="alert" class="error">{error}</div>{/if}
-      {#if activity}
+      {#if files.length&&!activity&&!needsTool}<div class="operation-picker"><label for="active-image-tool">Tool</label><select id="active-image-tool" value={imageToolId} disabled={busy||choosing} onchange={e=>{if(e.currentTarget.value==="all"){imageToolId="all";}else activateImageTool(e.currentTarget.value);}}><option value="all">Full image editor</option>{#each toolRegistry.filter(t=>t.group!=="Utilities"&&t.id!=="animation"&&(!allowedTools||allowedTools.includes(t.id))) as tool}<option value={tool.id}>{tool.title}</option>{/each}</select><button class="crop-reset" onclick={()=>needsTool=true} disabled={busy||choosing}>Browse tools</button></div>{/if}
+      {#if needsTool&&!activity}<ToolCatalog allowed={allowedTools?.filter(id=>id!=="checksum")} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>
+      {:else if activity}
         <section class="session" aria-label="Completed files">
           {#if !results.length}<div class="session-empty">
               <span aria-hidden="true">↗</span>
@@ -1616,7 +1659,7 @@
             JPEG, PNG, WebP, TIFF, BMP, ICO, GIF and static SVG.<br />Drop a batch
             here, or choose files. Always a separate copy.
           </p>
-          <button class="choose" onclick={choose} disabled={choosing}>
+          <button class="choose" onclick={() => choose()} disabled={choosing}>
             Choose images <span aria-hidden="true">↗</span>
           </button><span class="empty-foot">No file leaves your computer.</span>
         </section>
@@ -1890,7 +1933,8 @@
               SVGs become images at their natural size (96 DPI) before edits. Text uses Filewirl Sans; outline text first to keep exact lettering. Linked/embedded images, external resources, scripts and animation are unsupported.
             </p>{/if}
             <fieldset disabled={busy}>
-              <legend>File format</legend>
+              <legend>Image settings</legend>
+              <div hidden={!["all","convert","compress","icons","metadata"].includes(imageToolId)}>
               <div class="formats">
                 {#each ["webp", "png", "jpeg", "tiff", "bmp", "ico", "gif"] as value}<button
                     class:active={format === value}
@@ -2065,6 +2109,8 @@
                   </p>
                 {/if}
               {/if}
+              </div>
+              <div hidden={!["all","crop"].includes(imageToolId)}>
               <hr />
               <label class="check">
                 <input
@@ -2146,6 +2192,8 @@
                   </p>{/if}
                 <hr />
               {/if}
+              </div>
+              <div hidden={!["all","resize"].includes(imageToolId)}>
               <label class="check">
                 <input
                   type="checkbox"
@@ -2216,8 +2264,10 @@
               {#if colourBlocked}<p class="help">
                   This colour profile cannot be resized yet.
                 </p>{/if}
-              <details class="edit-disclosure" bind:open={moreEditsOpen}>
+              </div>
+              <details class="edit-disclosure" bind:open={moreEditsOpen} hidden={!["all","adjust","watermark","canvas"].includes(imageToolId)}>
                 <summary>More image edits</summary>
+              <div hidden={!["all","adjust"].includes(imageToolId)}>
               <label class="check">
                 <input
                   type="checkbox"
@@ -2269,6 +2319,8 @@
                   processing.
                 </p>
               {/if}
+              </div>
+              <div hidden={!["all","canvas"].includes(imageToolId)}>
               <hr />
               <label class="check">
                 <input
@@ -2342,6 +2394,8 @@
                   Adds the same number of pixels around every edge.
                 </p>
               {/if}
+              </div>
+              <div hidden={!["all","watermark"].includes(imageToolId)}>
               <hr />
               <label class="check">
                 <input
@@ -2465,8 +2519,10 @@
                   selected original. Applies before the text watermark.
                 </p>
               {/if}
+              </div>
               </details>
               <hr />
+              <div hidden={!["all","metadata"].includes(imageToolId)}>
               <MetadataPanel
                 bind:open={metadataOpen}
                 bind:source={metadataSource}
@@ -2478,6 +2534,8 @@
                 savedAvailable={!!output}
                 oninspect={inspectMetadata}
               />
+              </div>
+              <div hidden={!["all","palette"].includes(imageToolId)}>
               <PalettePanel
                 bind:open={paletteOpen}
                 bind:source={paletteSource}
@@ -2490,7 +2548,8 @@
                 savedAvailable={!!output}
                 onextract={extractPalette}
               />
-              <details class="edit-disclosure" bind:open={exportOptionsOpen}>
+              </div>
+              <details class="edit-disclosure" bind:open={exportOptionsOpen} hidden={imageToolId==="palette"}>
                 <summary>Export options</summary>
               <label class="input-row">
                 Save new files<select bind:value={outputMode}>
@@ -2541,6 +2600,7 @@
                 </p>
               {/if}
               </details>
+              <div hidden={!["all","rotate"].includes(imageToolId)}>
               <label class="input-row rotation">
                 Rotation<select bind:value={rotate}>
                   <option value={0}>None</option><option value={90}>
@@ -2556,6 +2616,7 @@
                 </label><label class="check">
                   <input type="checkbox" bind:checked={flipV} /> Flip ↕
                 </label>
+              </div>
               </div>
               <div class="policy">
                 {metadataKept
@@ -2584,6 +2645,7 @@
             <button
               bind:this={editButton}
               class="preview-edit"
+              hidden={imageToolId==="palette"}
               onclick={previewEdits}
               disabled={busy ||
                 choosing ||
@@ -2600,6 +2662,7 @@
             <button
               bind:this={runButton}
               class="run"
+              hidden={imageToolId==="palette"}
               onclick={run}
               disabled={busy ||
                 choosing ||

@@ -136,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     present(files, dragging: false)
   }
   private func present(_ files: [URL], dragging: Bool) {
-    guard !busy, !files.isEmpty, files.count <= 100 else { return }
+    guard !busy, !files.isEmpty else { return }
     preflight?.cancel()
     let process = ActiveProcess()
     preflight = process

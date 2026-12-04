@@ -21,7 +21,7 @@ admission rules; extensions alone do not establish a capability.
 | Same static inputs | Preview and before/after | Implemented | Bounded 2048px sRGB preview; trial encoding measures actual bytes | Native IPC suite and browser contracts |
 | Same static inputs | Horizontal/vertical/grid merge, contact sheet | Missing | No route | None |
 | Same static inputs | Split image into tiles | Missing | No route | None |
-| Same static inputs | One PDF, separate PDFs, mixed-image PDF | Missing | No route | None |
+| JPEG/PNG/WebP/TIFF/BMP/ICO/static GIF/SVG | One PDF, separate PDFs, mixed-image PDF | Implemented with limits | Lossless RGB/alpha or explicit JPEG; oriented sRGB pixels; grid/order/layout; staged validation and atomic no-clobber publication | Independent PDFKit rendering passed; macOS native creation/drop-channel, cancel and close cleanup passed; physical page drag acceptance open |
 | Self-contained static SVG | Offline rasterization and existing image edits | Implemented with limits | Core XML/resource/expansion/alpha/format tests; natural-size raster, bundled font, no linked/embedded images | Native SVG suite; physical chooser/drop acceptance open |
 | AVIF, HEIC, HEIF | Decode/convert | Missing | No installed route advertised | None |
 | ICO | Multiple-resolution generation | Implemented | Core directory/payload/size/colour tests, 1–256px sizes | macOS worker suite; Windows shell acceptance open |
@@ -62,9 +62,20 @@ admission rules; extensions alone do not establish a capability.
 | Windows/Linux distribution | Installers/tray/file manager | Missing/unverified | Source builds are not installers | None |
 
 No category is marked complete. Next image gates remain modern codecs,
-animated editing, image assembly/splitting and images-to-PDF, with runtime and
+animated editing and image assembly/splitting, with runtime and
 resource acceptance. The engine's typed `capabilities` output is authoritative
-for current static conversions. Studio's `tools.ts` is only navigation metadata;
-a unified cross-family capability registry remains to be implemented as new
-engines are integrated. See [architecture](architecture.md) for precise existing
+for current static conversions. The core tool registry also drives Studio discovery through a generated JSON asset; native selection metadata filters compatible tools. Cross-family admission will extend that registry as engines are integrated. See [architecture](architecture.md) for precise existing
 bounds and [Wirl platforms](wirl-platforms.md) for OS APIs and limitations.
+
+
+## Current native acceptance gaps
+
+The installed macOS bundle passed the image worker regression and image-document
+creation/cancellation/close suites. Direct UI inspection confirmed the new Home
+catalogue and PDF entry point. These do not establish physical Finder dragging.
+During accessibility-driven chooser inspection, a supported PNG row was selected
+but Open remained disabled; mouse-confirmed chooser acceptance remains unresolved.
+The available automation session could not obtain a Finder window or target the
+menu-bar-only host, so end-to-end Finder-to-Wirl drops, physical page dragging,
+multiple displays and OS permissions are still open acceptance gates. Do not
+substitute injected drop events or processing tests for those checks.

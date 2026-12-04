@@ -1,0 +1,254 @@
+[
+  {
+    "animation": "static_only",
+    "description": "Save images in another format.",
+    "group": "Convert",
+    "icon": "convert",
+    "id": "convert",
+    "input_formats": [
+      "jpeg",
+      "png",
+      "webp",
+      "tiff",
+      "bmp",
+      "ico",
+      "gif",
+      "svg"
+    ],
+    "keywords": "jpg jpeg png webp tiff tif bmp ico gif svg format conversion",
+    "title": "Convert images"
+  },
+  {
+    "animation": "static_only",
+    "description": "Choose quality or a measured file-size limit.",
+    "group": "Optimise",
+    "icon": "compress",
+    "id": "compress",
+    "input_formats": [
+      "jpeg",
+      "png",
+      "webp",
+      "tiff",
+      "bmp",
+      "ico",
+      "gif",
+      "svg"
+    ],
+    "keywords": "smaller size compression 100kb 200kb 500kb 1mb quality jpeg webp png",
+    "title": "Compress images"
+  },
+  {
+    "animation": "static_only",
+    "description": "Change dimensions while keeping proportions.",
+    "group": "Edit",
+    "icon": "resize",
+    "id": "resize",
+    "input_formats": [
+      "jpeg",
+      "png",
+      "webp",
+      "tiff",
+      "bmp",
+      "ico",
+      "gif",
+      "svg"
+    ],
+    "keywords": "width height dimensions percentage scale enlarge",
+    "title": "Resize images"
+  },
+  {
+    "animation": "static_only",
+    "description": "Keep the part you want with a visual crop.",
+    "group": "Edit",
+    "icon": "crop",
+    "id": "crop",
+    "input_formats": [
+      "jpeg",
+      "png",
+      "webp",
+      "tiff",
+      "bmp",
+      "ico",
+      "gif",
+      "svg"
+    ],
+    "keywords": "cut trim rectangle aspect ratio",
+    "title": "Crop images"
+  },
+  {
+    "animation": "static_only",
+    "description": "Turn images or mirror them.",
+    "group": "Edit",
+    "icon": "rotate",
+    "id": "rotate",
+    "input_formats": [
+      "jpeg",
+      "png",
+      "webp",
+      "tiff",
+      "bmp",
+      "ico",
+      "gif",
+      "svg"
+    ],
+    "keywords": "rotation clockwise counterclockwise horizontal vertical",
+    "title": "Rotate and flip"
+  },
+  {
+    "animation": "static_only",
+    "description": "Change exposure, contrast and saturation.",
+    "group": "Edit",
+    "icon": "adjust",
+    "id": "adjust",
+    "input_formats": [
+      "jpeg",
+      "png",
+      "webp",
+      "tiff",
+      "bmp",
+      "ico",
+      "gif",
+      "svg"
+    ],
+    "keywords": "photo editor grayscale exposure contrast saturation colour color",
+    "title": "Adjust colours"
+  },
+  {
+    "animation": "static_only",
+    "description": "Add text or a logo to a batch.",
+    "group": "Privacy",
+    "icon": "watermark",
+    "id": "watermark",
+    "input_formats": [
+      "jpeg",
+      "png",
+      "webp",
+      "tiff",
+      "bmp",
+      "ico",
+      "gif",
+      "svg"
+    ],
+    "keywords": "branding overlay text logo opacity",
+    "title": "Watermark images"
+  },
+  {
+    "animation": "static_only",
+    "description": "Add padding, backgrounds or a border.",
+    "group": "Create",
+    "icon": "canvas",
+    "id": "canvas",
+    "input_formats": [
+      "jpeg",
+      "png",
+      "webp",
+      "tiff",
+      "bmp",
+      "ico",
+      "gif",
+      "svg"
+    ],
+    "keywords": "padding border frame background canvas",
+    "title": "Canvas and borders"
+  },
+  {
+    "animation": "static_only",
+    "description": "Inspect EXIF/GPS or remove it from new copies.",
+    "group": "Privacy",
+    "icon": "metadata",
+    "id": "metadata",
+    "input_formats": [
+      "jpeg",
+      "png",
+      "webp",
+      "tiff",
+      "bmp",
+      "ico",
+      "gif",
+      "svg"
+    ],
+    "keywords": "privacy exif gps camera copyright metadata remove",
+    "title": "Image metadata"
+  },
+  {
+    "animation": "static_only",
+    "description": "Find dominant colours without changing a file.",
+    "group": "Create",
+    "icon": "palette",
+    "id": "palette",
+    "input_formats": [
+      "jpeg",
+      "png",
+      "webp",
+      "tiff",
+      "bmp",
+      "ico",
+      "gif",
+      "svg"
+    ],
+    "keywords": "palette dominant colors colours hex",
+    "title": "Extract colours"
+  },
+  {
+    "animation": "static_only",
+    "description": "Build ICO files with multiple sizes.",
+    "group": "Create",
+    "icon": "icons",
+    "id": "icons",
+    "input_formats": [
+      "jpeg",
+      "png",
+      "webp",
+      "tiff",
+      "bmp",
+      "ico",
+      "gif",
+      "svg"
+    ],
+    "keywords": "favicon ico app icons resolutions",
+    "title": "Create icons"
+  },
+  {
+    "animation": "static_only",
+    "description": "Arrange mixed images into one document or separate PDFs.",
+    "group": "Create",
+    "icon": "pdf",
+    "id": "images-pdf",
+    "input_formats": [
+      "jpeg",
+      "png",
+      "webp",
+      "tiff",
+      "bmp",
+      "ico",
+      "gif",
+      "svg"
+    ],
+    "keywords": "document pages pdf print combine merge images to pdf",
+    "title": "Images to PDF"
+  },
+  {
+    "animation": "gif_frames",
+    "description": "Save one frame or a complete frame collection.",
+    "group": "Create",
+    "icon": "frames",
+    "id": "animation",
+    "input_formats": [
+      "gif"
+    ],
+    "keywords": "animated gif animation frame extraction",
+    "title": "Extract GIF frames"
+  },
+  {
+    "animation": "any",
+    "description": "Calculate SHA-256 and compare an expected hash.",
+    "group": "Utilities",
+    "icon": "checksum",
+    "id": "checksum",
+    "input_formats": [
+      "any_regular_file"
+    ],
+    "keywords": "integrity checksum sha256 hash verify",
+    "title": "Verify a file"
+  }
+]

@@ -122,3 +122,19 @@ Chromium (full-raster channel tolerance 1), including transparency, gradients,
 local use, clips, masks and transforms. `check-studio.py` also exercises actual
 SVG IPC, trial/Save, mixed-image batches, cancellation and native Wirl output.
 This does not certify arbitrary browser SVG, embedded images or font fidelity.
+
+
+### Image documents and discovery checks
+
+Run `scripts/check-image-pdf.py ENGINE --studio STUDIO_EXECUTABLE` on macOS with
+Pillow available. It builds a development-only PDFKit probe, renders into an
+explicit sRGB context, and checks mixed raster/SVG pages, transparency, colour,
+metadata, numbering, grid ordering and separate PDFs. The optional Studio path
+exercises real native tokens, layout, Create PDF, worker and cancellation/close
+cleanup. Its native drop injection verifies channel plumbing, not a physical
+Finder drag. Browser contracts separately check favourites, ordering/rotation,
+invalid numeric settings, export controls, layout and accessibility.
+
+After registry changes, compile the CLI and run `scripts/sync-tool-registry.py ENGINE`.
+Review the generated Studio JSON. Native builds use `--check` and reject drift.
+Existing per-format admission and resource bounds apply to PDF inputs as well.

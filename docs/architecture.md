@@ -144,3 +144,39 @@ commit are unchanged. Independent Chromium comparisons cover a generated static
 corpus with full-raster channel tolerance 1; they are not universal rendering
 fidelity evidence. Native tests separately cover SVG selection/drop-token
 admission, previews/trials, mixed batches, Wirl PNG conversion and cancellation.
+
+
+## Image documents
+
+`images-to-pdf` and the typed `images_to_pdf` worker request use the same bounded
+static-image decoder as normal edits. Inputs are reopened, orientation normalized,
+and supported RGB profiles converted to sRGB; embedded images have an ICCBased
+sRGB colour space and lossless soft masks. Source EXIF/GPS/XMP is omitted. Optional
+PDF title/author uses UTF-16BE. JPEG image compression requires an explicit choice.
+A4/A3/A5/Letter/Legal, original-size and custom pages share one pure layout planner
+with Studio: ordered/rotated images, fit/fill/stretch, nine anchors, margins,
+spacing, grids and page numbers. Original-size DPI changes physical page size,
+not pixels. Existing PDFs are not accepted by this image workflow.
+
+Images decode one at a time. Compressed document streams remain in memory; the
+estimated working set is bounded by the existing 256 MiB image budget and document
+streams/output by 128 MiB. These conservative implementation bounds prevent
+uncontrolled allocation; streaming PDF object storage is future work. There is no
+image-count subscription/quota. Worker requests are limited to 64 KiB, so very long
+path lists can require separate jobs. PDF pages stay within the 200-inch PDF page
+limit. Static-format, SVG resource/font and profile restrictions still apply.
+
+lopdf 0.48.0 (MIT, default features disabled) serializes and reopens the private
+same-volume staged file. Validation checks page boxes, resources, exact content
+and image-stream hashes, lossless RGB/alpha hashes and independently decoded JPEG
+dimensions. Individual PDFs stage in a private directory and publish together via
+exclusive rename. Late errors/cancellation discard that entire directory; originals
+and existing destinations are never replaced. Cancellation remains cooperative
+between native codec/deflate checkpoints. PDFKit acceptance separately renders the
+PDF into an explicit sRGB context and checks pixels, order, text and metadata.
+
+The core's `tool_capabilities` records drive the generated Studio registry, checked
+by `sync-tool-registry.py --check` during native builds. Compatibility is resolved
+from trusted selected-file inspection. Renderer inputs and results use opaque
+tokens; file paths stay native. The layout preview retains only the visible page,
+uses bounded thumbnail pixels and never substitutes previews for original exports.

@@ -9,7 +9,7 @@ protected-folder, assistive-technology and multiple-display acceptance.
 
 An opt-in `NSEvent` global mouse observer starts temporary 30 Hz polling only
 while the primary button is held. A new drag-pasteboard generation containing
-1–100 local file URLs is required; old drag contents and non-file URLs cannot
+one or more local file URLs is required; old drag contents and non-file URLs cannot
 activate Wirl. Automatic mode does not require Shift. Hold Shift cancels when
 its modifier is released. Disabling observation removes its monitor and timer.
 The observer does not intercept events, monitor keystrokes or read the general
