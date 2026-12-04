@@ -2,8 +2,8 @@
 use crate::{emit, safe_message, worker_gate};
 use clap::{Args, Subcommand};
 use filewirl_core::{
-    Cancellation, Error, PdfMetadataEdit, PdfPageRun, PdfSplit, PdfToolOperation, PdfToolRequest,
-    PdfWriteOptions, edit_pdfs, inspect_pdfs,
+    Cancellation, Error, PdfImageQuality, PdfMetadataEdit, PdfPageRun, PdfProtection, PdfSplit,
+    PdfToolOperation, PdfToolRequest, PdfWriteOptions, edit_pdfs, inspect_pdfs, render_pdf,
 };
 use serde_json::json;
 use std::{
@@ -17,6 +17,41 @@ pub enum PdfCommand {
     Info {
         #[arg(required = true)]
         input: Vec<PathBuf>,
+        /// Password for protected files, used for every input.
+        #[arg(long)]
+        password: Option<String>,
+    },
+    /// Make a PDF smaller. Without --pictures only lossless repacking is used.
+    Compress {
+        input: PathBuf,
+        /// Re-save pictures: `high` (quality 85, up to 3000 px), `balanced`
+        /// (70, 2000 px) or `small` (50, 1400 px).
+        #[arg(long, value_parser = ["high", "balanced", "small"])]
+        pictures: Option<String>,
+        #[command(flatten)]
+        write: WriteArgs,
+    },
+    /// Write a copy that needs a password to open (AES-256).
+    Protect {
+        input: PathBuf,
+        /// The password needed to open the copy.
+        #[arg(long)]
+        new_password: String,
+        /// Owner password for full rights; random when omitted.
+        #[arg(long)]
+        owner_password: Option<String>,
+        #[arg(long)]
+        no_print: bool,
+        #[arg(long)]
+        no_copy: bool,
+        #[command(flatten)]
+        write: WriteArgs,
+    },
+    /// Write an unprotected copy of a protected PDF, given its password.
+    Unlock {
+        input: PathBuf,
+        #[command(flatten)]
+        write: WriteArgs,
     },
     /// Combine PDFs in order into one new PDF.
     Merge {
@@ -66,6 +101,9 @@ pub enum PdfCommand {
 pub struct WriteArgs {
     #[arg(long)]
     output_dir: Option<PathBuf>,
+    /// Password that opens protected inputs.
+    #[arg(long)]
+    password: Option<String>,
     /// Output name without extension.
     #[arg(long)]
     name: Option<String>,
@@ -104,6 +142,7 @@ impl WriteArgs {
             metadata,
             compress: !self.no_compress,
             name: self.name.clone(),
+            ..PdfWriteOptions::default()
         }
     }
 }
@@ -156,33 +195,46 @@ pub fn parse_pages(value: &str) -> Result<Vec<PdfPageRun>, String> {
         .collect()
 }
 
+fn passwords(password: &Option<String>, count: usize) -> Vec<String> {
+    password.iter().cloned().cycle().take(count).collect()
+}
+
 fn request(operation: PdfToolOperation, inputs: Vec<PathBuf>, write: &WriteArgs) -> PdfToolRequest {
-    PdfToolRequest {
-        protocol: 1,
-        operation,
-        inputs,
-        pages: vec![],
-        split: None,
-        options: write.options(),
-        output_dir: write.output_dir.clone(),
-    }
+    let mut request = PdfToolRequest::new(operation, inputs);
+    request.passwords = passwords(&write.password, request.inputs.len());
+    request.options = write.options();
+    request.output_dir = write.output_dir.clone();
+    request
 }
 
-fn inspect_request(inputs: Vec<PathBuf>) -> PdfToolRequest {
-    PdfToolRequest {
-        protocol: 1,
-        operation: PdfToolOperation::PdfInspect,
-        inputs,
-        pages: vec![],
-        split: None,
-        options: PdfWriteOptions::default(),
-        output_dir: None,
-    }
+fn inspect_request(inputs: Vec<PathBuf>, password: &Option<String>) -> PdfToolRequest {
+    let mut request = PdfToolRequest::new(PdfToolOperation::PdfInspect, inputs);
+    request.passwords = passwords(password, request.inputs.len());
+    request
 }
 
-fn page_count(input: &Path, cancel: &Cancellation) -> Result<u32, Error> {
-    let info = inspect_pdfs(&inspect_request(vec![input.to_path_buf()]), cancel)?;
+fn page_count(
+    input: &Path,
+    password: &Option<String>,
+    cancel: &Cancellation,
+) -> Result<u32, Error> {
+    let info = inspect_pdfs(
+        &inspect_request(vec![input.to_path_buf()], password),
+        cancel,
+    )?;
     Ok(info.documents[0].pages)
+}
+
+/// The whole document in one run, for tools that keep every page.
+fn whole(
+    input: PathBuf,
+    write: &WriteArgs,
+    cancel: &Cancellation,
+) -> Result<PdfToolRequest, ExitCode> {
+    let count = page_count(&input, &write.password, cancel).map_err(|e| fail(&e, e.code()))?;
+    let mut request = request(PdfToolOperation::PdfOrganize, vec![input], write);
+    request.pages = vec![PdfPageRun(0, 1, count, 0)];
+    Ok(request)
 }
 
 fn fail(error: impl std::fmt::Display, code: &str) -> ExitCode {
@@ -196,8 +248,8 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
         Err(error) => return fail(&error, error.code()),
     };
     let request = match command {
-        PdfCommand::Info { input } => {
-            return match inspect_pdfs(&inspect_request(input), cancel) {
+        PdfCommand::Info { input, password } => {
+            return match inspect_pdfs(&inspect_request(input, &password), cancel) {
                 Ok(info) => {
                     emit(&json!(info));
                     ExitCode::SUCCESS
@@ -208,7 +260,7 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
         PdfCommand::Merge { input, write } => {
             let mut counts = Vec::with_capacity(input.len());
             for path in &input {
-                match page_count(path, cancel) {
+                match page_count(path, &write.password, cancel) {
                     Ok(count) => counts.push(count),
                     Err(error) => return fail(&error, error.code()),
                 }
@@ -239,7 +291,7 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
             pages,
             write,
         } => {
-            let count = match page_count(&input, cancel) {
+            let count = match page_count(&input, &write.password, cancel) {
                 Ok(count) => count,
                 Err(error) => return fail(&error, error.code()),
             };
@@ -265,6 +317,68 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
                     Some(PdfPageRun(_, _, last, d)) if *d == degrees => *last = page,
                     _ => request.pages.push(PdfPageRun(0, page, page, degrees)),
                 }
+            }
+            request
+        }
+        PdfCommand::Compress {
+            input,
+            pictures,
+            write,
+        } => {
+            let mut request = match whole(input, &write, cancel) {
+                Ok(request) => request,
+                Err(code) => return code,
+            };
+            request.options.compress = true;
+            request.options.images = pictures.as_deref().map(|level| match level {
+                "high" => PdfImageQuality {
+                    quality: 85,
+                    max_edge: 3000,
+                },
+                "small" => PdfImageQuality {
+                    quality: 50,
+                    max_edge: 1400,
+                },
+                _ => PdfImageQuality {
+                    quality: 70,
+                    max_edge: 2000,
+                },
+            });
+            if write.name.is_none() {
+                request.options.name = suffixed(&request.inputs[0], "-compressed");
+            }
+            request
+        }
+        PdfCommand::Protect {
+            input,
+            new_password,
+            owner_password,
+            no_print,
+            no_copy,
+            write,
+        } => {
+            let mut request = match whole(input, &write, cancel) {
+                Ok(request) => request,
+                Err(code) => return code,
+            };
+            request.options.protect = Some(PdfProtection {
+                password: new_password,
+                owner_password,
+                print: !no_print,
+                copy: !no_copy,
+            });
+            if write.name.is_none() {
+                request.options.name = suffixed(&request.inputs[0], "-protected");
+            }
+            request
+        }
+        PdfCommand::Unlock { input, write } => {
+            let mut request = match whole(input, &write, cancel) {
+                Ok(request) => request,
+                Err(code) => return code,
+            };
+            if write.name.is_none() {
+                request.options.name = suffixed(&request.inputs[0], "-unlocked");
             }
             request
         }
@@ -302,6 +416,11 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
     }
 }
 
+/// `input`'s file name without extension, plus `suffix`.
+fn suffixed(input: &Path, suffix: &str) -> Option<String> {
+    Some(format!("{}{suffix}", input.file_stem()?.to_string_lossy()))
+}
+
 /// Runs one PDF request from a native frontend over the worker protocol.
 pub fn worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
     let failed = |error: &str, message: String| {
@@ -325,6 +444,9 @@ pub fn worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
     let result = if request.operation == PdfToolOperation::PdfInspect {
         emit(&json!({"protocol":1,"event":"stage","stage":"reading"}));
         inspect_pdfs(&request, cancel).map(|r| json!(r))
+    } else if request.operation == PdfToolOperation::PdfRender {
+        emit(&json!({"protocol":1,"event":"stage","stage":"drawing"}));
+        render_pdf(&request, cancel).map(|r| json!(r))
     } else {
         edit_pdfs(&request, cancel, &|p| {
             emit(&json!({"protocol":1,"event":"stage","stage":p.stage,"completed_items":p.completed,"total_items":p.total}));
