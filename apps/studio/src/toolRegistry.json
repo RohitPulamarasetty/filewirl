@@ -172,6 +172,25 @@
   },
   {
     "animation": "static_only",
+    "description": "Pixelate, blur or black out faces, plates and text for good.",
+    "group": "Privacy",
+    "icon": "redact",
+    "id": "redact",
+    "input_formats": [
+      "jpeg",
+      "png",
+      "webp",
+      "tiff",
+      "bmp",
+      "ico",
+      "gif",
+      "svg"
+    ],
+    "keywords": "privacy blur pixelate redact hide censor mosaic face licence license number plate text black out anonymise anonymize",
+    "title": "Blur and redact"
+  },
+  {
+    "animation": "static_only",
     "description": "Find dominant colours without changing a file.",
     "group": "Create",
     "icon": "palette",

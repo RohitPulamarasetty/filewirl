@@ -19,6 +19,7 @@
     "pdf-extract": "#b42318",
     lock: "#1d4ed8",
     unlock: "#0e7490",
+    redact: "#b45309",
     frames: "#0f9a8c",
     checksum: "#4d7c0f",
   };
@@ -126,6 +127,12 @@
       <rect x="6.2" y="10.6" width="11.6" height="8.6" rx="2" fill="#fff" stroke="none" />
       <path d="M8.8 10.6V8.4a3.2 3.2 0 0 1 6.2-1.1" />
       <path d="M12 13.8v2.2" stroke="var(--op)" stroke-width="1.9" />
+    {:else if kind === "redact"}
+      <rect x="4.8" y="5.4" width="14.4" height="13.2" rx="2" stroke-opacity=".55" />
+      <rect x="8.4" y="8.8" width="3.6" height="3.2" fill="#fff" stroke="none" />
+      <rect x="12" y="8.8" width="3.6" height="3.2" fill="#fff" fill-opacity=".55" stroke="none" />
+      <rect x="8.4" y="12" width="3.6" height="3.2" fill="#fff" fill-opacity=".55" stroke="none" />
+      <rect x="12" y="12" width="3.6" height="3.2" fill="#fff" stroke="none" />
     {:else if kind === "frames"}
       <rect x="4.8" y="7.6" width="10.6" height="9.2" rx="1.6" stroke-opacity=".55" />
       <rect x="8.6" y="5.2" width="10.6" height="9.2" rx="1.6" fill="#fff" stroke="none" />

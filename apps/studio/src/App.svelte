@@ -21,6 +21,7 @@
     runPreviewOperation,
   } from "./previewClient";
   import CropPreview from "./CropPreview.svelte";
+  import RedactPreview, { type Area } from "./RedactPreview.svelte";
   import NavIcon from "./NavIcon.svelte";
   import { applyScale, clampScale, maxScale, minScale, modKey, savedScale, scaleShortcut, stepScale } from "./interfaceScale";
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
@@ -138,6 +139,38 @@
   let percent = $state(50);
   let allowUpscale = $state(false);
   let cropping = $state(false);
+  // Areas to hide are drawn per image; style and strength apply to all of them.
+  let redacting = $state(false);
+  let redactStyle = $state<"pixelate" | "blur" | "fill">("pixelate");
+  let redactStrength = $state(50);
+  let redactAreas = $state<Record<string, Area[]>>({});
+  let redactSelected = $state<number | null>(null);
+  const redactCount = $derived(
+    files.reduce((n, f) => n + (redactAreas[f.id]?.length ?? 0), 0),
+  );
+  function redactionsFor(id: string) {
+    return redacting
+      ? (redactAreas[id] ?? []).map((a) => ({
+          ...a,
+          style: redactStyle,
+          strength: redactStrength,
+          colour: [0, 0, 0],
+        }))
+      : [];
+  }
+  function addRedaction() {
+    const file = files.find((f) => f.id === selectedId);
+    if (!file) return;
+    const list = redactAreas[file.id] ?? [];
+    if (list.length >= 64) return;
+    const w = Math.max(4, Math.round(file.info.width / 4)),
+      h = Math.max(4, Math.round(file.info.height / 4));
+    redactAreas[file.id] = [
+      ...list,
+      { x: Math.round((file.info.width - w) / 2), y: Math.round((file.info.height - h) / 2), width: w, height: h },
+    ];
+    redactSelected = list.length;
+  }
   let cropX = $state(0),
     cropY = $state(0),
     cropWidth = $state(1),
@@ -466,14 +499,17 @@
     if(pdfToolIds.includes(id)){navigateTool(6);pdfMode=id;return;}
     if(!toolRegistry.some(t=>t.id===id))return;
     remember();navigateTool(0,false);imageToolId=id;needsTool=false;
-    resize=false;cropping=false;rotate=0;flipH=false;flipV=false;
+    resize=false;cropping=false;redacting=false;redactSelected=null;rotate=0;flipH=false;flipV=false;
     adjusting=false;canvasEnabled=false;borderEnabled=false;textWatermarkEnabled=false;imageWatermarkEnabled=false;
     metadataPolicy={authorship:false,camera:false,capture_time:false,location:false};metadataOpen=false;paletteOpen=false;
     format="webp";webpCompression="lossless";targetEnabled=false;allowDownscale=false;colourPolicy="preserve";
     moreEditsOpen=false;
     if(id==="compress"){webpCompression="lossy";webpQuality=80;}
     if(id==="resize"){resize=true;resizeMode="width";width=1200;allowUpscale=false;}
+    // Drawing tools work on the original, so show it.
+    if(id==="crop"||id==="redact"){after=false;comparing=false;}
     if(id==="crop"){cropping=true;if(files.length)resetCrop();}
+    if(id==="redact"){redacting=true;const f=files[0]?.info.format;format=f==="jpeg"||f==="webp"?f:"png";}
     if(id==="rotate")rotate=90;
     if(id==="adjust"){adjusting=true;moreEditsOpen=true;}
     if(id==="watermark"){textWatermarkEnabled=true;watermarkText="";moreEditsOpen=true;}
@@ -603,6 +639,8 @@
     crop: cropping
       ? { x: cropX, y: cropY, width: cropWidth, height: cropHeight }
       : null,
+    // Per-image areas travel with each request; see redactionsFor.
+    redactions: [] as ReturnType<typeof redactionsFor>,
     quality:
       format === "jpeg"
         ? quality
@@ -638,6 +676,7 @@
   });
   const previewOptions = $derived({
     ...imageOptions,
+    redactions: redactionsFor(selectedId),
     name_index:
       imageOptions.name_index +
       Math.max(
@@ -667,6 +706,7 @@
   );
   const settingsValid = $derived(
     cropValid &&
+      (!redacting || redactCount > 0) &&
       gifAlphaValid &&
       webpQualityValid &&
       iconSizesValid &&
@@ -805,6 +845,12 @@
     files = picked;
     cropping = imageToolId==="crop";
     if(cropping&&files.length)resetCrop();
+    redactAreas = {};
+    redactSelected = null;
+    if (redacting && files.length) {
+      const f = files[0].info.format;
+      format = f === "jpeg" || f === "webp" ? f : "png";
+    }
     if(fromHome)needsTool=true;
     selectedId = files[0]?.id ?? "";
     results = [];
@@ -1084,6 +1130,11 @@
           watermark_id: imageWatermarkEnabled ? watermarkImage?.id : null,
           output_directory_id:
             outputMode === "folder" ? outputFolder?.id : null,
+          redactions: Object.fromEntries(
+            files
+              .map((f) => [f.id, redactionsFor(f.id)] as const)
+              .filter(([, areas]) => areas.length),
+          ),
         },
         format,
         options: imageOptions,
@@ -1393,6 +1444,7 @@
   }
   let sidebarCollapsed = $state(false);
   let interfaceScale = $state(1);
+  let lastScaleKey = -Infinity;
   async function setInterfaceScale(value: number) {
     interfaceScale = clampScale(value);
     interfaceScale = await applyScale(interfaceScale);
@@ -1483,9 +1535,18 @@
       event.preventDefault();
       event.stopPropagation();
       if (event.repeat && action === 0) return;
+      lastScaleKey = performance.now();
       void setInterfaceScale(action === 0 ? 1 : stepScale(interfaceScale, action));
     };
     addEventListener("keydown", scaleKeys, { capture: true });
+    // macOS View menu items arrive here; a key press that WebKit already
+    // handled can also reach the menu, so ignore an immediate repeat.
+    const zoomMenu = new Channel<number>();
+    zoomMenu.onmessage = (action) => {
+      if (performance.now() - lastScaleKey < 250) return;
+      void setInterfaceScale(action === 0 ? 1 : stepScale(interfaceScale, action > 0 ? 1 : -1));
+    };
+    void invoke("subscribe_interface_zoom", { updates: zoomMenu }).catch(() => {});
     void setInterfaceScale(savedScale());
     addEventListener("studio-appearance", syncAppearance);
     const escapeDrop = (event: KeyboardEvent) => {
@@ -2095,7 +2156,7 @@
             {#if comparing && selected && activeCopy && selected.info.width===activeCopy.width && selected.info.height===activeCopy.height}<div class="comparison-controls"><button aria-pressed={!wipeComparison} onclick={()=>wipeComparison=false}>Side by side</button><button aria-pressed={wipeComparison} onclick={()=>wipeComparison=true}>Before / after slider</button>{#if wipeComparison}<label>Reveal edited<input aria-label="Reveal edited image" type="range" min="0" max="100" bind:value={comparisonSplit}/></label>{/if}</div>{/if}
             <div
               class="image-stage"
-              class:crop-stage={cropping &&
+              class:crop-stage={(cropping || redacting) &&
                 !after &&
                 !comparing &&
                 !!inputPreview}
@@ -2157,7 +2218,20 @@
                       bind:pan={previewPan}
                 />
               {:else if !after && inputPreview}
-                {#if !cropping}<ImageViewer
+                {#if redacting && selected}
+                  <RedactPreview
+                    source={inputPreview}
+                    name={selected.name}
+                    width={selected.info.width}
+                    height={selected.info.height}
+                    areas={redactAreas[selected.id] ?? []}
+                    selected={redactSelected}
+                    style={redactStyle}
+                    disabled={busy}
+                    onchange={(areas) => (redactAreas[selected!.id] = areas)}
+                    onselect={(index) => (redactSelected = index)}
+                  />
+                {:else if !cropping}<ImageViewer
                     source={inputPreview}
                     name={`Original ${selected?.name}`}
                     onfit={p=>fitPercent=p}
@@ -2441,6 +2515,59 @@
                   </p>
                 {/if}
               {/if}
+              </div>
+              <div hidden={!["all","redact"].includes(imageToolId)}>
+                {#if imageToolId === "all"}
+                  <label class="check">
+                    <input type="checkbox" bind:checked={redacting} onchange={() => (redactSelected = null)} /> Blur or hide areas
+                  </label>
+                {/if}
+                {#if redacting}
+                  <p class="help">
+                    Drag over faces, number plates or text to hide them. Each
+                    image keeps its own areas. Hidden pixels are replaced in the
+                    saved copy, so they can't be recovered from it.
+                  </p>
+                  <div class="redact-styles" role="radiogroup" aria-label="How to hide">
+                    {#each [["pixelate", "Pixelate", "Large blocks"], ["blur", "Blur", "Soft, detail removed"], ["fill", "Black box", "Solid black"]] as [value, label, note]}
+                      <label class="redact-style">
+                        <input type="radio" name="redact-style" {value} bind:group={redactStyle} />
+                        <span class={`redact-swatch ${value}`} aria-hidden="true"></span>
+                        <span><strong>{label}</strong><small>{note}</small></span>
+                      </label>
+                    {/each}
+                  </div>
+                  {#if redactStyle !== "fill"}
+                    <label class="input-row">
+                      Strength<input type="range" min="10" max="100" step="5" bind:value={redactStrength} aria-valuetext={`${redactStrength}%`} />
+                    </label>
+                  {/if}
+                  {#if selected}
+                    {@const list = redactAreas[selected.id] ?? []}
+                    <div class="redact-list-head">
+                      <strong>{list.length === 1 ? "1 area" : `${list.length} areas`} in this image</strong>
+                      <button type="button" onclick={addRedaction} disabled={busy || list.length >= 64}>Add area</button>
+                    </div>
+                    {#if list.length}
+                      <ol class="redact-list">
+                        {#each list as area, i}
+                          <li class:selected={redactSelected === i}>
+                            <button type="button" class="redact-pick" aria-pressed={redactSelected === i} onclick={() => (redactSelected = i)}>
+                              Area {i + 1}<small>{area.width} × {area.height} px</small>
+                            </button>
+                            <button type="button" class="redact-remove" aria-label={`Remove area ${i + 1}`} onclick={() => { redactAreas[selected.id] = list.filter((_, j) => j !== i); redactSelected = null; }}>×</button>
+                          </li>
+                        {/each}
+                      </ol>
+                      <button type="button" class="crop-reset" onclick={() => { redactAreas[selected.id] = []; redactSelected = null; }}>Clear this image</button>
+                    {/if}
+                  {/if}
+                  {#if files.length > 1}<p class="help">
+                      {redactCount} {redactCount === 1 ? "area" : "areas"} across {files.length} images. Images without areas are saved unchanged apart from the format.
+                    </p>{/if}
+                  {#if !redactCount}<p class="help">Draw at least one area to continue.</p>{/if}
+                  <hr />
+                {/if}
               </div>
               <div hidden={!["all","crop"].includes(imageToolId)}>
               <hr />
