@@ -43,6 +43,10 @@ fn main() {
             "remove_pdf",
             "clear_pdfs",
             "save_pdf",
+            "unlock_pdf",
+            "pdf_pages",
+            "subscribe_pdf_drop",
+            "enable_pdf_drop",
         ]));
     tauri_build::try_build(attributes).expect("Studio configuration must validate");
 }

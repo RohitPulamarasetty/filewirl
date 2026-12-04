@@ -1,10 +1,12 @@
 //! Studio's PDF page tools. The renderer refers to documents by opaque ids;
-//! paths stay native and every read or write runs in the engine worker.
+//! paths and passwords stay native, and every read, drawing or write runs in
+//! the engine worker.
 use super::*;
 use filewirl_core::{
-    MAX_PDF_INPUTS, PdfDocumentInfo, PdfPageRun, PdfSplit, PdfToolOperation, PdfToolRequest,
-    PdfWriteOptions,
+    MAX_PDF_INPUTS, PdfDocumentInfo, PdfPagePicture, PdfPageRun, PdfSplit, PdfToolOperation,
+    PdfToolRequest, PdfWriteOptions,
 };
+use std::sync::atomic::AtomicUsize;
 
 #[derive(Clone, Serialize)]
 pub(super) struct PdfDocument {
@@ -13,17 +15,28 @@ pub(super) struct PdfDocument {
     info: PdfDocumentInfo,
     #[serde(skip)]
     path: PathBuf,
+    /// The password that opened a protected file; never sent to the renderer.
+    #[serde(skip)]
+    password: Option<String>,
 }
-#[derive(Serialize)]
+/// A protected file waiting for its password.
+#[derive(Clone)]
+pub(super) struct LockedPdf {
+    id: String,
+    path: PathBuf,
+}
+#[derive(Clone, Serialize)]
 pub(super) struct PdfChoice {
     documents: Vec<PdfDocument>,
     /// Files that could not be opened, with a reason for each.
     rejected: Vec<PdfRejected>,
 }
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub(super) struct PdfRejected {
     name: String,
     message: String,
+    /// Set when the file opens with a password; pass it to `unlock_pdf`.
+    locked: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -62,7 +75,19 @@ pub(super) struct PdfToolSaved {
     pages: u32,
     files: u32,
     bytes: u64,
+    source_bytes: u64,
+    images: u32,
     directory: bool,
+    protected: bool,
+}
+#[derive(Clone, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub(super) enum PdfDropUpdate {
+    Hover { count: usize },
+    Leave,
+    Loading,
+    Accepted { choice: PdfChoice },
+    Failed { message: String },
 }
 
 struct ChooserReset<'a>(&'a AtomicBool);
@@ -79,9 +104,111 @@ fn file_name(path: &std::path::Path) -> String {
         .into_owned()
 }
 
+fn is_pdf(path: &std::path::Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+}
+
 #[tauri::command]
 pub(super) fn pdf_selection(state: State<'_, Workspace>) -> Vec<PdfDocument> {
     state.inner.lock().unwrap().pdfs.clone()
+}
+
+/// Reads each new file's pages in the worker and adds it to the set. Protected
+/// files are kept aside until their password is entered.
+async fn add_pdfs(
+    state: &Workspace,
+    paths: Vec<PathBuf>,
+    append: bool,
+) -> Result<PdfChoice, String> {
+    let current = state.inner.lock().unwrap().pdfs.clone();
+    let mut documents = if append { current } else { Vec::new() };
+    let mut rejected = Vec::new();
+    let mut pending = Vec::new();
+    for path in paths {
+        let Ok(path) = path.canonicalize() else {
+            rejected.push(PdfRejected {
+                name: file_name(&path),
+                message: "Its location is unavailable.".into(),
+                locked: None,
+            });
+            continue;
+        };
+        if !is_pdf(&path) {
+            rejected.push(PdfRejected {
+                name: file_name(&path),
+                message: "Only PDF files open here.".into(),
+                locked: None,
+            });
+            continue;
+        }
+        if documents.iter().any(|d| d.path == path) || pending.contains(&path) {
+            continue;
+        }
+        pending.push(path);
+    }
+    if documents.len() + pending.len() > MAX_PDF_INPUTS {
+        return Err(format!("Choose up to {MAX_PDF_INPUTS} PDFs at a time."));
+    }
+    let job = Arc::new(ActiveJob::default());
+    {
+        let mut inner = state.inner.lock().unwrap();
+        if inner.active.is_some() {
+            return Err("Finish the current operation first.".into());
+        }
+        inner.active = Some(job.clone());
+    }
+    let worker = job.clone();
+    let inspected = tauri::async_runtime::spawn_blocking(move || {
+        pending
+            .into_iter()
+            .map(|path| {
+                let result = runner::inspect_pdf(&path, None, &worker);
+                (path, result)
+            })
+            .collect::<Vec<_>>()
+    })
+    .await;
+    let mut inner = state.inner.lock().unwrap();
+    inner.active = None;
+    let inspected = inspected.map_err(|_| "The PDFs could not be read.")?;
+    if job.cancelled() {
+        return Err("Cancelled.".into());
+    }
+    if !append {
+        inner.pdf_locked.clear();
+    }
+    for (path, result) in inspected {
+        match result {
+            Ok(info) => documents.push(PdfDocument {
+                id: Uuid::new_v4().to_string(),
+                name: file_name(&path),
+                info,
+                path,
+                password: None,
+            }),
+            Err(error) => {
+                let locked = (error.code.as_deref() == Some("password_required")).then(|| {
+                    let id = Uuid::new_v4().to_string();
+                    inner.pdf_locked.push(LockedPdf {
+                        id: id.clone(),
+                        path: path.clone(),
+                    });
+                    id
+                });
+                rejected.push(PdfRejected {
+                    name: file_name(&path),
+                    message: error.message,
+                    locked,
+                });
+            }
+        }
+    }
+    inner.pdfs = documents.clone();
+    Ok(PdfChoice {
+        documents,
+        rejected,
+    })
 }
 
 /// Opens the system chooser and reads each chosen PDF's pages. With `append`,
@@ -107,76 +234,69 @@ pub(super) async fn choose_pdfs(
     })
     .await
     .map_err(|_| "The chooser could not open.")?;
-    let current = state.inner.lock().unwrap().pdfs.clone();
     let Some(paths) = paths else {
         return Ok(PdfChoice {
-            documents: current,
+            documents: state.inner.lock().unwrap().pdfs.clone(),
             rejected: Vec::new(),
         });
     };
-    let mut documents = if append { current } else { Vec::new() };
-    let mut rejected = Vec::new();
-    let mut pending = Vec::new();
-    for path in paths {
-        let Ok(path) = path.into_path().and_then(|p| Ok(p.canonicalize()?)) else {
-            rejected.push(PdfRejected {
-                name: "A file".into(),
-                message: "Its location is unavailable.".into(),
-            });
-            continue;
-        };
-        if documents.iter().any(|d| d.path == path) || pending.contains(&path) {
-            continue;
-        }
-        pending.push(path);
-    }
-    if documents.len() + pending.len() > MAX_PDF_INPUTS {
-        return Err(format!("Choose up to {MAX_PDF_INPUTS} PDFs at a time."));
+    let paths = paths
+        .into_iter()
+        .filter_map(|p| p.into_path().ok())
+        .collect();
+    add_pdfs(&state, paths, append).await
+}
+
+/// Opens a protected file with the password the user typed. A wrong password
+/// keeps the file waiting.
+#[tauri::command]
+pub(super) async fn unlock_pdf(
+    state: State<'_, Workspace>,
+    id: String,
+    password: String,
+) -> Result<Vec<PdfDocument>, String> {
+    if password.is_empty() || password.len() > 1024 {
+        return Err("Enter the PDF's password.".into());
     }
     let job = Arc::new(ActiveJob::default());
-    {
+    let path = {
         let mut inner = state.inner.lock().unwrap();
         if inner.active.is_some() {
-            return Err("An operation started while the chooser was open.".into());
+            return Err("Finish the current operation first.".into());
         }
+        if inner.pdfs.len() >= MAX_PDF_INPUTS {
+            return Err(format!("Choose up to {MAX_PDF_INPUTS} PDFs at a time."));
+        }
+        let path = inner
+            .pdf_locked
+            .iter()
+            .find(|l| l.id == id)
+            .map(|l| l.path.clone())
+            .ok_or("Choose the file again.")?;
         inner.active = Some(job.clone());
-    }
-    let worker = job.clone();
-    let inspected = tauri::async_runtime::spawn_blocking(move || {
-        pending
-            .into_iter()
-            .map(|path| {
-                let result = runner::inspect_pdf(&path, &worker);
-                (path, result)
-            })
-            .collect::<Vec<_>>()
+        path
+    };
+    let (worker, key, target) = (job.clone(), password.clone(), path.clone());
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        runner::inspect_pdf(&target, Some(&key), &worker)
     })
     .await;
     let mut inner = state.inner.lock().unwrap();
     inner.active = None;
-    let inspected = inspected.map_err(|_| "The PDFs could not be read.")?;
-    if job.cancelled() {
-        return Err("Cancelled.".into());
+    let info = result
+        .map_err(|_| "The PDF could not be read.".to_owned())?
+        .map_err(String::from)?;
+    inner.pdf_locked.retain(|l| l.id != id);
+    if !inner.pdfs.iter().any(|d| d.path == path) {
+        inner.pdfs.push(PdfDocument {
+            id: Uuid::new_v4().to_string(),
+            name: file_name(&path),
+            info,
+            path,
+            password: Some(password),
+        });
     }
-    for (path, result) in inspected {
-        match result {
-            Ok(info) => documents.push(PdfDocument {
-                id: Uuid::new_v4().to_string(),
-                name: file_name(&path),
-                info,
-                path,
-            }),
-            Err(message) => rejected.push(PdfRejected {
-                name: file_name(&path),
-                message,
-            }),
-        }
-    }
-    inner.pdfs = documents.clone();
-    Ok(PdfChoice {
-        documents,
-        rejected,
-    })
+    Ok(inner.pdfs.clone())
 }
 
 #[tauri::command]
@@ -199,7 +319,57 @@ pub(super) fn clear_pdfs(state: State<'_, Workspace>) -> Result<(), String> {
         return Err("Finish the current operation first.".into());
     }
     inner.pdfs.clear();
+    inner.pdf_locked.clear();
     Ok(())
+}
+
+static DRAWING: AtomicUsize = AtomicUsize::new(0);
+struct DrawPermit;
+impl DrawPermit {
+    fn acquire() -> Option<Self> {
+        DRAWING
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+                (n < 2).then_some(n + 1)
+            })
+            .ok()
+            .map(|_| Self)
+    }
+}
+impl Drop for DrawPermit {
+    fn drop(&mut self) {
+        DRAWING.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// Draws page pictures of one chosen PDF. Drawing runs beside other work
+/// and may return fewer pages than asked; ask again for the rest.
+#[tauri::command]
+pub(super) async fn pdf_pages(
+    state: State<'_, Workspace>,
+    id: String,
+    pages: Vec<u32>,
+    max_edge: u32,
+) -> Result<Vec<PdfPagePicture>, String> {
+    if pages.is_empty() || pages.len() > 64 || !(32..=2048).contains(&max_edge) {
+        return Err("Ask for 1 to 64 pages of 32 to 2048 pixels.".into());
+    }
+    let (path, password) = {
+        let inner = state.inner.lock().unwrap();
+        let doc = inner
+            .pdfs
+            .iter()
+            .find(|d| d.id == id)
+            .ok_or("This PDF is no longer open.")?;
+        (doc.path.clone(), doc.password.clone())
+    };
+    let permit = DrawPermit::acquire().ok_or("Pages are still drawing.")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _permit = permit;
+        let job = ActiveJob::default();
+        runner::render_pdf(&path, password.as_deref(), pages, max_edge, &job).map(|r| r.pages)
+    })
+    .await
+    .map_err(|_| "The pages could not be drawn.".to_owned())?
 }
 
 /// Resolves document ids to the worker request; inputs are listed in the
@@ -215,16 +385,16 @@ fn worker_request(
             .find(|d| d.id == id)
             .ok_or("This PDF selection expired. Choose the file again.")
     };
-    let mut inputs: Vec<PathBuf> = Vec::new();
+    let mut inputs: Vec<&PdfDocument> = Vec::new();
     let mut pages = Vec::new();
     let operation = match request.mode {
         PdfSaveMode::Organize => {
             for run in &request.pages {
-                let path = &find(&run.document)?.path;
-                let index = match inputs.iter().position(|p| p == path) {
+                let doc = find(&run.document)?;
+                let index = match inputs.iter().position(|d| d.path == doc.path) {
                     Some(index) => index,
                     None => {
-                        inputs.push(path.clone());
+                        inputs.push(doc);
                         inputs.len() - 1
                     }
                 };
@@ -237,28 +407,28 @@ fn worker_request(
                 .document
                 .as_deref()
                 .ok_or("Choose the PDF to split.")?;
-            inputs.push(find(id)?.path.clone());
+            inputs.push(find(id)?);
             PdfToolOperation::PdfSplit
         }
     };
-    if inputs.is_empty() {
-        return Err("Keep at least one page.".into());
-    }
+    let first = inputs.first().ok_or("Keep at least one page.")?;
     let directory = inner
         .output_directory(request.output_directory_id.as_deref())?
-        .unwrap_or_else(|| inputs[0].parent().unwrap_or(&inputs[0]).to_path_buf());
-    Ok((
-        PdfToolRequest {
-            protocol: 1,
-            operation,
-            inputs,
-            pages,
-            split: request.split,
-            options: request.options,
-            output_dir: Some(directory.clone()),
-        },
-        directory,
-    ))
+        .unwrap_or_else(|| first.path.parent().unwrap_or(&first.path).to_path_buf());
+    let mut worker =
+        PdfToolRequest::new(operation, inputs.iter().map(|d| d.path.clone()).collect());
+    worker.passwords = inputs
+        .iter()
+        .map(|d| d.password.clone().unwrap_or_default())
+        .collect();
+    if worker.passwords.iter().all(String::is_empty) {
+        worker.passwords.clear();
+    }
+    worker.pages = pages;
+    worker.split = request.split;
+    worker.options = request.options;
+    worker.output_dir = Some(directory.clone());
+    Ok((worker, directory))
 }
 
 #[tauri::command]
@@ -286,6 +456,7 @@ pub(super) async fn save_pdf(
         inner.active = Some(job.clone());
         (request, directory)
     };
+    let protected = request.options.protect.is_some();
     let worker = job.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         runner::edit_pdfs(&request, &worker, |stage, completed, total| {
@@ -315,6 +486,68 @@ pub(super) async fn save_pdf(
         pages: done.pages,
         files: done.files,
         bytes: done.bytes,
+        source_bytes: done.source_bytes,
+        images: done.images_recompressed,
         directory: done.directory,
+        protected,
     })
+}
+
+#[tauri::command]
+pub(super) fn subscribe_pdf_drop(state: State<'_, Workspace>, updates: Channel<PdfDropUpdate>) {
+    state.pdf_drop_enabled.store(false, Ordering::Release);
+    *state.pdf_drop_updates.lock().unwrap() = Some(updates);
+}
+#[tauri::command]
+pub(super) fn enable_pdf_drop(state: State<'_, Workspace>, enabled: bool) {
+    state.pdf_drop_enabled.store(enabled, Ordering::Release);
+}
+
+/// Handles files dropped onto the window while the PDF workspace is open.
+/// Returns false when the PDF workspace isn't accepting drops.
+pub(super) fn pdf_drop(window: &tauri::Window, event: &tauri::DragDropEvent) -> bool {
+    let state = window.state::<Workspace>();
+    if !state.pdf_drop_enabled.load(Ordering::Acquire) {
+        return false;
+    }
+    let Some(updates) = state.pdf_drop_updates.lock().unwrap().clone() else {
+        return false;
+    };
+    match event {
+        tauri::DragDropEvent::Enter { paths, .. } => {
+            let count = paths.iter().filter(|p| is_pdf(p)).count();
+            if !state.choosing.load(Ordering::Acquire)
+                && state.inner.lock().unwrap().active.is_none()
+            {
+                let _ = updates.send(PdfDropUpdate::Hover { count });
+            }
+        }
+        tauri::DragDropEvent::Leave => {
+            let _ = updates.send(PdfDropUpdate::Leave);
+        }
+        tauri::DragDropEvent::Drop { paths, .. } => {
+            if state.inner.lock().unwrap().active.is_some()
+                || state.choosing.swap(true, Ordering::AcqRel)
+            {
+                return true;
+            }
+            if updates.send(PdfDropUpdate::Loading).is_err() {
+                state.choosing.store(false, Ordering::Release);
+                return true;
+            }
+            let paths = paths.clone();
+            let window = window.clone();
+            tauri::async_runtime::spawn(async move {
+                let state = window.state::<Workspace>();
+                let _reset = ChooserReset(&state.choosing);
+                let update = match add_pdfs(&state, paths, true).await {
+                    Ok(choice) => PdfDropUpdate::Accepted { choice },
+                    Err(message) => PdfDropUpdate::Failed { message },
+                };
+                let _ = updates.send(update);
+            });
+        }
+        _ => {}
+    }
+    true
 }
