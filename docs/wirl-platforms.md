@@ -4,6 +4,11 @@
 
 Wirl runs in the AppKit menu-bar host without opening Studio. Settings offers
 Off (the default), Hold Shift and Automatic. Existing Shift preferences migrate.
+Studio Settings can open the installed host’s native preferences directly. The
+fixed `filewirl://settings` link opens preferences only: it accepts no file paths,
+query settings or commands. The host explicitly registers URL Apple events before
+launch finishes, queues early requests and reuses an already open preferences
+window. Direct UI checks cover cold-start and repeat opening on the running host.
 Automatic and Hold Shift remain experimental pending physical file-manager,
 protected-folder, assistive-technology and multiple-display acceptance.
 

@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import UniformTypeIdentifiers
 import ServiceManagement
 
@@ -16,8 +17,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var quitAfterJob = false
   private var gestureItem: NSMenuItem!
   private var settings: NSWindow?
+  private var ready = false
+  private var pendingSettings = false
   private var smokeResults: [ConvertedFile] = []
 
+  func applicationWillFinishLaunching(_ notification: Notification) {
+    // A manually hosted NSApplication must register URL Apple events itself.
+    NSAppleEventManager.shared().setEventHandler(
+      self, andSelector: #selector(handleSettingsURL(_:withReplyEvent:)),
+      forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
+  }
+  @objc private func handleSettingsURL(_ event: NSAppleEventDescriptor, withReplyEvent reply: NSAppleEventDescriptor) {
+    guard let value = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
+      let url = URL(string: value), isWirlSettingsLink(url) else { return }
+    requestSettings()
+  }
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.setActivationPolicy(.accessory)
     NSApp.appearance = FilewirlTheme.stored().appearance
@@ -76,6 +90,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.performActionForItem(at: index)
       }
     }
+    ready = true
+    if pendingSettings {
+      pendingSettings = false
+      DispatchQueue.main.async { self.showSettings() }
+    }
+  }
+  func application(_ application: NSApplication, open urls: [URL]) {
+    if urls.contains(where: isWirlSettingsLink) { requestSettings() }
+  }
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+    requestSettings()
+    return true
+  }
+  private func requestSettings() {
+    guard ready else { pendingSettings = true; return }
+    showSettings()
   }
   private func buildMenu() {
     let menu = NSMenu()
@@ -420,7 +450,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     return crop
   }
   @objc private func showSettings() {
+    if let settings { NSApp.activate(ignoringOtherApps: true); settings.makeKeyAndOrderFront(nil); return }
     let alert = NSAlert()
+    settings = alert.window
+    defer { settings = nil }
     alert.messageText = "Filewirl settings"
     alert.informativeText =
       "Filewirl stays in the menu bar when Studio closes. Use the Finder Service or enable experimental drag Wirl. Automatic mode watches for a new file drag; Hold Shift requires the modifier too. File managers may not expose their drag data, and gestures need runtime testing on your Mac. All processing stays on this Mac."

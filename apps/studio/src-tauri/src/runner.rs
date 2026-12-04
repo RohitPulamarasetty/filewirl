@@ -112,6 +112,23 @@ fn engine_candidates(executable: &Path) -> Vec<PathBuf> {
     paths
 }
 
+pub fn desktop_host_bundle() -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        let executable = std::env::current_exe().ok()?;
+        let worker = engine_candidates(&executable).into_iter().nth(1)?;
+        let host = worker.with_file_name("Filewirl");
+        if !host.is_file() {
+            return None;
+        }
+        Some(host.parent()?.parent()?.parent()?.to_path_buf())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
+
 fn worker_command(executable: &Path, temporary: &Path) -> Command {
     let mut command = Command::new(executable);
     command

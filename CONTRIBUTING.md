@@ -138,3 +138,10 @@ invalid numeric settings, export controls, layout and accessibility.
 After registry changes, compile the CLI and run `scripts/sync-tool-registry.py ENGINE`.
 Review the generated Studio JSON. Native builds use `--check` and reject drift.
 Existing per-format admission and resource bounds apply to PDF inputs as well.
+
+The Studio UI suite also accepts `FILEWIRL_TEST_BROWSER=webkit` and
+`FILEWIRL_UI_WIDTHS=760` for WebKit mouse/keyboard coverage. Chromium additionally
+checks CDP touch gestures; those are deliberately skipped in WebKit. Short-window
+checks require a usable crop canvas, natural scrolling and correct mapping from
+discrete screen pixels into source coordinates. Pixel fields remain available for
+precise selection when a fitted preview shows several source pixels per screen pixel.
