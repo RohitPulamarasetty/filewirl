@@ -20,6 +20,7 @@ mod palette;
 mod pdf_images;
 mod pdf_render;
 mod pdf_tools;
+mod redact;
 pub use image_pdf::*;
 pub use pdf_render::*;
 pub use pdf_tools::*;
