@@ -394,7 +394,7 @@ fn image_object(
         size,
     ))
 }
-fn text(s: &str) -> Object {
+pub(crate) fn text(s: &str) -> Object {
     let mut bytes = vec![0xfe, 0xff];
     for c in s.encode_utf16() {
         bytes.extend(c.to_be_bytes());

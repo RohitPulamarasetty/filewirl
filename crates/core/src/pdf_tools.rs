@@ -1,0 +1,1419 @@
+//! PDF page tools: inspect, organise (merge, reorder, rotate, delete and
+//! extract pages) and split.
+//!
+//! Sources are read once under a size limit and never modified. Each output is
+//! rebuilt from only the pages it keeps, reloaded and checked page by page, and
+//! then committed without replacing any existing file. Password-protected and
+//! encrypted documents are refused rather than unlocked.
+use crate::{Cancellation, Error, codec, naming, output};
+use lopdf::{Dictionary, Document, Object, ObjectId, SaveOptions, dictionary};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeSet, HashMap, HashSet},
+    ffi::OsString,
+    fs::{self, Metadata, OpenOptions},
+    io::{Read, Write},
+    path::{Path, PathBuf},
+};
+
+pub const MAX_PDF_BYTES: u64 = 256 * 1024 * 1024;
+pub const MAX_PDF_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
+pub const MAX_PDF_PAGES: usize = 5000;
+pub const MAX_PDF_INPUTS: usize = 20;
+const MAX_RUNS: usize = 3000;
+const MAX_SPLIT_PARTS: usize = 1000;
+const MAX_DEPTH: usize = 256;
+const MAX_TEXT: usize = 2000;
+/// Page attributes a page may inherit from its ancestors in the page tree.
+const INHERITED: [&[u8]; 4] = [b"Resources", b"MediaBox", b"CropBox", b"Rotate"];
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PdfToolOperation {
+    PdfInspect,
+    PdfOrganize,
+    PdfSplit,
+}
+
+/// Consecutive pages of one source as `[source, first, last, rotate]`: pages are
+/// 1-based and inclusive; `rotate` adds 0, 90, 180 or 270 degrees clockwise.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PdfPageRun(pub u16, pub u32, pub u32, pub u16);
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum PdfSplit {
+    EveryPage,
+    Every {
+        pages: u32,
+    },
+    /// 1-based inclusive `[first, last]` ranges, one output file each.
+    Ranges {
+        ranges: Vec<[u32; 2]>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum PdfMetadataEdit {
+    #[default]
+    Keep,
+    /// Removes the document information dictionary and XMP metadata.
+    Remove,
+    /// Replaces document information; empty fields are left out.
+    Set {
+        #[serde(default)]
+        title: String,
+        #[serde(default)]
+        author: String,
+        #[serde(default)]
+        subject: String,
+        #[serde(default)]
+        keywords: String,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PdfWriteOptions {
+    pub metadata: PdfMetadataEdit,
+    /// Lossless: compresses uncompressed streams and packs objects into
+    /// object streams. Images and fonts are never re-encoded.
+    pub compress: bool,
+    /// Output file name without extension. Defaults to the first source's
+    /// name with `-edited`, `-merged` or `-split`.
+    pub name: Option<String>,
+}
+impl Default for PdfWriteOptions {
+    fn default() -> Self {
+        Self {
+            metadata: PdfMetadataEdit::Keep,
+            compress: true,
+            name: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PdfToolRequest {
+    pub protocol: u8,
+    pub operation: PdfToolOperation,
+    pub inputs: Vec<PathBuf>,
+    #[serde(default)]
+    pub pages: Vec<PdfPageRun>,
+    #[serde(default)]
+    pub split: Option<PdfSplit>,
+    #[serde(default)]
+    pub options: PdfWriteOptions,
+    #[serde(default)]
+    pub output_dir: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PdfDocumentInfo {
+    pub pages: u32,
+    pub version: String,
+    pub bytes: u64,
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub subject: Option<String>,
+    pub keywords: Option<String>,
+    pub creator: Option<String>,
+    pub producer: Option<String>,
+    pub xmp: bool,
+    pub outlines: bool,
+    pub forms: bool,
+    pub tagged: bool,
+    /// Visible `[width, height, rotate]` per page, in points before rotation.
+    pub sizes: Vec<(f32, f32, u16)>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PdfInspection {
+    pub documents: Vec<PdfDocumentInfo>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PdfToolCompleted {
+    pub output: PathBuf,
+    pub files: u32,
+    pub pages: u32,
+    pub bytes: u64,
+    pub directory: bool,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PdfToolProgress {
+    pub stage: String,
+    pub completed: usize,
+    pub total: usize,
+}
+
+fn unreadable() -> Error {
+    Error::InvalidInput("This file isn't a readable PDF.".into())
+}
+fn options_error(message: &str) -> Error {
+    Error::InvalidOptions(message.into())
+}
+
+struct Source {
+    path: PathBuf,
+    before: Metadata,
+    bytes: u64,
+    doc: Document,
+    pages: Vec<ObjectId>,
+}
+
+/// Reads a regular file under the per-file and per-task limits and parses it.
+fn load(path: &Path, budget: &mut u64, cancel: &Cancellation) -> Result<Source, Error> {
+    cancel.check()?;
+    let path = path.canonicalize()?;
+    let mut file = crate::open_regular(&path)?;
+    let before = file.metadata()?;
+    let size = before.len();
+    if size > MAX_PDF_BYTES || size > *budget {
+        return Err(Error::InvalidInput(
+            "Each PDF can be up to 256 MB, and one task up to 512 MB in total.".into(),
+        ));
+    }
+    *budget -= size;
+    let mut bytes = Vec::with_capacity(size as usize);
+    Read::by_ref(&mut file)
+        .take(size + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 != size {
+        return Err(Error::InputChanged);
+    }
+    let head = &bytes[..bytes.len().min(1024)];
+    if !head.windows(5).any(|w| w == b"%PDF-") {
+        return Err(unreadable());
+    }
+    cancel.check()?;
+    let doc = Document::load_mem(&bytes).map_err(|_| unreadable())?;
+    if doc.was_encrypted() || doc.trailer.has(b"Encrypt") {
+        return Err(Error::InvalidInput(
+            "Password-protected and encrypted PDFs aren't supported. Remove the protection in the app that made it, then try again.".into(),
+        ));
+    }
+    let pages: Vec<ObjectId> = doc.get_pages().into_values().collect();
+    if pages.is_empty() {
+        return Err(Error::InvalidInput("This PDF has no pages.".into()));
+    }
+    if pages.len() > MAX_PDF_PAGES {
+        return Err(Error::InvalidInput(format!(
+            "PDFs can have up to {MAX_PDF_PAGES} pages."
+        )));
+    }
+    Ok(Source {
+        path,
+        before,
+        bytes: size,
+        doc,
+        pages,
+    })
+}
+
+/// A page dictionary with inherited attributes copied onto it and no parent,
+/// so it can be placed in a new page tree without changing how it looks.
+fn page_dict(doc: &Document, id: ObjectId) -> Result<Dictionary, Error> {
+    let mut page = doc.get_dictionary(id).map_err(|_| unreadable())?.clone();
+    let mut parent = page.get(b"Parent").and_then(Object::as_reference).ok();
+    let mut seen = HashSet::new();
+    while let Some(id) = parent {
+        if !seen.insert(id) || seen.len() > 64 {
+            break;
+        }
+        let Ok(node) = doc.get_dictionary(id) else {
+            break;
+        };
+        for key in INHERITED {
+            if !page.has(key)
+                && let Ok(value) = node.get(key)
+            {
+                page.set(key, value.clone());
+            }
+        }
+        parent = node.get(b"Parent").and_then(Object::as_reference).ok();
+    }
+    if !page.has(b"MediaBox") {
+        // US Letter is the reader default for a missing media box.
+        page.set("MediaBox", letter());
+    }
+    if !page.has(b"Resources") {
+        page.set("Resources", Dictionary::new());
+    }
+    page.remove(b"Parent");
+    Ok(page)
+}
+fn letter() -> Vec<Object> {
+    vec![0.into(), 0.into(), 612.into(), 792.into()]
+}
+
+fn rotation(doc: &Document, page: &Dictionary) -> u16 {
+    page.get(b"Rotate")
+        .ok()
+        .and_then(|o| doc.dereference(o).ok())
+        .and_then(|(_, o)| o.as_float().ok())
+        .map(|r| ((r as i64).rem_euclid(360) / 90 * 90) as u16)
+        .unwrap_or(0)
+}
+
+/// Visible page size in points: the crop box, else the media box.
+fn page_size(doc: &Document, page: &Dictionary) -> (f32, f32) {
+    let rect = |key: &[u8]| -> Option<[f32; 4]> {
+        let (_, value) = doc.dereference(page.get(key).ok()?).ok()?;
+        let values = value.as_array().ok()?;
+        if values.len() != 4 {
+            return None;
+        }
+        let mut rect = [0f32; 4];
+        for (slot, value) in rect.iter_mut().zip(values) {
+            *slot = doc.dereference(value).ok()?.1.as_float().ok()?;
+        }
+        rect.iter().all(|v| v.is_finite()).then_some(rect)
+    };
+    let [x0, y0, x1, y1] = rect(b"CropBox")
+        .or_else(|| rect(b"MediaBox"))
+        .unwrap_or([0., 0., 612., 792.]);
+    let round = |v: f32| (v.abs() * 10.).round() / 10.;
+    (round(x1 - x0), round(y1 - y0))
+}
+
+fn decode_text(bytes: &[u8]) -> String {
+    let text = if let Some(utf16) = bytes.strip_prefix(&[0xfe, 0xff]) {
+        let units: Vec<u16> = utf16
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&pair| u16::from_be_bytes(pair))
+            .collect();
+        String::from_utf16_lossy(&units)
+    } else if let Some(utf8) = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]) {
+        String::from_utf8_lossy(utf8).into_owned()
+    } else {
+        // PDFDocEncoding matches Latin-1 for printable text.
+        bytes.iter().map(|&b| b as char).collect()
+    };
+    text.chars()
+        .filter(|c| !c.is_control() || *c == ' ')
+        .take(MAX_TEXT)
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+fn info_dict(doc: &Document) -> Option<&Dictionary> {
+    let info = doc.trailer.get(b"Info").ok()?;
+    doc.dereference(info).ok()?.1.as_dict().ok()
+}
+fn info_text(doc: &Document, key: &[u8]) -> Option<String> {
+    let value = info_dict(doc)?.get(key).ok()?;
+    let text = decode_text(doc.dereference(value).ok()?.1.as_str().ok()?);
+    (!text.is_empty()).then_some(text)
+}
+
+fn describe(source: &Source) -> PdfDocumentInfo {
+    let doc = &source.doc;
+    let catalog = doc.catalog().ok();
+    let has = |key: &[u8]| catalog.is_some_and(|c| c.has(key));
+    let marked = catalog
+        .and_then(|c| c.get(b"MarkInfo").ok())
+        .and_then(|m| doc.dereference(m).ok())
+        .and_then(|(_, m)| m.as_dict().ok())
+        .and_then(|m| m.get(b"Marked").ok())
+        .and_then(|m| m.as_bool().ok())
+        .unwrap_or(false);
+    let sizes = source
+        .pages
+        .iter()
+        .map(|&id| match page_dict(doc, id) {
+            Ok(page) => {
+                let (w, h) = page_size(doc, &page);
+                (w, h, rotation(doc, &page))
+            }
+            Err(_) => (612., 792., 0),
+        })
+        .collect();
+    PdfDocumentInfo {
+        pages: source.pages.len() as u32,
+        version: doc.version.chars().take(8).collect(),
+        bytes: source.bytes,
+        title: info_text(doc, b"Title"),
+        author: info_text(doc, b"Author"),
+        subject: info_text(doc, b"Subject"),
+        keywords: info_text(doc, b"Keywords"),
+        creator: info_text(doc, b"Creator"),
+        producer: info_text(doc, b"Producer"),
+        xmp: has(b"Metadata"),
+        outlines: has(b"Outlines"),
+        forms: has(b"AcroForm"),
+        tagged: marked || has(b"StructTreeRoot"),
+        sizes,
+    }
+}
+
+fn check_inputs(request: &PdfToolRequest) -> Result<(), Error> {
+    if request.protocol != 1 {
+        return Err(options_error("Unsupported operation protocol."));
+    }
+    if request.inputs.is_empty() {
+        return Err(options_error("Choose at least one PDF."));
+    }
+    if request.inputs.len() > MAX_PDF_INPUTS {
+        return Err(Error::InvalidOptions(format!(
+            "Choose up to {MAX_PDF_INPUTS} PDFs at a time."
+        )));
+    }
+    Ok(())
+}
+
+fn load_all(
+    request: &PdfToolRequest,
+    cancel: &Cancellation,
+    progress: &dyn Fn(PdfToolProgress),
+) -> Result<Vec<Source>, Error> {
+    let mut budget = MAX_PDF_TOTAL_BYTES;
+    let total = request.inputs.len();
+    let mut sources = Vec::with_capacity(total);
+    for (index, path) in request.inputs.iter().enumerate() {
+        progress(PdfToolProgress {
+            stage: "reading".into(),
+            completed: index,
+            total,
+        });
+        sources.push(load(path, &mut budget, cancel)?);
+    }
+    Ok(sources)
+}
+
+/// Reports page counts, sizes and document details without writing anything.
+pub fn inspect_pdfs(
+    request: &PdfToolRequest,
+    cancel: &Cancellation,
+) -> Result<PdfInspection, Error> {
+    check_inputs(request)?;
+    if request.operation != PdfToolOperation::PdfInspect {
+        return Err(options_error("Expected a PDF inspection request."));
+    }
+    let mut budget = MAX_PDF_TOTAL_BYTES;
+    let mut pages = 0;
+    let mut documents = Vec::with_capacity(request.inputs.len());
+    for path in &request.inputs {
+        let source = load(path, &mut budget, cancel)?;
+        pages += source.pages.len();
+        if pages > MAX_PDF_PAGES {
+            return Err(Error::InvalidInput(format!(
+                "Choose PDFs with up to {MAX_PDF_PAGES} pages in total."
+            )));
+        }
+        documents.push(describe(&source));
+    }
+    Ok(PdfInspection { documents })
+}
+
+/// One output page: source index, page index (0-based) and added rotation.
+type Pick = (usize, usize, u16);
+
+fn expand_runs(runs: &[PdfPageRun], sources: &[Source]) -> Result<Vec<Pick>, Error> {
+    if runs.is_empty() {
+        return Err(options_error("Keep at least one page."));
+    }
+    if runs.len() > MAX_RUNS {
+        return Err(options_error("This page order is too fragmented to save."));
+    }
+    let mut picks = Vec::new();
+    for &PdfPageRun(source, first, last, rotate) in runs {
+        let source = source as usize;
+        let count = sources
+            .get(source)
+            .ok_or_else(|| options_error("A page refers to a PDF that isn't selected."))?
+            .pages
+            .len() as u32;
+        if first == 0 || first > last || last > count {
+            return Err(options_error("A page number is outside its PDF."));
+        }
+        if !matches!(rotate, 0 | 90 | 180 | 270) {
+            return Err(options_error("Pages rotate in steps of 90 degrees."));
+        }
+        if picks.len() + (last - first + 1) as usize > MAX_PDF_PAGES {
+            return Err(Error::InvalidOptions(format!(
+                "A PDF can have up to {MAX_PDF_PAGES} pages."
+            )));
+        }
+        picks.extend((first..=last).map(|page| (source, page as usize - 1, rotate)));
+    }
+    Ok(picks)
+}
+
+fn references(object: &Object, out: &mut Vec<ObjectId>, depth: usize) -> Result<(), Error> {
+    if depth > MAX_DEPTH {
+        return Err(unreadable());
+    }
+    match object {
+        Object::Reference(id) => out.push(*id),
+        Object::Array(items) => {
+            for item in items {
+                references(item, out, depth + 1)?;
+            }
+        }
+        Object::Dictionary(dict) => {
+            for (_, value) in dict.iter() {
+                references(value, out, depth + 1)?;
+            }
+        }
+        Object::Stream(stream) => {
+            for (_, value) in stream.dict.iter() {
+                references(value, out, depth + 1)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Rewrites references through `map`; anything not copied becomes null.
+fn remap(
+    object: &mut Object,
+    map: &HashMap<ObjectId, ObjectId>,
+    depth: usize,
+) -> Result<(), Error> {
+    if depth > MAX_DEPTH {
+        return Err(unreadable());
+    }
+    match object {
+        Object::Reference(id) => {
+            *object = map
+                .get(id)
+                .map_or(Object::Null, |id| Object::Reference(*id));
+        }
+        Object::Array(items) => {
+            for item in items {
+                remap(item, map, depth + 1)?;
+            }
+        }
+        Object::Dictionary(dict) => {
+            for (_, value) in dict.iter_mut() {
+                remap(value, map, depth + 1)?;
+            }
+        }
+        Object::Stream(stream) => {
+            for (_, value) in stream.dict.iter_mut() {
+                remap(value, map, depth + 1)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Copies the chosen pages of one source, and everything they use, into `dest`.
+/// References to pages that are not copied (for example links) become null,
+/// so dropped pages and their content never come along.
+fn import_pages(
+    dest: &mut Document,
+    source: &Source,
+    used: &BTreeSet<usize>,
+    cancel: &Cancellation,
+) -> Result<HashMap<usize, ObjectId>, Error> {
+    let doc = &source.doc;
+    let all_pages: HashSet<ObjectId> = source.pages.iter().copied().collect();
+    let mut map = HashMap::new();
+    let mut pages = HashMap::new();
+    let mut result = HashMap::new();
+    let mut stack = Vec::new();
+    for &index in used {
+        let id = source.pages[index];
+        let new = *map.entry(id).or_insert_with(|| dest.new_object_id());
+        if let std::collections::hash_map::Entry::Vacant(slot) = pages.entry(id) {
+            slot.insert(Object::Dictionary(page_dict(doc, id)?));
+            stack.push(id);
+        }
+        result.insert(index, new);
+    }
+    let mut order = Vec::new();
+    let mut seen = HashSet::new();
+    let mut found = Vec::new();
+    while let Some(id) = stack.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        if seen.len() % 512 == 0 {
+            cancel.check()?;
+        }
+        let Some(object) = pages.get(&id).or_else(|| doc.objects.get(&id)) else {
+            continue;
+        };
+        order.push(id);
+        found.clear();
+        references(object, &mut found, 0)?;
+        for &target in &found {
+            if map.contains_key(&target) {
+                if !seen.contains(&target) {
+                    stack.push(target);
+                }
+                continue;
+            }
+            if all_pages.contains(&target) {
+                continue;
+            }
+            let Some(object) = doc.objects.get(&target) else {
+                continue;
+            };
+            // Never pull in another document root or page tree.
+            if matches!(object.type_name(), Ok(b"Catalog" | b"Pages")) {
+                continue;
+            }
+            map.insert(target, dest.new_object_id());
+            stack.push(target);
+        }
+    }
+    for id in order {
+        let mut object = match pages.remove(&id) {
+            Some(object) => object,
+            None => doc.objects[&id].clone(),
+        };
+        remap(&mut object, &map, 0)?;
+        dest.objects.insert(map[&id], object);
+    }
+    Ok(result)
+}
+
+fn set_rotation(dest: &mut Document, id: ObjectId, degrees: u16) -> Result<(), Error> {
+    let page = dest
+        .get_object_mut(id)
+        .and_then(Object::as_dict_mut)
+        .map_err(|_| Error::InvalidOutput)?;
+    page.set("Rotate", i64::from(degrees));
+    Ok(())
+}
+
+fn copy_info(dest: &mut Dictionary, source: &Document) {
+    let Some(info) = info_dict(source) else {
+        return;
+    };
+    for key in [
+        &b"Title"[..],
+        b"Author",
+        b"Subject",
+        b"Keywords",
+        b"Creator",
+        b"Producer",
+        b"CreationDate",
+        b"ModDate",
+    ] {
+        if let Ok(value) = info.get(key)
+            && let Ok((_, Object::String(bytes, format))) = source.dereference(value)
+        {
+            dest.set(key, Object::String(bytes.clone(), *format));
+        }
+    }
+}
+
+fn set_metadata(doc: &mut Document, edit: &PdfMetadataEdit) -> Result<(), Error> {
+    match edit {
+        PdfMetadataEdit::Keep => {}
+        PdfMetadataEdit::Remove => {
+            doc.trailer.remove(b"Info");
+            if let Ok(catalog) = doc.catalog_mut() {
+                catalog.remove(b"Metadata");
+            }
+        }
+        PdfMetadataEdit::Set {
+            title,
+            author,
+            subject,
+            keywords,
+        } => {
+            let mut info = Dictionary::new();
+            for (key, value) in [
+                ("Title", title),
+                ("Author", author),
+                ("Subject", subject),
+                ("Keywords", keywords),
+            ] {
+                let value = value.trim();
+                if !value.is_empty() {
+                    info.set(key, crate::image_pdf::text(value));
+                }
+            }
+            if let Ok(catalog) = doc.catalog_mut() {
+                // XMP would contradict the new details, so it is dropped.
+                catalog.remove(b"Metadata");
+            }
+            if info.is_empty() {
+                doc.trailer.remove(b"Info");
+            } else {
+                let id = doc.add_object(info);
+                doc.trailer.set("Info", id);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_metadata(edit: &PdfMetadataEdit) -> Result<(), Error> {
+    if let PdfMetadataEdit::Set {
+        title,
+        author,
+        subject,
+        keywords,
+    } = edit
+        && [title, author, subject, keywords]
+            .iter()
+            .any(|v| v.len() > 4096 || v.chars().any(|c| c.is_control() && c != ' '))
+    {
+        return Err(options_error(
+            "Document details must be plain text up to 4096 bytes each.",
+        ));
+    }
+    Ok(())
+}
+
+/// Builds a document from scratch out of the picked pages.
+fn assemble(
+    sources: &[Source],
+    picks: &[Pick],
+    options: &PdfWriteOptions,
+    cancel: &Cancellation,
+) -> Result<Document, Error> {
+    let mut used = vec![BTreeSet::new(); sources.len()];
+    for &(source, page, _) in picks {
+        used[source].insert(page);
+    }
+    let first = picks[0].0;
+    let version = if options.compress {
+        "1.7".to_owned()
+    } else {
+        sources[first].doc.version.clone()
+    };
+    let mut dest = Document::with_version(version);
+    let mut imported = Vec::with_capacity(sources.len());
+    for (source, used) in sources.iter().zip(&used) {
+        imported.push(if used.is_empty() {
+            HashMap::new()
+        } else {
+            import_pages(&mut dest, source, used, cancel)?
+        });
+    }
+    let root = dest.new_object_id();
+    let mut placed = HashSet::new();
+    let mut kids = Vec::with_capacity(picks.len());
+    for &(source, page, rotate) in picks {
+        let base = imported[source][&page];
+        let original = rotation(
+            &sources[source].doc,
+            &page_dict(&sources[source].doc, sources[source].pages[page])?,
+        );
+        let id = if placed.insert(base) {
+            base
+        } else {
+            // A repeated page shares content and resources with the first
+            // copy; annotations stay with the first copy only.
+            let mut copy = dest
+                .get_dictionary(base)
+                .map_err(|_| Error::InvalidOutput)?
+                .clone();
+            copy.remove(b"Annots");
+            dest.add_object(copy)
+        };
+        set_rotation(&mut dest, id, (original + rotate) % 360)?;
+        dest.get_object_mut(id)
+            .and_then(Object::as_dict_mut)
+            .map_err(|_| Error::InvalidOutput)?
+            .set("Parent", root);
+        kids.push(Object::Reference(id));
+    }
+    dest.objects.insert(
+        root,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages",
+            "Count" => kids.len() as i64,
+            "Kids" => kids,
+        }),
+    );
+    let catalog = dest.add_object(dictionary! { "Type" => "Catalog", "Pages" => root });
+    dest.trailer.set("Root", catalog);
+    if options.metadata == PdfMetadataEdit::Keep {
+        let mut info = Dictionary::new();
+        copy_info(&mut info, &sources[first].doc);
+        if !info.is_empty() {
+            let id = dest.add_object(info);
+            dest.trailer.set("Info", id);
+        }
+    } else {
+        set_metadata(&mut dest, &options.metadata)?;
+    }
+    Ok(dest)
+}
+
+/// Reorders, rotates or keeps every page of one document in its own file, so
+/// bookmarks, forms, tags and attachments stay as they were.
+fn rearrange(
+    source: &Source,
+    picks: &[Pick],
+    options: &PdfWriteOptions,
+) -> Result<Document, Error> {
+    let mut doc = source.doc.clone();
+    let root = doc
+        .catalog()
+        .and_then(|c| c.get(b"Pages"))
+        .and_then(Object::as_reference)
+        .map_err(|_| unreadable())?;
+    let mut kids = Vec::with_capacity(picks.len());
+    for &(_, page, rotate) in picks {
+        let id = source.pages[page];
+        let mut dict = page_dict(&source.doc, id)?;
+        let degrees = (rotation(&source.doc, &dict) + rotate) % 360;
+        dict.set("Rotate", i64::from(degrees));
+        dict.set("Parent", root);
+        doc.objects.insert(id, Object::Dictionary(dict));
+        kids.push(Object::Reference(id));
+    }
+    let mut node = doc.get_dictionary(root).map_err(|_| unreadable())?.clone();
+    for key in INHERITED {
+        node.remove(key);
+    }
+    node.remove(b"Parent");
+    node.set("Type", "Pages");
+    node.set("Count", kids.len() as i64);
+    node.set("Kids", kids);
+    doc.objects.insert(root, Object::Dictionary(node));
+    set_metadata(&mut doc, &options.metadata)?;
+    doc.prune_objects();
+    if options.compress && doc.version.as_str() < "1.5" {
+        doc.version = "1.5".into();
+    }
+    Ok(doc)
+}
+
+fn is_whole_document(sources: &[Source], picks: &[Pick]) -> bool {
+    let source = picks[0].0;
+    let count = sources[source].pages.len();
+    let mut seen = vec![false; count];
+    picks.len() == count
+        && picks
+            .iter()
+            .all(|&(s, page, _)| s == source && !std::mem::replace(&mut seen[page], true))
+}
+
+fn save(mut doc: Document, compress: bool) -> Result<Vec<u8>, Error> {
+    let mut bytes = Vec::new();
+    let result = if compress {
+        doc.compress();
+        doc.save_with_options(
+            &mut bytes,
+            SaveOptions::builder()
+                .use_object_streams(true)
+                .use_xref_streams(true)
+                .build(),
+        )
+    } else {
+        doc.save_to(&mut bytes)
+    };
+    result.map_err(|e| Error::Pdf(e.to_string()))?;
+    Ok(bytes)
+}
+
+/// Expected `[width, height, rotate]` of each output page.
+fn expected(sources: &[Source], picks: &[Pick]) -> Result<Vec<(f32, f32, u16)>, Error> {
+    picks
+        .iter()
+        .map(|&(source, page, rotate)| {
+            let doc = &sources[source].doc;
+            let dict = page_dict(doc, sources[source].pages[page])?;
+            let (w, h) = page_size(doc, &dict);
+            Ok((w, h, (rotation(doc, &dict) + rotate) % 360))
+        })
+        .collect()
+}
+
+/// Reloads a finished document and checks every page's size and rotation.
+fn verify(bytes: &[u8], expected: &[(f32, f32, u16)], edit: &PdfMetadataEdit) -> Result<(), Error> {
+    let doc = Document::load_mem(bytes).map_err(|_| Error::InvalidOutput)?;
+    let pages = doc.get_pages();
+    if pages.len() != expected.len() {
+        return Err(Error::InvalidOutput);
+    }
+    for (id, &(w, h, r)) in pages.values().zip(expected) {
+        let page = page_dict(&doc, *id).map_err(|_| Error::InvalidOutput)?;
+        let (width, height) = page_size(&doc, &page);
+        if rotation(&doc, &page) != r || (width - w).abs() > 0.2 || (height - h).abs() > 0.2 {
+            return Err(Error::InvalidOutput);
+        }
+    }
+    match edit {
+        PdfMetadataEdit::Keep => {}
+        PdfMetadataEdit::Remove => {
+            if doc.trailer.has(b"Info") || doc.catalog().is_ok_and(|c| c.has(b"Metadata")) {
+                return Err(Error::InvalidOutput);
+            }
+        }
+        PdfMetadataEdit::Set { title, .. } => {
+            let title = title.trim();
+            if !title.is_empty() && info_text(&doc, b"Title").as_deref() != Some(title) {
+                return Err(Error::InvalidOutput);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn output_stem(options: &PdfWriteOptions, first: &Path, suffix: &str) -> Result<OsString, Error> {
+    if let Some(name) = &options.name {
+        let name = name.trim();
+        if !naming::safe_stem(name) || name.starts_with('.') {
+            return Err(options_error(
+                "Use a file name without folders or reserved characters.",
+            ));
+        }
+        return Ok(name.into());
+    }
+    let mut stem = first
+        .file_stem()
+        .ok_or_else(|| Error::InvalidInput("The file needs a name.".into()))?
+        .to_os_string();
+    stem.push(suffix);
+    Ok(stem)
+}
+
+fn output_directory(request: &PdfToolRequest, first: &Path) -> Result<PathBuf, Error> {
+    let directory = match &request.output_dir {
+        Some(directory) => directory.canonicalize()?,
+        None => first
+            .parent()
+            .ok_or_else(|| Error::InvalidInput("The source has no parent folder.".into()))?
+            .to_path_buf(),
+    };
+    if !directory.is_dir() {
+        return Err(Error::InvalidInput(
+            "Choose an existing output folder.".into(),
+        ));
+    }
+    Ok(directory)
+}
+
+fn unchanged(sources: &[Source]) -> Result<(), Error> {
+    for source in sources {
+        codec::unchanged(&source.path, &source.before)?;
+    }
+    Ok(())
+}
+
+fn split_parts(split: &PdfSplit, count: usize) -> Result<Vec<(usize, usize)>, Error> {
+    let parts: Vec<(usize, usize)> = match split {
+        PdfSplit::EveryPage => (0..count).map(|p| (p, p)).collect(),
+        PdfSplit::Every { pages } => {
+            let size = *pages as usize;
+            if size == 0 {
+                return Err(options_error("Split into parts of at least one page."));
+            }
+            (0..count)
+                .step_by(size)
+                .map(|start| (start, (start + size).min(count) - 1))
+                .collect()
+        }
+        PdfSplit::Ranges { ranges } => {
+            if ranges.is_empty() {
+                return Err(options_error("Add at least one page range."));
+            }
+            ranges
+                .iter()
+                .map(|&[first, last]| {
+                    if first == 0 || first > last || last as usize > count {
+                        Err(options_error("A page range is outside this PDF."))
+                    } else {
+                        Ok((first as usize - 1, last as usize - 1))
+                    }
+                })
+                .collect::<Result<_, _>>()?
+        }
+    };
+    if parts.len() > MAX_SPLIT_PARTS {
+        return Err(Error::InvalidOptions(format!(
+            "Split into up to {MAX_SPLIT_PARTS} files at a time."
+        )));
+    }
+    Ok(parts)
+}
+
+/// Organises or splits PDFs and commits the verified result without
+/// replacing existing files.
+pub fn edit_pdfs(
+    request: &PdfToolRequest,
+    cancel: &Cancellation,
+    progress: &dyn Fn(PdfToolProgress),
+) -> Result<PdfToolCompleted, Error> {
+    check_inputs(request)?;
+    validate_metadata(&request.options.metadata)?;
+    match request.operation {
+        PdfToolOperation::PdfInspect => Err(options_error("Inspection doesn't write files.")),
+        PdfToolOperation::PdfOrganize => organize(request, cancel, progress),
+        PdfToolOperation::PdfSplit => split(request, cancel, progress),
+    }
+}
+
+fn organize(
+    request: &PdfToolRequest,
+    cancel: &Cancellation,
+    progress: &dyn Fn(PdfToolProgress),
+) -> Result<PdfToolCompleted, Error> {
+    let sources = load_all(request, cancel, progress)?;
+    let picks = expand_runs(&request.pages, &sources)?;
+    let first = &sources[picks[0].0].path;
+    let directory = output_directory(request, first)?;
+    let merged = picks.iter().any(|p| p.0 != picks[0].0);
+    let stem = output_stem(
+        &request.options,
+        first,
+        if merged { "-merged" } else { "-edited" },
+    )?;
+    let stage = |name: &str| {
+        progress(PdfToolProgress {
+            stage: name.into(),
+            completed: 0,
+            total: 1,
+        })
+    };
+    stage("assembling");
+    let doc = if is_whole_document(&sources, &picks) {
+        rearrange(&sources[picks[0].0], &picks, &request.options)?
+    } else {
+        assemble(&sources, &picks, &request.options, cancel)?
+    };
+    cancel.check()?;
+    let bytes = save(doc, request.options.compress)?;
+    stage("validating");
+    verify(
+        &bytes,
+        &expected(&sources, &picks)?,
+        &request.options.metadata,
+    )?;
+    unchanged(&sources)?;
+    stage("saving");
+    let output = output::commit(&bytes, first, &directory, "pdf", Some(&stem), cancel)?;
+    Ok(PdfToolCompleted {
+        output,
+        files: 1,
+        pages: picks.len() as u32,
+        bytes: bytes.len() as u64,
+        directory: false,
+    })
+}
+
+fn split(
+    request: &PdfToolRequest,
+    cancel: &Cancellation,
+    progress: &dyn Fn(PdfToolProgress),
+) -> Result<PdfToolCompleted, Error> {
+    if request.inputs.len() != 1 {
+        return Err(options_error("Split one PDF at a time."));
+    }
+    let split = request
+        .split
+        .as_ref()
+        .ok_or_else(|| options_error("Choose how to split the PDF."))?;
+    let sources = load_all(request, cancel, progress)?;
+    let source = &sources[0];
+    let parts = split_parts(split, source.pages.len())?;
+    let directory = output_directory(request, &source.path)?;
+    let stem = output_stem(&request.options, &source.path, "")?;
+    let width = source.pages.len().to_string().len();
+    let total = parts.len();
+    let build = |&(first, last): &(usize, usize)| -> Result<(Vec<u8>, usize), Error> {
+        let picks: Vec<Pick> = (first..=last).map(|page| (0, page, 0)).collect();
+        let doc = assemble(&sources, &picks, &request.options, cancel)?;
+        let bytes = save(doc, request.options.compress)?;
+        verify(
+            &bytes,
+            &expected(&sources, &picks)?,
+            &request.options.metadata,
+        )?;
+        Ok((bytes, picks.len()))
+    };
+    if total == 1 {
+        progress(PdfToolProgress {
+            stage: "writing".into(),
+            completed: 0,
+            total,
+        });
+        let (bytes, pages) = build(&parts[0])?;
+        unchanged(&sources)?;
+        let mut name = stem.clone();
+        name.push(part_suffix(parts[0], width));
+        let output = output::commit(&bytes, &source.path, &directory, "pdf", Some(&name), cancel)?;
+        return Ok(PdfToolCompleted {
+            output,
+            files: 1,
+            pages: pages as u32,
+            bytes: bytes.len() as u64,
+            directory: false,
+        });
+    }
+    let stage = tempfile::Builder::new()
+        .prefix(".filewirl-pdf-")
+        .tempdir_in(&directory)?;
+    let mut bytes_total = 0;
+    let mut pages_total = 0;
+    let mut names = HashSet::new();
+    for (index, part) in parts.iter().enumerate() {
+        cancel.check()?;
+        progress(PdfToolProgress {
+            stage: "writing".into(),
+            completed: index,
+            total,
+        });
+        let (bytes, pages) = build(part)?;
+        let mut name = stem.clone();
+        name.push(part_suffix(*part, width));
+        // Repeated ranges get a counter so no part overwrites another.
+        let mut file = name.clone();
+        let mut attempt = 1;
+        while !names.insert(file.clone()) {
+            attempt += 1;
+            file = name.clone();
+            file.push(format!("-{attempt}"));
+        }
+        file.push(".pdf");
+        let mut handle = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(stage.path().join(&file))?;
+        handle.write_all(&bytes)?;
+        handle.sync_all()?;
+        bytes_total += bytes.len() as u64;
+        pages_total += pages;
+    }
+    progress(PdfToolProgress {
+        stage: "validating".into(),
+        completed: total,
+        total,
+    });
+    if fs::read_dir(stage.path())?.count() != total {
+        return Err(Error::InvalidOutput);
+    }
+    unchanged(&sources)?;
+    let mut folder = stem;
+    folder.push("-split");
+    let output = output::commit_directory(stage, &directory, &folder, cancel)?;
+    Ok(PdfToolCompleted {
+        output,
+        files: total as u32,
+        pages: pages_total as u32,
+        bytes: bytes_total,
+        directory: true,
+    })
+}
+
+fn part_suffix((first, last): (usize, usize), width: usize) -> String {
+    if first == last {
+        format!("-page-{:0width$}", first + 1)
+    } else {
+        format!("-pages-{:0width$}-{:0width$}", first + 1, last + 1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lopdf::{Stream, content::Content, content::Operation};
+
+    /// A document whose pages inherit their media box and resources from an
+    /// intermediate page-tree node, as many real PDFs do.
+    fn sample(pages: usize, marker: &str) -> Vec<u8> {
+        let mut doc = Document::with_version("1.4");
+        let root = doc.new_object_id();
+        let middle = doc.new_object_id();
+        let font = doc.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+        });
+        let resources = doc.add_object(dictionary! { "Font" => dictionary! { "F1" => font } });
+        let mut kids = Vec::new();
+        for page in 0..pages {
+            let content = Content {
+                operations: vec![
+                    Operation::new("BT", vec![]),
+                    Operation::new("Tf", vec!["F1".into(), 24.into()]),
+                    Operation::new(
+                        "Tj",
+                        vec![Object::string_literal(format!(
+                            "{marker}-PAGE-{}",
+                            page + 1
+                        ))],
+                    ),
+                    Operation::new("ET", vec![]),
+                ],
+            };
+            let stream = doc.add_object(Stream::new(dictionary! {}, content.encode().unwrap()));
+            let mut dict =
+                dictionary! { "Type" => "Page", "Parent" => middle, "Contents" => stream };
+            if page == 1 {
+                dict.set("MediaBox", vec![0.into(), 0.into(), 842.into(), 595.into()]);
+                dict.set("Rotate", 90);
+            }
+            kids.push(Object::Reference(doc.add_object(dict)));
+        }
+        doc.objects.insert(
+            middle,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages", "Parent" => root, "Count" => pages as i64, "Kids" => kids,
+                "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+                "Resources" => resources,
+            }),
+        );
+        doc.objects.insert(
+            root,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages", "Count" => pages as i64, "Kids" => vec![middle.into()],
+            }),
+        );
+        let outlines = doc.add_object(dictionary! { "Type" => "Outlines", "Count" => 0 });
+        let catalog = doc.add_object(
+            dictionary! { "Type" => "Catalog", "Pages" => root, "Outlines" => outlines },
+        );
+        let info = doc.add_object(
+            dictionary! { "Title" => Object::string_literal(format!("{marker} title")) },
+        );
+        doc.trailer.set("Root", catalog);
+        doc.trailer.set("Info", info);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        bytes
+    }
+
+    fn write(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
+        let path = dir.join(name);
+        fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    fn request(operation: PdfToolOperation, inputs: Vec<PathBuf>) -> PdfToolRequest {
+        PdfToolRequest {
+            protocol: 1,
+            operation,
+            inputs,
+            pages: vec![],
+            split: None,
+            options: PdfWriteOptions::default(),
+            output_dir: None,
+        }
+    }
+
+    fn text_of(doc: &Document, page: ObjectId) -> String {
+        String::from_utf8_lossy(&doc.get_page_content(page)).into_owned()
+    }
+
+    fn quiet(_: PdfToolProgress) {}
+
+    #[test]
+    fn inspect_reports_inherited_sizes_rotation_and_details() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "a.pdf", &sample(3, "A"));
+        let info = inspect_pdfs(
+            &request(PdfToolOperation::PdfInspect, vec![a]),
+            &Cancellation::default(),
+        )
+        .unwrap();
+        let doc = &info.documents[0];
+        assert_eq!(doc.pages, 3);
+        assert_eq!(
+            doc.sizes,
+            vec![(595., 842., 0), (842., 595., 90), (595., 842., 0)]
+        );
+        assert_eq!(doc.title.as_deref(), Some("A title"));
+        assert!(doc.outlines && !doc.forms);
+    }
+
+    #[test]
+    fn merge_interleaves_rotates_and_never_touches_sources() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "a.pdf", &sample(3, "A"));
+        let b = write(dir.path(), "b.pdf", &sample(2, "B"));
+        let before = (fs::read(&a).unwrap(), fs::read(&b).unwrap());
+        let mut req = request(PdfToolOperation::PdfOrganize, vec![a.clone(), b.clone()]);
+        req.pages = vec![
+            PdfPageRun(0, 1, 2, 0),
+            PdfPageRun(1, 2, 2, 90),
+            PdfPageRun(0, 3, 3, 180),
+        ];
+        let done = edit_pdfs(&req, &Cancellation::default(), &quiet).unwrap();
+        assert_eq!(done.output.file_name().unwrap(), "a-merged.pdf");
+        assert_eq!(done.pages, 4);
+        assert_eq!(before, (fs::read(&a).unwrap(), fs::read(&b).unwrap()));
+        let out = Document::load(&done.output).unwrap();
+        let pages: Vec<_> = out.get_pages().into_values().collect();
+        let texts: Vec<_> = pages.iter().map(|p| text_of(&out, *p)).collect();
+        assert!(texts[0].contains("A-PAGE-1") && texts[1].contains("A-PAGE-2"));
+        assert!(texts[2].contains("B-PAGE-2") && texts[3].contains("A-PAGE-3"));
+        let rotations: Vec<_> = pages
+            .iter()
+            .map(|p| rotation(&out, &page_dict(&out, *p).unwrap()))
+            .collect();
+        assert_eq!(rotations, vec![0, 90, 180, 180]);
+        // Inherited resources were carried onto each page.
+        assert!(
+            out.get_page_fonts(pages[0])
+                .unwrap()
+                .contains_key(b"F1".as_slice())
+        );
+        // A second run never replaces the first output.
+        let again = edit_pdfs(&req, &Cancellation::default(), &quiet).unwrap();
+        assert_eq!(again.output.file_name().unwrap(), "a-merged-1.pdf");
+    }
+
+    #[test]
+    fn extracting_pages_leaves_dropped_content_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "a.pdf", &sample(4, "A"));
+        let mut req = request(PdfToolOperation::PdfOrganize, vec![a]);
+        req.pages = vec![PdfPageRun(0, 2, 3, 0)];
+        req.options.compress = false;
+        let done = edit_pdfs(&req, &Cancellation::default(), &quiet).unwrap();
+        let bytes = fs::read(&done.output).unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.contains("A-PAGE-2") && text.contains("A-PAGE-3"));
+        assert!(!text.contains("A-PAGE-1") && !text.contains("A-PAGE-4"));
+        assert_eq!(done.output.file_name().unwrap(), "a-edited.pdf");
+    }
+
+    #[test]
+    fn reordering_a_whole_document_keeps_its_catalog() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "a.pdf", &sample(3, "A"));
+        let mut req = request(PdfToolOperation::PdfOrganize, vec![a]);
+        req.pages = vec![PdfPageRun(0, 3, 3, 0), PdfPageRun(0, 1, 2, 90)];
+        let done = edit_pdfs(&req, &Cancellation::default(), &quiet).unwrap();
+        let out = Document::load(&done.output).unwrap();
+        assert!(out.catalog().unwrap().has(b"Outlines"));
+        let pages: Vec<_> = out.get_pages().into_values().collect();
+        assert!(text_of(&out, pages[0]).contains("A-PAGE-3"));
+        assert_eq!(rotation(&out, &page_dict(&out, pages[2]).unwrap()), 180);
+        assert_eq!(info_text(&out, b"Title").as_deref(), Some("A title"));
+    }
+
+    #[test]
+    fn metadata_can_be_removed_or_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "a.pdf", &sample(2, "A"));
+        let mut req = request(PdfToolOperation::PdfOrganize, vec![a]);
+        req.pages = vec![PdfPageRun(0, 1, 2, 0)];
+        req.options.metadata = PdfMetadataEdit::Remove;
+        let out = Document::load(
+            edit_pdfs(&req, &Cancellation::default(), &quiet)
+                .unwrap()
+                .output,
+        )
+        .unwrap();
+        assert!(!out.trailer.has(b"Info"));
+        req.options.metadata = PdfMetadataEdit::Set {
+            title: "Résumé".into(),
+            author: "Ana".into(),
+            subject: String::new(),
+            keywords: String::new(),
+        };
+        let out = Document::load(
+            edit_pdfs(&req, &Cancellation::default(), &quiet)
+                .unwrap()
+                .output,
+        )
+        .unwrap();
+        assert_eq!(info_text(&out, b"Title").as_deref(), Some("Résumé"));
+        assert_eq!(info_text(&out, b"Subject"), None);
+    }
+
+    #[test]
+    fn split_writes_a_folder_or_a_single_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "a.pdf", &sample(3, "A"));
+        let mut req = request(PdfToolOperation::PdfSplit, vec![a.clone()]);
+        req.split = Some(PdfSplit::EveryPage);
+        let done = edit_pdfs(&req, &Cancellation::default(), &quiet).unwrap();
+        assert!(done.directory && done.files == 3);
+        let mut names: Vec<_> = fs::read_dir(&done.output)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        names.sort();
+        assert_eq!(names, vec!["a-page-1.pdf", "a-page-2.pdf", "a-page-3.pdf"]);
+        for name in names {
+            assert_eq!(
+                Document::load(done.output.join(name))
+                    .unwrap()
+                    .get_pages()
+                    .len(),
+                1
+            );
+        }
+        req.split = Some(PdfSplit::Ranges {
+            ranges: vec![[2, 3]],
+        });
+        let one = edit_pdfs(&req, &Cancellation::default(), &quiet).unwrap();
+        assert!(!one.directory);
+        assert_eq!(one.output.file_name().unwrap(), "a-pages-2-3.pdf");
+        req.split = Some(PdfSplit::Every { pages: 2 });
+        let parts = edit_pdfs(&req, &Cancellation::default(), &quiet).unwrap();
+        assert_eq!((parts.files, parts.pages), (2, 3));
+    }
+
+    #[test]
+    fn invalid_requests_are_refused_before_writing() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "a.pdf", &sample(2, "A"));
+        let mut req = request(PdfToolOperation::PdfOrganize, vec![a.clone()]);
+        for pages in [
+            vec![],
+            vec![PdfPageRun(0, 1, 3, 0)],
+            vec![PdfPageRun(0, 1, 1, 45)],
+            vec![PdfPageRun(1, 1, 1, 0)],
+        ] {
+            req.pages = pages;
+            assert!(edit_pdfs(&req, &Cancellation::default(), &quiet).is_err());
+        }
+        req.pages = vec![PdfPageRun(0, 1, 1, 0)];
+        req.options.name = Some("../escape".into());
+        assert!(edit_pdfs(&req, &Cancellation::default(), &quiet).is_err());
+        let not_pdf = write(dir.path(), "b.pdf", b"hello");
+        assert!(
+            inspect_pdfs(
+                &request(PdfToolOperation::PdfInspect, vec![not_pdf]),
+                &Cancellation::default()
+            )
+            .is_err()
+        );
+        assert_eq!(
+            fs::read_dir(dir.path()).unwrap().count(),
+            2,
+            "nothing was written"
+        );
+    }
+
+    #[test]
+    fn encrypted_documents_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut doc = Document::load_mem(&sample(1, "A")).unwrap();
+        let encrypt = doc.add_object(dictionary! { "Filter" => "Standard", "V" => 1, "R" => 2, "O" => Object::string_literal(vec![0u8; 32]), "U" => Object::string_literal(vec![0u8; 32]), "P" => -4 });
+        doc.trailer.set("Encrypt", encrypt);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        let a = write(dir.path(), "a.pdf", &bytes);
+        assert!(
+            inspect_pdfs(
+                &request(PdfToolOperation::PdfInspect, vec![a]),
+                &Cancellation::default()
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn cancellation_stops_before_commit() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "a.pdf", &sample(2, "A"));
+        let mut req = request(PdfToolOperation::PdfOrganize, vec![a]);
+        req.pages = vec![PdfPageRun(0, 1, 2, 0)];
+        let cancel = Cancellation::default();
+        cancel.cancel();
+        assert!(matches!(
+            edit_pdfs(&req, &cancel, &quiet),
+            Err(Error::Cancelled)
+        ));
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+}
