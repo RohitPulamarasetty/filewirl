@@ -154,7 +154,10 @@ pub(crate) fn encode(
         || height > 16383
         || u64::from(width) * u64::from(height) > MAX_LOSSY_WEBP_PIXELS
     {
-        return Err(Error::InvalidOptions("Lossy WebP supports up to 8 million output pixels and 16,383 pixels per side. Resize larger images first.".into()));
+        return Err(Error::InvalidOptions(
+            "WebP images can be at most 16,383 pixels on each side. Resize larger images first."
+                .into(),
+        ));
     }
     if !(1..=100).contains(&quality) {
         return Err(Error::InvalidOptions(
@@ -374,7 +377,7 @@ mod tests {
         let cancel = Cancellation::default();
         for image in [
             DynamicImage::ImageRgba8(image::RgbaImage::new(16384, 1)),
-            DynamicImage::ImageRgba8(image::RgbaImage::new(4000, 2001)),
+            DynamicImage::ImageRgba8(image::RgbaImage::new(1, 16384)),
         ] {
             assert!(matches!(
                 encode(&image, 80, None, None, &cancel),

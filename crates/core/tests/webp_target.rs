@@ -213,7 +213,8 @@ fn jpeg_uses_the_same_explicit_small_image_downscaling_contract() {
 }
 
 #[test]
-fn explicit_target_downscaling_admits_larger_sources_within_the_encoder_budget() {
+fn large_sources_save_as_lossy_webp_at_full_size() {
+    // Lossy WebP is limited only by the format's 16,383 pixels per side.
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("large-source.png");
     RgbaImage::from_pixel(3000, 3000, Rgba([90, 130, 180, 128]))
@@ -222,16 +223,9 @@ fn explicit_target_downscaling_admits_larger_sources_within_the_encoder_budget()
     let before = fs::read(&input).unwrap();
     let mut job = request(&input, Some(100000), false);
     job.options.min_quality = 80;
-    assert!(matches!(
-        convert(&job, &Cancellation::default(), &|_| {}),
-        Err(Error::InvalidOptions(_))
-    ));
-    assert_eq!(contents(dir.path()), vec!["large-source.png"]);
-    job.options.allow_downscale = true;
     let done = run(&job);
-    assert!(u64::from(done.width) * u64::from(done.height) <= filewirl_core::MAX_LOSSY_WEBP_PIXELS);
-    assert_eq!(done.width, done.height);
-    assert!(done.width < 3000 && done.output_bytes <= 100000);
+    assert_eq!((done.width, done.height), (3000, 3000));
+    assert!(done.output_bytes <= 100000);
     let decoded = image::open(done.output).unwrap().into_rgba8();
     assert!(decoded.pixels().all(|pixel| pixel[3] == 128));
     assert_eq!(fs::read(input).unwrap(), before);

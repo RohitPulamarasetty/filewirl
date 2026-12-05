@@ -17,12 +17,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const MAX_PDF_BYTES: u64 = 256 * 1024 * 1024;
-pub const MAX_PDF_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
-pub const MAX_PDF_PAGES: usize = 5000;
-pub const MAX_PDF_INPUTS: usize = 20;
-const MAX_RUNS: usize = 3000;
-const MAX_SPLIT_PARTS: usize = 1000;
+pub const MAX_PDF_BYTES: u64 = 1024 * 1024 * 1024;
+pub const MAX_PDF_TOTAL_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+pub const MAX_PDF_PAGES: usize = 50_000;
+pub const MAX_PDF_INPUTS: usize = 1000;
+const MAX_RUNS: usize = 100_000;
+const MAX_SPLIT_PARTS: usize = 50_000;
 const MAX_DEPTH: usize = 256;
 const MAX_TEXT: usize = 2000;
 /// Page attributes a page may inherit from its ancestors in the page tree.
@@ -90,6 +90,8 @@ pub struct PdfWriteOptions {
     pub images: Option<PdfImageQuality>,
     /// Protects the output with a password. `None` writes it unprotected.
     pub protect: Option<PdfProtection>,
+    /// Page numbers or a text watermark drawn on every output page.
+    pub stamp: Option<crate::pdf_stamp::PdfStamp>,
     /// Output file name without extension. Defaults to the first source's
     /// name with `-edited`, `-merged` or `-split`.
     pub name: Option<String>,
@@ -101,6 +103,7 @@ impl Default for PdfWriteOptions {
             compress: true,
             images: None,
             protect: None,
+            stamp: None,
             name: None,
         }
     }
@@ -298,7 +301,7 @@ pub(crate) fn read_pdf(
     let size = before.len();
     if size > MAX_PDF_BYTES || size > *budget {
         return Err(Error::InvalidInput(
-            "Each PDF can be up to 256 MB, and one task up to 512 MB in total.".into(),
+            "Each PDF can be up to 1 GB, and one task up to 4 GB in total.".into(),
         ));
     }
     *budget -= size;
@@ -1033,6 +1036,9 @@ fn save(
     options: &PdfWriteOptions,
     cancel: &Cancellation,
 ) -> Result<(Vec<u8>, u32), Error> {
+    if let Some(stamp) = &options.stamp {
+        crate::pdf_stamp::apply(&mut doc, stamp)?;
+    }
     let images = match &options.images {
         Some(quality) => {
             if crate::pdf_images::externalize_inline(&mut doc, cancel)? > 0 {
@@ -1220,6 +1226,9 @@ pub fn edit_pdfs(
     }
     if let Some(protection) = &request.options.protect {
         validate_protection(protection)?;
+    }
+    if let Some(stamp) = &request.options.stamp {
+        crate::pdf_stamp::validate(stamp)?;
     }
     match request.operation {
         PdfToolOperation::PdfInspect | PdfToolOperation::PdfRender => {

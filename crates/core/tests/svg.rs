@@ -158,8 +158,8 @@ fn resource_limits_expansion_depth_cancellation_and_extension_checks_preserve_ev
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("large.svg");
     for dimensions in [
-        "width=\"16385\" height=\"1\"",
-        "width=\"4000\" height=\"4000\"",
+        "width=\"30001\" height=\"1\"",
+        "width=\"12000\" height=\"12000\"",
         "width=\"1e20\" height=\"1e20\"",
     ] {
         fs::write(&path, format!("<svg xmlns=\"http://www.w3.org/2000/svg\" {dimensions}><rect width=\"100%\" height=\"100%\"/></svg>")).unwrap();
@@ -198,7 +198,7 @@ fn resource_limits_expansion_depth_cancellation_and_extension_checks_preserve_ev
     assert!(inspect(&path, &Cancellation::default()).is_err());
     fs::write(&path, svg(&"<g/>".repeat(20_001))).unwrap();
     assert!(inspect(&path, &Cancellation::default()).is_err());
-    fs::write(&path, svg(&" ".repeat(4 * 1024 * 1024))).unwrap();
+    fs::write(&path, svg(&" ".repeat(32 * 1024 * 1024))).unwrap();
     assert!(matches!(
         inspect(&path, &Cancellation::default()),
         Err(Error::TooLarge)

@@ -2893,8 +2893,7 @@
                   />
                   <p class="help">
                     RGB values can change, even at quality 100. Alpha values
-                    stay exact. Up to 8 million output pixels; resize larger
-                    images first. Preview edits to compare the measured file
+                    stay exact. WebP allows up to 16,383 pixels on each side. Preview edits to compare the measured file
                     size.
                   </p>
                 {:else}<p class="help">

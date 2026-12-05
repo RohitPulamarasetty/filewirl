@@ -34,7 +34,7 @@
         {
           "id": "image-compress",
           "name": "Compress images",
-          "description": "Choose JPEG quality, lossless PNG encoding effort, or WebP lossless/lossy mode with quality 1–100. Lossy WebP keeps alpha lossless and supports up to 8 million output pixels. Preview edits and compare measured file sizes before saving.",
+          "description": "Choose JPEG quality, lossless PNG encoding effort, or WebP lossless/lossy mode with quality 1–100. Lossy WebP keeps alpha lossless. Preview edits and compare measured file sizes before saving.",
           "status": "source",
           "icon": "compress",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-image-compress\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0f9f6e\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-image-compress)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9.4\" y=\"9.4\" width=\"5.2\" height=\"5.2\" rx=\"1.2\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m5.5 5.5 2.6 2.6m0-2.4v2.4H5.7M18.5 5.5l-2.6 2.6m0-2.4v2.4h2.4M5.5 18.5l2.6-2.6m0 2.4v-2.4H5.7M18.5 18.5l-2.6-2.6m0 2.4v-2.4h2.4\" /></g></svg>",

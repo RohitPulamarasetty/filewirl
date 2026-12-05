@@ -1,0 +1,639 @@
+//! Page numbers and text watermarks drawn onto PDF pages.
+//!
+//! Stamps are added as an extra content stream on each page, wrapped so the
+//! page's own drawing state can't leak into them. Text is shaped with an
+//! installed system font and embedded as a subset, so any script a font on
+//! this computer can draw works; it is placed upright on rotated pages.
+use crate::Error;
+use crate::files::pdf_fonts::{Fonts, Style};
+use lopdf::content::{Content, Operation};
+use lopdf::{Dictionary, Document, Object, ObjectId, Stream, StringFormat, dictionary};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PdfStampPosition {
+    TopLeft,
+    TopCenter,
+    TopRight,
+    MiddleLeft,
+    #[default]
+    Center,
+    MiddleRight,
+    BottomLeft,
+    BottomCenter,
+    BottomRight,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PdfPageNumbers {
+    #[serde(default = "bottom_center")]
+    pub position: PdfStampPosition,
+    /// `{n}` is the page number and `{total}` the number of numbered pages.
+    #[serde(default = "default_format")]
+    pub format: String,
+    /// Text size in points, 6 to 72.
+    #[serde(default = "default_number_size")]
+    pub size: f32,
+    /// The number the first numbered page gets.
+    #[serde(default = "one")]
+    pub start: u32,
+    /// Leave the first page (a cover) unnumbered.
+    #[serde(default)]
+    pub skip_first: bool,
+    /// Distance from the page edge in points, 0 to 144.
+    #[serde(default = "default_margin")]
+    pub margin: f32,
+    /// sRGB colour.
+    #[serde(default)]
+    pub color: [u8; 3],
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PdfTextWatermark {
+    pub text: String,
+    /// Text size in points, 8 to 300.
+    #[serde(default = "default_watermark_size")]
+    pub size: f32,
+    /// 0.05 (faint) to 1 (solid).
+    #[serde(default = "default_opacity")]
+    pub opacity: f32,
+    /// Runs corner to corner instead of horizontally.
+    #[serde(default = "yes")]
+    pub diagonal: bool,
+    #[serde(default)]
+    pub position: PdfStampPosition,
+    #[serde(default = "default_margin")]
+    pub margin: f32,
+    #[serde(default = "default_watermark_color")]
+    pub color: [u8; 3],
+    /// 1-based inclusive ranges; empty for every page.
+    #[serde(default)]
+    pub pages: Vec<[u32; 2]>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PdfStamp {
+    #[serde(default)]
+    pub page_numbers: Option<PdfPageNumbers>,
+    #[serde(default)]
+    pub watermark: Option<PdfTextWatermark>,
+}
+
+fn bottom_center() -> PdfStampPosition {
+    PdfStampPosition::BottomCenter
+}
+fn default_format() -> String {
+    "{n}".into()
+}
+fn default_number_size() -> f32 {
+    11.0
+}
+fn one() -> u32 {
+    1
+}
+fn default_margin() -> f32 {
+    28.0
+}
+fn default_watermark_size() -> f32 {
+    60.0
+}
+fn default_opacity() -> f32 {
+    0.25
+}
+fn yes() -> bool {
+    true
+}
+fn default_watermark_color() -> [u8; 3] {
+    [128, 128, 128]
+}
+
+fn invalid(message: &str) -> Error {
+    Error::InvalidOptions(message.into())
+}
+
+pub(crate) fn validate(stamp: &PdfStamp) -> Result<(), Error> {
+    if stamp.page_numbers.is_none() && stamp.watermark.is_none() {
+        return Err(invalid("Choose page numbers or a watermark to add."));
+    }
+    if let Some(n) = &stamp.page_numbers {
+        if !(6.0..=72.0).contains(&n.size) {
+            return Err(invalid("Page number size must be 6 to 72 points."));
+        }
+        if !(0.0..=144.0).contains(&n.margin) {
+            return Err(invalid("The margin must be 0 to 144 points."));
+        }
+        if !n.format.contains("{n}") || n.format.chars().count() > 80 {
+            return Err(invalid(
+                "The page number format needs {n}, and at most 80 characters.",
+            ));
+        }
+        if n.start > 1_000_000 {
+            return Err(invalid("Start numbering at 1,000,000 or lower."));
+        }
+    }
+    if let Some(w) = &stamp.watermark {
+        let length = w.text.trim().chars().count();
+        if length == 0 || length > 200 {
+            return Err(invalid("Watermark text must be 1 to 200 characters."));
+        }
+        if !(8.0..=300.0).contains(&w.size) {
+            return Err(invalid("Watermark size must be 8 to 300 points."));
+        }
+        if !(0.05..=1.0).contains(&w.opacity) {
+            return Err(invalid("Watermark opacity must be 5% to 100%."));
+        }
+        if !(0.0..=144.0).contains(&w.margin) {
+            return Err(invalid("The margin must be 0 to 144 points."));
+        }
+        if w.pages.iter().any(|[a, b]| *a == 0 || a > b) {
+            return Err(invalid("Page ranges start at 1 and run first to last."));
+        }
+    }
+    Ok(())
+}
+
+/// Glyph id, shaped advance and nominal advance, in 1/1000 em.
+type Glyph = (u16, f32, f32);
+
+/// A shaped line of text, ready to draw.
+struct Line {
+    runs: Vec<(Option<usize>, Vec<Glyph>)>,
+    /// Width in 1/1000 em.
+    width: f32,
+}
+
+/// Shapes `text`, picking a font per run of characters one font can draw.
+/// Characters no installed font draws are counted and left out.
+fn shape(fonts: &mut Fonts, text: &str, replaced: &mut usize) -> Line {
+    let style = Style {
+        bold: false,
+        italic: false,
+        mono: false,
+    };
+    let mut line = Line {
+        runs: Vec::new(),
+        width: 0.0,
+    };
+    let whole = fonts.find(text, style, None);
+    let mut pieces: Vec<(Option<usize>, String)> = Vec::new();
+    if whole.is_some() {
+        pieces.push((whole, text.to_owned()));
+    } else {
+        let mut current = None;
+        for c in text.chars() {
+            let s = c.to_string();
+            let font = if c.is_whitespace() {
+                current.or_else(|| fonts.find(" ", style, None))
+            } else {
+                fonts.find(&s, style, current)
+            };
+            if font.is_none() {
+                *replaced += 1;
+                continue;
+            }
+            current = font;
+            match pieces.last_mut() {
+                Some((f, run)) if *f == font => run.push(c),
+                _ => pieces.push((font, s)),
+            }
+        }
+    }
+    for (font, run) in pieces {
+        let Some(i) = font else { continue };
+        let glyphs: Vec<(u16, f32, f32)> = fonts
+            .shape(i, &run)
+            .into_iter()
+            .map(|g| (g.gid, g.advance, g.nominal))
+            .collect();
+        line.width += glyphs.iter().map(|g| g.1).sum::<f32>();
+        line.runs.push((Some(i), glyphs));
+    }
+    line
+}
+
+/// A font resource name no other content on the page uses: each stamping
+/// pass gets its own prefix, so stamping twice never swaps fonts.
+fn resource_name(prefix: &str, font: usize) -> Vec<u8> {
+    let mut name = prefix.as_bytes().to_vec();
+    name.extend(Fonts::name(font));
+    name
+}
+
+fn text_ops(line: &Line, size: f32, prefix: &str, ops: &mut Vec<Operation>) {
+    for (font, glyphs) in &line.runs {
+        let Some(i) = font else { continue };
+        ops.push(Operation::new(
+            "Tf",
+            vec![Object::Name(resource_name(prefix, *i)), size.into()],
+        ));
+        let mut array = Vec::new();
+        let mut bytes = Vec::new();
+        for &(gid, advance, nominal) in glyphs {
+            bytes.extend(gid.to_be_bytes());
+            let adjust = nominal - advance;
+            if adjust.abs() > 0.01 {
+                array.push(Object::String(
+                    std::mem::take(&mut bytes),
+                    StringFormat::Hexadecimal,
+                ));
+                array.push(Object::Real(f64::from(adjust)));
+            }
+        }
+        if !bytes.is_empty() {
+            array.push(Object::String(bytes, StringFormat::Hexadecimal));
+        }
+        ops.push(Operation::new("TJ", vec![Object::Array(array)]));
+    }
+}
+
+/// A page box, following inherited values up the page tree.
+fn page_box(doc: &Document, page: ObjectId) -> [f32; 4] {
+    let read = |dict: &Dictionary, key: &[u8]| -> Option<[f32; 4]> {
+        let (_, value) = doc.dereference(dict.get(key).ok()?).ok()?;
+        let values = value.as_array().ok()?;
+        if values.len() != 4 {
+            return None;
+        }
+        let mut rect = [0f32; 4];
+        for (slot, value) in rect.iter_mut().zip(values) {
+            *slot = doc.dereference(value).ok()?.1.as_float().ok()?;
+        }
+        rect.iter().all(|v| v.is_finite()).then_some(rect)
+    };
+    let mut current = Some(page);
+    let mut depth = 0;
+    let (mut crop, mut media) = (None, None);
+    while let Some(id) = current
+        && depth < 64
+    {
+        let Ok(dict) = doc.get_dictionary(id) else {
+            break;
+        };
+        crop = crop.or_else(|| read(dict, b"CropBox"));
+        media = media.or_else(|| read(dict, b"MediaBox"));
+        current = dict.get(b"Parent").and_then(Object::as_reference).ok();
+        depth += 1;
+    }
+    let [x0, y0, x1, y1] = crop.or(media).unwrap_or([0., 0., 612., 792.]);
+    [x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]
+}
+
+fn inherited(doc: &Document, page: ObjectId, key: &[u8]) -> Option<Object> {
+    let mut current = Some(page);
+    let mut depth = 0;
+    while let Some(id) = current
+        && depth < 64
+    {
+        let dict = doc.get_dictionary(id).ok()?;
+        if let Ok(value) = dict.get(key) {
+            return Some(value.clone());
+        }
+        current = dict.get(b"Parent").and_then(Object::as_reference).ok();
+        depth += 1;
+    }
+    None
+}
+
+fn rotation(doc: &Document, page: ObjectId) -> i64 {
+    inherited(doc, page, b"Rotate")
+        .and_then(|o| doc.dereference(&o).ok().and_then(|(_, o)| o.as_i64().ok()))
+        .map(|r| r.rem_euclid(360) / 90 * 90)
+        .unwrap_or(0)
+}
+
+/// Where text of `width` × `size` goes on a visible page of `w` × `h`.
+fn place(
+    position: PdfStampPosition,
+    w: f32,
+    h: f32,
+    width: f32,
+    size: f32,
+    margin: f32,
+) -> (f32, f32) {
+    use PdfStampPosition::*;
+    let x = match position {
+        TopLeft | MiddleLeft | BottomLeft => margin,
+        TopCenter | Center | BottomCenter => (w - width) / 2.0,
+        TopRight | MiddleRight | BottomRight => w - margin - width,
+    };
+    let y = match position {
+        TopLeft | TopCenter | TopRight => h - margin - size * 0.75,
+        MiddleLeft | Center | MiddleRight => (h - size * 0.7) / 2.0,
+        BottomLeft | BottomCenter | BottomRight => margin,
+    };
+    (x, y)
+}
+
+fn in_ranges(ranges: &[[u32; 2]], page: u32) -> bool {
+    ranges.is_empty() || ranges.iter().any(|[a, b]| (*a..=*b).contains(&page))
+}
+
+/// Draws the stamp on every page. Returns how many characters no installed
+/// font could draw.
+pub(crate) fn apply(doc: &mut Document, stamp: &PdfStamp) -> Result<usize, Error> {
+    validate(stamp)?;
+    let prefix = format!("Fw{}", doc.max_id + 1);
+    let state_name = format!("{prefix}GS").into_bytes();
+    let pages: Vec<ObjectId> = doc.get_pages().into_values().collect();
+    let numbered = pages.len() as u32
+        - u32::from(stamp.page_numbers.as_ref().is_some_and(|n| n.skip_first) && !pages.is_empty());
+    let mut fonts = Fonts::default();
+    let mut replaced = 0;
+    let watermark = stamp
+        .watermark
+        .as_ref()
+        .map(|w| (w, shape(&mut fonts, w.text.trim(), &mut replaced)));
+    let mut streams = Vec::with_capacity(pages.len());
+    for (index, &page) in pages.iter().enumerate() {
+        let [x0, y0, x1, y1] = page_box(doc, page);
+        let rotate = rotation(doc, page);
+        let (pw, ph) = (x1 - x0, y1 - y0);
+        let (w, h) = if rotate % 180 == 0 {
+            (pw, ph)
+        } else {
+            (ph, pw)
+        };
+        // Maps upright page coordinates onto the stored page.
+        let matrix: [f32; 6] = match rotate {
+            90 => [0., 1., -1., 0., x1, y0],
+            180 => [-1., 0., 0., -1., x1, y1],
+            270 => [0., -1., 1., 0., x0, y1],
+            _ => [1., 0., 0., 1., x0, y0],
+        };
+        let mut ops = vec![
+            Operation::new("q", vec![]),
+            Operation::new("cm", matrix.iter().map(|v| (*v).into()).collect()),
+        ];
+        let number = (index as u32) + 1;
+        if let Some((w_opts, line)) = &watermark
+            && in_ranges(&w_opts.pages, number)
+            && !line.runs.is_empty()
+        {
+            let width = line.width * w_opts.size / 1000.0;
+            let [r, g, b] = w_opts.color.map(|c| f32::from(c) / 255.0);
+            ops.push(Operation::new("q", vec![]));
+            ops.push(Operation::new("gs", vec![Object::Name(state_name.clone())]));
+            ops.push(Operation::new("rg", vec![r.into(), g.into(), b.into()]));
+            ops.push(Operation::new("BT", vec![]));
+            if w_opts.diagonal && w_opts.position == PdfStampPosition::Center {
+                let angle = h.atan2(w);
+                let (sin, cos) = angle.sin_cos();
+                // Centre of the text on the centre of the page.
+                let cx = w / 2.0 - (cos * width / 2.0 - sin * w_opts.size * 0.35);
+                let cy = h / 2.0 - (sin * width / 2.0 + cos * w_opts.size * 0.35);
+                ops.push(Operation::new(
+                    "Tm",
+                    vec![
+                        cos.into(),
+                        sin.into(),
+                        (-sin).into(),
+                        cos.into(),
+                        cx.into(),
+                        cy.into(),
+                    ],
+                ));
+            } else {
+                let (x, y) = place(w_opts.position, w, h, width, w_opts.size, w_opts.margin);
+                ops.push(Operation::new(
+                    "Tm",
+                    vec![1.into(), 0.into(), 0.into(), 1.into(), x.into(), y.into()],
+                ));
+            }
+            text_ops(line, w_opts.size, &prefix, &mut ops);
+            ops.push(Operation::new("ET", vec![]));
+            ops.push(Operation::new("Q", vec![]));
+        }
+        if let Some(n) = &stamp.page_numbers
+            && !(n.skip_first && index == 0)
+        {
+            let value = n.start + index as u32 - u32::from(n.skip_first);
+            let total = n.start + numbered.saturating_sub(1);
+            let text = n
+                .format
+                .replace("{n}", &value.to_string())
+                .replace("{total}", &total.to_string());
+            let line = shape(&mut fonts, &text, &mut replaced);
+            let width = line.width * n.size / 1000.0;
+            let (x, y) = place(n.position, w, h, width, n.size, n.margin);
+            let [r, g, b] = n.color.map(|c| f32::from(c) / 255.0);
+            ops.push(Operation::new("rg", vec![r.into(), g.into(), b.into()]));
+            ops.push(Operation::new("BT", vec![]));
+            ops.push(Operation::new(
+                "Tm",
+                vec![1.into(), 0.into(), 0.into(), 1.into(), x.into(), y.into()],
+            ));
+            text_ops(&line, n.size, &prefix, &mut ops);
+            ops.push(Operation::new("ET", vec![]));
+        }
+        ops.push(Operation::new("Q", vec![]));
+        let bytes = Content { operations: ops }
+            .encode()
+            .map_err(|e| Error::Pdf(e.to_string()))?;
+        streams.push(bytes);
+    }
+    let embedded = fonts.write(doc);
+    let opacity = stamp.watermark.as_ref().map_or(1.0, |w| w.opacity);
+    let state = doc.add_object(dictionary! {
+        "Type" => "ExtGState",
+        "ca" => opacity,
+        "CA" => opacity,
+    });
+    let save = doc.add_object(Stream::new(Dictionary::new(), b"q\n".to_vec()));
+    for (&page, bytes) in pages.iter().zip(streams) {
+        let stamp = doc.add_object(Stream::new(Dictionary::new(), bytes));
+        // The page's own resources, made direct so other pages keep theirs.
+        let mut resources = inherited(doc, page, b"Resources")
+            .and_then(|o| doc.dereference(&o).ok().map(|(_, o)| o.clone()))
+            .and_then(|o| o.as_dict().ok().cloned())
+            .unwrap_or_default();
+        let mut font_dict = resources
+            .get(b"Font")
+            .ok()
+            .and_then(|o| doc.dereference(o).ok())
+            .and_then(|(_, o)| o.as_dict().ok().cloned())
+            .unwrap_or_default();
+        for (name, id) in &embedded {
+            let index: usize = String::from_utf8_lossy(&name[1..]).parse().unwrap_or(0);
+            font_dict.set(resource_name(&prefix, index), *id);
+        }
+        resources.set("Font", font_dict);
+        let mut states = resources
+            .get(b"ExtGState")
+            .ok()
+            .and_then(|o| doc.dereference(o).ok())
+            .and_then(|(_, o)| o.as_dict().ok().cloned())
+            .unwrap_or_default();
+        states.set(state_name.clone(), state);
+        resources.set("ExtGState", states);
+        let contents = match doc
+            .get_dictionary(page)
+            .ok()
+            .and_then(|d| d.get(b"Contents").ok())
+        {
+            Some(Object::Array(items)) => items.clone(),
+            Some(other @ Object::Reference(_)) => vec![other.clone()],
+            _ => Vec::new(),
+        };
+        let mut all = Vec::with_capacity(contents.len() + 2);
+        all.push(Object::Reference(save));
+        all.extend(contents);
+        // Restore the page's state before drawing the stamp.
+        all.push(Object::Reference(
+            doc.add_object(Stream::new(Dictionary::new(), b"\nQ\n".to_vec())),
+        ));
+        all.push(Object::Reference(stamp));
+        let dict = doc
+            .get_object_mut(page)
+            .and_then(Object::as_dict_mut)
+            .map_err(|_| Error::InvalidOutput)?;
+        dict.set("Resources", resources);
+        dict.set("Contents", all);
+    }
+    Ok(replaced)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pdf(pages: usize, rotate: i64) -> Document {
+        let mut doc = Document::with_version("1.7");
+        let root = doc.new_object_id();
+        let mut kids = Vec::new();
+        for i in 0..pages {
+            let content = doc.add_object(Stream::new(
+                Dictionary::new(),
+                format!("BT /F1 12 Tf 72 700 Td (Body {i}) Tj ET").into_bytes(),
+            ));
+            let page = doc.add_object(dictionary! {
+                "Type" => "Page",
+                "Parent" => root,
+                "Contents" => content,
+                "Rotate" => rotate,
+            });
+            kids.push(Object::Reference(page));
+        }
+        let font = doc.add_object(
+            dictionary! {"Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica"},
+        );
+        doc.objects.insert(
+            root,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Count" => pages as i64,
+                "Kids" => kids,
+                "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+                "Resources" => dictionary! {"Font" => dictionary! {"F1" => font}},
+            }),
+        );
+        let catalog = doc.add_object(dictionary! {"Type" => "Catalog", "Pages" => root});
+        doc.trailer.set("Root", catalog);
+        doc
+    }
+
+    fn reload(mut doc: Document) -> Document {
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        Document::load_mem(&bytes).unwrap()
+    }
+
+    #[test]
+    fn page_numbers_follow_format_start_and_cover() {
+        if !crate::files::pdf_fonts::any_installed() {
+            return;
+        }
+        let mut doc = pdf(3, 0);
+        let stamp = PdfStamp {
+            page_numbers: Some(PdfPageNumbers {
+                position: PdfStampPosition::BottomRight,
+                format: "Page {n} of {total}".into(),
+                size: 10.0,
+                start: 1,
+                skip_first: true,
+                margin: 30.0,
+                color: [0, 0, 0],
+            }),
+            watermark: None,
+        };
+        assert_eq!(apply(&mut doc, &stamp).unwrap(), 0);
+        let doc = reload(doc);
+        let pages: Vec<u32> = doc.get_pages().into_keys().collect();
+        let text = |p: u32| doc.extract_text(&[p]).unwrap();
+        assert!(text(pages[0]).contains("Body 0"));
+        assert!(!text(pages[0]).contains("Page"));
+        assert!(text(pages[1]).contains("Page 1 of 2"), "{}", text(pages[1]));
+        assert!(text(pages[2]).contains("Page 2 of 2"));
+        // The original text and font still work.
+        assert!(text(pages[2]).contains("Body 2"));
+    }
+
+    #[test]
+    fn watermarks_draw_on_chosen_pages_even_when_rotated() {
+        if !crate::files::pdf_fonts::any_installed() {
+            return;
+        }
+        let mut doc = pdf(3, 90);
+        let stamp = PdfStamp {
+            page_numbers: None,
+            watermark: Some(PdfTextWatermark {
+                text: "CONFIDENTIAL".into(),
+                size: 60.0,
+                opacity: 0.3,
+                diagonal: true,
+                position: PdfStampPosition::Center,
+                margin: 28.0,
+                color: [200, 0, 0],
+                pages: vec![[2, 3]],
+            }),
+        };
+        apply(&mut doc, &stamp).unwrap();
+        let doc = reload(doc);
+        let pages: Vec<u32> = doc.get_pages().into_keys().collect();
+        assert!(
+            !doc.extract_text(&[pages[0]])
+                .unwrap()
+                .contains("CONFIDENTIAL")
+        );
+        assert!(
+            doc.extract_text(&[pages[1]])
+                .unwrap()
+                .contains("CONFIDENTIAL")
+        );
+        let page = doc.get_pages()[&pages[1]];
+        let content = doc.get_page_content(page);
+        let ops = Content::decode(&content).unwrap().operations;
+        // The upright transform for a page shown turned 90°.
+        let cm = ops.iter().find(|o| o.operator == "cm").unwrap();
+        assert_eq!(cm.operands[1].as_float().unwrap(), 1.0);
+        assert!(ops.iter().any(|o| o.operator == "gs"));
+    }
+
+    #[test]
+    fn bad_stamps_are_refused() {
+        let bad = |stamp: PdfStamp| validate(&stamp).is_err();
+        assert!(bad(PdfStamp::default()));
+        let mut numbers = PdfPageNumbers {
+            position: PdfStampPosition::BottomCenter,
+            format: "Page".into(),
+            size: 11.0,
+            start: 1,
+            skip_first: false,
+            margin: 28.0,
+            color: [0, 0, 0],
+        };
+        assert!(bad(PdfStamp {
+            page_numbers: Some(numbers.clone()),
+            watermark: None
+        }));
+        numbers.format = "{n}".into();
+        numbers.size = 200.0;
+        assert!(bad(PdfStamp {
+            page_numbers: Some(numbers),
+            watermark: None
+        }));
+    }
+}

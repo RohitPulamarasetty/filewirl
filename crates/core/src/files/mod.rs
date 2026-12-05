@@ -17,7 +17,7 @@ mod doc;
 mod document;
 mod media;
 mod office;
-mod pdf_fonts;
+pub(crate) mod pdf_fonts;
 mod pdf_writer;
 mod sheet;
 mod utilities;
@@ -25,7 +25,7 @@ mod utilities;
 pub use media::{MediaInfo, system_media_available};
 
 /// Inputs read into memory are bounded; archives and media stream instead.
-pub(crate) const MAX_IN_MEMORY: u64 = 512 * 1024 * 1024;
+pub(crate) const MAX_IN_MEMORY: u64 = 2 * 1024 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]

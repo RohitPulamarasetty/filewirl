@@ -2,7 +2,8 @@
 use crate::{emit, safe_message, worker_gate};
 use clap::{Args, Subcommand};
 use filewirl_core::{
-    Cancellation, Error, PdfImageQuality, PdfMetadataEdit, PdfPageRun, PdfProtection, PdfSplit,
+    Cancellation, Error, PdfImageExport, PdfImageQuality, PdfMetadataEdit, PdfPageNumbers,
+    PdfPageRun, PdfProtection, PdfSplit, PdfStamp, PdfStampPosition, PdfTextWatermark,
     PdfToolOperation, PdfToolRequest, PdfWriteOptions, edit_pdfs, inspect_pdfs, render_pdf,
 };
 use serde_json::json;
@@ -83,6 +84,65 @@ pub enum PdfCommand {
         #[command(flatten)]
         write: WriteArgs,
     },
+    /// Save pages as PNG or JPEG pictures in a new folder.
+    Images {
+        input: PathBuf,
+        #[arg(long, value_parser = ["png", "jpeg", "jpg"], default_value = "png")]
+        to: String,
+        /// Pixels per inch, 36 to 600.
+        #[arg(long, default_value_t = 150)]
+        dpi: u16,
+        /// JPEG quality, 30 to 100.
+        #[arg(long, default_value_t = 90)]
+        quality: u8,
+        /// Pages to save, such as `1,3-5`; all pages by default.
+        #[arg(long)]
+        pages: Option<String>,
+        #[command(flatten)]
+        write: WriteArgs,
+    },
+    /// Add page numbers, such as `3` or `Page 3 of 12`.
+    Number {
+        input: PathBuf,
+        /// `{n}` is the page number, `{total}` the page count.
+        #[arg(long, default_value = "{n}")]
+        format: String,
+        #[arg(long, value_parser = parse_position, default_value = "bottom-center")]
+        position: PdfStampPosition,
+        /// Text size in points.
+        #[arg(long, default_value_t = 11.0)]
+        size: f32,
+        /// The first page's number.
+        #[arg(long, default_value_t = 1)]
+        start: u32,
+        /// Leave the first page (a cover) unnumbered.
+        #[arg(long)]
+        skip_first: bool,
+        #[command(flatten)]
+        write: WriteArgs,
+    },
+    /// Stamp text such as DRAFT or CONFIDENTIAL across pages.
+    Watermark {
+        input: PathBuf,
+        #[arg(long)]
+        text: String,
+        /// Text size in points.
+        #[arg(long, default_value_t = 60.0)]
+        size: f32,
+        /// 5 to 100 percent.
+        #[arg(long, default_value_t = 25)]
+        opacity: u8,
+        /// Horizontal instead of corner to corner.
+        #[arg(long)]
+        straight: bool,
+        #[arg(long, value_parser = parse_position, default_value = "center")]
+        position: PdfStampPosition,
+        /// Pages to stamp, such as `1,3-5`; all pages by default.
+        #[arg(long)]
+        pages: Option<String>,
+        #[command(flatten)]
+        write: WriteArgs,
+    },
     /// Split one PDF into a folder of new PDFs.
     Split {
         input: PathBuf,
@@ -145,6 +205,12 @@ impl WriteArgs {
             ..PdfWriteOptions::default()
         }
     }
+}
+
+fn parse_position(value: &str) -> Result<PdfStampPosition, String> {
+    serde_json::from_value(json!(value.replace('-', "_"))).map_err(|_| {
+        "use top-left, top-center, top-right, middle-left, center, middle-right, bottom-left, bottom-center or bottom-right".into()
+    })
 }
 
 fn parse_degrees(value: &str) -> Result<u16, String> {
@@ -379,6 +445,101 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
             };
             if write.name.is_none() {
                 request.options.name = suffixed(&request.inputs[0], "-unlocked");
+            }
+            request
+        }
+        PdfCommand::Images {
+            input,
+            to,
+            dpi,
+            quality,
+            pages,
+            write,
+        } => {
+            let ranges = match pages.as_deref().map(parse_pages).transpose() {
+                Ok(chosen) => chosen
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|PdfPageRun(_, a, b, _)| [*a, *b])
+                    .collect(),
+                Err(message) => return fail(message, "invalid_options"),
+            };
+            let mut request = request(PdfToolOperation::PdfToImages, vec![input], &write);
+            request.export = Some(PdfImageExport {
+                format: if to == "jpg" { "jpeg".into() } else { to },
+                dpi,
+                quality,
+                pages: ranges,
+            });
+            request
+        }
+        PdfCommand::Number {
+            input,
+            format,
+            position,
+            size,
+            start,
+            skip_first,
+            write,
+        } => {
+            let mut request = match whole(input, &write, cancel) {
+                Ok(request) => request,
+                Err(code) => return code,
+            };
+            request.options.stamp = Some(PdfStamp {
+                page_numbers: Some(PdfPageNumbers {
+                    position,
+                    format,
+                    size,
+                    start,
+                    skip_first,
+                    margin: 28.0,
+                    color: [0, 0, 0],
+                }),
+                watermark: None,
+            });
+            if write.name.is_none() {
+                request.options.name = suffixed(&request.inputs[0], "-numbered");
+            }
+            request
+        }
+        PdfCommand::Watermark {
+            input,
+            text,
+            size,
+            opacity,
+            straight,
+            position,
+            pages,
+            write,
+        } => {
+            let ranges = match pages.as_deref().map(parse_pages).transpose() {
+                Ok(chosen) => chosen
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|PdfPageRun(_, a, b, _)| [*a, *b])
+                    .collect(),
+                Err(message) => return fail(message, "invalid_options"),
+            };
+            let mut request = match whole(input, &write, cancel) {
+                Ok(request) => request,
+                Err(code) => return code,
+            };
+            request.options.stamp = Some(PdfStamp {
+                page_numbers: None,
+                watermark: Some(PdfTextWatermark {
+                    text,
+                    size,
+                    opacity: f32::from(opacity) / 100.0,
+                    diagonal: !straight,
+                    position,
+                    margin: 28.0,
+                    color: [128, 128, 128],
+                    pages: ranges,
+                }),
+            });
+            if write.name.is_none() {
+                request.options.name = suffixed(&request.inputs[0], "-watermarked");
             }
             request
         }
