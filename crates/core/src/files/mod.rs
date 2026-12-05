@@ -659,10 +659,10 @@ impl Context<'_> {
     ) -> Result<PathBuf, Error> {
         // System encoders may replace the staged file rather than write
         // through our handle, so size and sync it by path.
-        // The handle closes before publishing: Windows refuses to rename a
-        // file that another handle still has open.
+        // Windows only flushes through a handle with write access, and the
+        // handle closes before publishing. Nothing is truncated.
         let bytes = {
-            let staged = fs::File::open(stage.path())?;
+            let staged = fs::OpenOptions::new().write(true).open(stage.path())?;
             staged.sync_all()?;
             staged.metadata()?.len()
         };
