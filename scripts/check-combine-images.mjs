@@ -83,6 +83,13 @@ try {
       // Discover the tool through Home search, as a user would.
       await page.getByRole("heading", { name: "Your files, made simple.", exact: true }).waitFor();
       const search = page.getByLabel("Find the right tool");
+      // Understood requests: a format pair shows its setting; unsupported inputs explain themselves.
+      await search.fill("png to jpg");
+      assert.equal(await page.locator(".catalog-open").first().getAttribute("aria-label"), "Convert images, To JPG");
+      await search.fill("heic to jpg");
+      assert.match(await page.locator(".catalog-notice").textContent(), /HEIC/);
+      await search.fill("compres below 200 kb");
+      assert.equal(await page.locator(".catalog-open").first().getAttribute("aria-label"), "Compress images, Target 200 KB");
       await search.fill("stitch photos side by side");
       await page.locator('.catalog-open[aria-label="Combine images"]').first().click();
       await page.getByRole("heading", { name: "Combine images", exact: true }).waitFor();

@@ -2228,7 +2228,8 @@ try {
       await collection("All tools");
       const intent=catalog.getByRole('searchbox');
       await intent.fill('Make image smaller');
-      assert.equal(await catalog.locator('.catalog-open').count(),1);
+      // Smaller can mean fewer bytes or fewer pixels: both tools, compression first.
+      assert.deepEqual(await catalog.locator('.catalog-open').evaluateAll(b=>b.map(e=>e.getAttribute('aria-label'))),['Compress images','Resize images']);
       await catalog.getByRole('button',{name:'Compress images',exact:true}).click();
       await page.getByRole('heading',{name:'Compress images',exact:true,level:1}).waitFor();
       await page.getByRole('button',{name:'Go back',exact:true}).click();

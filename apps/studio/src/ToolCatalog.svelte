@@ -3,6 +3,7 @@
   import registry from "./toolRegistry.json";
   import OperationIcon, { operationHue } from "./OperationIcon.svelte";
   import { onMount } from "svelte";
+  import { searchTools, type SearchParams } from "./search";
   export type CatalogTool = (typeof registry)[number];
   let {
     onselect,
@@ -14,7 +15,8 @@
     layout = "category",
     onopen,
   } = $props<{
-    onselect: (id: string) => void;
+    /** Opens a tool, with settings understood from the search when there are any. */
+    onselect: (id: string, params?: SearchParams) => void;
     /** Home shows one section per file family; a category page shows its subgroups. */
     layout?: "home" | "category";
     /** Opens a family's own page from its Home section. */
@@ -80,74 +82,7 @@
   const inGroup = (t: CatalogTool) =>
     active === "All" ||
     (layout === "home" ? families[familyOf(t)].name === active : subOf(t) === active);
-  /** Everyday words mapped onto registry vocabulary. */
-  const aliases: Record<string, string> = {
-    smaller: "compress",
-    reduce: "compress",
-    shrink: "compress",
-    optimise: "compress",
-    optimize: "compress",
-    lighter: "compress",
-    image: "images",
-    photo: "images",
-    photos: "images",
-    picture: "images",
-    pictures: "images",
-    jpg: "jpeg",
-    change: "convert",
-    turn: "rotate",
-    mirror: "flip",
-    trim: "crop",
-    cut: "crop",
-    bigger: "resize",
-    dimensions: "resize",
-    location: "metadata",
-    gps: "metadata",
-    exif: "metadata",
-    private: "metadata",
-    information: "metadata",
-    combine: "merge",
-    join: "merge",
-    document: "pdf",
-    documents: "pdf",
-    separate: "split",
-    reorder: "organise",
-    rearrange: "organise",
-    organize: "organise",
-    logo: "watermark",
-    stamp: "watermark",
-    copyright: "watermark",
-    brightness: "adjust",
-    contrast: "adjust",
-    colors: "colours",
-    color: "colours",
-    favicon: "ico",
-    border: "canvas",
-    padding: "canvas",
-    frames: "frame",
-    gif: "gif",
-    hash: "sha256",
-    verify: "checksum",
-  };
-  const stop = new Set(["make", "a", "an", "the", "to", "into", "my", "file", "files", "size", "of", "for", "from", "with", "and", "i", "want", "please", "me", "how", "do", "can"]);
-  const words = $derived(
-    query
-      .toLowerCase()
-      .replace(/(\d+)\s*(kb|mb)\b/g, "$1$2 $2")
-      .split(/[^a-z0-9.]+/)
-      .filter((w: string) => w && !stop.has(w))
-      .map((w: string) => aliases[w] ?? w),
-  );
-  const text = (t: CatalogTool) =>
-    `${t.title} ${t.description} ${t.keywords} ${t.id} ${t.input_formats.join(" ")}`.toLowerCase();
-  function score(t: CatalogTool) {
-    const title = t.title.toLowerCase(), body = text(t);
-    return words.reduce(
-      (n: number, w: string) =>
-        n + (title.includes(w) ? 3 : body.includes(w) ? 1 : 0),
-      0,
-    );
-  }
+  const words = $derived(query.trim() ? [query.trim()] : []);
   const pool = $derived(
     usable.filter(
       (t) =>
@@ -156,22 +91,14 @@
         (filter !== "Recent" || recent.includes(t.id)),
     ),
   );
-  /** Every word must match; otherwise fall back to the closest partial matches. */
-  const visible = $derived.by(() => {
-    if (!words.length)
-      return [...pool].sort((a, b) =>
-        filter === "Recent" ? recent.indexOf(a.id) - recent.indexOf(b.id) : 0,
-      );
-    const strict = pool.filter((t) =>
-      words.every((w: string) => text(t).includes(w)),
-    );
-    if (strict.length) return strict.sort((a, b) => score(b) - score(a));
-    return pool
-      .map((t) => [t, score(t)] as const)
-      .filter(([, s]) => s > 0)
-      .sort((a, b) => b[1] - a[1])
-      .map(([t]) => t);
-  });
+  /** Offline search: synonyms, typos, format pairs and understood settings. */
+  const outcome = $derived(searchTools(query, pool, recent));
+  const hints = $derived(new Map(outcome.results.filter((r) => r.summary).map((r) => [r.tool.id, r])));
+  const visible = $derived(
+    words.length
+      ? outcome.results.map((r) => r.tool)
+      : [...pool].sort((a, b) => (filter === "Recent" ? recent.indexOf(a.id) - recent.indexOf(b.id) : 0)),
+  );
   type Section = { key: string; name: string; note: string; family?: Family; tools: CatalogTool[] };
   const browsing = $derived(!words.length && filter === "All tools");
   const sections = $derived.by((): Section[] => {
@@ -221,13 +148,13 @@
       );
     } catch {}
   }
-  function select(id: string) {
+  function select(id: string, params?: SearchParams) {
     if (disabled) return;
     recent = [id, ...recent.filter((x) => x !== id)].slice(0, 20);
     try {
       localStorage.setItem("filewirl-recent-tools", JSON.stringify(recent));
     } catch {}
-    onselect(id);
+    onselect(id, params);
   }
 </script>
 
@@ -269,6 +196,7 @@
           <OperationIcon kind={tool.icon} size={20} />{tool.title}
         </button>{/each}
     </div>{/if}
+  {#if words.length && outcome.notice}<p class="catalog-notice" role="status">{outcome.notice}</p>{/if}
   {#each sections as section (section.key)}
     {#if section.name}<header class="catalog-section" class:family={!!section.family}>
         {#if section.family}<OperationIcon kind={section.family === "images" ? "image" : section.family === "pdf" ? "pdf" : "checksum"} size={28} />{/if}
@@ -283,11 +211,11 @@
           <button
             class="catalog-open"
             {disabled}
-            onclick={() => select(tool.id)}
-            aria-label={tool.title}
+            onclick={() => select(tool.id, hints.get(tool.id)?.params)}
+            aria-label={hints.get(tool.id) ? `${tool.title}, ${hints.get(tool.id)?.summary}` : tool.title}
           >
             <OperationIcon kind={tool.icon} size={40} /><span>
-              <strong>{tool.title}</strong><small>{tool.description}</small>
+              <strong>{tool.title}{#if hints.get(tool.id)}<em class="catalog-hint">{hints.get(tool.id)?.summary}</em>{/if}</strong><small>{tool.description}</small>
             </span><span class="catalog-arrow" aria-hidden="true"
               ><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9m-3.5-3.5L12.5 8 9 11.5" /></svg></span>
           </button><button
@@ -318,7 +246,7 @@
         ? "Star a tool to keep it here."
         : filter === "Recent"
           ? "Tools you use will appear here."
-          : "No matching tool. Try a format such as “WebP” or a task such as “smaller”."}
+          : outcome.notice ? "" : "No matching tool. Try a format such as “WebP” or a task such as “smaller”."}
     </p>
   {/each}
 </section>

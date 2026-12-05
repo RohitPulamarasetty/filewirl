@@ -71,7 +71,7 @@
         },
         {
           "id": "image-adjustments",
-          "name": "Adjust image colours",
+          "name": "Adjust colours",
           "description": "Grayscale, exposure, contrast and saturation with retained supported RGB colour profiles. Choose a JPEG background.",
           "status": "source",
           "icon": "adjust",
@@ -79,7 +79,7 @@
         },
         {
           "id": "image-canvas",
-          "name": "Canvas sizes and borders",
+          "name": "Canvas and borders",
           "description": "Position images on a transparent or coloured canvas and add pixel borders. Smaller canvases explicitly crop the edges.",
           "status": "source",
           "icon": "canvas",
@@ -95,7 +95,7 @@
         },
         {
           "id": "image-watermark",
-          "name": "Add watermarks",
+          "name": "Watermark images",
           "description": "Text and selected-image watermarks with size, opacity, margins and nine positions. Retains supported RGB colour profiles and alpha.",
           "status": "source",
           "icon": "watermark",
@@ -103,7 +103,7 @@
         },
         {
           "id": "image-metadata",
-          "name": "Remove image metadata",
+          "name": "Image metadata",
           "description": "Omit EXIF/XMP; retain supported RGB ICC profiles. JPEG is re-encoded.",
           "status": "source",
           "icon": "metadata",
@@ -151,7 +151,7 @@
         },
         {
           "id": "image-palette",
-          "name": "Extract colour palettes",
+          "name": "Extract colours",
           "description": "Extract dominant sRGB colours from originals or saved copies, with opacity-weighted coverage and selectable hex values. No image files are written.",
           "status": "source",
           "icon": "palette",
@@ -175,7 +175,7 @@
         },
         {
           "id": "image-icons",
-          "name": "Create icon sizes",
+          "name": "Create icons",
           "description": "Create PNG-backed ICO files with up to 16 square sizes, transparent centred padding and opt-in enlargement. Preview the largest image before saving.",
           "status": "source",
           "icon": "icons",
@@ -183,7 +183,7 @@
         },
         {
           "id": "image-animation-frames",
-          "name": "Inspect GIF animation frames",
+          "name": "Extract GIF frames",
           "description": "Inspect stored timing and repeats, preview or save an explicit frame, or extract all frames and a timing manifest into a new folder. Uses transparent web-style canvas disposal; other players can differ.",
           "status": "source",
           "icon": "frames",
@@ -545,7 +545,7 @@
         },
         {
           "id": "file-checksum",
-          "name": "SHA-256 checksums",
+          "name": "Verify a file",
           "description": "Calculate a streaming checksum without changing the file.",
           "status": "source",
           "icon": "checksum",
