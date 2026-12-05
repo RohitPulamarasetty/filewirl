@@ -1365,6 +1365,13 @@ pub(crate) fn extract_media(ctx: &Context, done: &mut FileToolCompleted) -> Resu
     for (index, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
         ctx.step("extracting", index, total);
+        if input
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+        {
+            pdf_pictures(ctx, done, input)?;
+            continue;
+        }
         let mut pkg = Package::open(read_bounded(input)?)?;
         let media: Vec<String> = pkg
             .names()
@@ -1448,6 +1455,40 @@ pub(crate) fn extract_media(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         ctx.publish_directory(done, stage, input, &format!("{} media", stem(input)))?;
     }
     ctx.step("extracting", total, total);
+    Ok(())
+}
+
+/// Saves the pictures inside a PDF into a new folder beside it.
+fn pdf_pictures(
+    ctx: &Context,
+    done: &mut FileToolCompleted,
+    input: &std::path::Path,
+) -> Result<(), Error> {
+    let (pictures, skipped) = super::pdf_media::pictures(&read_bounded(input)?)?;
+    if skipped > 0 {
+        done.notices.push(format!(
+            "{} picture{} in {} use a format Filewirl can't save faithfully (such as fax or JBIG2 scans, or special colour spaces) and {} skipped.",
+            skipped,
+            if skipped == 1 { "" } else { "s" },
+            display_name(input),
+            if skipped == 1 { "was" } else { "were" },
+        ));
+    }
+    if pictures.is_empty() {
+        if skipped == 0 {
+            done.notices
+                .push(format!("{} has no embedded pictures.", display_name(input)));
+        }
+        return Ok(());
+    }
+    let stage = ctx.stage_directory(input)?;
+    let width = pictures.len().to_string().len().max(3);
+    for (i, picture) in pictures.iter().enumerate() {
+        ctx.cancel.check()?;
+        let name = format!("picture-{:0width$}.{}", i + 1, picture.ext);
+        std::fs::write(stage.path().join(name), &picture.bytes)?;
+    }
+    ctx.publish_directory(done, stage, input, &format!("{} pictures", stem(input)))?;
     Ok(())
 }
 

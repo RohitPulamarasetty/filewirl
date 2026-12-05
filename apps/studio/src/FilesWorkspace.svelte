@@ -104,6 +104,9 @@
   let digits = $state(2);
   let inPlace = $state(false);
   let partMb = $state(100);
+  let qrText = $state("");
+  let qrSize = $state(1024);
+  let qrLevel = $state<"low" | "medium" | "quartile" | "high">("medium");
   /** Old and new names, refreshed as the rename settings change. */
   let renamePreview = $state<[string, string][]>([]);
   let renameProblem = $state("");
@@ -128,6 +131,8 @@
     "archive-create": "zip",
     "archive-convert": "tar.gz",
     "audio-convert": "m4a",
+    "qr-create": "png",
+    "qr-read": "txt",
     "audio-merge": "m4a",
     "video-convert": "mp4",
     "video-audio": "m4a",
@@ -162,7 +167,7 @@
   );
   const problem = $derived.by(() => {
     if (!current) return "Choose a tool.";
-    if (!files.length) return "Choose files to start.";
+    if (!files.length && !(tool === "qr-create" && qrText.trim())) return "Choose files to start.";
     if (["csv-merge", "sheet-merge", "document-merge", "audio-merge", "file-join"].includes(tool) && files.length < 2)
       return "Add at least two files to combine.";
     if (tool === "duplicates" && files.length < 2) return "Add at least two files, or a folder, to look for duplicates.";
@@ -184,6 +189,11 @@
 
   function options() {
     const o: Record<string, unknown> = {};
+    if (tool === "qr-create") {
+      o.size = qrSize;
+      o.error_correction = qrLevel;
+      if (!files.length) o.text = qrText.trim();
+    }
     if (to && tool !== "base64") o.to = to;
     if (name.trim()) o.name = name.trim();
     switch (tool) {
@@ -380,6 +390,15 @@
     next.splice(to_, 0, ...next.splice(from, 1));
     files = next;
   }
+  /** Save a QR code from typed text: there are no originals to save beside. */
+  async function saveTypedQr() {
+    if (!qrText.trim() || busy) return;
+    await folder();
+    if (!directory) return;
+    destination = "folder";
+    await tick();
+    await run();
+  }
   async function folder() {
     try {
       directory = await invoke("choose_output_directory");
@@ -497,6 +516,8 @@
     : tool === "file-compare" ? "Compare"
     : tool === "hash-verify" ? "Verify"
     : tool === "file-split" ? "Split"
+    : tool === "qr-create" ? "Make QR codes"
+    : tool === "qr-read" ? "Read QR codes"
     : tool === "file-join" ? "Join parts"
     : tool === "file-report" ? `Save report as ${formatLabel(to)}`
     : tool === "file-hashes" ? `Save ${formatLabel(to)} list`
@@ -524,7 +545,27 @@
   {#if error}<div class="error" role="alert">{error}</div>{/if}
   {#each notices as notice}<div class="error" role="alert">{notice}</div>{/each}
 
-  {#if !files.length}
+  {#if !files.length && tool === "qr-create"}
+    <section class="tool-empty pdf-start qr-start" aria-label="Make a QR code">
+      <div class="empty-drop">
+        <OperationIcon kind={current.icon} size={64} />
+        <h2>Make a QR code</h2>
+        <p>Type a link or any text. Phones scan it offline; nothing is sent anywhere.</p>
+        <label class="qr-text">Text or link<textarea bind:value={qrText} rows="3" maxlength="2900" placeholder="https://example.com" disabled={busy}></textarea></label>
+        <div class="qr-options">
+          <label class="input-row">Save as<select bind:value={to} disabled={busy}>{#each targets as f}<option value={f}>{formatLabel(f)}</option>{/each}</select></label>
+          <label class="input-row">Size<select bind:value={qrSize} disabled={busy}><option value={512}>512 px</option><option value={1024}>1024 px</option><option value={2048}>2048 px (print)</option></select></label>
+          <label class="input-row">Error correction<select bind:value={qrLevel} disabled={busy}><option value="low">Low (most text)</option><option value="medium">Medium</option><option value="quartile">Quartile</option><option value="high">High (survives damage or a logo)</option></select></label>
+        </div>
+        <div class="empty-actions">
+          <button class="choose" onclick={saveTypedQr} disabled={!qrText.trim() || busy}>{busy ? "Saving…" : "Choose a folder and save"}</button>
+          <button class="choose secondary" onclick={() => choose(false)} disabled={choosing || busy}>Use a list of lines</button>
+        </div>
+        <small>A list makes one QR code per line, saved together in a new folder.</small>
+        {#if saved}<p class="help" role="status">Saved {saved.outputs[0]?.name}. <button class="link-button" onclick={() => access("reveal_result", saved!.outputs[0].id)}>Show in folder</button></p>{/if}
+      </div>
+    </section>
+  {:else if !files.length}
     <section class="tool-empty pdf-start" class:hovering={dropHover} aria-label="Choose files">
       <div class="empty-drop">
         <OperationIcon kind={current.icon} size={64} />
@@ -702,6 +743,14 @@
           {/if}
           {#if tool === "file-split"}
             <label class="input-row">Part size<select bind:value={partMb}><option value={10}>10 MB</option><option value={25}>25 MB (email)</option><option value={100}>100 MB</option><option value={650}>650 MB (CD)</option><option value={2000}>2 GB</option><option value={4000}>4 GB (FAT32)</option></select></label>
+          {/if}
+          {#if tool === "qr-create"}
+            <label class="input-row">Size<select bind:value={qrSize}><option value={512}>512 px</option><option value={1024}>1024 px</option><option value={2048}>2048 px (print)</option></select></label>
+            <label class="input-row">Error correction<select bind:value={qrLevel}><option value="low">Low (most text)</option><option value="medium">Medium</option><option value="quartile">Quartile</option><option value="high">High</option></select></label>
+            <p class="help">Each non-empty line becomes its own QR code. Wi-Fi codes are named after the network, never the password.</p>
+          {/if}
+          {#if tool === "qr-read"}
+            <p class="help">Finds every QR code in each picture and saves the text. Works best with sharp, straight shots.</p>
           {/if}
           {#if tool === "file-join"}
             <p class="help">Choose every numbered part (.001, .002…). If Split's .sha256 list is beside them, the result is checked against it.</p>

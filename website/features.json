@@ -340,6 +340,24 @@
           "short": "Edit or clear title, author and other details."
         },
         {
+          "id": "pdf-number",
+          "name": "Add page numbers",
+          "description": "Number pages, like 3 or Page 3 of 12, in any of nine positions. Choose the start number and skip a cover page; numbers stay selectable text.",
+          "status": "source",
+          "icon": "pdf-pages",
+          "short": "Number pages, like Page 3 of 12.",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-pdf-number\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#e04f2c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-pdf-number)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"5.2\" width=\"6\" height=\"7.6\" rx=\"1.1\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"13\" y=\"5.2\" width=\"6\" height=\"7.6\" rx=\"1.1\" stroke-opacity=\".6\" /> <rect x=\"9\" y=\"13.6\" width=\"6\" height=\"5.4\" rx=\"1.1\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M11.8 9h1.6\" stroke-opacity=\".9\" /></g></svg>"
+        },
+        {
+          "id": "pdf-watermark",
+          "name": "Watermark PDF",
+          "description": "Stamp text such as DRAFT or CONFIDENTIAL across every page or chosen pages, with size, opacity, position and a diagonal option.",
+          "status": "source",
+          "icon": "watermark",
+          "short": "Stamp DRAFT or CONFIDENTIAL on pages.",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-pdf-watermark\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#7c4ff0\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-pdf-watermark)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 5s4.8 4.9 4.8 8.1a4.8 4.8 0 0 1-9.6 0C7.2 9.9 12 5 12 5Z\" fill=\"#fff\" fill-opacity=\".38\" /> <path d=\"M10.3 13.6a1.9 1.9 0 0 0 1.9 1.8\" /></g></svg>"
+        },
+        {
           "id": "pdf-ocr",
           "name": "OCR scanned pages",
           "description": "Recognize text using an optional offline OCR engine.",
@@ -546,11 +564,11 @@
         {
           "id": "doc-media",
           "name": "Extract embedded media",
-          "description": "Save the pictures, audio and video inside Office and OpenDocument files.",
+          "description": "Save the pictures, audio and video inside PDF, Office and OpenDocument files. JPEG pictures in PDFs are copied unchanged; others are saved as PNG with transparency.",
           "status": "source",
           "icon": "image",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-doc-media\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0284c7\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-doc-media)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"5.6\" width=\"14.4\" height=\"12.8\" rx=\"2.2\" fill=\"#fff\" fill-opacity=\".3\" stroke=\"none\" /> <path d=\"m5.4 16.6 4.2-4.4 3 3 2.2-2.2 3.8 3.8\" /> <circle cx=\"15.2\" cy=\"9.4\" r=\"1.6\" fill=\"#fff\" stroke=\"none\" /></g></svg>",
-          "short": "Pull pictures and media out of Office files."
+          "short": "Pull pictures and media out of PDF and Office files."
         },
         {
           "id": "doc-markdown",
@@ -765,12 +783,21 @@
         },
         {
           "id": "file-qr",
-          "name": "QR codes",
-          "description": "Create and read supported QR codes.",
-          "status": "planned",
+          "name": "Make QR codes",
+          "description": "Make QR codes from typed text or links, or one per line of a text or CSV list, as PNG or SVG with a chosen error-correction level. Wi-Fi codes are named by network, never by password.",
+          "status": "source",
           "icon": "qr",
-          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-file-qr\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#1f2937\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-file-qr)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"5\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <rect x=\"13.4\" y=\"5\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <rect x=\"5\" y=\"13.4\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <path d=\"M13.6 13.6h2v2h-2zM17 17h2v2h-2zM17 13.6h2M13.6 17.2v1.8\" fill=\"#fff\" stroke-width=\"1.4\" /></g></svg>",
-          "short": "Create and read QR codes."
+          "short": "Turn links, text or lists into QR codes.",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-file-qr\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#1f2937\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-file-qr)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"5\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <rect x=\"13.4\" y=\"5\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <rect x=\"5\" y=\"13.4\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <path d=\"M13.6 13.6h2v2h-2zM17 17h2v2h-2zM17 13.6h2M13.6 17.2v1.8\" fill=\"#fff\" stroke-width=\"1.4\" /></g></svg>"
+        },
+        {
+          "id": "file-qr-read",
+          "name": "Read QR codes",
+          "description": "Find QR codes in photos and screenshots and save their text as TXT, CSV or JSON.",
+          "status": "source",
+          "icon": "qr",
+          "short": "Read QR codes in photos and screenshots.",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-file-qr-read\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#1f2937\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-file-qr-read)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"5\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <rect x=\"13.4\" y=\"5\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <rect x=\"5\" y=\"13.4\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <path d=\"M13.6 13.6h2v2h-2zM17 17h2v2h-2zM17 13.6h2M13.6 17.2v1.8\" fill=\"#fff\" stroke-width=\"1.4\" /></g></svg>"
         },
         {
           "id": "file-encoding",
@@ -1625,6 +1652,44 @@
       "output": "A new PDF"
     },
     {
+      "id": "pdf-number",
+      "title": "Add page numbers",
+      "description": "Number pages, like 3 or Page 3 of 12, in any corner.",
+      "group": "PDF",
+      "category": "pdf",
+      "categories": [
+        "pdf"
+      ],
+      "icon": "pdf-pages",
+      "keywords": "pdf page numbers numbering paginate footer header bates count",
+      "input_formats": [
+        "pdf"
+      ],
+      "output_formats": [],
+      "animation": "any",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-pdf-number\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#e04f2c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-pdf-number)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"5.2\" width=\"6\" height=\"7.6\" rx=\"1.1\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"13\" y=\"5.2\" width=\"6\" height=\"7.6\" rx=\"1.1\" stroke-opacity=\".6\" /> <rect x=\"9\" y=\"13.6\" width=\"6\" height=\"5.4\" rx=\"1.1\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M11.8 9h1.6\" stroke-opacity=\".9\" /></g></svg>",
+      "output": "A new PDF"
+    },
+    {
+      "id": "pdf-watermark",
+      "title": "Watermark PDF",
+      "description": "Stamp text such as DRAFT or CONFIDENTIAL across pages.",
+      "group": "PDF",
+      "category": "pdf",
+      "categories": [
+        "pdf"
+      ],
+      "icon": "watermark",
+      "keywords": "pdf watermark stamp draft confidential text overlay mark",
+      "input_formats": [
+        "pdf"
+      ],
+      "output_formats": [],
+      "animation": "any",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-pdf-watermark\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#7c4ff0\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-pdf-watermark)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 5s4.8 4.9 4.8 8.1a4.8 4.8 0 0 1-9.6 0C7.2 9.9 12 5 12 5Z\" fill=\"#fff\" fill-opacity=\".38\" /> <path d=\"M10.3 13.6a1.9 1.9 0 0 0 1.9 1.8\" /></g></svg>",
+      "output": "A new PDF"
+    },
+    {
       "id": "pdf-unlock",
       "title": "Unlock PDF",
       "description": "Save a copy without its password, using the password you know.",
@@ -1754,7 +1819,7 @@
     {
       "id": "office-media",
       "title": "Extract embedded media",
-      "description": "Save the pictures, audio and video inside Office and OpenDocument files.",
+      "description": "Save the pictures, audio and video inside PDF, Office and OpenDocument files.",
       "group": "Documents",
       "category": "documents",
       "categories": [
@@ -1763,7 +1828,7 @@
         "spreadsheets"
       ],
       "icon": "image",
-      "keywords": "extract images pictures photos media from docx pptx xlsx odt epub embedded",
+      "keywords": "extract images pictures photos media from pdf docx pptx xlsx odt epub embedded",
       "input_formats": [
         "docx",
         "docm",
@@ -1774,7 +1839,8 @@
         "odt",
         "odp",
         "ods",
-        "epub"
+        "epub",
+        "pdf"
       ],
       "output_formats": [],
       "animation": "any",
@@ -2451,6 +2517,62 @@
       "animation": "any",
       "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-file-split\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0d7f8c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-file-split)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"4.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"12.8\" y=\"4.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".72\" stroke=\"none\" /> <rect x=\"4.8\" y=\"12.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".72\" stroke=\"none\" /> <rect x=\"12.8\" y=\"12.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".45\" stroke=\"none\" /></g></svg>",
       "output": "New image copies or an on-screen report"
+    },
+    {
+      "id": "qr-create",
+      "title": "Make QR codes",
+      "description": "Turn a link or text into a QR code, or one per line of a list.",
+      "group": "Utilities",
+      "category": "utilities",
+      "categories": [
+        "utilities"
+      ],
+      "icon": "qr",
+      "keywords": "qr code qrcode generate make create link url barcode wifi",
+      "input_formats": [
+        "txt",
+        "csv",
+        "md"
+      ],
+      "output_formats": [
+        "png",
+        "svg"
+      ],
+      "animation": "any",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-qr-create\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#1f2937\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-qr-create)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"5\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <rect x=\"13.4\" y=\"5\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <rect x=\"5\" y=\"13.4\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <path d=\"M13.6 13.6h2v2h-2zM17 17h2v2h-2zM17 13.6h2M13.6 17.2v1.8\" fill=\"#fff\" stroke-width=\"1.4\" /></g></svg>",
+      "output": "PNG, SVG"
+    },
+    {
+      "id": "qr-read",
+      "title": "Read QR codes",
+      "description": "Find QR codes in photos and screenshots and save their text.",
+      "group": "Utilities",
+      "category": "utilities",
+      "categories": [
+        "utilities"
+      ],
+      "icon": "qr",
+      "keywords": "qr code qrcode read scan decode photo screenshot barcode",
+      "input_formats": [
+        "png",
+        "jpeg",
+        "jpg",
+        "webp",
+        "heic",
+        "heif",
+        "avif",
+        "tiff",
+        "bmp",
+        "gif"
+      ],
+      "output_formats": [
+        "txt",
+        "csv",
+        "json"
+      ],
+      "animation": "any",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-qr-read\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#1f2937\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-qr-read)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"5\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <rect x=\"13.4\" y=\"5\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <rect x=\"5\" y=\"13.4\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <path d=\"M13.6 13.6h2v2h-2zM17 17h2v2h-2zM17 13.6h2M13.6 17.2v1.8\" fill=\"#fff\" stroke-width=\"1.4\" /></g></svg>",
+      "output": "Text, CSV, JSON"
     },
     {
       "id": "file-join",

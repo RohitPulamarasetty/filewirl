@@ -18,7 +18,9 @@ mod document;
 mod media;
 mod office;
 pub(crate) mod pdf_fonts;
+mod pdf_media;
 mod pdf_writer;
+mod qr;
 mod sheet;
 mod utilities;
 
@@ -129,6 +131,12 @@ pub struct FileToolOptions {
     pub preview: Option<bool>,
     /// Part size in bytes when splitting a file.
     pub part_bytes: Option<u64>,
+    /// Text or a link to put in a QR code.
+    pub text: Option<String>,
+    /// Picture size in pixels, such as a QR code's width.
+    pub size: Option<u32>,
+    /// QR error correction: `low`, `medium`, `quartile` or `high`.
+    pub error_correction: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -393,9 +401,6 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
     const SHEETS: &[&str] = &[
         "xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv", "json", "yaml", "toml", "xml",
     ];
-    const OFFICE: &[&str] = &[
-        "docx", "docm", "pptx", "pptm", "xlsx", "xlsm", "odt", "odp", "ods", "epub",
-    ];
     let (reads, writes): (&[&str], &[&str]) = match tool {
         "data-convert" => (data::READS, data::WRITES),
         "data-format" => (&["json", "jsonl", "yaml", "toml", "xml"], &[]),
@@ -417,7 +422,12 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         "document-merge" => (document::READS, document::WRITES),
         "slides-convert" => (&["pptx", "pptm", "odp"], document::WRITES),
         "ebook-convert" => (&["epub"], document::WRITES),
-        "office-media" => (OFFICE, &[]),
+        "office-media" => (
+            &[
+                "docx", "docm", "pptx", "pptm", "xlsx", "xlsm", "odt", "odp", "ods", "epub", "pdf",
+            ],
+            &[],
+        ),
         "sheet-convert" => (SHEETS, sheet::WRITES),
         "sheet-merge" => (SHEETS, &["xlsx"]),
         "audio-convert" | "audio-merge" => (media::AUDIO_READS, media::AUDIO_WRITES),
@@ -431,6 +441,13 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         "batch-rename" => (&["any_regular_file"], &[]),
         "file-split" => (&["any_regular_file"], &[]),
         "file-join" => (&["any_regular_file"], &[]),
+        "qr-create" => (&["txt", "csv", "md"], qr::WRITES),
+        "qr-read" => (
+            &[
+                "png", "jpeg", "jpg", "webp", "heic", "heif", "avif", "tiff", "bmp", "gif",
+            ],
+            &["txt", "csv", "json"],
+        ),
         _ => return None,
     };
     Some((reads.to_vec(), writes.to_vec()))
@@ -481,7 +498,9 @@ pub fn run_file_tool(
             "Unsupported file tool request.".into(),
         ));
     }
-    if request.inputs.is_empty() {
+    // A QR code made from typed text needs no input file.
+    let typed = request.tool == "qr-create" && request.options.text.is_some();
+    if request.inputs.is_empty() && !typed {
         return Err(Error::InvalidInput("Choose at least one file.".into()));
     }
     if request.inputs.len() > 10_000 {
@@ -533,6 +552,8 @@ pub fn run_file_tool(
         "batch-rename" => utilities::rename(&ctx, &mut done)?,
         "file-split" => utilities::split(&ctx, &mut done)?,
         "file-join" => utilities::join(&ctx, &mut done)?,
+        "qr-create" => qr::create(&ctx, &mut done)?,
+        "qr-read" => qr::read(&ctx, &mut done)?,
         other => {
             return Err(Error::InvalidOptions(format!(
                 "{other} isn't a file tool Filewirl knows."
