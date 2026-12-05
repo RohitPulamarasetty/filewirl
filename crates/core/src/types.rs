@@ -11,6 +11,8 @@ pub const MAX_PIXELS: u64 = 40_000_000;
 pub const MAX_GIF_PIXELS: u64 = 12_000_000;
 pub const MAX_DIMENSION: u32 = 16_384;
 pub const MAX_DECODE_BYTES: u64 = 256 * 1024 * 1024;
+/// Largest typed request a worker reads. Large enough for thousands of paths.
+pub const MAX_WORKER_REQUEST: usize = 4 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]

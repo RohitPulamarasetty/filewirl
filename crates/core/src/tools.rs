@@ -124,6 +124,14 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "favicon ico app icons resolutions",
         ),
         (
+            "combine",
+            "Combine images",
+            "Join images in a row, column, grid or labelled contact sheet.",
+            "Create",
+            "combine",
+            "combine merge join stitch append side by side horizontal vertical stack grid collage contact sheet montage tile panorama photos together",
+        ),
+        (
             "images-pdf",
             "Images to PDF",
             "Arrange mixed images into one document or separate PDFs.",
@@ -254,9 +262,8 @@ pub fn compatible_tools(infos: &[ImageInfo]) -> Vec<ToolCapability> {
             "checksum" => true,
             "animation" => false,
             id if id.starts_with("pdf-") => false,
-            "resize" | "adjust" | "canvas" | "watermark" | "palette" | "icons" | "images-pdf" => {
-                !infos.is_empty() && infos.iter().all(|i| i.colour_editable)
-            }
+            "resize" | "adjust" | "canvas" | "watermark" | "palette" | "icons" | "images-pdf"
+            | "combine" => !infos.is_empty() && infos.iter().all(|i| i.colour_editable),
             _ => !infos.is_empty(),
         })
         .collect()
@@ -288,7 +295,14 @@ mod tests {
         assert!(!ids(&[info.clone()]).contains(&"animation"));
         info.colour_editable = false;
         let filtered = ids(&[info]);
-        for id in ["images-pdf", "adjust", "resize", "watermark", "palette"] {
+        for id in [
+            "images-pdf",
+            "combine",
+            "adjust",
+            "resize",
+            "watermark",
+            "palette",
+        ] {
             assert!(!filtered.contains(&id));
         }
         assert!(filtered.contains(&"convert"));

@@ -11,18 +11,22 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/filewirl-sans.ttf");
-/// Most images one sheet accepts; also bounds the worker request size.
-pub const MAX_COMBINE_INPUTS: usize = 256;
+/// A structural ceiling only. The practical limit is resource-based: the
+/// combined canvas must fit [`MAX_PIXELS`] and every image must keep a
+/// visible cell, and inputs are decoded one at a time.
+pub const MAX_COMBINE_INPUTS: usize = 10_000;
+/// Smallest automatic image size before a sheet is refused as too large.
+const MIN_AUTO_SIZE: u32 = 16;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum CombineLayout {
-    /// Side by side, all scaled to one height.
+    /// Side by side.
     #[default]
     Row,
-    /// Stacked, all scaled to one width.
+    /// Stacked.
     Column,
-    /// Equal square cells, filled left to right.
+    /// Cells filled left to right, top to bottom.
     Grid,
 }
 
@@ -32,18 +36,44 @@ pub enum CombineFit {
     /// The whole image is visible inside its cell.
     #[default]
     Contain,
-    /// The image fills its cell; edges are trimmed evenly.
+    /// The image fills its cell; edges are trimmed.
     Cover,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum CombineSizing {
+    /// Rows share a height, columns a width and grid cells one square size.
+    #[default]
+    Match,
+    /// Every image keeps its own pixel size; cells fit the largest image.
+    Original,
+}
+
+/// Where an image sits in a cell larger than it, or which part a trimmed
+/// image keeps. Applies to both axes in grids and the cross axis otherwise.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum CombineAlign {
+    Start,
+    #[default]
+    Center,
+    End,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CombineOptions {
     pub layout: CombineLayout,
-    /// Grid columns; 0 picks a near-square grid.
+    /// Grid columns; 0 derives them from `rows`, or picks a near-square grid.
     pub columns: u16,
-    /// Row height, column width or grid cell edge in pixels; 0 picks one from the inputs.
+    /// Grid rows when `columns` is 0; 0 is automatic.
+    pub rows: u16,
+    /// Row height, column width or grid cell edge in pixels; 0 picks one from
+    /// the inputs and reduces it if the sheet would be too large.
     pub size: u32,
+    pub sizing: CombineSizing,
+    pub align: CombineAlign,
     pub gap: u32,
     pub padding: u32,
     /// RGBA. JPEG output always uses it fully opaque.
@@ -52,6 +82,10 @@ pub struct CombineOptions {
     pub fit: CombineFit,
     /// File names under each image, for contact sheets.
     pub labels: bool,
+    /// Label text height in pixels; 0 follows the image size.
+    pub label_size: u32,
+    /// Label colour; automatic contrast with the background when absent.
+    pub label_colour: Option<[u8; 4]>,
     pub format: Format,
     pub quality: u8,
     /// Output file name without extension.
@@ -62,12 +96,17 @@ impl Default for CombineOptions {
         Self {
             layout: CombineLayout::Row,
             columns: 0,
+            rows: 0,
             size: 0,
+            sizing: CombineSizing::Match,
+            align: CombineAlign::Center,
             gap: 16,
             padding: 16,
             background: [255, 255, 255, 255],
             fit: CombineFit::Contain,
             labels: false,
+            label_size: 0,
+            label_colour: None,
             format: Format::Png,
             quality: 90,
             name: None,
@@ -96,8 +135,15 @@ impl CombineOptions {
                 "Image size must be {MAX_DIMENSION} pixels or less."
             )));
         }
-        if self.columns > 64 {
-            return Err(Error::InvalidOptions("Use 64 columns or fewer.".into()));
+        if self.columns > 1000 || self.rows > 1000 {
+            return Err(Error::InvalidOptions(
+                "Use 1000 columns or rows or fewer.".into(),
+            ));
+        }
+        if self.label_size > 400 {
+            return Err(Error::InvalidOptions(
+                "Label text must be 400 pixels or smaller.".into(),
+            ));
         }
         if let Some(name) = &self.name
             && !crate::naming::safe_stem(name)
@@ -140,8 +186,10 @@ pub struct CombineProgress {
     pub total: usize,
 }
 
-/// Where one input lands: `area` is its slot on the canvas, `scaled` the
-/// size it is resized to (larger than the slot when `Cover` trims it).
+/// Where one input lands. `x, y, width, height` is its slot on the canvas;
+/// the image is resized to `scaled_width × scaled_height` and drawn at
+/// `offset_x, offset_y` from the slot's corner, clipped to the slot (offsets
+/// are negative when a `Cover` image is trimmed).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CombineCell {
     pub x: u32,
@@ -150,6 +198,8 @@ pub struct CombineCell {
     pub height: u32,
     pub scaled_width: u32,
     pub scaled_height: u32,
+    pub offset_x: i32,
+    pub offset_y: i32,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CombineSheet {
@@ -159,6 +209,12 @@ pub struct CombineSheet {
     /// Height reserved under each cell for its label; 0 without labels.
     pub label_height: u32,
     pub font_px: u32,
+    /// The image size used: requested, automatic, or automatically reduced.
+    pub size: u32,
+    /// True when an automatic size was reduced to keep the sheet in bounds.
+    pub reduced: bool,
+    pub columns: u32,
+    pub rows: u32,
 }
 
 fn scaled(value: u32, numerator: u32, denominator: u32) -> u32 {
@@ -168,9 +224,30 @@ fn scaled(value: u32, numerator: u32, denominator: u32) -> u32 {
 }
 fn too_large() -> Error {
     Error::InvalidOptions(format!(
-        "The combined image would exceed {} megapixels or {MAX_DIMENSION} pixels per side. Choose a smaller size or fewer images.",
+        "The combined image would exceed {} megapixels or {MAX_DIMENSION} pixels per side. Choose a smaller size, less spacing or fewer images.",
         MAX_PIXELS / 1_000_000
     ))
+}
+fn aligned(room: u32, content: u32, align: CombineAlign) -> i32 {
+    let spare = i64::from(room) - i64::from(content);
+    (match align {
+        CombineAlign::Start => 0,
+        CombineAlign::Center => spare / 2,
+        CombineAlign::End => spare,
+    }) as i32
+}
+
+/// Grid shape: explicit columns win, then explicit rows, then near-square.
+fn grid_shape(count: u64, options: &CombineOptions) -> (u64, u64) {
+    let columns = if options.columns > 0 {
+        u64::from(options.columns).min(count)
+    } else if options.rows > 0 {
+        count.div_ceil(u64::from(options.rows).min(count))
+    } else {
+        (count as f64).sqrt().ceil() as u64
+    }
+    .max(1);
+    (columns, count.div_ceil(columns))
 }
 
 /// The geometry shared by the preview and the writer.
@@ -194,71 +271,54 @@ pub fn combine_layout(
             "Images must have positive dimensions.".into(),
         ));
     }
-    let count = dimensions.len() as u64;
-    let (gap, pad) = (u64::from(options.gap), u64::from(options.padding));
+    if options.sizing == CombineSizing::Original {
+        return arrange(dimensions, options, 0);
+    }
     // Automatic sizes follow the smallest input so nothing is enlarged.
     let auto_side = |side: fn(&(u32, u32)) -> u32| dimensions.iter().map(side).min().unwrap_or(1);
-    let grid_columns = if options.columns > 0 {
-        u64::from(options.columns).min(count)
-    } else {
-        (count as f64).sqrt().ceil() as u64
-    };
     let size = match (options.size, options.layout) {
         (0, CombineLayout::Row) => auto_side(|d| d.1),
         (0, CombineLayout::Column) => auto_side(|d| d.0),
         (0, CombineLayout::Grid) => auto_side(|d| d.0.max(d.1)).clamp(64, 1024),
         (s, _) => s,
     };
-    let font_px = if options.labels {
-        (size / 14).clamp(12, 48)
-    } else {
-        0
-    };
-    let label = if options.labels { font_px * 9 / 5 } else { 0 };
-    let mut cells = Vec::with_capacity(dimensions.len());
-    let (width, height) = match options.layout {
-        CombineLayout::Row => {
-            let mut x = pad;
-            for &(w, h) in dimensions {
-                let cw = scaled(w, size, h);
-                cells.push((x, pad, u64::from(cw), u64::from(size), cw, size));
-                x += u64::from(cw) + gap;
+    if options.size > 0 {
+        return arrange(dimensions, options, size);
+    }
+    // Automatic sizes shrink until the sheet fits, rather than refusing a
+    // large selection outright.
+    let mut current = size;
+    for _ in 0..32 {
+        match arrange(dimensions, options, current) {
+            Ok(mut sheet) => {
+                sheet.reduced = current < size;
+                return Ok(sheet);
             }
-            (x - gap + pad, 2 * pad + u64::from(size) + u64::from(label))
-        }
-        CombineLayout::Column => {
-            let mut y = pad;
-            for &(w, h) in dimensions {
-                let ch = scaled(h, size, w);
-                cells.push((pad, y, u64::from(size), u64::from(ch), size, ch));
-                y += u64::from(ch) + u64::from(label) + gap;
+            Err(Error::InvalidOptions(_)) if current > MIN_AUTO_SIZE => {
+                let (w, h) = extent(dimensions, options, current);
+                let pixels = (MAX_PIXELS as f64 / (w as f64 * h as f64)).sqrt();
+                let side = f64::from(MAX_DIMENSION) / w.max(h) as f64;
+                let factor = pixels.min(side).min(0.97);
+                current = ((f64::from(current) * factor).floor() as u32).max(MIN_AUTO_SIZE);
             }
-            (2 * pad + u64::from(size), y - gap + pad)
+            Err(e) => return Err(e),
         }
-        CombineLayout::Grid => {
-            let rows = count.div_ceil(grid_columns);
-            let edge = u64::from(size);
-            for (i, &(w, h)) in dimensions.iter().enumerate() {
-                let (col, row) = (i as u64 % grid_columns, i as u64 / grid_columns);
-                let x = pad + col * (edge + gap);
-                let y = pad + row * (edge + u64::from(label) + gap);
-                let wide = w >= h;
-                let (sw, sh) = match (options.fit, wide) {
-                    (CombineFit::Contain, true) | (CombineFit::Cover, false) => {
-                        (size, scaled(h, size, w))
-                    }
-                    (CombineFit::Contain, false) | (CombineFit::Cover, true) => {
-                        (scaled(w, size, h), size)
-                    }
-                };
-                cells.push((x, y, edge, edge, sw, sh));
-            }
-            (
-                2 * pad + grid_columns * edge + (grid_columns - 1) * gap,
-                2 * pad + rows * (edge + u64::from(label)) + (rows - 1) * gap,
-            )
-        }
-    };
+    }
+    Err(too_large())
+}
+
+fn extent(dimensions: &[(u32, u32)], options: &CombineOptions, size: u32) -> (u64, u64) {
+    let sheet = arrange_unbounded(dimensions, options, size);
+    (sheet.0.max(1), sheet.1.max(1))
+}
+
+fn arrange(
+    dimensions: &[(u32, u32)],
+    options: &CombineOptions,
+    size: u32,
+) -> Result<CombineSheet, Error> {
+    let (width, height, cells, label, font_px, columns, rows, used) =
+        arrange_unbounded(dimensions, options, size);
     if width > u64::from(MAX_DIMENSION)
         || height > u64::from(MAX_DIMENSION)
         || width * height > MAX_PIXELS
@@ -268,20 +328,127 @@ pub fn combine_layout(
     Ok(CombineSheet {
         width: width as u32,
         height: height as u32,
-        cells: cells
-            .into_iter()
-            .map(|(x, y, w, h, sw, sh)| CombineCell {
-                x: x as u32,
-                y: y as u32,
-                width: w as u32,
-                height: h as u32,
-                scaled_width: sw,
-                scaled_height: sh,
-            })
-            .collect(),
+        cells,
         label_height: label,
         font_px,
+        size: used,
+        reduced: false,
+        columns: columns as u32,
+        rows: rows as u32,
     })
+}
+
+#[allow(clippy::type_complexity)]
+fn arrange_unbounded(
+    dimensions: &[(u32, u32)],
+    options: &CombineOptions,
+    size: u32,
+) -> (u64, u64, Vec<CombineCell>, u32, u32, u64, u64, u32) {
+    let count = dimensions.len() as u64;
+    let (gap, pad) = (u64::from(options.gap), u64::from(options.padding));
+    let original = options.sizing == CombineSizing::Original;
+    let max_w = dimensions.iter().map(|d| d.0).max().unwrap_or(1);
+    let max_h = dimensions.iter().map(|d| d.1).max().unwrap_or(1);
+    // The reference size for automatic label text.
+    let used = if original {
+        match options.layout {
+            CombineLayout::Row => max_h,
+            CombineLayout::Column => max_w,
+            CombineLayout::Grid => max_w.max(max_h),
+        }
+    } else {
+        size
+    };
+    let font_px = match (options.labels, options.label_size) {
+        (false, _) => 0,
+        (true, 0) => (used / 14).clamp(12, 48),
+        (true, s) => s,
+    };
+    let label = if options.labels { font_px * 9 / 5 } else { 0 };
+    let align = options.align;
+    let cell =
+        |x: u64, y: u64, w: u32, h: u32, sw: u32, sh: u32, ax: CombineAlign, ay: CombineAlign| {
+            CombineCell {
+                x: x as u32,
+                y: y as u32,
+                width: w,
+                height: h,
+                scaled_width: sw,
+                scaled_height: sh,
+                offset_x: aligned(w, sw, ax),
+                offset_y: aligned(h, sh, ay),
+            }
+        };
+    let mut cells = Vec::with_capacity(dimensions.len());
+    let (width, height, columns, rows) = match options.layout {
+        CombineLayout::Row => {
+            let row_h = if original { max_h } else { size };
+            let mut x = pad;
+            for &(w, h) in dimensions {
+                let (sw, sh) = if original {
+                    (w, h)
+                } else {
+                    (scaled(w, size, h), size)
+                };
+                cells.push(cell(x, pad, sw, row_h, sw, sh, CombineAlign::Start, align));
+                x += u64::from(sw) + gap;
+            }
+            (
+                x - gap + pad,
+                2 * pad + u64::from(row_h) + u64::from(label),
+                count,
+                1,
+            )
+        }
+        CombineLayout::Column => {
+            let col_w = if original { max_w } else { size };
+            let mut y = pad;
+            for &(w, h) in dimensions {
+                let (sw, sh) = if original {
+                    (w, h)
+                } else {
+                    (size, scaled(h, size, w))
+                };
+                cells.push(cell(pad, y, col_w, sh, sw, sh, align, CombineAlign::Start));
+                y += u64::from(sh) + u64::from(label) + gap;
+            }
+            (2 * pad + u64::from(col_w), y - gap + pad, 1, count)
+        }
+        CombineLayout::Grid => {
+            let (columns, rows) = grid_shape(count, options);
+            let (cw, ch) = if original {
+                (max_w, max_h)
+            } else {
+                (size, size)
+            };
+            for (i, &(w, h)) in dimensions.iter().enumerate() {
+                let (col, row) = (i as u64 % columns, i as u64 / columns);
+                let x = pad + col * (u64::from(cw) + gap);
+                let y = pad + row * (u64::from(ch) + u64::from(label) + gap);
+                let (sw, sh) = if original {
+                    (w, h)
+                } else {
+                    let wide = w >= h;
+                    match (options.fit, wide) {
+                        (CombineFit::Contain, true) | (CombineFit::Cover, false) => {
+                            (size, scaled(h, size, w))
+                        }
+                        (CombineFit::Contain, false) | (CombineFit::Cover, true) => {
+                            (scaled(w, size, h), size)
+                        }
+                    }
+                };
+                cells.push(cell(x, y, cw, ch, sw, sh, align, align));
+            }
+            (
+                2 * pad + columns * u64::from(cw) + (columns - 1) * gap,
+                2 * pad + rows * (u64::from(ch) + u64::from(label)) + (rows - 1) * gap,
+                columns,
+                rows,
+            )
+        }
+    };
+    (width, height, cells, label, font_px, columns, rows, used)
 }
 
 /// Combine the inputs into one new image beside the first input or in `output_dir`.
@@ -325,7 +492,10 @@ pub fn combine_images(
     } else {
         None
     };
-    let ink = label_ink(background);
+    let ink = match options.label_colour {
+        Some([r, g, b, a]) => Rgba([r, g, b, a]),
+        None => label_ink(background),
+    };
     for (index, (input, cell)) in request.inputs.iter().zip(&sheet.cells).enumerate() {
         progress(CombineProgress {
             stage: "placing".into(),
@@ -337,16 +507,22 @@ pub fn combine_images(
         if source.image.dimensions() != dimensions[index] {
             return Err(Error::InputChanged);
         }
-        let resized = codec::resize(
-            &source.image,
-            cell.scaled_width,
-            cell.scaled_height,
-            None,
-            cancel,
-        )?;
+        let resized = if source.image.dimensions() == (cell.scaled_width, cell.scaled_height) {
+            source.image.to_rgba8()
+        } else {
+            codec::resize(
+                &source.image,
+                cell.scaled_width,
+                cell.scaled_height,
+                None,
+                cancel,
+            )?
+            .into_rgba8()
+        };
         codec::unchanged(&source.path, &source.before)?;
         drop(source);
-        place(&mut canvas, &resized.into_rgba8(), cell);
+        place(&mut canvas, &resized, cell);
+        drop(resized);
         if let Some(font) = &font {
             let name = input
                 .file_stem()
@@ -427,23 +603,15 @@ pub fn combine_images(
     })
 }
 
-/// Copy the resized image into its slot, centred, trimming any overflow evenly.
+/// Copy the resized image into its slot at its offset, clipped to the slot.
 fn place(canvas: &mut RgbaImage, image: &RgbaImage, cell: &CombineCell) {
-    let (iw, ih) = image.dimensions();
-    let (sx, dx) = if iw > cell.width {
-        ((iw - cell.width) / 2, 0)
-    } else {
-        (0, (cell.width - iw) / 2)
-    };
-    let (sy, dy) = if ih > cell.height {
-        ((ih - cell.height) / 2, 0)
-    } else {
-        (0, (cell.height - ih) / 2)
-    };
-    for y in 0..ih.min(cell.height) {
-        for x in 0..iw.min(cell.width) {
-            let p = *image.get_pixel(sx + x, sy + y);
-            let target = canvas.get_pixel_mut(cell.x + dx + x, cell.y + dy + y);
+    let (iw, ih) = (i64::from(image.width()), i64::from(image.height()));
+    let (ox, oy) = (i64::from(cell.offset_x), i64::from(cell.offset_y));
+    let (cw, ch) = (i64::from(cell.width), i64::from(cell.height));
+    for y in oy.max(0)..(oy + ih).min(ch) {
+        for x in ox.max(0)..(ox + iw).min(cw) {
+            let p = *image.get_pixel((x - ox) as u32, (y - oy) as u32);
+            let target = canvas.get_pixel_mut(cell.x + x as u32, cell.y + y as u32);
             *target = over(p, *target);
         }
     }
@@ -562,7 +730,9 @@ mod tests {
                 width: 200,
                 height: 100,
                 scaled_width: 200,
-                scaled_height: 100
+                scaled_height: 100,
+                offset_x: 0,
+                offset_y: 0
             }
         );
         assert_eq!(row.cells[1].x, 16 + 200 + 16);
@@ -599,7 +769,9 @@ mod tests {
                 width: 100,
                 height: 100,
                 scaled_width: 100,
-                scaled_height: 50
+                scaled_height: 50,
+                offset_x: 0,
+                offset_y: 25
             }
         );
         let cover = combine_layout(
@@ -710,5 +882,115 @@ mod tests {
             .filter(|&(x, y)| out.get_pixel(x, y).0[0] < 128)
             .count();
         assert!(dark > 20, "the label should be drawn ({dark} dark pixels)");
+    }
+
+    #[test]
+    fn alignment_original_sizes_and_rows_shape_the_sheet() {
+        let base = CombineOptions {
+            gap: 0,
+            padding: 0,
+            ..Default::default()
+        };
+        // Original sizes keep pixels; a short image sits at the row's bottom.
+        let row = combine_layout(
+            &[(40, 40), (20, 10)],
+            &CombineOptions {
+                sizing: CombineSizing::Original,
+                align: CombineAlign::End,
+                ..base.clone()
+            },
+        )
+        .unwrap();
+        assert_eq!((row.width, row.height), (60, 40));
+        assert_eq!(
+            (row.cells[1].scaled_width, row.cells[1].scaled_height),
+            (20, 10)
+        );
+        assert_eq!(row.cells[1].offset_y, 30);
+        // Rows alone derive columns.
+        let grid = combine_layout(
+            &[(10, 10); 7],
+            &CombineOptions {
+                layout: CombineLayout::Grid,
+                rows: 2,
+                size: 64,
+                ..base.clone()
+            },
+        )
+        .unwrap();
+        assert_eq!((grid.columns, grid.rows), (4, 2));
+        // Cover trims toward the chosen edge.
+        let cover = combine_layout(
+            &[(200, 100); 2],
+            &CombineOptions {
+                layout: CombineLayout::Grid,
+                fit: CombineFit::Cover,
+                align: CombineAlign::Start,
+                size: 100,
+                ..base.clone()
+            },
+        )
+        .unwrap();
+        assert_eq!((cover.cells[0].offset_x, cover.cells[0].offset_y), (0, 0));
+        let labelled = combine_layout(
+            &[(100, 100); 2],
+            &CombineOptions {
+                labels: true,
+                label_size: 30,
+                ..base
+            },
+        )
+        .unwrap();
+        assert_eq!((labelled.font_px, labelled.label_height), (30, 54));
+    }
+
+    #[test]
+    fn automatic_sizes_shrink_instead_of_refusing_large_selections() {
+        // 600 large photos exceed the canvas at their natural size.
+        let dims = vec![(4000, 3000); 600];
+        let sheet = combine_layout(
+            &dims,
+            &CombineOptions {
+                layout: CombineLayout::Grid,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(sheet.reduced);
+        assert!(u64::from(sheet.width) * u64::from(sheet.height) <= MAX_PIXELS);
+        assert!(sheet.size >= MIN_AUTO_SIZE);
+        // An explicit size is honoured exactly or refused.
+        assert!(
+            combine_layout(
+                &dims,
+                &CombineOptions {
+                    layout: CombineLayout::Grid,
+                    size: 1000,
+                    ..Default::default()
+                }
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn placement_clips_to_the_cell_and_honours_offsets() {
+        let mut canvas = RgbaImage::from_pixel(6, 4, Rgba([0, 0, 0, 255]));
+        let image = RgbaImage::from_pixel(4, 4, Rgba([255, 0, 0, 255]));
+        let cell = CombineCell {
+            x: 1,
+            y: 0,
+            width: 2,
+            height: 4,
+            scaled_width: 4,
+            scaled_height: 4,
+            offset_x: -1,
+            offset_y: 0,
+        };
+        place(&mut canvas, &image, &cell);
+        assert_eq!(canvas.get_pixel(0, 0).0, [0, 0, 0, 255]);
+        assert_eq!(canvas.get_pixel(1, 0).0, [255, 0, 0, 255]);
+        assert_eq!(canvas.get_pixel(2, 3).0, [255, 0, 0, 255]);
+        assert_eq!(canvas.get_pixel(3, 0).0, [0, 0, 0, 255]);
     }
 }

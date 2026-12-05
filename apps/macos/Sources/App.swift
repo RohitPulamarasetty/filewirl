@@ -214,6 +214,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
   }
+  private func performCombine(_ files: [URL]) {
+    busy = true
+    let process = ActiveProcess()
+    active = process
+    feedback = FeedbackPanel()
+    feedback?.processing(
+      file: files[0].lastPathComponent, stage: "Combining \(files.count) images…",
+      cancel: { [weak self] in self?.cancel() })
+    task = Task { @MainActor in
+      var completed: [ConvertedFile] = []
+      var failure: String?
+      var stopped = false
+      do {
+        completed = [
+          try await Engine.combine(
+            files, options: ["layout": "row", "format": "png"], active: process
+          ) { _ in }
+        ]
+      } catch is CancellationError {
+        stopped = true
+      } catch { failure = error.localizedDescription }
+      busy = false
+      active = nil
+      task = nil
+      if !completed.isEmpty {
+        feedback?.completed(completed)
+      } else if stopped {
+        feedback?.cancelled()
+      } else {
+        feedback?.close()
+      }
+      if let failure { showError(failure) }
+      smokeResults = completed
+      if CommandLine.arguments.contains("--smoke") { finishSmoke(error: failure) }
+      if quitAfterJob { NSApp.reply(toApplicationShouldTerminate: true) }
+    }
+  }
   private func perform(_ files: [URL], action: WirlAction) {
     guard !busy else { return }
     wheel = nil
@@ -238,6 +275,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
       options["crop"] = crop
     case .metadata: break
+    case .combine:
+      performCombine(files)
+      return
     case .resize:
       let settings: [String: any Sendable]?
       if CommandLine.arguments.contains("--smoke"), let text = argument("--resize") {

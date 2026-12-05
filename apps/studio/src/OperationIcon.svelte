@@ -9,6 +9,7 @@
     adjust: "#d9468f",
     watermark: "#7c4ff0",
     canvas: "#0891b2",
+    combine: "#3d63dd",
     metadata: "#39486a",
     palette: "#e8763a",
     icons: "#c026d3",
@@ -104,6 +105,10 @@
     {:else if kind === "watermark"}
       <path d="M12 5s4.8 4.9 4.8 8.1a4.8 4.8 0 0 1-9.6 0C7.2 9.9 12 5 12 5Z" fill="#fff" fill-opacity=".38" />
       <path d="M10.3 13.6a1.9 1.9 0 0 0 1.9 1.8" />
+    {:else if kind === "combine"}
+      <rect x="4.8" y="4.8" width="6.4" height="14.4" rx="1.6" fill="#fff" stroke="none" />
+      <rect x="12.8" y="4.8" width="6.4" height="6.4" rx="1.6" fill="#fff" fill-opacity=".72" stroke="none" />
+      <rect x="12.8" y="12.8" width="6.4" height="6.4" rx="1.6" fill="#fff" fill-opacity=".45" stroke="none" />
     {:else if kind === "canvas"}
       <rect x="5" y="5" width="14" height="14" rx="2.2" stroke-opacity=".6" stroke-dasharray="2 2.2" />
       <rect x="8.4" y="8.4" width="7.2" height="7.2" rx="1.3" fill="#fff" stroke="none" />

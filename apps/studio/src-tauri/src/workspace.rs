@@ -285,6 +285,8 @@ struct Workspace {
     /// PDFs dropped or opened outside the PDF workspace, waiting for it to open.
     pending_pdf_paths: Mutex<Option<Vec<PathBuf>>>,
     drop_enabled: AtomicBool,
+    /// Multi-image tools add dropped images to the selection instead of replacing it.
+    drop_append: AtomicBool,
     drop_updates: Mutex<Option<Channel<ImageDropUpdate>>>,
     drop_cancel: Mutex<Option<Arc<Cancellation>>>,
     pdf_drop_enabled: AtomicBool,
@@ -464,7 +466,15 @@ fn subscribe_image_drop(state: State<'_, Workspace>, updates: Channel<ImageDropU
     *state.drop_updates.lock().unwrap() = Some(updates);
 }
 #[tauri::command]
-fn enable_image_drop(window: tauri::Window, state: State<'_, Workspace>, enabled: bool) {
+fn enable_image_drop(
+    window: tauri::Window,
+    state: State<'_, Workspace>,
+    enabled: bool,
+    append: Option<bool>,
+) {
+    state
+        .drop_append
+        .store(append.unwrap_or(false), Ordering::Release);
     state.drop_enabled.store(enabled, Ordering::Release);
     if !enabled && let Some(cancel) = &*state.drop_cancel.lock().unwrap() {
         cancel.cancel();
@@ -505,6 +515,16 @@ fn inspect_dropped_images(
         }
     }
     Ok(files)
+}
+/// The existing selection followed by new files it does not already hold.
+fn append_selection(existing: &[Selected], new: Vec<Selected>) -> Vec<Selected> {
+    let mut all = existing.to_vec();
+    for file in new {
+        if !all.iter().any(|old| old.path == file.path) {
+            all.push(file);
+        }
+    }
+    all
 }
 fn finish_image_drop(
     inner: &mut Inner,
@@ -594,6 +614,11 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
                 let reset = Reset(&state.choosing);
                 let result = inspect_dropped_images(paths, &cancel);
                 let mut inner = state.inner.lock().unwrap();
+                let result = if state.drop_append.load(Ordering::Acquire) {
+                    result.map(|new| append_selection(&inner.files, new))
+                } else {
+                    result
+                };
                 let update = finish_image_drop(
                     &mut inner,
                     result,
@@ -1727,9 +1752,9 @@ async fn combine_images(
         if serde_json::to_vec(&request)
             .map_err(|e| e.to_string())?
             .len()
-            > 65536
+            > filewirl_core::MAX_WORKER_REQUEST
         {
-            return Err("These file paths exceed the worker request budget. Choose fewer images or shorter paths.".into());
+            return Err("These file paths exceed the worker request budget of 4 MiB. Choose fewer images or shorter paths.".into());
         }
         inner.active = Some(job.clone());
         (request, directory)
@@ -2930,6 +2955,9 @@ mod tests {
                 .is_ok()
         );
         assert_eq!(std::fs::read(path).unwrap(), before);
+        // Appending keeps the existing order and skips files already chosen.
+        let appended = append_selection(&files, files.clone());
+        assert_eq!(appended.len(), 1);
         let mut inner = Inner::default();
         assert!(matches!(
             finish_image_drop(&mut inner, Ok(files), &Cancellation::default(), true),

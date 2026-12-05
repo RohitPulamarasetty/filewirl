@@ -19,7 +19,7 @@ admission rules; extensions alone do not establish a capability.
 | Same static inputs | Transparency, colour profiles, orientation | Implemented with limits | Core colour/alpha tests; non-RGB/HDR/LUT unsupported; GIF binary alpha policy | Independent native fixture decoding |
 | Same static inputs | Text/image watermark, canvas, borders | Implemented | Core linear-light compositing and profile tests; bundled font coverage bounded | macOS worker suite |
 | Same static inputs | Preview and before/after | Implemented | Bounded 2048px sRGB preview; trial encoding measures actual bytes | Native IPC suite and browser contracts |
-| Same static inputs | Horizontal/vertical/grid merge, contact sheet | Missing | No route | None |
+| Same static inputs (2 or more) | Combine into a row, column, grid or labelled contact sheet | Implemented with limits | 10 core tests: shared preview/writer geometry, automatic or custom size, original sizes, alignment, fit or trim, rows/columns, spacing, padding, colour or transparent background, label size/colour, PNG/JPEG/WebP, no-clobber naming, originals unchanged. Inputs decode one at a time; the canvas is capped at 40 megapixels and 16,384 px per side, and automatic sizes shrink to fit instead of refusing large selections (structural ceiling 10,000 images, 4 MiB worker request). Animated inputs and colour profiles that cannot be converted safely are refused. Labels use the bundled Filewirl Sans; the Studio preview uses the same font and geometry with scaled proxies | Studio contract suite (Chromium; 1280/900/390 px, both themes, axe). Wirl “Combine” action for 2+ images (row, PNG) passes Swift availability checks |
 | Same static inputs | Split image into tiles | Missing | No route | None |
 | JPEG/PNG/WebP/TIFF/BMP/ICO/static GIF/SVG | One PDF, separate PDFs, mixed-image PDF | Implemented with limits | Lossless RGB/alpha or explicit JPEG; oriented sRGB pixels; grid/order/layout; staged validation and atomic no-clobber publication | Independent PDFKit rendering passed; macOS native creation/drop-channel, cancel and close cleanup passed; physical page drag acceptance open |
 | Self-contained static SVG | Offline rasterization and existing image edits | Implemented with limits | Core XML/resource/expansion/alpha/format tests; natural-size raster, bundled font, no linked/embedded images | Native SVG suite; physical chooser/drop acceptance open |
@@ -62,7 +62,7 @@ admission rules; extensions alone do not establish a capability.
 | Windows/Linux distribution | Installers/tray/file manager | Missing/unverified | Source builds are not installers | None |
 
 No category is marked complete. Next image gates remain modern codecs,
-animated editing and image assembly/splitting, with runtime and
+animated editing and image splitting, with runtime and
 resource acceptance. The engine's typed `capabilities` output is authoritative
 for current static conversions. The core tool registry also drives Studio discovery through a generated JSON asset; native selection metadata filters compatible tools. Cross-family admission will extend that registry as engines are integrated. See [architecture](architecture.md) for precise existing
 bounds and [Wirl platforms](wirl-platforms.md) for OS APIs and limitations.

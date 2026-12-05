@@ -408,7 +408,7 @@ try {
       await page.waitForLoadState("networkidle");
       await selectWorkspace("Home");
       await page.getByRole("heading", { name: "Your files, made simple.", exact: true }).waitFor();
-      assert.equal(await page.getByRole("region", { name: "Available tools" }).locator(".catalog-open").count(), 24);
+      assert.equal(await page.getByRole("region", { name: "Available tools" }).locator(".catalog-open").count(), 25);
       assert.equal(await page.locator(".theme-system").count(), 0);
       await selectWorkspace("Settings");
       await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();

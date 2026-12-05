@@ -180,3 +180,19 @@ by `sync-tool-registry.py --check` during native builds. Compatibility is resolv
 from trusted selected-file inspection. Renderer inputs and results use opaque
 tokens; file paths stay native. The layout preview retains only the visible page,
 uses bounded thumbnail pixels and never substitutes previews for original exports.
+
+## Combine images
+
+`combine_layout` computes every slot, scaled size and clip offset; the Studio
+preview draws those cells with scaled proxies and the same bundled label face,
+and `combine_images` writes from the identical geometry. Inputs are inspected
+first, so an impossible sheet fails before any decoding, then decoded, resized
+and placed one at a time onto a single canvas bounded by 40 megapixels and
+16,384 pixels per side. There is no fixed image-count quota: automatic sizes are
+reduced until the sheet fits, explicit sizes are honoured exactly or refused,
+and a structural ceiling of 10,000 inputs and the 4 MiB worker request bound
+the request itself. Each input is checked for changes after reading. JPEG output
+is flattened onto the chosen background. The result is published beside the
+first input or in a chosen folder with the usual no-clobber commit. Studio
+drops add to the current selection while Combine is open. Wirl offers
+“Combine” for two or more colour-safe images and writes a PNG row.
