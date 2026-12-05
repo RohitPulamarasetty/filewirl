@@ -252,9 +252,11 @@ None of the three formats can be written yet.
 
 ### Platform codecs and process isolation
 
-HEIC/HEIF goes through `system_codec`, a small interface with one function per format. The interface:
+HEIC/HEIF goes through `system_codec`, a small interface with one function per direction. Decoding:
 - takes bytes that Filewirl's own parser has already admitted;
-- returns upright-before-transform 8-bit pixels in a colour space the caller names.
+- returns 8-bit pixels at the clean-aperture size, before `irot`/`imir`, in a colour space the caller names. Filewirl applies the rotation and mirroring itself.
+
+Encoding takes 8-bit sRGB pixels and a quality and returns a HEIC file. The export then reads that file back through the same parser and decoder before the exclusive commit, as for every format. `Format::outputs()` lists HEIC only where `heif_encode_available()` confirms the system can write it (on macOS, ImageIO listing `public.heic`).
 
 Backends by platform:
 - **macOS:** uses ImageIO.
@@ -265,7 +267,7 @@ The Windows and Linux backends are the planned routes. Until each is verified, i
 
 What runs where:
 - **Studio, in-process:** only header parsing and pure-Rust decoders (`image`, resvg, jxl-oxide, hayro). Their panics are caught by `catch_unwind` or the blocking-task join.
-- **Worker only:** formats whose pixels need C or system code (AVIF and HEIC/HEIF), selected by `decodes_out_of_process`. This covers both previews and exports.
+- **Worker only:** formats whose pixels need C or system code (AVIF and HEIC/HEIF), selected by `decodes_out_of_process`. This covers both previews and exports. All encoding, including the system HEIC encoder, happens in exports, which Studio always runs in the worker.
 - **Wirl:** never links the engine. It drives the same worker binary.
 
 A worker that faults returns "The file could not be processed." Its staged outputs are never published, and originals are read-only inputs throughout.

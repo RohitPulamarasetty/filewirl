@@ -28,21 +28,25 @@ pub enum Format {
     Svg,
     /// AVIF still images.
     Avif,
-    /// JPEG XL still images; input only.
+    /// JPEG XL still images; written losslessly.
     Jxl,
     /// JPEG 2000 (JP2 container or raw codestream); input only.
     Jp2,
-    /// HEIC/HEIF still images; input only. Pixels come from the operating
-    /// system's HEIF codec, so availability depends on the platform.
+    /// HEIC/HEIF still images. Pixels are decoded and encoded by the
+    /// operating system's HEIF codec, so availability depends on the platform.
+    #[serde(alias = "heic")]
     Heif,
 }
 impl Format {
-    pub const ALL: [Self; 9] = [
+    /// Every output format on some platform. Use [`Format::outputs`] for
+    /// the ones this build can write here.
+    pub const ALL: [Self; 10] = [
         Self::Jpeg,
         Self::Png,
         Self::Webp,
         Self::Avif,
         Self::Jxl,
+        Self::Heif,
         Self::Tiff,
         Self::Bmp,
         Self::Ico,
@@ -69,6 +73,13 @@ impl Format {
             .filter(|f| *f != Self::Heif || crate::system_codec::heif_available())
             .collect()
     }
+    /// Outputs this build can write on this platform.
+    pub fn outputs() -> Vec<Self> {
+        Self::ALL
+            .into_iter()
+            .filter(|f| *f != Self::Heif || crate::system_codec::heif_encode_available())
+            .collect()
+    }
     /// Formats decoded by Filewirl's own modern-codec adapters.
     pub fn is_modern(self) -> bool {
         matches!(self, Self::Avif | Self::Jxl | Self::Jp2 | Self::Heif)
@@ -90,11 +101,11 @@ impl Format {
         }
     }
     pub fn supports_icc(self) -> bool {
-        // AVIF and JPEG XL output are tagged sRGB by name; their encoders
-        // cannot embed ICC.
+        // AVIF, JPEG XL and HEIC output are written as sRGB; their encoders
+        // here do not embed other ICC profiles.
         !matches!(
             self,
-            Self::Bmp | Self::Ico | Self::Gif | Self::Svg | Self::Avif | Self::Jxl
+            Self::Bmp | Self::Ico | Self::Gif | Self::Svg | Self::Avif | Self::Jxl | Self::Heif
         )
     }
     pub(crate) fn image_format(self) -> Result<image::ImageFormat, Error> {
@@ -549,7 +560,7 @@ impl Options {
         }
         if matches!(
             to,
-            Format::Bmp | Format::Ico | Format::Gif | Format::Avif | Format::Jxl
+            Format::Bmp | Format::Ico | Format::Gif | Format::Avif | Format::Jxl | Format::Heif
         ) && self.metadata.any()
         {
             return Err(Error::InvalidOptions(
@@ -618,12 +629,12 @@ impl Options {
                 "Target-byte compression requires JPEG or explicitly lossy WebP output.".into(),
             ));
         }
-        if !matches!(to, Format::Jpeg | Format::Avif)
+        if !matches!(to, Format::Jpeg | Format::Avif | Format::Heif)
             && !(to == Format::Webp && self.webp_compression == Some(WebpCompression::Lossy))
             && self.quality.is_some()
         {
             return Err(Error::InvalidOptions(
-                "Quality requires JPEG, AVIF or explicitly lossy WebP output.".into(),
+                "Quality requires JPEG, AVIF, HEIC or explicitly lossy WebP output.".into(),
             ));
         }
         if self

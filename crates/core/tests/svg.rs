@@ -34,7 +34,7 @@ fn static_vector_renders_real_alpha_and_uses_every_raster_output_route_without_c
     assert_eq!(info.format, Format::Svg);
     assert_eq!((info.width, info.height), (40, 20));
     assert!(info.has_alpha && info.colour_editable && !info.has_icc_profile);
-    for format in Format::ALL {
+    for format in Format::outputs() {
         let mut options = Options::default();
         if format == Format::Gif {
             options.gif_transparency =
@@ -42,7 +42,7 @@ fn static_vector_renders_real_alpha_and_uses_every_raster_output_route_without_c
         }
         let done = run(&path, format, options).unwrap();
         assert_eq!(done.output_bytes, fs::metadata(&done.output).unwrap().len());
-        if matches!(format, Format::Avif | Format::Jxl) {
+        if matches!(format, Format::Avif | Format::Jxl | Format::Heif) {
             // The `image` crate cannot decode these here; check through Filewirl.
             let info = inspect(&done.output, &Cancellation::default()).unwrap();
             assert_eq!((info.width, info.height, info.has_alpha), (40, 20, true));

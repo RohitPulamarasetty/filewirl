@@ -39,9 +39,9 @@ They are not account, subscription or usage quotas.
 
 1. HEIC/HEIF through Windows WIC and Linux libheif backends, and camera RAW,
    enabled only where the installed codec supports the exact bit depth, colour
-   space and image cardinality; then lossy JPEG XL, HEIC output and samples
-   deeper than 8 bits through the whole pipeline. AVIF, JPEG XL and JPEG 2000
-   decoding, HEIC/HEIF decoding on macOS, still AVIF output and lossless
+   space and image cardinality; then lossy JPEG XL and samples deeper than
+   8 bits through the whole pipeline. AVIF, JPEG XL and JPEG 2000 decoding,
+   HEIC/HEIF decoding and encoding on macOS, still AVIF output and lossless
    JPEG XL output are in place.
 2. Animated-image editing and export with timing, loop and disposal preservation.
    Static operations must never silently discard animation.

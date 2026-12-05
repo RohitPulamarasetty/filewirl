@@ -21,7 +21,11 @@ fn capabilities_are_machine_readable_and_truthful() {
         .unwrap();
     assert!(out.status.success());
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(v["capabilities"].as_array().unwrap().len(), 9);
+    // HEIC output depends on the system encoder.
+    assert_eq!(
+        v["capabilities"].as_array().unwrap().len(),
+        if cfg!(target_os = "macos") { 10 } else { 9 }
+    );
     let webp = v["capabilities"]
         .as_array()
         .unwrap()

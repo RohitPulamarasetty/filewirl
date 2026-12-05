@@ -5,7 +5,7 @@ use filewirl_core::{
     Cancellation, Error, Format, Options, Request, SplitOperation, SplitOptions, SplitRequest,
     convert, inspect, inspect_metadata, split_image,
 };
-use image::RgbaImage;
+use image::{GenericImageView, RgbaImage};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -518,4 +518,118 @@ fn jxl_output_refuses_what_it_cannot_keep_and_leaves_nothing() {
     names.sort();
     assert_eq!(names, ["source.png", "thin.png"]);
     assert_eq!(fs::read(&input).unwrap(), before);
+}
+
+/// A smooth 256×192 gradient with a translucent lower half.
+fn gradient(dir: &Path) -> (PathBuf, RgbaImage) {
+    let image = RgbaImage::from_fn(256, 192, |x, y| {
+        image::Rgba([
+            x as u8,
+            (y * 4 / 3) as u8,
+            (255 - x) as u8,
+            if y < 96 { 255 } else { 128 },
+        ])
+    });
+    let path = dir.join("gradient.png");
+    image.save(&path).unwrap();
+    (path, image)
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn heic_output_keeps_alpha_and_follows_quality() {
+    let dir = tempfile::tempdir().unwrap();
+    let (input, original) = gradient(dir.path());
+    let before = fs::read(&input).unwrap();
+    let done = run(&input, Format::Heif).unwrap();
+    assert_eq!(done.output.extension().unwrap(), "heic");
+    assert_eq!(done.quality, Some(80));
+    let info = inspect(&done.output, &Cancellation::default()).unwrap();
+    assert_eq!(
+        (
+            info.format,
+            info.width,
+            info.height,
+            info.has_alpha,
+            info.has_icc_profile
+        ),
+        (Format::Heif, 256, 192, true, false)
+    );
+    let back = rgba(&run(&done.output, Format::Png).unwrap().output);
+    // Alpha survives within one level; colour within the HEVC encoder's loss.
+    let alpha = back
+        .pixels()
+        .zip(original.pixels())
+        .map(|(p, q)| p.0[3].abs_diff(q.0[3]))
+        .max()
+        .unwrap();
+    assert!(alpha <= 1, "alpha differs by {alpha}");
+    let opaque = |image: &RgbaImage| image.view(0, 0, 256, 96).to_image();
+    assert!(max_colour_error(&opaque(&back), &opaque(&original)) <= 12);
+    let low = run_with(
+        &input,
+        Format::Heif,
+        Options {
+            quality: Some(10),
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(low.quality, Some(10));
+    assert!(low.output_bytes < done.output_bytes);
+    assert_eq!(fs::read(&input).unwrap(), before);
+
+    // HEVC codes even sizes; an odd image is kept through its clean aperture.
+    let odd = dir.path().join("odd.png");
+    original.view(3, 5, 31, 23).to_image().save(&odd).unwrap();
+    let done = run(&odd, Format::Heif).unwrap();
+    let info = inspect(&done.output, &Cancellation::default()).unwrap();
+    assert_eq!((info.width, info.height), (31, 23));
+    let back = rgba(&run(&done.output, Format::Png).unwrap().output);
+    assert_eq!(back.dimensions(), (31, 23));
+    let expected = original.view(3, 5, 31, 23).to_image();
+    assert!(max_colour_error(&back, &expected) <= 16);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn heic_output_refuses_what_it_cannot_keep() {
+    let dir = tempfile::tempdir().unwrap();
+    let (input, _) = gradient(dir.path());
+    let mut options = Options::default();
+    options.metadata.location = true;
+    for options in [
+        options,
+        Options {
+            target_bytes: Some(10_000),
+            ..Options::default()
+        },
+    ] {
+        assert!(matches!(
+            run_with(&input, Format::Heif, options),
+            Err(Error::InvalidOptions(_))
+        ));
+    }
+    // A profiled source needs an explicit conversion to sRGB first.
+    let profiled = copy(dir.path(), "alpha.jp2");
+    assert!(run(&profiled, Format::Heif).is_err());
+    let srgb = Options {
+        colour_policy: filewirl_core::ColourPolicy::Srgb,
+        ..Options::default()
+    };
+    let done = run_with(&profiled, Format::Heif, srgb).unwrap();
+    assert!(!done.icc_preserved && done.colour_converted);
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn heic_output_reports_the_missing_system_encoder() {
+    let dir = tempfile::tempdir().unwrap();
+    let (input, _) = gradient(dir.path());
+    assert!(!Format::outputs().contains(&Format::Heif));
+    assert!(matches!(
+        run(&input, Format::Heif),
+        Err(Error::CodecUnavailable(_))
+    ));
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }

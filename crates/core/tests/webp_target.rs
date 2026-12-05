@@ -166,7 +166,7 @@ fn all_static_input_formats_use_the_same_target_contract() {
     })
     .save(&original)
     .unwrap();
-    for format in Format::ALL {
+    for format in Format::outputs() {
         let mut source = request(&original, None, false);
         source.to = format;
         source.options = Options::default();

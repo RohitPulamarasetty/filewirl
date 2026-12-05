@@ -166,7 +166,7 @@ fn separate_exports_commit_as_one_collision_safe_folder_and_roll_back_on_failure
 fn every_existing_static_format_routes_into_lossless_or_explicit_jpeg_pdfs() {
     let root = tempfile::tempdir().unwrap();
     let png = fixture(root.path(), "base.png", [40, 80, 120, 255]);
-    for format in Format::ALL {
+    for format in Format::outputs() {
         let done = filewirl_core::convert(
             &filewirl_core::Request {
                 protocol: 1,

@@ -92,7 +92,7 @@ fn profiled_palette_matches_independent_srgb_reference_without_changing_metadata
 #[test]
 fn all_static_formats_are_supported_and_invalid_counts_or_cancellation_write_nothing() {
     let dir = tempfile::tempdir().unwrap();
-    for format in Format::ALL {
+    for format in Format::outputs() {
         let input = dir.path().join(format!("colour.{}", format.extension()));
         let source =
             image::DynamicImage::ImageRgba8(RgbaImage::from_pixel(8, 8, Rgba([180, 130, 90, 255])))
@@ -102,8 +102,8 @@ fn all_static_formats_are_supported_and_invalid_counts_or_cancellation_write_not
                 .into_rgba8()
                 .save(&input)
                 .unwrap();
-        } else if format == Format::Jxl {
-            // `image` cannot write JPEG XL; Filewirl's own encoder makes the input.
+        } else if matches!(format, Format::Jxl | Format::Heif) {
+            // `image` cannot write these; Filewirl's own encoder makes the input.
             let scratch = tempfile::tempdir().unwrap();
             let png = scratch.path().join("colour.png");
             source.save(&png).unwrap();
@@ -111,7 +111,7 @@ fn all_static_formats_are_supported_and_invalid_counts_or_cancellation_write_not
                 &filewirl_core::Request {
                     protocol: 1,
                     input: png,
-                    to: Format::Jxl,
+                    to: format,
                     options: Default::default(),
                     output_dir: None,
                     watermark_input: None,
@@ -140,5 +140,8 @@ fn all_static_formats_are_supported_and_invalid_counts_or_cancellation_write_not
     let cancel = Cancellation::default();
     cancel.cancel();
     assert!(matches!(palette(&input, 5, &cancel), Err(Error::Cancelled)));
-    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), Format::ALL.len());
+    assert_eq!(
+        fs::read_dir(dir.path()).unwrap().count(),
+        Format::outputs().len()
+    );
 }

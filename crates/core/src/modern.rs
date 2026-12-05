@@ -105,6 +105,9 @@ pub(crate) struct ItemProperties {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Transform {
+    /// Clean aperture (`clap`): the visible rectangle of the coded image,
+    /// as left, top, width and height.
+    Crop(u32, u32, u32, u32),
     /// Anti-clockwise quarter turns.
     Rotate(u8),
     /// 0 mirrors about the vertical axis (left-right); 1 about the horizontal.
@@ -166,6 +169,42 @@ fn be16(data: &[u8], at: usize) -> Result<u16, Error> {
     data.get(at..at + 2)
         .map(|b| u16::from_be_bytes(b.try_into().unwrap()))
         .ok_or_else(|| invalid("Truncated image property."))
+}
+/// The clean aperture rectangle of a `width`×`height` coded image. HEIF
+/// gives its size and the offset of its centre from the image centre as
+/// fractions; sizes must be whole pixels, and a half-pixel edge rounds down.
+fn clean_aperture(body: &[u8], width: u32, height: u32) -> Result<Transform, Error> {
+    let field = |i: usize| be32(body, i * 4);
+    let fraction = |n: i64, d: u32| -> Result<(i64, i64), Error> {
+        if d == 0 {
+            return Err(invalid("The image has a malformed clean aperture."));
+        }
+        Ok((n, i64::from(d)))
+    };
+    let edge = |coded: u32, size: (i64, i64), offset: (i64, i64)| -> Result<(u32, u32), Error> {
+        if size.0 % size.1 != 0 {
+            return Err(Error::Unsupported);
+        }
+        let size = size.0 / size.1;
+        // left = offset + (coded − size) / 2, kept as a fraction over 2·d.
+        let numerator = 2 * offset.0 + (i64::from(coded) - size) * offset.1;
+        let left = numerator.div_euclid(2 * offset.1);
+        if size <= 0 || left < 0 || left + size > i64::from(coded) {
+            return Err(invalid("The image's clean aperture lies outside it."));
+        }
+        Ok((left as u32, size as u32))
+    };
+    let (left, w) = edge(
+        width,
+        fraction(i64::from(field(0)?), field(1)?)?,
+        fraction(i64::from(field(4)? as i32), field(5)?)?,
+    )?;
+    let (top, h) = edge(
+        height,
+        fraction(i64::from(field(2)?), field(3)?)?,
+        fraction(i64::from(field(6)? as i32), field(7)?)?,
+    )?;
+    Ok(Transform::Crop(left, top, w, h))
 }
 fn be32(data: &[u8], at: usize) -> Result<u32, Error> {
     data.get(at..at + 4)
@@ -236,6 +275,7 @@ pub(crate) fn item_properties(file: &[u8]) -> Result<ItemProperties, Error> {
         }
     }
     let mut result = ItemProperties::default();
+    let mut aperture = None;
     for index in indices {
         let Some((kind, body)) = properties.get(index) else {
             return Err(invalid("The image refers to a missing property."));
@@ -252,6 +292,9 @@ pub(crate) fn item_properties(file: &[u8]) -> Result<ItemProperties, Error> {
                 }
                 _ => {}
             },
+            // Read once the size is known; HEIF lists `clap` before `irot` and `imir`.
+            b"clap" if result.transforms.is_empty() => aperture = Some(*body),
+            b"clap" => return Err(Error::Unsupported),
             b"irot" => result
                 .transforms
                 .push(Transform::Rotate(body.first().copied().unwrap_or(0) & 3)),
@@ -264,6 +307,12 @@ pub(crate) fn item_properties(file: &[u8]) -> Result<ItemProperties, Error> {
     if result.width == 0 || result.height == 0 {
         return Err(invalid("The image does not state its size."));
     }
+    if let Some(body) = aperture {
+        let crop = clean_aperture(body, result.width, result.height)?;
+        if crop != Transform::Crop(0, 0, result.width, result.height) {
+            result.transforms.insert(0, crop);
+        }
+    }
     Ok(result)
 }
 impl ItemProperties {
@@ -275,17 +324,30 @@ impl ItemProperties {
             % 2
             == 1
     }
-    /// The displayed size, after rotation.
-    pub(crate) fn display_size(&self) -> (u32, u32) {
-        if self.swaps() {
-            (self.height, self.width)
-        } else {
-            (self.width, self.height)
+    /// The size after the clean aperture, before rotation.
+    pub(crate) fn clean_size(&self) -> (u32, u32) {
+        match self.transforms.first() {
+            Some(Transform::Crop(_, _, w, h)) => (*w, *h),
+            _ => (self.width, self.height),
         }
     }
+    /// The displayed size, after the clean aperture and rotation.
+    pub(crate) fn display_size(&self) -> (u32, u32) {
+        let (w, h) = self.clean_size();
+        if self.swaps() { (h, w) } else { (w, h) }
+    }
+    /// Applies the item's transformations to pixels at the coded size, or
+    /// at the clean size when the decoder has already cropped them.
     pub(crate) fn apply(&self, mut image: DynamicImage) -> DynamicImage {
         for t in &self.transforms {
             image = match t {
+                Transform::Crop(x, y, w, h) => {
+                    if (image.width(), image.height()) == (self.width, self.height) {
+                        image.crop_imm(*x, *y, *w, *h)
+                    } else {
+                        image
+                    }
+                }
                 Transform::Rotate(1) => image.rotate270(),
                 Transform::Rotate(2) => image.rotate180(),
                 Transform::Rotate(3) => image.rotate90(),
@@ -1079,10 +1141,12 @@ pub(crate) fn heif(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
         alpha,
         icc,
         decode: Box::new(move || {
+            // ImageIO applies the clean aperture itself.
+            let (stored_width, stored_height) = properties.clean_size();
             let stored = crate::system_codec::decode_heif(
                 bytes,
-                properties.width,
-                properties.height,
+                stored_width,
+                stored_height,
                 alpha,
                 profile.as_deref(),
             )?;
@@ -1157,4 +1221,45 @@ fn items_within(file: &[u8]) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Transform, clean_aperture};
+    use crate::Error;
+
+    fn clap(fields: [i64; 8]) -> Vec<u8> {
+        fields
+            .iter()
+            .flat_map(|&v| (v as i32 as u32).to_be_bytes())
+            .collect()
+    }
+
+    #[test]
+    fn clean_aperture_is_read_as_a_whole_pixel_rectangle() {
+        // An odd 31×23 image coded as 32×24: centre offset −1/2 each way.
+        assert_eq!(
+            clean_aperture(&clap([31, 1, 23, 1, -1, 2, -1, 2]), 32, 24).unwrap(),
+            Transform::Crop(0, 0, 31, 23)
+        );
+        // Centred 100×50 inside 120×80.
+        assert_eq!(
+            clean_aperture(&clap([100, 1, 50, 1, 0, 1, 0, 1]), 120, 80).unwrap(),
+            Transform::Crop(10, 15, 100, 50)
+        );
+        // Moved right by 10 and up by 15: flush with the top-right corner.
+        assert_eq!(
+            clean_aperture(&clap([100, 1, 50, 1, 10, 1, -15, 1]), 120, 80).unwrap(),
+            Transform::Crop(20, 0, 100, 50)
+        );
+        // Fractional sizes, zero denominators and rectangles outside the image.
+        assert!(matches!(
+            clean_aperture(&clap([201, 2, 50, 1, 0, 1, 0, 1]), 120, 80),
+            Err(Error::Unsupported)
+        ));
+        assert!(clean_aperture(&clap([100, 0, 50, 1, 0, 1, 0, 1]), 120, 80).is_err());
+        assert!(clean_aperture(&clap([100, 1, 50, 1, 11, 1, 0, 1]), 120, 80).is_err());
+        // A truncated property.
+        assert!(clean_aperture(&clap([100, 1, 50, 1, 0, 1, 0, 1])[..16], 120, 80).is_err());
+    }
 }
