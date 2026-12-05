@@ -583,7 +583,7 @@ fn main() -> ExitCode {
         },
         Command::Capabilities => {
             emit(
-                &json!({"protocol":1,"tools":filewirl_core::tool_capabilities(),"svg_input":{"input_only":true,"rasterization":"natural_dimensions_96_dpi_before_pixel_edits","max_input_bytes":filewirl_core::MAX_SVG_INPUT_BYTES,"max_pixels":filewirl_core::MAX_SVG_PIXELS,"max_xml_nodes":filewirl_core::MAX_SVG_NODES,"max_depth":filewirl_core::MAX_SVG_DEPTH,"max_expanded_nodes":filewirl_core::MAX_SVG_EXPANDED_NODES,"font":"Filewirl Sans","external_resources":false,"embedded_images":false,"animation":false},"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}],"animation_tools":[{"id":"gif.extract_frames","output_format":"png","timing_manifest":true,"max_output_bytes":filewirl_core::MAX_FRAME_EXPORT_BYTES,"exclusive_folder_commit":true,"platforms":["macos","windows","linux"]},{"id":"gif.inspect","max_frames":200,"max_canvas_pixels":12000000,"max_composited_pixels":100000000,"writes_files":false},{"id":"gif.extract_frame","output_format":"png","explicit_frame":true,"preserves_animation":false}],"image_tools":[{"id":"image.palette","input_formats":Format::inputs(),"min_colours":1,"max_colours":16,"colour_space":"srgb","alpha_weighted":true,"writes_files":false},{"id":"image.metadata","input_formats":Format::inputs(),"writes_files":false,"field_limit":256}]}),
+                &json!({"protocol":1,"tools":filewirl_core::tool_capabilities(),"system_media":filewirl_core::files::system_media_available(),"svg_input":{"input_only":true,"rasterization":"natural_dimensions_96_dpi_before_pixel_edits","max_input_bytes":filewirl_core::MAX_SVG_INPUT_BYTES,"max_pixels":filewirl_core::MAX_SVG_PIXELS,"max_xml_nodes":filewirl_core::MAX_SVG_NODES,"max_depth":filewirl_core::MAX_SVG_DEPTH,"max_expanded_nodes":filewirl_core::MAX_SVG_EXPANDED_NODES,"font":"Filewirl Sans","external_resources":false,"embedded_images":false,"animation":false},"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}],"animation_tools":[{"id":"gif.extract_frames","output_format":"png","timing_manifest":true,"max_output_bytes":filewirl_core::MAX_FRAME_EXPORT_BYTES,"exclusive_folder_commit":true,"platforms":["macos","windows","linux"]},{"id":"gif.inspect","max_frames":200,"max_canvas_pixels":12000000,"max_composited_pixels":100000000,"writes_files":false},{"id":"gif.extract_frame","output_format":"png","explicit_frame":true,"preserves_animation":false}],"image_tools":[{"id":"image.palette","input_formats":Format::inputs(),"min_colours":1,"max_colours":16,"colour_space":"srgb","alpha_weighted":true,"writes_files":false},{"id":"image.metadata","input_formats":Format::inputs(),"writes_files":false,"field_limit":256}]}),
             );
             ExitCode::SUCCESS
         }
@@ -910,6 +910,8 @@ fn worker(cancel: &Cancellation) -> ExitCode {
         Some("combine_images") => return combine_worker(&bytes, cancel),
         Some("split_image") => return split_worker(&bytes, cancel),
         Some(op) if op.starts_with("pdf_") => return pdf::worker(&bytes, cancel),
+        Some("file_tool") => return file_tool_worker(&bytes, cancel),
+        Some("file_inspect") => return file_inspect_worker(&bytes, cancel),
         _ => {}
     }
     if serde_json::from_slice::<Value>(&bytes).is_ok_and(|value| value.get("operation").is_some()) {
@@ -959,6 +961,70 @@ fn worker(cancel: &Cancellation) -> ExitCode {
             );
             ExitCode::FAILURE
         }
+    }
+}
+
+fn fail(error: &str, message: impl std::fmt::Display) -> ExitCode {
+    emit(&json!({"protocol":1,"event":"failed","error":error,"message":safe_message(message)}));
+    ExitCode::FAILURE
+}
+
+/// Documents, spreadsheets, presentations, data, archives, audio and video.
+fn file_tool_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
+    let request: filewirl_core::files::FileToolRequest = match serde_json::from_slice(bytes) {
+        Ok(v) => v,
+        Err(e) => {
+            return fail(
+                "invalid_request",
+                format!("Expected a typed file tool request: {e}"),
+            );
+        }
+    };
+    if request.protocol != 1 {
+        return fail("protocol_version", "Unsupported worker protocol version.");
+    }
+    emit(&json!({"protocol":1,"event":"stage","stage":"waiting"}));
+    let _lease = match worker_gate::acquire(cancel) {
+        Ok(v) => v,
+        Err(e) => return fail(e.code(), &e),
+    };
+    match filewirl_core::files::run_file_tool(&request, cancel, &|p| {
+        emit(
+            &json!({"protocol":1,"event":"stage","stage":p.stage,"completed_items":p.completed,"total_items":p.total}),
+        )
+    }) {
+        Ok(result) => {
+            emit(&json!({"protocol":1,"event":"completed","result":result}));
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail(e.code(), &e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InspectRequest {
+    protocol: u8,
+    #[allow(dead_code)]
+    operation: String,
+    path: std::path::PathBuf,
+}
+
+/// Describe any file without writing anything.
+fn file_inspect_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
+    let request: InspectRequest = match serde_json::from_slice(bytes) {
+        Ok(v) => v,
+        Err(_) => return fail("invalid_request", "Expected a file to inspect."),
+    };
+    if request.protocol != 1 {
+        return fail("protocol_version", "Unsupported worker protocol version.");
+    }
+    match filewirl_core::files::inspect_file(&request.path, cancel) {
+        Ok(report) => {
+            emit(&json!({"protocol":1,"event":"completed","result":report}));
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail(e.code(), &e),
     }
 }
 

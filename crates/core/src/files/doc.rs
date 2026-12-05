@@ -1,0 +1,715 @@
+//! A small structured document model shared by every document, e-book and
+//! slide conversion: headings, paragraphs, lists, quotes, code, tables and
+//! page breaks with bold, italic, code and link spans.
+use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Span {
+    pub text: String,
+    pub bold: bool,
+    pub italic: bool,
+    pub code: bool,
+    pub link: Option<String>,
+}
+impl Span {
+    pub fn plain(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            ..Self::default()
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Block {
+    Heading(u8, Vec<Span>),
+    Paragraph(Vec<Span>),
+    /// A list item: ordered, nesting level from 0, content.
+    Item(bool, u8, Vec<Span>),
+    Quote(Vec<Span>),
+    Code(String),
+    Table(Vec<Vec<String>>),
+    Rule,
+    PageBreak,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Doc {
+    pub title: Option<String>,
+    pub blocks: Vec<Block>,
+}
+
+pub(crate) fn spans_text(spans: &[Span]) -> String {
+    spans.iter().map(|s| s.text.as_str()).collect()
+}
+
+impl Doc {
+    pub fn words(&self) -> usize {
+        self.blocks
+            .iter()
+            .map(|b| match b {
+                Block::Heading(_, s)
+                | Block::Paragraph(s)
+                | Block::Item(_, _, s)
+                | Block::Quote(s) => spans_text(s).split_whitespace().count(),
+                Block::Code(c) => c.split_whitespace().count(),
+                Block::Table(rows) => rows
+                    .iter()
+                    .flatten()
+                    .map(|c| c.split_whitespace().count())
+                    .sum(),
+                _ => 0,
+            })
+            .sum()
+    }
+    /// The first heading, used when the source names no title.
+    pub fn inferred_title(&self) -> Option<String> {
+        self.title.clone().or_else(|| {
+            self.blocks.iter().find_map(|b| match b {
+                Block::Heading(_, s) => Some(spans_text(s)).filter(|t| !t.trim().is_empty()),
+                _ => None,
+            })
+        })
+    }
+    pub fn append(&mut self, other: Doc, break_between: bool) {
+        if break_between && !self.blocks.is_empty() {
+            self.blocks.push(Block::PageBreak);
+        }
+        if self.title.is_none() {
+            self.title = other.title;
+        }
+        self.blocks.extend(other.blocks);
+    }
+}
+
+/// Merge adjacent spans with the same style and drop empty ones.
+pub(crate) fn tidy(spans: Vec<Span>) -> Vec<Span> {
+    let mut out: Vec<Span> = Vec::new();
+    for span in spans {
+        if span.text.is_empty() {
+            continue;
+        }
+        if let Some(last) = out.last_mut()
+            && last.bold == span.bold
+            && last.italic == span.italic
+            && last.code == span.code
+            && last.link == span.link
+        {
+            last.text.push_str(&span.text);
+            continue;
+        }
+        out.push(span);
+    }
+    out
+}
+
+// Readers ---------------------------------------------------------------------
+
+/// Plain text: blank lines separate paragraphs; line breaks inside are kept.
+pub(crate) fn from_text(text: &str) -> Doc {
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    let mut doc = Doc::default();
+    for para in text.split("\n\n") {
+        let para = para.trim_matches('\n');
+        if para.trim().is_empty() {
+            continue;
+        }
+        if para.contains('\u{c}') {
+            for (i, part) in para.split('\u{c}').enumerate() {
+                if i > 0 {
+                    doc.blocks.push(Block::PageBreak);
+                }
+                if !part.trim().is_empty() {
+                    doc.blocks.push(Block::Paragraph(vec![Span::plain(part)]));
+                }
+            }
+            continue;
+        }
+        doc.blocks.push(Block::Paragraph(vec![Span::plain(para)]));
+    }
+    doc
+}
+
+pub(crate) fn from_markdown(text: &str) -> Doc {
+    let mut options = Options::empty();
+    options.insert(Options::ENABLE_TABLES);
+    options.insert(Options::ENABLE_STRIKETHROUGH);
+    let mut doc = Doc::default();
+    let mut spans: Vec<Span> = Vec::new();
+    let (mut bold, mut italic) = (0u32, 0u32);
+    let mut link: Option<String> = None;
+    let mut lists: Vec<bool> = Vec::new();
+    let mut heading: Option<u8> = None;
+    let mut quote = 0u32;
+    let mut code: Option<String> = None;
+    let mut table: Option<Vec<Vec<String>>> = None;
+    let mut cell = String::new();
+    let mut in_item = false;
+    let flush = |doc: &mut Doc,
+                 spans: &mut Vec<Span>,
+                 heading: Option<u8>,
+                 lists: &[bool],
+                 quote: u32,
+                 in_item: bool| {
+        let content = tidy(std::mem::take(spans));
+        if content.is_empty() {
+            return;
+        }
+        let block = if let Some(level) = heading {
+            Block::Heading(level, content)
+        } else if in_item && !lists.is_empty() {
+            Block::Item(
+                *lists.last().unwrap(),
+                (lists.len() - 1).min(8) as u8,
+                content,
+            )
+        } else if quote > 0 {
+            Block::Quote(content)
+        } else {
+            Block::Paragraph(content)
+        };
+        doc.blocks.push(block);
+    };
+    for event in Parser::new_ext(text, options) {
+        if let Some(rows) = table.as_mut() {
+            match event {
+                Event::Start(Tag::TableRow) | Event::Start(Tag::TableHead) => rows.push(Vec::new()),
+                Event::End(TagEnd::TableCell) => {
+                    if let Some(row) = rows.last_mut() {
+                        row.push(std::mem::take(&mut cell));
+                    }
+                }
+                Event::Text(t) | Event::Code(t) => cell.push_str(&t),
+                Event::SoftBreak | Event::HardBreak => cell.push(' '),
+                Event::End(TagEnd::Table) => {
+                    let rows = table.take().unwrap_or_default();
+                    doc.blocks.push(Block::Table(
+                        rows.into_iter().filter(|r| !r.is_empty()).collect(),
+                    ));
+                }
+                _ => {}
+            }
+            continue;
+        }
+        if let Some(buffer) = code.as_mut() {
+            match event {
+                Event::Text(t) => buffer.push_str(&t),
+                Event::End(TagEnd::CodeBlock) => {
+                    let text = code.take().unwrap_or_default();
+                    doc.blocks
+                        .push(Block::Code(text.trim_end_matches('\n').to_string()));
+                }
+                _ => {}
+            }
+            continue;
+        }
+        let style = |text: &str, bold: u32, italic: u32, link: &Option<String>| Span {
+            text: text.into(),
+            bold: bold > 0,
+            italic: italic > 0,
+            code: false,
+            link: link.clone(),
+        };
+        match event {
+            Event::Start(Tag::Heading { level, .. }) => {
+                flush(&mut doc, &mut spans, None, &lists, quote, in_item);
+                heading = Some(match level {
+                    HeadingLevel::H1 => 1,
+                    HeadingLevel::H2 => 2,
+                    HeadingLevel::H3 => 3,
+                    HeadingLevel::H4 => 4,
+                    HeadingLevel::H5 => 5,
+                    HeadingLevel::H6 => 6,
+                });
+            }
+            Event::End(TagEnd::Heading(_)) => {
+                flush(&mut doc, &mut spans, heading, &lists, quote, in_item);
+                heading = None;
+            }
+            Event::Start(Tag::Paragraph) => {}
+            Event::End(TagEnd::Paragraph) => {
+                flush(&mut doc, &mut spans, None, &lists, quote, in_item)
+            }
+            Event::Start(Tag::List(start)) => {
+                flush(&mut doc, &mut spans, None, &lists, quote, in_item);
+                lists.push(start.is_some());
+            }
+            Event::End(TagEnd::List(_)) => {
+                flush(&mut doc, &mut spans, None, &lists, quote, in_item);
+                lists.pop();
+            }
+            Event::Start(Tag::Item) => {
+                flush(&mut doc, &mut spans, None, &lists, quote, in_item);
+                in_item = true;
+            }
+            Event::End(TagEnd::Item) => {
+                flush(&mut doc, &mut spans, None, &lists, quote, in_item);
+                in_item = !lists.is_empty() && lists.len() > 1;
+            }
+            Event::Start(Tag::BlockQuote(_)) => {
+                flush(&mut doc, &mut spans, None, &lists, quote, in_item);
+                quote += 1;
+            }
+            Event::End(TagEnd::BlockQuote(_)) => {
+                flush(&mut doc, &mut spans, None, &lists, quote, in_item);
+                quote = quote.saturating_sub(1);
+            }
+            Event::Start(Tag::CodeBlock(_)) => {
+                flush(&mut doc, &mut spans, None, &lists, quote, in_item);
+                code = Some(String::new());
+            }
+            Event::Start(Tag::Table(_)) => {
+                flush(&mut doc, &mut spans, None, &lists, quote, in_item);
+                table = Some(Vec::new());
+            }
+            Event::Start(Tag::Strong) => bold += 1,
+            Event::End(TagEnd::Strong) => bold = bold.saturating_sub(1),
+            Event::Start(Tag::Emphasis) => italic += 1,
+            Event::End(TagEnd::Emphasis) => italic = italic.saturating_sub(1),
+            Event::Start(Tag::Link { dest_url, .. }) => link = Some(dest_url.to_string()),
+            Event::End(TagEnd::Link) => link = None,
+            Event::Start(Tag::Image { dest_url, .. }) => {
+                spans.push(style("[Image: ", bold, italic, &None));
+                spans.push(style(&dest_url, bold, italic, &None));
+                spans.push(style("] ", bold, italic, &None));
+            }
+            Event::Text(t) => spans.push(style(&t, bold, italic, &link)),
+            Event::Code(t) => spans.push(Span {
+                text: t.to_string(),
+                code: true,
+                link: link.clone(),
+                ..Span::default()
+            }),
+            Event::SoftBreak => spans.push(style(" ", bold, italic, &link)),
+            Event::HardBreak => spans.push(style("\n", bold, italic, &link)),
+            Event::Rule => {
+                flush(&mut doc, &mut spans, None, &lists, quote, in_item);
+                doc.blocks.push(Block::Rule);
+            }
+            Event::Html(h) | Event::InlineHtml(h)
+                if h.to_ascii_lowercase().contains("page-break") =>
+            {
+                flush(&mut doc, &mut spans, None, &lists, quote, in_item);
+                doc.blocks.push(Block::PageBreak);
+            }
+            _ => {}
+        }
+    }
+    flush(&mut doc, &mut spans, heading, &lists, quote, in_item);
+    doc
+}
+
+/// HTML through a Markdown-style rendering that keeps headings, lists,
+/// emphasis, links and tables.
+pub(crate) fn from_html(html: &str) -> Doc {
+    let title = html_title(html);
+    let markdown = html2text::config::plain()
+        .raw_mode(false)
+        .no_table_borders()
+        .link_footnotes(false)
+        .string_from_read(html.as_bytes(), 100_000)
+        .unwrap_or_else(|_| strip_tags(html));
+    let mut doc = from_markdown(&markdown);
+    doc.title = title;
+    doc
+}
+
+fn html_title(html: &str) -> Option<String> {
+    let lower = html.to_ascii_lowercase();
+    let start = lower.find("<title")?;
+    let open = lower[start..].find('>')? + start + 1;
+    let end = lower[open..].find("</title")? + open;
+    let title = decode_entities(html[open..end].trim());
+    (!title.is_empty()).then_some(title)
+}
+
+fn strip_tags(html: &str) -> String {
+    let mut out = String::new();
+    let mut inside = false;
+    for c in html.chars() {
+        match c {
+            '<' => inside = true,
+            '>' => inside = false,
+            c if !inside => out.push(c),
+            _ => {}
+        }
+    }
+    decode_entities(&out)
+}
+
+pub(crate) fn decode_entities(text: &str) -> String {
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&nbsp;", "\u{a0}")
+        .replace("&amp;", "&")
+}
+
+// Writers ---------------------------------------------------------------------
+
+pub(crate) fn to_text(doc: &Doc) -> String {
+    let mut out = String::new();
+    let mut numbers = [0u32; 9];
+    for block in &doc.blocks {
+        if !matches!(block, Block::Item(..)) {
+            numbers = [0; 9];
+        }
+        match block {
+            Block::Heading(_, s) | Block::Paragraph(s) => {
+                out.push_str(&spans_text(s));
+                out.push_str("\n\n");
+            }
+            Block::Item(ordered, level, s) => {
+                let level = *level as usize;
+                numbers[level] += 1;
+                numbers[level + 1..].iter_mut().for_each(|n| *n = 0);
+                out.push_str(&"  ".repeat(level));
+                if *ordered {
+                    out.push_str(&format!("{}. ", numbers[level]));
+                } else {
+                    out.push_str("• ");
+                }
+                out.push_str(&spans_text(s));
+                out.push('\n');
+            }
+            Block::Quote(s) => {
+                for line in spans_text(s).lines() {
+                    out.push_str("    ");
+                    out.push_str(line);
+                    out.push('\n');
+                }
+                out.push('\n');
+            }
+            Block::Code(c) => {
+                out.push_str(c);
+                out.push_str("\n\n");
+            }
+            Block::Table(rows) => {
+                for row in rows {
+                    out.push_str(&row.join("\t"));
+                    out.push('\n');
+                }
+                out.push('\n');
+            }
+            Block::Rule => out.push_str("----------------------------------------\n\n"),
+            Block::PageBreak => out.push('\u{c}'),
+        }
+        if matches!(block, Block::Item(..)) {
+            continue;
+        }
+    }
+    fix_list_spacing(out)
+}
+
+fn fix_list_spacing(mut out: String) -> String {
+    // A paragraph after a list needs a blank line; items themselves stay tight.
+    let fixed = out.replace("\n\n\n", "\n\n");
+    out.clear();
+    out.push_str(fixed.trim_end());
+    out.push('\n');
+    out
+}
+
+fn md_escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for (i, c) in text.chars().enumerate() {
+        if matches!(c, '\\' | '`' | '*' | '_' | '[' | ']' | '<' | '>' | '|')
+            || (i == 0 && matches!(c, '#' | '+' | '-'))
+        {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn md_spans(spans: &[Span]) -> String {
+    let mut out = String::new();
+    for span in spans {
+        let mut text = if span.code {
+            let fence = if span.text.contains('`') { "`` " } else { "`" };
+            let close = if span.text.contains('`') { " ``" } else { "`" };
+            format!("{fence}{}{close}", span.text)
+        } else {
+            md_escape(&span.text).replace('\n', "  \n")
+        };
+        let lead = text.len() - text.trim_start().len();
+        let trail = text.len() - text.trim_end().len();
+        if (span.bold || span.italic) && !text.trim().is_empty() {
+            let core = text.trim().to_string();
+            let mark = match (span.bold, span.italic) {
+                (true, true) => "***",
+                (true, false) => "**",
+                _ => "*",
+            };
+            text = format!(
+                "{}{mark}{core}{mark}{}",
+                " ".repeat(lead),
+                " ".repeat(trail)
+            );
+        }
+        if let Some(url) = &span.link {
+            text = format!("[{text}](<{url}>)");
+        }
+        out.push_str(&text);
+    }
+    out
+}
+
+pub(crate) fn to_markdown(doc: &Doc) -> String {
+    let mut out = String::new();
+    let mut numbers = [0u32; 9];
+    let mut last_item = false;
+    for block in &doc.blocks {
+        let item = matches!(block, Block::Item(..));
+        if last_item && !item {
+            out.push('\n');
+        }
+        if !item {
+            numbers = [0; 9];
+        }
+        match block {
+            Block::Heading(level, s) => {
+                out.push_str(&"#".repeat((*level).clamp(1, 6) as usize));
+                out.push(' ');
+                out.push_str(&md_spans(s).replace('\n', " "));
+                out.push_str("\n\n");
+            }
+            Block::Paragraph(s) => {
+                out.push_str(&md_spans(s));
+                out.push_str("\n\n");
+            }
+            Block::Item(ordered, level, s) => {
+                let level = *level as usize;
+                numbers[level] += 1;
+                numbers[level + 1..].iter_mut().for_each(|n| *n = 0);
+                out.push_str(&"    ".repeat(level));
+                if *ordered {
+                    out.push_str(&format!("{}. ", numbers[level]));
+                } else {
+                    out.push_str("- ");
+                }
+                out.push_str(&md_spans(s).replace('\n', " "));
+                out.push('\n');
+            }
+            Block::Quote(s) => {
+                for line in md_spans(s).lines() {
+                    out.push_str("> ");
+                    out.push_str(line);
+                    out.push('\n');
+                }
+                out.push('\n');
+            }
+            Block::Code(c) => {
+                let fence = if c.contains("```") { "~~~~" } else { "```" };
+                out.push_str(&format!("{fence}\n{c}\n{fence}\n\n"));
+            }
+            Block::Table(rows) => {
+                let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+                if width > 0 {
+                    for (i, row) in rows.iter().enumerate() {
+                        out.push('|');
+                        for col in 0..width {
+                            let cell = row.get(col).map(String::as_str).unwrap_or("");
+                            out.push(' ');
+                            out.push_str(&md_escape(cell).replace('\n', " "));
+                            out.push_str(" |");
+                        }
+                        out.push('\n');
+                        if i == 0 {
+                            out.push('|');
+                            out.push_str(&" --- |".repeat(width));
+                            out.push('\n');
+                        }
+                    }
+                    out.push('\n');
+                }
+            }
+            Block::Rule => out.push_str("---\n\n"),
+            Block::PageBreak => out.push_str("<div style=\"page-break-after: always\"></div>\n\n"),
+        }
+        last_item = item;
+    }
+    let trimmed = out.trim_end();
+    format!("{trimmed}\n")
+}
+
+pub(crate) fn escape_xml(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            // XML 1.0 forbids most control characters.
+            c if (c as u32) < 0x20 && !matches!(c, '\t' | '\n' | '\r') => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn safe_url(url: &str) -> Option<&str> {
+    let lower = url.trim().to_ascii_lowercase();
+    let scheme_ok = !lower.contains(':')
+        || ["http:", "https:", "mailto:", "tel:", "#"]
+            .iter()
+            .any(|s| lower.starts_with(s));
+    scheme_ok.then_some(url.trim())
+}
+
+fn html_spans(spans: &[Span]) -> String {
+    let mut out = String::new();
+    for span in spans {
+        let mut text = escape_xml(&span.text).replace('\n', "<br>");
+        if span.code {
+            text = format!("<code>{text}</code>");
+        }
+        if span.italic {
+            text = format!("<em>{text}</em>");
+        }
+        if span.bold {
+            text = format!("<strong>{text}</strong>");
+        }
+        if let Some(url) = span.link.as_deref().and_then(safe_url) {
+            text = format!("<a href=\"{}\">{text}</a>", escape_xml(url));
+        }
+        out.push_str(&text);
+    }
+    out
+}
+
+pub(crate) fn to_html(doc: &Doc) -> String {
+    let title = doc.inferred_title().unwrap_or_else(|| "Document".into());
+    let mut body = String::new();
+    let mut open: Vec<bool> = Vec::new();
+    let close_lists = |body: &mut String, open: &mut Vec<bool>, to: usize| {
+        while open.len() > to {
+            let ordered = open.pop().unwrap();
+            body.push_str(if ordered {
+                "</li></ol>\n"
+            } else {
+                "</li></ul>\n"
+            });
+        }
+    };
+    for block in &doc.blocks {
+        if let Block::Item(ordered, level, s) = block {
+            let depth = *level as usize + 1;
+            if open.len() > depth {
+                close_lists(&mut body, &mut open, depth);
+                body.push_str("</li>\n");
+            } else if open.len() == depth {
+                body.push_str("</li>\n");
+            }
+            while open.len() < depth {
+                body.push_str(if *ordered { "<ol>\n" } else { "<ul>\n" });
+                open.push(*ordered);
+            }
+            body.push_str("<li>");
+            body.push_str(&html_spans(s));
+            continue;
+        }
+        close_lists(&mut body, &mut open, 0);
+        match block {
+            Block::Heading(level, s) => {
+                let l = (*level).clamp(1, 6);
+                body.push_str(&format!("<h{l}>{}</h{l}>\n", html_spans(s)));
+            }
+            Block::Paragraph(s) => body.push_str(&format!("<p>{}</p>\n", html_spans(s))),
+            Block::Quote(s) => body.push_str(&format!(
+                "<blockquote><p>{}</p></blockquote>\n",
+                html_spans(s)
+            )),
+            Block::Code(c) => {
+                body.push_str(&format!("<pre><code>{}</code></pre>\n", escape_xml(c)))
+            }
+            Block::Table(rows) => {
+                body.push_str("<table>\n");
+                for (i, row) in rows.iter().enumerate() {
+                    body.push_str("<tr>");
+                    for cell in row {
+                        let tag = if i == 0 { "th" } else { "td" };
+                        body.push_str(&format!("<{tag}>{}</{tag}>", escape_xml(cell)));
+                    }
+                    body.push_str("</tr>\n");
+                }
+                body.push_str("</table>\n");
+            }
+            Block::Rule => body.push_str("<hr>\n"),
+            Block::PageBreak => body.push_str("<div class=\"page-break\"></div>\n"),
+            Block::Item(..) => {}
+        }
+    }
+    close_lists(&mut body, &mut open, 0);
+    format!(
+        "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{}</title>\n<style>\nbody{{font:16px/1.6 -apple-system,\"Segoe UI\",Roboto,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1d1d1f}}\ntable{{border-collapse:collapse}}td,th{{border:1px solid #ccc;padding:.3rem .6rem;text-align:left}}\npre{{background:#f4f4f6;padding:.8rem;overflow:auto}}blockquote{{border-left:3px solid #ccc;margin-left:0;padding-left:1rem;color:#555}}\n.page-break{{page-break-after:always}}\n</style>\n</head>\n<body>\n{body}</body>\n</html>\n",
+        escape_xml(&title)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn markdown_round_trips_structure() {
+        let doc = from_markdown(
+            "# Title\n\nSome **bold** and *it* with [a link](https://x.y).\n\n- one\n- two\n    1. nested\n\n> quoted\n\n```\ncode\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n",
+        );
+        assert_eq!(doc.blocks[0], Block::Heading(1, vec![Span::plain("Title")]));
+        let Block::Paragraph(spans) = &doc.blocks[1] else {
+            panic!()
+        };
+        assert!(spans.iter().any(|s| s.bold && s.text == "bold"));
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.link.as_deref() == Some("https://x.y"))
+        );
+        assert!(
+            doc.blocks
+                .contains(&Block::Item(false, 0, vec![Span::plain("one")]))
+        );
+        assert!(
+            doc.blocks
+                .contains(&Block::Item(true, 1, vec![Span::plain("nested")]))
+        );
+        assert!(doc.blocks.contains(&Block::Code("code".into())));
+        assert!(doc.blocks.contains(&Block::Table(vec![
+            vec!["a".into(), "b".into()],
+            vec!["1".into(), "2".into()]
+        ])));
+        let md = to_markdown(&doc);
+        assert_eq!(from_markdown(&md).blocks, doc.blocks);
+        let html = to_html(&doc);
+        assert!(html.contains("<h1>Title</h1>") && html.contains("<strong>bold</strong>"));
+        assert!(html.contains("<ol>") && html.contains("<table>"));
+        let text = to_text(&doc);
+        assert!(text.contains("• one") && text.contains("1. nested"));
+        assert_eq!(doc.words(), 17);
+    }
+    #[test]
+    fn html_reads_headings_lists_and_title() {
+        let doc = from_html(
+            "<html><head><title>T &amp; C</title></head><body><h2>Hello</h2><p>A <b>b</b></p><ul><li>x</li></ul><script>alert(1)</script></body></html>",
+        );
+        assert_eq!(doc.title.as_deref(), Some("T & C"));
+        assert!(matches!(&doc.blocks[0], Block::Heading(_, s) if spans_text(s) == "Hello"));
+        let text = to_text(&doc);
+        assert!(text.contains("x") && !text.contains("alert"));
+    }
+    #[test]
+    fn unsafe_links_are_dropped_from_html() {
+        let mut doc = Doc::default();
+        doc.blocks.push(Block::Paragraph(vec![Span {
+            text: "x".into(),
+            link: Some("javascript:alert(1)".into()),
+            ..Span::default()
+        }]));
+        assert!(!to_html(&doc).contains("javascript"));
+    }
+}

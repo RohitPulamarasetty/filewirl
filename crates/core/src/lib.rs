@@ -15,6 +15,7 @@ mod system_codec;
 pub use combine::*;
 pub use split::*;
 pub mod colour;
+pub mod files;
 mod geometry;
 mod gif;
 mod ico;
