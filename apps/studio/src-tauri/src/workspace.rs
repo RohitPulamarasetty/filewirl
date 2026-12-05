@@ -2163,7 +2163,9 @@ async fn open_author_page() -> Result<(), String> {
     #[cfg(all(unix, not(target_os = "macos")))]
     let program = "xdg-open";
     let status = tauri::async_runtime::spawn_blocking(move || {
-        std::process::Command::new(program).arg(AUTHOR_PAGE).status()
+        std::process::Command::new(program)
+            .arg(AUTHOR_PAGE)
+            .status()
     })
     .await
     .map_err(|_| "The browser task ended unexpectedly.".to_owned())?

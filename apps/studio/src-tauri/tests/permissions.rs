@@ -8,7 +8,10 @@ fn sources(dir: &Path, out: &mut String) {
         let path = entry.unwrap().path();
         if path.is_dir() {
             sources(&path, out);
-        } else if matches!(path.extension().and_then(|e| e.to_str()), Some("svelte" | "ts")) {
+        } else if matches!(
+            path.extension().and_then(|e| e.to_str()),
+            Some("svelte" | "ts")
+        ) {
             out.push_str(&fs::read_to_string(&path).unwrap());
         }
     }
@@ -16,7 +19,10 @@ fn sources(dir: &Path, out: &mut String) {
 
 fn invoked() -> BTreeSet<String> {
     let mut text = String::new();
-    sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../src"), &mut text);
+    sources(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../src"),
+        &mut text,
+    );
     let mut names = BTreeSet::new();
     let mut rest = text.as_str();
     while let Some(at) = rest.find("invoke") {
@@ -25,12 +31,12 @@ fn invoked() -> BTreeSet<String> {
         let after = rest.trim_start_matches(|c: char| c != '(' && c != '\n' && c != ';');
         if let Some(call) = after.strip_prefix('(') {
             let call = call.trim_start();
-            if let Some(quoted) = call.strip_prefix('"') {
-                if let Some(end) = quoted.find('"') {
-                    let name = &quoted[..end];
-                    if !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '_') {
-                        names.insert(name.to_string());
-                    }
+            if let Some(quoted) = call.strip_prefix('"')
+                && let Some(end) = quoted.find('"')
+            {
+                let name = &quoted[..end];
+                if !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '_') {
+                    names.insert(name.to_string());
                 }
             }
         }
@@ -56,7 +62,10 @@ fn every_invoked_command_is_registered_listed_and_granted() {
         if !capability.contains(&format!("\"allow-{}\"", name.replace('_', "-"))) {
             problems.push(format!("{name}: not granted in capabilities/studio.json"));
         }
-        if !handler.split(|c: char| !(c.is_alphanumeric() || c == '_')).any(|w| w == name) {
+        if !handler
+            .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .any(|w| w == name)
+        {
             problems.push(format!("{name}: not in generate_handler!"));
         }
     }

@@ -3317,7 +3317,7 @@ html.file-dragging * {
 .tool-group-heading .group-icon .op-icon { width: 34px; height: 34px; border-radius: 28%; display: block; }
 .tool-group-heading h2 { margin: 0; font-size: 22px; letter-spacing: -0.02em; }
 .group-tool-count { color: var(--muted); font-size: 14px; margin-left: auto; }
-.tool-cards { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.tool-cards { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 14px; }
 .tool-card { position: relative; display: flex; align-items: flex-start; gap: 16px; min-height: 112px; padding: 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); transition: border-color .16s ease, box-shadow .16s ease; }
 .tool-card:hover { border-color: var(--strong); box-shadow: var(--shadow); }
 .tool-card .tool-operation-icon { width: 46px; height: 46px; }
@@ -3348,3 +3348,8 @@ html.file-dragging * {
 .directory .tool-group { margin: 0; padding-top: 28px; border: 0; }
 .directory .tool-group-heading { border: 0; padding: 0; margin-bottom: 14px; }
 #availability-filter { font-size: 15px; }
+.tool-card { min-width: 0; } .tool-text { min-width: 0; overflow-wrap: anywhere; }
+/* Every card the same size: one-line name, at most two lines of description. */
+.tool-card { height: 116px; min-height: 0; overflow: hidden; }
+.tool-card h3 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tool-card .tool-text p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
