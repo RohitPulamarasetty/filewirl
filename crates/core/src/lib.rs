@@ -37,7 +37,7 @@ mod streamed_resize;
 mod svg;
 mod tools;
 mod types;
-pub use tools::{ToolCapability, compatible_tools, tool_capabilities};
+pub use tools::{CATEGORIES, ToolCapability, compatible_tools, tool_capabilities};
 mod watermark;
 mod webp_lossy;
 

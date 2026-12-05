@@ -48,6 +48,7 @@ pub(super) struct FileToolSaved {
     outputs: Vec<SavedOutput>,
     source_bytes: u64,
     notices: Vec<String>,
+    preview: Vec<(String, String)>,
 }
 
 /// A file the Files workspace opens, judged by its extension. Images and
@@ -95,12 +96,29 @@ async fn add_files(
             });
             continue;
         };
+        if path.is_dir() {
+            // A folder adds the regular files inside it, recursively. Hidden
+            // files and links are skipped, so nothing outside the folder is
+            // reached and nothing the person can't see is processed.
+            let mut found = Vec::new();
+            if !folder_files(&path, &mut found, MAX_FILES + 1, 0) {
+                rejected.push(FileRejected {
+                    name: file_name(&path),
+                    message: format!("This folder holds more than {MAX_FILES} files. Choose a smaller folder."),
+                });
+                continue;
+            }
+            for file in found {
+                if !files.iter().any(|d| d.path == file) && !pending.contains(&file) {
+                    pending.push(file);
+                }
+            }
+            continue;
+        }
         if !path.is_file() {
             rejected.push(FileRejected {
                 name: file_name(&path),
-                message:
-                    "Folders open in Create an archive one file at a time; choose the files inside."
-                        .into(),
+                message: "Only regular files and folders can be opened.".into(),
             });
             continue;
         }
@@ -153,6 +171,61 @@ async fn add_files(
     }
     inner.documents = files.clone();
     Ok(FileChoice { files, rejected })
+}
+
+/// Regular, visible files below `folder`, depth first and sorted by name.
+/// Returns false once `limit` files are found.
+fn folder_files(folder: &std::path::Path, found: &mut Vec<PathBuf>, limit: usize, depth: usize) -> bool {
+    if depth > 32 {
+        return true;
+    }
+    let Ok(entries) = std::fs::read_dir(folder) else { return true };
+    let mut entries: Vec<_> = entries.filter_map(Result::ok).collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        if entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let Ok(kind) = entry.file_type() else { continue };
+        if kind.is_dir() {
+            if !folder_files(&entry.path(), found, limit, depth + 1) {
+                return false;
+            }
+        } else if kind.is_file() {
+            found.push(entry.path());
+            if found.len() >= limit {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Opens the folder chooser; every visible file inside is added.
+#[tauri::command]
+pub(super) async fn choose_document_folder(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    append: bool,
+) -> Result<FileChoice, String> {
+    if state.choosing.swap(true, Ordering::AcqRel) {
+        return Err("A chooser is already open.".into());
+    }
+    let _reset = ChooserReset(&state.choosing);
+    if state.inner.lock().unwrap().active.is_some() {
+        return Err("Finish or cancel the current operation first.".into());
+    }
+    let picker = app.clone();
+    let folder = tauri::async_runtime::spawn_blocking(move || studio_picker(&picker).blocking_pick_folder())
+        .await
+        .map_err(|_| "The chooser could not open.")?;
+    let Some(folder) = folder.and_then(|f| f.into_path().ok()) else {
+        return Ok(FileChoice {
+            files: state.inner.lock().unwrap().documents.clone(),
+            rejected: Vec::new(),
+        });
+    };
+    add_files(&state, vec![folder], append).await
 }
 
 /// Opens the system chooser for the file tools. `kinds` narrows the filter to
@@ -331,6 +404,7 @@ pub(super) async fn run_file_tool(
         outputs,
         source_bytes: done.source_bytes,
         notices: done.notices,
+        preview: done.preview,
     })
 }
 

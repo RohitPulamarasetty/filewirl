@@ -1,5 +1,5 @@
 /** Families of the Files workspace: documents, spreadsheets, data, archives, audio and video. */
-export type FileFamilyId = "documents" | "presentations" | "spreadsheets" | "data" | "archives" | "audio" | "video";
+export type FileFamilyId = "documents" | "presentations" | "spreadsheets" | "data" | "archives" | "audio" | "video" | "utilities";
 
 export type FileFamily = {
   id: FileFamilyId;
@@ -80,6 +80,17 @@ export const fileFamilies: FileFamily[] = [
   },
 ];
 
+/** File utilities work on any file; Verify a file keeps its own workspace (index 19). */
+fileFamilies.push({
+  id: "utilities",
+  index: 2,
+  title: "File utilities",
+  icon: "utilities",
+  category: "utilities",
+  description: "Rename, compare, de-duplicate, split, join and fingerprint any files. Nothing is deleted.",
+  extensions: ["*"],
+});
+
 export const familyForIndex = (index: number) => fileFamilies.find((f) => f.index === index);
 /** The Files workspace family that owns a category, if it is one of them. */
 export const familyForCategory = (category: string) => fileFamilies.find((f) => f.category === category);
@@ -127,6 +138,10 @@ export const formatLabel = (f: string) =>
     mp4: "MP4",
     mov: "MOV",
     m4v: "M4V",
+    sha256: "SHA-256",
+    sha512: "SHA-512",
+    sha1: "SHA-1",
+    md5: "MD5",
   })[f] ?? f.toUpperCase();
 
 /** Parse "1:23", "1:02:03" or "83.5" into seconds; empty gives null. */

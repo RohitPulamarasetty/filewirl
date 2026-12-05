@@ -582,7 +582,7 @@
   function activateImageTool(id:string, params?:SearchParams) {
     if(busy||utilityBusy||choosing)return;
     if(id==="animation"){navigateTool(3);return;}
-    if(id==="checksum"){navigateTool(2);return;}
+    if(id==="checksum"){navigateTool(19);return;}
     if(id==="images-pdf"){navigateTool(7);return;}
     if(id==="combine"){combinePreset=params?.layout?{...params}:undefined;navigateTool(8);return;}
     if(id==="split"){splitPreset=params?.columns&&params?.rows?{columns:params.columns,rows:params.rows}:undefined;navigateTool(9);return;}
@@ -1145,8 +1145,8 @@
   const homeFamilies = $derived([
     { to: "images" as Destination, title: "Images", icon: "image", sample: "Convert, compress, resize, crop", count: toolsIn("images").length },
     { to: "pdf" as Destination, title: "PDF", icon: "pdf", sample: "Merge, split, organise, protect", count: toolsIn("pdf").length },
-    ...fileFamilies.map((f) => ({ to: f.id as Destination, title: f.title, icon: f.icon, sample: { documents: "Word, OpenDocument, Markdown, e-books", presentations: "PowerPoint and OpenDocument slides", spreadsheets: "Excel, CSV: convert, merge, clean", data: "JSON, YAML, XML, Base64", archives: "Zip, unzip, TAR.GZ", audio: "Convert, trim, join, normalise", video: "Convert, compress, soundtrack" }[f.id], count: toolsIn(f.category).length })),
-    { to: "utilities" as Destination, title: "File utilities", icon: "utilities", sample: "Verify with SHA-256", count: toolsIn("utilities").length },
+    ...fileFamilies.filter((f) => f.id !== "utilities").map((f) => ({ to: f.id as Destination, title: f.title, icon: f.icon, sample: ({ documents: "Word, OpenDocument, Markdown, e-books", presentations: "PowerPoint and OpenDocument slides", spreadsheets: "Excel, CSV: convert, merge, clean", data: "JSON, YAML, XML, Base64", archives: "Zip, unzip, TAR.GZ", audio: "Convert, trim, join, normalise", video: "Convert, compress, soundtrack" } as Record<string, string>)[f.id], count: toolsIn(f.category).length })),
+    { to: "utilities" as Destination, title: "File utilities", icon: "utilities", sample: "Rename, find duplicates, compare, verify", count: toolsIn("utilities").length },
   ]);
   /** Example requests on Home; each fills the search so the result shows first. */
   const tryRequests = ["png to jpg", "compress under 200 KB", "merge pdfs", "word to pdf", "unzip a file", "mov to mp4"];
@@ -1671,7 +1671,7 @@
             : animations
               ? 3
               : utilities
-                ? 2
+                ? 19
                 : activity
                   ? 1
                   : 0,
@@ -1735,7 +1735,7 @@
     allTools = index === 10;
     settings = index === 5;
     animations = index === 3;
-    utilities = index === 2;
+    utilities = index === 19;
     activity = index === 1;
     toolSearch = "";
     if (matchMedia("(max-width: 850px)").matches) sidebarCollapsed = true;
@@ -2135,7 +2135,7 @@
     </button>
     <nav class="tool-navigation" aria-label="File tools">
       {#each tools as tool}
-        {@const current = tool.index === 4 ? home : tool.index === 10 ? allTools : !home && !allTools && !settings && (tool.index === 2 ? utilities : tool.index === 1 ? activity : tool.index === 6 ? pdfTools : familyForIndex(tool.index) ? filesView && filesIndex === tool.index : !utilities && !activity && !pdfTools && !filesView)}
+        {@const current = tool.index === 4 ? home : tool.index === 10 ? allTools : !home && !allTools && !settings && (tool.index === 2 ? utilities || (filesView && filesIndex === 2) : tool.index === 1 ? activity : tool.index === 6 ? pdfTools : familyForIndex(tool.index) ? filesView && filesIndex === tool.index : !utilities && !activity && !pdfTools && !filesView)}
         {#if tool.index === 0}<p class="nav-caption">Categories</p>{/if}
         {#if tool.index === 1}<p class="nav-caption">Activity</p>{/if}
         <button
@@ -2219,7 +2219,7 @@
         {:else if allTools}<span aria-current="page">All tools</span>
         {:else if settings}<span aria-current="page">Settings</span>
         {:else if activity}<span aria-current="page">{tools.find(t=>t.index===1)?.title}</span>
-        {:else if utilities}<span aria-current="page">File utilities</span>
+        {:else if utilities}<button class="crumb" title="All file utilities" onclick={()=>{remember();navigateTool(2);}} disabled={utilityBusy}>File utilities</button><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><span aria-current="page">Verify a file</span>
         {:else if filesView}{#if filesTool}<button class="crumb" title={`All ${filesFamily.title.toLowerCase()} tools`} onclick={()=>{remember();filesTool="";}} disabled={utilityBusy}>{filesFamily.title}</button><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><span class="crumb-switch" aria-current="page"><ChoiceSelect label={`${filesFamily.title} tool`} value={filesTool} quiet disabled={utilityBusy} options={toolRegistry.filter(t=>t.categories.includes(filesFamily.category)).map(t=>({value:t.id,label:t.title}))} onchange={id=>{remember();filesTool=id;}}/></span>{:else}<span aria-current="page">{filesFamily.title}</span>{/if}
         {:else if pdfTools}{#if pdfMode}<button class="crumb" title="All PDF tools" onclick={()=>{remember();pdfMode="";}} disabled={utilityBusy}>PDF</button><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><span class="crumb-switch" aria-current="page"><ChoiceSelect label="PDF tool" value={pdfMode} quiet disabled={utilityBusy} options={toolRegistry.filter(t=>t.category==="pdf").map(t=>({value:t.id,label:t.title}))} onchange={id=>{remember();pdfMode=id;}}/></span>{:else}<span aria-current="page">PDF</span>{/if}
         {:else}<button class="crumb" title="All image tools" onclick={()=>{if(!needsTool||imagePdf||combineImages||splitImage||animations){remember();navigateTool(0,false);needsTool=true;}}} disabled={busy||utilityBusy||choosing}>Images</button>{#if !needsTool||imagePdf||combineImages||splitImage||animations}<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>{#if files.length&&!imagePdf&&!combineImages&&!splitImage&&!animations}<span class="crumb-switch" aria-current="page"><ChoiceSelect label="Image tool" value={imageToolId} searchable quiet disabled={busy||choosing} options={toolSwitchOptions} onchange={id=>{if(id==='all'){remember();imageToolId='all';}else activateImageTool(id);}}/></span>{:else}<span aria-current="page">{imagePdf?"Images to PDF":combineImages?"Combine images":splitImage?"Split image":animations?"Extract GIF frames":selectedTool?.title??"Image editor"}</span>{/if}{/if}{/if}

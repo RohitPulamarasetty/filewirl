@@ -19,6 +19,7 @@ mod media;
 mod office;
 mod pdf_writer;
 mod sheet;
+mod utilities;
 
 pub use media::{MediaInfo, system_media_available};
 
@@ -100,6 +101,30 @@ pub struct FileToolOptions {
     pub preset: Option<String>,
     /// Combine every input into one output.
     pub combine: Option<bool>,
+    /// Checksum algorithm: `sha256` (default), `sha512`, `sha1` or `md5`.
+    pub algorithm: Option<String>,
+    /// Also group pictures that look alike when finding duplicates.
+    pub similar: Option<bool>,
+    /// How different two alike pictures may be, 0 to 16 of 64 hash bits.
+    pub threshold: Option<u8>,
+    /// Batch rename pattern with `{name}`, `{n}`, `{date}`, `{folder}`, `{ext}`.
+    pub pattern: Option<String>,
+    /// Text to find in each name before the pattern is applied.
+    pub find: Option<String>,
+    /// Replacement for `find`.
+    pub replace: Option<String>,
+    /// Letter case for new names: `keep`, `lower`, `upper` or `title`.
+    pub case: Option<String>,
+    /// First number for `{n}`.
+    pub start_number: Option<u64>,
+    /// Minimum digits for `{n}`, padded with zeros.
+    pub digits: Option<u8>,
+    /// Rename the originals instead of making renamed copies.
+    pub in_place: Option<bool>,
+    /// Plan only: report what would happen without writing.
+    pub preview: Option<bool>,
+    /// Part size in bytes when splitting a file.
+    pub part_bytes: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -131,6 +156,9 @@ pub struct FileToolCompleted {
     pub source_bytes: u64,
     /// Things the person should know, such as characters a PDF font lacks.
     pub notices: Vec<String>,
+    /// Before and after pairs, such as old and new names, for review.
+    #[serde(default)]
+    pub preview: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -371,6 +399,14 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         "audio-convert" | "audio-merge" => (media::AUDIO_READS, media::AUDIO_WRITES),
         "video-convert" => (media::VIDEO_READS, media::VIDEO_WRITES),
         "video-audio" => (&["mp4", "mov", "m4v", "mkv", "webm"], media::AUDIO_WRITES),
+        "file-report" => (&["any_regular_file"], &["csv", "txt", "json"]),
+        "file-hashes" => (&["any_regular_file"], utilities::ALGORITHMS),
+        "hash-verify" => (&["sha256", "sha512", "sha1", "md5", "txt"], &["txt"]),
+        "duplicates" => (&["any_regular_file"], &["csv"]),
+        "file-compare" => (&["any_regular_file"], &["txt"]),
+        "batch-rename" => (&["any_regular_file"], &[]),
+        "file-split" => (&["any_regular_file"], &[]),
+        "file-join" => (&["any_regular_file"], &[]),
         _ => return None,
     };
     Some((reads.to_vec(), writes.to_vec()))
@@ -465,13 +501,22 @@ pub fn run_file_tool(
         "audio-merge" => media::audio_merge(&ctx, &mut done)?,
         "video-convert" => media::video_convert(&ctx, &mut done)?,
         "video-audio" => media::video_audio(&ctx, &mut done)?,
+        "file-report" => utilities::report(&ctx, &mut done)?,
+        "file-hashes" => utilities::checksums(&ctx, &mut done)?,
+        "hash-verify" => utilities::verify(&ctx, &mut done)?,
+        "duplicates" => utilities::duplicates(&ctx, &mut done)?,
+        "file-compare" => utilities::compare(&ctx, &mut done)?,
+        "batch-rename" => utilities::rename(&ctx, &mut done)?,
+        "file-split" => utilities::split(&ctx, &mut done)?,
+        "file-join" => utilities::join(&ctx, &mut done)?,
         other => {
             return Err(Error::InvalidOptions(format!(
                 "{other} isn't a file tool Filewirl knows."
             )));
         }
     }
-    if done.outputs.is_empty() {
+    let previewing = request.options.preview.unwrap_or(false) && !done.preview.is_empty();
+    if done.outputs.is_empty() && !previewing {
         return Err(Error::InvalidOutput);
     }
     Ok(done)
@@ -685,7 +730,7 @@ pub(crate) fn stem(path: &Path) -> String {
         .unwrap_or_else(|| "Untitled".into())
 }
 
-fn validate_name(name: Option<&str>) -> Result<(), Error> {
+pub(crate) fn validate_name(name: Option<&str>) -> Result<(), Error> {
     let Some(name) = name else { return Ok(()) };
     let bad = name.is_empty()
         || name.len() > 240

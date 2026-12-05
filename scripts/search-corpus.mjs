@@ -150,8 +150,8 @@ export const corpus = [
   { q: "sha256", top: "checksum" },
   { q: "check file checksum", top: "checksum" },
   { q: "verify download hash", top: "checksum" },
-  { q: "md5", top: "checksum" },
-  { q: "find duplicate files", top: "checksum", notice: /duplicate/ },
+  { q: "md5", top: "file-hashes" },
+  { q: "find duplicate files", top: "duplicates" },
   // Planned capabilities answer honestly instead of listing image tools.
   { q: "make transparent background", notice: /Background removal/ },
   { q: "remove white background", notice: /Background removal/ },
@@ -183,7 +183,7 @@ export const corpus = [
   { q: "compress these files together into zip", top: "archive-create" },
   { q: "json to csv", top: "data-convert", params: { format: "csv" } },
   { q: "make json readable", top: "data-format" },
-  { q: "rename all files", notice: /renaming/ },
+  { q: "rename all files", top: "batch-rename" },
   { q: "make a meme", notice: /Meme/, top: "watermark" },
   // Documents, spreadsheets, data, archives, audio and video.
   { q: "docx to markdown", top: "document-convert", params: { format: "md" } },
@@ -302,7 +302,7 @@ export const corpus = [
   { q: "open protected pdf", top: "pdf-unlock" },
   // Utilities
   { q: "verify download hash", top: "checksum" },
-  { q: "md5 of a file", top: "checksum" },
+  { q: "md5 of a file", top: "file-hashes" },
   { q: "check file integrity", top: "checksum" },
   // Typos and fragments
   { q: "comprss photo", top: "compress" },
@@ -385,8 +385,8 @@ export const corpus = [
   { q: "set a password on my pdf", top: "pdf-protect" },
   { q: "pdf asks for password every time", top: "pdf-unlock" },
   // Utilities
-  { q: "sha-1 of a download", top: "checksum" },
-  { q: "are these two files identical", top: "checksum" },
+  { q: "sha-1 of a download", top: "file-hashes" },
+  { q: "are these two files identical", top: "file-compare" },
   // Typos
   { q: "watremark", top: "watermark" },
   { q: "resise image", top: "resize" },

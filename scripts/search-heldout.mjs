@@ -68,7 +68,8 @@ export const heldout = [
   { q: "restrict printing of pdf", top: "pdf-protect" },
   { q: "decrypt a pdf", top: "pdf-unlock" },
   // Utilities
-  { q: "sha512 checksum", top: "checksum" },
+  // Checksum manifests offer SHA-512; Verify a file computes SHA-256 only.
+  { q: "sha512 checksum", top: "file-hashes" },
   { q: "confirm file was not modified", top: "checksum" },
   // Typos
   { q: "compresss", top: "compress" },
@@ -82,7 +83,7 @@ export const heldout = [
   { q: "convert docx to pdf", top: "document-convert", params: { format: "pdf" } },
   { q: "pdf to jpg", top: "pdf-images", params: { format: "jpeg" } },
   { q: "read text from screenshot", notice: /OCR/i },
-  { q: "find duplicate photos", notice: /duplicate/i },
+  { q: "find duplicate photos", top: "duplicates" },
   { q: "sign this contract pdf", notice: /sign/i },
   // Nonsense and unrelated
   { q: "play music", notice: /audio/i, none: true },

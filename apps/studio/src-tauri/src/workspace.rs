@@ -2835,6 +2835,7 @@ pub fn start() {
             pdf::enable_pdf_drop,
             files::file_selection,
             files::choose_documents,
+            files::choose_document_folder,
             files::remove_document,
             files::clear_documents,
             files::run_file_tool,
