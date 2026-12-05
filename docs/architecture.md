@@ -196,3 +196,17 @@ is flattened onto the chosen background. The result is published beside the
 first input or in a chosen folder with the usual no-clobber commit. Studio
 drops add to the current selection while Combine is open. Wirl offers
 “Combine” for two or more colour-safe images and writes a PNG row.
+
+## Split image
+
+`split_layout` turns the oriented image size into tile rectangles: a grid
+spreads leftover pixels so tiles differ by at most one pixel, and fixed tile
+sizes leave smaller tiles at the right and bottom edges. Studio draws those
+rectangles over a scaled preview, and `split_image` cuts the same rectangles
+from one decoded sRGB raster. Each tile is encoded, decoded back and checked
+(exact pixels for PNG) before it is written into a private staging folder on
+the destination volume; the folder is then published with the exclusive
+directory commit, so cancellation or failure leaves nothing behind. Tiles are
+named `<name>-rNN-cNN` with enough padding to sort in reading order. JPEG tiles
+are flattened onto a chosen colour. At most 10,000 tiles and 512 MiB of tile
+data are written, and the source is checked for changes before publishing.

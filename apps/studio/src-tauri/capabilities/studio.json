@@ -26,6 +26,8 @@
     "allow-create-image-pdf",
     "allow-combine-layout",
     "allow-combine-images",
+    "allow-split-layout",
+    "allow-split-image",
     "allow-compatible-image-tools",
     "allow-open-result",
     "allow-open-wirl-settings",

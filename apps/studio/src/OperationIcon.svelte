@@ -10,6 +10,7 @@
     watermark: "#7c4ff0",
     canvas: "#0891b2",
     combine: "#3d63dd",
+    split: "#0d7f8c",
     metadata: "#39486a",
     palette: "#e8763a",
     icons: "#c026d3",
@@ -109,6 +110,11 @@
       <rect x="4.8" y="4.8" width="6.4" height="14.4" rx="1.6" fill="#fff" stroke="none" />
       <rect x="12.8" y="4.8" width="6.4" height="6.4" rx="1.6" fill="#fff" fill-opacity=".72" stroke="none" />
       <rect x="12.8" y="12.8" width="6.4" height="6.4" rx="1.6" fill="#fff" fill-opacity=".45" stroke="none" />
+    {:else if kind === "split"}
+      <rect x="4.8" y="4.8" width="6.4" height="6.4" rx="1.4" fill="#fff" stroke="none" />
+      <rect x="12.8" y="4.8" width="6.4" height="6.4" rx="1.4" fill="#fff" fill-opacity=".72" stroke="none" />
+      <rect x="4.8" y="12.8" width="6.4" height="6.4" rx="1.4" fill="#fff" fill-opacity=".72" stroke="none" />
+      <rect x="12.8" y="12.8" width="6.4" height="6.4" rx="1.4" fill="#fff" fill-opacity=".45" stroke="none" />
     {:else if kind === "canvas"}
       <rect x="5" y="5" width="14" height="14" rx="2.2" stroke-opacity=".6" stroke-dasharray="2 2.2" />
       <rect x="8.4" y="8.4" width="7.2" height="7.2" rx="1.3" fill="#fff" stroke="none" />

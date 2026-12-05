@@ -94,6 +94,14 @@
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-image-combine\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#3d63dd\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-image-combine)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"4.8\" width=\"6.4\" height=\"14.4\" rx=\"1.6\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"12.8\" y=\"4.8\" width=\"6.4\" height=\"6.4\" rx=\"1.6\" fill=\"#fff\" fill-opacity=\".72\" stroke=\"none\" /> <rect x=\"12.8\" y=\"12.8\" width=\"6.4\" height=\"6.4\" rx=\"1.6\" fill=\"#fff\" fill-opacity=\".45\" stroke=\"none\" /></g></svg>"
         },
         {
+          "id": "image-split",
+          "name": "Split image",
+          "status": "source",
+          "description": "Cut one image into an even grid or fixed-size tiles, saved as PNG, JPEG or WebP in a new folder with names that sort in reading order. The preview shows the exact tile boundaries; up to 10,000 tiles.",
+          "icon": "split",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-image-split\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0d7f8c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-image-split)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"4.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"12.8\" y=\"4.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".72\" stroke=\"none\" /> <rect x=\"4.8\" y=\"12.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".72\" stroke=\"none\" /> <rect x=\"12.8\" y=\"12.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".45\" stroke=\"none\" /></g></svg>"
+        },
+        {
           "id": "image-watermark",
           "name": "Watermark images",
           "description": "Text and selected-image watermarks with size, opacity, margins and nine positions. Retains supported RGB colour profiles and alpha.",
@@ -985,6 +993,27 @@
       "title": "Combine images",
       "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-combine\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#3d63dd\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-combine)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"4.8\" width=\"6.4\" height=\"14.4\" rx=\"1.6\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"12.8\" y=\"4.8\" width=\"6.4\" height=\"6.4\" rx=\"1.6\" fill=\"#fff\" fill-opacity=\".72\" stroke=\"none\" /> <rect x=\"12.8\" y=\"12.8\" width=\"6.4\" height=\"6.4\" rx=\"1.6\" fill=\"#fff\" fill-opacity=\".45\" stroke=\"none\" /></g></svg>",
       "output": "PNG, JPEG or WebP"
+    },
+    {
+      "animation": "static_only",
+      "description": "Cut one image into a grid or fixed-size tiles in a new folder.",
+      "group": "Create",
+      "icon": "split",
+      "id": "split",
+      "input_formats": [
+        "jpeg",
+        "png",
+        "webp",
+        "tiff",
+        "bmp",
+        "ico",
+        "gif",
+        "svg"
+      ],
+      "keywords": "split cut slice divide chop crop into tiles grid pieces parts squares carousel panorama instagram grid sprite",
+      "title": "Split image",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-split\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0d7f8c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-split)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"4.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"12.8\" y=\"4.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".72\" stroke=\"none\" /> <rect x=\"4.8\" y=\"12.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".72\" stroke=\"none\" /> <rect x=\"12.8\" y=\"12.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".45\" stroke=\"none\" /></g></svg>",
+      "output": "A folder of PNG, JPEG or WebP tiles"
     },
     {
       "animation": "static_only",

@@ -24,6 +24,8 @@ fn main() {
             "create_image_pdf",
             "combine_layout",
             "combine_images",
+            "split_layout",
+            "split_image",
             "compatible_image_tools",
             "open_result",
             "open_wirl_settings",
