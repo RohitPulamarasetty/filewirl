@@ -1156,3 +1156,49 @@ fn damaged_files_leave_no_partial_output(name: &str) {
     // Damage inside coded data can still decode; the codec decides.
     let _ = decoded;
 }
+
+#[test]
+fn tool_command_runs_file_tools_with_relative_paths_and_lists_them() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("c.yaml"), "name: Ada\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .current_dir(dir.path())
+        .args(["tool", "data-convert", "c.yaml", "--to", "json"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["event"], "completed");
+    let saved = std::fs::read_to_string(dir.path().join("c.json")).unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&saved).unwrap()["name"],
+        "Ada"
+    );
+    // The source stays as it was.
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("c.yaml")).unwrap(),
+        "name: Ada\n"
+    );
+
+    let bad = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .current_dir(dir.path())
+        .args(["tool", "nope", "c.yaml"])
+        .output()
+        .unwrap();
+    assert!(!bad.status.success());
+
+    let list = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .args(["tool", "--list"])
+        .output()
+        .unwrap();
+    let list = String::from_utf8(list.stdout).unwrap();
+    assert!(list.contains("archive-create") && list.contains("document-convert"));
+    assert!(
+        !list.contains("pdf-merge"),
+        "PDF tools have their own commands"
+    );
+}

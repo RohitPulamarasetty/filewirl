@@ -1,12 +1,30 @@
 # Filewirl
 
-> Free, open-source desktop file tools that process files offline and preserve originals.
+> Free, open-source desktop file tools that process files offline, never upload them, and preserve originals.
 
 The macOS developer-preview download supports Apple silicon and Intel on macOS 13 or later. Windows and Linux installers are not available. Current source builds add capabilities beyond the published preview; consult the capability matrix before describing availability.
 
-- [Product and downloads](https://filewirl.vercel.app/): Studio provides a full workspace. Wirl offers contextual native actions; global drag activation is experimental and opt-in.
-- [Features](https://filewirl.vercel.app/features.html): Current source capabilities and a separately labelled roadmap.
+- [Product and downloads](https://filewirl.vercel.app/): Studio provides a full workspace. Wirl offers contextual native actions for selected files; global drag activation is experimental and opt-in.
+- [Frequently asked questions](https://filewirl.vercel.app/#faq): Privacy, supported formats, Mac compatibility and current limits.
+- [Features](https://filewirl.vercel.app/features.html): Every tool with its formats and availability, and a separately labelled roadmap.
 - [Capability matrix](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/capability-matrix.md): Supported formats, processing evidence and native acceptance gaps.
 - [Source and license](https://github.com/RohitPulamarasetty/filewirl): Apache-2.0; branding and third-party licenses have separate notices.
 
-Current source capabilities include static image conversion, compression, target-size encoding, resizing, cropping, rotation, colour adjustments, text/image watermarking, metadata inspection/removal, permanent blurring, pixelation and black-box redaction of chosen areas, colour extraction, ICO generation, GIF frame extraction, combining images into rows, columns, grids and labelled contact sheets, splitting an image into tiles, images to PDF, PDF page organising, merging, splitting, extracting, rotation, compression, password protection and unlocking, PDF properties and SHA-256 verification. These PDF tools are newer than the published preview download. Still AVIF, JPEG XL and JPEG 2000 images are accepted as inputs, and images can be saved as still AVIF or lossless JPEG XL (sRGB, without EXIF). HEIC/HEIF photos open, and images save as HEIC, on macOS through the system codec. HEIC on Windows/Linux, camera RAW, lossy JPEG XL, PDF to images, OCR and offline AI enhancement are not implemented. No accounts, file uploads or processing telemetry are required. Exports use new paths beside originals or a chosen folder; existing files are never overwritten.
+## Current source capabilities
+
+- Images: conversion, compression, target-size encoding, resizing, cropping, rotation, colour adjustments, text/image watermarking, metadata inspection/removal, permanent blurring, pixelation and redaction, colour extraction, ICO generation, GIF frame extraction, combining images into grids and contact sheets, splitting into tiles, and images to PDF. Still AVIF, JPEG XL and JPEG 2000 open; images save as still AVIF or lossless JPEG XL. HEIC/HEIF opens and saves on macOS through the system codec.
+- PDF: organising pages, merging, splitting, extracting, rotation, compression, password protection and unlocking, properties, and saving pages as PNG or JPEG.
+- Documents and slides: Word (DOCX), OpenDocument, RTF, Markdown, HTML, text and EPUB convert to PDF, DOCX, ODT, HTML, Markdown, RTF or text; PowerPoint (PPTX) and OpenDocument slides convert with speaker notes; documents merge into one file; embedded pictures and media can be saved. PDFs written by Filewirl embed subsets of installed fonts, so most scripts, including right-to-left text, appear correctly.
+- Spreadsheets and data: Excel (XLSX, XLSM, XLSB, XLS), OpenDocument sheets, CSV and TSV convert and merge; CSV files merge, split and clean; JSON, JSON Lines, YAML, TOML and XML convert and pretty-print; text encodings convert to UTF-8; Base64 encodes and decodes.
+- Archives: create ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2 and TAR.XZ; extract those plus GZ, BZ2 and XZ; repack between them; AES-256 passwords for ZIP and 7Z.
+- Audio and video: audio reads MP3, M4A, AAC, WAV, FLAC, OGG Vorbis, AIFF and CAF and saves WAV everywhere and FLAC, M4A (AAC), Apple Lossless, AIFF and CAF on macOS, with trimming, volume and joining; MP4, MOV and M4V video re-encode, resize and trim on macOS; soundtracks can be saved from video.
+- File utilities: SHA-256/SHA-512/SHA-1/MD5 checksums and checksum-list verification, duplicate finding (never deletes), file comparison, batch renaming with a preview, file reports, and splitting and joining large files.
+- Task search understands everyday requests offline, without a language model.
+
+## Not implemented
+
+RAR archives, MP3 or Opus output, legacy .doc and .ppt files, video to GIF, OCR, camera RAW, lossy JPEG XL, HEIC on Windows/Linux and offline AI enhancement. Documents converted to PDF use Filewirl's own clean layout rather than the original page design.
+
+## Privacy
+
+No accounts, file uploads or telemetry. History is stored only on the user's computer. Exports use new paths beside originals or a chosen folder; existing files are never overwritten.
