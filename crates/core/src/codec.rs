@@ -559,6 +559,10 @@ pub fn convert(
             },
         )
     };
+    let bytes = match options.dpi {
+        Some(dpi) => crate::dpi::apply(bytes, request.to, dpi)?,
+        None => bytes,
+    };
     // Kept only for JPEG XL, whose lossless output is compared sample by sample.
     let lossless = if request.to == Format::Jxl {
         Some(img)

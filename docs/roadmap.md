@@ -26,10 +26,17 @@ They are not account, subscription or usage quotas.
   live preview that uses the writer's geometry, from Studio, the CLI and Wirl.
 - Split one image into an even grid or fixed-size tiles, published as one new
   folder after every tile is verified, from Studio and the CLI.
+- Enhance images (sharpen, edge-preserving noise reduction, auto levels) and
+  print resolution (DPI) for JPEG/PNG output.
 - Streaming SHA-256 verification.
 - macOS menu-bar Wirl and Finder Service, separate on-demand Studio,
   cancellation and safe close, native appearance, login-start settings and
-  optional experimental Hold Shift and Automatic drag modes.
+  optional experimental Hold Shift and Automatic drag modes. Wirl ranks a
+  short set of quick actions per selection (favourites and use count stay
+  local), opens a format/quality menu, merges, compresses and exports PDFs,
+  makes PDFs from images, encodes with quality presets (Balanced by default),
+  reports results in a dismissible status panel and offers first-launch setup
+  that requests only Files & Folders consent and an optional login item.
 - Discovery-first Studio Home, an All tools catalogue, a ⌘K / Ctrl K search
   palette and deterministic offline search that understands everyday
   requests, formats, sizes, dimensions, grids and page ranges, with a

@@ -82,6 +82,14 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "photo editor grayscale exposure contrast saturation colour color",
         ),
         (
+            "enhance",
+            "Enhance images",
+            "Sharpen, reduce noise and fix flat, dull photos.",
+            "Edit",
+            "enhance",
+            "sharpen sharper crisp clear clearer clarity blurry denoise noise grain grainy auto levels auto enhance improve fix dull flat photo quality",
+        ),
+        (
             "watermark",
             "Watermark images",
             "Add text or a logo to a batch.",
@@ -284,8 +292,10 @@ pub fn compatible_tools(infos: &[ImageInfo]) -> Vec<ToolCapability> {
             "checksum" => true,
             "animation" => false,
             id if id.starts_with("pdf-") => false,
-            "resize" | "adjust" | "canvas" | "watermark" | "palette" | "icons" | "images-pdf"
-            | "combine" | "split" => !infos.is_empty() && infos.iter().all(|i| i.colour_editable),
+            "resize" | "adjust" | "enhance" | "canvas" | "watermark" | "palette" | "icons"
+            | "images-pdf" | "combine" | "split" => {
+                !infos.is_empty() && infos.iter().all(|i| i.colour_editable)
+            }
             _ => !infos.is_empty(),
         })
         .collect()

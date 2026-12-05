@@ -72,6 +72,7 @@
     gif_transparency?: GifTransparency | null;
     icon_images?: IconImage[];
     png_compression?: PngCompression | null;
+    dpi?: number | null;
     input_id: string;
     width: number;
     height: number;
@@ -85,6 +86,7 @@
     gif_transparency?: GifTransparency | null;
     icon_images?: IconImage[];
     png_compression?: PngCompression | null;
+    dpi?: number | null;
     metadata_retained?: string[];
     id: string;
     name: string;
@@ -434,24 +436,51 @@
   let exposure = $state(0);
   let contrast = $state(0);
   let saturation = $state(0);
+  let sharpen = $state(0);
+  let denoise = $state(0);
+  let autoLevels = $state(false);
   let background = $state("#ffffff");
   function resetAdjustments() {
     grayscale = false;
     exposure = 0;
     contrast = 0;
     saturation = 0;
+    sharpen = 0;
+    denoise = 0;
+    autoLevels = false;
   }
   let quality = $state(85);
   let avifQuality = $state(70);
   let heicQuality = $state(80);
   let webpCompression = $state<WebpCompression>("lossless");
   let webpQuality = $state(80);
+  // Photos that were already lossy grow when stored losslessly (a JPEG can
+  // become a WebP several times larger), so WebP follows the selection until
+  // the person picks a compression themselves.
+  const photographic = new Set(["jpeg", "heif", "avif", "jp2"]);
+  let webpChosen = $state(false);
+  const photoSelection = $derived(
+    files.length > 0 && files.every((f) => photographic.has(f.info.format)),
+  );
+  $effect(() => {
+    if (webpChosen || imageToolId === "compress") return;
+    const lossy = photoSelection;
+    webpCompression = lossy ? "lossy" : "lossless";
+    if (lossy) webpQuality = 82;
+  });
   const webpQualityValid = $derived(
     format !== "webp" ||
       webpCompression !== "lossy" ||
       (Number.isInteger(webpQuality) && webpQuality >= 1 && webpQuality <= 100),
   );
   let pngCompression = $state<PngCompression>("fast");
+  /** Print resolution for JPEG/PNG; pixels are never resampled. */
+  let dpiEnabled = $state(false);
+  let dpi = $state(300);
+  const dpiValid = $derived(
+    !dpiEnabled || !(format === "jpeg" || format === "png") ||
+      (Number.isInteger(dpi) && dpi >= 1 && dpi <= 10000),
+  );
   let gifAlpha = $state<"preserve" | "threshold" | "matte">("threshold");
   let gifCutoff = $state(128);
   const gifAlphaValid = $derived(
@@ -545,7 +574,7 @@
     resize=false;cropping=false;redacting=false;redactSelected=null;rotate=0;flipH=false;flipV=false;
     adjusting=false;canvasEnabled=false;borderEnabled=false;textWatermarkEnabled=false;imageWatermarkEnabled=false;
     metadataPolicy={authorship:false,camera:false,capture_time:false,location:false};metadataOpen=false;paletteOpen=false;
-    format="webp";webpCompression="lossless";targetEnabled=false;allowDownscale=false;colourPolicy="preserve";
+    format="webp";webpChosen=false;webpCompression=photoSelection?"lossy":"lossless";if(photoSelection)webpQuality=82;targetEnabled=false;allowDownscale=false;colourPolicy="preserve";
     moreEditsOpen=false;
     if(id==="compress"){webpCompression="lossy";webpQuality=80;}
     if(id==="resize"){resize=true;resizeMode="width";width=1200;allowUpscale=false;}
@@ -555,6 +584,7 @@
     if(id==="redact"){redacting=true;const f=files[0]?.info.format;format=f==="jpeg"||f==="webp"?f:"png";}
     if(id==="rotate")rotate=90;
     if(id==="adjust"){adjusting=true;moreEditsOpen=true;}
+    if(id==="enhance"){adjusting=true;moreEditsOpen=true;autoLevels=true;sharpen=35;denoise=0;}
     if(id==="watermark"){textWatermarkEnabled=true;watermarkText="";moreEditsOpen=true;}
     if(id==="canvas"){canvasEnabled=true;moreEditsOpen=true;if(selected){canvasWidth=selected.info.width;canvasHeight=selected.info.height;}}
     if(id==="metadata")metadataOpen=true;
@@ -563,6 +593,7 @@
     // Settings understood from a search are shown, never run automatically.
     const understood:string[]=[];
     if(params?.format&&["webp","png","jpeg","avif","jxl",...(onMac?["heic"]:[]),"tiff","bmp","ico","gif"].includes(params.format)){format=params.format as Format;understood.push(`saving as ${params.format.toUpperCase()}`);}
+    if(params?.dpi&&id==="convert"){dpiEnabled=true;dpi=params.dpi;if(format!=="jpeg"&&format!=="png")format=photoSelection?"jpeg":"png";understood.push(`${params.dpi} DPI`);}
     if(params?.targetKB&&id==="compress"){targetEnabled=true;targetKB=params.targetKB;understood.push(`a ${params.targetKB} KB limit`);}
     if(params?.percent&&id==="resize"){resizeMode="percent";percent=params.percent;understood.push(`${params.percent}% size`);}
     if(params?.width&&params?.height&&id==="resize"){resizeMode="fit";width=params.width;height=params.height;understood.push(`fitting within ${params.width} × ${params.height} px`);}
@@ -697,6 +728,9 @@
           exposure: Math.round(exposure * 10),
           contrast,
           saturation,
+          sharpen,
+          denoise,
+          auto_levels: autoLevels,
         }
       : {},
     background: [1, 3, 5].map((i) => parseInt(background.slice(i, i + 2), 16)),
@@ -717,6 +751,7 @@
           : null,
     webp_compression: format === "webp" ? webpCompression : null,
     png_compression: format === "png" ? pngCompression : null,
+    dpi: dpiEnabled && (format === "jpeg" || format === "png") ? dpi : null,
     icon_sizes: format === "ico" ? iconSizeValues : [],
     gif_transparency:
       format === "gif"
@@ -777,6 +812,7 @@
       (!redacting || redactCount > 0) &&
       gifAlphaValid &&
       webpQualityValid &&
+      dpiValid &&
       iconSizesValid &&
       !metadataBlocked &&
       watermarkValid &&
@@ -805,7 +841,13 @@
           contrast <= 100 &&
           Number.isInteger(saturation) &&
           saturation >= -100 &&
-          saturation <= 100)) &&
+          saturation <= 100 &&
+          Number.isInteger(sharpen) &&
+          sharpen >= 0 &&
+          sharpen <= 100 &&
+          Number.isInteger(denoise) &&
+          denoise >= 0 &&
+          denoise <= 100)) &&
       (!resize ||
         (resizeMode === "percent"
           ? Number.isInteger(percent) &&
@@ -1445,6 +1487,9 @@
       exposure,
       contrast,
       saturation,
+      sharpen,
+      denoise,
+      autoLevels,
       background,
       quality,
       avifQuality,
@@ -1518,11 +1563,15 @@
     exposure = v.exposure;
     contrast = v.contrast;
     saturation = v.saturation;
+    sharpen = v.sharpen ?? 0;
+    denoise = v.denoise ?? 0;
+    autoLevels = v.autoLevels ?? false;
     background = v.background;
     quality = v.quality;
     avifQuality = v.avifQuality ?? 70;
     heicQuality = v.heicQuality ?? 80;
     webpCompression = v.webpCompression;
+    webpChosen = true;
     webpQuality = v.webpQuality;
     pngCompression = v.pngCompression;
     gifAlpha = v.gifAlpha;
@@ -1747,6 +1796,7 @@
           drop_smoke?: boolean;
           resize?: {
             png_compression?: PngCompression | null;
+            dpi?: number | null;
             webp_compression?: WebpCompression | null;
             quality?: number | null;
             target_bytes?: number | null;
@@ -1785,6 +1835,9 @@
               exposure: number;
               contrast: number;
               saturation: number;
+              sharpen?: number;
+              denoise?: number;
+              auto_levels?: boolean;
             };
             background?: number[];
             width?: number;
@@ -1816,7 +1869,10 @@
         selectedId = files[0]?.id ?? "";
         if (initial.resize) {
           const value = initial.resize;
-          if (value.webp_compression) webpCompression = value.webp_compression;
+          if (value.webp_compression) {
+            webpCompression = value.webp_compression;
+            webpChosen = true;
+          }
           if (value.target_bytes != null) {
             targetEnabled = true;
             targetKB = value.target_bytes / 1000;
@@ -1832,6 +1888,10 @@
           }
 
           if (value.png_compression) pngCompression = value.png_compression;
+          if (value.dpi) {
+            dpiEnabled = true;
+            dpi = value.dpi;
+          }
           if (value.icon_sizes?.length) iconSizes = value.icon_sizes.join(",");
           if (value.gif_transparency) {
             gifAlpha = value.gif_transparency.mode;
@@ -1896,6 +1956,9 @@
             exposure = value.adjustments.exposure / 10;
             contrast = value.adjustments.contrast;
             saturation = value.adjustments.saturation;
+            sharpen = value.adjustments.sharpen ?? 0;
+            denoise = value.adjustments.denoise ?? 0;
+            autoLevels = value.adjustments.auto_levels ?? false;
           }
           if (value.background)
             background =
@@ -2651,11 +2714,14 @@
               {/if}
               {#if format === "webp"}
                 <label class="input-row">
-                  WebP compression<select bind:value={webpCompression}>
-                    <option value="lossless">Lossless pixels</option><option
+                  WebP compression<select
+                    bind:value={webpCompression}
+                    onchange={() => (webpChosen = true)}
+                  >
+                    <option value="lossless">Lossless · exact pixels</option><option
                       value="lossy"
                     >
-                      Lossy RGB
+                      Lossy · smaller, best for photos
                     </option>
                   </select>
                 </label>
@@ -2692,6 +2758,28 @@
                   All levels retain pixel values. Higher effort may take longer.
                   Preview edits to compare the measured file size.
                 </p>
+              {/if}
+              {#if format === "jpeg" || format === "png"}
+                <label class="check">
+                  <input type="checkbox" bind:checked={dpiEnabled} /> Set print resolution
+                </label>
+                {#if dpiEnabled}
+                  <label class="input-row">
+                    Pixels per inch (DPI)<input
+                      type="number"
+                      min="1"
+                      max="10000"
+                      step="1"
+                      bind:value={dpi}
+                    />
+                  </label>
+                  <p class="help">
+                    Changes the printed size only; pixels stay the same.
+                    {#if files[0]?.info.width}At {dpi} DPI, {files[0].info.width} px prints
+                      {(files[0].info.width / dpi * 2.54).toFixed(1)} cm wide.{/if}
+                  </p>
+                  {#if !dpiValid}<p class="error">Use 1 to 10,000 pixels per inch.</p>{/if}
+                {/if}
               {/if}
               {#if format === "avif"}<label for="avif-quality">
                   AVIF quality <span>{avifQuality}</span>
@@ -2969,9 +3057,9 @@
                   This colour profile cannot be resized yet.
                 </p>{/if}
               </div>
-              <details class="edit-disclosure" class:primary-edits={imageToolId!=="all"} bind:open={moreEditsOpen} hidden={!["all","adjust","watermark","canvas"].includes(imageToolId)}>
+              <details class="edit-disclosure" class:primary-edits={imageToolId!=="all"} bind:open={moreEditsOpen} hidden={!["all","adjust","enhance","watermark","canvas"].includes(imageToolId)}>
                 <summary>{imageToolId==="all"?"More image edits":selectedTool?.title??"Edit settings"}</summary>
-              <div hidden={!["all","adjust"].includes(imageToolId)}>
+              <div hidden={!["all","adjust","enhance"].includes(imageToolId)}>
               <label class="check">
                 <input
                   type="checkbox"
@@ -3011,6 +3099,29 @@
                     disabled={grayscale}
                   />
                 </label>
+                <label class="check">
+                  <input type="checkbox" bind:checked={autoLevels} /> Auto levels
+                </label>
+                <label for="sharpen-amount">
+                  Sharpen <span>{sharpen}</span>
+                </label><input
+                  id="sharpen-amount"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  bind:value={sharpen}
+                />
+                <label for="denoise-amount">
+                  Reduce noise <span>{denoise}</span>
+                </label><input
+                  id="denoise-amount"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  bind:value={denoise}
+                />
                 <button
                   class="crop-reset"
                   type="button"

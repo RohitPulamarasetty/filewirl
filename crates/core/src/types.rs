@@ -269,18 +269,31 @@ pub struct Adjustments {
     /// Linear-light contrast and saturation, -100..100; zero is unchanged.
     pub contrast: i16,
     pub saturation: i16,
+    /// Unsharp-mask strength, 0..100; zero leaves edges as they are.
+    pub sharpen: u8,
+    /// Edge-preserving noise reduction strength, 0..100.
+    pub denoise: u8,
+    /// Stretches the tonal range so the darkest and brightest 0.5% of pixels
+    /// reach black and white; colours keep their balance.
+    pub auto_levels: bool,
 }
 impl Adjustments {
     pub fn is_neutral(&self) -> bool {
         self == &Self::default()
     }
+    /// True when only exposure, contrast, saturation and grayscale are unchanged.
+    pub fn colour_neutral(&self) -> bool {
+        !self.grayscale && self.exposure == 0 && self.contrast == 0 && self.saturation == 0
+    }
     pub fn validate(&self) -> Result<(), Error> {
         if !(-50..=50).contains(&self.exposure)
             || !(-100..=100).contains(&self.contrast)
             || !(-100..=100).contains(&self.saturation)
+            || self.sharpen > 100
+            || self.denoise > 100
         {
             return Err(Error::InvalidOptions(
-                "Exposure must be -5..5 EV; contrast and saturation must be -100..100.".into(),
+                "Exposure must be -5..5 EV; contrast and saturation must be -100..100; sharpen and noise reduction 0..100.".into(),
             ));
         }
         Ok(())
@@ -479,6 +492,9 @@ pub struct Options {
     pub rotate: u16,
     pub flip_horizontal: bool,
     pub flip_vertical: bool,
+    /// Print resolution in pixels per inch, written to JPEG and PNG headers.
+    /// Pixels are not resampled.
+    pub dpi: Option<u16>,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -511,11 +527,24 @@ impl Default for Options {
             rotate: 0,
             flip_horizontal: false,
             flip_vertical: false,
+            dpi: None,
         }
     }
 }
 impl Options {
     pub fn validate(&self, to: Format) -> Result<(), Error> {
+        if let Some(dpi) = self.dpi {
+            if !matches!(to, Format::Jpeg | Format::Png) {
+                return Err(Error::InvalidOptions(
+                    "Print resolution can be set on JPEG and PNG files.".into(),
+                ));
+            }
+            if !(crate::dpi::MIN_DPI..=crate::dpi::MAX_DPI).contains(&dpi) {
+                return Err(Error::InvalidOptions(
+                    "Print resolution must be 1 to 10,000 pixels per inch.".into(),
+                ));
+            }
+        }
         if to == Format::Svg {
             return Err(Error::InvalidOptions(
                 "SVG is an input format. Choose PNG, WebP or another raster output.".into(),

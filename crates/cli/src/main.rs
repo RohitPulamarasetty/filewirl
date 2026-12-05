@@ -180,6 +180,18 @@ struct ConvertArgs {
     contrast: i16,
     #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
     saturation: i16,
+    /// Print resolution in pixels per inch for JPEG or PNG output; pixels are not resampled.
+    #[arg(long)]
+    dpi: Option<u16>,
+    /// Sharpen edges, 0..100.
+    #[arg(long, default_value_t = 0)]
+    sharpen: u8,
+    /// Reduce noise while keeping edges, 0..100.
+    #[arg(long, default_value_t = 0)]
+    denoise: u8,
+    /// Stretch the tonal range automatically.
+    #[arg(long)]
+    auto_levels: bool,
     /// JPEG background in sRGB: RRGGBB or #RRGGBB.
     #[arg(long, default_value="ffffff", value_parser=parse_background)]
     background: [u8; 3],
@@ -676,6 +688,10 @@ fn main() -> ExitCode {
                 exposure,
                 contrast,
                 saturation,
+                sharpen,
+                denoise,
+                auto_levels,
+                dpi,
                 background,
                 quality,
                 png_compression,
@@ -754,6 +770,9 @@ fn main() -> ExitCode {
                     exposure,
                     contrast,
                     saturation,
+                    sharpen,
+                    denoise,
+                    auto_levels,
                 },
                 background,
                 crop,
@@ -785,6 +804,7 @@ fn main() -> ExitCode {
                 rotate,
                 flip_horizontal,
                 flip_vertical,
+                dpi,
             };
             if let Err(error) = options.validate(to) {
                 emit(&json!({"error":error.code(),"message":safe_message(&error)}));

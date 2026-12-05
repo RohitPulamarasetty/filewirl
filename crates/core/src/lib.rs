@@ -8,6 +8,7 @@ pub use animation::{
 };
 mod codec;
 mod combine;
+pub mod dpi;
 mod modern;
 mod split;
 mod system_codec;
