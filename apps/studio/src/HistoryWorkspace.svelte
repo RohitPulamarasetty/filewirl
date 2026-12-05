@@ -21,6 +21,7 @@
 
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import { tick } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import toolRegistry from "./toolRegistry.json";
@@ -35,6 +36,10 @@
   let query = $state("");
   let operation = $state("all");
   let confirmClear = $state(false);
+  let category = $state("all");
+  let period = $state("all");
+  let status = $state("all");
+  let selectedId = $state<string | null>(null);
   const uid = $props.id();
 
   async function load() {
@@ -66,9 +71,23 @@
   const operations = $derived(
     [...new Map((view?.entries ?? []).map((e) => [e.operation, e.title])).entries()].map(([value, label]) => ({ value, label })),
   );
+  const categoryOf = (id: string) => (toolRegistry.find((t) => t.id === id) as { category?: string } | undefined)?.category ?? "images";
+  const categoryNames: Record<string, string> = { images: "Images", pdf: "PDF", documents: "Documents", presentations: "Presentations", spreadsheets: "Spreadsheets", data: "Data and text", archives: "Archives", audio: "Audio", video: "Video", utilities: "File utilities" };
+  const categories = $derived(
+    [...new Set((view?.entries ?? []).map((e) => categoryOf(e.operation)))].map((value) => ({ value, label: categoryNames[value] ?? value })),
+  );
+  const periodStart = (p: string) => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return p === "today" ? d.getTime() : p === "week" ? d.getTime() - 6 * 86_400_000 : p === "month" ? d.getTime() - 29 * 86_400_000 : 0;
+  };
+  const statusOf = (e: HistoryEntry) => (e.cancelled ? "stopped" : e.failed ? "problems" : "done");
   const visible = $derived(
     (view?.entries ?? []).filter((e) => {
       if (operation !== "all" && e.operation !== operation) return false;
+      if (category !== "all" && categoryOf(e.operation) !== category) return false;
+      if (period !== "all" && e.at_ms < periodStart(period)) return false;
+      if (status !== "all" && statusOf(e) !== status) return false;
       const q = query.trim().toLowerCase();
       if (!q) return true;
       return `${e.title} ${e.input_formats.join(" ")} ${e.output_formats.join(" ")} ${e.outputs.map((o) => o.name).join(" ")} ${e.folder ?? ""}`
@@ -96,8 +115,51 @@
     }
   }
   async function remove(entry: HistoryEntry) {
+    const index = visible.findIndex((e) => e.id === entry.id);
     await act("history_remove", { id: entry.id });
     await load();
+    // Keep the detail on a neighbour so removing several in a row is quick.
+    if (selectedId === entry.id) selectedId = visible[Math.min(index, visible.length - 1)]?.id ?? null;
+  }
+  const selected = $derived(visible.find((e) => e.id === selectedId) ?? null);
+  // Wide windows show the newest entry's details beside the list.
+  let autoSelected = false;
+  $effect(() => {
+    if (autoSelected || selectedId || !visible.length || !matchMedia("(min-width: 1180px)").matches) return;
+    autoSelected = true;
+    selectedId = visible[0].id;
+  });
+  /** Show or hide an entry's details; in one column they sit above the list. */
+  function toggle(id: string) {
+    selectedId = selectedId === id ? null : id;
+    if (selectedId && !matchMedia("(min-width: 1180px)").matches)
+      void tick().then(() => document.getElementById(`${uid}-detail`)?.scrollIntoView({ block: "nearest" }));
+  }
+  const filtered = $derived(query.trim() !== "" || operation !== "all" || category !== "all" || period !== "all" || status !== "all");
+  function resetFilters() {
+    query = "";
+    operation = "all";
+    category = "all";
+    period = "all";
+    status = "all";
+  }
+  const full = new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "short" });
+  /** Settings saved with an entry, as readable label and value pairs. */
+  function settingRows(settings: Record<string, unknown> | null): [string, string][] {
+    if (!settings) return [];
+    const rows: [string, string][] = [];
+    const visit = (prefix: string, value: unknown) => {
+      if (rows.length >= 24 || value === null || value === undefined || value === "") return;
+      if (typeof value === "object" && !Array.isArray(value)) {
+        for (const [k, v] of Object.entries(value as Record<string, unknown>)) visit(prefix ? `${prefix} ${k}` : k, v);
+        return;
+      }
+      if (value === false) return;
+      const label = prefix.replace(/_/g, " ").replace(/\b\w/, (c) => c.toUpperCase());
+      rows.push([label, value === true ? "On" : Array.isArray(value) ? value.join(", ") : String(value)]);
+    };
+    visit("", settings);
+    return rows;
   }
   async function clearAll() {
     if (!confirmClear) {
@@ -133,84 +195,140 @@
 
 <section class="history" aria-label="History">
   {#if view && view.available}
-    <div class="history-controls">
+    <div class="history-toolbar">
       <div class="history-search">
         <label class="sr-only" for={`${uid}-q`}>Search history</label>
         <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.6" /><path d="m13 13 4 4" /></svg>
         <input id={`${uid}-q`} type="search" placeholder="Search by tool, format or file name" bind:value={query} />
       </div>
-      {#if operations.length > 1}<ChoiceSelect label="Filter by tool" bind:value={operation} options={[{ value: "all", label: "All tools" }, ...operations]} />{/if}
-      <label class="history-toggle">
-        <input type="checkbox" checked={view.enabled} onchange={(e) => configure(e.currentTarget.checked, view!.retention_days)} />
-        Keep history
-      </label>
-      <ChoiceSelect
-        label="Keep history for"
-        value={String(view.retention_days)}
-        disabled={!view.enabled}
-        options={[
-          { value: "7", label: "7 days" },
-          { value: "30", label: "30 days" },
-          { value: "90", label: "90 days" },
-          { value: "365", label: "1 year" },
-          { value: "0", label: "Until cleared" },
-        ]}
-        onchange={(v) => configure(view!.enabled, Number(v))}
-      />
-      {#if view.entries.length}<button class="history-clear" class:confirm={confirmClear} onclick={clearAll} onblur={() => (confirmClear = false)}>
-          {confirmClear ? "Click again to clear all" : "Clear history"}
-        </button>{/if}
+      <div class="history-filters" role="group" aria-label="Filters">
+        {#if categories.length > 1}<ChoiceSelect label="Category" bind:value={category} options={[{ value: "all", label: "All categories" }, ...categories]} />{/if}
+        {#if operations.length > 1}<ChoiceSelect label="Filter by tool" bind:value={operation} options={[{ value: "all", label: "All tools" }, ...operations]} />{/if}
+        <ChoiceSelect label="When" bind:value={period} options={[{ value: "all", label: "Any time" }, { value: "today", label: "Today" }, { value: "week", label: "Last 7 days" }, { value: "month", label: "Last 30 days" }]} />
+        <ChoiceSelect label="Status" bind:value={status} options={[{ value: "all", label: "Any result" }, { value: "done", label: "Completed" }, { value: "problems", label: "With problems" }, { value: "stopped", label: "Stopped early" }]} />
+        {#if filtered}<button class="history-reset" onclick={resetFilters}>Reset</button>{/if}
+      </div>
+      <details class="history-prefs">
+        <summary>History settings</summary>
+        <div class="history-prefs-panel">
+          <label class="history-toggle">
+            <input type="checkbox" checked={view.enabled} onchange={(e) => configure(e.currentTarget.checked, view!.retention_days)} />
+            Keep history
+          </label>
+          <ChoiceSelect
+            label="Keep history for"
+            value={String(view.retention_days)}
+            disabled={!view.enabled}
+            options={[
+              { value: "7", label: "7 days" },
+              { value: "30", label: "30 days" },
+              { value: "90", label: "90 days" },
+              { value: "365", label: "1 year" },
+              { value: "0", label: "Until cleared" },
+            ]}
+            onchange={(v) => configure(view!.enabled, Number(v))}
+          />
+          {#if view.entries.length}<button class="history-clear" class:confirm={confirmClear} onclick={clearAll} onblur={() => (confirmClear = false)}>
+              {confirmClear ? "Click again to clear all" : "Clear history"}
+            </button>{/if}
+          <p class="history-note">Stays on this computer. Lists tools, dates, sizes and file names. Removing an entry never deletes a file.</p>
+        </div>
+      </details>
     </div>
-    <p class="history-note">History stays on this computer and lists tools, dates, sizes and file names. Removing an entry never deletes a file.</p>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if view && !view.entries.length}
     <div class="history-empty">
       <svg viewBox="0 0 20 20" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.4 10a6.6 6.6 0 1 0 1.9-4.7" /><path d="M3.2 3.6v3.2h3.2M10 6.6V10l2.4 1.6" /></svg>
       <h2>{view.enabled ? "Nothing here yet" : "History is off"}</h2>
-      <p>{view.enabled ? "Files you create will be listed here, so you can open them again or repeat the same settings." : "Turn on Keep history to list future work here."}</p>
+      <p>{view.enabled ? "Files you create will be listed here, so you can open them again or repeat the same settings." : "Turn on Keep history in History settings to list future work here."}</p>
     </div>
   {:else if view && !visible.length}
-    <p class="history-empty-filter" role="status">No history matches your search.</p>
-  {/if}
-  {#each groups as group (group.label)}
-    <h2 class="history-day">{group.label}</h2>
-    <ul class="history-list">
-      {#each group.entries as entry (entry.id)}
-        {@const first = entry.outputs[0]}
-        <li class="history-entry">
-          <OperationIcon kind={iconFor(entry.operation)} size={34} />
-          <div class="history-main">
-            <strong>{entry.title}</strong>
-            <span class="history-meta">
-              {summary(entry)}{#if entry.input_formats.length} · {entry.input_formats.join(", ").toUpperCase()} → {entry.output_formats.join(", ").toUpperCase()}{/if}
-              · {size(entry.output_bytes)}{#if saving(entry)}{" · "}<em>{saving(entry)}</em>{/if}
-            </span>
-            {#if first}<span class="history-file" class:missing={!first.available}>
-                {first.name}{#if entry.outputs.length > 1} and {entry.outputs.length - 1} more{/if}{#if entry.folder} · in {entry.folder}{/if}{#if !first.available} · moved or deleted{/if}
-              </span>{/if}
-          </div>
-          <time datetime={new Date(entry.at_ms).toISOString()}>{time.format(entry.at_ms)}</time>
-          <div class="history-actions-row">
-            {#if first?.available}<button onclick={() => act("history_open", { id: entry.id, index: 0 })} aria-label={`Open ${first.name}`}>Open</button>{/if}
-            {#if first}<button onclick={() => act("history_reveal", { id: entry.id, index: 0 })} aria-label={`Show ${first.name} in folder`}>Show in folder</button>{/if}
-            <button {disabled} onclick={() => onrepeat(entry)} aria-label={`Use ${entry.title} again with the same settings`}>Use again</button>
-            <button class="history-remove" onclick={() => remove(entry)} aria-label={`Remove ${entry.title} from history`}>
+    <p class="history-empty-filter" role="status">No history matches these filters. <button class="text-link" onclick={resetFilters}>Show everything</button></p>
+  {:else if view}
+    <p class="history-count" role="status">{visible.length} {visible.length === 1 ? "entry" : "entries"}{filtered ? ` of ${view.entries.length}` : ""}</p>
+    <div class="history-layout" class:has-detail={!!selected}>
+      <div class="history-lists">
+        {#each groups as group (group.label)}
+          <h2 class="history-day">{group.label}</h2>
+          <ul class="history-list">
+            {#each group.entries as entry (entry.id)}
+              {@const first = entry.outputs[0]}
+              <li class="history-entry" class:selected={selectedId === entry.id}>
+                <button class="history-row" aria-expanded={selectedId === entry.id} aria-controls={`${uid}-detail`} onclick={() => toggle(entry.id)}>
+                  <OperationIcon kind={iconFor(entry.operation)} size={32} />
+                  <span class="history-main">
+                    <strong>{entry.title}{#if entry.failed || entry.cancelled}<span class="history-flag">{entry.cancelled ? "Stopped" : `${entry.failed} failed`}</span>{/if}</strong>
+                    <span class="history-meta">
+                      {summary(entry)}{#if entry.input_formats.length}{" · "}{entry.input_formats.join(", ").toUpperCase()} → {entry.output_formats.join(", ").toUpperCase()}{/if}
+                      · {size(entry.output_bytes)}{#if saving(entry)}{" · "}<em>{saving(entry)}</em>{/if}
+                    </span>
+                    {#if first}<span class="history-file" class:missing={!first.available}>
+                        {first.name}{#if entry.outputs.length > 1} and {entry.outputs.length - 1} more{/if}{#if !first.available} · moved or deleted{/if}
+                      </span>{/if}
+                  </span>
+                  <time datetime={new Date(entry.at_ms).toISOString()}>{time.format(entry.at_ms)}</time>
+                </button>
+                <div class="history-quick">
+                  {#if first?.available}<button onclick={() => act("history_open", { id: entry.id, index: 0 })} aria-label={`Open ${first.name}`}>Open</button>{/if}
+                  <button {disabled} onclick={() => onrepeat(entry)} aria-label={`Use ${entry.title} again with the same settings`}>Use again</button>
+                </div>
+              </li>
+            {/each}
+          </ul>
+        {/each}
+      </div>
+      {#if selected}
+        {@const rows = settingRows(selected.settings)}
+        <aside class="history-detail" id={`${uid}-detail`} aria-label={`${selected.title} details`}>
+          <div class="history-detail-head">
+            <OperationIcon kind={iconFor(selected.operation)} size={40} />
+            <div>
+              <h2>{selected.title}</h2>
+              <p>{full.format(selected.at_ms)}</p>
+            </div>
+            <button class="history-close" aria-label="Close details" onclick={() => (selectedId = null)}>
               <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8" /></svg>
             </button>
           </div>
-        </li>
-      {/each}
-    </ul>
-  {/each}
+          <dl class="history-facts">
+            <div><dt>Result</dt><dd>{selected.cancelled ? "Stopped early" : selected.failed ? `${selected.failed} of ${selected.files} failed` : "Completed"}</dd></div>
+            <div><dt>Input</dt><dd>{selected.files} {selected.files === 1 ? "file" : "files"}{#if selected.input_formats.length}{" · "}{selected.input_formats.join(", ").toUpperCase()}{/if}{#if selected.input_bytes}{" · "}{size(selected.input_bytes)}{/if}</dd></div>
+            <div><dt>Output</dt><dd>{selected.outputs.length} {selected.outputs.length === 1 ? "file" : "files"}{#if selected.output_formats.length}{" · "}{selected.output_formats.join(", ").toUpperCase()}{/if}{" · "}{size(selected.output_bytes)}{#if saving(selected)} · <em>{saving(selected)}</em>{/if}</dd></div>
+            {#if selected.folder}<div><dt>Saved in</dt><dd>{selected.folder}</dd></div>{/if}
+          </dl>
+          {#if selected.outputs.length}
+            <h3>Results</h3>
+            <ul class="history-outputs">
+              {#each selected.outputs.slice(0, 100) as output, index}
+                <li class:missing={!output.available}>
+                  <span class="history-output-name">{output.name}<small>{size(output.bytes)}{#if output.width && output.height}{" · "}{output.width} × {output.height}{/if}{#if !output.available} · moved or deleted{/if}</small></span>
+                  {#if output.available}<button onclick={() => act("history_open", { id: selected.id, index })} aria-label={`Open ${output.name}`}>Open</button>{/if}
+                  <button onclick={() => act("history_reveal", { id: selected.id, index })} aria-label={`Show ${output.name} in folder`}>Show</button>
+                </li>
+              {/each}
+            </ul>
+            {#if selected.outputs.length > 100}<p class="history-note">And {selected.outputs.length - 100} more.</p>{/if}
+          {/if}
+          {#if rows.length}
+            <h3>Settings used</h3>
+            <dl class="history-facts compact">{#each rows as [label, value]}<div><dt>{label}</dt><dd>{value}</dd></div>{/each}</dl>
+          {/if}
+          <div class="history-detail-actions">
+            <button class="primary" {disabled} onclick={() => onrepeat(selected)}>Use again with these settings</button>
+            <button class="danger" onclick={() => remove(selected)}>Remove from history</button>
+          </div>
+        </aside>
+      {/if}
+    </div>
+  {/if}
 </section>
 
 <style>
   .history {
     padding: 0 var(--s-8) var(--s-10);
-    max-width: 1040px;
   }
-  .history-controls {
+  .history-toolbar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -218,7 +336,8 @@
   }
   .history-search {
     position: relative;
-    flex: 1 1 240px;
+    flex: 1 1 260px;
+    max-width: 520px;
   }
   .history-search svg {
     position: absolute;
@@ -232,12 +351,55 @@
     padding-left: 36px;
     min-height: 38px;
   }
+  .history-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+    align-items: center;
+  }
+  .history-reset,
+  .text-link {
+    border: 0;
+    background: none;
+    color: var(--fw-accent);
+    font-weight: 600;
+    font-size: var(--t-sm);
+    padding: 4px 6px;
+  }
+  .history-prefs {
+    margin-left: auto;
+    position: relative;
+  }
+  .history-prefs summary {
+    cursor: pointer;
+    list-style: none;
+    border-radius: var(--r-sm);
+    padding: 8px 12px;
+    font-size: var(--t-sm);
+    font-weight: 560;
+    background: var(--hover);
+  }
+  .history-prefs summary::-webkit-details-marker {
+    display: none;
+  }
+  .history-prefs-panel {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 20;
+    display: grid;
+    gap: var(--s-2);
+    width: 280px;
+    padding: var(--s-3);
+    border-radius: var(--r-md);
+    background: var(--fw-panel);
+    box-shadow: var(--elev-2, 0 8px 24px rgb(0 0 0 / 0.18)), 0 0 0 1px var(--hairline);
+  }
   .history-toggle {
     display: inline-flex;
     align-items: center;
     gap: 8px;
     font-size: var(--t-sm);
-    padding-inline: 6px;
   }
   .history-clear {
     border: 0;
@@ -252,12 +414,28 @@
     background: color-mix(in srgb, var(--fw-danger) 18%, transparent);
   }
   .history-note {
+    margin: 0;
+    font-size: var(--t-xs);
+    color: var(--muted);
+  }
+  .history-count {
     margin: var(--s-3) 2px 0;
     font-size: var(--t-xs);
     color: var(--muted);
   }
+  .history-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-6);
+    align-items: start;
+  }
+  @media (min-width: 1180px) {
+    .history-layout.has-detail {
+      grid-template-columns: minmax(0, 1fr) minmax(340px, 420px);
+    }
+  }
   .history-day {
-    margin: var(--s-6) 2px var(--s-2);
+    margin: var(--s-5) 2px var(--s-2);
     font-size: var(--t-xs);
     font-weight: 650;
     letter-spacing: 0.04em;
@@ -275,35 +453,61 @@
   }
   .history-entry {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: "icon main time" "icon actions actions";
-    gap: 4px 14px;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    padding: 14px 16px;
+    gap: var(--s-2);
+    padding-right: 14px;
   }
   .history-entry + .history-entry {
     border-top: 1px solid var(--hairline);
   }
-  .history-entry > :global(.op-icon) {
-    grid-area: icon;
-    align-self: start;
+  .history-entry.selected {
+    background: color-mix(in srgb, var(--fw-accent) 9%, transparent);
+  }
+  .history-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 4px 14px;
+    align-items: start;
+    padding: 12px 0 12px 16px;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: left;
+    font: inherit;
+    min-width: 0;
+    cursor: pointer;
   }
   .history-main {
-    grid-area: main;
     display: grid;
     gap: 2px;
     min-width: 0;
   }
   .history-main strong {
     font-weight: 620;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .history-flag {
+    font-size: 10.5px;
+    font-weight: 650;
+    padding: 1px 7px;
+    border-radius: var(--r-pill);
+    background: color-mix(in srgb, var(--fw-danger) 16%, transparent);
+    color: var(--ink);
   }
   .history-meta,
   .history-file {
     font-size: var(--t-xs);
     color: var(--muted);
-    overflow-wrap: anywhere;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .history-meta em {
+  .history-meta em,
+  .history-facts em {
     font-style: normal;
     color: var(--fw-success);
     font-weight: 600;
@@ -313,20 +517,16 @@
     text-decoration-color: color-mix(in srgb, var(--fw-ink) 30%, transparent);
   }
   time {
-    grid-area: time;
-    align-self: start;
     font-size: var(--t-xs);
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
-  .history-actions-row {
-    grid-area: actions;
+  .history-quick {
     display: flex;
-    flex-wrap: wrap;
     gap: 4px;
-    margin-top: 6px;
   }
-  .history-actions-row button {
+  .history-quick button,
+  .history-outputs button {
     border: 0;
     border-radius: var(--r-xs);
     background: var(--hover);
@@ -336,17 +536,125 @@
     min-height: 28px;
     padding: 0 10px;
   }
-  .history-actions-row button:hover:not(:disabled) {
+  .history-quick button:hover:not(:disabled),
+  .history-outputs button:hover:not(:disabled) {
     background: var(--press);
   }
-  .history-actions-row .history-remove {
-    margin-left: auto;
+  .history-detail {
+    position: sticky;
+    top: var(--s-4);
+    margin-top: var(--s-5);
+    padding: var(--s-4);
+    border-radius: var(--r-lg);
+    background: var(--fw-panel);
+    box-shadow: var(--elev-1);
+    max-height: calc(100vh - 160px);
+    overflow: auto;
+  }
+  .history-detail-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--s-3);
+    align-items: center;
+  }
+  .history-detail-head h2 {
+    margin: 0;
+    font-size: var(--t-lg);
+  }
+  .history-detail-head p {
+    margin: 2px 0 0;
+    font-size: var(--t-xs);
+    color: var(--muted);
+  }
+  .history-close {
     display: grid;
     place-items: center;
-    width: 28px;
-    padding: 0;
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: var(--r-sm);
     background: transparent;
     color: var(--muted);
+  }
+  .history-close:hover {
+    background: var(--hover);
+  }
+  .history-detail h3 {
+    margin: var(--s-4) 0 var(--s-2);
+    font-size: var(--t-xs);
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .history-facts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 6px var(--s-3);
+    margin: var(--s-4) 0 0;
+    font-size: var(--t-sm);
+  }
+  .history-facts.compact {
+    margin-top: 0;
+    font-size: var(--t-xs);
+  }
+  .history-facts div {
+    display: contents;
+  }
+  .history-facts dt {
+    color: var(--muted);
+  }
+  .history-facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .history-outputs {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .history-outputs li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 6px;
+    align-items: center;
+    font-size: var(--t-sm);
+  }
+  .history-output-name {
+    display: grid;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .history-output-name small {
+    color: var(--muted);
+    font-size: var(--t-xs);
+  }
+  .history-outputs li.missing .history-output-name {
+    color: var(--muted);
+  }
+  .history-detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+    margin-top: var(--s-5);
+  }
+  .history-detail-actions button {
+    border: 0;
+    border-radius: var(--r-sm);
+    min-height: 34px;
+    padding: 0 14px;
+    font-weight: 600;
+    font-size: var(--t-sm);
+  }
+  .history-detail-actions .primary {
+    background: var(--fw-accent);
+    color: var(--fw-on-accent);
+  }
+  .history-detail-actions .danger {
+    background: var(--hover);
+    color: var(--ink);
   }
   .history-empty {
     display: grid;
@@ -370,9 +678,32 @@
     color: var(--muted);
     padding: var(--s-6) 2px;
   }
+  @media (max-width: 1179px) {
+    .history-detail {
+      position: static;
+      max-height: none;
+      margin-top: 0;
+      order: -1;
+    }
+  }
   @media (max-width: 640px) {
     .history {
       padding-inline: 18px;
+    }
+    .history-prefs {
+      margin-left: 0;
+    }
+    .history-prefs-panel {
+      left: 0;
+      right: auto;
+      width: min(280px, calc(100vw - 36px));
+    }
+    .history-entry {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 0 0 10px;
+    }
+    .history-quick {
+      padding-left: 62px;
     }
   }
 </style>

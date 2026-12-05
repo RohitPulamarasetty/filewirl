@@ -47,3 +47,11 @@ if (typeof window !== "undefined")
 
 /** Popular tools across every family Filewirl handles today. Stable on purpose. */
 export const POPULAR = ["convert", "compress", "pdf-merge", "images-pdf", "resize", "pdf-compress"];
+
+/** Forget favourites and recently used tools on this computer. */
+export function resetToolPrefs() {
+  toolPrefs.favourites = [];
+  toolPrefs.recent = [];
+  write(FAVOURITES, []);
+  write(RECENT, []);
+}
