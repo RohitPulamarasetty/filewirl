@@ -1,0 +1,305 @@
+// AVIF, JPEG XL and JPEG 2000 inputs through the shared decode path, with
+// real encoder output from tests/fixtures/modern.
+use exif::{Field, In, Rational, Tag, Value};
+use filewirl_core::{
+    Cancellation, Error, Format, Options, Request, SplitOperation, SplitOptions, SplitRequest,
+    convert, inspect, inspect_metadata, split_image,
+};
+use image::RgbaImage;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+fn fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/modern")
+        .join(name)
+}
+/// A private copy, so outputs land beside it and the fixture stays untouched.
+fn copy(dir: &Path, name: &str) -> PathBuf {
+    let path = dir.join(name);
+    fs::copy(fixture(name), &path).unwrap();
+    path
+}
+fn run(path: &Path, to: Format) -> Result<filewirl_core::Completed, Error> {
+    convert(
+        &Request {
+            protocol: 1,
+            input: path.into(),
+            to,
+            options: Options::default(),
+            output_dir: None,
+            watermark_input: None,
+        },
+        &Cancellation::default(),
+        &|_| {},
+    )
+}
+fn rgba(path: &Path) -> RgbaImage {
+    image::open(path).unwrap().to_rgba8()
+}
+fn source() -> RgbaImage {
+    rgba(&fixture("source.png"))
+}
+fn max_colour_error(a: &RgbaImage, b: &RgbaImage) -> u8 {
+    assert_eq!(a.dimensions(), b.dimensions());
+    a.pixels()
+        .zip(b.pixels())
+        .flat_map(|(p, q)| (0..3).map(move |c| p.0[c].abs_diff(q.0[c])))
+        .max()
+        .unwrap()
+}
+fn alpha_rows(image: &RgbaImage) -> (Vec<u8>, Vec<u8>) {
+    let half = image.height() / 2;
+    let mut top: Vec<u8> = image
+        .rows()
+        .take(half as usize)
+        .flatten()
+        .map(|p| p.0[3])
+        .collect();
+    let mut bottom: Vec<u8> = image
+        .rows()
+        .skip(half as usize)
+        .flatten()
+        .map(|p| p.0[3])
+        .collect();
+    top.dedup();
+    bottom.dedup();
+    (top, bottom)
+}
+
+#[test]
+fn apple_avif_keeps_its_transparency_and_colour() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = copy(dir.path(), "apple-alpha.avif");
+    let before = fs::read(&input).unwrap();
+    let info = inspect(&input, &Cancellation::default()).unwrap();
+    assert_eq!(
+        (info.format, info.width, info.height),
+        (Format::Avif, 24, 16)
+    );
+    assert!(info.has_alpha && info.colour_editable);
+    let done = run(&input, Format::Png).unwrap();
+    let out = rgba(&done.output);
+    // Apple labels AVIF alpha with the HEVC name; it must not be dropped.
+    assert_eq!(alpha_rows(&out), (vec![255], vec![128]));
+    assert!(max_colour_error(&out, &source()) <= 16);
+    assert_eq!(fs::read(&input).unwrap(), before);
+}
+
+#[test]
+fn avif_location_is_reported_and_removed_by_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = copy(dir.path(), "gps.avif");
+    let report = inspect_metadata(&input, &Cancellation::default()).unwrap();
+    assert!(report.has_gps);
+    assert!(report.fields.iter().any(|f| f.name == "Make"));
+    // HEIF ignores EXIF orientation; irot 0 means the stored pixels are upright.
+    let info = inspect(&input, &Cancellation::default()).unwrap();
+    assert_eq!(
+        (info.width, info.height, info.orientation_normalized),
+        (24, 16, false)
+    );
+    let done = run(&input, Format::Jpeg).unwrap();
+    assert_eq!((done.width, done.height), (24, 16));
+    assert!(
+        !inspect_metadata(&done.output, &Cancellation::default())
+            .unwrap()
+            .has_gps
+    );
+}
+
+#[test]
+fn jpeg_2000_keeps_alpha_and_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = copy(dir.path(), "alpha.jp2");
+    let info = inspect(&input, &Cancellation::default()).unwrap();
+    assert_eq!(
+        (info.format, info.width, info.height),
+        (Format::Jp2, 24, 16)
+    );
+    assert!(info.has_alpha && info.has_icc_profile);
+    let out = rgba(&run(&input, Format::Png).unwrap().output);
+    assert_eq!(alpha_rows(&out), (vec![255], vec![128]));
+    assert!(max_colour_error(&out, &source()) <= 3);
+}
+
+fn uuid_exif_box() -> Vec<u8> {
+    let latitude = Field {
+        tag: Tag::GPSLatitude,
+        ifd_num: In::PRIMARY,
+        value: Value::Rational(vec![
+            Rational { num: 12, denom: 1 },
+            Rational { num: 30, denom: 1 },
+            Rational { num: 0, denom: 1 },
+        ]),
+    };
+    let reference = Field {
+        tag: Tag::GPSLatitudeRef,
+        ifd_num: In::PRIMARY,
+        value: Value::Ascii(vec![b"N".to_vec()]),
+    };
+    let mut writer = exif::experimental::Writer::new();
+    writer.push_field(&latitude);
+    writer.push_field(&reference);
+    let mut tiff = std::io::Cursor::new(Vec::new());
+    writer.write(&mut tiff, false).unwrap();
+    let body = [b"JpgTiffExif->JP2".as_slice(), &tiff.into_inner()].concat();
+    [
+        ((body.len() + 8) as u32).to_be_bytes().as_slice(),
+        b"uuid",
+        &body,
+    ]
+    .concat()
+}
+
+#[test]
+fn jpeg_2000_exif_location_is_found_and_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("located.jp2");
+    let mut bytes = fs::read(fixture("alpha.jp2")).unwrap();
+    assert!(
+        inspect_metadata(&fixture("alpha.jp2"), &Cancellation::default())
+            .unwrap()
+            .fields
+            .is_empty()
+    );
+    // Writers place the box before the codestream, which may run to the end.
+    let at = bytes.windows(4).position(|w| w == b"jp2c").unwrap() - 4;
+    bytes.splice(at..at, uuid_exif_box());
+    fs::write(&input, &bytes).unwrap();
+    assert!(
+        inspect_metadata(&input, &Cancellation::default())
+            .unwrap()
+            .has_gps
+    );
+    let done = run(&input, Format::Webp).unwrap();
+    assert!(
+        !inspect_metadata(&done.output, &Cancellation::default())
+            .unwrap()
+            .has_gps
+    );
+    assert_eq!(fs::read(&input).unwrap(), bytes);
+}
+
+#[test]
+fn jpeg_xl_decodes_to_the_expected_pixels() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = copy(dir.path(), "tiny.jxl");
+    let info = inspect(&input, &Cancellation::default()).unwrap();
+    assert_eq!(
+        (info.format, info.width, info.height, info.has_alpha),
+        (Format::Jxl, 240, 135, false)
+    );
+    let out = rgba(&run(&input, Format::Png).unwrap().output);
+    assert_eq!(out.get_pixel(0, 0).0, [6, 6, 6, 255]);
+    assert_eq!(out.get_pixel(1, 0).0, [12, 12, 12, 255]);
+}
+
+#[test]
+fn modern_inputs_work_with_other_operations() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["apple-alpha.avif", "alpha.jp2", "tiny.jxl"] {
+        let input = copy(dir.path(), name);
+        let done = split_image(
+            &SplitRequest {
+                protocol: 1,
+                operation: SplitOperation::SplitImage,
+                input: input.clone(),
+                options: SplitOptions::default(),
+                output_dir: None,
+            },
+            &Cancellation::default(),
+            &|_| {},
+        )
+        .unwrap();
+        assert_eq!(done.tiles, 4, "{name}");
+        assert_eq!(fs::read_dir(&done.output).unwrap().count(), 4);
+    }
+}
+
+#[test]
+fn animated_avif_and_compressed_jxl_metadata_are_refused_not_guessed() {
+    let dir = tempfile::tempdir().unwrap();
+    // The same still image, declared as an image sequence.
+    let mut bytes = fs::read(fixture("apple-alpha.avif")).unwrap();
+    let ftyp = u32::from_be_bytes(bytes[..4].try_into().unwrap()) as usize;
+    let at = bytes[..ftyp].windows(4).position(|w| w == b"mif1").unwrap();
+    bytes[at..at + 4].copy_from_slice(b"avis");
+    let path = dir.path().join("sequence.avif");
+    fs::write(&path, &bytes).unwrap();
+    assert!(matches!(
+        inspect(&path, &Cancellation::default()),
+        Err(Error::Animation)
+    ));
+    // A JPEG XL container whose EXIF is Brotli-compressed.
+    let codestream = fs::read(fixture("tiny.jxl")).unwrap();
+    let boxed = |kind: &[u8], body: &[u8]| {
+        [
+            ((body.len() + 8) as u32).to_be_bytes().as_slice(),
+            kind,
+            body,
+        ]
+        .concat()
+    };
+    let container = [
+        b"\x00\x00\x00\x0cJXL \r\n\x87\n".as_slice(),
+        &boxed(b"ftyp", b"jxl \0\0\0\0jxl "),
+        &boxed(b"brob", b"Exif\x06"),
+        &boxed(b"jxlc", &codestream),
+    ]
+    .concat();
+    let path = dir.path().join("compressed.jxl");
+    fs::write(&path, &container).unwrap();
+    assert_eq!(inspect(&path, &Cancellation::default()).unwrap().width, 240);
+    assert!(inspect_metadata(&path, &Cancellation::default()).is_err());
+    // Removing metadata needs no reading of it.
+    run(&path, Format::Png).unwrap();
+}
+
+#[test]
+fn heic_is_refused_until_a_decoder_is_available() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = copy(dir.path(), "gps.heic");
+    assert!(matches!(
+        inspect(&input, &Cancellation::default()),
+        Err(Error::Unsupported)
+    ));
+}
+
+#[test]
+fn truncated_and_corrupted_modern_files_fail_cleanly() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["apple-alpha.avif", "gps.avif", "alpha.jp2", "tiny.jxl"] {
+        let bytes = fs::read(fixture(name)).unwrap();
+        let ext = name.rsplit('.').next().unwrap();
+        // AV1 pixel decoding runs in a worker process; see the CLI tests.
+        let decode = ext != "avif";
+        for cut in [bytes.len() / 3, bytes.len() * 2 / 3, bytes.len() - 1] {
+            let path = dir.path().join(format!("cut-{cut}.{ext}"));
+            fs::write(&path, &bytes[..cut]).unwrap();
+            let _ = inspect(&path, &Cancellation::default());
+            let _ = inspect_metadata(&path, &Cancellation::default());
+            if decode {
+                assert!(run(&path, Format::Png).is_err(), "{name} cut at {cut}");
+            }
+        }
+        // Flipped bytes must fail or decode; never panic.
+        for at in (16..bytes.len()).step_by(7) {
+            let mut damaged = bytes.clone();
+            damaged[at] ^= 0x5a;
+            let path = dir.path().join(format!("damaged-{at}.{ext}"));
+            fs::write(&path, &damaged).unwrap();
+            let _ = inspect(&path, &Cancellation::default());
+            let _ = inspect_metadata(&path, &Cancellation::default());
+            if decode {
+                let _ = run(&path, Format::Png);
+            }
+        }
+        assert_eq!(
+            filewirl_core::decodes_out_of_process(&fixture(name)),
+            !decode
+        );
+    }
+}

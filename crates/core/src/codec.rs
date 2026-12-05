@@ -47,7 +47,7 @@ fn load(path: &Path, cancel: &Cancellation) -> Result<Input, Error> {
         Ok(image::ImageFormat::Ico) => Format::Ico,
         Ok(image::ImageFormat::Gif) => Format::Gif,
         _ if crate::svg::looks_like_xml(&bytes) => Format::Svg,
-        _ => return Err(Error::Unsupported),
+        _ => crate::modern::sniff(&bytes).ok_or(Error::Unsupported)?,
     };
     if let Some(extension) = path
         .extension()
@@ -76,6 +76,12 @@ fn decoder(bytes: &[u8], format: Format) -> Result<Decoder<'_>, Error> {
         Box::new(crate::svg::SvgDecoder::new(bytes)?)
     } else if format == Format::Gif {
         crate::gif::decoder(bytes)?
+    } else if format == Format::Avif {
+        Box::new(crate::modern::contained(|| crate::modern::avif(bytes))?)
+    } else if format == Format::Jxl {
+        Box::new(crate::modern::contained(|| crate::modern::jxl(bytes))?)
+    } else if format == Format::Jp2 {
+        Box::new(crate::modern::contained(|| crate::modern::jp2(bytes))?)
     } else {
         let mut reader = ImageReader::with_format(Cursor::new(bytes), format.image_format()?);
         reader.limits(limits);
@@ -665,7 +671,13 @@ pub(crate) fn encode(
     let img = expanded.as_ref().unwrap_or(img);
     let mut bytes = BoundedBytes::default();
     match to {
-        Format::Svg => return Err(Error::InvalidOptions("SVG output is unavailable.".into())),
+        Format::Svg | Format::Jxl | Format::Jp2 => {
+            return Err(Error::InvalidOptions(format!(
+                "{} output is unavailable.",
+                to.extension().to_uppercase()
+            )));
+        }
+        Format::Avif => return Err(Error::InvalidOptions("AVIF output is unavailable.".into())),
         Format::Gif => return crate::gif::encode(img, &Cancellation::default()),
         Format::Ico => {
             return crate::ico::encode(img, &[], false, &Cancellation::default())
@@ -974,6 +986,8 @@ fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
     match format {
         Format::Svg => return crate::svg::check(bytes),
         Format::Gif => return crate::gif::check(bytes),
+        // Their decoders validate headers and limits before any pixels are read.
+        Format::Avif | Format::Jxl | Format::Jp2 => return Ok(()),
         Format::Ico => {
             let directory = crate::ico::directory(bytes)?;
             for entry in directory.entries {

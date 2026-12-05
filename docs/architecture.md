@@ -210,3 +210,42 @@ directory commit, so cancellation or failure leaves nothing behind. Tiles are
 named `<name>-rNN-cNN` with enough padding to sort in reading order. JPEG tiles
 are flattened onto a chosen colour. At most 10,000 tiles and 512 MiB of tile
 data are written, and the source is checked for changes before publishing.
+
+## Modern image formats
+
+AVIF, JPEG XL and JPEG 2000 are detected from their content, not their
+extension, and enter the same `decoder()` path as other inputs. Every pixel
+operation therefore accepts them. Each format exposes a lazy decoder:
+- Its size and colour come from container headers.
+- AVIF sizes are checked from both `ispe` and the AV1 sequence header.
+- Pixels are decoded only when an operation needs them.
+- The decoded size must equal the declared size.
+
+Colour handling:
+- An embedded ICC profile is passed to the shared colour pipeline.
+- AVIF nclx colour is accepted for sRGB/BT.709 and Display P3.
+- HDR transfer functions, CMYK and other colour spaces are refused rather than approximated.
+- Samples deeper than 8 bits are reduced to 8 bits.
+
+Container rules:
+- AVIF `irot` and `imir` are applied. EXIF orientation is ignored inside HEIF containers, as the specification requires.
+- Apple encoders label the AVIF alpha plane with the HEVC auxiliary URN. Filewirl relabels it in a private copy, adjusting box sizes and item offsets, so transparency is kept instead of dropped.
+- Image sequences (`avis`) and animated JPEG XL are refused, so animation is never silently reduced to one frame.
+- A JPEG 2000 codestream must end with its end-of-codestream marker. Progressive decoding would otherwise turn a truncated file into a blurred image.
+
+EXIF is read from:
+- AVIF `Exif` items via `iinf`/`iloc`;
+- JPEG XL `Exif` boxes;
+- JPEG 2000 `JpgTiffExif->JP2` UUID boxes.
+
+It is used for inspection, location removal and selected retention.
+
+Brotli-compressed JPEG XL metadata is refused for inspection and retention. It is not reported as absent. Conversions that keep no metadata are unaffected.
+
+Third-party parsing and decoding runs inside `catch_unwind`, so an internal assertion on a malformed file becomes an error. The AV1 decoder is reached through a C-ABI entry point where a panic aborts instead. AVIF pixels are therefore decoded only in the worker process:
+- Jobs already run there.
+- Studio routes AVIF previews through a worker `preview` request (`decodes_out_of_process`).
+- A damaged file ends that worker with "The file could not be processed."
+- No partial output is left.
+
+None of the three formats can be written yet.

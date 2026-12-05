@@ -1,0 +1,1006 @@
+//! Still-image decoders for AVIF, JPEG XL and JPEG 2000, all pure Rust so they
+//! behave the same on Windows, Linux and macOS.
+//!
+//! Each format is exposed as an `ImageDecoder` whose dimensions, alpha and
+//! colour profile are known from headers alone. Pixels are decoded only when
+//! read, after the shared size limits have accepted the header, and arrive as
+//! 8-bit RGB or RGBA with orientation already applied. Higher bit depths are
+//! rounded to 8 bits. HDR transfer functions, CMYK and colour descriptions that
+//! cannot be represented as an RGB profile are refused rather than guessed.
+use crate::{Error, MAX_DECODE_BYTES, MAX_DIMENSION, MAX_PIXELS};
+use image::{ColorType, DynamicImage, ImageDecoder, ImageResult, RgbImage, RgbaImage};
+
+type Decode<'a> = Box<dyn FnOnce() -> Result<DynamicImage, Error> + 'a>;
+
+/// A header-described image whose pixels are decoded on demand.
+pub(crate) struct LazyDecoder<'a> {
+    width: u32,
+    height: u32,
+    alpha: bool,
+    icc: Option<Vec<u8>>,
+    decode: Decode<'a>,
+}
+impl ImageDecoder for LazyDecoder<'_> {
+    fn dimensions(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+    fn color_type(&self) -> ColorType {
+        if self.alpha {
+            ColorType::Rgba8
+        } else {
+            ColorType::Rgb8
+        }
+    }
+    fn icc_profile(&mut self) -> ImageResult<Option<Vec<u8>>> {
+        Ok(self.icc.clone())
+    }
+    fn read_image(self, buf: &mut [u8]) -> ImageResult<()> {
+        let (width, height, alpha) = (self.width, self.height, self.alpha);
+        let image = contained(self.decode).map_err(|e| codec_error(e.to_string()))?;
+        if (image.width(), image.height()) != (width, height) {
+            return Err(codec_error("The decoded size differs from the header."));
+        }
+        let bytes = if alpha {
+            image.into_rgba8().into_raw()
+        } else {
+            image.into_rgb8().into_raw()
+        };
+        if bytes.len() != buf.len() {
+            return Err(codec_error("Unexpected decoded buffer size."));
+        }
+        buf.copy_from_slice(&bytes);
+        Ok(())
+    }
+    fn read_image_boxed(self: Box<Self>, buf: &mut [u8]) -> ImageResult<()> {
+        (*self).read_image(buf)
+    }
+}
+fn codec_error(message: impl Into<String>) -> image::ImageError {
+    image::ImageError::Decoding(image::error::DecodingError::new(
+        image::error::ImageFormatHint::Unknown,
+        message.into(),
+    ))
+}
+/// Runs third-party parsing or decoding so that an internal assertion on a
+/// malformed file becomes an error instead of ending the process.
+pub(crate) fn contained<T>(work: impl FnOnce() -> Result<T, Error>) -> Result<T, Error> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|_| {
+        Err(invalid(
+            "The image is damaged or uses an unsupported structure.",
+        ))
+    })
+}
+fn invalid(message: &str) -> Error {
+    Error::InvalidInput(message.into())
+}
+fn admit(width: u32, height: u32) -> Result<(), Error> {
+    if width == 0
+        || height == 0
+        || width > MAX_DIMENSION
+        || height > MAX_DIMENSION
+        || u64::from(width) * u64::from(height) > MAX_PIXELS
+    {
+        return Err(Error::TooLarge);
+    }
+    Ok(())
+}
+/// Round a sample of `bits` precision to 8 bits.
+fn eight(value: u16, bits: u32) -> u8 {
+    let max = (1u32 << bits) - 1;
+    ((u32::from(value).min(max) * 255 + max / 2) / max) as u8
+}
+
+// ISOBMFF item properties (AVIF and HEIF) --------------------------------------
+
+/// Colour, orientation and size properties of the primary item.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct ItemProperties {
+    pub width: u32,
+    pub height: u32,
+    pub icc: Option<Vec<u8>>,
+    /// CICP colour primaries, transfer characteristics, matrix coefficients.
+    pub nclx: Option<(u16, u16, u16)>,
+    /// Transformations in the order they apply.
+    pub transforms: Vec<Transform>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Transform {
+    /// Anti-clockwise quarter turns.
+    Rotate(u8),
+    /// 0 mirrors about the vertical axis (left-right); 1 about the horizontal.
+    Mirror(u8),
+}
+struct Boxes<'a>(&'a [u8]);
+impl<'a> Iterator for Boxes<'a> {
+    type Item = Result<([u8; 4], &'a [u8]), Error>;
+    fn next(&mut self) -> Option<Self::Item> {
+        let data = self.0;
+        if data.is_empty() {
+            return None;
+        }
+        let parsed = (|| {
+            if data.len() < 8 {
+                return Err(invalid("Truncated image container."));
+            }
+            let size32 = u32::from_be_bytes(data[0..4].try_into().unwrap()) as u64;
+            let kind: [u8; 4] = data[4..8].try_into().unwrap();
+            let (header, size) = match size32 {
+                0 => (8, data.len() as u64),
+                1 => {
+                    if data.len() < 16 {
+                        return Err(invalid("Truncated image container."));
+                    }
+                    (16, u64::from_be_bytes(data[8..16].try_into().unwrap()))
+                }
+                n => (8, n),
+            };
+            if size < header || size > data.len() as u64 {
+                return Err(invalid("Malformed image container."));
+            }
+            let size = size as usize;
+            let body = &data[header as usize..size];
+            Ok((kind, body, size))
+        })();
+        Some(match parsed {
+            Ok((kind, body, size)) => {
+                self.0 = &data[size..];
+                Ok((kind, body))
+            }
+            Err(e) => {
+                self.0 = &[];
+                Err(e)
+            }
+        })
+    }
+}
+fn child<'a>(data: &'a [u8], kind: &[u8; 4]) -> Result<Option<&'a [u8]>, Error> {
+    for item in Boxes(data) {
+        let (k, body) = item?;
+        if &k == kind {
+            return Ok(Some(body));
+        }
+    }
+    Ok(None)
+}
+fn be16(data: &[u8], at: usize) -> Result<u16, Error> {
+    data.get(at..at + 2)
+        .map(|b| u16::from_be_bytes(b.try_into().unwrap()))
+        .ok_or_else(|| invalid("Truncated image property."))
+}
+fn be32(data: &[u8], at: usize) -> Result<u32, Error> {
+    data.get(at..at + 4)
+        .map(|b| u32::from_be_bytes(b.try_into().unwrap()))
+        .ok_or_else(|| invalid("Truncated image property."))
+}
+
+/// Read the primary item's properties from an AVIF or HEIF file.
+pub(crate) fn item_properties(file: &[u8]) -> Result<ItemProperties, Error> {
+    let meta = child(file, b"meta")?.ok_or_else(|| invalid("The image has no metadata box."))?;
+    let meta = meta
+        .get(4..)
+        .ok_or_else(|| invalid("Truncated metadata box."))?;
+    let pitm = child(meta, b"pitm")?.ok_or_else(|| invalid("The image has no primary item."))?;
+    let primary = match pitm.first() {
+        Some(0) => u32::from(be16(pitm, 4)?),
+        Some(_) => be32(pitm, 4)?,
+        None => return Err(invalid("Truncated primary item.")),
+    };
+    let iprp = child(meta, b"iprp")?.ok_or_else(|| invalid("The image has no properties."))?;
+    let ipco = child(iprp, b"ipco")?.ok_or_else(|| invalid("The image has no properties."))?;
+    let properties: Vec<([u8; 4], &[u8])> = Boxes(ipco).collect::<Result<_, _>>()?;
+    let mut indices = Vec::new();
+    for item in Boxes(iprp) {
+        let (kind, body) = item?;
+        if &kind != b"ipma" {
+            continue;
+        }
+        let version = *body
+            .first()
+            .ok_or_else(|| invalid("Truncated property map."))?;
+        let wide = body.get(3).is_some_and(|flags| flags & 1 == 1);
+        let count = be32(body, 4)?;
+        let mut at = 8;
+        for _ in 0..count {
+            let id = if version < 1 {
+                let v = u32::from(be16(body, at)?);
+                at += 2;
+                v
+            } else {
+                let v = be32(body, at)?;
+                at += 4;
+                v
+            };
+            let n = *body
+                .get(at)
+                .ok_or_else(|| invalid("Truncated property map."))?;
+            at += 1;
+            for _ in 0..n {
+                let index = if wide {
+                    let v = be16(body, at)? & 0x7fff;
+                    at += 2;
+                    v
+                } else {
+                    let v = u16::from(
+                        *body
+                            .get(at)
+                            .ok_or_else(|| invalid("Truncated property map."))?
+                            & 0x7f,
+                    );
+                    at += 1;
+                    v
+                };
+                if id == primary && index > 0 {
+                    indices.push(usize::from(index) - 1);
+                }
+            }
+        }
+    }
+    let mut result = ItemProperties::default();
+    for index in indices {
+        let Some((kind, body)) = properties.get(index) else {
+            return Err(invalid("The image refers to a missing property."));
+        };
+        match kind {
+            b"ispe" => {
+                result.width = be32(body, 4)?;
+                result.height = be32(body, 8)?;
+            }
+            b"colr" => match body.get(0..4) {
+                Some(b"prof") | Some(b"rICC") => result.icc = Some(body[4..].to_vec()),
+                Some(b"nclx") => {
+                    result.nclx = Some((be16(body, 4)?, be16(body, 6)?, be16(body, 8)?));
+                }
+                _ => {}
+            },
+            b"irot" => result
+                .transforms
+                .push(Transform::Rotate(body.first().copied().unwrap_or(0) & 3)),
+            b"imir" => result
+                .transforms
+                .push(Transform::Mirror(body.first().copied().unwrap_or(0) & 1)),
+            _ => {}
+        }
+    }
+    if result.width == 0 || result.height == 0 {
+        return Err(invalid("The image does not state its size."));
+    }
+    Ok(result)
+}
+impl ItemProperties {
+    fn swaps(&self) -> bool {
+        self.transforms
+            .iter()
+            .filter(|t| matches!(t, Transform::Rotate(1 | 3)))
+            .count()
+            % 2
+            == 1
+    }
+    /// The displayed size, after rotation.
+    pub(crate) fn display_size(&self) -> (u32, u32) {
+        if self.swaps() {
+            (self.height, self.width)
+        } else {
+            (self.width, self.height)
+        }
+    }
+    pub(crate) fn apply(&self, mut image: DynamicImage) -> DynamicImage {
+        for t in &self.transforms {
+            image = match t {
+                Transform::Rotate(1) => image.rotate270(),
+                Transform::Rotate(2) => image.rotate180(),
+                Transform::Rotate(3) => image.rotate90(),
+                Transform::Mirror(0) => image.fliph(),
+                Transform::Mirror(_) => image.flipv(),
+                Transform::Rotate(_) => image,
+            };
+        }
+        image
+    }
+    /// An RGB profile for the item's colour, or a refusal for colour that
+    /// cannot be shown faithfully as standard-range RGB.
+    pub(crate) fn profile(&self) -> Result<Option<Vec<u8>>, Error> {
+        if let Some(icc) = &self.icc {
+            return Ok(Some(icc.clone()));
+        }
+        let Some((primaries, transfer, _)) = self.nclx else {
+            return Ok(None);
+        };
+        // HDR (PQ, HLG) would need tone mapping; refuse instead of clipping.
+        if matches!(transfer, 16 | 18) {
+            return Err(Error::Colour);
+        }
+        // sRGB-like transfers: BT.709/601 camera curves and sRGB itself.
+        if !matches!(transfer, 1 | 2 | 6 | 13 | 14 | 15) {
+            return Err(Error::Colour);
+        }
+        match primaries {
+            1 | 2 => Ok(None),
+            12 => moxcms::ColorProfile::new_display_p3()
+                .encode()
+                .map(Some)
+                .map_err(|_| Error::Colour),
+            _ => Err(Error::Colour),
+        }
+    }
+}
+
+// AVIF -------------------------------------------------------------------------------
+
+pub(crate) fn avif(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
+    // Image sequences usually carry a still cover image too; decoding only
+    // that would silently drop the animation.
+    if let Some(Ok((_, ftyp))) = Boxes(bytes).next()
+        && ftyp.len() >= 8
+        && (ftyp[..4] == *b"avis" || ftyp[8..].as_chunks::<4>().0.iter().any(|b| b == b"avis"))
+    {
+        return Err(Error::Animation);
+    }
+    let properties = item_properties(bytes)?;
+    admit(properties.width, properties.height)?;
+    let icc = properties.profile()?;
+    // Apple encoders label the alpha plane with the HEVC auxiliary URN,
+    // which AV1 readers ignore; relabel it rather than drop transparency.
+    let relabelled = standard_alpha(bytes)?;
+    let apple_alpha = relabelled.is_some();
+    let data: std::borrow::Cow<'_, [u8]> = match relabelled {
+        Some(owned) => std::borrow::Cow::Owned(owned),
+        None => std::borrow::Cow::Borrowed(bytes),
+    };
+    let parsed = avif_parse::read_avif(&mut &data[..])
+        .map_err(|_| invalid("The AVIF image could not be read."))?;
+    // The coded frame must also fit before any decoder allocation.
+    let coded = parsed
+        .primary_item_metadata()
+        .map_err(|_| invalid("The AVIF image stream could not be read."))?;
+    admit(coded.max_frame_width.get(), coded.max_frame_height.get())?;
+    let alpha = parsed.alpha_item.is_some();
+    if apple_alpha && !alpha {
+        return Err(invalid("The AVIF image's transparency could not be read."));
+    }
+    drop(parsed);
+    let (width, height) = properties.display_size();
+    Ok(LazyDecoder {
+        width,
+        height,
+        alpha,
+        icc,
+        decode: Box::new(move || {
+            let decoder = avif_decode::Decoder::from_avif(&data)
+                .map_err(|_| invalid("The AVIF image could not be decoded."))?;
+            let image = match decoder
+                .to_image()
+                .map_err(|_| invalid("The AVIF image could not be decoded."))?
+            {
+                avif_decode::Image::Rgb8(i) => {
+                    let (w, h) = (i.width() as u32, i.height() as u32);
+                    let raw = i.pixels().flat_map(|p| [p.r, p.g, p.b]).collect();
+                    DynamicImage::ImageRgb8(
+                        RgbImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?,
+                    )
+                }
+                avif_decode::Image::Rgba8(i) => {
+                    let (w, h) = (i.width() as u32, i.height() as u32);
+                    let raw = i.pixels().flat_map(|p| [p.r, p.g, p.b, p.a]).collect();
+                    DynamicImage::ImageRgba8(
+                        RgbaImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?,
+                    )
+                }
+                avif_decode::Image::Rgb16(i) => {
+                    let (w, h) = (i.width() as u32, i.height() as u32);
+                    let raw = i
+                        .pixels()
+                        .flat_map(|p| [p.r, p.g, p.b].map(|v| eight(v, 16)))
+                        .collect();
+                    DynamicImage::ImageRgb8(
+                        RgbImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?,
+                    )
+                }
+                avif_decode::Image::Rgba16(i) => {
+                    let (w, h) = (i.width() as u32, i.height() as u32);
+                    let raw = i
+                        .pixels()
+                        .flat_map(|p| [p.r, p.g, p.b, p.a].map(|v| eight(v, 16)))
+                        .collect();
+                    DynamicImage::ImageRgba8(
+                        RgbaImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?,
+                    )
+                }
+                avif_decode::Image::Gray8(i) => {
+                    let (w, h) = (i.width() as u32, i.height() as u32);
+                    let raw = i
+                        .pixels()
+                        .flat_map(|p| {
+                            let v = p.value();
+                            [v, v, v]
+                        })
+                        .collect();
+                    DynamicImage::ImageRgb8(
+                        RgbImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?,
+                    )
+                }
+                avif_decode::Image::Gray16(i) => {
+                    let (w, h) = (i.width() as u32, i.height() as u32);
+                    let raw = i
+                        .pixels()
+                        .flat_map(|p| {
+                            let v = eight(p.value(), 16);
+                            [v, v, v]
+                        })
+                        .collect();
+                    DynamicImage::ImageRgb8(
+                        RgbImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?,
+                    )
+                }
+            };
+            if (image.width(), image.height()) != (properties.width, properties.height) {
+                return Err(invalid("The AVIF image size differs from its header."));
+            }
+            Ok(properties.apply(image))
+        }),
+    })
+}
+
+// JPEG XL ----------------------------------------------------------------------------
+
+pub(crate) fn jxl(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
+    let tracker = jxl_oxide::AllocTracker::with_limit(MAX_DECODE_BYTES as usize * 4);
+    let mut image = jxl_oxide::JxlImage::builder()
+        .alloc_tracker(tracker)
+        .read(bytes)
+        .map_err(|_| invalid("The JPEG XL image could not be read."))?;
+    let (coded_w, coded_h) = (image.width(), image.height());
+    admit(coded_w, coded_h)?;
+    if image.hdr_type().is_some() {
+        return Err(Error::Colour);
+    }
+    let format = image.pixel_format();
+    if format.has_black() {
+        return Err(Error::Colour);
+    }
+    if image.num_loaded_keyframes() > 1 {
+        return Err(Error::Animation);
+    }
+    let alpha = format.has_alpha();
+    let gray = format.is_grayscale();
+    // Images described by well-known encodings render as sRGB; an embedded
+    // ICC profile is kept and handed to the shared colour path.
+    let icc = match image.original_icc() {
+        Some(icc) if !gray => Some(icc.to_vec()),
+        Some(_) => return Err(Error::Colour),
+        None => {
+            if !gray {
+                image.request_color_encoding(jxl_oxide::EnumColourEncoding::srgb(
+                    jxl_oxide::RenderingIntent::Relative,
+                ));
+            }
+            None
+        }
+    };
+    let orientation = image.image_header().metadata.orientation;
+    let (width, height) = if orientation >= 5 {
+        (coded_h, coded_w)
+    } else {
+        (coded_w, coded_h)
+    };
+    Ok(LazyDecoder {
+        width,
+        height,
+        alpha,
+        icc,
+        decode: Box::new(move || {
+            let render = image
+                .render_frame(0)
+                .map_err(|_| invalid("The JPEG XL image could not be decoded."))?;
+            let mut stream = render.stream();
+            let (w, h, channels) = (stream.width(), stream.height(), stream.channels() as usize);
+            let mut samples = vec![0u8; w as usize * h as usize * channels];
+            stream.write_to_buffer(&mut samples);
+            let image = match (channels, gray) {
+                (1, true) => DynamicImage::ImageLuma8(
+                    image::GrayImage::from_raw(w, h, samples).ok_or(Error::InvalidOutput)?,
+                ),
+                (2, true) => DynamicImage::ImageLumaA8(
+                    image::GrayAlphaImage::from_raw(w, h, samples).ok_or(Error::InvalidOutput)?,
+                ),
+                (3, false) => DynamicImage::ImageRgb8(
+                    RgbImage::from_raw(w, h, samples).ok_or(Error::InvalidOutput)?,
+                ),
+                (4, false) => DynamicImage::ImageRgba8(
+                    RgbaImage::from_raw(w, h, samples).ok_or(Error::InvalidOutput)?,
+                ),
+                _ => return Err(Error::Colour),
+            };
+            Ok(image)
+        }),
+    })
+}
+
+// JPEG 2000 ----------------------------------------------------------------------------
+
+/// The contiguous codestream: the whole of a raw J2K file, or the `jp2c` box.
+fn jp2_codestream(bytes: &[u8]) -> Result<&[u8], Error> {
+    if bytes.starts_with(&[0xff, 0x4f]) {
+        return Ok(bytes);
+    }
+    for item in Boxes(bytes) {
+        let (kind, body) = item?;
+        if &kind == b"jp2c" {
+            return Ok(body);
+        }
+    }
+    Err(invalid("The JPEG 2000 file has no image data."))
+}
+
+pub(crate) fn jp2(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
+    // JPEG 2000 decodes progressively, so a cut file still yields a blurred
+    // image. Require the end-of-codestream marker rather than accept that.
+    if !jp2_codestream(bytes)?.ends_with(&[0xff, 0xd9]) {
+        return Err(invalid("The JPEG 2000 image is incomplete."));
+    }
+    let settings = hayro_jpeg2000::DecodeSettings::default();
+    let header = hayro_jpeg2000::Image::new(bytes, &settings)
+        .map_err(|_| invalid("The JPEG 2000 image could not be read."))?;
+    let (width, height) = (header.width(), header.height());
+    admit(width, height)?;
+    let alpha = header.has_alpha();
+    let icc = match header.color_space() {
+        hayro_jpeg2000::ColorSpace::Gray | hayro_jpeg2000::ColorSpace::RGB => None,
+        hayro_jpeg2000::ColorSpace::Icc {
+            profile,
+            num_channels: 3,
+        } => Some(profile.clone()),
+        _ => return Err(Error::Colour),
+    };
+    let channels = header.color_space().num_channels() as usize + usize::from(alpha);
+    drop(header);
+    Ok(LazyDecoder {
+        width,
+        height,
+        alpha,
+        icc,
+        decode: Box::new(move || {
+            let image = hayro_jpeg2000::Image::new(bytes, &settings)
+                .map_err(|_| invalid("The JPEG 2000 image could not be read."))?;
+            let mut context = hayro_jpeg2000::DecoderContext::default();
+            let decoded = image
+                .decode(&mut context)
+                .map_err(|_| invalid("The JPEG 2000 image could not be decoded."))?;
+            let samples = decoded.data_u8();
+            let pixels = width as usize * height as usize;
+            if samples.len() != pixels * channels {
+                return Err(invalid("The JPEG 2000 image has an unexpected layout."));
+            }
+            Ok(match channels {
+                1 => DynamicImage::ImageLuma8(
+                    image::GrayImage::from_raw(width, height, samples)
+                        .ok_or(Error::InvalidOutput)?,
+                ),
+                2 => DynamicImage::ImageLumaA8(
+                    image::GrayAlphaImage::from_raw(width, height, samples)
+                        .ok_or(Error::InvalidOutput)?,
+                ),
+                3 => DynamicImage::ImageRgb8(
+                    RgbImage::from_raw(width, height, samples).ok_or(Error::InvalidOutput)?,
+                ),
+                4 => DynamicImage::ImageRgba8(
+                    RgbaImage::from_raw(width, height, samples).ok_or(Error::InvalidOutput)?,
+                ),
+                _ => return Err(Error::Colour),
+            })
+        }),
+    })
+}
+
+/// Recognise the containers handled here from their leading bytes.
+pub(crate) fn sniff(bytes: &[u8]) -> Option<crate::Format> {
+    if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" {
+        let brands = &bytes[8..bytes.len().min(64)];
+        let has = |b: &[u8; 4]| brands.as_chunks::<4>().0.iter().any(|c| c == b);
+        if has(b"avif") {
+            return Some(crate::Format::Avif);
+        }
+        if has(b"jxl ") {
+            return Some(crate::Format::Jxl);
+        }
+    }
+    if bytes.starts_with(&[0xff, 0x0a]) || bytes.starts_with(b"\x00\x00\x00\x0cJXL \r\n\x87\n") {
+        return Some(crate::Format::Jxl);
+    }
+    if bytes.starts_with(b"\x00\x00\x00\x0cjP  \r\n\x87\n")
+        || bytes.starts_with(&[0xff, 0x4f, 0xff, 0x51])
+    {
+        return Some(crate::Format::Jp2);
+    }
+    None
+}
+
+// EXIF ---------------------------------------------------------------------------------
+
+/// The TIFF-structured EXIF payload of an AVIF/HEIF `Exif` item or a JPEG XL
+/// `Exif` box, without its 4-byte header offset. `None` when there is none.
+pub(crate) fn exif(bytes: &[u8], format: crate::Format) -> Result<Option<&[u8]>, Error> {
+    if format == crate::Format::Jp2 {
+        return jp2_exif(bytes);
+    }
+    let payload = match format {
+        crate::Format::Jxl => {
+            let mut found = None;
+            if bytes.starts_with(b"\x00\x00\x00\x0cJXL ") {
+                for item in Boxes(bytes) {
+                    let (kind, body) = item?;
+                    if &kind == b"brob" && body.starts_with(b"Exif") {
+                        return Err(invalid(
+                            "This JPEG XL file stores its EXIF compressed, which Filewirl can't read yet.",
+                        ));
+                    }
+                    if &kind == b"Exif" {
+                        if found.is_some() {
+                            return Err(invalid("The image has more than one EXIF block."));
+                        }
+                        found = Some(body);
+                    }
+                }
+            }
+            found
+        }
+        _ => isobmff_exif(bytes)?,
+    };
+    let Some(payload) = payload else {
+        return Ok(None);
+    };
+    let offset = be32(payload, 0)? as usize;
+    let tiff = payload
+        .get(4 + offset..)
+        .ok_or_else(|| invalid("The EXIF block is truncated."))?;
+    let tiff = tiff.strip_prefix(b"Exif\0\0").unwrap_or(tiff);
+    if !(tiff.starts_with(b"II*\0") || tiff.starts_with(b"MM\0*")) {
+        return Err(invalid("The EXIF block is malformed."));
+    }
+    Ok(Some(tiff))
+}
+fn isobmff_exif(file: &[u8]) -> Result<Option<&[u8]>, Error> {
+    let Some(meta) = child(file, b"meta")? else {
+        return Ok(None);
+    };
+    let meta = meta
+        .get(4..)
+        .ok_or_else(|| invalid("Truncated metadata box."))?;
+    // Item ids whose type is Exif.
+    let Some(iinf) = child(meta, b"iinf")? else {
+        return Ok(None);
+    };
+    let version = *iinf
+        .first()
+        .ok_or_else(|| invalid("Truncated item list."))?;
+    let entries = if version == 0 {
+        iinf.get(6..)
+    } else {
+        iinf.get(8..)
+    }
+    .ok_or_else(|| invalid("Truncated item list."))?;
+    let mut ids = Vec::new();
+    for item in Boxes(entries) {
+        let (kind, body) = item?;
+        if &kind != b"infe" || body.first().copied().unwrap_or(0) < 2 {
+            continue;
+        }
+        let (id, at) = if body[0] == 2 {
+            (u32::from(be16(body, 4)?), 8)
+        } else {
+            (be32(body, 4)?, 10)
+        };
+        if body.get(at..at + 4) == Some(b"Exif") {
+            ids.push(id);
+        }
+    }
+    let Some(&id) = ids.first() else {
+        return Ok(None);
+    };
+    if ids.len() > 1 {
+        return Err(invalid("The image has more than one EXIF block."));
+    }
+    let iloc = child(meta, b"iloc")?.ok_or_else(|| invalid("The image has no item locations."))?;
+    let version = *iloc
+        .first()
+        .ok_or_else(|| invalid("Truncated item locations."))?;
+    let sizes = *iloc
+        .get(4)
+        .ok_or_else(|| invalid("Truncated item locations."))?;
+    let more = *iloc
+        .get(5)
+        .ok_or_else(|| invalid("Truncated item locations."))?;
+    let (offset_size, length_size, base_size) = (sizes >> 4, sizes & 15, more >> 4);
+    let index_size = if version >= 1 { more & 15 } else { 0 };
+    let read = |at: &mut usize, n: u8| -> Result<u64, Error> {
+        let value = match n {
+            0 => 0,
+            4 => u64::from(be32(iloc, *at)?),
+            8 => {
+                let hi = u64::from(be32(iloc, *at)?);
+                (hi << 32) | u64::from(be32(iloc, *at + 4)?)
+            }
+            _ => return Err(invalid("Unsupported item location size.")),
+        };
+        *at += usize::from(n);
+        Ok(value)
+    };
+    let mut at = 6;
+    let count = if version < 2 {
+        let v = u32::from(be16(iloc, at)?);
+        at += 2;
+        v
+    } else {
+        let v = be32(iloc, at)?;
+        at += 4;
+        v
+    };
+    for _ in 0..count.min(100_000) {
+        let item = if version < 2 {
+            let v = u32::from(be16(iloc, at)?);
+            at += 2;
+            v
+        } else {
+            let v = be32(iloc, at)?;
+            at += 4;
+            v
+        };
+        let method = if version >= 1 {
+            let v = be16(iloc, at)? & 15;
+            at += 2;
+            v
+        } else {
+            0
+        };
+        at += 2; // data reference index
+        let base = read(&mut at, base_size)?;
+        let extents = be16(iloc, at)?;
+        at += 2;
+        let mut spans = Vec::new();
+        for _ in 0..extents {
+            read(&mut at, index_size)?;
+            let offset = read(&mut at, offset_size)?;
+            let length = read(&mut at, length_size)?;
+            spans.push((offset, length));
+        }
+        if item != id {
+            continue;
+        }
+        if method != 0 || spans.len() != 1 {
+            return Err(invalid("This EXIF block layout is not supported yet."));
+        }
+        let (offset, length) = spans[0];
+        let start = base
+            .checked_add(offset)
+            .ok_or_else(|| invalid("Malformed EXIF location."))?;
+        let end = start
+            .checked_add(length)
+            .ok_or_else(|| invalid("Malformed EXIF location."))?;
+        if length == 0 || length > 4 * 1024 * 1024 {
+            return Err(invalid("The EXIF block exceeds its supported bounds."));
+        }
+        return file
+            .get(start as usize..end as usize)
+            .map(Some)
+            .ok_or_else(|| invalid("The EXIF block is truncated."));
+    }
+    Err(invalid("The EXIF block has no location."))
+}
+
+/// EXIF in a JP2 `uuid` box tagged `JpgTiffExif->JP2`, as cameras and
+/// editors write it. Raw codestreams carry no metadata.
+fn jp2_exif(bytes: &[u8]) -> Result<Option<&[u8]>, Error> {
+    if !bytes.starts_with(b"\x00\x00\x00\x0cjP  ") {
+        return Ok(None);
+    }
+    let mut found = None;
+    for item in Boxes(bytes) {
+        let (kind, body) = item?;
+        if &kind == b"uuid" && body.starts_with(b"JpgTiffExif->JP2") {
+            if found.is_some() {
+                return Err(invalid("The image has more than one EXIF block."));
+            }
+            let tiff = &body[16..];
+            let tiff = tiff.strip_prefix(b"Exif\0\0").unwrap_or(tiff);
+            if !(tiff.starts_with(b"II*\0") || tiff.starts_with(b"MM\0*")) {
+                return Err(invalid("The EXIF block is malformed."));
+            }
+            found = Some(tiff);
+        }
+    }
+    Ok(found)
+}
+
+const HEVC_ALPHA: &[u8] = b"urn:mpeg:hevc:2015:auxid:1";
+const AV1_ALPHA: &[u8] = b"urn:mpeg:mpegB:cicp:systems:auxiliary:alpha";
+
+/// A box's kind, start, header length and end within its file.
+type Span = ([u8; 4], usize, usize, usize);
+/// Child boxes of `file[from..to]`.
+fn spans(file: &[u8], from: usize, to: usize) -> Result<Vec<Span>, Error> {
+    let mut out = Vec::new();
+    let mut at = from;
+    for item in Boxes(&file[from..to]) {
+        let (kind, body) = item?;
+        let body_start = body.as_ptr() as usize - file.as_ptr() as usize;
+        let end = body_start + body.len();
+        out.push((kind, at, body_start - at, end));
+        at = end;
+    }
+    Ok(out)
+}
+
+fn first(boxes: &[Span], kind: &[u8; 4]) -> Option<(usize, usize, usize)> {
+    boxes.iter().find(|b| &b.0 == kind).map(|b| (b.1, b.2, b.3))
+}
+
+/// Grows the size field of the box at `start` by `by` bytes.
+fn grow(out: &mut [u8], start: usize, header: usize, by: u64) -> Result<(), Error> {
+    if header == 16 {
+        let size = u64::from_be_bytes(out[start + 8..start + 16].try_into().unwrap());
+        out[start + 8..start + 16].copy_from_slice(&(size + by).to_be_bytes());
+    } else {
+        let size = u32::from_be_bytes(out[start..start + 4].try_into().unwrap());
+        if size != 0 {
+            let size = u32::try_from(u64::from(size) + by)
+                .map_err(|_| invalid("Malformed image container."))?;
+            out[start..start + 4].copy_from_slice(&size.to_be_bytes());
+        }
+    }
+    Ok(())
+}
+
+/// A copy of an AVIF whose HEVC-labelled alpha properties carry the AV1
+/// alpha URN, with box sizes and item offsets moved to match. `None` when
+/// no property needs relabelling.
+fn standard_alpha(file: &[u8]) -> Result<Option<Vec<u8>>, Error> {
+    let top = spans(file, 0, file.len())?;
+    let Some((ms, mh, me)) = first(&top, b"meta") else {
+        return Ok(None);
+    };
+    let meta = spans(file, ms + mh + 4, me)?;
+    let Some((ps, ph, pe)) = first(&meta, b"iprp") else {
+        return Ok(None);
+    };
+    let Some((cs, ch, ce)) = first(&spans(file, ps + ph, pe)?, b"ipco") else {
+        return Ok(None);
+    };
+    let hits: Vec<_> = spans(file, cs + ch, ce)?
+        .into_iter()
+        .filter(|b| {
+            let urn = b.1 + b.2 + 4;
+            &b.0 == b"auxC"
+                && file
+                    .get(urn..b.3)
+                    .is_some_and(|v| v.starts_with(HEVC_ALPHA))
+                && file.get(urn + HEVC_ALPHA.len()) == Some(&0)
+        })
+        .collect();
+    if hits.is_empty() {
+        return Ok(None);
+    }
+    let step = (AV1_ALPHA.len() - HEVC_ALPHA.len()) as u64;
+    let total = step * hits.len() as u64;
+    let mut out = file.to_vec();
+    // Item data after the property list moves; data inside it cannot be relocated.
+    let (ls, lh, le) =
+        first(&meta, b"iloc").ok_or_else(|| invalid("The image has no item locations."))?;
+    for (at, size) in iloc_offsets(file, ls + lh, le)? {
+        let read = |b: &[u8]| -> u64 {
+            if size == 4 {
+                u64::from(u32::from_be_bytes(b[at..at + 4].try_into().unwrap()))
+            } else {
+                u64::from_be_bytes(b[at..at + 8].try_into().unwrap())
+            }
+        };
+        let value = read(file);
+        if value >= ce as u64 {
+            let moved = value + total;
+            if size == 4 {
+                let moved =
+                    u32::try_from(moved).map_err(|_| invalid("Malformed image container."))?;
+                out[at..at + 4].copy_from_slice(&moved.to_be_bytes());
+            } else {
+                out[at..at + 8].copy_from_slice(&moved.to_be_bytes());
+            }
+        } else if value >= cs as u64 {
+            return Err(invalid("The AVIF image's transparency could not be read."));
+        }
+    }
+    grow(&mut out, ms, mh, total)?;
+    grow(&mut out, ps, ph, total)?;
+    grow(&mut out, cs, ch, total)?;
+    for hit in &hits {
+        grow(&mut out, hit.1, hit.2, step)?;
+    }
+    let mut result = Vec::with_capacity(out.len() + total as usize);
+    let mut copied = 0;
+    for hit in &hits {
+        let urn = hit.1 + hit.2 + 4;
+        result.extend_from_slice(&out[copied..urn]);
+        result.extend_from_slice(AV1_ALPHA);
+        copied = urn + HEVC_ALPHA.len();
+    }
+    result.extend_from_slice(&out[copied..]);
+    Ok(Some(result))
+}
+
+/// Positions and widths of the absolute file offsets in an `iloc` body
+/// (construction method 0 only).
+fn iloc_offsets(file: &[u8], from: usize, to: usize) -> Result<Vec<(usize, usize)>, Error> {
+    let iloc = &file[from..to];
+    let version = *iloc
+        .first()
+        .ok_or_else(|| invalid("Truncated item locations."))?;
+    let sizes = *iloc
+        .get(4)
+        .ok_or_else(|| invalid("Truncated item locations."))?;
+    let more = *iloc
+        .get(5)
+        .ok_or_else(|| invalid("Truncated item locations."))?;
+    let (offset_size, length_size, base_size) = (
+        usize::from(sizes >> 4),
+        usize::from(sizes & 15),
+        usize::from(more >> 4),
+    );
+    let index_size = if version >= 1 {
+        usize::from(more & 15)
+    } else {
+        0
+    };
+    for n in [offset_size, length_size, base_size, index_size] {
+        if ![0, 4, 8].contains(&n) {
+            return Err(invalid("Unsupported item location size."));
+        }
+    }
+    let value = |at: usize, n: usize| -> Result<u64, Error> {
+        Ok(match n {
+            0 => 0,
+            4 => u64::from(be32(iloc, at)?),
+            _ => (u64::from(be32(iloc, at)?) << 32) | u64::from(be32(iloc, at + 4)?),
+        })
+    };
+    let mut at = 6;
+    let count = if version < 2 {
+        at += 2;
+        u32::from(be16(iloc, 6)?)
+    } else {
+        at += 4;
+        be32(iloc, 6)?
+    };
+    let mut out = Vec::new();
+    for _ in 0..count.min(100_000) {
+        at += if version < 2 { 2 } else { 4 };
+        let method = if version >= 1 {
+            at += 2;
+            be16(iloc, at - 2)? & 15
+        } else {
+            0
+        };
+        at += 2;
+        let base_at = at;
+        let base = value(at, base_size)?;
+        at += base_size;
+        let extents = be16(iloc, at)?;
+        at += 2;
+        for _ in 0..extents {
+            at += index_size;
+            if method == 0 {
+                if base_size > 0 && base > 0 {
+                    // Extent offsets are relative to the base; move the base once.
+                } else if offset_size > 0 {
+                    out.push((from + at, offset_size));
+                } else {
+                    return Err(invalid("Unsupported item location."));
+                }
+            }
+            at += offset_size + length_size;
+        }
+        if method == 0 && base_size > 0 && base > 0 {
+            out.push((from + base_at, base_size));
+        }
+    }
+    if at > iloc.len() {
+        return Err(invalid("Truncated item locations."));
+    }
+    Ok(out)
+}

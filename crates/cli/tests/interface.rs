@@ -1068,3 +1068,51 @@ fn image_pdf_worker_publishes_real_counts_and_rejects_invalid_requests() {
     assert_eq!(std::fs::read(&input).unwrap(), original);
     assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 2);
 }
+
+#[test]
+fn damaged_avif_files_end_the_worker_without_partial_output() {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../core/tests/fixtures/modern/apple-alpha.avif");
+    let bytes = std::fs::read(fixture).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let mut decoded = 0;
+    for at in (16..bytes.len()).step_by(5).chain(
+        [bytes.len() / 2, bytes.len() - 1]
+            .into_iter()
+            .map(|n| n + bytes.len()),
+    ) {
+        let damaged = if at >= bytes.len() {
+            bytes[..at - bytes.len()].to_vec()
+        } else {
+            let mut damaged = bytes.clone();
+            damaged[at] ^= 0x5a;
+            damaged
+        };
+        let job = dir.path().join(format!("job-{at}"));
+        std::fs::create_dir(&job).unwrap();
+        let input = job.join("damaged.avif");
+        std::fs::write(&input, &damaged).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+            .args(["convert", input.to_str().unwrap(), "--to", "png"])
+            .output()
+            .unwrap();
+        let files: Vec<_> = std::fs::read_dir(&job)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        if out.status.success() {
+            // Damage the decoder tolerates still yields one complete PNG.
+            decoded += 1;
+            assert_eq!(files.len(), 2);
+            image::open(job.join("damaged.png")).unwrap();
+        } else {
+            assert_eq!(
+                files,
+                vec![std::ffi::OsString::from("damaged.avif")],
+                "{at}"
+            );
+        }
+        assert_eq!(std::fs::read(&input).unwrap(), damaged);
+    }
+    assert!(decoded < 100);
+}

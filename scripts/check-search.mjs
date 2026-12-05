@@ -11,6 +11,11 @@ const first = (q) => searchTools(q, registry).results[0];
 const cases = [
   ["HEIC to JPG", null, /HEIC/],
   ["png to jpg", "convert", null, { format: "jpeg" }],
+  ["avif to jpg", "convert", null, { format: "jpeg" }],
+  ["jxl to png", "convert", null, { format: "png" }],
+  ["jpeg2000 to jpg", "convert", null, { format: "jpeg" }],
+  ["j2k to png", "convert", null, { format: "png" }],
+  ["png to avif", null, /Saving as AVIF isn't available yet/],
   ["convert webp into png", "convert", null, { format: "png" }],
   ["jpg to pdf", "images-pdf"],
   ["combine photos into pdf", "images-pdf"],
