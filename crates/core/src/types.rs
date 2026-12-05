@@ -26,6 +26,12 @@ pub enum Format {
     Gif,
     /// Input-only vector format. Outputs must use a raster format.
     Svg,
+    /// AVIF still images.
+    Avif,
+    /// JPEG XL still images; input only.
+    Jxl,
+    /// JPEG 2000 (JP2 container or raw codestream); input only.
+    Jp2,
 }
 impl Format {
     pub const ALL: [Self; 7] = [
@@ -37,7 +43,7 @@ impl Format {
         Self::Ico,
         Self::Gif,
     ];
-    pub const INPUTS: [Self; 8] = [
+    pub const INPUTS: [Self; 11] = [
         Self::Jpeg,
         Self::Png,
         Self::Webp,
@@ -46,7 +52,14 @@ impl Format {
         Self::Ico,
         Self::Gif,
         Self::Svg,
+        Self::Avif,
+        Self::Jxl,
+        Self::Jp2,
     ];
+    /// Formats decoded by Filewirl's own modern-codec adapters.
+    pub fn is_modern(self) -> bool {
+        matches!(self, Self::Avif | Self::Jxl | Self::Jp2)
+    }
     pub fn extension(self) -> &'static str {
         match self {
             Self::Jpeg => "jpg",
@@ -57,6 +70,9 @@ impl Format {
             Self::Ico => "ico",
             Self::Gif => "gif",
             Self::Svg => "svg",
+            Self::Avif => "avif",
+            Self::Jxl => "jxl",
+            Self::Jp2 => "jp2",
         }
     }
     pub fn supports_icc(self) -> bool {
@@ -71,10 +87,11 @@ impl Format {
             Self::Bmp => image::ImageFormat::Bmp,
             Self::Ico => image::ImageFormat::Ico,
             Self::Gif => image::ImageFormat::Gif,
-            Self::Svg => {
-                return Err(Error::InvalidOptions(
-                    "SVG is an input format. Choose a raster output.".into(),
-                ));
+            Self::Svg | Self::Avif | Self::Jxl | Self::Jp2 => {
+                return Err(Error::InvalidOptions(format!(
+                    "{} is an input format here. Choose another output.",
+                    self.extension().to_uppercase()
+                )));
             }
         })
     }
@@ -96,6 +113,9 @@ impl FromStr for Format {
             "ico" => Ok(Self::Ico),
             "gif" => Ok(Self::Gif),
             "svg" => Ok(Self::Svg),
+            "avif" => Ok(Self::Avif),
+            "jxl" => Ok(Self::Jxl),
+            "jp2" | "j2k" | "j2c" | "jpf" | "jpx" => Ok(Self::Jp2),
             _ => Err("Choose jpeg, png, webp, tiff, bmp, ico or gif.".into()),
         }
     }
@@ -662,11 +682,20 @@ pub struct Request {
 #[serde(deny_unknown_fields, rename_all = "snake_case")]
 pub enum FileOperation {
     Checksum,
-    Palette { colours: u8 },
+    Palette {
+        colours: u8,
+    },
     Metadata,
     AnimationInfo,
-    ExtractFrame { index: u16 },
+    ExtractFrame {
+        index: u16,
+    },
     ExtractFrames,
+    /// A bounded PNG preview, for decoders that must not run inside the app.
+    Preview {
+        width: u16,
+        height: u16,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -843,7 +872,7 @@ pub enum Error {
     #[error("This file is too large for the current image limits.")]
     TooLarge,
     #[error(
-        "This engine supports static JPEG, PNG, WebP, single-page 8-bit TIFF, sRGB BMP, ICO, single-frame GIF and self-contained static SVG images."
+        "This engine supports static JPEG, PNG, WebP, AVIF, JPEG XL, JPEG 2000, single-page 8-bit TIFF, sRGB BMP, ICO, single-frame GIF and self-contained static SVG images."
     )]
     Unsupported,
     #[error("Animated or multi-image inputs require an animation-aware engine.")]

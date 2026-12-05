@@ -40,19 +40,22 @@ const FORMATS: Record<string, string> = {
   jpg: "jpeg", jpeg: "jpeg", jpe: "jpeg", jfif: "jpeg", png: "png", webp: "webp",
   tif: "tiff", tiff: "tiff", bmp: "bmp", ico: "ico", icon: "ico", favicon: "ico", gif: "gif",
   svg: "svg", pdf: "pdf", heic: "heic", heif: "heic", avif: "avif", jxl: "jxl",
-  jp2: "jp2", raw: "raw", dng: "raw", cr2: "raw", nef: "raw", arw: "raw",
+  jp2: "jp2", j2k: "jp2", jpeg2000: "jp2", jpegxl: "jxl", raw: "raw", dng: "raw", cr2: "raw", nef: "raw", arw: "raw",
   mp4: "video", mov: "video", mkv: "video", webm: "video", avi: "video",
   mp3: "audio", wav: "audio", flac: "audio", aac: "audio", m4a: "audio", ogg: "audio", opus: "audio",
   docx: "document", doc: "document", odt: "document", pptx: "document", xlsx: "document", txt: "document",
   zip: "archive", rar: "archive", "7z": "archive", tar: "archive",
 };
+/** Formats Filewirl opens but cannot save yet. */
+const INPUT_ONLY: Record<string, string> = {
+  avif: "Saving as AVIF isn't available yet. Filewirl opens AVIF files and saves them as JPG, PNG, WebP and more.",
+  jxl: "Saving as JPEG XL isn't available yet. Filewirl opens JPEG XL files and saves them as JPG, PNG, WebP and more.",
+  jp2: "Saving as JPEG 2000 isn't available yet. Filewirl opens JPEG 2000 files and saves them as JPG, PNG, WebP and more.",
+};
 const OUTPUTS = new Set(["jpeg", "png", "webp", "tiff", "bmp", "ico", "gif"]);
 const LABEL: Record<string, string> = { jpeg: "JPG", png: "PNG", webp: "WebP", tiff: "TIFF", bmp: "BMP", ico: "ICO", gif: "GIF", svg: "SVG", pdf: "PDF", heic: "HEIC", avif: "AVIF", jxl: "JPEG XL", jp2: "JPEG 2000", raw: "camera RAW" };
 const PLANNED: Record<string, string> = {
   heic: "HEIC and HEIF photos aren't supported yet. They're next on the image roadmap.",
-  avif: "AVIF isn't supported yet. It's next on the image roadmap.",
-  jxl: "JPEG XL isn't supported yet.",
-  jp2: "JPEG 2000 isn't supported yet.",
   raw: "Camera RAW files aren't supported yet.",
   video: "Video tools are planned. Filewirl handles images and PDFs today.",
   audio: "Audio tools are planned. Filewirl handles images and PDFs today.",
@@ -169,6 +172,7 @@ function understand(query: string) {
     const source = from ?? (["photo", "photos", "image", "images", "picture", "pictures", "pics", "scan", "scans"].includes(pair[1]) ? "image" : undefined);
     if (from && PLANNED[from]) notice = PLANNED[from];
     else if (PLANNED[to]) notice = PLANNED[to];
+    else if (INPUT_ONLY[to]) notice = INPUT_ONLY[to];
     else if (source === "pdf" && to !== "pdf") notice = "Turning PDF pages into images is planned. Filewirl can preview PDF pages today.";
     else if (to === "pdf" && source && source !== "pdf") found.push({ id: "images-pdf", summary: from ? `${LABEL[from]} pages` : undefined, boost: 9 });
     else if (OUTPUTS.has(to) && source) {

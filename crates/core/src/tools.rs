@@ -24,6 +24,9 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             Format::Ico => "ico",
             Format::Gif => "gif",
             Format::Svg => "svg",
+            Format::Avif => "avif",
+            Format::Jxl => "jxl",
+            Format::Jp2 => "jp2",
         })
         .collect::<Vec<_>>();
     let records = [
@@ -326,7 +329,16 @@ mod tests {
         assert!(
             tools
                 .iter()
-                .all(|t| !t.input_formats.contains(&"heic") && !t.input_formats.contains(&"avif"))
+                .all(|t| !t.input_formats.contains(&"heic") && !t.input_formats.contains(&"raw"))
         );
+        // Decoded modern formats reach the pixel tools, but are never offered as outputs.
+        let convert = tools.iter().find(|t| t.id == "convert").unwrap();
+        for format in ["avif", "jxl", "jp2"] {
+            assert!(convert.input_formats.contains(&format));
+        }
+        for capability in crate::capabilities() {
+            assert!(!capability.output_format.is_modern());
+            assert!(capability.input_formats.contains(&Format::Avif));
+        }
     }
 }

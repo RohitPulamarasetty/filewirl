@@ -31,6 +31,13 @@ required transitive license texts are retained in both Rust inventories. System
 font discovery and external SVG image loading are disabled. Filewirl Sans retains
 its OFL terms when used for SVG text as well as watermarks.
 
+Modern image input uses pure-Rust decoders: avif-decode 3.0.0 (BSD-3-Clause)
+with avif-parse 2.1.0 (MPL-2.0) and rav1d 1.1.0 (BSD-2-Clause) for AVIF,
+jxl-oxide 0.12.6 (MIT OR Apache-2.0) for JPEG XL and hayro-jpeg2000 0.5.0
+(MIT OR Apache-2.0) for JPEG 2000. Their exact transitive notices, including
+imgref and to_method under CC0, are retained in both Rust inventories. Building
+rav1d's optional x86 assembly needs NASM; Apple silicon builds need nothing extra.
+
 Image-to-PDF creation uses lopdf 0.48.0 under MIT, with default features disabled.
 Its pinned transitive dependencies, including encoding_rs's additional BSD terms,
 retain their full notices in both Rust inventories. The PDFKit acceptance probe

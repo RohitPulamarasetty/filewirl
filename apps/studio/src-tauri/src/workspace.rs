@@ -386,6 +386,16 @@ struct JobResults {
 }
 
 fn preview(path: &std::path::Path, width: u32, height: u32) -> Option<String> {
+    if filewirl_core::decodes_out_of_process(path) {
+        let png = runner::preview(
+            path,
+            width.try_into().ok()?,
+            height.try_into().ok()?,
+            &ActiveJob::default(),
+        )
+        .ok()?;
+        return Some(format!("data:image/png;base64,{png}"));
+    }
     let result = filewirl_core::make_preview(path, width, height, &Cancellation::default()).ok()?;
     Some(format!(
         "data:image/png;base64,{}",
@@ -757,6 +767,7 @@ async fn choose_watermark(
                 "Image watermark",
                 &[
                     "jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp", "ico", "gif", "svg",
+                    "avif", "jxl", "jp2", "j2k",
                 ],
             )
             .blocking_pick_file()
@@ -806,6 +817,7 @@ async fn choose_images(
                 "Static images",
                 &[
                     "jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp", "ico", "gif", "svg",
+                    "avif", "jxl", "jp2", "j2k",
                 ],
             )
             .blocking_pick_files()
@@ -1468,18 +1480,21 @@ async fn preview_edits(
                 return Err("The temporary preview result could not be validated.".into());
             }
             worker.cancellation().check().map_err(|e| e.to_string())?;
-            let image = match filewirl_core::make_preview(
-                &done.output,
-                2048,
-                2048,
-                worker.cancellation(),
-            ) {
-                Ok(preview) => Some(format!(
+            let image = if filewirl_core::decodes_out_of_process(&done.output) {
+                let job = ActiveJob::default();
+                Some(format!(
                     "data:image/png;base64,{}",
-                    STANDARD.encode(preview.png)
-                )),
-                Err(filewirl_core::Error::Colour) => None,
-                Err(error) => return Err(error.to_string()),
+                    runner::preview(&done.output, 2048, 2048, &job)?
+                ))
+            } else {
+                match filewirl_core::make_preview(&done.output, 2048, 2048, worker.cancellation()) {
+                    Ok(preview) => Some(format!(
+                        "data:image/png;base64,{}",
+                        STANDARD.encode(preview.png)
+                    )),
+                    Err(filewirl_core::Error::Colour) => None,
+                    Err(error) => return Err(error.to_string()),
+                }
             };
             if verify {
                 *hash.lock().unwrap() = Some(

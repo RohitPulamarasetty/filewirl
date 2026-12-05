@@ -8,6 +8,7 @@ pub use animation::{
 };
 mod codec;
 mod combine;
+mod modern;
 mod split;
 pub use combine::*;
 pub use split::*;
@@ -84,6 +85,28 @@ fn open_regular(path: &Path) -> Result<File, Error> {
 }
 
 /// Streaming SHA-256; does not load a file into memory or alter it.
+/// Whether decoding this file's pixels should happen in a worker process.
+/// The AV1 decoder reaches C-ABI code where a fault on a damaged file
+/// aborts its process instead of returning an error.
+pub fn decodes_out_of_process(path: &Path) -> bool {
+    // Never open a FIFO or device here: opening one can block.
+    if !fs::metadata(path).is_ok_and(|m| m.is_file()) {
+        return false;
+    }
+    let mut header = [0; 64];
+    let Ok(file) = fs::File::open(path) else {
+        return false;
+    };
+    let mut read = 0;
+    let mut file = file.take(64);
+    while let Ok(n) = file.read(&mut header[read..]) {
+        if n == 0 {
+            break;
+        }
+        read += n;
+    }
+    modern::sniff(&header[..read]) == Some(Format::Avif)
+}
 pub fn checksum(path: &Path, cancel: &Cancellation) -> Result<String, Error> {
     checksum_with_progress(path, cancel, |_, _| {}).map(|result| result.sha256)
 }
@@ -164,7 +187,9 @@ pub fn capabilities() -> Vec<Capability> {
                 Format::Gif => {
                     "Single-frame GIF with colour quantization and explicit partial-alpha policy"
                 }
-                Format::Svg => unreachable!("SVG is input-only"),
+                Format::Svg | Format::Avif | Format::Jxl | Format::Jp2 => {
+                    unreachable!("input-only format")
+                }
                 Format::Ico => {
                     "ICO with PNG images up to 256 pixels; imports select the largest image"
                 }
