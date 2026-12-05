@@ -30,6 +30,7 @@ fn main() {
             "compatible_image_tools",
             "open_result",
             "open_wirl_settings",
+            "open_author_page",
             "preview_edits",
             "extract_palette",
             "inspect_image_metadata",

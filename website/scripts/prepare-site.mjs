@@ -98,7 +98,8 @@ for (const [file, path, title, description] of pages) {
       author: {
         "@type": "Person",
         name: "Rohit Kumar Pulamarasetty",
-        url: "https://github.com/RohitPulamarasetty",
+        url: "https://linktr.ee/rohitpulamarasetty",
+        sameAs: ["https://github.com/RohitPulamarasetty"],
       },
     },
     ...(path === "/"

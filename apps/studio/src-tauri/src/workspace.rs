@@ -2150,6 +2150,30 @@ async fn split_image(
         bytes: done.bytes,
     })
 }
+/// The author's page. A fixed address, so the page can never ask Studio to open
+/// an arbitrary link.
+const AUTHOR_PAGE: &str = "https://linktr.ee/rohitpulamarasetty";
+#[tauri::command]
+async fn open_author_page() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let program = "/usr/bin/open";
+    #[cfg(target_os = "windows")]
+    let program = "explorer";
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let program = "xdg-open";
+    let status = tauri::async_runtime::spawn_blocking(move || {
+        std::process::Command::new(program).arg(AUTHOR_PAGE).status()
+    })
+    .await
+    .map_err(|_| "The browser task ended unexpectedly.".to_owned())?
+    .map_err(|e| e.to_string())?;
+    // explorer.exe reports failure even when it opens the page.
+    if status.success() || cfg!(target_os = "windows") {
+        Ok(())
+    } else {
+        Err(format!("Your browser could not open. Visit {AUTHOR_PAGE}"))
+    }
+}
 #[tauri::command]
 async fn open_wirl_settings() -> Result<(), String> {
     #[cfg(target_os = "macos")]
@@ -2811,6 +2835,7 @@ pub fn start() {
             compatible_image_tools,
             open_result,
             open_wirl_settings,
+            open_author_page,
             preview_edits,
             extract_palette,
             inspect_image_metadata,
