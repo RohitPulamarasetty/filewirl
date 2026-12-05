@@ -31,7 +31,7 @@ const cases = [
   ["remove GPS information", "metadata"],
   ["remove location from photo", "metadata"],
   ["make background transparent", null, /Background removal/],
-  ["extract sound from mp4", null, /Video tools/],
+  ["extract sound from mp4", "video-audio"],
   ["remove pages 3 to 5", "pdf-organize"],
   ["stitch photos side by side", "combine"],
   ["collage", "combine"],

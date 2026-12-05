@@ -1,7 +1,7 @@
 <script lang="ts">
   /** Navigation glyphs: one 20px grid, 1.6 stroke, rounded joins. Operation tiles live in OperationIcon. */
   let { kind } = $props<{
-    kind: "image" | "history" | "checksum" | "info" | "home" | "settings" | "session" | "pdf" | "grid";
+    kind: "image" | "history" | "checksum" | "info" | "home" | "settings" | "session" | "pdf" | "grid" | "document" | "sheet" | "data" | "archive" | "audio" | "video";
   }>();
 </script>
 
@@ -25,6 +25,24 @@
   {:else if kind === "home"}
     <path d="M3.2 8.6 9.2 3.5a1.2 1.2 0 0 1 1.6 0l6 5.1" />
     <path d="M4.8 7.4v8a1.2 1.2 0 0 0 1.2 1.2h2.6v-4.3h2.8v4.3H14a1.2 1.2 0 0 0 1.2-1.2v-8" />
+  {:else if kind === "document"}
+    <path d="M5.4 2.8h6l3.4 3.4v9.6a1.4 1.4 0 0 1-1.4 1.4H5.4A1.4 1.4 0 0 1 4 15.8V4.2a1.4 1.4 0 0 1 1.4-1.4Z" />
+    <path d="M11.2 2.9v3.5h3.5M7 10h6M7 13h4.4" />
+  {:else if kind === "sheet"}
+    <rect x="3" y="3.4" width="14" height="13.2" rx="2.4" />
+    <path d="M3 8h14M3 12.3h14M8.2 3.4v13.2" />
+  {:else if kind === "data"}
+    <path d="M7.4 3.6c-1.8 0-2.4.9-2.4 2.3v1.8c0 1.1-.6 1.9-1.8 2.3 1.2.4 1.8 1.2 1.8 2.3v1.8c0 1.4.6 2.3 2.4 2.3M12.6 3.6c1.8 0 2.4.9 2.4 2.3v1.8c0 1.1.6 1.9 1.8 2.3-1.2.4-1.8 1.2-1.8 2.3v1.8c0 1.4-.6 2.3-2.4 2.3" />
+  {:else if kind === "archive"}
+    <rect x="3" y="3.4" width="14" height="4" rx="1.4" />
+    <path d="M4.2 7.4v8a1.4 1.4 0 0 0 1.4 1.4h8.8a1.4 1.4 0 0 0 1.4-1.4v-8M8.4 10.6h3.2" />
+  {:else if kind === "audio"}
+    <path d="M7.6 14.4V5l8-1.6v9.4" />
+    <circle cx="5.6" cy="14.6" r="2" />
+    <circle cx="13.6" cy="13" r="2" />
+  {:else if kind === "video"}
+    <rect x="2.8" y="5" width="10.4" height="10" rx="2.2" />
+    <path d="m13.2 8.6 4-2.4v7.6l-4-2.4" />
   {:else if kind === "grid"}
     <rect x="3" y="3" width="5.8" height="5.8" rx="1.6" />
     <rect x="11.2" y="3" width="5.8" height="5.8" rx="1.6" />

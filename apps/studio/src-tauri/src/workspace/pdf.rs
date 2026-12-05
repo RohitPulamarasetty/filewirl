@@ -93,7 +93,7 @@ pub(super) enum PdfDropUpdate {
     Failed { message: String },
 }
 
-struct ChooserReset<'a>(&'a AtomicBool);
+pub(super) struct ChooserReset<'a>(pub(super) &'a AtomicBool);
 impl Drop for ChooserReset<'_> {
     fn drop(&mut self) {
         self.0.store(false, Ordering::Release);

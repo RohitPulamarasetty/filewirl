@@ -175,6 +175,26 @@ pub fn split_image(
     execute(request, job, progress)
 }
 
+pub fn run_file_tool(
+    request: &filewirl_core::files::FileToolRequest,
+    job: &ActiveJob,
+    progress: impl Fn(String, Option<u64>, Option<u64>),
+) -> Result<filewirl_core::files::FileToolCompleted, String> {
+    execute(request, job, progress)
+}
+
+/// Describes a document, sheet, archive, audio or video file in the worker.
+pub fn inspect_file(
+    input: &Path,
+    job: &ActiveJob,
+) -> Result<filewirl_core::files::FileReport, String> {
+    execute(
+        &serde_json::json!({"protocol": 1, "operation": "file_inspect", "path": input}),
+        job,
+        |_, _, _| {},
+    )
+}
+
 /// A worker failure with its machine-readable code, such as `password_required`.
 pub struct WorkerError {
     pub code: Option<String>,

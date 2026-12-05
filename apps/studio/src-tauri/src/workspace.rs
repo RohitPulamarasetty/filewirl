@@ -20,6 +20,7 @@ use tauri::{Manager, State, ipc::Channel};
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
+mod files;
 mod pdf;
 
 #[derive(Clone, Serialize)]
@@ -178,6 +179,7 @@ struct Inner {
     utility_files: Vec<UtilityFile>,
     pdfs: Vec<pdf::PdfDocument>,
     pdf_locked: Vec<pdf::LockedPdf>,
+    documents: Vec<files::OpenFile>,
     outputs: HashMap<String, PathBuf>,
     active: Option<Arc<ActiveJob>>,
 }
@@ -284,6 +286,10 @@ struct Workspace {
     pending_open_paths: Mutex<Option<Vec<PathBuf>>>,
     /// PDFs dropped or opened outside the PDF workspace, waiting for it to open.
     pending_pdf_paths: Mutex<Option<Vec<PathBuf>>>,
+    /// Documents, sheets, audio and other files waiting for the Files workspace.
+    pending_file_paths: Mutex<Option<Vec<PathBuf>>>,
+    file_drop_enabled: AtomicBool,
+    file_drop_updates: Mutex<Option<Channel<files::FileDropUpdate>>>,
     drop_enabled: AtomicBool,
     /// Multi-image tools add dropped images to the selection instead of replacing it.
     drop_append: AtomicBool,
@@ -432,11 +438,20 @@ enum ImageDropUpdate {
         files: Vec<Selected>,
         /// PDFs from the same drop, waiting for the PDF workspace.
         pdfs: usize,
+        /// Other files from the same drop, waiting for the Files workspace.
+        others: usize,
         /// Names of dropped files Filewirl cannot open yet.
         skipped: Vec<String>,
     },
     /// Only PDFs arrived: the page opens the PDF workspace, which takes them.
     Pdfs {
+        count: usize,
+        others: usize,
+        skipped: Vec<String>,
+    },
+    /// Only documents, sheets, audio and other files arrived: the page opens
+    /// the Files workspace, which takes them.
+    Files {
         count: usize,
         skipped: Vec<String>,
     },
@@ -557,6 +572,7 @@ fn finish_image_drop(
             ImageDropUpdate::Accepted {
                 files,
                 pdfs: 0,
+                others: 0,
                 skipped: Vec::new(),
             }
         }
@@ -599,17 +615,27 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
             // Mixed drops are grouped, not refused: images open here, PDFs
             // wait for the PDF workspace and other files are named.
             let sorted = sort_paths(paths);
+            let others = sorted.others.len();
+            if others > 0 {
+                *state.pending_file_paths.lock().unwrap() = Some(sorted.others.clone());
+            }
             if sorted.images.is_empty() {
-                let update = if sorted.pdfs.is_empty() {
-                    ImageDropUpdate::Failed {
-                        message: unsupported_message(&sorted.skipped),
-                    }
-                } else {
+                let update = if !sorted.pdfs.is_empty() {
                     let count = sorted.pdfs.len();
                     *state.pending_pdf_paths.lock().unwrap() = Some(sorted.pdfs);
                     ImageDropUpdate::Pdfs {
                         count,
+                        others,
                         skipped: sorted.skipped,
+                    }
+                } else if others > 0 {
+                    ImageDropUpdate::Files {
+                        count: others,
+                        skipped: sorted.skipped,
+                    }
+                } else {
+                    ImageDropUpdate::Failed {
+                        message: unsupported_message(&sorted.skipped),
                     }
                 };
                 let _ = updates.send(update);
@@ -654,10 +680,14 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
                     state.drop_enabled.load(Ordering::Acquire),
                 );
                 if let ImageDropUpdate::Accepted {
-                    pdfs, skipped: s, ..
+                    pdfs,
+                    others: o,
+                    skipped: s,
+                    ..
                 } = &mut update
                 {
                     *pdfs = pdf_count;
+                    *o = others;
                     *s = skipped;
                     if let Some(paths) = pending_pdfs {
                         *state.pending_pdf_paths.lock().unwrap() = Some(paths);
@@ -896,6 +926,8 @@ enum AnyChoice {
     Chosen {
         files: Vec<Selected>,
         pdfs: usize,
+        /// Documents, sheets, audio and other files, waiting for the Files workspace.
+        others: usize,
         skipped: Vec<String>,
     },
     Cancelled,
@@ -929,6 +961,10 @@ async fn choose_any_files(
                 &SUPPORTED_EXTENSIONS[..SUPPORTED_EXTENSIONS.len() - 1],
             )
             .add_filter("PDF documents", &["pdf"])
+            .add_filter(
+                "Documents, sheets, data, archives, audio and video",
+                filewirl_core::files::OPEN_EXTENSIONS,
+            )
             .blocking_pick_files()
     })
     .await
@@ -941,8 +977,12 @@ async fn choose_any_files(
         .map(|p| p.into_path().map_err(|e| e.to_string()))
         .collect::<Result<Vec<_>, String>>()?;
     let sorted = sort_paths(&paths);
-    if sorted.images.is_empty() && sorted.pdfs.is_empty() {
+    if sorted.images.is_empty() && sorted.pdfs.is_empty() && sorted.others.is_empty() {
         return Err(unsupported_message(&sorted.skipped));
+    }
+    let others = sorted.others.len();
+    if others > 0 {
+        *state.pending_file_paths.lock().unwrap() = Some(sorted.others);
     }
     let pdfs = sorted.pdfs.len();
     let skipped = sorted.skipped;
@@ -953,6 +993,7 @@ async fn choose_any_files(
         return Ok(AnyChoice::Chosen {
             files: Vec::new(),
             pdfs,
+            others,
             skipped,
         });
     }
@@ -968,6 +1009,7 @@ async fn choose_any_files(
     store_images(&state, files, false).map(|files| AnyChoice::Chosen {
         files,
         pdfs,
+        others,
         skipped,
     })
 }
@@ -975,6 +1017,7 @@ async fn choose_any_files(
 struct SortedPaths {
     images: Vec<PathBuf>,
     pdfs: Vec<PathBuf>,
+    others: Vec<PathBuf>,
     skipped: Vec<String>,
 }
 /// Extensionless files are tried as images, as before; folders and other
@@ -983,6 +1026,7 @@ fn sort_paths(paths: &[PathBuf]) -> SortedPaths {
     let mut sorted = SortedPaths {
         images: Vec::new(),
         pdfs: Vec::new(),
+        others: Vec::new(),
         skipped: Vec::new(),
     };
     for path in paths {
@@ -993,6 +1037,8 @@ fn sort_paths(paths: &[PathBuf]) -> SortedPaths {
             sorted.skipped.push(display_name(path));
         } else if pdf::is_pdf(path) {
             sorted.pdfs.push(path.clone());
+        } else if files::is_other_file(path) {
+            sorted.others.push(path.clone());
         } else if extension
             .as_deref()
             .is_none_or(|e| SUPPORTED_EXTENSIONS.contains(&e))
@@ -1013,8 +1059,10 @@ fn display_name(path: &std::path::Path) -> String {
 /// Explains files Filewirl cannot open yet, naming at most three.
 fn unsupported_message(names: &[String]) -> String {
     match names {
-        [] => "Drop at least one image or PDF.".into(),
-        [one] => format!("{one} can’t be opened yet. Filewirl opens images and PDFs today."),
+        [] => "Drop at least one file.".into(),
+        [one] => format!(
+            "{one} can’t be opened yet. Filewirl opens images, PDFs, documents, spreadsheets, presentations, data, archives, audio and video."
+        ),
         _ => {
             let shown = names.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
             let more = names.len().saturating_sub(3);
@@ -1023,7 +1071,9 @@ fn unsupported_message(names: &[String]) -> String {
             } else {
                 String::new()
             };
-            format!("{shown}{rest} can’t be opened yet. Filewirl opens images and PDFs today.")
+            format!(
+                "{shown}{rest} can’t be opened yet. Filewirl opens images, PDFs, documents, spreadsheets, presentations, data, archives, audio and video."
+            )
         }
     }
 }
@@ -2783,11 +2833,19 @@ pub fn start() {
             pdf::pdf_pages,
             pdf::subscribe_pdf_drop,
             pdf::enable_pdf_drop,
+            files::file_selection,
+            files::choose_documents,
+            files::remove_document,
+            files::clear_documents,
+            files::run_file_tool,
+            files::subscribe_file_drop,
+            files::enable_file_drop,
             subscribe_interface_zoom
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::DragDrop(event) = event
-                && (window.label() != "studio" || !pdf::pdf_drop(window, event))
+                && (window.label() != "studio"
+                    || (!pdf::pdf_drop(window, event) && !files::file_drop(window, event)))
             {
                 image_drop(window, event);
             }
@@ -3264,6 +3322,7 @@ mod tests {
         let message = serde_json::to_value(ImageDropUpdate::Accepted {
             files: files.clone(),
             pdfs: 0,
+            others: 0,
             skipped: Vec::new(),
         })
         .unwrap();
@@ -3295,7 +3354,7 @@ mod tests {
         let paths = [
             fixture.0.join("a.JPG"),
             fixture.0.join("scan.pdf"),
-            fixture.0.join("notes.txt"),
+            fixture.0.join("notes.exe"),
             fixture.0.join("raw-export"),
             folder,
             fixture.0.join("b.heic"),
@@ -3308,16 +3367,20 @@ mod tests {
         assert_eq!(sorted.pdfs, vec![paths[1].clone()]);
         assert_eq!(
             sorted.skipped,
-            vec!["notes.txt".to_string(), "album".to_string()]
+            vec!["notes.exe".to_string(), "album".to_string()]
         );
         assert!(
             unsupported_message(&sorted.skipped)
-                .starts_with("notes.txt, album can’t be opened yet")
+                .starts_with("notes.exe, album can’t be opened yet")
         );
-        let many: Vec<String> = (1..=5).map(|n| format!("{n}.mp3")).collect();
-        assert!(unsupported_message(&many).starts_with("1.mp3, 2.mp3, 3.mp3 and 2 more"));
+        let many: Vec<String> = (1..=5).map(|n| format!("{n}.exe")).collect();
+        assert!(unsupported_message(&many).starts_with("1.exe, 2.exe, 3.exe and 2 more"));
+        let other = sort_paths(&[fixture.0.join("song.mp3"), fixture.0.join("data.csv")]);
+        assert_eq!(other.others.len(), 2);
+        assert!(other.images.is_empty() && other.skipped.is_empty());
         let message = serde_json::to_value(ImageDropUpdate::Pdfs {
             count: 1,
+            others: 0,
             skipped: sorted.skipped,
         })
         .unwrap();
