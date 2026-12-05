@@ -6,7 +6,7 @@ kept separate; this does not upgrade source capabilities into released features.
 """
 import html,json,re
 # Display names; platform-codec formats say where they open today.
-FORMAT_LABELS={'webp':'WebP','jxl':'JPEG XL','jp2':'JPEG 2000','heic':'HEIC (macOS)'}
+FORMAT_LABELS={'webp':'WebP','jxl':'JPEG XL','jp2':'JPEG 2000','heic':'HEIC (macOS)','any_regular_file':'Any file','alac':'Apple Lossless','m4a':'M4A (AAC)','tar.gz':'TAR.GZ','md':'Markdown','txt':'Text'}
 from pathlib import Path
 root=Path(__file__).resolve().parent.parent
 registry=json.loads((root/'apps/studio/src/toolRegistry.json').read_text())
@@ -34,6 +34,10 @@ def svg_for(kind,uid=None):
             f'<rect x=".5" y=".5" width="23" height="23" rx="6" fill="none" stroke="#fff" stroke-opacity=".16"/>'
             f'<g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">{body}</g></svg>')
 def output_for(tool):
+    if tool.get('output_formats'):
+        return ', '.join(FORMAT_LABELS.get(f,f.upper()) for f in tool['output_formats'])
+    if tool['id'] in ('archive-extract','office-media'): return 'A new folder'
+    if tool['id'] in ('data-format','text-encoding','base64'): return 'A new text file in the same format' if tool['id']!='base64' else 'Base64 text, or the decoded file'
     if tool['id'].startswith('pdf-'):
         if tool['id']=='pdf-images': return 'PNG or JPEG images (a folder for several pages)'
         return 'A folder of new PDFs' if tool['id']=='pdf-split' else 'A new PDF'
@@ -42,13 +46,13 @@ data['studio_tools']=[dict(t,icon_svg=svg_for(t['icon'],t['id']),output=output_f
 # Every catalogue row gets an operation tile: planned rows use the glyph of
 # the operation they will provide, so the directory reads as one family.
 FEATURE_ICONS={
- 'image-convert':'convert','image-svg-rasterize':'image','image-compress':'compress','image-target':'compress','image-resize':'resize','image-crop':'crop','image-rotate':'rotate','image-adjustments':'adjust','image-canvas':'canvas','image-combine':'combine','image-split':'split','image-watermark':'watermark','image-metadata':'metadata','redact':'redact','image-background':'background','image-optimize':'compress','image-batch':'batch','image-export':'folder','image-palette':'palette','image-exif-inspect':'metadata','image-preview':'preview','image-icons':'icons','image-animation-frames':'frames',
+ 'image-convert':'convert','image-svg-rasterize':'image','image-compress':'compress','image-target':'compress','image-resize':'resize','image-crop':'crop','image-rotate':'rotate','image-adjustments':'adjust','image-enhance':'enhance','image-canvas':'canvas','image-combine':'combine','image-split':'split','image-watermark':'watermark','image-metadata':'metadata','redact':'redact','image-background':'background','image-optimize':'compress','image-batch':'batch','image-export':'folder','image-palette':'palette','image-exif-inspect':'metadata','image-preview':'preview','image-icons':'icons','image-animation-frames':'frames',
  'pdf-merge':'pdf-merge','pdf-split':'pdf-split','pdf-compress':'compress','pdf-organize':'pdf-pages','pdf-rotate':'rotate','pdf-extract':'pdf-extract','pdf-from-images':'pdf','pdf-to-images':'pdf-images','pdf-protect':'lock','pdf-unlock':'unlock','pdf-properties':'metadata','pdf-ocr':'ocr',
  'video-convert':'video','video-compress':'compress','video-trim':'trim','video-resize':'resize','video-audio':'audio','video-gif':'frames','video-thumbnail':'image',
  'audio-convert':'audio','audio-compress':'compress','audio-trim':'trim','audio-merge':'pdf-merge','audio-normalize':'adjust','audio-transcribe':'transcribe',
- 'doc-office':'document','doc-transform':'convert','doc-markdown':'text','doc-text':'text','doc-spreadsheets':'sheet','doc-data':'data',
- 'archive-create':'archive','archive-extract':'folder','archive-compress':'compress','archive-preview':'preview',
- 'file-rename':'rename','file-checksum':'checksum','file-duplicates':'duplicates','file-inspect':'preview','file-metadata':'metadata','file-qr':'qr','file-encoding':'text','file-developer':'data',
+ 'doc-office':'document','doc-transform':'convert','doc-markdown':'text','doc-text':'text','doc-spreadsheets':'sheet','doc-data':'data','doc-combine':'combine','doc-ebook':'document','doc-slides':'document','doc-media':'image','doc-sheet-merge':'combine','doc-csv-merge':'combine','doc-csv-split':'split','doc-csv-clean':'adjust','doc-data-format':'text',
+ 'archive-create':'archive','archive-convert':'convert','archive-extract':'folder','archive-compress':'compress','archive-preview':'preview',
+ 'file-rename':'rename','file-checksum':'checksum','file-duplicates':'duplicates','file-inspect':'preview','file-metadata':'metadata','file-qr':'qr','file-encoding':'text','file-base64':'data','file-developer':'data',
  'flow-batch':'batch','flow-presets':'adjust','flow-reusable':'workflow','flow-watch':'folder','flow-palette':'keyboard','flow-context':'drop','flow-drop':'drop','flow-shortcuts':'keyboard','flow-manager':'folder','flow-tray':'menubar','flow-studio':'studio','flow-custom':'workflow',
 }
 CATEGORY_ICONS={'images':'image','pdfs':'pdf','video':'video','audio':'audio','documents':'document','archives':'archive','utilities':'checksum','workflows':'workflow'}
