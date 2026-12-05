@@ -3181,3 +3181,32 @@ h1[tabindex="-1"]:focus,
   color: var(--ink);
   font-size: var(--t-sm);
 }
+
+/* Mixed selections: what opened here, and what waits elsewhere. */
+.selection-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 var(--s-8) var(--s-3);
+}
+.selection-groups p {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 10px 8px 12px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--fw-ink) 4%, var(--fw-panel));
+  box-shadow: var(--elev-1);
+  font-size: var(--t-sm);
+}
+.selection-groups span {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .selection-groups {
+    padding-inline: 18px;
+  }
+}

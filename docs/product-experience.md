@@ -21,8 +21,13 @@ Choose files and drops on Home accept images or PDFs. Images open the image
 category with “Suggested for these images” (compatible quick actions chosen
 by file count: compress, convert, resize, crop for one image; combine, images
 to PDF and batch tools for several) above every compatible tool. PDFs open
-Organise PDF pages with those documents; a mixed choice or drop is refused
-with an explanation rather than silently split.
+Organise PDF pages with those documents. A mixed choice or drop is grouped
+by type instead of refused: images open with their suggestions, PDFs from the
+same selection wait behind an “Open PDFs” button, and unsupported files or
+folders are named as left out. Only files with no supported type at all are
+refused, with an explanation. Studio does not offer combined image-and-PDF
+operations yet, so none are suggested. Opening the PDFs keeps the image
+selection for when the user returns to image tools.
 
 Back/Forward buttons, Alt+Left/Right and Command/Control+[ / ] restore the
 visited tool and its processing settings. History is bounded to 40 entries and

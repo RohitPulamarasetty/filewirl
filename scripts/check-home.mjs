@@ -1,0 +1,137 @@
+// Home, search palette and mixed-selection contracts with IPC doubles. Native
+// file handling is verified separately in the installed app; these checks
+// establish what the page does with each native answer.
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFile, stat } from "node:fs/promises";
+import { resolve, extname, sep } from "node:path";
+import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
+import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+const root = resolve(import.meta.dirname, "..");
+const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
+const server = createServer(async (req, res) => {
+  try {
+    const path = resolve(web, "." + new URL(req.url, "http://localhost").pathname.replace(/^\/$/, "/index.html"));
+    if (!path.startsWith(web + sep) || !types[extname(path)] || !(await stat(path)).isFile()) throw Error();
+    res.writeHead(200, { "content-type": types[extname(path)], "cache-control": "no-store" });
+    res.end(await readFile(path));
+  } catch {
+    res.writeHead(404);
+    res.end();
+  }
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const base = `http://127.0.0.1:${server.address().port}`;
+const axe = async (page) => {
+  const found = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations;
+  assert.deepEqual(found.map((v) => v.id), [], JSON.stringify(found.map((v) => v.nodes.map((n) => n.target))));
+};
+const noOverflow = async (page, where) => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${where} overflows`);
+
+let browser;
+try {
+  browser = await (process.env.FILEWIRL_TEST_BROWSER === "webkit" ? webkit : chromium).launch({ headless: true });
+  for (const width of [1440, 900, 390])
+    for (const theme of ["light", "dark"]) {
+      const context = await browser.newContext({ viewport: { width, height: width < 600 ? 820 : 900 }, colorScheme: theme, reducedMotion: "reduce" });
+      await context.addInitScript(() => {
+        const file = (id, name) => ({ id, name, info: { format: "png", width: 640, height: 480, bytes: 1000, alpha: true, icc: false, editable: true } });
+        window.__choice = { kind: "chosen", files: [file("a", "beach.png"), file("b", "tower.png")], pdfs: 2, skipped: ["notes.txt"] };
+        window.__TAURI_INTERNALS__ = {
+          metadata: { currentWindow: { label: "studio" }, currentWebview: { label: "studio" } },
+          transformCallback: () => 1,
+          unregisterCallback: () => {},
+          invoke: async (command, args) => {
+            (window.__calls ??= []).push([command, args]);
+            if (command === "subscribe_image_drop") { window.__dropUpdates = args.updates; return null; }
+            if (command === "selection") return { files: [], smoke: false, checksum: false, host_settings: true };
+            if (command === "choose_any_files") return window.__choice;
+            if (command === "compatible_image_tools") return ["convert", "compress", "resize", "combine", "images-pdf", "metadata", "crop", "split"];
+            if (command === "pdf_selection") return [];
+            if (command === "history_list") return { enabled: true, retention_days: 30, available: true, entries: [
+              { id: "h1", at_ms: Date.now() - 120000, operation: "compress", title: "Compress images", files: 4, failed: 0, cancelled: false, input_formats: ["jpeg"], output_formats: ["jpeg"], input_bytes: 10, output_bytes: 5, folder: null, outputs: [], settings: null },
+            ] };
+            return null;
+          },
+        };
+      });
+      const page = await context.newPage(), errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.goto(base);
+      await page.waitForLoadState("networkidle");
+      const title = page.getByRole("heading", { name: "What would you like to do?", exact: true });
+      await title.waitFor();
+      // Recent History is local and repeatable from Home.
+      await page.getByRole("button", { name: /^Use Compress images again, 4 files processed 2 min ago$/ }).waitFor();
+      await noOverflow(page, `Home ${width} ${theme}`);
+      await axe(page);
+
+      // ⌘/Ctrl K on Home focuses the prominent search; arrows and Enter open a tool with understood settings.
+      await page.keyboard.press("Control+k");
+      const search = page.getByRole("combobox", { name: "Find the right tool" });
+      assert.equal(await search.evaluate((el) => el === document.activeElement), true);
+      await page.keyboard.type("resize to 1920x1080");
+      assert.match((await page.getByRole("option").first().textContent()).trim(), /^Resize images.*Fit 1920 × 1080/);
+      assert.equal(await search.getAttribute("aria-expanded"), "true");
+      await page.keyboard.press("Enter");
+      await page.getByRole("heading", { name: "Resize images", exact: true, level: 1 }).waitFor();
+      await page.getByText(/fitting within 1920 × 1080 px/).waitFor();
+      // Back returns to Home.
+      await page.getByRole("button", { name: "Go back", exact: true }).click();
+      await title.waitFor();
+
+      // The palette works from any page and lists recent tools when empty.
+      await page.getByRole("button", { name: /^All \d+ tools$/ }).click();
+      await page.getByRole("heading", { name: "All tools", exact: true, level: 1 }).waitFor();
+      await page.keyboard.press("Control+k");
+      const palette = page.getByRole("dialog", { name: "Search Filewirl" });
+      await palette.getByText("Recent", { exact: true }).waitFor();
+      assert.match((await palette.getByRole("option").first().textContent()).trim(), /^Resize images/);
+      await axe(page);
+      await page.keyboard.type("merg pdfs");
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowUp");
+      await page.keyboard.press("Enter");
+      await page.getByRole("heading", { name: "Merge PDFs", exact: true, level: 1 }).waitFor();
+      await palette.waitFor({ state: "hidden" });
+
+      // Favourites made in the catalogue appear on Home immediately.
+      await page.keyboard.press("Control+k");
+      await palette.getByRole("combobox").fill("all tools");
+      await page.keyboard.press("Enter");
+      await page.getByRole("button", { name: "Favourite Watermark images", exact: true }).click();
+      await page.keyboard.press("Control+1");
+      await page.getByRole("region", { name: "Favourites" }).getByRole("button", { name: "Watermark images" }).waitFor();
+
+      // A mixed choice is grouped: images open with suggestions, PDFs wait, other files are named.
+      await page.getByRole("button", { name: "Choose files", exact: true }).click();
+      await page.getByRole("heading", { name: "Suggested for these 2 images", exact: true }).waitFor();
+      await page.getByText("2 PDFs from the same selection are ready in PDF tools.").waitFor();
+      await page.getByText("notes.txt isn’t supported yet and was left out.").waitFor();
+      await noOverflow(page, `Mixed selection ${width} ${theme}`);
+      await axe(page);
+      await page.getByRole("button", { name: "Open PDFs", exact: true }).click();
+      await page.getByRole("heading", { name: "Organise PDF pages", exact: true, level: 1 }).waitFor();
+      // Images stay selected when the user returns to image tools.
+      await page.keyboard.press("Control+2");
+      await page.getByRole("heading", { name: "Suggested for these 2 images", exact: true }).waitFor();
+      assert.equal(await page.getByText(/ready in PDF tools/).count(), 0);
+
+      // A drop with only unsupported files explains itself without replacing anything.
+      await page.keyboard.press("Control+1");
+      await title.waitFor();
+      await page.evaluate(() => window.__dropUpdates.onmessage({ state: "failed", message: "song.mp3 can’t be opened yet. Filewirl opens images and PDFs today." }));
+      await page.getByRole("alert").getByText(/song\.mp3 can’t be opened yet/).waitFor();
+      // A mixed drop behaves like a mixed choice.
+      await page.evaluate(() => window.__dropUpdates.onmessage({ state: "accepted", files: window.__choice.files.slice(0, 1), pdfs: 1, skipped: [] }));
+      await page.getByRole("heading", { name: "Suggested for this image", exact: true }).waitFor();
+      await page.getByText("1 PDF from the same selection is ready in PDF tools.").waitFor();
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+  console.log("Home, search palette and mixed-selection contracts passed.");
+} finally {
+  await browser?.close();
+  server.close();
+}

@@ -430,10 +430,15 @@ enum ImageDropUpdate {
     Loading,
     Accepted {
         files: Vec<Selected>,
+        /// PDFs from the same drop, waiting for the PDF workspace.
+        pdfs: usize,
+        /// Names of dropped files Filewirl cannot open yet.
+        skipped: Vec<String>,
     },
     /// Only PDFs arrived: the page opens the PDF workspace, which takes them.
     Pdfs {
         count: usize,
+        skipped: Vec<String>,
     },
     Cancelled,
     Failed {
@@ -549,7 +554,11 @@ fn finish_image_drop(
         Ok(files) => {
             inner.files = files.clone();
             inner.clear_image_outputs();
-            ImageDropUpdate::Accepted { files }
+            ImageDropUpdate::Accepted {
+                files,
+                pdfs: 0,
+                skipped: Vec::new(),
+            }
         }
         Err(message) => ImageDropUpdate::Failed { message },
     }
@@ -587,14 +596,20 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
                 });
                 return;
             }
-            let pdfs = paths.iter().filter(|p| pdf::is_pdf(p)).count();
-            if pdfs > 0 {
-                let update = if pdfs == paths.len() {
-                    *state.pending_pdf_paths.lock().unwrap() = Some(paths.clone());
-                    ImageDropUpdate::Pdfs { count: pdfs }
-                } else {
+            // Mixed drops are grouped, not refused: images open here, PDFs
+            // wait for the PDF workspace and other files are named.
+            let sorted = sort_paths(paths);
+            if sorted.images.is_empty() {
+                let update = if sorted.pdfs.is_empty() {
                     ImageDropUpdate::Failed {
-                        message: "Drop images or PDFs, not both at once.".into(),
+                        message: unsupported_message(&sorted.skipped),
+                    }
+                } else {
+                    let count = sorted.pdfs.len();
+                    *state.pending_pdf_paths.lock().unwrap() = Some(sorted.pdfs);
+                    ImageDropUpdate::Pdfs {
+                        count,
+                        skipped: sorted.skipped,
                     }
                 };
                 let _ = updates.send(update);
@@ -610,7 +625,10 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
                 state.drop_cancel.lock().unwrap().take();
                 return;
             }
-            let paths = paths.clone();
+            let pdf_count = sorted.pdfs.len();
+            let skipped = sorted.skipped;
+            let pending_pdfs = (!sorted.pdfs.is_empty()).then_some(sorted.pdfs);
+            let paths = sorted.images;
             let window = window.clone();
             drop(inner);
             tauri::async_runtime::spawn_blocking(move || {
@@ -629,12 +647,22 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
                 } else {
                     result
                 };
-                let update = finish_image_drop(
+                let mut update = finish_image_drop(
                     &mut inner,
                     result,
                     &cancel,
                     state.drop_enabled.load(Ordering::Acquire),
                 );
+                if let ImageDropUpdate::Accepted {
+                    pdfs, skipped: s, ..
+                } = &mut update
+                {
+                    *pdfs = pdf_count;
+                    *s = skipped;
+                    if let Some(paths) = pending_pdfs {
+                        *state.pending_pdf_paths.lock().unwrap() = Some(paths);
+                    }
+                }
                 state.drop_cancel.lock().unwrap().take();
                 // Commit the whole selection before admitting another operation.
                 drop(reset);
@@ -864,12 +892,17 @@ fn store_images(
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum AnyChoice {
-    Images { files: Vec<Selected> },
-    Pdfs { count: usize },
+    /// Images become the selection; `pdfs` more wait for the PDF workspace.
+    Chosen {
+        files: Vec<Selected>,
+        pdfs: usize,
+        skipped: Vec<String>,
+    },
     Cancelled,
 }
 /// One chooser for every supported file. Images and PDFs open different
-/// workspaces, so a mixed choice is refused rather than silently split.
+/// workspaces, so a mixed choice is grouped: images become the selection and
+/// PDFs wait for the PDF workspace, which the page offers to open.
 #[tauri::command]
 async fn choose_any_files(
     app: tauri::AppHandle,
@@ -907,14 +940,23 @@ async fn choose_any_files(
         .into_iter()
         .map(|p| p.into_path().map_err(|e| e.to_string()))
         .collect::<Result<Vec<_>, String>>()?;
-    let pdfs = paths.iter().filter(|p| pdf::is_pdf(p)).count();
-    if pdfs == paths.len() && pdfs > 0 {
-        *state.pending_pdf_paths.lock().unwrap() = Some(paths);
-        return Ok(AnyChoice::Pdfs { count: pdfs });
+    let sorted = sort_paths(&paths);
+    if sorted.images.is_empty() && sorted.pdfs.is_empty() {
+        return Err(unsupported_message(&sorted.skipped));
     }
+    let pdfs = sorted.pdfs.len();
+    let skipped = sorted.skipped;
     if pdfs > 0 {
-        return Err("Choose images or PDFs, not both at once.".into());
+        *state.pending_pdf_paths.lock().unwrap() = Some(sorted.pdfs);
     }
+    if sorted.images.is_empty() {
+        return Ok(AnyChoice::Chosen {
+            files: Vec::new(),
+            pdfs,
+            skipped,
+        });
+    }
+    let paths = sorted.images;
     let files = tauri::async_runtime::spawn_blocking(move || {
         paths
             .into_iter()
@@ -923,7 +965,67 @@ async fn choose_any_files(
     })
     .await
     .map_err(|e| e.to_string())??;
-    store_images(&state, files, false).map(|files| AnyChoice::Images { files })
+    store_images(&state, files, false).map(|files| AnyChoice::Chosen {
+        files,
+        pdfs,
+        skipped,
+    })
+}
+/// Dropped or chosen paths grouped by what can open them.
+struct SortedPaths {
+    images: Vec<PathBuf>,
+    pdfs: Vec<PathBuf>,
+    skipped: Vec<String>,
+}
+/// Extensionless files are tried as images, as before; folders and other
+/// known types are named rather than failing the whole selection.
+fn sort_paths(paths: &[PathBuf]) -> SortedPaths {
+    let mut sorted = SortedPaths {
+        images: Vec::new(),
+        pdfs: Vec::new(),
+        skipped: Vec::new(),
+    };
+    for path in paths {
+        let extension = path
+            .extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase());
+        if path.is_dir() {
+            sorted.skipped.push(display_name(path));
+        } else if pdf::is_pdf(path) {
+            sorted.pdfs.push(path.clone());
+        } else if extension
+            .as_deref()
+            .is_none_or(|e| SUPPORTED_EXTENSIONS.contains(&e))
+        {
+            sorted.images.push(path.clone());
+        } else {
+            sorted.skipped.push(display_name(path));
+        }
+    }
+    sorted
+}
+fn display_name(path: &std::path::Path) -> String {
+    path.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+/// Explains files Filewirl cannot open yet, naming at most three.
+fn unsupported_message(names: &[String]) -> String {
+    match names {
+        [] => "Drop at least one image or PDF.".into(),
+        [one] => format!("{one} can’t be opened yet. Filewirl opens images and PDFs today."),
+        _ => {
+            let shown = names.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+            let more = names.len().saturating_sub(3);
+            let rest = if more > 0 {
+                format!(" and {more} more")
+            } else {
+                String::new()
+            };
+            format!("{shown}{rest} can’t be opened yet. Filewirl opens images and PDFs today.")
+        }
+    }
 }
 /// Every extension Home's chooser offers; PDF stays last.
 const SUPPORTED_EXTENSIONS: [&str; 17] = [
@@ -3161,6 +3263,8 @@ mod tests {
         assert_eq!((files[0].info.width, files[0].info.height), (19, 13));
         let message = serde_json::to_value(ImageDropUpdate::Accepted {
             files: files.clone(),
+            pdfs: 0,
+            skipped: Vec::new(),
         })
         .unwrap();
         assert_eq!(message["state"], "accepted");
@@ -3182,6 +3286,47 @@ mod tests {
             ImageDropUpdate::Accepted { .. }
         ));
         assert!(inner.input_selection(&[inner.files[0].id.clone()]).is_ok());
+    }
+    #[test]
+    fn mixed_selections_are_grouped_by_type_instead_of_refused() {
+        let fixture = Fixture::new();
+        let folder = fixture.0.join("album");
+        std::fs::create_dir(&folder).unwrap();
+        let paths = [
+            fixture.0.join("a.JPG"),
+            fixture.0.join("scan.pdf"),
+            fixture.0.join("notes.txt"),
+            fixture.0.join("raw-export"),
+            folder,
+            fixture.0.join("b.heic"),
+        ];
+        let sorted = sort_paths(&paths);
+        assert_eq!(
+            sorted.images,
+            vec![paths[0].clone(), paths[3].clone(), paths[5].clone()]
+        );
+        assert_eq!(sorted.pdfs, vec![paths[1].clone()]);
+        assert_eq!(
+            sorted.skipped,
+            vec!["notes.txt".to_string(), "album".to_string()]
+        );
+        assert!(
+            unsupported_message(&sorted.skipped)
+                .starts_with("notes.txt, album can’t be opened yet")
+        );
+        let many: Vec<String> = (1..=5).map(|n| format!("{n}.mp3")).collect();
+        assert!(unsupported_message(&many).starts_with("1.mp3, 2.mp3, 3.mp3 and 2 more"));
+        let message = serde_json::to_value(ImageDropUpdate::Pdfs {
+            count: 1,
+            skipped: sorted.skipped,
+        })
+        .unwrap();
+        assert_eq!(message["state"], "pdfs");
+        assert!(
+            !message
+                .to_string()
+                .contains(&fixture.0.to_string_lossy().to_string())
+        );
     }
     #[test]
     fn invalid_or_cancelled_drops_preserve_the_previous_selection_and_results() {

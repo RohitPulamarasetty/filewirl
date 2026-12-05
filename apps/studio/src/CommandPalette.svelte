@@ -32,6 +32,8 @@
     } else if (!open && dialog.open) dialog.close();
   });
   function closed() {
+    // A close event can arrive after the palette was reopened; only a real close counts.
+    if (dialog.open) return;
     open = false;
     query = "";
     if (!chose && returnTo instanceof HTMLElement && returnTo.isConnected) returnTo.focus();
