@@ -1,0 +1,42 @@
+// IPC doubles for Studio in a plain browser: the native side is replaced by
+// representative data so layout and screenshots can be checked. Native
+// behaviour is verified in the installed app.
+export function studioDoubles({ preview }) {
+  localStorage.setItem("filewirl-interface-scale", "1");
+  const file = (id, name, w, h) => ({ id, name, info: { format: "png", width: w, height: h, bytes: 453240, alpha: true, icc: false, editable: true } });
+  const files = [file("a", "harbour-at-dawn.png", 1600, 1067), file("b", "portrait-of-a-lighthouse-keeper.png", 900, 1200)];
+  const doc = (id, name, pages) => ({ id, name, info: { pages, version: "1.7", bytes: 120000 * pages, title: null, author: null, subject: null, keywords: null, creator: null, producer: null, xmp: false, outlines: false, forms: false, tagged: false, protected: false, links: false, sizes: Array.from({ length: pages }, () => [595, 842, 0]) } });
+  const docs = [doc("p1", "annual-report-2026.pdf", 6), doc("p2", "appendix.pdf", 2)];
+  window.__TAURI_INTERNALS__ = {
+    metadata: { currentWindow: { label: "studio" }, currentWebview: { label: "studio" } },
+    transformCallback: () => 1,
+    unregisterCallback: () => {},
+    invoke: async (command, args) => {
+      // No native zoom here: the preview falls back to CSS zoom.
+      if (command.startsWith("plugin:webview")) throw Error("no native zoom in the audit");
+      if (command === "selection") return { files: [], smoke: false, checksum: false, host_settings: true };
+      if (command === "choose_any_files") return { kind: "chosen", files, pdfs: 0, skipped: [] };
+      if (command === "choose_images") return files;
+      if (command === "compatible_image_tools") return ["convert", "compress", "resize", "crop", "rotate", "adjust", "watermark", "canvas", "metadata", "redact", "palette", "icons", "combine", "split", "images-pdf"];
+      if (command === "preview_image" || command === "preview_edits") return preview;
+      if (command === "image_pdf_layout") return args.items.map((_, i) => ({ width: 595.28, height: 841.89, placements: [{ input_index: i, x: 28, y: 300, width: 539, height: 300, clip: [28, 28, 539, 786] }] }));
+      if (command === "pdf_selection") return docs;
+      if (command === "choose_documents" || command === "choose_document_folder") {
+        const ext = (args?.extensions ?? ["csv"])[0];
+        const report = (b) => ({ family: "data", format: ext, bytes: b, details: [["Rows", "1,204"]], items: [] });
+        return { files: [{ id: "d1", name: `quarterly-sales.${ext}`, report: report(48210) }, { id: "d2", name: `regional-targets.${ext}`, report: report(9120) }], rejected: [] };
+      }
+      if (command === "pdf_pages") return [];
+      if (command === "utility_selection" || command === "file_selection") return [];
+      if (command === "animation_selection") return null;
+      if (command === "inspect_image_metadata") return { fields: [], location: false, camera: false, dates: false, software: false, comments: false };
+      if (command === "plugin:window|is_focused") return true;
+      if (command === "history_list")
+        return { enabled: true, retention_days: 30, available: true, entries: [
+          { id: "h1", at_ms: Date.now() - 120000, operation: "compress", title: "Compress images", files: 4, failed: 0, cancelled: false, input_formats: ["jpeg"], output_formats: ["jpeg"], input_bytes: 4_000_000, output_bytes: 1_200_000, folder: null, outputs: [], settings: null },
+          { id: "h2", at_ms: Date.now() - 86_400_000, operation: "pdf-merge", title: "Merge PDFs", files: 3, failed: 0, cancelled: false, input_formats: ["pdf"], output_formats: ["pdf"], input_bytes: 900_000, output_bytes: 880_000, folder: null, outputs: [], settings: null },
+        ] };
+      return null;
+    },
+  };
+}

@@ -70,20 +70,15 @@ by_title={t['title'].lower():t for t in data['studio_tools']}
 path.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n')
 e=html.escape
 def card(tool):
-    implemented=by_title.get(tool['name'].lower())
-    formats=f'<small class="tool-formats">Inputs: {e(", ".join(FORMAT_LABELS.get(f,f.upper()) for f in implemented["input_formats"]))} · Output: {e(implemented["output"])}</small>' if implemented else ''
-    # Compact cards: the first sentence shows; the rest and the formats stay in
-    # the page (crawlable, searchable) behind a Details disclosure.
-    m=re.match(r'(.+?[.!?])\s+(.+)',tool['description'],re.S)
-    summary,rest=(m[1],m[2]) if m else (tool['description'],'')
-    more=f'<details class="tool-more"><summary>Details</summary>{f"<p>{e(rest)}</p>" if rest else ""}{formats}</details>' if rest or formats else ''
-    return (f'<li class="tool-card" data-tool="{tool["id"]}" data-availability="{tool["status"]}">'
+    # Uniform cards: name, one short line and, only when not yet available, a
+    # status. The full description stays in features.json and the title tip.
+    badge=f'<span class="tool-badge status-{tool["status"]}">{e(data["statuses"][tool["status"]])}</span>' if tool['status']!='source' else ''
+    return (f'<li class="tool-card" data-tool="{tool["id"]}" data-status="{tool["status"]}" title="{e(tool["description"])}">'
             f'<span class="tool-operation-icon" aria-hidden="true">{tool["icon_svg"]}</span>'
-            f'<span class="tool-badge status-{tool["status"]}">{e(data["statuses"][tool["status"]])}</span>'
-            f'<h3>{e(tool["name"])}</h3><p>{e(summary)}</p>{more}</li>')
+            f'<div class="tool-text"><h3>{e(tool["name"])}</h3><p>{e(tool["short"])}</p></div>{badge}</li>')
 groups=[]
 for c in data['categories']:
-    groups.append(f'<section class="tool-group" aria-labelledby="category-{c["id"]}" style="--group:{c["hue"]}"><div class="tool-group-heading"><span class="group-icon" aria-hidden="true">{c["icon_svg"]}</span><div><h2 id="category-{c["id"]}">{e(c["name"])}</h2><p>{e(c["summary"])}</p></div><span class="group-tool-count">{len(c["tools"])} tools</span></div><ul class="tool-cards">'+''.join(card(t) for t in c['tools'])+'</ul></section>')
+    groups.append(f'<section class="tool-group" aria-labelledby="category-{c["id"]}" style="--group:{c["hue"]}"><div class="tool-group-heading"><span class="group-icon" aria-hidden="true">{c["icon_svg"]}</span><h2 id="category-{c["id"]}">{e(c["name"])}</h2><span class="group-tool-count">{len(c["tools"])} tools</span></div><ul class="tool-cards">'+''.join(card(t) for t in c['tools'])+'</ul></section>')
 p=root/'website/features.html'
 s=p.read_text()
 s=re.sub(r'\s*<!-- implemented:start -->.*?<!-- implemented:end -->','',s,flags=re.S)
@@ -93,11 +88,11 @@ s=s.replace('Search and filters need JavaScript. The current source tools are li
 # Reserve the initial catalogue layout before the enhancement script loads.
 path_data='M12 1h28l31 31v43a12 12 0 0 1-12 12H12A11 11 0 0 1 1 76V12A11 11 0 0 1 12 1Zm28 0v20a11 11 0 0 0 11 11h20'
 def chip(cid,name,fmt,hue,count):
-    return (f'<button type="button" class="format-choice" data-category="{cid}" aria-label="Browse {e(name)}" aria-pressed="{"true" if cid=="all" else "false"}" style="--hue:{hue}">'
-            f'<span class="format-file"><svg viewBox="0 0 72 88" aria-hidden="true"><path d="{path_data}"/></svg><b>{e(fmt)}</b></span><span>{e(name)}<small>{count}</small></span></button>')
+    return (f'<button type="button" class="format-choice" data-category="{cid}" aria-pressed="{"true" if cid=="all" else "false"}" style="--hue:{hue}">'
+            f'<span class="chip-dot" aria-hidden="true"></span>{e(name)}<small>{count}</small></button>')
 total=sum(len(c['tools']) for c in data['categories'])
 formats=chip('all','All tools','ALL','#5b5bf0',total)+''.join(chip(c['id'],c['name'],c['format'],c['hue'],len(c['tools'])) for c in data['categories'])
-s=re.sub(r'(<div\s+class="format-browser"[\s\S]*?aria-label="Browse file types"\s*>)[\s\S]*?</div>',lambda m:m[1]+formats+'</div>',s,count=1)
+s=re.sub(r'(<div\s+class="format-browser"[^>]*aria-label="Browse file types"\s*>)[\s\S]*?</div>',lambda m:m[1]+formats+'</div>',s,count=1)
 s=re.sub(r'(<p class="availability-note" data-availability>)[\s\S]*?</p>',lambda m:m[1]+html.escape(data['availability'])+'</p>',s,count=1)
 p.write_text(s)
 print(f'Website references {len(registry)} implemented engine tools and {total} catalogue rows.')
