@@ -1,4 +1,5 @@
 fn main() {
+    println!("cargo:rerun-if-env-changed=FILEWIRL_RELEASE");
     let attributes =
         tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
             "selection",
@@ -39,6 +40,9 @@ fn main() {
             "open_result",
             "open_wirl_settings",
             "open_author_page",
+            "app_version",
+            "check_for_updates",
+            "open_filewirl_page",
             "preview_edits",
             "extract_palette",
             "inspect_image_metadata",

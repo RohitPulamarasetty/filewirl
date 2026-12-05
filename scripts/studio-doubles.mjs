@@ -1,8 +1,10 @@
 // IPC doubles for Studio in a plain browser: the native side is replaced by
 // representative data so layout and screenshots can be checked. Native
 // behaviour is verified in the installed app.
-export function studioDoubles({ preview }) {
+export function studioDoubles({ preview, welcome = false }) {
   localStorage.setItem("filewirl-interface-scale", "1");
+  // The one-time welcome shows only when a page asks for it.
+  if (!welcome) localStorage.setItem("filewirl-welcomed-v1", "yes");
   const file = (id, name, w, h) => ({ id, name, info: { format: "png", width: w, height: h, bytes: 453240, alpha: true, icc: false, editable: true } });
   const files = [file("a", "harbour-at-dawn.png", 1600, 1067), file("b", "portrait-of-a-lighthouse-keeper.png", 900, 1200)];
   const doc = (id, name, pages) => ({ id, name, info: { pages, version: "1.7", bytes: 120000 * pages, title: null, author: null, subject: null, keywords: null, creator: null, producer: null, xmp: false, outlines: false, forms: false, tagged: false, protected: false, links: false, sizes: Array.from({ length: pages }, () => [595, 842, 0]) } });
@@ -31,6 +33,9 @@ export function studioDoubles({ preview }) {
       if (command === "animation_selection") return null;
       if (command === "inspect_image_metadata") return { fields: [], location: false, camera: false, dates: false, software: false, comments: false };
       if (command === "plugin:window|is_focused") return true;
+      if (command === "app_version") return "0.1.0-preview.2";
+      if (command === "check_for_updates")
+        return { current: "0.1.0-preview.2", newer: true, latest: { tag: "v0.1.0-preview.3", name: "Filewirl 0.1.0 Preview 3", published: "2026-12-05", prerelease: true, notes: "Readable settings in every tool.\nSpreadsheet and document tools open files again.\nUpdate checks and a new About page.", installer: { name: "Filewirl-0.1.0-preview.3-universal.dmg", bytes: 41_200_000 } } };
       if (command === "history_list")
         return { enabled: true, retention_days: 30, available: true, entries: [
           { id: "h1", at_ms: Date.now() - 120000, operation: "compress", title: "Compress images", files: 4, failed: 0, cancelled: false, input_formats: ["jpeg"], output_formats: ["jpeg"], input_bytes: 4_000_000, output_bytes: 1_200_000, folder: null, outputs: [], settings: null },

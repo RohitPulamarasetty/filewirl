@@ -2078,3 +2078,77 @@ input[type="checkbox"],input[type="radio"] { accent-color:var(--accent);width:15
 .inspector .edit-disclosure summary{font-size:14px}
 .inspector .policy{font-size:12px;line-height:1.5}
 .inspector .output-summary{font-size:12px}
+
+/* Welcome, update notice and About */
+.studio button.primary {
+  min-height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--fw-accent);
+  color: var(--fw-on-accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.studio button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+.welcome-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  margin-bottom: 18px;
+  padding: 22px 24px;
+  border-radius: var(--r-lg);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--fw-accent) 12%, var(--fw-panel)), var(--fw-panel));
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.welcome-card img { flex: none; border-radius: 10px; }
+.welcome-body { flex: 1; min-width: 0; }
+.welcome-card h2 { margin: 0 0 8px; font-size: 18px; font-weight: 650; }
+.welcome-steps { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 4px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.welcome-steps strong { color: var(--ink); }
+.studio .welcome-option { display: grid; grid-template-columns: 16px 1fr; justify-content: start; align-items: center; gap: 4px 8px; font-size: 13px; color: var(--ink); cursor: pointer; }
+.studio .welcome-option > span { text-align: left; font-size: 13px; color: var(--ink); }
+.welcome-option input { width: 16px; height: 16px; margin: 0; }
+.welcome-option small { grid-column: 2; color: var(--muted); font-size: 12px; }
+.welcome-card > button { flex: none; align-self: center; }
+.update-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 10px 10px 10px 16px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--fw-accent) 10%, var(--fw-panel));
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  font-size: 13px;
+}
+.update-note p { flex: 1; margin: 0; }
+.update-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--fw-accent); flex: none; }
+.update-note .close-note { width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 18px; }
+.update-note .close-note:hover { background: var(--press); }
+@media (max-width: 640px) {
+  .welcome-card { flex-wrap: wrap; padding: 18px; }
+  .welcome-card > button { width: 100%; }
+  .update-note { flex-wrap: wrap; }
+  .update-note p { flex-basis: calc(100% - 60px); }
+}
+.about .about-tagline { margin: 2px 0 0; font-size: 14px; color: var(--muted); }
+.about .about-version { margin: 6px 0 16px; font-size: 12px; color: var(--muted); }
+.about-update {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  text-align: left;
+}
+.about .about-update p { margin: 0; font-size: 13px; line-height: 1.5; }
+.about-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.about-notes { margin-top: 10px; font-size: 13px; }
+.about-notes summary { cursor: pointer; font-weight: 600; }
+.about-notes pre { max-height: 180px; overflow: auto; margin: 8px 0 0; white-space: pre-wrap; font-family: inherit; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.about-points { margin: 0 0 14px; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; }
+.about-points li::before { content: "✓ "; color: var(--fw-accent); font-weight: 700; }
+.about-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; margin-bottom: 8px; }
+.about-links button.link { min-height: 28px; padding: 0 2px; border: 0; background: none; color: var(--fw-accent); font-size: 13px; font-weight: 600; cursor: pointer; }
+.about-links button.link:hover { text-decoration: underline; }
