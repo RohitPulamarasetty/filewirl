@@ -3210,3 +3210,8 @@ h1[tabindex="-1"]:focus,
     padding-inline: 18px;
   }
 }
+
+/* A result that does not open the selected files stays findable but says so. */
+.search-option .option-note {
+  font-weight: 600;
+}

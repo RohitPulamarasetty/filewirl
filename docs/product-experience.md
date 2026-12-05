@@ -214,10 +214,19 @@ All tools catalogue. A request is normalised (case, accents, apostrophes,
 “jpeg xl”, “kilobytes”, number words, “iPhone photo” → HEIC), split into
 words with light plural stemming, then matched against titles, registry
 keywords, input formats and an everyday-word synonym table. Typos are
-tolerated (Damerau–Levenshtein, one edit for 4–5 letters, two from 6), as are
-prefixes and extra words; generic verbs such as “make” or “convert” only count
-when nothing more specific was said. Words such as “photo” or “pages” steer
-between image and PDF tools, and weak coincidental matches are pruned.
+tolerated (Damerau–Levenshtein after folding sound-alike letters such as
+z/s and c/k: one edit for 4–6 letters, two from 7), as are prefixes and extra
+words; generic verbs such as “make” or “convert” only count when nothing more
+specific was said, and batch words (“bulk”, “several”) apply to every tool.
+A word that matches few tools weighs slightly more than one that matches many.
+Words such as “photo” or “pages” steer between image and PDF tools; a family
+word alone (“pdf”) is not enough to list a tool, and weak coincidental matches
+are pruned. Format words may be plural (“jpgs”), reversed (“icon from png”) or
+named as the result (“make it an AVIF”, “a JPG version”).
+
+With files selected, tools that open their formats rank first; other results
+stay findable and say “Doesn’t open the selected files”. HEIC is understood as
+a macOS capability: on other platforms search explains instead of offering it.
 
 Understood requests carry settings that the opened tool shows for review,
 never runs: “png to jpg” and “heic jpg” (Convert images, JPEG), “under 100
@@ -238,8 +247,20 @@ an ARIA combobox: arrows move, Enter opens, results highlight matched words,
 the first high-confidence result is marked Best match, at most seven results
 show with “Show all N matching tools” leading to All tools, and empty
 searches list recent, favourite and popular tools plus pages to go to.
-`scripts/search-corpus.mjs` holds 160+ realistic requests (misspellings,
+`scripts/search-corpus.mjs` holds 320+ realistic requests (misspellings,
 informal wording, word order, units, page ranges, unsupported work); every one
-must pass, and `scripts/check-search.mjs` reports how often the intended tool
-is first or in the top three, checks parameters independently and bounds
-query time over a 5,000-tool catalogue. New tools add their phrasings there.
+must pass. `scripts/search-heldout.mjs` holds requests written without running
+them and never used for tuning: a miss is fixed by generalising search and
+adding a different phrasing to the corpus, and once a round has been used to
+diagnose search it moves into the corpus and a new unseen round replaces it.
+`scripts/check-search.mjs` reports, separately for each set, top-1 and top-3
+accuracy, confidently wrong results, recognition of unsupported requests,
+settings accuracy and p50/p95 latency. Measured on held-out round 3 at first
+run: top-1 75.0% (42/56), top-3 82.1% (46/56), 3 confidently wrong of 67,
+unsupported recognised 90.9% (10/11), settings 100% (7/7); minimum rates just
+below these catch regressions. Scale is checked over 5,000 generated tools
+that are genuinely different capabilities (audio, video, archives, documents,
+spreadsheets, data, fonts, 3D, maps, subtitles, mail, each with its own verbs,
+formats and qualifiers): today's tools must stay in the top three for 90% of
+the corpus, and p95 latency must stay under 60 ms (about 36 ms measured on an
+Apple-silicon Mac, about 0.5 ms over today's catalogue).

@@ -9,11 +9,13 @@
   let {
     open = $bindable(false),
     disabled = false,
+    selected = [],
     onselect,
     onnavigate,
   } = $props<{
     open?: boolean;
     disabled?: boolean;
+    selected?: string[];
     onselect: (id: string, params?: SearchParams) => void;
     onnavigate: (to: Destination, query?: string) => void;
   }>();
@@ -53,6 +55,7 @@
       bind:query
       bind:input
       {disabled}
+      {selected}
       onselect={(id, params) => { chose = true; open = false; onselect(id, params); }}
       onnavigate={(to, q) => { chose = true; open = false; onnavigate(to, q); }}
       onclose={() => (open = false)}

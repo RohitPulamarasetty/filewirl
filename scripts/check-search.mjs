@@ -5,6 +5,8 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { searchTools, searchPlatform, distance, highlight, highlightTerms } from "../apps/studio/src/search.ts";
 import { corpus } from "./search-corpus.mjs";
+import { heldout } from "./search-heldout.mjs";
+import { syntheticCatalogue } from "./search-catalogue.mjs";
 const root = resolve(import.meta.dirname, "..");
 const registry = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"));
 const top = (q, n = 1) => searchTools(q, registry).results.slice(0, n).map((r) => r.tool.id);
@@ -70,42 +72,91 @@ for (const [query, expected, notice, params] of cases) {
     console.error("✗", e.message);
   }
 }
-// Corpus: realistic, messy and unsupported requests. Every case must pass;
-// the summary reports how often the intended tool is first or in the top 3.
-searchPlatform("mac");
-let first1 = 0, first3 = 0, ranked = 0;
-for (const c of corpus) {
-  const outcome = searchTools(c.q, registry);
-  const ids = outcome.results.map((r) => r.tool.id);
-  try {
+// One evaluator for every request set. A case passes when its intended tool
+// leads (or, with `within`, appears early enough), its settings are understood,
+// and an unsupported request is explained instead of mismatched.
+function evaluate(set, tools) {
+  const m = { cases: set.length, ranked: 0, top1: 0, top3: 0, incorrect: 0, unsupported: 0, recognised: 0, withParams: 0, paramsRight: 0, failures: [], times: [] };
+  for (const c of set) {
+    const started = performance.now();
+    const outcome = searchTools(c.q, tools);
+    m.times.push(performance.now() - started);
+    const ids = outcome.results.map((r) => r.tool.id);
+    const problems = [];
     if (c.top) {
-      ranked++;
+      m.ranked++;
       const want = [c.top].flat();
-      const within = c.within ?? 1;
-      const head = ids.slice(0, Math.max(within, want.length));
-      if (want.includes(ids[0])) first1++;
-      if (want.some((w) => ids.slice(0, 3).includes(w))) first3++;
-      assert.ok(want.every((w) => head.includes(w)), `${c.q}: got ${ids.slice(0, 4).join(", ") || "nothing"}`);
+      const head = ids.slice(0, Math.max(c.within ?? 1, c.any ? 1 : want.length));
+      if (want.includes(ids[0])) m.top1++;
+      if (want.some((w) => ids.slice(0, 3).includes(w))) m.top3++;
+      const ok = c.any ? want.some((w) => head.includes(w)) : want.every((w) => head.includes(w));
+      if (!ok) problems.push(`got ${ids.slice(0, 4).join(", ") || "nothing"}`);
+      // A confident first result that is not any intended tool misleads.
+      if (ids[0] && !want.includes(ids[0]) && outcome.confidence === "high") m.incorrect++;
     }
-    if (c.params) assert.deepEqual(outcome.results.find((r) => r.tool.id === [c.top].flat()[0])?.params, c.params, `${c.q}: params`);
-    if (c.notice) assert.match(outcome.notice ?? "", c.notice, `${c.q}: notice "${outcome.notice ?? ""}"`);
-    if (c.none) assert.equal(ids.length, 0, `${c.q}: expected no tools, got ${ids.slice(0, 3)}`);
-    if (!c.notice && !c.none) assert.equal(outcome.notice, undefined, `${c.q}: unexpected notice "${outcome.notice}"`);
-  } catch (e) {
-    failures++;
-    console.error("✗", e.message);
+    if (c.params) {
+      m.withParams++;
+      const got = outcome.results.find((r) => r.tool.id === [c.top].flat()[0])?.params;
+      if (JSON.stringify(got) === JSON.stringify(c.params)) m.paramsRight++;
+      else problems.push(`params ${JSON.stringify(got)}`);
+    }
+    if (c.notice || c.none) {
+      m.unsupported++;
+      const explained = c.notice ? c.notice.test(outcome.notice ?? "") : true;
+      const quiet = c.none ? ids.length === 0 : true;
+      if (explained && quiet) m.recognised++;
+      else problems.push(`notice "${outcome.notice ?? ""}", tools ${ids.slice(0, 3).join(", ") || "none"}`);
+      if (c.none && ids.length && outcome.confidence !== "low") m.incorrect++;
+    }
+    if (!c.notice && !c.none && outcome.notice) problems.push(`unexpected notice "${outcome.notice}"`);
+    if (problems.length) m.failures.push(`${c.q}: ${problems.join("; ")}`);
   }
+  const sorted = [...m.times].sort((a, b) => a - b);
+  m.p50 = sorted[Math.floor(sorted.length / 2)];
+  m.p95 = sorted[Math.floor(sorted.length * 0.95)];
+  return m;
 }
-// Search stays fast as the catalogue grows: 200 copies of every tool.
-const big = Array.from({ length: 200 }, (_, n) => registry.map((t) => ({ ...t, id: `${t.id}-${n}` }))).flat();
-const started = performance.now();
-for (const c of corpus.slice(0, 40)) searchTools(c.q, big);
-const perQuery = (performance.now() - started) / 40;
-assert.ok(perQuery < 60, `search over ${big.length} tools took ${perQuery.toFixed(1)} ms per query`);
+const pct = (a, b) => (b ? `${((100 * a) / b).toFixed(1)}%` : "n/a");
+const report = (name, m) =>
+  console.log(
+    `${name}: ${m.cases} requests · top-1 ${m.top1}/${m.ranked} (${pct(m.top1, m.ranked)}) · top-3 ${m.top3}/${m.ranked} (${pct(m.top3, m.ranked)}) · ` +
+      `confidently wrong ${m.incorrect} · unsupported recognised ${m.recognised}/${m.unsupported} (${pct(m.recognised, m.unsupported)}) · ` +
+      `settings ${m.paramsRight}/${m.withParams} (${pct(m.paramsRight, m.withParams)}) · p50 ${m.p50.toFixed(2)} ms, p95 ${m.p95.toFixed(2)} ms`,
+  );
+
+// Corpus: realistic, messy and unsupported requests that search was built
+// against. Every case must pass.
+searchPlatform("mac");
+const tuned = evaluate(corpus, registry);
+report("Corpus", tuned);
+for (const f of tuned.failures) {
+  failures++;
+  console.error("✗", f);
+}
+// Held-out: wording nobody tuned for. Misses are reported, not fixed here;
+// minimum rates catch a real regression without inviting overfitting.
+const unseen = evaluate(heldout, registry);
+report("Held-out", unseen);
+for (const f of unseen.failures) console.log("  · miss:", f);
+// Floors sit just under the first measurement of this round (top-1 75.0%,
+// top-3 82.1%, 3 confidently wrong, 90.9% unsupported recognised) so they
+// catch regressions; raising them needs a new unseen round, not tuning.
+assert.ok(unseen.top1 / unseen.ranked >= 0.7, "held-out top-1 fell below 70%");
+assert.ok(unseen.top3 / unseen.ranked >= 0.78, "held-out top-3 fell below 78%");
+assert.ok(unseen.recognised / unseen.unsupported >= 0.8, "held-out unsupported recognition fell below 80%");
+assert.ok(unseen.incorrect <= Math.ceil(unseen.cases * 0.06), "held-out confidently wrong results rose above 6%");
+
+// A larger catalogue of genuinely different capabilities (audio, video,
+// archives, documents, data, fonts and more, each with its own verbs and
+// formats) must keep search fast and must not bury today's tools.
+const big = [...registry, ...syntheticCatalogue(5000)];
+const scaled = evaluate(corpus, big);
+report(`Corpus over ${big.length} tools`, scaled);
+assert.ok(scaled.p95 < 60, `search over ${big.length} tools took ${scaled.p95.toFixed(1)} ms at p95`);
+assert.ok(scaled.top3 / scaled.ranked >= 0.9, `today's tools left the top 3 too often in a large catalogue: ${pct(scaled.top3, scaled.ranked)}`);
 // Highlighting marks the words that matched, including plurals and prefixes.
 assert.deepEqual(highlight("Compress images", highlightTerms("compres")).filter((p) => p.hit).map((p) => p.text), ["Compres"]);
 assert.deepEqual(highlight("Merge PDFs", highlightTerms("merge pdf")).filter((p) => p.hit).map((p) => p.text), ["Merge", "PDF"]);
-console.log(`Corpus: ${corpus.length} requests; intended tool first in ${first1}/${ranked}, in the top 3 in ${first3}/${ranked}; ${perQuery.toFixed(2)} ms per query over ${big.length} tools.`);
 assert.equal(distance("compres", "compress"), 1);
 assert.equal(distance("wtaermark", "watermark"), 1);
 // Empty searches list everything; nonsense lists nothing.
@@ -122,5 +173,15 @@ assert.equal(first("heic photos to pdf").tool.id, "images-pdf");
 assert.equal(searchTools("png to heic", registry).notice, undefined);
 assert.deepEqual(first("png to heic").params, { format: "heic" });
 assert.deepEqual(first("jpg to heif").params, { format: "heic" });
+// Selected files: tools that open them rank first and others say they don't.
+{
+  const withPdf = searchTools("compress", registry, [], [], ["pdf"]).results;
+  assert.equal(withPdf[0].tool.id, "pdf-compress");
+  assert.equal(withPdf.find((r) => r.tool.id === "compress").compatible, false);
+  const withPng = searchTools("compress", registry, [], [], ["png"]).results;
+  assert.equal(withPng[0].tool.id, "compress");
+  assert.equal(withPng[0].compatible, true);
+  assert.equal(searchTools("compress", registry).results[0].compatible, undefined);
+}
 if (failures) process.exit(1);
 console.log(`${cases.length} search relevance checks passed.`);
