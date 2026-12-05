@@ -2494,11 +2494,18 @@ try {
         assert(recorded.every((r) => r.settings === null || (r.settings.outputFolder === null && r.settings.watermarkImage === null)));
         assert(recorded.every((r) => !JSON.stringify(r).includes("/")) , "history record must not carry paths");
         await page.evaluate(() => { window.__historyView.entries.unshift({ id: "seed", at_ms: Date.now() - 86400000 * 3, operation: "compress", title: "Compress images", files: 2, failed: 0, cancelled: false, input_formats: ["png"], output_formats: ["webp"], input_bytes: 4000, output_bytes: 1000, folder: "Pictures", outputs: [{ name: "beach.webp", bytes: 600, width: 10, height: 10, available: true }, { name: "dune.webp", bytes: 400, width: 10, height: 10, available: false }], settings: { format: "jpeg", quality: 61 } }); });
+        await page.evaluate(() => { window.__historyView.entries.unshift({ id: "sheet", at_ms: Date.now() - 86400000 * 3, operation: "combine", title: "Combine images", files: 3, failed: 0, cancelled: false, input_formats: ["png"], output_formats: ["png"], input_bytes: 40000, output_bytes: 9000, folder: "Pictures", outputs: [{ name: "sheet.png", bytes: 9000, width: 900, height: 300, available: true }], settings: null }); });
         await selectWorkspace("History");
         await page.getByRole("heading", { name: "History", exact: true, level: 1 }).waitFor();
         const historyRegion = page.getByRole("region", { name: "History" });
         await historyRegion.getByText("beach.webp", { exact: false }).waitFor();
         assert(await historyRegion.getByText("75% smaller").first().isVisible());
+        // Making one image from several reports the inputs, never a size saving.
+        await historyRegion.getByRole("searchbox", { name: "Search history" }).fill("sheet");
+        await historyRegion.getByText("sheet.png", { exact: false }).waitFor();
+        const sheetText = await historyRegion.locator(".history-entry").first().innerText();
+        assert.match(sheetText, /3 files → 1 file/);
+        assert.doesNotMatch(sheetText, /smaller/);
         await historyRegion.getByRole("searchbox", { name: "Search history" }).fill("beach");
         assert.equal(await historyRegion.locator(".history-entry").count(), 1);
         await historyRegion.getByRole("button", { name: "Show beach.webp in folder", exact: true }).click();

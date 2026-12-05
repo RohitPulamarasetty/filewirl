@@ -634,6 +634,30 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
         _ => {}
     }
 }
+/// Files handed to Studio by the operating system. They wait until the
+/// renderer accepts drops, then follow exactly the same admission.
+#[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
+fn open_paths(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
+    let state = app.state::<Workspace>();
+    let Some(webview) = app.get_webview_window("studio") else {
+        *state.pending_open_paths.lock().unwrap() = Some(paths);
+        return;
+    };
+    let _ = webview.show();
+    let _ = webview.set_focus();
+    if state.drop_enabled.load(Ordering::Acquire) {
+        let window = webview.as_ref().window();
+        image_drop(
+            &window,
+            &tauri::DragDropEvent::Drop {
+                paths,
+                position: tauri::PhysicalPosition::new(0., 0.),
+            },
+        );
+    } else {
+        *state.pending_open_paths.lock().unwrap() = Some(paths);
+    }
+}
 #[tauri::command]
 fn selection(state: State<'_, Workspace>) -> Bootstrap {
     bootstrap(&state)
@@ -2601,6 +2625,16 @@ pub fn start() {
         .build(tauri::generate_context!())
         .expect("Filewirl Studio could not start")
         .run(|app, event| {
+            // Finder "Open With" and `open -a` deliver files to a running Studio
+            // as an open-documents event; admit them like a drop.
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            if let tauri::RunEvent::Opened { urls } = &event {
+                let paths: Vec<PathBuf> =
+                    urls.iter().filter_map(|u| u.to_file_path().ok()).collect();
+                if !paths.is_empty() {
+                    open_paths(app, paths);
+                }
+            }
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
                 let state = app.state::<Workspace>();
                 if let Some(job) = state.inner.lock().unwrap().active.clone() {

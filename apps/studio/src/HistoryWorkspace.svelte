@@ -114,12 +114,17 @@
   }
   function summary(entry: HistoryEntry) {
     const done = entry.outputs.length;
-    const parts = [`${done} file${done === 1 ? "" : "s"}`];
+    const plural = (n: number) => `${n} file${n === 1 ? "" : "s"}`;
+    // Tools that make something new from several inputs say so, e.g. "3 files → 1 file".
+    const parts = [entry.files > done && done > 0 ? `${plural(entry.files)} → ${plural(done)}` : plural(done)];
     if (entry.failed) parts.push(`${entry.failed} failed`);
     if (entry.cancelled) parts.push("stopped early");
     return parts.join(" · ");
   }
+  /** Creating or cutting new files is not a size saving. */
+  const unsized = new Set(["combine", "split", "images-pdf", "animation", "icons", "palette"]);
   function saving(entry: HistoryEntry) {
+    if (unsized.has(entry.operation)) return "";
     if (!entry.input_bytes || !entry.output_bytes || entry.outputs.length !== entry.files) return "";
     const change = 1 - entry.output_bytes / entry.input_bytes;
     return change > 0.005 ? `${Math.round(change * 100)}% smaller` : "";
