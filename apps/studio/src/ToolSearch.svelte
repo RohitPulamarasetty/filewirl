@@ -176,7 +176,9 @@
       </button>{:else if !palette}<kbd class="search-kbd" aria-hidden="true">{modKey} K</kbd>{/if}
   </div>
   {#if open}
-    <div class="search-popover" class:inline={palette}>
+    <!-- Arrow keys move through results from the input; the region itself is also focusable for scrolling. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div class="search-popover" class:inline={palette} tabindex="0" aria-label="Search results" role="region">
       {#if outcome?.notice}<p class="search-notice" role="status">
           <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.2" /><path d="M10 9v4.6" /><circle cx="10" cy="6.4" r=".9" fill="currentColor" stroke="none" /></svg>
           <span>{outcome.notice}</span>

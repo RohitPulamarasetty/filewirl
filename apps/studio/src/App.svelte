@@ -102,10 +102,17 @@
   type ImageDropUpdate =
     | { state: "hover"; count: number }
     | { state: "leave" | "loading" | "cancelled" }
-    | { state: "accepted"; files: FileItem[] }
-    | { state: "pdfs"; count: number }
+    | { state: "accepted"; files: FileItem[]; pdfs: number; skipped: string[] }
+    | { state: "pdfs"; count: number; skipped: string[] }
     | { state: "failed"; message: string };
   let dropReady = $state(false);
+  /** PDFs chosen or dropped alongside images; the PDF workspace takes them when opened. */
+  let waitingPdfs = $state(0);
+  /** Files in the last selection that Filewirl cannot open yet. */
+  let skippedNote = $state("");
+  function noteSkipped(names: string[]) {
+    skippedNote = !names.length ? "" : `${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""} ${names.length === 1 ? "isn’t" : "aren’t"} supported yet and ${names.length === 1 ? "was" : "were"} left out.`;
+  }
   let dropSmoke = $state(false);
   let dropState = $state<"idle" | "hover" | "loading">("idle");
   let dropCount = $state(0);
@@ -530,7 +537,7 @@
     if(id==="images-pdf"){navigateTool(7);return;}
     if(id==="combine"){combinePreset=params?.layout?{...params}:undefined;navigateTool(8);return;}
     if(id==="split"){splitPreset=params?.columns&&params?.rows?{columns:params.columns,rows:params.rows}:undefined;navigateTool(9);return;}
-    if(pdfToolIds.includes(id)){pdfPagesPreset=params?.pages;navigateTool(6);pdfMode=id;return;}
+    if(pdfToolIds.includes(id)){pdfPagesPreset=params?.pages;waitingPdfs=0;navigateTool(6);pdfMode=id;return;}
     if(!toolRegistry.some(t=>t.id===id))return;
     remember();navigateTool(0,false);imageToolId=id;needsTool=false;
     resize=false;cropping=false;redacting=false;redactSelected=null;rotate=0;flipH=false;flipV=false;
@@ -947,6 +954,8 @@
     dropState = "idle";
     choosing = false;
     if (update.state === "pdfs") {
+      noteSkipped(update.skipped ?? []);
+      waitingPdfs = 0;
       // The PDF workspace collects the dropped documents once it opens.
       remember();
       activateImageTool("pdf-organize");
@@ -954,6 +963,8 @@
     }
     if (update.state === "accepted") {
       acceptImages(update.files);
+      waitingPdfs = update.pdfs ?? 0;
+      noteSkipped(update.skipped ?? []);
       if (dropSmoke) {
         dropSmoke = false;
         if (!pdfSmoke) void tick().then(() => runButton?.click());
@@ -1000,9 +1011,17 @@
     error = "";
     let pdfs = false;
     try {
-      const picked = await invoke<{ kind: "images"; files: FileItem[] } | { kind: "pdfs"; count: number } | { kind: "cancelled" }>("choose_any_files");
-      if (picked.kind === "images") acceptImages(picked.files);
-      else if (picked.kind === "pdfs") pdfs = true;
+      const picked = await invoke<{ kind: "chosen"; files: FileItem[]; pdfs: number; skipped: string[] } | { kind: "cancelled" }>("choose_any_files");
+      if (picked.kind === "chosen") {
+        noteSkipped(picked.skipped);
+        if (picked.files.length) {
+          acceptImages(picked.files);
+          waitingPdfs = picked.pdfs;
+        } else {
+          waitingPdfs = 0;
+          pdfs = picked.pdfs > 0;
+        }
+      }
     } catch (e) {
       error = message(e);
     } finally {
@@ -1590,6 +1609,7 @@
     splitImage = index === 9;
     if (index === 6 && !pdfTools) pdfMode = "";
     pdfTools = index === 6;
+    if (pdfTools) waitingPdfs = 0;
     home = index === 4;
     allTools = index === 10;
     settings = index === 5;
@@ -2191,6 +2211,10 @@
         </button>{/if}
       </section>
       {#if error}<div role="alert" class="error">{error}</div>{/if}
+      {#if !activity&&(waitingPdfs||skippedNote)&&!home}<div class="selection-groups" role="status">
+          {#if waitingPdfs}<p><OperationIcon kind="pdf" size={22}/><span>{waitingPdfs === 1 ? "1 PDF" : `${waitingPdfs} PDFs`} from the same selection {waitingPdfs === 1 ? "is" : "are"} ready in PDF tools.</span><button class="secondary" onclick={()=>activateImageTool("pdf-organize")} disabled={busy||utilityBusy||choosing}>Open {waitingPdfs === 1 ? "PDF" : "PDFs"}</button></p>{/if}
+          {#if skippedNote}<p><span>{skippedNote}</span><button class="text-link" onclick={()=>(skippedNote="")}>Dismiss</button></p>{/if}
+        </div>{/if}
       {#if needsTool&&!activity&&suggestedTools.length}<section class="suggested-tools" aria-labelledby="suggested-heading"><h2 id="suggested-heading">Suggested for {files.length === 1 ? "this image" : `these ${files.length} images`}</h2><div class="home-chips">{#each suggestedTools as tool (tool.id)}<button class="recent-chip" disabled={busy||utilityBusy||choosing||checkingTools} onclick={()=>{noteUse(tool.id);activateImageTool(tool.id);}}><OperationIcon kind={tool.icon} size={20} />{tool.title}</button>{/each}</div></section>{/if}
       {#if needsTool&&!activity}<div class="category-intro"><button class="preview-edit" onclick={()=>{remember();needsTool=false;imageToolId="all";if(matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;}}>Full image editor</button><p>Choose a focused tool below, or combine edits in one workspace.</p></div><ToolCatalog bind:query={imageQuery} allowed={(allowedTools??toolRegistry.map(t=>t.id)).filter(id=>id!=="checksum"&&!pdfToolIds.includes(id))} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>
       {:else if activity}
