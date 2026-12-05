@@ -87,7 +87,9 @@ From a freshly tested native combined bundle built from the same checkout, run
 `scripts/build-universal-macos.sh /path/to/native/Filewirl.app /path/to/universal`.
 Set `FILEWIRL_STUDIO_WEB` to that native build’s `studio/web` directory. This
 compiles the other architecture and combines all three executables. It preserves
-the input app and keeps the shared build cache outside the checkout.
+the input app and keeps the shared build cache outside the checkout. On Apple silicon, building the Intel half needs
+[NASM](https://www.nasm.us/) (`brew install nasm`), which the AV1 decoder behind
+AVIF support uses for its x86-64 assembly.
 
 `python3 scripts/package-macos.py /path/to/universal/Filewirl.app /path/to/Filewirl.dmg --development`
 creates a new disk image with the Applications shortcut and development notice.
