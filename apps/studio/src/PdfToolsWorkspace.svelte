@@ -825,7 +825,7 @@
       <button class="choose" onclick={() => choose(false)} disabled={choosing}>
         {choosing ? "Reading…" : single ? "Choose PDF" : "Choose PDFs"}
       </button>
-      <small>Up to 256 MB and 5000 pages per PDF · Protected PDFs open with their password</small>
+      <small>Up to 1 GB and 50,000 pages per PDF · Protected PDFs open with their password</small>
     </div>
   </section>
 {:else}

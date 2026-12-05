@@ -394,7 +394,7 @@
         {/if}
       </div>
       <p class="combine-note">
-        {#if sheet?.reduced}Images were scaled to {sheet.size} px so the result stays under 40 megapixels.{:else if sheet}{ordered.length} images · {layout === "grid" ? `${sheet.columns} × ${sheet.rows} grid · ` : ""}{sizeMode === "original" ? "original sizes" : `${sizeLabel.toLowerCase()} ${sheet.size} px`}{/if}
+        {#if sheet?.reduced}Images were scaled to {sheet.size} px so the result stays under 150 megapixels.{:else if sheet}{ordered.length} images · {layout === "grid" ? `${sheet.columns} × ${sheet.rows} grid · ` : ""}{sizeMode === "original" ? "original sizes" : `${sizeLabel.toLowerCase()} ${sheet.size} px`}{/if}
       </p>
     </section>
 

@@ -1,16 +1,16 @@
 use serde::{Deserialize, Serialize};
 use std::{fmt, path::PathBuf, str::FromStr};
 
-pub const MAX_SVG_INPUT_BYTES: u64 = 4 * 1024 * 1024;
+pub const MAX_SVG_INPUT_BYTES: u64 = 32 * 1024 * 1024;
 pub const MAX_SVG_NODES: u32 = 20_000;
 pub const MAX_SVG_DEPTH: u32 = 32;
-pub const MAX_SVG_PIXELS: u64 = 12_000_000;
+pub const MAX_SVG_PIXELS: u64 = 100_000_000;
 pub const MAX_SVG_EXPANDED_NODES: u64 = 100_000;
-pub const MAX_INPUT_BYTES: u64 = 128 * 1024 * 1024;
-pub const MAX_PIXELS: u64 = 40_000_000;
-pub const MAX_GIF_PIXELS: u64 = 12_000_000;
-pub const MAX_DIMENSION: u32 = 16_384;
-pub const MAX_DECODE_BYTES: u64 = 256 * 1024 * 1024;
+pub const MAX_INPUT_BYTES: u64 = 1024 * 1024 * 1024;
+pub const MAX_PIXELS: u64 = 150_000_000;
+pub const MAX_GIF_PIXELS: u64 = 40_000_000;
+pub const MAX_DIMENSION: u32 = 30_000;
+pub const MAX_DECODE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 /// Largest typed request a worker reads. Large enough for thousands of paths.
 pub const MAX_WORKER_REQUEST: usize = 4 * 1024 * 1024;
 
@@ -357,7 +357,7 @@ pub enum WebpCompression {
     Lossless,
     Lossy,
 }
-pub const MAX_LOSSY_WEBP_PIXELS: u64 = 8_000_000;
+pub const MAX_LOSSY_WEBP_PIXELS: u64 = 150_000_000;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]

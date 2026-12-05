@@ -10,7 +10,7 @@ use lopdf::{Document, Object, ObjectId, Stream};
 use std::io::Cursor;
 
 /// Pictures with more pixels than this are left alone to bound memory.
-const MAX_PIXELS: u64 = 40_000_000;
+const MAX_PIXELS: u64 = 150_000_000;
 /// Pictures smaller than this (in stored bytes) aren't worth re-saving.
 const MIN_BYTES: usize = 8 * 1024;
 

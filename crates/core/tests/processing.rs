@@ -471,8 +471,8 @@ fn hostile_dimensions_are_rejected_before_raster_allocation() {
     let d = tempfile::tempdir().unwrap();
     let p = fixture(d.path(), "huge-header.png", 2, 2);
     let mut bytes = fs::read(&p).unwrap();
-    bytes[16..20].copy_from_slice(&10_000u32.to_be_bytes());
-    bytes[20..24].copy_from_slice(&10_000u32.to_be_bytes());
+    bytes[16..20].copy_from_slice(&20_000u32.to_be_bytes());
+    bytes[20..24].copy_from_slice(&20_000u32.to_be_bytes());
     let checksum = crc(&bytes[12..29]);
     bytes[29..33].copy_from_slice(&checksum.to_be_bytes());
     fs::write(&p, bytes).unwrap();
