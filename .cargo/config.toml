@@ -1,0 +1,4 @@
+# Keep the WebP encoder on its locked, bundled C source on Windows too.
+# libwebp-sys2 otherwise probes vcpkg before honoring its static feature.
+[env]
+VCPKGRS_DISABLE = { value = "1", force = true }

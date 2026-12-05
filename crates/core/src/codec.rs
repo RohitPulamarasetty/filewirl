@@ -1,11 +1,11 @@
 use crate::colour::{RgbTransfer, encoded, linear};
 use crate::{
     Cancellation, ColourPolicy, Completed, Error, Format, ImageInfo, MAX_DECODE_BYTES,
-    MAX_DIMENSION, MAX_INPUT_BYTES, MAX_PIXELS, Options, PngCompression, Request, Stage, output,
+    MAX_DIMENSION, MAX_INPUT_BYTES, MAX_PIXELS, PngCompression, Request, Stage, output,
 };
 use image::{
     ColorType, DynamicImage, GenericImageView, ImageDecoder, ImageEncoder, ImageReader, Limits,
-    Rgba, Rgba32FImage, RgbaImage, imageops::FilterType, metadata::Orientation,
+    metadata::Orientation,
 };
 use std::{
     fs::{self, Metadata},
@@ -38,15 +38,16 @@ fn load(path: &Path, cancel: &Cancellation) -> Result<Input, Error> {
         return Err(Error::TooLarge);
     }
     cancel.check()?;
-    let format = match image::guess_format(&bytes).map_err(|_| Error::Unsupported)? {
-        image::ImageFormat::Jpeg => Format::Jpeg,
-        image::ImageFormat::Png => Format::Png,
-        image::ImageFormat::WebP => Format::Webp,
-        image::ImageFormat::Tiff => Format::Tiff,
-        image::ImageFormat::Bmp => Format::Bmp,
-        image::ImageFormat::Ico => Format::Ico,
-        image::ImageFormat::Gif => Format::Gif,
-        _ => return Err(Error::Unsupported),
+    let format = match image::guess_format(&bytes) {
+        Ok(image::ImageFormat::Jpeg) => Format::Jpeg,
+        Ok(image::ImageFormat::Png) => Format::Png,
+        Ok(image::ImageFormat::WebP) => Format::Webp,
+        Ok(image::ImageFormat::Tiff) => Format::Tiff,
+        Ok(image::ImageFormat::Bmp) => Format::Bmp,
+        Ok(image::ImageFormat::Ico) => Format::Ico,
+        Ok(image::ImageFormat::Gif) => Format::Gif,
+        _ if crate::svg::looks_like_xml(&bytes) => Format::Svg,
+        _ => crate::modern::sniff(&bytes).ok_or(Error::Unsupported)?,
     };
     if let Some(extension) = path
         .extension()
@@ -71,10 +72,20 @@ fn decoder(bytes: &[u8], format: Format) -> Result<Decoder<'_>, Error> {
     limits.max_alloc = Some(MAX_DECODE_BYTES);
     let decoder: Decoder<'_> = if format == Format::Ico {
         crate::ico::decoder(bytes, limits)?
+    } else if format == Format::Svg {
+        Box::new(crate::svg::SvgDecoder::new(bytes)?)
     } else if format == Format::Gif {
         crate::gif::decoder(bytes)?
+    } else if format == Format::Avif {
+        Box::new(crate::modern::contained(|| crate::modern::avif(bytes))?)
+    } else if format == Format::Jxl {
+        Box::new(crate::modern::contained(|| crate::modern::jxl(bytes))?)
+    } else if format == Format::Jp2 {
+        Box::new(crate::modern::contained(|| crate::modern::jp2(bytes))?)
+    } else if format == Format::Heif {
+        Box::new(crate::modern::contained(|| crate::modern::heif(bytes))?)
     } else {
-        let mut reader = ImageReader::with_format(Cursor::new(bytes), format.image_format());
+        let mut reader = ImageReader::with_format(Cursor::new(bytes), format.image_format()?);
         reader.limits(limits);
         Box::new(reader.into_decoder()?)
     };
@@ -279,6 +290,45 @@ pub fn palette(path: &Path, colours: u8, cancel: &Cancellation) -> Result<crate:
     Ok(result)
 }
 
+/// Shared, oriented sRGB raster for composition and PDF adapters.
+pub(crate) struct RasterSource {
+    pub path: PathBuf,
+    pub image: DynamicImage,
+    pub before: Metadata,
+}
+pub(crate) fn read_srgb(path: &Path, cancel: &Cancellation) -> Result<RasterSource, Error> {
+    let input = load(path, cancel)?;
+    let mut source = decoder(&input.bytes, input.format)?;
+    let orientation = source.orientation()?;
+    let icc = profile(&mut source, &input.bytes, input.format)?;
+    let mut image = DynamicImage::from_decoder(source)?;
+    drop(input.bytes);
+    image.apply_orientation(orientation);
+    cancel.check()?;
+    if let Some(icc) = icc {
+        image = crate::colour::to_srgb(image, &icc, cancel)?;
+    }
+    Ok(RasterSource {
+        path: input.path,
+        image,
+        before: input.metadata,
+    })
+}
+pub(crate) fn unchanged(path: &Path, before: &Metadata) -> Result<(), Error> {
+    let current = fs::metadata(path)?;
+    if current.len() != before.len() || current.modified().ok() != before.modified().ok() {
+        return Err(Error::InputChanged);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if current.dev() != before.dev() || current.ino() != before.ino() {
+            return Err(Error::InputChanged);
+        }
+    }
+    Ok(())
+}
+
 pub fn convert(
     request: &Request,
     cancel: &Cancellation,
@@ -358,6 +408,7 @@ pub fn convert(
     };
     progress(Stage::Transforming);
     cancel.check()?;
+    img = crate::redact::apply(img, &options.redactions, cancel)?;
     if let Some(crop) = options.crop {
         let (w, h) = img.dimensions();
         if crop.x >= w || crop.y >= h || crop.width > w - crop.x || crop.height > h - crop.y {
@@ -402,7 +453,9 @@ pub fn convert(
         if nw > u64::from(MAX_DIMENSION) || nh > u64::from(MAX_DIMENSION) || nw * nh > MAX_PIXELS {
             return Err(Error::TooLarge);
         }
-        img = resize(&img, nw as u32, nh as u32, colour.as_ref(), cancel)?;
+        if (nw as u32, nh as u32) != img.dimensions() {
+            img = resize(&img, nw as u32, nh as u32, colour.as_ref(), cancel)?;
+        }
         cancel.check()?;
     }
     img = match options.rotate {
@@ -459,7 +512,9 @@ pub fn convert(
     }
     progress(Stage::Encoding);
     cancel.check()?;
-    let (bytes, width, height, quality) = if request.to == Format::Ico {
+    let (bytes, width, height, quality) = if options.target_bytes.is_some() {
+        fit_target_size(&img, icc.as_deref(), exif, request, cancel, colour.as_ref())?
+    } else if request.to == Format::Ico {
         let (bytes, width, height) =
             crate::ico::encode(&img, &options.icon_sizes, options.allow_upscale, cancel)?;
         (bytes, width, height, None)
@@ -470,32 +525,51 @@ pub fn convert(
             img.height(),
             None,
         )
-    } else if let Some(target) = options.target_bytes {
-        fit_jpeg(
-            &img,
-            icc.as_deref(),
-            exif,
-            target,
-            options,
-            cancel,
-            colour.as_ref(),
-        )?
+    } else if request.to == Format::Webp
+        && options.webp_compression == Some(crate::WebpCompression::Lossy)
+    {
+        let quality = options.quality.unwrap_or(80);
+        (
+            crate::webp_lossy::encode(&img, quality, icc.as_deref(), exif, cancel)?,
+            img.width(),
+            img.height(),
+            Some(quality),
+        )
     } else {
         (
             encode(
                 &img,
                 request.to,
-                options.quality.unwrap_or(85),
+                options.quality.unwrap_or(match request.to {
+                    Format::Avif => AVIF_QUALITY,
+                    Format::Heif => HEIC_QUALITY,
+                    _ => 85,
+                }),
                 icc.as_deref(),
                 exif,
                 options.png_compression.unwrap_or(PngCompression::Fast),
             )?,
             img.width(),
             img.height(),
-            (request.to == Format::Jpeg).then_some(options.quality.unwrap_or(85)),
+            match request.to {
+                Format::Jpeg => Some(options.quality.unwrap_or(85)),
+                Format::Avif => Some(options.quality.unwrap_or(AVIF_QUALITY)),
+                Format::Heif => Some(options.quality.unwrap_or(HEIC_QUALITY)),
+                _ => None,
+            },
         )
     };
-    drop(img);
+    let bytes = match options.dpi {
+        Some(dpi) => crate::dpi::apply(bytes, request.to, dpi)?,
+        None => bytes,
+    };
+    // Kept only for JPEG XL, whose lossless output is compared sample by sample.
+    let lossless = if request.to == Format::Jxl {
+        Some(img)
+    } else {
+        drop(img);
+        None
+    };
     cancel.check()?;
     progress(Stage::Validating);
     if bytes.is_empty()
@@ -505,7 +579,12 @@ pub fn convert(
     {
         return Err(Error::InvalidOutput);
     }
-    if image::guess_format(&bytes).ok() != Some(request.to.image_format()) {
+    let written = if matches!(request.to, Format::Avif | Format::Jxl | Format::Heif) {
+        crate::modern::sniff(&bytes) == Some(request.to)
+    } else {
+        image::guess_format(&bytes).ok() == Some(request.to.image_format()?)
+    };
+    if !written {
         return Err(Error::InvalidOutput);
     }
     if request.to == Format::Ico {
@@ -525,6 +604,18 @@ pub fn convert(
     let check = DynamicImage::from_decoder(output_decoder)?;
     if check.dimensions() != (width, height) {
         return Err(Error::InvalidOutput);
+    }
+    // JPEG XL output is lossless: every decoded sample must match. The modern
+    // decoders return RGB or RGBA, so greyscale is compared after expansion.
+    if let Some(encoded) = lossless {
+        let same = match check.color() {
+            ColorType::Rgba8 => check.as_bytes() == encoded.to_rgba8().as_raw().as_slice(),
+            ColorType::Rgb8 => check.as_bytes() == encoded.to_rgb8().as_raw().as_slice(),
+            _ => false,
+        };
+        if !same {
+            return Err(Error::InvalidOutput);
+        }
     }
     drop(check);
     let current = fs::metadata(&input.path)?;
@@ -585,6 +676,11 @@ pub fn convert(
                 .gif_transparency
                 .unwrap_or(crate::GifTransparency::Preserve {}),
         ),
+        webp_compression: (request.to == Format::Webp).then_some(
+            options
+                .webp_compression
+                .unwrap_or(crate::WebpCompression::Lossless),
+        ),
         png_compression: (request.to == Format::Png)
             .then_some(options.png_compression.unwrap_or(PngCompression::Fast)),
         duration_ms: start.elapsed().as_millis(),
@@ -595,7 +691,44 @@ pub fn convert(
     })
 }
 
-fn encode(
+/// Lossless 8-bit JPEG XL (libjxl's fast-lossless design, via zune-jpegxl),
+/// written as a bare codestream that names sRGB. The shared pipeline decodes
+/// to 8-bit samples, so this is the depth every export receives.
+fn encode_jxl(img: &DynamicImage) -> Result<Vec<u8>, Error> {
+    use zune_core::{bit_depth::BitDepth, colorspace::ColorSpace, options::EncoderOptions};
+    if img.width() < 2 || img.height() < 2 {
+        return Err(Error::InvalidOptions(
+            "JPEG XL output needs an image at least 2 pixels wide and 2 pixels tall.".into(),
+        ));
+    }
+    let (colorspace, depth) = match img.color() {
+        ColorType::L8 => (ColorSpace::Luma, BitDepth::Eight),
+        ColorType::La8 => (ColorSpace::LumaA, BitDepth::Eight),
+        ColorType::Rgb8 => (ColorSpace::RGB, BitDepth::Eight),
+        ColorType::Rgba8 => (ColorSpace::RGBA, BitDepth::Eight),
+        _ => return Err(Error::Colour),
+    };
+    let options = EncoderOptions::new(
+        img.width() as usize,
+        img.height() as usize,
+        colorspace,
+        depth,
+    );
+    let mut bytes = BoundedBytes::default();
+    zune_jpegxl::JxlSimpleEncoder::new(img.as_bytes(), options)
+        .encode(&mut bytes)
+        .map_err(|_| Error::InvalidOutput)?;
+    Ok(bytes.into_inner())
+}
+
+/// rav1e speed preset for AVIF output (0 slowest/smallest … 10 fastest).
+pub const AVIF_SPEED: u8 = 6;
+/// Default AVIF quality when none is chosen.
+pub const AVIF_QUALITY: u8 = 70;
+/// Default HEIC quality when none is chosen.
+pub const HEIC_QUALITY: u8 = 80;
+
+pub(crate) fn encode(
     img: &DynamicImage,
     to: Format,
     quality: u8,
@@ -613,6 +746,27 @@ fn encode(
     let img = expanded.as_ref().unwrap_or(img);
     let mut bytes = BoundedBytes::default();
     match to {
+        Format::Jxl => return encode_jxl(img),
+        Format::Heif => return crate::system_codec::encode_heif(img, quality),
+        Format::Svg | Format::Jp2 => {
+            return Err(Error::InvalidOptions(format!(
+                "{} output is unavailable.",
+                to.extension().to_uppercase()
+            )));
+        }
+        Format::Avif => {
+            use image::codecs::avif::{AvifEncoder, ColorSpace};
+            // Speed 6 balances encode time and size; rav1e runs without
+            // hand-written assembly, so it builds everywhere without NASM.
+            AvifEncoder::new_with_speed_quality(&mut bytes, AVIF_SPEED, quality)
+                .with_colorspace(ColorSpace::Srgb)
+                .write_image(
+                    img.as_bytes(),
+                    img.width(),
+                    img.height(),
+                    img.color().into(),
+                )?;
+        }
         Format::Gif => return crate::gif::encode(img, &Cancellation::default()),
         Format::Ico => {
             return crate::ico::encode(img, &[], false, &Cancellation::default())
@@ -769,71 +923,106 @@ impl std::io::Seek for BoundedBytes {
         Ok(self.position)
     }
 }
-fn fit_jpeg(
+// Quality is discrete and encoded size need not be monotonic. Test descending
+// values rather than treating a failed low-quality encode as an impossibility.
+fn fit_target_size(
     img: &DynamicImage,
     icc: Option<&[u8]>,
     exif: Option<&[u8]>,
-    target: u64,
-    options: &Options,
+    request: &Request,
     cancel: &Cancellation,
     colour: Option<&RgbTransfer>,
 ) -> Result<(Vec<u8>, u32, u32, Option<u8>), Error> {
-    let scales: &[f64] = if options.allow_downscale {
-        &[1.0, 0.85, 0.7, 0.55, 0.4, 0.3, 0.2, 0.12]
-    } else {
-        &[1.0]
-    };
-    for &scale in scales {
-        cancel.check()?;
-        let w = ((img.width() as f64 * scale).round() as u32).max(1);
-        let h = ((img.height() as f64 * scale).round() as u32).max(1);
-        // Avoid silently reducing a useful photograph to a tiny thumbnail.
-        if scale != 1.0 && (w < 64 || h < 64) {
-            continue;
+    let options = &request.options;
+    let target = options.target_bytes.unwrap();
+    let webp = request.to == Format::Webp;
+    // Both containers require more than 20 header bytes plus retained raw
+    // metadata, independent of encoder quality or image dimensions.
+    let metadata_bytes = icc.map_or(0, <[u8]>::len) + exif.map_or(0, <[u8]>::len);
+    if target <= 20 + metadata_bytes as u64 {
+        return Err(Error::TargetTooSmall);
+    }
+    let (mut width, mut height) = img.dimensions();
+    if webp
+        && (u64::from(width) * u64::from(height) > crate::MAX_LOSSY_WEBP_PIXELS
+            || width > 16383
+            || height > 16383)
+    {
+        if !options.allow_downscale {
+            return Err(Error::InvalidOptions("This image exceeds lossy WebP encoder dimensions. Enable smaller dimensions or resize it first.".into()));
         }
-
-        let scaled = if scale == 1.0 {
+        let scale = (crate::MAX_LOSSY_WEBP_PIXELS as f64 / (f64::from(width) * f64::from(height)))
+            .sqrt()
+            .min(16383.0 / f64::from(width))
+            .min(16383.0 / f64::from(height))
+            .min(1.0);
+        width = (f64::from(width) * scale).floor().max(1.0) as u32;
+        height = (f64::from(height) * scale).floor().max(1.0) as u32;
+    }
+    let trial = |width: u32, height: u32| -> Result<Option<(Vec<u8>, u8)>, Error> {
+        cancel.check()?;
+        let scaled = if (width, height) == img.dimensions() {
             None
         } else {
-            Some(resize(img, w, h, colour, cancel)?)
+            Some(resize(img, width, height, colour, cancel)?)
         };
         let image = scaled.as_ref().unwrap_or(img);
-        let floor = options.min_quality;
-        let ceiling = options.quality.unwrap_or(90);
-        let mut best = encode(image, Format::Jpeg, floor, icc, exif, PngCompression::Fast)?;
-        let mut best_quality = floor;
-        if best.len() as u64 > target {
-            continue;
-        }
-        cancel.check()?;
-        let high = encode(
-            image,
-            Format::Jpeg,
-            ceiling,
-            icc,
-            exif,
-            PngCompression::Fast,
-        )?;
-        if high.len() as u64 <= target {
-            return Ok((high, w, h, Some(ceiling)));
-        }
-        let (mut low, mut high) = (floor, ceiling);
-        for _ in 0..7 {
+        for quality in
+            (options.min_quality..=options.quality.unwrap_or(if webp { 80 } else { 90 })).rev()
+        {
             cancel.check()?;
-            if high <= low + 1 {
-                break;
-            }
-            let middle = low + (high - low) / 2;
-            let encoded = encode(image, Format::Jpeg, middle, icc, exif, PngCompression::Fast)?;
-            if encoded.len() as u64 <= target {
-                best = encoded;
-                best_quality = middle;
-                low = middle
+            let bytes = if webp {
+                crate::webp_lossy::encode(image, quality, icc, exif, cancel)?
             } else {
-                high = middle
+                encode(
+                    image,
+                    Format::Jpeg,
+                    quality,
+                    icc,
+                    exif,
+                    PngCompression::Fast,
+                )?
+            };
+            if bytes.len() as u64 <= target {
+                return Ok(Some((bytes, quality)));
             }
         }
-        return Ok((best, w, h, Some(best_quality)));
+        Ok(None)
+    };
+    let mut previous_miss = None;
+    loop {
+        if let Some((bytes, quality)) = trial(width, height)? {
+            let mut best = (bytes, width, height, Some(quality));
+            if let Some(mut high) = previous_miss {
+                let mut low = width.max(height);
+                // Recover detail between the first fitting half-size and the last
+                // failure. Keep the verified fit even if sizes are not monotonic.
+                for _ in 0..8 {
+                    if high <= low + 1 {
+                        break;
+                    }
+                    let middle = low + (high - low) / 2;
+                    let scale = f64::from(middle) / f64::from(img.width().max(img.height()));
+                    let nw = (f64::from(img.width()) * scale).round().max(1.0) as u32;
+                    let nh = (f64::from(img.height()) * scale).round().max(1.0) as u32;
+                    if let Some((bytes, quality)) = trial(nw, nh)? {
+                        best = (bytes, nw, nh, Some(quality));
+                        low = middle;
+                    } else {
+                        high = middle;
+                    }
+                }
+            }
+            return Ok(best);
+        }
+        if !options.allow_downscale || (width == 1 && height == 1) {
+            break;
+        }
+        previous_miss = Some(width.max(height));
+        // Sample from the original transformed image, without accumulated
+        // resampling degradation or an arbitrary 64-pixel minimum.
+        width = (width / 2).max(1);
+        height = (height / 2).max(1);
     }
     Err(Error::TargetTooSmall)
 }
@@ -875,58 +1064,19 @@ pub(crate) fn resize(
     cancel: &Cancellation,
 ) -> Result<DynamicImage, Error> {
     if img.dimensions() == (w, h) {
+        cancel.check()?;
         return Ok(img.clone());
     }
-    if (u64::from(img.width()) * u64::from(img.height()) + u64::from(w) * u64::from(h)) * 16
-        > MAX_DECODE_BYTES
-    {
-        return Err(Error::TooLarge);
-    }
-    let rgba = img.to_rgba8();
-    let mut premultiplied = Rgba32FImage::new(img.width(), img.height());
-    for (y, row) in premultiplied.enumerate_rows_mut() {
-        cancel.check()?;
-        for (x, _, target) in row {
-            let p = rgba.get_pixel(x, y).0;
-            let a = p[3] as f32 / 255.;
-            *target = Rgba(std::array::from_fn(|i| {
-                if i == 3 {
-                    a
-                } else {
-                    colour.map_or_else(|| linear(p[i] as f32 / 255.), |c| c.linear(i, p[i])) * a
-                }
-            }));
-        }
-    }
-    drop(rgba);
-    cancel.check()?;
-    let scaled = image::imageops::resize(&premultiplied, w, h, FilterType::Lanczos3);
-    cancel.check()?;
-    let result = DynamicImage::ImageRgba8(RgbaImage::from_fn(w, h, |x, y| {
-        let p = scaled.get_pixel(x, y).0;
-        let a = p[3].clamp(0.0, 1.0);
-        if a < 1e-6 {
-            Rgba([0, 0, 0, 0])
-        } else {
-            Rgba([
-                colour.map_or_else(|| encoded(p[0] / a), |c| c.encoded(0, p[0] / a)),
-                colour.map_or_else(|| encoded(p[1] / a), |c| c.encoded(1, p[1] / a)),
-                colour.map_or_else(|| encoded(p[2] / a), |c| c.encoded(2, p[2] / a)),
-                (a * 255.0).round() as u8,
-            ])
-        }
-    }));
-    Ok(if img.color().has_alpha() {
-        result
-    } else {
-        DynamicImage::ImageRgb8(result.to_rgb8())
-    })
+    crate::streamed_resize::resize(img, w, h, colour, cancel)
 }
 
 // Parse bounded chunk boundaries, not arbitrary byte matches inside compressed pixels.
 fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
     match format {
+        Format::Svg => return crate::svg::check(bytes),
         Format::Gif => return crate::gif::check(bytes),
+        // Their decoders validate headers and limits before any pixels are read.
+        Format::Avif | Format::Jxl | Format::Jp2 | Format::Heif => return Ok(()),
         Format::Ico => {
             let directory = crate::ico::directory(bytes)?;
             for entry in directory.entries {
@@ -1150,6 +1300,7 @@ pub fn tiff_rgb_profile(bytes: &[u8]) -> Result<Option<Vec<u8>>, Error> {
 #[cfg(test)]
 mod writer_tests {
     use super::*;
+    use image::{Rgba, RgbaImage};
     #[test]
     fn seekable_output_bounds_are_enforced_before_allocation() {
         use std::io::{Seek, SeekFrom, Write};

@@ -11,8 +11,8 @@
         "title": "Filewirl Studio",
         "width": 1160,
         "height": 780,
-        "minWidth": 760,
-        "minHeight": 580
+        "minWidth": 360,
+        "minHeight": 480
       }
     ],
     "security": {
@@ -26,6 +26,9 @@
       "../../../assets/brand/filewirl.icns",
       "../../../assets/brand/filewirl.ico"
     ],
-    "copyright": "Copyright © 2026 Rohit Kumar Pulamarasetty."
+    "copyright": "Copyright © 2026 Rohit Kumar Pulamarasetty.",
+    "category": "Utility",
+    "shortDescription": "Offline file tools",
+    "longDescription": "Convert and edit images, PDFs, documents, spreadsheets, data, archives, audio and video offline. Files are never uploaded and originals are never changed."
   }
 }

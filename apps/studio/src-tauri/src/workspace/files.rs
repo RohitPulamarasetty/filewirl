@@ -1,0 +1,525 @@
+//! Studio's file tools: documents, spreadsheets, presentations, data,
+//! archives, audio and video. As with PDFs, the renderer refers to files by
+//! opaque ids; paths stay native, and every read and write runs in the engine
+//! worker.
+use super::pdf::ChooserReset;
+use super::*;
+use filewirl_core::files::{FileReport, FileToolOptions, FileToolRequest, OPEN_EXTENSIONS};
+
+/// At most this many files are open in the Files workspace at once.
+const MAX_FILES: usize = 1000;
+
+#[derive(Clone, Serialize)]
+pub(super) struct OpenFile {
+    id: String,
+    name: String,
+    report: FileReport,
+    #[serde(skip)]
+    path: PathBuf,
+}
+#[derive(Clone, Serialize)]
+pub(super) struct FileRejected {
+    name: String,
+    message: String,
+}
+#[derive(Clone, Serialize)]
+pub(super) struct FileChoice {
+    files: Vec<OpenFile>,
+    rejected: Vec<FileRejected>,
+}
+#[derive(Clone, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub(super) enum FileDropUpdate {
+    Hover { count: usize },
+    Leave,
+    Loading,
+    Accepted { choice: FileChoice },
+    Failed { message: String },
+}
+#[derive(Serialize)]
+pub(super) struct SavedOutput {
+    id: String,
+    name: String,
+    bytes: u64,
+    directory: bool,
+}
+#[derive(Serialize)]
+pub(super) struct FileToolSaved {
+    outputs: Vec<SavedOutput>,
+    source_bytes: u64,
+    notices: Vec<String>,
+    preview: Vec<(String, String)>,
+}
+
+/// A file the Files workspace opens, judged by its extension. Images and
+/// PDFs have their own workspaces.
+pub(super) fn is_other_file(path: &std::path::Path) -> bool {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    if name.ends_with(".tar.gz") {
+        return true;
+    }
+    path.extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .is_some_and(|e| OPEN_EXTENSIONS.contains(&e.as_str()))
+}
+
+fn file_name(path: &std::path::Path) -> String {
+    path.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
+#[tauri::command]
+pub(super) fn file_selection(state: State<'_, Workspace>) -> Vec<OpenFile> {
+    state.inner.lock().unwrap().documents.clone()
+}
+
+/// Inspects each new file in the worker and adds it to the set.
+async fn add_files(
+    state: &Workspace,
+    paths: Vec<PathBuf>,
+    append: bool,
+) -> Result<FileChoice, String> {
+    let current = state.inner.lock().unwrap().documents.clone();
+    let mut files = if append { current } else { Vec::new() };
+    let mut rejected = Vec::new();
+    let mut pending = Vec::new();
+    for path in paths {
+        let Ok(path) = path.canonicalize() else {
+            rejected.push(FileRejected {
+                name: file_name(&path),
+                message: "Its location is unavailable.".into(),
+            });
+            continue;
+        };
+        if path.is_dir() {
+            // A folder adds the regular files inside it, recursively. Hidden
+            // files and links are skipped, so nothing outside the folder is
+            // reached and nothing the person can't see is processed.
+            let mut found = Vec::new();
+            if !folder_files(&path, &mut found, MAX_FILES + 1, 0) {
+                rejected.push(FileRejected {
+                    name: file_name(&path),
+                    message: format!(
+                        "This folder holds more than {MAX_FILES} files. Choose a smaller folder."
+                    ),
+                });
+                continue;
+            }
+            for file in found {
+                if !files.iter().any(|d| d.path == file) && !pending.contains(&file) {
+                    pending.push(file);
+                }
+            }
+            continue;
+        }
+        if !path.is_file() {
+            rejected.push(FileRejected {
+                name: file_name(&path),
+                message: "Only regular files and folders can be opened.".into(),
+            });
+            continue;
+        }
+        if files.iter().any(|d| d.path == path) || pending.contains(&path) {
+            continue;
+        }
+        pending.push(path);
+    }
+    if files.len() + pending.len() > MAX_FILES {
+        return Err(format!("Choose up to {MAX_FILES} files at a time."));
+    }
+    let job = Arc::new(ActiveJob::default());
+    {
+        let mut inner = state.inner.lock().unwrap();
+        if inner.active.is_some() {
+            return Err("Finish the current operation first.".into());
+        }
+        inner.active = Some(job.clone());
+    }
+    let worker = job.clone();
+    let inspected = tauri::async_runtime::spawn_blocking(move || {
+        pending
+            .into_iter()
+            .map(|path| {
+                let result = runner::inspect_file(&path, &worker);
+                (path, result)
+            })
+            .collect::<Vec<_>>()
+    })
+    .await;
+    let mut inner = state.inner.lock().unwrap();
+    inner.active = None;
+    let inspected = inspected.map_err(|_| "The files could not be read.")?;
+    if job.cancelled() {
+        return Err("Cancelled.".into());
+    }
+    for (path, result) in inspected {
+        match result {
+            Ok(report) => files.push(OpenFile {
+                id: Uuid::new_v4().to_string(),
+                name: file_name(&path),
+                report,
+                path,
+            }),
+            Err(message) => rejected.push(FileRejected {
+                name: file_name(&path),
+                message,
+            }),
+        }
+    }
+    inner.documents = files.clone();
+    Ok(FileChoice { files, rejected })
+}
+
+/// Regular, visible files below `folder`, depth first and sorted by name.
+/// Returns false once `limit` files are found.
+fn folder_files(
+    folder: &std::path::Path,
+    found: &mut Vec<PathBuf>,
+    limit: usize,
+    depth: usize,
+) -> bool {
+    if depth > 32 {
+        return true;
+    }
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return true;
+    };
+    let mut entries: Vec<_> = entries.filter_map(Result::ok).collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        if entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_dir() {
+            if !folder_files(&entry.path(), found, limit, depth + 1) {
+                return false;
+            }
+        } else if kind.is_file() {
+            found.push(entry.path());
+            if found.len() >= limit {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Opens the folder chooser; every visible file inside is added.
+#[tauri::command]
+pub(super) async fn choose_document_folder(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    append: bool,
+) -> Result<FileChoice, String> {
+    if state.choosing.swap(true, Ordering::AcqRel) {
+        return Err("A chooser is already open.".into());
+    }
+    let _reset = ChooserReset(&state.choosing);
+    if state.inner.lock().unwrap().active.is_some() {
+        return Err("Finish or cancel the current operation first.".into());
+    }
+    let picker = app.clone();
+    let folder =
+        tauri::async_runtime::spawn_blocking(move || studio_picker(&picker).blocking_pick_folder())
+            .await
+            .map_err(|_| "The chooser could not open.")?;
+    let Some(folder) = folder.and_then(|f| f.into_path().ok()) else {
+        return Ok(FileChoice {
+            files: state.inner.lock().unwrap().documents.clone(),
+            rejected: Vec::new(),
+        });
+    };
+    add_files(&state, vec![folder], append).await
+}
+
+/// Opens the system chooser for the file tools. `kinds` narrows the filter to
+/// one family's extensions, such as the audio formats.
+#[tauri::command]
+pub(super) async fn choose_documents(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    append: bool,
+    extensions: Option<Vec<String>>,
+) -> Result<FileChoice, String> {
+    if state.choosing.swap(true, Ordering::AcqRel) {
+        return Err("A chooser is already open.".into());
+    }
+    let _reset = ChooserReset(&state.choosing);
+    if state.inner.lock().unwrap().active.is_some() {
+        return Err("Finish or cancel the current operation first.".into());
+    }
+    // Only extensions Filewirl knows are offered, whatever the renderer asks.
+    let filter: Vec<&'static str> = match &extensions {
+        Some(list) if list.iter().any(|e| e == "*") => Vec::new(),
+        Some(list) => OPEN_EXTENSIONS
+            .iter()
+            .copied()
+            .filter(|e| list.iter().any(|l| l.eq_ignore_ascii_case(e)))
+            .collect(),
+        None => OPEN_EXTENSIONS.to_vec(),
+    };
+    let picker = app.clone();
+    let paths = tauri::async_runtime::spawn_blocking(move || {
+        let dialog = studio_picker(&picker);
+        if filter.is_empty() {
+            dialog.blocking_pick_files()
+        } else {
+            dialog
+                .add_filter("Supported files", &filter)
+                .blocking_pick_files()
+        }
+    })
+    .await
+    .map_err(|_| "The chooser could not open.")?;
+    let Some(paths) = paths else {
+        return Ok(FileChoice {
+            files: state.inner.lock().unwrap().documents.clone(),
+            rejected: Vec::new(),
+        });
+    };
+    let paths = paths
+        .into_iter()
+        .filter_map(|p| p.into_path().ok())
+        .collect();
+    add_files(&state, paths, append).await
+}
+
+#[tauri::command]
+pub(super) fn remove_document(
+    state: State<'_, Workspace>,
+    id: String,
+) -> Result<Vec<OpenFile>, String> {
+    let mut inner = state.inner.lock().unwrap();
+    if inner.active.is_some() {
+        return Err("Finish the current operation first.".into());
+    }
+    inner.documents.retain(|d| d.id != id);
+    Ok(inner.documents.clone())
+}
+
+#[tauri::command]
+pub(super) fn clear_documents(state: State<'_, Workspace>) -> Result<(), String> {
+    let mut inner = state.inner.lock().unwrap();
+    if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
+        return Err("Finish the current operation first.".into());
+    }
+    inner.documents.clear();
+    Ok(())
+}
+
+/// Runs one file tool on the chosen files, in the order given.
+#[tauri::command]
+pub(super) async fn run_file_tool(
+    state: State<'_, Workspace>,
+    tool: String,
+    ids: Vec<String>,
+    options: FileToolOptions,
+    output_directory_id: Option<String>,
+    progress: Channel<PdfProgress>,
+) -> Result<FileToolSaved, String> {
+    if filewirl_core::files::file_tool_formats(&tool).is_none() {
+        return Err("This tool isn't available.".into());
+    }
+    let job = Arc::new(ActiveJob::default());
+    let (request, directory) = {
+        let mut inner = state.inner.lock().unwrap();
+        if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
+            return Err("Finish or cancel the current operation first.".into());
+        }
+        // A QR code from typed text has no input, only a chosen folder.
+        let typed = tool == "qr-create" && options.text.is_some();
+        if ids.is_empty() && !typed {
+            return Err("Choose at least one file.".into());
+        }
+        let mut inputs = Vec::with_capacity(ids.len());
+        for id in &ids {
+            let file = inner
+                .documents
+                .iter()
+                .find(|d| &d.id == id)
+                .ok_or("This file selection expired. Choose the files again.")?;
+            inputs.push(file.path.clone());
+        }
+        let chosen = inner.output_directory(output_directory_id.as_deref())?;
+        let directory = match (&chosen, inputs.first()) {
+            (Some(dir), _) => dir.clone(),
+            (None, Some(first)) => first.parent().unwrap().into(),
+            (None, None) => return Err("Choose a folder for the QR code.".into()),
+        };
+        let request = FileToolRequest {
+            protocol: 1,
+            operation: "file_tool".into(),
+            tool,
+            inputs,
+            output_dir: chosen,
+            options,
+        };
+        if serde_json::to_vec(&request)
+            .map_err(|e| e.to_string())?
+            .len()
+            > filewirl_core::MAX_WORKER_REQUEST
+        {
+            return Err("These file paths exceed the worker request budget of 4 MiB. Choose fewer files or shorter paths.".into());
+        }
+        inner.active = Some(job.clone());
+        (request, directory)
+    };
+    let worker = job.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        runner::run_file_tool(&request, &worker, |stage, completed, total| {
+            let _ = progress.send(PdfProgress {
+                stage,
+                completed,
+                total,
+            });
+        })
+        .map(|done| (done, request))
+    })
+    .await;
+    let mut inner = state.inner.lock().unwrap();
+    inner.active = None;
+    let (done, request) = result.map_err(|_| "The task ended unexpectedly.".to_owned())??;
+    let mut outputs = Vec::with_capacity(done.outputs.len());
+    for output in done.outputs {
+        // Results land in the chosen folder, or beside one of the inputs.
+        let parent = output.path.parent();
+        let allowed = match &request.output_dir {
+            Some(dir) => parent == Some(dir.as_path()),
+            None => {
+                parent == Some(directory.as_path())
+                    || request.inputs.iter().any(|i| i.parent() == parent)
+            }
+        };
+        let exists = if output.directory {
+            output.path.is_dir()
+        } else {
+            output.path.is_file()
+        };
+        if !allowed || !exists {
+            return Err("A result's location could not be verified.".into());
+        }
+        let id = Uuid::new_v4().to_string();
+        let name = file_name(&output.path);
+        inner.outputs.insert(id.clone(), output.path);
+        outputs.push(SavedOutput {
+            id,
+            name,
+            bytes: output.bytes,
+            directory: output.directory,
+        });
+    }
+    Ok(FileToolSaved {
+        outputs,
+        source_bytes: done.source_bytes,
+        notices: done.notices,
+        preview: done.preview,
+    })
+}
+
+#[tauri::command]
+pub(super) fn subscribe_file_drop(state: State<'_, Workspace>, updates: Channel<FileDropUpdate>) {
+    state.file_drop_enabled.store(false, Ordering::Release);
+    *state.file_drop_updates.lock().unwrap() = Some(updates);
+}
+#[tauri::command]
+pub(super) fn enable_file_drop(window: tauri::Window, state: State<'_, Workspace>, enabled: bool) {
+    state.file_drop_enabled.store(enabled, Ordering::Release);
+    // Files dropped on Home arrive here once the Files workspace is ready.
+    if enabled && let Some(paths) = state.pending_file_paths.lock().unwrap().take() {
+        file_drop(
+            &window,
+            &tauri::DragDropEvent::Drop {
+                paths,
+                position: tauri::PhysicalPosition::new(0., 0.),
+            },
+        );
+    }
+}
+
+/// Handles files dropped while the Files workspace is open. Returns false
+/// when it isn't accepting drops.
+pub(super) fn file_drop(window: &tauri::Window, event: &tauri::DragDropEvent) -> bool {
+    let state = window.state::<Workspace>();
+    if !state.file_drop_enabled.load(Ordering::Acquire) {
+        return false;
+    }
+    let Some(updates) = state.file_drop_updates.lock().unwrap().clone() else {
+        return false;
+    };
+    match event {
+        tauri::DragDropEvent::Enter { paths, .. } => {
+            if !state.choosing.load(Ordering::Acquire)
+                && state.inner.lock().unwrap().active.is_none()
+            {
+                let _ = updates.send(FileDropUpdate::Hover { count: paths.len() });
+            }
+        }
+        tauri::DragDropEvent::Leave => {
+            let _ = updates.send(FileDropUpdate::Leave);
+        }
+        tauri::DragDropEvent::Drop { paths, .. } => {
+            if state.inner.lock().unwrap().active.is_some()
+                || state.choosing.swap(true, Ordering::AcqRel)
+            {
+                return true;
+            }
+            if updates.send(FileDropUpdate::Loading).is_err() {
+                state.choosing.store(false, Ordering::Release);
+                return true;
+            }
+            let paths = paths.clone();
+            let window = window.clone();
+            tauri::async_runtime::spawn(async move {
+                let state = window.state::<Workspace>();
+                let _reset = ChooserReset(&state.choosing);
+                let update = match add_files(&state, paths, true).await {
+                    Ok(choice) => FileDropUpdate::Accepted { choice },
+                    Err(message) => FileDropUpdate::Failed { message },
+                };
+                let _ = updates.send(update);
+            });
+        }
+        _ => {}
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn other_files_are_recognised_by_extension() {
+        for name in [
+            "a.docx", "b.CSV", "c.tar.gz", "d.mp3", "e.mov", "f.yml", "g.epub",
+        ] {
+            assert!(is_other_file(std::path::Path::new(name)), "{name}");
+        }
+        for name in ["a.png", "b.pdf", "c", "d.exe"] {
+            assert!(!is_other_file(std::path::Path::new(name)), "{name}");
+        }
+    }
+    #[test]
+    fn saved_results_hide_paths() {
+        let saved = FileToolSaved {
+            outputs: vec![SavedOutput {
+                id: "x".into(),
+                name: "a.pdf".into(),
+                bytes: 3,
+                directory: false,
+            }],
+            source_bytes: 1,
+            notices: Vec::new(),
+            preview: Vec::new(),
+        };
+        let json = serde_json::to_string(&saved).unwrap();
+        assert!(!json.contains('/'));
+    }
+}

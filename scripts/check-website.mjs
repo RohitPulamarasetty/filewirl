@@ -46,6 +46,7 @@ for (const [page, html] of contents) {
 const html = contents.get("index.html");
 assert(html.includes("All your file tools."));
 assert(html.includes("prepared outputs"));
+assert((await stat(resolve(web, "palette.css"))).isFile());
 assert(html.includes("demo-window") && html.includes("preview-info"));
 assert(!html.includes('class="demo-footnote"'));
 for (const [, url] of (
@@ -93,6 +94,17 @@ for (const platform of downloads.platforms) {
     );
     assert(/^[a-f0-9]{64}$/.test(a.sha256));
     assert(a.version);
+    assert(Number.isSafeInteger(a.bytes) && a.bytes > 0);
+    assert(a.format && a.architecture);
+    const extensions = {
+      macos: /\.dmg$/,
+      windows: /\.(exe|msi)$/,
+      linux: /\.(AppImage|deb|rpm|tar\.gz)$/,
+    };
+    assert(
+      extensions[platform.id].test(a.url),
+      "Download must be a platform installer",
+    );
   }
 }
 const samples = JSON.parse(

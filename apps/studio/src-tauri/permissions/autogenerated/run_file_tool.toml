@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-run-file-tool"
+description = "Enables the run_file_tool command without any pre-configured scope."
+commands.allow = ["run_file_tool"]
+
+[[permission]]
+identifier = "deny-run-file-tool"
+description = "Denies the run_file_tool command without any pre-configured scope."
+commands.deny = ["run_file_tool"]

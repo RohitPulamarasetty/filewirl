@@ -1,0 +1,805 @@
+//! Shipped tool discovery. Processing admission remains specific to each engine.
+use crate::{Format, ImageInfo};
+use serde::Serialize;
+#[derive(Debug, Clone, Serialize)]
+pub struct ToolCapability {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub description: &'static str,
+    pub group: &'static str,
+    /// The one category a tool belongs to (images, pdf, documents,
+    /// presentations, spreadsheets, audio, video, archives, data, utilities).
+    pub category: &'static str,
+    /// Every category page that lists the tool: its own first, then any
+    /// other category whose files it reads or writes.
+    pub categories: Vec<&'static str>,
+    pub icon: &'static str,
+    pub keywords: &'static str,
+    pub input_formats: Vec<&'static str>,
+    /// Formats the tool can save; empty when it keeps the input's format or
+    /// writes a report.
+    pub output_formats: Vec<&'static str>,
+    pub animation: &'static str,
+}
+pub fn tool_capabilities() -> Vec<ToolCapability> {
+    // Platform-neutral: the registry is shared by every build. Engines report
+    // a missing platform codec when a file is opened.
+    let inputs = Format::INPUTS
+        .iter()
+        .map(|f| match f {
+            Format::Jpeg => "jpeg",
+            Format::Png => "png",
+            Format::Webp => "webp",
+            Format::Tiff => "tiff",
+            Format::Bmp => "bmp",
+            Format::Ico => "ico",
+            Format::Gif => "gif",
+            Format::Svg => "svg",
+            Format::Avif => "avif",
+            Format::Jxl => "jxl",
+            Format::Jp2 => "jp2",
+            Format::Heif => "heic",
+        })
+        .collect::<Vec<_>>();
+    let records = [
+        (
+            "convert",
+            "Convert images",
+            "Save images in another format.",
+            "Convert",
+            "convert",
+            "jpg jpeg png webp tiff tif bmp ico gif svg format conversion",
+        ),
+        (
+            "compress",
+            "Compress images",
+            "Choose quality or a measured file-size limit.",
+            "Optimise",
+            "compress",
+            "smaller size compression 100kb 200kb 500kb 1mb quality jpeg webp png",
+        ),
+        (
+            "resize",
+            "Resize images",
+            "Change dimensions while keeping proportions.",
+            "Edit",
+            "resize",
+            "width height dimensions percentage scale enlarge",
+        ),
+        (
+            "crop",
+            "Crop images",
+            "Keep the part you want with a visual crop.",
+            "Edit",
+            "crop",
+            "cut trim rectangle aspect ratio",
+        ),
+        (
+            "rotate",
+            "Rotate and flip",
+            "Turn images or mirror them.",
+            "Edit",
+            "rotate",
+            "rotation clockwise counterclockwise horizontal vertical",
+        ),
+        (
+            "adjust",
+            "Adjust colours",
+            "Change exposure, contrast and saturation.",
+            "Edit",
+            "adjust",
+            "photo editor grayscale exposure contrast saturation colour color",
+        ),
+        (
+            "enhance",
+            "Enhance images",
+            "Sharpen, reduce noise and fix flat, dull photos.",
+            "Edit",
+            "enhance",
+            "sharpen sharper crisp clear clearer clarity blurry denoise noise grain grainy auto levels auto enhance improve fix dull flat photo quality",
+        ),
+        (
+            "watermark",
+            "Watermark images",
+            "Add text or a logo to a batch.",
+            "Privacy",
+            "watermark",
+            "branding overlay text logo opacity",
+        ),
+        (
+            "canvas",
+            "Canvas and borders",
+            "Add padding, backgrounds or a border.",
+            "Create",
+            "canvas",
+            "padding border frame background canvas",
+        ),
+        (
+            "metadata",
+            "Image metadata",
+            "Inspect EXIF/GPS or remove it from new copies.",
+            "Privacy",
+            "metadata",
+            "privacy exif gps camera copyright metadata remove",
+        ),
+        (
+            "redact",
+            "Blur and redact",
+            "Pixelate, blur or black out faces, plates and text for good.",
+            "Privacy",
+            "redact",
+            "privacy blur pixelate redact hide censor mosaic face licence license number plate text black out anonymise anonymize",
+        ),
+        (
+            "palette",
+            "Extract colours",
+            "Find dominant colours without changing a file.",
+            "Create",
+            "palette",
+            "palette dominant colors colours hex",
+        ),
+        (
+            "icons",
+            "Create icons",
+            "Build ICO files with multiple sizes.",
+            "Create",
+            "icons",
+            "favicon ico app icons resolutions",
+        ),
+        (
+            "combine",
+            "Combine images",
+            "Join images in a row, column, grid or labelled contact sheet.",
+            "Create",
+            "combine",
+            "combine merge join stitch append side by side horizontal vertical stack grid collage contact sheet montage tile panorama photos together",
+        ),
+        (
+            "split",
+            "Split image",
+            "Cut one image into a grid or fixed-size tiles in a new folder.",
+            "Create",
+            "split",
+            "split cut slice divide chop crop into tiles grid pieces parts squares carousel panorama instagram grid sprite",
+        ),
+        (
+            "images-pdf",
+            "Images to PDF",
+            "Arrange mixed images into one document or separate PDFs.",
+            "Create",
+            "pdf",
+            "document pages pdf print combine merge images to pdf",
+        ),
+        (
+            "animation",
+            "Extract GIF frames",
+            "Save one frame or a complete frame collection.",
+            "Create",
+            "frames",
+            "animated gif animation frame extraction",
+        ),
+        (
+            "pdf-organize",
+            "Organise PDF pages",
+            "Reorder, rotate, repeat or delete pages.",
+            "PDF",
+            "pdf-pages",
+            "pdf pages reorder rearrange sort delete remove rotate arrange organize organise",
+        ),
+        (
+            "pdf-merge",
+            "Merge PDFs",
+            "Combine PDFs into one document in any order.",
+            "PDF",
+            "pdf-merge",
+            "pdf merge combine join append documents",
+        ),
+        (
+            "pdf-split",
+            "Split PDF",
+            "Save every page, every few pages or chosen ranges as new PDFs.",
+            "PDF",
+            "pdf-split",
+            "pdf split separate divide break pages ranges",
+        ),
+        (
+            "pdf-images",
+            "PDF to images",
+            "Save pages as PNG or JPEG pictures at the resolution you choose.",
+            "PDF",
+            "pdf-images",
+            "pdf to images pictures png jpg jpeg export pages render rasterise rasterize convert screenshot",
+        ),
+        (
+            "pdf-extract",
+            "Extract PDF pages",
+            "Pick pages and save them as a new PDF.",
+            "PDF",
+            "pdf-extract",
+            "pdf extract select pick copy pages subset",
+        ),
+        (
+            "pdf-rotate",
+            "Rotate PDF",
+            "Turn all pages or only the ones you choose.",
+            "PDF",
+            "rotate",
+            "pdf rotate turn landscape portrait sideways upside down",
+        ),
+        (
+            "pdf-compress",
+            "Compress PDF",
+            "Shrink pictures and repack the file, with a lossless option.",
+            "PDF",
+            "compress",
+            "pdf compress smaller reduce size optimise optimize lossless",
+        ),
+        (
+            "pdf-properties",
+            "PDF properties",
+            "Edit or remove the title, author and other details.",
+            "PDF",
+            "metadata",
+            "pdf metadata properties title author subject keywords remove privacy information",
+        ),
+        (
+            "pdf-protect",
+            "Protect PDF",
+            "Add a password that's needed to open the file.",
+            "PDF",
+            "lock",
+            "pdf protect password encrypt lock secure aes permissions",
+        ),
+        (
+            "pdf-number",
+            "Add page numbers",
+            "Number pages, like 3 or Page 3 of 12, in any corner.",
+            "PDF",
+            "pdf-pages",
+            "pdf page numbers numbering paginate footer header bates count",
+        ),
+        (
+            "pdf-watermark",
+            "Watermark PDF",
+            "Stamp text such as DRAFT or CONFIDENTIAL across pages.",
+            "PDF",
+            "watermark",
+            "pdf watermark stamp draft confidential text overlay mark",
+        ),
+        (
+            "pdf-unlock",
+            "Unlock PDF",
+            "Save a copy without its password, using the password you know.",
+            "PDF",
+            "unlock",
+            "pdf unlock remove password decrypt open protected",
+        ),
+        (
+            "document-convert",
+            "Convert documents",
+            "Turn Word, OpenDocument, RTF, Markdown, HTML, text or PDF text into another document format.",
+            "Documents",
+            "document",
+            "doc docx word odt rtf markdown md html txt text pdf convert export document to pdf word to pdf",
+        ),
+        (
+            "document-merge",
+            "Combine documents",
+            "Join documents, slides and sheets into one PDF, Word or text file.",
+            "Documents",
+            "combine",
+            "merge combine join documents word docx pdf markdown into one",
+        ),
+        (
+            "ebook-convert",
+            "Convert ebooks",
+            "Save EPUB files as PDF, Word, Markdown, HTML or text.",
+            "Documents",
+            "document",
+            "epub ebook kindle convert pdf word text",
+        ),
+        (
+            "office-media",
+            "Extract embedded media",
+            "Save the pictures, audio and video inside PDF, Office and OpenDocument files.",
+            "Documents",
+            "image",
+            "extract images pictures photos media from pdf docx pptx xlsx odt epub embedded",
+        ),
+        (
+            "sheet-convert",
+            "Convert spreadsheets",
+            "Save Excel, OpenDocument or data sheets as XLSX, CSV, JSON, HTML, PDF and more.",
+            "Spreadsheets",
+            "sheet",
+            "excel xlsx xls ods spreadsheet sheet csv json pdf convert table workbook export",
+        ),
+        (
+            "sheet-merge",
+            "Combine spreadsheets",
+            "Put sheets from several files into one Excel workbook.",
+            "Spreadsheets",
+            "combine",
+            "merge combine workbooks sheets excel xlsx csv into one workbook tabs",
+        ),
+        (
+            "csv-merge",
+            "Merge CSV files",
+            "Stack CSV or TSV files into one, matching columns by header.",
+            "Spreadsheets",
+            "pdf-merge",
+            "csv tsv merge combine append join rows tables",
+        ),
+        (
+            "csv-split",
+            "Split CSV",
+            "Break a large CSV into parts of the size you choose, each with the header.",
+            "Spreadsheets",
+            "split",
+            "csv tsv split chunk divide rows parts large file",
+        ),
+        (
+            "csv-clean",
+            "Clean CSV",
+            "Trim spaces, drop empty rows and remove duplicate rows.",
+            "Spreadsheets",
+            "enhance",
+            "csv tsv clean tidy trim whitespace duplicates dedupe empty rows delimiter",
+        ),
+        (
+            "slides-convert",
+            "Convert presentations",
+            "Save PowerPoint or OpenDocument slides as PDF, Word, Markdown or text, with speaker notes.",
+            "Presentations",
+            "document",
+            "pptx ppt powerpoint odp slides presentation deck convert pdf outline notes text",
+        ),
+        (
+            "data-convert",
+            "Convert data files",
+            "Convert between JSON, YAML, TOML, XML, CSV and JSON Lines, or make a spreadsheet.",
+            "Data",
+            "data",
+            "json yaml yml toml xml csv tsv jsonl convert data developer config",
+        ),
+        (
+            "data-format",
+            "Format or minify data",
+            "Pretty-print or minify JSON, YAML, TOML and XML, checking that they're valid.",
+            "Data",
+            "text",
+            "json yaml xml toml pretty print beautify minify format validate lint indent",
+        ),
+        (
+            "text-encoding",
+            "Fix text encoding",
+            "Convert text from Windows, Latin or UTF-16 encodings to UTF-8 and choose line endings.",
+            "Data",
+            "text",
+            "encoding utf-8 utf8 utf-16 latin windows-1252 line endings crlf lf mojibake text",
+        ),
+        (
+            "base64",
+            "Base64 encode or decode",
+            "Encode any file as Base64 text, or turn Base64 back into a file.",
+            "Data",
+            "data",
+            "base64 encode decode text binary data uri",
+        ),
+        (
+            "archive-create",
+            "Create an archive",
+            "Pack files into a ZIP, 7Z or TAR archive, with an optional password.",
+            "Archives",
+            "archive",
+            "zip compress pack archive tar gz tgz create folder",
+        ),
+        (
+            "archive-extract",
+            "Extract an archive",
+            "Unpack ZIP, 7Z, TAR, GZ, BZ2 and XZ files into a new folder, safely.",
+            "Archives",
+            "folder",
+            "unzip extract unpack decompress zip tar gz tgz open archive",
+        ),
+        (
+            "archive-convert",
+            "Convert archives",
+            "Repack an archive as ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2 or TAR.XZ.",
+            "Archives",
+            "convert",
+            "zip tar gz tgz repack convert archive format",
+        ),
+        (
+            "audio-convert",
+            "Convert audio",
+            "Convert, trim, change volume, normalise, fade and resample audio.",
+            "Audio",
+            "audio",
+            "mp3 wav flac m4a aac alac aiff ogg convert audio music sound trim cut normalize volume fade sample rate mono stereo",
+        ),
+        (
+            "audio-merge",
+            "Join audio",
+            "Put audio files one after another in a single file.",
+            "Audio",
+            "pdf-merge",
+            "join merge combine concatenate audio songs tracks mp3 wav",
+        ),
+        (
+            "video-convert",
+            "Convert video",
+            "Re-encode, resize, compress or trim MP4 and MOV video (macOS).",
+            "Video",
+            "video",
+            "mp4 mov m4v video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut",
+        ),
+        (
+            "video-audio",
+            "Video to audio",
+            "Save the soundtrack of a video as M4A, WAV, FLAC and more.",
+            "Video",
+            "audio",
+            "extract audio from video soundtrack mp4 to mp3 m4a wav sound music",
+        ),
+        (
+            "checksum",
+            "Verify a file",
+            "Calculate SHA-256 and compare an expected hash.",
+            "Utilities",
+            "checksum",
+            "integrity checksum sha256 hash verify",
+        ),
+        (
+            "file-hashes",
+            "Checksum manifest",
+            "Save SHA-256, SHA-512, SHA-1 or MD5 checksums for many files.",
+            "Utilities",
+            "checksum",
+            "checksum manifest sha256sum md5sum sha1 sha512 md5 hash list integrity",
+        ),
+        (
+            "hash-verify",
+            "Verify a checksum list",
+            "Check files against a .sha256, .md5 or SHA256SUMS list.",
+            "Utilities",
+            "checksum",
+            "verify checksum list manifest sha256sums md5sums check download integrity corrupted",
+        ),
+        (
+            "duplicates",
+            "Find duplicates",
+            "Find identical files and similar pictures. Nothing is deleted.",
+            "Utilities",
+            "duplicates",
+            "duplicate duplicates same identical copies dedupe similar photos pictures free space",
+        ),
+        (
+            "file-compare",
+            "Compare files",
+            "See whether two files are identical, and what changed in text.",
+            "Utilities",
+            "compare",
+            "compare diff difference identical same changed two files text",
+        ),
+        (
+            "batch-rename",
+            "Rename files",
+            "Rename many files with a pattern and numbers, with a preview first.",
+            "Utilities",
+            "rename",
+            "rename batch bulk names numbering sequence prefix suffix replace lowercase",
+        ),
+        (
+            "file-report",
+            "File information",
+            "List types, sizes, dates and checksums; spot wrong extensions.",
+            "Utilities",
+            "metadata",
+            "file information info details type size date created modified extension mismatch report inspect",
+        ),
+        (
+            "file-split",
+            "Split a file",
+            "Cut a large file into numbered parts for email or small drives.",
+            "Utilities",
+            "split",
+            "split large file parts chunks pieces 001 smaller email usb",
+        ),
+        (
+            "qr-create",
+            "Make QR codes",
+            "Turn a link or text into a QR code, or one per line of a list.",
+            "Utilities",
+            "qr",
+            "qr code qrcode generate make create link url barcode wifi",
+        ),
+        (
+            "qr-read",
+            "Read QR codes",
+            "Find QR codes in photos and screenshots and save their text.",
+            "Utilities",
+            "qr",
+            "qr code qrcode read scan decode photo screenshot barcode",
+        ),
+        (
+            "file-join",
+            "Join file parts",
+            "Put numbered parts (.001, .002) back together and check them.",
+            "Utilities",
+            "combine",
+            "join parts reassemble merge 001 002 split file chunks",
+        ),
+    ];
+    records
+        .into_iter()
+        .map(
+            |(id, title, description, group, icon, keywords)| ToolCapability {
+                id,
+                title,
+                description,
+                group,
+                category: category_of(id, group),
+                categories: categories_of(id, group),
+                icon,
+                keywords,
+                input_formats: match (id, crate::files::file_tool_formats(id)) {
+                    (_, Some((reads, _))) => reads,
+                    ("animation", _) => vec!["gif"],
+                    ("checksum", _) => vec!["any_regular_file"],
+                    (id, _) if id.starts_with("pdf-") => vec!["pdf"],
+                    _ => inputs.clone(),
+                },
+                output_formats: crate::files::file_tool_formats(id)
+                    .map(|(_, writes)| writes)
+                    .unwrap_or_default(),
+                animation: if id == "animation" {
+                    "gif_frames"
+                } else if image_tool(id) {
+                    "static_only"
+                } else {
+                    "any"
+                },
+            },
+        )
+        .collect()
+}
+/// Every category a tool can be listed in.
+pub const CATEGORIES: [&str; 10] = [
+    "images",
+    "pdf",
+    "documents",
+    "presentations",
+    "spreadsheets",
+    "audio",
+    "video",
+    "archives",
+    "data",
+    "utilities",
+];
+/// A tool's own category, from the registry group that describes what it
+/// works on. Unknown groups are a programming error caught by the tests.
+fn category_of(id: &str, group: &str) -> &'static str {
+    match group {
+        "Convert" | "Optimise" | "Edit" | "Privacy" | "Create"
+            if image_tool(id) || id == "animation" =>
+        {
+            "images"
+        }
+        "PDF" => "pdf",
+        "Documents" => "documents",
+        "Presentations" => "presentations",
+        "Spreadsheets" => "spreadsheets",
+        "Audio" => "audio",
+        "Video" => "video",
+        "Archives" => "archives",
+        "Data" => "data",
+        "Utilities" => "utilities",
+        _ => "unknown",
+    }
+}
+/// Secondary listings for tools that genuinely cross two kinds of file, such
+/// as images to PDF. Nothing else is listed outside its own category.
+fn categories_of(id: &str, group: &str) -> Vec<&'static str> {
+    let mut all = vec![category_of(id, group)];
+    let extra: &[&'static str] = match id {
+        "images-pdf" => &["pdf"],
+        "pdf-images" => &["images"],
+        "document-convert" | "document-merge" => &["pdf"],
+        "office-media" => &["presentations", "spreadsheets"],
+        "slides-convert" => &["documents"],
+        "ebook-convert" => &[],
+        "sheet-convert" | "csv-merge" | "csv-split" | "csv-clean" => &["data"],
+        "data-convert" => &["spreadsheets"],
+        "video-audio" => &["audio"],
+        "base64" | "checksum" => &[],
+        _ => &[],
+    };
+    for c in extra {
+        if !all.contains(c) {
+            all.push(c);
+        }
+    }
+    all
+}
+/// Tools that work on decoded images, as opposed to PDFs and other files.
+fn image_tool(id: &str) -> bool {
+    id != "checksum" && !id.starts_with("pdf-") && crate::files::file_tool_formats(id).is_none()
+}
+pub fn compatible_tools(infos: &[ImageInfo]) -> Vec<ToolCapability> {
+    tool_capabilities()
+        .into_iter()
+        .filter(|t| match t.id {
+            "checksum" => true,
+            id if crate::files::file_tool_formats(id).is_some() => false,
+            "animation" => false,
+            id if id.starts_with("pdf-") => false,
+            "resize" | "adjust" | "enhance" | "canvas" | "watermark" | "palette" | "icons"
+            | "images-pdf" | "combine" | "split" => {
+                !infos.is_empty() && infos.iter().all(|i| i.colour_editable)
+            }
+            _ => !infos.is_empty(),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// Category pages list only tools for their own files, plus the few
+    /// tools that convert between two kinds (images to PDF and back).
+    #[test]
+    fn categories_are_complete_and_never_contaminated() {
+        let image_inputs: std::collections::HashSet<&str> = tool_capabilities()
+            .into_iter()
+            .find(|t| t.id == "convert")
+            .unwrap()
+            .input_formats
+            .into_iter()
+            .collect();
+        for tool in tool_capabilities() {
+            assert!(
+                CATEGORIES.contains(&tool.category),
+                "{}: {}",
+                tool.id,
+                tool.category
+            );
+            assert_eq!(tool.categories[0], tool.category, "{}", tool.id);
+            assert!(
+                tool.categories.iter().all(|c| CATEGORIES.contains(c)),
+                "{}",
+                tool.id
+            );
+            if tool.categories.contains(&"images") {
+                // Reads images, or writes them (PDF to images).
+                let reads_images = tool.input_formats.iter().all(|f| image_inputs.contains(f));
+                assert!(
+                    reads_images || tool.id == "pdf-images",
+                    "{} is not an image tool",
+                    tool.id
+                );
+            }
+            for (category, family) in [
+                ("audio", ["audio-", "video-audio"]),
+                ("video", ["video-", "video-"]),
+                ("archives", ["archive-", "archive-"]),
+            ] {
+                if tool.categories.contains(&category) {
+                    assert!(
+                        family.iter().any(|p| tool.id.starts_with(p)),
+                        "{} listed under {category}",
+                        tool.id
+                    );
+                }
+            }
+        }
+        let in_images = tool_capabilities()
+            .into_iter()
+            .filter(|t| t.categories.contains(&"images"))
+            .map(|t| t.id)
+            .collect::<Vec<_>>();
+        for foreign in [
+            "audio-convert",
+            "video-convert",
+            "document-convert",
+            "archive-create",
+            "data-convert",
+            "checksum",
+            "office-media",
+            "sheet-convert",
+        ] {
+            assert!(
+                !in_images.contains(&foreign),
+                "{foreign} leaked into Images"
+            );
+        }
+        assert!(in_images.contains(&"images-pdf") && in_images.contains(&"pdf-images"));
+        // Every category has at least one tool.
+        for c in CATEGORIES {
+            assert!(
+                tool_capabilities()
+                    .iter()
+                    .any(|t| t.categories.contains(&c)),
+                "{c} is empty"
+            );
+        }
+    }
+    #[test]
+    fn compatibility_filters_profile_dependent_routes_and_static_animation() {
+        let mut info = ImageInfo {
+            format: Format::Png,
+            width: 40,
+            height: 20,
+            bytes: 200,
+            has_alpha: true,
+            has_icc_profile: false,
+            colour_editable: true,
+            orientation_normalized: false,
+            icon_images: Vec::new(),
+        };
+        let ids = |infos: &[ImageInfo]| {
+            compatible_tools(infos)
+                .into_iter()
+                .map(|t| t.id)
+                .collect::<Vec<_>>()
+        };
+        assert!(ids(&[info.clone()]).contains(&"images-pdf"));
+        assert!(!ids(&[info.clone()]).contains(&"animation"));
+        info.colour_editable = false;
+        let filtered = ids(&[info]);
+        for id in [
+            "images-pdf",
+            "combine",
+            "split",
+            "adjust",
+            "resize",
+            "watermark",
+            "palette",
+        ] {
+            assert!(!filtered.contains(&id));
+        }
+        assert!(filtered.contains(&"convert"));
+        assert_eq!(ids(&[]), vec!["checksum"]);
+        assert!(!filtered.iter().any(|id| id.starts_with("pdf-")));
+        assert!(!filtered.contains(&"audio-convert") && !filtered.contains(&"data-convert"));
+        // Every file tool the worker runs is discoverable, with its formats.
+        for tool in tool_capabilities()
+            .iter()
+            .filter(|t| crate::files::file_tool_formats(t.id).is_some())
+        {
+            assert!(!tool.input_formats.is_empty(), "{}", tool.id);
+            assert_eq!(tool.animation, "any");
+        }
+        let tools = tool_capabilities();
+        let unique = tools
+            .iter()
+            .map(|t| t.id)
+            .collect::<std::collections::HashSet<_>>();
+        assert_eq!(unique.len(), tools.len());
+        assert!(tools.iter().all(|t| !t.input_formats.contains(&"raw")));
+        // Decoded modern formats reach the pixel tools. AVIF and JPEG XL are
+        // also encoded everywhere, HEIC where the system encoder exists;
+        // JPEG 2000 stays input-only.
+        let convert = tools.iter().find(|t| t.id == "convert").unwrap();
+        for format in ["avif", "jxl", "jp2", "heic"] {
+            assert!(convert.input_formats.contains(&format));
+        }
+        for capability in crate::capabilities() {
+            assert_ne!(capability.output_format, Format::Jp2);
+            assert!(capability.input_formats.contains(&Format::Avif));
+        }
+        assert!(
+            crate::capabilities()
+                .iter()
+                .filter(|c| matches!(c.output_format, Format::Avif | Format::Jxl))
+                .count()
+                == 2
+        );
+        assert_eq!(
+            crate::capabilities()
+                .iter()
+                .any(|c| c.output_format == Format::Heif),
+            crate::system_codec::heif_encode_available()
+        );
+    }
+}

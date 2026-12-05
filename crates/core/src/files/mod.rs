@@ -1,0 +1,848 @@
+//! Offline tools for documents, spreadsheets, presentations, data, archives,
+//! audio and video. Every tool reads its inputs, writes new files beside them
+//! or in a chosen folder through the exclusive no-clobber commit, and validates
+//! what it wrote before reporting success. Originals are never modified.
+use crate::{Cancellation, Error, output};
+use serde::{Deserialize, Serialize};
+use std::{
+    ffi::OsStr,
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+};
+
+mod archive;
+mod data;
+mod doc;
+mod document;
+mod media;
+mod office;
+pub(crate) mod pdf_fonts;
+mod pdf_media;
+mod pdf_writer;
+mod qr;
+mod sheet;
+mod utilities;
+
+pub use media::{MediaInfo, system_media_available};
+
+/// Inputs read into memory are bounded; archives and media stream instead.
+pub(crate) const MAX_IN_MEMORY: u64 = 2 * 1024 * 1024 * 1024;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum FileFamily {
+    Document,
+    Spreadsheet,
+    Presentation,
+    Data,
+    Archive,
+    Audio,
+    Video,
+    Image,
+    Pdf,
+    Other,
+}
+
+/// Settings shared by the file tools. Each tool reads only what applies to it
+/// and rejects settings that make no sense for it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct FileToolOptions {
+    /// Target format as a file extension, such as `docx`, `csv` or `m4a`.
+    pub to: Option<String>,
+    /// Output name without extension, for tools that write one file from many.
+    pub name: Option<String>,
+    /// Pretty-print structured data instead of minifying it.
+    pub pretty: Option<bool>,
+    /// Indentation width for pretty output, 1 to 8.
+    pub indent: Option<u8>,
+    /// Field delimiter for delimited text output, one character.
+    pub delimiter: Option<String>,
+    /// The first CSV row names the columns.
+    pub header: Option<bool>,
+    /// Rows per file when splitting tables.
+    pub rows_per_file: Option<u64>,
+    /// Remove repeated rows.
+    pub dedupe: Option<bool>,
+    /// Trim spaces around values.
+    pub trim: Option<bool>,
+    /// Remove rows where every value is empty.
+    pub drop_empty: Option<bool>,
+    /// Worksheet to read; every worksheet when omitted.
+    pub sheet: Option<String>,
+    /// Source text encoding label, such as `windows-1252` or `shift_jis`.
+    pub encoding: Option<String>,
+    /// Line endings for text output: `lf`, `crlf` or `keep`.
+    pub line_endings: Option<String>,
+    /// Compression level, 0 (store) to 9 (smallest).
+    pub level: Option<u8>,
+    /// Password to open a protected archive, or to protect a new ZIP or 7Z.
+    /// Used for one run only; never stored or logged.
+    pub password: Option<String>,
+    /// Include speaker notes when converting slides.
+    pub notes: Option<bool>,
+    /// Page size for PDF output: `a4` or `letter`.
+    pub page: Option<String>,
+    /// Start time in seconds for audio and video.
+    pub start: Option<f64>,
+    /// End time in seconds for audio and video.
+    pub end: Option<f64>,
+    /// Gain in decibels, -60 to 30.
+    pub gain_db: Option<f64>,
+    /// Raise the loudest peak to -1 dBFS.
+    pub normalize: Option<bool>,
+    /// 1 for mono, 2 for stereo.
+    pub channels: Option<u8>,
+    /// Output sample rate in hertz.
+    pub sample_rate: Option<u32>,
+    /// Fade in, in seconds.
+    pub fade_in: Option<f64>,
+    /// Fade out, in seconds.
+    pub fade_out: Option<f64>,
+    /// Encoder bitrate in kilobits per second, for lossy audio.
+    pub bitrate: Option<u32>,
+    /// Video size and codec preset: `2160p`, `1080p`, `720p`, `540p`, `480p`,
+    /// `hevc-1080p`, `hevc-2160p`, `hevc-best`, `best`, `medium`, `small`, `prores`.
+    pub preset: Option<String>,
+    /// Combine every input into one output.
+    pub combine: Option<bool>,
+    /// Checksum algorithm: `sha256` (default), `sha512`, `sha1` or `md5`.
+    pub algorithm: Option<String>,
+    /// Also group pictures that look alike when finding duplicates.
+    pub similar: Option<bool>,
+    /// How different two alike pictures may be, 0 to 16 of 64 hash bits.
+    pub threshold: Option<u8>,
+    /// Batch rename pattern with `{name}`, `{n}`, `{date}`, `{folder}`, `{ext}`.
+    pub pattern: Option<String>,
+    /// Text to find in each name before the pattern is applied.
+    pub find: Option<String>,
+    /// Replacement for `find`.
+    pub replace: Option<String>,
+    /// Letter case for new names: `keep`, `lower`, `upper` or `title`.
+    pub case: Option<String>,
+    /// First number for `{n}`.
+    pub start_number: Option<u64>,
+    /// Minimum digits for `{n}`, padded with zeros.
+    pub digits: Option<u8>,
+    /// Rename the originals instead of making renamed copies.
+    pub in_place: Option<bool>,
+    /// Plan only: report what would happen without writing.
+    pub preview: Option<bool>,
+    /// Part size in bytes when splitting a file.
+    pub part_bytes: Option<u64>,
+    /// Text or a link to put in a QR code.
+    pub text: Option<String>,
+    /// Picture size in pixels, such as a QR code's width.
+    pub size: Option<u32>,
+    /// QR error correction: `low`, `medium`, `quartile` or `high`.
+    pub error_correction: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileToolRequest {
+    pub protocol: u8,
+    /// Always `file_tool`; routes the worker request.
+    pub operation: String,
+    /// A tool id from the registry, such as `document-convert`.
+    pub tool: String,
+    pub inputs: Vec<PathBuf>,
+    #[serde(default)]
+    pub output_dir: Option<PathBuf>,
+    #[serde(default)]
+    pub options: FileToolOptions,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct FileToolOutput {
+    pub path: PathBuf,
+    pub bytes: u64,
+    /// The output is a folder of files.
+    pub directory: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FileToolCompleted {
+    pub outputs: Vec<FileToolOutput>,
+    pub source_bytes: u64,
+    /// Things the person should know, such as characters a PDF font lacks.
+    pub notices: Vec<String>,
+    /// Before and after pairs, such as old and new names, for review.
+    #[serde(default)]
+    pub preview: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FileToolProgress {
+    pub stage: String,
+    pub completed: usize,
+    pub total: usize,
+}
+
+/// A description of one file: what it is and what is inside, without writing.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct FileReport {
+    pub family: FileFamily,
+    pub format: String,
+    pub bytes: u64,
+    /// Label and value pairs, such as ("Pages", "4") or ("Duration", "3:12").
+    pub details: Vec<(String, String)>,
+    /// Archive entries, worksheet names, slides, tracks.
+    pub items: Vec<String>,
+}
+
+pub type Progress<'a> = &'a dyn Fn(FileToolProgress);
+
+/// The format of a file from its signature, falling back to its extension.
+pub fn detect_format(path: &Path) -> Result<String, Error> {
+    let mut head = [0u8; 512];
+    let mut file = crate::open_regular(path)?;
+    let mut read = 0;
+    while read < head.len() {
+        let n = file.read(&mut head[read..])?;
+        if n == 0 {
+            break;
+        }
+        read += n;
+    }
+    Ok(sniff(&head[..read], &extension(path)))
+}
+
+pub(crate) fn extension(path: &Path) -> String {
+    let name = path
+        .file_name()
+        .and_then(OsStr::to_str)
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    for compound in ["tar.gz", "tar.bz2", "tar.xz"] {
+        if name.ends_with(&format!(".{compound}")) {
+            return compound.into();
+        }
+    }
+    path.extension()
+        .and_then(OsStr::to_str)
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+}
+
+fn sniff(head: &[u8], ext: &str) -> String {
+    let ext = match ext {
+        "jpg" => "jpeg",
+        "htm" | "xhtml" => "html",
+        "yml" => "yaml",
+        "ndjson" => "jsonl",
+        "markdown" | "mdown" | "mkd" => "md",
+        "text" | "log" => "txt",
+        "tgz" => "tar.gz",
+        "aif" => "aiff",
+        "oga" => "ogg",
+        e => e,
+    };
+    let starts = |s: &[u8]| head.starts_with(s);
+    if starts(b"PK\x03\x04") || starts(b"PK\x05\x06") {
+        // Office and EPUB packages are ZIP archives; the extension says which.
+        return match ext {
+            "docx" | "docm" | "xlsx" | "xlsm" | "pptx" | "pptm" | "odt" | "ods" | "odp"
+            | "epub" | "xlsb" => ext.into(),
+            _ => "zip".into(),
+        };
+    }
+    if starts(&[0x1f, 0x8b]) {
+        return if ext == "tar.gz" {
+            ext.into()
+        } else {
+            "gz".into()
+        };
+    }
+    if starts(b"7z\xBC\xAF\x27\x1C") {
+        return "7z".into();
+    }
+    if starts(b"BZh") && head.get(3).is_some_and(|b| (b'1'..=b'9').contains(b)) {
+        return if ext == "tar.bz2" || ext == "tbz2" || ext == "tbz" {
+            "tar.bz2".into()
+        } else {
+            "bz2".into()
+        };
+    }
+    if starts(b"\xFD7zXZ\x00") {
+        return if ext == "tar.xz" || ext == "txz" {
+            "tar.xz".into()
+        } else {
+            "xz".into()
+        };
+    }
+    if starts(b"Rar!\x1A\x07") {
+        return "rar".into();
+    }
+    if head.len() > 262 && &head[257..262] == b"ustar" {
+        return "tar".into();
+    }
+    if starts(b"\x89PNG\r\n\x1a\n") {
+        return "png".into();
+    }
+    if starts(&[0xFF, 0xD8, 0xFF]) {
+        return "jpeg".into();
+    }
+    if starts(b"GIF87a") || starts(b"GIF89a") {
+        return "gif".into();
+    }
+    if starts(b"RIFF") && head.len() >= 12 && &head[8..12] == b"WEBP" {
+        return "webp".into();
+    }
+    if starts(b"%PDF-") {
+        return "pdf".into();
+    }
+    if starts(b"{\\rtf") {
+        return "rtf".into();
+    }
+    if starts(&[0xD0, 0xCF, 0x11, 0xE0]) {
+        // OLE compound files: legacy Office.
+        return match ext {
+            "xls" | "doc" | "ppt" => ext.into(),
+            _ => "ole".into(),
+        };
+    }
+    if starts(b"RIFF") && head.len() >= 12 && &head[8..12] == b"WAVE" {
+        return "wav".into();
+    }
+    if starts(b"FORM") && head.len() >= 12 && (&head[8..12] == b"AIFF" || &head[8..12] == b"AIFC") {
+        return "aiff".into();
+    }
+    if starts(b"fLaC") {
+        return "flac".into();
+    }
+    if starts(b"OggS") {
+        return if ext == "opus" {
+            "opus".into()
+        } else {
+            "ogg".into()
+        };
+    }
+    if starts(b"caff") {
+        return "caf".into();
+    }
+    if starts(&[0x1A, 0x45, 0xDF, 0xA3]) {
+        return if ext == "webm" {
+            "webm".into()
+        } else {
+            "mkv".into()
+        };
+    }
+    if head.len() >= 12 && &head[4..8] == b"ftyp" {
+        let brand = &head[8..12];
+        return match brand {
+            b"M4A " | b"M4B " => "m4a".into(),
+            b"qt  " => "mov".into(),
+            b"M4V " | b"M4VH" | b"M4VP" => "m4v".into(),
+            _ if matches!(ext, "m4a" | "mov" | "m4v" | "3gp" | "mp4") => ext.into(),
+            _ => "mp4".into(),
+        };
+    }
+    if starts(b"ID3")
+        || (head.len() > 1 && head[0] == 0xFF && head[1] & 0xE0 == 0xE0 && ext != "aac")
+    {
+        return if ext == "aac" {
+            "aac".into()
+        } else {
+            "mp3".into()
+        };
+    }
+    if starts(b"7z\xBC\xAF\x27\x1C") {
+        return "7z".into();
+    }
+    if starts(b"Rar!") {
+        return "rar".into();
+    }
+    if starts(b"BZh") {
+        return "bz2".into();
+    }
+    if starts(&[0xFD, b'7', b'z', b'X', b'Z', 0]) {
+        return "xz".into();
+    }
+    ext.into()
+}
+
+pub fn family(format: &str) -> FileFamily {
+    match format {
+        "docx" | "docm" | "doc" | "odt" | "rtf" | "md" | "txt" | "html" | "epub" => {
+            FileFamily::Document
+        }
+        "xlsx" | "xlsm" | "xlsb" | "xls" | "ods" => FileFamily::Spreadsheet,
+        "pptx" | "pptm" | "ppt" | "odp" => FileFamily::Presentation,
+        "csv" | "tsv" | "json" | "jsonl" | "yaml" | "toml" | "xml" => FileFamily::Data,
+        "zip" | "tar" | "tar.gz" | "gz" | "7z" | "rar" | "bz2" | "xz" | "tar.bz2" | "tar.xz" => {
+            FileFamily::Archive
+        }
+        "mp3" | "m4a" | "aac" | "wav" | "flac" | "ogg" | "opus" | "aiff" | "caf" => {
+            FileFamily::Audio
+        }
+        "mp4" | "mov" | "m4v" | "mkv" | "webm" | "3gp" => FileFamily::Video,
+        "pdf" => FileFamily::Pdf,
+        "jpeg" | "png" | "webp" | "gif" | "tiff" | "tif" | "bmp" | "ico" | "svg" | "avif"
+        | "heic" | "heif" | "jxl" | "jp2" => FileFamily::Image,
+        _ => FileFamily::Other,
+    }
+}
+
+/// File extensions the file tools open, for choosers and drops. Images and
+/// PDFs have their own workspaces and are not listed.
+pub const OPEN_EXTENSIONS: &[&str] = &[
+    "docx", "docm", "odt", "rtf", "md", "markdown", "txt", "text", "log", "srt", "html", "htm",
+    "epub", "xlsx", "xlsm", "xlsb", "xls", "ods", "pptx", "pptm", "odp", "csv", "tsv", "json",
+    "jsonl", "ndjson", "yaml", "yml", "toml", "xml", "zip", "tar", "gz", "tgz", "mp3", "m4a",
+    "aac", "wav", "flac", "ogg", "aiff", "aif", "caf", "mp4", "mov", "m4v", "mkv", "webm", "3gp",
+    "b64", "base64",
+];
+
+/// What each file tool reads and can save, for discovery. The engines check
+/// the actual file when it is opened.
+pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static str>)> {
+    const SHEETS: &[&str] = &[
+        "xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv", "json", "yaml", "toml", "xml",
+    ];
+    let (reads, writes): (&[&str], &[&str]) = match tool {
+        "data-convert" => (data::READS, data::WRITES),
+        "data-format" => (&["json", "jsonl", "yaml", "toml", "xml"], &[]),
+        "csv-merge" | "csv-split" | "csv-clean" => (&["csv", "tsv"], &["csv", "tsv"]),
+        "text-encoding" => (
+            &[
+                "txt", "csv", "tsv", "md", "html", "xml", "json", "srt", "log",
+            ],
+            &[],
+        ),
+        "base64" => (&["any_regular_file"], &[]),
+        "archive-create" => (&["any_regular_file"], archive::WRITES),
+        "archive-extract" => (archive::READS, &[]),
+        "archive-convert" => (archive::REPACKS, archive::WRITES),
+        "document-convert" => (
+            &["docx", "docm", "odt", "rtf", "md", "txt", "html", "pdf"],
+            document::WRITES,
+        ),
+        "document-merge" => (document::READS, document::WRITES),
+        "slides-convert" => (&["pptx", "pptm", "odp"], document::WRITES),
+        "ebook-convert" => (&["epub"], document::WRITES),
+        "office-media" => (
+            &[
+                "docx", "docm", "pptx", "pptm", "xlsx", "xlsm", "odt", "odp", "ods", "epub", "pdf",
+            ],
+            &[],
+        ),
+        "sheet-convert" => (SHEETS, sheet::WRITES),
+        "sheet-merge" => (SHEETS, &["xlsx"]),
+        "audio-convert" | "audio-merge" => (media::AUDIO_READS, media::AUDIO_WRITES),
+        "video-convert" => (media::VIDEO_READS, media::VIDEO_WRITES),
+        "video-audio" => (&["mp4", "mov", "m4v", "mkv", "webm"], media::AUDIO_WRITES),
+        "file-report" => (&["any_regular_file"], &["csv", "txt", "json"]),
+        "file-hashes" => (&["any_regular_file"], utilities::ALGORITHMS),
+        "hash-verify" => (&["sha256", "sha512", "sha1", "md5", "txt"], &["txt"]),
+        "duplicates" => (&["any_regular_file"], &["csv"]),
+        "file-compare" => (&["any_regular_file"], &["txt"]),
+        "batch-rename" => (&["any_regular_file"], &[]),
+        "file-split" => (&["any_regular_file"], &[]),
+        "file-join" => (&["any_regular_file"], &[]),
+        "qr-create" => (&["txt", "csv", "md"], qr::WRITES),
+        "qr-read" => (
+            &[
+                "png", "jpeg", "jpg", "webp", "heic", "heif", "avif", "tiff", "bmp", "gif",
+            ],
+            &["txt", "csv", "json"],
+        ),
+        _ => return None,
+    };
+    Some((reads.to_vec(), writes.to_vec()))
+}
+
+/// Describe a file without writing anything.
+pub fn inspect_file(path: &Path, cancel: &Cancellation) -> Result<FileReport, Error> {
+    let format = detect_format(path)?;
+    let bytes = fs::metadata(path)?.len();
+    let mut report = FileReport {
+        family: family(&format),
+        format: format.clone(),
+        bytes,
+        details: Vec::new(),
+        items: Vec::new(),
+    };
+    let details = match report.family {
+        FileFamily::Archive => archive::inspect(path, &format, &mut report, cancel),
+        FileFamily::Audio | FileFamily::Video => media::inspect(path, &format, &mut report),
+        FileFamily::Spreadsheet => sheet::inspect(path, &mut report),
+        FileFamily::Document | FileFamily::Presentation => {
+            document::inspect(path, &format, &mut report)
+        }
+        FileFamily::Data => data::inspect(path, &format, &mut report),
+        _ => Ok(()),
+    };
+    // A file whose details can't be read still opens, so it can be archived
+    // or encoded; the tools that need its contents check it again and explain.
+    match details {
+        Err(Error::Cancelled) => Err(Error::Cancelled),
+        Err(Error::Io(e)) => Err(Error::Io(e)),
+        Err(e) => {
+            report.details.push(("Note".into(), e.to_string()));
+            Ok(report)
+        }
+        Ok(()) => Ok(report),
+    }
+}
+
+/// Run one file tool.
+pub fn run_file_tool(
+    request: &FileToolRequest,
+    cancel: &Cancellation,
+    progress: Progress,
+) -> Result<FileToolCompleted, Error> {
+    if request.protocol != 1 || request.operation != "file_tool" {
+        return Err(Error::InvalidOptions(
+            "Unsupported file tool request.".into(),
+        ));
+    }
+    // A QR code made from typed text needs no input file.
+    let typed = request.tool == "qr-create" && request.options.text.is_some();
+    if request.inputs.is_empty() && !typed {
+        return Err(Error::InvalidInput("Choose at least one file.".into()));
+    }
+    if request.inputs.len() > 10_000 {
+        return Err(Error::InvalidInput(
+            "Choose at most 10,000 files at a time.".into(),
+        ));
+    }
+    validate_name(request.options.name.as_deref())?;
+    let mut done = FileToolCompleted::default();
+    for input in &request.inputs {
+        let meta = fs::metadata(input)?;
+        if !meta.is_file() {
+            return Err(Error::InvalidInput("Choose regular files.".into()));
+        }
+        done.source_bytes += meta.len();
+    }
+    let ctx = Context {
+        request,
+        cancel,
+        progress,
+    };
+    match request.tool.as_str() {
+        "data-convert" => data::convert(&ctx, &mut done)?,
+        "data-format" => data::format(&ctx, &mut done)?,
+        "csv-merge" => data::csv_merge(&ctx, &mut done)?,
+        "csv-split" => data::csv_split(&ctx, &mut done)?,
+        "csv-clean" => data::csv_clean(&ctx, &mut done)?,
+        "text-encoding" => data::text_encoding(&ctx, &mut done)?,
+        "base64" => data::base64(&ctx, &mut done)?,
+        "archive-create" => archive::create(&ctx, &mut done)?,
+        "archive-extract" => archive::extract(&ctx, &mut done)?,
+        "archive-convert" => archive::convert(&ctx, &mut done)?,
+        "document-convert" | "slides-convert" | "ebook-convert" => {
+            document::convert(&ctx, &mut done)?
+        }
+        "document-merge" => document::merge(&ctx, &mut done)?,
+        "office-media" => office::extract_media(&ctx, &mut done)?,
+        "sheet-convert" => sheet::convert(&ctx, &mut done)?,
+        "sheet-merge" => sheet::merge(&ctx, &mut done)?,
+        "audio-convert" => media::audio_convert(&ctx, &mut done)?,
+        "audio-merge" => media::audio_merge(&ctx, &mut done)?,
+        "video-convert" => media::video_convert(&ctx, &mut done)?,
+        "video-audio" => media::video_audio(&ctx, &mut done)?,
+        "file-report" => utilities::report(&ctx, &mut done)?,
+        "file-hashes" => utilities::checksums(&ctx, &mut done)?,
+        "hash-verify" => utilities::verify(&ctx, &mut done)?,
+        "duplicates" => utilities::duplicates(&ctx, &mut done)?,
+        "file-compare" => utilities::compare(&ctx, &mut done)?,
+        "batch-rename" => utilities::rename(&ctx, &mut done)?,
+        "file-split" => utilities::split(&ctx, &mut done)?,
+        "file-join" => utilities::join(&ctx, &mut done)?,
+        "qr-create" => qr::create(&ctx, &mut done)?,
+        "qr-read" => qr::read(&ctx, &mut done)?,
+        other => {
+            return Err(Error::InvalidOptions(format!(
+                "{other} isn't a file tool Filewirl knows."
+            )));
+        }
+    }
+    let previewing = request.options.preview.unwrap_or(false) && !done.preview.is_empty();
+    if done.outputs.is_empty() && !previewing {
+        return Err(Error::InvalidOutput);
+    }
+    Ok(done)
+}
+
+pub(crate) struct Context<'a> {
+    pub request: &'a FileToolRequest,
+    pub cancel: &'a Cancellation,
+    pub progress: Progress<'a>,
+}
+impl Context<'_> {
+    pub fn options(&self) -> &FileToolOptions {
+        &self.request.options
+    }
+    pub fn inputs(&self) -> &[PathBuf] {
+        &self.request.inputs
+    }
+    pub fn step(&self, stage: &str, completed: usize, total: usize) {
+        (self.progress)(FileToolProgress {
+            stage: stage.into(),
+            completed,
+            total,
+        });
+    }
+    /// The folder outputs for `input` go to.
+    pub fn directory(&self, input: &Path) -> Result<PathBuf, Error> {
+        match &self.request.output_dir {
+            Some(dir) => Ok(dir.clone()),
+            None => input
+                .parent()
+                .map(Path::to_path_buf)
+                .ok_or_else(|| Error::InvalidInput("The file needs a folder.".into())),
+        }
+    }
+    /// The target extension, lower case and without a leading dot.
+    pub fn target(&self) -> Option<String> {
+        self.options()
+            .to
+            .as_deref()
+            .map(|t| t.trim_start_matches('.').to_ascii_lowercase())
+    }
+    pub fn require_target(&self, allowed: &[&str]) -> Result<String, Error> {
+        let to = self
+            .target()
+            .ok_or_else(|| Error::InvalidOptions("Choose a format to save as.".into()))?;
+        if allowed.contains(&to.as_str()) {
+            Ok(to)
+        } else {
+            Err(Error::InvalidOptions(format!(
+                "This tool saves {}, not {to}.",
+                allowed.join(", ")
+            )))
+        }
+    }
+    /// Publish bytes as a new file named after `input` (or the chosen name).
+    pub fn publish(
+        &self,
+        done: &mut FileToolCompleted,
+        bytes: &[u8],
+        input: &Path,
+        extension: &str,
+        stem: Option<&str>,
+    ) -> Result<PathBuf, Error> {
+        let directory = self.directory(input)?;
+        let path = output::commit(
+            bytes,
+            input,
+            &directory,
+            extension,
+            stem.map(OsStr::new),
+            self.cancel,
+        )?;
+        done.outputs.push(FileToolOutput {
+            bytes: bytes.len() as u64,
+            path: path.clone(),
+            directory: false,
+        });
+        Ok(path)
+    }
+    /// A private staging file in the destination folder, for writers that stream.
+    pub fn stage(&self, input: &Path) -> Result<tempfile::NamedTempFile, Error> {
+        let directory = fs::canonicalize(self.directory(input)?)?;
+        Ok(tempfile::Builder::new()
+            .prefix(".filewirl-")
+            .suffix(".part")
+            .tempfile_in(directory)?)
+    }
+    pub fn publish_stage(
+        &self,
+        done: &mut FileToolCompleted,
+        stage: tempfile::NamedTempFile,
+        input: &Path,
+        extension: &str,
+        stem: Option<&str>,
+    ) -> Result<PathBuf, Error> {
+        // System encoders may replace the staged file rather than write
+        // through our handle, so size and sync it by path.
+        // Windows only flushes through a handle with write access, and the
+        // handle closes before publishing. Nothing is truncated.
+        let bytes = {
+            let staged = fs::OpenOptions::new().write(true).open(stage.path())?;
+            staged.sync_all()?;
+            staged.metadata()?.len()
+        };
+        if bytes == 0 {
+            return Err(Error::InvalidOutput);
+        }
+        let directory = fs::canonicalize(self.directory(input)?)?;
+        let path = output::commit_staged(
+            stage,
+            input,
+            &directory,
+            extension,
+            stem.map(OsStr::new),
+            self.cancel,
+        )?;
+        done.outputs.push(FileToolOutput {
+            bytes,
+            path: path.clone(),
+            directory: false,
+        });
+        Ok(path)
+    }
+    /// A private staging folder in the destination, published as a whole.
+    pub fn stage_directory(&self, input: &Path) -> Result<tempfile::TempDir, Error> {
+        let directory = fs::canonicalize(self.directory(input)?)?;
+        Ok(tempfile::Builder::new()
+            .prefix(".filewirl-")
+            .tempdir_in(directory)?)
+    }
+    pub fn publish_directory(
+        &self,
+        done: &mut FileToolCompleted,
+        stage: tempfile::TempDir,
+        input: &Path,
+        stem: &str,
+    ) -> Result<PathBuf, Error> {
+        let bytes = directory_bytes(stage.path())?;
+        let directory = fs::canonicalize(self.directory(input)?)?;
+        let path = output::commit_directory(stage, &directory, OsStr::new(stem), self.cancel)?;
+        done.outputs.push(FileToolOutput {
+            bytes,
+            path: path.clone(),
+            directory: true,
+        });
+        Ok(path)
+    }
+}
+
+fn directory_bytes(path: &Path) -> Result<u64, Error> {
+    let mut total = 0;
+    for entry in fs::read_dir(path)? {
+        let entry = entry?;
+        let meta = entry.metadata()?;
+        total += if meta.is_dir() {
+            directory_bytes(&entry.path())?
+        } else {
+            meta.len()
+        };
+    }
+    Ok(total)
+}
+
+/// Read a whole input, bounded.
+pub(crate) fn read_bounded(path: &Path) -> Result<Vec<u8>, Error> {
+    let file = crate::open_regular(path)?;
+    let len = file.metadata()?.len();
+    if len > MAX_IN_MEMORY {
+        return Err(Error::InvalidInput(format!(
+            "{} is larger than {} MB, the limit for this tool.",
+            display_name(path),
+            MAX_IN_MEMORY / 1024 / 1024
+        )));
+    }
+    let mut bytes = Vec::with_capacity(len as usize);
+    file.take(MAX_IN_MEMORY + 1).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+/// Text from bytes: UTF-8 (with or without BOM) or UTF-16 with a BOM,
+/// otherwise the given or Windows-1252 encoding.
+pub(crate) fn decode_text(bytes: &[u8], label: Option<&str>) -> Result<String, Error> {
+    if let Some((encoding, bom)) = encoding_rs::Encoding::for_bom(bytes) {
+        let (text, _) = encoding.decode_without_bom_handling(&bytes[bom..]);
+        return Ok(text.into_owned());
+    }
+    if let Some(label) = label {
+        let encoding = encoding_rs::Encoding::for_label(label.as_bytes()).ok_or_else(|| {
+            Error::InvalidOptions(format!("{label} isn't a known text encoding."))
+        })?;
+        let (text, _, _) = encoding.decode(bytes);
+        return Ok(text.into_owned());
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(text) => Ok(text.to_owned()),
+        Err(_) => Ok(encoding_rs::WINDOWS_1252.decode(bytes).0.into_owned()),
+    }
+}
+
+pub(crate) fn display_name(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "This file".into())
+}
+
+pub(crate) fn stem(path: &Path) -> String {
+    let name = display_name(path);
+    for compound in [".tar.gz", ".tar.bz2", ".tar.xz"] {
+        if name.to_ascii_lowercase().ends_with(compound) {
+            return name[..name.len() - compound.len()].into();
+        }
+    }
+    path.file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Untitled".into())
+}
+
+pub(crate) fn validate_name(name: Option<&str>) -> Result<(), Error> {
+    let Some(name) = name else { return Ok(()) };
+    let bad = name.is_empty()
+        || name.len() > 240
+        || name.starts_with('.')
+        || name.chars().any(|c| {
+            c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+        });
+    if bad {
+        Err(Error::InvalidOptions(
+            "Choose a file name without slashes, colons or other reserved characters.".into(),
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests_support {
+    use super::*;
+    use std::sync::Mutex;
+    pub fn request(tool: &str, inputs: Vec<PathBuf>, options: FileToolOptions) -> FileToolRequest {
+        FileToolRequest {
+            protocol: 1,
+            operation: "file_tool".into(),
+            tool: tool.into(),
+            inputs,
+            output_dir: None,
+            options,
+        }
+    }
+    pub fn run(request: &FileToolRequest) -> Result<FileToolCompleted, Error> {
+        let stages = Mutex::new(Vec::new());
+        run_file_tool(request, &Cancellation::default(), &|p| {
+            stages.lock().unwrap().push(p.stage)
+        })
+    }
+    pub fn write(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
+        let path = dir.join(name);
+        fs::write(&path, bytes).unwrap();
+        path
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn sniffing_prefers_signatures_and_keeps_office_extensions() {
+        assert_eq!(sniff(b"PK\x03\x04rest", "docx"), "docx");
+        assert_eq!(sniff(b"PK\x03\x04rest", "jar"), "zip");
+        assert_eq!(sniff(b"%PDF-1.7", "txt"), "pdf");
+        assert_eq!(sniff(b"fLaC", "wav"), "flac");
+        assert_eq!(sniff(b"plain", "yml"), "yaml");
+        assert_eq!(family("tar.gz"), FileFamily::Archive);
+        assert_eq!(stem(Path::new("/a/b.tar.gz")), "b");
+        assert!(validate_name(Some("a/b")).is_err());
+        assert!(validate_name(Some("Report 2026")).is_ok());
+    }
+    #[test]
+    fn text_decoding_honours_boms_and_labels() {
+        assert_eq!(decode_text(b"\xEF\xBB\xBFhi", None).unwrap(), "hi");
+        assert_eq!(decode_text(b"caf\xE9", None).unwrap(), "café");
+        assert_eq!(decode_text(b"\xFF\xFEh\0i\0", None).unwrap(), "hi");
+        assert!(decode_text(b"x", Some("nonsense")).is_err());
+    }
+}

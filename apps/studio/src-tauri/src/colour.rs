@@ -1,14 +1,14 @@
 use image::DynamicImage;
 
-pub fn preview_srgb(image:DynamicImage, bytes:&[u8])->Option<DynamicImage> {
-    filewirl_core::colour::to_srgb(image,bytes,&filewirl_core::Cancellation::default()).ok()
+pub fn preview_srgb(image: DynamicImage, bytes: &[u8]) -> Option<DynamicImage> {
+    filewirl_core::colour::to_srgb(image, bytes, &filewirl_core::Cancellation::default()).ok()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use moxcms::ColorProfile;
     use image::{Rgba, RgbaImage};
+    use moxcms::ColorProfile;
 
     #[test]
     fn display_p3_preview_matches_independent_srgb_reference_and_keeps_alpha() {
