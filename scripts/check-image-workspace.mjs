@@ -9,7 +9,12 @@ async function chooseFormat(page, name) {
   const chip = page.locator(".format-quick").getByRole("button", { name, exact: true });
   if (await chip.count()) return chip.click();
   await page.getByRole("combobox", { name: "Output format", exact: true }).click();
-  await page.locator(".choice-popup").getByRole("option", { name: new RegExp(`^${name}\\b`) }).click();
+  // Match the option's label exactly, so "JPEG" does not also match "JPEG XL".
+  await page
+    .locator(".choice-popup")
+    .getByRole("option")
+    .filter({ has: page.locator(".choice-text > span", { hasText: new RegExp(`^${name}$`) }) })
+    .click();
 }
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 const root = resolve(import.meta.dirname, "..");
@@ -784,6 +789,9 @@ try {
         JSON.parse(await page.evaluate(() => localStorage.getItem("filewirl-recent-formats")))[0],
         "avif",
       );
+      // Lossless JPEG XL has no quality setting to show.
+      await chooseFormat(page, "JPEG XL");
+      assert.equal(await page.getByRole("slider", { name: /quality/i }).count(), 0);
       await chooseFormat(page, "WebP");
       await chooseFormat(page, "ICO");
       const iconSizes = page.getByRole("textbox", {

@@ -37,11 +37,12 @@ pub enum Format {
     Heif,
 }
 impl Format {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Jpeg,
         Self::Png,
         Self::Webp,
         Self::Avif,
+        Self::Jxl,
         Self::Tiff,
         Self::Bmp,
         Self::Ico,
@@ -89,10 +90,11 @@ impl Format {
         }
     }
     pub fn supports_icc(self) -> bool {
-        // AVIF output is tagged sRGB (nclx); its encoder cannot embed ICC.
+        // AVIF and JPEG XL output are tagged sRGB by name; their encoders
+        // cannot embed ICC.
         !matches!(
             self,
-            Self::Bmp | Self::Ico | Self::Gif | Self::Svg | Self::Avif
+            Self::Bmp | Self::Ico | Self::Gif | Self::Svg | Self::Avif | Self::Jxl
         )
     }
     pub(crate) fn image_format(self) -> Result<image::ImageFormat, Error> {
@@ -545,8 +547,10 @@ impl Options {
                     .into(),
             ));
         }
-        if matches!(to, Format::Bmp | Format::Ico | Format::Gif | Format::Avif)
-            && self.metadata.any()
+        if matches!(
+            to,
+            Format::Bmp | Format::Ico | Format::Gif | Format::Avif | Format::Jxl
+        ) && self.metadata.any()
         {
             return Err(Error::InvalidOptions(
                 "This output format cannot retain EXIF metadata. Turn off retention or choose another format."

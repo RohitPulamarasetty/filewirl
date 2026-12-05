@@ -192,7 +192,8 @@ pub fn capabilities() -> Vec<Capability> {
                     "Single-frame GIF with colour quantization and explicit partial-alpha policy"
                 }
                 Format::Avif => "Still AVIF with quality, tagged sRGB; colour profiles are converted to sRGB and EXIF is not retained",
-                Format::Svg | Format::Jxl | Format::Jp2 | Format::Heif => {
+                Format::Jxl => "Lossless 8-bit JPEG XL, tagged sRGB; colour profiles are converted to sRGB and EXIF is not retained",
+                Format::Svg | Format::Jp2 | Format::Heif => {
                     unreachable!("input-only format")
                 }
                 Format::Ico => {
@@ -203,7 +204,7 @@ pub fn capabilities() -> Vec<Capability> {
             supports_crop: true,
             supports_metadata_retention: !matches!(
                 format,
-                Format::Bmp | Format::Ico | Format::Gif | Format::Avif
+                Format::Bmp | Format::Ico | Format::Gif | Format::Avif | Format::Jxl
             ),
             supports_output_directory: true,
             supports_name_template: true,

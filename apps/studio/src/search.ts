@@ -61,11 +61,10 @@ const platformNotice = (format?: string) => {
 };
 /** Formats Filewirl opens but cannot save yet. */
 const INPUT_ONLY: Record<string, string> = {
-  jxl: "Saving as JPEG XL isn't available yet. Filewirl opens JPEG XL files and saves them as JPG, PNG, WebP and more.",
   heic: "Saving as HEIC isn't available yet. Filewirl opens HEIC photos and saves them as JPG, PNG, WebP and more.",
   jp2: "Saving as JPEG 2000 isn't available yet. Filewirl opens JPEG 2000 files and saves them as JPG, PNG, WebP and more.",
 };
-const OUTPUTS = new Set(["jpeg", "png", "webp", "avif", "tiff", "bmp", "ico", "gif"]);
+const OUTPUTS = new Set(["jpeg", "png", "webp", "avif", "jxl", "tiff", "bmp", "ico", "gif"]);
 const LABEL: Record<string, string> = { jpeg: "JPG", png: "PNG", webp: "WebP", tiff: "TIFF", bmp: "BMP", ico: "ICO", gif: "GIF", svg: "SVG", pdf: "PDF", heic: "HEIC", avif: "AVIF", jxl: "JPEG XL", jp2: "JPEG 2000", raw: "camera RAW" };
 const PLANNED: Record<string, string> = {
   raw: "Camera RAW files aren't supported yet.",
@@ -167,7 +166,8 @@ function wordScore(word: string, entry: Entry<SearchTool>): number {
 
 /** Settings and tool implied by phrases such as “HEIC to JPG” or “under 100 KB”. */
 function understand(query: string) {
-  const text = normalise(query);
+  // Join two-word format names so “JPEG XL to PNG” reads as one format pair.
+  const text = normalise(query).replace(/\bjpe?g\s+xl\b/g, "jpegxl").replace(/\bjpe?g\s+2000\b/g, "jpeg2000");
   const found: { id: string; params?: SearchParams; summary?: string; boost: number }[] = [];
   let notice: string | undefined;
   const size = /(?:under|below|less than|smaller than|at most|max(?:imum)?|within|up to|<|to|no more than)\s*(\d+(?:\.\d+)?)\s*(kb|k|mb|m)\b/.exec(text) ?? /\b(\d+(?:\.\d+)?)\s*(kb|mb)\b/.exec(text);

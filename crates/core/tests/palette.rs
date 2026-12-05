@@ -102,6 +102,25 @@ fn all_static_formats_are_supported_and_invalid_counts_or_cancellation_write_not
                 .into_rgba8()
                 .save(&input)
                 .unwrap();
+        } else if format == Format::Jxl {
+            // `image` cannot write JPEG XL; Filewirl's own encoder makes the input.
+            let scratch = tempfile::tempdir().unwrap();
+            let png = scratch.path().join("colour.png");
+            source.save(&png).unwrap();
+            let done = filewirl_core::convert(
+                &filewirl_core::Request {
+                    protocol: 1,
+                    input: png,
+                    to: Format::Jxl,
+                    options: Default::default(),
+                    output_dir: None,
+                    watermark_input: None,
+                },
+                &Cancellation::default(),
+                &|_| {},
+            )
+            .unwrap();
+            fs::copy(done.output, &input).unwrap();
         } else {
             source.save(&input).unwrap();
         }
