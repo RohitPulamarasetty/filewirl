@@ -7,6 +7,7 @@
     crop: "#e0820a",
     rotate: "#ef6327",
     adjust: "#d9468f",
+    enhance: "#7a5cf0",
     watermark: "#7c4ff0",
     canvas: "#0891b2",
     combine: "#3d63dd",
@@ -104,6 +105,10 @@
       <circle cx="12" cy="12" r="6" />
       <path d="M12 6a6 6 0 0 1 0 12Z" fill="#fff" stroke="none" />
       <path d="M12 3.6v.6M12 19.8v.6M3.6 12h.6M19.8 12h.6" stroke-opacity=".55" />
+    {:else if kind === "enhance"}
+      <path d="M10.5 5.2 12 9l3.8 1.5L12 12l-1.5 3.8L9 12l-3.8-1.5L9 9Z" fill="#fff" stroke="none" />
+      <path d="M16.6 13.6 17.4 15.6l2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z" fill="#fff" fill-opacity=".7" stroke="none" />
+      <path d="M16.8 5.2v2.6M15.5 6.5h2.6" stroke-opacity=".7" />
     {:else if kind === "watermark"}
       <path d="M12 5s4.8 4.9 4.8 8.1a4.8 4.8 0 0 1-9.6 0C7.2 9.9 12 5 12 5Z" fill="#fff" fill-opacity=".38" />
       <path d="M10.3 13.6a1.9 1.9 0 0 0 1.9 1.8" />

@@ -33,6 +33,8 @@ export type SearchParams = {
   rows?: number;
   /** Combine images arrangement. */
   layout?: "row" | "column" | "grid" | "sheet";
+  /** Print resolution in pixels per inch for JPEG/PNG output. */
+  dpi?: number;
   /** PDF pages to select, such as “2-5” or “4”. Selection only: nothing is deleted. */
   pages?: string;
 };
@@ -113,7 +115,7 @@ const PLANNED_WORDS: [RegExp, string][] = [
 const PLANNED_TASKS: { test: RegExp; notice: string; fallback?: string[]; unless?: RegExp }[] = [
   { test: /\b(ocr|extract (the )?(text|words)|read (the )?(text|words)|(text|words) from|copy text|searchable|recogni[sz]e text)\b/, notice: "Reading text from images and scans (OCR) is planned." },
   { test: /\b(qr|barcodes?)\b/, notice: "QR code and barcode tools are planned." },
-  { test: /\b(upscale|upscaling|super resolution|increase\b.*\bresolution|(higher|more|better) resolution|clearer|sharper|sharpen|unblur|deblur|enhance quality|improve quality|restore)\b/, notice: "Enhancing detail and AI upscaling are planned. Resize can enlarge images today.", fallback: ["resize", "adjust"] },
+  { test: /\b(upscale|upscaling|super resolution|increase\b.*\bresolution|(higher|more|better) resolution|unblur|deblur|restore)\b/, notice: "AI upscaling and restoration are planned. Enhance images can sharpen, and Resize can enlarge, today.", fallback: ["resize", "enhance"] },
   { test: /transparent|remove (the )?(white )?background|background remov|cut ?out (the )?(person|subject|background)|erase background|no background/, notice: "Background removal is planned. Canvas and borders can add a transparent canvas today.", fallback: ["canvas"], unless: /canvas|border/ },
   { test: /\bmemes?\b/, notice: "Meme captions are planned. Watermark images can add text today.", fallback: ["watermark"] },
   { test: /\b(sign|signature|e ?sign)\b.*\b(pdf|document|contract|form)s?\b|\b(pdf|document)s?\b.*\b(sign|signature)\b/, notice: "Signing PDFs is planned." },
@@ -132,6 +134,7 @@ const SYNONYMS: Record<string, string[]> = {
   crop: ["bars", "black bars", "remove border", "remove borders", "zoom in", "cut", "trim", "cutout", "aspect", "square", "frame"],
   rotate: ["turn", "mirror", "flip", "upside", "sideways", "straighten", "orientation", "degrees", "down"],
   adjust: ["desaturate", "saturate", "dark", "dim", "bright", "sepia", "tone", "warm", "cool", "too dark", "too bright", "brightness", "contrast", "saturation", "exposure", "grayscale", "greyscale", "black and white", "monochrome", "colour", "color", "edit", "enhance", "filter", "brighter", "darker", "vivid", "editor"],
+  enhance: ["sharpen", "sharper", "sharp", "crisp", "crisper", "clearer", "clarity", "blurry", "soft", "out of focus", "grain", "grainy", "noise", "noisy", "denoise", "speckles", "night", "low light", "dull", "flat", "washed out", "auto fix", "auto enhance", "enhance", "improve", "better quality", "fix photo", "levels", "auto levels"],
   watermark: ["name", "corner", "credit", "my name", "logo", "stamp", "copyright", "brand", "overlay", "caption", "text on"],
   canvas: ["border", "padding", "frame", "margin", "background", "extend", "letterbox", "pad"],
   metadata: ["exif", "gps", "location", "camera", "private", "privacy", "information", "info", "geotag", "details", "strip", "taken", "date", "when taken", "date taken", "where taken"],
@@ -283,6 +286,15 @@ function understand(text: string) {
     const kb = Math.round(Number(size[1]) * (size[2].startsWith("m") ? 1000 : 1));
     if (kb > 0 && kb <= 1_000_000)
       found.push(pdf ? { id: "pdf-compress", boost: 8 } : { id: "compress", params: { targetKB: kb }, summary: `Target ${kbLabel(kb)}`, boost: 8 });
+  }
+
+  // Print resolution: “300 dpi”, “set dpi to 600”, “72 ppi”.
+  const dpi = /\b(\d{2,5})\s*(?:dpi|ppi)\b/.exec(text) ?? /\b(?:dpi|ppi|print resolution)\s*(?:to|of|=|at)?\s*(\d{2,5})\b/.exec(text);
+  if (dpi) {
+    const value = Number(dpi[1]);
+    if (value >= 1 && value <= 10000) found.push({ id: "convert", params: { dpi: value }, summary: `${value} DPI`, boost: 9 });
+  } else if (/\b(dpi|ppi|print resolution|print size)\b/.test(text)) {
+    found.push({ id: "convert", boost: 6 });
   }
 
   // Format pairs: “HEIC to JPG”, “png into webp”, “heic jpg”, “photo as png”.
