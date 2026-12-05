@@ -117,6 +117,15 @@ try {
       await page.keyboard.press("Control+2");
       await page.getByRole("heading", { name: "Suggested for these 2 images", exact: true }).waitFor();
       assert.equal(await page.getByText(/ready in PDF tools/).count(), 0);
+      // Search knows the selection: tools that can't open these images say so.
+      await page.keyboard.press("Control+k");
+      await palette.getByRole("combobox").fill("merge pdfs");
+      await palette.getByRole("option", { name: /^Merge PDFs.*Doesn’t open the selected files/ }).waitFor();
+      await palette.getByRole("combobox").fill("compress");
+      assert.match((await palette.getByRole("option").first().textContent()).trim(), /^Compress images/);
+      await axe(page);
+      await page.keyboard.press("Escape");
+      await palette.waitFor({ state: "hidden" });
 
       // A drop with only unsupported files explains itself without replacing anything.
       await page.keyboard.press("Control+1");

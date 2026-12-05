@@ -117,6 +117,8 @@
   let dropState = $state<"idle" | "hover" | "loading">("idle");
   let dropCount = $state(0);
   let files = $state<FileItem[]>([]);
+  /** Formats in the current selection, so search can rank tools that open them first. */
+  const selectedFormats = $derived([...new Set(files.map((f) => f.info.format))]);
   let selectedId = $state("");
   let results = $state<ResultItem[]>([]);
   let failures = $state<Receipt["failures"]>([]);
@@ -2053,7 +2055,7 @@
       </button><span class="development">Development build · 0.1.0</span>
     </div>
   </aside>
-  <CommandPalette bind:open={searchOpen} disabled={busy || utilityBusy || choosing} onselect={activateImageTool} onnavigate={go} />
+  <CommandPalette bind:open={searchOpen} disabled={busy || utilityBusy || choosing} selected={selectedFormats} onselect={activateImageTool} onnavigate={go} />
   <PanelHandle label="Navigation width" bind:value={navWidth} min={192} max={280} initial={216} storageKey="filewirl-nav-width"/>
   <main id="workspace">
     <header class="topbar">
@@ -2104,7 +2106,7 @@
     {#if home}
       <div class="home">
         <h1 tabindex="-1" class="home-title">What would you like to do?</h1>
-        <ToolSearch bind:query={homeQuery} bind:input={homeSearch} disabled={busy || utilityBusy || choosing} onselect={activateImageTool} onnavigate={go} />
+        <ToolSearch bind:query={homeQuery} bind:input={homeSearch} disabled={busy || utilityBusy || choosing} selected={selectedFormats} onselect={activateImageTool} onnavigate={go} />
         <section class="home-drop" class:hover={dropState === "hover"} aria-label="Add files">
           <svg class="home-drop-icon" viewBox="0 0 40 40" width="46" height="46" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="13" y="6" width="21" height="21" rx="5.5" /><path d="M27 27v1.5a5.5 5.5 0 0 1-5.5 5.5h-10A5.5 5.5 0 0 1 6 28.5v-10A5.5 5.5 0 0 1 11.5 13H13" /></svg>
           <strong>{dropState === "hover" ? `Drop ${dropCount === 1 ? "it" : `${dropCount} files`} to see what you can do` : "Drop any supported file here"}</strong>

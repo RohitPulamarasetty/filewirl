@@ -22,6 +22,7 @@
     query = $bindable(""),
     input = $bindable<HTMLInputElement | undefined>(),
     disabled = false,
+    selected = [],
     onselect,
     onnavigate,
     onclose,
@@ -30,6 +31,8 @@
     query?: string;
     input?: HTMLInputElement;
     disabled?: boolean;
+    /** Formats of the files already selected; tools that open them rank first. */
+    selected?: string[];
     onselect: (id: string, params?: SearchParams) => void;
     onnavigate: (to: Destination, query?: string) => void;
     /** The palette closes on Escape and after a choice. */
@@ -53,12 +56,12 @@
   const familyTitle: Record<Family, string> = { images: "Browse image tools", pdf: "Browse PDF tools", utilities: "Browse file utilities" };
 
   type Option =
-    | { key: string; kind: "tool"; tool: Tool; params?: SearchParams; summary?: string; section: string }
+    | { key: string; kind: "tool"; tool: Tool; params?: SearchParams; summary?: string; compatible?: boolean; section: string }
     | { key: string; kind: "page"; to: Destination; title: string; icon: (typeof pages)[number]["icon"]; section: string }
     | { key: string; kind: "all"; count: number; section: string };
 
   const text: string = $derived(query.trim());
-  const outcome = $derived(text ? searchTools(text, registry, toolPrefs.recent, toolPrefs.favourites) : undefined);
+  const outcome = $derived(text ? searchTools(text, registry, toolPrefs.recent, toolPrefs.favourites, selected) : undefined);
   const terms = $derived(highlightTerms(text));
   const limit = $derived(palette ? 7 : 6);
   const options = $derived.by((): Option[] => {
@@ -78,7 +81,7 @@
     const found = outcome!.results;
     const best = outcome!.confidence === "high" ? "Best match" : "Tools";
     const list: Option[] = found.slice(0, limit).map((r, i) => ({
-      key: `tool-${r.tool.id}`, kind: "tool", tool: r.tool, params: r.params, summary: r.summary,
+      key: `tool-${r.tool.id}`, kind: "tool", tool: r.tool, params: r.params, summary: r.summary, compatible: r.compatible,
       section: i === 0 && found.length > 1 && best === "Best match" ? best : "Tools",
     }));
     if (found.length > limit) list.push({ key: "all", kind: "all", count: found.length, section: "Tools" });
@@ -206,7 +209,7 @@
               <OperationIcon kind={option.tool.icon} size={option.section === "Best match" ? 36 : 30} />
               <span class="option-text">
                 <strong>{#each highlight(option.tool.title, terms) as part}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</strong>
-                <small>{option.tool.description}</small>
+                <small>{option.tool.description}{#if option.compatible === false}<span class="option-note"> · Doesn’t open the selected files</span>{/if}</small>
               </span>
               {#if option.summary}<span class="option-chip">{option.summary}</span>{/if}
               <span class="option-family">{familyLabel(option.tool)}</span>
