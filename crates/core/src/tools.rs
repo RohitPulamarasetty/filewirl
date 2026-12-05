@@ -331,16 +331,14 @@ mod tests {
         assert_eq!(unique.len(), tools.len());
         assert!(tools.iter().all(|t| !t.input_formats.contains(&"raw")));
         // Decoded modern formats reach the pixel tools. AVIF and JPEG XL are
-        // also encoded; JPEG 2000 and HEIC stay input-only.
+        // also encoded everywhere, HEIC where the system encoder exists;
+        // JPEG 2000 stays input-only.
         let convert = tools.iter().find(|t| t.id == "convert").unwrap();
         for format in ["avif", "jxl", "jp2", "heic"] {
             assert!(convert.input_formats.contains(&format));
         }
         for capability in crate::capabilities() {
-            assert!(!matches!(
-                capability.output_format,
-                Format::Jp2 | Format::Heif
-            ));
+            assert_ne!(capability.output_format, Format::Jp2);
             assert!(capability.input_formats.contains(&Format::Avif));
         }
         assert!(
@@ -349,6 +347,12 @@ mod tests {
                 .filter(|c| matches!(c.output_format, Format::Avif | Format::Jxl))
                 .count()
                 == 2
+        );
+        assert_eq!(
+            crate::capabilities()
+                .iter()
+                .any(|c| c.output_format == Format::Heif),
+            crate::system_codec::heif_encode_available()
         );
     }
 }

@@ -792,6 +792,11 @@ try {
       // Lossless JPEG XL has no quality setting to show.
       await chooseFormat(page, "JPEG XL");
       assert.equal(await page.getByRole("slider", { name: /quality/i }).count(), 0);
+      // HEIC is offered where the browser reports macOS, with its own quality.
+      if (/Mac/.test(await page.evaluate(() => navigator.userAgent))) {
+        await chooseFormat(page, "HEIC");
+        await page.getByRole("slider", { name: /HEIC quality/ }).waitFor();
+      }
       await chooseFormat(page, "WebP");
       await chooseFormat(page, "ICO");
       const iconSizes = page.getByRole("textbox", {

@@ -36,7 +36,7 @@ def svg_for(kind,uid=None):
 def output_for(tool):
     if tool['id'].startswith('pdf-'):
         return 'A folder of new PDFs' if tool['id']=='pdf-split' else 'A new PDF'
-    return {'convert':'PNG, JPEG, WebP, AVIF, JPEG XL, TIFF, BMP, ICO, GIF', 'compress':'JPEG, WebP or PNG (mode dependent)', 'icons':'ICO', 'images-pdf':'PDF', 'combine':'PNG, JPEG or WebP', 'split':'A folder of PNG, JPEG or WebP tiles', 'animation':'PNG frames'}.get(tool['id'],'New image copies or an on-screen report')
+    return {'convert':'PNG, JPEG, WebP, AVIF, JPEG XL, HEIC (macOS), TIFF, BMP, ICO, GIF', 'compress':'JPEG, WebP or PNG (mode dependent)', 'icons':'ICO', 'images-pdf':'PDF', 'combine':'PNG, JPEG or WebP', 'split':'A folder of PNG, JPEG or WebP tiles', 'animation':'PNG frames'}.get(tool['id'],'New image copies or an on-screen report')
 data['studio_tools']=[dict(t,icon_svg=svg_for(t['icon'],t['id']),output=output_for(t)) for t in registry]
 # Every catalogue row gets an operation tile: planned rows use the glyph of
 # the operation they will provide, so the directory reads as one family.

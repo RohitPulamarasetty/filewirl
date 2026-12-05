@@ -174,7 +174,7 @@ pub fn checksum_with_progress(
 }
 
 pub fn capabilities() -> Vec<Capability> {
-    Format::ALL
+    Format::outputs()
         .into_iter()
         .map(|format| Capability {
             id: format!("image.{}", format.extension()),
@@ -193,7 +193,8 @@ pub fn capabilities() -> Vec<Capability> {
                 }
                 Format::Avif => "Still AVIF with quality, tagged sRGB; colour profiles are converted to sRGB and EXIF is not retained",
                 Format::Jxl => "Lossless 8-bit JPEG XL, tagged sRGB; colour profiles are converted to sRGB and EXIF is not retained",
-                Format::Svg | Format::Jp2 | Format::Heif => {
+                Format::Heif => "Single HEIC image through the system encoder, with quality, written as sRGB; colour profiles are converted to sRGB and EXIF is not retained",
+                Format::Svg | Format::Jp2 => {
                     unreachable!("input-only format")
                 }
                 Format::Ico => {
@@ -204,7 +205,12 @@ pub fn capabilities() -> Vec<Capability> {
             supports_crop: true,
             supports_metadata_retention: !matches!(
                 format,
-                Format::Bmp | Format::Ico | Format::Gif | Format::Avif | Format::Jxl
+                Format::Bmp
+                    | Format::Ico
+                    | Format::Gif
+                    | Format::Avif
+                    | Format::Jxl
+                    | Format::Heif
             ),
             supports_output_directory: true,
             supports_name_template: true,
@@ -216,7 +222,10 @@ pub fn capabilities() -> Vec<Capability> {
             supports_colour_adjustments: true,
             supports_resize_percent: true,
             supports_exact_resize: true,
-            supports_quality: matches!(format, Format::Jpeg | Format::Webp | Format::Avif),
+            supports_quality: matches!(
+                format,
+                Format::Jpeg | Format::Webp | Format::Avif | Format::Heif
+            ),
             quality_requires_lossy: format == Format::Webp,
             webp_encoder: (format == Format::Webp).then(crate::webp_lossy::version),
             supports_icon_sizes: format == Format::Ico,

@@ -1,13 +1,18 @@
 //! Operating-system image codecs, for formats whose patent and licensing
-//! terms make a bundled decoder unsuitable (HEIC/HEIF).
+//! terms make a bundled codec unsuitable (HEIC/HEIF).
 //!
 //! Callers read sizes, colour and orientation with Filewirl's own container
 //! parser first. This module only turns already-admitted bytes into upright
 //! pixels in a colour space the caller chooses. It runs in the worker process,
 //! so a fault inside a system codec cannot end Studio or Wirl.
 //!
+//! Encoding takes 8-bit sRGB pixels and asks the system encoder for a HEIC
+//! file; the caller then reads that file back through the same parser and
+//! decoder before anything is committed.
+//!
 //! Backends:
-//! - macOS: ImageIO, which ships HEVC decoding with the OS.
+//! - macOS: ImageIO, which ships HEVC decoding and (on supported Macs)
+//!   encoding with the OS.
 //! - Windows: Windows Imaging Component with the HEIF and HEVC Video
 //!   Extensions. Planned; reports the codec as unavailable until verified.
 //! - Linux: a system libheif loaded at run time. Planned; reports the codec
@@ -38,6 +43,43 @@ pub(crate) fn decode_heif(
         let _ = (bytes, width, height, alpha, icc);
         Err(unavailable())
     }
+}
+
+/// Whether this build can write HEIC on this platform.
+pub(crate) fn heif_encode_available() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *AVAILABLE.get_or_init(apple::can_encode)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
+/// Encodes 8-bit RGB or RGBA pixels, in sRGB, as a single HEIC image.
+/// `quality` is 1–100.
+pub(crate) fn encode_heif(img: &DynamicImage, quality: u8) -> Result<Vec<u8>, Error> {
+    #[cfg(target_os = "macos")]
+    {
+        if !heif_encode_available() {
+            return Err(encode_unavailable());
+        }
+        apple::encode(img, quality)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (img, quality);
+        Err(encode_unavailable())
+    }
+}
+
+pub(crate) fn encode_unavailable() -> Error {
+    Error::CodecUnavailable(
+        "Saving as HEIC needs the system HEIF encoder, which this build supports only on macOS so far."
+            .into(),
+    )
 }
 
 pub(crate) fn unavailable() -> Error {
@@ -72,16 +114,57 @@ mod apple {
     const PREMULTIPLIED_LAST: u32 = 1;
     const NONE_SKIP_LAST: u32 = 5;
 
+    const ALPHA_LAST: u32 = 3;
+    const UTF8: u32 = 0x0800_0100;
+    const FLOAT64: isize = 13;
+    const HEIC: &str = "public.heic";
+
+    #[repr(C)]
+    struct CallBacks([usize; 6]);
     #[link(name = "CoreFoundation", kind = "framework")]
     unsafe extern "C" {
+        static kCFTypeDictionaryKeyCallBacks: CallBacks;
+        static kCFTypeDictionaryValueCallBacks: CallBacks;
         fn CFDataCreate(allocator: CFRef, bytes: *const u8, length: isize) -> CFRef;
+        fn CFDataCreateMutable(allocator: CFRef, capacity: isize) -> CFRef;
+        fn CFDataGetLength(data: CFRef) -> isize;
+        fn CFDataGetBytePtr(data: CFRef) -> *const u8;
+        fn CFStringCreateWithBytes(
+            allocator: CFRef,
+            bytes: *const u8,
+            length: isize,
+            encoding: u32,
+            external: bool,
+        ) -> CFRef;
+        fn CFNumberCreate(allocator: CFRef, kind: isize, value: *const c_void) -> CFRef;
+        fn CFDictionaryCreate(
+            allocator: CFRef,
+            keys: *const CFRef,
+            values: *const CFRef,
+            count: isize,
+            key_callbacks: *const CallBacks,
+            value_callbacks: *const CallBacks,
+        ) -> CFRef;
+        fn CFArrayGetCount(array: CFRef) -> isize;
+        fn CFArrayGetValueAtIndex(array: CFRef, index: isize) -> CFRef;
+        fn CFEqual(a: CFRef, b: CFRef) -> bool;
         fn CFRelease(cf: CFRef);
     }
     #[link(name = "ImageIO", kind = "framework")]
     unsafe extern "C" {
+        static kCGImageDestinationLossyCompressionQuality: CFRef;
         fn CGImageSourceCreateWithData(data: CFRef, options: CFRef) -> CFRef;
         fn CGImageSourceGetPrimaryImageIndex(source: CFRef) -> usize;
         fn CGImageSourceCreateImageAtIndex(source: CFRef, index: usize, options: CFRef) -> CFRef;
+        fn CGImageDestinationCopyTypeIdentifiers() -> CFRef;
+        fn CGImageDestinationCreateWithData(
+            data: CFRef,
+            kind: CFRef,
+            count: usize,
+            options: CFRef,
+        ) -> CFRef;
+        fn CGImageDestinationAddImage(destination: CFRef, image: CFRef, properties: CFRef);
+        fn CGImageDestinationFinalize(destination: CFRef) -> bool;
     }
     #[link(name = "CoreGraphics", kind = "framework")]
     unsafe extern "C" {
@@ -100,6 +183,20 @@ mod apple {
             bitmap_info: u32,
         ) -> CFRef;
         fn CGContextDrawImage(context: CFRef, rect: CGRect, image: CFRef);
+        fn CGDataProviderCreateWithCFData(data: CFRef) -> CFRef;
+        fn CGImageCreate(
+            width: usize,
+            height: usize,
+            bits_per_component: usize,
+            bits_per_pixel: usize,
+            bytes_per_row: usize,
+            space: CFRef,
+            bitmap_info: u32,
+            provider: CFRef,
+            decode: *const f64,
+            interpolate: bool,
+            intent: i32,
+        ) -> CFRef;
     }
 
     /// Releases a Core Foundation object when dropped.
@@ -119,6 +216,116 @@ mod apple {
         fn drop(&mut self) {
             // SAFETY: the pointer came from a Create/Copy function and is released once.
             unsafe { CFRelease(self.0) }
+        }
+    }
+
+    fn string(text: &str) -> Result<Owned, Error> {
+        // SAFETY: `text` is valid UTF-8 for its length; the result is owned.
+        Owned::new(
+            unsafe {
+                CFStringCreateWithBytes(
+                    std::ptr::null(),
+                    text.as_ptr(),
+                    text.len() as isize,
+                    UTF8,
+                    false,
+                )
+            },
+            "string",
+        )
+    }
+
+    /// Whether ImageIO lists HEIC among the types it can write.
+    pub(super) fn can_encode() -> bool {
+        let Ok(heic) = string(HEIC) else {
+            return false;
+        };
+        // SAFETY: the array is owned by the guard; its elements are borrowed
+        // only while it lives.
+        unsafe {
+            let Ok(types) = Owned::new(CGImageDestinationCopyTypeIdentifiers(), "types") else {
+                return false;
+            };
+            (0..CFArrayGetCount(types.0))
+                .any(|index| CFEqual(CFArrayGetValueAtIndex(types.0, index), heic.0))
+        }
+    }
+
+    pub(super) fn encode(img: &DynamicImage, quality: u8) -> Result<Vec<u8>, Error> {
+        let alpha = img.color().has_alpha();
+        let (width, height) = (img.width() as usize, img.height() as usize);
+        // Four bytes a pixel: RGBA, or RGB with an ignored fourth byte.
+        let pixels = if alpha {
+            img.to_rgba8().into_raw()
+        } else {
+            img.to_rgb8()
+                .as_raw()
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .flat_map(|p| [p[0], p[1], p[2], 255])
+                .collect()
+        };
+        let length = isize::try_from(pixels.len()).map_err(|_| Error::TooLarge)?;
+        let quality = f64::from(quality.clamp(1, 100)) / 100.0;
+        // SAFETY: every Core Foundation object is held by an `Owned` guard
+        // that outlives its use. `CFDataCreate` copies `pixels`.
+        unsafe {
+            let data = Owned::new(
+                CFDataCreate(std::ptr::null(), pixels.as_ptr(), length),
+                "pixels",
+            )?;
+            let provider = Owned::new(CGDataProviderCreateWithCFData(data.0), "provider")?;
+            let space = Owned::new(CGColorSpaceCreateWithName(kCGColorSpaceSRGB), "sRGB")?;
+            let image = Owned::new(
+                CGImageCreate(
+                    width,
+                    height,
+                    8,
+                    32,
+                    width * 4,
+                    space.0,
+                    if alpha { ALPHA_LAST } else { NONE_SKIP_LAST },
+                    provider.0,
+                    std::ptr::null(),
+                    false,
+                    0,
+                ),
+                "image",
+            )?;
+            let output = Owned::new(CFDataCreateMutable(std::ptr::null(), 0), "output")?;
+            let kind = string(HEIC)?;
+            let destination = Owned::new(
+                CGImageDestinationCreateWithData(output.0, kind.0, 1, std::ptr::null()),
+                "encoder",
+            )
+            .map_err(|_| super::encode_unavailable())?;
+            let number = Owned::new(
+                CFNumberCreate(std::ptr::null(), FLOAT64, (&raw const quality).cast()),
+                "quality",
+            )?;
+            let keys = [kCGImageDestinationLossyCompressionQuality];
+            let values = [number.0];
+            let properties = Owned::new(
+                CFDictionaryCreate(
+                    std::ptr::null(),
+                    keys.as_ptr(),
+                    values.as_ptr(),
+                    1,
+                    &raw const kCFTypeDictionaryKeyCallBacks,
+                    &raw const kCFTypeDictionaryValueCallBacks,
+                ),
+                "properties",
+            )?;
+            CGImageDestinationAddImage(destination.0, image.0, properties.0);
+            if !CGImageDestinationFinalize(destination.0) {
+                return Err(Error::InvalidOutput);
+            }
+            let written = CFDataGetLength(output.0);
+            if written <= 0 {
+                return Err(Error::InvalidOutput);
+            }
+            Ok(std::slice::from_raw_parts(CFDataGetBytePtr(output.0), written as usize).to_vec())
         }
     }
 

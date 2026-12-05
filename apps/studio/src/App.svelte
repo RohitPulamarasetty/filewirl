@@ -41,7 +41,7 @@
     | { mode: "matte" };
   type WebpCompression = "lossless" | "lossy";
   type PngCompression = "fast" | "balanced" | "high";
-  type Format = "webp" | "png" | "jpeg" | "avif" | "jxl" | "tiff" | "bmp" | "ico" | "gif";
+  type Format = "webp" | "png" | "jpeg" | "avif" | "jxl" | "heic" | "tiff" | "bmp" | "ico" | "gif";
   type IconImage = {
     width: number;
     height: number;
@@ -118,11 +118,14 @@
     jpeg: "JPEG",
     avif: "AVIF",
     jxl: "JPEG XL",
+    heic: "HEIC",
     tiff: "TIFF",
     bmp: "BMP",
     ico: "ICO",
     gif: "GIF",
   };
+  /** macOS provides the system HEIC encoder Filewirl uses. */
+  const onMac = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
   /** Output formats for the format picker, grouped and described briefly. */
   const outputChoices: FormatChoice[] = [
     { value: "jpeg", label: "JPEG", group: "Common", description: "Best for photographs.", keywords: "jpg jpe", recommended: true },
@@ -131,6 +134,8 @@
     { value: "gif", label: "GIF", group: "Common", description: "Simple graphics, up to 256 colours." },
     { value: "avif", label: "AVIF", group: "Modern", description: "Modern, very small files.", keywords: "av1 heif", recommended: true },
     { value: "jxl", label: "JPEG XL", group: "Modern", description: "Lossless, smaller than PNG for photos.", keywords: "jxl jpegxl lossless" },
+    // HEIC is written by the operating system's encoder, available on macOS.
+    ...(onMac ? [{ value: "heic", label: "HEIC", group: "Modern", description: "Apple photo format, small files.", keywords: "heif hif iphone apple" }] : []),
     { value: "tiff", label: "TIFF", group: "Professional", description: "Lossless files for print and archiving.", keywords: "tif" },
     { value: "bmp", label: "BMP", group: "Professional", description: "Uncompressed bitmap.", keywords: "bitmap" },
     { value: "ico", label: "ICO", group: "Icons", description: "Windows and website icons.", keywords: "icon favicon" },
@@ -141,13 +146,14 @@
     jpeg: "Smaller photos with adjustable quality and a chosen background.",
     avif: "Modern, very small files with transparency. Saved in sRGB, without EXIF.",
     jxl: "Lossless 8-bit JPEG XL with transparency. Saved in sRGB, without EXIF.",
+    heic: "Small photos with transparency, written by macOS. Saved in sRGB, without EXIF.",
     tiff: "Single-page, lossless 8-bit TIFF with supported colour profiles.",
     bmp: "Lossless sRGB bitmap. Profiled images need explicit sRGB conversion.",
     ico: "PNG-compressed icon images, up to 256 pixels. Profiled sources need explicit sRGB conversion.",
     gif: "Single-frame GIF: up to 256 colours and binary transparency. Colours may change. Animated GIF tools are still in development.",
   };
   const exportBlocked = $derived(
-    ((format === "bmp" || format === "ico" || format === "gif" || format === "avif" || format === "jxl") &&
+    ((format === "bmp" || format === "ico" || format === "gif" || format === "avif" || format === "jxl" || format === "heic") &&
       colourPolicy === "preserve" &&
       files.some((f) => f.info.icc)) ||
       (colourPolicy === "srgb" &&
@@ -302,7 +308,7 @@
       .join(", "),
   );
   const metadataBlocked = $derived(
-    (format === "bmp" || format === "ico" || format === "gif" || format === "avif" || format === "jxl") && metadataKept,
+    (format === "bmp" || format === "ico" || format === "gif" || format === "avif" || format === "jxl" || format === "heic") && metadataKept,
   );
   $effect(() => {
     if (metadataSource === "saved" && !output) metadataSource = "original";
@@ -425,6 +431,7 @@
   }
   let quality = $state(85);
   let avifQuality = $state(70);
+  let heicQuality = $state(80);
   let webpCompression = $state<WebpCompression>("lossless");
   let webpQuality = $state(80);
   const webpQualityValid = $derived(
@@ -543,7 +550,7 @@
     if(id==="icons"){format="ico";colourPolicy="srgb";}
     // Settings understood from a search are shown, never run automatically.
     const understood:string[]=[];
-    if(params?.format&&["webp","png","jpeg","avif","jxl","tiff","bmp","ico","gif"].includes(params.format)){format=params.format as Format;understood.push(`saving as ${params.format.toUpperCase()}`);}
+    if(params?.format&&["webp","png","jpeg","avif","jxl",...(onMac?["heic"]:[]),"tiff","bmp","ico","gif"].includes(params.format)){format=params.format as Format;understood.push(`saving as ${params.format.toUpperCase()}`);}
     if(params?.targetKB&&id==="compress"){targetEnabled=true;targetKB=params.targetKB;understood.push(`a ${params.targetKB} KB limit`);}
     if(params?.percent&&id==="resize"){resizeMode="percent";percent=params.percent;understood.push(`${params.percent}% size`);}
     if(params?.width&&id==="resize"){resizeMode="width";width=params.width;understood.push(`${params.width} px wide`);}
@@ -682,6 +689,8 @@
         ? quality
         : format === "avif"
           ? avifQuality
+          : format === "heic"
+          ? heicQuality
           : format === "webp" && webpCompression === "lossy"
           ? webpQuality
           : null,
@@ -1346,6 +1355,7 @@
       background,
       quality,
       avifQuality,
+      heicQuality,
       webpCompression,
       webpQuality,
       pngCompression,
@@ -1418,6 +1428,7 @@
     background = v.background;
     quality = v.quality;
     avifQuality = v.avifQuality ?? 70;
+    heicQuality = v.heicQuality ?? 80;
     webpCompression = v.webpCompression;
     webpQuality = v.webpQuality;
     pngCompression = v.pngCompression;
@@ -1723,6 +1734,7 @@
           if (value.quality !== null && value.quality !== undefined) {
             if (format === "webp") webpQuality = value.quality;
             else if (format === "avif") avifQuality = value.quality;
+            else if (format === "heic") heicQuality = value.quality;
             else quality = value.quality;
           }
 
@@ -2536,6 +2548,15 @@
                   min="1"
                   max="100"
                   bind:value={avifQuality}
+                />{/if}
+              {#if format === "heic"}<label for="heic-quality">
+                  HEIC quality <span>{heicQuality}</span>
+                </label><input
+                  id="heic-quality"
+                  type="range"
+                  min="1"
+                  max="100"
+                  bind:value={heicQuality}
                 />{/if}
               {#if format === "jpeg"}<label class="input-row">
                   JPEG background<input type="color" bind:value={background} />

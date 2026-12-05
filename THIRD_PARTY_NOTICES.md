@@ -43,8 +43,9 @@ AVIF output uses ravif 0.13.0 (BSD-3-Clause) with the rav1e 0.8.1 AV1 encoder
 (its PATENTS file) is retained with its notices in both Rust inventories.
 Lossless JPEG XL output uses zune-jpegxl 0.5.3 (MIT OR Apache-2.0 OR Zlib).
 
-HEIC and HEIF decoding uses the operating system's own codec (ImageIO on
-macOS). No HEVC decoder is bundled or distributed with Filewirl.
+HEIC and HEIF decoding and encoding use the operating system's own codec
+(ImageIO on macOS). No HEVC decoder or encoder is bundled or distributed
+with Filewirl.
 
 Image-to-PDF creation uses lopdf 0.48.0 under MIT, with default features disabled.
 Its pinned transitive dependencies, including encoding_rs's additional BSD terms,

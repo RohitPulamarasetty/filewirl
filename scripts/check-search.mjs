@@ -74,13 +74,16 @@ assert.equal(distance("wtaermark", "watermark"), 1);
 // Empty searches list everything; nonsense lists nothing.
 assert.equal(searchTools("", registry).results.length, registry.length);
 assert.equal(searchTools("zzqxv", registry).results.length, 0);
-// HEIC needs a platform codec: macOS opens it, other platforms explain.
+// HEIC needs a platform codec: macOS opens and saves it, other platforms explain.
 searchPlatform("other");
-assert.match(searchTools("HEIC to JPG", registry).notice ?? "", /open on macOS today/);
+assert.match(searchTools("HEIC to JPG", registry).notice ?? "", /open and save on macOS today/);
+assert.match(searchTools("png to heic", registry).notice ?? "", /on macOS today/);
 searchPlatform("mac");
 assert.equal(searchTools("HEIC to JPG", registry).notice, undefined);
 assert.deepEqual(first("HEIC to JPG").params, { format: "jpeg" });
 assert.equal(first("heic photos to pdf").tool.id, "images-pdf");
-assert.match(searchTools("png to heic", registry).notice ?? "", /Saving as HEIC/);
+assert.equal(searchTools("png to heic", registry).notice, undefined);
+assert.deepEqual(first("png to heic").params, { format: "heic" });
+assert.deepEqual(first("jpg to heif").params, { format: "heic" });
 if (failures) process.exit(1);
 console.log(`${cases.length} search relevance checks passed.`);

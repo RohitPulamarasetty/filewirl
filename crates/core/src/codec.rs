@@ -540,10 +540,10 @@ pub fn convert(
             encode(
                 &img,
                 request.to,
-                options.quality.unwrap_or(if request.to == Format::Avif {
-                    AVIF_QUALITY
-                } else {
-                    85
+                options.quality.unwrap_or(match request.to {
+                    Format::Avif => AVIF_QUALITY,
+                    Format::Heif => HEIC_QUALITY,
+                    _ => 85,
                 }),
                 icc.as_deref(),
                 exif,
@@ -554,6 +554,7 @@ pub fn convert(
             match request.to {
                 Format::Jpeg => Some(options.quality.unwrap_or(85)),
                 Format::Avif => Some(options.quality.unwrap_or(AVIF_QUALITY)),
+                Format::Heif => Some(options.quality.unwrap_or(HEIC_QUALITY)),
                 _ => None,
             },
         )
@@ -574,7 +575,7 @@ pub fn convert(
     {
         return Err(Error::InvalidOutput);
     }
-    let written = if matches!(request.to, Format::Avif | Format::Jxl) {
+    let written = if matches!(request.to, Format::Avif | Format::Jxl | Format::Heif) {
         crate::modern::sniff(&bytes) == Some(request.to)
     } else {
         image::guess_format(&bytes).ok() == Some(request.to.image_format()?)
@@ -720,6 +721,8 @@ fn encode_jxl(img: &DynamicImage) -> Result<Vec<u8>, Error> {
 pub const AVIF_SPEED: u8 = 6;
 /// Default AVIF quality when none is chosen.
 pub const AVIF_QUALITY: u8 = 70;
+/// Default HEIC quality when none is chosen.
+pub const HEIC_QUALITY: u8 = 80;
 
 pub(crate) fn encode(
     img: &DynamicImage,
@@ -740,7 +743,8 @@ pub(crate) fn encode(
     let mut bytes = BoundedBytes::default();
     match to {
         Format::Jxl => return encode_jxl(img),
-        Format::Svg | Format::Jp2 | Format::Heif => {
+        Format::Heif => return crate::system_codec::encode_heif(img, quality),
+        Format::Svg | Format::Jp2 => {
             return Err(Error::InvalidOptions(format!(
                 "{} output is unavailable.",
                 to.extension().to_uppercase()
