@@ -37,9 +37,10 @@ They are not account, subscription or usage quotas.
 
 ## Complete the image family
 
-1. HEIC/HEIF and camera RAW through platform codecs, enabled only where the
-   installed codec supports the exact bit depth, colour space and image
-   cardinality; then AVIF output. AVIF, JPEG XL and JPEG 2000 decoding is in place.
+1. HEIC/HEIF through Windows WIC and Linux libheif backends, and camera RAW,
+   enabled only where the installed codec supports the exact bit depth, colour
+   space and image cardinality; then AVIF output. AVIF, JPEG XL and JPEG 2000
+   decoding, and HEIC/HEIF decoding on macOS, are in place.
 2. Animated-image editing and export with timing, loop and disposal preservation.
    Static operations must never silently discard animation.
 3. Collage templates, sprite sheets and meme captions.

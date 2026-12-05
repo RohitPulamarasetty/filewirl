@@ -13,6 +13,8 @@ pub struct ToolCapability {
     pub animation: &'static str,
 }
 pub fn tool_capabilities() -> Vec<ToolCapability> {
+    // Platform-neutral: the registry is shared by every build. Engines report
+    // a missing platform codec when a file is opened.
     let inputs = Format::INPUTS
         .iter()
         .map(|f| match f {
@@ -27,6 +29,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             Format::Avif => "avif",
             Format::Jxl => "jxl",
             Format::Jp2 => "jp2",
+            Format::Heif => "heic",
         })
         .collect::<Vec<_>>();
     let records = [
@@ -326,14 +329,10 @@ mod tests {
             .map(|t| t.id)
             .collect::<std::collections::HashSet<_>>();
         assert_eq!(unique.len(), tools.len());
-        assert!(
-            tools
-                .iter()
-                .all(|t| !t.input_formats.contains(&"heic") && !t.input_formats.contains(&"raw"))
-        );
+        assert!(tools.iter().all(|t| !t.input_formats.contains(&"raw")));
         // Decoded modern formats reach the pixel tools, but are never offered as outputs.
         let convert = tools.iter().find(|t| t.id == "convert").unwrap();
-        for format in ["avif", "jxl", "jp2"] {
+        for format in ["avif", "jxl", "jp2", "heic"] {
             assert!(convert.input_formats.contains(&format));
         }
         for capability in crate::capabilities() {

@@ -337,6 +337,7 @@ pub(crate) fn avif(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
     }
     let properties = item_properties(bytes)?;
     admit(properties.width, properties.height)?;
+    items_within(bytes)?;
     let icc = properties.profile()?;
     // Apple encoders label the alpha plane with the HEVC auxiliary URN,
     // which AV1 readers ignore; relabel it rather than drop transparency.
@@ -601,6 +602,9 @@ pub(crate) fn sniff(bytes: &[u8]) -> Option<crate::Format> {
         }
         if has(b"jxl ") {
             return Some(crate::Format::Jxl);
+        }
+        if HEIF_BRANDS.iter().any(|b| has(b)) {
+            return Some(crate::Format::Heif);
         }
     }
     if bytes.starts_with(&[0xff, 0x0a]) || bytes.starts_with(b"\x00\x00\x00\x0cJXL \r\n\x87\n") {
@@ -1003,4 +1007,154 @@ fn iloc_offsets(file: &[u8], from: usize, to: usize) -> Result<Vec<(usize, usize
         return Err(invalid("Truncated item locations."));
     }
     Ok(out)
+}
+
+// HEIF -----------------------------------------------------------------------------------
+
+const HEIF_BRANDS: [&[u8; 4]; 8] = [
+    b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1",
+];
+/// Brands that declare an image sequence rather than a still image.
+const HEIF_SEQUENCES: [&[u8; 4]; 3] = [b"msf1", b"hevc", b"hevx"];
+
+/// Whether the file's major or compatible brands include one of `brands`.
+fn declares(bytes: &[u8], brands: &[&[u8; 4]]) -> bool {
+    match Boxes(bytes).next() {
+        Some(Ok((kind, ftyp))) if &kind == b"ftyp" && ftyp.len() >= 8 => {
+            std::iter::once(&ftyp[..4])
+                .chain(ftyp[8..].as_chunks::<4>().0.iter().map(|c| c.as_slice()))
+                .any(|b| brands.iter().any(|want| b == want.as_slice()))
+        }
+        _ => false,
+    }
+}
+
+/// Whether an alpha auxiliary image is declared, under either the AV1/HEIF
+/// or the HEVC name.
+fn declares_alpha(file: &[u8]) -> Result<bool, Error> {
+    let Some(meta) = child(file, b"meta")? else {
+        return Ok(false);
+    };
+    let meta = meta
+        .get(4..)
+        .ok_or_else(|| invalid("Truncated metadata box."))?;
+    let Some(iprp) = child(meta, b"iprp")? else {
+        return Ok(false);
+    };
+    let Some(ipco) = child(iprp, b"ipco")? else {
+        return Ok(false);
+    };
+    for item in Boxes(ipco) {
+        let (kind, body) = item?;
+        if &kind == b"auxC"
+            && let Some(urn) = body.get(4..)
+            && (urn.starts_with(HEVC_ALPHA) || urn.starts_with(AV1_ALPHA))
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// HEIC/HEIF still images. Headers are read here; pixels come from the
+/// platform codec, which callers run only in the worker process.
+pub(crate) fn heif(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
+    if declares(bytes, &HEIF_SEQUENCES) && !declares(bytes, &[b"mif1", b"heic", b"heix"]) {
+        return Err(Error::Animation);
+    }
+    let properties = item_properties(bytes)?;
+    admit(properties.width, properties.height)?;
+    // Platform decoders fill missing data with blank pixels; refuse a cut file.
+    items_within(bytes)?;
+    let icc = properties.profile()?;
+    let alpha = declares_alpha(bytes)?;
+    if !crate::system_codec::heif_available() {
+        return Err(crate::system_codec::unavailable());
+    }
+    let (width, height) = properties.display_size();
+    let profile = icc.clone();
+    Ok(LazyDecoder {
+        width,
+        height,
+        alpha,
+        icc,
+        decode: Box::new(move || {
+            let stored = crate::system_codec::decode_heif(
+                bytes,
+                properties.width,
+                properties.height,
+                alpha,
+                profile.as_deref(),
+            )?;
+            Ok(properties.apply(stored))
+        }),
+    })
+}
+
+/// Checks that every file-offset item extent in `iloc` lies inside the file.
+fn items_within(file: &[u8]) -> Result<(), Error> {
+    let incomplete = || invalid("The image is incomplete.");
+    let Some(meta) = child(file, b"meta")? else {
+        return Err(incomplete());
+    };
+    let meta = meta.get(4..).ok_or_else(incomplete)?;
+    let iloc = child(meta, b"iloc")?.ok_or_else(|| invalid("The image has no item locations."))?;
+    let version = *iloc.first().ok_or_else(incomplete)?;
+    let sizes = *iloc.get(4).ok_or_else(incomplete)?;
+    let more = *iloc.get(5).ok_or_else(incomplete)?;
+    let (offset_size, length_size, base_size) = (
+        usize::from(sizes >> 4),
+        usize::from(sizes & 15),
+        usize::from(more >> 4),
+    );
+    let index_size = if version >= 1 {
+        usize::from(more & 15)
+    } else {
+        0
+    };
+    let value = |at: usize, n: usize| -> Result<u64, Error> {
+        Ok(match n {
+            0 => 0,
+            4 => u64::from(be32(iloc, at)?),
+            8 => (u64::from(be32(iloc, at)?) << 32) | u64::from(be32(iloc, at + 4)?),
+            _ => return Err(invalid("Unsupported item location size.")),
+        })
+    };
+    let mut at = 6;
+    let count = if version < 2 {
+        at += 2;
+        u32::from(be16(iloc, 6)?)
+    } else {
+        at += 4;
+        be32(iloc, 6)?
+    };
+    for _ in 0..count.min(100_000) {
+        at += if version < 2 { 2 } else { 4 };
+        let method = if version >= 1 {
+            at += 2;
+            be16(iloc, at - 2)? & 15
+        } else {
+            0
+        };
+        at += 2;
+        let base = value(at, base_size)?;
+        at += base_size;
+        let extents = be16(iloc, at)?;
+        at += 2;
+        for _ in 0..extents {
+            at += index_size;
+            let offset = value(at, offset_size)?;
+            at += offset_size;
+            let length = value(at, length_size)?;
+            at += length_size;
+            let end = base
+                .checked_add(offset)
+                .and_then(|v| v.checked_add(length))
+                .ok_or_else(incomplete)?;
+            if method == 0 && end > file.len() as u64 {
+                return Err(incomplete());
+            }
+        }
+    }
+    Ok(())
 }

@@ -5,6 +5,8 @@ The engine-generated registry remains authoritative. Planned catalogue rows are
 kept separate; this does not upgrade source capabilities into released features.
 """
 import html,json,re
+# Display names; platform-codec formats say where they open today.
+FORMAT_LABELS={'webp':'WebP','jxl':'JPEG XL','jp2':'JPEG 2000','heic':'HEIC (macOS)'}
 from pathlib import Path
 root=Path(__file__).resolve().parent.parent
 registry=json.loads((root/'apps/studio/src/toolRegistry.json').read_text())
@@ -64,7 +66,7 @@ path.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n')
 e=html.escape
 def card(tool):
     implemented=by_title.get(tool['name'].lower())
-    formats=f'<small class="tool-formats">Inputs: {e(", ".join(implemented["input_formats"]).upper())} · Output: {e(implemented["output"])}</small>' if implemented else ''
+    formats=f'<small class="tool-formats">Inputs: {e(", ".join(FORMAT_LABELS.get(f,f.upper()) for f in implemented["input_formats"]))} · Output: {e(implemented["output"])}</small>' if implemented else ''
     return (f'<li class="tool-card" data-tool="{tool["id"]}" data-availability="{tool["status"]}">'
             f'<span class="tool-operation-icon" aria-hidden="true">{tool["icon_svg"]}</span>'
             f'<span class="tool-badge status-{tool["status"]}">{e(data["statuses"][tool["status"]])}</span>'

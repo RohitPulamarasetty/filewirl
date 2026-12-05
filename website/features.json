@@ -738,7 +738,8 @@
         "svg",
         "avif",
         "jxl",
-        "jp2"
+        "jp2",
+        "heic"
       ],
       "keywords": "jpg jpeg png webp tiff tif bmp ico gif svg format conversion",
       "title": "Convert images",
@@ -762,7 +763,8 @@
         "svg",
         "avif",
         "jxl",
-        "jp2"
+        "jp2",
+        "heic"
       ],
       "keywords": "smaller size compression 100kb 200kb 500kb 1mb quality jpeg webp png",
       "title": "Compress images",
@@ -786,7 +788,8 @@
         "svg",
         "avif",
         "jxl",
-        "jp2"
+        "jp2",
+        "heic"
       ],
       "keywords": "width height dimensions percentage scale enlarge",
       "title": "Resize images",
@@ -810,7 +813,8 @@
         "svg",
         "avif",
         "jxl",
-        "jp2"
+        "jp2",
+        "heic"
       ],
       "keywords": "cut trim rectangle aspect ratio",
       "title": "Crop images",
@@ -834,7 +838,8 @@
         "svg",
         "avif",
         "jxl",
-        "jp2"
+        "jp2",
+        "heic"
       ],
       "keywords": "rotation clockwise counterclockwise horizontal vertical",
       "title": "Rotate and flip",
@@ -858,7 +863,8 @@
         "svg",
         "avif",
         "jxl",
-        "jp2"
+        "jp2",
+        "heic"
       ],
       "keywords": "photo editor grayscale exposure contrast saturation colour color",
       "title": "Adjust colours",
@@ -882,7 +888,8 @@
         "svg",
         "avif",
         "jxl",
-        "jp2"
+        "jp2",
+        "heic"
       ],
       "keywords": "branding overlay text logo opacity",
       "title": "Watermark images",
@@ -906,7 +913,8 @@
         "svg",
         "avif",
         "jxl",
-        "jp2"
+        "jp2",
+        "heic"
       ],
       "keywords": "padding border frame background canvas",
       "title": "Canvas and borders",
@@ -930,7 +938,8 @@
         "svg",
         "avif",
         "jxl",
-        "jp2"
+        "jp2",
+        "heic"
       ],
       "keywords": "privacy exif gps camera copyright metadata remove",
       "title": "Image metadata",
@@ -954,7 +963,8 @@
         "svg",
         "avif",
         "jxl",
-        "jp2"
+        "jp2",
+        "heic"
       ],
       "keywords": "privacy blur pixelate redact hide censor mosaic face licence license number plate text black out anonymise anonymize",
       "title": "Blur and redact",
@@ -978,7 +988,8 @@
         "svg",
         "avif",
         "jxl",
-        "jp2"
+        "jp2",
+        "heic"
       ],
       "keywords": "palette dominant colors colours hex",
       "title": "Extract colours",
@@ -1002,7 +1013,8 @@
         "svg",
         "avif",
         "jxl",
-        "jp2"
+        "jp2",
+        "heic"
       ],
       "keywords": "favicon ico app icons resolutions",
       "title": "Create icons",
@@ -1026,7 +1038,8 @@
         "svg",
         "avif",
         "jxl",
-        "jp2"
+        "jp2",
+        "heic"
       ],
       "keywords": "combine merge join stitch append side by side horizontal vertical stack grid collage contact sheet montage tile panorama photos together",
       "title": "Combine images",
@@ -1050,7 +1063,8 @@
         "svg",
         "avif",
         "jxl",
-        "jp2"
+        "jp2",
+        "heic"
       ],
       "keywords": "split cut slice divide chop crop into tiles grid pieces parts squares carousel panorama instagram grid sprite",
       "title": "Split image",
@@ -1074,7 +1088,8 @@
         "svg",
         "avif",
         "jxl",
-        "jp2"
+        "jp2",
+        "heic"
       ],
       "keywords": "document pages pdf print combine merge images to pdf",
       "title": "Images to PDF",

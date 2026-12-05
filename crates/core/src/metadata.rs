@@ -30,7 +30,9 @@ pub(crate) fn raw(bytes: &[u8], format: Format) -> Result<Option<&[u8]>, Error> 
     }
     match format {
         Format::Bmp | Format::Gif | Format::Svg => return Ok(None),
-        Format::Avif | Format::Jxl | Format::Jp2 => return crate::modern::exif(bytes, format),
+        Format::Avif | Format::Jxl | Format::Jp2 | Format::Heif => {
+            return crate::modern::exif(bytes, format);
+        }
         Format::Ico => {
             let directory = crate::ico::directory(bytes)?;
             let entry = &directory.entries[directory.selected];

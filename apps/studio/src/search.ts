@@ -46,16 +46,29 @@ const FORMATS: Record<string, string> = {
   docx: "document", doc: "document", odt: "document", pptx: "document", xlsx: "document", txt: "document",
   zip: "archive", rar: "archive", "7z": "archive", tar: "archive",
 };
+/** Formats that need a platform codec, and where Filewirl has one. */
+const PLATFORM_CODEC: Record<string, { mac: boolean; notice: string }> = {
+  heic: { mac: true, notice: "HEIC and HEIF photos open on macOS today. Windows and Linux support is planned." },
+};
+let platform = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent) ? "mac" : "other";
+/** For tests: search as a given desktop platform. */
+export function searchPlatform(name: "mac" | "other") {
+  platform = name;
+}
+const platformNotice = (format?: string) => {
+  const codec = format ? PLATFORM_CODEC[format] : undefined;
+  return codec && !(codec.mac && platform === "mac") ? codec.notice : undefined;
+};
 /** Formats Filewirl opens but cannot save yet. */
 const INPUT_ONLY: Record<string, string> = {
   avif: "Saving as AVIF isn't available yet. Filewirl opens AVIF files and saves them as JPG, PNG, WebP and more.",
   jxl: "Saving as JPEG XL isn't available yet. Filewirl opens JPEG XL files and saves them as JPG, PNG, WebP and more.",
+  heic: "Saving as HEIC isn't available yet. Filewirl opens HEIC photos and saves them as JPG, PNG, WebP and more.",
   jp2: "Saving as JPEG 2000 isn't available yet. Filewirl opens JPEG 2000 files and saves them as JPG, PNG, WebP and more.",
 };
 const OUTPUTS = new Set(["jpeg", "png", "webp", "tiff", "bmp", "ico", "gif"]);
 const LABEL: Record<string, string> = { jpeg: "JPG", png: "PNG", webp: "WebP", tiff: "TIFF", bmp: "BMP", ico: "ICO", gif: "GIF", svg: "SVG", pdf: "PDF", heic: "HEIC", avif: "AVIF", jxl: "JPEG XL", jp2: "JPEG 2000", raw: "camera RAW" };
 const PLANNED: Record<string, string> = {
-  heic: "HEIC and HEIF photos aren't supported yet. They're next on the image roadmap.",
   raw: "Camera RAW files aren't supported yet.",
   video: "Video tools are planned. Filewirl handles images and PDFs today.",
   audio: "Audio tools are planned. Filewirl handles images and PDFs today.",
@@ -171,6 +184,7 @@ function understand(query: string) {
   if (pair && to) {
     const source = from ?? (["photo", "photos", "image", "images", "picture", "pictures", "pics", "scan", "scans"].includes(pair[1]) ? "image" : undefined);
     if (from && PLANNED[from]) notice = PLANNED[from];
+    else if (platformNotice(from)) notice = platformNotice(from);
     else if (PLANNED[to]) notice = PLANNED[to];
     else if (INPUT_ONLY[to]) notice = INPUT_ONLY[to];
     else if (source === "pdf" && to !== "pdf") notice = "Turning PDF pages into images is planned. Filewirl can preview PDF pages today.";
@@ -180,8 +194,8 @@ function understand(query: string) {
       if (to === "ico") found.push({ id: "icons", boost: 7 });
     }
   } else {
-    const named = tokens(text).map((w) => FORMATS[w]).find((f) => f && PLANNED[f]);
-    if (named) notice = PLANNED[named];
+    const named = tokens(text).map((w) => FORMATS[w]).find((f) => f && (PLANNED[f] || platformNotice(f)));
+    if (named) notice = PLANNED[named] ?? platformNotice(named);
   }
   const scale = /\b(\d{1,3})\s*%/.exec(text);
   if (scale && Number(scale[1]) > 0 && !size) found.push({ id: "resize", params: { percent: Number(scale[1]) }, summary: `${scale[1]}% size`, boost: 7 });

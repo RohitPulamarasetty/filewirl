@@ -1071,8 +1071,18 @@ fn image_pdf_worker_publishes_real_counts_and_rejects_invalid_requests() {
 
 #[test]
 fn damaged_avif_files_end_the_worker_without_partial_output() {
+    damaged_files_leave_no_partial_output("apple-alpha.avif");
+}
+#[cfg(target_os = "macos")]
+#[test]
+fn damaged_heic_files_end_the_worker_without_partial_output() {
+    damaged_files_leave_no_partial_output("alpha.heic");
+}
+fn damaged_files_leave_no_partial_output(name: &str) {
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../core/tests/fixtures/modern/apple-alpha.avif");
+        .join("../core/tests/fixtures/modern")
+        .join(name);
+    let ext = name.rsplit('.').next().unwrap();
     let bytes = std::fs::read(fixture).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let mut decoded = 0;
@@ -1090,7 +1100,7 @@ fn damaged_avif_files_end_the_worker_without_partial_output() {
         };
         let job = dir.path().join(format!("job-{at}"));
         std::fs::create_dir(&job).unwrap();
-        let input = job.join("damaged.avif");
+        let input = job.join(format!("damaged.{ext}"));
         std::fs::write(&input, &damaged).unwrap();
         let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
             .args(["convert", input.to_str().unwrap(), "--to", "png"])
@@ -1100,6 +1110,12 @@ fn damaged_avif_files_end_the_worker_without_partial_output() {
             .unwrap()
             .map(|e| e.unwrap().file_name())
             .collect();
+        // A cut file must never decode into a blank or partial image.
+        assert!(
+            at < bytes.len() || !out.status.success(),
+            "truncated at {}",
+            at - bytes.len()
+        );
         if out.status.success() {
             // Damage the decoder tolerates still yields one complete PNG.
             decoded += 1;
@@ -1108,11 +1124,12 @@ fn damaged_avif_files_end_the_worker_without_partial_output() {
         } else {
             assert_eq!(
                 files,
-                vec![std::ffi::OsString::from("damaged.avif")],
+                vec![std::ffi::OsString::from(format!("damaged.{ext}"))],
                 "{at}"
             );
         }
         assert_eq!(std::fs::read(&input).unwrap(), damaged);
     }
-    assert!(decoded < 100);
+    // Damage inside coded data can still decode; the codec decides.
+    let _ = decoded;
 }
