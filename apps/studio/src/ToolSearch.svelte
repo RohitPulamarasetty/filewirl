@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type Destination = "home" | "all" | "images" | "pdf" | "documents" | "spreadsheets" | "data" | "archives" | "audio" | "video" | "utilities" | "history" | "settings";
+  export type Destination = "home" | "all" | "images" | "pdf" | "documents" | "presentations" | "spreadsheets" | "data" | "archives" | "audio" | "video" | "utilities" | "history" | "settings";
 </script>
 
 <script lang="ts">
@@ -43,24 +43,25 @@
   let focused = $state(false);
   let active = $state(0);
 
-  const pages: { to: Destination; title: string; icon: "home" | "image" | "pdf" | "checksum" | "history" | "settings" | "grid" | "document" | "sheet" | "data" | "archive" | "audio" | "video"; words: string }[] = [
+  const pages: { to: Destination; title: string; icon: "home" | "image" | "pdf" | "utilities" | "history" | "settings" | "grid" | "document" | "slides" | "sheet" | "data" | "archive" | "audio" | "video"; words: string }[] = [
     { to: "home", title: "Home", icon: "home", words: "home start" },
     { to: "all", title: "All tools", icon: "grid", words: "all tools catalogue catalog browse everything list" },
     { to: "images", title: "Images", icon: "image", words: "images photos pictures category" },
     { to: "pdf", title: "PDF", icon: "pdf", words: "pdf documents category" },
-    { to: "documents", title: "Documents", icon: "document", words: "documents word docx odt markdown ebook epub slides powerpoint presentations category" },
+    { to: "documents", title: "Documents", icon: "document", words: "documents word docx odt markdown ebook epub category" },
+    { to: "presentations", title: "Presentations", icon: "slides", words: "presentations slides powerpoint pptx odp deck keynote category" },
     { to: "spreadsheets", title: "Spreadsheets", icon: "sheet", words: "spreadsheets excel xlsx csv sheets workbooks category" },
     { to: "data", title: "Data and text", icon: "data", words: "data json yaml xml toml text encoding base64 category" },
     { to: "archives", title: "Archives", icon: "archive", words: "archives zip tar unzip category" },
     { to: "audio", title: "Audio", icon: "audio", words: "audio music sound songs category" },
     { to: "video", title: "Video", icon: "video", words: "video movies clips category" },
-    { to: "utilities", title: "File utilities", icon: "checksum", words: "utilities files checksum" },
+    { to: "utilities", title: "File utilities", icon: "utilities", words: "utilities files checksum rename duplicates" },
     { to: "history", title: "History", icon: "history", words: "history recent activity previous results" },
     { to: "settings", title: "Settings", icon: "settings", words: "settings preferences theme appearance interface size wirl" },
   ];
-  const familyPage: Record<Family, Destination> = { images: "images", pdf: "pdf", documents: "documents", spreadsheets: "spreadsheets", data: "data", archives: "archives", audio: "audio", video: "video", utilities: "utilities" };
-  const familyTitle: Record<Family, string> = { images: "Browse image tools", pdf: "Browse PDF tools", documents: "Browse document tools", spreadsheets: "Browse spreadsheet tools", data: "Browse data tools", archives: "Browse archive tools", audio: "Browse audio tools", video: "Browse video tools", utilities: "Browse file utilities" };
-  const familyIcon: Record<Family, string> = { images: "image", pdf: "pdf", documents: "document", spreadsheets: "sheet", data: "data", archives: "archive", audio: "audio", video: "video", utilities: "checksum" };
+  const familyPage: Record<Family, Destination> = { images: "images", pdf: "pdf", documents: "documents", presentations: "presentations", spreadsheets: "spreadsheets", data: "data", archives: "archives", audio: "audio", video: "video", utilities: "utilities" };
+  const familyTitle: Record<Family, string> = { images: "Browse image tools", pdf: "Browse PDF tools", documents: "Browse document tools", presentations: "Browse presentation tools", spreadsheets: "Browse spreadsheet tools", data: "Browse data tools", archives: "Browse archive tools", audio: "Browse audio tools", video: "Browse video tools", utilities: "Browse file utilities" };
+  const familyIcon: Record<Family, string> = { images: "image", pdf: "pdf", documents: "document", presentations: "slides", spreadsheets: "sheet", data: "data", archives: "archive", audio: "audio", video: "video", utilities: "utilities" };
 
   type Option =
     | { key: string; kind: "tool"; tool: Tool; params?: SearchParams; summary?: string; compatible?: boolean; section: string }
@@ -161,7 +162,8 @@
     if (!id || !open) return;
     document.getElementById(`${uid}-${id}`)?.scrollIntoView({ block: "nearest" });
   });
-  const familyLabel = (tool: Tool) => (tool.group === "PDF" ? "PDF" : tool.group === "Utilities" ? "Files" : "Images");
+  const categoryLabel: Record<string, string> = { images: "Images", pdf: "PDF", documents: "Documents", presentations: "Presentations", spreadsheets: "Spreadsheets", data: "Data", archives: "Archives", audio: "Audio", video: "Video", utilities: "Files" };
+  const familyLabel = (tool: Tool) => categoryLabel[(tool as { category?: string }).category ?? ""] ?? "Images";
 </script>
 
 <div class="tool-search-box" class:palette class:open>

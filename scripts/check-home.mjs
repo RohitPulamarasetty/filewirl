@@ -62,6 +62,21 @@ try {
       await page.waitForLoadState("networkidle");
       const title = page.getByRole("heading", { name: "What would you like to do?", exact: true });
       await title.waitFor();
+      // Category pages list their own tools and genuine cross-format ones
+      // only (regression: Images once listed audio, video and document tools).
+      if (width >= 900) for (const [page_, own, foreign] of [
+        ["Images", ["Convert images", "Images to PDF", "PDF to images"], ["Convert audio", "Convert video", "Convert documents", "Create an archive", "Convert data files", "Verify a file", "Merge PDFs"]],
+        ["PDF", ["Merge PDFs", "Images to PDF"], ["Convert images", "Convert audio", "Create an archive"]],
+        ["Audio", ["Convert audio", "Video to audio"], ["Convert images", "Convert video", "Merge PDFs"]],
+        ["Presentations", ["Convert presentations"], ["Convert images", "Convert audio", "Merge CSV files"]],
+      ]) {
+        await page.getByRole("navigation", { name: "File tools" }).getByRole("button", { name: page_, exact: true }).click();
+        const catalog = page.getByRole("region", { name: "Available tools" });
+        for (const name of own) await catalog.getByRole("button", { name, exact: true }).first().waitFor();
+        for (const name of foreign) assert.equal(await catalog.getByRole("button", { name, exact: true }).count(), 0, `${name} listed on ${page_}`);
+      }
+      await page.keyboard.press("Control+1");
+      await title.waitFor();
       // Recent History is local and repeatable from Home.
       await page.getByRole("button", { name: /^Use Compress images again, 4 files processed 2 min ago$/ }).waitFor();
       await noOverflow(page, `Home ${width} ${theme}`);

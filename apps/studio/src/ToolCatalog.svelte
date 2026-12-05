@@ -13,8 +13,11 @@
     group = $bindable("All"),
     filter = $bindable("All tools"),
     layout = "category",
+    category,
     onopen,
   } = $props<{
+    /** A category page lists the tools whose registry `categories` include it. */
+    category?: string;
     /** Opens a tool, with settings understood from the search when there are any. */
     onselect: (id: string, params?: SearchParams) => void;
     /** All tools shows one section per file family; a category page shows its subgroups. */
@@ -29,30 +32,21 @@
   }>();
   const uid = $props.id();
   const favourites = $derived(toolPrefs.favourites), recent = $derived(toolPrefs.recent);
-  type Family = "images" | "pdf" | "documents" | "spreadsheets" | "data" | "archives" | "audio" | "video" | "files";
+  type Family = "images" | "pdf" | "documents" | "presentations" | "spreadsheets" | "data" | "archives" | "audio" | "video" | "utilities";
   const families: Record<Family, { name: string; note: string; icon: string }> = {
     images: { name: "Images", note: "Convert, edit and protect photos and graphics", icon: "image" },
     pdf: { name: "PDF", note: "Arrange, compress and protect documents", icon: "pdf" },
-    documents: { name: "Documents", note: "Word, OpenDocument, Markdown, e-books and slides", icon: "document" },
+    documents: { name: "Documents", note: "Word, OpenDocument, Markdown and e-books", icon: "document" },
+    presentations: { name: "Presentations", note: "PowerPoint and OpenDocument slides", icon: "slides" },
     spreadsheets: { name: "Spreadsheets", note: "Excel, OpenDocument and CSV", icon: "sheet" },
     data: { name: "Data and text", note: "JSON, YAML, TOML, XML, encodings and Base64", icon: "data" },
     archives: { name: "Archives", note: "ZIP, TAR and TAR.GZ", icon: "archive" },
     audio: { name: "Audio", note: "Convert, trim, join and normalise sound", icon: "audio" },
     video: { name: "Video", note: "Re-encode, resize and trim video", icon: "video" },
-    files: { name: "Utilities", note: "Check and verify any file", icon: "checksum" },
+    utilities: { name: "File utilities", note: "Check, compare and organise any file", icon: "utilities" },
   };
-  const groupFamily: Record<string, Family> = {
-    PDF: "pdf",
-    Utilities: "files",
-    Documents: "documents",
-    Presentations: "documents",
-    Spreadsheets: "spreadsheets",
-    Data: "data",
-    Archives: "archives",
-    Audio: "audio",
-    Video: "video",
-  };
-  const familyOf = (t: CatalogTool): Family => groupFamily[t.group] ?? "images";
+  /** A tool's own category, straight from the core registry. */
+  const familyOf = (t: CatalogTool): Family => t.category as Family;
   /** PDF tools share one registry group; subgroups follow what each tool does. */
   const pdfSub: Record<string, string> = {
     "pdf-organize": "Arrange",
@@ -66,8 +60,10 @@
     "pdf-unlock": "Security",
     "pdf-properties": "Details",
   };
-  const subOf = (t: CatalogTool) => pdfSub[t.id] ?? t.group;
-  const subOrder = ["Arrange", "Convert", "Optimise", "Edit", "Create", "Privacy", "Security", "Details", "Documents", "Presentations", "Spreadsheets", "Data", "Archives", "Audio", "Video", "Utilities"];
+  /** Cross-format tools sit with conversions on the other category's page. */
+  const subOf = (t: CatalogTool) =>
+    category && t.category !== category ? (t.id === "office-media" ? "Extract" : "Convert") : (pdfSub[t.id] ?? t.group);
+  const subOrder = ["Arrange", "Convert", "Optimise", "Edit", "Create", "Privacy", "Security", "Details", "Documents", "Presentations", "Spreadsheets", "Data", "Archives", "Audio", "Video", "Extract", "Utilities"];
   /** Shelves group subgroups so no section is a lone card. */
   const shelves: Record<Family, { name: string; note: string; subs: string[] }[]> = {
     images: [
@@ -81,19 +77,17 @@
       { name: "Convert and optimise", note: "Page images and smaller files", subs: ["Convert", "Optimise"] },
       { name: "Protect and describe", note: "Passwords and document details", subs: ["Security", "Details"] },
     ],
-    documents: [
-      { name: "Documents and e-books", note: "Convert, combine and extract", subs: ["Documents"] },
-      { name: "Presentations", note: "Slides as PDF, Word or text, with notes", subs: ["Presentations"] },
-    ],
-    spreadsheets: [{ name: "Spreadsheets and CSV", note: "Convert, combine, split and clean tables", subs: ["Spreadsheets"] }],
-    data: [{ name: "Data and text", note: "Structured data, encodings and Base64", subs: ["Data"] }],
-    archives: [{ name: "Archives", note: "Pack, unpack and repack", subs: ["Archives"] }],
-    audio: [{ name: "Audio", note: "Convert, trim, join and adjust", subs: ["Audio"] }],
-    video: [{ name: "Video", note: "Re-encode and save soundtracks", subs: ["Video"] }],
-    files: [{ name: "Check files", note: "Fingerprints that prove a file is unchanged", subs: ["Utilities"] }],
+    documents: [{ name: "Documents and e-books", note: "Convert, combine and extract", subs: ["Documents", "Convert", "Extract"] }],
+    presentations: [{ name: "Presentations", note: "Slides as PDF, Word or text, with notes", subs: ["Presentations", "Convert", "Extract"] }],
+    spreadsheets: [{ name: "Spreadsheets and CSV", note: "Convert, combine, split and clean tables", subs: ["Spreadsheets", "Convert", "Extract"] }],
+    data: [{ name: "Data and text", note: "Structured data, encodings and Base64", subs: ["Data", "Convert"] }],
+    archives: [{ name: "Archives", note: "Pack, unpack and repack", subs: ["Archives", "Convert"] }],
+    audio: [{ name: "Audio", note: "Convert, trim, join and adjust", subs: ["Audio", "Convert"] }],
+    video: [{ name: "Video", note: "Re-encode and save soundtracks", subs: ["Video", "Convert"] }],
+    utilities: [{ name: "File utilities", note: "Check, compare and organise any file", subs: ["Utilities", "Convert"] }],
   };
   const usable = $derived(
-    registry.filter((t) => !allowed || allowed.includes(t.id)),
+    registry.filter((t) => (!category || t.categories.includes(category)) && (!allowed || allowed.includes(t.id))),
   );
   const familyList = $derived(
     (Object.keys(families) as Family[]).filter((f) => usable.some((t) => familyOf(t) === f)),
@@ -136,10 +130,12 @@
         .filter((s) => s.tools.length);
     if (active !== "All" && layout === "category")
       return [{ key: "results", name: "", note: "", tools: visible }];
-    // One family: its subgroup shelves.
-    const present = [...new Set(visible.map(familyOf))];
+    // One family: its subgroup shelves. On a category page every tool,
+    // cross-listed ones included, sits on that category's shelves.
+    const present = category ? [category as Family] : [...new Set(visible.map(familyOf))];
+    const owner = (t: CatalogTool) => (category ? (category as Family) : familyOf(t));
     return present
-      .flatMap((f) => shelves[f].map((s) => ({ key: `${f}-${s.name}`, name: s.name, note: s.note, tools: visible.filter((t) => familyOf(t) === f && s.subs.includes(subOf(t))) })))
+      .flatMap((f) => shelves[f].map((s) => ({ key: `${f}-${s.name}`, name: s.name, note: s.note, tools: visible.filter((t) => owner(t) === f && s.subs.includes(subOf(t))) })))
       .filter((s) => s.tools.length);
   });
   const recentTools = $derived(

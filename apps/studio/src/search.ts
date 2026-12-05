@@ -14,6 +14,8 @@ export type SearchTool = {
   title: string;
   description: string;
   group: string;
+  /** The tool's own category from the core registry. */
+  category?: string;
   keywords: string;
   input_formats: string[];
 };
@@ -59,7 +61,7 @@ export type SearchOutcome<T extends SearchTool = SearchTool> = {
   /** File families worth browsing when the request was unclear. */
   suggestions?: Family[];
 };
-export type Family = "images" | "pdf" | "documents" | "spreadsheets" | "data" | "archives" | "audio" | "video" | "utilities";
+export type Family = "images" | "pdf" | "documents" | "presentations" | "spreadsheets" | "data" | "archives" | "audio" | "video" | "utilities";
 
 /** Format spellings people use, mapped to registry format names. */
 const FORMATS: Record<string, string> = {
@@ -579,12 +581,12 @@ function understand(text: string) {
 const FAMILY_WORD = /^(pdfs?|pages?|documents?|docs?|images?|photos?)$/;
 /** Words that name documents, sheets, data, archives, audio or video. */
 const OTHER_FILES = /\b(docx?|word|odt|rtf|markdown|md|html?|txt|text files?|epub|e-?books?|pptx?|powerpoint|slides?|presentations?|decks?|odp|keynote|xlsx?|xlsb|ods|excel|spreadsheets?|workbooks?|sheets?|csvs?|tsvs?|json|jsonl|yaml|yml|toml|xml|config|base ?64|encoding|utf ?8|zip|zipped|unzip|archives?|tar|tgz|gz|gzip|rar|7z|audio|sounds?|songs?|music|podcasts?|voice|recordings?|tracks?|mp3s?|wavs?|flacs?|m4as?|aac|aiff|ogg|opus|alac|videos?|movies?|clips?|footage|films?|mp4s?|movs?|m4v|mkv|webm|hevc|720p|1080p|4k|rows?|columns?|documents?)\b/;
-const OTHER_FAMILIES = new Set<Family>(["documents", "spreadsheets", "data", "archives", "audio", "video"]);
+const OTHER_FAMILIES = new Set<Family>(["documents", "presentations", "spreadsheets", "data", "archives", "audio", "video"]);
 const GROUP_OF_TOOL: Record<string, string> = Object.fromEntries(
   ["document-convert", "document-merge", "slides-convert", "ebook-convert", "office-media", "sheet-convert", "sheet-merge", "csv-merge", "csv-split", "csv-clean", "data-convert", "data-format", "text-encoding", "base64", "archive-create", "archive-extract", "archive-convert", "audio-convert", "audio-merge", "video-convert", "video-audio"].map((id) => [id, id]),
 );
 const GROUP_FAMILY: Record<string, Family> = { PDF: "pdf", Utilities: "utilities", Documents: "documents", Presentations: "documents", Spreadsheets: "spreadsheets", Data: "data", Archives: "archives", Audio: "audio", Video: "video" };
-const FAMILY_OF = (tool: SearchTool): Family => GROUP_FAMILY[tool.group] ?? "images";
+const FAMILY_OF = (tool: SearchTool): Family => (tool.category as Family | undefined) ?? GROUP_FAMILY[tool.group] ?? "images";
 
 /**
  * Ranks `tools` for a request. Most query words should match something;
