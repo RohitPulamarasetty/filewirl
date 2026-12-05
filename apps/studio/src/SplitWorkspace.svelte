@@ -10,8 +10,10 @@
   type Tile = { row: number; column: number; x: number; y: number; width: number; height: number };
   type Plan = { width: number; height: number; columns: number; rows: number; tiles: Tile[] };
   type Saved = { id: string; name: string; tiles: number; columns: number; rows: number; bytes: number };
-  let { files, onchoose, onsaved, active = true, busy = $bindable(false), preset } = $props<{
+  let { files, onchoose, onclear, onsaved, active = true, busy = $bindable(false), preset } = $props<{
     files: FileItem[];
+    /** Empties the selection; files on disk are untouched. */
+    onclear?: () => void;
     /** A grid understood from search, such as “3x3 instagram grid”; shown for review. */
     preset?: { columns: number; rows: number };
     onchoose: (append?: boolean) => void;
@@ -153,7 +155,7 @@
     <h1 tabindex="-1">Split image</h1>
     <p>Cut one image into a grid or fixed-size tiles, saved together in a new folder.</p>
   </div>
-  {#if files.length}<button class="secondary" onclick={() => onchoose(false)} disabled={busy}>Choose another image</button>{/if}
+  {#if files.length}<div class="selection-bar">{#if onclear}<button class="text-link" onclick={onclear} disabled={busy}>Clear</button>{/if}<button class="secondary" onclick={() => onchoose(false)} disabled={busy}>Choose another image</button></div>{/if}
 </section>
 
 {#if !file}

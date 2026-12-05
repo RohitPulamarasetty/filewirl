@@ -141,6 +141,26 @@ try {
       await page.keyboard.press("Escape");
       await palette.waitFor({ state: "hidden" });
 
+      // The selection is summarised in the heading: expand it, drop one file, then clear.
+      const summary = page.getByRole("button", { name: "2 images selected", exact: true });
+      await summary.click();
+      assert.equal(await summary.getAttribute("aria-expanded"), "true");
+      const details = page.getByRole("list", { name: "Selected images" });
+      assert.equal(await details.getByRole("listitem").count(), 2);
+      await axe(page);
+      await details.getByRole("button", { name: "Remove tower.png from the selection", exact: true }).click();
+      await page.getByRole("button", { name: "1 image selected", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Suggested for this image", exact: true }).waitFor();
+      await noOverflow(page, `Selection details ${width} ${theme}`);
+      const before = (await page.evaluate(() => window.__calls.length));
+      await page.getByRole("button", { name: "Clear", exact: true }).click();
+      await page.getByText("Convert, refine and create. All on your computer.").waitFor();
+      assert.equal(await page.getByRole("button", { name: /images? selected/ }).count(), 0);
+      // Clearing only forgets the selection: nothing on disk, in History or in settings is touched.
+      const after = (await page.evaluate(() => window.__calls.map(([c]) => c))).slice(before);
+      assert.ok(after.includes("clear_selection"), after.join());
+      assert.ok(!after.some((c) => /delete|remove|trash|history_clear|save/.test(c)), after.join());
+
       // A drop with only unsupported files explains itself without replacing anything.
       await page.keyboard.press("Control+1");
       await title.waitFor();

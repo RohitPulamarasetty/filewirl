@@ -42,6 +42,7 @@ const pages = [
   ["home", null],
   ["all-tools", "all tools"],
   ["images", "images"],
+  ["selection", "images"],
   ["pdf", "pdf"],
   ["utilities", "file utilities"],
   ["history", "history"],
@@ -129,6 +130,8 @@ try {
           } else {
             await page.keyboard.press("Control+1");
           }
+          // The selection summary expanded, as after clicking "2 images selected".
+          if (name === "selection") await page.getByRole("button", { name: /images? selected/ }).click();
           await page.waitForTimeout(250);
           const label = `${name}-${sizeName}-${theme}-${scale}x`;
           await page.screenshot({ path: resolve(out, `${label}.png`), fullPage: false });

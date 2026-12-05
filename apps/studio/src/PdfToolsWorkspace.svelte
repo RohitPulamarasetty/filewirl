@@ -348,6 +348,29 @@
       entry.opening = false;
     }
   }
+  /** Empties the PDF selection; files on disk, outputs and History are untouched.
+   * Unsaved page edits ask for a second click before they're discarded. */
+  let confirmClear = $state(false);
+  async function clearAll() {
+    if (busy || choosing) return;
+    if (past.length && !saved && !confirmClear) {
+      confirmClear = true;
+      status = "Your page changes aren't saved yet. Choose Discard and clear to drop them.";
+      return;
+    }
+    confirmClear = false;
+    try {
+      await invoke("clear_pdfs");
+      sync([]);
+      saved = null;
+      locked = [];
+      notices = [];
+      error = "";
+      status = "Selection cleared. Your files are unchanged.";
+    } catch (e) {
+      error = String(e);
+    }
+  }
   async function remove(id: string) {
     try {
       sync(await invoke<PdfDocument[]>("remove_pdf", { id }));
@@ -769,11 +792,13 @@
     <h1 tabindex="-1">{tool?.title ?? "PDF tools"}</h1>
     <p>{tool?.description}</p>
   </div>
-  {#if documents.length}
+  {#if documents.length}<div class="selection-bar">
+    <span class="selection-count">{documents.length} {documents.length === 1 ? "PDF" : "PDFs"} selected</span>
+    <button class="text-link" onclick={clearAll} onblur={() => (confirmClear = false)} disabled={busy || choosing}>{confirmClear ? "Discard and clear" : "Clear"}</button>
     <button class="choose" onclick={() => choose(true)} disabled={busy || choosing}>
       {single ? "Add another PDF" : "+ Add PDFs"}
     </button>
-  {/if}
+  </div>{/if}
 </section>
 {#if error}<div class="error" role="alert">{error}</div>{/if}
 {#each notices as notice}<div class="error" role="alert">{notice}</div>{/each}
