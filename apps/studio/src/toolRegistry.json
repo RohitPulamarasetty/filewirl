@@ -1033,8 +1033,7 @@
     "group": "Archives",
     "category": "archives",
     "categories": [
-      "archives",
-      "utilities"
+      "archives"
     ],
     "icon": "archive",
     "keywords": "zip compress pack archive tar gz tgz create folder",

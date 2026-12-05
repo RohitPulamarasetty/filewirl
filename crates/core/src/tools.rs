@@ -579,7 +579,6 @@ fn categories_of(id: &str, group: &str) -> Vec<&'static str> {
         "data-convert" => &["spreadsheets"],
         "video-audio" => &["audio"],
         "base64" | "checksum" => &[],
-        "archive-create" => &["utilities"],
         _ => &[],
     };
     for c in extra {

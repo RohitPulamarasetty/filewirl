@@ -35,7 +35,7 @@
   import HistoryWorkspace, { type HistoryEntry, type HistoryView } from "./HistoryWorkspace.svelte";
   import ToolSearch, { type Destination } from "./ToolSearch.svelte";
   import CommandPalette from "./CommandPalette.svelte";
-  import { toolPrefs, noteUse, POPULAR } from "./toolPrefs.svelte";
+  import { resetToolPrefs, toolPrefs, noteUse, POPULAR } from "./toolPrefs.svelte";
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -701,6 +701,13 @@
   );
   let dark = $state(window.StudioAppearance.theme() === "dark");
   let aboutDialog = $state<HTMLDialogElement>();
+  /** Settings: the section in view and History's current state. */
+  let settingsSection = $state("general");
+  let settingsHistory = $state<HistoryView | null>(null);
+  async function loadSettingsHistory() {
+    try { settingsHistory = await invoke<HistoryView>("history_list"); } catch { settingsHistory = null; }
+  }
+  $effect(() => { if (settings) void loadSettingsHistory(); });
   let licenses = $state("");
   let licenseTitle = $state("Apache License 2.0");
   let runButton = $state<HTMLButtonElement>();
@@ -2317,37 +2324,67 @@
       <section class="heading"><div><h1 tabindex="-1">All tools</h1><p>Every tool Filewirl offers today. Search by task or format, or filter by file type.</p></div></section>
       <ToolCatalog layout="all" onselect={activateImageTool} onopen={(family)=>{remember();navigateTool(family==="images"?0:family==="pdf"?6:fileFamilies.find(f=>f.id===family)?.index??2);}} disabled={busy||utilityBusy||choosing} bind:query={catalogQuery} bind:group={catalogGroup} bind:filter={catalogFilter}/>
     {:else if settings}
-      <section class="heading"><div><p class="eyebrow">MAKE IT YOURS</p><h1 tabindex="-1">Settings</h1>
-        <p>Simple defaults, with control when you need it.</p></div></section>
-      <section class="preferences" aria-label="Studio settings">
-        <section class="pref-group" aria-labelledby="pref-general"><h2 id="pref-general">General</h2>
-          <div class="pref-row"><div><strong id="pref-theme">Theme</strong><p>{appearance === "system" ? "Following your computer’s appearance." : `Always ${appearance}.`}</p></div>
-            <div class="segmented" role="radiogroup" aria-labelledby="pref-theme">
-              {#each [["system","System"],["light","Light"],["dark","Dark"]] as [value,label]}
-                <label><input type="radio" name="appearance-preference" {value} checked={appearance===value} onchange={(event) => changeAppearance(value as AppearancePreference, event.currentTarget)}/>{label}</label>
-              {/each}
-            </div></div>
-          <div class="pref-row"><div><strong>Interface size</strong><p>Text, controls and panels scale together. {modKey} + and {modKey} − also work; {modKey} 0 resets.</p></div>
-            <div class="scale-control" role="group" aria-label="Interface size">
-              <button aria-label="Smaller interface" onclick={()=>setInterfaceScale(stepScale(interfaceScale,-1))} disabled={interfaceScale<=minScale}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9"/></svg></button>
-              <output aria-live="polite" aria-label="Current interface size">{Math.round(interfaceScale*100)}%</output>
-              <button aria-label="Larger interface" onclick={()=>setInterfaceScale(stepScale(interfaceScale,1))} disabled={interfaceScale>=maxScale}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9"/></svg></button>
-              <button class="scale-reset" onclick={()=>setInterfaceScale(1)} disabled={interfaceScale===1}>Reset</button>
-            </div></div>
+      <section class="heading"><div><h1 tabindex="-1">Settings</h1>
+        <p>Everything stays on this computer.</p></div></section>
+      <div class="settings-layout">
+        <nav class="settings-nav" aria-label="Settings sections">
+          {#each [["general","General"],["appearance","Appearance"],["output","Output"],["wirl","Wirl and startup"],["privacy","Privacy and history"],["shortcuts","Keyboard shortcuts"],["advanced","Advanced"]] as [id,label]}
+            <a href={`#pref-${id}`} aria-current={settingsSection===id?"true":undefined} onclick={(e)=>{e.preventDefault();settingsSection=id;document.getElementById(`pref-${id}`)?.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});}}>{label}</a>
+          {/each}
+        </nav>
+        <section class="preferences" aria-label="Studio settings">
+          <section class="pref-group" aria-labelledby="pref-general"><h2 id="pref-general">General</h2>
+            <div class="pref-row"><div><strong>Find any tool</strong><p>Search understands everyday requests, such as “make this photo smaller” or “word to pdf”.</p></div>
+              <button class="secondary" onclick={()=>{searchOpen=true;}}><kbd>{modKey}</kbd> <kbd>K</kbd> Search</button></div>
+            <div class="pref-row"><div><strong>Favourite and recent tools</strong><p>{toolPrefs.favourites.length} favourite{toolPrefs.favourites.length===1?"":"s"} and {toolPrefs.recent.length} recently used, shown on Home.</p></div>
+              <button class="secondary" disabled={!toolPrefs.favourites.length&&!toolPrefs.recent.length} onclick={()=>{if(confirm("Forget your favourite and recently used tools? Your files and History are not affected."))resetToolPrefs();}}>Reset</button></div>
+          </section>
+          <section class="pref-group" aria-labelledby="pref-appearance"><h2 id="pref-appearance">Appearance</h2>
+            <div class="pref-row"><div><strong id="pref-theme">Theme</strong><p>{appearance === "system" ? "Following your computer’s appearance." : `Always ${appearance}.`}</p></div>
+              <div class="segmented" role="radiogroup" aria-labelledby="pref-theme">
+                {#each [["system","System"],["light","Light"],["dark","Dark"]] as [value,label]}
+                  <label><input type="radio" name="appearance-preference" {value} checked={appearance===value} onchange={(event) => changeAppearance(value as AppearancePreference, event.currentTarget)}/>{label}</label>
+                {/each}
+              </div></div>
+            <div class="pref-row"><div><strong>Interface size</strong><p>Text, controls and panels scale together. {modKey} + and {modKey} − also work; {modKey} 0 resets.</p></div>
+              <div class="scale-control" role="group" aria-label="Interface size">
+                <button aria-label="Smaller interface" onclick={()=>setInterfaceScale(stepScale(interfaceScale,-1))} disabled={interfaceScale<=minScale}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9"/></svg></button>
+                <output aria-live="polite" aria-label="Current interface size">{Math.round(interfaceScale*100)}%</output>
+                <button aria-label="Larger interface" onclick={()=>setInterfaceScale(stepScale(interfaceScale,1))} disabled={interfaceScale>=maxScale}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9"/></svg></button>
+                <button class="scale-reset" onclick={()=>setInterfaceScale(1)} disabled={interfaceScale===1}>Reset</button>
+              </div></div>
+            <div class="pref-row"><div><strong>Sidebar</strong><p>Show labels, or only icons for more room. {modKey} \ switches.</p></div>
+              <div class="segmented" role="radiogroup" aria-label="Sidebar">
+                <label><input type="radio" name="sidebar-preference" checked={!sidebarCollapsed} onchange={()=>{if(sidebarCollapsed)toggleSidebar();}}/>Labels</label>
+                <label><input type="radio" name="sidebar-preference" checked={sidebarCollapsed} onchange={()=>{if(!sidebarCollapsed)toggleSidebar();}}/>Icons</label>
+              </div></div>
+          </section>
+          <section class="pref-group" aria-labelledby="pref-output"><h2 id="pref-output">Output</h2>
+            <div class="pref-row"><div><strong>Where new files go</strong><p>Beside the originals, unless you choose a folder in a tool. A name that’s taken gets a number; existing files are never replaced.</p></div></div>
+            <div class="pref-row"><div><strong>Originals</strong><p>Every tool writes new files and checks them before saving. Only Rename files can change an original’s name, and only after you confirm.</p></div></div>
+          </section>
+          <section class="pref-group" aria-labelledby="pref-wirl"><h2 id="pref-wirl">Wirl and startup</h2>
+            <div class="pref-row"><div><strong>Wirl</strong><p>Quick actions from the menu bar and Finder: when Wirl appears, its quality preset, and whether Filewirl starts when you log in.</p></div>
+              {#if hostSettings}<button class="secondary" onclick={async()=>{try{await invoke("open_wirl_settings");}catch(e){error=message(e);}}}>Open Wirl settings</button>{:else}<p class="pref-note">Available in the Filewirl app, or from the Wirl menu-bar icon.</p>{/if}</div>
+          </section>
+          <section class="pref-group" aria-labelledby="pref-privacy"><h2 id="pref-privacy">Privacy and history</h2>
+            <div class="pref-row"><div><strong>Offline by design</strong><p>Files are processed on this computer. Nothing is uploaded and there is no usage tracking.</p></div></div>
+            <div class="pref-row"><div><strong>History</strong><p>{settingsHistory ? (settingsHistory.enabled ? `On, kept for ${settingsHistory.retention_days ? `${settingsHistory.retention_days} days` : "until cleared"} · ${settingsHistory.entries.length} ${settingsHistory.entries.length === 1 ? "entry" : "entries"}` : "Off. Nothing new is recorded.") : "A private list of what you made, on this computer."}</p></div>
+              <div class="pref-actions">
+                {#if settingsHistory}<label class="pref-switch"><input type="checkbox" checked={settingsHistory.enabled} onchange={async(e)=>{await invoke("history_configure",{enabled:e.currentTarget.checked,retentionDays:settingsHistory!.retention_days});await loadSettingsHistory();historyVersion++;}}/> Keep</label>{/if}
+                <button class="secondary" onclick={()=>navigateTool(1)}>Open History</button>
+              </div></div>
+          </section>
+          <section class="pref-group" aria-labelledby="pref-shortcuts"><h2 id="pref-shortcuts">Keyboard shortcuts</h2>
+            <dl class="pref-shortcuts"><dt>Find a tool</dt><dd><kbd>{modKey}</kbd><kbd>K</kbd></dd><dt>Home · Images · PDF · File utilities · History</dt><dd><kbd>{modKey}</kbd><kbd>1–5</kbd></dd><dt>Show or hide the sidebar</dt><dd><kbd>{modKey}</kbd><kbd>\</kbd></dd><dt>Back · Forward</dt><dd><kbd>{modKey}</kbd><kbd>[</kbd> · <kbd>{modKey}</kbd><kbd>]</kbd></dd><dt>Interface size</dt><dd><kbd>{modKey}</kbd><kbd>+</kbd> · <kbd>{modKey}</kbd><kbd>−</kbd> · <kbd>{modKey}</kbd><kbd>0</kbd></dd></dl>
+          </section>
+          <section class="pref-group" aria-labelledby="pref-advanced"><h2 id="pref-advanced">Advanced</h2>
+            <div class="pref-row"><div><strong>Audio and video encoders</strong><p>{onMac ? "This Mac’s built-in encoders save FLAC, AAC, Apple Lossless, AIFF, CAF and MP4/MOV video. WAV is built into Filewirl." : "WAV is built into Filewirl. Other encoders are not available on this system yet."}</p></div></div>
+            <div class="pref-row"><div><strong>About and licences</strong><p>Version, author and the open-source software Filewirl uses.</p></div>
+              <button class="secondary" onclick={()=>aboutDialog?.showModal()}>About Filewirl</button></div>
+          </section>
         </section>
-        <section class="pref-group" aria-labelledby="pref-files"><h2 id="pref-files">Files and privacy</h2>
-          <div class="pref-row"><div><strong>Where new copies go</strong><p>Beside the originals, unless you pick a folder in a tool. Existing files are never replaced and nothing is uploaded.</p></div></div>
-          <div class="pref-row"><div><strong>History</strong><p>A private list of what you made, kept on this computer. Choose how long it lasts or turn it off.</p></div>
-            <button class="secondary" onclick={()=>navigateTool(1)}>Manage history</button></div>
-        </section>
-        <section class="pref-group" aria-labelledby="pref-wirl"><h2 id="pref-wirl">Wirl and startup</h2>
-          <div class="pref-row"><div><strong>Wirl</strong><p>Choose when Wirl appears and whether Filewirl starts when you log in. Global dragging is experimental; the menu-bar chooser and Finder Service also work.</p></div>
-            {#if hostSettings}<button class="secondary" onclick={async()=>{try{await invoke("open_wirl_settings");}catch(e){error=message(e);}}}>Open Wirl settings</button>{:else}<p class="pref-note">Open the combined macOS app, or use Settings from the Wirl menu-bar icon.</p>{/if}</div>
-        </section>
-        <details class="pref-group pref-advanced"><summary><h2>Keyboard shortcuts</h2></summary>
-          <dl><dt>Find a tool</dt><dd><kbd>{modKey}</kbd><kbd>K</kbd></dd><dt>Home · Images · PDF · Utilities · History</dt><dd><kbd>{modKey}</kbd><kbd>1–5</kbd></dd><dt>Toggle sidebar</dt><dd><kbd>{modKey}</kbd><kbd>\</kbd></dd><dt>Back · Forward</dt><dd><kbd>{modKey}</kbd><kbd>[</kbd> · <kbd>{modKey}</kbd><kbd>]</kbd></dd><dt>Interface size</dt><dd><kbd>{modKey}</kbd><kbd>+</kbd> · <kbd>{modKey}</kbd><kbd>−</kbd> · <kbd>{modKey}</kbd><kbd>0</kbd></dd></dl>
-        </details>
-      </section>
+      </div>
     {/if}
     {#if pdfOpened || imagePdf}<div hidden={!imagePdf}><ImagesPdfWorkspace {files} onchoose={(append=false)=>choose(append)} onclear={clear} onsaved={(saved)=>recordHistory({operation:"images-pdf",title:"Images to PDF",files:files.length,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy} smoke={pdfSmoke}/></div>{/if}
     {#if combineOpened || combineImages}<div hidden={!combineImages}><CombineWorkspace {files} active={combineImages} request={combinePreset} onchoose={(append=false)=>choose(append)} onclear={clear} onsaved={(saved)=>recordHistory({operation:"combine",title:"Combine images",files:saved.images,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:saved.width,height:saved.height}],settings:null})} bind:busy={utilityBusy}/></div>{/if}

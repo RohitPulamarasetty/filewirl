@@ -161,7 +161,7 @@
         id={`${uid}-query`}
         type="search"
         bind:value={query}
-        placeholder="Try “png to jpg” or “smaller”"
+        placeholder={({ pdf: "Try “merge pdfs” or “compress”", documents: "Try “word to pdf”", presentations: "Try “slides to pdf”", spreadsheets: "Try “excel to csv”", data: "Try “json to yaml”", archives: "Try “unzip”", audio: "Try “wav to m4a”", video: "Try “mov to mp4”", utilities: "Try “rename” or “duplicates”" } as Record<string, string>)[category ?? ""] ?? "Try “png to jpg” or “smaller”"}
         autocomplete="off"
         spellcheck="false"
       />
