@@ -10,8 +10,10 @@
   type Tile = { row: number; column: number; x: number; y: number; width: number; height: number };
   type Plan = { width: number; height: number; columns: number; rows: number; tiles: Tile[] };
   type Saved = { id: string; name: string; tiles: number; columns: number; rows: number; bytes: number };
-  let { files, onchoose, onsaved, active = true, busy = $bindable(false) } = $props<{
+  let { files, onchoose, onsaved, active = true, busy = $bindable(false), preset } = $props<{
     files: FileItem[];
+    /** A grid understood from search, such as “3x3 instagram grid”; shown for review. */
+    preset?: { columns: number; rows: number };
     onchoose: (append?: boolean) => void;
     onsaved?: (saved: Saved, file: FileItem) => void;
     active?: boolean;
@@ -34,6 +36,11 @@
   let tileWidth = $state(start.tileWidth), tileHeight = $state(start.tileHeight);
   let format = $state(start.format), quality = $state(start.quality), background = $state(start.background);
   let name = $state(""), advanced = $state(false);
+  $effect(() => {
+    if (!preset) return;
+    const { columns: c, rows: r } = preset;
+    untrack(() => { mode = "grid"; columns = c; rows = r; });
+  });
   let directory = $state<{ id: string; name: string } | null>(null), saveTo = $state("originals");
   $effect(() => {
     const value = { mode, columns, rows, tileWidth, tileHeight, format, quality, background };

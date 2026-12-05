@@ -835,11 +835,19 @@ async fn choose_images(
     })
     .await
     .map_err(|e| e.to_string())??;
+    store_images(&state, files, append.unwrap_or(false))
+}
+/// Makes chosen images the selection, or adds the new ones with `append`.
+fn store_images(
+    state: &Workspace,
+    files: Vec<Selected>,
+    append: bool,
+) -> Result<Vec<Selected>, String> {
     let mut inner = state.inner.lock().unwrap();
     if inner.active.is_some() {
         return Err("An operation started while the chooser was open.".into());
     }
-    if append.unwrap_or(false) {
+    if append {
         for file in files {
             if !inner.files.iter().any(|old| old.path == file.path) {
                 inner.files.push(file);
@@ -851,6 +859,77 @@ async fn choose_images(
     }
     Ok(inner.files.clone())
 }
+/// What Home's universal chooser picked. PDFs wait for the PDF workspace, as
+/// they do after a drop on Home.
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum AnyChoice {
+    Images { files: Vec<Selected> },
+    Pdfs { count: usize },
+    Cancelled,
+}
+/// One chooser for every supported file. Images and PDFs open different
+/// workspaces, so a mixed choice is refused rather than silently split.
+#[tauri::command]
+async fn choose_any_files(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+) -> Result<AnyChoice, String> {
+    if state.choosing.swap(true, Ordering::AcqRel) {
+        return Err("A chooser is already open.".into());
+    }
+    struct Reset<'a>(&'a AtomicBool);
+    impl Drop for Reset<'_> {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::Release);
+        }
+    }
+    let _reset = Reset(&state.choosing);
+    if state.inner.lock().unwrap().active.is_some() {
+        return Err("Finish or cancel the current operation first.".into());
+    }
+    let paths = tauri::async_runtime::spawn_blocking(move || {
+        studio_picker(&app)
+            .add_filter("Supported files", &SUPPORTED_EXTENSIONS)
+            .add_filter(
+                "Images",
+                &SUPPORTED_EXTENSIONS[..SUPPORTED_EXTENSIONS.len() - 1],
+            )
+            .add_filter("PDF documents", &["pdf"])
+            .blocking_pick_files()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let Some(paths) = paths else {
+        return Ok(AnyChoice::Cancelled);
+    };
+    let paths = paths
+        .into_iter()
+        .map(|p| p.into_path().map_err(|e| e.to_string()))
+        .collect::<Result<Vec<_>, String>>()?;
+    let pdfs = paths.iter().filter(|p| pdf::is_pdf(p)).count();
+    if pdfs == paths.len() && pdfs > 0 {
+        *state.pending_pdf_paths.lock().unwrap() = Some(paths);
+        return Ok(AnyChoice::Pdfs { count: pdfs });
+    }
+    if pdfs > 0 {
+        return Err("Choose images or PDFs, not both at once.".into());
+    }
+    let files = tauri::async_runtime::spawn_blocking(move || {
+        paths
+            .into_iter()
+            .map(selected)
+            .collect::<Result<Vec<_>, String>>()
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    store_images(&state, files, false).map(|files| AnyChoice::Images { files })
+}
+/// Every extension Home's chooser offers; PDF stays last.
+const SUPPORTED_EXTENSIONS: [&str; 17] = [
+    "jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp", "ico", "gif", "svg", "avif", "heic",
+    "heif", "jxl", "jp2", "j2k", "pdf",
+];
 #[tauri::command]
 fn animation_selection(state: State<'_, Workspace>) -> Option<AnimationSelection> {
     state.inner.lock().unwrap().animation.clone()
@@ -2566,6 +2645,7 @@ pub fn start() {
             hash_files,
             preview_image,
             choose_images,
+            choose_any_files,
             choose_watermark,
             choose_output_directory,
             clear_selection,

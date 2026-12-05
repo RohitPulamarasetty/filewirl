@@ -30,7 +30,12 @@ They are not account, subscription or usage quotas.
 - macOS menu-bar Wirl and Finder Service, separate on-demand Studio,
   cancellation and safe close, native appearance, login-start settings and
   optional experimental Hold Shift and Automatic drag modes.
-- Studio Home, grouped searchable navigation, compact sidebar, Settings,
+- Discovery-first Studio Home, an All tools catalogue, a ⌘K / Ctrl K search
+  palette and deterministic offline search that understands everyday
+  requests, formats, sizes, dimensions, grids and page ranges, with a
+  160+ request regression corpus. Home's Choose files accepts images or PDFs
+  and suggests next steps for what was chosen.
+- Grouped searchable navigation, compact sidebar, Settings,
   progressive image/export controls, workspace shortcuts and
   reduced-motion-aware transitions.
 - A static website with interactive prepared samples and availability filters.

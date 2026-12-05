@@ -409,7 +409,7 @@ try {
       };
       const collection=async(name)=>{await page.getByRole('combobox',{name:'Tool collection',exact:true}).click();await page.getByRole('option',{name,exact:true}).click();};
       const selectWorkspace = async (name) => {
-        if(name==='Animation frames'){await page.keyboard.press('Control+1');await page.locator('.catalog-open[aria-label="Extract GIF frames"]').click();return;}
+        if(name==='Animation frames'){await page.keyboard.press('Control+k');await page.getByRole('dialog',{name:'Search Filewirl'}).getByRole('combobox').fill('gif frames');await page.keyboard.press('Enter');return;}
         // Sidebar entries only; the breadcrumb also offers an "Images" link back.
         const control = page.getByRole("complementary", { name: "Studio navigation" }).getByRole("button", { name, exact: true });
         if (!(await control.isVisible())) await openNavigation();
@@ -419,7 +419,10 @@ try {
       await page.goto(base);
       await page.waitForLoadState("networkidle");
       await selectWorkspace("Home");
-      await page.getByRole("heading", { name: "Your files, made simple.", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "What would you like to do?", exact: true }).waitFor();
+      assert.equal(await page.locator(".home-tool").count(), 6);
+      await selectWorkspace("All tools");
+      await page.getByRole("heading", { name: "All tools", exact: true }).waitFor();
       assert.equal(await page.getByRole("region", { name: "Available tools" }).locator(".catalog-open").count(), 26);
       assert.equal(await page.locator(".theme-system").count(), 0);
       await selectWorkspace("Settings");
@@ -489,26 +492,20 @@ try {
       await page
         .getByRole("button", { name: "Expand sidebar", exact: true })
         .waitFor();
+      // Ctrl/Cmd K opens the palette from anywhere, even with compact navigation.
+      await selectWorkspace("History");
       await page.keyboard.press("Control+k");
-      const toolSearch = page.getByRole("searchbox", { name: "Find a tool" });
-      // At narrow sizes the sidebar remains compact by default; explicit expansion exposes search.
-      await toolSearch.fill("no such tool");
-      await page.getByText("No matching tool.", { exact: true }).waitFor();
+      const palette = page.getByRole("dialog", { name: "Search Filewirl" });
+      const toolSearch = palette.getByRole("combobox", { name: "Find the right tool" });
+      await toolSearch.waitFor();
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("role")), "combobox");
+      await toolSearch.fill("zzqxv");
+      await palette.getByText(/No tool matches/).waitFor();
       await toolSearch.fill("sha256");
-      assert.equal(
-        await page
-          .getByRole("button", { name: "File utilities", exact: true })
-          .isVisible(),
-        true,
-      );
-      assert.equal(
-        await page
-          .getByRole("navigation", { name: "File tools" })
-          .getByRole("button", { name: "Images", exact: true })
-          .isVisible(),
-        false,
-      );
-      await toolSearch.fill("");
+      assert.match((await palette.getByRole("option").first().textContent()).trim(), /^Verify a file/);
+      assert.deepEqual((await new AxeBuilder({ page }).include(".command-palette").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations.map((v) => v.id), []);
+      await page.keyboard.press("Escape");
+      await palette.waitFor({ state: "hidden" });
       await page.keyboard.press("Control+3");
       await page
         .getByRole("heading", { name: "PDF tools", exact: true })
@@ -2211,18 +2208,22 @@ try {
             });
         }
         await page.setViewportSize({ width: 480, height: 580 });
+        // The palette opens over a narrow window and Escape returns focus to where it was.
+        await page.getByRole("button", { name: "Expand sidebar", exact: true }).focus();
         await page.keyboard.press("Control+k");
+        await page.getByRole("dialog", { name: "Search Filewirl" }).waitFor();
         await page.keyboard.press("Escape");
+        await page.getByRole("dialog", { name: "Search Filewirl" }).waitFor({ state: "hidden" });
         assert.equal(
           await page
             .getByRole("button", { name: "Expand sidebar", exact: true })
             .evaluate((el) => el === document.activeElement),
           true,
-          "Escape restores focus to the navigation toggle",
+          "Escape restores focus to where the user was",
         );
       }
 
-      await selectWorkspace("Home");
+      await selectWorkspace("All tools");
       const catalog=page.getByRole("region",{name:"Available tools"});
       await catalog.getByRole("button",{name:"Favourite Images to PDF",exact:true}).click();
       await collection("Favourites");
@@ -2259,7 +2260,7 @@ try {
       // New workspace contracts: history restores settings, intent search, resizing,
       // focused canvas and file removal/order. Processing remains covered above.
       await page.setViewportSize({width,height:850});
-      await selectWorkspace("Home");
+      await selectWorkspace("All tools");
       await collection("All tools");
       const intent=catalog.getByRole('searchbox');
       await intent.fill('Make image smaller');
@@ -2418,6 +2419,13 @@ try {
           { document: "pdf-b", first: 1, last: 2, rotate: 0 },
         ]);
         assert(!JSON.stringify(await lastSave()).includes("/"), "PDF requests carry ids, not paths");
+        // A search request selects pages for review; nothing is removed until the user acts.
+        await page.keyboard.press("Control+k");
+        await page.getByRole("dialog", { name: "Search Filewirl" }).getByRole("combobox").fill("delete pages 2 to 3");
+        await page.keyboard.press("Enter");
+        await page.getByRole("heading", { name: "Organise PDF pages", exact: true, level: 1 }).waitFor();
+        await page.waitForFunction(() => document.querySelectorAll('.pdf-pages [aria-pressed="true"]').length === 2);
+        assert.equal(await pages.getByRole("listitem").count(), 5);
         // Undo and redo the last edit, then drag the last page to the front.
         await page.getByRole("button", { name: "Undo", exact: true }).click();
         assert.equal(await pages.getByRole("listitem").count(), 6);

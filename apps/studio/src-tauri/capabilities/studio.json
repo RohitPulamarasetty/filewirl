@@ -18,6 +18,7 @@
     "allow-hash-files",
     "allow-preview-image",
     "allow-choose-images",
+    "allow-choose-any-files",
     "allow-choose-watermark",
     "allow-choose-output-directory",
     "allow-clear-selection",

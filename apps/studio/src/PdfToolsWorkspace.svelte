@@ -52,8 +52,11 @@
     active: shown_ = true,
     busy = $bindable(false),
     onsaved,
+    pages,
   }: {
     mode: string;
+    /** Pages understood from search (“delete pages 2 to 5”). Selected for review; nothing is removed. */
+    pages?: string;
     active?: boolean;
     busy?: boolean;
     onsaved?: (record: PdfSaveRecord) => void;
@@ -216,11 +219,27 @@
     currentId;
     untrack(() => resetDocument(current));
   });
+  // A later search with pages selects them in the document already open.
+  $effect(() => {
+    const wanted = pages;
+    untrack(() => {
+      if (!wanted || !current) return;
+      pickText = wanted;
+      if (mode === "pdf-split") rangeText = wanted;
+      void tick().then(() => { if (boardMode) selectPages(); });
+    });
+  });
   function resetDocument(doc: PdfDocument | undefined) {
     docPages = doc ? pagesOf(doc) : [];
     selected = [];
     pickText = "";
     rangeText = doc ? `1-${Math.min(doc.info.pages, 3)}` : "";
+    if (doc && pages) {
+      pickText = pages;
+      if (mode === "pdf-split") rangeText = pages;
+      // Select once the page board shows this document.
+      void tick().then(() => { if (boardMode) selectPages(); });
+    }
     past = [];
     future = [];
     if (doc) {
@@ -399,13 +418,18 @@
   }
   function selectPages() {
     if (!current) return;
-    const ranges = parseRanges(pickText, current.info.pages);
+    // Organise shows one combined board labelled “Page 1, Page 2…”, so numbers
+    // are positions there; single-document tools use the document's own pages.
+    const positions = mode === "pdf-organize";
+    const ranges = parseRanges(pickText, positions ? view.length : current.info.pages);
     if (typeof ranges === "string") {
       error = ranges;
       return;
     }
     const numbers = pagesIn(ranges);
-    selected = view.filter((p) => p.doc === current.id && numbers.includes(p.page)).map((p) => p.key);
+    selected = positions
+      ? view.filter((_, i) => numbers.includes(i + 1)).map((p) => p.key)
+      : view.filter((p) => p.doc === current.id && numbers.includes(p.page)).map((p) => p.key);
     error = "";
   }
   function resetBoard() {

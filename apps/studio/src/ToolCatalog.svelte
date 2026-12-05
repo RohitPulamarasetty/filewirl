@@ -2,8 +2,8 @@
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import registry from "./toolRegistry.json";
   import OperationIcon, { operationHue } from "./OperationIcon.svelte";
-  import { onMount } from "svelte";
   import { searchTools, type SearchParams } from "./search";
+  import { toolPrefs, toggleFavourite, noteUse } from "./toolPrefs.svelte";
   export type CatalogTool = (typeof registry)[number];
   let {
     onselect,
@@ -17,9 +17,9 @@
   } = $props<{
     /** Opens a tool, with settings understood from the search when there are any. */
     onselect: (id: string, params?: SearchParams) => void;
-    /** Home shows one section per file family; a category page shows its subgroups. */
-    layout?: "home" | "category";
-    /** Opens a family's own page from its Home section. */
+    /** All tools shows one section per file family; a category page shows its subgroups. */
+    layout?: "all" | "category";
+    /** Opens a family's own page from its section. */
     onopen?: (family: Family) => void;
     disabled?: boolean;
     allowed?: string[];
@@ -28,8 +28,7 @@
     filter?: string;
   }>();
   const uid = $props.id();
-  let favourites = $state<string[]>([]),
-    recent = $state<string[]>([]);
+  const favourites = $derived(toolPrefs.favourites), recent = $derived(toolPrefs.recent);
   type Family = "images" | "pdf" | "files";
   const families: Record<Family, { name: string; note: string }> = {
     images: { name: "Images", note: "Convert, edit and protect photos and graphics" },
@@ -74,14 +73,14 @@
   );
   /** Home filters by file family; a category page filters by subgroup. */
   const groups = $derived(
-    layout === "home"
+    layout === "all"
       ? ["All", ...familyList.map((f) => families[f].name)]
       : ["All", ...subOrder.filter((g) => usable.some((t) => subOf(t) === g))],
   );
   const active = $derived(groups.includes(group) ? group : "All");
   const inGroup = (t: CatalogTool) =>
     active === "All" ||
-    (layout === "home" ? families[familyOf(t)].name === active : subOf(t) === active);
+    (layout === "all" ? families[familyOf(t)].name === active : subOf(t) === active);
   const words = $derived(query.trim() ? [query.trim()] : []);
   const pool = $derived(
     usable.filter(
@@ -104,7 +103,7 @@
   const sections = $derived.by((): Section[] => {
     if (!browsing) return [{ key: "results", name: "", note: "", tools: visible }];
     // Home, unfiltered: one section per file family.
-    if (layout === "home" && active === "All")
+    if (layout === "all" && active === "All")
       return familyList
         .map((f) => ({ key: f, name: families[f].name, note: families[f].note, family: f, tools: visible.filter((t) => familyOf(t) === f) }))
         .filter((s) => s.tools.length);
@@ -122,38 +121,10 @@
       .filter((t): t is CatalogTool => !!t)
       .slice(0, 5),
   );
-  onMount(() => {
-    try {
-      const valid = (v: unknown): v is string[] =>
-        Array.isArray(v) &&
-        v.every(
-          (x) => typeof x === "string" && registry.some((t) => t.id === x),
-        );
-      const a = JSON.parse(
-          localStorage.getItem("filewirl-favourite-tools") ?? "[]",
-        ),
-        b = JSON.parse(localStorage.getItem("filewirl-recent-tools") ?? "[]");
-      if (valid(a)) favourites = a;
-      if (valid(b)) recent = b;
-    } catch {}
-  });
-  function toggle(id: string) {
-    favourites = favourites.includes(id)
-      ? favourites.filter((x) => x !== id)
-      : [...favourites, id];
-    try {
-      localStorage.setItem(
-        "filewirl-favourite-tools",
-        JSON.stringify(favourites),
-      );
-    } catch {}
-  }
+  const toggle = toggleFavourite;
   function select(id: string, params?: SearchParams) {
     if (disabled) return;
-    recent = [id, ...recent.filter((x) => x !== id)].slice(0, 20);
-    try {
-      localStorage.setItem("filewirl-recent-tools", JSON.stringify(recent));
-    } catch {}
+    noteUse(id);
     onselect(id, params);
   }
 </script>
@@ -181,7 +152,7 @@
       }))}
     />
   </div>
-  <div class="catalog-groups" aria-label={layout === "home" ? "File types" : "Tool categories"}>
+  <div class="catalog-groups" aria-label={layout === "all" ? "File types" : "Tool categories"}>
     {#each groups as value}<button
         aria-pressed={active === value}
         class:active={active === value}

@@ -81,17 +81,23 @@ try {
       await page.goto(base);
       await page.waitForLoadState("networkidle");
       // Discover the tool through Home search, as a user would.
-      await page.getByRole("heading", { name: "Your files, made simple.", exact: true }).waitFor();
-      const search = page.getByLabel("Find the right tool");
-      // Understood requests: a format pair shows its setting; unsupported inputs explain themselves.
+      await page.getByRole("heading", { name: "What would you like to do?", exact: true }).waitFor();
+      const search = page.getByRole("combobox", { name: "Find the right tool" });
+      const firstOption = async () => (await page.getByRole("option").first().textContent()).trim();
+      // Understood requests: a format pair shows its setting; planned work explains itself.
       await search.fill("png to jpg");
-      assert.equal(await page.locator(".catalog-open").first().getAttribute("aria-label"), "Convert images, To JPG");
-      await search.fill("heic to jpg");
-      assert.match(await page.locator(".catalog-notice").textContent(), /HEIC/);
+      assert.match(await firstOption(), /^Convert images.*To JPG/);
+      await search.fill("make video smaller");
+      assert.match(await page.locator(".search-notice").textContent(), /Video tools are planned/);
       await search.fill("compres below 200 kb");
-      assert.equal(await page.locator(".catalog-open").first().getAttribute("aria-label"), "Compress images, Target 200 KB");
+      assert.match(await firstOption(), /^Compress images.*Target 200 KB/);
+      // Arrow keys move through results; Escape clears the request.
+      await search.press("ArrowDown");
+      await search.press("Escape");
+      assert.equal(await search.inputValue(), "");
       await search.fill("stitch photos side by side");
-      await page.locator('.catalog-open[aria-label="Combine images"]').first().click();
+      assert.match(await firstOption(), /^Combine images.*Side by side/);
+      await page.getByRole("option", { name: /^Combine images/ }).click();
       await page.getByRole("heading", { name: "Combine images", exact: true }).waitFor();
       assert.equal(await page.getByRole("button", { name: "Choose images", exact: true }).isVisible(), true);
       await page.getByRole("button", { name: "Choose images", exact: true }).click();
