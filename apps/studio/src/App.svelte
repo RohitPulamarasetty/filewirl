@@ -41,7 +41,7 @@
     | { mode: "matte" };
   type WebpCompression = "lossless" | "lossy";
   type PngCompression = "fast" | "balanced" | "high";
-  type Format = "webp" | "png" | "jpeg" | "avif" | "tiff" | "bmp" | "ico" | "gif";
+  type Format = "webp" | "png" | "jpeg" | "avif" | "jxl" | "tiff" | "bmp" | "ico" | "gif";
   type IconImage = {
     width: number;
     height: number;
@@ -117,6 +117,7 @@
     png: "PNG",
     jpeg: "JPEG",
     avif: "AVIF",
+    jxl: "JPEG XL",
     tiff: "TIFF",
     bmp: "BMP",
     ico: "ICO",
@@ -129,6 +130,7 @@
     { value: "webp", label: "WebP", group: "Common", description: "Efficient files for the web.", recommended: true },
     { value: "gif", label: "GIF", group: "Common", description: "Simple graphics, up to 256 colours." },
     { value: "avif", label: "AVIF", group: "Modern", description: "Modern, very small files.", keywords: "av1 heif", recommended: true },
+    { value: "jxl", label: "JPEG XL", group: "Modern", description: "Lossless, smaller than PNG for photos.", keywords: "jxl jpegxl lossless" },
     { value: "tiff", label: "TIFF", group: "Professional", description: "Lossless files for print and archiving.", keywords: "tif" },
     { value: "bmp", label: "BMP", group: "Professional", description: "Uncompressed bitmap.", keywords: "bitmap" },
     { value: "ico", label: "ICO", group: "Icons", description: "Windows and website icons.", keywords: "icon favicon" },
@@ -138,13 +140,14 @@
     png: "Lossless pixels with transparency.",
     jpeg: "Smaller photos with adjustable quality and a chosen background.",
     avif: "Modern, very small files with transparency. Saved in sRGB, without EXIF.",
+    jxl: "Lossless 8-bit JPEG XL with transparency. Saved in sRGB, without EXIF.",
     tiff: "Single-page, lossless 8-bit TIFF with supported colour profiles.",
     bmp: "Lossless sRGB bitmap. Profiled images need explicit sRGB conversion.",
     ico: "PNG-compressed icon images, up to 256 pixels. Profiled sources need explicit sRGB conversion.",
     gif: "Single-frame GIF: up to 256 colours and binary transparency. Colours may change. Animated GIF tools are still in development.",
   };
   const exportBlocked = $derived(
-    ((format === "bmp" || format === "ico" || format === "gif" || format === "avif") &&
+    ((format === "bmp" || format === "ico" || format === "gif" || format === "avif" || format === "jxl") &&
       colourPolicy === "preserve" &&
       files.some((f) => f.info.icc)) ||
       (colourPolicy === "srgb" &&
@@ -299,7 +302,7 @@
       .join(", "),
   );
   const metadataBlocked = $derived(
-    (format === "bmp" || format === "ico" || format === "gif" || format === "avif") && metadataKept,
+    (format === "bmp" || format === "ico" || format === "gif" || format === "avif" || format === "jxl") && metadataKept,
   );
   $effect(() => {
     if (metadataSource === "saved" && !output) metadataSource = "original";
@@ -540,7 +543,7 @@
     if(id==="icons"){format="ico";colourPolicy="srgb";}
     // Settings understood from a search are shown, never run automatically.
     const understood:string[]=[];
-    if(params?.format&&["webp","png","jpeg","avif","tiff","bmp","ico","gif"].includes(params.format)){format=params.format as Format;understood.push(`saving as ${params.format.toUpperCase()}`);}
+    if(params?.format&&["webp","png","jpeg","avif","jxl","tiff","bmp","ico","gif"].includes(params.format)){format=params.format as Format;understood.push(`saving as ${params.format.toUpperCase()}`);}
     if(params?.targetKB&&id==="compress"){targetEnabled=true;targetKB=params.targetKB;understood.push(`a ${params.targetKB} KB limit`);}
     if(params?.percent&&id==="resize"){resizeMode="percent";percent=params.percent;understood.push(`${params.percent}% size`);}
     if(params?.width&&id==="resize"){resizeMode="width";width=params.width;understood.push(`${params.width} px wide`);}

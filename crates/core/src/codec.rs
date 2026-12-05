@@ -558,7 +558,13 @@ pub fn convert(
             },
         )
     };
-    drop(img);
+    // Kept only for JPEG XL, whose lossless output is compared sample by sample.
+    let lossless = if request.to == Format::Jxl {
+        Some(img)
+    } else {
+        drop(img);
+        None
+    };
     cancel.check()?;
     progress(Stage::Validating);
     if bytes.is_empty()
@@ -568,8 +574,8 @@ pub fn convert(
     {
         return Err(Error::InvalidOutput);
     }
-    let written = if request.to == Format::Avif {
-        crate::modern::sniff(&bytes) == Some(Format::Avif)
+    let written = if matches!(request.to, Format::Avif | Format::Jxl) {
+        crate::modern::sniff(&bytes) == Some(request.to)
     } else {
         image::guess_format(&bytes).ok() == Some(request.to.image_format()?)
     };
@@ -593,6 +599,18 @@ pub fn convert(
     let check = DynamicImage::from_decoder(output_decoder)?;
     if check.dimensions() != (width, height) {
         return Err(Error::InvalidOutput);
+    }
+    // JPEG XL output is lossless: every decoded sample must match. The modern
+    // decoders return RGB or RGBA, so greyscale is compared after expansion.
+    if let Some(encoded) = lossless {
+        let same = match check.color() {
+            ColorType::Rgba8 => check.as_bytes() == encoded.to_rgba8().as_raw().as_slice(),
+            ColorType::Rgb8 => check.as_bytes() == encoded.to_rgb8().as_raw().as_slice(),
+            _ => false,
+        };
+        if !same {
+            return Err(Error::InvalidOutput);
+        }
     }
     drop(check);
     let current = fs::metadata(&input.path)?;
@@ -668,6 +686,36 @@ pub fn convert(
     })
 }
 
+/// Lossless 8-bit JPEG XL (libjxl's fast-lossless design, via zune-jpegxl),
+/// written as a bare codestream that names sRGB. The shared pipeline decodes
+/// to 8-bit samples, so this is the depth every export receives.
+fn encode_jxl(img: &DynamicImage) -> Result<Vec<u8>, Error> {
+    use zune_core::{bit_depth::BitDepth, colorspace::ColorSpace, options::EncoderOptions};
+    if img.width() < 2 || img.height() < 2 {
+        return Err(Error::InvalidOptions(
+            "JPEG XL output needs an image at least 2 pixels wide and 2 pixels tall.".into(),
+        ));
+    }
+    let (colorspace, depth) = match img.color() {
+        ColorType::L8 => (ColorSpace::Luma, BitDepth::Eight),
+        ColorType::La8 => (ColorSpace::LumaA, BitDepth::Eight),
+        ColorType::Rgb8 => (ColorSpace::RGB, BitDepth::Eight),
+        ColorType::Rgba8 => (ColorSpace::RGBA, BitDepth::Eight),
+        _ => return Err(Error::Colour),
+    };
+    let options = EncoderOptions::new(
+        img.width() as usize,
+        img.height() as usize,
+        colorspace,
+        depth,
+    );
+    let mut bytes = BoundedBytes::default();
+    zune_jpegxl::JxlSimpleEncoder::new(img.as_bytes(), options)
+        .encode(&mut bytes)
+        .map_err(|_| Error::InvalidOutput)?;
+    Ok(bytes.into_inner())
+}
+
 /// rav1e speed preset for AVIF output (0 slowest/smallest … 10 fastest).
 pub const AVIF_SPEED: u8 = 6;
 /// Default AVIF quality when none is chosen.
@@ -691,7 +739,8 @@ pub(crate) fn encode(
     let img = expanded.as_ref().unwrap_or(img);
     let mut bytes = BoundedBytes::default();
     match to {
-        Format::Svg | Format::Jxl | Format::Jp2 | Format::Heif => {
+        Format::Jxl => return encode_jxl(img),
+        Format::Svg | Format::Jp2 | Format::Heif => {
             return Err(Error::InvalidOptions(format!(
                 "{} output is unavailable.",
                 to.extension().to_uppercase()

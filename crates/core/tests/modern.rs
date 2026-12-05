@@ -439,3 +439,83 @@ fn avif_output_refuses_what_it_cannot_keep() {
         Err(Error::InvalidOptions(_))
     ));
 }
+
+/// Decodes a JPEG XL output through Filewirl and back to PNG.
+fn jxl_pixels(path: &Path) -> RgbaImage {
+    rgba(&run(path, Format::Png).unwrap().output)
+}
+
+#[test]
+fn jxl_output_is_lossless_for_colour_grey_alpha_and_many_groups() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = copy(dir.path(), "source.png");
+    let done = run(&input, Format::Jxl).unwrap();
+    assert_eq!(done.output.extension().unwrap(), "jxl");
+    assert_eq!(done.quality, None);
+    let info = inspect(&done.output, &Cancellation::default()).unwrap();
+    assert_eq!(
+        (info.format, info.width, info.height, info.has_alpha),
+        (Format::Jxl, 24, 16, true)
+    );
+    assert_eq!(jxl_pixels(&done.output), source());
+
+    // Noise across several 256-pixel groups, opaque, translucent and grey.
+    let mut seed = 0x9e37_79b9_u32;
+    let mut next = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed
+    };
+    let noisy = RgbaImage::from_fn(600, 300, |_, _| image::Rgba(next().to_le_bytes()));
+    let path = dir.path().join("noise.png");
+    noisy.save(&path).unwrap();
+    let done = run(&path, Format::Jxl).unwrap();
+    assert_eq!(jxl_pixels(&done.output), noisy);
+
+    let grey = image::GrayImage::from_fn(300, 7, |x, y| image::Luma([((x * 7) ^ (y * 31)) as u8]));
+    let path = dir.path().join("grey.png");
+    grey.save(&path).unwrap();
+    let done = run(&path, Format::Jxl).unwrap();
+    let expected = image::DynamicImage::ImageLuma8(grey).to_rgba8();
+    assert_eq!(jxl_pixels(&done.output), expected);
+}
+
+#[test]
+fn jxl_output_refuses_what_it_cannot_keep_and_leaves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = copy(dir.path(), "source.png");
+    let before = fs::read(&input).unwrap();
+    let mut options = Options::default();
+    options.metadata.location = true;
+    for options in [
+        options,
+        Options {
+            quality: Some(80),
+            ..Options::default()
+        },
+        Options {
+            target_bytes: Some(10_000),
+            ..Options::default()
+        },
+    ] {
+        assert!(matches!(
+            run_with(&input, Format::Jxl, options),
+            Err(Error::InvalidOptions(_))
+        ));
+    }
+    // A single row or column cannot be written by the encoder.
+    let thin = dir.path().join("thin.png");
+    RgbaImage::new(1, 9).save(&thin).unwrap();
+    assert!(matches!(
+        run(&thin, Format::Jxl),
+        Err(Error::InvalidOptions(_))
+    ));
+    let mut names: Vec<_> = fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["source.png", "thin.png"]);
+    assert_eq!(fs::read(&input).unwrap(), before);
+}

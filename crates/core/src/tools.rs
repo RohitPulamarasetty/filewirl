@@ -330,8 +330,8 @@ mod tests {
             .collect::<std::collections::HashSet<_>>();
         assert_eq!(unique.len(), tools.len());
         assert!(tools.iter().all(|t| !t.input_formats.contains(&"raw")));
-        // Decoded modern formats reach the pixel tools. AVIF is the only one
-        // Filewirl also encodes; JPEG XL, JPEG 2000 and HEIC stay input-only.
+        // Decoded modern formats reach the pixel tools. AVIF and JPEG XL are
+        // also encoded; JPEG 2000 and HEIC stay input-only.
         let convert = tools.iter().find(|t| t.id == "convert").unwrap();
         for format in ["avif", "jxl", "jp2", "heic"] {
             assert!(convert.input_formats.contains(&format));
@@ -339,14 +339,16 @@ mod tests {
         for capability in crate::capabilities() {
             assert!(!matches!(
                 capability.output_format,
-                Format::Jxl | Format::Jp2 | Format::Heif
+                Format::Jp2 | Format::Heif
             ));
             assert!(capability.input_formats.contains(&Format::Avif));
         }
         assert!(
             crate::capabilities()
                 .iter()
-                .any(|c| c.output_format == Format::Avif)
+                .filter(|c| matches!(c.output_format, Format::Avif | Format::Jxl))
+                .count()
+                == 2
         );
     }
 }

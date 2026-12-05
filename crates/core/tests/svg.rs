@@ -42,8 +42,8 @@ fn static_vector_renders_real_alpha_and_uses_every_raster_output_route_without_c
         }
         let done = run(&path, format, options).unwrap();
         assert_eq!(done.output_bytes, fs::metadata(&done.output).unwrap().len());
-        if format == Format::Avif {
-            // The `image` crate is built with AVIF encoding only; check through Filewirl.
+        if matches!(format, Format::Avif | Format::Jxl) {
+            // The `image` crate cannot decode these here; check through Filewirl.
             let info = inspect(&done.output, &Cancellation::default()).unwrap();
             assert_eq!((info.width, info.height, info.has_alpha), (40, 20, true));
             assert_eq!(fs::read_to_string(&path).unwrap(), original);

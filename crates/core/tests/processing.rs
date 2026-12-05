@@ -35,10 +35,10 @@ fn request(input: &Path, to: Format) -> Request {
 fn run(request: &Request) -> filewirl_core::Completed {
     convert(request, &Cancellation::default(), &|_| {}).unwrap()
 }
-/// Opens any output format. AVIF is decoded through Filewirl itself, because
-/// the `image` crate is built here with AVIF encoding only.
+/// Opens any output format. AVIF and JPEG XL are decoded through Filewirl
+/// itself, because the `image` crate is built here without their decoders.
 fn open(path: &Path) -> DynamicImage {
-    if path.extension().is_some_and(|e| e == "avif") {
+    if path.extension().is_some_and(|e| e == "avif" || e == "jxl") {
         let scratch = tempfile::tempdir().unwrap();
         let mut req = request(path, Format::Png);
         req.output_dir = Some(scratch.path().to_owned());

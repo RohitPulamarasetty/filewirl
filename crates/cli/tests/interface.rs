@@ -21,7 +21,7 @@ fn capabilities_are_machine_readable_and_truthful() {
         .unwrap();
     assert!(out.status.success());
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(v["capabilities"].as_array().unwrap().len(), 8);
+    assert_eq!(v["capabilities"].as_array().unwrap().len(), 9);
     let webp = v["capabilities"]
         .as_array()
         .unwrap()
@@ -48,6 +48,15 @@ fn capabilities_are_machine_readable_and_truthful() {
     assert_eq!(avif["supports_metadata_retention"], false);
     assert_eq!(avif["supports_icc"], false);
     assert_eq!(avif["supports_target_bytes"], false);
+    let jxl = v["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["output_format"] == "jxl")
+        .unwrap();
+    assert_eq!(jxl["supports_quality"], false);
+    assert_eq!(jxl["supports_metadata_retention"], false);
+    assert_eq!(jxl["supports_icc"], false);
     assert_eq!(webp["supports_target_bytes"], true);
     assert_eq!(webp["target_requires_lossy"], true);
     assert_eq!(
