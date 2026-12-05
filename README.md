@@ -13,7 +13,7 @@
 
 ![Filewirl — All your file tools. One app.](assets/brand/readme-header.svg)
 
-Filewirl is a free, open-source desktop file utility being built to convert, compress, edit and organize everyday files. The toolkit covers images, PDFs, video, audio, documents, archives, developer utilities and repeatable workflows. A contextual **Wirl** brings quick actions to your files; Studio provides a workspace for larger jobs.
+Filewirl is a free, open-source desktop app that converts, compresses, edits and organises everyday files offline: images, PDFs, documents, slides, spreadsheets, data, archives, audio and video, plus file utilities such as checksums, duplicate finding and batch renaming. Files are never uploaded and originals are never changed. A contextual **Wirl** brings quick actions to your files; Studio provides a workspace for larger jobs.
 
 A [macOS developer-preview DMG](https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.1.0-preview.2) is available for Apple silicon and Intel on macOS 13 or later. It is ad-hoc signed and not notarized; macOS may require approval before opening. Windows/Linux installers and distribution signing remain in progress. The processing core, CLI and desktop development bundle can also be [built from source](CONTRIBUTING.md).
 
@@ -41,6 +41,11 @@ A [macOS developer-preview DMG](https://github.com/RohitPulamarasetty/filewirl/r
 - Grayscale, exposure, contrast and saturation, plus a chosen JPEG background. Supported RGB colour profiles are retained.
 - Safe output naming, original-file preservation, cancellation and per-file batch results.
 - Image inspection and streaming SHA-256 checksums.
+- Documents and slides: Word (DOCX/DOCM), OpenDocument, RTF, Markdown, HTML, text, EPUB and PowerPoint (PPTX) or OpenDocument slides convert to PDF, DOCX, ODT, HTML, Markdown, RTF or text, with headings, lists, tables, links and speaker notes. Documents, slides and sheets merge into one file, and pictures and media inside Office files can be saved. PDFs written by Filewirl embed subsets of installed system fonts, so Greek, Cyrillic, CJK, Hangul, Devanagari, Arabic and Hebrew (right to left) and symbols appear correctly; only characters no installed font can draw become “?”, and a notice says how many. Converted documents use Filewirl’s clean layout, not the original page design. Legacy .doc and .ppt are not supported.
+- Spreadsheets and data: Excel (XLSX, XLSM, XLSB, XLS), OpenDocument sheets, CSV and TSV convert to XLSX, CSV, JSON, HTML, Markdown, PDF and more, and merge into one workbook. CSV files merge by header, split into parts and get cleaned of blank and duplicate rows. JSON, JSON Lines, YAML, TOML and XML convert between each other and pretty-print or minify with validation; text encodings convert to UTF-8; Base64 encodes and decodes.
+- Archives: create ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2 and TAR.XZ; extract those plus single GZ, BZ2 and XZ files into a new folder with path-traversal and size protections; repack between formats. ZIP and 7Z can be protected with AES-256, and protected ZIP and 7Z archives open with their password, which is never stored. RAR is not supported.
+- Audio and video: audio reads MP3, M4A, AAC, WAV, FLAC, OGG Vorbis, AIFF and CAF, and the soundtrack of MP4, MOV, M4V, MKV and WebM. It saves WAV everywhere and FLAC, M4A (AAC), Apple Lossless, AIFF and CAF with the encoders built into macOS, with trimming, volume, normalising, fades, resampling and joining. MP4, MOV and M4V re-encode as H.264, HEVC or ProRes, resize and trim on macOS. MP3 and Opus output and video to GIF are not available.
+- File utilities: SHA-256/SHA-512/SHA-1/MD5 checksum lists and verification against SHA256SUMS-style lists, duplicate and similar-picture reports (nothing is deleted), file comparison with text differences, batch renaming with a preview (to copies by default, or in place with rollback), file reports that flag wrong extensions, and splitting and rejoining large files.
 
 ```sh
 cargo run -p filewirl-cli -- convert photo.jpg --to webp
@@ -58,6 +63,11 @@ cargo run -p filewirl-cli -- pdf protect report.pdf --new-password "correct hors
 cargo run -p filewirl-cli -- pdf unlock report-protected.pdf --password "correct horse"
 cargo run -p filewirl-cli -- inspect photo.jpg
 cargo run -p filewirl-cli -- checksum download.zip
+cargo run -p filewirl-cli -- tool --list
+cargo run -p filewirl-cli -- tool document-convert notes.docx --to pdf
+cargo run -p filewirl-cli -- tool data-convert config.yaml --to json --options '{"pretty":true}'
+cargo run -p filewirl-cli -- tool archive-create report.pdf data.csv --to 7z
+cargo run -p filewirl-cli -- tool duplicates ~/Pictures/Trip
 ```
 
 Use the toolchain in `rust-toolchain.toml`. See [contributing](CONTRIBUTING.md) for builds/tests and the [processing architecture](docs/architecture.md) for format, colour, resource and cancellation limits.

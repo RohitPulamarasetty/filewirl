@@ -28,6 +28,26 @@ struct Cli {
 enum Command {
     /// Show exact currently implemented conversion capabilities.
     Capabilities,
+    /// Run a document, spreadsheet, data, archive, audio, video or file
+    /// utility tool, such as `document-convert`, `archive-create` or
+    /// `duplicates`. `filewirl tool --list` shows every tool id.
+    Tool {
+        /// A tool id; omit with --list.
+        #[arg(required_unless_present = "list")]
+        tool: Option<String>,
+        inputs: Vec<PathBuf>,
+        /// Target format as an extension, such as pdf, docx, csv, 7z or m4a.
+        #[arg(long)]
+        to: Option<String>,
+        #[arg(long)]
+        output_dir: Option<PathBuf>,
+        /// Further settings as JSON, shared with Studio, such as '{"pretty":true}'.
+        #[arg(long, default_value = "{}")]
+        options: String,
+        /// List the tool ids with their inputs and outputs.
+        #[arg(long)]
+        list: bool,
+    },
     /// Combine ordered images into a verified PDF; JSON options are shared with Studio.
     ImagesToPdf {
         #[arg(required = true)]
@@ -365,6 +385,14 @@ fn main() -> ExitCode {
     }
     match cli.command {
         Command::Pdf { command } => pdf::run(command, &cancel),
+        Command::Tool {
+            tool,
+            inputs,
+            to,
+            output_dir,
+            options,
+            list,
+        } => run_tool(tool, inputs, to, output_dir, &options, list, &cancel),
         Command::ImagesToPdf {
             input,
             output_dir,
@@ -967,6 +995,63 @@ fn worker(cancel: &Cancellation) -> ExitCode {
 fn fail(error: &str, message: impl std::fmt::Display) -> ExitCode {
     emit(&json!({"protocol":1,"event":"failed","error":error,"message":safe_message(message)}));
     ExitCode::FAILURE
+}
+
+/// `filewirl tool`: the file tools for people at a terminal.
+fn run_tool(
+    tool: Option<String>,
+    inputs: Vec<PathBuf>,
+    to: Option<String>,
+    output_dir: Option<PathBuf>,
+    options: &str,
+    list: bool,
+    cancel: &Cancellation,
+) -> ExitCode {
+    if list {
+        // Image and PDF tools have their own commands.
+        for t in filewirl_core::tool_capabilities()
+            .into_iter()
+            .filter(|t| !matches!(t.category, "images" | "pdf") && t.id != "checksum")
+        {
+            let to = if t.output_formats.is_empty() {
+                String::new()
+            } else {
+                format!(" (--to {})", t.output_formats.join(", "))
+            };
+            println!("{:<18} {}{to}", t.id, t.description);
+        }
+        return ExitCode::SUCCESS;
+    }
+    let mut options: filewirl_core::files::FileToolOptions = match serde_json::from_str(options) {
+        Ok(v) => v,
+        Err(e) => return fail("invalid_request", format!("Invalid --options: {e}")),
+    };
+    if to.is_some() {
+        options.to = to;
+    }
+    // The engine works with absolute paths, as Studio sends them.
+    let absolute = |p: PathBuf| std::path::absolute(&p).unwrap_or(p);
+    let inputs = inputs.into_iter().map(absolute).collect();
+    let output_dir = output_dir.map(absolute);
+    let request = filewirl_core::files::FileToolRequest {
+        protocol: 1,
+        operation: "file_tool".into(),
+        tool: tool.unwrap_or_default(),
+        inputs,
+        output_dir,
+        options,
+    };
+    let _lease = match worker_gate::acquire(cancel) {
+        Ok(v) => v,
+        Err(e) => return fail(e.code(), &e),
+    };
+    match filewirl_core::files::run_file_tool(&request, cancel, &|_| {}) {
+        Ok(result) => {
+            emit(&json!({"protocol":1,"event":"completed","result":result}));
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail(e.code(), &e),
+    }
 }
 
 /// Documents, spreadsheets, presentations, data, archives, audio and video.

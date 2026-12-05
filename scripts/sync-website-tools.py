@@ -52,7 +52,7 @@ FEATURE_ICONS={
  'audio-convert':'audio','audio-compress':'compress','audio-trim':'trim','audio-merge':'pdf-merge','audio-normalize':'adjust','audio-transcribe':'transcribe',
  'doc-office':'document','doc-transform':'convert','doc-markdown':'text','doc-text':'text','doc-spreadsheets':'sheet','doc-data':'data','doc-combine':'combine','doc-ebook':'document','doc-slides':'document','doc-media':'image','doc-sheet-merge':'combine','doc-csv-merge':'combine','doc-csv-split':'split','doc-csv-clean':'adjust','doc-data-format':'text',
  'archive-create':'archive','archive-convert':'convert','archive-extract':'folder','archive-compress':'compress','archive-preview':'preview',
- 'file-rename':'rename','file-checksum':'checksum','file-duplicates':'duplicates','file-inspect':'preview','file-metadata':'metadata','file-qr':'qr','file-encoding':'text','file-base64':'data','file-developer':'data',
+ 'file-rename':'rename','file-checksum':'checksum','file-duplicates':'duplicates','file-inspect':'preview','file-metadata':'metadata','file-qr':'qr','file-encoding':'text','file-base64':'data','file-developer':'data','file-compare':'duplicates','file-split':'split','file-join':'combine','file-hashes':'checksum','hash-verify':'checksum',
  'flow-batch':'batch','flow-presets':'adjust','flow-reusable':'workflow','flow-watch':'folder','flow-palette':'keyboard','flow-context':'drop','flow-drop':'drop','flow-shortcuts':'keyboard','flow-manager':'folder','flow-tray':'menubar','flow-studio':'studio','flow-custom':'workflow',
 }
 CATEGORY_ICONS={'images':'image','pdfs':'pdf','video':'video','audio':'audio','documents':'document','archives':'archive','utilities':'checksum','workflows':'workflow'}

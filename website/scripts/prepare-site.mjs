@@ -42,14 +42,14 @@ const pages = [
   [
     "index.html",
     "/",
-    "Filewirl — Offline image and PDF tools",
-    "Convert, compress, resize and watermark images, and organise, merge and protect PDFs, on your own computer. Free, open source and offline; originals stay untouched. macOS developer preview available.",
+    "Filewirl — Offline file converter and toolkit for Mac",
+    "Convert and edit images, PDFs, documents, spreadsheets, archives, audio and video on your own computer. Free, open source and offline; files are never uploaded and originals stay untouched. macOS developer preview available.",
   ],
   [
     "features.html",
     "/features.html",
-    "Filewirl features — Offline image and PDF tools",
-    "Explore Filewirl's image tools, PDF organising, merging, splitting, compression and protection, task search and SHA-256 verification, with supported formats and what the published preview includes.",
+    "Filewirl features — Offline tools for images, PDFs, documents, archives and media",
+    "Every Filewirl tool with its formats: images, PDFs, Word and OpenDocument files, slides, spreadsheets and data, ZIP and 7Z archives, audio, video and file utilities, and what the published preview includes.",
   ],
 ];
 for (const [file, path, title, description] of pages) {
@@ -77,6 +77,22 @@ for (const [file, path, title, description] of pages) {
     /https:\/\/raw.githubusercontent.com\/RohitPulamarasetty\/filewirl\/main\/website\/assets\/social-preview.png/g,
     `${origin}/assets/social-preview.png`,
   );
+  // The FAQ structured data is read from the visible questions, so the two
+  // can never disagree.
+  const plain = (t) =>
+    t
+      .replace(/<[^>]+>/g, "")
+      .replace(/&amp;/g, "&")
+      .replace(/\s+/g, " ")
+      .trim();
+  const faqBlock = html.match(/<div class="workflow-questions" id="faq">([\s\S]*?)<\/div>/);
+  const faq = faqBlock
+    ? [
+        ...faqBlock[1].matchAll(
+          /<details><summary>([\s\S]*?)<\/summary><p>([\s\S]*?)<\/p><\/details>/g,
+        ),
+      ].map((m) => [plain(m[1]), plain(m[2])])
+    : [];
   const graph = [
     {
       "@type": "WebSite",
@@ -103,7 +119,19 @@ for (const [file, path, title, description] of pages) {
       },
     },
     ...(path === "/"
-      ? []
+      ? faq.length
+        ? [
+            {
+              "@type": "FAQPage",
+              "@id": `${origin}/#faq`,
+              mainEntity: faq.map(([name, text]) => ({
+                "@type": "Question",
+                name,
+                acceptedAnswer: { "@type": "Answer", text },
+              })),
+            },
+          ]
+        : []
       : [
           {
             "@type": "BreadcrumbList",
