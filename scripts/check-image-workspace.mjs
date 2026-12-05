@@ -3,9 +3,22 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, stat, mkdir } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
-import { chromium } from "../website/node_modules/playwright/index.mjs";
+import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
+// Output formats are one-click chips when suggested, otherwise in the searchable list.
+async function chooseFormat(page, name) {
+  const chip = page.locator(".format-quick").getByRole("button", { name, exact: true });
+  if (await chip.count()) return chip.click();
+  await page.getByRole("combobox", { name: "Output format", exact: true }).click();
+  // Match the option's label exactly, so "JPEG" does not also match "JPEG XL".
+  await page
+    .locator(".choice-popup")
+    .getByRole("option")
+    .filter({ has: page.locator(".choice-text > span", { hasText: new RegExp(`^${name}$`) }) })
+    .click();
+}
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 const root = resolve(import.meta.dirname, "..");
+const registry = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"));
 const web = resolve(
   process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"),
 );
@@ -51,16 +64,19 @@ const preview =
   );
 let browser;
 try {
-  browser = await chromium.launch({
+  const webkitRun=process.env.FILEWIRL_TEST_BROWSER==="webkit";
+  browser = await (webkitRun ? webkit : chromium).launch({
     headless: true,
-    ...(process.env.FILEWIRL_CHROMIUM
+    ...(!webkitRun && process.env.FILEWIRL_CHROMIUM
       ? { executablePath: process.env.FILEWIRL_CHROMIUM }
       : {}),
   });
-  for (const width of [1160, 760])
+  for (const width of process.env.FILEWIRL_UI_WIDTHS?.split(",").map(
+    Number,
+  ) ?? [1160, 760, 360])
     for (const theme of ["light", "dark"]) {
       const context = await browser.newContext({
-        viewport: { width, height: width === 760 ? 580 : 850 },
+        viewport: { width, height: width <= 760 ? 580 : 850 },
         colorScheme: theme,
         hasTouch: true,
         reducedMotion: "reduce",
@@ -106,12 +122,25 @@ try {
                 window.__dropUpdates.onmessage({ state: "cancelled" });
                 return null;
               }
+              if (command === "image_pdf_layout") {
+                window.__pdfLayouts ??= [];window.__pdfLayouts.push(args);
+                return args.items.map((_,i)=>({width:595.2756,height:841.8898,placements:[{input_index:i,x:28,y:300,width:539,height:300,clip:[28,28,539,786]}]}));
+              }
+              if (command === "create_image_pdf") {
+                window.__pdfSaves ??= [];window.__pdfSaves.push(args);
+                args.progress.onmessage({stage:"reading",completed:1,total:args.items.length});
+                return {id:"pdf-token",name:"Images.pdf",pages:args.items.length,images:args.items.length,bytes:4500,files:1,directory:false};
+              }
+              if (command === "open_result") {window.__opened=args.id;return null;}
+              if (command === "open_wirl_settings") {window.__wirlSettingsOpened=true;return null;}
+              if (command === "compatible_image_tools") return ["convert","compress","resize","crop","rotate","adjust","watermark","canvas","metadata","redact","palette","icons","images-pdf"];
               if (command === "selection")
-                return { files: [], smoke: false, checksum: false };
+                return { files: [], smoke: false, checksum: false, host_settings: true };
               if (command === "choose_output_directory")
                 return { id: "output-folder-token", name: "Exports" };
               if (command === "choose_watermark")
                 return { ...file, id: "watermark-token", name: "logo.png" };
+              if (command === "utility_selection") return [];
               if (command === "animation_selection") return null;
               if (command === "choose_animation")
                 return {
@@ -276,9 +305,11 @@ try {
                   if (window.__editCancelled) throw "Cancelled.";
                   return {
                     input_id: args.id,
-                    width: 256,
-                    height: 256,
-                    bytes: 12345,
+                    width: window.__sameSizePreview ? 512 : 256,
+                    height: window.__sameSizePreview ? 512 : 256,
+                    bytes: Math.min(12345, args.options.target_bytes ?? 12345),
+                    webp_compression: args.options.webp_compression,
+                    quality: args.options.quality,
                     image: preview,
                     metadata_retained: [],
                   };
@@ -310,6 +341,53 @@ try {
                   cancelled: false,
                 };
               }
+              if (command.startsWith("history_")) {
+                const view = (window.__historyView ??= { enabled: true, retention_days: 90, available: true, entries: [] });
+                window.__historyCalls ??= [];
+                window.__historyCalls.push([command, args]);
+                if (command === "history_list") return structuredClone(view);
+                if (command === "history_record") {
+                  if (!view.enabled) return false;
+                  const r = args.record;
+                  view.entries.unshift({ id: `h${view.entries.length}`, at_ms: Date.now(), operation: r.operation, title: r.title, files: r.files, failed: r.failed, cancelled: r.cancelled, input_formats: r.input_formats, output_formats: ["webp"], input_bytes: r.input_bytes, output_bytes: r.outputs.reduce((n, o) => n + o.bytes, 0), folder: "Pictures", outputs: r.outputs.map((o) => ({ name: "saved.webp", bytes: o.bytes, width: o.width, height: o.height, available: true })), settings: r.settings });
+                  return true;
+                }
+                if (command === "history_remove") view.entries = view.entries.filter((e) => e.id !== args.id);
+                if (command === "history_clear") view.entries = [];
+                if (command === "history_configure") Object.assign(view, { enabled: args.enabled, retention_days: args.retentionDays });
+                return null;
+              }
+              if (command === "subscribe_pdf_drop" || command === "enable_pdf_drop" || command === "subscribe_interface_zoom") return null;
+              if (command === "pdf_pages") {
+                window.__pdfDrawn ??= [];
+                window.__pdfDrawn.push(structuredClone(args));
+                const sheet = (n) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="60" height="85"><rect width="60" height="85" fill="#fff"/><text x="30" y="50" font-size="30" text-anchor="middle">${n}</text></svg>`)}`;
+                return args.pages.map((n) => ({ page: n, width: 60, height: 85, picture: sheet(n) }));
+              }
+              if (["pdf_selection", "choose_pdfs", "remove_pdf", "clear_pdfs", "save_pdf", "unlock_pdf"].includes(command)) {
+                const docs = (window.__pdfDocs ??= []);
+                window.__pdfCalls ??= [];
+                window.__pdfCalls.push([command, command === "save_pdf" ? structuredClone(args.request) : structuredClone(args ?? null)]);
+                const make = (id, name, pages) => ({ id, name, info: { pages, version: "1.7", bytes: 120000 * pages, title: name === "report.pdf" ? "Quarterly report" : null, author: null, subject: null, keywords: null, creator: "Writer", producer: null, xmp: true, outlines: name === "report.pdf", forms: false, tagged: false, protected: name === "locked.pdf", links: false, sizes: Array.from({ length: pages }, (_, i) => (i === 1 ? [842, 595, 0] : [595, 842, 0])) } });
+                if (command === "pdf_selection") return structuredClone(docs);
+                if (command === "choose_pdfs") {
+                  const next = args.append ? [...docs] : [];
+                  for (const doc of [make("pdf-a", "report.pdf", 4), make("pdf-b", "appendix.pdf", 2)].slice(0, args.append ? 2 : window.__pdfFirstChoice ?? 2))
+                    if (!next.some((d) => d.id === doc.id)) next.push(doc);
+                  window.__pdfDocs = next;
+                  return { documents: structuredClone(next), rejected: args.append ? [] : [{ name: "locked.pdf", message: "This PDF is protected. Enter its password to open it.", locked: "lock-1" }, { name: "notes.txt", message: "Only PDF files open here.", locked: null }] };
+                }
+                if (command === "unlock_pdf") {
+                  if (args.id !== "lock-1" || args.password !== "secret") throw "That password doesn't open this PDF.";
+                  return structuredClone((window.__pdfDocs = [...docs, make("pdf-c", "locked.pdf", 3)]));
+                }
+                if (command === "remove_pdf") return structuredClone((window.__pdfDocs = docs.filter((d) => d.id !== args.id)));
+                if (command === "clear_pdfs") return (window.__pdfDocs = []), null;
+                const r = args.request;
+                args.progress.onmessage({ stage: "validating" });
+                const split = r.mode === "split" || r.mode === "images";
+                return { id: `pdf-out-${(window.__pdfSaves = (window.__pdfSaves ?? 0) + 1)}`, name: r.mode === "images" ? "report-images" : split ? "report-split" : `${r.options.name ?? "report-edited"}.pdf`, pages: split ? 4 : r.pages.reduce((n, p) => n + p.last - p.first + 1, 0), files: split ? 4 : 1, bytes: r.options.images ? 180000 : 90000, source_bytes: 480000, images: r.options.images ? 3 : 0, directory: split, protected: !!r.options.protect };
+              }
               if (command === "clear_selection") return null;
               throw Error(`Unexpected IPC: ${command}`);
             },
@@ -320,14 +398,138 @@ try {
       const page = await context.newPage(),
         errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
+      const openNavigation = async () => {
+        if (
+          await page
+            .getByRole("button", { name: "Expand sidebar", exact: true })
+            .isVisible()
+        )
+          await page
+            .getByRole("button", { name: "Expand sidebar", exact: true })
+            .click();
+      };
+      const collection=async(name)=>{await page.getByRole('combobox',{name:'Tool collection',exact:true}).click();await page.getByRole('option',{name,exact:true}).click();};
+      const selectWorkspace = async (name) => {
+        if(name==='Animation frames'){await page.keyboard.press('Control+k');await page.getByRole('dialog',{name:'Search Filewirl'}).getByRole('combobox').fill('gif frames');await page.keyboard.press('Enter');return;}
+        // Sidebar entries only; the breadcrumb also offers an "Images" link back.
+        const control = page.getByRole("complementary", { name: "Studio navigation" }).getByRole("button", { name, exact: true });
+        if (!(await control.isVisible())) await openNavigation();
+        await control.click();
+        if(name==='Images')await page.getByRole('button',{name:'Full image editor',exact:true}).click();
+      };
       await page.goto(base);
       await page.waitForLoadState("networkidle");
+      await selectWorkspace("Home");
+      await page.getByRole("heading", { name: "What would you like to do?", exact: true }).waitFor();
+      assert.equal(await page.locator(".home-tool").count(), 6);
+      await selectWorkspace("All tools");
+      await page.getByRole("heading", { name: "All tools", exact: true }).waitFor();
+      assert.equal(await page.getByRole("region", { name: "Available tools" }).locator(".catalog-open").count(), registry.length);
+      assert.equal(await page.locator(".theme-system").count(), 0);
+      await selectWorkspace("Settings");
+      await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
+      assert(await page.getByRole("radiogroup", { name: "Theme", exact: true }).getByRole("radio", { name: "System", exact: true }).isChecked());
+      // Application interface scale: Cmd/Ctrl +, -, 0 and the Settings control.
+      {
+        const mod = await page.evaluate(() => /Mac/.test(navigator.platform)) ? "Meta" : "Control";
+        const scale = () => page.evaluate(() => document.documentElement.dataset.interfaceScale);
+        await page.keyboard.press(`${mod}+Equal`);
+        assert.equal(await scale(), "1.1");
+        await page.keyboard.press(`${mod}+Shift+Equal`);
+        assert.equal(await scale(), "1.25");
+        await page.keyboard.press(`${mod}+Minus`);
+        assert.equal(await scale(), "1.1");
+        assert.equal(await page.evaluate(() => localStorage.getItem("filewirl-interface-scale")), "1.1");
+        assert.equal(await page.getByRole("group", { name: "Interface size" }).locator("output").textContent(), "110%");
+        await page.keyboard.press(`${mod}+Digit0`);
+        assert.equal(await scale(), "1");
+        await page.getByRole("button", { name: "Larger interface", exact: true }).click();
+        assert.equal(await scale(), "1.1");
+        await page.getByRole("group", { name: "Interface size" }).getByRole("button", { name: "Reset", exact: true }).click();
+        assert.equal(await scale(), "1");
+        for (let i = 0; i < 12; i++) await page.keyboard.press(`${mod}+Minus`);
+        assert.equal(await scale(), "0.75");
+        await page.keyboard.press(`${mod}+Digit0`);
+      }
+      await page.getByRole("button",{name:"Open Wirl settings",exact:true}).click();
+      assert.equal(await page.evaluate(()=>window.__wirlSettingsOpened),true);
+      assert.deepEqual((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations.map(v => v.id), []);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      await selectWorkspace("Home");
+      assert.deepEqual((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations.map(v => v.id), []);
+      if (process.env.FILEWIRL_CAPTURE_DIR) {
+        await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });
+        await page.screenshot({ path: resolve(process.env.FILEWIRL_CAPTURE_DIR, `home-${width}-${theme}.png`) });
+      }
+      // Sidebar search, keyboard navigation and persisted compact state use the real UI.
+      if (
+        await page
+          .getByRole("button", { name: "Expand sidebar", exact: true })
+          .isVisible()
+      )
+        await page
+          .getByRole("button", { name: "Expand sidebar", exact: true })
+          .click();
+      if (
+        await page
+          .getByRole("button", { name: "Close navigation", exact: true })
+          .isVisible()
+      ) {
+        await page
+          .getByRole("button", { name: "Close navigation", exact: true })
+          .click();
+      } else {
+        await page
+          .getByRole("button", { name: "Collapse sidebar", exact: true })
+          .click();
+      }
+      assert.equal(
+        await page
+          .locator(".studio")
+          .evaluate((el) => el.classList.contains("sidebar-collapsed")),
+        true,
+      );
+      await page.reload();
       await page
-        .getByRole("button", { name: "+ Choose images", exact: true })
+        .getByRole("button", { name: "Expand sidebar", exact: true })
+        .waitFor();
+      // Ctrl/Cmd K opens the palette from anywhere, even with compact navigation.
+      await selectWorkspace("History");
+      await page.keyboard.press("Control+k");
+      const palette = page.getByRole("dialog", { name: "Search Filewirl" });
+      const toolSearch = palette.getByRole("combobox", { name: "Find the right tool" });
+      await toolSearch.waitFor();
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("role")), "combobox");
+      await toolSearch.fill("zzqxv");
+      await palette.getByText(/No tool matches/).waitFor();
+      await toolSearch.fill("sha256");
+      assert.match((await palette.getByRole("option").first().textContent()).trim(), /^Verify a file/);
+      assert.deepEqual((await new AxeBuilder({ page }).include(".command-palette").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations.map((v) => v.id), []);
+      await page.keyboard.press("Escape");
+      await palette.waitFor({ state: "hidden" });
+      await page.keyboard.press("Control+3");
+      await page
+        .getByRole("heading", { name: "PDF tools", exact: true })
+        .waitFor();
+      await selectWorkspace("Animation frames");
+      await page
+        .getByRole("heading", { name: "Inspect a GIF", exact: true })
+        .waitFor();
+      await page.keyboard.press("Control+2");
+      await page.getByRole('button',{name:'Full image editor',exact:true}).click();
+      await page
+        .getByRole("heading", { name: "Image tools", exact: true })
+        .waitFor();
+
+      await page
+        .getByRole("button", { name: "Choose images", exact: true })
         .click();
       await page.locator(".image-stage img").waitFor();
+      // Filmstrips deliberately load thumbnails only when they enter the viewport.
+      await page.locator('.file-list .file-item').last().scrollIntoViewIfNeeded();
+      await page.locator('.file-list .file-item').first().scrollIntoViewIfNeeded();
       await page.waitForFunction(
-        () => document.querySelectorAll(".file-glyph img").length === 2,
+        () => document.querySelectorAll(".file-list .file-glyph img").length === 2,
       );
       assert.equal(
         await page.evaluate(() => window.__previewMaximum),
@@ -335,7 +537,7 @@ try {
         "Foreground previews and thumbnails share admission",
       );
       assert.ok(
-        await page.locator(".file-glyph").evaluateAll((elements) =>
+        await page.locator(".file-list .file-glyph").evaluateAll((elements) =>
           elements.every((element) => {
             const bounds = element.getBoundingClientRect();
             return bounds.width <= 40 && bounds.height <= 40;
@@ -354,8 +556,20 @@ try {
           (request) => Object.keys(request).sort().join() === "id,maxEdge",
         ),
       );
-      const zoom = page.getByRole("combobox", { name: "Preview zoom" });
-      await zoom.selectOption("400");
+      const webpMode = page.getByRole("combobox", {
+        name: "WebP compression",
+        exact: true,
+      });
+      await webpMode.selectOption("lossy");
+      const webpQuality = page.getByRole("slider", { name: /WebP quality/ });
+      await webpQuality.evaluate((el) => {
+        el.value = "35";
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await webpMode.selectOption("lossless");
+      assert.equal(await webpQuality.count(), 0);
+      const zoom = page.getByRole("spinbutton", { name: "Zoom percentage" });
+      await zoom.fill("400");await zoom.press("Tab");
       const panButton = page.getByRole("button", { name: /^Center Original/ });
       await panButton.focus();
       await page.waitForFunction(() => {
@@ -400,7 +614,7 @@ try {
             `zoom-${width}-${theme}.png`,
           ),
         });
-      await zoom.selectOption("fit");
+      await page.getByRole("button",{name:"Fit",exact:true}).click();
       await page.waitForFunction(() => {
         const pane = document.querySelector(".preview-viewport"),
           image = pane.querySelector("img");
@@ -487,9 +701,12 @@ try {
         .getByRole("button", { name: "Cancel operation", exact: true })
         .click();
       await page.waitForFunction(() =>
-        document
-          .querySelector('[role="status"][aria-live="polite"]')
-          ?.textContent.includes("Preview stopped"),
+        [
+          ...document.querySelectorAll('[role="status"][aria-live="polite"]'),
+        ].some(
+          (el) =>
+            el.checkVisibility() && el.textContent.includes("Preview stopped"),
+        ),
       );
       assert.equal(await page.locator(".result-note").count(), 0);
       assert.equal(await page.evaluate(() => window.__previewMaximum), 1);
@@ -519,7 +736,7 @@ try {
         "Trial numbering matches the selected image's batch position",
       );
       await page.locator(".file-item").nth(0).click();
-      await page.getByRole("button", { name: "PNG", exact: true }).click();
+      await chooseFormat(page, "PNG");
       const pngEffort = page.getByRole("combobox", {
         name: "PNG compression",
         exact: true,
@@ -550,13 +767,36 @@ try {
             `png-${width}-${theme}.png`,
           ),
         });
-      await page.getByRole("button", { name: "WebP", exact: true }).click();
+      await chooseFormat(page, "WebP");
       assert.equal(
         await pngEffort.count(),
         0,
         "PNG compression is scoped to PNG output",
       );
-      await page.getByRole("button", { name: "ICO", exact: true }).click();
+      // The format list is searchable by extension and remembers recent choices.
+      await page.getByRole("combobox", { name: "Output format", exact: true }).click();
+      await page.getByRole("combobox", { name: "Search output format" }).fill("tif");
+      assert.deepEqual(
+        await page.locator(".choice-popup [role=option] .choice-text > span").allTextContents(),
+        ["TIFF"],
+      );
+      await page.getByRole("combobox", { name: "Search output format" }).press("Escape");
+      await chooseFormat(page, "AVIF");
+      await page.getByRole("slider", { name: /AVIF quality/ }).waitFor();
+      assert.equal(
+        JSON.parse(await page.evaluate(() => localStorage.getItem("filewirl-recent-formats")))[0],
+        "avif",
+      );
+      // Lossless JPEG XL has no quality setting to show.
+      await chooseFormat(page, "JPEG XL");
+      assert.equal(await page.getByRole("slider", { name: /quality/i }).count(), 0);
+      // HEIC is offered where the browser reports macOS, with its own quality.
+      if (/Mac/.test(await page.evaluate(() => navigator.userAgent))) {
+        await chooseFormat(page, "HEIC");
+        await page.getByRole("slider", { name: /HEIC quality/ }).waitFor();
+      }
+      await chooseFormat(page, "WebP");
+      await chooseFormat(page, "ICO");
       const iconSizes = page.getByRole("textbox", {
         name: "Icon sizes",
         exact: true,
@@ -612,8 +852,8 @@ try {
             `ico-${width}-${theme}.png`,
           ),
         });
-      await page.getByRole("button", { name: "WebP", exact: true }).click();
-      await page.getByRole("button", { name: "GIF", exact: true }).click();
+      await chooseFormat(page, "WebP");
+      await chooseFormat(page, "GIF");
       const gifAlpha = page.getByRole("combobox", {
         name: "GIF transparency",
         exact: true,
@@ -679,7 +919,7 @@ try {
         ),
         { mode: "preserve" },
       );
-      await page.getByRole("button", { name: "WebP", exact: true }).click();
+      await chooseFormat(page, "WebP");
       assert.equal(await gifAlpha.count(), 0);
       await page.getByRole("button", { name: "Before", exact: true }).click();
       await page
@@ -725,35 +965,51 @@ try {
       await field("X").fill("0");
       await field("Y").fill("0");
       const svg = page.locator(".crop-overlay");
-      const points = await svg.evaluate((svg) => {
-        const matrix = svg.getScreenCTM();
-        return [
-          { x: 30, y: 40 },
-          { x: 210, y: 180 },
-        ].map((p) => {
-          const point = svg.createSVGPoint();
-          point.x = p.x;
-          point.y = p.y;
-          const q = point.matrixTransform(matrix);
-          return { x: q.x, y: q.y };
-        });
-      });
+      const cropPoints = async () => {
+        await svg.scrollIntoViewIfNeeded();
+        return svg.evaluate((svg, wholePixels) => {
+          const matrix = svg.getScreenCTM();
+          return [
+            { x: 30, y: 40 },
+            { x: 210, y: 180 },
+          ].map((p) => {
+            const point = svg.createSVGPoint();
+            point.x = p.x;
+            point.y = p.y;
+            const q = point.matrixTransform(matrix);
+            return { x: wholePixels?Math.round(q.x):q.x, y: wholePixels?Math.round(q.y):q.y };
+          });
+        },webkitRun);
+      };
+      let points = await cropPoints();
+      const canvas=await svg.boundingBox();
+      assert(canvas.width>=200&&canvas.height>=200,"Short windows retain a usable crop canvas");
+      // WebKit delivers integer mouse coordinates. At reduced preview scale a
+      // screen pixel can span several source pixels; numeric fields stay exact.
+      const pointerCrop=await svg.evaluate((svg,points)=>{
+        const inverse=svg.getScreenCTM().inverse();
+        const [a,b]=points.map(p=>{const q=svg.createSVGPoint();q.x=p.x;q.y=p.y;const local=q.matrixTransform(inverse);return {x:Math.round(local.x),y:Math.round(local.y)};});
+        return {x:a.x,y:a.y,width:b.x-a.x,height:b.y-a.y};
+      },points);
       await page.mouse.move(points[0].x, points[0].y);
       await page.mouse.down();
       await page.mouse.move(points[1].x, points[1].y, { steps: 8 });
       await page.mouse.up();
-      assert.equal(await field("X").inputValue(), "30");
-      assert.equal(await field("Y").inputValue(), "40");
-      assert.equal(await field("Crop width").inputValue(), "180");
-      assert.equal(await field("Crop height").inputValue(), "140");
+      assert.equal(await field("X").inputValue(), String(pointerCrop.x));
+      assert.equal(await field("Y").inputValue(), String(pointerCrop.y));
+      assert.equal(await field("Crop width").inputValue(), String(pointerCrop.width));
+      assert.equal(await field("Crop height").inputValue(), String(pointerCrop.height));
       await field("Crop width").focus();
       await page.keyboard.press("ArrowUp");
-      assert.equal(await field("Crop width").inputValue(), "181");
+      assert.equal(await field("Crop width").inputValue(), String(pointerCrop.width+1));
       await run.click();
       assert.deepEqual(
         await page.evaluate(() => window.__cropRequests.at(-1).options.crop),
-        { x: 30, y: 40, width: 181, height: 140 },
+        {...pointerCrop,width:pointerCrop.width+1},
       );
+      points = await cropPoints();
+      // CDP touch injection is Chromium-only; WebKit covers mouse/keyboard.
+      if(!webkitRun) {
       const touch = await context.newCDPSession(page);
       await touch.send("Input.dispatchTouchEvent", {
         type: "touchStart",
@@ -788,6 +1044,7 @@ try {
       );
       assert.equal(await field("Crop height").inputValue(), "140");
       await touch.detach();
+      }
       const aspect = page.getByRole("combobox", {
         name: "Crop aspect",
         exact: true,
@@ -805,6 +1062,7 @@ try {
       assert.equal(await field("Crop height").inputValue(), "90");
 
       await aspect.selectOption("1:1");
+      points = await cropPoints();
       await page.mouse.move(points[0].x, points[0].y);
       await page.mouse.down();
       await page.mouse.move(points[1].x, points[1].y, { steps: 8 });
@@ -885,6 +1143,8 @@ try {
         true,
       );
 
+      if (!(await page.getByRole("checkbox", { name: "Adjust colours", exact: true }).isVisible()))
+        await page.getByText("More image edits", { exact: true }).click();
       await page
         .getByRole("checkbox", { name: "Adjust colours", exact: true })
         .check();
@@ -900,7 +1160,7 @@ try {
         await page.evaluate(
           () => window.__cropRequests.at(-1).options.adjustments,
         ),
-        { grayscale: true, exposure: 12, contrast: -25, saturation: 40 },
+        { grayscale: true, exposure: 12, contrast: -25, saturation: 40, sharpen: 0, denoise: 0, auto_levels: false },
       );
       await field("Exposure (EV)").fill("6");
       assert(await run.isDisabled());
@@ -928,7 +1188,7 @@ try {
       await page
         .getByRole("checkbox", { name: "Adjust colours", exact: true })
         .uncheck();
-      await page.getByRole("button", { name: "JPEG", exact: true }).click();
+      await chooseFormat(page, "JPEG");
       await page.getByLabel("JPEG background").evaluate((input) => {
         input.value = "#804020";
         input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -940,7 +1200,7 @@ try {
         ),
         [128, 64, 32],
       );
-      await page.getByRole("button", { name: "WebP", exact: true }).click();
+      await chooseFormat(page, "WebP");
       await page
         .getByRole("checkbox", { name: "Canvas size", exact: true })
         .check();
@@ -1087,6 +1347,7 @@ try {
       await page
         .getByRole("checkbox", { name: "Image watermark", exact: true })
         .uncheck();
+      await page.getByText("Export options", { exact: true }).click();
       await page
         .getByRole("combobox", { name: "Save new files", exact: true })
         .selectOption("folder");
@@ -1198,7 +1459,7 @@ try {
         });
       }
       await page.getByText("Colour palette", { exact: true }).click();
-      await page.getByText("Image metadata", { exact: true }).click();
+      await page.locator("summary").filter({hasText:/^Image metadata$/}).click();
       await page
         .getByRole("button", { name: "Inspect metadata", exact: true })
         .click();
@@ -1264,9 +1525,9 @@ try {
           .getByText("No GPS metadata found.", { exact: false })
           .isVisible(),
       );
-      await page.getByRole("button", { name: "BMP", exact: true }).click();
+      await chooseFormat(page, "BMP");
       assert(await run.isDisabled());
-      await page.getByRole("button", { name: "WebP", exact: true }).click();
+      await chooseFormat(page, "WebP");
       const metadataAudit = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
         .analyze();
@@ -1300,7 +1561,7 @@ try {
         .uncheck();
       await page.evaluate(() => (window.__comparisonResult = false));
       await run.click();
-      await page.getByText("Image metadata", { exact: true }).click();
+      await page.locator("summary").filter({hasText:/^Image metadata$/}).click();
 
       if (process.env.FILEWIRL_CAPTURE_DIR) {
         await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });
@@ -1331,8 +1592,8 @@ try {
         await page.evaluate(
           () => document.documentElement.scrollHeight > innerHeight,
         ),
-        false,
-        "Image settings must not scroll the entire window",
+        width <= 640 || page.viewportSize().height <= 680,
+        "Narrow or short windows scroll naturally; roomy desktop settings scroll beside the preview",
       );
       assert.equal(
         await page
@@ -1425,7 +1686,7 @@ try {
       assert.equal(await resizeToggle.isEnabled(), true);
       await resizeToggle.check();
       await resizeToggle.uncheck();
-      await page.getByRole("button", { name: "BMP", exact: true }).click();
+      await chooseFormat(page, "BMP");
       const singleRun = page.getByRole("button", {
         name: "Create new copy",
         exact: true,
@@ -1442,13 +1703,13 @@ try {
         ),
         "srgb",
       );
-      await page.getByRole("button", { name: "TIFF", exact: true }).click();
+      await chooseFormat(page, "TIFF");
       await singleRun.click();
       assert.equal(
         await page.evaluate(() => window.__cropRequests.at(-1).format),
         "tiff",
       );
-      await page.getByRole("button", { name: "WebP", exact: true }).click();
+      await chooseFormat(page, "WebP");
       await page
         .getByRole("combobox", { name: "Colour profile", exact: true })
         .selectOption("preserve");
@@ -1472,6 +1733,11 @@ try {
         ],
       });
       assert.equal(await resizeToggle.isDisabled(), true);
+      await drop({ state: "accepted", files: [{ id: "svg-token", name: "drawing.svg", info: { format: "svg", width: 40, height: 20, bytes: 350, alpha: true, icc: false, editable: true } }] });
+      await page.locator(".svg-policy").waitFor();
+      assert.match(await page.locator(".svg-policy").innerText(), /Filewirl Sans/);
+      assert.equal(await page.getByRole("button", { name: "SVG", exact: true }).count(), 0);
+
       await drop({
         state: "accepted",
         files: [
@@ -1519,9 +1785,8 @@ try {
       await page.locator(".comparison").waitFor();
       assert.equal(await compare.getAttribute("aria-pressed"), "true");
       assert.equal(await page.locator(".comparison figure").count(), 2);
-      await page
-        .getByRole("combobox", { name: "Preview zoom" })
-        .selectOption("200");
+      await page.getByRole("spinbutton",{name:"Zoom percentage"}).fill("200");
+      await page.getByRole("spinbutton",{name:"Zoom percentage"}).press("Tab");
       await page.waitForFunction(() =>
         [...document.querySelectorAll(".comparison .zoom-image")].every(
           (image) =>
@@ -1537,9 +1802,7 @@ try {
         zoomCompareAudit.violations.map((violation) => violation.id),
         [],
       );
-      await page
-        .getByRole("combobox", { name: "Preview zoom" })
-        .selectOption("fit");
+      await page.getByRole("button",{name:"Fit",exact:true}).click();
 
       assert.match(await page.locator(".comparison").innerText(), /512 × 512/);
       assert.match(await page.locator(".comparison").innerText(), /320 × 200/);
@@ -1565,7 +1828,7 @@ try {
         await page.evaluate(
           () => document.documentElement.scrollHeight > innerHeight,
         ),
-        false,
+        width <= 640 || page.viewportSize().height <= 680,
       );
       if (process.env.FILEWIRL_CAPTURE_DIR) {
         await page.screenshot({
@@ -1637,6 +1900,8 @@ try {
         await page.locator(".result-note").innerText(),
         /less than 1% smaller/,
       );
+      if (!(await page.locator(".theme-toggle").isVisible()))
+        await openNavigation();
       await page.locator(".theme-toggle").click();
       await page.reload();
       await page.waitForLoadState("networkidle");
@@ -1644,7 +1909,8 @@ try {
         await page.evaluate(() => StudioAppearance.theme()),
         theme === "light" ? "dark" : "light",
       );
-      await page.locator(".theme-system").click();
+      await selectWorkspace("Settings");
+      await page.getByRole("radiogroup", { name: "Theme", exact: true }).locator("label", { hasText: "System" }).click();
       assert.equal(
         await page.evaluate(() => StudioAppearance.preference()),
         "system",
@@ -1658,6 +1924,7 @@ try {
           return start(update);
         };
       });
+      await openNavigation();
       await page.locator(".theme-toggle").click();
       await page.waitForFunction(() => window.__captures === 1);
       await page.waitForFunction(
@@ -1693,14 +1960,13 @@ try {
           !document.documentElement.classList.contains("appearance-changing"),
       );
       await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.locator(".theme-system").click();
+      await selectWorkspace("Settings");
+      await page.getByRole("radiogroup", { name: "Theme", exact: true }).locator("label", { hasText: "System" }).click();
       assert.equal(
         await page.evaluate(() => StudioAppearance.preference()),
         "system",
       );
-      await page
-        .getByRole("button", { name: "Animation frames", exact: true })
-        .click();
+      await selectWorkspace("Animation frames");
       await page
         .getByRole("button", { name: "+ Choose GIF", exact: true })
         .click();
@@ -1812,11 +2078,9 @@ try {
         1,
         "Cancellation retains completed frames",
       );
-      await page.getByRole("button", { name: /^Images/ }).click();
+      await selectWorkspace("Images");
       assert.equal(await revealFrame.isVisible(), false);
-      await page
-        .getByRole("button", { name: "Animation frames", exact: true })
-        .click();
+      await selectWorkspace("Animation frames");
       assert(
         await revealFrame.isVisible(),
         "Completed frames stay available across workspace navigation",
@@ -1829,7 +2093,7 @@ try {
         .waitFor();
       assert(
         await page
-          .getByRole("button", { name: "Animation frames", exact: true })
+          .locator('#studio-navigation button[aria-label="Images"]')
           .isDisabled(),
       );
       await page
@@ -1844,9 +2108,496 @@ try {
         "Cancellation retains completed folders",
       );
 
+      await selectWorkspace("Images");
+      await page
+        .getByRole("button", { name: "Choose images", exact: true })
+        .click();
+      await page
+        .getByRole("combobox", { name: "WebP compression", exact: true })
+        .selectOption("lossy");
+      await page
+        .getByRole("checkbox", { name: "Set a size limit", exact: true })
+        .check();
+      const byteLimit = page.getByRole("spinbutton", {
+        name: "Maximum KB",
+        exact: true,
+      });
+      await byteLimit.fill("9.001");
+      await page
+        .getByRole("spinbutton", { name: "Minimum quality", exact: true })
+        .fill("35");
+      await page
+        .getByRole("checkbox", {
+          name: "Allow smaller dimensions",
+          exact: true,
+        })
+        .check();
+      await page
+        .getByRole("button", { name: "Preview selected image", exact: true })
+        .click();
+      await page.waitForFunction(
+        () => window.__editRequests.at(-1).options.target_bytes === 9001,
+      );
+      assert.equal(
+        await page.evaluate(
+          () => window.__editRequests.at(-1).options.min_quality,
+        ),
+        35,
+      );
+      assert.equal(
+        await page.evaluate(
+          () => window.__editRequests.at(-1).options.allow_downscale,
+        ),
+        true,
+      );
+      await byteLimit.fill("134217.729");
+      assert(
+        await page
+          .getByRole("button", { name: "Create 2 new copies", exact: true })
+          .isDisabled(),
+      );
+      await byteLimit.fill("0.001");
+      assert(
+        !(await page
+          .getByRole("button", { name: "Create 2 new copies", exact: true })
+          .isDisabled()),
+      );
+      await chooseFormat(page, "PNG");
+      assert.equal(await byteLimit.count(), 0);
+      await page
+        .getByRole("button", { name: "Update edit preview", exact: true })
+        .click();
+      await page.waitForFunction(
+        () => window.__editRequests.at(-1).format === "png",
+      );
+      assert.equal(
+        await page.evaluate(
+          () => window.__editRequests.at(-1).options.target_bytes,
+        ),
+        null,
+      );
+      if (width === 1160) {
+        for (const size of [
+          { width: 320, height: 568 },
+          { width: 480, height: 480 },
+          { width: 600, height: 720 },
+          { width: 900, height: 580 },
+          { width: 1920, height: 1080 },
+          { width: 2560, height: 1440 },
+        ]) {
+          await page.setViewportSize(size);
+          for (const key of ["1", "2", "3", "4"]) {
+            await page.keyboard.press(`Control+${key}`);
+            assert.equal(
+              await page.evaluate(
+                () => document.documentElement.scrollWidth > innerWidth,
+              ),
+              false,
+              `Workspace ${key} overflows at ${size.width}px`,
+            );
+          }
+          await page.keyboard.press("Control+2");
+          if (
+            process.env.FILEWIRL_CAPTURE_DIR &&
+            [320, 900, 1920].includes(size.width)
+          )
+            await page.screenshot({
+              path: resolve(
+                process.env.FILEWIRL_CAPTURE_DIR,
+                `responsive-${size.width}-${theme}.png`,
+              ),
+            });
+        }
+        await page.setViewportSize({ width: 480, height: 580 });
+        // The palette opens over a narrow window and Escape returns focus to where it was.
+        await page.getByRole("button", { name: "Expand sidebar", exact: true }).focus();
+        await page.keyboard.press("Control+k");
+        await page.getByRole("dialog", { name: "Search Filewirl" }).waitFor();
+        await page.keyboard.press("Escape");
+        await page.getByRole("dialog", { name: "Search Filewirl" }).waitFor({ state: "hidden" });
+        assert.equal(
+          await page
+            .getByRole("button", { name: "Expand sidebar", exact: true })
+            .evaluate((el) => el === document.activeElement),
+          true,
+          "Escape restores focus to where the user was",
+        );
+      }
+
+      await selectWorkspace("All tools");
+      const catalog=page.getByRole("region",{name:"Available tools"});
+      await catalog.getByRole("button",{name:"Favourite Images to PDF",exact:true}).click();
+      await collection("Favourites");
+      assert.equal(await catalog.locator(".catalog-open").count(),1);
+      await catalog.getByRole("button",{name:"Images to PDF",exact:true}).click();
+      await page.getByRole("heading",{name:"Images to PDF",exact:true}).waitFor();
+      const pdfSettings=page.getByRole("region",{name:"PDF settings"});
+      if(!(await pdfSettings.isVisible())) await page.getByRole("button",{name:"Choose images",exact:true}).click();
+      await page.getByRole("button",{name:"Create PDF",exact:true}).waitFor();
+      await page.waitForFunction(()=>!document.querySelector('.pdf-settings .run')?.disabled);
+      const pdfItems=page.locator(".pdf-order-item");
+      await pdfItems.nth(1).dragTo(pdfItems.nth(0));
+      await page.waitForFunction(()=>window.__pdfLayouts.at(-1).items[0].id==="second");
+      await page.getByRole("button",{name:"Move smaller.png later",exact:true}).click();
+      await page.waitForFunction(()=>window.__pdfLayouts.at(-1).items[0].id!=="second");
+      await page.getByRole("button",{name:"Move smaller.png earlier",exact:true}).click();
+      await page.waitForFunction(()=>window.__pdfLayouts.at(-1).items[0].id==="second");
+      await page.getByRole("button",{name:"Rotate smaller.png",exact:true}).click();
+      await page.waitForFunction(()=>window.__pdfLayouts.at(-1).items[0].rotate===90);
+      const margin=pdfSettings.getByRole("spinbutton",{name:"Margins (mm)",exact:true});
+      await margin.fill("");
+      assert(await page.getByRole("button",{name:"Create PDF",exact:true}).isDisabled());
+      await margin.fill("12");
+      await page.waitForFunction(()=>!document.querySelector('.pdf-settings .run')?.disabled);
+      await page.getByRole("button",{name:"Create PDF",exact:true}).click();
+      await page.getByRole("button",{name:"Open PDF",exact:true}).click();
+      assert.equal(await page.evaluate(()=>window.__opened),"pdf-token");
+      assert.equal(await page.evaluate(()=>window.__pdfSaves.at(-1).items[0].id),"second");
+      assert.equal(await page.evaluate(()=>window.__pdfSaves.at(-1).options.margin_mm),12);
+      await margin.fill("15");
+      await page.getByText("Saved with earlier settings. Create another PDF to apply your changes.",{exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      assert.deepEqual((await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21aa"]).analyze()).violations.map(v=>v.id),[]);
+      // New workspace contracts: history restores settings, intent search, resizing,
+      // focused canvas and file removal/order. Processing remains covered above.
+      await page.setViewportSize({width,height:850});
+      await selectWorkspace("All tools");
+      await collection("All tools");
+      const intent=catalog.getByRole('searchbox');
+      await intent.fill('Make image smaller');
+      // Smaller can mean fewer bytes or fewer pixels: both tools, compression first.
+      assert.deepEqual(await catalog.locator('.catalog-open').evaluateAll(b=>b.map(e=>e.getAttribute('aria-label'))),['Compress images','Resize images']);
+      await catalog.getByRole('button',{name:'Compress images',exact:true}).click();
+      await page.getByRole('heading',{name:'Compress images',exact:true,level:1}).waitFor();
+      await page.getByRole('button',{name:'Go back',exact:true}).click();
+      assert.equal(await intent.inputValue(),'Make image smaller');
+      await page.getByRole('button',{name:'Go forward',exact:true}).click();
+      await page.getByRole('heading',{name:'Compress images',exact:true,level:1}).waitFor();
+      await page.getByRole('navigation',{name:'Location'}).getByRole('button',{name:'Images',exact:true}).click();
+      await page.getByRole('button',{name:'Watermark images',exact:true}).click();
+      await page.getByRole('textbox',{name:'Watermark text',exact:true}).fill('Keep my settings');
+      await selectWorkspace('Settings');
+      await page.getByRole('button',{name:'Go back',exact:true}).click();
+      assert.equal(await page.getByRole('textbox',{name:'Watermark text',exact:true}).inputValue(),'Keep my settings');
+      assert(await page.getByRole('button',{name:'Export 2 images',exact:true}).isVisible());
+      await page.getByRole('button',{name:'Focus preview',exact:true}).click();
+      assert(!(await page.getByRole('region',{name:'Image settings',exact:true}).isVisible()));
+      await page.getByRole('button',{name:'Exit focus',exact:true}).click();
+      if(width>1100){
+        const handle=page.getByRole('separator',{name:'File panel width',exact:true});
+        await handle.focus();const before=Number(await handle.getAttribute('aria-valuenow'));
+        await page.keyboard.press('ArrowRight');assert.equal(Number(await handle.getAttribute('aria-valuenow')),before+10);
+        await handle.dblclick();assert.equal(await handle.getAttribute('aria-valuenow'),'240');
+      }
+      await page.getByRole('radiogroup',{name:'Text position',exact:true}).getByRole('radio',{name:'Top left',exact:true}).click();
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await page.getByRole('radiogroup',{name:'Text position',exact:true}).getByRole('radio',{name:'Top center',exact:true}).getAttribute('aria-checked'),'true');
+      const picker=page.getByRole('combobox',{name:'Image tool',exact:true});
+      await picker.click();
+      await page.getByRole('combobox',{name:'Search image tool',exact:true}).fill('watermark');
+      await page.waitForFunction(()=>document.querySelectorAll('[role=option]').length===1);
+      assert.deepEqual((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations.map(v=>v.id),[]);
+      await page.keyboard.press('Escape');
+      assert(await picker.evaluate(el=>el===document.activeElement));
+      await page.evaluate(()=>window.__sameSizePreview=true);
+      await page.getByRole('button',{name:/Preview selected image|Update edit preview/}).click();
+      await page.getByRole('button',{name:'Compare',exact:true}).click();
+      await page.getByRole('button',{name:'Before / after slider',exact:true}).click();
+      await page.getByRole('slider',{name:'Reveal edited image',exact:true}).fill('25');
+      assert.equal(await page.locator('.wipe-line').count(),1);
+      await page.waitForFunction(()=>document.querySelector('.preview-canvas img')?.getBoundingClientRect().width>1);
+      assert.equal(await page.locator('.preview-canvas img').nth(1).evaluate(el=>el.style.clipPath),'inset(0px 75% 0px 0px)');
+      await page.getByRole('button',{name:'Side by side',exact:true}).click();
+      await page.getByRole('spinbutton',{name:'Zoom percentage',exact:true}).fill('175');
+      await page.getByRole('spinbutton',{name:'Zoom percentage',exact:true}).press('Tab');
+      assert.equal(await page.getByRole('spinbutton',{name:'Zoom percentage',exact:true}).inputValue(),'175');
+      const ordering=page.locator('.file-list .file-item strong');
+      await page.getByRole('button',{name:'Move smaller.png earlier',exact:true}).click();
+      assert.equal(await ordering.first().textContent(),'smaller.png');
+      await page.getByRole('checkbox',{name:'Select smaller.png for removal',exact:true}).check();
+      await page.getByRole('button',{name:'Remove (1)',exact:true}).click();
+      assert.equal(await ordering.count(),1);
+      assert.equal(await ordering.first().textContent(),'earth.png');
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      assert.deepEqual((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations.map(v=>v.id),[]);
+      if(process.env.FILEWIRL_CAPTURE_DIR)await page.screenshot({path:resolve(process.env.FILEWIRL_CAPTURE_DIR,`workspace-new-${width}-${theme}.png`)});
+      // Blur and redact: areas are drawn per image on the original and travel with each request.
+      {
+        await page.getByRole("combobox", { name: "Image tool", exact: true }).click();
+        await page.getByRole("option", { name: "Blur and redact", exact: true }).click();
+        const overlay = page.locator(".redact-overlay");
+        await overlay.waitFor();
+        const run = page.getByRole("button", { name: "Export image", exact: true });
+        assert(await run.isDisabled(), "Redaction needs at least one area");
+        await page.getByText("Draw at least one area to continue.", { exact: true }).waitFor();
+        await overlay.scrollIntoViewIfNeeded();
+        const screen = (x, y) => overlay.evaluate((svg, [x, y]) => {
+          const q = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM());
+          return { x: q.x, y: q.y };
+        }, [x, y]);
+        const from = await screen(40, 40), to = await screen(200, 160);
+        await page.mouse.move(from.x, from.y);
+        await page.mouse.down();
+        await page.mouse.move(to.x, to.y, { steps: 6 });
+        await page.mouse.up();
+        await page.getByText("1 area in this image", { exact: true }).waitFor();
+        const drawn = await page.evaluate(() => document.querySelectorAll(".redact-overlay rect[stroke]").length);
+        assert.equal(drawn, 1);
+        // A click without a drag does not add an area.
+        const empty = await screen(280, 200);
+        await page.mouse.click(empty.x, empty.y);
+        await page.getByText("1 area in this image", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "Add area", exact: true }).click();
+        await page.getByText("2 areas in this image", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "Remove area 2", exact: true }).click();
+        await page.getByText("1 area in this image", { exact: true }).waitFor();
+        // Select by clicking, nudge with the keyboard.
+        const box = () => page.locator(".redact-overlay rect[stroke]").first().evaluate((r) => [+r.getAttribute("x"), +r.getAttribute("y")]);
+        const [startX, startY] = await box();
+        assert(Math.abs(startX - 40) <= 4 && Math.abs(startY - 40) <= 4, `${startX},${startY}`);
+        await overlay.scrollIntoViewIfNeeded();
+        const inside = await screen(100, 100);
+        await page.mouse.click(inside.x, inside.y);
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("Shift+ArrowDown");
+        await page.locator(".redact-style", { hasText: "Blur" }).click();
+        assert(await page.getByRole("radio", { name: /^Blur/ }).isChecked());
+        assert(!(await run.isDisabled()));
+        await page.locator("button.preview-edit").click();
+        await page.waitForFunction(() => window.__editRequests.at(-1)?.options.redactions?.length === 1);
+        const previewed = await page.evaluate(() => window.__editRequests.at(-1).options.redactions[0]);
+        assert.equal(previewed.style, "blur");
+        assert.equal(previewed.strength, 50);
+        assert.equal(previewed.x, startX + 1);
+        assert.equal(previewed.y, startY + 10);
+        assert(previewed.width >= 150 && previewed.height >= 110, JSON.stringify(previewed));
+        await run.click();
+        await page.waitForFunction(() => window.__cropRequests.at(-1)?.attachments?.redactions);
+        const job = await page.evaluate(() => window.__cropRequests.at(-1));
+        assert.deepEqual(job.options.redactions, []);
+        assert.equal(Object.values(job.attachments.redactions).flat().length, 1);
+        assert.equal(Object.keys(job.attachments.redactions)[0], job.ids[0]);
+        const found = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations;
+        assert.deepEqual(found.map((v) => v.id), [], JSON.stringify(found.map((v) => v.nodes.map((n) => [n.target, n.failureSummary]))));
+        await page.getByRole("combobox", { name: "Image tool", exact: true }).click();
+        await page.getByRole("option", { name: "Full image editor", exact: true }).click();
+        // The full editor keeps the areas, behind its own switch.
+        const hide = page.getByRole("checkbox", { name: "Blur or hide areas", exact: true });
+        assert(await hide.isChecked());
+        await hide.uncheck();
+        assert.equal(await overlay.count(), 0);
+      }
+      // PDF page tools: documents are opaque ids, edits become page runs, and every mode saves through one verified command.
+      {
+        const axe = async () => { const found = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations; assert.deepEqual(found.map((v) => v.id), [], JSON.stringify(found.map((v) => v.nodes.map((n) => [n.target, n.failureSummary])))); };
+        const noOverflow = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+        const lastSave = () => page.evaluate(() => window.__pdfCalls.filter(([c]) => c === "save_pdf").at(-1)[1]);
+        await selectWorkspace("PDF");
+        await page.getByRole("heading", { name: "PDF tools", exact: true, level: 1 }).waitFor();
+        await page.getByRole("button", { name: /^Organise PDF pages/ }).click();
+        await page.getByRole("heading", { name: "Organise PDF pages", exact: true, level: 1 }).waitFor();
+        await page.getByRole("button", { name: "Choose PDFs", exact: true }).click();
+        await page.getByText("locked.pdf is protected", { exact: true }).waitFor();
+        await page.getByText("notes.txt: Only PDF files open here.", { exact: true }).waitFor();
+        const pages = page.getByRole("list", { name: "Pages in output order" });
+        assert.equal(await pages.getByRole("listitem").count(), 6);
+        // Real page pictures are drawn lazily in small batches.
+        await pages.getByRole("listitem").last().scrollIntoViewIfNeeded();
+        await page.waitForFunction(() => document.querySelectorAll(".pdf-pages .pdf-paper img").length === 6);
+        assert(await page.evaluate(() => window.__pdfDrawn.every((r) => r.pages.length <= 8 && r.maxEdge === 240)));
+        await pages.getByRole("button", { name: "Page 2: page 2 of report.pdf, A4", exact: true }).click();
+        await page.getByRole("button", { name: "Rotate right", exact: true }).click();
+        await pages.getByRole("button", { name: "Move page 1 later", exact: true }).first().click();
+        await pages.getByRole("button", { name: "Remove page 4", exact: true }).click();
+        await axe();
+        await noOverflow();
+        await page.getByRole("button", { name: "Save PDF", exact: true }).click();
+        await page.getByText("report-edited.pdf ready. Originals unchanged.").waitFor();
+        assert.deepEqual((await lastSave()).pages, [
+          { document: "pdf-a", first: 2, last: 2, rotate: 90 },
+          { document: "pdf-a", first: 1, last: 1, rotate: 0 },
+          { document: "pdf-a", first: 3, last: 3, rotate: 0 },
+          { document: "pdf-b", first: 1, last: 2, rotate: 0 },
+        ]);
+        assert(!JSON.stringify(await lastSave()).includes("/"), "PDF requests carry ids, not paths");
+        // A search request selects pages for review; nothing is removed until the user acts.
+        await page.keyboard.press("Control+k");
+        await page.getByRole("dialog", { name: "Search Filewirl" }).getByRole("combobox").fill("delete pages 2 to 3");
+        await page.keyboard.press("Enter");
+        await page.getByRole("heading", { name: "Organise PDF pages", exact: true, level: 1 }).waitFor();
+        await page.waitForFunction(() => document.querySelectorAll('.pdf-pages [aria-pressed="true"]').length === 2);
+        assert.equal(await pages.getByRole("listitem").count(), 5);
+        // Undo and redo the last edit, then drag the last page to the front.
+        await page.getByRole("button", { name: "Undo", exact: true }).click();
+        assert.equal(await pages.getByRole("listitem").count(), 6);
+        await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+z" : "Control+Shift+z");
+        assert.equal(await pages.getByRole("listitem").count(), 5);
+        const cards = pages.getByRole("listitem");
+        await pages.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        const from = await cards.nth(4).boundingBox();
+        const to = await cards.nth(0).boundingBox();
+        await page.mouse.move(from.x + from.width / 2, from.y + 30);
+        await page.mouse.down();
+        await page.mouse.move(from.x + from.width / 2 - 20, from.y + 30, { steps: 3 });
+        await page.mouse.move(to.x + 8, to.y + 30, { steps: 6 });
+        await page.locator(".pdf-page-card.insert-before").first().waitFor();
+        await page.mouse.up();
+        await pages.getByRole("button", { name: /^Page 1: page 2 of appendix\.pdf/ }).waitFor();
+        await page.getByRole("button", { name: "Undo", exact: true }).click();
+        await pages.getByRole("button", { name: /^Page 1: page 2 of report\.pdf/ }).waitFor();
+        // A closer look at one page, with keyboard paging.
+        await pages.getByRole("button", { name: /^Page 3:/ }).dblclick();
+        const preview = page.getByRole("dialog", { name: "Page 3 preview" });
+        await preview.waitFor();
+        await page.keyboard.press("ArrowRight");
+        await page.getByRole("dialog", { name: "Page 4 preview" }).waitFor();
+        await axe();
+        await page.keyboard.press("Escape");
+        await preview.waitFor({ state: "detached" });
+        // Switch tools from the breadcrumb; the same documents stay chosen.
+        const switchTool = async (name) => {
+          await page.getByRole("combobox", { name: "PDF tool" }).click();
+          await page.getByRole("option", { name, exact: true }).click();
+          await page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
+        };
+        await switchTool("Merge PDFs");
+        await page.getByRole("button", { name: "Move appendix.pdf earlier", exact: true }).click();
+        await page.getByRole("button", { name: "Merge PDFs", exact: true }).click();
+        await page.getByRole("status").getByText("ready", { exact: false }).waitFor();
+        assert.deepEqual((await lastSave()).pages.map((r) => [r.document, r.first, r.last]), [["pdf-b", 1, 2], ["pdf-a", 1, 4]]);
+        await switchTool("Split PDF");
+        await page.getByRole("button", { name: "report.pdf", exact: true }).click();
+        await page.getByRole("radio", { name: "Ranges" }).check();
+        await page.getByRole("textbox", { name: "Ranges" }).fill("1-2, 9");
+        await page.getByText("“9” is outside pages 1–4.").waitFor();
+        assert(await page.getByRole("button", { name: "Split PDF", exact: true }).isDisabled());
+        await page.getByRole("textbox", { name: "Ranges" }).fill("1-2, 3-");
+        assert.equal(await page.getByRole("list", { name: "Files that will be created" }).getByRole("listitem").count(), 2);
+        await axe();
+        await page.getByRole("button", { name: "Split PDF", exact: true }).click();
+        await page.getByRole("button", { name: "Open folder", exact: true }).waitFor();
+        assert.deepEqual((await lastSave()).split, { kind: "ranges", ranges: [[1, 2], [3, 4]] });
+        // PDF to images: format, resolution and pages become one export request.
+        await switchTool("PDF to images");
+        await page.getByText("1,240 × 1,755 px", { exact: false }).waitFor();
+        await page.getByRole("radio", { name: /^300 ppi/ }).check();
+        await page.getByText("2,480 × 3,509 px", { exact: false }).waitFor();
+        await page.getByRole("radio", { name: "JPEG", exact: true }).check();
+        await page.getByRole("slider", { name: "Quality" }).fill("75");
+        await page.getByRole("radio", { name: "Choose pages" }).check();
+        await page.getByRole("textbox", { name: "Pages", exact: true }).fill("2-3, 9");
+        await page.getByText("“9” is outside pages 1–4.").waitFor();
+        await page.getByRole("textbox", { name: "Pages", exact: true }).fill("2-3, 2");
+        await axe();
+        await noOverflow();
+        await page.getByRole("button", { name: "Save 2 images", exact: true }).click();
+        await page.getByText("4 images ready. Originals unchanged.").waitFor();
+        assert.deepEqual((await lastSave()).export, { format: "jpeg", dpi: 300, quality: 75, pages: [[2, 3], [2, 2]] });
+        assert.equal((await lastSave()).mode, "images");
+        await switchTool("Extract PDF pages");
+        assert(await page.getByRole("button", { name: "Extract pages", exact: true }).isDisabled());
+        await page.getByRole("textbox", { name: "Select pages by number" }).fill("2-3");
+        await page.getByRole("textbox", { name: "Select pages by number" }).press("Enter");
+        await page.getByRole("button", { name: "Extract 2 pages", exact: true }).click();
+        await page.getByRole("status").getByText("ready", { exact: false }).waitFor();
+        assert.deepEqual((await lastSave()).pages, [{ document: "pdf-a", first: 2, last: 3, rotate: 0 }]);
+        await switchTool("PDF properties");
+        assert.equal(await page.getByRole("textbox", { name: "Title" }).inputValue(), "Quarterly report");
+        await page.getByRole("radio", { name: "Remove all" }).check();
+        await page.getByRole("button", { name: "Save PDF", exact: true }).click();
+        await page.getByRole("status").getByText("ready", { exact: false }).waitFor();
+        assert.deepEqual((await lastSave()).options.metadata, { kind: "remove" });
+        await axe();
+        await noOverflow();
+        // Compression levels and the before/after comparison.
+        await switchTool("Compress PDF");
+        await page.getByRole("radio", { name: /^Smallest/ }).check();
+        await page.getByRole("button", { name: "Compress PDF", exact: true }).click();
+        await page.getByText("63% smaller", { exact: false }).waitFor();
+        assert.deepEqual((await lastSave()).options.images, { quality: 50, max_edge: 1400 });
+        assert.equal((await lastSave()).options.name, "report-compressed");
+        await axe();
+        // Protect asks for a confirmed password and never echoes it back.
+        await switchTool("Protect PDF");
+        await page.getByLabel("Password", { exact: true }).fill("open sesame");
+        await page.getByLabel("Confirm", { exact: true }).fill("open sesam");
+        await page.getByText("The passwords don't match.", { exact: true }).waitFor();
+        await page.getByLabel("Confirm", { exact: true }).fill("open sesame");
+        await page.getByRole("button", { name: "Protect PDF", exact: true }).click();
+        await page.getByText("Password protected", { exact: false }).waitFor();
+        assert.equal((await lastSave()).options.protect.password, "open sesame");
+        assert.equal(await page.getByLabel("Password", { exact: true }).inputValue(), "");
+        // Unlock opens a protected file with the password the user enters.
+        await switchTool("Unlock PDF");
+        await page.getByText("This PDF has no password to remove.", { exact: true }).waitFor();
+        const secret = page.getByLabel("Password for locked.pdf", { exact: true });
+        await secret.fill("wrong");
+        await page.getByRole("button", { name: "Open", exact: true }).click();
+        await page.getByText("That password doesn't open this PDF.", { exact: true }).waitFor();
+        await secret.fill("secret");
+        await page.getByRole("button", { name: "Open", exact: true }).click();
+        await page.getByText("locked.pdf is open.", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "Save unlocked copy", exact: true }).click();
+        await page.getByRole("status").getByText("ready", { exact: false }).waitFor();
+        assert.equal((await lastSave()).pages[0].document, "pdf-c");
+        assert.equal((await lastSave()).options.name, "locked-unlocked");
+        await axe();
+        await noOverflow();
+        await page.getByRole("button", { name: "Remove appendix.pdf", exact: true }).click();
+        assert.equal(await page.evaluate(() => window.__pdfDocs.length), 2);
+        // Image tools never offer PDF tools for images.
+        assert.equal(await page.evaluate(() => window.__pdfCalls.some(([c]) => c === "compatible_image_tools")), false);
+      }
+      // Local history: completed jobs are recorded without session tokens and can be reopened, repeated and removed.
+      {
+        const recorded = await page.evaluate(() => window.__historyCalls.filter(([c]) => c === "history_record").map(([, a]) => a.record));
+        assert(recorded.length >= 1);
+        assert(recorded.every((r) => r.settings === null || (r.settings.outputFolder === null && r.settings.watermarkImage === null)));
+        assert(recorded.every((r) => !JSON.stringify(r).includes("/")) , "history record must not carry paths");
+        await page.evaluate(() => { window.__historyView.entries.unshift({ id: "seed", at_ms: Date.now() - 86400000 * 3, operation: "compress", title: "Compress images", files: 2, failed: 0, cancelled: false, input_formats: ["png"], output_formats: ["webp"], input_bytes: 4000, output_bytes: 1000, folder: "Pictures", outputs: [{ name: "beach.webp", bytes: 600, width: 10, height: 10, available: true }, { name: "dune.webp", bytes: 400, width: 10, height: 10, available: false }], settings: { format: "jpeg", quality: 61 } }); });
+        await page.evaluate(() => { window.__historyView.entries.unshift({ id: "sheet", at_ms: Date.now() - 86400000 * 3, operation: "combine", title: "Combine images", files: 3, failed: 0, cancelled: false, input_formats: ["png"], output_formats: ["png"], input_bytes: 40000, output_bytes: 9000, folder: "Pictures", outputs: [{ name: "sheet.png", bytes: 9000, width: 900, height: 300, available: true }], settings: null }); });
+        await selectWorkspace("History");
+        await page.getByRole("heading", { name: "History", exact: true, level: 1 }).waitFor();
+        const historyRegion = page.getByRole("region", { name: "History" });
+        await historyRegion.getByText("beach.webp", { exact: false }).waitFor();
+        assert(await historyRegion.getByText("75% smaller").first().isVisible());
+        // Making one image from several reports the inputs, never a size saving.
+        await historyRegion.getByRole("searchbox", { name: "Search history" }).fill("sheet");
+        await historyRegion.getByText("sheet.png", { exact: false }).waitFor();
+        const sheetText = await historyRegion.locator(".history-entry").first().innerText();
+        assert.match(sheetText, /3 files → 1 file/);
+        assert.doesNotMatch(sheetText, /smaller/);
+        await historyRegion.getByRole("searchbox", { name: "Search history" }).fill("beach");
+        assert.equal(await historyRegion.locator(".history-entry").count(), 1);
+        // Details list every result with its own Open and Show buttons.
+        const details = historyRegion.getByRole("complementary", { name: "Compress images details" });
+        if (!(await details.isVisible())) await historyRegion.locator(".history-row").first().click();
+        await details.getByText("Settings used").waitFor();
+        await details.getByText("dune.webp", { exact: false }).waitFor();
+        await details.getByRole("button", { name: "Show beach.webp in folder", exact: true }).click();
+        assert.deepEqual(await page.evaluate(() => window.__historyCalls.at(-1)), ["history_reveal", { id: "seed", index: 0 }]);
+        assert.deepEqual((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations.map(v=>v.id),[]);
+        await historyRegion.getByRole("button", { name: "Use Compress images again with the same settings", exact: true }).click();
+        await page.getByRole("heading", { name: "Compress images", exact: true, level: 1 }).waitFor();
+        await selectWorkspace("History");
+        await historyRegion.getByRole("searchbox", { name: "Search history" }).fill("beach");
+        if (!(await details.isVisible())) await historyRegion.locator(".history-row").first().click();
+        await details.getByRole("button", { name: "Remove from history", exact: true }).click();
+        await historyRegion.getByText("No history matches these filters.").waitFor();
+        await historyRegion.getByRole("searchbox", { name: "Search history" }).fill("");
+        await historyRegion.getByText("History settings", { exact: true }).click();
+        await historyRegion.getByRole("button", { name: "Clear history", exact: true }).click();
+        await historyRegion.getByRole("button", { name: "Click again to clear all", exact: true }).click();
+        await historyRegion.getByRole("heading", { name: "Nothing here yet" }).waitFor();
+        if (!(await historyRegion.getByRole("checkbox", { name: "Keep history" }).isVisible())) await historyRegion.getByText("History settings", { exact: true }).click();
+        await historyRegion.getByRole("checkbox", { name: "Keep history" }).uncheck();
+        await historyRegion.getByRole("heading", { name: "History is off" }).waitFor();
+        assert.equal(await page.evaluate(() => window.__historyView.enabled), false);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      }
       await context.close();
       console.log(
-        `✓ ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, edit trials/cancellation, PNG effort/ICO/GIF controls, animation frame/folder extraction/progress/cancellation, saved comparison, sizes, keyboard, appearance and accessibility`,
+        `✓ ${webkitRun?"WebKit mouse/keyboard":"Chromium mouse/keyboard/touch"} ${width}px ${theme}: crop/resize/drop controls, thumbnails, bounded previews, zoom/pan, edit trials/cancellation, PNG effort/ICO/GIF controls, animation frame/folder extraction/progress/cancellation, saved comparison, sizes, catalog favourites, PDF order/rotation/settings/export, keyboard, appearance and accessibility`,
       );
     }
 } finally {

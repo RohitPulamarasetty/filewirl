@@ -61,6 +61,53 @@ def main():
             assert original.size == converted.size
             assert original.convert("RGBA").tobytes() == converted.convert("RGBA").tobytes()
         print("Native Studio → IPC → worker: exact WebP pixels; original preserved; process exited.")
+        # SVG follows the same native chooser/drop tokens, preview and worker path.
+        vector=work / "绘图 café.svg"
+        vector.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="20" height="20" fill="#2468ac"/><rect x="20" width="10" height="20" fill="red" fill-opacity="0.5"/></svg>')
+        vector_before=digest(vector)
+        receipt=work / "svg-preview.json"
+        run(binary,["--smoke",vector,receipt,"--preview"])
+        shown=json.loads(receipt.read_text())
+        assert shown["error"] is None and shown["preview"],shown
+        with Image.open(io.BytesIO(base64.b64decode(shown["preview"].split(",",1)[1]))) as raster:
+            assert raster.size==(40,20)
+            assert raster.convert("RGBA").getpixel((2,2))==(0x24,0x68,0xac,255)
+            assert raster.convert("RGBA").getpixel((22,2))==(255,0,0,128)
+            assert raster.convert("RGBA").getpixel((32,2))[3]==0
+        receipt=work / "svg-drop.json"
+        run(binary,["--smoke",vector,receipt,"--drop-selection","--to","png"])
+        vector_saved=json.loads(receipt.read_text())
+        assert not vector_saved["result"]["failures"] and len(vector_saved["outputs"])==1,vector_saved
+        vector_png=Path(vector_saved["outputs"][0])
+        with Image.open(vector_png) as raster:
+            assert raster.size==(40,20) and raster.convert("RGBA").getpixel((22,2))==(255,0,0,128)
+        receipt=work / "svg-trial.json"
+        run(binary,["--smoke",vector,receipt,"--to","png","--edit-preview"])
+        vector_trial=json.loads(receipt.read_text())
+        assert vector_trial["error"] is None and vector_trial["cache_removed"],vector_trial
+        assert vector_trial["sha256"]==digest(vector_png),vector_trial
+        receipt=work / "svg-mixed.json"
+        run(binary,["--smoke",vector,receipt,"--to","webp","--also",source])
+        mixed=json.loads(receipt.read_text())
+        assert not mixed["result"]["failures"] and len(mixed["outputs"])==2,mixed
+        assert digest(vector)==vector_before and digest(source)==before
+        if host.is_file():
+            receipt=work / "svg-wirl.json"
+            run(host,["--smoke",vector,"--format","PNG","--receipt",receipt])
+            wirl=json.loads(receipt.read_text())
+            assert wirl["error"] is None and len(wirl["outputs"])==1,wirl
+            with Image.open(wirl["outputs"][0]["path"]) as raster:
+                assert raster.size==(40,20) and raster.convert("RGBA").getpixel((22,2))==(255,0,0,128)
+        for mode in ("cancel","close"):
+            receipt=work / ("svg-"+mode+".json")
+            run(binary,["--smoke",vector,receipt,"--to","png","--"+mode+"-on-encode"])
+            stopped=json.loads(receipt.read_text())
+            assert stopped["result"]["cancelled"] and not stopped["outputs"],stopped
+        assert digest(vector)==vector_before
+        reference=subprocess.run(["node",str(ROOT/"scripts/check-svg-decoder.mjs"),str(engine)],capture_output=True,timeout=60)
+        assert reference.returncode==0,reference.stderr.decode(errors="replace")
+        print(reference.stdout.decode().strip())
+        print("Native SVG preview/drop/trial/Save, mixed raster batch and Wirl conversion: independently decoded alpha/pixels, measured output, byte-identical trial, cancellation and unchanged originals.")
         # Inject the native event into the same backend handler used by Wry.
         # This verifies the real channel/UI/worker path, not physical Finder dragging.
         receipt = work / "native-drop.json"
@@ -158,6 +205,69 @@ def main():
         assert trial["sha256"]==digest(png_output) and trial["preview"]["bytes"]==png_sizes["high"]
         assert set(work.iterdir())==files_before|{receipt} and digest(png_source)==png_before
         print("Native PNG fast/balanced/high controls → worker: independent exact RGBA/orientation/ICC/selected EXIF, measured fixture compression benefit and byte-identical high-effort trial/Save with temporary cleanup.")
+        # Actual mounted WebP controls -> native IPC -> pinned C encoder -> independent Pillow decode.
+        for quality in [1, 80, 100]:
+            webp_settings={"webp_compression":"lossy","quality":quality,"metadata":{"authorship":True}}
+            receipt=work / ("webp-lossy-"+str(quality)+".json")
+            run(binary,["--smoke",png_source,receipt,"--to","webp","--settings",json.dumps(webp_settings)])
+            payload=json.loads(receipt.read_text())
+            assert not payload["result"]["failures"] and len(payload["outputs"])==1,payload
+            result=payload["result"]["results"][0]
+            assert result["webp_compression"]=="lossy" and result["quality"]==quality,result
+            webp_output=Path(payload["outputs"][0])
+            assert result["bytes"]==webp_output.stat().st_size
+            with Image.open(webp_output) as decoded, Image.open(png_source) as original:
+                expected=ImageOps.exif_transpose(original).convert("RGBA")
+                assert decoded.size==expected.size
+                assert decoded.convert("RGBA").getchannel("A").tobytes()==expected.getchannel("A").tobytes()
+                assert decoded.info.get("icc_profile")==png_profile
+                assert decoded.getexif().get(315)=="Compression fixture" and decoded.getexif().get(274)==1
+            receipt=work / ("webp-trial-"+str(quality)+".json")
+            files_before=set(work.iterdir())
+            run(binary,["--smoke",png_source,receipt,"--to","webp","--edit-preview","--settings",json.dumps(webp_settings)])
+            trial=json.loads(receipt.read_text())
+            assert trial["error"] is None and trial["cache_removed"],trial
+            assert trial["preview"]["webp_compression"]=="lossy" and trial["preview"]["quality"]==quality,trial
+            assert trial["sha256"]==digest(webp_output) and trial["preview"]["bytes"]==result["bytes"]
+            assert set(work.iterdir())==files_before|{receipt} and digest(png_source)==png_before
+        print("Native lossy WebP quality 1/80/100: independent alpha/orientation/ICC/EXIF decode, measured bytes, identical trial/Save and original preserved.")
+        target_source=work / "target-profile.png"
+        target_image=Image.frombytes("RGBA",(320,160),bytes((i*73+i//127)%256 if i%4!=3 else 128 for i in range(320*160*4)))
+        target_exif=Image.Exif();target_exif[274]=6;target_exif[315]="Target fixture"
+        target_image.save(target_source,icc_profile=png_profile,exif=target_exif)
+        target_before=digest(target_source)
+        for target_format in ["webp","jpeg"]:
+            target_settings={"quality":80,"min_quality":80,"target_bytes":2000,"allow_downscale":True,"metadata":{"authorship":True}}
+            if target_format=="webp":target_settings["webp_compression"]="lossy"
+            receipt=work / (target_format+"-target.json")
+            run(binary,["--smoke",target_source,receipt,"--to",target_format,"--settings",json.dumps(target_settings)])
+            payload=json.loads(receipt.read_text());assert not payload["result"]["failures"] and len(payload["outputs"])==1,payload
+            done=payload["result"]["results"][0];target_output=Path(payload["outputs"][0])
+            assert done["bytes"]==target_output.stat().st_size<=2000 and done["quality"]==80,done
+            assert done["width"]<=160 and done["height"]<=320
+            with Image.open(target_output) as decoded:
+                assert decoded.size==(done["width"],done["height"])
+                assert decoded.info.get("icc_profile")==png_profile and decoded.getexif().get(315)=="Target fixture"
+                assert decoded.getexif().get(274)==1
+                if target_format=="webp":assert set(decoded.convert("RGBA").getchannel("A").getdata())=={128}
+            receipt=work / (target_format+"-target-trial.json");before_files=set(work.iterdir())
+            run(binary,["--smoke",target_source,receipt,"--to",target_format,"--edit-preview","--settings",json.dumps(target_settings)])
+            trial=json.loads(receipt.read_text());assert not trial["error"] and trial["cache_removed"],trial
+            assert trial["preview"]["bytes"]==done["bytes"] and trial["sha256"]==digest(target_output),trial
+            assert set(work.iterdir())==before_files|{receipt} and digest(target_source)==target_before
+        print("Native WebP/JPEG byte targets: mounted controls, exact measured budgets, explicit downscaling, independent profile/EXIF/orientation/alpha decode and identical trial/Save.")
+        if host.is_file():
+            for mode,extension in [(0,"jpeg"),(1,"webp")]:
+                receipt=work / ("wirl-target-"+extension+".json")
+                run(host,["--smoke",target_source,"--format","Compress…","--compress",f"{mode},2,80,80,1","--receipt",receipt])
+                payload=json.loads(receipt.read_text());assert not payload["error"] and len(payload["outputs"])==1,payload
+                path=Path(payload["outputs"][0]["path"]);assert path.stat().st_size==payload["outputs"][0]["bytes"]<=2000
+                with Image.open(path) as decoded:
+                    assert decoded.format==("JPEG" if mode==0 else "WEBP")
+                    assert decoded.info.get("icc_profile")==png_profile
+                    if mode==1:assert set(decoded.convert("RGBA").getchannel("A").getdata())=={128}
+                assert digest(target_source)==target_before
+            print("Native Wirl Compress button → shared worker: actual JPEG and WebP budgets, preserved profile/transparency and unchanged original.")
         gif_source=work / "gif-alpha.png"
         raster=Image.new("RGBA",(48,32)); raster.putdata([(20,80,140,127 if x<24 else 128) for y in range(32) for x in range(48)])
         raster.save(gif_source); gif_before=digest(gif_source)

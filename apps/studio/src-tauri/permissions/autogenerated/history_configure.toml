@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-history-configure"
+description = "Enables the history_configure command without any pre-configured scope."
+commands.allow = ["history_configure"]
+
+[[permission]]
+identifier = "deny-history-configure"
+description = "Denies the history_configure command without any pre-configured scope."
+commands.deny = ["history_configure"]

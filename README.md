@@ -1,69 +1,67 @@
 <p align="center">
-  <img src="assets/brand/filewirl-192.png" width="100" height="100" alt="Filewirl">
+  <img src="assets/brand/filewirl-192.png" width="96" height="96" alt="Filewirl">
 </p>
 
 <h1 align="center">Filewirl</h1>
-<p align="center">All your file tools. One app.</p>
+<p align="center"><b>All your file tools. One app.</b><br>Convert, compress, edit and organise everyday files, offline and free.</p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/RohitPulamarasetty/filewirl?style=flat-square&amp;color=75809a" alt="License"></a>
+  <a href="https://github.com/RohitPulamarasetty/filewirl/releases"><img src="https://img.shields.io/github/v/release/RohitPulamarasetty/filewirl?include_prereleases&amp;style=flat-square&amp;label=download&amp;color=5b6cff" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/RohitPulamarasetty/filewirl?style=flat-square&amp;color=75809a" alt="Apache-2.0"></a>
   <a href="https://github.com/RohitPulamarasetty/filewirl/actions/workflows/core.yml"><img src="https://github.com/RohitPulamarasetty/filewirl/actions/workflows/core.yml/badge.svg?branch=main" alt="Core tests"></a>
-  <a href="https://github.com/RohitPulamarasetty/filewirl/stargazers"><img src="https://img.shields.io/github/stars/RohitPulamarasetty/filewirl?style=flat-square&amp;color=9eacc8" alt="GitHub stars"></a>
 </p>
-
-![Filewirl — All your file tools. One app.](assets/brand/readme-header.svg)
-
-Filewirl is a free, open-source desktop file utility being built to convert, compress, edit and organize everyday files. The toolkit covers images, PDFs, video, audio, documents, archives, developer utilities and repeatable workflows. A contextual **Wirl** brings quick actions to your files; Studio provides a workspace for larger jobs.
-
-**Desktop downloads are not available yet.** The processing core and CLI can be built from source. A macOS menu-bar development bundle can also be [built locally](CONTRIBUTING.md); native integration testing and release signing are still in progress.
 
 <p align="center">
-  <img src="assets/screenshots/wirl.png" width="420" alt="Actual macOS Wirl menu with image conversion, resize, compression, crop, rotation and metadata actions">
+  <a href="https://filewirl.vercel.app/">Website</a> ·
+  <a href="https://filewirl.vercel.app/features.html">Every tool</a> ·
+  <a href="https://github.com/RohitPulamarasetty/filewirl/releases">Download</a>
 </p>
-<p align="center"><sub>Native macOS Wirl, captured from the development app.</sub></p>
 
-### Working in the core
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="website/assets/studio-home-dark.webp">
+  <img src="website/assets/studio-home-light.webp" alt="Filewirl Studio Home with tool search and file categories">
+</picture>
 
-- Static JPEG, PNG, WebP, single-page 8-bit TIFF, sRGB BMP, ICO and single-frame GIF conversion. GIF uses up to 256 colours; choose binary transparency, an alpha cutoff or a matte background. Animated GIFs are rejected by static operations. The separate Animation frames workspace inspects timing and extracts an explicitly selected composited frame as PNG, or all frames and a timing manifest into a new folder. ICO imports use the largest representation; icon exports can contain multiple square sizes up to 256 pixels. Lossless formats retain decoded samples; profiled BMP, ICO and GIF exports require explicit sRGB conversion.
-- JPEG quality and measured target-byte compression, with optional downscaling. Lossless PNG encoding with Fast, Balanced and High effort controls, including edit previews and measured sizes.
-- Pixel cropping with a visual preview and aspect presets, percentage or pixel resizing, explicit exact dimensions, rotation, flips and orientation normalization.
-- Inspect EXIF/GPS details and explicitly retain authorship, camera, capture-date or GPS groups in JPEG, PNG, WebP and TIFF copies. EXIF/XMP removal remains the default; colour profiles are handled separately.
-- Image thumbnails, colour-managed previews up to 2048 pixels, zoom and keyboard panning, plus comparisons with saved copies or trial edits. Preview edits and encoded sizes before exporting; temporary trial files are removed before the preview returns.
-- Extract dominant sRGB colour palettes from originals or saved copies, accounting for transparency without writing image files.
-- Export beside originals or into a chosen folder, with filename templates and ordered batch numbering. Existing files are never replaced.
-- Canvas sizing with anchor positions and transparent or coloured backgrounds, plus pixel borders.
-- Text and selected-image watermarks with nine positions, size, opacity and margins. Text supports multiline shaping and colour; the included OFL font has bounded character coverage. Image overlays retain proportions and transparency.
-- Grayscale, exposure, contrast and saturation, plus a chosen JPEG background. Supported RGB colour profiles are retained.
-- Safe output naming, original-file preservation, cancellation and per-file batch results.
-- Image inspection and streaming SHA-256 checksums.
+## Why Filewirl
+
+- **Private by design.** Files never leave your computer. No uploads, accounts or tracking.
+- **Free, for real.** No daily caps, no watermarks, no paywall.
+- **Safe by default.** Originals are never changed and existing files are never overwritten.
+- **One place for everything.** Images, PDFs, documents, spreadsheets, data, archives, audio, video and file utilities.
+
+## What's inside
+
+| | |
+|---|---|
+| 🖼️ **Images** | Convert (JPEG, PNG, WebP, AVIF, HEIC, JPEG XL, TIFF, GIF, ICO), compress to a target size, resize, crop, watermark, redact, adjust colours |
+| 📄 **PDFs** | Merge, split, organise pages, compress, protect, unlock, page numbers, watermarks, images to PDF, PDF to images and pictures out of PDFs |
+| 📝 **Documents** | Word, OpenDocument, RTF, Markdown, HTML, EPUB and PowerPoint to PDF, DOCX, Markdown and more |
+| 📊 **Sheets & data** | Excel, ODS, CSV and TSV conversion; clean and split CSVs; JSON, YAML, TOML and XML |
+| 🗜️ **Archives** | Create and extract ZIP, 7Z and TAR, with AES-256 passwords |
+| 🎵 **Audio & video** | Convert, trim, normalise and join audio; re-encode and resize video (macOS) |
+| 🧰 **Utilities** | Checksums, duplicate finder, file compare, batch rename, split and join large files, make and read QR codes |
+
+Press <kbd>⌘K</kbd> and just type what you want, like “heic to jpg” or “under 100 KB”. On macOS, the **Wirl** menu brings quick actions right to your files.
+
+See the [full feature list and limits](docs/features.md).
+
+## Download
+
+Get the latest macOS build from [Releases](https://github.com/RohitPulamarasetty/filewirl/releases) (Apple silicon and Intel, macOS 13+).
+
+> [!NOTE]
+> Filewirl is a developer preview. The app isn't notarized yet, so the first time you open it macOS may ask you to allow it in **System Settings › Privacy & Security**. Windows and Linux are on the way.
+
+## Build from source
 
 ```sh
-cargo run -p filewirl-cli -- convert photo.jpg --to webp
-cargo run -p filewirl-cli -- convert photo.jpg --to jpeg --target-bytes 100000 --allow-downscale
-cargo run -p filewirl-cli -- convert photo.png --to webp --crop 40,20,640,480
-cargo run -p filewirl-cli -- convert photo.png --to webp --resize-percent 50
-cargo run -p filewirl-cli -- inspect photo.jpg
-cargo run -p filewirl-cli -- checksum download.zip
+cargo run -p filewirl-cli -- tool --list
 ```
 
-Use the toolchain in `rust-toolchain.toml`. See [contributing](CONTRIBUTING.md) for builds/tests and the [processing architecture](docs/architecture.md) for format, colour, resource and cancellation limits.
+Everything else is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-The macOS Wirl and Studio image workspace connect to the same verified tools. Studio compares original and saved images side by side, with measured file sizes. It also calculates SHA-256 checksums for regular files, with batch results and comparison against an expected hash. These are development builds available from source. Additional processing tools remain planned. The website’s feature catalogue distinguishes working source features, development work and planned tools.
+## License
 
-### Explore the website
+[Apache-2.0](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Branding policy](assets/BRANDING.md)
 
-The [website source](website/) includes a searchable feature catalogue, light/dark/system appearance, platform release selection and an interactive Wirl demonstration. Prepared photo outputs come from the verified image engine; visitors’ files are never opened or uploaded.
-
-```sh
-python3 -m http.server 4173 --directory website
-```
-
-Open `http://localhost:4173`. No package installation or backend is needed.
-
-### Open by nature
-
-Created by [Rohit Kumar Pulamarasetty](https://github.com/RohitPulamarasetty). Follow [releases](https://github.com/RohitPulamarasetty/filewirl/releases), report a useful [issue](https://github.com/RohitPulamarasetty/filewirl/issues), or explore the source.
-
-[Apache-2.0](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Separate branding policy](assets/BRANDING.md)
-
-Copyright © 2026 Rohit Kumar Pulamarasetty.
+Made by [Rohit Kumar Pulamarasetty](https://linktr.ee/rohitpulamarasetty). Copyright © 2026.

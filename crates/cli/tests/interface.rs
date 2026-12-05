@@ -21,7 +21,11 @@ fn capabilities_are_machine_readable_and_truthful() {
         .unwrap();
     assert!(out.status.success());
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(v["capabilities"].as_array().unwrap().len(), 7);
+    // HEIC output depends on the system encoder.
+    assert_eq!(
+        v["capabilities"].as_array().unwrap().len(),
+        if cfg!(target_os = "macos") { 10 } else { 9 }
+    );
     let webp = v["capabilities"]
         .as_array()
         .unwrap()
@@ -37,8 +41,48 @@ fn capabilities_are_machine_readable_and_truthful() {
     );
     assert_eq!(webp["supports_resize_percent"], true);
     assert_eq!(webp["supports_exact_resize"], true);
-    assert_eq!(webp["supports_quality"], false);
+    assert_eq!(webp["supports_quality"], true);
+    let avif = v["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["output_format"] == "avif")
+        .unwrap();
+    assert_eq!(avif["supports_quality"], true);
+    assert_eq!(avif["supports_metadata_retention"], false);
+    assert_eq!(avif["supports_icc"], false);
+    assert_eq!(avif["supports_target_bytes"], false);
+    let jxl = v["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["output_format"] == "jxl")
+        .unwrap();
+    assert_eq!(jxl["supports_quality"], false);
+    assert_eq!(jxl["supports_metadata_retention"], false);
+    assert_eq!(jxl["supports_icc"], false);
+    assert_eq!(webp["supports_target_bytes"], true);
+    assert_eq!(webp["target_requires_lossy"], true);
+    assert_eq!(
+        webp["webp_compression"],
+        serde_json::json!(["lossless", "lossy"])
+    );
     assert_eq!(webp["animation"], false);
+    assert!(
+        webp["input_formats"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!("svg"))
+    );
+    assert_eq!(v["svg_input"]["input_only"], true);
+    assert_eq!(v["svg_input"]["external_resources"], false);
+    assert!(
+        !v["capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["output_format"] == "svg")
+    );
 }
 #[test]
 fn worker_rejects_unknown_commands_before_accessing_files() {
@@ -822,4 +866,339 @@ fn all_frames_worker_reports_real_progress_and_commits_a_timing_folder() {
         serde_json::from_slice(&std::fs::read(folder.join("frames.json")).unwrap()).unwrap();
     assert_eq!(manifest["frames"].as_array().unwrap().len(), 3);
     assert_eq!(std::fs::read(input).unwrap(), bytes);
+}
+
+#[test]
+fn lossy_webp_cli_and_worker_keep_alpha_and_report_actual_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("rgba.png");
+    let raster = image::RgbaImage::from_fn(64, 48, |x, y| {
+        image::Rgba([(x * 4) as u8, (y * 5) as u8, 100, ((x * 7 + y) % 256) as u8])
+    });
+    raster.save(&input).unwrap();
+    let before = std::fs::read(&input).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .arg("convert")
+        .arg(&input)
+        .args(["--to", "webp", "--webp-lossy", "--quality", "35", "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let payload: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let result = &payload["results"][0]["result"];
+    assert_eq!(result["webp_compression"], "lossy");
+    assert_eq!(result["quality"], 35);
+    let decoded = image::open(result["output"].as_str().unwrap())
+        .unwrap()
+        .into_rgba8();
+    for (original, actual) in raster.pixels().zip(decoded.pixels()) {
+        assert_eq!(original[3], actual[3]);
+    }
+    let out = worker(
+        &serde_json::to_vec(&serde_json::json!({
+            "protocol":1, "input":input, "to":"webp",
+            "options":{"webp_compression":"lossy","quality":80}
+        }))
+        .unwrap(),
+    );
+    assert!(out.status.success());
+    let events = String::from_utf8(out.stdout).unwrap();
+    let event: serde_json::Value = serde_json::from_str(events.lines().last().unwrap()).unwrap();
+    assert_eq!(event["event"], "completed");
+    assert_eq!(event["result"]["quality"], 80);
+    assert_eq!(event["result"]["webp_compression"], "lossy");
+    for args in [
+        vec!["--to", "png", "--webp-lossy"],
+        vec!["--to", "webp", "--quality", "80"],
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+            .arg("convert")
+            .arg(&input)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+    }
+    assert_eq!(std::fs::read(input).unwrap(), before);
+}
+
+#[test]
+fn webp_target_flags_and_worker_enforce_bytes_without_replacing_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("target.png");
+    image::RgbaImage::from_fn(113, 77, |x, y| {
+        image::Rgba([
+            (x * 43 + y * 7) as u8,
+            (y * 61 + x * 17) as u8,
+            (x * y) as u8,
+            128,
+        ])
+    })
+    .save(&input)
+    .unwrap();
+    let original = std::fs::read(&input).unwrap();
+    let sentinel = dir.path().join("target.webp");
+    std::fs::write(&sentinel, b"existing output").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .arg("convert")
+        .arg(&input)
+        .args([
+            "--to",
+            "webp",
+            "--webp-lossy",
+            "--quality",
+            "80",
+            "--min-quality",
+            "80",
+            "--target-bytes",
+            "200",
+            "--allow-downscale",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let payload: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let result = &payload["results"][0]["result"];
+    assert!(result["output_bytes"].as_u64().unwrap() <= 200);
+    assert_eq!(result["quality"], 80);
+    assert!(result["width"].as_u64().unwrap() < 64 && result["height"].as_u64().unwrap() < 64);
+    assert_ne!(
+        result["output"].as_str().unwrap(),
+        sentinel.to_str().unwrap()
+    );
+    let out=worker(&serde_json::to_vec(&serde_json::json!({"protocol":1,"input":input,"to":"webp","options":{"webp_compression":"lossy","quality":80,"min_quality":80,"target_bytes":200,"allow_downscale":true}})).unwrap());
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    let event: serde_json::Value = serde_json::from_str(text.lines().last().unwrap()).unwrap();
+    assert_eq!(event["event"], "completed");
+    assert!(event["result"]["output_bytes"].as_u64().unwrap() <= 200);
+    assert_eq!(std::fs::read(sentinel).unwrap(), b"existing output");
+    assert_eq!(std::fs::read(input).unwrap(), original);
+}
+
+#[test]
+fn svg_worker_rasterizes_without_publishing_an_svg_output_route() {
+    let folder = tempfile::tempdir().unwrap();
+    let input = folder.path().join("drawing.svg");
+    let source = r##"<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20"><rect width="30" height="20" fill="#2468ac"/></svg>"##;
+    std::fs::write(&input, source).unwrap();
+    let out = worker(
+        &serde_json::to_vec(
+            &serde_json::json!({"protocol":1,"input":input,"to":"png","options":{}}),
+        )
+        .unwrap(),
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let events: Vec<serde_json::Value> = String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let result = &events.last().unwrap()["result"];
+    assert_eq!(events.last().unwrap()["event"], "completed");
+    let output = std::path::Path::new(result["output"].as_str().unwrap());
+    let image = image::open(output).unwrap().to_rgba8();
+    assert_eq!(image.dimensions(), (30, 20));
+    assert_eq!(image.get_pixel(4, 4).0, [0x24, 0x68, 0xac, 255]);
+    assert_eq!(
+        result["output_bytes"],
+        std::fs::metadata(output).unwrap().len()
+    );
+    let out = worker(
+        &serde_json::to_vec(
+            &serde_json::json!({"protocol":1,"input":input,"to":"svg","options":{}}),
+        )
+        .unwrap(),
+    );
+    assert!(!out.status.success());
+    assert_eq!(std::fs::read_to_string(input).unwrap(), source);
+    assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 2);
+}
+
+#[test]
+fn image_pdf_worker_publishes_real_counts_and_rejects_invalid_requests() {
+    let root = tempfile::tempdir().unwrap();
+    let input = root.path().join("résumé 照片.svg");
+    std::fs::write(&input, r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="40"><rect width="20" height="40" fill="#2468ac"/></svg>"##).unwrap();
+    let original = std::fs::read(&input).unwrap();
+    let request = serde_json::json!({"protocol":1,"operation":"images_to_pdf","inputs":[{"input":input},{"input":input,"rotate":90}],"options":{},"output_dir":null});
+    let out = worker(&serde_json::to_vec(&request).unwrap());
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let events: Vec<serde_json::Value> = String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let done = events.last().unwrap();
+    assert_eq!(done["event"], "completed");
+    assert_eq!(done["result"]["pages"], 2);
+    assert_eq!(done["result"]["images"], 2);
+    let path = std::path::Path::new(done["result"]["output"].as_str().unwrap());
+    let data = std::fs::read(path).unwrap();
+    assert!(data.starts_with(b"%PDF-"));
+    assert_eq!(done["result"]["bytes"].as_u64().unwrap(), data.len() as u64);
+    for event in events.iter().filter(|e| e.get("total_items").is_some()) {
+        assert!(
+            event["completed_items"].as_u64().unwrap() <= event["total_items"].as_u64().unwrap()
+        );
+        assert_eq!(event["total_items"], 2);
+        assert!(event.get("completed_bytes").is_none());
+    }
+    assert!(events.iter().any(|e| e["stage"] == "validating"));
+    for (field, value, expected) in [
+        ("protocol", serde_json::json!(2), "protocol_version"),
+        (
+            "options",
+            serde_json::json!({"jpeg_quality":0}),
+            "invalid_options",
+        ),
+        (
+            "options",
+            serde_json::json!({"execute":"no"}),
+            "invalid_request",
+        ),
+    ] {
+        let mut invalid = request.clone();
+        invalid[field] = value;
+        let failed = worker(&serde_json::to_vec(&invalid).unwrap());
+        assert!(!failed.status.success());
+        let last: serde_json::Value = serde_json::from_str(
+            String::from_utf8_lossy(&failed.stdout)
+                .lines()
+                .last()
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(last["error"], expected);
+    }
+    assert_eq!(std::fs::read(&input).unwrap(), original);
+    assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 2);
+}
+
+#[test]
+fn damaged_avif_files_end_the_worker_without_partial_output() {
+    damaged_files_leave_no_partial_output("apple-alpha.avif");
+}
+#[cfg(target_os = "macos")]
+#[test]
+fn damaged_heic_files_end_the_worker_without_partial_output() {
+    damaged_files_leave_no_partial_output("alpha.heic");
+}
+fn damaged_files_leave_no_partial_output(name: &str) {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../core/tests/fixtures/modern")
+        .join(name);
+    let ext = name.rsplit('.').next().unwrap();
+    let bytes = std::fs::read(fixture).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let mut decoded = 0;
+    for at in (16..bytes.len()).step_by(5).chain(
+        [bytes.len() / 2, bytes.len() - 1]
+            .into_iter()
+            .map(|n| n + bytes.len()),
+    ) {
+        let damaged = if at >= bytes.len() {
+            bytes[..at - bytes.len()].to_vec()
+        } else {
+            let mut damaged = bytes.clone();
+            damaged[at] ^= 0x5a;
+            damaged
+        };
+        let job = dir.path().join(format!("job-{at}"));
+        std::fs::create_dir(&job).unwrap();
+        let input = job.join(format!("damaged.{ext}"));
+        std::fs::write(&input, &damaged).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+            .args(["convert", input.to_str().unwrap(), "--to", "png"])
+            .output()
+            .unwrap();
+        let files: Vec<_> = std::fs::read_dir(&job)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        // A cut file must never decode into a blank or partial image.
+        assert!(
+            at < bytes.len() || !out.status.success(),
+            "truncated at {}",
+            at - bytes.len()
+        );
+        if out.status.success() {
+            // Damage the decoder tolerates still yields one complete PNG.
+            decoded += 1;
+            assert_eq!(files.len(), 2);
+            image::open(job.join("damaged.png")).unwrap();
+        } else {
+            assert_eq!(
+                files,
+                vec![std::ffi::OsString::from(format!("damaged.{ext}"))],
+                "{at}"
+            );
+        }
+        assert_eq!(std::fs::read(&input).unwrap(), damaged);
+    }
+    // Damage inside coded data can still decode; the codec decides.
+    let _ = decoded;
+}
+
+#[test]
+fn tool_command_runs_file_tools_with_relative_paths_and_lists_them() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("c.yaml"), "name: Ada\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .current_dir(dir.path())
+        .args(["tool", "data-convert", "c.yaml", "--to", "json"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["event"], "completed");
+    let saved = std::fs::read_to_string(dir.path().join("c.json")).unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&saved).unwrap()["name"],
+        "Ada"
+    );
+    // The source stays as it was.
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("c.yaml")).unwrap(),
+        "name: Ada\n"
+    );
+
+    let bad = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .current_dir(dir.path())
+        .args(["tool", "nope", "c.yaml"])
+        .output()
+        .unwrap();
+    assert!(!bad.status.success());
+
+    let list = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .args(["tool", "--list"])
+        .output()
+        .unwrap();
+    let list = String::from_utf8(list.stdout).unwrap();
+    assert!(list.contains("archive-create") && list.contains("document-convert"));
+    assert!(
+        !list.contains("pdf-merge"),
+        "PDF tools have their own commands"
+    );
 }

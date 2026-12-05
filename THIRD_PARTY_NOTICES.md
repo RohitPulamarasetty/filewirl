@@ -19,3 +19,48 @@ Website browser checks use pinned development-only Playwright (Apache-2.0) and a
 Studio pins its Rust resolution in `apps/studio/src-tauri/Cargo.lock` and frontend resolution in `apps/studio/package-lock.json`. [Studio Rust notices](assets/licenses/STUDIO-RUST-NOTICES.txt) retain license/copyright texts and exact source links for unmodified MPL-2.0 components. [Frontend notices](assets/licenses/STUDIO-WEB-NOTICES.txt) cover Svelte, Tauri API code, loading helpers and the unmodified Mona Sans font. Development bundles include these notices alongside the core/worker notices, and Studio’s About dialog can display them. System webviews remain platform-provided components; no WebView2, WebKitGTK installer, external conversion engine or AI model is bundled.
 
 GIF processing uses the exact `gif` and `color_quant` versions recorded in the Rust inventories. The full MIT texts and `color_quant` source notices, including Anthony Dekker’s NeuQuant grant, are retained there. The [GIF format acknowledgement](assets/licenses/GIF-FORMAT-NOTICE.txt) is included in both packaged Rust notice files.
+
+Explicit lossy WebP encoding uses libwebp 1.5.0, statically built from the exact
+`libwebp-sys2` packages in both lockfiles. The BSD license, patent grant, C source
+copyright notices and binding/build-script license texts are included in both
+Rust inventories. Default lossless encoding continues to use the Rust codec.
+
+Static SVG input uses resvg/usvg 0.48.1 under their MIT license option, with
+tiny-skia and bounded XML/font support from the exact lockfile resolution. All
+required transitive license texts are retained in both Rust inventories. System
+font discovery and external SVG image loading are disabled. Filewirl Sans retains
+its OFL terms when used for SVG text as well as watermarks.
+
+Modern image input uses pure-Rust decoders: avif-decode 3.0.0 (BSD-3-Clause)
+with avif-parse 2.1.0 (MPL-2.0) and rav1d 1.1.0 (BSD-2-Clause) for AVIF,
+jxl-oxide 0.12.6 (MIT OR Apache-2.0) for JPEG XL and hayro-jpeg2000 0.5.0
+(MIT OR Apache-2.0) for JPEG 2000. Their exact transitive notices, including
+imgref and to_method under CC0, are retained in both Rust inventories. Building
+rav1d's optional x86 assembly needs NASM; Apple silicon builds need nothing extra.
+
+AVIF output uses ravif 0.13.0 (BSD-3-Clause) with the rav1e 0.8.1 AV1 encoder
+(BSD-2-Clause), built without assembly. rav1e's AOMedia Patent License 1.0
+(its PATENTS file) is retained with its notices in both Rust inventories.
+Lossless JPEG XL output uses zune-jpegxl 0.5.3 (MIT OR Apache-2.0 OR Zlib).
+
+HEIC and HEIF decoding and encoding use the operating system's own codec
+(ImageIO on macOS). No HEVC decoder or encoder is bundled or distributed
+with Filewirl.
+
+Image-to-PDF creation uses lopdf 0.48.0 under MIT, with default features disabled.
+Its pinned transitive dependencies, including encoding_rs's additional BSD terms,
+retain their full notices in both Rust inventories. The PDFKit acceptance probe
+is a development-only test and is not distributed in application bundles.
+
+Documents, spreadsheets, data, archives and audio use pure-Rust libraries under
+their MIT, Apache-2.0 or MPL-2.0 options: zip 9.9.0 with flate2, tar 0.4.46,
+csv 1.4.0, calamine 0.39.0, rust_xlsxwriter 0.105.0, serde_yaml_ng 0.10.0,
+toml 1.2.3, quick-xml, roxmltree, encoding_rs 0.8.44, html2text 0.17.4,
+pulldown-cmark 0.13.6 and symphonia 0.6.1 (MPL-2.0, unmodified; source links
+are in the inventories). ryu is used under its Apache-2.0 option. Their exact
+transitive notices are retained in both Rust inventories. PDF text uses the
+standard PDF fonts, so no font files are embedded.
+
+FLAC, AAC, Apple Lossless, AIFF and CAF encoding and video re-encoding use
+macOS's own `afconvert` and `avconvert`. No audio or video encoder is bundled
+or distributed with Filewirl.

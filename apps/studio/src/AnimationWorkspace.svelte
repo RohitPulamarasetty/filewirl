@@ -214,7 +214,7 @@
 <section class="heading">
   <div>
     <p class="eyebrow">ANIMATION FRAMES</p>
-    <h1>Inspect a GIF</h1>
+    <h1 tabindex="-1">Inspect a GIF</h1>
     <p>Choose a frame. Keep its composited appearance in a new PNG.</p>
   </div>
   <button class="choose" onclick={choose} disabled={busy}>+ Choose GIF</button>
@@ -425,6 +425,21 @@
   small {
     display: block;
     margin-top: 5px;
+  }
+  @media (max-width: 640px) {
+    .animation-workspace {
+      padding: 16px;
+    }
+    .animation-result {
+      flex-wrap: wrap;
+    }
+    .animation-result button {
+      width: 100%;
+    }
+    button,
+    input {
+      min-height: 44px;
+    }
   }
   @media (max-width: 850px) {
     .animation-grid {

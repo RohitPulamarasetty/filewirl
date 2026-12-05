@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-clear-documents"
+description = "Enables the clear_documents command without any pre-configured scope."
+commands.allow = ["clear_documents"]
+
+[[permission]]
+identifier = "deny-clear-documents"
+description = "Denies the clear_documents command without any pre-configured scope."
+commands.deny = ["clear_documents"]

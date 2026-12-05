@@ -273,7 +273,7 @@ struct ExportManifest {
     duration_ms: u64,
     frames: Vec<ExportFrame>,
 }
-fn write_stage(path: &Path, bytes: &[u8], cancel: &Cancellation) -> Result<(), Error> {
+pub(crate) fn write_stage(path: &Path, bytes: &[u8], cancel: &Cancellation) -> Result<(), Error> {
     use std::io::{Seek, Write};
     let mut options = fs::OpenOptions::new();
     options.read(true).write(true).create_new(true);

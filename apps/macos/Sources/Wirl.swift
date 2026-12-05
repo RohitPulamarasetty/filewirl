@@ -34,11 +34,11 @@ enum Palette {
   static var dark: Bool {
     NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
   }
-  static var paper: NSColor { dark ? color(0x11141b) : color(0xf1f3f7) }
-  static var ink: NSColor { dark ? color(0xe7ecf5) : color(0x202632) }
-  static var muted: NSColor { dark ? color(0xa8b3c7) : color(0x596478) }
-  static var surface: NSColor { dark ? color(0x1b202b) : color(0xe3e8f1) }
-  static var accent: NSColor { dark ? color(0xbfd0f8) : color(0x486697) }
+  static var paper: NSColor { dark ? color(0x10141b) : color(0xf6f7fa) }
+  static var ink: NSColor { dark ? color(0xedf1f7) : color(0x202838) }
+  static var muted: NSColor { dark ? color(0xa8b5c9) : color(0x536078) }
+  static var surface: NSColor { dark ? color(0x202938) : color(0xedf0f5) }
+  static var accent: NSColor { dark ? color(0xb9cdf4) : color(0x355885) }
   static var selectionInk: NSColor { dark ? color(0x182030) : .white }
   private static func color(_ hex: UInt32) -> NSColor {
     NSColor(
@@ -47,6 +47,11 @@ enum Palette {
   }
 }
 struct WirlGeometry {
+  static func shortcutIndex(_ characters: String?, count: Int) -> Int? {
+    guard let characters, characters.count == 1, let number = Int(characters),
+      number >= 1, number <= count else { return nil }
+    return number - 1
+  }
   static func frame(at point: NSPoint, inside screen: NSRect, diameter: CGFloat = 430) -> NSRect {
     let side = min(diameter, screen.width, screen.height)
     return NSRect(
@@ -64,46 +69,341 @@ struct WirlGeometry {
     return Int(floor((angle + .pi / CGFloat(count)) / (2 * .pi / CGFloat(count)))) % count
   }
 }
+/// How Wirl encodes lossy-capable outputs. Conversion keeps dimensions; only the
+/// encoder's quality changes. Compression to a size limit is a separate action.
+enum WirlQuality: String, CaseIterable, Sendable {
+  case balanced, high, smaller, lossless
+
+  static func stored(in defaults: UserDefaults = .standard) -> Self {
+    defaults.string(forKey: "wirlQuality").flatMap(Self.init(rawValue:)) ?? .balanced
+  }
+  var title: String {
+    switch self {
+    case .balanced: "Balanced"
+    case .high: "High quality"
+    case .smaller: "Smaller files"
+    case .lossless: "Lossless where supported"
+    }
+  }
+  var explanation: String {
+    switch self {
+    case .balanced: "Photos use visually transparent lossy encoding; graphics stay lossless."
+    case .high: "Photos keep more detail at a larger size; graphics stay lossless."
+    case .smaller: "Every lossy-capable output is encoded for size. Dimensions never change."
+    case .lossless: "WebP is lossless; JPEG, AVIF and HEIC use their highest quality."
+    }
+  }
+  /// Sources that were already lossy. Re-encoding them losslessly stores their
+  /// compression artefacts exactly, which is how an 885 KB JPEG becomes a
+  /// multi-megabyte lossless WebP.
+  static let photographic: Set<String> = ["jpeg", "heif", "avif", "jp2"]
+
+  /// Worker options for one source and destination. Empty means the engine default.
+  func options(to format: String, source: String) -> [String: any Sendable] {
+    let photo = Self.photographic.contains(source)
+    switch format {
+    case "webp":
+      if self == .lossless || (!photo && self != .smaller) { return [:] }
+      return ["webp_compression": "lossy", "quality": quality(webp: true)]
+    case "jpeg": return ["quality": quality(webp: false)]
+    case "avif": return ["quality": [Self.balanced: 70, .high: 85, .smaller: 55, .lossless: 95][self]!]
+    case "heif": return ["quality": [Self.balanced: 80, .high: 90, .smaller: 65, .lossless: 100][self]!]
+    default: return [:]
+    }
+  }
+  private func quality(webp: Bool) -> Int {
+    switch self {
+    case .balanced: webp ? 82 : 85
+    case .high: 92
+    case .smaller: webp ? 72 : 75
+    case .lossless: webp ? 100 : 95
+    }
+  }
+  /// Short description of what a conversion will do for this selection.
+  func summary(to format: String, sources: [String]) -> String {
+    let photos = sources.filter { Self.photographic.contains($0) }.count
+    switch format {
+    case "webp":
+      if self == .lossless { return "Lossless copy" }
+      if self == .smaller { return "Smaller copy · quality 72" }
+      if photos == sources.count { return "Photo quality \(quality(webp: true)) · same size in pixels" }
+      if photos == 0 { return "Lossless copy" }
+      return "Photos quality \(quality(webp: true)) · graphics lossless"
+    case "jpeg": return "Quality \(quality(webp: false)) · white behind transparency"
+    default: return "New copy"
+    }
+  }
+}
+
+/// A PDF chosen for Wirl, measured by the worker.
+struct PdfInfo: Sendable {
+  let pages: Int
+  let bytes: UInt64
+}
+
+/// A document, sheet, data file, archive or media file the worker recognised.
+/// `family` is the engine's: document, spreadsheet, presentation, data,
+/// archive, audio, video or other.
+struct FileInfo: Decodable, Sendable {
+  let family: String
+  let format: String
+  let bytes: UInt64
+}
+
+/// Favourites and how often each action was chosen; stored locally only.
+struct WirlPreferences: Sendable {
+  var favourites: Set<String> = []
+  var usage: [String: Int] = [:]
+  var quality: WirlQuality = .balanced
+
+  static func stored(in defaults: UserDefaults = .standard) -> Self {
+    Self(
+      favourites: Set(defaults.stringArray(forKey: "wirlFavourites") ?? []),
+      usage: (defaults.dictionary(forKey: "wirlUsage") as? [String: Int]) ?? [:],
+      quality: .stored(in: defaults))
+  }
+  static func recordUse(_ id: String, in defaults: UserDefaults = .standard) {
+    var usage = (defaults.dictionary(forKey: "wirlUsage") as? [String: Int]) ?? [:]
+    usage[id, default: 0] = min(usage[id, default: 0] + 1, 1000)
+    defaults.set(usage, forKey: "wirlUsage")
+  }
+  static func toggleFavourite(_ id: String, in defaults: UserDefaults = .standard) {
+    var values = Set(defaults.stringArray(forKey: "wirlFavourites") ?? [])
+    if values.contains(id) { values.remove(id) } else { values.insert(id) }
+    defaults.set(values.sorted(), forKey: "wirlFavourites")
+  }
+}
+
 struct WirlAction: Sendable {
   enum Kind: Sendable {
     case convert(String)
-    case resize, compress, rotate, metadata
+    case resize, compress, rotate, metadata, combine
     case crop(Int, Int)
+    /// Lets the person pick any writable format and a quality preset from a menu.
+    case chooseFormat
+    case imagesToPdf
+    case pdfMerge, pdfCompress, pdfToImages
+    /// Runs an engine file tool (documents, sheets, data, archives, media),
+    /// optionally to one output format, with the tool's default settings.
+    case fileTool(String, to: String?)
+    /// Opens the selection in Filewirl Studio, where every tool is available.
+    case studio
   }
+  /// Stable identifier for favourites and usage; never shown.
+  let id: String
   let title: String
   let detail: String
+  let symbol: String
   let kind: Kind
-  static func forSelection(_ infos: [ImageInfo]) -> [WirlAction] {
+  /// How useful this action usually is for the selection, before preferences.
+  var relevance: Int = 0
+
+  /// Quick slots on the wheel, including More tools when Studio is bundled.
+  static let wheelSlots = 6
+
+  /// The ranked quick actions for a selection: the most relevant few, adjusted by
+  /// favourites and past use. With `studio`, the last slot is always
+  /// "More tools…", so every other compatible tool is one step away.
+  static func forSelection(
+    _ infos: [ImageInfo], pdfs: [PdfInfo] = [], files: [FileInfo] = [], studio: Bool = false,
+    preferences: WirlPreferences = .init(), formats: Set<String> = []
+  ) -> [WirlAction] {
+    let candidates = eligible(infos, pdfs: pdfs, files: files, preferences: preferences, formats: formats)
+    guard studio, !(infos.isEmpty && pdfs.isEmpty && files.isEmpty), !candidates.isEmpty else {
+      return Array(rank(candidates, preferences).prefix(wheelSlots))
+    }
+    let more = WirlAction(
+      id: "studio", title: "More tools…", detail: "Every compatible tool in Filewirl Studio",
+      symbol: "square.grid.3x3.square", kind: .studio)
+    return Array(rank(candidates, preferences).prefix(wheelSlots - 1)) + [more]
+  }
+  static func rank(_ actions: [WirlAction], _ preferences: WirlPreferences) -> [WirlAction] {
+    func score(_ action: WirlAction) -> Int {
+      action.relevance + (preferences.favourites.contains(action.id) ? 1000 : 0)
+        + min(preferences.usage[action.id] ?? 0, 15) * 3
+    }
+    return actions.enumerated()
+      .sorted { score($0.element) != score($1.element) ? score($0.element) > score($1.element) : $0.offset < $1.offset }
+      .map(\.element)
+  }
+
+  /// Every action that is safe for this selection, unranked and uncapped.
+  /// `formats` lists extra writable formats (for the format menu); it does not
+  /// change eligibility.
+  static func eligible(
+    _ infos: [ImageInfo], pdfs: [PdfInfo] = [], files: [FileInfo] = [],
+    preferences: WirlPreferences = .init(), formats: Set<String> = []
+  ) -> [WirlAction] {
+    if !files.isEmpty {
+      // Pictures or PDFs mixed with other files go to Studio, which groups them.
+      guard infos.isEmpty, pdfs.isEmpty else { return [] }
+      return fileActions(files)
+    }
+    if !pdfs.isEmpty {
+      // Mixed images and PDFs go to Studio, which groups them by type.
+      guard infos.isEmpty else { return [] }
+      var values: [WirlAction] = []
+      if pdfs.count >= 2 {
+        values.append(.init(id: "pdf.merge", title: "Merge", detail: "One PDF in this order", symbol: "doc.on.doc", kind: .pdfMerge, relevance: 95))
+      }
+      // Compressing or exporting pages works on one document at a time.
+      guard pdfs.count == 1 else { return values }
+      values.append(.init(id: "pdf.compress", title: "Compress", detail: "Re-save pictures · balanced", symbol: "arrow.down.right.and.arrow.up.left", kind: .pdfCompress, relevance: 80))
+      values.append(.init(id: "pdf.images", title: "To images", detail: "Every page as PNG · 150 ppi", symbol: "photo.on.rectangle", kind: .pdfToImages, relevance: 70))
+      return values
+    }
     guard !infos.isEmpty else { return [] }
+    let sources = infos.map(\.format)
+    let photo = infos.contains { WirlQuality.photographic.contains($0.format) }
+    let phoneFormats = infos.contains { ["heif", "avif", "jp2"].contains($0.format) }
+    let quality = preferences.quality
     var values: [WirlAction] = []
-    let iconInput = infos.contains(where: { $0.format == "ico" })
+    let svgInput = sources.contains("svg")
+    let iconInput = sources.contains("ico")
+    let flattenSafe = !infos.contains(where: { $0.hasAlpha && !$0.colourEditable })
+    let note = iconInput ? "ICO: largest image · " : (svgInput ? "SVG: natural size · " : "")
+    if !infos.allSatisfy({ $0.format == "jpeg" }) && flattenSafe {
+      values.append(.init(id: "convert.jpeg", title: "JPEG", detail: note + quality.summary(to: "jpeg", sources: sources), symbol: "photo", kind: .convert("jpeg"), relevance: phoneFormats ? 92 : 50))
+    }
     if !infos.allSatisfy({ $0.format == "webp" }) {
-      values.append(.init(title: "WebP", detail: iconInput ? "ICO inputs: largest image" : "Lossless image", kind: .convert("webp")))
+      values.append(.init(id: "convert.webp", title: "WebP", detail: note + quality.summary(to: "webp", sources: sources), symbol: "doc.badge.arrow.up", kind: .convert("webp"), relevance: photo ? 68 : 58))
     }
     if !infos.allSatisfy({ $0.format == "png" }) {
-      values.append(.init(title: "PNG", detail: iconInput ? "ICO inputs: largest image" : "New PNG image", kind: .convert("png")))
+      values.append(.init(id: "convert.png", title: "PNG", detail: note + "Lossless copy", symbol: "doc.richtext", kind: .convert("png"), relevance: photo ? 30 : 62))
     }
-    if !infos.contains(where: { $0.hasAlpha && !$0.colourEditable }) {
-      values.append(
-        .init(title: "JPEG", detail: iconInput ? "ICO inputs: largest image" : "Quality 85 · white background", kind: .convert("jpeg")))
+    if infos.count >= 2 && infos.allSatisfy({ $0.colourEditable }) {
+      values.append(.init(id: "combine", title: "Combine", detail: "One image, side by side", symbol: "square.grid.2x2", kind: .combine, relevance: 72))
     }
-    if iconInput || infos.contains(where: { $0.format == "gif" }) { return values }
+    values.append(.init(id: "pdf.fromImages", title: "Make PDF", detail: infos.count == 1 ? "One A4 page, fitted" : "One PDF · an A4 page per image", symbol: "doc.text", kind: .imagesToPdf, relevance: infos.count >= 2 ? 86 : 40))
+    values.append(.init(id: "convert.other", title: "Other format…", detail: "Choose a format and quality", symbol: "ellipsis.circle", kind: .chooseFormat, relevance: 20))
+    // Same-format edits cannot export SVG, and ICO/GIF edits would drop
+    // representations or quantise alpha: those selections get conversions only.
+    if svgInput { return values }
+    if iconInput || sources.contains("gif") {
+      values.append(.init(id: "compress", title: "Compress…", detail: note + "JPEG or WebP size limit", symbol: "arrow.down.right.and.arrow.up.left", kind: .compress, relevance: 45))
+      return values
+    }
     if infos.allSatisfy({ $0.colourEditable }) {
-      values.append(.init(title: "Resize…", detail: "Keep proportions", kind: .resize))
+      values.append(.init(id: "resize", title: "Resize…", detail: "Keep proportions", symbol: "arrow.up.left.and.arrow.down.right", kind: .resize, relevance: 60))
     }
-    if !infos.contains(where: { $0.hasAlpha && !$0.colourEditable }) {
-      values.append(.init(title: "Compress…", detail: "JPEG byte limit", kind: .compress))
+    if flattenSafe {
+      values.append(.init(id: "compress", title: "Compress…", detail: "JPEG or WebP size limit", symbol: "arrow.down.right.and.arrow.up.left", kind: .compress, relevance: photo ? 82 : 45))
     }
-    values.append(
-      .init(
-        title: "Crop…", detail: "Choose a pixel rectangle",
-        kind: .crop(infos.map(\.width).min() ?? 1, infos.map(\.height).min() ?? 1)))
-    values.append(.init(title: "Rotate 90°", detail: "New rotated copy", kind: .rotate))
-    if infos.allSatisfy({ $0.format != "jpeg" }) && values.count < 7 {
-      values.append(
-        .init(title: "Metadata", detail: "Remove EXIF/XMP; retain RGB ICC", kind: .metadata))
+    values.append(.init(id: "crop", title: "Crop…", detail: "Choose a pixel rectangle", symbol: "crop", kind: .crop(infos.map(\.width).min() ?? 1, infos.map(\.height).min() ?? 1), relevance: 30))
+    values.append(.init(id: "rotate", title: "Rotate 90°", detail: "New rotated copy", symbol: "rotate.right", kind: .rotate, relevance: 35))
+    if infos.allSatisfy({ $0.format != "jpeg" }) {
+      values.append(.init(id: "metadata", title: "Metadata", detail: "Remove EXIF/XMP; retain RGB ICC", symbol: "doc.text.magnifyingglass", kind: .metadata, relevance: photo ? 55 : 25))
     }
-    return Array(values.prefix(7))
+    return values
+  }
+}
+
+extension WirlAction {
+  /// Formats each engine tool reads, mirroring the core registry.
+  static let reads: [String: Set<String>] = [
+    "document-convert": ["docx", "docm", "odt", "rtf", "md", "txt", "html"],
+    "document-merge": ["docx", "docm", "odt", "rtf", "md", "txt", "html", "epub", "pptx", "pptm", "odp"],
+    "slides-convert": ["pptx", "pptm", "odp"],
+    "sheet-convert": ["xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv"],
+    "sheet-merge": ["xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv"],
+    "csv-merge": ["csv", "tsv"],
+    "data-convert": ["json", "jsonl", "yaml", "toml", "xml", "csv", "tsv"],
+    "data-format": ["json", "jsonl", "yaml", "toml", "xml"],
+    "archive-extract": ["zip", "7z", "tar", "tar.gz", "tar.bz2", "tar.xz", "gz", "bz2", "xz"],
+    "archive-convert": ["zip", "7z", "tar", "tar.gz", "tar.bz2", "tar.xz"],
+    "audio-convert": ["mp3", "m4a", "aac", "wav", "flac", "ogg", "aiff", "caf"],
+    "video-audio": ["mp4", "mov", "m4v", "mkv", "webm"],
+    "video-convert": ["mp4", "mov", "m4v", "3gp"],
+  ]
+
+  /// Quick actions for documents, sheets, data, archives and media. Every
+  /// action is one the engine accepts for every file in the selection.
+  static func fileActions(_ files: [FileInfo]) -> [WirlAction] {
+    let formats = Set(files.map(\.format))
+    let many = files.count >= 2
+    func accepts(_ tool: String) -> Bool { formats.isSubset(of: reads[tool] ?? []) }
+    func action(
+      _ id: String, _ title: String, _ detail: String, _ symbol: String, _ tool: String,
+      to: String? = nil, _ relevance: Int
+    ) -> WirlAction {
+      .init(id: id, title: title, detail: detail, symbol: symbol, kind: .fileTool(tool, to: to), relevance: relevance)
+    }
+    let zip = action(
+      "files.zip", "ZIP", many ? "One archive of these files" : "A compressed copy", "doc.zipper",
+      "archive-create", to: "zip", 30)
+    let families = Set(files.map(\.family))
+    guard families.count == 1, let family = families.first else { return [zip] }
+    var values: [WirlAction] = []
+    switch family {
+    case "document":
+      if accepts("document-convert") {
+        values.append(action("doc.pdf", "To PDF", many ? "A PDF for each document" : "A PDF copy", "doc.richtext", "document-convert", to: "pdf", 90))
+        if !formats.isSubset(of: ["docx", "docm"]) {
+          values.append(action("doc.docx", "To Word", "DOCX copy · text, lists and tables", "doc.text", "document-convert", to: "docx", 70))
+        }
+        if formats != ["txt"] {
+          values.append(action("doc.txt", "Plain text", "Just the words", "text.alignleft", "document-convert", to: "txt", 40))
+        }
+      }
+      if many && accepts("document-merge") {
+        values.append(action("doc.merge", "Merge", "One PDF in this order", "doc.on.doc", "document-merge", to: "pdf", 85))
+      }
+    case "presentation":
+      if accepts("slides-convert") {
+        values.append(action("slides.pdf", "To PDF", "Slide text as a PDF", "doc.richtext", "slides-convert", to: "pdf", 90))
+        values.append(action("slides.docx", "Outline", "Slide text as a Word document", "list.bullet.rectangle", "slides-convert", to: "docx", 50))
+      }
+    case "spreadsheet":
+      if accepts("sheet-convert") {
+        values.append(action("sheet.csv", "To CSV", "A CSV for each worksheet", "tablecells", "sheet-convert", to: "csv", 80))
+        values.append(action("sheet.pdf", "To PDF", "Tables on printable pages", "doc.richtext", "sheet-convert", to: "pdf", 65))
+      }
+      if many && accepts("sheet-merge") {
+        values.append(action("sheet.merge", "Merge", "One workbook, a sheet per file", "square.stack.3d.up", "sheet-merge", 75))
+      }
+    case "data":
+      if formats.isSubset(of: ["csv", "tsv"]) {
+        values.append(action("data.xlsx", "To Excel", "An XLSX workbook", "tablecells", "sheet-convert", to: "xlsx", 80))
+        values.append(action("data.json", "To JSON", "One object per row", "curlybraces", "data-convert", to: "json", 65))
+        if many { values.append(action("data.merge", "Combine", "One table, rows in order", "square.stack.3d.up", "csv-merge", 75)) }
+      } else if accepts("data-format") {
+        values.append(action("data.format", "Format", "Readable indentation", "text.alignleft", "data-format", 80))
+        if !formats.isSubset(of: ["json"]) {
+          values.append(action("data.json", "To JSON", "Same data as JSON", "curlybraces", "data-convert", to: "json", 65))
+        }
+        if !formats.isSubset(of: ["yaml"]) {
+          values.append(action("data.yaml", "To YAML", "Same data as YAML", "doc.plaintext", "data-convert", to: "yaml", 50))
+        }
+      }
+    case "archive":
+      if accepts("archive-extract") {
+        values.append(action("archive.extract", "Extract", many ? "A new folder for each archive" : "Into a new folder", "archivebox", "archive-extract", 95))
+      }
+      if accepts("archive-convert") && formats != ["zip"] {
+        values.append(action("archive.zip", "To ZIP", "Repack for any computer", "doc.zipper", "archive-convert", to: "zip", 50))
+      }
+      return values
+    case "audio":
+      if accepts("audio-convert") {
+        if formats != ["m4a"] {
+          values.append(action("audio.m4a", "To M4A", "AAC · small, plays everywhere", "music.note", "audio-convert", to: "m4a", 85))
+        }
+        if formats != ["wav"] {
+          values.append(action("audio.wav", "To WAV", "Uncompressed", "waveform", "audio-convert", to: "wav", 55))
+        }
+        if many { values.append(action("audio.merge", "Join", "One track, in this order", "music.note.list", "audio-merge", to: "m4a", 70)) }
+      }
+    case "video":
+      if accepts("video-audio") {
+        values.append(action("video.audio", "Audio only", "Soundtrack as M4A", "music.note", "video-audio", to: "m4a", 90))
+      }
+      if accepts("video-convert") && formats != ["mp4"] {
+        values.append(action("video.mp4", "To MP4", "H.264 for sharing", "film", "video-convert", to: "mp4", 70))
+      }
+    default:
+      break
+    }
+    return values + [zip]
   }
 }
 
@@ -114,10 +414,11 @@ final class WirlPanel: NSPanel {
   override var canBecomeMain: Bool { false }
   init(
     files: [URL], actions: [WirlAction], dragging: Bool, requireShift: Bool,
+    favourites: Set<String> = [], onToggleFavourite: ((WirlAction) -> Void)? = nil,
     onAction: @escaping ([URL], WirlAction) -> Void
   ) {
     let pointer = NSEvent.mouseLocation
-    let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main!
+    let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }) ?? NSScreen.main!
     let bounds = WirlGeometry.frame(at: pointer, inside: screen.visibleFrame)
     super.init(
       contentRect: bounds, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
@@ -134,28 +435,47 @@ final class WirlPanel: NSPanel {
       frame: NSRect(origin: .zero, size: bounds.size), files: files, actions: actions,
       requireShift: requireShift,
       origin: NSPoint(x: pointer.x - bounds.minX, y: pointer.y - bounds.minY))
+    view.favourites = favourites
+    view.onToggleFavourite = onToggleFavourite
     view.onCancel = { [weak self] in self?.close() }
     view.onAction = { [weak self] files, action in
       self?.close()
       onAction(files, action)
     }
     contentView = view
+    let animate = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    if animate { alphaValue = 0 }
     if dragging {
       orderFrontRegardless()
     } else {
       NSApp.activate(ignoringOtherApps: true)
-      let animate = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-      if animate { alphaValue = 0 }
       makeKeyAndOrderFront(nil)
       makeFirstResponder(view)
-      if animate {
-        NSAnimationContext.runAnimationGroup { context in
-          context.duration = 0.12
-          animator().alphaValue = 1
-        }
+    }
+    if animate {
+      NSAnimationContext.runAnimationGroup { context in
+        context.duration = 0.14
+        animator().alphaValue = 1
       }
     }
   }
+  private var closing = false
+  override func close() {
+    guard !closing else { return }
+    closing = true
+    ignoresMouseEvents = true
+    guard isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+      super.close()
+      return
+    }
+    NSAnimationContext.runAnimationGroup({ context in
+      context.duration = 0.1
+      animator().alphaValue = 0
+    }, completionHandler: { [weak self] in
+      Task { @MainActor [weak self] in self?.finishClose() }
+    })
+  }
+  private func finishClose() { super.close() }
   func activateActionForTesting(_ title: String) -> Bool {
     guard let view = contentView as? WirlView,
       let button = view.actionButtons.first(where: { $0.title == title })
@@ -176,6 +496,11 @@ private final class WirlView: NSView {
   var armed = false
   var onAction: (([URL], WirlAction) -> Void)?
   var onCancel: (() -> Void)?
+  /// Pins or unpins an action as a favourite from its context menu.
+  var onToggleFavourite: ((WirlAction) -> Void)?
+  var favourites: Set<String> = []
+  private var nameLabel: NSTextField?
+  private var selectionName = ""
   private var tracking: NSTrackingArea?
   override var acceptsFirstResponder: Bool { true }
   init(frame: NSRect, files: [URL], actions: [WirlAction], requireShift: Bool, origin: NSPoint) {
@@ -187,28 +512,22 @@ private final class WirlView: NSView {
     registerForDraggedTypes([.fileURL])
     setAccessibilityRole(.group)
     setAccessibilityLabel("Filewirl contextual actions")
+    setAccessibilityHelp("Use arrow keys to choose, Return to run, or Escape to cancel. Number keys run the corresponding action.")
     for (index, action) in actions.enumerated() {
       let button = NSButton(title: action.title, target: self, action: #selector(choose(_:)))
       button.tag = index
       button.isBordered = false
       button.font = .systemFont(ofSize: 14, weight: .medium)
       button.contentTintColor = Palette.muted
-      let symbol: String
-      switch action.kind {
-      case .convert(let format): symbol = format == "jpeg" ? "photo" : "doc.badge.arrow.up"
-      case .crop: symbol = "crop"
-      case .resize: symbol = "arrow.up.left.and.arrow.down.right"
-      case .compress: symbol = "arrow.down.right.and.arrow.up.left"
-      case .rotate: symbol = "rotate.right"
-      case .metadata: symbol = "doc.text.magnifyingglass"
-      }
+      let symbol = action.symbol
       button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
         .withSymbolConfiguration(.init(pointSize: 20, weight: .regular))
       button.imagePosition = .imageAbove
       button.wantsLayer = true
       button.layer?.backgroundColor = NSColor.clear.cgColor
-      button.toolTip = action.detail
+      button.toolTip = "\(action.detail) · Shortcut \(index + 1)"
       button.setAccessibilityLabel(action.title + ". " + action.detail)
+      button.setAccessibilityHelp("Press \(index + 1) to run this action, or choose with arrow keys and Return.")
       let angle = CGFloat(index) * 2 * .pi / CGFloat(actions.count)
       let radius = bounds.width * 0.335
       button.frame = NSRect(
@@ -230,7 +549,7 @@ private final class WirlView: NSView {
     hub.setAccessibilityLabel("Cancel Wirl. No file will be changed.")
     addSubview(hub)
     let name = NSTextField(
-      labelWithString: files.count == 1 ? files[0].lastPathComponent : "\(files.count) images")
+      labelWithString: files.count == 1 ? files[0].lastPathComponent : "\(files.count) files")
     name.alignment = .center
     name.font = .systemFont(ofSize: 10)
     name.textColor = Palette.muted
@@ -238,6 +557,15 @@ private final class WirlView: NSView {
     name.toolTip = name.stringValue
     name.frame = NSRect(x: bounds.midX - 53, y: bounds.midY - 66, width: 106, height: 15)
     addSubview(name)
+    nameLabel = name
+    selectionName = name.stringValue
+    let hint = NSTextField(labelWithString: "← → Choose   ↵ Run   Esc Cancel")
+    hint.alignment = .center
+    hint.font = .systemFont(ofSize: 9, weight: .medium)
+    hint.textColor = Palette.muted
+    hint.frame = NSRect(x: bounds.midX - 105, y: 10, width: 210, height: 14)
+    hint.setAccessibilityElement(false)
+    addSubview(hint)
   }
   required init?(coder: NSCoder) { fatalError("Programmatic view") }
   override func viewDidChangeEffectiveAppearance() {
@@ -287,6 +615,11 @@ private final class WirlView: NSView {
       Palette.muted.withAlphaComponent(0.1).setStroke()
       path.lineWidth = 0.5
       path.stroke()
+      if favourites.contains(actions[index].id) {
+        let dot = point(angle, outer - 12)
+        (selected == index ? Palette.selectionInk : Palette.accent).setFill()
+        NSBezierPath(ovalIn: NSRect(x: dot.x - 2.5, y: dot.y - 2.5, width: 5, height: 5)).fill()
+      }
     }
     Palette.paper.setFill()
     NSBezierPath(
@@ -317,6 +650,9 @@ private final class WirlView: NSView {
     guard selected != index else { return }
     selected = index
     needsDisplay = true
+    // The hub names the selection, or what the hovered action will do.
+    nameLabel?.stringValue = index.map { actions[$0].detail } ?? selectionName
+    nameLabel?.toolTip = nameLabel?.stringValue
     for (i, button) in actionButtons.enumerated() {
       button.contentTintColor = i == index ? Palette.selectionInk : Palette.muted
     }
@@ -331,7 +667,38 @@ private final class WirlView: NSView {
         outer: bounds.width / 2))
   }
   override func mouseExited(with event: NSEvent) { highlight(nil) }
+  override func menu(for event: NSEvent) -> NSMenu? {
+    let p = convert(event.locationInWindow, from: nil)
+    guard let index = WirlGeometry.sector(
+      at: p, center: NSPoint(x: bounds.midX, y: bounds.midY), count: actions.count, inner: 78,
+      outer: bounds.width / 2), actions[index].id != "studio"
+    else { return nil }
+    let menu = NSMenu()
+    let pinned = favourites.contains(actions[index].id)
+    let item = NSMenuItem(
+      title: pinned ? "Unpin “\(actions[index].title)”" : "Pin “\(actions[index].title)” to Wirl",
+      action: #selector(toggleFavourite(_:)), keyEquivalent: "")
+    item.tag = index
+    item.target = self
+    menu.addItem(item)
+    return menu
+  }
+  @objc private func toggleFavourite(_ sender: NSMenuItem) {
+    let action = actions[sender.tag]
+    if favourites.contains(action.id) { favourites.remove(action.id) } else { favourites.insert(action.id) }
+    onToggleFavourite?(action)
+    needsDisplay = true
+  }
   override func keyDown(with event: NSEvent) {
+    if !event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+      super.keyDown(with: event)
+      return
+    }
+    if let index = WirlGeometry.shortcutIndex(event.charactersIgnoringModifiers, count: actions.count) {
+      highlight(index)
+      onAction?(files, actions[index])
+      return
+    }
     switch event.keyCode {
     case 53: onCancel?()
     case 36, 76: if let selected { onAction?(files, actions[selected]) }
@@ -340,6 +707,9 @@ private final class WirlView: NSView {
         (event.keyCode == 123 || event.keyCode == 126
           || (event.keyCode == 48 && event.modifierFlags.contains(.shift))) ? -1 : 1
       highlight(((selected ?? (step > 0 ? -1 : 0)) + step + actions.count) % actions.count)
+      if let selected {
+        NSAccessibility.post(element: actionButtons[selected], notification: .focusedUIElementChanged)
+      }
     default: super.keyDown(with: event)
     }
   }

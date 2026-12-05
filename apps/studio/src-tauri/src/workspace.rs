@@ -1,3 +1,4 @@
+use crate::history::{History, HistoryView, StoredEntry, StoredOutput};
 use crate::runner::{self, ActiveJob};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use filewirl_core::{Cancellation, Crop, Format, ImageInfo, Options};
@@ -18,6 +19,10 @@ use std::{
 use tauri::{Manager, State, ipc::Channel};
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
+
+mod files;
+use crate::updates::*;
+mod pdf;
 
 #[derive(Clone, Serialize)]
 struct Selected {
@@ -81,6 +86,9 @@ fn destination(directory: PathBuf) -> Result<Destination, String> {
 struct JobAttachments {
     watermark_id: Option<String>,
     output_directory_id: Option<String>,
+    /// Areas to hide, per input id, in that image's own pixels.
+    #[serde(default)]
+    redactions: HashMap<String, Vec<filewirl_core::Redaction>>,
 }
 #[derive(Clone, Serialize)]
 struct UtilityFile {
@@ -170,6 +178,9 @@ struct Inner {
     watermark: Option<Selected>,
     destination: Option<Destination>,
     utility_files: Vec<UtilityFile>,
+    pdfs: Vec<pdf::PdfDocument>,
+    pdf_locked: Vec<pdf::LockedPdf>,
+    documents: Vec<files::OpenFile>,
     outputs: HashMap<String, PathBuf>,
     active: Option<Arc<ActiveJob>>,
 }
@@ -239,8 +250,8 @@ impl Inner {
         Ok(files)
     }
     fn input_selection(&self, ids: &[String]) -> Result<Vec<Selected>, String> {
-        if ids.is_empty() || ids.len() > 100 {
-            return Err("Choose between 1 and 100 images.".into());
+        if ids.is_empty() {
+            return Err("Choose at least one image.".into());
         }
         let mut files = Vec::new();
         for id in ids {
@@ -274,10 +285,23 @@ struct Workspace {
     smoke_edit_preview: bool,
     smoke_crop: Option<Crop>,
     pending_open_paths: Mutex<Option<Vec<PathBuf>>>,
+    /// PDFs dropped or opened outside the PDF workspace, waiting for it to open.
+    pending_pdf_paths: Mutex<Option<Vec<PathBuf>>>,
+    /// Documents, sheets, audio and other files waiting for the Files workspace.
+    pending_file_paths: Mutex<Option<Vec<PathBuf>>>,
+    file_drop_enabled: AtomicBool,
+    file_drop_updates: Mutex<Option<Channel<files::FileDropUpdate>>>,
     drop_enabled: AtomicBool,
+    /// Multi-image tools add dropped images to the selection instead of replacing it.
+    drop_append: AtomicBool,
     drop_updates: Mutex<Option<Channel<ImageDropUpdate>>>,
     drop_cancel: Mutex<Option<Arc<Cancellation>>>,
+    pdf_drop_enabled: AtomicBool,
+    pdf_drop_updates: Mutex<Option<Channel<pdf::PdfDropUpdate>>>,
+    /// View menu zoom commands: 1 larger, -1 smaller, 0 actual size.
+    zoom_updates: Mutex<Option<Channel<i8>>>,
     smoke_resize: Option<Options>,
+    smoke_image_pdf: bool,
     smoke_format: Option<Format>,
 }
 #[derive(Clone, Copy, Default)]
@@ -302,6 +326,8 @@ impl Drop for PreviewPermit {
 }
 #[derive(Serialize)]
 struct Bootstrap {
+    host_settings: bool,
+    image_pdf: bool,
     all_frames: bool,
     animation: bool,
     format: Option<Format>,
@@ -320,6 +346,8 @@ struct Bootstrap {
 }
 #[derive(Serialize)]
 struct EditPreview {
+    webp_compression: Option<filewirl_core::WebpCompression>,
+    quality: Option<u8>,
     gif_transparency: Option<filewirl_core::GifTransparency>,
     icon_images: Vec<filewirl_core::IconImage>,
     png_compression: Option<filewirl_core::PngCompression>,
@@ -337,6 +365,8 @@ struct Progress {
 }
 #[derive(Serialize)]
 struct ResultFile {
+    webp_compression: Option<filewirl_core::WebpCompression>,
+    quality: Option<u8>,
     gif_transparency: Option<filewirl_core::GifTransparency>,
     icon_images: Vec<filewirl_core::IconImage>,
     png_compression: Option<filewirl_core::PngCompression>,
@@ -363,6 +393,16 @@ struct JobResults {
 }
 
 fn preview(path: &std::path::Path, width: u32, height: u32) -> Option<String> {
+    if filewirl_core::decodes_out_of_process(path) {
+        let png = runner::preview(
+            path,
+            width.try_into().ok()?,
+            height.try_into().ok()?,
+            &ActiveJob::default(),
+        )
+        .ok()?;
+        return Some(format!("data:image/png;base64,{png}"));
+    }
     let result = filewirl_core::make_preview(path, width, height, &Cancellation::default()).ok()?;
     Some(format!(
         "data:image/png;base64,{}",
@@ -390,13 +430,64 @@ fn selected_with_cancel(path: PathBuf, cancel: &Cancellation) -> Result<Selected
 #[derive(Clone, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 enum ImageDropUpdate {
-    Hover { count: usize },
+    Hover {
+        count: usize,
+    },
     Leave,
     Loading,
-    Accepted { files: Vec<Selected> },
+    Accepted {
+        files: Vec<Selected>,
+        /// PDFs from the same drop, waiting for the PDF workspace.
+        pdfs: usize,
+        /// Other files from the same drop, waiting for the Files workspace.
+        others: usize,
+        /// Names of dropped files Filewirl cannot open yet.
+        skipped: Vec<String>,
+    },
+    /// Only PDFs arrived: the page opens the PDF workspace, which takes them.
+    Pdfs {
+        count: usize,
+        others: usize,
+        skipped: Vec<String>,
+    },
+    /// Only documents, sheets, audio and other files arrived: the page opens
+    /// the Files workspace, which takes them.
+    Files {
+        count: usize,
+        skipped: Vec<String>,
+    },
     Cancelled,
-    Failed { message: String },
+    Failed {
+        message: String,
+    },
 }
+#[tauri::command]
+fn subscribe_interface_zoom(state: State<'_, Workspace>, updates: Channel<i8>) {
+    *state.zoom_updates.lock().unwrap() = Some(updates);
+}
+
+/// macOS keeps zoom commands in the View menu, which also makes the
+/// shortcuts discoverable. Other platforms rely on the page's own shortcuts.
+#[cfg(target_os = "macos")]
+fn add_zoom_menu(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem};
+    let menu = Menu::default(app.handle())?;
+    for item in menu.items()? {
+        if let MenuItemKind::Submenu(view) = item
+            && view.text()? == "View"
+        {
+            view.prepend_items(&[
+                &MenuItem::with_id(app, "zoom-reset", "Actual Size", true, Some("CmdOrCtrl+0"))?,
+                &MenuItem::with_id(app, "zoom-in", "Zoom In", true, Some("CmdOrCtrl+="))?,
+                &MenuItem::with_id(app, "zoom-out", "Zoom Out", true, Some("CmdOrCtrl+-"))?,
+                &PredefinedMenuItem::separator(app)?,
+            ])?;
+        }
+    }
+    app.set_menu(menu)?;
+    Ok(())
+}
+
 #[tauri::command]
 fn subscribe_image_drop(state: State<'_, Workspace>, updates: Channel<ImageDropUpdate>) {
     if let Some(cancel) = state.drop_cancel.lock().unwrap().take() {
@@ -406,7 +497,15 @@ fn subscribe_image_drop(state: State<'_, Workspace>, updates: Channel<ImageDropU
     *state.drop_updates.lock().unwrap() = Some(updates);
 }
 #[tauri::command]
-fn enable_image_drop(window: tauri::Window, state: State<'_, Workspace>, enabled: bool) {
+fn enable_image_drop(
+    window: tauri::Window,
+    state: State<'_, Workspace>,
+    enabled: bool,
+    append: Option<bool>,
+) {
+    state
+        .drop_append
+        .store(append.unwrap_or(false), Ordering::Release);
     state.drop_enabled.store(enabled, Ordering::Release);
     if !enabled && let Some(cancel) = &*state.drop_cancel.lock().unwrap() {
         cancel.cancel();
@@ -434,19 +533,29 @@ fn inspect_dropped_images(
     paths: Vec<PathBuf>,
     cancel: &Cancellation,
 ) -> Result<Vec<Selected>, String> {
-    if paths.is_empty() || paths.len() > 100 {
-        return Err("Drop between 1 and 100 images at a time.".into());
+    if paths.is_empty() {
+        return Err("Drop at least one image.".into());
     }
     let mut seen = HashSet::new();
     let mut files = Vec::new();
     for path in paths {
         cancel.check().map_err(|e| e.to_string())?;
-        let file = selected_with_cancel(path, cancel)?;
-        if seen.insert(file.path.clone()) {
-            files.push(file);
+        let path = std::fs::canonicalize(path).map_err(|e| e.to_string())?;
+        if seen.insert(path.clone()) {
+            files.push(selected_with_cancel(path, cancel)?);
         }
     }
     Ok(files)
+}
+/// The existing selection followed by new files it does not already hold.
+fn append_selection(existing: &[Selected], new: Vec<Selected>) -> Vec<Selected> {
+    let mut all = existing.to_vec();
+    for file in new {
+        if !all.iter().any(|old| old.path == file.path) {
+            all.push(file);
+        }
+    }
+    all
 }
 fn finish_image_drop(
     inner: &mut Inner,
@@ -461,7 +570,12 @@ fn finish_image_drop(
         Ok(files) => {
             inner.files = files.clone();
             inner.clear_image_outputs();
-            ImageDropUpdate::Accepted { files }
+            ImageDropUpdate::Accepted {
+                files,
+                pdfs: 0,
+                others: 0,
+                skipped: Vec::new(),
+            }
         }
         Err(message) => ImageDropUpdate::Failed { message },
     }
@@ -493,10 +607,39 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
             if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
                 return;
             }
-            if paths.is_empty() || paths.len() > 100 {
+            if paths.is_empty() {
                 let _ = updates.send(ImageDropUpdate::Failed {
-                    message: "Drop between 1 and 100 images at a time.".into(),
+                    message: "Drop at least one image.".into(),
                 });
+                return;
+            }
+            // Mixed drops are grouped, not refused: images open here, PDFs
+            // wait for the PDF workspace and other files are named.
+            let sorted = sort_paths(paths);
+            let others = sorted.others.len();
+            if others > 0 {
+                *state.pending_file_paths.lock().unwrap() = Some(sorted.others.clone());
+            }
+            if sorted.images.is_empty() {
+                let update = if !sorted.pdfs.is_empty() {
+                    let count = sorted.pdfs.len();
+                    *state.pending_pdf_paths.lock().unwrap() = Some(sorted.pdfs);
+                    ImageDropUpdate::Pdfs {
+                        count,
+                        others,
+                        skipped: sorted.skipped,
+                    }
+                } else if others > 0 {
+                    ImageDropUpdate::Files {
+                        count: others,
+                        skipped: sorted.skipped,
+                    }
+                } else {
+                    ImageDropUpdate::Failed {
+                        message: unsupported_message(&sorted.skipped),
+                    }
+                };
+                let _ = updates.send(update);
                 return;
             }
             if state.choosing.swap(true, Ordering::AcqRel) {
@@ -509,7 +652,10 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
                 state.drop_cancel.lock().unwrap().take();
                 return;
             }
-            let paths = paths.clone();
+            let pdf_count = sorted.pdfs.len();
+            let skipped = sorted.skipped;
+            let pending_pdfs = (!sorted.pdfs.is_empty()).then_some(sorted.pdfs);
+            let paths = sorted.images;
             let window = window.clone();
             drop(inner);
             tauri::async_runtime::spawn_blocking(move || {
@@ -523,12 +669,31 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
                 let reset = Reset(&state.choosing);
                 let result = inspect_dropped_images(paths, &cancel);
                 let mut inner = state.inner.lock().unwrap();
-                let update = finish_image_drop(
+                let result = if state.drop_append.load(Ordering::Acquire) {
+                    result.map(|new| append_selection(&inner.files, new))
+                } else {
+                    result
+                };
+                let mut update = finish_image_drop(
                     &mut inner,
                     result,
                     &cancel,
                     state.drop_enabled.load(Ordering::Acquire),
                 );
+                if let ImageDropUpdate::Accepted {
+                    pdfs,
+                    others: o,
+                    skipped: s,
+                    ..
+                } = &mut update
+                {
+                    *pdfs = pdf_count;
+                    *o = others;
+                    *s = skipped;
+                    if let Some(paths) = pending_pdfs {
+                        *state.pending_pdf_paths.lock().unwrap() = Some(paths);
+                    }
+                }
                 state.drop_cancel.lock().unwrap().take();
                 // Commit the whole selection before admitting another operation.
                 drop(reset);
@@ -536,6 +701,30 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
             });
         }
         _ => {}
+    }
+}
+/// Files handed to Studio by the operating system. They wait until the
+/// renderer accepts drops, then follow exactly the same admission.
+#[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
+fn open_paths(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
+    let state = app.state::<Workspace>();
+    let Some(webview) = app.get_webview_window("studio") else {
+        *state.pending_open_paths.lock().unwrap() = Some(paths);
+        return;
+    };
+    let _ = webview.show();
+    let _ = webview.set_focus();
+    if state.drop_enabled.load(Ordering::Acquire) {
+        let window = webview.as_ref().window();
+        image_drop(
+            &window,
+            &tauri::DragDropEvent::Drop {
+                paths,
+                position: tauri::PhysicalPosition::new(0., 0.),
+            },
+        );
+    } else {
+        *state.pending_open_paths.lock().unwrap() = Some(paths);
     }
 }
 #[tauri::command]
@@ -547,6 +736,8 @@ fn bootstrap(state: &Workspace) -> Bootstrap {
     let drop_smoke = opening && state.smoke_receipt.is_some();
     let inner = state.inner.lock().unwrap();
     Bootstrap {
+        host_settings: runner::desktop_host_bundle().is_some(),
+        image_pdf: state.smoke_image_pdf,
         all_frames: state.smoke_all_frames,
         animation: state.smoke_animation,
         format: state.smoke_format,
@@ -562,6 +753,16 @@ fn bootstrap(state: &Workspace) -> Bootstrap {
         crop: state.smoke_crop,
         drop_smoke,
         resize: state.smoke_resize.clone(),
+    }
+}
+// Parent OS dialogs to the live Studio window so focus, modality and accessible
+// window ownership stay consistent, including when Studio was opened in background.
+fn studio_picker(app: &tauri::AppHandle) -> tauri_plugin_dialog::FileDialogBuilder<tauri::Wry> {
+    let dialog = app.dialog().file();
+    if let Some(window) = app.get_webview_window("studio") {
+        dialog.set_parent(&window)
+    } else {
+        dialog
     }
 }
 #[tauri::command]
@@ -583,7 +784,7 @@ async fn choose_output_directory(
         return Err("Finish or cancel the current operation first.".into());
     }
     let path =
-        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
+        tauri::async_runtime::spawn_blocking(move || studio_picker(&app).blocking_pick_folder())
             .await
             .map_err(|e| e.to_string())?;
     let Some(path) = path else {
@@ -620,12 +821,12 @@ async fn choose_watermark(
         return Err("Finish or cancel the current operation first.".into());
     }
     let path = tauri::async_runtime::spawn_blocking(move || {
-        app.dialog()
-            .file()
+        studio_picker(&app)
             .add_filter(
                 "Image watermark",
                 &[
-                    "jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp", "ico", "gif",
+                    "jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp", "ico", "gif", "svg",
+                    "avif", "heic", "heif", "jxl", "jp2", "j2k",
                 ],
             )
             .blocking_pick_file()
@@ -654,6 +855,7 @@ async fn choose_watermark(
 async fn choose_images(
     app: tauri::AppHandle,
     state: State<'_, Workspace>,
+    append: Option<bool>,
 ) -> Result<Vec<Selected>, String> {
     if state.choosing.swap(true, Ordering::AcqRel) {
         return Err("A chooser is already open.".into());
@@ -669,12 +871,12 @@ async fn choose_images(
         return Err("Finish or cancel the current operation first.".into());
     }
     let paths = tauri::async_runtime::spawn_blocking(move || {
-        app.dialog()
-            .file()
+        studio_picker(&app)
             .add_filter(
                 "Static images",
                 &[
-                    "jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp", "ico", "gif",
+                    "jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp", "ico", "gif", "svg",
+                    "avif", "heic", "heif", "jxl", "jp2", "j2k",
                 ],
             )
             .blocking_pick_files()
@@ -684,9 +886,6 @@ async fn choose_images(
     let Some(paths) = paths else {
         return Ok(state.inner.lock().unwrap().files.clone());
     };
-    if paths.len() > 100 {
-        return Err("Choose up to 100 images at a time.".into());
-    }
     let files = tauri::async_runtime::spawn_blocking(move || {
         paths
             .into_iter()
@@ -695,14 +894,195 @@ async fn choose_images(
     })
     .await
     .map_err(|e| e.to_string())??;
+    store_images(&state, files, append.unwrap_or(false))
+}
+/// Makes chosen images the selection, or adds the new ones with `append`.
+fn store_images(
+    state: &Workspace,
+    files: Vec<Selected>,
+    append: bool,
+) -> Result<Vec<Selected>, String> {
     let mut inner = state.inner.lock().unwrap();
     if inner.active.is_some() {
         return Err("An operation started while the chooser was open.".into());
     }
-    inner.files = files;
-    inner.clear_image_outputs();
+    if append {
+        for file in files {
+            if !inner.files.iter().any(|old| old.path == file.path) {
+                inner.files.push(file);
+            }
+        }
+    } else {
+        inner.files = files;
+        inner.clear_image_outputs();
+    }
     Ok(inner.files.clone())
 }
+/// What Home's universal chooser picked. PDFs wait for the PDF workspace, as
+/// they do after a drop on Home.
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum AnyChoice {
+    /// Images become the selection; `pdfs` more wait for the PDF workspace.
+    Chosen {
+        files: Vec<Selected>,
+        pdfs: usize,
+        /// Documents, sheets, audio and other files, waiting for the Files workspace.
+        others: usize,
+        skipped: Vec<String>,
+    },
+    Cancelled,
+}
+/// One chooser for every supported file. Images and PDFs open different
+/// workspaces, so a mixed choice is grouped: images become the selection and
+/// PDFs wait for the PDF workspace, which the page offers to open.
+#[tauri::command]
+async fn choose_any_files(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+) -> Result<AnyChoice, String> {
+    if state.choosing.swap(true, Ordering::AcqRel) {
+        return Err("A chooser is already open.".into());
+    }
+    struct Reset<'a>(&'a AtomicBool);
+    impl Drop for Reset<'_> {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::Release);
+        }
+    }
+    let _reset = Reset(&state.choosing);
+    if state.inner.lock().unwrap().active.is_some() {
+        return Err("Finish or cancel the current operation first.".into());
+    }
+    let paths = tauri::async_runtime::spawn_blocking(move || {
+        studio_picker(&app)
+            .add_filter("Supported files", &SUPPORTED_EXTENSIONS)
+            .add_filter(
+                "Images",
+                &SUPPORTED_EXTENSIONS[..SUPPORTED_EXTENSIONS.len() - 1],
+            )
+            .add_filter("PDF documents", &["pdf"])
+            .add_filter(
+                "Documents, sheets, data, archives, audio and video",
+                filewirl_core::files::OPEN_EXTENSIONS,
+            )
+            .blocking_pick_files()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let Some(paths) = paths else {
+        return Ok(AnyChoice::Cancelled);
+    };
+    let paths = paths
+        .into_iter()
+        .map(|p| p.into_path().map_err(|e| e.to_string()))
+        .collect::<Result<Vec<_>, String>>()?;
+    let sorted = sort_paths(&paths);
+    if sorted.images.is_empty() && sorted.pdfs.is_empty() && sorted.others.is_empty() {
+        return Err(unsupported_message(&sorted.skipped));
+    }
+    let others = sorted.others.len();
+    if others > 0 {
+        *state.pending_file_paths.lock().unwrap() = Some(sorted.others);
+    }
+    let pdfs = sorted.pdfs.len();
+    let skipped = sorted.skipped;
+    if pdfs > 0 {
+        *state.pending_pdf_paths.lock().unwrap() = Some(sorted.pdfs);
+    }
+    if sorted.images.is_empty() {
+        return Ok(AnyChoice::Chosen {
+            files: Vec::new(),
+            pdfs,
+            others,
+            skipped,
+        });
+    }
+    let paths = sorted.images;
+    let files = tauri::async_runtime::spawn_blocking(move || {
+        paths
+            .into_iter()
+            .map(selected)
+            .collect::<Result<Vec<_>, String>>()
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    store_images(&state, files, false).map(|files| AnyChoice::Chosen {
+        files,
+        pdfs,
+        others,
+        skipped,
+    })
+}
+/// Dropped or chosen paths grouped by what can open them.
+struct SortedPaths {
+    images: Vec<PathBuf>,
+    pdfs: Vec<PathBuf>,
+    others: Vec<PathBuf>,
+    skipped: Vec<String>,
+}
+/// Extensionless files are tried as images, as before; folders and other
+/// known types are named rather than failing the whole selection.
+fn sort_paths(paths: &[PathBuf]) -> SortedPaths {
+    let mut sorted = SortedPaths {
+        images: Vec::new(),
+        pdfs: Vec::new(),
+        others: Vec::new(),
+        skipped: Vec::new(),
+    };
+    for path in paths {
+        let extension = path
+            .extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase());
+        if path.is_dir() {
+            sorted.skipped.push(display_name(path));
+        } else if pdf::is_pdf(path) {
+            sorted.pdfs.push(path.clone());
+        } else if files::is_other_file(path) {
+            sorted.others.push(path.clone());
+        } else if extension
+            .as_deref()
+            .is_none_or(|e| SUPPORTED_EXTENSIONS.contains(&e))
+        {
+            sorted.images.push(path.clone());
+        } else {
+            sorted.skipped.push(display_name(path));
+        }
+    }
+    sorted
+}
+fn display_name(path: &std::path::Path) -> String {
+    path.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+/// Explains files Filewirl cannot open yet, naming at most three.
+fn unsupported_message(names: &[String]) -> String {
+    match names {
+        [] => "Drop at least one file.".into(),
+        [one] => format!(
+            "{one} can’t be opened yet. Filewirl opens images, PDFs, documents, spreadsheets, presentations, data, archives, audio and video."
+        ),
+        _ => {
+            let shown = names.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+            let more = names.len().saturating_sub(3);
+            let rest = if more > 0 {
+                format!(" and {more} more")
+            } else {
+                String::new()
+            };
+            format!(
+                "{shown}{rest} can’t be opened yet. Filewirl opens images, PDFs, documents, spreadsheets, presentations, data, archives, audio and video."
+            )
+        }
+    }
+}
+/// Every extension Home's chooser offers; PDF stays last.
+const SUPPORTED_EXTENSIONS: [&str; 17] = [
+    "jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp", "ico", "gif", "svg", "avif", "heic",
+    "heif", "jxl", "jp2", "j2k", "pdf",
+];
 #[tauri::command]
 fn animation_selection(state: State<'_, Workspace>) -> Option<AnimationSelection> {
     state.inner.lock().unwrap().animation.clone()
@@ -727,9 +1107,7 @@ async fn choose_animation(
     }
     let picker = app.clone();
     let path = tauri::async_runtime::spawn_blocking(move || {
-        picker
-            .dialog()
-            .file()
+        studio_picker(&picker)
             .add_filter("GIF animation", &["gif"])
             .blocking_pick_file()
     })
@@ -917,7 +1295,7 @@ async fn choose_files(
         return Err("Finish or cancel the current operation first.".into());
     }
     let paths =
-        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_files())
+        tauri::async_runtime::spawn_blocking(move || studio_picker(&app).blocking_pick_files())
             .await
             .map_err(|_| "The chooser could not open.")?;
     let Some(paths) = paths else {
@@ -1334,18 +1712,21 @@ async fn preview_edits(
                 return Err("The temporary preview result could not be validated.".into());
             }
             worker.cancellation().check().map_err(|e| e.to_string())?;
-            let image = match filewirl_core::make_preview(
-                &done.output,
-                2048,
-                2048,
-                worker.cancellation(),
-            ) {
-                Ok(preview) => Some(format!(
+            let image = if filewirl_core::decodes_out_of_process(&done.output) {
+                let job = ActiveJob::default();
+                Some(format!(
                     "data:image/png;base64,{}",
-                    STANDARD.encode(preview.png)
-                )),
-                Err(filewirl_core::Error::Colour) => None,
-                Err(error) => return Err(error.to_string()),
+                    runner::preview(&done.output, 2048, 2048, &job)?
+                ))
+            } else {
+                match filewirl_core::make_preview(&done.output, 2048, 2048, worker.cancellation()) {
+                    Ok(preview) => Some(format!(
+                        "data:image/png;base64,{}",
+                        STANDARD.encode(preview.png)
+                    )),
+                    Err(filewirl_core::Error::Colour) => None,
+                    Err(error) => return Err(error.to_string()),
+                }
             };
             if verify {
                 *hash.lock().unwrap() = Some(
@@ -1355,6 +1736,8 @@ async fn preview_edits(
             }
             worker.cancellation().check().map_err(|e| e.to_string())?;
             Ok(EditPreview {
+                webp_compression: done.webp_compression,
+                quality: done.quality,
                 gif_transparency: done.gif_transparency,
                 icon_images: done.icon_images,
                 png_compression: done.png_compression,
@@ -1397,6 +1780,444 @@ async fn preview_edits(
     result
 }
 #[tauri::command]
+fn compatible_image_tools(
+    state: State<'_, Workspace>,
+    ids: Vec<String>,
+) -> Result<Vec<String>, String> {
+    let inner = state.inner.lock().unwrap();
+    let files = inner.input_selection(&ids)?;
+    let infos = files
+        .into_iter()
+        .map(|f| ImageInfo {
+            icon_images: f.info.icon_images,
+            format: f.info.format,
+            width: f.info.width,
+            height: f.info.height,
+            bytes: f.info.bytes,
+            has_alpha: f.info.alpha,
+            has_icc_profile: f.info.icc,
+            colour_editable: f.info.editable,
+            orientation_normalized: false,
+        })
+        .collect::<Vec<_>>();
+    Ok(filewirl_core::compatible_tools(&infos)
+        .into_iter()
+        .map(|t| t.id.to_owned())
+        .collect())
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PdfSelection {
+    id: String,
+    rotate: u16,
+}
+#[derive(Clone, Serialize)]
+struct PdfProgress {
+    stage: String,
+    completed: Option<u64>,
+    total: Option<u64>,
+}
+#[derive(Serialize)]
+struct PdfSaved {
+    id: String,
+    name: String,
+    pages: u32,
+    images: u32,
+    bytes: u64,
+    files: u32,
+    directory: bool,
+}
+#[tauri::command]
+fn image_pdf_layout(
+    state: State<'_, Workspace>,
+    items: Vec<PdfSelection>,
+    options: filewirl_core::ImagePdfOptions,
+) -> Result<Vec<filewirl_core::PdfPageLayout>, String> {
+    let inner = state.inner.lock().unwrap();
+    let files = inner.input_selection(&items.iter().map(|i| i.id.clone()).collect::<Vec<_>>())?;
+    let mut dimensions = Vec::new();
+    for (file, item) in files.iter().zip(&items) {
+        if ![0, 90, 180, 270].contains(&item.rotate) {
+            return Err("Use quarter-turn rotations.".into());
+        }
+        if !file.info.editable {
+            return Err("This image's colour profile cannot be converted to PDF safely.".into());
+        }
+        dimensions.push(if item.rotate % 180 == 0 {
+            (file.info.width, file.info.height)
+        } else {
+            (file.info.height, file.info.width)
+        });
+    }
+    filewirl_core::image_pdf_layout(&dimensions, &options).map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn create_image_pdf(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    items: Vec<PdfSelection>,
+    options: filewirl_core::ImagePdfOptions,
+    output_directory_id: Option<String>,
+    progress: Channel<PdfProgress>,
+) -> Result<PdfSaved, String> {
+    options.validate().map_err(|e| e.to_string())?;
+    let job = Arc::new(ActiveJob::default());
+    let (request, directory) = {
+        let mut inner = state.inner.lock().unwrap();
+        if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
+            return Err("Finish or cancel the current operation first.".into());
+        }
+        let files =
+            inner.input_selection(&items.iter().map(|i| i.id.clone()).collect::<Vec<_>>())?;
+        let directory = inner
+            .output_directory(output_directory_id.as_deref())?
+            .unwrap_or_else(|| files[0].path.parent().unwrap().into());
+        let inputs = files
+            .iter()
+            .zip(&items)
+            .map(|(file, item)| filewirl_core::PdfImageInput {
+                input: file.path.clone(),
+                rotate: item.rotate,
+            })
+            .collect();
+        let request = filewirl_core::ImagePdfRequest {
+            protocol: 1,
+            operation: filewirl_core::ImagePdfOperation::ImagesToPdf,
+            inputs,
+            options,
+            output_dir: Some(directory.clone()),
+        };
+        if serde_json::to_vec(&request)
+            .map_err(|e| e.to_string())?
+            .len()
+            > 65536
+        {
+            return Err("This document's file paths exceed the worker request budget. Choose a smaller group or shorter paths.".into());
+        }
+        inner.active = Some(job.clone());
+        (request, directory)
+    };
+    let worker = job.clone();
+    let smoke = state.smoke_receipt.is_some();
+    let smoke_mode = state.smoke_mode;
+    let window = app.get_webview_window("studio");
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        runner::images_to_pdf(&request, &worker, |stage, completed, total| {
+            if smoke && stage == "validating" {
+                match smoke_mode {
+                    SmokeMode::Convert => {}
+                    SmokeMode::Cancel => worker.cancel(),
+                    SmokeMode::Close => {
+                        if let Some(w) = &window {
+                            let _ = w.close();
+                        }
+                    }
+                }
+            }
+            let _ = progress.send(PdfProgress {
+                stage,
+                completed,
+                total,
+            });
+        })
+    })
+    .await;
+    let mut inner = state.inner.lock().unwrap();
+    inner.active = None;
+    let result = result.map_err(|_| "The PDF task ended unexpectedly.".to_owned())?;
+    if smoke && let Some(path) = &state.smoke_receipt {
+        let value = serde_json::json!({"pdf":result.as_ref().ok(),"error":result.as_ref().err(),"cancelled":job.cancelled()});
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map_err(|e| e.to_string())?;
+        file.write_all(&serde_json::to_vec_pretty(&value).unwrap())
+            .map_err(|e| e.to_string())?;
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(700));
+            handle.exit(0);
+        });
+    }
+    let done = result?;
+    if done.output.parent() != Some(directory.as_path())
+        || (done.directory && !done.output.is_dir())
+        || (!done.directory && !done.output.is_file())
+    {
+        return Err("The PDF output location could not be verified.".into());
+    }
+    let id = Uuid::new_v4().to_string();
+    let name = done
+        .output
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into();
+    inner.outputs.insert(id.clone(), done.output);
+    Ok(PdfSaved {
+        id,
+        name,
+        pages: done.pages,
+        images: done.images,
+        bytes: done.bytes,
+        files: done.files,
+        directory: done.directory,
+    })
+}
+#[derive(Serialize)]
+struct CombineSaved {
+    id: String,
+    name: String,
+    width: u32,
+    height: u32,
+    images: u32,
+    bytes: u64,
+}
+#[tauri::command]
+fn combine_layout(
+    state: State<'_, Workspace>,
+    ids: Vec<String>,
+    options: filewirl_core::CombineOptions,
+) -> Result<filewirl_core::CombineSheet, String> {
+    options.validate().map_err(|e| e.to_string())?;
+    let inner = state.inner.lock().unwrap();
+    let files = inner.input_selection(&ids)?;
+    let dimensions: Vec<_> = files
+        .iter()
+        .map(|f| (f.info.width, f.info.height))
+        .collect();
+    filewirl_core::combine_layout(&dimensions, &options).map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn combine_images(
+    state: State<'_, Workspace>,
+    ids: Vec<String>,
+    options: filewirl_core::CombineOptions,
+    output_directory_id: Option<String>,
+    progress: Channel<PdfProgress>,
+) -> Result<CombineSaved, String> {
+    options.validate().map_err(|e| e.to_string())?;
+    let job = Arc::new(ActiveJob::default());
+    let (request, directory) = {
+        let mut inner = state.inner.lock().unwrap();
+        if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
+            return Err("Finish or cancel the current operation first.".into());
+        }
+        let files = inner.input_selection(&ids)?;
+        if files.iter().any(|f| !f.info.editable) {
+            return Err(
+                "One of these images uses a colour profile that cannot be combined safely.".into(),
+            );
+        }
+        let directory = inner
+            .output_directory(output_directory_id.as_deref())?
+            .unwrap_or_else(|| files[0].path.parent().unwrap().into());
+        let request = filewirl_core::CombineRequest {
+            protocol: 1,
+            operation: filewirl_core::CombineOperation::CombineImages,
+            inputs: files.iter().map(|f| f.path.clone()).collect(),
+            options,
+            output_dir: Some(directory.clone()),
+        };
+        if serde_json::to_vec(&request)
+            .map_err(|e| e.to_string())?
+            .len()
+            > filewirl_core::MAX_WORKER_REQUEST
+        {
+            return Err("These file paths exceed the worker request budget of 4 MiB. Choose fewer images or shorter paths.".into());
+        }
+        inner.active = Some(job.clone());
+        (request, directory)
+    };
+    let worker = job.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        runner::combine_images(&request, &worker, |stage, completed, total| {
+            let _ = progress.send(PdfProgress {
+                stage,
+                completed,
+                total,
+            });
+        })
+    })
+    .await;
+    let mut inner = state.inner.lock().unwrap();
+    inner.active = None;
+    let done = result.map_err(|_| "The combine task ended unexpectedly.".to_owned())??;
+    if done.output.parent() != Some(directory.as_path()) || !done.output.is_file() {
+        return Err("The combined image's location could not be verified.".into());
+    }
+    let id = Uuid::new_v4().to_string();
+    let name = done
+        .output
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into();
+    inner.outputs.insert(id.clone(), done.output);
+    Ok(CombineSaved {
+        id,
+        name,
+        width: done.width,
+        height: done.height,
+        images: done.images,
+        bytes: done.bytes,
+    })
+}
+#[derive(Serialize)]
+struct SplitSaved {
+    id: String,
+    name: String,
+    tiles: u32,
+    columns: u32,
+    rows: u32,
+    bytes: u64,
+}
+#[tauri::command]
+fn split_layout(
+    state: State<'_, Workspace>,
+    id: String,
+    options: filewirl_core::SplitOptions,
+) -> Result<filewirl_core::SplitPlan, String> {
+    let inner = state.inner.lock().unwrap();
+    let file = inner.input_selection(&[id])?.remove(0);
+    filewirl_core::split_layout(file.info.width, file.info.height, &options)
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn split_image(
+    state: State<'_, Workspace>,
+    id: String,
+    options: filewirl_core::SplitOptions,
+    output_directory_id: Option<String>,
+    progress: Channel<PdfProgress>,
+) -> Result<SplitSaved, String> {
+    options.validate().map_err(|e| e.to_string())?;
+    let job = Arc::new(ActiveJob::default());
+    let (request, directory) = {
+        let mut inner = state.inner.lock().unwrap();
+        if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
+            return Err("Finish or cancel the current operation first.".into());
+        }
+        let file = inner.input_selection(&[id])?.remove(0);
+        if !file.info.editable {
+            return Err("This image uses a colour profile that cannot be split safely.".into());
+        }
+        let directory = inner
+            .output_directory(output_directory_id.as_deref())?
+            .unwrap_or_else(|| file.path.parent().unwrap().into());
+        let request = filewirl_core::SplitRequest {
+            protocol: 1,
+            operation: filewirl_core::SplitOperation::SplitImage,
+            input: file.path.clone(),
+            options,
+            output_dir: Some(directory.clone()),
+        };
+        inner.active = Some(job.clone());
+        (request, directory)
+    };
+    let worker = job.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        runner::split_image(&request, &worker, |stage, completed, total| {
+            let _ = progress.send(PdfProgress {
+                stage,
+                completed,
+                total,
+            });
+        })
+    })
+    .await;
+    let mut inner = state.inner.lock().unwrap();
+    inner.active = None;
+    let done = result.map_err(|_| "The split task ended unexpectedly.".to_owned())??;
+    if done.output.parent() != Some(directory.as_path()) || !done.output.is_dir() || done.tiles == 0
+    {
+        return Err("The tile folder's location could not be verified.".into());
+    }
+    let id = Uuid::new_v4().to_string();
+    let name = done
+        .output
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into();
+    inner.outputs.insert(id.clone(), done.output);
+    Ok(SplitSaved {
+        id,
+        name,
+        tiles: done.tiles,
+        columns: done.columns,
+        rows: done.rows,
+        bytes: done.bytes,
+    })
+}
+/// The author's page. A fixed address, so the page can never ask Studio to open
+/// an arbitrary link.
+const AUTHOR_PAGE: &str = "https://linktr.ee/rohitpulamarasetty";
+#[tauri::command]
+async fn open_author_page() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let program = "/usr/bin/open";
+    #[cfg(target_os = "windows")]
+    let program = "explorer";
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let program = "xdg-open";
+    let status = tauri::async_runtime::spawn_blocking(move || {
+        std::process::Command::new(program)
+            .arg(AUTHOR_PAGE)
+            .status()
+    })
+    .await
+    .map_err(|_| "The browser task ended unexpectedly.".to_owned())?
+    .map_err(|e| e.to_string())?;
+    // explorer.exe reports failure even when it opens the page.
+    if status.success() || cfg!(target_os = "windows") {
+        Ok(())
+    } else {
+        Err(format!("Your browser could not open. Visit {AUTHOR_PAGE}"))
+    }
+}
+#[tauri::command]
+async fn open_wirl_settings() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let host = runner::desktop_host_bundle()
+            .ok_or("Open Studio from the combined Filewirl application to configure Wirl.")?;
+        let status = tauri::async_runtime::spawn_blocking(move || {
+            std::process::Command::new("/usr/bin/open")
+                .arg("-a")
+                .arg(host)
+                .arg("filewirl://settings")
+                .status()
+        })
+        .await
+        .map_err(|_| "The native settings task ended unexpectedly.".to_owned())?
+        .map_err(|e| e.to_string())?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err("The native settings window could not open. Use the Filewirl menu-bar icon.".into())
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Err("Native Wirl settings are not yet available on this platform.".into())
+    }
+}
+#[tauri::command]
+fn open_result(state: State<'_, Workspace>, id: String) -> Result<(), String> {
+    let path = state
+        .inner
+        .lock()
+        .unwrap()
+        .outputs
+        .get(&id)
+        .cloned()
+        .ok_or("This result expired.")?;
+    crate::platform::open(&path)
+}
+
+#[tauri::command]
 async fn run_job(
     app: tauri::AppHandle,
     state: State<'_, Workspace>,
@@ -1407,7 +2228,8 @@ async fn run_job(
     progress: Channel<Progress>,
 ) -> Result<JobResults, String> {
     options.validate(format).map_err(|e| e.to_string())?;
-    let attachments = attachments.unwrap_or_default();
+    let mut attachments = attachments.unwrap_or_default();
+    let redactions = std::mem::take(&mut attachments.redactions);
     let job = Arc::new(ActiveJob::default());
     let (files, watermark, directory) = {
         let mut inner = state.inner.lock().unwrap();
@@ -1452,6 +2274,9 @@ async fn run_job(
         for (index, file) in files.into_iter().enumerate() {
             let mut options = options.clone();
             options.name_index += index as u32;
+            if let Some(areas) = redactions.get(&file.id) {
+                options.redactions.clone_from(areas);
+            }
             if worker.cancelled() {
                 result.cancelled = true;
                 break;
@@ -1503,6 +2328,8 @@ async fn run_job(
                         .to_string_lossy()
                         .into();
                     result.results.push(ResultFile {
+                        webp_compression: done.webp_compression,
+                        quality: done.quality,
                         gif_transparency: done.gif_transparency,
                         icon_images: done.icon_images,
                         png_compression: done.png_compression,
@@ -1565,20 +2392,152 @@ fn reveal_result(state: State<'_, Workspace>, id: String) -> Result<(), String> 
         .get(&id)
         .cloned()
         .ok_or("This result expired.")?;
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("/usr/bin/open")
-            .arg("-R")
-            .arg(path)
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        Ok(())
+    crate::platform::reveal(&path)
+}
+
+#[derive(Deserialize)]
+struct HistoryOutputRequest {
+    id: String,
+    bytes: u64,
+    width: u32,
+    height: u32,
+}
+#[derive(Deserialize)]
+struct HistoryRequest {
+    operation: String,
+    title: String,
+    files: u32,
+    failed: u32,
+    cancelled: bool,
+    input_formats: Vec<String>,
+    input_bytes: u64,
+    outputs: Vec<HistoryOutputRequest>,
+    settings: Option<serde_json::Value>,
+}
+#[tauri::command]
+fn history_list(history: State<'_, History>) -> HistoryView {
+    history.view()
+}
+/// Removes passwords and similar secrets from settings before they reach
+/// History on disk, whatever the page sends.
+fn strip_secrets(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(map) => {
+            map.retain(|key, _| {
+                let key = key.to_ascii_lowercase();
+                !["password", "passphrase", "secret", "token"]
+                    .iter()
+                    .any(|s| key.contains(s))
+            });
+            map.values_mut().for_each(strip_secrets);
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(strip_secrets),
+        _ => {}
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = path;
-        Err("Reveal is not implemented on this platform yet.".into())
+}
+#[cfg(test)]
+mod secret_tests {
+    #[test]
+    fn history_settings_never_keep_passwords() {
+        let mut v = serde_json::json!({"to":"zip","password":"pw","nested":[{"ownerPassword":"x","level":6}]});
+        super::strip_secrets(&mut v);
+        assert_eq!(v, serde_json::json!({"to":"zip","nested":[{"level":6}]}));
     }
+}
+/// Records a finished operation. Output paths are resolved natively from the
+/// session's result tokens; the renderer never supplies a path.
+#[tauri::command]
+fn history_record(
+    state: State<'_, Workspace>,
+    history: State<'_, History>,
+    record: HistoryRequest,
+) -> Result<bool, String> {
+    let settings_size = record
+        .settings
+        .as_ref()
+        .map(|v| v.to_string().len())
+        .unwrap_or(0);
+    if record.operation.len() > 40
+        || record.title.len() > 120
+        || record.input_formats.len() > 32
+        || record.outputs.len() > 100_000
+        || settings_size > 64 * 1024
+    {
+        return Err("This history record is too large.".into());
+    }
+    let mut record = record;
+    if let Some(settings) = record.settings.as_mut() {
+        strip_secrets(settings);
+    }
+    let outputs: Vec<StoredOutput> = {
+        let inner = state.inner.lock().unwrap();
+        record
+            .outputs
+            .iter()
+            .filter_map(|o| {
+                inner.outputs.get(&o.id).map(|path| StoredOutput {
+                    name: path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                    path: path.clone(),
+                    bytes: o.bytes,
+                    width: o.width,
+                    height: o.height,
+                })
+            })
+            .collect()
+    };
+    let mut output_formats: Vec<String> = Vec::new();
+    for output in &outputs {
+        let ext = output
+            .path
+            .extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_else(|| "folder".into());
+        if !output_formats.contains(&ext) {
+            output_formats.push(ext);
+        }
+    }
+    history.record(StoredEntry {
+        id: uuid::Uuid::new_v4().to_string(),
+        at_ms: crate::history::now_ms(),
+        operation: record.operation,
+        title: record.title,
+        files: record.files,
+        failed: record.failed,
+        cancelled: record.cancelled,
+        input_formats: record.input_formats,
+        output_formats,
+        input_bytes: record.input_bytes,
+        output_bytes: outputs.iter().map(|o| o.bytes).sum(),
+        outputs,
+        settings: record.settings,
+    })
+}
+#[tauri::command]
+fn history_remove(history: State<'_, History>, id: String) -> Result<(), String> {
+    history.remove(&id)
+}
+#[tauri::command]
+fn history_clear(history: State<'_, History>) -> Result<(), String> {
+    history.clear()
+}
+#[tauri::command]
+fn history_configure(
+    history: State<'_, History>,
+    enabled: bool,
+    retention_days: u32,
+) -> Result<(), String> {
+    history.configure(enabled, retention_days)
+}
+#[tauri::command]
+fn history_open(history: State<'_, History>, id: String, index: usize) -> Result<(), String> {
+    crate::platform::open(&history.output_path(&id, index)?)
+}
+#[tauri::command]
+fn history_reveal(history: State<'_, History>, id: String, index: usize) -> Result<(), String> {
+    crate::platform::reveal(&history.output_path(&id, index)?)
 }
 #[tauri::command]
 fn license_text(app: tauri::AppHandle, third_party: Option<bool>) -> Result<String, String> {
@@ -1695,12 +2654,8 @@ pub fn start() {
                     workspace.inner.get_mut().unwrap().files.push(file);
                     for pair in args.windows(2).filter(|pair| pair[0] == "--also") {
                         match selected(PathBuf::from(&pair[1])) {
-                            Ok(file) if workspace.inner.get_mut().unwrap().files.len() < 100 => {
+                            Ok(file) => {
                                 workspace.inner.get_mut().unwrap().files.push(file);
-                            }
-                            Ok(_) => {
-                                eprintln!("Choose up to 100 images.");
-                                std::process::exit(1);
                             }
                             Err(error) => {
                                 eprintln!("{error}");
@@ -1850,8 +2805,38 @@ pub fn start() {
         *workspace.pending_open_paths.get_mut().unwrap() =
             Some(args[index + 1..].iter().map(PathBuf::from).collect());
     }
+    workspace.smoke_image_pdf = args.iter().any(|arg| arg == "--image-pdf");
+    let smoke = workspace.smoke_receipt.is_some();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .on_menu_event(|app, event| {
+            let action = match event.id().as_ref() {
+                "zoom-in" => 1,
+                "zoom-out" => -1,
+                "zoom-reset" => 0,
+                _ => return,
+            };
+            let updates = app
+                .state::<Workspace>()
+                .zoom_updates
+                .lock()
+                .unwrap()
+                .clone();
+            if let Some(updates) = updates {
+                let _ = updates.send(action);
+            }
+        })
+        .setup(move |app| {
+            #[cfg(target_os = "macos")]
+            add_zoom_menu(app)?;
+            // Smoke runs never read or write the person's real history.
+            let history = match app.path().app_data_dir() {
+                Ok(folder) if !smoke => History::load(folder.join("history.json")),
+                _ => History::disabled(),
+            };
+            app.manage(history);
+            Ok(())
+        })
         .manage(workspace)
         .invoke_handler(tauri::generate_handler![
             selection,
@@ -1869,19 +2854,61 @@ pub fn start() {
             hash_files,
             preview_image,
             choose_images,
+            choose_any_files,
             choose_watermark,
             choose_output_directory,
             clear_selection,
             run_job,
+            image_pdf_layout,
+            create_image_pdf,
+            combine_layout,
+            combine_images,
+            split_layout,
+            split_image,
+            compatible_image_tools,
+            open_result,
+            open_wirl_settings,
+            open_author_page,
+            app_version,
+            check_for_updates,
+            open_filewirl_page,
             preview_edits,
             extract_palette,
             inspect_image_metadata,
             cancel_job,
             reveal_result,
-            license_text
+            license_text,
+            history_list,
+            history_record,
+            history_remove,
+            history_clear,
+            history_configure,
+            history_open,
+            history_reveal,
+            pdf::pdf_selection,
+            pdf::choose_pdfs,
+            pdf::remove_pdf,
+            pdf::clear_pdfs,
+            pdf::save_pdf,
+            pdf::unlock_pdf,
+            pdf::pdf_pages,
+            pdf::subscribe_pdf_drop,
+            pdf::enable_pdf_drop,
+            files::file_selection,
+            files::choose_documents,
+            files::choose_document_folder,
+            files::remove_document,
+            files::clear_documents,
+            files::run_file_tool,
+            files::subscribe_file_drop,
+            files::enable_file_drop,
+            subscribe_interface_zoom
         ])
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::DragDrop(event) = event {
+            if let tauri::WindowEvent::DragDrop(event) = event
+                && (window.label() != "studio"
+                    || (!pdf::pdf_drop(window, event) && !files::file_drop(window, event)))
+            {
                 image_drop(window, event);
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -1915,6 +2942,16 @@ pub fn start() {
         .build(tauri::generate_context!())
         .expect("Filewirl Studio could not start")
         .run(|app, event| {
+            // Finder "Open With" and `open -a` deliver files to a running Studio
+            // as an open-documents event; admit them like a drop.
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            if let tauri::RunEvent::Opened { urls } = &event {
+                let paths: Vec<PathBuf> =
+                    urls.iter().filter_map(|u| u.to_file_path().ok()).collect();
+                if !paths.is_empty() {
+                    open_paths(app, paths);
+                }
+            }
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
                 let state = app.state::<Workspace>();
                 if let Some(job) = state.inner.lock().unwrap().active.clone() {
@@ -2142,6 +3179,22 @@ mod tests {
         std::fs::remove_dir_all(directory).unwrap();
     }
     #[test]
+    fn image_selections_have_no_arbitrary_hundred_file_quota() {
+        let files: Vec<_> = (0..151)
+            .map(|n| {
+                let mut f = file();
+                f.id = format!("image-{n}");
+                f
+            })
+            .collect();
+        let ids = files.iter().map(|f| f.id.clone()).collect::<Vec<_>>();
+        let inner = Inner {
+            files,
+            ..Inner::default()
+        };
+        assert_eq!(inner.input_selection(&ids).unwrap().len(), 151);
+    }
+    #[test]
     fn watermark_tokens_cannot_be_paths_or_other_selections() {
         let file = file();
         let id = file.id.clone();
@@ -2294,6 +3347,28 @@ mod tests {
         );
     }
     #[test]
+    fn svg_selection_and_preview_use_real_bounded_native_rasterization() {
+        let fixture = Fixture::new();
+        let path = fixture.0.join("vector.svg");
+        let bytes = br##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="#2468ac"/></svg>"##;
+        std::fs::write(&path, bytes).unwrap();
+        let files = inspect_dropped_images(vec![path.clone()], &Cancellation::default()).unwrap();
+        assert_eq!(files[0].info.format, Format::Svg);
+        assert_eq!((files[0].info.width, files[0].info.height), (20, 10));
+        let encoded = preview(&path, 640, 480).unwrap();
+        let png = STANDARD
+            .decode(encoded.strip_prefix("data:image/png;base64,").unwrap())
+            .unwrap();
+        let raster = image::load_from_memory(&png).unwrap().to_rgba8();
+        assert_eq!(raster.get_pixel(5, 5).0, [0x24, 0x68, 0xac, 255]);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        let message = serde_json::to_value(&files).unwrap().to_string();
+        assert!(
+            !message.contains("path")
+                && !message.contains(&fixture.0.to_string_lossy().to_string())
+        );
+    }
+    #[test]
     fn image_drop_inspects_actual_files_deduplicates_and_hides_paths() {
         let fixture = Fixture::new();
         let path = fixture.0.join("写真.png");
@@ -2308,6 +3383,9 @@ mod tests {
         assert_eq!((files[0].info.width, files[0].info.height), (19, 13));
         let message = serde_json::to_value(ImageDropUpdate::Accepted {
             files: files.clone(),
+            pdfs: 0,
+            others: 0,
+            skipped: Vec::new(),
         })
         .unwrap();
         assert_eq!(message["state"], "accepted");
@@ -2320,12 +3398,60 @@ mod tests {
                 .is_ok()
         );
         assert_eq!(std::fs::read(path).unwrap(), before);
+        // Appending keeps the existing order and skips files already chosen.
+        let appended = append_selection(&files, files.clone());
+        assert_eq!(appended.len(), 1);
         let mut inner = Inner::default();
         assert!(matches!(
             finish_image_drop(&mut inner, Ok(files), &Cancellation::default(), true),
             ImageDropUpdate::Accepted { .. }
         ));
         assert!(inner.input_selection(&[inner.files[0].id.clone()]).is_ok());
+    }
+    #[test]
+    fn mixed_selections_are_grouped_by_type_instead_of_refused() {
+        let fixture = Fixture::new();
+        let folder = fixture.0.join("album");
+        std::fs::create_dir(&folder).unwrap();
+        let paths = [
+            fixture.0.join("a.JPG"),
+            fixture.0.join("scan.pdf"),
+            fixture.0.join("notes.exe"),
+            fixture.0.join("raw-export"),
+            folder,
+            fixture.0.join("b.heic"),
+        ];
+        let sorted = sort_paths(&paths);
+        assert_eq!(
+            sorted.images,
+            vec![paths[0].clone(), paths[3].clone(), paths[5].clone()]
+        );
+        assert_eq!(sorted.pdfs, vec![paths[1].clone()]);
+        assert_eq!(
+            sorted.skipped,
+            vec!["notes.exe".to_string(), "album".to_string()]
+        );
+        assert!(
+            unsupported_message(&sorted.skipped)
+                .starts_with("notes.exe, album can’t be opened yet")
+        );
+        let many: Vec<String> = (1..=5).map(|n| format!("{n}.exe")).collect();
+        assert!(unsupported_message(&many).starts_with("1.exe, 2.exe, 3.exe and 2 more"));
+        let other = sort_paths(&[fixture.0.join("song.mp3"), fixture.0.join("data.csv")]);
+        assert_eq!(other.others.len(), 2);
+        assert!(other.images.is_empty() && other.skipped.is_empty());
+        let message = serde_json::to_value(ImageDropUpdate::Pdfs {
+            count: 1,
+            others: 0,
+            skipped: sorted.skipped,
+        })
+        .unwrap();
+        assert_eq!(message["state"], "pdfs");
+        assert!(
+            !message
+                .to_string()
+                .contains(&fixture.0.to_string_lossy().to_string())
+        );
     }
     #[test]
     fn invalid_or_cancelled_drops_preserve_the_previous_selection_and_results() {
@@ -2343,12 +3469,7 @@ mod tests {
             .outputs
             .insert("existing-result".into(), PathBuf::from("existing.png"));
         let cancel = Cancellation::default();
-        for paths in [
-            vec![],
-            vec![good.clone(); 101],
-            vec![good.clone(), bad],
-            vec![fixture.0.clone()],
-        ] {
+        for paths in [vec![], vec![good.clone(), bad], vec![fixture.0.clone()]] {
             let result = inspect_dropped_images(paths, &cancel);
             assert!(result.is_err());
             assert!(matches!(

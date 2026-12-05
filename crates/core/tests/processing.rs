@@ -35,6 +35,21 @@ fn request(input: &Path, to: Format) -> Request {
 fn run(request: &Request) -> filewirl_core::Completed {
     convert(request, &Cancellation::default(), &|_| {}).unwrap()
 }
+/// Opens any output format. AVIF, JPEG XL and HEIC are decoded through
+/// Filewirl itself, because the `image` crate is built here without them.
+fn open(path: &Path) -> DynamicImage {
+    if path
+        .extension()
+        .is_some_and(|e| e == "avif" || e == "jxl" || e == "heic")
+    {
+        let scratch = tempfile::tempdir().unwrap();
+        let mut req = request(path, Format::Png);
+        req.output_dir = Some(scratch.path().to_owned());
+        image::open(run(&req).output).unwrap()
+    } else {
+        image::open(path).unwrap()
+    }
+}
 fn outputs(dir: &Path) -> Vec<String> {
     fs::read_dir(dir)
         .unwrap()
@@ -456,8 +471,8 @@ fn hostile_dimensions_are_rejected_before_raster_allocation() {
     let d = tempfile::tempdir().unwrap();
     let p = fixture(d.path(), "huge-header.png", 2, 2);
     let mut bytes = fs::read(&p).unwrap();
-    bytes[16..20].copy_from_slice(&10_000u32.to_be_bytes());
-    bytes[20..24].copy_from_slice(&10_000u32.to_be_bytes());
+    bytes[16..20].copy_from_slice(&20_000u32.to_be_bytes());
+    bytes[20..24].copy_from_slice(&20_000u32.to_be_bytes());
     let checksum = crc(&bytes[12..29]);
     bytes[29..33].copy_from_slice(&checksum.to_be_bytes());
     fs::write(&p, bytes).unwrap();
@@ -582,19 +597,19 @@ fn crop_routes_decode_and_lossless_routes_keep_exact_pixels() {
         width: 23,
         height: 13,
     };
-    for from in Format::ALL {
+    for from in Format::outputs() {
         let source = run(&request(&source, from)).output;
         let before = fs::read(&source).unwrap();
-        let original = image::open(&source).unwrap();
+        let original = open(&source);
         let expected = original.crop_imm(crop.x, crop.y, crop.width, crop.height);
-        for to in Format::ALL {
+        for to in Format::outputs() {
             let mut req = request(&source, to);
             req.options.crop = Some(crop);
             let out = run(&req);
             assert_eq!((out.width, out.height), (23, 13));
-            let actual = image::open(out.output).unwrap();
+            let actual = open(&out.output);
             assert_eq!((actual.width(), actual.height()), (23, 13));
-            if !matches!(to, Format::Jpeg | Format::Gif) {
+            if !matches!(to, Format::Jpeg | Format::Gif | Format::Avif | Format::Heif) {
                 assert_eq!(actual.to_rgba8(), expected.to_rgba8());
             }
             assert_eq!(fs::read(&source).unwrap(), before);
@@ -730,14 +745,14 @@ fn invalid_crops_write_nothing_and_preserve_input() {
 fn percentage_and_exact_resize_decode_on_every_conversion_route() {
     let dir = tempfile::tempdir().unwrap();
     let original = fixture(dir.path(), "source.png", 80, 50);
-    for from in Format::ALL {
+    for from in Format::outputs() {
         let source = run(&request(&original, from)).output;
         let before = fs::read(&source).unwrap();
-        for to in Format::ALL {
+        for to in Format::outputs() {
             let mut req = request(&source, to);
             req.options.resize_percent = Some(25);
             let out = run(&req);
-            let decoded = image::open(&out.output).unwrap();
+            let decoded = open(&out.output);
             assert_eq!((decoded.width(), decoded.height()), (20, 13));
             assert_eq!((out.width, out.height), (20, 13));
             req.options.resize_percent = None;
@@ -745,7 +760,7 @@ fn percentage_and_exact_resize_decode_on_every_conversion_route() {
             req.options.height = Some(11);
             req.options.keep_aspect = false;
             let out = run(&req);
-            let decoded = image::open(out.output).unwrap();
+            let decoded = open(&out.output);
             assert_eq!((decoded.width(), decoded.height()), (19, 11));
             assert_eq!(fs::read(&source).unwrap(), before);
         }
