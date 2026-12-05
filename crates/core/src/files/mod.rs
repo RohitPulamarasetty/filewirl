@@ -17,6 +17,7 @@ mod doc;
 mod document;
 mod media;
 mod office;
+mod pdf_fonts;
 mod pdf_writer;
 mod sheet;
 mod utilities;
