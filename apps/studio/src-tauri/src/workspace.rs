@@ -1793,6 +1793,93 @@ async fn combine_images(
         bytes: done.bytes,
     })
 }
+#[derive(Serialize)]
+struct SplitSaved {
+    id: String,
+    name: String,
+    tiles: u32,
+    columns: u32,
+    rows: u32,
+    bytes: u64,
+}
+#[tauri::command]
+fn split_layout(
+    state: State<'_, Workspace>,
+    id: String,
+    options: filewirl_core::SplitOptions,
+) -> Result<filewirl_core::SplitPlan, String> {
+    let inner = state.inner.lock().unwrap();
+    let file = inner.input_selection(&[id])?.remove(0);
+    filewirl_core::split_layout(file.info.width, file.info.height, &options)
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn split_image(
+    state: State<'_, Workspace>,
+    id: String,
+    options: filewirl_core::SplitOptions,
+    output_directory_id: Option<String>,
+    progress: Channel<PdfProgress>,
+) -> Result<SplitSaved, String> {
+    options.validate().map_err(|e| e.to_string())?;
+    let job = Arc::new(ActiveJob::default());
+    let (request, directory) = {
+        let mut inner = state.inner.lock().unwrap();
+        if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
+            return Err("Finish or cancel the current operation first.".into());
+        }
+        let file = inner.input_selection(&[id])?.remove(0);
+        if !file.info.editable {
+            return Err("This image uses a colour profile that cannot be split safely.".into());
+        }
+        let directory = inner
+            .output_directory(output_directory_id.as_deref())?
+            .unwrap_or_else(|| file.path.parent().unwrap().into());
+        let request = filewirl_core::SplitRequest {
+            protocol: 1,
+            operation: filewirl_core::SplitOperation::SplitImage,
+            input: file.path.clone(),
+            options,
+            output_dir: Some(directory.clone()),
+        };
+        inner.active = Some(job.clone());
+        (request, directory)
+    };
+    let worker = job.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        runner::split_image(&request, &worker, |stage, completed, total| {
+            let _ = progress.send(PdfProgress {
+                stage,
+                completed,
+                total,
+            });
+        })
+    })
+    .await;
+    let mut inner = state.inner.lock().unwrap();
+    inner.active = None;
+    let done = result.map_err(|_| "The split task ended unexpectedly.".to_owned())??;
+    if done.output.parent() != Some(directory.as_path()) || !done.output.is_dir() || done.tiles == 0
+    {
+        return Err("The tile folder's location could not be verified.".into());
+    }
+    let id = Uuid::new_v4().to_string();
+    let name = done
+        .output
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into();
+    inner.outputs.insert(id.clone(), done.output);
+    Ok(SplitSaved {
+        id,
+        name,
+        tiles: done.tiles,
+        columns: done.columns,
+        rows: done.rows,
+        bytes: done.bytes,
+    })
+}
 #[tauri::command]
 async fn open_wirl_settings() -> Result<(), String> {
     #[cfg(target_os = "macos")]
@@ -2448,6 +2535,8 @@ pub fn start() {
             create_image_pdf,
             combine_layout,
             combine_images,
+            split_layout,
+            split_image,
             compatible_image_tools,
             open_result,
             open_wirl_settings,

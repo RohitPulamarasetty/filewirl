@@ -132,6 +132,14 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "combine merge join stitch append side by side horizontal vertical stack grid collage contact sheet montage tile panorama photos together",
         ),
         (
+            "split",
+            "Split image",
+            "Cut one image into a grid or fixed-size tiles in a new folder.",
+            "Create",
+            "split",
+            "split cut slice divide chop crop into tiles grid pieces parts squares carousel panorama instagram grid sprite",
+        ),
+        (
             "images-pdf",
             "Images to PDF",
             "Arrange mixed images into one document or separate PDFs.",
@@ -263,7 +271,7 @@ pub fn compatible_tools(infos: &[ImageInfo]) -> Vec<ToolCapability> {
             "animation" => false,
             id if id.starts_with("pdf-") => false,
             "resize" | "adjust" | "canvas" | "watermark" | "palette" | "icons" | "images-pdf"
-            | "combine" => !infos.is_empty() && infos.iter().all(|i| i.colour_editable),
+            | "combine" | "split" => !infos.is_empty() && infos.iter().all(|i| i.colour_editable),
             _ => !infos.is_empty(),
         })
         .collect()
@@ -298,6 +306,7 @@ mod tests {
         for id in [
             "images-pdf",
             "combine",
+            "split",
             "adjust",
             "resize",
             "watermark",

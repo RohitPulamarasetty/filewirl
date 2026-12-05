@@ -2699,6 +2699,41 @@ h1[tabindex="-1"]:focus,
   .combine-empty { margin-inline: 14px; }
 }
 
+/* Split image: the picture with the engine's tile boundaries over it. */
+.split-workspace { grid-template-columns: minmax(0, 1fr) minmax(260px, 300px); }
+.split-viewport { display: grid; place-items: center; padding: 24px; }
+.split-stage {
+  position: relative;
+  flex-shrink: 0;
+  background: repeating-conic-gradient(#d9dbe1 0 25%, #f4f5f7 0 50%) 0 0 / 16px 16px;
+  box-shadow: 0 16px 40px -22px rgb(0 0 0 / 0.55);
+  animation: combine-in 180ms ease-out;
+}
+.split-stage img,
+.split-pending { position: absolute; inset: 0; width: 100%; height: 100%; display: block; max-width: none; }
+.split-tile {
+  position: absolute;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.9), 0 0 0 0.5px rgb(0 0 0 / 0.55);
+  pointer-events: none;
+}
+.split-tile small {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: rgb(10 12 16 / 0.62);
+}
+.split-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.split-presets .text-button[aria-pressed="true"] { color: var(--fw-accent); box-shadow: inset 0 0 0 1px var(--fw-accent); }
+.split-art { display: grid; grid-template-columns: repeat(2, 30px); gap: 4px; }
+.split-art span { width: 30px !important; height: 30px !important; margin: 0 !important; background: linear-gradient(160deg, color-mix(in srgb, #0d7f8c 70%, white), #0d7f8c) !important; box-shadow: none !important; }
+@media (max-width: 760px) { .split-workspace { grid-template-columns: minmax(0, 1fr); } }
+
 /* Settings understood from a search, shown on the matching tool. */
 .catalog-hint,
 .nav-hint {

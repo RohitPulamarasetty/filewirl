@@ -24,6 +24,8 @@ They are not account, subscription or usage quotas.
   Lossless sRGB image storage or explicit JPEG quality; source EXIF/GPS omitted.
 - Combine images into rows, columns, grids and labelled contact sheets with a
   live preview that uses the writer's geometry, from Studio, the CLI and Wirl.
+- Split one image into an even grid or fixed-size tiles, published as one new
+  folder after every tile is verified, from Studio and the CLI.
 - Streaming SHA-256 verification.
 - macOS menu-bar Wirl and Finder Service, separate on-demand Studio,
   cancellation and safe close, native appearance, login-start settings and
@@ -39,7 +41,7 @@ They are not account, subscription or usage quotas.
    codec supports the exact bit depth, colour space and image cardinality.
 2. Animated-image editing and export with timing, loop and disposal preservation.
    Static operations must never silently discard animation.
-3. Image splitting into tiles, collage templates and sprite sheets.
+3. Collage templates, sprite sheets and meme captions.
 4. Optional local background removal and upscaling, after model provenance,
    distribution terms, quality, memory and cancellation are verified.
 

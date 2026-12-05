@@ -75,6 +75,7 @@ const SYNONYMS: Record<string, string[]> = {
   palette: ["colours", "colors", "hex", "swatch", "dominant", "scheme", "eyedropper"],
   icons: ["favicon", "ico", "app icon", "icon"],
   combine: ["join", "merge", "stitch", "collage", "grid", "side by side", "together", "montage", "contact sheet", "tile", "stack", "panorama", "append"],
+  split: ["cut", "slice", "divide", "tiles", "pieces", "chop", "instagram grid", "carousel", "cut into", "split image", "split photo", "squares"],
   "images-pdf": ["photos to pdf", "images to pdf", "jpg to pdf", "png to pdf", "scan", "document from images", "print"],
   animation: ["frames", "frame", "animated", "gif frames", "extract frames", "stills"],
   "pdf-organize": ["reorder", "rearrange", "organise", "organize", "sort pages", "delete pages", "remove pages", "move pages", "arrange"],

@@ -53,6 +53,21 @@ enum Command {
         #[arg(long, default_value = "{}")]
         options: String,
     },
+    /// Split one image into a folder of tiles: an even grid or fixed-size tiles.
+    SplitImage {
+        input: PathBuf,
+        #[arg(long)]
+        output_dir: Option<PathBuf>,
+        #[arg(long, default_value = "{}")]
+        options: String,
+    },
+    /// Print the tiles an image of `WIDTHxHEIGHT` splits into.
+    SplitLayout {
+        #[arg(long)]
+        dimensions: String,
+        #[arg(long, default_value = "{}")]
+        options: String,
+    },
     /// Inspect a supported static image without converting it.
     Inspect { input: PathBuf },
     /// Create a validated image beside the input, or in an existing directory.
@@ -450,6 +465,68 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Command::SplitImage {
+            input,
+            output_dir,
+            options,
+        } => {
+            let _lease = match worker_gate::acquire(&cancel) {
+                Ok(lease) => lease,
+                Err(error) => {
+                    emit(&json!({"error":error.code(),"message":safe_message(error)}));
+                    return ExitCode::FAILURE;
+                }
+            };
+            let Ok(options) = serde_json::from_str::<filewirl_core::SplitOptions>(&options) else {
+                emit(&json!({"error":"invalid_options","message":"Expected typed split options."}));
+                return ExitCode::FAILURE;
+            };
+            let request = filewirl_core::SplitRequest {
+                protocol: 1,
+                operation: filewirl_core::SplitOperation::SplitImage,
+                input,
+                options,
+                output_dir,
+            };
+            match filewirl_core::split_image(&request, &cancel, &|_| {}) {
+                Ok(result) => {
+                    emit(&json!(result));
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    emit(&json!({"error":e.code(),"message":safe_message(&e)}));
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Command::SplitLayout {
+            dimensions,
+            options,
+        } => {
+            let size = dimensions
+                .trim()
+                .split_once('x')
+                .and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)));
+            let (Some((width, height)), Ok(options)) = (
+                size,
+                serde_json::from_str::<filewirl_core::SplitOptions>(&options),
+            ) else {
+                emit(
+                    &json!({"error":"invalid_options","message":"Expected WIDTHxHEIGHT and typed split options."}),
+                );
+                return ExitCode::FAILURE;
+            };
+            match filewirl_core::split_layout(width, height, &options) {
+                Ok(plan) => {
+                    emit(&json!(plan));
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    emit(&json!({"error":e.code(),"message":safe_message(&e)}));
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Command::AnimationInfo { input } => match filewirl_core::inspect_animation(&input, &cancel)
         {
             Ok(info) => {
@@ -811,6 +888,7 @@ fn worker(cancel: &Cancellation) -> ExitCode {
     match operation.as_deref() {
         Some("images_to_pdf") => return image_pdf_worker(&bytes, cancel),
         Some("combine_images") => return combine_worker(&bytes, cancel),
+        Some("split_image") => return split_worker(&bytes, cancel),
         Some(op) if op.starts_with("pdf_") => return pdf::worker(&bytes, cancel),
         _ => {}
     }
@@ -929,6 +1007,41 @@ fn combine_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
         }
     };
     match filewirl_core::combine_images(&request, cancel, &|p| {
+        emit(
+            &json!({"protocol":1,"event":"stage","stage":p.stage,"completed_items":p.completed,"total_items":p.total}),
+        )
+    }) {
+        Ok(result) => {
+            emit(&json!({"protocol":1,"event":"completed","result":result}));
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":e.code(),"message":safe_message(&e)}),
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn split_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
+    let Ok(request) = serde_json::from_slice::<filewirl_core::SplitRequest>(bytes) else {
+        emit(
+            &json!({"protocol":1,"event":"failed","error":"invalid_request","message":"Expected a typed image and split settings."}),
+        );
+        return ExitCode::FAILURE;
+    };
+    emit(&json!({"protocol":1,"event":"stage","stage":"waiting"}));
+    let _lease = match worker_gate::acquire(cancel) {
+        Ok(v) => v,
+        Err(e) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":e.code(),"message":safe_message(&e)}),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    match filewirl_core::split_image(&request, cancel, &|p| {
         emit(
             &json!({"protocol":1,"event":"stage","stage":p.stage,"completed_items":p.completed,"total_items":p.total}),
         )

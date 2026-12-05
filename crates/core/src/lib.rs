@@ -8,7 +8,9 @@ pub use animation::{
 };
 mod codec;
 mod combine;
+mod split;
 pub use combine::*;
+pub use split::*;
 pub mod colour;
 mod geometry;
 mod gif;

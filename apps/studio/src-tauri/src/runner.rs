@@ -167,6 +167,14 @@ pub fn combine_images(
     execute(request, job, progress)
 }
 
+pub fn split_image(
+    request: &filewirl_core::SplitRequest,
+    job: &ActiveJob,
+    progress: impl Fn(String, Option<u64>, Option<u64>),
+) -> Result<filewirl_core::SplitCompleted, String> {
+    execute(request, job, progress)
+}
+
 /// A worker failure with its machine-readable code, such as `password_required`.
 pub struct WorkerError {
     pub code: Option<String>,

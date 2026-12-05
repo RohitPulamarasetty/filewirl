@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-split-image"
+description = "Enables the split_image command without any pre-configured scope."
+commands.allow = ["split_image"]
+
+[[permission]]
+identifier = "deny-split-image"
+description = "Denies the split_image command without any pre-configured scope."
+commands.deny = ["split_image"]

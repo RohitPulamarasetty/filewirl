@@ -248,6 +248,25 @@
   },
   {
     "animation": "static_only",
+    "description": "Cut one image into a grid or fixed-size tiles in a new folder.",
+    "group": "Create",
+    "icon": "split",
+    "id": "split",
+    "input_formats": [
+      "jpeg",
+      "png",
+      "webp",
+      "tiff",
+      "bmp",
+      "ico",
+      "gif",
+      "svg"
+    ],
+    "keywords": "split cut slice divide chop crop into tiles grid pieces parts squares carousel panorama instagram grid sprite",
+    "title": "Split image"
+  },
+  {
+    "animation": "static_only",
     "description": "Arrange mixed images into one document or separate PDFs.",
     "group": "Create",
     "icon": "pdf",
