@@ -136,6 +136,47 @@ struct Engine {
     }
     throw EngineFailure.message("The combined image could not be verified.")
   }
+  /// Page count and size of one PDF, read by the worker; nothing is written.
+  static func inspectPDF(_ file: URL, active: ActiveProcess) async throws -> PdfInfo {
+    struct Document: Decodable { let pages: Int; let bytes: UInt64 }
+    struct Inspection: Decodable { let documents: [Document] }
+    struct Event: Decodable { let event: String?; let result: Inspection? }
+    let payload: [String: Any] = ["protocol": 1, "operation": "pdf_inspect", "inputs": [file.path]]
+    let data = try await run(
+      arguments: ["worker"], input: try JSONSerialization.data(withJSONObject: payload),
+      active: active)
+    for line in data.split(separator: 10).reversed() {
+      if let value = try? decoder().decode(Event.self, from: Data(line)), value.event == "completed",
+        let document = value.result?.documents.first
+      {
+        return PdfInfo(pages: document.pages, bytes: document.bytes)
+      }
+    }
+    throw EngineFailure.message("This PDF could not be read.")
+  }
+  /// Runs a typed PDF or image-to-PDF worker request and reports its verified output.
+  static func document(
+    _ request: Data, inputs: [URL], active: ActiveProcess,
+    onEvent: @escaping @Sendable (WorkerEvent) -> Void
+  ) async throws -> ConvertedFile {
+    struct Completed: Decodable { let output: String; let bytes: UInt64; let sourceBytes: UInt64? }
+    struct Event: Decodable { let event: String?; let result: Completed? }
+    let data = try await run(arguments: ["worker"], input: request, active: active, onEvent: onEvent)
+    for line in data.split(separator: 10).reversed() {
+      if let value = try? decoder().decode(Event.self, from: Data(line)), value.event == "completed",
+        let result = value.result
+      {
+        let measured = inputs.reduce(UInt64(0)) {
+          $0 + UInt64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        return ConvertedFile(
+          input: inputs.first?.path ?? "", output: result.output,
+          inputBytes: result.sourceBytes.flatMap { $0 > 0 ? $0 : nil } ?? measured,
+          outputBytes: result.bytes, width: 0, height: 0)
+      }
+    }
+    throw EngineFailure.message("The document could not be verified.")
+  }
   private static func run(
     arguments: [String], input: Data?, active: ActiveProcess,
     onEvent: @escaping @Sendable (WorkerEvent) -> Void = { _ in }

@@ -69,72 +69,215 @@ struct WirlGeometry {
     return Int(floor((angle + .pi / CGFloat(count)) / (2 * .pi / CGFloat(count)))) % count
   }
 }
+/// How Wirl encodes lossy-capable outputs. Conversion keeps dimensions; only the
+/// encoder's quality changes. Compression to a size limit is a separate action.
+enum WirlQuality: String, CaseIterable, Sendable {
+  case balanced, high, smaller, lossless
+
+  static func stored(in defaults: UserDefaults = .standard) -> Self {
+    defaults.string(forKey: "wirlQuality").flatMap(Self.init(rawValue:)) ?? .balanced
+  }
+  var title: String {
+    switch self {
+    case .balanced: "Balanced"
+    case .high: "High quality"
+    case .smaller: "Smaller files"
+    case .lossless: "Lossless where supported"
+    }
+  }
+  var explanation: String {
+    switch self {
+    case .balanced: "Photos use visually transparent lossy encoding; graphics stay lossless."
+    case .high: "Photos keep more detail at a larger size; graphics stay lossless."
+    case .smaller: "Every lossy-capable output is encoded for size. Dimensions never change."
+    case .lossless: "WebP is lossless; JPEG, AVIF and HEIC use their highest quality."
+    }
+  }
+  /// Sources that were already lossy. Re-encoding them losslessly stores their
+  /// compression artefacts exactly, which is how an 885 KB JPEG becomes a
+  /// multi-megabyte lossless WebP.
+  static let photographic: Set<String> = ["jpeg", "heif", "avif", "jp2"]
+
+  /// Worker options for one source and destination. Empty means the engine default.
+  func options(to format: String, source: String) -> [String: any Sendable] {
+    let photo = Self.photographic.contains(source)
+    switch format {
+    case "webp":
+      if self == .lossless || (!photo && self != .smaller) { return [:] }
+      return ["webp_compression": "lossy", "quality": quality(webp: true)]
+    case "jpeg": return ["quality": quality(webp: false)]
+    case "avif": return ["quality": [Self.balanced: 70, .high: 85, .smaller: 55, .lossless: 95][self]!]
+    case "heif": return ["quality": [Self.balanced: 80, .high: 90, .smaller: 65, .lossless: 100][self]!]
+    default: return [:]
+    }
+  }
+  private func quality(webp: Bool) -> Int {
+    switch self {
+    case .balanced: webp ? 82 : 85
+    case .high: 92
+    case .smaller: webp ? 72 : 75
+    case .lossless: webp ? 100 : 95
+    }
+  }
+  /// Short description of what a conversion will do for this selection.
+  func summary(to format: String, sources: [String]) -> String {
+    let photos = sources.filter { Self.photographic.contains($0) }.count
+    switch format {
+    case "webp":
+      if self == .lossless { return "Lossless copy" }
+      if self == .smaller { return "Smaller copy · quality 72" }
+      if photos == sources.count { return "Photo quality \(quality(webp: true)) · same size in pixels" }
+      if photos == 0 { return "Lossless copy" }
+      return "Photos quality \(quality(webp: true)) · graphics lossless"
+    case "jpeg": return "Quality \(quality(webp: false)) · white behind transparency"
+    default: return "New copy"
+    }
+  }
+}
+
+/// A PDF chosen for Wirl, measured by the worker.
+struct PdfInfo: Sendable {
+  let pages: Int
+  let bytes: UInt64
+}
+
+/// Favourites and how often each action was chosen; stored locally only.
+struct WirlPreferences: Sendable {
+  var favourites: Set<String> = []
+  var usage: [String: Int] = [:]
+  var quality: WirlQuality = .balanced
+
+  static func stored(in defaults: UserDefaults = .standard) -> Self {
+    Self(
+      favourites: Set(defaults.stringArray(forKey: "wirlFavourites") ?? []),
+      usage: (defaults.dictionary(forKey: "wirlUsage") as? [String: Int]) ?? [:],
+      quality: .stored(in: defaults))
+  }
+  static func recordUse(_ id: String, in defaults: UserDefaults = .standard) {
+    var usage = (defaults.dictionary(forKey: "wirlUsage") as? [String: Int]) ?? [:]
+    usage[id, default: 0] = min(usage[id, default: 0] + 1, 1000)
+    defaults.set(usage, forKey: "wirlUsage")
+  }
+  static func toggleFavourite(_ id: String, in defaults: UserDefaults = .standard) {
+    var values = Set(defaults.stringArray(forKey: "wirlFavourites") ?? [])
+    if values.contains(id) { values.remove(id) } else { values.insert(id) }
+    defaults.set(values.sorted(), forKey: "wirlFavourites")
+  }
+}
+
 struct WirlAction: Sendable {
   enum Kind: Sendable {
     case convert(String)
     case resize, compress, rotate, metadata, combine
     case crop(Int, Int)
+    /// Lets the person pick any writable format and a quality preset from a menu.
+    case chooseFormat
+    case imagesToPdf
+    case pdfMerge, pdfCompress, pdfToImages
     /// Opens the selection in Filewirl Studio, where every tool is available.
     case studio
   }
+  /// Stable identifier for favourites and usage; never shown.
+  let id: String
   let title: String
   let detail: String
+  let symbol: String
   let kind: Kind
-  /// Quick actions for an inspected selection. With `studio`, the last slot is
-  /// always "More tools…", so anything the wheel can't do is one step away.
-  static func forSelection(_ infos: [ImageInfo], studio: Bool = false) -> [WirlAction] {
-    let quick = quickActions(infos)
-    guard studio, !infos.isEmpty else { return quick }
+  /// How useful this action usually is for the selection, before preferences.
+  var relevance: Int = 0
+
+  /// Quick slots on the wheel, including More tools when Studio is bundled.
+  static let wheelSlots = 6
+
+  /// The ranked quick actions for a selection: the most relevant few, adjusted by
+  /// favourites and past use. With `studio`, the last slot is always
+  /// "More tools…", so every other compatible tool is one step away.
+  static func forSelection(
+    _ infos: [ImageInfo], pdfs: [PdfInfo] = [], studio: Bool = false,
+    preferences: WirlPreferences = .init(), formats: Set<String> = []
+  ) -> [WirlAction] {
+    let candidates = eligible(infos, pdfs: pdfs, preferences: preferences, formats: formats)
+    guard studio, !(infos.isEmpty && pdfs.isEmpty) else {
+      return Array(rank(candidates, preferences).prefix(wheelSlots))
+    }
     let more = WirlAction(
-      title: "More tools…", detail: "Open in Filewirl Studio", kind: .studio)
-    return Array(quick.prefix(6)) + [more]
+      id: "studio", title: "More tools…", detail: "Every compatible tool in Filewirl Studio",
+      symbol: "square.grid.3x3.square", kind: .studio)
+    return Array(rank(candidates, preferences).prefix(wheelSlots - 1)) + [more]
   }
-  private static func quickActions(_ infos: [ImageInfo]) -> [WirlAction] {
+  static func rank(_ actions: [WirlAction], _ preferences: WirlPreferences) -> [WirlAction] {
+    func score(_ action: WirlAction) -> Int {
+      action.relevance + (preferences.favourites.contains(action.id) ? 1000 : 0)
+        + min(preferences.usage[action.id] ?? 0, 15) * 3
+    }
+    return actions.enumerated()
+      .sorted { score($0.element) != score($1.element) ? score($0.element) > score($1.element) : $0.offset < $1.offset }
+      .map(\.element)
+  }
+
+  /// Every action that is safe for this selection, unranked and uncapped.
+  /// `formats` lists extra writable formats (for the format menu); it does not
+  /// change eligibility.
+  static func eligible(
+    _ infos: [ImageInfo], pdfs: [PdfInfo] = [], preferences: WirlPreferences = .init(),
+    formats: Set<String> = []
+  ) -> [WirlAction] {
+    if !pdfs.isEmpty {
+      // Mixed images and PDFs go to Studio, which groups them by type.
+      guard infos.isEmpty else { return [] }
+      var values: [WirlAction] = []
+      if pdfs.count >= 2 {
+        values.append(.init(id: "pdf.merge", title: "Merge", detail: "One PDF in this order", symbol: "doc.on.doc", kind: .pdfMerge, relevance: 95))
+      }
+      // Compressing or exporting pages works on one document at a time.
+      guard pdfs.count == 1 else { return values }
+      values.append(.init(id: "pdf.compress", title: "Compress", detail: "Re-save pictures · balanced", symbol: "arrow.down.right.and.arrow.up.left", kind: .pdfCompress, relevance: 80))
+      values.append(.init(id: "pdf.images", title: "To images", detail: "Every page as PNG · 150 ppi", symbol: "photo.on.rectangle", kind: .pdfToImages, relevance: 70))
+      return values
+    }
     guard !infos.isEmpty else { return [] }
+    let sources = infos.map(\.format)
+    let photo = infos.contains { WirlQuality.photographic.contains($0.format) }
+    let phoneFormats = infos.contains { ["heif", "avif", "jp2"].contains($0.format) }
+    let quality = preferences.quality
     var values: [WirlAction] = []
-    let svgInput = infos.contains(where: { $0.format == "svg" })
-    let iconInput = infos.contains(where: { $0.format == "ico" })
+    let svgInput = sources.contains("svg")
+    let iconInput = sources.contains("ico")
+    let flattenSafe = !infos.contains(where: { $0.hasAlpha && !$0.colourEditable })
+    let note = iconInput ? "ICO: largest image · " : (svgInput ? "SVG: natural size · " : "")
+    if !infos.allSatisfy({ $0.format == "jpeg" }) && flattenSafe {
+      values.append(.init(id: "convert.jpeg", title: "JPEG", detail: note + quality.summary(to: "jpeg", sources: sources), symbol: "photo", kind: .convert("jpeg"), relevance: phoneFormats ? 92 : 50))
+    }
     if !infos.allSatisfy({ $0.format == "webp" }) {
-      values.append(.init(title: "WebP", detail: iconInput ? "ICO inputs: largest image" : "Lossless image", kind: .convert("webp")))
+      values.append(.init(id: "convert.webp", title: "WebP", detail: note + quality.summary(to: "webp", sources: sources), symbol: "doc.badge.arrow.up", kind: .convert("webp"), relevance: photo ? 68 : 58))
     }
     if !infos.allSatisfy({ $0.format == "png" }) {
-      values.append(.init(title: "PNG", detail: iconInput ? "ICO inputs: largest image" : "New PNG image", kind: .convert("png")))
+      values.append(.init(id: "convert.png", title: "PNG", detail: note + "Lossless copy", symbol: "doc.richtext", kind: .convert("png"), relevance: photo ? 30 : 62))
     }
-    if !infos.contains(where: { $0.hasAlpha && !$0.colourEditable }) {
-      values.append(
-        .init(title: "JPEG", detail: iconInput ? "ICO inputs: largest image" : "Quality 85 · white background", kind: .convert("jpeg")))
-    }
-    // Several images can become one: a row, beside the first image.
     if infos.count >= 2 && infos.allSatisfy({ $0.colourEditable }) {
-      values.insert(.init(title: "Combine", detail: "One image, side by side", kind: .combine), at: 0)
+      values.append(.init(id: "combine", title: "Combine", detail: "One image, side by side", symbol: "square.grid.2x2", kind: .combine, relevance: 72))
     }
-    // Same-format edits cannot export SVG. Expose only explicit raster destinations.
-    if svgInput {
-      return values.map {
-        if case .combine = $0.kind { return $0 }
-        return .init(title: $0.title, detail: "SVG: natural size · bundled font · new raster copy", kind: $0.kind)
-      }
-    }
-    if iconInput || infos.contains(where: { $0.format == "gif" }) {
-      values.append(.init(title: "Compress…", detail: iconInput ? "ICO inputs: largest image · JPEG or WebP size limit" : "JPEG or WebP size limit", kind: .compress))
+    values.append(.init(id: "pdf.fromImages", title: "Make PDF", detail: infos.count == 1 ? "One A4 page, fitted" : "One PDF · an A4 page per image", symbol: "doc.text", kind: .imagesToPdf, relevance: infos.count >= 2 ? 86 : 40))
+    values.append(.init(id: "convert.other", title: "Other format…", detail: "Choose a format and quality", symbol: "ellipsis.circle", kind: .chooseFormat, relevance: 20))
+    // Same-format edits cannot export SVG, and ICO/GIF edits would drop
+    // representations or quantise alpha: those selections get conversions only.
+    if svgInput { return values }
+    if iconInput || sources.contains("gif") {
+      values.append(.init(id: "compress", title: "Compress…", detail: note + "JPEG or WebP size limit", symbol: "arrow.down.right.and.arrow.up.left", kind: .compress, relevance: 45))
       return values
     }
     if infos.allSatisfy({ $0.colourEditable }) {
-      values.append(.init(title: "Resize…", detail: "Keep proportions", kind: .resize))
+      values.append(.init(id: "resize", title: "Resize…", detail: "Keep proportions", symbol: "arrow.up.left.and.arrow.down.right", kind: .resize, relevance: 60))
     }
-    if !infos.contains(where: { $0.hasAlpha && !$0.colourEditable }) {
-      values.append(.init(title: "Compress…", detail: "JPEG or WebP size limit", kind: .compress))
+    if flattenSafe {
+      values.append(.init(id: "compress", title: "Compress…", detail: "JPEG or WebP size limit", symbol: "arrow.down.right.and.arrow.up.left", kind: .compress, relevance: photo ? 82 : 45))
     }
-    values.append(
-      .init(
-        title: "Crop…", detail: "Choose a pixel rectangle",
-        kind: .crop(infos.map(\.width).min() ?? 1, infos.map(\.height).min() ?? 1)))
-    values.append(.init(title: "Rotate 90°", detail: "New rotated copy", kind: .rotate))
-    if infos.allSatisfy({ $0.format != "jpeg" }) && values.count < 7 {
-      values.append(
-        .init(title: "Metadata", detail: "Remove EXIF/XMP; retain RGB ICC", kind: .metadata))
+    values.append(.init(id: "crop", title: "Crop…", detail: "Choose a pixel rectangle", symbol: "crop", kind: .crop(infos.map(\.width).min() ?? 1, infos.map(\.height).min() ?? 1), relevance: 30))
+    values.append(.init(id: "rotate", title: "Rotate 90°", detail: "New rotated copy", symbol: "rotate.right", kind: .rotate, relevance: 35))
+    if infos.allSatisfy({ $0.format != "jpeg" }) {
+      values.append(.init(id: "metadata", title: "Metadata", detail: "Remove EXIF/XMP; retain RGB ICC", symbol: "doc.text.magnifyingglass", kind: .metadata, relevance: photo ? 55 : 25))
     }
-    return Array(values.prefix(7))
+    return values
   }
 }
 
@@ -145,10 +288,11 @@ final class WirlPanel: NSPanel {
   override var canBecomeMain: Bool { false }
   init(
     files: [URL], actions: [WirlAction], dragging: Bool, requireShift: Bool,
+    favourites: Set<String> = [], onToggleFavourite: ((WirlAction) -> Void)? = nil,
     onAction: @escaping ([URL], WirlAction) -> Void
   ) {
     let pointer = NSEvent.mouseLocation
-    let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main!
+    let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }) ?? NSScreen.main!
     let bounds = WirlGeometry.frame(at: pointer, inside: screen.visibleFrame)
     super.init(
       contentRect: bounds, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
@@ -165,6 +309,8 @@ final class WirlPanel: NSPanel {
       frame: NSRect(origin: .zero, size: bounds.size), files: files, actions: actions,
       requireShift: requireShift,
       origin: NSPoint(x: pointer.x - bounds.minX, y: pointer.y - bounds.minY))
+    view.favourites = favourites
+    view.onToggleFavourite = onToggleFavourite
     view.onCancel = { [weak self] in self?.close() }
     view.onAction = { [weak self] files, action in
       self?.close()
@@ -224,6 +370,11 @@ private final class WirlView: NSView {
   var armed = false
   var onAction: (([URL], WirlAction) -> Void)?
   var onCancel: (() -> Void)?
+  /// Pins or unpins an action as a favourite from its context menu.
+  var onToggleFavourite: ((WirlAction) -> Void)?
+  var favourites: Set<String> = []
+  private var nameLabel: NSTextField?
+  private var selectionName = ""
   private var tracking: NSTrackingArea?
   override var acceptsFirstResponder: Bool { true }
   init(frame: NSRect, files: [URL], actions: [WirlAction], requireShift: Bool, origin: NSPoint) {
@@ -242,17 +393,7 @@ private final class WirlView: NSView {
       button.isBordered = false
       button.font = .systemFont(ofSize: 14, weight: .medium)
       button.contentTintColor = Palette.muted
-      let symbol: String
-      switch action.kind {
-      case .convert(let format): symbol = format == "jpeg" ? "photo" : "doc.badge.arrow.up"
-      case .crop: symbol = "crop"
-      case .resize: symbol = "arrow.up.left.and.arrow.down.right"
-      case .compress: symbol = "arrow.down.right.and.arrow.up.left"
-      case .rotate: symbol = "rotate.right"
-      case .metadata: symbol = "doc.text.magnifyingglass"
-      case .combine: symbol = "square.grid.2x2"
-      case .studio: symbol = "square.grid.3x3.square"
-      }
+      let symbol = action.symbol
       button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
         .withSymbolConfiguration(.init(pointSize: 20, weight: .regular))
       button.imagePosition = .imageAbove
@@ -282,7 +423,7 @@ private final class WirlView: NSView {
     hub.setAccessibilityLabel("Cancel Wirl. No file will be changed.")
     addSubview(hub)
     let name = NSTextField(
-      labelWithString: files.count == 1 ? files[0].lastPathComponent : "\(files.count) images")
+      labelWithString: files.count == 1 ? files[0].lastPathComponent : "\(files.count) files")
     name.alignment = .center
     name.font = .systemFont(ofSize: 10)
     name.textColor = Palette.muted
@@ -290,6 +431,8 @@ private final class WirlView: NSView {
     name.toolTip = name.stringValue
     name.frame = NSRect(x: bounds.midX - 53, y: bounds.midY - 66, width: 106, height: 15)
     addSubview(name)
+    nameLabel = name
+    selectionName = name.stringValue
     let hint = NSTextField(labelWithString: "← → Choose   ↵ Run   Esc Cancel")
     hint.alignment = .center
     hint.font = .systemFont(ofSize: 9, weight: .medium)
@@ -346,6 +489,11 @@ private final class WirlView: NSView {
       Palette.muted.withAlphaComponent(0.1).setStroke()
       path.lineWidth = 0.5
       path.stroke()
+      if favourites.contains(actions[index].id) {
+        let dot = point(angle, outer - 12)
+        (selected == index ? Palette.selectionInk : Palette.accent).setFill()
+        NSBezierPath(ovalIn: NSRect(x: dot.x - 2.5, y: dot.y - 2.5, width: 5, height: 5)).fill()
+      }
     }
     Palette.paper.setFill()
     NSBezierPath(
@@ -376,6 +524,9 @@ private final class WirlView: NSView {
     guard selected != index else { return }
     selected = index
     needsDisplay = true
+    // The hub names the selection, or what the hovered action will do.
+    nameLabel?.stringValue = index.map { actions[$0].detail } ?? selectionName
+    nameLabel?.toolTip = nameLabel?.stringValue
     for (i, button) in actionButtons.enumerated() {
       button.contentTintColor = i == index ? Palette.selectionInk : Palette.muted
     }
@@ -390,6 +541,28 @@ private final class WirlView: NSView {
         outer: bounds.width / 2))
   }
   override func mouseExited(with event: NSEvent) { highlight(nil) }
+  override func menu(for event: NSEvent) -> NSMenu? {
+    let p = convert(event.locationInWindow, from: nil)
+    guard let index = WirlGeometry.sector(
+      at: p, center: NSPoint(x: bounds.midX, y: bounds.midY), count: actions.count, inner: 78,
+      outer: bounds.width / 2), actions[index].id != "studio"
+    else { return nil }
+    let menu = NSMenu()
+    let pinned = favourites.contains(actions[index].id)
+    let item = NSMenuItem(
+      title: pinned ? "Unpin “\(actions[index].title)”" : "Pin “\(actions[index].title)” to Wirl",
+      action: #selector(toggleFavourite(_:)), keyEquivalent: "")
+    item.tag = index
+    item.target = self
+    menu.addItem(item)
+    return menu
+  }
+  @objc private func toggleFavourite(_ sender: NSMenuItem) {
+    let action = actions[sender.tag]
+    if favourites.contains(action.id) { favourites.remove(action.id) } else { favourites.insert(action.id) }
+    onToggleFavourite?(action)
+    needsDisplay = true
+  }
   override func keyDown(with event: NSEvent) {
     if !event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
       super.keyDown(with: event)
