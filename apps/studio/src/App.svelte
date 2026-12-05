@@ -37,6 +37,7 @@
   import CommandPalette from "./CommandPalette.svelte";
   import { resetToolPrefs, toolPrefs, noteUse, POPULAR } from "./toolPrefs.svelte";
   import { onMount, tick } from "svelte";
+  import { updates, loadUpdates, checkForUpdates, setAutoUpdates, dismissRelease, finishWelcome, openPage, pendingRelease, megabytes } from "./updates.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import logo from "../../../assets/brand/filewirl-192.png";
@@ -1769,6 +1770,7 @@
     } catch {}
   }
   onMount(() => {
+    void loadUpdates();
     try {
       const saved = localStorage.getItem("filewirl-sidebar");
       sidebarCollapsed = saved
@@ -2246,6 +2248,30 @@
       </div>{/if}
     {#if home}
       <div class="home">
+        {#if !updates.welcomed}
+          <section class="welcome-card" aria-labelledby="welcome-title">
+            <img src={logo} width="44" height="44" alt="" />
+            <div class="welcome-body">
+              <h2 id="welcome-title">Welcome to Filewirl</h2>
+              <ol class="welcome-steps">
+                <li><strong>Find a tool.</strong> Type what you want, like “heic to jpg” or “under 100 KB”.</li>
+                <li><strong>Add files.</strong> Drop or choose them; Filewirl suggests what fits.</li>
+                <li><strong>Save copies.</strong> Results are checked first, and your originals never change.</li>
+              </ol>
+              <label class="welcome-option"><input type="checkbox" checked={updates.auto} onchange={(e)=>setAutoUpdates(e.currentTarget.checked)} /><span>Tell me when a new version is out</span><small>(one anonymous check a day with GitHub; you can change this in Settings)</small></label>
+            </div>
+            <button class="primary" onclick={()=>{finishWelcome();homeSearch?.focus();}}>Get started</button>
+          </section>
+        {:else if pendingRelease()}
+          {@const release = pendingRelease()!}
+          <section class="update-note" aria-label="Update available">
+            <span class="update-dot" aria-hidden="true"></span>
+            <p><strong>{release.name}</strong> is available. You have {updates.result?.current}.</p>
+            <button class="secondary" onclick={()=>aboutDialog?.showModal()}>What’s new</button>
+            <button class="primary" onclick={async()=>{try{await openPage(`release:${release.tag}`);}catch(e){error=message(e);}}}>Download</button>
+            <button class="close-note" aria-label="Hide this update notice" onclick={()=>dismissRelease(release.tag)}>×</button>
+          </section>
+        {/if}
         <section class="home-hero" aria-labelledby="home-title">
           <div class="home-glow" aria-hidden="true"></div>
           <p class="home-eyebrow"><span class="home-dot" aria-hidden="true"></span>Offline · Private · Free</p>
@@ -2328,7 +2354,7 @@
         <p>Everything stays on this computer.</p></div></section>
       <div class="settings-layout">
         <nav class="settings-nav" aria-label="Settings sections">
-          {#each [["general","General"],["appearance","Appearance"],["output","Output"],["wirl","Wirl and startup"],["privacy","Privacy and history"],["shortcuts","Keyboard shortcuts"],["advanced","Advanced"]] as [id,label]}
+          {#each [["general","General"],["appearance","Appearance"],["output","Output"],["wirl","Wirl and startup"],["privacy","Privacy and history"],["updates","Updates"],["shortcuts","Keyboard shortcuts"],["advanced","Advanced"]] as [id,label]}
             <a href={`#pref-${id}`} aria-current={settingsSection===id?"true":undefined} onclick={(e)=>{e.preventDefault();settingsSection=id;document.getElementById(`pref-${id}`)?.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});}}>{label}</a>
           {/each}
         </nav>
@@ -2373,6 +2399,15 @@
               <div class="pref-actions">
                 {#if settingsHistory}<label class="pref-switch"><input type="checkbox" checked={settingsHistory.enabled} onchange={async(e)=>{await invoke("history_configure",{enabled:e.currentTarget.checked,retentionDays:settingsHistory!.retention_days});await loadSettingsHistory();historyVersion++;}}/> Keep</label>{/if}
                 <button class="secondary" onclick={()=>navigateTool(1)}>Open History</button>
+              </div></div>
+          </section>
+          <section class="pref-group" aria-labelledby="pref-updates"><h2 id="pref-updates">Updates</h2>
+            <div class="pref-row"><div><strong>Check automatically</strong><p>Once a day, Filewirl asks GitHub whether a newer version is out. The request carries no files, names or usage details. Off until you turn it on.</p></div>
+              <label class="pref-switch"><input type="checkbox" checked={updates.auto} onchange={(e)=>setAutoUpdates(e.currentTarget.checked)} /> Check</label></div>
+            <div class="pref-row"><div><strong>Version {updates.version || "—"}</strong><p aria-live="polite">{updates.checking ? "Checking…" : updates.error ? updates.error : updates.result ? (updates.result.newer && updates.result.latest ? `${updates.result.latest.name} is available.` : "You have the latest version.") : "Filewirl never downloads or installs anything by itself. A new version opens in your browser."}</p></div>
+              <div class="pref-actions">
+                {#if updates.result?.newer && updates.result.latest}<button class="primary" onclick={async()=>{try{await openPage(`release:${updates.result!.latest!.tag}`);}catch(e){error=message(e);}}}>Download</button>{/if}
+                <button class="secondary" disabled={updates.checking} onclick={checkForUpdates}>Check now</button>
               </div></div>
           </section>
           <section class="pref-group" aria-labelledby="pref-shortcuts"><h2 id="pref-shortcuts">Keyboard shortcuts</h2>
@@ -3645,9 +3680,38 @@
     >
       ×
     </button><img src={logo} width="72" height="72" alt="Filewirl" />
-    <p class="eyebrow">LOCAL FILE TOOLS</p>
-    <h2 id="about-title">Filewirl Studio</h2>
-    <p>Filewirl Studio · Development 0.1.0</p>
+    <h2 id="about-title">Filewirl</h2>
+    <p class="about-tagline">All your file tools. One app.</p>
+    <p class="about-version">Version {updates.version || "0.1.0"} · Developer preview</p>
+    <section class="about-update" aria-label="Updates" aria-live="polite">
+      {#if updates.checking}
+        <p>Checking GitHub for a newer version…</p>
+      {:else if updates.error}
+        <p>{updates.error}</p>
+      {:else if updates.result?.newer && updates.result.latest}
+        {@const latest = updates.result.latest}
+        <p><strong>{latest.name}</strong> is available{latest.published ? ` (released ${latest.published})` : ""}.{latest.installer ? ` ${latest.installer.name}, ${megabytes(latest.installer.bytes)}.` : ""}</p>
+        {#if latest.notes}<details class="about-notes"><summary>What’s new</summary><pre>{latest.notes}</pre></details>{/if}
+      {:else if updates.result}
+        <p>You have the latest version.</p>
+      {:else}
+        <p>Updates are never installed automatically. Check now, then download the new version from GitHub and replace the app.</p>
+      {/if}
+      <div class="about-actions">
+        {#if updates.result?.newer && updates.result.latest}<button class="primary" onclick={async()=>{try{await openPage(`release:${updates.result!.latest!.tag}`);}catch(e){error=message(e);}}}>Download update</button>{/if}
+        <button class="secondary" disabled={updates.checking} onclick={checkForUpdates}>{updates.checking ? "Checking…" : "Check for updates"}</button>
+      </div>
+    </section>
+    <ul class="about-points">
+      <li>Works offline. Files never leave this computer.</li>
+      <li>Originals are never changed or overwritten.</li>
+      <li>No account, no tracking, no daily limits.</li>
+    </ul>
+    <nav class="about-links" aria-label="Filewirl links">
+      {#each [["website","Website"],["source","Source code"],["issues","Report a problem"],["releases","All releases"]] as [page,label] (page)}
+        <button class="link" onclick={async()=>{try{await openPage(page as "website");}catch(e){error=message(e);}}}>{label}</button>
+      {/each}
+    </nav>
     <p>
       Created by <a
         href="https://linktr.ee/rohitpulamarasetty"
@@ -3663,8 +3727,7 @@
     </p>
     <p class="legal">
       Copyright © 2026 Rohit Kumar Pulamarasetty.<br />Software: Apache-2.0.
-      Branding has separate terms.<br />Third-party notices accompany the
-      development bundle.
+      Branding has separate terms.
     </p>
     <button onclick={() => showLicenses(false)}>Software license</button><button
       onclick={() => showLicenses(true)}

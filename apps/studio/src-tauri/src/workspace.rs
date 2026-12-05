@@ -21,6 +21,7 @@ use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
 mod files;
+use crate::updates::*;
 mod pdf;
 
 #[derive(Clone, Serialize)]
@@ -2866,6 +2867,9 @@ pub fn start() {
             open_result,
             open_wirl_settings,
             open_author_page,
+            app_version,
+            check_for_updates,
+            open_filewirl_page,
             preview_edits,
             extract_palette,
             inspect_image_metadata,
