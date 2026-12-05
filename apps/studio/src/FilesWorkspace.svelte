@@ -40,7 +40,7 @@
     /** The system audio and video encoders exist (macOS). */
     systemMedia?: boolean;
     /** Settings understood from a search, applied for review when the tool opens. */
-    preset?: { format?: string; preset?: string };
+    preset?: { format?: string; preset?: string; start?: number };
     onsaved?: (record: FileSaveRecord) => void;
     /** Files handed over from Home belong in another family. */
     onfamily?: (family: FileFamily) => void;
@@ -151,6 +151,7 @@
     appliedRequest = request;
     if (request.format && targets.includes(request.format)) to = request.format;
     if (request.preset) preset = request.preset;
+    if (typeof request.start === "number") start = String(request.start);
   });
   const startSeconds = $derived(parseTime(start));
   const endSeconds = $derived(parseTime(end));

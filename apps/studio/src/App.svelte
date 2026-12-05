@@ -586,7 +586,7 @@
     if(id==="images-pdf"){navigateTool(7);return;}
     if(id==="combine"){combinePreset=params?.layout?{...params}:undefined;navigateTool(8);return;}
     if(id==="split"){splitPreset=params?.columns&&params?.rows?{columns:params.columns,rows:params.rows}:undefined;navigateTool(9);return;}
-    {const family=familyForCategory(toolRegistry.find(t=>t.id===id)?.category??"");if(family){waitingFiles=0;filesPreset=params?.format||params?.preset?{format:params?.format,preset:params?.preset}:undefined;navigateTool(family.index);filesTool=id;return;}}
+    {const family=familyForCategory(toolRegistry.find(t=>t.id===id)?.category??"");if(family){waitingFiles=0;filesPreset=params?.format||params?.preset||params?.start!==undefined?{format:params?.format,preset:params?.preset,start:params?.start}:undefined;navigateTool(family.index);filesTool=id;return;}}
     if(pdfToolIds.includes(id)){pdfPagesPreset=params?.pages;pdfFormatPreset=params?.format;waitingPdfs=0;navigateTool(6);pdfMode=id;return;}
     if(!toolRegistry.some(t=>t.id===id))return;
     remember();navigateTool(0,false);imageToolId=id;needsTool=false;
@@ -665,7 +665,7 @@
   /** Documents, spreadsheets, data, archives, audio and video share one workspace. */
   let filesView = $state(false), filesOpened = $state(false), filesIndex = $state(11), filesTool = $state("");
   /** Settings a search understood for a file tool (“mp4 to m4a”), shown for review. */
-  let filesPreset = $state<{ format?: string; preset?: string } | undefined>();
+  let filesPreset = $state<{ format?: string; preset?: string; start?: number } | undefined>();
   $effect(() => { if (filesView) filesOpened = true; });
   const filesFamily = $derived(familyForIndex(filesIndex) ?? fileFamilies[0]);
   const filesToolIds = $derived(toolsIn(filesFamily.category));

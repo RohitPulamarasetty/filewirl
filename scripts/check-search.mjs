@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { searchTools, searchPlatform, distance, highlight, highlightTerms } from "../apps/studio/src/search.ts";
 import { corpus } from "./search-corpus.mjs";
 import { heldout } from "./search-heldout.mjs";
+import { heldoutFiles } from "./search-heldout-files.mjs";
 import { syntheticCatalogue } from "./search-catalogue.mjs";
 const root = resolve(import.meta.dirname, "..");
 const registry = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"));
@@ -145,6 +146,17 @@ assert.ok(unseen.top1 / unseen.ranked >= 0.7, "held-out top-1 fell below 70%");
 assert.ok(unseen.top3 / unseen.ranked >= 0.78, "held-out top-3 fell below 78%");
 assert.ok(unseen.recognised / unseen.unsupported >= 0.8, "held-out unsupported recognition fell below 80%");
 assert.ok(unseen.incorrect <= Math.ceil(unseen.cases * 0.06), "held-out confidently wrong results rose above 6%");
+
+// Held-out file requests (documents, sheets, data, archives, media, utilities).
+const unseenFiles = evaluate(heldoutFiles, registry);
+report("Held-out files", unseenFiles);
+for (const f of unseenFiles.failures) console.log("  · miss:", f);
+// First measurement of this round (before any tuning): top-1 83.3%, top-3
+// 91.7%, 4 confidently wrong, 60% unsupported recognised. Floors sit just under.
+assert.ok(unseenFiles.top1 / unseenFiles.ranked >= 0.8, "held-out files top-1 fell below 80%");
+assert.ok(unseenFiles.top3 / unseenFiles.ranked >= 0.88, "held-out files top-3 fell below 88%");
+assert.ok(unseenFiles.recognised / unseenFiles.unsupported >= 0.6, "held-out files unsupported recognition fell below 60%");
+assert.ok(unseenFiles.incorrect <= 5, "held-out files confidently wrong results rose above 5");
 
 // A larger catalogue of genuinely different capabilities (audio, video,
 // archives, documents, data, fonts and more, each with its own verbs and
