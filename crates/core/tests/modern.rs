@@ -279,8 +279,12 @@ fn mean_difference(a: &RgbaImage, b: &RgbaImage) -> f64 {
     total as f64 / (a.width() * a.height() * 4) as f64
 }
 
+/// The fixtures are only 24 × 16, so edge pixels are a large share of the
+/// image: macOS 15 differs from the reference by about 4 levels on average.
+/// Wrong orientation, colour space or alpha differ by tens of levels, and the
+/// alpha rows and dimensions are checked exactly below.
 #[cfg(target_os = "macos")]
-const HEIC_TOLERANCE: f64 = 3.0;
+const HEIC_TOLERANCE: f64 = 8.0;
 
 #[cfg(target_os = "macos")]
 #[test]
