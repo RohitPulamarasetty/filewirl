@@ -3215,3 +3215,48 @@ h1[tabindex="-1"]:focus,
 .search-option .option-note {
   font-weight: 600;
 }
+
+/* ── Pointer targets and narrow-window fixes from the layout audit ──────── */
+/* Every control is at least 24 × 24 px (WCAG 2.2 target size). */
+.text-link {
+  min-height: 24px;
+}
+.swatch {
+  flex: none;
+}
+.file-list .section-title button,
+.file-order button,
+.pdf-page-actions button {
+  min-width: 24px;
+  min-height: 24px;
+  display: inline-grid;
+  place-items: center;
+}
+.studio summary {
+  min-height: 24px;
+}
+/* Reorder buttons sit beside the file card instead of over its name. */
+.file-row .file-order {
+  position: static;
+  flex-direction: column;
+  gap: 0;
+  background: none;
+}
+@media (max-width: 640px) {
+  .category-intro {
+    padding-inline: var(--s-4, 18px);
+  }
+}
+/* Combine at the narrowest windows (360 px at 140% interface size): rows wrap
+   instead of pushing the page sideways. */
+@media (max-width: 420px) {
+  .combine-toolbar,
+  .combine-zoom,
+  .combine-swatches,
+  .combine-field {
+    flex-wrap: wrap;
+  }
+  .combine-zoom input[type="range"] {
+    display: none;
+  }
+}

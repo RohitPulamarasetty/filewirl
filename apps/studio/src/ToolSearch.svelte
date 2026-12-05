@@ -86,10 +86,15 @@
     }));
     if (found.length > limit) list.push({ key: "all", kind: "all", count: found.length, section: "Tools" });
     const words: string[] = text.toLowerCase().split(/\s+/);
-    if (palette)
-      for (const p of pages)
-        if (words.every((w) => p.words.split(" ").some((k) => k.startsWith(w)) || p.title.toLowerCase().startsWith(w)))
-          list.push({ key: `page-${p.to}`, kind: "page", to: p.to, title: p.title, icon: p.icon, section: "Go to" });
+    // Pages are destinations too (“settings”, “history”), on Home as in the palette.
+    const destinations: Option[] = pages
+      .filter((p) => words.every((w) => p.words.split(" ").some((k) => k.startsWith(w)) || p.title.toLowerCase().startsWith(w)))
+      .map((p) => ({ key: `page-${p.to}`, kind: "page", to: p.to, title: p.title, icon: p.icon, section: "Go to" }));
+    // A page named exactly (“PDF”, “History”) or matched when no tool is clearly
+    // meant (“all tools”, “settings”) leads; otherwise pages follow the tools.
+    const exact = destinations.some((d) => d.kind === "page" && d.title.toLowerCase() === text.toLowerCase());
+    if (outcome!.confidence === "high" && !exact) list.push(...destinations);
+    else list.unshift(...destinations);
     for (const f of outcome!.suggestions ?? [])
       if (!list.some((o) => o.kind === "page" && o.to === familyPage[f]))
         list.push({ key: `family-${f}`, kind: "page", to: familyPage[f], title: familyTitle[f], icon: f === "images" ? "image" : f === "pdf" ? "pdf" : "checksum", section: "Browse instead" });

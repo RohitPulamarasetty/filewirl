@@ -81,6 +81,14 @@ try {
       await page.getByRole("button", { name: "Go back", exact: true }).click();
       await title.waitFor();
 
+      // Home search also reaches pages: a page named exactly leads the results.
+      await search.fill("settings");
+      assert.match((await page.getByRole("option").first().textContent()).trim(), /^Settings/);
+      await page.keyboard.press("Enter");
+      await page.getByRole("heading", { name: "Settings", exact: true, level: 1 }).waitFor();
+      await page.getByRole("button", { name: "Go back", exact: true }).click();
+      await title.waitFor();
+
       // The palette works from any page and lists recent tools when empty.
       await page.getByRole("button", { name: /^All \d+ tools$/ }).click();
       await page.getByRole("heading", { name: "All tools", exact: true, level: 1 }).waitFor();

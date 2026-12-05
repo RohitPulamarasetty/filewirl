@@ -138,7 +138,7 @@
         id={`${uid}-query`}
         type="search"
         bind:value={query}
-        placeholder="Try “make photo smaller”, “png to jpg” or “remove location”"
+        placeholder="Try “png to jpg” or “smaller”"
         autocomplete="off"
         spellcheck="false"
       />

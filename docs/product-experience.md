@@ -242,6 +242,10 @@ closest working tool where one exists, and otherwise links to browse a
 family. Each outcome carries a confidence; low-confidence requests suggest
 families instead of guessing.
 
+Home's search and the palette also list pages (Settings, History, All tools,
+each category). A page named exactly, or matched when no tool is clearly
+meant, leads the results; otherwise pages follow the tools.
+
 The palette is a modal dialog (focus returns where it was on Escape) holding
 an ARIA combobox: arrows move, Enter opens, results highlight matched words,
 the first high-confidence result is marked Best match, at most seven results
@@ -264,3 +268,21 @@ spreadsheets, data, fonts, 3D, maps, subtitles, mail, each with its own verbs,
 formats and qualifiers): today's tools must stay in the top three for 90% of
 the corpus, and p95 latency must stay under 60 ms (about 36 ms measured on an
 Apple-silicon Mac, about 0.5 ms over today's catalogue).
+
+## Layout audit
+
+`scripts/capture-ui-audit.mjs OUTPUT_DIR` screenshots Home, All tools, each
+category, History, Settings and the Convert, Compress, Resize, Crop,
+Watermark, Combine, Split, GIF frames, Metadata, Adjust colours, Images to PDF
+and Organise PDF workspaces at 360 × 640, 640 × 720, 1280 × 800, 1680 × 1000
+and 1920 × 1080, in light and dark, at 100% and 140% interface size (emulated
+as native webview zoom: a smaller CSS viewport at a higher pixel ratio). It
+reports sideways page scrolling, clipped labels, controls outside the window
+(unless inside a sideways-scrolling strip) and pointer targets under 24 × 24
+px. The output folder must be outside the repository; screenshots are review
+material. IPC doubles stand in for the native side, so it audits layout only,
+and the screenshots are reviewed by eye as well. The first full run found
+reorder arrows overlapping file names, 12–22 px controls (file-list buttons,
+text links, swatches, PDF page actions, disclosure summaries), Combine
+scrolling sideways at 360 px and 140%, and a clipped catalogue placeholder;
+after the fixes it reports no findings.
