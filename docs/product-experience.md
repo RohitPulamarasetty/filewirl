@@ -194,3 +194,19 @@ modern image codecs, assembly/splitting and offline AI remain future work.
 Native Finder gestures, assistive technology and full-resolution inspection
 need further acceptance. Website indexing requires verified production delivery
 and Search Console ownership; local checks do not establish field Core Web Vitals.
+
+## Search
+
+One offline search engine (`apps/studio/src/search.ts`) serves Home, the
+category pages and the sidebar (⌘K / Ctrl K, Enter opens the best match). It
+matches titles, registry keywords, input formats and an everyday-word synonym
+table, tolerates typos (Damerau–Levenshtein, one edit for 4–5 letters, two
+from 6) and partial words, and steers between image and PDF tools from words
+such as “photo” or “pages”. Requests it understands carry settings that the
+opened tool shows before anything runs: “png to jpg” opens Convert images
+saving as JPEG, “below 100 KB” opens Compress images with that limit, “50%”
+or “1080 px wide” opens Resize images. Formats and categories that are not
+implemented yet (HEIC, AVIF, video, audio, documents, archives) produce a
+short explanation instead of an empty list. Page requests such as “remove
+pages 3 to 5” open the PDF organiser; nothing is removed until the user saves.
+`scripts/check-search.mjs` holds the relevance contracts.

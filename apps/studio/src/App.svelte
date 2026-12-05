@@ -5,6 +5,7 @@
   import toolRegistry from "./toolRegistry.json";
   import ImagesPdfWorkspace from "./ImagesPdfWorkspace.svelte";
   import CombineWorkspace from "./CombineWorkspace.svelte";
+  import { searchTools, type SearchParams } from "./search";
   import AnimationWorkspace from "./AnimationWorkspace.svelte";
   import MetadataPanel from "./MetadataPanel.svelte";
   import type { MetadataPolicy, MetadataReport } from "./metadata";
@@ -493,7 +494,7 @@
   const toolSwitchOptions = $derived([{value:'all',label:'Full image editor'},...toolRegistry.filter(t=>t.group!=="Utilities"&&t.group!=="PDF"&&t.id!=="animation"&&(!allowedTools||allowedTools.includes(t.id))).map(t=>({value:t.id,label:t.title}))]);
   let compatibilityTicket=0;
   $effect(()=>{const ids=files.map(f=>f.id);const ticket=++compatibilityTicket;if(!ids.length){allowedTools=undefined;checkingTools=false;return;}checkingTools=true;void invoke<string[]>("compatible_image_tools",{ids}).then(ids=>{if(ticket===compatibilityTicket)allowedTools=ids;}).catch(()=>{if(ticket===compatibilityTicket)allowedTools=[];}).finally(()=>{if(ticket===compatibilityTicket)checkingTools=false;});});
-  function activateImageTool(id:string) {
+  function activateImageTool(id:string, params?:SearchParams) {
     if(busy||utilityBusy||choosing)return;
     if(id==="animation"){navigateTool(3);return;}
     if(id==="checksum"){navigateTool(2);return;}
@@ -520,7 +521,13 @@
     if(id==="metadata")metadataOpen=true;
     if(id==="palette")paletteOpen=true;
     if(id==="icons"){format="ico";colourPolicy="srgb";}
-    status=`${toolRegistry.find(t=>t.id===id)?.title??"Image tools"} is ready.`;
+    // Settings understood from a search are shown, never run automatically.
+    const understood:string[]=[];
+    if(params?.format&&["webp","png","jpeg","tiff","bmp","ico","gif"].includes(params.format)){format=params.format as Format;understood.push(`saving as ${params.format.toUpperCase()}`);}
+    if(params?.targetKB&&id==="compress"){targetEnabled=true;targetKB=params.targetKB;understood.push(`a ${params.targetKB} KB limit`);}
+    if(params?.percent&&id==="resize"){resizeMode="percent";percent=params.percent;understood.push(`${params.percent}% size`);}
+    if(params?.width&&id==="resize"){resizeMode="width";width=params.width;understood.push(`${params.width} px wide`);}
+    status=`${toolRegistry.find(t=>t.id===id)?.title??"Image tools"} is ready${understood.length?` with ${understood.join(" and ")}. Check the settings before saving`:""}.`;
   }
   let imagePdf = $state(false);
   /** Combine images keeps its own order and settings while hidden. */
@@ -1465,6 +1472,7 @@
     interfaceScale = await applyScale(interfaceScale);
   }
   let toolSearch = $state("");
+  const quickSearch = $derived(searchTools(toolSearch, toolRegistry));
   let searchInput: HTMLInputElement;
   let navigationButton: HTMLButtonElement;
   function matchesTool(text: string) {
@@ -1863,6 +1871,7 @@
       <input
         bind:this={searchInput}
         bind:value={toolSearch}
+        onkeydown={(e)=>{const hit=quickSearch.results[0];if(e.key==="Enter"&&toolSearch.trim()&&hit&&!busy&&!utilityBusy&&!choosing){e.preventDefault();remember();activateImageTool(hit.tool.id,hit.params);toolSearch="";}}}
         type="search"
         aria-label="Find a tool"
         placeholder="Find a tool…"
@@ -1887,8 +1896,9 @@
           </button>
         {/if}
       {/each}
-      {#if toolSearch.trim()}{#each toolRegistry.filter(t=>`${t.title} ${t.keywords}`.toLowerCase().includes(toolSearch.trim().toLowerCase())).slice(0,6) as operation}<button class="nav-operation" disabled={busy||utilityBusy||choosing} onclick={()=>activateImageTool(operation.id)}><OperationIcon kind={operation.icon} size={18}/><span class="nav-label">{operation.title}</span></button>{/each}{/if}
-      {#if toolSearch && !findTools(toolSearch).length && !toolRegistry.some(t=>`${t.title} ${t.keywords}`.toLowerCase().includes(toolSearch.trim().toLowerCase()))}
+      {#if toolSearch.trim()}{#each quickSearch.results.slice(0,6) as hit (hit.tool.id)}<button class="nav-operation" disabled={busy||utilityBusy||choosing} onclick={()=>{remember();activateImageTool(hit.tool.id,hit.params);toolSearch="";}}><OperationIcon kind={hit.tool.icon} size={18}/><span class="nav-label">{hit.tool.title}{#if hit.summary}<small class="nav-hint"> · {hit.summary}</small>{/if}</span></button>{/each}{/if}
+      {#if toolSearch.trim() && quickSearch.notice}<p class="search-empty" role="status">{quickSearch.notice}</p>
+      {:else if toolSearch && !findTools(toolSearch).length && !quickSearch.results.length}
         <p class="search-empty" role="status">No matching tool.</p>
       {/if}
     </nav>

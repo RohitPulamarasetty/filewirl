@@ -2698,3 +2698,28 @@ h1[tabindex="-1"]:focus,
   .combine-viewport { height: 52vh; }
   .combine-empty { margin-inline: 14px; }
 }
+
+/* Settings understood from a search, shown on the matching tool. */
+.catalog-hint,
+.nav-hint {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--fw-accent);
+}
+.catalog-hint {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  background: var(--fw-selection);
+  font-size: var(--t-2xs);
+  vertical-align: 2px;
+}
+.catalog-notice {
+  margin: 0 0 var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--fw-warning) 12%, transparent);
+  color: var(--ink);
+  font-size: var(--t-sm);
+}
