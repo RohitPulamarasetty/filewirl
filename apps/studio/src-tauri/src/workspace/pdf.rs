@@ -52,6 +52,7 @@ pub(super) struct PdfRun {
 pub(super) enum PdfSaveMode {
     Organize,
     Split,
+    Images,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -67,6 +68,8 @@ pub(super) struct PdfSaveRequest {
     options: PdfWriteOptions,
     #[serde(default)]
     output_directory_id: Option<String>,
+    #[serde(default)]
+    export: Option<filewirl_core::PdfImageExport>,
 }
 #[derive(Serialize)]
 pub(super) struct PdfToolSaved {
@@ -410,6 +413,14 @@ fn worker_request(
             inputs.push(find(id)?);
             PdfToolOperation::PdfSplit
         }
+        PdfSaveMode::Images => {
+            let id = request
+                .document
+                .as_deref()
+                .ok_or("Choose the PDF to save as images.")?;
+            inputs.push(find(id)?);
+            PdfToolOperation::PdfToImages
+        }
     };
     let first = inputs.first().ok_or("Keep at least one page.")?;
     let directory = inner
@@ -426,6 +437,7 @@ fn worker_request(
     }
     worker.pages = pages;
     worker.split = request.split;
+    worker.export = request.export;
     worker.options = request.options;
     worker.output_dir = Some(directory.clone());
     Ok((worker, directory))

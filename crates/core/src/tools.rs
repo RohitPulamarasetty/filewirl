@@ -186,6 +186,14 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "pdf split separate divide break pages ranges",
         ),
         (
+            "pdf-images",
+            "PDF to images",
+            "Save pages as PNG or JPEG pictures at the resolution you choose.",
+            "PDF",
+            "pdf-images",
+            "pdf to images pictures png jpg jpeg export pages render rasterise rasterize convert screenshot",
+        ),
+        (
             "pdf-extract",
             "Extract PDF pages",
             "Pick pages and save them as a new PDF.",

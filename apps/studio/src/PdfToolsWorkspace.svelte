@@ -53,8 +53,11 @@
     busy = $bindable(false),
     onsaved,
     pages,
+    format,
   }: {
     mode: string;
+    /** Image format understood from search (“pdf to jpg”), for PDF to images. */
+    format?: string;
     /** Pages understood from search (“delete pages 2 to 5”). Selected for review; nothing is removed. */
     pages?: string;
     active?: boolean;
@@ -79,6 +82,16 @@
   let splitMode = $state<"every" | "chunks" | "ranges">("every");
   let splitSize = $state(2);
   let rangeText = $state("");
+  // PDF to images
+  let imageFormat = $state<"png" | "jpeg">("png");
+  let dpi = $state(150);
+  let imageQuality = $state(90);
+  let imagePages = $state<"all" | "ranges">("all");
+  const resolutions = [
+    { value: 72, label: "72 ppi", note: "Screen" },
+    { value: 150, label: "150 ppi", note: "Standard" },
+    { value: 300, label: "300 ppi", note: "Print" },
+  ];
   let pickText = $state("");
   let metadata = $state<"keep" | "remove" | "set">("keep");
   let details = $state({ title: "", author: "", subject: "", keywords: "" });
@@ -219,13 +232,18 @@
     currentId;
     untrack(() => resetDocument(current));
   });
+  // A search naming PNG or JPEG chooses the image format.
+  $effect(() => {
+    if (format === "png" || format === "jpeg") imageFormat = format;
+  });
   // A later search with pages selects them in the document already open.
   $effect(() => {
     const wanted = pages;
     untrack(() => {
       if (!wanted || !current) return;
       pickText = wanted;
-      if (mode === "pdf-split") rangeText = wanted;
+      if (mode === "pdf-split" || mode === "pdf-images") rangeText = wanted;
+      if (mode === "pdf-images") imagePages = "ranges";
       void tick().then(() => { if (boardMode) selectPages(); });
     });
   });
@@ -236,7 +254,8 @@
     rangeText = doc ? `1-${Math.min(doc.info.pages, 3)}` : "";
     if (doc && pages) {
       pickText = pages;
-      if (mode === "pdf-split") rangeText = pages;
+      if (mode === "pdf-split" || mode === "pdf-images") rangeText = pages;
+      if (mode === "pdf-images") imagePages = "ranges";
       // Select once the page board shows this document.
       void tick().then(() => { if (boardMode) selectPages(); });
     }
@@ -559,8 +578,31 @@
         return whole(current);
     }
   });
+  /** Pages saved as images, in page order without repeats. */
+  const imagePageList = $derived.by((): number[] => {
+    if (!current) return [];
+    if (imagePages === "all") return Array.from({ length: current.info.pages }, (_, i) => i + 1);
+    if (typeof ranges === "string") return [];
+    const set = new Set<number>();
+    for (const [a, b] of ranges) for (let p = a; p <= b; p++) set.add(p);
+    return [...set].sort((a, b) => a - b);
+  });
+  /** The largest picture these settings make, in pixels. */
+  const largestImage = $derived.by(() => {
+    if (!current) return null;
+    let best: { w: number; h: number } | null = null;
+    for (const page of imagePageList) {
+      const [w, h, r] = current.info.sizes[page - 1] ?? [595, 842, 0];
+      const [pw, ph] = (r / 90) % 2 ? [h, w] : [w, h];
+      const size = { w: Math.ceil((pw * dpi) / 72), h: Math.ceil((ph * dpi) / 72) };
+      if (!best || size.w * size.h > best.w * best.h) best = size;
+    }
+    return best;
+  });
   const outputPages = $derived(
-    mode === "pdf-split" ? parts.reduce((n, [a, b]) => n + b - a + 1, 0) : runs.reduce((n, r) => n + r.last - r.first + 1, 0),
+    mode === "pdf-images"
+      ? imagePageList.length
+      : mode === "pdf-split" ? parts.reduce((n, [a, b]) => n + b - a + 1, 0) : runs.reduce((n, r) => n + r.last - r.first + 1, 0),
   );
   const problem = $derived.by(() => {
     if (!documents.length) return locked.length ? "Enter the password to open the PDF." : "Choose a PDF to begin.";
@@ -569,13 +611,20 @@
     if (mode === "pdf-rotate" && !docPages.some((p) => p.rotate)) return "Rotate at least one page.";
     if (mode === "pdf-split" && splitMode === "ranges" && typeof ranges === "string") return ranges;
     if (mode === "pdf-split" && splitMode === "chunks" && !(splitSize >= 1)) return "Use at least one page per file.";
+    if (mode === "pdf-images") {
+      if (imagePages === "ranges" && typeof ranges === "string") return ranges;
+      if (!(dpi >= 36 && dpi <= 600)) return "Choose a resolution from 36 to 600 ppi.";
+      if (imagePageList.length > 1000) return "Save up to 1000 pages at a time.";
+      if (largestImage && (Math.max(largestImage.w, largestImage.h) > 12000 || largestImage.w * largestImage.h > 100_000_000))
+        return "A page would be too large at this resolution. Choose a lower one.";
+    }
     if (mode === "pdf-unlock" && current && !current.info.protected) return "This PDF has no password to remove.";
     if (mode === "pdf-protect") {
       if (!password) return "Enter a password.";
       if (new TextEncoder().encode(password).length > 127) return "Use a shorter password.";
       if (password !== confirm) return "The passwords don't match.";
     }
-    if (mode !== "pdf-split" && !runs.length) return "Keep at least one page.";
+    if (mode !== "pdf-split" && mode !== "pdf-images" && !runs.length) return "Keep at least one page.";
     if (outputPages > 5000) return "A PDF can have up to 5000 pages.";
     if (destination === "folder" && !directory) return "Choose an output folder.";
     if (name.trim() && /[\\/:*?"<>|]/.test(name)) return "Use a file name without slashes or reserved characters.";
@@ -617,12 +666,21 @@
         : stage === "saving" ? "Saving the verified result…"
         : "Arranging pages…";
     };
-    const used = mode === "pdf-split" ? [current] : documents.filter((d) => runs.some((r) => r.document === d.id));
+    const used = mode === "pdf-split" || mode === "pdf-images" ? [current] : documents.filter((d) => runs.some((r) => r.document === d.id));
     const images = mode === "pdf-compress" ? compressionLevels.find((l) => l.id === level)?.images ?? null : null;
+    const toImages = mode === "pdf-images";
     const request = {
-      mode: mode === "pdf-split" ? "split" : "organize",
-      pages: mode === "pdf-split" ? [] : runs,
-      document: mode === "pdf-split" ? current.id : null,
+      mode: toImages ? "images" : mode === "pdf-split" ? "split" : "organize",
+      pages: mode === "pdf-split" || toImages ? [] : runs,
+      document: mode === "pdf-split" || toImages ? current.id : null,
+      export: toImages
+        ? {
+            format: imageFormat,
+            dpi: Math.round(dpi),
+            quality: Math.round(imageQuality),
+            pages: imagePages === "all" || typeof ranges === "string" ? [] : ranges,
+          }
+        : null,
       split:
         mode === "pdf-split"
           ? splitMode === "every"
@@ -644,7 +702,8 @@
     try {
       saved = await invoke<PdfSaved>("save_pdf", { request, progress });
       onsaved?.({ mode, title: tool?.title ?? "PDF", documents: used, saved });
-      status = `${saved.files > 1 ? `${saved.files} PDFs` : saved.name} ready. Originals unchanged.`;
+      const kind = mode === "pdf-images" ? "images" : "PDFs";
+      status = `${saved.files > 1 ? `${saved.files} ${kind}` : saved.name} ready. Originals unchanged.`;
       if (mode === "pdf-protect") password = confirm = "";
       // The result sits under the settings; bring it into view once it exists.
       await tick();
@@ -674,6 +733,7 @@
     {
       "pdf-merge": "Merge PDFs",
       "pdf-split": "Split PDF",
+      "pdf-images": outputPages > 1 ? `Save ${outputPages} images` : "Save as image",
       "pdf-extract": selected.length ? `Extract ${plural(selected.length, "page")}` : "Extract pages",
       "pdf-compress": "Compress PDF",
       "pdf-rotate": "Save rotated PDF",
@@ -821,6 +881,11 @@
                 <p class="help">Pictures are re-saved at the level you choose, and the file's structure is packed. Text and drawings stay sharp.</p>
               {:else if mode === "pdf-protect"}
                 <p class="help">The copy will need a password to open, using AES-256 encryption. Keep the password safe: it can't be recovered.</p>
+              {:else if mode === "pdf-images"}
+                <p class="help">
+                  Each page is drawn on your computer and saved as a {imageFormat === "png" ? "PNG" : "JPEG"} picture{outputPages > 1 ? "; several pages go into a new folder" : ""}. The PDF stays as it is.
+                </p>
+                {#if largestImage}<p class="pdf-estimate"><strong>{largestImage.w.toLocaleString()} × {largestImage.h.toLocaleString()} px</strong> {outputPages > 1 ? "largest page" : "picture"} at {dpi} ppi</p>{/if}
               {:else if mode === "pdf-unlock"}
                 <p class="help">{current.info.protected ? "The copy opens without a password. Your protected original stays as it is." : "This PDF isn't protected."}</p>
               {:else}
@@ -932,6 +997,34 @@
           {/if}
           <p class="help">{plural(parts.length, "file")}{parts.length > 1 ? ", saved together in a new folder" : ""}.</p>
         {/if}
+        {#if mode === "pdf-images"}
+          <div class="segmented" role="radiogroup" aria-label="Image format">
+            {#each [["png", "PNG"], ["jpeg", "JPEG"]] as [value, label]}
+              <label><input type="radio" name="image-format" {value} bind:group={imageFormat} />{label}</label>
+            {/each}
+          </div>
+          <p class="help">{imageFormat === "png" ? "Lossless: sharpest text and line art." : "Smaller files: best for scans and photos."}</p>
+          <div class="pdf-levels" role="radiogroup" aria-label="Resolution">
+            {#each resolutions as option}
+              <label class="pdf-level">
+                <input type="radio" name="pdf-dpi" value={option.value} bind:group={dpi} />
+                <span><strong>{option.label}</strong><small>{option.note}</small></span>
+              </label>
+            {/each}
+          </div>
+          {#if imageFormat === "jpeg"}
+            <label class="pdf-quality">Quality<input type="range" min="30" max="100" bind:value={imageQuality} /><output>{imageQuality}</output></label>
+          {/if}
+          <div class="segmented" role="radiogroup" aria-label="Pages to save">
+            {#each [["all", "All pages"], ["ranges", "Choose pages"]] as [value, label]}
+              <label><input type="radio" name="image-pages" {value} bind:group={imagePages} />{label}</label>
+            {/each}
+          </div>
+          {#if imagePages === "ranges"}
+            <label class="input-row">Pages<input bind:value={rangeText} placeholder="1-3, 8" /></label>
+          {/if}
+          <p class="help">{plural(outputPages, "image")}{outputPages > 1 ? ", saved together in a new folder" : ""}.</p>
+        {/if}
         {#if mode === "pdf-compress"}
           <div class="pdf-levels" role="radiogroup" aria-label="Compression">
             {#each compressionLevels as option}
@@ -966,16 +1059,16 @@
         {#if destination === "folder"}<button class="crop-reset" onclick={folder}>{directory ? `Change ${directory.name}` : "Choose output folder"}</button>{/if}
         <details class="edit-disclosure">
           <summary>Advanced</summary>
-          <label class="input-row">File name<input bind:value={name} placeholder={defaultName ?? (mode === "pdf-split" ? "Same as the original" : "Automatic")} maxlength="200" /></label>
+          <label class="input-row">File name<input bind:value={name} placeholder={defaultName ?? (mode === "pdf-split" || mode === "pdf-images" ? "Same as the original" : "Automatic")} maxlength="200" /></label>
           {#if mode === "pdf-protect"}
             <label class="check"><input type="checkbox" bind:checked={allowPrint} /> Allow printing</label>
             <label class="check"><input type="checkbox" bind:checked={allowCopy} /> Allow copying text and pictures</label>
             <p class="help">Screen readers can always read the text. Some apps ignore these permissions.</p>
           {/if}
-          {#if mode !== "pdf-compress"}
+          {#if mode !== "pdf-compress" && mode !== "pdf-images"}
             <label class="check"><input type="checkbox" bind:checked={compress} /> Compress losslessly</label>
           {/if}
-          {#if mode !== "pdf-properties"}
+          {#if mode !== "pdf-properties" && mode !== "pdf-images"}
             <label class="input-row">Document details<select bind:value={metadata}><option value="keep">Keep</option><option value="remove">Remove</option></select></label>
           {/if}
           {#if mode === "pdf-organize" || mode === "pdf-merge" || mode === "pdf-extract" || mode === "pdf-split"}

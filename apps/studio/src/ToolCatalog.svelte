@@ -43,6 +43,7 @@
     "pdf-merge": "Arrange",
     "pdf-split": "Arrange",
     "pdf-extract": "Arrange",
+    "pdf-images": "Convert",
     "pdf-rotate": "Arrange",
     "pdf-compress": "Optimise",
     "pdf-protect": "Security",
@@ -61,7 +62,8 @@
     ],
     pdf: [
       { name: "Arrange pages", note: "Reorder, combine, split and turn pages", subs: ["Arrange"] },
-      { name: "Optimise and protect", note: "Smaller files, passwords and document details", subs: ["Optimise", "Security", "Details"] },
+      { name: "Convert and optimise", note: "Page images and smaller files", subs: ["Convert", "Optimise"] },
+      { name: "Protect and describe", note: "Passwords and document details", subs: ["Security", "Details"] },
     ],
     files: [{ name: "Check files", note: "Fingerprints that prove a file is unchanged", subs: ["Utilities"] }],
   };

@@ -118,7 +118,6 @@ const PLANNED_TASKS: { test: RegExp; notice: string; fallback?: string[]; unless
   { test: /\bmemes?\b/, notice: "Meme captions are planned. Watermark images can add text today.", fallback: ["watermark"] },
   { test: /\b(sign|signature|e ?sign)\b.*\b(pdf|document|contract|form)s?\b|\b(pdf|document)s?\b.*\b(sign|signature)\b/, notice: "Signing PDFs is planned." },
   { test: /\b(pdf|document)s?\b.*\b(to|into|as)\s+(word|docx|excel|xlsx|powerpoint|pptx|text|txt|markdown|md)\b/, notice: "Converting PDFs to text and Office files is planned." },
-  { test: /\b(pdf|document)s?\b.*\b(to|into|as)\s+(images?|pictures?|photos?|jpe?gs?|pngs?|webp)\b/, notice: "Turning PDF pages into images is planned. Filewirl can preview PDF pages today." },
   { test: /\b(duplicates?|dedupe|deduplicate)\b/, notice: "Finding duplicate files is planned. Verify a file can compare checksums today.", fallback: ["checksum"] },
   { test: /\b(rename|renaming)\b/, notice: "Batch renaming is planned. Image exports can name copies with a template today.", fallback: ["convert"] },
   { test: /\b(watermark|stamp|page numbers?|add text|annotate|fill (in )?form|edit|change (the )?(text|words|wording))\b.*\bpdfs?\b|\bpdfs?\b.*\b(watermark|stamp|page numbers?|add text|annotate|fill (in )?form|edit)\b/, notice: "Editing PDF content is planned. Filewirl arranges, compresses and protects PDFs today." },
@@ -146,6 +145,7 @@ const SYNONYMS: Record<string, string[]> = {
   "pdf-organize": ["order", "wrong order", "sequence", "first page", "last page", "front", "reorder", "rearrange", "organise", "organize", "sort pages", "delete pages", "remove pages", "move pages", "arrange", "delete", "remove", "duplicate"],
   "pdf-merge": ["to the end of", "end of another", "add pdf", "attach", "combine pdf", "join pdf", "merge pdf", "append pdf", "join", "combine", "together"],
   "pdf-split": ["separate", "divide", "break", "split", "each page", "every page"],
+  "pdf-images": ["pdf to jpg", "pdf to png", "pdf to image", "page images", "pages as images", "render", "rasterise", "rasterize", "export pages"],
   "pdf-extract": ["extract", "pick pages", "select pages", "save pages", "keep"],
   "pdf-rotate": ["rotate pdf", "turn pages", "landscape", "portrait", "turn", "flip"],
   "pdf-compress": ["large", "big", "too large", "too big", "email", "heavy", "upload", "smaller pdf", "reduce pdf", "compress pdf", "shrink pdf", "smaller", "shrink", "reduce"],
@@ -307,7 +307,12 @@ function understand(text: string) {
     else if (PLANNED[to]) notice = PLANNED[to];
     else if (platformNotice(to)) notice = platformNotice(to);
     else if (INPUT_ONLY[to]) notice = INPUT_ONLY[to];
-    else if (source === "pdf" && to !== "pdf") notice = "Turning PDF pages into images is planned. Filewirl can preview PDF pages today.";
+    else if (source === "pdf" && to !== "pdf")
+      found.push(
+        to === "png" || to === "jpeg"
+          ? { id: "pdf-images", params: { format: to }, summary: `Pages as ${LABEL[to]}`, boost: 10 }
+          : { id: "pdf-images", summary: "Pages as PNG or JPEG", boost: 9 },
+      );
     else if (to === "pdf" && source && source !== "pdf") found.push({ id: "images-pdf", summary: from ? `${LABEL[from]} pages` : undefined, boost: 9 });
     else if (OUTPUTS.has(to) && (source || !from || /\b(convert|change|save|export|turn|make|switch|transform)\b/.test(text))) {
       found.push({ id: "convert", params: { format: to }, summary: `To ${LABEL[to]}`, boost: 9 });
@@ -383,8 +388,16 @@ function understand(text: string) {
     found.push({ id: "pdf-organize", params: pageParams, summary: pageSummary, boost: 8 });
   if (documents && /\b(extract|keep|pick|save|copy|take out|pull out|only)\b/.test(text) && !/\b(text|words|images?)\b/.test(text))
     found.push({ id: "pdf-extract", params: pageParams, summary: pageSummary, boost: 8 });
-  if (documents && /\b(split|separate|each page|every page|individual|break)\b/.test(text))
+  if (documents && /\b(split|separate|each page|every page|individual|break)\b/.test(text) && !/\b(images?|pictures?|pngs?|jpe?gs?)\b/.test(text))
     found.push({ id: "pdf-split", boost: 8 });
+  // Pages as pictures: “pdf to jpg”, “save each page as an image”, “render page 3”.
+  if (
+    !found.some((f) => f.id === "pdf-images") &&
+    ((pdf && /\b(to|into|as)\s+(an?\s+)?(images?|pictures?|photos?|jpe?gs?|pngs?|screenshots?)\b/.test(text)) ||
+      (documents && /\b(render|rasteri[sz]e|snapshot|screenshot)\b/.test(text)) ||
+      (documents && /\bpages?\b/.test(text) && /\b(images?|pictures?|pngs?|jpe?gs?)\b/.test(text) && !/\b(from|of)\s+(images?|pictures?|photos?)\b/.test(text)))
+  )
+    found.push({ id: "pdf-images", params: pageParams, summary: pageSummary, boost: 9 });
   if (documents && !pictures && /\b(rotate|turn|landscape|portrait|sideways|upside)\b/.test(text))
     found.push({ id: "pdf-rotate", boost: 8 });
   if (pdf && !pictures && /\b(join|combine|merge|append|together)\b/.test(text))

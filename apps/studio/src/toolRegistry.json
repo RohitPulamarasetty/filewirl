@@ -394,6 +394,18 @@
   },
   {
     "animation": "any",
+    "description": "Save pages as PNG or JPEG pictures at the resolution you choose.",
+    "group": "PDF",
+    "icon": "pdf-images",
+    "id": "pdf-images",
+    "input_formats": [
+      "pdf"
+    ],
+    "keywords": "pdf to images pictures png jpg jpeg export pages render rasterise rasterize convert screenshot",
+    "title": "PDF to images"
+  },
+  {
+    "animation": "any",
     "description": "Pick pages and save them as a new PDF.",
     "group": "PDF",
     "icon": "pdf-extract",

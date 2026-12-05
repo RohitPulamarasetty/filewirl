@@ -36,6 +36,8 @@ pub enum PdfToolOperation {
     PdfSplit,
     /// Renders pages to small JPEG pictures for previews; writes nothing.
     PdfRender,
+    /// Saves pages as PNG or JPEG images.
+    PdfToImages,
 }
 
 /// Consecutive pages of one source as `[source, first, last, rotate]`: pages are
@@ -143,6 +145,25 @@ impl std::fmt::Debug for PdfProtection {
     }
 }
 
+/// Pages saved as image files.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PdfImageExport {
+    /// `png` or `jpeg`.
+    pub format: String,
+    /// Pixels per inch, 36 to 600.
+    pub dpi: u16,
+    /// JPEG quality, 30 to 100; ignored for PNG.
+    #[serde(default = "default_export_quality")]
+    pub quality: u8,
+    /// 1-based inclusive `[first, last]` ranges; empty for every page.
+    #[serde(default)]
+    pub pages: Vec<[u32; 2]>,
+}
+fn default_export_quality() -> u8 {
+    90
+}
+
 /// Pages to render for previews.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -172,6 +193,8 @@ pub struct PdfToolRequest {
     pub passwords: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub render: Option<PdfRenderPages>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub export: Option<PdfImageExport>,
 }
 impl PdfToolRequest {
     /// A request with no pages, split, render or passwords.
@@ -186,6 +209,7 @@ impl PdfToolRequest {
             output_dir: None,
             passwords: Vec::new(),
             render: None,
+            export: None,
         }
     }
     fn password(&self, index: usize) -> Option<&str> {
@@ -248,7 +272,7 @@ pub struct PdfToolProgress {
 fn unreadable() -> Error {
     Error::InvalidInput("This file isn't a readable PDF.".into())
 }
-fn options_error(message: &str) -> Error {
+pub(crate) fn options_error(message: &str) -> Error {
     Error::InvalidOptions(message.into())
 }
 
@@ -1100,7 +1124,11 @@ fn verify(
     Ok(())
 }
 
-fn output_stem(options: &PdfWriteOptions, first: &Path, suffix: &str) -> Result<OsString, Error> {
+pub(crate) fn output_stem(
+    options: &PdfWriteOptions,
+    first: &Path,
+    suffix: &str,
+) -> Result<OsString, Error> {
     if let Some(name) = &options.name {
         let name = name.trim();
         if !naming::safe_stem(name) || name.starts_with('.') {
@@ -1118,7 +1146,7 @@ fn output_stem(options: &PdfWriteOptions, first: &Path, suffix: &str) -> Result<
     Ok(stem)
 }
 
-fn output_directory(request: &PdfToolRequest, first: &Path) -> Result<PathBuf, Error> {
+pub(crate) fn output_directory(request: &PdfToolRequest, first: &Path) -> Result<PathBuf, Error> {
     let directory = match &request.output_dir {
         Some(directory) => directory.canonicalize()?,
         None => first
@@ -1141,7 +1169,7 @@ fn unchanged(sources: &[Source]) -> Result<(), Error> {
     Ok(())
 }
 
-fn split_parts(split: &PdfSplit, count: usize) -> Result<Vec<(usize, usize)>, Error> {
+pub(crate) fn split_parts(split: &PdfSplit, count: usize) -> Result<Vec<(usize, usize)>, Error> {
     let parts: Vec<(usize, usize)> = match split {
         PdfSplit::EveryPage => (0..count).map(|p| (p, p)).collect(),
         PdfSplit::Every { pages } => {
@@ -1199,6 +1227,9 @@ pub fn edit_pdfs(
         }
         PdfToolOperation::PdfOrganize => organize(request, cancel, progress),
         PdfToolOperation::PdfSplit => split(request, cancel, progress),
+        PdfToolOperation::PdfToImages => {
+            crate::pdf_render::export_images(request, cancel, progress)
+        }
     }
 }
 
@@ -1806,6 +1837,55 @@ mod tests {
         });
         assert!(crate::render_pdf(&draw, &Cancellation::default()).is_err());
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn pages_save_as_images_without_replacing_anything() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "a.pdf", &sample(3, "A"));
+        let original = fs::read(&a).unwrap();
+        let export = |format: &str, dpi: u16, pages: Vec<[u32; 2]>| {
+            let mut req = request(PdfToolOperation::PdfToImages, vec![a.clone()]);
+            req.export = Some(PdfImageExport {
+                format: format.into(),
+                dpi,
+                quality: 85,
+                pages,
+            });
+            edit_pdfs(&req, &Cancellation::default(), &quiet)
+        };
+        // Every page: a new folder of numbered PNGs at 72 ppi (one pixel per point).
+        let all = export("png", 72, vec![]).unwrap();
+        assert!(all.directory);
+        assert_eq!((all.files, all.pages), (3, 3));
+        let mut names: Vec<String> = fs::read_dir(&all.output)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["a-page-1.png", "a-page-2.png", "a-page-3.png"]);
+        let first = image::open(all.output.join("a-page-1.png")).unwrap();
+        assert_eq!((first.width(), first.height()), (595, 842));
+        // Page 2 is 842×595 rotated by 90°, so its picture is upright portrait.
+        let second = image::open(all.output.join("a-page-2.png")).unwrap();
+        assert_eq!((second.width(), second.height()), (595, 842));
+        // A second export never replaces the first folder.
+        let again = export("png", 72, vec![]).unwrap();
+        assert_ne!(again.output, all.output);
+        // One page becomes one JPEG beside the PDF, scaled by resolution.
+        let one = export("jpeg", 144, vec![[3, 3]]).unwrap();
+        assert!(!one.directory);
+        assert_eq!(one.output.file_name().unwrap(), "a-page-3.jpg");
+        let picture = image::open(&one.output).unwrap();
+        assert_eq!((picture.width(), picture.height()), (1190, 1684));
+        // Invalid requests write nothing.
+        let before = fs::read_dir(dir.path()).unwrap().count();
+        assert!(export("gif", 72, vec![]).is_err());
+        assert!(export("png", 20, vec![]).is_err());
+        assert!(export("png", 72, vec![[4, 4]]).is_err());
+        assert!(export("png", 600, vec![[1, 1]]).is_ok());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), before + 1);
+        assert_eq!(fs::read(&a).unwrap(), original);
     }
 
     #[test]

@@ -18,6 +18,7 @@ async function chooseFormat(page, name) {
 }
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 const root = resolve(import.meta.dirname, "..");
+const registry = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"));
 const web = resolve(
   process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"),
 );
@@ -384,8 +385,8 @@ try {
                 if (command === "clear_pdfs") return (window.__pdfDocs = []), null;
                 const r = args.request;
                 args.progress.onmessage({ stage: "validating" });
-                const split = r.mode === "split";
-                return { id: `pdf-out-${(window.__pdfSaves = (window.__pdfSaves ?? 0) + 1)}`, name: split ? "report-split" : `${r.options.name ?? "report-edited"}.pdf`, pages: split ? 4 : r.pages.reduce((n, p) => n + p.last - p.first + 1, 0), files: split ? 4 : 1, bytes: r.options.images ? 180000 : 90000, source_bytes: 480000, images: r.options.images ? 3 : 0, directory: split, protected: !!r.options.protect };
+                const split = r.mode === "split" || r.mode === "images";
+                return { id: `pdf-out-${(window.__pdfSaves = (window.__pdfSaves ?? 0) + 1)}`, name: r.mode === "images" ? "report-images" : split ? "report-split" : `${r.options.name ?? "report-edited"}.pdf`, pages: split ? 4 : r.pages.reduce((n, p) => n + p.last - p.first + 1, 0), files: split ? 4 : 1, bytes: r.options.images ? 180000 : 90000, source_bytes: 480000, images: r.options.images ? 3 : 0, directory: split, protected: !!r.options.protect };
               }
               if (command === "clear_selection") return null;
               throw Error(`Unexpected IPC: ${command}`);
@@ -423,7 +424,7 @@ try {
       assert.equal(await page.locator(".home-tool").count(), 6);
       await selectWorkspace("All tools");
       await page.getByRole("heading", { name: "All tools", exact: true }).waitFor();
-      assert.equal(await page.getByRole("region", { name: "Available tools" }).locator(".catalog-open").count(), 26);
+      assert.equal(await page.getByRole("region", { name: "Available tools" }).locator(".catalog-open").count(), registry.length);
       assert.equal(await page.locator(".theme-system").count(), 0);
       await selectWorkspace("Settings");
       await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
@@ -2476,6 +2477,23 @@ try {
         await page.getByRole("button", { name: "Split PDF", exact: true }).click();
         await page.getByRole("button", { name: "Open folder", exact: true }).waitFor();
         assert.deepEqual((await lastSave()).split, { kind: "ranges", ranges: [[1, 2], [3, 4]] });
+        // PDF to images: format, resolution and pages become one export request.
+        await switchTool("PDF to images");
+        await page.getByText("1,240 × 1,755 px", { exact: false }).waitFor();
+        await page.getByRole("radio", { name: /^300 ppi/ }).check();
+        await page.getByText("2,480 × 3,509 px", { exact: false }).waitFor();
+        await page.getByRole("radio", { name: "JPEG", exact: true }).check();
+        await page.getByRole("slider", { name: "Quality" }).fill("75");
+        await page.getByRole("radio", { name: "Choose pages" }).check();
+        await page.getByRole("textbox", { name: "Pages", exact: true }).fill("2-3, 9");
+        await page.getByText("“9” is outside pages 1–4.").waitFor();
+        await page.getByRole("textbox", { name: "Pages", exact: true }).fill("2-3, 2");
+        await axe();
+        await noOverflow();
+        await page.getByRole("button", { name: "Save 2 images", exact: true }).click();
+        await page.getByText("4 images ready. Originals unchanged.").waitFor();
+        assert.deepEqual((await lastSave()).export, { format: "jpeg", dpi: 300, quality: 75, pages: [[2, 3], [2, 2]] });
+        assert.equal((await lastSave()).mode, "images");
         await switchTool("Extract PDF pages");
         assert(await page.getByRole("button", { name: "Extract pages", exact: true }).isDisabled());
         await page.getByRole("textbox", { name: "Select pages by number" }).fill("2-3");

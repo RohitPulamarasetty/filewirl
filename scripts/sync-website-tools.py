@@ -35,6 +35,7 @@ def svg_for(kind,uid=None):
             f'<g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">{body}</g></svg>')
 def output_for(tool):
     if tool['id'].startswith('pdf-'):
+        if tool['id']=='pdf-images': return 'PNG or JPEG images (a folder for several pages)'
         return 'A folder of new PDFs' if tool['id']=='pdf-split' else 'A new PDF'
     return {'convert':'PNG, JPEG, WebP, AVIF, JPEG XL, HEIC (macOS), TIFF, BMP, ICO, GIF', 'compress':'JPEG, WebP or PNG (mode dependent)', 'icons':'ICO', 'images-pdf':'PDF', 'combine':'PNG, JPEG or WebP', 'split':'A folder of PNG, JPEG or WebP tiles', 'animation':'PNG frames'}.get(tool['id'],'New image copies or an on-screen report')
 data['studio_tools']=[dict(t,icon_svg=svg_for(t['icon'],t['id']),output=output_for(t)) for t in registry]
@@ -42,7 +43,7 @@ data['studio_tools']=[dict(t,icon_svg=svg_for(t['icon'],t['id']),output=output_f
 # the operation they will provide, so the directory reads as one family.
 FEATURE_ICONS={
  'image-convert':'convert','image-svg-rasterize':'image','image-compress':'compress','image-target':'compress','image-resize':'resize','image-crop':'crop','image-rotate':'rotate','image-adjustments':'adjust','image-canvas':'canvas','image-combine':'combine','image-split':'split','image-watermark':'watermark','image-metadata':'metadata','redact':'redact','image-background':'background','image-optimize':'compress','image-batch':'batch','image-export':'folder','image-palette':'palette','image-exif-inspect':'metadata','image-preview':'preview','image-icons':'icons','image-animation-frames':'frames',
- 'pdf-merge':'pdf-merge','pdf-split':'pdf-split','pdf-compress':'compress','pdf-organize':'pdf-pages','pdf-rotate':'rotate','pdf-extract':'pdf-extract','pdf-from-images':'pdf','pdf-to-images':'image','pdf-protect':'lock','pdf-unlock':'unlock','pdf-properties':'metadata','pdf-ocr':'ocr',
+ 'pdf-merge':'pdf-merge','pdf-split':'pdf-split','pdf-compress':'compress','pdf-organize':'pdf-pages','pdf-rotate':'rotate','pdf-extract':'pdf-extract','pdf-from-images':'pdf','pdf-to-images':'pdf-images','pdf-protect':'lock','pdf-unlock':'unlock','pdf-properties':'metadata','pdf-ocr':'ocr',
  'video-convert':'video','video-compress':'compress','video-trim':'trim','video-resize':'resize','video-audio':'audio','video-gif':'frames','video-thumbnail':'image',
  'audio-convert':'audio','audio-compress':'compress','audio-trim':'trim','audio-merge':'pdf-merge','audio-normalize':'adjust','audio-transcribe':'transcribe',
  'doc-office':'document','doc-transform':'convert','doc-markdown':'text','doc-text':'text','doc-spreadsheets':'sheet','doc-data':'data',

@@ -29,6 +29,14 @@ coordinates and the display containing the pointer, including negative origins.
 Fade transitions respect Reduce Motion. Processing writes validated separate
 copies through the same worker as Studio.
 
+Quick actions come from the inspected selection (formats, alpha, colour
+profiles, count) and are capped at seven. When the bundle includes Studio, the
+last slot is always **More tools…**: it hands the selection to Studio as an
+open-documents event, the same route as Finder’s Open With, so Studio admits
+the files like a drop and suggests every compatible tool. Unit tests cover the
+action list; delivery to a running and to a closed Studio uses the existing
+open-documents handler.
+
 Apple documents global event observation separately from destination drag data:
 [mouse monitoring](https://developer.apple.com/documentation/appkit/nsevent/addglobalmonitorforevents(matching:handler:)),
 [registering a destination](https://developer.apple.com/documentation/appkit/nsview/registerfordraggedtypes(_:)),
