@@ -3526,3 +3526,52 @@ html.file-dragging * {
     0 1px 1px #00000024,
     0 8px 18px -10px #0009;
 }
+
+/* Compact tool cards: one sentence, details on demand. */
+.tool-cards {
+  align-items: start;
+}
+.tool-card > p {
+  margin-top: 10px;
+}
+.tool-more {
+  grid-column: 1 / -1;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.tool-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  color: var(--text, inherit);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.tool-more > summary::-webkit-details-marker {
+  display: none;
+}
+.tool-more > summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.15s ease;
+}
+.tool-more[open] > summary::after {
+  transform: translateY(1px) rotate(-135deg);
+}
+.tool-more > p {
+  margin: 8px 0 0;
+}
+.tool-more .tool-formats {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}

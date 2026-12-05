@@ -89,17 +89,26 @@
             data.statuses[tool.status],
           ),
           create("h3", "", tool.name),
-          create("p", "", tool.description),
         );
+        // Compact cards: the first sentence shows; the rest and the formats sit
+        // behind a Details disclosure, matching the generated page.
+        const parts = /^([\s\S]+?[.!?])\s+([\s\S]+)$/.exec(tool.description);
+        item.append(create("p", "", parts ? parts[1] : tool.description));
         const implemented = studio.get(tool.name.toLowerCase());
-        if (implemented)
-          item.append(
-            create(
-              "small",
-              "tool-formats",
-              `Inputs: ${implemented.input_formats.join(", ").toUpperCase()} · Output: ${implemented.output}`,
-            ),
-          );
+        if ((parts && parts[2]) || implemented) {
+          const more = create("details", "tool-more");
+          more.append(create("summary", "", "Details"));
+          if (parts) more.append(create("p", "", parts[2]));
+          if (implemented)
+            more.append(
+              create(
+                "small",
+                "tool-formats",
+                `Inputs: ${implemented.input_formats.join(", ").toUpperCase()} · Output: ${implemented.output}`,
+              ),
+            );
+          item.append(more);
+        }
         return item;
       }
       function render() {

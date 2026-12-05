@@ -67,10 +67,15 @@ e=html.escape
 def card(tool):
     implemented=by_title.get(tool['name'].lower())
     formats=f'<small class="tool-formats">Inputs: {e(", ".join(FORMAT_LABELS.get(f,f.upper()) for f in implemented["input_formats"]))} · Output: {e(implemented["output"])}</small>' if implemented else ''
+    # Compact cards: the first sentence shows; the rest and the formats stay in
+    # the page (crawlable, searchable) behind a Details disclosure.
+    m=re.match(r'(.+?[.!?])\s+(.+)',tool['description'],re.S)
+    summary,rest=(m[1],m[2]) if m else (tool['description'],'')
+    more=f'<details class="tool-more"><summary>Details</summary>{f"<p>{e(rest)}</p>" if rest else ""}{formats}</details>' if rest or formats else ''
     return (f'<li class="tool-card" data-tool="{tool["id"]}" data-availability="{tool["status"]}">'
             f'<span class="tool-operation-icon" aria-hidden="true">{tool["icon_svg"]}</span>'
             f'<span class="tool-badge status-{tool["status"]}">{e(data["statuses"][tool["status"]])}</span>'
-            f'<h3>{e(tool["name"])}</h3><p>{e(tool["description"])}</p>{formats}</li>')
+            f'<h3>{e(tool["name"])}</h3><p>{e(summary)}</p>{more}</li>')
 groups=[]
 for c in data['categories']:
     groups.append(f'<section class="tool-group" aria-labelledby="category-{c["id"]}" style="--group:{c["hue"]}"><div class="tool-group-heading"><span class="group-icon" aria-hidden="true">{c["icon_svg"]}</span><div><h2 id="category-{c["id"]}">{e(c["name"])}</h2><p>{e(c["summary"])}</p></div><span class="group-tool-count">{len(c["tools"])} tools</span></div><ul class="tool-cards">'+''.join(card(t) for t in c['tools'])+'</ul></section>')
