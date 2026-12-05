@@ -620,6 +620,40 @@
     "animation": "any"
   },
   {
+    "id": "pdf-number",
+    "title": "Add page numbers",
+    "description": "Number pages, like 3 or Page 3 of 12, in any corner.",
+    "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
+    "icon": "pdf-pages",
+    "keywords": "pdf page numbers numbering paginate footer header bates count",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
+    "id": "pdf-watermark",
+    "title": "Watermark PDF",
+    "description": "Stamp text such as DRAFT or CONFIDENTIAL across pages.",
+    "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
+    "icon": "watermark",
+    "keywords": "pdf watermark stamp draft confidential text overlay mark",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
     "id": "pdf-unlock",
     "title": "Unlock PDF",
     "description": "Save a copy without its password, using the password you know.",
@@ -741,7 +775,7 @@
   {
     "id": "office-media",
     "title": "Extract embedded media",
-    "description": "Save the pictures, audio and video inside Office and OpenDocument files.",
+    "description": "Save the pictures, audio and video inside PDF, Office and OpenDocument files.",
     "group": "Documents",
     "category": "documents",
     "categories": [
@@ -750,7 +784,7 @@
       "spreadsheets"
     ],
     "icon": "image",
-    "keywords": "extract images pictures photos media from docx pptx xlsx odt epub embedded",
+    "keywords": "extract images pictures photos media from pdf docx pptx xlsx odt epub embedded",
     "input_formats": [
       "docx",
       "docm",
@@ -761,7 +795,8 @@
       "odt",
       "odp",
       "ods",
-      "epub"
+      "epub",
+      "pdf"
     ],
     "output_formats": [],
     "animation": "any"
@@ -1385,6 +1420,58 @@
       "any_regular_file"
     ],
     "output_formats": [],
+    "animation": "any"
+  },
+  {
+    "id": "qr-create",
+    "title": "Make QR codes",
+    "description": "Turn a link or text into a QR code, or one per line of a list.",
+    "group": "Utilities",
+    "category": "utilities",
+    "categories": [
+      "utilities"
+    ],
+    "icon": "qr",
+    "keywords": "qr code qrcode generate make create link url barcode wifi",
+    "input_formats": [
+      "txt",
+      "csv",
+      "md"
+    ],
+    "output_formats": [
+      "png",
+      "svg"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "qr-read",
+    "title": "Read QR codes",
+    "description": "Find QR codes in photos and screenshots and save their text.",
+    "group": "Utilities",
+    "category": "utilities",
+    "categories": [
+      "utilities"
+    ],
+    "icon": "qr",
+    "keywords": "qr code qrcode read scan decode photo screenshot barcode",
+    "input_formats": [
+      "png",
+      "jpeg",
+      "jpg",
+      "webp",
+      "heic",
+      "heif",
+      "avif",
+      "tiff",
+      "bmp",
+      "gif"
+    ],
+    "output_formats": [
+      "txt",
+      "csv",
+      "json"
+    ],
     "animation": "any"
   },
   {

@@ -334,7 +334,9 @@ pub(super) async fn run_file_tool(
         if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
             return Err("Finish or cancel the current operation first.".into());
         }
-        if ids.is_empty() {
+        // A QR code from typed text has no input, only a chosen folder.
+        let typed = tool == "qr-create" && options.text.is_some();
+        if ids.is_empty() && !typed {
             return Err("Choose at least one file.".into());
         }
         let mut inputs = Vec::with_capacity(ids.len());
@@ -347,9 +349,11 @@ pub(super) async fn run_file_tool(
             inputs.push(file.path.clone());
         }
         let chosen = inner.output_directory(output_directory_id.as_deref())?;
-        let directory = chosen
-            .clone()
-            .unwrap_or_else(|| inputs[0].parent().unwrap().into());
+        let directory = match (&chosen, inputs.first()) {
+            (Some(dir), _) => dir.clone(),
+            (None, Some(first)) => first.parent().unwrap().into(),
+            (None, None) => return Err("Choose a folder for the QR code.".into()),
+        };
         let request = FileToolRequest {
             protocol: 1,
             operation: "file_tool".into(),

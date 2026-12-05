@@ -251,6 +251,22 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "pdf protect password encrypt lock secure aes permissions",
         ),
         (
+            "pdf-number",
+            "Add page numbers",
+            "Number pages, like 3 or Page 3 of 12, in any corner.",
+            "PDF",
+            "pdf-pages",
+            "pdf page numbers numbering paginate footer header bates count",
+        ),
+        (
+            "pdf-watermark",
+            "Watermark PDF",
+            "Stamp text such as DRAFT or CONFIDENTIAL across pages.",
+            "PDF",
+            "watermark",
+            "pdf watermark stamp draft confidential text overlay mark",
+        ),
+        (
             "pdf-unlock",
             "Unlock PDF",
             "Save a copy without its password, using the password you know.",
@@ -285,10 +301,10 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
         (
             "office-media",
             "Extract embedded media",
-            "Save the pictures, audio and video inside Office and OpenDocument files.",
+            "Save the pictures, audio and video inside PDF, Office and OpenDocument files.",
             "Documents",
             "image",
-            "extract images pictures photos media from docx pptx xlsx odt epub embedded",
+            "extract images pictures photos media from pdf docx pptx xlsx odt epub embedded",
         ),
         (
             "sheet-convert",
@@ -489,6 +505,22 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Utilities",
             "split",
             "split large file parts chunks pieces 001 smaller email usb",
+        ),
+        (
+            "qr-create",
+            "Make QR codes",
+            "Turn a link or text into a QR code, or one per line of a list.",
+            "Utilities",
+            "qr",
+            "qr code qrcode generate make create link url barcode wifi",
+        ),
+        (
+            "qr-read",
+            "Read QR codes",
+            "Find QR codes in photos and screenshots and save their text.",
+            "Utilities",
+            "qr",
+            "qr code qrcode read scan decode photo screenshot barcode",
         ),
         (
             "file-join",

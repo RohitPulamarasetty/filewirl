@@ -2152,3 +2152,7 @@ input[type="checkbox"],input[type="radio"] { accent-color:var(--accent);width:15
 .about-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; margin-bottom: 8px; }
 .about-links button.link { min-height: 28px; padding: 0 2px; border: 0; background: none; color: var(--fw-accent); font-size: 13px; font-weight: 600; cursor: pointer; }
 .about-links button.link:hover { text-decoration: underline; }
+.qr-start .qr-text { display: grid; gap: 6px; width: min(460px, 100%); margin: 8px auto 10px; font-size: 13px; font-weight: 600; text-align: left; }
+.qr-start textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-weight: 400; resize: vertical; }
+.qr-start .qr-options { display: grid; gap: 6px; width: min(460px, 100%); margin: 0 auto 12px; text-align: left; }
+.link-button { border: 0; background: none; padding: 0; color: var(--fw-accent); font: inherit; font-weight: 600; cursor: pointer; }

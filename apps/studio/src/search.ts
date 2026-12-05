@@ -136,7 +136,7 @@ function fileRoute(from: string | undefined, to: string | undefined, text: strin
   };
   if (fx === "rar" || tx === "rar") return { notice: "RAR isn't supported: its licence doesn't fit Filewirl's. Filewirl opens ZIP, 7Z, TAR, GZ, BZ2 and XZ." };
   if (fx === "doc" || fx === "ppt") return { notice: `Older .${fx} files can't be read yet. Save them as ${fx === "doc" ? "DOCX" : "PPTX"} first, then convert.` };
-  if (fx === "key" || fx === "numbers") return { notice: "Keynote and Numbers files can't be read yet. Export them as PowerPoint or Excel first." };
+  if ((fx === "key" || fx === "numbers") && !/\bpage numbers\b/.test(text)) return { notice: "Keynote and Numbers files can't be read yet. Export them as PowerPoint or Excel first." };
   const noMp3 = (tool: string) => ({ intent: { id: tool, boost: 9 }, notice: `Saving ${tx!.toUpperCase()} isn't available yet. M4A (AAC) is small and plays everywhere.` });
   if (fk === "video") {
     if (tk === "audio") return ["mp3", "ogg", "opus", "wma"].includes(tx!) ? noMp3("video-audio") : { intent: target("video-audio", tx === "aac" ? "m4a" : tx) };
@@ -172,13 +172,13 @@ function fileRoute(from: string | undefined, to: string | undefined, text: strin
 /** Requests for capabilities that are planned, with the closest tool today. */
 const PLANNED_TASKS: { test: RegExp; notice: string; fallback?: string[]; unless?: RegExp }[] = [
   { test: /\b(ocr|extract (the )?(text|words)|read (the )?(text|words)|(text|words) from|copy text|searchable|recogni[sz]e text)\b/, notice: "Reading text from images and scans (OCR) is planned." },
-  { test: /\b(qr|barcodes?)\b/, notice: "QR code and barcode tools are planned." },
+  { test: /\bbarcodes?\b/, notice: "Barcode tools are planned. Make QR codes and Read QR codes work today.", fallback: ["qr-create", "qr-read"], unless: /\bqr\b/ },
   { test: /\b(upscale|upscaling|super resolution|increase\b.*\bresolution|(higher|more|better) resolution|unblur|deblur|restore)\b/, notice: "AI upscaling and restoration are planned. Enhance images can sharpen, and Resize can enlarge, today.", fallback: ["resize", "enhance"] },
   { test: /transparent|remove (the )?(white )?background|background remov|cut ?out (the )?(person|subject|background)|erase background|no background/, notice: "Background removal is planned. Canvas and borders can add a transparent canvas today.", fallback: ["canvas"], unless: /canvas|border/ },
   { test: /\bmemes?\b/, notice: "Meme captions are planned. Watermark images can add text today.", fallback: ["watermark"] },
   { test: /\b(sign|signature|e ?sign)\b.*\b(pdf|document|contract|form)s?\b|\b(pdf|document)s?\b.*\b(sign|signature)\b/, notice: "Signing PDFs is planned." },
   { test: /\bpdfs?\b.*\b(to|into|as)\s+(excel|xlsx|powerpoint|pptx)\b/, notice: "Converting PDFs to spreadsheets and slides is planned. Convert documents can save a PDF's text as Word, Markdown or text." },
-  { test: /\b(watermark|stamp|page numbers?|add text|annotate|fill (in )?form|edit|change (the )?(text|words|wording))\b.*\bpdfs?\b|\bpdfs?\b.*\b(watermark|stamp|page numbers?|add text|annotate|fill (in )?form|edit)\b/, notice: "Editing PDF content is planned. Filewirl arranges, compresses and protects PDFs today." },
+  { test: /\b(annotate|fill (in )?form|edit|change (the )?(text|words|wording))\b.*\bpdfs?\b|\bpdfs?\b.*\b(annotate|fill (in )?form|edit)\b/, notice: "Editing PDF content is planned. Filewirl can arrange, compress, protect, number and watermark PDFs today.", fallback: ["pdf-watermark", "pdf-number"], unless: /\b(watermark|stamp|page numbers?|number (the )?pages)\b/ },
   { test: /\b(redact|black out|blackout|censor)\b.*\bpdfs?\b|\bpdfs?\b.*\b(redact|black out|blackout)\b/, notice: "Permanent PDF redaction is planned." },
 ];
 
@@ -210,12 +210,16 @@ const SYNONYMS: Record<string, string[]> = {
   "pdf-compress": ["large", "big", "too large", "too big", "email", "heavy", "upload", "smaller pdf", "reduce pdf", "compress pdf", "shrink pdf", "smaller", "shrink", "reduce"],
   "pdf-properties": ["title", "author", "properties", "pdf metadata", "creator", "producer"],
   "pdf-protect": ["password", "encrypt", "lock", "secure", "protect", "restrict"],
+  "pdf-number": ["page numbers", "number pages", "numbering", "paginate", "page count", "footer", "bates"],
+  "pdf-watermark": ["watermark", "stamp", "draft", "confidential", "overlay text", "mark pages"],
+  "qr-create": ["qr", "qr code", "make qr", "generate qr", "qrcode", "wifi qr", "link to qr"],
+  "qr-read": ["scan qr", "read qr", "decode qr", "qr from photo", "qr from screenshot"],
   "pdf-unlock": ["asks for password", "without password", "password every time", "password prompt", "unlock", "decrypt", "remove password", "open protected", "unprotect", "unsecure"],
   "document-convert": ["word to pdf", "docx to pdf", "doc to pdf", "markdown", "word document", "rich text", "export document", "save document as", "document converter"],
   "document-merge": ["combine documents", "merge documents", "join documents", "one document", "combine word"],
   "slides-convert": ["powerpoint", "slides", "deck", "slide deck", "presentation", "keynote", "speaker notes", "outline"],
   "ebook-convert": ["ebook", "kindle", "epub"],
-  "office-media": ["embedded", "pictures inside", "images inside", "photos from word", "images from powerpoint", "save images from"],
+  "office-media": ["embedded", "pictures inside", "images inside", "photos from word", "images from powerpoint", "save images from", "images from pdf", "extract images from pdf", "pictures from pdf"],
   "sheet-convert": ["excel", "workbook", "spreadsheet", "sheet", "table", "xlsx to csv", "excel to csv", "excel to pdf", "numbers"],
   "sheet-merge": ["combine workbooks", "merge excel", "combine excel", "one workbook", "tabs"],
   "csv-merge": ["combine csv", "merge csv", "append rows", "stack tables"],
@@ -511,6 +515,12 @@ function understand(text: string) {
     found.push({ id: "pdf-compress", boost: 8 });
   if (documents && !archived && /\b(password|encrypt|lock|protect|secure)\b/.test(text) && !/\b(remove|unlock|decrypt|without|asks?|asking|prompts?|forgot|every time)\b/.test(text))
     found.push({ id: "pdf-protect", boost: 8 });
+  if (documents && /\b(page ?numbers?|number (the |my |all )?pages|paginat\w*|bates)\b/.test(text) && !/\b(remove|delete|drop)\b/.test(text))
+    found.push({ id: "pdf-number", boost: 10 });
+  if (pdf && /\b(watermark\w*|stamp\w*|draft|confidential)\b/.test(text))
+    found.push({ id: "pdf-watermark", boost: 10 });
+  if (/\bqr\b|\bqrcodes?\b/.test(text))
+    found.push({ id: /\b(read|scan|decode|from (a |the |my )?(photo|picture|image|screenshot)s?|in (a |the |my )?(photo|picture|image|screenshot)s?)\b/.test(text) ? "qr-read" : "qr-create", boost: 10 });
   if (documents && !archived && /\b(unlock|decrypt|remove (the )?password|without (a )?password|unprotect|asks? for (a )?password|keeps? asking|password (prompt|every time)|forgot (the )?password)\b/.test(text))
     found.push({ id: "pdf-unlock", boost: 9 });
   if (documents && /\b(author|title|properties|metadata|creator|subject)\b/.test(text))
@@ -576,7 +586,7 @@ function understand(text: string) {
   if ((csv || /\brows?\b/.test(text)) && /\b(clean|tidy|dedupe|duplicates?|duplicated|trim|whitespace|empty rows?|blank rows?)\b/.test(text)) found.push({ id: "csv-clean", boost: 9 });
   if (/\b(excel|xlsx|workbooks?|spreadsheets?|sheets)\b/.test(text) && /\b(merge|combine|join|together|one workbook)\b/.test(text)) found.push({ id: "sheet-merge", boost: 9 });
   if (/\b(word|docx|odt|markdown|rtf|text files?)\b/.test(text) && /\b(merge|combine|join|together|into one)\b/.test(text)) found.push({ id: "document-merge", boost: 9 });
-  if (/\b(images?|pictures?|photos?|media|videos?)\b.*\b(from|out of|inside|in)\b.*\b(word|docx|pptx|powerpoint|excel|xlsx|odt|epub|presentation|document)\b/.test(text)) found.push({ id: "office-media", boost: 10 });
+  if (/\b(images?|pictures?|photos?|media|videos?)\b.*\b(from|out of|inside|in)\b.*\b(word|docx|pptx|powerpoint|excel|xlsx|odt|epub|presentation|document|pdf)\b/.test(text)) found.push({ id: "office-media", boost: 10 });
   if (/\b(encoding|utf ?8|utf ?16|mojibake|garbled|weird characters|strange characters|latin ?1|windows ?1252|line endings?|crlf)\b/.test(text)) found.push({ id: "text-encoding", boost: 9 });
   if (/\bbase ?64\b/.test(text)) found.push({ id: "base64", boost: 10 });
   // File utilities: names, copies, checksums and parts.

@@ -101,6 +101,24 @@
   let confirm = $state("");
   let allowPrint = $state(true);
   let allowCopy = $state(true);
+  // Page numbers and watermarks
+  const stampPositions = [
+    ["top_left", "Top left"], ["top_center", "Top centre"], ["top_right", "Top right"],
+    ["middle_left", "Middle left"], ["center", "Centre"], ["middle_right", "Middle right"],
+    ["bottom_left", "Bottom left"], ["bottom_center", "Bottom centre"], ["bottom_right", "Bottom right"],
+  ] as const;
+  let numberStyle = $state("{n}");
+  let numberCustom = $state("Page {n}");
+  let numberPosition = $state("bottom_center");
+  let numberSize = $state(11);
+  let numberStart = $state(1);
+  let skipFirst = $state(false);
+  let markText = $state("CONFIDENTIAL");
+  let markSize = $state(60);
+  let markOpacity = $state(25);
+  let markDiagonal = $state(true);
+  let markPosition = $state("center");
+  let markPages = $state<"all" | "ranges">("all");
   let name = $state("");
   let destination = $state<"originals" | "folder">("originals");
   let directory = $state<{ id: string; name: string } | null>(null);
@@ -647,12 +665,47 @@
       if (new TextEncoder().encode(password).length > 127) return "Use a shorter password.";
       if (password !== confirm) return "The passwords don't match.";
     }
+    if (mode === "pdf-number") {
+      if (!numberFormat.includes("{n}")) return "Include {n} where the page number goes.";
+      if (numberFormat.length > 200) return "Use a shorter page number format.";
+      if (!(numberStart >= 0 && numberStart <= 1_000_000_000)) return "Start numbering at 0 or more.";
+    }
+    if (mode === "pdf-watermark") {
+      if (!markText.trim()) return "Enter the watermark text.";
+      if (markText.length > 500) return "Use shorter watermark text.";
+      if (markPages === "ranges" && typeof ranges === "string") return ranges;
+    }
     if (mode !== "pdf-split" && mode !== "pdf-images" && !runs.length) return "Keep at least one page.";
-    if (outputPages > 5000) return "A PDF can have up to 5000 pages.";
+    if (outputPages > 50000) return "A PDF can have up to 50,000 pages.";
     if (destination === "folder" && !directory) return "Choose an output folder.";
     if (name.trim() && /[\\/:*?"<>|]/.test(name)) return "Use a file name without slashes or reserved characters.";
     return "";
   });
+  const numberFormat = $derived(numberStyle === "custom" ? numberCustom : numberStyle);
+  const stamp = $derived(
+    mode === "pdf-number"
+      ? {
+          page_numbers: {
+            position: numberPosition,
+            format: numberFormat,
+            size: numberSize,
+            start: Math.floor(numberStart),
+            skip_first: skipFirst,
+          },
+        }
+      : mode === "pdf-watermark"
+        ? {
+            watermark: {
+              text: markText.trim(),
+              size: markSize,
+              opacity: markOpacity / 100,
+              diagonal: markDiagonal,
+              position: markPosition,
+              pages: markPages === "all" || typeof ranges === "string" ? [] : ranges,
+            },
+          }
+        : null,
+  );
   const metadataEdit = $derived(metadata === "set" ? { kind: "set", ...details } : { kind: metadata });
   const defaultName = $derived(
     current && !name.trim()
@@ -662,7 +715,11 @@
           ? `${current.name.replace(/\.pdf$/i, "")}-protected`
           : mode === "pdf-unlock"
             ? `${current.name.replace(/\.pdf$/i, "")}-unlocked`
-            : null
+            : mode === "pdf-number"
+              ? `${current.name.replace(/\.pdf$/i, "")}-numbered`
+              : mode === "pdf-watermark"
+                ? `${current.name.replace(/\.pdf$/i, "")}-watermarked`
+                : null
       : null,
   );
 
@@ -718,6 +775,7 @@
         images,
         protect:
           mode === "pdf-protect" ? { password, owner_password: null, print: allowPrint, copy: allowCopy } : null,
+        stamp,
         name: name.trim() || defaultName,
       },
       output_directory_id: destination === "folder" ? directory?.id : null,
@@ -762,6 +820,8 @@
       "pdf-rotate": "Save rotated PDF",
       "pdf-protect": "Protect PDF",
       "pdf-unlock": "Save unlocked copy",
+      "pdf-number": "Add page numbers",
+      "pdf-watermark": "Add watermark",
     }[mode] ?? "Save PDF",
   );
 </script>
@@ -911,6 +971,10 @@
                   Each page is drawn on your computer and saved as a {imageFormat === "png" ? "PNG" : "JPEG"} picture{outputPages > 1 ? "; several pages go into a new folder" : ""}. The PDF stays as it is.
                 </p>
                 {#if largestImage}<p class="pdf-estimate"><strong>{largestImage.w.toLocaleString()} × {largestImage.h.toLocaleString()} px</strong> {outputPages > 1 ? "largest page" : "picture"} at {dpi} ppi</p>{/if}
+              {:else if mode === "pdf-number"}
+                <p class="help">Numbers are drawn on every page of a copy{skipFirst ? ", leaving the cover unnumbered" : ""}. Text stays selectable and the original stays as it is.</p>
+              {:else if mode === "pdf-watermark"}
+                <p class="help">“{markText.trim() || "Your text"}” is stamped {markDiagonal ? "diagonally " : ""}on top of {markPages === "all" ? "every page" : "the pages you choose"} of a copy. Fonts on your Mac cover most languages.</p>
               {:else if mode === "pdf-unlock"}
                 <p class="help">{current.info.protected ? "The copy opens without a password. Your protected original stays as it is." : "This PDF isn't protected."}</p>
               {:else}
@@ -1063,6 +1127,43 @@
         {#if mode === "pdf-protect"}
           <label class="input-row">Password<input type="password" autocomplete="new-password" bind:value={password} /></label>
           <label class="input-row">Confirm<input type="password" autocomplete="new-password" bind:value={confirm} /></label>
+        {/if}
+        {#if mode === "pdf-number"}
+          <label class="input-row">Style<select bind:value={numberStyle}>
+            <option value={"{n}"}>3</option>
+            <option value={"Page {n}"}>Page 3</option>
+            <option value={"{n} / {total}"}>3 / 12</option>
+            <option value={"Page {n} of {total}"}>Page 3 of 12</option>
+            <option value={"- {n} -"}>- 3 -</option>
+            <option value="custom">Custom…</option>
+          </select></label>
+          {#if numberStyle === "custom"}
+            <label class="input-row">Format<input bind:value={numberCustom} maxlength="200" placeholder={"Page {n} of {total}"} /></label>
+            <p class="help">{"{n}"} is the page number and {"{total}"} the number of pages.</p>
+          {/if}
+          <label class="input-row">Position<select bind:value={numberPosition}>
+            {#each stampPositions as [value, label]}<option {value}>{label}</option>{/each}
+          </select></label>
+          <label class="pdf-quality">Size<input type="range" min="6" max="48" bind:value={numberSize} /><output>{numberSize} pt</output></label>
+          <label class="input-row">Start at<input type="number" min="0" bind:value={numberStart} /></label>
+          <label class="check"><input type="checkbox" bind:checked={skipFirst} /> Don’t number the first page</label>
+        {/if}
+        {#if mode === "pdf-watermark"}
+          <label class="input-row">Text<input bind:value={markText} maxlength="500" placeholder="DRAFT" /></label>
+          <label class="pdf-quality">Size<input type="range" min="12" max="200" bind:value={markSize} /><output>{markSize} pt</output></label>
+          <label class="pdf-quality">Opacity<input type="range" min="5" max="100" bind:value={markOpacity} /><output>{markOpacity}%</output></label>
+          <label class="check"><input type="checkbox" bind:checked={markDiagonal} /> Diagonal</label>
+          <label class="input-row">Position<select bind:value={markPosition}>
+            {#each stampPositions as [value, label]}<option {value}>{label}</option>{/each}
+          </select></label>
+          <div class="segmented" role="radiogroup" aria-label="Pages to watermark">
+            {#each [["all", "All pages"], ["ranges", "Choose pages"]] as [value, label]}
+              <label><input type="radio" name="mark-pages" {value} bind:group={markPages} />{label}</label>
+            {/each}
+          </div>
+          {#if markPages === "ranges"}
+            <label class="input-row">Pages<input bind:value={rangeText} placeholder="1-3, 8" /></label>
+          {/if}
         {/if}
         {#if mode === "pdf-properties"}
           <div class="segmented" role="radiogroup" aria-label="Document details">

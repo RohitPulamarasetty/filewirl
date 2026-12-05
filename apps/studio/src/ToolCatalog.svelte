@@ -59,6 +59,8 @@
     "pdf-protect": "Security",
     "pdf-unlock": "Security",
     "pdf-properties": "Details",
+    "pdf-number": "Edit",
+    "pdf-watermark": "Edit",
   };
   /** Cross-format tools sit with conversions on the other category's page. */
   const subOf = (t: CatalogTool) =>
@@ -75,6 +77,7 @@
     pdf: [
       { name: "Arrange pages", note: "Reorder, combine, split and turn pages", subs: ["Arrange"] },
       { name: "Convert and optimise", note: "Page images and smaller files", subs: ["Convert", "Optimise"] },
+      { name: "Stamp pages", note: "Page numbers and watermarks", subs: ["Edit"] },
       { name: "Protect and describe", note: "Passwords and document details", subs: ["Security", "Details"] },
     ],
     documents: [{ name: "Documents and e-books", note: "Convert, combine and extract", subs: ["Documents", "Convert", "Extract"] }],
