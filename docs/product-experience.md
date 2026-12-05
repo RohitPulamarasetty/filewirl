@@ -17,6 +17,15 @@ collections; family pages group their tools into subgroups. Unsupported file
 families are not navigation entries. Favourites and recent tools are one
 local store shared by Home, the catalogue and search.
 
+Home opens with a hero: an “Offline · Private · Free” badge, the question
+“What would you like to do?”, a one-line promise, the prominent search and
+example requests (“png to jpg”, “compress under 200 KB”, “merge pdfs”…) that
+fill the search so the matching tool shows first. Below it an illustrated drop
+zone lists the supported file types (HEIC on macOS only), then popular tools
+with their descriptions, favourites, file-type cards with tool counts and
+examples, recently used runs with “Use again”, and three promises: works
+offline, originals untouched, private history.
+
 Choose files and drops on Home accept images or PDFs. Images open the image
 category with “Suggested for these images” (compatible quick actions chosen
 by file count: compress, convert, resize, crop for one image; combine, images

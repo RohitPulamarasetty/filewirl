@@ -27,7 +27,7 @@
   import CropPreview from "./CropPreview.svelte";
   import RedactPreview, { type Area } from "./RedactPreview.svelte";
   import NavIcon from "./NavIcon.svelte";
-  import { applyScale, clampScale, maxScale, minScale, modKey, savedScale, scaleShortcut, stepScale } from "./interfaceScale";
+  import { applyScale, clampScale, isMac, maxScale, minScale, modKey, savedScale, scaleShortcut, stepScale } from "./interfaceScale";
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
   import PdfToolsWorkspace, { type PdfSaveRecord } from "./PdfToolsWorkspace.svelte";
   import HistoryWorkspace, { type HistoryEntry, type HistoryView } from "./HistoryWorkspace.svelte";
@@ -1046,10 +1046,17 @@
     void invoke<HistoryView>("history_list").then((view) => { recentRuns = view?.entries?.slice(0, 3) ?? []; }).catch(() => { recentRuns = []; });
   });
   const homeFamilies = $derived([
-    { to: "images" as Destination, title: "Images", icon: "image", count: toolRegistry.filter((t) => t.group !== "PDF" && t.group !== "Utilities").length },
-    { to: "pdf" as Destination, title: "PDF", icon: "pdf", count: pdfToolIds.length },
-    { to: "utilities" as Destination, title: "File utilities", icon: "checksum", count: toolRegistry.filter((t) => t.group === "Utilities").length },
+    { to: "images" as Destination, title: "Images", icon: "image", sample: "Convert, compress, resize, crop", count: toolRegistry.filter((t) => t.group !== "PDF" && t.group !== "Utilities").length },
+    { to: "pdf" as Destination, title: "PDF", icon: "pdf", sample: "Merge, split, organise, protect", count: pdfToolIds.length },
+    { to: "utilities" as Destination, title: "File utilities", icon: "checksum", sample: "Verify with SHA-256", count: toolRegistry.filter((t) => t.group === "Utilities").length },
   ]);
+  /** Example requests on Home; each fills the search so the result shows first. */
+  const tryRequests = ["png to jpg", "compress under 200 KB", "merge pdfs", "remove location from photos", "3x3 instagram grid"];
+  function tryRequest(request: string) {
+    homeQuery = request;
+    homeSearch?.focus();
+  }
+  const homeFormats = ["JPG", "PNG", "WebP", ...(isMac ? ["HEIC"] : []), "AVIF", "JPEG XL", "SVG", "GIF", "PDF"];
   const popularTools = POPULAR.map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t);
   const favouriteTools = $derived(toolPrefs.favourites.map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t));
   /** File-first: the most useful next steps for what was chosen, when compatible. */
@@ -2105,13 +2112,33 @@
       </div>{/if}
     {#if home}
       <div class="home">
-        <h1 tabindex="-1" class="home-title">What would you like to do?</h1>
-        <ToolSearch bind:query={homeQuery} bind:input={homeSearch} disabled={busy || utilityBusy || choosing} selected={selectedFormats} onselect={activateImageTool} onnavigate={go} />
+        <section class="home-hero" aria-labelledby="home-title">
+          <div class="home-glow" aria-hidden="true"></div>
+          <p class="home-eyebrow"><span class="home-dot" aria-hidden="true"></span>Offline · Private · Free</p>
+          <h1 id="home-title" tabindex="-1" class="home-title">What would you like to do?</h1>
+          <p class="home-lede">Describe a task, drop your files or pick a tool. Everything runs on this computer, and your originals stay untouched.</p>
+          <div class="home-search"><ToolSearch bind:query={homeQuery} bind:input={homeSearch} disabled={busy || utilityBusy || choosing} selected={selectedFormats} onselect={activateImageTool} onnavigate={go} /></div>
+          <div class="home-try" role="group" aria-label="Example requests">
+            <span aria-hidden="true">Try</span>
+            {#each tryRequests as request (request)}<button class="try-chip" onclick={() => tryRequest(request)} disabled={busy || utilityBusy || choosing}>{request}</button>{/each}
+          </div>
+        </section>
         <section class="home-drop" class:hover={dropState === "hover"} aria-label="Add files">
-          <svg class="home-drop-icon" viewBox="0 0 40 40" width="46" height="46" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="13" y="6" width="21" height="21" rx="5.5" /><path d="M27 27v1.5a5.5 5.5 0 0 1-5.5 5.5h-10A5.5 5.5 0 0 1 6 28.5v-10A5.5 5.5 0 0 1 11.5 13H13" /></svg>
-          <strong>{dropState === "hover" ? `Drop ${dropCount === 1 ? "it" : `${dropCount} files`} to see what you can do` : "Drop any supported file here"}</strong>
-          <p>We’ll find the right tools for you. Images and PDFs work today.</p>
-          <button class="choose" onclick={chooseAny} disabled={choosing || busy || utilityBusy}>Choose files</button>
+          <div class="home-drop-art" aria-hidden="true">
+            <svg viewBox="0 0 168 120" width="168" height="120" fill="none">
+              <g class="art-card art-pdf"><rect x="18" y="26" width="58" height="74" rx="10" transform="rotate(-10 47 63)" /><path d="M32 58h26M32 68h30M32 78h20" transform="rotate(-10 47 63)" /></g>
+              <g class="art-card art-image"><rect x="92" y="26" width="58" height="74" rx="10" transform="rotate(10 121 63)" /><path d="m100 84 13-14 9 9 6-6 12 12" transform="rotate(10 121 63)" /><circle cx="132" cy="48" r="5" transform="rotate(10 121 63)" /></g>
+              <g class="art-card art-main"><rect x="54" y="12" width="60" height="78" rx="11" /><path d="M84 36v28m-11-11 11 11 11-11" /></g>
+            </svg>
+          </div>
+          <div class="home-drop-copy">
+            <strong>{dropState === "hover" ? `Drop ${dropCount === 1 ? "it" : `${dropCount} files`} to see what you can do` : "Drop any supported file here"}</strong>
+            <p>We’ll group your files by type and suggest the right tools. Images and PDFs work today.</p>
+            <div class="home-drop-actions">
+              <button class="choose" onclick={chooseAny} disabled={choosing || busy || utilityBusy}>Choose files</button>
+              <ul class="home-formats" aria-label="Supported file types">{#each homeFormats as format (format)}<li>{format}</li>{/each}</ul>
+            </div>
+          </div>
         </section>
         {#if error}<div role="alert" class="error">{error}</div>{/if}
         <section class="home-section" aria-labelledby="home-popular">
@@ -2119,7 +2146,7 @@
           <div class="home-tools">
             {#each popularTools as tool (tool.id)}
               <button class="home-tool" style={`--op:${operationHue[tool.icon] ?? "var(--accent)"}`} disabled={busy || utilityBusy || choosing} onclick={() => { noteUse(tool.id); activateImageTool(tool.id); }}>
-                <OperationIcon kind={tool.icon} size={34} /><span>{tool.title}</span>
+                <OperationIcon kind={tool.icon} size={38} /><span class="home-tool-text"><span>{tool.title}</span><small>{tool.description}</small></span>
               </button>
             {/each}
           </div>
@@ -2135,7 +2162,8 @@
           <div class="home-families">
             {#each homeFamilies as family (family.to)}
               <button class={`home-family family-${family.to}`} onclick={() => go(family.to)} disabled={busy || utilityBusy || choosing}>
-                <OperationIcon kind={family.icon} size={30} /><strong>{family.title}</strong><small>{family.count} {family.count === 1 ? "tool" : "tools"}</small>
+                <OperationIcon kind={family.icon} size={36} /><span class="home-family-text"><strong>{family.title}</strong><small>{family.count} {family.count === 1 ? "tool" : "tools"} · {family.sample}</small></span>
+                <svg class="home-family-go" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
               </button>
             {/each}
           </div>
@@ -2147,11 +2175,16 @@
                   <button onclick={() => repeatFromHistory(run)} disabled={busy || utilityBusy || choosing} aria-label={`Use ${run.title} again, ${run.files} ${run.files === 1 ? "file" : "files"} processed ${relativeTime(run.at_ms)}`}>
                     <OperationIcon kind={toolRegistry.find((t) => t.id === run.operation)?.icon ?? "convert"} size={30} />
                     <span><strong>{run.title}</strong><small>{run.files} {run.files === 1 ? "file" : "files"} processed · {relativeTime(run.at_ms)}</small></span>
-                    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" /></svg>
+                    <span class="home-again" aria-hidden="true">Use again</span>
                   </button>
                 </li>{/each}
             </ul>{:else}<p class="home-empty">Files you process will appear here, so you can repeat a task in one click. History stays on this computer.</p>{/if}
         </section>
+        <ul class="home-promises" aria-label="How Filewirl handles your files">
+          <li><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10a7 7 0 1 0 14 0 7 7 0 0 0-14 0M3.5 7.5h13M3.5 12.5h13M10 3c-2.2 2-2.2 12 0 14M10 3c2.2 2 2.2 12 0 14" /><path d="m3 3 14 14" /></svg><span><strong>Works offline</strong><small>Nothing is uploaded.</small></span></li>
+          <li><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="9" height="12" rx="2" /><path d="M7 17h7a2 2 0 0 0 2-2V7" /></svg><span><strong>Originals untouched</strong><small>Results are new copies.</small></span></li>
+          <li><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.8 4 5v4.6c0 3.7 2.5 6.4 6 7.6 3.5-1.2 6-3.9 6-7.6V5z" /><path d="m7.4 10 1.8 1.8 3.5-3.6" /></svg><span><strong>Private history</strong><small>Kept only on this computer.</small></span></li>
+        </ul>
       </div>
     {:else if allTools}
       <section class="heading"><div><h1 tabindex="-1">All tools</h1><p>Every tool Filewirl offers today. Search by task or format, or filter by file type.</p></div></section>

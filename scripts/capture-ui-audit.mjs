@@ -16,6 +16,7 @@ const root = resolve(import.meta.dirname, "..");
 const out = process.argv[2] && resolve(process.argv[2]);
 if (!out || out.startsWith(root + sep)) throw Error("Give an output folder outside the repository.");
 const quick = process.argv.includes("--quick");
+const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7).split(",");
 const web = resolve(root, "apps/studio/dist");
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
 const server = createServer(async (req, res) => {
@@ -113,7 +114,7 @@ try {
         // Two images selected, as after Choose files.
         await page.getByRole("button", { name: "Choose files", exact: true }).click();
         await page.waitForTimeout(150);
-        for (const [name, query] of pages) {
+        for (const [name, query] of pages.filter(([n]) => !only || n === "home" || only.includes(n))) {
           current = name;
           if (query) {
             // On Home, ⌘K focuses Home's own search; elsewhere it opens the palette.
