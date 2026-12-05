@@ -175,8 +175,6 @@ const PLANNED_TASKS: { test: RegExp; notice: string; fallback?: string[]; unless
   { test: /\bmemes?\b/, notice: "Meme captions are planned. Watermark images can add text today.", fallback: ["watermark"] },
   { test: /\b(sign|signature|e ?sign)\b.*\b(pdf|document|contract|form)s?\b|\b(pdf|document)s?\b.*\b(sign|signature)\b/, notice: "Signing PDFs is planned." },
   { test: /\bpdfs?\b.*\b(to|into|as)\s+(excel|xlsx|powerpoint|pptx)\b/, notice: "Converting PDFs to spreadsheets and slides is planned. Convert documents can save a PDF's text as Word, Markdown or text." },
-  { test: /\b(duplicates?|dedupe|deduplicate)\b/, notice: "Finding duplicate files is planned. Verify a file can compare checksums today.", fallback: ["checksum"], unless: /\b(csv|tsv|rows?|lines?|spreadsheets?|sheets?)\b/ },
-  { test: /\b(rename|renaming)\b/, notice: "Batch renaming is planned. Image exports can name copies with a template today.", fallback: ["convert"] },
   { test: /\b(watermark|stamp|page numbers?|add text|annotate|fill (in )?form|edit|change (the )?(text|words|wording))\b.*\bpdfs?\b|\bpdfs?\b.*\b(watermark|stamp|page numbers?|add text|annotate|fill (in )?form|edit)\b/, notice: "Editing PDF content is planned. Filewirl arranges, compresses and protects PDFs today." },
   { test: /\b(redact|black out|blackout|censor)\b.*\bpdfs?\b|\bpdfs?\b.*\b(redact|black out|blackout)\b/, notice: "Permanent PDF redaction is planned." },
 ];
@@ -564,6 +562,19 @@ function understand(text: string) {
   if (/\b(images?|pictures?|photos?|media|videos?)\b.*\b(from|out of|inside|in)\b.*\b(word|docx|pptx|powerpoint|excel|xlsx|odt|epub|presentation|document)\b/.test(text)) found.push({ id: "office-media", boost: 10 });
   if (/\b(encoding|utf ?8|utf ?16|mojibake|garbled|weird characters|strange characters|latin ?1|windows ?1252|line endings?|crlf)\b/.test(text)) found.push({ id: "text-encoding", boost: 9 });
   if (/\bbase ?64\b/.test(text)) found.push({ id: "base64", boost: 10 });
+  // File utilities: names, copies, checksums and parts.
+  const tabular = /\b(csvs?|tsvs?|rows?|lines?|spreadsheets?|sheets?|columns?)\b/.test(text);
+  if (/\b(duplicates?|dupes?|dedupe|deduplicate|duplicated|identical copies|same (photos?|pictures?|files?))\b/.test(text) && !tabular) found.push({ id: "duplicates", boost: 9 });
+  if (/\b(rename[ds]?|renaming|file ?names?|numbering)\b/.test(text) && !/\b(pdf properties|title|author)\b/.test(text)) found.push({ id: "batch-rename", boost: 9 });
+  if (/\b(compare|comparing|diff|differences?|what changed)\b/.test(text) || /\b(two|2|both|these)\b.*\bfiles?\b.*\b(same|identical|differ|different|match)\b/.test(text)) found.push({ id: "file-compare", boost: 8 });
+  const hashWords = /\b(checksums?|hash(es)?|sha-?\d+|md5|integrity|fingerprints?)\b/.test(text);
+  const hashList = /\b(lists?|manifest|sums|sha256sums|md5sums|\.sha256|\.md5|many files|all files|folder)\b/.test(text);
+  if (hashWords && hashList && /\b(verify|check|compare|validate|test)\b/.test(text)) found.push({ id: "hash-verify", boost: 9 });
+  else if (hashWords && (hashList || /\b(md5|sha-?1|sha-?512)\b/.test(text))) found.push({ id: "file-hashes", boost: 8 });
+  else if (hashWords) found.push({ id: "checksum", boost: 7 });
+  if (/\b(split|cut|break|chop|divide)\b.*\b(large|big|huge)?\s*files?\b.*\b(parts?|pieces|chunks?|smaller)\b|\bfile into (parts|pieces|chunks)\b/.test(text) && !tabular && !PICTURES.test(text)) found.push({ id: "file-split", boost: 9 });
+  if (/\b(join|reassemble|combine|merge|put)\b.*\b(parts?|pieces|chunks?|\.?00\d)\b/.test(text) && !tabular) found.push({ id: "file-join", boost: 9 });
+  if (/\b(file (info|information|details)|what (kind|type) of file is|wrong extension|real (file )?type)\b/.test(text)) found.push({ id: "file-report", boost: 8 });
   if (/\b(presentations?|slide ?decks?|slideshows?|powerpoints?)\b/.test(text) && !found.some((f) => f.id === "slides-convert")) found.push({ id: "slides-convert", boost: 7 });
   if (/\b(ebooks?|e-books?|epubs?)\b/.test(text) && !found.some((f) => f.id === "ebook-convert")) found.push({ id: "ebook-convert", boost: 7 });
 
@@ -581,6 +592,8 @@ function understand(text: string) {
 const FAMILY_WORD = /^(pdfs?|pages?|documents?|docs?|images?|photos?)$/;
 /** Words that name documents, sheets, data, archives, audio or video. */
 const OTHER_FILES = /\b(docx?|word|odt|rtf|markdown|md|html?|txt|text files?|epub|e-?books?|pptx?|powerpoint|slides?|presentations?|decks?|odp|keynote|xlsx?|xlsb|ods|excel|spreadsheets?|workbooks?|sheets?|csvs?|tsvs?|json|jsonl|yaml|yml|toml|xml|config|base ?64|encoding|utf ?8|zip|zipped|unzip|archives?|tar|tgz|gz|gzip|rar|7z|audio|sounds?|songs?|music|podcasts?|voice|recordings?|tracks?|mp3s?|wavs?|flacs?|m4as?|aac|aiff|ogg|opus|alac|videos?|movies?|clips?|footage|films?|mp4s?|movs?|m4v|mkv|webm|hevc|720p|1080p|4k|rows?|columns?|documents?)\b/;
+/** Words that make a request about files as files rather than their content. */
+const UTILITY_WORDS = /\b(duplicates?|dupes?|identical|same files?|copies|rename[ds]?|renaming|file ?names?|compare|comparing|diff|differences?|checksums?|hash(es)?|sha-?\d*|md5|manifest|parts?|chunks?|pieces|reassemble|file info(rmation)?|extension)\b/;
 const OTHER_FAMILIES = new Set<Family>(["documents", "presentations", "spreadsheets", "data", "archives", "audio", "video"]);
 const GROUP_OF_TOOL: Record<string, string> = Object.fromEntries(
   ["document-convert", "document-merge", "slides-convert", "ebook-convert", "office-media", "sheet-convert", "sheet-merge", "csv-merge", "csv-split", "csv-clean", "data-convert", "data-format", "text-encoding", "base64", "archive-create", "archive-extract", "archive-convert", "audio-convert", "audio-merge", "video-convert", "video-audio"].map((id) => [id, id]),
@@ -628,6 +641,9 @@ export function searchTools<T extends SearchTool>(query: string, tools: T[], rec
     if (!otherFiles && OTHER_FAMILIES.has(family)) score -= pictures ? 2.5 : 1.2;
     if (pictures && !documents && family === "pdf") score -= 2.5;
     if (documents && !pictures && family === "images" && entry.tool.id !== "images-pdf") score -= 2.5;
+    // General file utilities answer requests about files as files (names,
+    // copies, checksums, parts); a request about a picture means an image tool.
+    if (family === "utilities" && entry.tool.id !== "checksum" && (pictures || documents) && !UTILITY_WORDS.test(text)) score -= 2.5;
     // Several intents may name one tool (“page 4” and “delete”); the strongest wins.
     const intents = found.filter((f) => f.id === entry.tool.id);
     const intent = intents.sort((a, b) => b.boost - a.boost || Number(!!b.params) - Number(!!a.params))[0];

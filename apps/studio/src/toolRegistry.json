@@ -1235,5 +1235,160 @@
     ],
     "output_formats": [],
     "animation": "any"
+  },
+  {
+    "id": "file-hashes",
+    "title": "Checksum manifest",
+    "description": "Save SHA-256, SHA-512, SHA-1 or MD5 checksums for many files.",
+    "group": "Utilities",
+    "category": "utilities",
+    "categories": [
+      "utilities"
+    ],
+    "icon": "checksum",
+    "keywords": "checksum manifest sha256sum md5sum sha1 sha512 md5 hash list integrity",
+    "input_formats": [
+      "any_regular_file"
+    ],
+    "output_formats": [
+      "sha256",
+      "sha512",
+      "sha1",
+      "md5"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "hash-verify",
+    "title": "Verify a checksum list",
+    "description": "Check files against a .sha256, .md5 or SHA256SUMS list.",
+    "group": "Utilities",
+    "category": "utilities",
+    "categories": [
+      "utilities"
+    ],
+    "icon": "checksum",
+    "keywords": "verify checksum list manifest sha256sums md5sums check download integrity corrupted",
+    "input_formats": [
+      "sha256",
+      "sha512",
+      "sha1",
+      "md5",
+      "txt"
+    ],
+    "output_formats": [
+      "txt"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "duplicates",
+    "title": "Find duplicates",
+    "description": "Find identical files and similar pictures. Nothing is deleted.",
+    "group": "Utilities",
+    "category": "utilities",
+    "categories": [
+      "utilities"
+    ],
+    "icon": "duplicates",
+    "keywords": "duplicate duplicates same identical copies dedupe similar photos pictures free space",
+    "input_formats": [
+      "any_regular_file"
+    ],
+    "output_formats": [
+      "csv"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "file-compare",
+    "title": "Compare files",
+    "description": "See whether two files are identical, and what changed in text.",
+    "group": "Utilities",
+    "category": "utilities",
+    "categories": [
+      "utilities"
+    ],
+    "icon": "compare",
+    "keywords": "compare diff difference identical same changed two files text",
+    "input_formats": [
+      "any_regular_file"
+    ],
+    "output_formats": [
+      "txt"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "batch-rename",
+    "title": "Rename files",
+    "description": "Rename many files with a pattern and numbers, with a preview first.",
+    "group": "Utilities",
+    "category": "utilities",
+    "categories": [
+      "utilities"
+    ],
+    "icon": "rename",
+    "keywords": "rename batch bulk names numbering sequence prefix suffix replace lowercase",
+    "input_formats": [
+      "any_regular_file"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
+    "id": "file-report",
+    "title": "File information",
+    "description": "List types, sizes, dates and checksums; spot wrong extensions.",
+    "group": "Utilities",
+    "category": "utilities",
+    "categories": [
+      "utilities"
+    ],
+    "icon": "metadata",
+    "keywords": "file information info details type size date created modified extension mismatch report inspect",
+    "input_formats": [
+      "any_regular_file"
+    ],
+    "output_formats": [
+      "csv",
+      "txt",
+      "json"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "file-split",
+    "title": "Split a file",
+    "description": "Cut a large file into numbered parts for email or small drives.",
+    "group": "Utilities",
+    "category": "utilities",
+    "categories": [
+      "utilities"
+    ],
+    "icon": "split",
+    "keywords": "split large file parts chunks pieces 001 smaller email usb",
+    "input_formats": [
+      "any_regular_file"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
+    "id": "file-join",
+    "title": "Join file parts",
+    "description": "Put numbered parts (.001, .002) back together and check them.",
+    "group": "Utilities",
+    "category": "utilities",
+    "categories": [
+      "utilities"
+    ],
+    "icon": "combine",
+    "keywords": "join parts reassemble merge 001 002 split file chunks",
+    "input_formats": [
+      "any_regular_file"
+    ],
+    "output_formats": [],
+    "animation": "any"
   }
 ]

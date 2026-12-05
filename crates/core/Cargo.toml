@@ -22,6 +22,9 @@ serde.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] }
 thiserror.workspace = true
 sha2.workspace = true
+sha1 = "=0.11.0"
+md5 = { package = "md-5", version = "=0.11.0" }
+similar = { version = "=3.2.1", default-features = false, features = ["text"] }
 moxcms = { version = "=0.8.1", default-features = false }
 ab_glyph = "=0.2.32"
 rustybuzz = "=0.20.1"

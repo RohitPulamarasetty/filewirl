@@ -3792,3 +3792,94 @@ h1[tabindex="-1"]:focus,
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ── Sidebar fit: the category list scrolls, Settings and About stay in view ── */
+.sidebar {
+  overflow: hidden;
+}
+.sidebar .tool-navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-inline: -4px;
+  padding-inline: 4px;
+  scrollbar-width: thin;
+}
+.sidebar-bottom {
+  flex-shrink: 0;
+}
+@media (max-height: 880px) {
+  .sidebar button {
+    min-height: 32px;
+    padding-block: 5px;
+  }
+  .nav-caption {
+    margin-top: 12px;
+  }
+  .brand {
+    margin-bottom: 14px;
+  }
+  .tool-search {
+    margin-bottom: 10px;
+  }
+}
+
+/* File utilities: folder choice, rename preview and duplicate lists -------- */
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  justify-content: center;
+}
+.choose.secondary {
+  background: var(--fw-panel);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--hairline);
+}
+.choose.secondary:hover:not(:disabled) {
+  background: var(--hover);
+}
+.rename-preview {
+  max-height: 260px;
+  margin-top: var(--s-2);
+  overflow: auto;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  font-size: var(--t-xs);
+}
+.rename-preview table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.rename-preview th,
+.rename-preview td {
+  padding: 5px 8px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--hairline);
+}
+.rename-preview th {
+  position: sticky;
+  top: 0;
+  background: var(--fw-panel);
+  color: var(--muted);
+  font-weight: 600;
+}
+.rename-preview td + td {
+  font-weight: 600;
+}
+.rename-preview tr.same td + td {
+  font-weight: 400;
+  color: var(--muted);
+}
+.duplicates-list li {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.duplicates-list small {
+  color: var(--muted);
+}

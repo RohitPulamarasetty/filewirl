@@ -19,6 +19,7 @@
     outputs: { id: string; name: string; bytes: number; directory: boolean }[];
     source_bytes: number;
     notices: string[];
+    preview?: [string, string][];
   };
   export type FileSaveRecord = { tool: string; title: string; files: OpenFile[]; saved: FileSaved };
 
@@ -88,6 +89,19 @@
   let fadeOut = $state(0);
   let bitrate = $state(256);
   let preset = $state("1080p");
+  let similar = $state(true);
+  let threshold = $state(6);
+  let pattern = $state("{name}");
+  let find = $state("");
+  let replaceWith = $state("");
+  let letterCase = $state<"keep" | "lower" | "upper" | "title">("keep");
+  let startNumber = $state(1);
+  let digits = $state(2);
+  let inPlace = $state(false);
+  let partMb = $state(100);
+  /** Old and new names, refreshed as the rename settings change. */
+  let renamePreview = $state<[string, string][]>([]);
+  let renameProblem = $state("");
   let destination = $state<"originals" | "folder">("originals");
   let directory = $state<{ id: string; name: string } | null>(null);
 
@@ -112,6 +126,8 @@
     "audio-merge": "m4a",
     "video-convert": "mp4",
     "video-audio": "m4a",
+    "file-report": "csv",
+    "file-hashes": "sha256",
   };
   // Each tool opens with its own sensible format.
   $effect(() => {
@@ -141,8 +157,13 @@
   const problem = $derived.by(() => {
     if (!current) return "Choose a tool.";
     if (!files.length) return "Choose files to start.";
-    if (["csv-merge", "sheet-merge", "document-merge", "audio-merge"].includes(tool) && files.length < 2)
+    if (["csv-merge", "sheet-merge", "document-merge", "audio-merge", "file-join"].includes(tool) && files.length < 2)
       return "Add at least two files to combine.";
+    if (tool === "duplicates" && files.length < 2) return "Add at least two files, or a folder, to look for duplicates.";
+    if (tool === "file-compare" && files.length !== 2) return "Choose exactly two files to compare.";
+    if (tool === "file-split" && files.length !== 1) return "Choose one file to split.";
+    if (tool === "file-split" && (!Number.isFinite(partMb) || partMb <= 0)) return "Choose a part size.";
+    if (tool === "batch-rename" && renameProblem) return renameProblem;
     if (startSeconds === "invalid" || endSeconds === "invalid") return "Write times as seconds or minutes:seconds, such as 1:30.";
     if (typeof startSeconds === "number" && typeof endSeconds === "number" && endSeconds <= startSeconds)
       return "The end time must come after the start.";
@@ -223,6 +244,21 @@
           delete o.normalize;
         }
         break;
+      case "file-hashes":
+        o.algorithm = to;
+        delete o.to;
+        break;
+      case "duplicates":
+        o.similar = similar;
+        o.threshold = threshold;
+        break;
+      case "batch-rename":
+        Object.assign(o, renameOptions());
+        delete o.to;
+        break;
+      case "file-split":
+        o.part_bytes = Math.round(partMb * 1024 * 1024);
+        break;
       case "video-convert":
         o.preset = preset;
         if (typeof startSeconds === "number") o.start = startSeconds;
@@ -232,6 +268,35 @@
     return o;
   }
 
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  function renameOptions() {
+    const o: Record<string, unknown> = { pattern, case: letterCase, start_number: Math.max(0, Math.floor(startNumber)), digits: Math.max(0, Math.min(9, Math.floor(digits))) };
+    if (find) { o.find = find; o.replace = replaceWith; }
+    if (inPlace) o.in_place = true;
+    return o;
+  }
+  // The engine plans every rename, so the preview is exactly what will happen.
+  let previewTicket = 0;
+  $effect(() => {
+    if (tool !== "batch-rename" || !files.length || busy) { renamePreview = []; renameProblem = ""; return; }
+    const ticket = ++previewTicket;
+    const ids = files.map((f) => f.id);
+    const opts = { ...renameOptions(), preview: true };
+    const timer = setTimeout(() => {
+      void invoke<FileSaved>("run_file_tool", { tool, ids, options: opts, outputDirectoryId: null, progress: new Channel() })
+        .then((r) => { if (ticket === previewTicket) { renamePreview = r.preview ?? []; renameProblem = ""; } })
+        .catch((e) => { if (ticket === previewTicket) { renamePreview = []; renameProblem = String(e); } });
+    }, 180);
+    return () => clearTimeout(timer);
+  });
+  async function confirmRun() {
+    if (tool === "batch-rename" && inPlace) {
+      const ok = window.confirm(`Rename ${plural(files.length, "file")} in place? Their contents stay the same; only the names change.`);
+      if (!ok) return;
+    }
+    await run();
+  }
+
   // Files ---------------------------------------------------------------------------
   function accept(choice: Choice) {
     files = choice.files;
@@ -239,7 +304,7 @@
     notices = choice.rejected.map((r) => `${r.name}: ${r.message}`);
     status = files.length ? `${files.length} ${files.length === 1 ? "file" : "files"} ready.` : "";
     // Files from Home pick their own family when none is open yet.
-    if (files.length && !files.some((f) => familyForReport(f.report.family).id === family.id)) {
+    if (family.id !== "utilities" && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id)) {
       onfamily?.(familyForReport(files[0].report.family));
     }
   }
@@ -251,6 +316,21 @@
     status = "Reading your files…";
     try {
       accept(await invoke<Choice>("choose_documents", { append, extensions: family.extensions }));
+    } catch (e) {
+      error = String(e);
+      status = "";
+    } finally {
+      choosing = false;
+    }
+  }
+  async function chooseFolder(append: boolean) {
+    if (busy || choosing) return;
+    choosing = true;
+    error = "";
+    notices = [];
+    status = "Reading the folder…";
+    try {
+      accept(await invoke<Choice>("choose_document_folder", { append }));
     } catch (e) {
       error = String(e);
       status = "";
@@ -356,7 +436,12 @@
       });
       onsaved?.({ tool, title: current.title, files: used, saved });
       const n = saved.outputs.length;
-      status = `${n === 1 ? saved.outputs[0].name : `${n} results`} ready. Originals unchanged.`;
+      if (tool === "batch-rename" && inPlace) {
+        // The chosen files now have new names; choose them again to continue.
+        status = `Renamed ${plural(n, "file")}. Their contents are unchanged.`;
+        await invoke("clear_documents").catch(() => {});
+        files = [];
+      } else status = `${n === 1 ? saved.outputs[0].name : `${n} results`} ready. Originals unchanged.`;
       await tick();
       savedCard?.scrollIntoView({ block: "nearest" });
     } catch (e) {
@@ -389,11 +474,19 @@
     : tool === "data-format" ? (pretty ? "Format" : "Minify")
     : tool === "text-encoding" ? "Convert to UTF-8"
     : tool === "base64" ? (base64Mode === "encode" ? "Encode" : "Decode")
+    : tool === "batch-rename" ? (inPlace ? `Rename ${plural(files.length, "file")}` : `Copy with new names`)
+    : tool === "duplicates" ? "Find duplicates"
+    : tool === "file-compare" ? "Compare"
+    : tool === "hash-verify" ? "Verify"
+    : tool === "file-split" ? "Split"
+    : tool === "file-join" ? "Join parts"
+    : tool === "file-report" ? `Save report as ${formatLabel(to)}`
+    : tool === "file-hashes" ? `Save ${formatLabel(to)} list`
     : to ? `Save as ${formatLabel(to)}`
     : "Run",
   );
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const ordered = $derived(["document-merge", "sheet-merge", "csv-merge", "audio-merge"].includes(tool) || (combine && multi));
+  const takesFolders = $derived(family.id === "utilities" || tool === "archive-create");
 </script>
 
 {#if current}
@@ -407,6 +500,7 @@
       <span class="selection-count">{plural(files.length, "file")} selected</span>
       <button class="text-link" onclick={clearAll} disabled={busy || choosing}>Clear</button>
       <button class="choose" onclick={() => choose(true)} disabled={busy || choosing}>+ Add files</button>
+      {#if takesFolders}<button class="choose secondary" onclick={() => chooseFolder(true)} disabled={busy || choosing}>+ Add folder</button>{/if}
     </div>{/if}
   </section>
   {#if error}<div class="error" role="alert">{error}</div>{/if}
@@ -418,7 +512,10 @@
         <OperationIcon kind={current.icon} size={64} />
         <h2>{dropHover ? "Drop to add" : "Drop files here"}</h2>
         <p>or choose from your computer. Everything happens offline, and originals are never changed.</p>
-        <button class="choose" onclick={() => choose(false)} disabled={choosing}>{choosing ? "Reading…" : "Choose files"}</button>
+        <div class="empty-actions">
+          <button class="choose" onclick={() => choose(false)} disabled={choosing}>{choosing ? "Reading…" : "Choose files"}</button>
+          {#if takesFolders}<button class="choose secondary" onclick={() => chooseFolder(false)} disabled={choosing}>Choose a folder</button>{/if}
+        </div>
         <small>Opens {current.input_formats.includes("any_regular_file") ? "any file" : current.input_formats.map((f) => f.toUpperCase()).join(", ")}</small>
       </div>
     </section>
@@ -460,7 +557,7 @@
         <h2 class="inspector-title">Settings</h2>
         <fieldset disabled={busy}>
           {#if targets.length && tool !== "base64"}
-            <label class="input-row">Save as<select bind:value={to}>{#each targets as f}<option value={f}>{formatLabel(f)}</option>{/each}</select></label>
+            <label class="input-row">{tool === "file-hashes" ? "Checksum" : "Save as"}<select bind:value={to}>{#each targets as f}<option value={f}>{formatLabel(f)}</option>{/each}</select></label>
           {/if}
           {#if ["document-convert", "slides-convert", "ebook-convert", "audio-convert"].includes(tool) && multi}
             <label class="check"><input type="checkbox" bind:checked={combine} /> Combine into one file</label>
@@ -560,8 +657,55 @@
             </details>
             {#if !systemMedia}<p class="help">This computer saves audio as WAV. FLAC, AAC, ALAC, AIFF and CAF use the encoders built into macOS.</p>{/if}
           {/if}
+          {#if tool === "file-hashes" || tool === "hash-verify"}
+            <p class="help">{tool === "file-hashes" ? "Saves a list that shasum, sha256sum and Filewirl can check later. SHA-256 is the safest choice; MD5 and SHA-1 only match older lists." : "Choose a .sha256, .md5 or SHA256SUMS list. The files it names are checked in the same folder."}</p>
+          {/if}
+          {#if tool === "duplicates"}
+            <label class="check"><input type="checkbox" bind:checked={similar} /> Also find pictures that look alike</label>
+            {#if similar}<label class="input-row">Likeness<select bind:value={threshold}><option value={2}>Nearly identical</option><option value={6}>Very similar</option><option value={10}>Similar</option></select></label>{/if}
+            <p class="help">Saves a list of duplicate groups. Nothing is deleted or moved.</p>
+          {/if}
+          {#if tool === "file-compare"}
+            <p class="help">Checks every byte. Text files also get a line-by-line list of changes.</p>
+          {/if}
+          {#if tool === "file-split"}
+            <label class="input-row">Part size<select bind:value={partMb}><option value={10}>10 MB</option><option value={25}>25 MB (email)</option><option value={100}>100 MB</option><option value={650}>650 MB (CD)</option><option value={2000}>2 GB</option><option value={4000}>4 GB (FAT32)</option></select></label>
+          {/if}
+          {#if tool === "file-join"}
+            <p class="help">Choose every numbered part (.001, .002…). If Split's .sha256 list is beside them, the result is checked against it.</p>
+          {/if}
+          {#if tool === "batch-rename"}
+            <label class="input-row">Pattern<input bind:value={pattern} spellcheck="false" aria-describedby="rename-tokens" /></label>
+            <p class="help" id="rename-tokens">Use {"{name}"}, {"{n}"} for a number, {"{date}"} for the modified date and {"{folder}"}.</p>
+            <div class="files-times">
+              <label class="input-row">Find<input bind:value={find} spellcheck="false" /></label>
+              <label class="input-row">Replace with<input bind:value={replaceWith} spellcheck="false" /></label>
+            </div>
+            <details class="edit-disclosure">
+              <summary>Numbers and letter case</summary>
+              <label class="input-row">Start at<input type="number" min="0" max="999999" step="1" bind:value={startNumber} /></label>
+              <label class="input-row">Digits<select bind:value={digits}>{#each [0, 2, 3, 4] as d}<option value={d}>{d === 0 ? "As needed" : `${d} (${"0".repeat(d - 1)}1)`}</option>{/each}</select></label>
+              <label class="input-row">Letter case<select bind:value={letterCase}><option value="keep">Keep</option><option value="lower">lower case</option><option value="upper">UPPER CASE</option><option value="title">Title Case</option></select></label>
+            </details>
+            <div class="segmented" role="radiogroup" aria-label="How to rename">
+              <label><input type="radio" name="rename-mode" value={false} bind:group={inPlace} />Make renamed copies</label>
+              <label><input type="radio" name="rename-mode" value={true} bind:group={inPlace} />Rename originals</label>
+            </div>
+            {#if renamePreview.length}
+              <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+              <div class="rename-preview" role="region" aria-label="Preview of new names" tabindex="0">
+                <table>
+                  <thead><tr><th scope="col">Now</th><th scope="col">Becomes</th></tr></thead>
+                  <tbody>{#each renamePreview.slice(0, 200) as [before, after]}<tr class:same={before === after}><td>{before}</td><td>{after}</td></tr>{/each}</tbody>
+                </table>
+                {#if renamePreview.length > 200}<p class="help">And {renamePreview.length - 200} more.</p>{/if}
+              </div>
+            {/if}
+          {/if}
+          {#if !(tool === "batch-rename" && inPlace)}
           <label class="input-row">Save to<select bind:value={destination}><option value="originals">Beside the original</option><option value="folder">A folder you choose</option></select></label>
           {#if destination === "folder"}<button class="crop-reset" onclick={folder}>{directory ? `Change ${directory.name}` : "Choose output folder"}</button>{/if}
+          {/if}
           {#if manyIntoOne || files.length === 1}
             <details class="edit-disclosure">
               <summary>Advanced</summary>
@@ -570,7 +714,7 @@
           {/if}
         </fieldset>
         {#if problem && files.length}<p class="help pdf-problem">{problem}</p>{/if}
-        <button class="run" disabled={!!problem || busy} onclick={run}>{busy ? "Working…" : runLabel}</button>
+        <button class="run" disabled={!!problem || busy} onclick={confirmRun}>{busy ? "Working…" : runLabel}</button>
         {#if busy}<button class="cancel" onclick={cancel}>Cancel</button>{/if}
         {#if busy && total > 1}<progress value={completed} max={total} aria-label="Progress"></progress>{/if}
         {#if saved}
@@ -578,6 +722,9 @@
             <strong>{saved.outputs.length === 1 ? saved.outputs[0].name : `${saved.outputs.length} results`}</strong>
             <p>{formatBytes(saved.outputs.reduce((s, o) => s + o.bytes, 0))}{saved.outputs.some((o) => o.directory) ? " · folder" : ""}</p>
             {#each saved.notices as notice}<p class="help">{notice}</p>{/each}
+            {#if saved.preview?.length && tool === "duplicates"}
+              <ul class="files-results duplicates-list">{#each saved.preview.slice(0, 100) as [file, note]}<li><span>{file}</span><small>{note}</small></li>{/each}</ul>
+            {/if}
             {#if saved.outputs.length === 1}
               <button onclick={() => access("open_result", saved!.outputs[0].id)}>{saved.outputs[0].directory ? "Open folder" : "Open"}</button>
               <button onclick={() => access("reveal_result", saved!.outputs[0].id)}>Show in folder</button>

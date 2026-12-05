@@ -211,3 +211,8 @@ mod tests {
         assert_eq!(fs::read(&input).unwrap(), b"source");
     }
 }
+
+/// Rename a file without ever replacing whatever is at `destination`.
+pub(crate) fn rename_exclusive(source: &Path, destination: &Path) -> std::io::Result<()> {
+    rename_directory_exclusive(source, destination)
+}
