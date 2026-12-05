@@ -41,9 +41,16 @@ fn static_vector_renders_real_alpha_and_uses_every_raster_output_route_without_c
                 Some(filewirl_core::GifTransparency::Threshold { cutoff: 128 });
         }
         let done = run(&path, format, options).unwrap();
+        assert_eq!(done.output_bytes, fs::metadata(&done.output).unwrap().len());
+        if format == Format::Avif {
+            // The `image` crate is built with AVIF encoding only; check through Filewirl.
+            let info = inspect(&done.output, &Cancellation::default()).unwrap();
+            assert_eq!((info.width, info.height, info.has_alpha), (40, 20, true));
+            assert_eq!(fs::read_to_string(&path).unwrap(), original);
+            continue;
+        }
         let image = image::open(&done.output).unwrap();
         assert_eq!(image.dimensions(), (40, 20));
-        assert_eq!(done.output_bytes, fs::metadata(&done.output).unwrap().len());
         if matches!(
             format,
             Format::Png | Format::Webp | Format::Tiff | Format::Bmp | Format::Ico

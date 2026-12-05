@@ -376,3 +376,66 @@ fn truncated_and_corrupted_modern_files_fail_cleanly() {
         );
     }
 }
+
+fn run_with(path: &Path, to: Format, options: Options) -> Result<filewirl_core::Completed, Error> {
+    convert(
+        &Request {
+            protocol: 1,
+            input: path.into(),
+            to,
+            options,
+            output_dir: None,
+            watermark_input: None,
+        },
+        &Cancellation::default(),
+        &|_| {},
+    )
+}
+
+#[test]
+fn avif_output_round_trips_with_alpha_and_quality() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = copy(dir.path(), "source.png");
+    let done = run(&input, Format::Avif).unwrap();
+    assert_eq!(done.output.extension().unwrap(), "avif");
+    assert_eq!(done.quality, Some(70));
+    let info = inspect(&done.output, &Cancellation::default()).unwrap();
+    assert_eq!(
+        (info.format, info.width, info.height, info.has_alpha),
+        (Format::Avif, 24, 16, true)
+    );
+    let back = rgba(&run(&done.output, Format::Png).unwrap().output);
+    assert_eq!(alpha_rows(&back), (vec![255], vec![128]));
+    assert!(max_colour_error(&back, &source()) <= 8);
+    // Lower quality gives a smaller file.
+    let low = run_with(
+        &input,
+        Format::Avif,
+        Options {
+            quality: Some(20),
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    assert!(low.output_bytes < done.output_bytes);
+}
+
+#[test]
+fn avif_output_refuses_what_it_cannot_keep() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = copy(dir.path(), "source.png");
+    let mut options = Options::default();
+    options.metadata.location = true;
+    assert!(matches!(
+        run_with(&input, Format::Avif, options),
+        Err(Error::InvalidOptions(_))
+    ));
+    let options = Options {
+        target_bytes: Some(10_000),
+        ..Options::default()
+    };
+    assert!(matches!(
+        run_with(&input, Format::Avif, options),
+        Err(Error::InvalidOptions(_))
+    ));
+}

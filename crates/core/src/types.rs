@@ -37,10 +37,11 @@ pub enum Format {
     Heif,
 }
 impl Format {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Jpeg,
         Self::Png,
         Self::Webp,
+        Self::Avif,
         Self::Tiff,
         Self::Bmp,
         Self::Ico,
@@ -88,7 +89,11 @@ impl Format {
         }
     }
     pub fn supports_icc(self) -> bool {
-        !matches!(self, Self::Bmp | Self::Ico | Self::Gif | Self::Svg)
+        // AVIF output is tagged sRGB (nclx); its encoder cannot embed ICC.
+        !matches!(
+            self,
+            Self::Bmp | Self::Ico | Self::Gif | Self::Svg | Self::Avif
+        )
     }
     pub(crate) fn image_format(self) -> Result<image::ImageFormat, Error> {
         Ok(match self {
@@ -540,7 +545,9 @@ impl Options {
                     .into(),
             ));
         }
-        if matches!(to, Format::Bmp | Format::Ico | Format::Gif) && self.metadata.any() {
+        if matches!(to, Format::Bmp | Format::Ico | Format::Gif | Format::Avif)
+            && self.metadata.any()
+        {
             return Err(Error::InvalidOptions(
                 "This output format cannot retain EXIF metadata. Turn off retention or choose another format."
                     .into(),
@@ -607,12 +614,12 @@ impl Options {
                 "Target-byte compression requires JPEG or explicitly lossy WebP output.".into(),
             ));
         }
-        if to != Format::Jpeg
+        if !matches!(to, Format::Jpeg | Format::Avif)
             && !(to == Format::Webp && self.webp_compression == Some(WebpCompression::Lossy))
             && self.quality.is_some()
         {
             return Err(Error::InvalidOptions(
-                "Quality requires JPEG or explicitly lossy WebP output.".into(),
+                "Quality requires JPEG, AVIF or explicitly lossy WebP output.".into(),
             ));
         }
         if self

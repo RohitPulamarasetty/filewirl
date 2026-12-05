@@ -4,6 +4,13 @@ import { createServer } from "node:http";
 import { readFile, stat, mkdir } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
+// Output formats are one-click chips when suggested, otherwise in the searchable list.
+async function chooseFormat(page, name) {
+  const chip = page.locator(".format-quick").getByRole("button", { name, exact: true });
+  if (await chip.count()) return chip.click();
+  await page.getByRole("combobox", { name: "Output format", exact: true }).click();
+  await page.locator(".choice-popup").getByRole("option", { name: new RegExp(`^${name}\\b`) }).click();
+}
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(
@@ -726,7 +733,7 @@ try {
         "Trial numbering matches the selected image's batch position",
       );
       await page.locator(".file-item").nth(0).click();
-      await page.getByRole("button", { name: "PNG", exact: true }).click();
+      await chooseFormat(page, "PNG");
       const pngEffort = page.getByRole("combobox", {
         name: "PNG compression",
         exact: true,
@@ -757,13 +764,28 @@ try {
             `png-${width}-${theme}.png`,
           ),
         });
-      await page.getByRole("button", { name: "WebP", exact: true }).click();
+      await chooseFormat(page, "WebP");
       assert.equal(
         await pngEffort.count(),
         0,
         "PNG compression is scoped to PNG output",
       );
-      await page.getByRole("button", { name: "ICO", exact: true }).click();
+      // The format list is searchable by extension and remembers recent choices.
+      await page.getByRole("combobox", { name: "Output format", exact: true }).click();
+      await page.getByRole("combobox", { name: "Search output format" }).fill("tif");
+      assert.deepEqual(
+        await page.locator(".choice-popup [role=option] .choice-text > span").allTextContents(),
+        ["TIFF"],
+      );
+      await page.getByRole("combobox", { name: "Search output format" }).press("Escape");
+      await chooseFormat(page, "AVIF");
+      await page.getByRole("slider", { name: /AVIF quality/ }).waitFor();
+      assert.equal(
+        JSON.parse(await page.evaluate(() => localStorage.getItem("filewirl-recent-formats")))[0],
+        "avif",
+      );
+      await chooseFormat(page, "WebP");
+      await chooseFormat(page, "ICO");
       const iconSizes = page.getByRole("textbox", {
         name: "Icon sizes",
         exact: true,
@@ -819,8 +841,8 @@ try {
             `ico-${width}-${theme}.png`,
           ),
         });
-      await page.getByRole("button", { name: "WebP", exact: true }).click();
-      await page.getByRole("button", { name: "GIF", exact: true }).click();
+      await chooseFormat(page, "WebP");
+      await chooseFormat(page, "GIF");
       const gifAlpha = page.getByRole("combobox", {
         name: "GIF transparency",
         exact: true,
@@ -886,7 +908,7 @@ try {
         ),
         { mode: "preserve" },
       );
-      await page.getByRole("button", { name: "WebP", exact: true }).click();
+      await chooseFormat(page, "WebP");
       assert.equal(await gifAlpha.count(), 0);
       await page.getByRole("button", { name: "Before", exact: true }).click();
       await page
@@ -1155,7 +1177,7 @@ try {
       await page
         .getByRole("checkbox", { name: "Adjust colours", exact: true })
         .uncheck();
-      await page.getByRole("button", { name: "JPEG", exact: true }).click();
+      await chooseFormat(page, "JPEG");
       await page.getByLabel("JPEG background").evaluate((input) => {
         input.value = "#804020";
         input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1167,7 +1189,7 @@ try {
         ),
         [128, 64, 32],
       );
-      await page.getByRole("button", { name: "WebP", exact: true }).click();
+      await chooseFormat(page, "WebP");
       await page
         .getByRole("checkbox", { name: "Canvas size", exact: true })
         .check();
@@ -1492,9 +1514,9 @@ try {
           .getByText("No GPS metadata found.", { exact: false })
           .isVisible(),
       );
-      await page.getByRole("button", { name: "BMP", exact: true }).click();
+      await chooseFormat(page, "BMP");
       assert(await run.isDisabled());
-      await page.getByRole("button", { name: "WebP", exact: true }).click();
+      await chooseFormat(page, "WebP");
       const metadataAudit = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
         .analyze();
@@ -1653,7 +1675,7 @@ try {
       assert.equal(await resizeToggle.isEnabled(), true);
       await resizeToggle.check();
       await resizeToggle.uncheck();
-      await page.getByRole("button", { name: "BMP", exact: true }).click();
+      await chooseFormat(page, "BMP");
       const singleRun = page.getByRole("button", {
         name: "Create new copy",
         exact: true,
@@ -1670,13 +1692,13 @@ try {
         ),
         "srgb",
       );
-      await page.getByRole("button", { name: "TIFF", exact: true }).click();
+      await chooseFormat(page, "TIFF");
       await singleRun.click();
       assert.equal(
         await page.evaluate(() => window.__cropRequests.at(-1).format),
         "tiff",
       );
-      await page.getByRole("button", { name: "WebP", exact: true }).click();
+      await chooseFormat(page, "WebP");
       await page
         .getByRole("combobox", { name: "Colour profile", exact: true })
         .selectOption("preserve");
@@ -2129,7 +2151,7 @@ try {
           .getByRole("button", { name: "Create 2 new copies", exact: true })
           .isDisabled()),
       );
-      await page.getByRole("button", { name: "PNG", exact: true }).click();
+      await chooseFormat(page, "PNG");
       assert.equal(await byteLimit.count(), 0);
       await page
         .getByRole("button", { name: "Update edit preview", exact: true })

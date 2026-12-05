@@ -1,6 +1,16 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  type Option = { value: string; label: string; disabled?: boolean };
+  type Option = {
+    value: string;
+    label: string;
+    disabled?: boolean;
+    /** A short line under the label. */
+    description?: string;
+    /** Options with a group are listed under its heading, in first-seen order. */
+    group?: string;
+    /** Extra words search matches, such as file extensions. */
+    keywords?: string;
+  };
   let {
     value = $bindable(""),
     options,
@@ -30,8 +40,23 @@
     width = $state(160),
     height = $state(300);
   const visible = $derived(
-    options.filter((o) => o.label.toLowerCase().includes(query.toLowerCase())),
+    options.filter((o) =>
+      [o.label, o.value, o.description ?? "", o.keywords ?? ""]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+    ),
   );
+  /** Visible options in their groups, keeping each option's flat index. */
+  const sections = $derived.by(() => {
+    const out: { group?: string; items: { option: Option; index: number }[] }[] = [];
+    visible.forEach((option, index) => {
+      const last = out.at(-1);
+      if (last && last.group === option.group) last.items.push({ option, index });
+      else out.push({ group: option.group, items: [{ option, index }] });
+    });
+    return out;
+  });
   const selected = $derived(options.find((o) => o.value === value));
   async function show() {
     if (disabled) return;
@@ -197,24 +222,41 @@
           placeholder="Find an option…"
         />{/if}
       <div id={`${id}-options`} role="listbox" aria-label={label}>
-        {#each visible as option, index}<div
-            id={`${id}-${index}`}
-            role="option"
-            tabindex="-1"
-            onkeydown={keys}
-            onclick={() => choose(option)}
-            onpointerdown={(e) => e.preventDefault()}
-            aria-selected={value === option.value}
-            aria-disabled={option.disabled ?? false}
-            class:highlighted={index === active}
-            onpointermove={() => (active = index)}
-          >
-            <span>{option.label}</span>{#if option.value === value}<span
-                aria-hidden="true"
+        {#each sections as section, s}
+          {#snippet items()}
+            {#each section.items as { option, index }}<div
+                id={`${id}-${index}`}
+                role="option"
+                tabindex="-1"
+                onkeydown={keys}
+                onclick={() => choose(option)}
+                onpointerdown={(e) => e.preventDefault()}
+                aria-selected={value === option.value}
+                aria-disabled={option.disabled ?? false}
+                class:highlighted={index === active}
+                onpointermove={() => (active = index)}
               >
-                ✓
-              </span>{/if}
-          </div>{:else}<p role="status">No matching options.</p>{/each}
+                <span class="choice-text"
+                  ><span>{option.label}</span>{#if option.description}<small
+                      >{option.description}</small
+                    >{/if}</span
+                >{#if option.value === value}<span aria-hidden="true">✓</span>{/if}
+              </div>{/each}
+          {/snippet}
+          {#if section.group}<div
+              role="group"
+              aria-labelledby={`${id}-group-${s}`}
+            >
+              <div
+                id={`${id}-group-${s}`}
+                class="choice-group"
+                role="presentation"
+              >
+                {section.group}
+              </div>
+              {@render items()}
+            </div>{:else}{@render items()}{/if}
+        {:else}<p role="status">No matching options.</p>{/each}
       </div>
     </div>{/if}
 </div>
@@ -293,6 +335,22 @@
     color: inherit;
     font: inherit;
     text-align: left;
+  }
+  .choice-text {
+    display: grid;
+    gap: 2px;
+  }
+  .choice-text small {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .choice-group {
+    padding: 10px 10px 4px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
   }
   .choice-popup p {
     padding: 10px;

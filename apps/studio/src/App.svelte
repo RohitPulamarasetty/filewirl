@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tools, findTools } from "./tools";
   import ToolCatalog from "./ToolCatalog.svelte";
+  import FormatPicker, { type FormatChoice } from "./FormatPicker.svelte";
   import OperationIcon, { operationHue } from "./OperationIcon.svelte";
   import toolRegistry from "./toolRegistry.json";
   import ImagesPdfWorkspace from "./ImagesPdfWorkspace.svelte";
@@ -40,7 +41,7 @@
     | { mode: "matte" };
   type WebpCompression = "lossless" | "lossy";
   type PngCompression = "fast" | "balanced" | "high";
-  type Format = "webp" | "png" | "jpeg" | "tiff" | "bmp" | "ico" | "gif";
+  type Format = "webp" | "png" | "jpeg" | "avif" | "tiff" | "bmp" | "ico" | "gif";
   type IconImage = {
     width: number;
     height: number;
@@ -115,22 +116,35 @@
     webp: "WebP",
     png: "PNG",
     jpeg: "JPEG",
+    avif: "AVIF",
     tiff: "TIFF",
     bmp: "BMP",
     ico: "ICO",
     gif: "GIF",
   };
+  /** Output formats for the format picker, grouped and described briefly. */
+  const outputChoices: FormatChoice[] = [
+    { value: "jpeg", label: "JPEG", group: "Common", description: "Best for photographs.", keywords: "jpg jpe", recommended: true },
+    { value: "png", label: "PNG", group: "Common", description: "Lossless, with transparency.", recommended: true },
+    { value: "webp", label: "WebP", group: "Common", description: "Efficient files for the web.", recommended: true },
+    { value: "gif", label: "GIF", group: "Common", description: "Simple graphics, up to 256 colours." },
+    { value: "avif", label: "AVIF", group: "Modern", description: "Modern, very small files.", keywords: "av1 heif", recommended: true },
+    { value: "tiff", label: "TIFF", group: "Professional", description: "Lossless files for print and archiving.", keywords: "tif" },
+    { value: "bmp", label: "BMP", group: "Professional", description: "Uncompressed bitmap.", keywords: "bitmap" },
+    { value: "ico", label: "ICO", group: "Icons", description: "Windows and website icons.", keywords: "icon favicon" },
+  ];
   const formatHelp: Record<Format, string> = {
     webp: "Lossless pixels by default, with optional lossy RGB compression.",
     png: "Lossless pixels with transparency.",
     jpeg: "Smaller photos with adjustable quality and a chosen background.",
+    avif: "Modern, very small files with transparency. Saved in sRGB, without EXIF.",
     tiff: "Single-page, lossless 8-bit TIFF with supported colour profiles.",
     bmp: "Lossless sRGB bitmap. Profiled images need explicit sRGB conversion.",
     ico: "PNG-compressed icon images, up to 256 pixels. Profiled sources need explicit sRGB conversion.",
     gif: "Single-frame GIF: up to 256 colours and binary transparency. Colours may change. Animated GIF tools are still in development.",
   };
   const exportBlocked = $derived(
-    ((format === "bmp" || format === "ico" || format === "gif") &&
+    ((format === "bmp" || format === "ico" || format === "gif" || format === "avif") &&
       colourPolicy === "preserve" &&
       files.some((f) => f.info.icc)) ||
       (colourPolicy === "srgb" &&
@@ -285,7 +299,7 @@
       .join(", "),
   );
   const metadataBlocked = $derived(
-    (format === "bmp" || format === "ico" || format === "gif") && metadataKept,
+    (format === "bmp" || format === "ico" || format === "gif" || format === "avif") && metadataKept,
   );
   $effect(() => {
     if (metadataSource === "saved" && !output) metadataSource = "original";
@@ -407,6 +421,7 @@
     saturation = 0;
   }
   let quality = $state(85);
+  let avifQuality = $state(70);
   let webpCompression = $state<WebpCompression>("lossless");
   let webpQuality = $state(80);
   const webpQualityValid = $derived(
@@ -525,7 +540,7 @@
     if(id==="icons"){format="ico";colourPolicy="srgb";}
     // Settings understood from a search are shown, never run automatically.
     const understood:string[]=[];
-    if(params?.format&&["webp","png","jpeg","tiff","bmp","ico","gif"].includes(params.format)){format=params.format as Format;understood.push(`saving as ${params.format.toUpperCase()}`);}
+    if(params?.format&&["webp","png","jpeg","avif","tiff","bmp","ico","gif"].includes(params.format)){format=params.format as Format;understood.push(`saving as ${params.format.toUpperCase()}`);}
     if(params?.targetKB&&id==="compress"){targetEnabled=true;targetKB=params.targetKB;understood.push(`a ${params.targetKB} KB limit`);}
     if(params?.percent&&id==="resize"){resizeMode="percent";percent=params.percent;understood.push(`${params.percent}% size`);}
     if(params?.width&&id==="resize"){resizeMode="width";width=params.width;understood.push(`${params.width} px wide`);}
@@ -662,7 +677,9 @@
     quality:
       format === "jpeg"
         ? quality
-        : format === "webp" && webpCompression === "lossy"
+        : format === "avif"
+          ? avifQuality
+          : format === "webp" && webpCompression === "lossy"
           ? webpQuality
           : null,
     webp_compression: format === "webp" ? webpCompression : null,
@@ -1325,6 +1342,7 @@
       saturation,
       background,
       quality,
+      avifQuality,
       webpCompression,
       webpQuality,
       pngCompression,
@@ -1396,6 +1414,7 @@
     saturation = v.saturation;
     background = v.background;
     quality = v.quality;
+    avifQuality = v.avifQuality ?? 70;
     webpCompression = v.webpCompression;
     webpQuality = v.webpQuality;
     pngCompression = v.pngCompression;
@@ -1700,6 +1719,7 @@
             allowDownscale = value.allow_downscale;
           if (value.quality !== null && value.quality !== undefined) {
             if (format === "webp") webpQuality = value.quality;
+            else if (format === "avif") avifQuality = value.quality;
             else quality = value.quality;
           }
 
@@ -2388,15 +2408,7 @@
             <fieldset disabled={busy}>
               <legend class="sr-only">Image settings</legend>
               <div hidden={!["all","convert","compress","icons","metadata"].includes(imageToolId)}>
-              <div class="formats">
-                {#each ["webp", "png", "jpeg", "tiff", "bmp", "ico", "gif"] as value}<button
-                    class:active={format === value}
-                    onclick={() => (format = value as Format)}
-                    aria-pressed={format === value}
-                  >
-                    {formatLabels[value as Format]}
-                  </button>{/each}
-              </div>
+              <FormatPicker bind:value={format} formats={outputChoices} describe={false} />
               <p class="help">{formatHelp[format]}</p>
               <label class="input-row">
                 Colour profile<select bind:value={colourPolicy}>
@@ -2513,6 +2525,15 @@
                   Preview edits to compare the measured file size.
                 </p>
               {/if}
+              {#if format === "avif"}<label for="avif-quality">
+                  AVIF quality <span>{avifQuality}</span>
+                </label><input
+                  id="avif-quality"
+                  type="range"
+                  min="1"
+                  max="100"
+                  bind:value={avifQuality}
+                />{/if}
               {#if format === "jpeg"}<label class="input-row">
                   JPEG background<input type="color" bind:value={background} />
                 </label><label for="quality">

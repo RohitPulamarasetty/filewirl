@@ -38,6 +38,10 @@ jxl-oxide 0.12.6 (MIT OR Apache-2.0) for JPEG XL and hayro-jpeg2000 0.5.0
 imgref and to_method under CC0, are retained in both Rust inventories. Building
 rav1d's optional x86 assembly needs NASM; Apple silicon builds need nothing extra.
 
+AVIF output uses ravif 0.13.0 (BSD-3-Clause) with the rav1e 0.8.1 AV1 encoder
+(BSD-2-Clause), built without assembly. rav1e's AOMedia Patent License 1.0
+(its PATENTS file) is retained with its notices in both Rust inventories.
+
 HEIC and HEIF decoding uses the operating system's own codec (ImageIO on
 macOS). No HEVC decoder is bundled or distributed with Filewirl.
 

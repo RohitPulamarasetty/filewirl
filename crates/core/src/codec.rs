@@ -540,14 +540,22 @@ pub fn convert(
             encode(
                 &img,
                 request.to,
-                options.quality.unwrap_or(85),
+                options.quality.unwrap_or(if request.to == Format::Avif {
+                    AVIF_QUALITY
+                } else {
+                    85
+                }),
                 icc.as_deref(),
                 exif,
                 options.png_compression.unwrap_or(PngCompression::Fast),
             )?,
             img.width(),
             img.height(),
-            (request.to == Format::Jpeg).then_some(options.quality.unwrap_or(85)),
+            match request.to {
+                Format::Jpeg => Some(options.quality.unwrap_or(85)),
+                Format::Avif => Some(options.quality.unwrap_or(AVIF_QUALITY)),
+                _ => None,
+            },
         )
     };
     drop(img);
@@ -560,7 +568,12 @@ pub fn convert(
     {
         return Err(Error::InvalidOutput);
     }
-    if image::guess_format(&bytes).ok() != Some(request.to.image_format()?) {
+    let written = if request.to == Format::Avif {
+        crate::modern::sniff(&bytes) == Some(Format::Avif)
+    } else {
+        image::guess_format(&bytes).ok() == Some(request.to.image_format()?)
+    };
+    if !written {
         return Err(Error::InvalidOutput);
     }
     if request.to == Format::Ico {
@@ -655,6 +668,11 @@ pub fn convert(
     })
 }
 
+/// rav1e speed preset for AVIF output (0 slowest/smallest … 10 fastest).
+pub const AVIF_SPEED: u8 = 6;
+/// Default AVIF quality when none is chosen.
+pub const AVIF_QUALITY: u8 = 70;
+
 pub(crate) fn encode(
     img: &DynamicImage,
     to: Format,
@@ -679,7 +697,19 @@ pub(crate) fn encode(
                 to.extension().to_uppercase()
             )));
         }
-        Format::Avif => return Err(Error::InvalidOptions("AVIF output is unavailable.".into())),
+        Format::Avif => {
+            use image::codecs::avif::{AvifEncoder, ColorSpace};
+            // Speed 6 balances encode time and size; rav1e runs without
+            // hand-written assembly, so it builds everywhere without NASM.
+            AvifEncoder::new_with_speed_quality(&mut bytes, AVIF_SPEED, quality)
+                .with_colorspace(ColorSpace::Srgb)
+                .write_image(
+                    img.as_bytes(),
+                    img.width(),
+                    img.height(),
+                    img.color().into(),
+                )?;
+        }
         Format::Gif => return crate::gif::encode(img, &Cancellation::default()),
         Format::Ico => {
             return crate::ico::encode(img, &[], false, &Cancellation::default())
