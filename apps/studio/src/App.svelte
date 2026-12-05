@@ -4,6 +4,7 @@
   import OperationIcon, { operationHue } from "./OperationIcon.svelte";
   import toolRegistry from "./toolRegistry.json";
   import ImagesPdfWorkspace from "./ImagesPdfWorkspace.svelte";
+  import CombineWorkspace from "./CombineWorkspace.svelte";
   import AnimationWorkspace from "./AnimationWorkspace.svelte";
   import MetadataPanel from "./MetadataPanel.svelte";
   import type { MetadataPolicy, MetadataReport } from "./metadata";
@@ -497,6 +498,7 @@
     if(id==="animation"){navigateTool(3);return;}
     if(id==="checksum"){navigateTool(2);return;}
     if(id==="images-pdf"){navigateTool(7);return;}
+    if(id==="combine"){navigateTool(8);return;}
     if(pdfToolIds.includes(id)){navigateTool(6);pdfMode=id;return;}
     if(!toolRegistry.some(t=>t.id===id))return;
     remember();navigateTool(0,false);imageToolId=id;needsTool=false;
@@ -521,6 +523,9 @@
     status=`${toolRegistry.find(t=>t.id===id)?.title??"Image tools"} is ready.`;
   }
   let imagePdf = $state(false);
+  /** Combine images keeps its own order and settings while hidden. */
+  let combineImages = $state(false), combineOpened = $state(false);
+  $effect(()=>{if(combineImages)combineOpened=true;});
   let pdfOpened = $state(false);
   let hostSettings = $state(false);
   let pdfSmoke = $state(false);
@@ -919,6 +924,7 @@
     if (!dropReady) return;
     void invoke("enable_image_drop", {
       enabled: !settings && !animations && !utilities && !pdfTools && !activity && !busy && !utilityBusy,
+      append: combineImages && files.length > 0,
     }).catch(() => {
       error = "Native image drops could not start. Use Choose images.";
     });
@@ -1410,6 +1416,8 @@
           ? 5
           : imagePdf
             ? 7
+          : combineImages
+            ? 8
             : pdfTools
             ? 6
             : animations
@@ -1469,6 +1477,7 @@
     if(index===0 && !record && matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;
     if(index===4 && !matchMedia('(max-width: 850px)').matches){try{sidebarCollapsed=localStorage.getItem('filewirl-sidebar')==='compact';}catch{}}
     imagePdf = index === 7;
+    combineImages = index === 8;
     if (index === 6 && !pdfTools) pdfMode = "";
     pdfTools = index === 6;
     home = index === 4;
@@ -1811,7 +1820,7 @@
 
 <div
   class:dark
-  class:image-workspace={!needsTool && !imagePdf && !pdfTools && !home && !settings && !animations &&
+  class:image-workspace={!needsTool && !imagePdf && !combineImages && !pdfTools && !home && !settings && !animations &&
     !utilities &&
     !activity &&
     files.length > 0}
@@ -1950,7 +1959,7 @@
         {:else if activity}<span aria-current="page">{tools.find(t=>t.index===1)?.title}</span>
         {:else if utilities}<span aria-current="page">File utilities</span>
         {:else if pdfTools}{#if pdfMode}<button class="crumb" title="All PDF tools" onclick={()=>{remember();pdfMode="";}} disabled={utilityBusy}>PDF</button><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><span class="crumb-switch" aria-current="page"><ChoiceSelect label="PDF tool" value={pdfMode} quiet disabled={utilityBusy} options={toolRegistry.filter(t=>t.group==="PDF").map(t=>({value:t.id,label:t.title}))} onchange={id=>{remember();pdfMode=id;}}/></span>{:else}<span aria-current="page">PDF</span>{/if}
-        {:else}<button class="crumb" title="All image tools" onclick={()=>{if(!needsTool||imagePdf||animations){remember();navigateTool(0,false);needsTool=true;}}} disabled={busy||utilityBusy||choosing}>Images</button>{#if !needsTool||imagePdf||animations}<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>{#if files.length&&!imagePdf&&!animations}<span class="crumb-switch" aria-current="page"><ChoiceSelect label="Image tool" value={imageToolId} searchable quiet disabled={busy||choosing} options={toolSwitchOptions} onchange={id=>{if(id==='all'){remember();imageToolId='all';}else activateImageTool(id);}}/></span>{:else}<span aria-current="page">{imagePdf?"Images to PDF":animations?"Extract GIF frames":selectedTool?.title??"Image editor"}</span>{/if}{/if}{/if}
+        {:else}<button class="crumb" title="All image tools" onclick={()=>{if(!needsTool||imagePdf||combineImages||animations){remember();navigateTool(0,false);needsTool=true;}}} disabled={busy||utilityBusy||choosing}>Images</button>{#if !needsTool||imagePdf||combineImages||animations}<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>{#if files.length&&!imagePdf&&!combineImages&&!animations}<span class="crumb-switch" aria-current="page"><ChoiceSelect label="Image tool" value={imageToolId} searchable quiet disabled={busy||choosing} options={toolSwitchOptions} onchange={id=>{if(id==='all'){remember();imageToolId='all';}else activateImageTool(id);}}/></span>{:else}<span aria-current="page">{imagePdf?"Images to PDF":combineImages?"Combine images":animations?"Extract GIF frames":selectedTool?.title??"Image editor"}</span>{/if}{/if}{/if}
       </nav>
     </header>
     {#if utilities || utilityOpened}
@@ -2014,12 +2023,13 @@
       </section>
     {/if}
     {#if pdfOpened || imagePdf}<div hidden={!imagePdf}><ImagesPdfWorkspace {files} onchoose={(append=false)=>choose(append)} onsaved={(saved)=>recordHistory({operation:"images-pdf",title:"Images to PDF",files:files.length,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy} smoke={pdfSmoke}/></div>{/if}
+    {#if combineOpened || combineImages}<div hidden={!combineImages}><CombineWorkspace {files} active={combineImages} onchoose={(append=false)=>choose(append)} onsaved={(saved)=>recordHistory({operation:"combine",title:"Combine images",files:saved.images,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:saved.width,height:saved.height}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
     {#if pdfTools || pdfToolsOpened}<div hidden={!pdfTools}>
       {#if !pdfMode}<section class="heading"><div><h1 tabindex="-1">PDF tools</h1><p>Arrange, compress and protect documents. Every tool works on copies, offline.</p></div></section>
         <ToolCatalog allowed={pdfToolIds} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
       <div hidden={!pdfMode}><PdfToolsWorkspace mode={pdfWorkspaceMode} active={pdfTools && !!pdfMode} bind:busy={utilityBusy} onsaved={recordPdf}/></div>
     </div>{/if}
-    {#if !imagePdf && !home && !settings && !utilities && !animations && !pdfTools}
+    {#if !imagePdf && !combineImages && !home && !settings && !utilities && !animations && !pdfTools}
       <section class="heading">
         <div>
           {#if selectedTool && !needsTool && !activity}<span class="heading-icon"><OperationIcon kind={selectedTool.icon} size={36} /></span>{/if}

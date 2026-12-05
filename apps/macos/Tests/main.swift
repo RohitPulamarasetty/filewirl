@@ -65,6 +65,12 @@ func info(_ format: String, alpha: Bool = false, icc: Bool = false, editable: Bo
 }
 func titles(_ infos: [ImageInfo]) -> [String] { WirlAction.forSelection(infos).map(\.title) }
 check(titles([]).isEmpty, "No actions without an inspected selection")
+check(titles([info("png"), info("jpeg")]).first == "Combine", "Several images offer Combine first")
+check(!titles([info("png")]).contains("Combine"), "One image cannot be combined")
+check(
+  !titles([info("png"), info("png", icc: true)]).contains("Combine"),
+  "Profiled images are not combined without colour management")
+check(titles([info("svg"), info("png")]).contains("Combine"), "SVG artwork can be combined")
 check(!titles([info("webp")]).contains("WebP"), "Hide redundant lossless format conversion")
 check(
   !titles([info("png", alpha: true, icc: true)]).contains("JPEG"),

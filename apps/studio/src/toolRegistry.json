@@ -229,6 +229,25 @@
   },
   {
     "animation": "static_only",
+    "description": "Join images in a row, column, grid or labelled contact sheet.",
+    "group": "Create",
+    "icon": "combine",
+    "id": "combine",
+    "input_formats": [
+      "jpeg",
+      "png",
+      "webp",
+      "tiff",
+      "bmp",
+      "ico",
+      "gif",
+      "svg"
+    ],
+    "keywords": "combine merge join stitch append side by side horizontal vertical stack grid collage contact sheet montage tile panorama photos together",
+    "title": "Combine images"
+  },
+  {
+    "animation": "static_only",
     "description": "Arrange mixed images into one document or separate PDFs.",
     "group": "Create",
     "icon": "pdf",

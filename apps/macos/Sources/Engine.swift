@@ -109,6 +109,33 @@ struct Engine {
     }
     throw EngineFailure.message("The operation returned no validated result.")
   }
+  /// Joins images into one new image beside the first; originals are untouched.
+  static func combine(
+    _ files: [URL], options: [String: any Sendable], active: ActiveProcess,
+    onEvent: @escaping @Sendable (WorkerEvent) -> Void
+  ) async throws -> ConvertedFile {
+    struct Completed: Decodable { let output: String; let width: Int; let height: Int; let bytes: UInt64 }
+    struct Event: Decodable { let event: String?; let result: Completed? }
+    let payload: [String: Any] = [
+      "protocol": 1, "operation": "combine_images", "inputs": files.map(\.path),
+      "options": options, "output_dir": NSNull(),
+    ]
+    let input = try JSONSerialization.data(withJSONObject: payload)
+    let data = try await run(arguments: ["worker"], input: input, active: active, onEvent: onEvent)
+    for line in data.split(separator: 10).reversed() {
+      if let value = try? decoder().decode(Event.self, from: Data(line)), value.event == "completed",
+        let result = value.result
+      {
+        let inputBytes = files.reduce(UInt64(0)) {
+          $0 + UInt64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        return ConvertedFile(
+          input: files[0].path, output: result.output, inputBytes: inputBytes,
+          outputBytes: result.bytes, width: result.width, height: result.height)
+      }
+    }
+    throw EngineFailure.message("The combined image could not be verified.")
+  }
   private static func run(
     arguments: [String], input: Data?, active: ActiveProcess,
     onEvent: @escaping @Sendable (WorkerEvent) -> Void = { _ in }

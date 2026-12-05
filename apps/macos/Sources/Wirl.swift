@@ -72,7 +72,7 @@ struct WirlGeometry {
 struct WirlAction: Sendable {
   enum Kind: Sendable {
     case convert(String)
-    case resize, compress, rotate, metadata
+    case resize, compress, rotate, metadata, combine
     case crop(Int, Int)
   }
   let title: String
@@ -93,9 +93,16 @@ struct WirlAction: Sendable {
       values.append(
         .init(title: "JPEG", detail: iconInput ? "ICO inputs: largest image" : "Quality 85 · white background", kind: .convert("jpeg")))
     }
+    // Several images can become one: a row, beside the first image.
+    if infos.count >= 2 && infos.allSatisfy({ $0.colourEditable }) {
+      values.insert(.init(title: "Combine", detail: "One image, side by side", kind: .combine), at: 0)
+    }
     // Same-format edits cannot export SVG. Expose only explicit raster destinations.
     if svgInput {
-      return values.map { .init(title: $0.title, detail: "SVG: natural size · bundled font · new raster copy", kind: $0.kind) }
+      return values.map {
+        if case .combine = $0.kind { return $0 }
+        return .init(title: $0.title, detail: "SVG: natural size · bundled font · new raster copy", kind: $0.kind)
+      }
     }
     if iconInput || infos.contains(where: { $0.format == "gif" }) {
       values.append(.init(title: "Compress…", detail: iconInput ? "ICO inputs: largest image · JPEG or WebP size limit" : "JPEG or WebP size limit", kind: .compress))
@@ -232,6 +239,7 @@ private final class WirlView: NSView {
       case .compress: symbol = "arrow.down.right.and.arrow.up.left"
       case .rotate: symbol = "rotate.right"
       case .metadata: symbol = "doc.text.magnifyingglass"
+      case .combine: symbol = "square.grid.2x2"
       }
       button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
         .withSymbolConfiguration(.init(pointSize: 20, weight: .regular))

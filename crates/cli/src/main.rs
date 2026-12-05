@@ -46,6 +46,13 @@ enum Command {
         #[arg(long, default_value = "{}")]
         options: String,
     },
+    /// Print the combined sheet geometry for image sizes such as `640x480,300x600`.
+    CombineLayout {
+        #[arg(long)]
+        dimensions: String,
+        #[arg(long, default_value = "{}")]
+        options: String,
+    },
     /// Inspect a supported static image without converting it.
     Inspect { input: PathBuf },
     /// Create a validated image beside the input, or in an existing directory.
@@ -412,6 +419,37 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Command::CombineLayout {
+            dimensions,
+            options,
+        } => {
+            let parsed = dimensions
+                .split(',')
+                .map(|pair| {
+                    let (w, h) = pair.trim().split_once('x')?;
+                    Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?))
+                })
+                .collect::<Option<Vec<_>>>();
+            let (Some(dimensions), Ok(options)) = (
+                parsed,
+                serde_json::from_str::<filewirl_core::CombineOptions>(&options),
+            ) else {
+                emit(
+                    &json!({"error":"invalid_options","message":"Expected WIDTHxHEIGHT pairs and typed combine options."}),
+                );
+                return ExitCode::FAILURE;
+            };
+            match filewirl_core::combine_layout(&dimensions, &options) {
+                Ok(sheet) => {
+                    emit(&json!(sheet));
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    emit(&json!({"error":e.code(),"message":safe_message(&e)}));
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Command::AnimationInfo { input } => match filewirl_core::inspect_animation(&input, &cancel)
         {
             Ok(info) => {
@@ -752,13 +790,13 @@ fn main() -> ExitCode {
 fn worker(cancel: &Cancellation) -> ExitCode {
     let mut bytes = Vec::new();
     if std::io::stdin()
-        .take(65_537)
+        .take(filewirl_core::MAX_WORKER_REQUEST as u64 + 1)
         .read_to_end(&mut bytes)
         .is_err()
-        || bytes.len() > 65_536
+        || bytes.len() > filewirl_core::MAX_WORKER_REQUEST
     {
         emit(
-            &json!({"protocol":1,"event":"failed","error":"invalid_request","message":"Worker request exceeds the 64 KiB limit or could not be read."}),
+            &json!({"protocol":1,"event":"failed","error":"invalid_request","message":"Worker request exceeds the 4 MiB limit or could not be read."}),
         );
         return ExitCode::FAILURE;
     }

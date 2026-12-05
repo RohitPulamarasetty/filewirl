@@ -22,6 +22,8 @@ They are not account, subscription or usage quotas.
 - Mixed supported images to combined or individual PDFs, page ordering and rotation,
   standard/custom/image-sized pages, fit/margins/alignment, grids and page numbers.
   Lossless sRGB image storage or explicit JPEG quality; source EXIF/GPS omitted.
+- Combine images into rows, columns, grids and labelled contact sheets with a
+  live preview that uses the writer's geometry, from Studio, the CLI and Wirl.
 - Streaming SHA-256 verification.
 - macOS menu-bar Wirl and Finder Service, separate on-demand Studio,
   cancellation and safe close, native appearance, login-start settings and
@@ -37,7 +39,7 @@ They are not account, subscription or usage quotas.
    codec supports the exact bit depth, colour space and image cardinality.
 2. Animated-image editing and export with timing, loop and disposal preservation.
    Static operations must never silently discard animation.
-3. Image splitting, horizontal/vertical/grid merging and contact sheets.
+3. Image splitting into tiles, collage templates and sprite sheets.
 4. Optional local background removal and upscaling, after model provenance,
    distribution terms, quality, memory and cancellation are verified.
 
