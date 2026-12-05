@@ -359,10 +359,7 @@ fn to_unicode(e: &Embedded) -> Vec<u8> {
     for chunk in entries.chunks(100) {
         cmap.push_str(&format!("{} beginbfchar\n", chunk.len()));
         for (gid, text) in chunk {
-            let hex: String = text
-                .encode_utf16()
-                .map(|u| format!("{u:04X}"))
-                .collect();
+            let hex: String = text.encode_utf16().map(|u| format!("{u:04X}")).collect();
             cmap.push_str(&format!("<{gid:04X}> <{hex}>\n"));
         }
         cmap.push_str("endbfchar\n");

@@ -501,6 +501,7 @@ mod tests {
             }],
             source_bytes: 1,
             notices: Vec::new(),
+            preview: Vec::new(),
         };
         let json = serde_json::to_string(&saved).unwrap();
         assert!(!json.contains('/'));

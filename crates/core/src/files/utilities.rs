@@ -63,7 +63,11 @@ impl Hasher {
 }
 
 /// Stream a file through a hash, checking that it does not change meanwhile.
-pub(super) fn hash_file(path: &Path, algorithm: &str, cancel: &Cancellation) -> Result<String, Error> {
+pub(super) fn hash_file(
+    path: &Path,
+    algorithm: &str,
+    cancel: &Cancellation,
+) -> Result<String, Error> {
     let before = fs::metadata(path)?;
     let mut file = crate::open_regular(path)?;
     let mut hasher = Hasher::new(algorithm)?;
@@ -269,7 +273,19 @@ fn equivalent(format: &str, ext: &str) -> bool {
             | ("tar.gz", "tgz")
             | ("aiff", "aif")
             | ("mp4", "m4a" | "m4v" | "mov" | "3gp")
-            | ("zip", "jar" | "apk" | "ipa" | "xpi" | "whl" | "nupkg" | "kmz" | "pages" | "numbers" | "key")
+            | (
+                "zip",
+                "jar"
+                    | "apk"
+                    | "ipa"
+                    | "xpi"
+                    | "whl"
+                    | "nupkg"
+                    | "kmz"
+                    | "pages"
+                    | "numbers"
+                    | "key"
+            )
             | ("ole", "msg" | "msi")
     )
 }
@@ -288,7 +304,11 @@ pub(super) fn checksums(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
                 "Two files are named {name}. A manifest lists files by name, so choose files from one folder."
             )));
         }
-        let _ = writeln!(text, "{}  {name}", hash_file(input, &algorithm, ctx.cancel)?);
+        let _ = writeln!(
+            text,
+            "{}  {name}",
+            hash_file(input, &algorithm, ctx.cancel)?
+        );
     }
     ctx.step("Calculating checksums", total, total);
     let stem = match (&ctx.options().name, total) {
@@ -296,7 +316,13 @@ pub(super) fn checksums(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
         (None, 1) => display_name(&ctx.inputs()[0]),
         _ => "Checksums".into(),
     };
-    ctx.publish(done, text.as_bytes(), &ctx.inputs()[0], &algorithm, Some(&stem))?;
+    ctx.publish(
+        done,
+        text.as_bytes(),
+        &ctx.inputs()[0],
+        &algorithm,
+        Some(&stem),
+    )?;
     Ok(())
 }
 
@@ -320,7 +346,11 @@ pub(super) fn verify(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
     let text = super::decode_text(&super::read_bounded(manifest)?, None)?;
     let folder = manifest.parent().unwrap_or(Path::new("."));
     let mut entries = Vec::new();
-    for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+    for line in text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+    {
         let parsed = if let Some(rest) = line.split_once(" (") {
             // BSD style.
             let alg = rest.0.to_ascii_lowercase().replace('-', "");
@@ -351,7 +381,9 @@ pub(super) fn verify(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
             .into()
         });
         if !hash.chars().all(|c| c.is_ascii_hexdigit()) {
-            return Err(Error::InvalidInput(format!("{name} has a checksum that isn't hexadecimal.")));
+            return Err(Error::InvalidInput(format!(
+                "{name} has a checksum that isn't hexadecimal."
+            )));
         }
         entries.push((hash, name, alg));
     }
@@ -365,7 +397,10 @@ pub(super) fn verify(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         ctx.step("Verifying files", i, total);
         let path = Path::new(name);
         let simple = path.components().count() == 1
-            && matches!(path.components().next(), Some(std::path::Component::Normal(_)));
+            && matches!(
+                path.components().next(),
+                Some(std::path::Component::Normal(_))
+            );
         let status = if !simple {
             missing += 1;
             "SKIPPED (the name includes a folder)".to_owned()
@@ -393,8 +428,16 @@ pub(super) fn verify(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
     let summary = format!(
         "{ok} of {total} file{} matched{}{}.",
         if total == 1 { "" } else { "s" },
-        if bad > 0 { format!(", {bad} differ") } else { String::new() },
-        if missing > 0 { format!(", {missing} not found") } else { String::new() }
+        if bad > 0 {
+            format!(", {bad} differ")
+        } else {
+            String::new()
+        },
+        if missing > 0 {
+            format!(", {missing} not found")
+        } else {
+            String::new()
+        }
     );
     done.notices.push(summary.clone());
     let report = format!("{summary}\n\n{lines}");
@@ -412,11 +455,16 @@ pub(super) fn verify(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
 /// images that look alike. Reports only: nothing is deleted or moved.
 pub(super) fn duplicates(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     if ctx.inputs().len() < 2 {
-        return Err(Error::InvalidInput("Choose at least two files to compare.".into()));
+        return Err(Error::InvalidInput(
+            "Choose at least two files to compare.".into(),
+        ));
     }
     let mut by_size: BTreeMap<u64, Vec<&PathBuf>> = BTreeMap::new();
     for input in ctx.inputs() {
-        by_size.entry(fs::metadata(input)?.len()).or_default().push(input);
+        by_size
+            .entry(fs::metadata(input)?.len())
+            .or_default()
+            .push(input);
     }
     let candidates: usize = by_size.values().filter(|v| v.len() > 1).map(Vec::len).sum();
     let mut hashed = 0;
@@ -431,7 +479,12 @@ pub(super) fn duplicates(ctx: &Context, done: &mut FileToolCompleted) -> Result<
                 .push(*p);
             hashed += 1;
         }
-        exact.extend(by_hash.into_values().filter(|v| v.len() > 1).map(|v| (*size, v)));
+        exact.extend(
+            by_hash
+                .into_values()
+                .filter(|v| v.len() > 1)
+                .map(|v| (*size, v)),
+        );
     }
     exact.sort_by(|a, b| a.1[0].cmp(b.1[0]));
     let in_exact: HashSet<&PathBuf> = exact.iter().flat_map(|(_, v)| v.iter().copied()).collect();
@@ -441,7 +494,10 @@ pub(super) fn duplicates(ctx: &Context, done: &mut FileToolCompleted) -> Result<
         let images: Vec<&PathBuf> = ctx
             .inputs()
             .iter()
-            .filter(|p| super::family(&super::detect_format(p).unwrap_or_default()) == super::FileFamily::Image)
+            .filter(|p| {
+                super::family(&super::detect_format(p).unwrap_or_default())
+                    == super::FileFamily::Image
+            })
             .collect();
         let mut hashes: Vec<(&PathBuf, u64)> = Vec::new();
         for (i, p) in images.iter().enumerate() {
@@ -492,16 +548,23 @@ pub(super) fn duplicates(ctx: &Context, done: &mut FileToolCompleted) -> Result<
         similar.retain(|g| g.len() > 1 && !g.iter().all(|(p, _)| in_exact.contains(p)));
     }
     let reclaim: u64 = exact.iter().map(|(s, v)| s * (v.len() as u64 - 1)).sum();
-    let mut csv = csv_line(&["Group", "Match", "Name", "Folder", "Bytes", "Note"].map(String::from));
+    let mut csv =
+        csv_line(&["Group", "Match", "Name", "Folder", "Bytes", "Note"].map(String::from));
     for (i, (size, paths)) in exact.iter().enumerate() {
         for (k, p) in paths.iter().enumerate() {
             csv.push_str(&csv_line(&[
                 format!("{}", i + 1),
                 "Identical".into(),
                 display_name(p),
-                p.parent().map(|d| d.display().to_string()).unwrap_or_default(),
+                p.parent()
+                    .map(|d| d.display().to_string())
+                    .unwrap_or_default(),
                 size.to_string(),
-                if k == 0 { "First copy".into() } else { "Same bytes as the first copy".into() },
+                if k == 0 {
+                    "First copy".into()
+                } else {
+                    "Same bytes as the first copy".into()
+                },
             ]));
         }
     }
@@ -511,7 +574,9 @@ pub(super) fn duplicates(ctx: &Context, done: &mut FileToolCompleted) -> Result<
                 format!("{}", exact.len() + i + 1),
                 "Looks similar".into(),
                 display_name(p),
-                p.parent().map(|d| d.display().to_string()).unwrap_or_default(),
+                p.parent()
+                    .map(|d| d.display().to_string())
+                    .unwrap_or_default(),
                 fs::metadata(p).map(|m| m.len()).unwrap_or(0).to_string(),
                 format!("Picture difference {d} of 64"),
             ]));
@@ -542,9 +607,12 @@ pub(super) fn duplicates(ctx: &Context, done: &mut FileToolCompleted) -> Result<
                 .map(|p| (display_name(p), format!("Same as {}", display_name(v[0]))))
         })
         .chain(similar.iter().flat_map(|g| {
-            g.iter()
-                .skip(1)
-                .map(|(p, _)| (display_name(p), format!("Looks like {}", display_name(g[0].0))))
+            g.iter().skip(1).map(|(p, _)| {
+                (
+                    display_name(p),
+                    format!("Looks like {}", display_name(g[0].0)),
+                )
+            })
         }))
         .take(500)
         .collect();
@@ -595,7 +663,9 @@ pub(super) fn picture_hash(path: &Path, cancel: &Cancellation) -> Result<u64, Er
 /// Compare two files byte for byte; text files also get a line diff.
 pub(super) fn compare(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     let [a, b] = ctx.inputs() else {
-        return Err(Error::InvalidInput("Choose exactly two files to compare.".into()));
+        return Err(Error::InvalidInput(
+            "Choose exactly two files to compare.".into(),
+        ));
     };
     let (ma, mb) = (fs::metadata(a)?, fs::metadata(b)?);
     let mut fa = crate::open_regular(a)?;
@@ -607,7 +677,11 @@ pub(super) fn compare(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
         ctx.cancel.check()?;
         let na = read_full(&mut fa, &mut ba)?;
         let nb = read_full(&mut fb, &mut bb)?;
-        if let Some(i) = ba[..na.min(nb)].iter().zip(&bb[..na.min(nb)]).position(|(x, y)| x != y) {
+        if let Some(i) = ba[..na.min(nb)]
+            .iter()
+            .zip(&bb[..na.min(nb)])
+            .position(|(x, y)| x != y)
+        {
             first_difference = Some(offset + i as u64);
             break;
         }
@@ -650,7 +724,10 @@ pub(super) fn compare(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                     similar::ChangeTag::Equal => {}
                 }
             }
-            let line = format!("{added} line{} added and {removed} removed.", if added == 1 { "" } else { "s" });
+            let line = format!(
+                "{added} line{} added and {removed} removed.",
+                if added == 1 { "" } else { "s" }
+            );
             done.notices.push(line.clone());
             let _ = writeln!(report, "{line}\n");
             report.push_str(
@@ -696,7 +773,9 @@ pub(super) fn rename_plan(ctx: &Context) -> Result<Vec<(PathBuf, String)>, Error
     let o = ctx.options();
     let pattern = o.pattern.as_deref().unwrap_or("{name}");
     if pattern.trim().is_empty() {
-        return Err(Error::InvalidOptions("Enter a name pattern, such as {name}-{n}.".into()));
+        return Err(Error::InvalidOptions(
+            "Enter a name pattern, such as {name}-{n}.".into(),
+        ));
     }
     let start = o.start_number.unwrap_or(1);
     let digits = usize::from(o.digits.unwrap_or(0).min(9));
@@ -733,22 +812,39 @@ pub(super) fn rename_plan(ctx: &Context) -> Result<Vec<(PathBuf, String)>, Error
                 .map(|w| {
                     let mut c = w.chars();
                     c.next()
-                        .map(|f| f.to_uppercase().chain(c.flat_map(char::to_lowercase)).collect())
+                        .map(|f| {
+                            f.to_uppercase()
+                                .chain(c.flat_map(char::to_lowercase))
+                                .collect()
+                        })
                         .unwrap_or_default()
                 })
                 .collect::<Vec<String>>()
                 .join(" "),
             "keep" => new,
-            other => return Err(Error::InvalidOptions(format!("{other} isn't a letter case option."))),
+            other => {
+                return Err(Error::InvalidOptions(format!(
+                    "{other} isn't a letter case option."
+                )));
+            }
         };
         let new = new.trim().to_owned();
         let full = if ext.is_empty() || pattern.contains("{ext}") {
             new
         } else {
-            format!("{new}.{}", if o.case.as_deref() == Some("lower") { ext.to_lowercase() } else { ext.clone() })
+            format!(
+                "{new}.{}",
+                if o.case.as_deref() == Some("lower") {
+                    ext.to_lowercase()
+                } else {
+                    ext.clone()
+                }
+            )
         };
         if let Err(e) = super::validate_name(Some(&full)) {
-            return Err(Error::InvalidOptions(format!("{name} would become “{full}”. {e}")));
+            return Err(Error::InvalidOptions(format!(
+                "{name} would become “{full}”. {e}"
+            )));
         }
         // Names are compared without case, as most Mac and Windows disks do.
         let key = (input.parent().map(Path::to_path_buf), full.to_lowercase());
@@ -787,7 +883,11 @@ pub(super) fn rename(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
             out.sync_all()?;
         }
         ctx.step("Copying", total, total);
-        let folder = ctx.options().name.clone().unwrap_or_else(|| "Renamed files".into());
+        let folder = ctx
+            .options()
+            .name
+            .clone()
+            .unwrap_or_else(|| "Renamed files".into());
         ctx.publish_directory(done, stage, &plan[0].0, &folder)?;
         return Ok(());
     }
@@ -806,7 +906,14 @@ pub(super) fn rename(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
             )));
         }
     }
-    let token = format!("{:x}", u64::from(std::process::id()) ^ SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0));
+    let token = format!(
+        "{:x}",
+        u64::from(std::process::id())
+            ^ SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map(|d| d.as_nanos() as u64)
+                .unwrap_or(0)
+    );
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
     let result = (|| -> Result<(), Error> {
         for (i, (input, _)) in plan.iter().enumerate() {
@@ -899,7 +1006,11 @@ pub(super) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
     if fs::metadata(input)?.len() != len {
         return Err(Error::InputChanged);
     }
-    let _ = writeln!(manifest, "{}  {name}", hash_file(input, "sha256", ctx.cancel)?);
+    let _ = writeln!(
+        manifest,
+        "{}  {name}",
+        hash_file(input, "sha256", ctx.cancel)?
+    );
     fs::write(stage.path().join(format!("{name}.sha256")), manifest)?;
     ctx.step("Writing parts", parts as usize, parts as usize);
     done.notices.push(format!(
@@ -964,11 +1075,15 @@ pub(super) fn join(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Er
     // A manifest written by Split names the whole file; check against it.
     let manifest = parts[0].with_file_name(format!("{joined}.sha256"));
     if let Ok(text) = fs::read_to_string(&manifest) {
-        let expected = text
-            .lines()
-            .find_map(|l| l.split_once("  ").filter(|(_, n)| *n == joined).map(|(h, _)| h.to_owned()));
+        let expected = text.lines().find_map(|l| {
+            l.split_once("  ")
+                .filter(|(_, n)| *n == joined)
+                .map(|(h, _)| h.to_owned())
+        });
         match expected {
-            Some(h) if h == digest => done.notices.push("The joined file matches the checksum Split recorded.".into()),
+            Some(h) if h == digest => done
+                .notices
+                .push("The joined file matches the checksum Split recorded.".into()),
             Some(_) => {
                 return Err(Error::InvalidInput(
                     "The joined file doesn't match the checksum recorded when it was split. A part is damaged or from another file.".into(),
@@ -994,20 +1109,60 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let a = write(dir.path(), "a.txt", b"hello");
         let b = write(dir.path(), "b.bin", &[0, 1, 2]);
-        let done = run(&request("file-hashes", vec![a.clone(), b.clone()], FileToolOptions::default())).unwrap();
+        let done = run(&request(
+            "file-hashes",
+            vec![a.clone(), b.clone()],
+            FileToolOptions::default(),
+        ))
+        .unwrap();
         let manifest = &done.outputs[0].path;
         let text = fs::read_to_string(manifest).unwrap();
-        assert!(text.contains("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824  a.txt"));
-        let md5 = run(&request("file-hashes", vec![a.clone()], FileToolOptions { algorithm: Some("md5".into()), ..Default::default() })).unwrap();
-        assert!(fs::read_to_string(&md5.outputs[0].path).unwrap().starts_with("5d41402abc4b2a76b9719d911017c592"));
-        let ok = run(&request("hash-verify", vec![manifest.clone()], FileToolOptions::default())).unwrap();
+        assert!(
+            text.contains(
+                "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824  a.txt"
+            )
+        );
+        let md5 = run(&request(
+            "file-hashes",
+            vec![a.clone()],
+            FileToolOptions {
+                algorithm: Some("md5".into()),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        assert!(
+            fs::read_to_string(&md5.outputs[0].path)
+                .unwrap()
+                .starts_with("5d41402abc4b2a76b9719d911017c592")
+        );
+        let ok = run(&request(
+            "hash-verify",
+            vec![manifest.clone()],
+            FileToolOptions::default(),
+        ))
+        .unwrap();
         assert_eq!(ok.notices[0], "2 of 2 files matched.");
         fs::write(&b, [9]).unwrap();
-        let changed = run(&request("hash-verify", vec![manifest.clone()], FileToolOptions::default())).unwrap();
+        let changed = run(&request(
+            "hash-verify",
+            vec![manifest.clone()],
+            FileToolOptions::default(),
+        ))
+        .unwrap();
         assert_eq!(changed.notices[0], "1 of 2 files matched, 1 differ.");
         // A manifest cannot reach outside its folder.
-        let evil = write(dir.path(), "evil.sha256", b"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824  ../a.txt\n");
-        let refused = run(&request("hash-verify", vec![evil], FileToolOptions::default())).unwrap();
+        let evil = write(
+            dir.path(),
+            "evil.sha256",
+            b"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824  ../a.txt\n",
+        );
+        let refused = run(&request(
+            "hash-verify",
+            vec![evil],
+            FileToolOptions::default(),
+        ))
+        .unwrap();
         assert!(refused.notices[0].contains("1 not found"));
     }
     #[test]
@@ -1023,8 +1178,15 @@ mod tests {
         let p1 = dir.path().join("photo.png");
         img.save(&p1).unwrap();
         let p2 = dir.path().join("photo small.jpg");
-        image::imageops::resize(&img, 32, 24, image::imageops::FilterType::Triangle).save(&p2).unwrap();
-        let done = run(&request("duplicates", vec![a.clone(), b.clone(), c.clone(), p1.clone(), p2.clone()], FileToolOptions::default())).unwrap();
+        image::imageops::resize(&img, 32, 24, image::imageops::FilterType::Triangle)
+            .save(&p2)
+            .unwrap();
+        let done = run(&request(
+            "duplicates",
+            vec![a.clone(), b.clone(), c.clone(), p1.clone(), p2.clone()],
+            FileToolOptions::default(),
+        ))
+        .unwrap();
         assert!(done.notices[0].starts_with("1 group of identical files"));
         assert!(done.notices[1].contains("look alike"), "{:?}", done.notices);
         let csv = fs::read_to_string(&done.outputs[0].path).unwrap();
@@ -1038,12 +1200,25 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let a = write(dir.path(), "a.txt", b"one\ntwo\nthree\n");
         let b = write(dir.path(), "b.txt", b"one\n2\nthree\nfour\n");
-        let done = run(&request("file-compare", vec![a.clone(), b], FileToolOptions::default())).unwrap();
+        let done = run(&request(
+            "file-compare",
+            vec![a.clone(), b],
+            FileToolOptions::default(),
+        ))
+        .unwrap();
         assert_eq!(done.notices[0], "The files differ, first at byte 5.");
         assert_eq!(done.notices[1], "2 lines added and 1 removed.");
         let same = write(dir.path(), "c.txt", b"one\ntwo\nthree\n");
-        let done = run(&request("file-compare", vec![a, same], FileToolOptions::default())).unwrap();
-        assert_eq!(done.notices[0], "The two files are identical, byte for byte.");
+        let done = run(&request(
+            "file-compare",
+            vec![a, same],
+            FileToolOptions::default(),
+        ))
+        .unwrap();
+        assert_eq!(
+            done.notices[0],
+            "The two files are identical, byte for byte."
+        );
     }
     #[test]
     fn rename_previews_copies_and_renames_in_place_safely() {
@@ -1057,25 +1232,55 @@ mod tests {
             preview: Some(true),
             ..Default::default()
         };
-        let preview = run(&request("batch-rename", vec![a.clone(), b.clone()], options.clone())).unwrap();
-        assert_eq!(preview.preview[0], ("IMG_001.JPG".into(), "holiday 01.jpg".into()));
+        let preview = run(&request(
+            "batch-rename",
+            vec![a.clone(), b.clone()],
+            options.clone(),
+        ))
+        .unwrap();
+        assert_eq!(
+            preview.preview[0],
+            ("IMG_001.JPG".into(), "holiday 01.jpg".into())
+        );
         assert!(preview.outputs.is_empty() && a.exists());
         // Copies by default: originals stay as they are.
-        let copied = run(&request("batch-rename", vec![a.clone(), b.clone()], FileToolOptions { preview: None, ..options.clone() })).unwrap();
-        assert!(copied.outputs[0].directory && copied.outputs[0].path.join("holiday 02.jpg").is_file());
+        let copied = run(&request(
+            "batch-rename",
+            vec![a.clone(), b.clone()],
+            FileToolOptions {
+                preview: None,
+                ..options.clone()
+            },
+        ))
+        .unwrap();
+        assert!(
+            copied.outputs[0].directory && copied.outputs[0].path.join("holiday 02.jpg").is_file()
+        );
         assert!(a.exists() && b.exists());
         // Clashing names are refused before anything changes.
-        let clash = FileToolOptions { pattern: Some("same".into()), ..Default::default() };
+        let clash = FileToolOptions {
+            pattern: Some("same".into()),
+            ..Default::default()
+        };
         assert!(run(&request("batch-rename", vec![a.clone(), b.clone()], clash)).is_err());
         // Swapping two names in place works through temporary names.
-        let swap = FileToolOptions { find: Some("001".into()), replace: Some("X".into()), in_place: Some(true), ..Default::default() };
+        let swap = FileToolOptions {
+            find: Some("001".into()),
+            replace: Some("X".into()),
+            in_place: Some(true),
+            ..Default::default()
+        };
         let done = run(&request("batch-rename", vec![a.clone()], swap)).unwrap();
         assert_eq!(fs::read(dir.path().join("IMG_X.JPG")).unwrap(), b"a");
         assert!(!a.exists());
         assert_eq!(done.outputs.len(), 1);
         // An existing file outside the batch blocks the rename.
         write(dir.path(), "taken.JPG", b"t");
-        let blocked = FileToolOptions { pattern: Some("taken".into()), in_place: Some(true), ..Default::default() };
+        let blocked = FileToolOptions {
+            pattern: Some("taken".into()),
+            in_place: Some(true),
+            ..Default::default()
+        };
         assert!(run(&request("batch-rename", vec![b.clone()], blocked)).is_err());
         assert_eq!(fs::read(&b).unwrap(), b"b");
     }
@@ -1084,26 +1289,58 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let data: Vec<u8> = (0..10_000u32).map(|i| (i * 7 % 251) as u8).collect();
         let input = write(dir.path(), "movie.mp4", &data);
-        let done = run(&request("file-split", vec![input.clone()], FileToolOptions { part_bytes: Some(4096), ..Default::default() })).unwrap();
+        let done = run(&request(
+            "file-split",
+            vec![input.clone()],
+            FileToolOptions {
+                part_bytes: Some(4096),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
         let folder = &done.outputs[0].path;
-        let mut parts: Vec<PathBuf> = fs::read_dir(folder).unwrap().map(|e| e.unwrap().path()).filter(|p| !p.to_string_lossy().ends_with(".sha256")).collect();
+        let mut parts: Vec<PathBuf> = fs::read_dir(folder)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| !p.to_string_lossy().ends_with(".sha256"))
+            .collect();
         parts.sort();
         assert_eq!(parts.len(), 3);
         parts.reverse();
-        let joined = run(&request("file-join", parts.clone(), FileToolOptions::default())).unwrap();
+        let joined = run(&request(
+            "file-join",
+            parts.clone(),
+            FileToolOptions::default(),
+        ))
+        .unwrap();
         assert_eq!(fs::read(&joined.outputs[0].path).unwrap(), data);
         assert!(joined.notices[0].contains("matches"));
         // A missing part is named.
-        assert!(run(&request("file-join", vec![parts[0].clone(), parts[2].clone()], FileToolOptions::default())).is_err());
+        assert!(
+            run(&request(
+                "file-join",
+                vec![parts[0].clone(), parts[2].clone()],
+                FileToolOptions::default()
+            ))
+            .is_err()
+        );
     }
     #[test]
     fn reports_flag_mismatched_extensions() {
         let dir = tempfile::tempdir().unwrap();
         let fake = write(dir.path(), "photo.jpg", b"%PDF-1.7 not really");
-        let done = run(&request("file-report", vec![fake], FileToolOptions::default())).unwrap();
+        let done = run(&request(
+            "file-report",
+            vec![fake],
+            FileToolOptions::default(),
+        ))
+        .unwrap();
         let csv = fs::read_to_string(&done.outputs[0].path).unwrap();
         assert!(csv.contains("Named .jpg but contains PDF"), "{csv}");
         assert!(done.notices[0].contains("doesn't match"));
-        assert_eq!(date(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000)), "2023-11-14 22:13 UTC");
+        assert_eq!(
+            date(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000)),
+            "2023-11-14 22:13 UTC"
+        );
     }
 }

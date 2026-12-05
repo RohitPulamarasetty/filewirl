@@ -1029,7 +1029,7 @@
   {
     "id": "archive-create",
     "title": "Create an archive",
-    "description": "Pack files into a ZIP, TAR or TAR.GZ archive.",
+    "description": "Pack files into a ZIP, 7Z or TAR archive, with an optional password.",
     "group": "Archives",
     "category": "archives",
     "categories": [
@@ -1042,15 +1042,18 @@
     ],
     "output_formats": [
       "zip",
+      "7z",
       "tar",
-      "tar.gz"
+      "tar.gz",
+      "tar.bz2",
+      "tar.xz"
     ],
     "animation": "any"
   },
   {
     "id": "archive-extract",
     "title": "Extract an archive",
-    "description": "Unpack ZIP, TAR, TAR.GZ and GZ files into a new folder, safely.",
+    "description": "Unpack ZIP, 7Z, TAR, GZ, BZ2 and XZ files into a new folder, safely.",
     "group": "Archives",
     "category": "archives",
     "categories": [
@@ -1060,9 +1063,14 @@
     "keywords": "unzip extract unpack decompress zip tar gz tgz open archive",
     "input_formats": [
       "zip",
+      "7z",
       "tar",
       "tar.gz",
-      "gz"
+      "tar.bz2",
+      "tar.xz",
+      "gz",
+      "bz2",
+      "xz"
     ],
     "output_formats": [],
     "animation": "any"
@@ -1070,7 +1078,7 @@
   {
     "id": "archive-convert",
     "title": "Convert archives",
-    "description": "Repack a ZIP as TAR.GZ, or the other way round.",
+    "description": "Repack an archive as ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2 or TAR.XZ.",
     "group": "Archives",
     "category": "archives",
     "categories": [
@@ -1080,13 +1088,19 @@
     "keywords": "zip tar gz tgz repack convert archive format",
     "input_formats": [
       "zip",
+      "7z",
       "tar",
-      "tar.gz"
+      "tar.gz",
+      "tar.bz2",
+      "tar.xz"
     ],
     "output_formats": [
       "zip",
+      "7z",
       "tar",
-      "tar.gz"
+      "tar.gz",
+      "tar.bz2",
+      "tar.xz"
     ],
     "animation": "any"
   },

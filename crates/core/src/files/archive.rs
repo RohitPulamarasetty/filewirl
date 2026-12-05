@@ -1,4 +1,7 @@
-//! ZIP, TAR, TAR.GZ and GZ archives: create, extract, repack and list.
+//! ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2 and TAR.XZ archives, and single GZ, BZ2
+//! and XZ files: create, extract, repack and list. ZIP and 7Z can be
+//! protected with a password (AES-256); a password is used for one run and
+//! never stored.
 //!
 //! Extraction treats every archive as untrusted. Entry paths are rebuilt from
 //! their normal components only, so absolute paths and `..` can never escape
@@ -20,8 +23,87 @@ const MAX_TOTAL: u64 = 64 * 1024 * 1024 * 1024;
 const MAX_ENTRIES: usize = 1_000_000;
 const MAX_RATIO: u64 = 1000;
 
-pub(crate) const READS: &[&str] = &["zip", "tar", "tar.gz", "gz"];
-pub(crate) const WRITES: &[&str] = &["zip", "tar", "tar.gz"];
+pub(crate) const READS: &[&str] = &[
+    "zip", "7z", "tar", "tar.gz", "tar.bz2", "tar.xz", "gz", "bz2", "xz",
+];
+pub(crate) const WRITES: &[&str] = &["zip", "7z", "tar", "tar.gz", "tar.bz2", "tar.xz"];
+/// Archives with more than one entry that can be repacked.
+pub(crate) const REPACKS: &[&str] = &["zip", "7z", "tar", "tar.gz", "tar.bz2", "tar.xz"];
+/// Single compressed files, written back without their extension.
+const SINGLE: &[&str] = &["gz", "bz2", "xz"];
+
+/// A decompressing reader for a TAR variant or a single compressed file.
+fn decoder(format: &str, file: File) -> Box<dyn Read> {
+    let file = BufReader::new(file);
+    match format {
+        "tar.gz" | "gz" => Box::new(GzDecoder::new(file)),
+        "tar.bz2" | "bz2" => Box::new(bzip2::read::MultiBzDecoder::new(file)),
+        "tar.xz" | "xz" => Box::new(lzma_rust2::XzReader::new(file, true)),
+        _ => Box::new(file),
+    }
+}
+
+fn password_error(e: zip::result::ZipError, given: bool) -> Error {
+    match e {
+        zip::result::ZipError::InvalidPassword => Error::PasswordRequired(if given {
+            "That password doesn't open this archive.".into()
+        } else {
+            "This archive is password-protected. Enter its password to extract it.".into()
+        }),
+        e => super::office::zip_error(e),
+    }
+}
+
+fn sevenz_error(e: sevenz_rust2::Error, given: bool) -> Error {
+    match e {
+        sevenz_rust2::Error::PasswordRequired => Error::PasswordRequired(
+            "This archive is password-protected. Enter its password to extract it.".into(),
+        ),
+        sevenz_rust2::Error::MaybeBadPassword(_) => Error::PasswordRequired(if given {
+            "That password doesn't open this archive.".into()
+        } else {
+            "This archive is password-protected. Enter its password to extract it.".into()
+        }),
+        sevenz_rust2::Error::UnsupportedCompressionMethod(m) => Error::CodecUnavailable(format!(
+            "This 7z archive uses a compression method Filewirl can't read ({m})."
+        )),
+        e => Error::InvalidInput(format!("This 7z archive can't be read: {e}")),
+    }
+}
+
+/// Seconds since 1970 as a ZIP date (local fields, stored as UTC), if ZIP can
+/// represent it (1980 to 2107).
+fn zip_time(unix: u64) -> Option<zip::DateTime> {
+    if unix == 0 {
+        return None;
+    }
+    let days = (unix / 86_400) as i64;
+    let secs = unix % 86_400;
+    // Civil date from days since 1970 (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u8;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u8;
+    let year = (yoe + era * 400 + i64::from(month <= 2)) as u16;
+    zip::DateTime::from_date_and_time(
+        year,
+        month,
+        day,
+        (secs / 3600) as u8,
+        (secs / 60 % 60) as u8,
+        (secs % 60) as u8,
+    )
+    .ok()
+}
+
+/// Seconds since 1970 as a Windows file time, which 7z stores.
+fn nt_time(unix: u64) -> sevenz_rust2::NtTime {
+    sevenz_rust2::NtTime::from((unix + 11_644_473_600) * 10_000_000)
+}
 
 /// A safe relative path from an archive entry name, or None to skip it.
 fn safe_path(name: &str) -> Option<PathBuf> {
@@ -136,6 +218,7 @@ fn create_entry(
 fn extract_zip(
     input: &Path,
     root: &Path,
+    password: Option<&str>,
     cancel: &Cancellation,
     notices: &mut Vec<String>,
 ) -> Result<usize, Error> {
@@ -150,13 +233,22 @@ fn extract_zip(
     for i in 0..zip.len() {
         cancel.check()?;
         budget.entry()?;
-        let mut entry = zip.by_index(i).map_err(super::office::zip_error)?;
-        if entry.encrypted() {
-            return Err(Error::PasswordRequired(
-                "This ZIP is password-protected; Filewirl can't open encrypted ZIP entries yet."
-                    .into(),
-            ));
-        }
+        let encrypted = zip
+            .by_index_raw(i)
+            .map_err(super::office::zip_error)?
+            .encrypted();
+        let mut entry = match (encrypted, password) {
+            (false, _) => zip.by_index(i).map_err(super::office::zip_error)?,
+            (true, Some(p)) => zip
+                .by_index_decrypt(i, p.as_bytes())
+                .map_err(|e| password_error(e, true))?,
+            (true, None) => {
+                return Err(password_error(
+                    zip::result::ZipError::InvalidPassword,
+                    false,
+                ));
+            }
+        };
         let entry_name = entry.name().map_err(super::office::zip_error)?.into_owned();
         let Some(relative) = safe_path(&entry_name) else {
             skipped += 1;
@@ -179,7 +271,14 @@ fn extract_zip(
         let executable = entry.unix_mode().is_some_and(|m| m & 0o111 != 0);
         let (out, _) = create_entry(root, &relative, executable, &mut used)?;
         let mut out = BufWriter::new(out);
-        let written = copy_bounded(&mut entry, &mut out, &mut budget, cancel)?;
+        let written = copy_bounded(&mut entry, &mut out, &mut budget, cancel).map_err(|e| {
+            // A wrong ZipCrypto password is only noticed when the data fails its check.
+            if encrypted && matches!(e, Error::InvalidInput(_)) {
+                password_error(zip::result::ZipError::InvalidPassword, true)
+            } else {
+                e
+            }
+        })?;
         out.flush()?;
         if written != size {
             return Err(Error::InvalidInput(
@@ -257,21 +356,117 @@ fn extract_tar(
     Ok(files)
 }
 
+/// Whether a 7z entry is a link or device, from the Unix mode some writers
+/// keep in the high bits of its attributes.
+fn sevenz_special(entry: &sevenz_rust2::ArchiveEntry) -> bool {
+    let attributes = entry.windows_attributes;
+    entry.has_windows_attributes
+        && attributes & 0x8000 != 0
+        && !matches!((attributes >> 16) & 0o170000, 0o100000 | 0o040000 | 0)
+}
+
+fn sevenz_reader(
+    input: &Path,
+    password: Option<&str>,
+) -> Result<sevenz_rust2::ArchiveReader<BufReader<File>>, Error> {
+    let file = BufReader::new(crate::open_regular(input)?);
+    let secret = password.map_or_else(sevenz_rust2::Password::empty, sevenz_rust2::Password::from);
+    let mut reader = sevenz_rust2::ArchiveReader::new(file, secret)
+        .map_err(|e| sevenz_error(e, password.is_some()))?;
+    reader.set_thread_count(1);
+    Ok(reader)
+}
+
+fn extract_7z(
+    input: &Path,
+    root: &Path,
+    password: Option<&str>,
+    cancel: &Cancellation,
+    notices: &mut Vec<String>,
+) -> Result<usize, Error> {
+    let mut reader = sevenz_reader(input, password)?;
+    let mut budget = Budget {
+        total: 0,
+        entries: 0,
+    };
+    let (mut files, mut skipped) = (0, 0);
+    let mut used = HashSet::new();
+    let mut failure = None;
+    let result = reader.for_each_entries(|entry, data| {
+        let mut step = || -> Result<(), Error> {
+            cancel.check()?;
+            budget.entry()?;
+            if entry.is_anti_item() {
+                return Ok(());
+            }
+            let Some(relative) = safe_path(entry.name()) else {
+                skipped += 1;
+                return Ok(());
+            };
+            if entry.is_directory() {
+                fs::create_dir_all(root.join(&relative))?;
+                return Ok(());
+            }
+            if sevenz_special(entry) {
+                skipped += 1;
+                io::copy(data, &mut io::sink())?;
+                return Ok(());
+            }
+            let executable = entry.has_windows_attributes
+                && entry.windows_attributes & 0x8000 != 0
+                && (entry.windows_attributes >> 16) & 0o111 != 0;
+            let (out, _) = create_entry(root, &relative, executable, &mut used)?;
+            let mut out = BufWriter::new(out);
+            let written = copy_bounded(data, &mut out, &mut budget, cancel)?;
+            out.flush()?;
+            if written != entry.size() {
+                return Err(Error::InvalidInput(
+                    "The archive is damaged: an entry's size doesn't match.".into(),
+                ));
+            }
+            files += 1;
+            Ok(())
+        };
+        match step() {
+            Ok(()) => Ok(true),
+            Err(e) => {
+                failure = Some(e);
+                Ok(false)
+            }
+        }
+    });
+    if let Some(e) = failure {
+        return Err(e);
+    }
+    result.map_err(|e| sevenz_error(e, password.is_some()))?;
+    if skipped > 0 {
+        notices.push(format!(
+            "{skipped} links or unsafe paths in {} were skipped.",
+            display_name(input)
+        ));
+    }
+    Ok(files)
+}
+
+fn password<'a>(ctx: &'a Context<'_>) -> Option<&'a str> {
+    ctx.options().password.as_deref().filter(|p| !p.is_empty())
+}
+
 pub(crate) fn extract(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     let total = ctx.inputs().len();
     for (i, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
         ctx.step("extracting", i, total);
         let format = detect_format(input)?;
-        if format == "gz" {
-            // One compressed file: write it beside the archive without “.gz”.
-            let mut decoder = GzDecoder::new(BufReader::new(crate::open_regular(input)?));
+        if SINGLE.contains(&format.as_str()) {
+            // One compressed file: write it beside the archive without its extension.
+            let mut decoder = decoder(&format, crate::open_regular(input)?);
             let mut stage = ctx.stage(input)?;
             let mut budget = Budget {
                 total: 0,
                 entries: 0,
             };
-            copy_bounded(&mut decoder, stage.as_file_mut(), &mut budget, ctx.cancel)?;
+            copy_bounded(&mut *decoder, stage.as_file_mut(), &mut budget, ctx.cancel)?;
             let name = stem(input);
             let (base, ext) = match name.rsplit_once('.') {
                 Some((b, e)) if !b.is_empty() => (b.to_string(), e.to_string()),
@@ -282,28 +477,31 @@ pub(crate) fn extract(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
         }
         let stage = ctx.stage_directory(input)?;
         let files = match format.as_str() {
-            "zip" | "docx" | "xlsx" | "pptx" | "odt" | "ods" | "odp" | "epub" => {
-                extract_zip(input, stage.path(), ctx.cancel, &mut done.notices)?
-            }
-            "tar" => extract_tar(
-                BufReader::new(crate::open_regular(input)?),
+            "zip" | "docx" | "xlsx" | "pptx" | "odt" | "ods" | "odp" | "epub" => extract_zip(
+                input,
+                stage.path(),
+                password(ctx),
+                ctx.cancel,
+                &mut done.notices,
+            )?,
+            "7z" => extract_7z(
+                input,
+                stage.path(),
+                password(ctx),
+                ctx.cancel,
+                &mut done.notices,
+            )?,
+            "tar" | "tar.gz" | "tar.bz2" | "tar.xz" => extract_tar(
+                decoder(&format, crate::open_regular(input)?),
                 input,
                 stage.path(),
                 ctx.cancel,
                 &mut done.notices,
             )?,
-            "tar.gz" => extract_tar(
-                GzDecoder::new(BufReader::new(crate::open_regular(input)?)),
-                input,
-                stage.path(),
-                ctx.cancel,
-                &mut done.notices,
-            )?,
-            "7z" | "rar" | "bz2" | "xz" | "tar.bz2" | "tar.xz" => {
+            "rar" => {
                 return Err(Error::CodecUnavailable(format!(
-                    "{} is a {} archive. Filewirl extracts ZIP, TAR, TAR.GZ and GZ today.",
-                    display_name(input),
-                    format.to_uppercase()
+                    "{} is a RAR archive. RAR's decoder licence doesn't fit Filewirl's open-source licence, so RAR isn't supported. Extract it with another app, then repack it here as ZIP or 7Z.",
+                    display_name(input)
                 )));
             }
             _ => {
@@ -336,36 +534,104 @@ fn unique_name(name: &str, used: &mut HashSet<String>) -> String {
     candidate
 }
 
-enum Sink {
-    Zip(Box<ZipWriter<BufWriter<File>>>, SimpleFileOptions),
-    Tar(tar::Builder<BufWriter<File>>),
-    TarGz(tar::Builder<GzEncoder<BufWriter<File>>>),
+/// A compressed stream that must be finished to be complete.
+trait Finish: Write {
+    fn finish_stream(self: Box<Self>) -> io::Result<()>;
 }
-impl Sink {
-    fn new(kind: &str, file: File, level: u8) -> Self {
+impl Finish for BufWriter<File> {
+    fn finish_stream(mut self: Box<Self>) -> io::Result<()> {
+        self.flush()
+    }
+}
+impl Finish for GzEncoder<BufWriter<File>> {
+    fn finish_stream(self: Box<Self>) -> io::Result<()> {
+        self.finish()?.flush()
+    }
+}
+impl Finish for bzip2::write::BzEncoder<BufWriter<File>> {
+    fn finish_stream(self: Box<Self>) -> io::Result<()> {
+        self.finish()?.flush()
+    }
+}
+impl Finish for lzma_rust2::XzWriter<BufWriter<File>> {
+    fn finish_stream(self: Box<Self>) -> io::Result<()> {
+        self.finish()?.flush()
+    }
+}
+
+enum Sink<'a> {
+    Zip(
+        Box<ZipWriter<BufWriter<File>>>,
+        zip::write::FileOptions<'a, 'static, ()>,
+    ),
+    SevenZ(Box<sevenz_rust2::ArchiveWriter<BufWriter<File>>>),
+    Tar(tar::Builder<Box<dyn Finish>>),
+}
+impl<'a> Sink<'a> {
+    fn new(kind: &str, file: File, level: u8, password: Option<&'a str>) -> Result<Self, Error> {
         let out = BufWriter::new(file);
-        match kind {
+        if password.is_some() && !matches!(kind, "zip" | "7z") {
+            return Err(Error::InvalidOptions(
+                "Only ZIP and 7Z archives can have a password.".into(),
+            ));
+        }
+        Ok(match kind {
             "zip" => {
                 let method = if level == 0 {
                     zip::CompressionMethod::Stored
                 } else {
                     zip::CompressionMethod::Deflated
                 };
-                let mut options = SimpleFileOptions::default()
-                    .compression_method(method)
-                    .large_file(false)
-                    .unix_permissions(0o644);
+                let mut options: zip::write::FileOptions<'a, 'static, ()> =
+                    SimpleFileOptions::default()
+                        .compression_method(method)
+                        .large_file(false)
+                        .unix_permissions(0o644);
                 if level > 0 {
                     options = options.compression_level(Some(level.into()));
                 }
+                if let Some(p) = password {
+                    options = options.with_aes_encryption(zip::AesMode::Aes256, p);
+                }
                 Sink::Zip(Box::new(ZipWriter::new(out)), options)
             }
-            "tar" => Sink::Tar(tar_builder(out)),
-            _ => Sink::TarGz(tar_builder(GzEncoder::new(
+            "7z" => {
+                let mut writer = sevenz_rust2::ArchiveWriter::new(out)
+                    .map_err(|e| Error::InvalidInput(e.to_string()))?;
+                let lzma2: sevenz_rust2::EncoderConfiguration = if level == 0 {
+                    sevenz_rust2::EncoderMethod::COPY.into()
+                } else {
+                    sevenz_rust2::encoder_options::Lzma2Options::from_level(u32::from(level)).into()
+                };
+                let mut methods = vec![lzma2];
+                if let Some(p) = password {
+                    methods.insert(
+                        0,
+                        sevenz_rust2::encoder_options::AesEncoderOptions::new(p.into()).into(),
+                    );
+                    // File names are encrypted too.
+                    writer.set_encrypt_header(true);
+                }
+                writer.set_content_methods(methods);
+                Sink::SevenZ(Box::new(writer))
+            }
+            "tar" => Sink::Tar(tar_builder(Box::new(out))),
+            "tar.gz" => Sink::Tar(tar_builder(Box::new(GzEncoder::new(
                 out,
                 Compression::new(u32::from(level.min(9))),
+            )))),
+            "tar.bz2" => Sink::Tar(tar_builder(Box::new(bzip2::write::BzEncoder::new(
+                out,
+                bzip2::Compression::new(u32::from(level.clamp(1, 9))),
+            )))),
+            _ => Sink::Tar(tar_builder(Box::new(
+                lzma_rust2::XzWriter::new(
+                    out,
+                    lzma_rust2::XzOptions::with_preset(u32::from(level.min(9))),
+                )
+                .map_err(|e| Error::InvalidInput(e.to_string()))?,
             ))),
-        }
+        })
     }
     fn add(
         &mut self,
@@ -381,27 +647,57 @@ impl Sink {
         };
         match self {
             Sink::Zip(zip, options) => {
-                let opts = if size >= 0xFFFF_FFFF {
-                    options.large_file(true)
+                let mut opts = if size >= 0xFFFF_FFFF {
+                    (*options).large_file(true)
                 } else {
                     *options
                 };
+                if let Some(time) = zip_time(mtime) {
+                    opts = opts.last_modified_time(time);
+                }
                 zip.start_file(name, opts)
                     .map_err(super::office::zip_error)?;
                 copy_bounded(reader, zip, &mut budget, cancel)?;
             }
+            Sink::SevenZ(writer) => {
+                let mut entry = sevenz_rust2::ArchiveEntry::new_file(name);
+                if mtime > 0 {
+                    entry.has_last_modified_date = true;
+                    entry.last_modified_date = nt_time(mtime);
+                }
+                let counted = Counted {
+                    inner: reader.take(size),
+                    cancel,
+                };
+                writer
+                    .push_archive_entry(entry, Some(counted))
+                    .map_err(|e| {
+                        if cancel.check().is_err() {
+                            Error::Cancelled
+                        } else {
+                            sevenz_error(e, false)
+                        }
+                    })?;
+            }
             Sink::Tar(b) => append_tar(b, name, size, mtime, reader)?,
-            Sink::TarGz(b) => append_tar(b, name, size, mtime, reader)?,
         }
         Ok(())
     }
     fn add_dir(&mut self, name: &str) -> Result<(), Error> {
         match self {
             Sink::Zip(zip, options) => zip
-                .add_directory(name, options.unix_permissions(0o755))
+                .add_directory(name, (*options).unix_permissions(0o755))
                 .map_err(super::office::zip_error),
+            Sink::SevenZ(writer) => {
+                writer
+                    .push_archive_entry::<&[u8]>(
+                        sevenz_rust2::ArchiveEntry::new_directory(name.trim_end_matches('/')),
+                        None,
+                    )
+                    .map_err(|e| sevenz_error(e, false))?;
+                Ok(())
+            }
             Sink::Tar(b) => dir_tar(b, name),
-            Sink::TarGz(b) => dir_tar(b, name),
         }
     }
     fn finish(self) -> Result<(), Error> {
@@ -409,14 +705,28 @@ impl Sink {
             Sink::Zip(zip, _) => {
                 zip.finish().map_err(super::office::zip_error)?.flush()?;
             }
-            Sink::Tar(b) => {
-                b.into_inner()?.flush()?;
+            Sink::SevenZ(writer) => {
+                writer.finish()?.flush()?;
             }
-            Sink::TarGz(b) => {
-                b.into_inner()?.finish()?.flush()?;
+            Sink::Tar(b) => {
+                b.into_inner()?.finish_stream()?;
             }
         }
         Ok(())
+    }
+}
+
+/// A reader that stops when the run is cancelled.
+struct Counted<'c, R> {
+    inner: R,
+    cancel: &'c Cancellation,
+}
+impl<R: Read> Read for Counted<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.cancel.check().is_err() {
+            return Err(io::Error::other("cancelled"));
+        }
+        self.inner.read(buf)
     }
 }
 
@@ -471,11 +781,13 @@ pub(crate) fn create(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         to
     };
     if !WRITES.contains(&to.as_str()) {
-        return Err(Error::InvalidOptions("Choose ZIP, TAR or TAR.GZ.".into()));
+        return Err(Error::InvalidOptions(
+            "Choose ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2 or TAR.XZ.".into(),
+        ));
     }
     let first = &ctx.inputs()[0];
     let stage = ctx.stage(first)?;
-    let mut sink = Sink::new(&to, stage.reopen()?, level(ctx)?);
+    let mut sink = Sink::new(&to, stage.reopen()?, level(ctx)?, password(ctx))?;
     let mut used = HashSet::new();
     let total = ctx.inputs().len();
     for (i, input) in ctx.inputs().iter().enumerate() {
@@ -492,7 +804,14 @@ pub(crate) fn create(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         sink.add(&name, meta.len(), mtime, &mut file, ctx.cancel)?;
     }
     sink.finish()?;
-    let count = list(stage.path(), &to, &mut Vec::new(), ctx.cancel)?;
+    // Read the new archive back, with its password, before publishing it.
+    let count = list(
+        stage.path(),
+        &to,
+        password(ctx),
+        &mut Vec::new(),
+        ctx.cancel,
+    )?;
     if count != total {
         return Err(Error::InvalidOutput);
     }
@@ -512,11 +831,13 @@ pub(crate) fn create(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
 pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     let to = ctx.require_target(WRITES)?;
     let level = level(ctx)?;
+    // The password opens a protected source; the new archive is not protected.
+    let secret = password(ctx);
     for input in ctx.inputs() {
         ctx.cancel.check()?;
         let format = detect_format(input)?;
         let stage = ctx.stage(input)?;
-        let mut sink = Sink::new(&to, stage.reopen()?, level);
+        let mut sink = Sink::new(&to, stage.reopen()?, level, None)?;
         let mut skipped = 0;
         let mut used = HashSet::new();
         match format.as_str() {
@@ -525,7 +846,22 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                     .map_err(super::office::zip_error)?;
                 for i in 0..zip.len() {
                     ctx.cancel.check()?;
-                    let mut entry = zip.by_index(i).map_err(super::office::zip_error)?;
+                    let encrypted = zip
+                        .by_index_raw(i)
+                        .map_err(super::office::zip_error)?
+                        .encrypted();
+                    let mut entry = match (encrypted, secret) {
+                        (false, _) => zip.by_index(i).map_err(super::office::zip_error)?,
+                        (true, Some(p)) => zip
+                            .by_index_decrypt(i, p.as_bytes())
+                            .map_err(|e| password_error(e, true))?,
+                        (true, None) => {
+                            return Err(password_error(
+                                zip::result::ZipError::InvalidPassword,
+                                false,
+                            ));
+                        }
+                    };
                     let entry_name = entry.name().map_err(super::office::zip_error)?.into_owned();
                     let Some(path) = safe_path(&entry_name) else {
                         skipped += 1;
@@ -543,14 +879,46 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                     }
                 }
             }
-            "tar" | "tar.gz" => {
-                let file = BufReader::new(crate::open_regular(input)?);
-                let reader: Box<dyn Read> = if format == "tar" {
-                    Box::new(file)
-                } else {
-                    Box::new(GzDecoder::new(file))
-                };
-                let mut archive = tar::Archive::new(reader);
+            "7z" => {
+                let mut reader = sevenz_reader(input, secret)?;
+                let mut failure = None;
+                let result = reader.for_each_entries(|entry, data| {
+                    let mut step = || -> Result<(), Error> {
+                        ctx.cancel.check()?;
+                        if entry.is_anti_item() {
+                            return Ok(());
+                        }
+                        let Some(path) = safe_path(entry.name()) else {
+                            skipped += 1;
+                            return Ok(());
+                        };
+                        let name = path.to_string_lossy().replace('\\', "/");
+                        if entry.is_directory() {
+                            sink.add_dir(&format!("{name}/"))
+                        } else if sevenz_special(entry) {
+                            skipped += 1;
+                            io::copy(data, &mut io::sink())?;
+                            Ok(())
+                        } else {
+                            let name = unique_name(&name, &mut used);
+                            sink.add(&name, entry.size(), 0, data, ctx.cancel)
+                        }
+                    };
+                    match step() {
+                        Ok(()) => Ok(true),
+                        Err(e) => {
+                            failure = Some(e);
+                            Ok(false)
+                        }
+                    }
+                });
+                if let Some(e) = failure {
+                    return Err(e);
+                }
+                result.map_err(|e| sevenz_error(e, secret.is_some()))?;
+            }
+            "tar" | "tar.gz" | "tar.bz2" | "tar.xz" => {
+                let mut archive = tar::Archive::new(decoder(&format, crate::open_regular(input)?));
                 for entry in archive.entries()? {
                     ctx.cancel.check()?;
                     let mut entry = entry
@@ -582,13 +950,13 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
             }
             other => {
                 return Err(Error::InvalidInput(format!(
-                    "{} ({other}) can't be repacked; choose a ZIP, TAR or TAR.GZ.",
+                    "{} ({other}) can't be repacked; choose a ZIP, 7Z or TAR archive.",
                     display_name(input)
                 )));
             }
         }
         sink.finish()?;
-        list(stage.path(), &to, &mut Vec::new(), ctx.cancel)?;
+        list(stage.path(), &to, None, &mut Vec::new(), ctx.cancel)?;
         if skipped > 0 {
             done.notices.push(format!(
                 "{skipped} links or unsafe paths were left out of the new archive."
@@ -603,6 +971,7 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
 fn list(
     path: &Path,
     format: &str,
+    password: Option<&str>,
     items: &mut Vec<String>,
     cancel: &Cancellation,
 ) -> Result<usize, Error> {
@@ -633,14 +1002,23 @@ fn list(
                 }
             }
         }
-        "tar" | "tar.gz" => {
-            let file = BufReader::new(File::open(path)?);
-            let reader: Box<dyn Read> = if format == "tar" {
-                Box::new(file)
-            } else {
-                Box::new(GzDecoder::new(file))
-            };
-            let mut archive = tar::Archive::new(reader);
+        "7z" => {
+            let reader = sevenz_reader(path, password)?;
+            for entry in &reader.archive().files {
+                cancel.check()?;
+                if entry.is_anti_item() {
+                    continue;
+                }
+                if !entry.is_directory() {
+                    count += 1;
+                }
+                if items.len() < 1000 {
+                    items.push(describe(entry.name(), entry.size(), entry.is_directory()));
+                }
+            }
+        }
+        "tar" | "tar.gz" | "tar.bz2" | "tar.xz" => {
+            let mut archive = tar::Archive::new(decoder(format, File::open(path)?));
             for entry in archive.entries()? {
                 cancel.check()?;
                 let entry = entry
@@ -658,8 +1036,8 @@ fn list(
                 }
             }
         }
-        "gz" => {
-            let mut d = GzDecoder::new(BufReader::new(File::open(path)?));
+        "gz" | "bz2" | "xz" => {
+            let mut d = decoder(format, File::open(path)?);
             let n = io::copy(&mut d.by_ref().take(MAX_TOTAL), &mut io::sink())?;
             items.push(format!("1 file · {}", human(n)));
             count = 1;
@@ -700,7 +1078,17 @@ pub(crate) fn inspect(
         return Ok(());
     }
     let mut items = Vec::new();
-    let files = list(path, format, &mut items, cancel)?;
+    let files = match list(path, format, None, &mut items, cancel) {
+        // Names in a 7z with encrypted headers need the password.
+        Err(Error::PasswordRequired(_)) => {
+            report.details.push((
+                "Status".into(),
+                "Password-protected; the file list is encrypted.".into(),
+            ));
+            return Ok(());
+        }
+        other => other?,
+    };
     report.details.push(("Files".into(), files.to_string()));
     report.items = items;
     let _ = File::open(path)?.stream_position();
@@ -740,7 +1128,14 @@ mod tests {
             let archive = &made.outputs[0].path;
             let mut report_items = Vec::new();
             assert_eq!(
-                list(archive, to, &mut report_items, &Cancellation::default()).unwrap(),
+                list(
+                    archive,
+                    to,
+                    None,
+                    &mut report_items,
+                    &Cancellation::default()
+                )
+                .unwrap(),
                 2
             );
             let out = run(&request(
@@ -767,6 +1162,7 @@ mod tests {
                     list(
                         &re.outputs[0].path,
                         other,
+                        None,
                         &mut Vec::new(),
                         &Cancellation::default()
                     )
@@ -775,6 +1171,136 @@ mod tests {
                 );
             }
         }
+    }
+    #[test]
+    fn password_protected_zip_and_7z_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "secret.txt", b"only with the password");
+        for to in ["zip", "7z"] {
+            let made = run(&request(
+                "archive-create",
+                vec![a.clone()],
+                FileToolOptions {
+                    to: Some(to.into()),
+                    name: Some(format!("locked {to}")),
+                    password: Some("correct horse".into()),
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
+            let archive = made.outputs[0].path.clone();
+            // The plain text is nowhere in the file.
+            let raw = fs::read(&archive).unwrap();
+            assert!(!raw.windows(9).any(|w| w == b"only with"), "{to}");
+            for (password, opens) in [
+                (None, false),
+                (Some("wrong"), false),
+                (Some("correct horse"), true),
+            ] {
+                let out = run(&request(
+                    "archive-extract",
+                    vec![archive.clone()],
+                    FileToolOptions {
+                        password: password.map(Into::into),
+                        ..Default::default()
+                    },
+                ));
+                match (opens, out) {
+                    (true, Ok(out)) => assert_eq!(
+                        fs::read(out.outputs[0].path.join("secret.txt")).unwrap(),
+                        b"only with the password"
+                    ),
+                    (false, Err(Error::PasswordRequired(_))) => {}
+                    (opens, other) => panic!(
+                        "{to} {password:?} {opens}: {:?}",
+                        other.map(|o| o.outputs.len())
+                    ),
+                }
+            }
+            // Repacking a protected archive needs its password and writes an open one.
+            let re = run(&request(
+                "archive-convert",
+                vec![archive.clone()],
+                FileToolOptions {
+                    to: Some("tar.gz".into()),
+                    password: Some("correct horse".into()),
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
+            assert_eq!(
+                list(
+                    &re.outputs[0].path,
+                    "tar.gz",
+                    None,
+                    &mut Vec::new(),
+                    &Cancellation::default()
+                )
+                .unwrap(),
+                1
+            );
+        }
+        let refused = run(&request(
+            "archive-create",
+            vec![a],
+            FileToolOptions {
+                to: Some("tar".into()),
+                password: Some("x".into()),
+                ..Default::default()
+            },
+        ));
+        assert!(matches!(refused, Err(Error::InvalidOptions(_))));
+    }
+    #[test]
+    fn single_bz2_and_xz_files_decompress() {
+        let dir = tempfile::tempdir().unwrap();
+        let bz = dir.path().join("notes.txt.bz2");
+        let mut w =
+            bzip2::write::BzEncoder::new(File::create(&bz).unwrap(), bzip2::Compression::default());
+        w.write_all(b"bzip").unwrap();
+        w.finish().unwrap();
+        let xz = dir.path().join("data.csv.xz");
+        let mut w = lzma_rust2::XzWriter::new(
+            File::create(&xz).unwrap(),
+            lzma_rust2::XzOptions::with_preset(6),
+        )
+        .unwrap();
+        w.write_all(b"a,b\n").unwrap();
+        w.finish().unwrap();
+        for (path, name, body) in [
+            (bz, "notes.txt", &b"bzip"[..]),
+            (xz, "data.csv", &b"a,b\n"[..]),
+        ] {
+            let out = run(&request(
+                "archive-extract",
+                vec![path],
+                FileToolOptions::default(),
+            ))
+            .unwrap();
+            assert!(
+                out.outputs[0].path.ends_with(name),
+                "{:?}",
+                out.outputs[0].path
+            );
+            assert_eq!(fs::read(&out.outputs[0].path).unwrap(), body);
+        }
+    }
+    #[test]
+    fn zip_dates_follow_the_calendar() {
+        let t = zip_time(1_733_400_000).unwrap(); // 2024-12-05 12:00:00 UTC
+        assert_eq!((t.year(), t.month(), t.day(), t.hour()), (2024, 12, 5, 12));
+        assert!(zip_time(0).is_none());
+    }
+    #[test]
+    fn rar_is_explained() {
+        let dir = tempfile::tempdir().unwrap();
+        let rar = write(dir.path(), "old.rar", b"Rar!\x1a\x07\x01\x00rest");
+        let out = run(&request(
+            "archive-extract",
+            vec![rar],
+            FileToolOptions::default(),
+        ));
+        assert!(matches!(out, Err(Error::CodecUnavailable(m)) if m.contains("RAR")));
     }
     #[test]
     fn hostile_zip_entries_are_contained() {

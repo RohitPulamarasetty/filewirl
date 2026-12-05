@@ -85,7 +85,7 @@ They are not account, subscription or usage quotas.
 3. Document fidelity: images, styles and page layout in conversions, embedded
    fonts for non-Latin PDF text, legacy .doc/.ppt input, and OCR with explicit
    language requirements and recognition limits shown in previews.
-4. RAR and 7z extraction, encrypted ZIP, safe bulk naming and organization.
+4. ~~7z, encrypted ZIP, BZ2/XZ and safe bulk naming~~ (done). RAR stays out unless an open-source decoder appears.
 5. Typed presets and repeatable workflows, then explicit opt-in watch folders.
    Every automation should use the same validated operations as Studio and Wirl.
 
