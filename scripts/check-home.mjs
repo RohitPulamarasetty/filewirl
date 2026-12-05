@@ -81,6 +81,12 @@ try {
       await page.getByRole("button", { name: "Go back", exact: true }).click();
       await title.waitFor();
 
+      // Example requests fill the search and show what they would open.
+      await page.getByRole("group", { name: "Example requests" }).getByRole("button", { name: "merge pdfs", exact: true }).click();
+      assert.equal(await search.inputValue(), "merge pdfs");
+      assert.match((await page.getByRole("option").first().textContent()).trim(), /^Merge PDFs/);
+      await search.fill("");
+
       // Home search also reaches pages: a page named exactly leads the results.
       await search.fill("settings");
       assert.match((await page.getByRole("option").first().textContent()).trim(), /^Settings/);
