@@ -1,8 +1,11 @@
-//! Lays out the shared document model as a paginated PDF with the standard
-//! PDF fonts (Helvetica and Courier), so no font files are embedded and every
-//! viewer renders the same text. Characters outside Windows Latin-1 can't be
-//! drawn by those fonts; they become “?” and the caller is told how many.
+//! Lays out the shared document model as a paginated PDF. Text the standard
+//! PDF fonts (Helvetica and Courier) can draw uses them, so nothing is
+//! embedded for Western European text. Anything else is drawn with an
+//! installed font, embedded as a subset (see `pdf_fonts`). A character no
+//! installed font can draw becomes “?” and the caller is told how many.
 use super::doc::{Block, Doc, Span};
+use super::pdf_fonts;
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 use crate::Error;
 use lopdf::{
     Document, Object, Stream, StringFormat, content::Content, content::Operation, dictionary,
@@ -117,8 +120,83 @@ impl Font {
     }
 }
 
+/// Where a glyph comes from: a standard font (one WinAnsi byte) or an
+/// embedded font (a two-byte glyph id).
+#[derive(Clone, Copy, PartialEq)]
+enum Face {
+    Std(Font),
+    Embedded(usize),
+}
+impl Face {
+    fn name(self) -> Vec<u8> {
+        match self {
+            Face::Std(font) => font.name().to_vec(),
+            Face::Embedded(i) => pdf_fonts::Fonts::name(i),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Glyph {
+    face: Face,
+    code: u16,
+    /// Advance in points after shaping.
+    width: f32,
+    /// Advance in points the PDF's width table gives the glyph.
+    nominal: f32,
+}
+
+fn std_glyph(font: Font, byte: u8, size: f32) -> Glyph {
+    let width = font.width(byte) * size / 1000.0;
+    Glyph {
+        face: Face::Std(font),
+        code: u16::from(byte),
+        width,
+        nominal: width,
+    }
+}
+
+fn style(font: Font) -> pdf_fonts::Style {
+    pdf_fonts::Style {
+        bold: matches!(font, Font::Bold | Font::BoldItalic),
+        italic: matches!(font, Font::Italic | Font::BoldItalic),
+        mono: font == Font::Mono,
+    }
+}
+
+fn is_rtl(c: char) -> bool {
+    matches!(c, '\u{0590}'..='\u{08FF}' | '\u{FB1D}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFF}' | '\u{10800}'..='\u{10FFF}' | '\u{1E800}'..='\u{1EFFF}')
+}
+
+/// Display order of words with these bidi levels (rule L2 of UAX #9).
+fn visual_order(levels: &[u8]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..levels.len()).collect();
+    let max = levels.iter().copied().max().unwrap_or(0);
+    let lowest_odd = levels
+        .iter()
+        .copied()
+        .filter(|l| l % 2 == 1)
+        .min()
+        .unwrap_or(max + 1);
+    for level in (lowest_odd..=max).rev() {
+        let mut i = 0;
+        while i < order.len() {
+            if levels[order[i]] >= level {
+                let start = i;
+                while i < order.len() && levels[order[i]] >= level {
+                    i += 1;
+                }
+                order[start..i].reverse();
+            } else {
+                i += 1;
+            }
+        }
+    }
+    order
+}
+
 struct Word {
-    bytes: Vec<u8>,
+    glyphs: Vec<Glyph>,
     font: Font,
     size: f32,
     width: f32,
@@ -126,6 +204,11 @@ struct Word {
     /// A space follows this word.
     space: bool,
     newline: bool,
+    text: String,
+    /// Bidi embedding level; odd is right to left.
+    level: u8,
+    /// The paragraph reads right to left.
+    rtl: bool,
 }
 
 pub(crate) struct Layout {
@@ -143,6 +226,7 @@ struct Writer<'a> {
     layout: &'a mut Layout,
     pages: Vec<Page>,
     y: f32,
+    fonts: pdf_fonts::Fonts,
 }
 
 impl Writer<'_> {
@@ -167,19 +251,109 @@ impl Writer<'_> {
     fn ops(&mut self) -> &mut Vec<Operation> {
         &mut self.pages.last_mut().expect("page").ops
     }
-    fn encode(&mut self, text: &str) -> Vec<u8> {
-        text.chars()
-            .filter(|c| !matches!(c, '\u{200B}' | '\u{FEFF}' | '\u{00AD}'))
-            .map(|c| {
-                win_ansi(c).unwrap_or_else(|| {
-                    self.layout.replaced += 1;
-                    b'?'
-                })
+    fn shaped(&mut self, font: usize, text: &str, size: f32) -> Vec<Glyph> {
+        self.fonts
+            .shape(font, text)
+            .into_iter()
+            .map(|g| Glyph {
+                face: Face::Embedded(font),
+                code: g.gid,
+                width: g.advance * size / 1000.0,
+                nominal: g.nominal * size / 1000.0,
             })
             .collect()
     }
+    fn flush(&mut self, out: &mut Vec<Glyph>, run: &mut String, font: Option<usize>, size: f32) {
+        if let Some(f) = font
+            && !run.is_empty()
+        {
+            out.extend(self.shaped(f, run, size));
+        }
+        run.clear();
+    }
+    /// Glyphs for one word: standard fonts where they can draw it, an
+    /// installed font for the rest, “?” where nothing can.
+    fn glyphs(&mut self, text: &str, font: Font, size: f32) -> Vec<Glyph> {
+        let text: String = text
+            .nfc()
+            .filter(|c| !matches!(c, '\u{200B}' | '\u{FEFF}' | '\u{00AD}'))
+            .collect();
+        // A base character with its combining marks stays together.
+        let mut clusters: Vec<&str> = Vec::new();
+        let mut start = 0;
+        for (i, c) in text.char_indices() {
+            if i > 0 && !is_combining_mark(c) && !pdf_fonts::ignorable(c) {
+                clusters.push(&text[start..i]);
+                start = i;
+            }
+        }
+        if start < text.len() {
+            clusters.push(&text[start..]);
+        }
+        let standard = |cluster: &str| cluster.chars().all(|c| win_ansi(c).is_some());
+        let plain = |cluster: &str, out: &mut Vec<Glyph>| {
+            out.extend(
+                cluster
+                    .chars()
+                    .filter_map(win_ansi)
+                    .map(|b| std_glyph(font, b, size)),
+            );
+        };
+        let mut out = Vec::new();
+        if clusters.iter().all(|c| standard(c)) {
+            for cluster in clusters {
+                plain(cluster, &mut out);
+            }
+            return out;
+        }
+        let style = style(font);
+        // One font for the whole word looks consistent when one has it all.
+        if let Some(f) = self.fonts.find(&text, style, None) {
+            return self.shaped(f, &text, size);
+        }
+        let mut run = String::new();
+        let mut run_font = None;
+        for cluster in clusters {
+            if standard(cluster) {
+                self.flush(&mut out, &mut run, run_font, size);
+                plain(cluster, &mut out);
+                continue;
+            }
+            match self.fonts.find(cluster, style, run_font) {
+                Some(f) => {
+                    if Some(f) != run_font {
+                        self.flush(&mut out, &mut run, run_font, size);
+                        run_font = Some(f);
+                    }
+                    run.push_str(cluster);
+                }
+                None => {
+                    self.flush(&mut out, &mut run, run_font, size);
+                    self.layout.replaced += 1;
+                    out.push(std_glyph(font, b'?', size));
+                }
+            }
+        }
+        self.flush(&mut out, &mut run, run_font, size);
+        out
+    }
+    fn word(&mut self, text: &str, font: Font, size: f32, link: Option<String>, space: bool) -> Word {
+        let glyphs = self.glyphs(text, font, size);
+        Word {
+            width: glyphs.iter().map(|g| g.width).sum(),
+            glyphs,
+            font,
+            size,
+            link,
+            space,
+            newline: false,
+            text: text.to_owned(),
+            level: 0,
+            rtl: false,
+        }
+    }
     fn words(&mut self, spans: &[Span], size: f32, bold: bool, italic: bool) -> Vec<Word> {
-        let mut words = Vec::new();
+        let mut words: Vec<Word> = Vec::new();
         for span in spans {
             let font = Font::of(span, bold, italic);
             let size = if font == Font::Mono {
@@ -191,26 +365,14 @@ impl Writer<'_> {
                 if li > 0
                     && let Some(last) = words.last_mut()
                 {
-                    let last: &mut Word = last;
                     last.newline = true;
                 }
                 let mut current = String::new();
-                let chars = line.chars().peekable();
-                for c in chars {
+                for c in line.chars() {
                     if c == ' ' || c == '\t' {
                         if !current.is_empty() || font == Font::Mono {
-                            let bytes = self.encode(&current);
-                            let width =
-                                bytes.iter().map(|b| font.width(*b)).sum::<f32>() * size / 1000.0;
-                            words.push(Word {
-                                bytes,
-                                font,
-                                size,
-                                width,
-                                link: span.link.clone(),
-                                space: true,
-                                newline: false,
-                            });
+                            let word = self.word(&current, font, size, span.link.clone(), true);
+                            words.push(word);
                             current.clear();
                         } else if let Some(last) = words.last_mut() {
                             last.space = true;
@@ -220,18 +382,24 @@ impl Writer<'_> {
                     }
                 }
                 if !current.is_empty() {
-                    let bytes = self.encode(&current);
-                    let width = bytes.iter().map(|b| font.width(*b)).sum::<f32>() * size / 1000.0;
-                    words.push(Word {
-                        bytes,
-                        font,
-                        size,
-                        width,
-                        link: span.link.clone(),
-                        space: false,
-                        newline: false,
-                    });
+                    let word = self.word(&current, font, size, span.link.clone(), false);
+                    words.push(word);
                 }
+            }
+        }
+        if words.iter().any(|w| w.text.chars().any(is_rtl)) {
+            let mut joined = String::new();
+            let mut starts = Vec::new();
+            for w in &words {
+                starts.push(joined.len());
+                joined.push_str(&w.text);
+                joined.push(' ');
+            }
+            let info = unicode_bidi::BidiInfo::new(&joined, None);
+            let rtl = info.paragraphs.first().is_some_and(|p| p.level.is_rtl());
+            for (w, s) in words.iter_mut().zip(starts) {
+                w.level = info.levels.get(s).map_or(0, |l| l.number());
+                w.rtl = rtl;
             }
         }
         words
@@ -243,7 +411,7 @@ impl Writer<'_> {
         words: Vec<Word>,
         indent: f32,
         leading: f32,
-        prefix: Option<(Vec<u8>, Font, f32)>,
+        prefix: Option<Word>,
         grey: bool,
     ) {
         let max = self.width() - indent;
@@ -251,15 +419,14 @@ impl Writer<'_> {
         let mut used = 0.0;
         for mut word in words {
             // A word wider than the line is broken into pieces that fit.
-            while word.width > max && word.bytes.len() > 1 {
+            while word.width > max && word.glyphs.len() > 1 {
                 let mut take = 0;
                 let mut w = 0.0;
-                for (i, b) in word.bytes.iter().enumerate() {
-                    let cw = word.font.width(*b) * word.size / 1000.0;
-                    if w + cw > max - used && i > 0 {
+                for (i, g) in word.glyphs.iter().enumerate() {
+                    if w + g.width > max - used && i > 0 {
                         break;
                     }
-                    w += cw;
+                    w += g.width;
                     take = i + 1;
                 }
                 if take == 0 || used > 0.0 && take < 2 {
@@ -267,22 +434,23 @@ impl Writer<'_> {
                     used = 0.0;
                     continue;
                 }
-                let rest = word.bytes.split_off(take);
+                let rest = word.glyphs.split_off(take);
                 let piece = Word {
-                    bytes: std::mem::replace(&mut word.bytes, rest),
+                    glyphs: std::mem::replace(&mut word.glyphs, rest),
                     font: word.font,
                     size: word.size,
                     width: w,
                     link: word.link.clone(),
                     space: false,
                     newline: false,
+                    text: String::new(),
+                    level: word.level,
+                    rtl: word.rtl,
                 };
                 lines.last_mut().unwrap().push(piece);
                 lines.push(Vec::new());
                 used = 0.0;
-                word.width = word.bytes.iter().map(|b| word.font.width(*b)).sum::<f32>()
-                    * word.size
-                    / 1000.0;
+                word.width = word.glyphs.iter().map(|g| g.width).sum();
             }
             let space = word.font.width(b' ') * word.size / 1000.0;
             if used > 0.0 && used + word.width > max {
@@ -298,6 +466,7 @@ impl Writer<'_> {
             }
         }
         let mut first = true;
+        let grey_colour = grey.then_some([0.33, 0.33, 0.33]);
         for line in lines {
             let height = line
                 .iter()
@@ -310,13 +479,36 @@ impl Writer<'_> {
             self.y -= height;
             let baseline = self.y + height * 0.28;
             let mut x = self.layout.margin + indent;
-            if first && let Some((bytes, font, size)) = &prefix {
-                let width = bytes.iter().map(|b| font.width(*b)).sum::<f32>() * size / 1000.0;
-                self.text_at(bytes.clone(), *font, *size, x - width - 6.0, baseline, grey);
+            if first && let Some(p) = &prefix {
+                self.text_at_colour(&p.glyphs, p.size, x - p.width - 6.0, baseline, grey_colour);
             }
             first = false;
-            for word in line {
-                let space = word.font.width(b' ') * word.size / 1000.0;
+            let spacing = |w: &Word| w.font.width(b' ') * w.size / 1000.0;
+            // Right-to-left paragraphs line up on the right margin.
+            if line.first().is_some_and(|w| w.rtl) {
+                let n = line.len();
+                let width: f32 = line
+                    .iter()
+                    .enumerate()
+                    .map(|(i, w)| w.width + if w.space && i + 1 < n { spacing(w) } else { 0.0 })
+                    .sum();
+                x += (max - width).max(0.0);
+            }
+            let order = if line.iter().any(|w| w.level % 2 == 1) {
+                visual_order(&line.iter().map(|w| w.level).collect::<Vec<_>>())
+            } else {
+                (0..line.len()).collect()
+            };
+            let rtl = line.first().is_some_and(|w| w.rtl);
+            let last = line.len().saturating_sub(1);
+            for i in order {
+                let word = &line[i];
+                // Right to left, the space that follows a word sits on its left.
+                let gap = if word.space && i != last { spacing(word) } else { 0.0 };
+                let before = rtl || word.level % 2 == 1;
+                if before {
+                    x += gap;
+                }
                 if let Some(url) = &word.link {
                     let rect = [
                         x,
@@ -330,52 +522,64 @@ impl Writer<'_> {
                         .links
                         .push((rect, url.clone()));
                 }
-                let blue = word.link.is_some();
-                self.text_at_colour(
-                    word.bytes,
-                    word.font,
-                    word.size,
-                    x,
-                    baseline,
-                    if blue {
-                        Some([0.02, 0.33, 0.76])
-                    } else if grey {
-                        Some([0.33, 0.33, 0.33])
-                    } else {
-                        None
-                    },
-                );
-                x += word.width + if word.space { space } else { 0.0 };
+                let colour = if word.link.is_some() {
+                    Some([0.02, 0.33, 0.76])
+                } else {
+                    grey_colour
+                };
+                self.text_at_colour(&word.glyphs, word.size, x, baseline, colour);
+                x += word.width + if before { 0.0 } else { gap };
             }
         }
     }
 
-    fn text_at(&mut self, bytes: Vec<u8>, font: Font, size: f32, x: f32, y: f32, grey: bool) {
-        self.text_at_colour(bytes, font, size, x, y, grey.then_some([0.33, 0.33, 0.33]));
-    }
     fn text_at_colour(
         &mut self,
-        bytes: Vec<u8>,
-        font: Font,
+        glyphs: &[Glyph],
         size: f32,
         x: f32,
         y: f32,
         colour: Option<[f32; 3]>,
     ) {
+        if glyphs.is_empty() {
+            return;
+        }
         let ops = self.ops();
         ops.push(Operation::new("BT", vec![]));
         if let Some([r, g, b]) = colour {
             ops.push(Operation::new("rg", vec![r.into(), g.into(), b.into()]));
         }
-        ops.push(Operation::new(
-            "Tf",
-            vec![Object::Name(font.name().to_vec()), size.into()],
-        ));
         ops.push(Operation::new("Td", vec![x.into(), y.into()]));
-        ops.push(Operation::new(
-            "Tj",
-            vec![Object::String(bytes, StringFormat::Literal)],
-        ));
+        for run in glyphs.chunk_by(|a, b| a.face == b.face) {
+            let face = run[0].face;
+            let format = match face {
+                Face::Std(_) => StringFormat::Literal,
+                Face::Embedded(_) => StringFormat::Hexadecimal,
+            };
+            ops.push(Operation::new(
+                "Tf",
+                vec![Object::Name(face.name()), size.into()],
+            ));
+            let mut array = Vec::new();
+            let mut bytes = Vec::new();
+            for g in run {
+                match face {
+                    Face::Std(_) => bytes.push(g.code as u8),
+                    Face::Embedded(_) => bytes.extend(g.code.to_be_bytes()),
+                }
+                // Shaping can change an advance (kerning, joining forms);
+                // TJ moves the next glyph to where shaping put it.
+                let adjust = (g.nominal - g.width) * 1000.0 / size;
+                if adjust.abs() > 0.01 {
+                    array.push(Object::String(std::mem::take(&mut bytes), format));
+                    array.push(Object::Real(f64::from(adjust)));
+                }
+            }
+            if !bytes.is_empty() {
+                array.push(Object::String(bytes, format));
+            }
+            ops.push(Operation::new("TJ", vec![Object::Array(array)]));
+        }
         ops.push(Operation::new("ET", vec![]));
         if colour.is_some() {
             ops.push(Operation::new("rg", vec![0.into(), 0.into(), 0.into()]));
@@ -410,6 +614,7 @@ pub(crate) fn write_pdf(doc: &Doc, layout: &mut Layout) -> Result<Vec<u8>, Error
         layout,
         pages: Vec::new(),
         y: 0.0,
+        fonts: pdf_fonts::Fonts::default(),
     };
     w.new_page();
     let mut numbers = [0u32; 9];
@@ -441,13 +646,20 @@ pub(crate) fn write_pdf(doc: &Doc, layout: &mut Layout) -> Result<Vec<u8>, Error
                 } else {
                     ["•", "–", "•"][level % 3].to_string()
                 };
-                let marker = w.encode(&marker);
+                let marker = Span {
+                    text: marker,
+                    ..Span::default()
+                };
+                let marker = w
+                    .words(std::slice::from_ref(&marker), 11.0, false, false)
+                    .into_iter()
+                    .next();
                 let words = w.words(spans, 11.0, false, false);
                 w.paragraph(
                     words,
                     20.0 + 18.0 * level as f32,
                     16.0,
-                    Some((marker, Font::Regular, 11.0)),
+                    marker,
                     false,
                 );
                 w.y -= 2.0;
@@ -556,10 +768,9 @@ pub(crate) fn write_pdf(doc: &Doc, layout: &mut Layout) -> Result<Vec<u8>, Error
             Block::PageBreak => w.new_page(),
         }
     }
-    let replaced = w.layout.replaced;
     let page_size = w.layout.page;
     let pages = w.pages;
-    let _ = replaced;
+    let embedded = w.fonts;
     let mut pdf = Document::with_version("1.7");
     let pages_id = pdf.new_object_id();
     let mut fonts = lopdf::Dictionary::new();
@@ -571,6 +782,9 @@ pub(crate) fn write_pdf(doc: &Doc, layout: &mut Layout) -> Result<Vec<u8>, Error
         ("F5", "Courier"),
     ] {
         let id = pdf.add_object(dictionary! {"Type"=>"Font","Subtype"=>"Type1","BaseFont"=>base,"Encoding"=>"WinAnsiEncoding"});
+        fonts.set(name, id);
+    }
+    for (name, id) in embedded.write(&mut pdf) {
         fonts.set(name, id);
     }
     let resources = pdf.add_object(dictionary! {"Font"=>fonts});
@@ -668,12 +882,48 @@ mod tests {
             replaced: 0,
         };
         let bytes = write_pdf(&doc, &mut layout).unwrap();
-        assert_eq!(layout.replaced, 2);
+        // 漢字 needs an installed font; without one each becomes “?”.
+        if !pdf_fonts::any_installed() {
+            assert_eq!(layout.replaced, 2);
+        }
         let pdf = Document::load_mem(&bytes).unwrap();
         assert!(pdf.get_pages().len() >= 4);
         let text = pdf.extract_text(&[1]).unwrap();
         assert!(text.contains("Title"));
         assert!(String::from_utf8_lossy(&bytes).contains("/URI"));
+    }
+    #[test]
+    fn draws_other_scripts_with_embedded_subsets() {
+        if !pdf_fonts::any_installed() {
+            return;
+        }
+        let md = "# Ελληνικά\n\nПривет мир. Zażółć gęślą jaźń. 漢字かな 한국어.\n\nمرحبا بالعالم 123\n\nनमस्ते दुनिया\n\n`код ∑ → ✓`\n";
+        let doc = from_markdown(md);
+        let mut layout = Layout {
+            page: (595.28, 841.89),
+            margin: 56.0,
+            replaced: 0,
+        };
+        let bytes = write_pdf(&doc, &mut layout).unwrap();
+        if let Ok(dir) = std::env::var("FILEWIRL_PDF_SAMPLE") {
+            std::fs::write(std::path::Path::new(&dir).join("unicode.pdf"), &bytes).unwrap();
+        }
+        assert_eq!(layout.replaced, 0);
+        let raw = String::from_utf8_lossy(&bytes);
+        assert!(raw.contains("Identity-H"));
+        let pdf = Document::load_mem(&bytes).unwrap();
+        let text = pdf.extract_text(&[1]).unwrap();
+        for word in ["Ελληνικά", "Привет", "Zażółć", "漢字かな", "한국어"] {
+            assert!(text.contains(word), "{word} missing from {text}");
+        }
+        // Only the glyphs used are embedded.
+        assert!(bytes.len() < 400_000, "{} bytes", bytes.len());
+    }
+    #[test]
+    fn orders_right_to_left_words() {
+        assert_eq!(visual_order(&[1, 1, 1]), vec![2, 1, 0]);
+        assert_eq!(visual_order(&[0, 1, 1, 0]), vec![0, 2, 1, 3]);
+        assert_eq!(visual_order(&[1, 2, 2, 1]), vec![3, 1, 2, 0]);
     }
     #[test]
     fn widths_match_the_core_metrics() {

@@ -94,7 +94,7 @@ fn render_unchecked(
             let bytes = pdf_writer::write_pdf(doc, &mut layout)?;
             if layout.replaced > 0 {
                 notices.push(format!(
-                    "{} characters outside Western European scripts were shown as “?” in the PDF. Save as DOCX or HTML to keep them.",
+                    "{} characters have no installed font that can draw them and were shown as “?” in the PDF. Save as DOCX or HTML to keep them.",
                     layout.replaced
                 ));
             }
