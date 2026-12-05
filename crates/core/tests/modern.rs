@@ -264,18 +264,23 @@ fn animated_avif_and_compressed_jxl_metadata_are_refused_not_guessed() {
     run(&path, Format::Png).unwrap();
 }
 
+/// Mean absolute difference per channel. System HEVC decoders upsample
+/// chroma differently between macOS releases, which moves single pixels at
+/// sharp edges a lot but the image as a whole very little; a wrong
+/// orientation, colour space or alpha moves the mean by tens of levels.
 #[cfg(target_os = "macos")]
-fn max_difference(a: &RgbaImage, b: &RgbaImage) -> u8 {
+fn mean_difference(a: &RgbaImage, b: &RgbaImage) -> f64 {
     assert_eq!(a.dimensions(), b.dimensions());
-    a.pixels()
+    let total: u64 = a
+        .pixels()
         .zip(b.pixels())
-        .flat_map(|(p, q)| (0..4).map(move |c| p.0[c].abs_diff(q.0[c])))
-        .max()
-        .unwrap()
+        .flat_map(|(p, q)| (0..4).map(move |c| u64::from(p.0[c].abs_diff(q.0[c]))))
+        .sum();
+    total as f64 / (a.width() * a.height() * 4) as f64
 }
 
 #[cfg(target_os = "macos")]
-const HEIC_TOLERANCE: u8 = 6;
+const HEIC_TOLERANCE: f64 = 3.0;
 
 #[cfg(target_os = "macos")]
 #[test]
@@ -289,10 +294,11 @@ fn heic_matches_the_system_decoder_upright_and_with_alpha() {
         (Format::Heif, 24, 16, true)
     );
     let out = rgba(&run(&input, Format::Png).unwrap().output);
-    // The fixture comes from one macOS release's decoder; others round a
-    // little differently, so allow a few levels.
-    let difference = max_difference(&out, &rgba(&fixture("alpha-heic-apple.png")));
-    assert!(difference <= HEIC_TOLERANCE, "differs by {difference}");
+    let difference = mean_difference(&out, &rgba(&fixture("alpha-heic-apple.png")));
+    assert!(
+        difference <= HEIC_TOLERANCE,
+        "differs by {difference:.2} on average"
+    );
     assert_eq!(alpha_rows(&out), (vec![255], vec![128]));
     assert_eq!(fs::read(&input).unwrap(), before);
     // `irot` turns the stored 24 × 16 pixels upright.
@@ -300,8 +306,11 @@ fn heic_matches_the_system_decoder_upright_and_with_alpha() {
     let info = inspect(&input, &Cancellation::default()).unwrap();
     assert_eq!((info.width, info.height), (16, 24));
     let out = rgba(&run(&input, Format::Png).unwrap().output);
-    let difference = max_difference(&out, &rgba(&fixture("gps-heic-apple.png")));
-    assert!(difference <= HEIC_TOLERANCE, "differs by {difference}");
+    let difference = mean_difference(&out, &rgba(&fixture("gps-heic-apple.png")));
+    assert!(
+        difference <= HEIC_TOLERANCE,
+        "differs by {difference:.2} on average"
+    );
     assert!(
         inspect_metadata(&input, &Cancellation::default())
             .unwrap()
