@@ -185,6 +185,17 @@ try {
       await page.evaluate(() => window.__dropUpdates.onmessage({ state: "accepted", files: window.__choice.files.slice(0, 1), pdfs: 1, skipped: [] }));
       await page.getByRole("heading", { name: "Suggested for this image", exact: true }).waitFor();
       await page.getByText("1 PDF from the same selection is ready in PDF tools.").waitFor();
+      // The author link opens the fixed author page in the default browser, not inside Studio.
+      if (width >= 900) {
+        await page.getByRole("button", { name: "About Filewirl", exact: true }).first().click();
+        const author = page.getByRole("dialog").getByRole("link", { name: "Rohit Kumar Pulamarasetty", exact: true });
+        assert.equal(await author.getAttribute("href"), "https://linktr.ee/rohitpulamarasetty");
+        const url = page.url();
+        await author.click();
+        assert.equal(page.url(), url);
+        assert.deepEqual(await page.evaluate(() => window.__calls.at(-1)), ["open_author_page", {}]);
+        await page.keyboard.press("Escape");
+      }
       assert.deepEqual(errors, []);
       await context.close();
     }

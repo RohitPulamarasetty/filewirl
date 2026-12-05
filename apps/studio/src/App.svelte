@@ -3648,7 +3648,19 @@
     <p class="eyebrow">LOCAL FILE TOOLS</p>
     <h2 id="about-title">Filewirl Studio</h2>
     <p>Filewirl Studio · Development 0.1.0</p>
-    <p>Created by Rohit Kumar Pulamarasetty.</p>
+    <p>
+      Created by <a
+        href="https://linktr.ee/rohitpulamarasetty"
+        onclick={async (event) => {
+          event.preventDefault();
+          try {
+            await invoke("open_author_page");
+          } catch (e) {
+            error = message(e);
+          }
+        }}>Rohit Kumar Pulamarasetty</a
+      >.
+    </p>
     <p class="legal">
       Copyright © 2026 Rohit Kumar Pulamarasetty.<br />Software: Apache-2.0.
       Branding has separate terms.<br />Third-party notices accompany the

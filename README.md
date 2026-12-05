@@ -78,7 +78,7 @@ For a temporary Vercel preview, import this repository and select **Root Directo
 
 ### Open by nature
 
-Created by [Rohit Kumar Pulamarasetty](https://github.com/RohitPulamarasetty). Follow [releases](https://github.com/RohitPulamarasetty/filewirl/releases), report a useful [issue](https://github.com/RohitPulamarasetty/filewirl/issues), or explore the source.
+Created by [Rohit Kumar Pulamarasetty](https://linktr.ee/rohitpulamarasetty). Follow [releases](https://github.com/RohitPulamarasetty/filewirl/releases), report a useful [issue](https://github.com/RohitPulamarasetty/filewirl/issues), or explore the source.
 
 [Apache-2.0](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Separate branding policy](assets/BRANDING.md)
 
