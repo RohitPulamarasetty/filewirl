@@ -2,7 +2,7 @@
 name = "filewirl-studio"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.95"
 license = "Apache-2.0"
 authors = ["Rohit Kumar Pulamarasetty"]
 repository = "https://github.com/RohitPulamarasetty/filewirl"

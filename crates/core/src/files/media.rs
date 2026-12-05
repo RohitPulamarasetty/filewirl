@@ -1,0 +1,1291 @@
+//! Audio and video.
+//!
+//! Audio is decoded in pure Rust (symphonia: MP3, AAC, ALAC, FLAC, Vorbis,
+//! WAV, AIFF, CAF and the audio of MP4, MOV, MKV and WebM), processed in
+//! streaming blocks (trim, channels, a windowed-sinc resampler, gain, peak
+//! normalisation and fades) and written as WAV everywhere. On macOS the
+//! system's own `afconvert` encodes FLAC, AAC, ALAC, AIFF and CAF, and
+//! `avconvert` re-encodes video with Apple's presets. Both run locally,
+//! write only to a private staging file, and their output is checked before
+//! it is published.
+use super::{Context, FileReport, FileToolCompleted, detect_format, display_name, stem};
+use crate::{Cancellation, Error};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs::File,
+    io::{BufWriter, Read, Seek, SeekFrom, Write},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    time::Duration,
+};
+use symphonia::core::{
+    codecs::{CodecParameters, audio::AudioDecoderOptions},
+    errors::Error as SymError,
+    formats::{FormatOptions, TrackType, probe::Hint},
+    io::{MediaSourceStream, MediaSourceStreamOptions},
+    meta::MetadataOptions,
+};
+
+pub(crate) const AUDIO_READS: &[&str] = &[
+    "mp3", "m4a", "aac", "wav", "flac", "ogg", "aiff", "caf", "mp4", "mov", "m4v", "mkv", "webm",
+];
+pub(crate) const AUDIO_WRITES: &[&str] = &["wav", "flac", "m4a", "alac", "aac", "aiff", "caf"];
+pub(crate) const VIDEO_READS: &[&str] = &["mp4", "mov", "m4v", "3gp"];
+pub(crate) const VIDEO_WRITES: &[&str] = &["mp4", "mov", "m4v"];
+
+/// The system encoders are present: macOS with afconvert and avconvert.
+pub fn system_media_available() -> bool {
+    cfg!(target_os = "macos")
+        && Path::new("/usr/bin/afconvert").exists()
+        && Path::new("/usr/bin/avconvert").exists()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MediaInfo {
+    pub seconds: f64,
+    pub sample_rate: u32,
+    pub channels: u16,
+    pub codec: String,
+    pub width: u32,
+    pub height: u32,
+    pub video_codec: String,
+}
+
+// Decoding ------------------------------------------------------------------------
+
+struct Decoder {
+    format: Box<dyn symphonia::core::formats::FormatReader>,
+    decoder: Box<dyn symphonia::core::codecs::audio::AudioDecoder>,
+    track: u32,
+    rate: u32,
+    channels: usize,
+    bits: u32,
+    frames: Option<u64>,
+    codec: String,
+    scratch: Vec<f32>,
+}
+
+fn open_audio(path: &Path) -> Result<Decoder, Error> {
+    let file = crate::open_regular(path)?;
+    let mss = MediaSourceStream::new(Box::new(file), MediaSourceStreamOptions::default());
+    let mut hint = Hint::new();
+    hint.with_extension(&super::extension(path));
+    let unreadable = |e: SymError| match e {
+        SymError::IoError(io) => Error::Io(io),
+        SymError::Unsupported(_) => Error::CodecUnavailable(format!(
+            "{} uses an audio format Filewirl can't decode.",
+            display_name(path)
+        )),
+        other => Error::InvalidInput(format!("{} can't be read: {other}", display_name(path))),
+    };
+    let format = symphonia::default::get_probe()
+        .probe(
+            &hint,
+            mss,
+            FormatOptions::default(),
+            MetadataOptions::default(),
+        )
+        .map_err(unreadable)?;
+    let track = format
+        .default_track(TrackType::Audio)
+        .or_else(|| format.first_track(TrackType::Audio))
+        .ok_or_else(|| {
+            Error::InvalidInput(format!("{} has no audio track.", display_name(path)))
+        })?;
+    let Some(CodecParameters::Audio(params)) = track.codec_params.clone() else {
+        return Err(Error::InvalidInput(format!(
+            "{} has no audio track.",
+            display_name(path)
+        )));
+    };
+    let id = track.id;
+    let frames = track.num_frames;
+    let registry = symphonia::default::get_codecs();
+    let codec = registry
+        .get_audio_decoder(params.codec)
+        .map(|d| d.codec.info.short_name.to_string())
+        .unwrap_or_else(|| params.codec.to_string());
+    let decoder = registry
+        .make_audio_decoder(&params, &AudioDecoderOptions::default())
+        .map_err(unreadable)?;
+    let rate = params.sample_rate.unwrap_or(44_100);
+    let channels = params.channels.as_ref().map_or(2, |c| c.count()).max(1);
+    let bits = params.bits_per_sample.unwrap_or(16);
+    Ok(Decoder {
+        format,
+        decoder,
+        track: id,
+        rate,
+        channels,
+        bits,
+        frames,
+        codec,
+        scratch: Vec::new(),
+    })
+}
+
+impl Decoder {
+    /// The next block of interleaved samples, or None at the end.
+    fn next(&mut self) -> Result<Option<&[f32]>, Error> {
+        loop {
+            let packet = match self.format.next_packet() {
+                Ok(Some(p)) => p,
+                Ok(None) => return Ok(None),
+                Err(SymError::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+                    return Ok(None);
+                }
+                Err(SymError::ResetRequired) => return Ok(None),
+                Err(e) => return Err(Error::InvalidInput(format!("The audio is damaged: {e}"))),
+            };
+            if packet.track_id != self.track {
+                continue;
+            }
+            match self.decoder.decode(&packet) {
+                Ok(buffer) => {
+                    let spec_channels = buffer.spec().channels().count().max(1);
+                    if buffer.frames() == 0 {
+                        continue;
+                    }
+                    self.scratch.clear();
+                    buffer.copy_to_vec_interleaved(&mut self.scratch);
+                    self.rate = buffer.spec().rate();
+                    self.channels = spec_channels;
+                    return Ok(Some(&self.scratch));
+                }
+                // A damaged packet is skipped, as players do.
+                Err(SymError::DecodeError(_)) => continue,
+                Err(SymError::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+                    return Ok(None);
+                }
+                Err(e) => {
+                    return Err(Error::InvalidInput(format!(
+                        "The audio can't be decoded: {e}"
+                    )));
+                }
+            }
+        }
+    }
+}
+
+// Processing ----------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+struct Plan {
+    start: u64,
+    end: Option<u64>,
+    out_channels: usize,
+    out_rate: u32,
+    gain: f32,
+    fade_in: u64,
+    fade_out: u64,
+    /// Output frames in total, when known (needed for fade-out).
+    total_out: Option<u64>,
+}
+
+/// Windowed-sinc sample-rate converter working on interleaved blocks.
+struct Resampler {
+    step: f64,
+    cutoff: f64,
+    taps: usize,
+    channels: usize,
+    history: Vec<f32>,
+    pos: f64,
+}
+impl Resampler {
+    fn new(from: u32, to: u32, channels: usize) -> Self {
+        let taps = 24;
+        Resampler {
+            step: f64::from(from) / f64::from(to),
+            cutoff: (f64::from(to) / f64::from(from)).min(1.0) * 0.95,
+            taps,
+            channels,
+            history: vec![0.0; taps * channels],
+            pos: taps as f64,
+        }
+    }
+    fn kernel(&self, x: f64) -> f64 {
+        let t = x / self.taps as f64;
+        if t.abs() >= 1.0 {
+            return 0.0;
+        }
+        let window = 0.42
+            + 0.5 * (std::f64::consts::PI * t).cos()
+            + 0.08 * (2.0 * std::f64::consts::PI * t).cos();
+        let arg = std::f64::consts::PI * x * self.cutoff;
+        let sinc = if arg.abs() < 1e-9 {
+            1.0
+        } else {
+            arg.sin() / arg
+        };
+        self.cutoff * sinc * window
+    }
+    fn push(&mut self, input: &[f32], out: &mut Vec<f32>) {
+        self.history.extend_from_slice(input);
+        let frames = self.history.len() / self.channels;
+        while (self.pos.floor() as usize) + self.taps < frames {
+            let centre = self.pos.floor() as isize;
+            let frac = self.pos - centre as f64;
+            for c in 0..self.channels {
+                let mut acc = 0.0f64;
+                for k in -(self.taps as isize) + 1..=self.taps as isize {
+                    let i = centre + k;
+                    if i < 0 {
+                        continue;
+                    }
+                    acc += f64::from(self.history[i as usize * self.channels + c])
+                        * self.kernel(k as f64 - frac);
+                }
+                out.push(acc as f32);
+            }
+            self.pos += self.step;
+        }
+        // Drop input no longer needed, keeping the kernel's left context.
+        let keep_from = (self.pos.floor() as usize).saturating_sub(self.taps);
+        if keep_from > 0 {
+            self.history.drain(..keep_from * self.channels);
+            self.pos -= keep_from as f64;
+        }
+    }
+    fn finish(&mut self, out: &mut Vec<f32>) {
+        let pad = vec![0.0; self.taps * self.channels * 2];
+        self.push(&pad, out);
+    }
+}
+
+fn mix(block: &[f32], channels: usize, out_channels: usize, out: &mut Vec<f32>) {
+    for frame in block.chunks(channels) {
+        match (channels, out_channels) {
+            (a, b) if a == b => out.extend_from_slice(frame),
+            (_, 1) => out.push(frame.iter().sum::<f32>() / channels as f32),
+            (1, n) => out.extend(std::iter::repeat_n(frame[0], n)),
+            (_, 2) => {
+                // Front left and right, with the centre folded in when present.
+                let centre = if channels >= 3 { frame[2] * 0.707 } else { 0.0 };
+                out.push(frame[0] + centre);
+                out.push(frame[1] + centre);
+            }
+            (_, n) => out.extend((0..n).map(|c| frame.get(c).copied().unwrap_or(0.0))),
+        }
+    }
+}
+
+/// Write audio as PCM WAV, streaming; the header sizes are patched at the end.
+struct WavWriter<W: Write + Seek> {
+    out: W,
+    bits: u16,
+    channels: u16,
+    rate: u32,
+    data: u64,
+    peak: f32,
+}
+impl<W: Write + Seek> WavWriter<W> {
+    fn new(mut out: W, rate: u32, channels: u16, bits: u16) -> Result<Self, Error> {
+        out.write_all(&[0u8; 44])?;
+        Ok(WavWriter {
+            out,
+            bits,
+            channels,
+            rate,
+            data: 0,
+            peak: 0.0,
+        })
+    }
+    fn write(&mut self, samples: &[f32]) -> Result<(), Error> {
+        let mut buf = Vec::with_capacity(samples.len() * 3);
+        for s in samples {
+            let v = s.clamp(-1.0, 1.0);
+            self.peak = self.peak.max(v.abs());
+            if self.bits == 24 {
+                let i = (v * 8_388_607.0).round() as i32;
+                buf.extend_from_slice(&i.to_le_bytes()[..3]);
+            } else {
+                let i = (v * 32_767.0).round() as i16;
+                buf.extend_from_slice(&i.to_le_bytes());
+            }
+        }
+        self.data += buf.len() as u64;
+        if self.data > u64::from(u32::MAX) - 44 {
+            return Err(Error::InvalidInput(
+                "The result is longer than a WAV file can hold (4 GB). Choose FLAC or M4A instead."
+                    .into(),
+            ));
+        }
+        self.out.write_all(&buf)?;
+        Ok(())
+    }
+    fn finish(mut self) -> Result<(W, f32), Error> {
+        let block = self.channels * (self.bits / 8);
+        let mut h = Vec::with_capacity(44);
+        h.extend_from_slice(b"RIFF");
+        h.extend_from_slice(&((36 + self.data) as u32).to_le_bytes());
+        h.extend_from_slice(b"WAVEfmt ");
+        h.extend_from_slice(&16u32.to_le_bytes());
+        h.extend_from_slice(&1u16.to_le_bytes());
+        h.extend_from_slice(&self.channels.to_le_bytes());
+        h.extend_from_slice(&self.rate.to_le_bytes());
+        h.extend_from_slice(&(self.rate * u32::from(block)).to_le_bytes());
+        h.extend_from_slice(&block.to_le_bytes());
+        h.extend_from_slice(&self.bits.to_le_bytes());
+        h.extend_from_slice(b"data");
+        h.extend_from_slice(&(self.data as u32).to_le_bytes());
+        self.out.flush()?;
+        self.out.seek(SeekFrom::Start(0))?;
+        self.out.write_all(&h)?;
+        self.out.flush()?;
+        Ok((self.out, self.peak))
+    }
+}
+
+struct Source {
+    path: PathBuf,
+}
+
+/// Measure a source for normalisation and fades: (frames, peak, rate, channels).
+fn measure(path: &Path, cancel: &Cancellation) -> Result<(u64, f32, u32, usize), Error> {
+    let mut d = open_audio(path)?;
+    let mut frames = 0u64;
+    let mut peak = 0.0f32;
+    while let Some(block) = d.next()? {
+        cancel.check()?;
+        peak = block.iter().fold(peak, |p, s| p.max(s.abs()));
+        frames += (block.len() / d.channels) as u64;
+    }
+    Ok((frames, peak, d.rate, d.channels))
+}
+
+/// Decode, process and write sources one after another into one WAV.
+fn render(
+    sources: &[Source],
+    ctx: &Context,
+    out: &mut WavWriter<BufWriter<File>>,
+    plan_for: &dyn Fn(&Decoder, u64) -> Plan,
+    total_frames: &[u64],
+) -> Result<(), Error> {
+    let opts = ctx.options();
+    let _ = opts;
+    for (index, source) in sources.iter().enumerate() {
+        let mut d = open_audio(&source.path)?;
+        let plan = plan_for(&d, total_frames.get(index).copied().unwrap_or(0));
+        let mut resampler: Option<Resampler> = None;
+        let mut position = 0u64; // source frames consumed
+        let mut written = 0u64; // output frames written
+        let mut mixed = Vec::new();
+        let mut resampled = Vec::new();
+        let mut last_report = 0u64;
+        let mut done = false;
+        while !done {
+            ctx.cancel.check()?;
+            let (rate, channels) = (d.rate, d.channels);
+            let Some(block) = d.next()? else { break };
+            let frames = (block.len() / channels) as u64;
+            // Trim on the source timeline.
+            let from = plan.start.saturating_sub(position).min(frames) as usize;
+            let mut to = frames as usize;
+            if let Some(end) = plan.end {
+                if position >= end {
+                    break;
+                }
+                to = (end - position).min(frames) as usize;
+                done = position + frames >= end;
+            }
+            position += frames;
+            if from >= to {
+                continue;
+            }
+            let slice = &block[from * channels..to * channels];
+            mixed.clear();
+            mix(slice, channels, plan.out_channels, &mut mixed);
+            let samples: &[f32] = if rate != plan.out_rate {
+                let r = resampler
+                    .get_or_insert_with(|| Resampler::new(rate, plan.out_rate, plan.out_channels));
+                resampled.clear();
+                r.push(&mixed, &mut resampled);
+                &resampled
+            } else {
+                &mixed
+            };
+            let shaped = shape(samples, &plan, &mut written);
+            out.write(&shaped)?;
+            if position - last_report > u64::from(rate) * 5 {
+                last_report = position;
+                let total = total_frames.get(index).copied().unwrap_or(0).max(1);
+                ctx.step(
+                    "encoding",
+                    (position.min(total) * 1000 / total) as usize,
+                    1000,
+                );
+            }
+        }
+        if let Some(r) = resampler.as_mut() {
+            resampled.clear();
+            r.finish(&mut resampled);
+            // Keep only what corresponds to the source; padding adds a tail.
+            let shaped = shape(&resampled, &plan, &mut written);
+            let keep = plan.total_out.map_or(shaped.len(), |t| {
+                ((t.saturating_sub(written - (shaped.len() / plan.out_channels) as u64)) as usize
+                    * plan.out_channels)
+                    .min(shaped.len())
+            });
+            out.write(&shaped[..keep])?;
+        }
+    }
+    Ok(())
+}
+
+/// Apply gain and fades given the running output frame position.
+fn shape(samples: &[f32], plan: &Plan, written: &mut u64) -> Vec<f32> {
+    let ch = plan.out_channels;
+    let mut out = Vec::with_capacity(samples.len());
+    for frame in samples.chunks(ch) {
+        let n = *written;
+        let mut g = plan.gain;
+        if plan.fade_in > 0 && n < plan.fade_in {
+            g *= n as f32 / plan.fade_in as f32;
+        }
+        if let Some(total) = plan.total_out
+            && plan.fade_out > 0
+        {
+            let remaining = total.saturating_sub(n);
+            if remaining < plan.fade_out {
+                g *= remaining as f32 / plan.fade_out as f32;
+            }
+        }
+        out.extend(frame.iter().map(|s| s * g));
+        *written += 1;
+    }
+    out
+}
+
+fn seconds_to_frames(s: Option<f64>, rate: u32) -> Result<Option<u64>, Error> {
+    match s {
+        None => Ok(None),
+        Some(v) if v.is_finite() && (0.0..1e7).contains(&v) => {
+            Ok(Some((v * f64::from(rate)).round() as u64))
+        }
+        Some(_) => Err(Error::InvalidOptions(
+            "Times must be zero or more seconds.".into(),
+        )),
+    }
+}
+
+fn validate(ctx: &Context) -> Result<(), Error> {
+    let o = ctx.options();
+    if let (Some(s), Some(e)) = (o.start, o.end)
+        && e <= s
+    {
+        return Err(Error::InvalidOptions(
+            "The end time must come after the start.".into(),
+        ));
+    }
+    if o.gain_db.is_some_and(|g| !(-60.0..=30.0).contains(&g)) {
+        return Err(Error::InvalidOptions(
+            "Choose a volume change between -60 and +30 dB.".into(),
+        ));
+    }
+    if o.channels.is_some_and(|c| !(1..=8).contains(&c)) {
+        return Err(Error::InvalidOptions(
+            "Choose 1 (mono) to 8 channels.".into(),
+        ));
+    }
+    if o.sample_rate
+        .is_some_and(|r| !(8_000..=192_000).contains(&r))
+    {
+        return Err(Error::InvalidOptions(
+            "Choose a sample rate from 8,000 to 192,000 Hz.".into(),
+        ));
+    }
+    if o.bitrate.is_some_and(|b| !(32..=512).contains(&b)) {
+        return Err(Error::InvalidOptions(
+            "Choose a bitrate from 32 to 512 kbps.".into(),
+        ));
+    }
+    for f in [o.fade_in, o.fade_out].into_iter().flatten() {
+        if !(0.0..=600.0).contains(&f) {
+            return Err(Error::InvalidOptions(
+                "Fades can be up to 10 minutes long.".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+// Encoding ------------------------------------------------------------------------
+
+fn extension_for(to: &str) -> &str {
+    match to {
+        "alac" => "m4a",
+        other => other,
+    }
+}
+
+/// Run a system tool, cancellable, with no inherited input or output.
+fn run_tool(program: &str, args: &[&std::ffi::OsStr], cancel: &Cancellation) -> Result<(), Error> {
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|_| {
+            Error::CodecUnavailable(
+                "The system media encoder isn't available on this computer.".into(),
+            )
+        })?;
+    loop {
+        if cancel.check().is_err() {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(Error::Cancelled);
+        }
+        if let Some(status) = child.try_wait()? {
+            if status.success() {
+                return Ok(());
+            }
+            let mut err = String::new();
+            if let Some(e) = child.stderr.take() {
+                let _ = e.take(4000).read_to_string(&mut err);
+            }
+            let line = err
+                .lines()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or("it stopped unexpectedly")
+                .trim()
+                .to_string();
+            return Err(Error::InvalidInput(format!(
+                "The system encoder couldn't convert this file: {line}"
+            )));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn afconvert_args(to: &str, bits: u16, bitrate: Option<u32>) -> Vec<String> {
+    let rate = |default: u32| (bitrate.unwrap_or(default) * 1000).to_string();
+    match to {
+        "flac" => vec!["-f".into(), "flac".into(), "-d".into(), "flac".into()],
+        "m4a" => vec![
+            "-f".into(),
+            "m4af".into(),
+            "-d".into(),
+            "aac".into(),
+            "-b".into(),
+            rate(256),
+            "-q".into(),
+            "127".into(),
+        ],
+        "aac" => vec![
+            "-f".into(),
+            "adts".into(),
+            "-d".into(),
+            "aac".into(),
+            "-b".into(),
+            rate(256),
+            "-q".into(),
+            "127".into(),
+        ],
+        "alac" => vec!["-f".into(), "m4af".into(), "-d".into(), "alac".into()],
+        "aiff" => vec![
+            "-f".into(),
+            "AIFF".into(),
+            "-d".into(),
+            if bits == 24 {
+                "BEI24".into()
+            } else {
+                "BEI16".into()
+            },
+        ],
+        "caf" => vec![
+            "-f".into(),
+            "caff".into(),
+            "-d".into(),
+            if bits == 24 {
+                "LEI24".into()
+            } else {
+                "LEI16".into()
+            },
+        ],
+        _ => Vec::new(),
+    }
+}
+
+/// Check a written audio file decodes.
+fn verify_audio(path: &Path) -> Result<(), Error> {
+    let mut d = open_audio(path).map_err(|_| Error::InvalidOutput)?;
+    match d.next() {
+        Ok(Some(_)) => Ok(()),
+        _ => Err(Error::InvalidOutput),
+    }
+}
+
+/// Encode a staged WAV into the target and publish it.
+fn finish_audio(
+    ctx: &Context,
+    done: &mut FileToolCompleted,
+    wav: tempfile::NamedTempFile,
+    input: &Path,
+    to: &str,
+    bits: u16,
+    name: Option<&str>,
+) -> Result<(), Error> {
+    if to == "wav" {
+        verify_audio(wav.path())?;
+        ctx.publish_stage(done, wav, input, "wav", name)?;
+        return Ok(());
+    }
+    if !system_media_available() {
+        return Err(Error::CodecUnavailable(format!(
+            "Saving {} needs the system audio encoder, which is available on macOS today. WAV works everywhere.",
+            to.to_uppercase()
+        )));
+    }
+    let ext = extension_for(to);
+    let directory = std::fs::canonicalize(ctx.directory(input)?)?;
+    let target = tempfile::Builder::new()
+        .prefix(".filewirl-")
+        .suffix(&format!(".{ext}"))
+        .tempfile_in(&directory)?;
+    let mut args: Vec<std::ffi::OsString> = afconvert_args(to, bits, ctx.options().bitrate)
+        .into_iter()
+        .map(Into::into)
+        .collect();
+    args.push(wav.path().as_os_str().to_owned());
+    args.push(target.path().as_os_str().to_owned());
+    let refs: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_os_str()).collect();
+    ctx.step("encoding", 999, 1000);
+    run_tool("/usr/bin/afconvert", &refs, ctx.cancel)?;
+    drop(wav);
+    verify_audio(target.path())?;
+    ctx.publish_stage(done, target, input, ext, name)?;
+    Ok(())
+}
+
+pub(crate) fn audio_convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
+    validate(ctx)?;
+    let to = ctx.target().unwrap_or_else(|| "wav".into());
+    if !AUDIO_WRITES.contains(&to.as_str()) {
+        return Err(Error::InvalidOptions(if to == "mp3" {
+            "Filewirl can't encode MP3 yet; choose M4A (AAC) for small files that play everywhere."
+                .into()
+        } else {
+            format!("Audio can be saved as {}.", AUDIO_WRITES.join(", "))
+        }));
+    }
+    if ctx.options().combine.unwrap_or(false) && ctx.inputs().len() > 1 {
+        return audio_merge(ctx, done);
+    }
+    let total = ctx.inputs().len();
+    for (i, input) in ctx.inputs().iter().enumerate() {
+        ctx.cancel.check()?;
+        ctx.step("decoding", i, total);
+        let o = ctx.options().clone();
+        let needs_measure = o.normalize.unwrap_or(false) || o.fade_out.is_some();
+        let (frames, peak) = if needs_measure {
+            let (f, p, _, _) = measure(input, ctx.cancel)?;
+            (Some(f), p)
+        } else {
+            (None, 1.0)
+        };
+        let probe = open_audio(input)?;
+        let bits: u16 = if probe.bits > 16 && to != "m4a" && to != "aac" {
+            24
+        } else {
+            16
+        };
+        let out_rate = o.sample_rate.unwrap_or(probe.rate);
+        let out_channels = o.channels.map_or(probe.channels.min(8), usize::from);
+        let known = frames.or(probe.frames);
+        drop(probe);
+        let stage = ctx.stage(input)?;
+        let file = BufWriter::new(stage.reopen()?);
+        let mut wav = WavWriter::new(file, out_rate, out_channels as u16, bits)?;
+        let plan_for = |d: &Decoder, _: u64| -> Plan {
+            let start = seconds_to_frames(o.start, d.rate)
+                .ok()
+                .flatten()
+                .unwrap_or(0);
+            let end = seconds_to_frames(o.end, d.rate).ok().flatten();
+            let src_frames = known.map(|k| end.unwrap_or(k).min(k).saturating_sub(start));
+            let ratio = f64::from(out_rate) / f64::from(d.rate);
+            let mut gain = 10f32.powf(o.gain_db.unwrap_or(0.0) as f32 / 20.0);
+            if o.normalize.unwrap_or(false) && peak > 0.0 {
+                gain = 0.891 / peak;
+            }
+            Plan {
+                start,
+                end,
+                out_channels,
+                out_rate,
+                gain,
+                fade_in: (o.fade_in.unwrap_or(0.0) * f64::from(out_rate)) as u64,
+                fade_out: (o.fade_out.unwrap_or(0.0) * f64::from(out_rate)) as u64,
+                total_out: src_frames.map(|f| (f as f64 * ratio).round() as u64),
+            }
+        };
+        render(
+            &[Source {
+                path: input.clone(),
+            }],
+            ctx,
+            &mut wav,
+            &plan_for,
+            &[known.unwrap_or(0)],
+        )?;
+        let (writer, out_peak) = wav.finish()?;
+        drop(writer);
+        if out_peak == 0.0 && o.start.is_some() {
+            done.notices.push(format!(
+                "{}: the chosen part is silent or past the end.",
+                display_name(input)
+            ));
+        }
+        let name = if total == 1 {
+            ctx.options().name.clone()
+        } else {
+            None
+        };
+        let same = super::extension(input) == extension_for(&to);
+        let name = name.or_else(|| same.then(|| format!("{} converted", stem(input))));
+        finish_audio(ctx, done, stage, input, &to, bits, name.as_deref())?;
+    }
+    ctx.step("encoding", 1000, 1000);
+    Ok(())
+}
+
+/// Join audio files end to end at the first file's sample rate and channels.
+pub(crate) fn audio_merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
+    validate(ctx)?;
+    let to = ctx.target().unwrap_or_else(|| "wav".into());
+    if !AUDIO_WRITES.contains(&to.as_str()) {
+        return Err(Error::InvalidOptions(format!(
+            "Audio can be saved as {}.",
+            AUDIO_WRITES.join(", ")
+        )));
+    }
+    let first = &ctx.inputs()[0];
+    let probe = open_audio(first)?;
+    let out_rate = ctx.options().sample_rate.unwrap_or(probe.rate);
+    let out_channels = ctx
+        .options()
+        .channels
+        .map_or(probe.channels.min(8), usize::from);
+    drop(probe);
+    let sources: Vec<Source> = ctx
+        .inputs()
+        .iter()
+        .map(|p| Source { path: p.clone() })
+        .collect();
+    let gain = 10f32.powf(ctx.options().gain_db.unwrap_or(0.0) as f32 / 20.0);
+    let stage = ctx.stage(first)?;
+    let mut wav = WavWriter::new(
+        BufWriter::new(stage.reopen()?),
+        out_rate,
+        out_channels as u16,
+        16,
+    )?;
+    let plan_for = |_: &Decoder, _: u64| Plan {
+        start: 0,
+        end: None,
+        out_channels,
+        out_rate,
+        gain,
+        fade_in: 0,
+        fade_out: 0,
+        total_out: None,
+    };
+    render(&sources, ctx, &mut wav, &plan_for, &[])?;
+    wav.finish()?;
+    let name = ctx
+        .options()
+        .name
+        .clone()
+        .unwrap_or_else(|| format!("{} combined", stem(first)));
+    finish_audio(ctx, done, stage, first, &to, 16, Some(&name))?;
+    Ok(())
+}
+
+// Video ---------------------------------------------------------------------------
+
+fn preset(name: Option<&str>, to: &str) -> Result<&'static str, Error> {
+    Ok(match name.unwrap_or("1080p") {
+        "2160p" | "4k" => "Preset3840x2160",
+        "1080p" => "Preset1920x1080",
+        "720p" => "Preset1280x720",
+        "540p" => "Preset960x540",
+        "480p" => "Preset640x480",
+        "hevc-1080p" => "PresetHEVC1920x1080",
+        "hevc-2160p" => "PresetHEVC3840x2160",
+        "hevc-best" => "PresetHEVCHighestQuality",
+        "best" => "PresetHighestQuality",
+        "medium" => "PresetMediumQuality",
+        "small" => "PresetLowQuality",
+        "prores" if to == "mov" => "PresetAppleProRes422LPCM",
+        "prores" => return Err(Error::InvalidOptions("ProRes is saved as MOV.".into())),
+        other => {
+            return Err(Error::InvalidOptions(format!(
+                "{other} isn't a video size Filewirl offers."
+            )));
+        }
+    })
+}
+
+fn avconvert(
+    ctx: &Context,
+    input: &Path,
+    preset: &str,
+    ext: &str,
+) -> Result<tempfile::NamedTempFile, Error> {
+    if !system_media_available() {
+        return Err(Error::CodecUnavailable(
+            "Video conversion uses the system video engine, available on macOS today.".into(),
+        ));
+    }
+    let directory = std::fs::canonicalize(ctx.directory(input)?)?;
+    let target = tempfile::Builder::new()
+        .prefix(".filewirl-")
+        .suffix(&format!(".{ext}"))
+        .tempfile_in(&directory)?;
+    let mut args: Vec<std::ffi::OsString> = vec![
+        "--source".into(),
+        input.as_os_str().to_owned(),
+        "--preset".into(),
+        preset.into(),
+        "--output".into(),
+        target.path().as_os_str().to_owned(),
+        "--replace".into(),
+    ];
+    let o = ctx.options();
+    if let Some(start) = o.start {
+        args.push("--start".into());
+        args.push(format!("{start:.3}").into());
+    }
+    if let Some(end) = o.end {
+        args.push("--duration".into());
+        args.push(format!("{:.3}", end - o.start.unwrap_or(0.0)).into());
+    }
+    let refs: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_os_str()).collect();
+    run_tool("/usr/bin/avconvert", &refs, ctx.cancel)?;
+    Ok(target)
+}
+
+pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
+    validate(ctx)?;
+    let to = ctx.target().unwrap_or_else(|| "mp4".into());
+    if !VIDEO_WRITES.contains(&to.as_str()) {
+        return Err(Error::InvalidOptions(
+            "Video can be saved as MP4, MOV or M4V.".into(),
+        ));
+    }
+    let preset = preset(ctx.options().preset.as_deref(), &to)?;
+    let total = ctx.inputs().len();
+    for (i, input) in ctx.inputs().iter().enumerate() {
+        ctx.cancel.check()?;
+        ctx.step("encoding", i, total);
+        let format = detect_format(input)?;
+        if !VIDEO_READS.contains(&format.as_str()) {
+            return Err(Error::CodecUnavailable(format!(
+                "{} is {}; the system video engine reads MP4, MOV and M4V.",
+                display_name(input),
+                format.to_uppercase()
+            )));
+        }
+        let target = avconvert(ctx, input, preset, &to)?;
+        let info = mp4_info(target.path()).map_err(|_| Error::InvalidOutput)?;
+        if info.seconds <= 0.0 {
+            return Err(Error::InvalidOutput);
+        }
+        let name = if total == 1 {
+            ctx.options().name.clone()
+        } else {
+            None
+        };
+        let name = name.or_else(|| {
+            (super::extension(input) == to).then(|| format!("{} converted", stem(input)))
+        });
+        ctx.publish_stage(done, target, input, &to, name.as_deref())?;
+    }
+    ctx.step("encoding", total, total);
+    Ok(())
+}
+
+/// Save a video's soundtrack as audio.
+pub(crate) fn video_audio(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
+    let to = ctx.target().unwrap_or_else(|| "m4a".into());
+    for input in ctx.inputs() {
+        ctx.cancel.check()?;
+        // Pure-Rust decoding handles AAC, ALAC, MP3, FLAC and Vorbis tracks.
+        if open_audio(input).is_ok() {
+            continue;
+        }
+        if to == "m4a" && system_media_available() {
+            continue;
+        }
+        return Err(Error::CodecUnavailable(format!(
+            "The soundtrack of {} can't be decoded here.",
+            display_name(input)
+        )));
+    }
+    let mut sub = Vec::new();
+    for input in ctx.inputs() {
+        if open_audio(input).is_ok() {
+            sub.push(input.clone());
+            continue;
+        }
+        let target = avconvert(ctx, input, "PresetAppleM4A", "m4a")?;
+        verify_audio(target.path())?;
+        ctx.publish_stage(done, target, input, "m4a", None)?;
+    }
+    if sub.is_empty() {
+        return Ok(());
+    }
+    let request = super::FileToolRequest {
+        inputs: sub,
+        tool: "audio-convert".into(),
+        ..ctx.request.clone()
+    };
+    let mut opts = request.options.clone();
+    opts.to = Some(to);
+    let request = super::FileToolRequest {
+        options: opts,
+        ..request
+    };
+    let inner = Context {
+        request: &request,
+        cancel: ctx.cancel,
+        progress: ctx.progress,
+    };
+    audio_convert(&inner, done)
+}
+
+// Inspection ----------------------------------------------------------------------
+
+/// Duration, size and codecs of MP4, MOV and M4V files from their boxes.
+pub(crate) fn mp4_info(path: &Path) -> Result<MediaInfo, Error> {
+    let mut file = crate::open_regular(path)?;
+    let len = file.metadata()?.len();
+    let mut pos = 0u64;
+    let mut moov = None;
+    while pos + 8 <= len {
+        file.seek(SeekFrom::Start(pos))?;
+        let mut h = [0u8; 16];
+        file.read_exact(&mut h[..8])?;
+        let mut size = u64::from(u32::from_be_bytes([h[0], h[1], h[2], h[3]]));
+        let kind = [h[4], h[5], h[6], h[7]];
+        let mut header = 8;
+        if size == 1 {
+            file.read_exact(&mut h[8..16])?;
+            size = u64::from_be_bytes(h[8..16].try_into().unwrap());
+            header = 16;
+        } else if size == 0 {
+            size = len - pos;
+        }
+        if size < header || pos + size > len {
+            break;
+        }
+        if &kind == b"moov" {
+            if size > 256 * 1024 * 1024 {
+                return Err(Error::InvalidInput(
+                    "This movie's index is too large.".into(),
+                ));
+            }
+            let mut body = vec![0u8; (size - header) as usize];
+            file.read_exact(&mut body)?;
+            moov = Some(body);
+            break;
+        }
+        pos += size;
+    }
+    let moov =
+        moov.ok_or_else(|| Error::InvalidInput("This movie has no index (moov box).".into()))?;
+    let mut info = MediaInfo {
+        seconds: 0.0,
+        sample_rate: 0,
+        channels: 0,
+        codec: String::new(),
+        width: 0,
+        height: 0,
+        video_codec: String::new(),
+    };
+    for (kind, body) in boxes(&moov) {
+        match &kind {
+            b"mvhd" if !body.is_empty() => {
+                let (scale, duration) = if body[0] == 1 && body.len() >= 32 {
+                    (
+                        u32::from_be_bytes(body[20..24].try_into().unwrap()),
+                        u64::from_be_bytes(body[24..32].try_into().unwrap()),
+                    )
+                } else if body.len() >= 20 {
+                    (
+                        u32::from_be_bytes(body[12..16].try_into().unwrap()),
+                        u64::from(u32::from_be_bytes(body[16..20].try_into().unwrap())),
+                    )
+                } else {
+                    (0, 0)
+                };
+                if scale > 0 {
+                    info.seconds = duration as f64 / f64::from(scale);
+                }
+            }
+            b"trak" => {
+                let mut handler = [0u8; 4];
+                let mut size = (0, 0);
+                let mut codec = String::new();
+                walk(body, &mut |k, b| match k {
+                    b"tkhd" if b.len() >= 84 => {
+                        let off = if b[0] == 1 { 88 } else { 76 };
+                        if b.len() >= off + 8 {
+                            size = (
+                                u32::from_be_bytes(b[off..off + 4].try_into().unwrap()) >> 16,
+                                u32::from_be_bytes(b[off + 4..off + 8].try_into().unwrap()) >> 16,
+                            );
+                        }
+                    }
+                    b"hdlr" if b.len() >= 12 => handler.copy_from_slice(&b[8..12]),
+                    b"stsd" if b.len() >= 16 => {
+                        codec = String::from_utf8_lossy(&b[12..16]).trim().to_string()
+                    }
+                    _ => {}
+                });
+                if &handler == b"vide" {
+                    info.width = size.0;
+                    info.height = size.1;
+                    info.video_codec = codec;
+                } else if &handler == b"soun" {
+                    info.codec = codec;
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(info)
+}
+
+fn boxes(data: &[u8]) -> Vec<([u8; 4], &[u8])> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + 8 <= data.len() {
+        let size = u32::from_be_bytes(data[i..i + 4].try_into().unwrap()) as usize;
+        let kind: [u8; 4] = data[i + 4..i + 8].try_into().unwrap();
+        if size < 8 || i + size > data.len() {
+            break;
+        }
+        out.push((kind, &data[i + 8..i + size]));
+        i += size;
+    }
+    out
+}
+
+fn walk(data: &[u8], f: &mut dyn FnMut(&[u8; 4], &[u8])) {
+    for (kind, body) in boxes(data) {
+        f(&kind, body);
+        if matches!(&kind, b"mdia" | b"minf" | b"stbl" | b"edts" | b"dinf") {
+            walk(body, f);
+        }
+    }
+}
+
+fn clock(seconds: f64) -> String {
+    let s = seconds.round() as u64;
+    if s >= 3600 {
+        format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+    } else {
+        format!("{}:{:02}", s / 60, s % 60)
+    }
+}
+
+pub(crate) fn inspect(path: &Path, format: &str, report: &mut FileReport) -> Result<(), Error> {
+    if VIDEO_READS.contains(&format)
+        && let Ok(info) = mp4_info(path)
+    {
+        report
+            .details
+            .push(("Duration".into(), clock(info.seconds)));
+        if info.width > 0 {
+            report.details.push((
+                "Video".into(),
+                format!("{} × {} · {}", info.width, info.height, info.video_codec),
+            ));
+        }
+        if !info.codec.is_empty() {
+            report.details.push(("Audio".into(), info.codec));
+        }
+        return Ok(());
+    }
+    let mut d = open_audio(path)?;
+    let seconds = match d.frames {
+        Some(f) => f as f64 / f64::from(d.rate),
+        None => {
+            let mut frames = 0u64;
+            while let Some(block) = d.next()? {
+                frames += (block.len() / d.channels) as u64;
+            }
+            frames as f64 / f64::from(d.rate)
+        }
+    };
+    report.details.push(("Duration".into(), clock(seconds)));
+    report.details.push((
+        "Audio".into(),
+        format!(
+            "{} · {} Hz · {}",
+            d.codec.to_uppercase(),
+            d.rate,
+            match d.channels {
+                1 => "mono".into(),
+                2 => "stereo".into(),
+                n => format!("{n} channels"),
+            }
+        ),
+    ));
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::files::FileToolOptions;
+    use crate::files::tests_support::*;
+
+    fn tone(dir: &Path, name: &str, rate: u32, channels: u16, seconds: f32) -> PathBuf {
+        let path = dir.join(name);
+        let mut w = WavWriter::new(
+            BufWriter::new(File::create(&path).unwrap()),
+            rate,
+            channels,
+            16,
+        )
+        .unwrap();
+        let frames = (rate as f32 * seconds) as usize;
+        let mut s = Vec::new();
+        for i in 0..frames {
+            let v = (i as f32 * 440.0 * std::f32::consts::TAU / rate as f32).sin() * 0.5;
+            for _ in 0..channels {
+                s.push(v);
+            }
+        }
+        w.write(&s).unwrap();
+        w.finish().unwrap();
+        path
+    }
+    fn wav_info(path: &Path) -> (u32, usize, f64, f32) {
+        let mut d = open_audio(path).unwrap();
+        let mut frames = 0;
+        let mut peak = 0.0f32;
+        while let Some(b) = d.next().unwrap() {
+            peak = b.iter().fold(peak, |p, s| p.max(s.abs()));
+            frames += b.len() / d.channels;
+        }
+        (d.rate, d.channels, frames as f64 / f64::from(d.rate), peak)
+    }
+    #[test]
+    fn trims_resamples_mixes_and_normalises() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = tone(dir.path(), "tone.wav", 44_100, 2, 3.0);
+        let opts = FileToolOptions {
+            to: Some("wav".into()),
+            start: Some(0.5),
+            end: Some(2.5),
+            sample_rate: Some(48_000),
+            channels: Some(1),
+            normalize: Some(true),
+            fade_out: Some(0.2),
+            ..Default::default()
+        };
+        let done = run(&request("audio-convert", vec![src.clone()], opts)).unwrap();
+        let (rate, channels, seconds, peak) = wav_info(&done.outputs[0].path);
+        assert_eq!((rate, channels), (48_000, 1));
+        assert!((seconds - 2.0).abs() < 0.01, "{seconds}");
+        assert!((peak - 0.891).abs() < 0.02, "{peak}");
+        assert!(done.outputs[0].path.ends_with("tone converted.wav"));
+    }
+    #[test]
+    fn merges_files_of_different_rates() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = tone(dir.path(), "a.wav", 44_100, 1, 1.0);
+        let b = tone(dir.path(), "b.wav", 22_050, 2, 0.5);
+        let done = run(&request(
+            "audio-merge",
+            vec![a, b],
+            FileToolOptions {
+                to: Some("wav".into()),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let (rate, channels, seconds, _) = wav_info(&done.outputs[0].path);
+        assert_eq!((rate, channels), (44_100, 1));
+        assert!((seconds - 1.5).abs() < 0.01, "{seconds}");
+    }
+    #[test]
+    fn rejects_bad_settings_and_mp3_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = tone(dir.path(), "a.wav", 8_000, 1, 0.1);
+        assert!(
+            run(&request(
+                "audio-convert",
+                vec![a.clone()],
+                FileToolOptions {
+                    to: Some("mp3".into()),
+                    ..Default::default()
+                }
+            ))
+            .is_err()
+        );
+        assert!(
+            run(&request(
+                "audio-convert",
+                vec![a.clone()],
+                FileToolOptions {
+                    to: Some("wav".into()),
+                    start: Some(2.0),
+                    end: Some(1.0),
+                    ..Default::default()
+                }
+            ))
+            .is_err()
+        );
+        assert!(
+            run(&request(
+                "audio-convert",
+                vec![a],
+                FileToolOptions {
+                    to: Some("wav".into()),
+                    gain_db: Some(99.0),
+                    ..Default::default()
+                }
+            ))
+            .is_err()
+        );
+    }
+    #[test]
+    fn system_encoders_when_available() {
+        if !system_media_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let src = tone(dir.path(), "tone.wav", 44_100, 2, 1.0);
+        for to in ["flac", "m4a", "alac", "aiff", "caf", "aac"] {
+            let done = run(&request(
+                "audio-convert",
+                vec![src.clone()],
+                FileToolOptions {
+                    to: Some(to.into()),
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
+            assert_eq!(
+                done.outputs[0].path.extension().unwrap(),
+                extension_for(to),
+                "{to}"
+            );
+            let (rate, _, seconds, _) = wav_info(&done.outputs[0].path);
+            assert_eq!(rate, 44_100, "{to}");
+            // AAC adds encoder priming and padding frames.
+            let slack = if matches!(to, "m4a" | "aac") {
+                0.12
+            } else {
+                0.01
+            };
+            assert!((seconds - 1.0).abs() < slack, "{to} {seconds}");
+        }
+    }
+}

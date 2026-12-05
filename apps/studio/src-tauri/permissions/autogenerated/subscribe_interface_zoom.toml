@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-subscribe-interface-zoom"
+description = "Enables the subscribe_interface_zoom command without any pre-configured scope."
+commands.allow = ["subscribe_interface_zoom"]
+
+[[permission]]
+identifier = "deny-subscribe-interface-zoom"
+description = "Denies the subscribe_interface_zoom command without any pre-configured scope."
+commands.deny = ["subscribe_interface_zoom"]

@@ -61,7 +61,7 @@ const ready = async (page) => {
     await document.fonts.ready;
     await Promise.all(
       [...document.images]
-        .filter((i) => i.getAttribute("src"))
+        .filter((i) => i.getAttribute("src") && i.loading!=="lazy")
         .map((i) => i.decode()),
     );
   });
@@ -78,6 +78,7 @@ try {
       [1440, 1000],
       [390, 844],
       [320, 740],
+      [2560, 1440],
     ]) {
       const context = await browser.newContext({
         viewport: { width, height },
@@ -101,6 +102,13 @@ try {
           `${document} overflows at ${width}px`,
         );
         await capture(page, `${theme}-${width}-${document}`);
+        if(document==='index.html'){
+          const image=page.locator('.app-frame img').filter({visible:true}).first();
+          await image.scrollIntoViewIfNeeded();
+          await image.evaluate(el=>el.decode());
+          assert(await image.evaluate(el=>el.naturalWidth>1000));
+          assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+        }
         const audit = await new AxeBuilder({ page })
           .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
           .analyze();
@@ -265,21 +273,21 @@ try {
   );
   checks.push("Saved/system appearance, prepaint persistence and navigation");
   await page.locator("#tool-search").fill("OCR");
-  assert.equal(await page.locator(".tool-row").count(), 1);
+  assert.equal(await page.locator(".tool-card").count(), 1);
   assert.equal(
-    await page.locator(".tool-row").getAttribute("data-tool"),
+    await page.locator(".tool-card").getAttribute("data-tool"),
     "pdf-ocr",
   );
   await page.locator("#availability-filter").selectOption("source");
   assert(await page.locator("#empty-search").isVisible());
   await page.locator("#clear-filters").click();
-  await page.locator('.category-filter[data-category="audio"]').click();
+  await page.locator('.format-choice[data-category="audio"]').click();
   assert.equal(await page.locator(".tool-group").count(), 1);
   assert.equal(await page.locator(".tool-group h2").textContent(), "Audio");
   await page.goto(`${base}/features.html?category=pdfs`);
   await ready(page);
   assert.equal(await page.locator(".tool-group h2").textContent(), "PDFs");
-  await page.getByRole("button", { name: "Browse Video", exact: true }).click();
+  await page.locator('.format-choice[data-category="video"]').click();
   assert.equal(await page.locator(".tool-group h2").textContent(), "Video");
   await page.locator("#directory-heading").focus();
   await page.keyboard.press("/");
@@ -288,8 +296,20 @@ try {
       .locator("#tool-search")
       .evaluate((el) => el === document.activeElement),
   );
+  // Every catalogue row is a card with its own operation tile.
+  await page.locator('.format-choice[data-category="all"]').click();
+  const cards = await page.locator(".tool-card").count();
+  const catalogue = JSON.parse(await readFile(resolve(import.meta.dirname, "../features.json"), "utf8"));
+  assert.equal(cards, catalogue.categories.reduce((n, c) => n + c.tools.length, 0));
+  // Cards are uniform: an icon, a name and one short line; the full
+  // description is the card's title.
+  const card = page.locator('.tool-card[data-tool="image-convert"]');
+  assert((await card.getAttribute("title")).length > (await card.locator(".tool-text p").textContent()).length);
+  const heights = await page.locator(".tool-card").evaluateAll((els) => new Set(els.filter((e) => e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().height))).size);
+  assert.equal(heights, 1, "Tool cards should share one height");
+  assert.equal(await page.locator(".tool-card .tool-operation-icon svg").count(), cards);
   checks.push(
-    "Tool search, availability intersection, empty/reset and linked categories",
+    "Tool search, availability intersection, empty/reset, linked categories and icon cards",
   );
   await page.goto(base);
   await ready(page);
@@ -424,13 +444,103 @@ try {
     const artifact = platform.artifacts.find((a) => a.verified);
     assert.equal(
       await page.locator("#download-primary").getAttribute("href"),
-      artifact ? artifact.url : releases.source_archive,
+      artifact ? artifact.url : null,
     );
   }
   checks.push(
-    "Platform selector links only to source builds or registry-verified artifacts",
+    "Platform selector offers verified installers and never substitutes a source ZIP",
   );
   await context.close();
+  // Installer selection is exercised with download responses, without publishing fixtures.
+  for (const [platformId, platformName, extension] of [
+    ["macos", "MacIntel", "dmg"],
+    ["windows", "Win32", "exe"],
+    ["linux", "Linux x86_64", "AppImage"],
+  ]) {
+    const installerContext = await browser.newContext({
+      acceptDownloads: true,
+    });
+    await installerContext.addInitScript((platform) => {
+      Object.defineProperty(navigator, "platform", { value: platform });
+      Object.defineProperty(navigator, "userAgentData", { value: undefined });
+    }, platformName);
+    const installerPage = await installerContext.newPage();
+    const fixture = structuredClone(releases);
+    const fileName = `Filewirl-test.${extension}`;
+    const assetUrl = `https://github.com/RohitPulamarasetty/filewirl/releases/download/test/${fileName}`;
+    const selected = fixture.platforms.find((p) => p.id === platformId);
+    selected.artifacts = [
+      {
+        verified: true,
+        url: assetUrl,
+        sha256: "a".repeat(64),
+        version: "test",
+        bytes: 1024,
+        format: extension,
+        architecture: "test fixture",
+      },
+    ];
+    await installerPage.route("**/downloads.json", (route) =>
+      route.fulfill({ json: fixture }),
+    );
+    await installerPage.route(assetUrl, (route) =>
+      route.fulfill({
+        body: "fixture-installer",
+        headers: {
+          "content-type": "application/octet-stream",
+          "content-disposition": `attachment; filename="${fileName}"`,
+        },
+      }),
+    );
+    await installerPage.goto(base);
+    await installerPage
+      .locator(`input[name="platform"][value="${platformId}"]:checked`)
+      .waitFor();
+    assert.equal(
+      await installerPage.locator("#download-primary span").textContent(),
+      "Download",
+    );
+    assert.equal(
+      await installerPage.locator("#download-primary").getAttribute("href"),
+      assetUrl,
+    );
+    const downloadEvent = installerPage.waitForEvent("download");
+    await installerPage.locator("#download-primary").click();
+    assert.equal((await downloadEvent).suggestedFilename(), fileName);
+    await installerPage.unroute("**/downloads.json");
+    selected.artifacts[0].url = assetUrl.replace(/\.[^.]+$/, ".zip");
+    await installerPage.route("**/downloads.json", (route) =>
+      route.fulfill({ json: fixture }),
+    );
+    await installerPage.reload();
+    await installerPage.locator("#platform-options input").first().waitFor();
+    assert.equal(
+      await installerPage.locator("#download-primary").getAttribute("href"),
+      null,
+    );
+    assert.equal(
+      await installerPage
+        .locator("#download-primary")
+        .getAttribute("aria-disabled"),
+      "true",
+    );
+    await installerPage.unroute("**/downloads.json");
+    await installerPage.route("**/downloads.json", (route) =>
+      route.fulfill({ status: 503, body: "Unavailable" }),
+    );
+    await installerPage.reload();
+    await installerPage
+      .getByText(/Download availability could not be loaded/)
+      .waitFor();
+    assert.equal(
+      await installerPage.locator("#download-primary").getAttribute("href"),
+      null,
+    );
+    await installerContext.close();
+  }
+  checks.push(
+    "OS detection and real download events select DMG/EXE/AppImage fixtures; wrong formats and unavailable registries cannot download source archives",
+  );
   const touch = await browser.newContext({
       viewport: { width: 390, height: 844 },
       hasTouch: true,
@@ -490,6 +600,25 @@ try {
     "earth-256.png",
   );
   checks.push("Touch drag from the photograph and direct tap alternative");
+  const faq = mobile.getByText("Which file types does Filewirl support?", { exact: true });
+  await faq.scrollIntoViewIfNeeded();
+  await faq.tap();
+  assert.equal(
+    await mobile
+      .locator(".faq-list details").filter({has:mobile.getByText("Which file types does Filewirl support?",{exact:true})})
+      .getAttribute("open"),
+    "",
+  );
+  await faq.focus();
+  await mobile.keyboard.press("Enter");
+  assert.equal(
+    await mobile
+      .locator(".faq-list details").filter({has:mobile.getByText("Which file types does Filewirl support?",{exact:true})})
+      .getAttribute("open"),
+    null,
+  );
+  await capture(mobile, "workflow-mobile");
+  checks.push("Workflow FAQ supports touch and native keyboard disclosure");
   await touch.close();
   assert.deepEqual(errors, []);
   console.log(checks.map((s) => `✓ ${s}`).join("\n"));

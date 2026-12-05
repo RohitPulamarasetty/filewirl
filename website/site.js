@@ -44,6 +44,22 @@ if ("IntersectionObserver" in window) {
 }
 const downloads = document.querySelector("[data-downloads]");
 if (downloads) {
+  const primary = document.querySelector("#download-primary");
+  const file = document.querySelector("#download-file");
+  function disableDownload() {
+    primary.removeAttribute("href");
+    primary.removeAttribute("download");
+    primary.setAttribute("aria-disabled", "true");
+    primary.setAttribute(
+      "aria-label",
+      "Download unavailable for the selected platform",
+    );
+    file.hidden = true;
+  }
+  primary.addEventListener("click", (event) => {
+    if (primary.getAttribute("aria-disabled") === "true")
+      event.preventDefault();
+  });
   fetch("downloads.json")
     .then((r) => {
       if (!r.ok) throw Error();
@@ -60,33 +76,57 @@ if (downloads) {
               ? "linux"
               : null;
       const options = document.querySelector("#platform-options");
+      function verifiedInstaller(platform, artifact) {
+        if (
+          artifact.verified !== true ||
+          !/^[a-f0-9]{64}$/.test(artifact.sha256) ||
+          !artifact.version ||
+          !Number.isSafeInteger(artifact.bytes) ||
+          artifact.bytes <= 0
+        )
+          return false;
+        try {
+          const url = new URL(artifact.url);
+          const extensions = {
+            macos: /\.dmg$/i,
+            windows: /\.(exe|msi)$/i,
+            linux: /\.(AppImage|deb|rpm|tar\.gz)$/i,
+          };
+          return (
+            url.origin === "https://github.com" &&
+            !url.search &&
+            !url.hash &&
+            /^\/RohitPulamarasetty\/filewirl\/releases\/download\/[^/]+\/[^/]+$/.test(
+              url.pathname,
+            ) &&
+            extensions[platform.id]?.test(url.pathname)
+          );
+        } catch {
+          return false;
+        }
+      }
       function choose(id) {
         const platform = data.platforms.find((p) => p.id === id);
         document.querySelector("#download-platform").textContent =
           `Filewirl for ${platform.name}`;
-        const primary = document.querySelector("#download-primary");
-        const artifact = platform.artifacts.find(
-          (a) =>
-            a.verified === true &&
-            /^https:\/\/github\.com\/RohitPulamarasetty\/filewirl\/releases\/download\//.test(
-              a.url,
-            ) &&
-            a.sha256 &&
-            a.version,
+        const artifact = platform.artifacts.find((a) =>
+          verifiedInstaller(platform, a),
         );
-        document.querySelector("#download-explanation").textContent = artifact
-          ? `Verified release ${artifact.version}.`
-          : platform.description;
-        primary.href = artifact ? artifact.url : data.source_archive;
-        let label = primary.querySelector("span");
-        if (!label) {
-          label = document.createElement("span");
-          primary.replaceChildren(label);
+        disableDownload();
+        document.querySelector("#download-explanation").textContent =
+          platform.description;
+        if (artifact) {
+          primary.href = artifact.url;
+          primary.setAttribute("download", "");
+          primary.removeAttribute("aria-disabled");
+          primary.setAttribute(
+            "aria-label",
+            `Download Filewirl for ${platform.name}`,
+          );
+          file.textContent = `${artifact.format} · ${artifact.architecture} · ${(artifact.bytes / 1024 / 1024).toFixed(1)} MB · ${artifact.version}`;
+          file.hidden = false;
         }
-        label.textContent = artifact
-          ? `Download for ${platform.name}`
-          : "Download source";
-        primary.toggleAttribute("download", !!artifact);
+        primary.querySelector("span").textContent = "Download";
       }
       for (const platform of data.platforms) {
         const label = document.createElement("label");
@@ -114,8 +154,9 @@ if (downloads) {
       choose(detected || "macos");
     })
     .catch(() => {
+      disableDownload();
       document.querySelector("#download-explanation").textContent =
-        "Check GitHub Releases for verified downloads, or build from source.";
+        "Download availability could not be loaded. Check GitHub Releases and try again.";
     });
 }
 

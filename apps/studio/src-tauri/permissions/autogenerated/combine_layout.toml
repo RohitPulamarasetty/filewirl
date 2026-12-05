@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-combine-layout"
+description = "Enables the combine_layout command without any pre-configured scope."
+commands.allow = ["combine_layout"]
+
+[[permission]]
+identifier = "deny-combine-layout"
+description = "Denies the combine_layout command without any pre-configured scope."
+commands.deny = ["combine_layout"]

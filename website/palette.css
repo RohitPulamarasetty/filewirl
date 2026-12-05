@@ -1,0 +1,39 @@
+/*
+ * Shared Filewirl palette, used by Studio and the website.
+ * Graphite and chrome from the logo, with one signal accent ("iris").
+ * Operation colours live with the operation icons, not here.
+ */
+:root {
+  --fw-page: #0d0e11;
+  --fw-panel: #15171b;
+  --fw-raised: #1d2026;
+  --fw-sunken: #090a0c;
+  --fw-ink: #eef0f3;
+  --fw-muted: #a0a6b1;
+  --fw-line: #2a2e36;
+  --fw-accent: #a3afff;
+  --fw-accent-strong: #7381ff;
+  --fw-on-accent: #0b0d1c;
+  --fw-selection: #262c48;
+  --fw-header: #0d0e11f0;
+  --fw-success: #4fd39a;
+  --fw-danger: #ff8b8b;
+  --fw-warning: #f5c26b;
+}
+:root[data-theme="light"] {
+  --fw-page: #f4f4f6;
+  --fw-panel: #ffffff;
+  --fw-raised: #ecedf1;
+  --fw-sunken: #e7e8ed;
+  --fw-ink: #16181d;
+  --fw-muted: #565c69;
+  --fw-line: #dcdee5;
+  --fw-accent: #3d4bd1;
+  --fw-accent-strong: #3240c2;
+  --fw-on-accent: #ffffff;
+  --fw-selection: #e3e6fb;
+  --fw-header: #f4f4f6f0;
+  --fw-success: #0b7a4b;
+  --fw-danger: #c2272d;
+  --fw-warning: #95600b;
+}

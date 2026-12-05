@@ -75,7 +75,7 @@ fn profiled_resampling_uses_the_original_transfer_curve_and_keeps_the_icc() {
             .unwrap()
             .colour_editable
     );
-    for format in Format::ALL
+    for format in Format::outputs()
         .into_iter()
         .filter(|format| format.supports_icc())
     {

@@ -429,7 +429,7 @@
       manifest = data;
       source.setAttribute(
         "aria-label",
-        `Try ${data.source.filename}, ${size(data.source.bytes)}. Drag the complete sample onto an action, or press Enter to choose.`,
+        `PNG ${data.source.filename}, ${size(data.source.bytes)} · sample. Drag the complete sample onto an action, or press Enter to choose.`,
       );
       source.querySelector("strong").textContent = data.source.filename;
       document.querySelector("#source-size").textContent =

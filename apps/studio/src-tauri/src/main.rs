@@ -1,6 +1,9 @@
 #[cfg(test)]
 mod colour;
+mod history;
+mod platform;
 mod runner;
+mod updates;
 mod workspace;
 fn main() {
     workspace::start();

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-image-pdf-layout"
+description = "Enables the image_pdf_layout command without any pre-configured scope."
+commands.allow = ["image_pdf_layout"]
+
+[[permission]]
+identifier = "deny-image-pdf-layout"
+description = "Denies the image_pdf_layout command without any pre-configured scope."
+commands.deny = ["image_pdf_layout"]

@@ -9,17 +9,56 @@ repository.workspace = true
 description = "Offline file processing with validated, non-overwriting outputs"
 
 [dependencies]
+lopdf = { version = "=0.48.0", default-features = false }
+flate2 = "=1.1.11"
+resvg = { version = "=0.48.1", default-features = false, features = ["text"] }
+roxmltree = "=0.21.1"
+xmlparser = "=0.13.6"
 image.workspace = true
+libwebp-sys = { package = "libwebp-sys2", version = "=0.2.0", default-features = false, features = ["std", "static", "1_5"] }
 gif = "=0.14.2"
 tempfile.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
 thiserror.workspace = true
 sha2.workspace = true
+sha1 = "=0.11.0"
+md5 = { package = "md-5", version = "=0.11.0" }
+similar = { version = "=3.2.1", default-features = false, features = ["text"] }
 moxcms = { version = "=0.8.1", default-features = false }
 ab_glyph = "=0.2.32"
 rustybuzz = "=0.20.1"
+fontdb = { version = "=0.24.0", default-features = false, features = ["std", "fs", "memmap"] }
+subsetter = "=0.2.6"
+unicode-bidi = { version = "=0.3.18", default-features = false, features = ["std", "hardcoded-data"] }
+unicode-normalization = "=0.1.26"
 exif = { package = "kamadak-exif", version = "=0.6.2" }
+hayro = "=0.9.0"
+getrandom = "=0.4.3"
+base64 = "=0.22.1"
+jxl-oxide = { version = "=0.12.6", default-features = false }
+avif-decode = { version = "=3.0.0", default-features = false }
+hayro-jpeg2000 = "=0.5.0"
+avif-parse = "=2.1.0"
+ravif = { version = "=0.13.0", default-features = false, features = ["threading"] }
+zune-jpegxl = "=0.5.3"
+zune-core = "0.5.4"
+zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2", "aes-crypto", "bzip2", "xz"] }
+bzip2 = "0.6"
+lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "encoder", "optimization", "xz"] }
+sevenz-rust2 = { version = "=0.27.0", default-features = false, features = ["aes256", "bzip2", "compress", "deflate", "ppmd", "util"] }
+tar = { version = "=0.4.46", default-features = false }
+csv = "=1.4.0"
+calamine = "=0.39.0"
+rust_xlsxwriter = "=0.105.0"
+serde_yaml_ng = "=0.10.0"
+toml = "=1.2.3"
+encoding_rs = "=0.8.44"
+html2text = "=0.17.4"
+pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["html"] }
+symphonia = { version = "=0.6.1", default-features = false, features = ["mp3", "aac", "isomp4", "flac", "vorbis", "ogg", "wav", "pcm", "alac", "adpcm", "aiff", "mkv", "caf"] }
+qrcode = { version = "=0.15.0", default-features = false }
+rqrr = "=0.11.0"
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"

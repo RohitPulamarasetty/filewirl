@@ -16,10 +16,10 @@
     root.dataset.theme = theme;
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", theme === "dark" ? "#090a0d" : "#f6f7fa");
+      ?.setAttribute("content", theme === "dark" ? "#10141b" : "#f6f7fa");
     root.dataset.appearance = preference;
     root.style.colorScheme = theme;
-    root.style.backgroundColor = theme === "dark" ? "#090a0d" : "#f6f7fa";
+    root.style.backgroundColor = theme === "dark" ? "#10141b" : "#f6f7fa";
     if (persist) {
       try {
         localStorage.setItem(key, preference);

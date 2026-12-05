@@ -109,6 +109,123 @@ struct Engine {
     }
     throw EngineFailure.message("The operation returned no validated result.")
   }
+  /// Joins images into one new image beside the first; originals are untouched.
+  static func combine(
+    _ files: [URL], options: [String: any Sendable], active: ActiveProcess,
+    onEvent: @escaping @Sendable (WorkerEvent) -> Void
+  ) async throws -> ConvertedFile {
+    struct Completed: Decodable { let output: String; let width: Int; let height: Int; let bytes: UInt64 }
+    struct Event: Decodable { let event: String?; let result: Completed? }
+    let payload: [String: Any] = [
+      "protocol": 1, "operation": "combine_images", "inputs": files.map(\.path),
+      "options": options, "output_dir": NSNull(),
+    ]
+    let input = try JSONSerialization.data(withJSONObject: payload)
+    let data = try await run(arguments: ["worker"], input: input, active: active, onEvent: onEvent)
+    for line in data.split(separator: 10).reversed() {
+      if let value = try? decoder().decode(Event.self, from: Data(line)), value.event == "completed",
+        let result = value.result
+      {
+        let inputBytes = files.reduce(UInt64(0)) {
+          $0 + UInt64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        return ConvertedFile(
+          input: files[0].path, output: result.output, inputBytes: inputBytes,
+          outputBytes: result.bytes, width: result.width, height: result.height)
+      }
+    }
+    throw EngineFailure.message("The combined image could not be verified.")
+  }
+  /// Page count and size of one PDF, read by the worker; nothing is written.
+  static func inspectPDF(_ file: URL, active: ActiveProcess) async throws -> PdfInfo {
+    struct Document: Decodable { let pages: Int; let bytes: UInt64 }
+    struct Inspection: Decodable { let documents: [Document] }
+    struct Event: Decodable { let event: String?; let result: Inspection? }
+    let payload: [String: Any] = ["protocol": 1, "operation": "pdf_inspect", "inputs": [file.path]]
+    let data = try await run(
+      arguments: ["worker"], input: try JSONSerialization.data(withJSONObject: payload),
+      active: active)
+    for line in data.split(separator: 10).reversed() {
+      if let value = try? decoder().decode(Event.self, from: Data(line)), value.event == "completed",
+        let document = value.result?.documents.first
+      {
+        return PdfInfo(pages: document.pages, bytes: document.bytes)
+      }
+    }
+    throw EngineFailure.message("This PDF could not be read.")
+  }
+  /// Recognises any file through the worker, without changing it.
+  static func inspectFile(_ file: URL, active: ActiveProcess) async throws -> FileInfo {
+    struct Event: Decodable { let event: String?; let result: FileInfo? }
+    let request = try JSONSerialization.data(withJSONObject: [
+      "protocol": 1, "operation": "file_inspect", "path": file.path,
+    ])
+    let data = try await run(arguments: ["worker"], input: request, active: active)
+    for line in data.split(separator: 10).reversed() {
+      if let value = try? decoder().decode(Event.self, from: Data(line)), value.event == "completed",
+        let result = value.result
+      {
+        return result
+      }
+    }
+    throw EngineFailure.message("This file could not be recognised.")
+  }
+  /// Runs an engine file tool on the inputs and reports every verified output.
+  static func fileTool(
+    _ tool: String, inputs: [URL], to: String?, active: ActiveProcess,
+    onEvent: @escaping @Sendable (WorkerEvent) -> Void
+  ) async throws -> [ConvertedFile] {
+    struct Output: Decodable { let path: String; let bytes: UInt64 }
+    struct Completed: Decodable { let outputs: [Output]; let sourceBytes: UInt64? }
+    struct Event: Decodable { let event: String?; let result: Completed? }
+    var options: [String: Any] = [:]
+    if let to { options["to"] = to }
+    let request = try JSONSerialization.data(withJSONObject: [
+      "protocol": 1, "operation": "file_tool", "tool": tool, "inputs": inputs.map(\.path),
+      "options": options,
+    ])
+    let data = try await run(arguments: ["worker"], input: request, active: active, onEvent: onEvent)
+    for line in data.split(separator: 10).reversed() {
+      if let value = try? decoder().decode(Event.self, from: Data(line)), value.event == "completed",
+        let result = value.result, !result.outputs.isEmpty
+      {
+        let measured = inputs.reduce(UInt64(0)) {
+          $0 + UInt64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        let source = result.sourceBytes.flatMap { $0 > 0 ? $0 : nil } ?? measured
+        // One result per output; the source size is counted once.
+        return result.outputs.enumerated().map { index, output in
+          ConvertedFile(
+            input: inputs[min(index, inputs.count - 1)].path, output: output.path,
+            inputBytes: index == 0 ? source : 0, outputBytes: output.bytes, width: 0, height: 0)
+        }
+      }
+    }
+    throw EngineFailure.message("The result could not be verified.")
+  }
+  /// Runs a typed PDF or image-to-PDF worker request and reports its verified output.
+  static func document(
+    _ request: Data, inputs: [URL], active: ActiveProcess,
+    onEvent: @escaping @Sendable (WorkerEvent) -> Void
+  ) async throws -> ConvertedFile {
+    struct Completed: Decodable { let output: String; let bytes: UInt64; let sourceBytes: UInt64? }
+    struct Event: Decodable { let event: String?; let result: Completed? }
+    let data = try await run(arguments: ["worker"], input: request, active: active, onEvent: onEvent)
+    for line in data.split(separator: 10).reversed() {
+      if let value = try? decoder().decode(Event.self, from: Data(line)), value.event == "completed",
+        let result = value.result
+      {
+        let measured = inputs.reduce(UInt64(0)) {
+          $0 + UInt64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        return ConvertedFile(
+          input: inputs.first?.path ?? "", output: result.output,
+          inputBytes: result.sourceBytes.flatMap { $0 > 0 ? $0 : nil } ?? measured,
+          outputBytes: result.bytes, width: 0, height: 0)
+      }
+    }
+    throw EngineFailure.message("The document could not be verified.")
+  }
   private static func run(
     arguments: [String], input: Data?, active: ActiveProcess,
     onEvent: @escaping @Sendable (WorkerEvent) -> Void = { _ in }
@@ -216,4 +333,34 @@ func resizeOptions(
     }
   }
   return options
+}
+
+struct ImageCompressionSettings: Sendable {
+  let format: String
+  let options: [String: any Sendable]
+}
+
+func compressionOptions(
+  mode: Int, kilobytes: String, maximum: String, minimum: String, downscale: Bool
+) -> ImageCompressionSettings? {
+  guard (0...1).contains(mode), let kb = Double(kilobytes), kb.isFinite,
+    kb > 0, kb <= 134217.728,
+    let ceiling = Int(maximum), let floor = Int(minimum),
+    (1...100).contains(ceiling), (1...ceiling).contains(floor)
+  else { return nil }
+  let bytes = kb * 1000
+  guard bytes >= 1, abs(bytes - bytes.rounded()) < 0.000001 else { return nil }
+  var options: [String: any Sendable] = [
+    "target_bytes": Int(bytes.rounded()), "quality": ceiling,
+    "min_quality": floor, "allow_downscale": downscale,
+  ]
+  if mode == 1 { options["webp_compression"] = "lossy" }
+  return .init(format: mode == 0 ? "jpeg" : "webp", options: options)
+}
+
+/// A link may open preferences, but cannot change settings or submit files.
+func isWirlSettingsLink(_ url: URL) -> Bool {
+  url.scheme?.lowercased() == "filewirl" && url.host?.lowercased() == "settings"
+    && (url.path.isEmpty || url.path == "/") && url.query == nil && url.fragment == nil
+    && url.user == nil && url.password == nil && url.port == nil
 }

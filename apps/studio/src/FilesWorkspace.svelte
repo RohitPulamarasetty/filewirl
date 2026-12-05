@@ -1,0 +1,825 @@
+<script lang="ts">
+  import { invoke, Channel } from "@tauri-apps/api/core";
+  import { onMount, tick } from "svelte";
+  import OperationIcon from "./OperationIcon.svelte";
+  import registry from "./toolRegistry.json";
+  import { formatBytes } from "./pdfPages";
+  import { type FileFamily, familyForReport, formatLabel, parseTime } from "./files";
+
+  type Report = { family: string; format: string; bytes: number; details: [string, string][]; items: string[] };
+  export type OpenFile = { id: string; name: string; report: Report };
+  type Rejected = { name: string; message: string };
+  type Choice = { files: OpenFile[]; rejected: Rejected[] };
+  type DropUpdate =
+    | { state: "hover"; count: number }
+    | { state: "leave" | "loading" }
+    | { state: "accepted"; choice: Choice }
+    | { state: "failed"; message: string };
+  export type FileSaved = {
+    outputs: { id: string; name: string; bytes: number; directory: boolean }[];
+    source_bytes: number;
+    notices: string[];
+    preview?: [string, string][];
+  };
+  export type FileSaveRecord = { tool: string; title: string; files: OpenFile[]; saved: FileSaved };
+
+  let {
+    family,
+    tool = $bindable(""),
+    active = true,
+    busy = $bindable(false),
+    systemMedia = true,
+    preset: request,
+    onsaved,
+    onfamily,
+  }: {
+    family: FileFamily;
+    tool?: string;
+    active?: boolean;
+    busy?: boolean;
+    /** The system audio and video encoders exist (macOS). */
+    systemMedia?: boolean;
+    /** Settings understood from a search, applied for review when the tool opens. */
+    preset?: { format?: string; preset?: string; start?: number };
+    onsaved?: (record: FileSaveRecord) => void;
+    /** Files handed over from Home belong in another family. */
+    onfamily?: (family: FileFamily) => void;
+  } = $props();
+
+  type Tool = (typeof registry)[number] & { output_formats?: string[] };
+  const current = $derived((registry as Tool[]).find((t) => t.id === tool));
+
+  let files = $state<OpenFile[]>([]);
+  let choosing = $state(false);
+  let dropHover = $state(0);
+  let error = $state("");
+  let notices = $state<string[]>([]);
+  let status = $state("");
+  let stage = $state("");
+  let completed = $state(0);
+  let total = $state(0);
+  let saved = $state<FileSaved | null>(null);
+  let savedCard = $state<HTMLElement | null>(null);
+  let drops: Channel<DropUpdate> | undefined;
+
+  // Settings ------------------------------------------------------------------------
+  let to = $state("");
+  let name = $state("");
+  let combine = $state(false);
+  let notes = $state(true);
+  let page = $state<"a4" | "letter">("a4");
+  let pretty = $state(true);
+  let indent = $state(2);
+  let header = $state(true);
+  let rowsPerFile = $state(1000);
+  let trim = $state(true);
+  let dedupe = $state(true);
+  let dropEmpty = $state(true);
+  let encoding = $state("auto");
+  let lineEndings = $state<"keep" | "lf" | "crlf">("lf");
+  let level = $state(6);
+  // Archive passwords live only in this view for one run; they are never saved.
+  let protect = $state(false);
+  let password = $state("");
+  let confirmPassword = $state("");
+  const lockable = $derived(tool === "archive-create" && (to === "zip" || to === "7z"));
+  let base64Mode = $state<"encode" | "decode">("encode");
+  let start = $state("");
+  let end = $state("");
+  let gain = $state(0);
+  let normalize = $state(false);
+  let channels = $state<"keep" | "1" | "2">("keep");
+  let sampleRate = $state<"keep" | "44100" | "48000" | "22050" | "96000">("keep");
+  let fadeIn = $state(0);
+  let fadeOut = $state(0);
+  let bitrate = $state(256);
+  let preset = $state("1080p");
+  let similar = $state(true);
+  let threshold = $state(6);
+  let pattern = $state("{name}");
+  let find = $state("");
+  let replaceWith = $state("");
+  let letterCase = $state<"keep" | "lower" | "upper" | "title">("keep");
+  let startNumber = $state(1);
+  let digits = $state(2);
+  let inPlace = $state(false);
+  let partMb = $state(100);
+  let qrText = $state("");
+  let qrSize = $state(1024);
+  let qrLevel = $state<"low" | "medium" | "quartile" | "high">("medium");
+  /** Old and new names, refreshed as the rename settings change. */
+  let renamePreview = $state<[string, string][]>([]);
+  let renameProblem = $state("");
+  let destination = $state<"originals" | "folder">("originals");
+  let directory = $state<{ id: string; name: string } | null>(null);
+
+  const mediaTools = ["audio-convert", "audio-merge", "video-convert", "video-audio"];
+  /** Formats offered for the current tool, without those this computer can't encode. */
+  const targets = $derived(
+    (current?.output_formats ?? []).filter(
+      (f) => systemMedia || !mediaTools.includes(tool) || f === "wav" || tool === "video-convert",
+    ),
+  );
+  const defaults: Record<string, string> = {
+    "document-convert": "pdf",
+    "document-merge": "pdf",
+    "slides-convert": "pdf",
+    "ebook-convert": "pdf",
+    "sheet-convert": "xlsx",
+    "sheet-merge": "xlsx",
+    "data-convert": "json",
+    "archive-create": "zip",
+    "archive-convert": "tar.gz",
+    "audio-convert": "m4a",
+    "qr-create": "png",
+    "qr-read": "txt",
+    "audio-merge": "m4a",
+    "video-convert": "mp4",
+    "video-audio": "m4a",
+    "file-report": "csv",
+    "file-hashes": "sha256",
+  };
+  // Each tool opens with its own sensible format.
+  $effect(() => {
+    const id = tool;
+    const list = targets;
+    if (!list.length) {
+      to = "";
+      return;
+    }
+    if (!list.includes(to)) to = list.includes(defaults[id]) ? defaults[id] : list[0];
+  });
+  // Search settings (“mp4 to m4a”, “720p”) are applied once per request.
+  let appliedRequest: object | undefined;
+  $effect(() => {
+    if (!request || request === appliedRequest || !current) return;
+    appliedRequest = request;
+    if (request.format && targets.includes(request.format)) to = request.format;
+    if (request.preset) preset = request.preset;
+    if (typeof request.start === "number") start = String(request.start);
+  });
+  const startSeconds = $derived(parseTime(start));
+  const endSeconds = $derived(parseTime(end));
+  const multi = $derived(files.length > 1);
+  const manyIntoOne = $derived(
+    ["document-merge", "sheet-merge", "csv-merge", "audio-merge", "archive-create"].includes(tool) ||
+      (combine && multi && ["document-convert", "slides-convert", "ebook-convert", "audio-convert"].includes(tool)),
+  );
+  const problem = $derived.by(() => {
+    if (!current) return "Choose a tool.";
+    if (!files.length && !(tool === "qr-create" && qrText.trim())) return "Choose files to start.";
+    if (["csv-merge", "sheet-merge", "document-merge", "audio-merge", "file-join"].includes(tool) && files.length < 2)
+      return "Add at least two files to combine.";
+    if (tool === "duplicates" && files.length < 2) return "Add at least two files, or a folder, to look for duplicates.";
+    if (tool === "file-compare" && files.length !== 2) return "Choose exactly two files to compare.";
+    if (tool === "file-split" && files.length !== 1) return "Choose one file to split.";
+    if (tool === "file-split" && (!Number.isFinite(partMb) || partMb <= 0)) return "Choose a part size.";
+    if (tool === "batch-rename" && renameProblem) return renameProblem;
+    if (lockable && protect && !password) return "Enter a password, or turn protection off.";
+    if (lockable && protect && password !== confirmPassword) return "The passwords don’t match.";
+    if (startSeconds === "invalid" || endSeconds === "invalid") return "Write times as seconds or minutes:seconds, such as 1:30.";
+    if (typeof startSeconds === "number" && typeof endSeconds === "number" && endSeconds <= startSeconds)
+      return "The end time must come after the start.";
+    if (tool === "csv-split" && (!Number.isFinite(rowsPerFile) || rowsPerFile < 1)) return "Choose how many rows each part holds.";
+    if (destination === "folder" && !directory) return "Choose an output folder.";
+    if (mediaTools.includes(tool) && !systemMedia && tool !== "audio-convert" && tool !== "audio-merge")
+      return "Video tools use the video engine built into macOS, which isn't available on this computer.";
+    return "";
+  });
+
+  function options() {
+    const o: Record<string, unknown> = {};
+    if (tool === "qr-create") {
+      o.size = qrSize;
+      o.error_correction = qrLevel;
+      if (!files.length) o.text = qrText.trim();
+    }
+    if (to && tool !== "base64") o.to = to;
+    if (name.trim()) o.name = name.trim();
+    switch (tool) {
+      case "document-convert":
+      case "slides-convert":
+      case "ebook-convert":
+        if (multi && combine) o.combine = true;
+        if (tool === "slides-convert") o.notes = notes;
+        if (to === "pdf") o.page = page;
+        if (to === "txt" || to === "md") o.line_endings = lineEndings;
+        break;
+      case "document-merge":
+        o.notes = notes;
+        if (to === "pdf") o.page = page;
+        break;
+      case "sheet-convert":
+        if (to === "pdf") o.page = page;
+        o.header = header;
+        break;
+      case "data-convert":
+      case "data-format":
+        o.pretty = pretty;
+        o.indent = indent;
+        break;
+      case "csv-merge":
+        o.header = header;
+        break;
+      case "csv-split":
+        o.header = header;
+        o.rows_per_file = Math.floor(rowsPerFile);
+        break;
+      case "csv-clean":
+        o.trim = trim;
+        o.dedupe = dedupe;
+        o.drop_empty = dropEmpty;
+        break;
+      case "text-encoding":
+        if (encoding !== "auto") o.encoding = encoding;
+        o.line_endings = lineEndings;
+        break;
+      case "base64":
+        o.to = base64Mode === "decode" ? "decoded" : "txt";
+        break;
+      case "archive-create":
+        o.level = level;
+        if (lockable && protect && password) o.password = password;
+        break;
+      case "archive-convert":
+        o.level = level;
+        if (password) o.password = password;
+        break;
+      case "archive-extract":
+        if (password) o.password = password;
+        break;
+      case "audio-convert":
+      case "audio-merge":
+      case "video-audio":
+        if (typeof startSeconds === "number") o.start = startSeconds;
+        if (typeof endSeconds === "number") o.end = endSeconds;
+        if (gain) o.gain_db = gain;
+        if (normalize) o.normalize = true;
+        if (channels !== "keep") o.channels = Number(channels);
+        if (sampleRate !== "keep") o.sample_rate = Number(sampleRate);
+        if (fadeIn) o.fade_in = fadeIn;
+        if (fadeOut) o.fade_out = fadeOut;
+        if (to === "m4a" || to === "aac") o.bitrate = bitrate;
+        if (tool === "audio-convert" && multi && combine) o.combine = true;
+        if (tool === "audio-merge") {
+          delete o.start;
+          delete o.end;
+          delete o.fade_in;
+          delete o.fade_out;
+          delete o.normalize;
+        }
+        break;
+      case "file-hashes":
+        o.algorithm = to;
+        delete o.to;
+        break;
+      case "duplicates":
+        o.similar = similar;
+        o.threshold = threshold;
+        break;
+      case "batch-rename":
+        Object.assign(o, renameOptions());
+        delete o.to;
+        break;
+      case "file-split":
+        o.part_bytes = Math.round(partMb * 1024 * 1024);
+        break;
+      case "video-convert":
+        o.preset = preset;
+        if (typeof startSeconds === "number") o.start = startSeconds;
+        if (typeof endSeconds === "number") o.end = endSeconds;
+        break;
+    }
+    return o;
+  }
+
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  function renameOptions() {
+    const o: Record<string, unknown> = { pattern, case: letterCase, start_number: Math.max(0, Math.floor(startNumber)), digits: Math.max(0, Math.min(9, Math.floor(digits))) };
+    if (find) { o.find = find; o.replace = replaceWith; }
+    if (inPlace) o.in_place = true;
+    return o;
+  }
+  // The engine plans every rename, so the preview is exactly what will happen.
+  let previewTicket = 0;
+  $effect(() => {
+    if (tool !== "batch-rename" || !files.length || busy) { renamePreview = []; renameProblem = ""; return; }
+    const ticket = ++previewTicket;
+    const ids = files.map((f) => f.id);
+    const opts = { ...renameOptions(), preview: true };
+    const timer = setTimeout(() => {
+      void invoke<FileSaved>("run_file_tool", { tool, ids, options: opts, outputDirectoryId: null, progress: new Channel() })
+        .then((r) => { if (ticket === previewTicket) { renamePreview = r.preview ?? []; renameProblem = ""; } })
+        .catch((e) => { if (ticket === previewTicket) { renamePreview = []; renameProblem = String(e); } });
+    }, 180);
+    return () => clearTimeout(timer);
+  });
+  async function confirmRun() {
+    if (tool === "batch-rename" && inPlace) {
+      const ok = window.confirm(`Rename ${plural(files.length, "file")} in place? Their contents stay the same; only the names change.`);
+      if (!ok) return;
+    }
+    await run();
+  }
+
+  // Files ---------------------------------------------------------------------------
+  function accept(choice: Choice) {
+    files = choice.files;
+    saved = null;
+    notices = choice.rejected.map((r) => `${r.name}: ${r.message}`);
+    status = files.length ? `${files.length} ${files.length === 1 ? "file" : "files"} ready.` : "";
+    // Files from Home pick their own family when none is open yet.
+    if (family.id !== "utilities" && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id)) {
+      onfamily?.(familyForReport(files[0].report.family));
+    }
+  }
+  async function choose(append: boolean) {
+    if (busy || choosing) return;
+    choosing = true;
+    error = "";
+    notices = [];
+    status = "Reading your files…";
+    try {
+      accept(await invoke<Choice>("choose_documents", { append, extensions: family.extensions }));
+    } catch (e) {
+      error = String(e);
+      status = "";
+    } finally {
+      choosing = false;
+    }
+  }
+  async function chooseFolder(append: boolean) {
+    if (busy || choosing) return;
+    choosing = true;
+    error = "";
+    notices = [];
+    status = "Reading the folder…";
+    try {
+      accept(await invoke<Choice>("choose_document_folder", { append }));
+    } catch (e) {
+      error = String(e);
+      status = "";
+    } finally {
+      choosing = false;
+    }
+  }
+  async function remove(id: string) {
+    try {
+      files = await invoke<OpenFile[]>("remove_document", { id });
+      saved = null;
+    } catch (e) {
+      error = String(e);
+    }
+  }
+  async function clearAll() {
+    try {
+      await invoke("clear_documents");
+      files = [];
+      saved = null;
+      notices = [];
+      status = "Selection cleared. Your files are unchanged.";
+    } catch (e) {
+      error = String(e);
+    }
+  }
+  function move(id: string, by: number) {
+    const from = files.findIndex((f) => f.id === id);
+    const to_ = from + by;
+    if (from < 0 || to_ < 0 || to_ >= files.length) return;
+    const next = [...files];
+    next.splice(to_, 0, ...next.splice(from, 1));
+    files = next;
+  }
+  /** Save a QR code from typed text: there are no originals to save beside. */
+  async function saveTypedQr() {
+    if (!qrText.trim() || busy) return;
+    await folder();
+    if (!directory) return;
+    destination = "folder";
+    await tick();
+    await run();
+  }
+  async function folder() {
+    try {
+      directory = await invoke("choose_output_directory");
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  onMount(() => {
+    void invoke<OpenFile[]>("file_selection").then((list) => (files = list)).catch(() => {});
+    drops = new Channel<DropUpdate>();
+    drops.onmessage = (update) => {
+      if (update.state === "hover") dropHover = Math.max(1, update.count);
+      else if (update.state === "leave") dropHover = 0;
+      else if (update.state === "loading") {
+        dropHover = 0;
+        choosing = true;
+        status = "Reading the dropped files…";
+      } else if (update.state === "accepted") {
+        choosing = false;
+        accept(update.choice);
+      } else if (update.state === "failed") {
+        choosing = false;
+        error = update.message;
+        status = "";
+      }
+    };
+    void invoke("subscribe_file_drop", { updates: drops }).catch(() => {});
+    return () => void invoke("enable_file_drop", { enabled: false }).catch(() => {});
+  });
+  $effect(() => {
+    const enabled = active && !busy && !choosing;
+    if (!drops) return;
+    void invoke("enable_file_drop", { enabled }).catch(() => {});
+    if (!enabled) dropHover = 0;
+  });
+
+  // Running -------------------------------------------------------------------------
+  async function run() {
+    if (problem || busy || !current) return;
+    busy = true;
+    error = "";
+    saved = null;
+    completed = 0;
+    total = 0;
+    stage = "waiting";
+    status = "Starting…";
+    const progress = new Channel<{ stage: string; completed?: number; total?: number }>();
+    progress.onmessage = (p) => {
+      stage = p.stage;
+      completed = p.completed ?? completed;
+      total = p.total ?? total;
+      status =
+        stage === "waiting" ? "Waiting for another job…"
+        : stage === "encoding" ? "Encoding…"
+        : stage === "decoding" ? "Reading audio…"
+        : stage === "extracting" ? "Extracting…"
+        : stage === "packing" ? "Packing…"
+        : "Working…";
+    };
+    const used = files;
+    try {
+      saved = await invoke<FileSaved>("run_file_tool", {
+        tool,
+        ids: files.map((f) => f.id),
+        options: options(),
+        outputDirectoryId: destination === "folder" ? directory?.id : null,
+        progress,
+      });
+      onsaved?.({ tool, title: current.title, files: used, saved });
+      // Forget an archive password once it has been used.
+      password = "";
+      confirmPassword = "";
+      const n = saved.outputs.length;
+      if (tool === "batch-rename" && inPlace) {
+        // The chosen files now have new names; choose them again to continue.
+        status = `Renamed ${plural(n, "file")}. Their contents are unchanged.`;
+        await invoke("clear_documents").catch(() => {});
+        files = [];
+      } else status = `${n === 1 ? saved.outputs[0].name : `${n} results`} ready. Originals unchanged.`;
+      await tick();
+      savedCard?.scrollIntoView({ block: "nearest" });
+    } catch (e) {
+      error = String(e);
+      status = "Nothing was saved. Your originals are unchanged.";
+    } finally {
+      busy = false;
+      stage = "";
+    }
+  }
+  async function cancel() {
+    status = "Stopping at a safe point…";
+    await invoke("cancel_job");
+  }
+  async function access(action: "open_result" | "reveal_result", id: string) {
+    try {
+      await invoke(action, { id });
+    } catch (e) {
+      error = String(e);
+    }
+  }
+  const runLabel = $derived(
+    !current ? "Run"
+    : tool === "archive-extract" ? (multi ? `Extract ${files.length} archives` : "Extract")
+    : tool === "archive-create" ? `Create ${formatLabel(to)}`
+    : tool === "office-media" ? "Extract media"
+    : manyIntoOne ? `Combine into ${formatLabel(to || "one file")}`
+    : tool === "csv-split" ? "Split"
+    : tool === "csv-clean" ? "Clean"
+    : tool === "data-format" ? (pretty ? "Format" : "Minify")
+    : tool === "text-encoding" ? "Convert to UTF-8"
+    : tool === "base64" ? (base64Mode === "encode" ? "Encode" : "Decode")
+    : tool === "batch-rename" ? (inPlace ? `Rename ${plural(files.length, "file")}` : `Copy with new names`)
+    : tool === "duplicates" ? "Find duplicates"
+    : tool === "file-compare" ? "Compare"
+    : tool === "hash-verify" ? "Verify"
+    : tool === "file-split" ? "Split"
+    : tool === "qr-create" ? "Make QR codes"
+    : tool === "qr-read" ? "Read QR codes"
+    : tool === "file-join" ? "Join parts"
+    : tool === "file-report" ? `Save report as ${formatLabel(to)}`
+    : tool === "file-hashes" ? `Save ${formatLabel(to)} list`
+    : to ? `Save as ${formatLabel(to)}`
+    : "Run",
+  );
+  const ordered = $derived(["document-merge", "sheet-merge", "csv-merge", "audio-merge"].includes(tool) || (combine && multi));
+  const takesFolders = $derived(family.id === "utilities" || tool === "archive-create");
+</script>
+
+{#if current}
+  <section class="heading">
+    <div>
+      <span class="heading-icon"><OperationIcon kind={current.icon} size={36} /></span>
+      <h1 tabindex="-1">{current.title}</h1>
+      <p>{current.description}</p>
+    </div>
+    {#if files.length}<div class="selection-bar">
+      <span class="selection-count">{plural(files.length, "file")} selected</span>
+      <button class="text-link" onclick={clearAll} disabled={busy || choosing}>Clear</button>
+      <button class="choose" onclick={() => choose(true)} disabled={busy || choosing}>+ Add files</button>
+      {#if takesFolders}<button class="choose secondary" onclick={() => chooseFolder(true)} disabled={busy || choosing}>+ Add folder</button>{/if}
+    </div>{/if}
+  </section>
+  {#if error}<div class="error" role="alert">{error}</div>{/if}
+  {#each notices as notice}<div class="error" role="alert">{notice}</div>{/each}
+
+  {#if !files.length && tool === "qr-create"}
+    <section class="tool-empty pdf-start qr-start" aria-label="Make a QR code">
+      <div class="empty-drop">
+        <OperationIcon kind={current.icon} size={64} />
+        <h2>Make a QR code</h2>
+        <p>Type a link or any text. Phones scan it offline; nothing is sent anywhere.</p>
+        <label class="qr-text">Text or link<textarea bind:value={qrText} rows="3" maxlength="2900" placeholder="https://example.com" disabled={busy}></textarea></label>
+        <div class="qr-options">
+          <label class="input-row">Save as<select bind:value={to} disabled={busy}>{#each targets as f}<option value={f}>{formatLabel(f)}</option>{/each}</select></label>
+          <label class="input-row">Size<select bind:value={qrSize} disabled={busy}><option value={512}>512 px</option><option value={1024}>1024 px</option><option value={2048}>2048 px (print)</option></select></label>
+          <label class="input-row">Error correction<select bind:value={qrLevel} disabled={busy}><option value="low">Low (most text)</option><option value="medium">Medium</option><option value="quartile">Quartile</option><option value="high">High (survives damage or a logo)</option></select></label>
+        </div>
+        <div class="empty-actions">
+          <button class="choose" onclick={saveTypedQr} disabled={!qrText.trim() || busy}>{busy ? "Saving…" : "Choose a folder and save"}</button>
+          <button class="choose secondary" onclick={() => choose(false)} disabled={choosing || busy}>Use a list of lines</button>
+        </div>
+        <small>A list makes one QR code per line, saved together in a new folder.</small>
+        {#if saved}<p class="help" role="status">Saved {saved.outputs[0]?.name}. <button class="link-button" onclick={() => access("reveal_result", saved!.outputs[0].id)}>Show in folder</button></p>{/if}
+      </div>
+    </section>
+  {:else if !files.length}
+    <section class="tool-empty pdf-start" class:hovering={dropHover} aria-label="Choose files">
+      <div class="empty-drop">
+        <OperationIcon kind={current.icon} size={64} />
+        <h2>{dropHover ? "Drop to add" : "Drop files here"}</h2>
+        <p>or choose from your computer. Everything happens offline, and originals are never changed.</p>
+        <div class="empty-actions">
+          <button class="choose" onclick={() => choose(false)} disabled={choosing}>{choosing ? "Reading…" : "Choose files"}</button>
+          {#if takesFolders}<button class="choose secondary" onclick={() => chooseFolder(false)} disabled={choosing}>Choose a folder</button>{/if}
+        </div>
+        <small>Opens {current.input_formats.includes("any_regular_file") ? "any file" : current.input_formats.map((f) => f.toUpperCase()).join(", ")}</small>
+      </div>
+    </section>
+  {:else}
+    <div class="pdf-tools files-tools" class:hovering={dropHover}>
+      {#if dropHover}<div class="pdf-drop-veil" aria-hidden="true"><span>Drop to add {dropHover > 1 ? `${dropHover} files` : "the file"}</span></div>{/if}
+      <section class="pdf-documents files-list" aria-label="Chosen files">
+        <div class="section-title">Files · {files.length}</div>
+        {#if ordered}<p class="help">Combined from top to bottom.</p>{/if}
+        <ul>
+          {#each files as file, i (file.id)}
+            <li class="pdf-document file-entry">
+              <span class="pdf-document-name">{file.name}</span>
+              <small>{file.report.format.toUpperCase()} · {formatBytes(file.report.bytes)}</small>
+              <div class="pdf-document-actions">
+                {#if ordered}
+                  <button aria-label={`Move ${file.name} earlier`} title="Move earlier" disabled={busy || i === 0} onclick={() => move(file.id, -1)}>↑</button>
+                  <button aria-label={`Move ${file.name} later`} title="Move later" disabled={busy || i === files.length - 1} onclick={() => move(file.id, 1)}>↓</button>
+                {/if}
+                <button aria-label={`Remove ${file.name}`} title="Remove from this task" disabled={busy} onclick={() => remove(file.id)}>×</button>
+              </div>
+              {#if file.report.details.length}
+                <dl class="file-facts">
+                  {#each file.report.details as [label, value]}<div><dt>{label}</dt><dd>{value}</dd></div>{/each}
+                </dl>
+              {/if}
+              {#if file.report.items.length}
+                <details class="file-items">
+                  <summary>{plural(file.report.items.length, "item")}</summary>
+                  <ul>{#each file.report.items.slice(0, 200) as item}<li>{item}</li>{/each}</ul>
+                </details>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      </section>
+
+      <section class="pdf-settings" aria-label="Settings">
+        <h2 class="inspector-title">Settings</h2>
+        <fieldset disabled={busy}>
+          {#if targets.length && tool !== "base64"}
+            <label class="input-row">{tool === "file-hashes" ? "Checksum" : "Save as"}<select bind:value={to}>{#each targets as f}<option value={f}>{formatLabel(f)}</option>{/each}</select></label>
+          {/if}
+          {#if ["document-convert", "slides-convert", "ebook-convert", "audio-convert"].includes(tool) && multi}
+            <label class="check"><input type="checkbox" bind:checked={combine} /> Combine into one file</label>
+          {/if}
+          {#if tool === "slides-convert" || tool === "document-merge"}
+            <label class="check"><input type="checkbox" bind:checked={notes} /> Include speaker notes</label>
+          {/if}
+          {#if to === "pdf"}
+            <label class="input-row">Page size<select bind:value={page}><option value="a4">A4</option><option value="letter">US Letter</option></select></label>
+          {/if}
+          {#if tool === "data-convert" || tool === "data-format"}
+            <div class="segmented" role="radiogroup" aria-label="Layout">
+              <label><input type="radio" name="data-pretty" value={true} bind:group={pretty} />Readable</label>
+              <label><input type="radio" name="data-pretty" value={false} bind:group={pretty} />Compact</label>
+            </div>
+            {#if pretty}<label class="input-row">Indent<select bind:value={indent}>{#each [2, 4, 8] as n}<option value={n}>{n} spaces</option>{/each}</select></label>{/if}
+          {/if}
+          {#if ["csv-merge", "csv-split", "sheet-convert"].includes(tool)}
+            <label class="check"><input type="checkbox" bind:checked={header} /> First row names the columns</label>
+          {/if}
+          {#if tool === "csv-split"}
+            <label class="input-row">Rows per file<input type="number" min="1" max="100000000" step="1" bind:value={rowsPerFile} /></label>
+          {/if}
+          {#if tool === "csv-clean"}
+            <label class="check"><input type="checkbox" bind:checked={trim} /> Trim spaces around values</label>
+            <label class="check"><input type="checkbox" bind:checked={dropEmpty} /> Remove empty rows</label>
+            <label class="check"><input type="checkbox" bind:checked={dedupe} /> Remove duplicate rows</label>
+          {/if}
+          {#if tool === "text-encoding"}
+            <label class="input-row">Original encoding<select bind:value={encoding}>
+              <option value="auto">Detect automatically</option>
+              <option value="windows-1252">Windows (Western)</option>
+              <option value="iso-8859-1">Latin-1</option>
+              <option value="utf-16le">UTF-16</option>
+              <option value="shift_jis">Shift JIS</option>
+              <option value="gbk">GBK</option>
+              <option value="big5">Big5</option>
+              <option value="euc-kr">EUC-KR</option>
+              <option value="windows-1251">Windows (Cyrillic)</option>
+            </select></label>
+          {/if}
+          {#if tool === "text-encoding" || ((to === "txt" || to === "md") && tool.endsWith("-convert"))}
+            <label class="input-row">Line endings<select bind:value={lineEndings}><option value="lf">macOS and Linux (LF)</option><option value="crlf">Windows (CRLF)</option><option value="keep">Keep</option></select></label>
+          {/if}
+          {#if tool === "base64"}
+            <div class="segmented" role="radiogroup" aria-label="Direction">
+              <label><input type="radio" name="b64" value="encode" bind:group={base64Mode} />Encode</label>
+              <label><input type="radio" name="b64" value="decode" bind:group={base64Mode} />Decode</label>
+            </div>
+            <p class="help">{base64Mode === "encode" ? "Saves each file as Base64 text." : "Turns Base64 text back into a file; its type is detected."}</p>
+          {/if}
+          {#if tool === "archive-create" || tool === "archive-convert"}
+            <label class="input-row">Compression<select bind:value={level}><option value={0}>None (fastest)</option><option value={3}>Fast</option><option value={6}>Balanced</option><option value={9}>Smallest</option></select></label>
+          {/if}
+          {#if lockable}
+            <label class="check"><input type="checkbox" bind:checked={protect} />Protect with a password</label>
+            {#if protect}
+              <label class="input-row">Password<input type="password" autocomplete="new-password" bind:value={password} /></label>
+              <label class="input-row">Confirm<input type="password" autocomplete="new-password" bind:value={confirmPassword} /></label>
+              <p class="help">AES-256. File contents are encrypted{to === "7z" ? ", and so are file names" : "; ZIP keeps file names readable"}. Filewirl doesn’t store the password, and it can’t be recovered.</p>
+            {/if}
+          {/if}
+          {#if tool === "archive-extract" || tool === "archive-convert"}
+            <label class="input-row">Password<input type="password" autocomplete="off" placeholder="Only for protected archives" bind:value={password} /></label>
+          {/if}
+          {#if tool === "archive-extract"}
+            <p class="help">Each archive opens into a new folder beside it. Links and paths that would leave the folder are skipped. RAR isn’t supported.</p>
+          {/if}
+          {#if tool === "archive-convert"}
+            <p class="help">The new archive isn’t password-protected.</p>
+          {/if}
+          {#if tool === "audio-convert" || tool === "video-audio" || tool === "video-convert"}
+            <div class="files-times">
+              <label class="input-row">Start<input placeholder="0:00" bind:value={start} inputmode="decimal" /></label>
+              <label class="input-row">End<input placeholder="End" bind:value={end} inputmode="decimal" /></label>
+            </div>
+          {/if}
+          {#if tool === "video-convert"}
+            <label class="input-row">Quality<select bind:value={preset}>
+              <option value="2160p">4K (H.264)</option>
+              <option value="1080p">1080p (H.264)</option>
+              <option value="720p">720p (H.264)</option>
+              <option value="540p">540p (H.264)</option>
+              <option value="480p">480p (H.264)</option>
+              <option value="hevc-1080p">1080p HEVC (smaller)</option>
+              <option value="hevc-2160p">4K HEVC (smaller)</option>
+              <option value="hevc-best">Best HEVC</option>
+              <option value="best">Best quality</option>
+              <option value="medium">Medium quality</option>
+              <option value="small">Smallest file</option>
+              {#if to === "mov"}<option value="prores">ProRes 422</option>{/if}
+            </select></label>
+            <p class="help">Sizes are limits: a video is never enlarged.</p>
+          {/if}
+          {#if tool === "audio-convert" || tool === "audio-merge" || tool === "video-audio"}
+            {#if to === "m4a" || to === "aac"}
+              <label class="input-row">Bitrate<select bind:value={bitrate}>{#each [96, 128, 192, 256, 320] as b}<option value={b}>{b} kbps</option>{/each}</select></label>
+            {/if}
+            <details class="edit-disclosure">
+              <summary>Volume and channels</summary>
+              {#if tool !== "audio-merge"}
+                <label class="check"><input type="checkbox" bind:checked={normalize} /> Normalise loudest peak to -1 dB</label>
+              {/if}
+              <label class="input-row">Volume<input type="range" min="-30" max="20" step="1" bind:value={gain} disabled={normalize} /><span class="value">{gain > 0 ? "+" : ""}{gain} dB</span></label>
+              <label class="input-row">Channels<select bind:value={channels}><option value="keep">Keep</option><option value="1">Mono</option><option value="2">Stereo</option></select></label>
+              <label class="input-row">Sample rate<select bind:value={sampleRate}><option value="keep">Keep</option><option value="22050">22.05 kHz</option><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option><option value="96000">96 kHz</option></select></label>
+              {#if tool !== "audio-merge"}
+                <label class="input-row">Fade in<input type="number" min="0" max="600" step="0.5" bind:value={fadeIn} /><span class="value">s</span></label>
+                <label class="input-row">Fade out<input type="number" min="0" max="600" step="0.5" bind:value={fadeOut} /><span class="value">s</span></label>
+              {/if}
+            </details>
+            {#if !systemMedia}<p class="help">This computer saves audio as WAV. FLAC, AAC, ALAC, AIFF and CAF use the encoders built into macOS.</p>{/if}
+          {/if}
+          {#if tool === "file-hashes" || tool === "hash-verify"}
+            <p class="help">{tool === "file-hashes" ? "Saves a list that shasum, sha256sum and Filewirl can check later. SHA-256 is the safest choice; MD5 and SHA-1 only match older lists." : "Choose a .sha256, .md5 or SHA256SUMS list. The files it names are checked in the same folder."}</p>
+          {/if}
+          {#if tool === "duplicates"}
+            <label class="check"><input type="checkbox" bind:checked={similar} /> Also find pictures that look alike</label>
+            {#if similar}<label class="input-row">Likeness<select bind:value={threshold}><option value={2}>Nearly identical</option><option value={6}>Very similar</option><option value={10}>Similar</option></select></label>{/if}
+            <p class="help">Saves a list of duplicate groups. Nothing is deleted or moved.</p>
+          {/if}
+          {#if tool === "file-compare"}
+            <p class="help">Checks every byte. Text files also get a line-by-line list of changes.</p>
+          {/if}
+          {#if tool === "file-split"}
+            <label class="input-row">Part size<select bind:value={partMb}><option value={10}>10 MB</option><option value={25}>25 MB (email)</option><option value={100}>100 MB</option><option value={650}>650 MB (CD)</option><option value={2000}>2 GB</option><option value={4000}>4 GB (FAT32)</option></select></label>
+          {/if}
+          {#if tool === "qr-create"}
+            <label class="input-row">Size<select bind:value={qrSize}><option value={512}>512 px</option><option value={1024}>1024 px</option><option value={2048}>2048 px (print)</option></select></label>
+            <label class="input-row">Error correction<select bind:value={qrLevel}><option value="low">Low (most text)</option><option value="medium">Medium</option><option value="quartile">Quartile</option><option value="high">High</option></select></label>
+            <p class="help">Each non-empty line becomes its own QR code. Wi-Fi codes are named after the network, never the password.</p>
+          {/if}
+          {#if tool === "qr-read"}
+            <p class="help">Finds every QR code in each picture and saves the text. Works best with sharp, straight shots.</p>
+          {/if}
+          {#if tool === "file-join"}
+            <p class="help">Choose every numbered part (.001, .002…). If Split's .sha256 list is beside them, the result is checked against it.</p>
+          {/if}
+          {#if tool === "batch-rename"}
+            <label class="input-row">Pattern<input bind:value={pattern} spellcheck="false" aria-describedby="rename-tokens" /></label>
+            <p class="help" id="rename-tokens">Use {"{name}"}, {"{n}"} for a number, {"{date}"} for the modified date and {"{folder}"}.</p>
+            <div class="files-times">
+              <label class="input-row">Find<input bind:value={find} spellcheck="false" /></label>
+              <label class="input-row">Replace with<input bind:value={replaceWith} spellcheck="false" /></label>
+            </div>
+            <details class="edit-disclosure">
+              <summary>Numbers and letter case</summary>
+              <label class="input-row">Start at<input type="number" min="0" max="999999" step="1" bind:value={startNumber} /></label>
+              <label class="input-row">Digits<select bind:value={digits}>{#each [0, 2, 3, 4] as d}<option value={d}>{d === 0 ? "As needed" : `${d} (${"0".repeat(d - 1)}1)`}</option>{/each}</select></label>
+              <label class="input-row">Letter case<select bind:value={letterCase}><option value="keep">Keep</option><option value="lower">lower case</option><option value="upper">UPPER CASE</option><option value="title">Title Case</option></select></label>
+            </details>
+            <div class="segmented" role="radiogroup" aria-label="How to rename">
+              <label><input type="radio" name="rename-mode" value={false} bind:group={inPlace} />Make renamed copies</label>
+              <label><input type="radio" name="rename-mode" value={true} bind:group={inPlace} />Rename originals</label>
+            </div>
+            {#if renamePreview.length}
+              <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+              <div class="rename-preview" role="region" aria-label="Preview of new names" tabindex="0">
+                <table>
+                  <thead><tr><th scope="col">Now</th><th scope="col">Becomes</th></tr></thead>
+                  <tbody>{#each renamePreview.slice(0, 200) as [before, after]}<tr class:same={before === after}><td>{before}</td><td>{after}</td></tr>{/each}</tbody>
+                </table>
+                {#if renamePreview.length > 200}<p class="help">And {renamePreview.length - 200} more.</p>{/if}
+              </div>
+            {/if}
+          {/if}
+          {#if !(tool === "batch-rename" && inPlace)}
+          <label class="input-row">Save to<select bind:value={destination}><option value="originals">Beside the original</option><option value="folder">A folder you choose</option></select></label>
+          {#if destination === "folder"}<button class="crop-reset" onclick={folder}>{directory ? `Change ${directory.name}` : "Choose output folder"}</button>{/if}
+          {/if}
+          {#if manyIntoOne || files.length === 1}
+            <details class="edit-disclosure">
+              <summary>Advanced</summary>
+              <label class="input-row">File name<input bind:value={name} placeholder="Automatic" maxlength="200" /></label>
+            </details>
+          {/if}
+        </fieldset>
+        {#if problem && files.length}<p class="help pdf-problem">{problem}</p>{/if}
+        <button class="run" disabled={!!problem || busy} onclick={confirmRun}>{busy ? "Working…" : runLabel}</button>
+        {#if busy}<button class="cancel" onclick={cancel}>Cancel</button>{/if}
+        {#if busy && total > 1}<progress value={completed} max={total} aria-label="Progress"></progress>{/if}
+        {#if saved}
+          <div class="pdf-saved" bind:this={savedCard}>
+            <strong>{saved.outputs.length === 1 ? saved.outputs[0].name : `${saved.outputs.length} results`}</strong>
+            <p>{formatBytes(saved.outputs.reduce((s, o) => s + o.bytes, 0))}{saved.outputs.some((o) => o.directory) ? " · folder" : ""}</p>
+            {#each saved.notices as notice}<p class="help">{notice}</p>{/each}
+            {#if saved.preview?.length && tool === "duplicates"}
+              <ul class="files-results duplicates-list">{#each saved.preview.slice(0, 100) as [file, note]}<li><span>{file}</span><small>{note}</small></li>{/each}</ul>
+            {/if}
+            {#if saved.outputs.length === 1}
+              <button onclick={() => access("open_result", saved!.outputs[0].id)}>{saved.outputs[0].directory ? "Open folder" : "Open"}</button>
+              <button onclick={() => access("reveal_result", saved!.outputs[0].id)}>Show in folder</button>
+            {:else}
+              <ul class="files-results">
+                {#each saved.outputs.slice(0, 50) as output (output.id)}
+                  <li><span>{output.name}</span><button onclick={() => access("open_result", output.id)}>Open</button><button onclick={() => access("reveal_result", output.id)}>Show</button></li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
+        {/if}
+      </section>
+    </div>
+  {/if}
+{/if}
+<p class="pdf-status" role="status" aria-live="polite">{status}</p>

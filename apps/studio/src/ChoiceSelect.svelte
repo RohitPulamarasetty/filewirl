@@ -1,0 +1,360 @@
+<script lang="ts">
+  import { onMount, tick } from "svelte";
+  type Option = {
+    value: string;
+    label: string;
+    disabled?: boolean;
+    /** A short line under the label. */
+    description?: string;
+    /** Options with a group are listed under its heading, in first-seen order. */
+    group?: string;
+    /** Extra words search matches, such as file extensions. */
+    keywords?: string;
+  };
+  let {
+    value = $bindable(""),
+    options,
+    label,
+    disabled = false,
+    searchable = false,
+    quiet = false,
+    onchange,
+  }: {
+    value?: string;
+    options: Option[];
+    label: string;
+    disabled?: boolean;
+    searchable?: boolean;
+    /** Borderless trigger that sizes to its label, for inline places such as breadcrumbs. */
+    quiet?: boolean;
+    onchange?: (value: string) => void;
+  } = $props();
+  const id = $props.id();
+  let root: HTMLDivElement, trigger: HTMLButtonElement;
+  let search = $state<HTMLInputElement>();
+  let open = $state(false),
+    query = $state(""),
+    active = $state(0),
+    left = $state(0),
+    top = $state(0),
+    width = $state(160),
+    height = $state(300);
+  const visible = $derived(
+    options.filter((o) =>
+      [o.label, o.value, o.description ?? "", o.keywords ?? ""]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+    ),
+  );
+  /** Visible options in their groups, keeping each option's flat index. */
+  const sections = $derived.by(() => {
+    const out: { group?: string; items: { option: Option; index: number }[] }[] = [];
+    visible.forEach((option, index) => {
+      const last = out.at(-1);
+      if (last && last.group === option.group) last.items.push({ option, index });
+      else out.push({ group: option.group, items: [{ option, index }] });
+    });
+    return out;
+  });
+  const selected = $derived(options.find((o) => o.value === value));
+  async function show() {
+    if (disabled) return;
+    query = "";
+    const box = trigger.getBoundingClientRect();
+    width = Math.min(Math.max(box.width, 200), innerWidth - 24);
+    left = Math.max(12, Math.min(box.left, innerWidth - width - 12));
+    const below = innerHeight - box.bottom - 12;
+    height = Math.min(320, Math.max(below, box.top - 12));
+    top =
+      below >= Math.min(250, height)
+        ? box.bottom + 6
+        : Math.max(12, box.top - height - 6);
+    active = Math.max(
+      0,
+      options.findIndex((o) => o.value === value),
+    );
+    open = true;
+    await tick();
+    if (searchable) search?.focus();
+    scrollActive();
+  }
+  function close() {
+    open = false;
+    trigger?.focus();
+  }
+  function choose(option: Option) {
+    if (option.disabled) return;
+    value = option.value;
+    onchange?.(value);
+    close();
+  }
+  function scrollActive() {
+    void tick().then(() =>
+      document
+        .getElementById(`${id}-${active}`)
+        ?.scrollIntoView({ block: "nearest" }),
+    );
+  }
+  function move(step: number) {
+    for (let i = 0; i < visible.length; i++) {
+      active = (active + step + visible.length) % visible.length;
+      if (!visible[active].disabled) break;
+    }
+    scrollActive();
+  }
+  let typed = "",
+    timer: ReturnType<typeof setTimeout>;
+  function keys(e: KeyboardEvent) {
+    if (
+      [
+        "ArrowDown",
+        "ArrowUp",
+        "Home",
+        "End",
+        "Enter",
+        " ",
+        "Escape",
+        "Tab",
+      ].includes(e.key)
+    ) {
+      if (e.key === "Tab") {
+        open = false;
+        return;
+      }
+      if (e.key === " " && e.target === search) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        close();
+        return;
+      }
+      if (!open) {
+        void show();
+        return;
+      }
+      if (e.key === "ArrowDown") move(1);
+      else if (e.key === "ArrowUp") move(-1);
+      else if (e.key === "Home") {
+        active = 0;
+        scrollActive();
+      } else if (e.key === "End") {
+        active = visible.length - 1;
+        scrollActive();
+      } else if (visible[active]) choose(visible[active]);
+    } else if (
+      e.key.length === 1 &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      e.target !== search
+    ) {
+      e.preventDefault();
+      typed += e.key.toLowerCase();
+      clearTimeout(timer);
+      timer = setTimeout(() => (typed = ""), 600);
+      const i = visible.findIndex(
+        (o) => !o.disabled && o.label.toLowerCase().startsWith(typed),
+      );
+      if (i >= 0) {
+        active = i;
+        if (!open) choose(visible[i]);
+        else scrollActive();
+      }
+    }
+  }
+  onMount(() => {
+    const outside = (e: PointerEvent) => {
+      if (open && !root.contains(e.target as Node)) open = false;
+    };
+    const resize = () => (open = false);
+    window.addEventListener("pointerdown", outside);
+    window.addEventListener("resize", resize);
+    return () => {
+      window.removeEventListener("pointerdown", outside);
+      window.removeEventListener("resize", resize);
+      clearTimeout(timer);
+    };
+  });
+</script>
+
+<div class="choice-select" class:quiet bind:this={root}>
+  <button
+    bind:this={trigger}
+    type="button"
+    role="combobox"
+    aria-label={label}
+    aria-haspopup="listbox"
+    aria-expanded={open}
+    aria-controls={`${id}-options`}
+    aria-activedescendant={open && !searchable && visible.length
+      ? `${id}-${active}`
+      : undefined}
+    {disabled}
+    onclick={() => (open ? close() : show())}
+    onkeydown={keys}
+  >
+    <span>{selected?.label ?? "Choose…"}</span><svg
+      width="12"
+      height="12"
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      aria-hidden="true"
+    >
+      <path d="m3 4 3 3 3-3" />
+    </svg>
+  </button>
+  {#if open}<div
+      class="choice-popup"
+      style={`left:${left}px;top:${top}px;width:${width}px;max-height:${height}px`}
+    >
+      {#if searchable}<input
+          bind:this={search}
+          type="search"
+          aria-label={`Search ${label.toLowerCase()}`}
+          bind:value={query}
+          oninput={() => (active = 0)}
+          onkeydown={keys}
+          role="combobox"
+          aria-expanded="true"
+          aria-controls={`${id}-options`}
+          aria-activedescendant={visible.length ? `${id}-${active}` : undefined}
+          placeholder="Find an option…"
+        />{/if}
+      <div id={`${id}-options`} role="listbox" aria-label={label}>
+        {#each sections as section, s}
+          {#snippet items()}
+            {#each section.items as { option, index }}<div
+                id={`${id}-${index}`}
+                role="option"
+                tabindex="-1"
+                onkeydown={keys}
+                onclick={() => choose(option)}
+                onpointerdown={(e) => e.preventDefault()}
+                aria-selected={value === option.value}
+                aria-disabled={option.disabled ?? false}
+                class:highlighted={index === active}
+                onpointermove={() => (active = index)}
+              >
+                <span class="choice-text"
+                  ><span>{option.label}</span>{#if option.description}<small
+                      >{option.description}</small
+                    >{/if}</span
+                >{#if option.value === value}<span aria-hidden="true">✓</span>{/if}
+              </div>{/each}
+          {/snippet}
+          {#if section.group}<div
+              role="group"
+              aria-labelledby={`${id}-group-${s}`}
+            >
+              <div
+                id={`${id}-group-${s}`}
+                class="choice-group"
+                role="presentation"
+              >
+                {section.group}
+              </div>
+              {@render items()}
+            </div>{:else}{@render items()}{/if}
+        {:else}<p role="status">No matching options.</p>{/each}
+      </div>
+    </div>{/if}
+</div>
+
+<style>
+  .choice-select {
+    display: inline-block;
+    position: relative;
+    min-width: 120px;
+    max-width: 100%;
+  }
+  .choice-select > button {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 9px 12px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    min-height: 36px;
+    text-align: left;
+  }
+  .quiet {
+    min-width: 0;
+  }
+  .quiet > button {
+    gap: 6px;
+    min-height: 30px;
+    padding: 4px 8px;
+    border-color: transparent;
+    background: transparent;
+    font-weight: 620;
+  }
+  .quiet > button:hover:not(:disabled) {
+    background: var(--hover);
+  }
+  .choice-select > button > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .choice-popup {
+    position: fixed;
+    z-index: 100;
+    padding: 6px;
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    box-shadow: 0 12px 40px #0003;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .choice-popup > input {
+    width: 100%;
+    margin-bottom: 6px;
+  }
+  .choice-popup [role="option"] {
+    border-radius: 6px;
+  }
+  .choice-popup [role="option"].highlighted {
+    background: var(--lilac);
+  }
+  .choice-popup [role="option"] {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px;
+    border: 0;
+    cursor: pointer;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+  }
+  .choice-text {
+    display: grid;
+    gap: 2px;
+  }
+  .choice-text small {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .choice-group {
+    padding: 10px 10px 4px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .choice-popup p {
+    padding: 10px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+</style>

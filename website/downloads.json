@@ -4,21 +4,33 @@
       "id": "macos",
       "name": "macOS",
       "icon": "assets/icons/apple.svg",
-      "description": "The native macOS development app can be built from source. A signed installer is not available yet.",
-      "artifacts": []
+      "description": "Developer preview for macOS 13 or later. Apple silicon and Intel. Not notarized; macOS may require approval before opening.",
+      "artifacts": [
+        {
+          "verified": true,
+          "version": "0.1.0-preview.2",
+          "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.1.0-preview.2/Filewirl-0.1.0-preview.2-universal.dmg",
+          "sha256": "46a17a0cddc1f11154e4715b1baeb8b09477d0b5211913a243f57999c6ed3f21",
+          "bytes": 19118005,
+          "format": "DMG",
+          "architecture": "Apple silicon & Intel",
+          "development": true,
+          "notarized": false
+        }
+      ]
     },
     {
       "id": "windows",
       "name": "Windows",
       "icon": "assets/icons/windows11.svg",
-      "description": "The shared processing core is tested on Windows. The desktop app and installer are planned.",
+      "description": "The Windows installer is not available yet. Follow releases for updates.",
       "artifacts": []
     },
     {
       "id": "linux",
       "name": "Linux",
       "icon": "assets/icons/linux.svg",
-      "description": "The shared processing core is tested on Linux. The desktop app and packages are planned.",
+      "description": "The Linux installer is not available yet. Follow releases for updates.",
       "artifacts": []
     }
   ],

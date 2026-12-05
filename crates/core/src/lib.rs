@@ -7,18 +7,41 @@ pub use animation::{
     inspect_animation, preview_animation_frame,
 };
 mod codec;
+mod combine;
+pub mod dpi;
+mod modern;
+mod split;
+mod system_codec;
+pub use combine::*;
+pub use split::*;
 pub mod colour;
+pub mod files;
 mod geometry;
 mod gif;
 mod ico;
+mod image_pdf;
 mod metadata;
 mod naming;
 mod output;
 mod overlay;
 mod palette;
+mod pdf_images;
+mod pdf_render;
+pub mod pdf_stamp;
+mod pdf_tools;
+mod redact;
+pub use image_pdf::*;
+pub use pdf_render::*;
+pub use pdf_stamp::{PdfPageNumbers, PdfStamp, PdfStampPosition, PdfTextWatermark};
+pub use pdf_tools::*;
 mod preview;
+mod streamed_resize;
+mod svg;
+mod tools;
 mod types;
+pub use tools::{CATEGORIES, ToolCapability, compatible_tools, tool_capabilities};
 mod watermark;
+mod webp_lossy;
 
 pub use codec::{convert, inspect, inspect_metadata, make_preview, palette, tiff_rgb_profile};
 pub use types::*;
@@ -67,6 +90,31 @@ fn open_regular(path: &Path) -> Result<File, Error> {
 }
 
 /// Streaming SHA-256; does not load a file into memory or alter it.
+/// Whether decoding this file's pixels should happen in a worker process.
+/// The AV1 decoder reaches C-ABI code where a fault on a damaged file
+/// aborts its process instead of returning an error.
+pub fn decodes_out_of_process(path: &Path) -> bool {
+    // Never open a FIFO or device here: opening one can block.
+    if !fs::metadata(path).is_ok_and(|m| m.is_file()) {
+        return false;
+    }
+    let mut header = [0; 64];
+    let Ok(file) = fs::File::open(path) else {
+        return false;
+    };
+    let mut read = 0;
+    let mut file = file.take(64);
+    while let Ok(n) = file.read(&mut header[read..]) {
+        if n == 0 {
+            break;
+        }
+        read += n;
+    }
+    matches!(
+        modern::sniff(&header[..read]),
+        Some(Format::Avif | Format::Heif)
+    )
+}
 pub fn checksum(path: &Path, cancel: &Cancellation) -> Result<String, Error> {
     checksum_with_progress(path, cancel, |_, _| {}).map(|result| result.sha256)
 }
@@ -130,14 +178,16 @@ pub fn checksum_with_progress(
 }
 
 pub fn capabilities() -> Vec<Capability> {
-    Format::ALL
+    Format::outputs()
         .into_iter()
         .map(|format| Capability {
             id: format!("image.{}", format.extension()),
-            input_formats: Format::ALL.to_vec(),
+            input_formats: Format::inputs(),
             output_format: format,
             description: match format {
-                Format::Webp => "Static lossless WebP",
+                Format::Webp => {
+                    "Static WebP: lossless by default, explicit lossy RGB with lossless alpha"
+                }
                 Format::Jpeg => "JPEG with explicit quality and alpha background",
                 Format::Png => "Static PNG",
                 Format::Tiff => "Single-page lossless 8-bit TIFF",
@@ -145,13 +195,27 @@ pub fn capabilities() -> Vec<Capability> {
                 Format::Gif => {
                     "Single-frame GIF with colour quantization and explicit partial-alpha policy"
                 }
+                Format::Avif => "Still AVIF with quality, tagged sRGB; colour profiles are converted to sRGB and EXIF is not retained",
+                Format::Jxl => "Lossless 8-bit JPEG XL, tagged sRGB; colour profiles are converted to sRGB and EXIF is not retained",
+                Format::Heif => "Single HEIC image through the system encoder, with quality, written as sRGB; colour profiles are converted to sRGB and EXIF is not retained",
+                Format::Svg | Format::Jp2 => {
+                    unreachable!("input-only format")
+                }
                 Format::Ico => {
                     "ICO with PNG images up to 256 pixels; imports select the largest image"
                 }
             }
             .into(),
             supports_crop: true,
-            supports_metadata_retention: !matches!(format, Format::Bmp | Format::Ico | Format::Gif),
+            supports_metadata_retention: !matches!(
+                format,
+                Format::Bmp
+                    | Format::Ico
+                    | Format::Gif
+                    | Format::Avif
+                    | Format::Jxl
+                    | Format::Heif
+            ),
             supports_output_directory: true,
             supports_name_template: true,
             supports_text_watermark: true,
@@ -162,13 +226,24 @@ pub fn capabilities() -> Vec<Capability> {
             supports_colour_adjustments: true,
             supports_resize_percent: true,
             supports_exact_resize: true,
-            supports_quality: format == Format::Jpeg,
+            supports_quality: matches!(
+                format,
+                Format::Jpeg | Format::Webp | Format::Avif | Format::Heif
+            ),
+            quality_requires_lossy: format == Format::Webp,
+            webp_encoder: (format == Format::Webp).then(crate::webp_lossy::version),
             supports_icon_sizes: format == Format::Ico,
             gif_transparency: if format == Format::Gif {
                 vec!["preserve".into(), "threshold".into(), "matte".into()]
             } else {
                 vec![]
             },
+            webp_compression: if format == Format::Webp {
+                vec![WebpCompression::Lossless, WebpCompression::Lossy]
+            } else {
+                vec![]
+            },
+            lossy_webp_max_pixels: (format == Format::Webp).then_some(MAX_LOSSY_WEBP_PIXELS),
             png_compression: if format == Format::Png {
                 vec![
                     PngCompression::Fast,
@@ -178,7 +253,8 @@ pub fn capabilities() -> Vec<Capability> {
             } else {
                 vec![]
             },
-            supports_target_bytes: format == Format::Jpeg,
+            supports_target_bytes: matches!(format, Format::Jpeg | Format::Webp),
+            target_requires_lossy: format == Format::Webp,
             animation: false,
         })
         .collect()

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-enable-pdf-drop"
+description = "Enables the enable_pdf_drop command without any pre-configured scope."
+commands.allow = ["enable_pdf_drop"]
+
+[[permission]]
+identifier = "deny-enable-pdf-drop"
+description = "Denies the enable_pdf_drop command without any pre-configured scope."
+commands.deny = ["enable_pdf_drop"]

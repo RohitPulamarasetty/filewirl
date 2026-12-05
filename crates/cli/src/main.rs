@@ -1,9 +1,10 @@
+mod pdf;
 mod worker_gate;
 use clap::{Parser, Subcommand};
 use filewirl_core::{
     Adjustments, Anchor, Border, Cancellation, Canvas, ColourPolicy, Crop, FileRequest, Format,
-    GifTransparency, ImageWatermark, Options, PngCompression, Request, TextWatermark, capabilities,
-    checksum_with_progress, convert, inspect, palette,
+    GifTransparency, ImageWatermark, Options, PngCompression, RedactStyle, Redaction, Request,
+    TextWatermark, capabilities, checksum_with_progress, convert, inspect, palette,
 };
 use serde_json::{Value, json};
 use std::{
@@ -27,6 +28,66 @@ struct Cli {
 enum Command {
     /// Show exact currently implemented conversion capabilities.
     Capabilities,
+    /// Run a document, spreadsheet, data, archive, audio, video or file
+    /// utility tool, such as `document-convert`, `archive-create` or
+    /// `duplicates`. `filewirl tool --list` shows every tool id.
+    Tool {
+        /// A tool id; omit with --list.
+        #[arg(required_unless_present = "list")]
+        tool: Option<String>,
+        inputs: Vec<PathBuf>,
+        /// Target format as an extension, such as pdf, docx, csv, 7z or m4a.
+        #[arg(long)]
+        to: Option<String>,
+        #[arg(long)]
+        output_dir: Option<PathBuf>,
+        /// Further settings as JSON, shared with Studio, such as '{"pretty":true}'.
+        #[arg(long, default_value = "{}")]
+        options: String,
+        /// List the tool ids with their inputs and outputs.
+        #[arg(long)]
+        list: bool,
+    },
+    /// Combine ordered images into a verified PDF; JSON options are shared with Studio.
+    ImagesToPdf {
+        #[arg(required = true)]
+        input: Vec<PathBuf>,
+        #[arg(long)]
+        output_dir: Option<PathBuf>,
+        #[arg(long, default_value = "{}")]
+        options: String,
+    },
+    /// Combine images into one new image: a row, column, grid or labelled contact sheet.
+    CombineImages {
+        #[arg(required = true)]
+        input: Vec<PathBuf>,
+        #[arg(long)]
+        output_dir: Option<PathBuf>,
+        #[arg(long, default_value = "{}")]
+        options: String,
+    },
+    /// Print the combined sheet geometry for image sizes such as `640x480,300x600`.
+    CombineLayout {
+        #[arg(long)]
+        dimensions: String,
+        #[arg(long, default_value = "{}")]
+        options: String,
+    },
+    /// Split one image into a folder of tiles: an even grid or fixed-size tiles.
+    SplitImage {
+        input: PathBuf,
+        #[arg(long)]
+        output_dir: Option<PathBuf>,
+        #[arg(long, default_value = "{}")]
+        options: String,
+    },
+    /// Print the tiles an image of `WIDTHxHEIGHT` splits into.
+    SplitLayout {
+        #[arg(long)]
+        dimensions: String,
+        #[arg(long, default_value = "{}")]
+        options: String,
+    },
     /// Inspect a supported static image without converting it.
     Inspect { input: PathBuf },
     /// Create a validated image beside the input, or in an existing directory.
@@ -58,6 +119,11 @@ enum Command {
         #[arg(long)]
         output_dir: Option<PathBuf>,
     },
+    /// Merge, reorder, rotate, extract or split PDF pages.
+    Pdf {
+        #[command(subcommand)]
+        command: pdf::PdfCommand,
+    },
     /// Bounded, versioned JSON stdin/stdout interface for native frontends.
     #[command(hide = true)]
     Worker,
@@ -71,6 +137,19 @@ struct ConvertArgs {
     /// Crop oriented input pixels before resizing: X,Y,WIDTH,HEIGHT.
     #[arg(long, value_parser = parse_crop)]
     crop: Option<Crop>,
+    /// Hide an area for good before any other edit: X,Y,WIDTH,HEIGHT in
+    /// oriented input pixels. Repeat for more areas.
+    #[arg(long, value_parser = parse_crop)]
+    redact: Vec<Crop>,
+    /// How hidden areas look: pixelate, blur or fill.
+    #[arg(long, default_value = "pixelate", value_parser = parse_redact_style, requires = "redact")]
+    redact_style: RedactStyle,
+    /// Block size for pixelate and blur, 1–100.
+    #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u8).range(1..=100), requires = "redact")]
+    redact_strength: u8,
+    /// Fill colour: RRGGBB.
+    #[arg(long, default_value = "000000", value_parser = parse_background, requires = "redact")]
+    redact_colour: [u8; 3],
     #[arg(long)]
     watermark_text: Option<String>,
     /// Image selected locally as the watermark (never modified).
@@ -121,6 +200,18 @@ struct ConvertArgs {
     contrast: i16,
     #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
     saturation: i16,
+    /// Print resolution in pixels per inch for JPEG or PNG output; pixels are not resampled.
+    #[arg(long)]
+    dpi: Option<u16>,
+    /// Sharpen edges, 0..100.
+    #[arg(long, default_value_t = 0)]
+    sharpen: u8,
+    /// Reduce noise while keeping edges, 0..100.
+    #[arg(long, default_value_t = 0)]
+    denoise: u8,
+    /// Stretch the tonal range automatically.
+    #[arg(long)]
+    auto_levels: bool,
     /// JPEG background in sRGB: RRGGBB or #RRGGBB.
     #[arg(long, default_value="ffffff", value_parser=parse_background)]
     background: [u8; 3],
@@ -129,6 +220,9 @@ struct ConvertArgs {
     /// Lossless PNG encoding effort: fast, balanced or high. PNG output only.
     #[arg(long)]
     png_compression: Option<PngCompression>,
+    /// Explicitly use lossy WebP RGB compression; --quality defaults to 80.
+    #[arg(long)]
+    webp_lossy: bool,
     /// Square ICO sizes, 1–256 pixels each; contain and centre the image.
     #[arg(long,value_delimiter=',',num_args=1..)]
     icon_sizes: Vec<u16>,
@@ -150,6 +244,7 @@ struct ConvertArgs {
     /// Permit enlargement, subject to image resource limits.
     #[arg(long)]
     allow_upscale: bool,
+    /// Maximum encoded bytes, including metadata; JPEG or explicitly lossy WebP.
     #[arg(long)]
     target_bytes: Option<u64>,
     #[arg(long, default_value_t = 40)]
@@ -236,6 +331,14 @@ fn parse_background(value: &str) -> Result<[u8; 3], String> {
         u8::from_str_radix(&value[4..6], 16).unwrap(),
     ])
 }
+fn parse_redact_style(value: &str) -> Result<RedactStyle, String> {
+    match value {
+        "pixelate" => Ok(RedactStyle::Pixelate),
+        "blur" => Ok(RedactStyle::Blur),
+        "fill" => Ok(RedactStyle::Fill),
+        _ => Err("Use pixelate, blur or fill.".into()),
+    }
+}
 fn parse_crop(value: &str) -> Result<Crop, String> {
     let values = value
         .split(',')
@@ -281,6 +384,189 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     match cli.command {
+        Command::Pdf { command } => pdf::run(command, &cancel),
+        Command::Tool {
+            tool,
+            inputs,
+            to,
+            output_dir,
+            options,
+            list,
+        } => run_tool(tool, inputs, to, output_dir, &options, list, &cancel),
+        Command::ImagesToPdf {
+            input,
+            output_dir,
+            options,
+        } => {
+            let _lease = match worker_gate::acquire(&cancel) {
+                Ok(lease) => lease,
+                Err(error) => {
+                    emit(&json!({"error":error.code(),"message":safe_message(error)}));
+                    return ExitCode::FAILURE;
+                }
+            };
+            let options = match serde_json::from_str::<filewirl_core::ImagePdfOptions>(&options) {
+                Ok(v) => v,
+                Err(_) => {
+                    emit(
+                        &json!({"error":"invalid_options","message":"Expected typed image-to-PDF options."}),
+                    );
+                    return ExitCode::FAILURE;
+                }
+            };
+            let request = filewirl_core::ImagePdfRequest {
+                protocol: 1,
+                operation: filewirl_core::ImagePdfOperation::ImagesToPdf,
+                inputs: input
+                    .into_iter()
+                    .map(|input| filewirl_core::PdfImageInput { input, rotate: 0 })
+                    .collect(),
+                options,
+                output_dir,
+            };
+            match filewirl_core::images_to_pdf(&request, &cancel, &|_| {}) {
+                Ok(result) => {
+                    emit(&json!(result));
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    emit(&json!({"error":e.code(),"message":safe_message(&e)}));
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Command::CombineImages {
+            input,
+            output_dir,
+            options,
+        } => {
+            let _lease = match worker_gate::acquire(&cancel) {
+                Ok(lease) => lease,
+                Err(error) => {
+                    emit(&json!({"error":error.code(),"message":safe_message(error)}));
+                    return ExitCode::FAILURE;
+                }
+            };
+            let options = match serde_json::from_str::<filewirl_core::CombineOptions>(&options) {
+                Ok(v) => v,
+                Err(_) => {
+                    emit(
+                        &json!({"error":"invalid_options","message":"Expected typed combine options."}),
+                    );
+                    return ExitCode::FAILURE;
+                }
+            };
+            let request = filewirl_core::CombineRequest {
+                protocol: 1,
+                operation: filewirl_core::CombineOperation::CombineImages,
+                inputs: input,
+                options,
+                output_dir,
+            };
+            match filewirl_core::combine_images(&request, &cancel, &|_| {}) {
+                Ok(result) => {
+                    emit(&json!(result));
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    emit(&json!({"error":e.code(),"message":safe_message(&e)}));
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Command::CombineLayout {
+            dimensions,
+            options,
+        } => {
+            let parsed = dimensions
+                .split(',')
+                .map(|pair| {
+                    let (w, h) = pair.trim().split_once('x')?;
+                    Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?))
+                })
+                .collect::<Option<Vec<_>>>();
+            let (Some(dimensions), Ok(options)) = (
+                parsed,
+                serde_json::from_str::<filewirl_core::CombineOptions>(&options),
+            ) else {
+                emit(
+                    &json!({"error":"invalid_options","message":"Expected WIDTHxHEIGHT pairs and typed combine options."}),
+                );
+                return ExitCode::FAILURE;
+            };
+            match filewirl_core::combine_layout(&dimensions, &options) {
+                Ok(sheet) => {
+                    emit(&json!(sheet));
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    emit(&json!({"error":e.code(),"message":safe_message(&e)}));
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Command::SplitImage {
+            input,
+            output_dir,
+            options,
+        } => {
+            let _lease = match worker_gate::acquire(&cancel) {
+                Ok(lease) => lease,
+                Err(error) => {
+                    emit(&json!({"error":error.code(),"message":safe_message(error)}));
+                    return ExitCode::FAILURE;
+                }
+            };
+            let Ok(options) = serde_json::from_str::<filewirl_core::SplitOptions>(&options) else {
+                emit(&json!({"error":"invalid_options","message":"Expected typed split options."}));
+                return ExitCode::FAILURE;
+            };
+            let request = filewirl_core::SplitRequest {
+                protocol: 1,
+                operation: filewirl_core::SplitOperation::SplitImage,
+                input,
+                options,
+                output_dir,
+            };
+            match filewirl_core::split_image(&request, &cancel, &|_| {}) {
+                Ok(result) => {
+                    emit(&json!(result));
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    emit(&json!({"error":e.code(),"message":safe_message(&e)}));
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Command::SplitLayout {
+            dimensions,
+            options,
+        } => {
+            let size = dimensions
+                .trim()
+                .split_once('x')
+                .and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)));
+            let (Some((width, height)), Ok(options)) = (
+                size,
+                serde_json::from_str::<filewirl_core::SplitOptions>(&options),
+            ) else {
+                emit(
+                    &json!({"error":"invalid_options","message":"Expected WIDTHxHEIGHT and typed split options."}),
+                );
+                return ExitCode::FAILURE;
+            };
+            match filewirl_core::split_layout(width, height, &options) {
+                Ok(plan) => {
+                    emit(&json!(plan));
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    emit(&json!({"error":e.code(),"message":safe_message(&e)}));
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Command::AnimationInfo { input } => match filewirl_core::inspect_animation(&input, &cancel)
         {
             Ok(info) => {
@@ -325,7 +611,7 @@ fn main() -> ExitCode {
         },
         Command::Capabilities => {
             emit(
-                &json!({"protocol":1,"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}],"animation_tools":[{"id":"gif.extract_frames","output_format":"png","timing_manifest":true,"max_output_bytes":filewirl_core::MAX_FRAME_EXPORT_BYTES,"exclusive_folder_commit":true,"platforms":["macos","windows","linux"]},{"id":"gif.inspect","max_frames":200,"max_canvas_pixels":12000000,"max_composited_pixels":100000000,"writes_files":false},{"id":"gif.extract_frame","output_format":"png","explicit_frame":true,"preserves_animation":false}],"image_tools":[{"id":"image.palette","input_formats":Format::ALL,"min_colours":1,"max_colours":16,"colour_space":"srgb","alpha_weighted":true,"writes_files":false},{"id":"image.metadata","input_formats":Format::ALL,"writes_files":false,"field_limit":256}]}),
+                &json!({"protocol":1,"tools":filewirl_core::tool_capabilities(),"system_media":filewirl_core::files::system_media_available(),"svg_input":{"input_only":true,"rasterization":"natural_dimensions_96_dpi_before_pixel_edits","max_input_bytes":filewirl_core::MAX_SVG_INPUT_BYTES,"max_pixels":filewirl_core::MAX_SVG_PIXELS,"max_xml_nodes":filewirl_core::MAX_SVG_NODES,"max_depth":filewirl_core::MAX_SVG_DEPTH,"max_expanded_nodes":filewirl_core::MAX_SVG_EXPANDED_NODES,"font":"Filewirl Sans","external_resources":false,"embedded_images":false,"animation":false},"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}],"animation_tools":[{"id":"gif.extract_frames","output_format":"png","timing_manifest":true,"max_output_bytes":filewirl_core::MAX_FRAME_EXPORT_BYTES,"exclusive_folder_commit":true,"platforms":["macos","windows","linux"]},{"id":"gif.inspect","max_frames":200,"max_canvas_pixels":12000000,"max_composited_pixels":100000000,"writes_files":false},{"id":"gif.extract_frame","output_format":"png","explicit_frame":true,"preserves_animation":false}],"image_tools":[{"id":"image.palette","input_formats":Format::inputs(),"min_colours":1,"max_colours":16,"colour_space":"srgb","alpha_weighted":true,"writes_files":false},{"id":"image.metadata","input_formats":Format::inputs(),"writes_files":false,"field_limit":256}]}),
             );
             ExitCode::SUCCESS
         }
@@ -404,6 +690,10 @@ fn main() -> ExitCode {
                 input,
                 to,
                 crop,
+                redact,
+                redact_style,
+                redact_strength,
+                redact_colour,
                 watermark_image,
                 watermark_image_width,
                 watermark_image_opacity,
@@ -426,9 +716,14 @@ fn main() -> ExitCode {
                 exposure,
                 contrast,
                 saturation,
+                sharpen,
+                denoise,
+                auto_levels,
+                dpi,
                 background,
                 quality,
                 png_compression,
+                webp_lossy,
                 icon_sizes,
                 mut gif_alpha,
                 gif_cutoff,
@@ -503,11 +798,27 @@ fn main() -> ExitCode {
                     exposure,
                     contrast,
                     saturation,
+                    sharpen,
+                    denoise,
+                    auto_levels,
                 },
                 background,
                 crop,
+                redactions: redact
+                    .into_iter()
+                    .map(|r| Redaction {
+                        x: r.x,
+                        y: r.y,
+                        width: r.width,
+                        height: r.height,
+                        style: redact_style,
+                        strength: redact_strength,
+                        colour: redact_colour,
+                    })
+                    .collect(),
                 quality,
                 png_compression,
+                webp_compression: webp_lossy.then_some(filewirl_core::WebpCompression::Lossy),
                 icon_sizes,
                 gif_transparency: gif_alpha,
                 width,
@@ -521,6 +832,7 @@ fn main() -> ExitCode {
                 rotate,
                 flip_horizontal,
                 flip_vertical,
+                dpi,
             };
             if let Err(error) = options.validate(to) {
                 emit(&json!({"error":error.code(),"message":safe_message(&error)}));
@@ -603,15 +915,32 @@ fn main() -> ExitCode {
 fn worker(cancel: &Cancellation) -> ExitCode {
     let mut bytes = Vec::new();
     if std::io::stdin()
-        .take(65_537)
+        .take(filewirl_core::MAX_WORKER_REQUEST as u64 + 1)
         .read_to_end(&mut bytes)
         .is_err()
-        || bytes.len() > 65_536
+        || bytes.len() > filewirl_core::MAX_WORKER_REQUEST
     {
         emit(
-            &json!({"protocol":1,"event":"failed","error":"invalid_request","message":"Worker request exceeds the 64 KiB limit or could not be read."}),
+            &json!({"protocol":1,"event":"failed","error":"invalid_request","message":"Worker request exceeds the 4 MiB limit or could not be read."}),
         );
         return ExitCode::FAILURE;
+    }
+    let operation = serde_json::from_slice::<Value>(&bytes)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("operation")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        });
+    match operation.as_deref() {
+        Some("images_to_pdf") => return image_pdf_worker(&bytes, cancel),
+        Some("combine_images") => return combine_worker(&bytes, cancel),
+        Some("split_image") => return split_worker(&bytes, cancel),
+        Some(op) if op.starts_with("pdf_") => return pdf::worker(&bytes, cancel),
+        Some("file_tool") => return file_tool_worker(&bytes, cancel),
+        Some("file_inspect") => return file_inspect_worker(&bytes, cancel),
+        _ => {}
     }
     if serde_json::from_slice::<Value>(&bytes).is_ok_and(|value| value.get("operation").is_some()) {
         return file_worker(&bytes, cancel);
@@ -657,6 +986,244 @@ fn worker(cancel: &Cancellation) -> ExitCode {
         Err(error) => {
             emit(
                 &json!({"protocol":1,"event":"failed","error":error.code(),"message":safe_message(&error)}),
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn fail(error: &str, message: impl std::fmt::Display) -> ExitCode {
+    emit(&json!({"protocol":1,"event":"failed","error":error,"message":safe_message(message)}));
+    ExitCode::FAILURE
+}
+
+/// `filewirl tool`: the file tools for people at a terminal.
+fn run_tool(
+    tool: Option<String>,
+    inputs: Vec<PathBuf>,
+    to: Option<String>,
+    output_dir: Option<PathBuf>,
+    options: &str,
+    list: bool,
+    cancel: &Cancellation,
+) -> ExitCode {
+    if list {
+        // Image and PDF tools have their own commands.
+        for t in filewirl_core::tool_capabilities()
+            .into_iter()
+            .filter(|t| !matches!(t.category, "images" | "pdf") && t.id != "checksum")
+        {
+            let to = if t.output_formats.is_empty() {
+                String::new()
+            } else {
+                format!(" (--to {})", t.output_formats.join(", "))
+            };
+            println!("{:<18} {}{to}", t.id, t.description);
+        }
+        return ExitCode::SUCCESS;
+    }
+    let mut options: filewirl_core::files::FileToolOptions = match serde_json::from_str(options) {
+        Ok(v) => v,
+        Err(e) => return fail("invalid_request", format!("Invalid --options: {e}")),
+    };
+    if to.is_some() {
+        options.to = to;
+    }
+    // The engine works with absolute paths, as Studio sends them.
+    let absolute = |p: PathBuf| std::path::absolute(&p).unwrap_or(p);
+    let inputs = inputs.into_iter().map(absolute).collect();
+    let output_dir = output_dir.map(absolute);
+    let request = filewirl_core::files::FileToolRequest {
+        protocol: 1,
+        operation: "file_tool".into(),
+        tool: tool.unwrap_or_default(),
+        inputs,
+        output_dir,
+        options,
+    };
+    let _lease = match worker_gate::acquire(cancel) {
+        Ok(v) => v,
+        Err(e) => return fail(e.code(), &e),
+    };
+    match filewirl_core::files::run_file_tool(&request, cancel, &|_| {}) {
+        Ok(result) => {
+            emit(&json!({"protocol":1,"event":"completed","result":result}));
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail(e.code(), &e),
+    }
+}
+
+/// Documents, spreadsheets, presentations, data, archives, audio and video.
+fn file_tool_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
+    let request: filewirl_core::files::FileToolRequest = match serde_json::from_slice(bytes) {
+        Ok(v) => v,
+        Err(e) => {
+            return fail(
+                "invalid_request",
+                format!("Expected a typed file tool request: {e}"),
+            );
+        }
+    };
+    if request.protocol != 1 {
+        return fail("protocol_version", "Unsupported worker protocol version.");
+    }
+    emit(&json!({"protocol":1,"event":"stage","stage":"waiting"}));
+    let _lease = match worker_gate::acquire(cancel) {
+        Ok(v) => v,
+        Err(e) => return fail(e.code(), &e),
+    };
+    match filewirl_core::files::run_file_tool(&request, cancel, &|p| {
+        emit(
+            &json!({"protocol":1,"event":"stage","stage":p.stage,"completed_items":p.completed,"total_items":p.total}),
+        )
+    }) {
+        Ok(result) => {
+            emit(&json!({"protocol":1,"event":"completed","result":result}));
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail(e.code(), &e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InspectRequest {
+    protocol: u8,
+    #[allow(dead_code)]
+    operation: String,
+    path: std::path::PathBuf,
+}
+
+/// Describe any file without writing anything.
+fn file_inspect_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
+    let request: InspectRequest = match serde_json::from_slice(bytes) {
+        Ok(v) => v,
+        Err(_) => return fail("invalid_request", "Expected a file to inspect."),
+    };
+    if request.protocol != 1 {
+        return fail("protocol_version", "Unsupported worker protocol version.");
+    }
+    match filewirl_core::files::inspect_file(&request.path, cancel) {
+        Ok(report) => {
+            emit(&json!({"protocol":1,"event":"completed","result":report}));
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail(e.code(), &e),
+    }
+}
+
+fn image_pdf_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
+    let request: filewirl_core::ImagePdfRequest = match serde_json::from_slice(bytes) {
+        Ok(v) => v,
+        Err(_) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":"invalid_request","message":"Expected typed image-to-PDF inputs and settings."}),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    if request.protocol != 1 {
+        emit(
+            &json!({"protocol":1,"event":"failed","error":"protocol_version","message":"Unsupported worker protocol version."}),
+        );
+        return ExitCode::FAILURE;
+    }
+    emit(&json!({"protocol":1,"event":"stage","stage":"waiting"}));
+    let _lease = match worker_gate::acquire(cancel) {
+        Ok(v) => v,
+        Err(e) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":e.code(),"message":safe_message(&e)}),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    match filewirl_core::images_to_pdf(&request, cancel, &|p| {
+        emit(
+            &json!({"protocol":1,"event":"stage","stage":p.stage,"completed_items":p.completed,"total_items":p.total}),
+        )
+    }) {
+        Ok(result) => {
+            emit(&json!({"protocol":1,"event":"completed","result":result}));
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":e.code(),"message":safe_message(&e)}),
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn combine_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
+    let request: filewirl_core::CombineRequest = match serde_json::from_slice(bytes) {
+        Ok(v) => v,
+        Err(_) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":"invalid_request","message":"Expected typed images and combine settings."}),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    emit(&json!({"protocol":1,"event":"stage","stage":"waiting"}));
+    let _lease = match worker_gate::acquire(cancel) {
+        Ok(v) => v,
+        Err(e) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":e.code(),"message":safe_message(&e)}),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    match filewirl_core::combine_images(&request, cancel, &|p| {
+        emit(
+            &json!({"protocol":1,"event":"stage","stage":p.stage,"completed_items":p.completed,"total_items":p.total}),
+        )
+    }) {
+        Ok(result) => {
+            emit(&json!({"protocol":1,"event":"completed","result":result}));
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":e.code(),"message":safe_message(&e)}),
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn split_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
+    let Ok(request) = serde_json::from_slice::<filewirl_core::SplitRequest>(bytes) else {
+        emit(
+            &json!({"protocol":1,"event":"failed","error":"invalid_request","message":"Expected a typed image and split settings."}),
+        );
+        return ExitCode::FAILURE;
+    };
+    emit(&json!({"protocol":1,"event":"stage","stage":"waiting"}));
+    let _lease = match worker_gate::acquire(cancel) {
+        Ok(v) => v,
+        Err(e) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":e.code(),"message":safe_message(&e)}),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    match filewirl_core::split_image(&request, cancel, &|p| {
+        emit(
+            &json!({"protocol":1,"event":"stage","stage":p.stage,"completed_items":p.completed,"total_items":p.total}),
+        )
+    }) {
+        Ok(result) => {
+            emit(&json!({"protocol":1,"event":"completed","result":result}));
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            emit(
+                &json!({"protocol":1,"event":"failed","error":e.code(),"message":safe_message(&e)}),
             );
             ExitCode::FAILURE
         }
@@ -723,6 +1290,13 @@ fn file_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
         filewirl_core::FileOperation::Metadata => {
             emit(&json!({"protocol":1,"event":"stage","stage":"analysing"}));
             filewirl_core::inspect_metadata(&request.input, cancel).map(|result| json!(result))
+        }
+        filewirl_core::FileOperation::Preview { width, height } => {
+            emit(&json!({"protocol":1,"event":"stage","stage":"decoding"}));
+            filewirl_core::make_preview(&request.input, width.into(), height.into(), cancel).map(|p| {
+                use base64::Engine;
+                json!({"png": base64::engine::general_purpose::STANDARD.encode(p.png), "width": p.width, "height": p.height})
+            })
         }
         filewirl_core::FileOperation::Palette { colours } => {
             emit(&json!({"protocol":1,"event":"stage","stage":"analysing"}));

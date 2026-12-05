@@ -1,11 +1,18 @@
 use serde::{Deserialize, Serialize};
 use std::{fmt, path::PathBuf, str::FromStr};
 
-pub const MAX_INPUT_BYTES: u64 = 128 * 1024 * 1024;
-pub const MAX_PIXELS: u64 = 40_000_000;
-pub const MAX_GIF_PIXELS: u64 = 12_000_000;
-pub const MAX_DIMENSION: u32 = 16_384;
-pub const MAX_DECODE_BYTES: u64 = 256 * 1024 * 1024;
+pub const MAX_SVG_INPUT_BYTES: u64 = 32 * 1024 * 1024;
+pub const MAX_SVG_NODES: u32 = 20_000;
+pub const MAX_SVG_DEPTH: u32 = 32;
+pub const MAX_SVG_PIXELS: u64 = 100_000_000;
+pub const MAX_SVG_EXPANDED_NODES: u64 = 100_000;
+pub const MAX_INPUT_BYTES: u64 = 1024 * 1024 * 1024;
+pub const MAX_PIXELS: u64 = 150_000_000;
+pub const MAX_GIF_PIXELS: u64 = 40_000_000;
+pub const MAX_DIMENSION: u32 = 30_000;
+pub const MAX_DECODE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// Largest typed request a worker reads. Large enough for thousands of paths.
+pub const MAX_WORKER_REQUEST: usize = 4 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -17,9 +24,35 @@ pub enum Format {
     Bmp,
     Ico,
     Gif,
+    /// Input-only vector format. Outputs must use a raster format.
+    Svg,
+    /// AVIF still images.
+    Avif,
+    /// JPEG XL still images; written losslessly.
+    Jxl,
+    /// JPEG 2000 (JP2 container or raw codestream); input only.
+    Jp2,
+    /// HEIC/HEIF still images. Pixels are decoded and encoded by the
+    /// operating system's HEIF codec, so availability depends on the platform.
+    #[serde(alias = "heic")]
+    Heif,
 }
 impl Format {
-    pub const ALL: [Self; 7] = [
+    /// Every output format on some platform. Use [`Format::outputs`] for
+    /// the ones this build can write here.
+    pub const ALL: [Self; 10] = [
+        Self::Jpeg,
+        Self::Png,
+        Self::Webp,
+        Self::Avif,
+        Self::Jxl,
+        Self::Heif,
+        Self::Tiff,
+        Self::Bmp,
+        Self::Ico,
+        Self::Gif,
+    ];
+    pub const INPUTS: [Self; 12] = [
         Self::Jpeg,
         Self::Png,
         Self::Webp,
@@ -27,7 +60,30 @@ impl Format {
         Self::Bmp,
         Self::Ico,
         Self::Gif,
+        Self::Svg,
+        Self::Avif,
+        Self::Jxl,
+        Self::Jp2,
+        Self::Heif,
     ];
+    /// Inputs this build can decode on this platform.
+    pub fn inputs() -> Vec<Self> {
+        Self::INPUTS
+            .into_iter()
+            .filter(|f| *f != Self::Heif || crate::system_codec::heif_available())
+            .collect()
+    }
+    /// Outputs this build can write on this platform.
+    pub fn outputs() -> Vec<Self> {
+        Self::ALL
+            .into_iter()
+            .filter(|f| *f != Self::Heif || crate::system_codec::heif_encode_available())
+            .collect()
+    }
+    /// Formats decoded by Filewirl's own modern-codec adapters.
+    pub fn is_modern(self) -> bool {
+        matches!(self, Self::Avif | Self::Jxl | Self::Jp2 | Self::Heif)
+    }
     pub fn extension(self) -> &'static str {
         match self {
             Self::Jpeg => "jpg",
@@ -37,13 +93,23 @@ impl Format {
             Self::Bmp => "bmp",
             Self::Ico => "ico",
             Self::Gif => "gif",
+            Self::Svg => "svg",
+            Self::Avif => "avif",
+            Self::Jxl => "jxl",
+            Self::Jp2 => "jp2",
+            Self::Heif => "heic",
         }
     }
     pub fn supports_icc(self) -> bool {
-        !matches!(self, Self::Bmp | Self::Ico | Self::Gif)
+        // AVIF, JPEG XL and HEIC output are written as sRGB; their encoders
+        // here do not embed other ICC profiles.
+        !matches!(
+            self,
+            Self::Bmp | Self::Ico | Self::Gif | Self::Svg | Self::Avif | Self::Jxl | Self::Heif
+        )
     }
-    pub(crate) fn image_format(self) -> image::ImageFormat {
-        match self {
+    pub(crate) fn image_format(self) -> Result<image::ImageFormat, Error> {
+        Ok(match self {
             Self::Jpeg => image::ImageFormat::Jpeg,
             Self::Png => image::ImageFormat::Png,
             Self::Webp => image::ImageFormat::WebP,
@@ -51,7 +117,13 @@ impl Format {
             Self::Bmp => image::ImageFormat::Bmp,
             Self::Ico => image::ImageFormat::Ico,
             Self::Gif => image::ImageFormat::Gif,
-        }
+            Self::Svg | Self::Avif | Self::Jxl | Self::Jp2 | Self::Heif => {
+                return Err(Error::InvalidOptions(format!(
+                    "{} is an input format here. Choose another output.",
+                    self.extension().to_uppercase()
+                )));
+            }
+        })
     }
 }
 impl fmt::Display for Format {
@@ -70,6 +142,11 @@ impl FromStr for Format {
             "bmp" => Ok(Self::Bmp),
             "ico" => Ok(Self::Ico),
             "gif" => Ok(Self::Gif),
+            "svg" => Ok(Self::Svg),
+            "avif" => Ok(Self::Avif),
+            "jxl" => Ok(Self::Jxl),
+            "jp2" | "j2k" | "j2c" | "jpf" | "jpx" => Ok(Self::Jp2),
+            "heic" | "heif" | "hif" => Ok(Self::Heif),
             _ => Err("Choose jpeg, png, webp, tiff, bmp, ico or gif.".into()),
         }
     }
@@ -84,6 +161,41 @@ pub struct Crop {
     pub width: u32,
     pub height: u32,
 }
+
+/// How a redacted area is hidden. Every style replaces the original pixels.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RedactStyle {
+    #[default]
+    Pixelate,
+    /// Pixelated first, then smoothed, so detail is gone rather than softened.
+    Blur,
+    /// A solid colour.
+    Fill,
+}
+
+/// An area to hide, in the same orientation-normalized input coordinates as [`Crop`].
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Redaction {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+    #[serde(default)]
+    pub style: RedactStyle,
+    /// Block size for pixelate and blur, 1–100; larger hides more.
+    #[serde(default = "default_redact_strength")]
+    pub strength: u8,
+    /// Fill colour.
+    #[serde(default)]
+    pub colour: [u8; 3],
+}
+fn default_redact_strength() -> u8 {
+    50
+}
+/// Most areas hidden in one image.
+pub const MAX_REDACTIONS: usize = 64;
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -157,18 +269,31 @@ pub struct Adjustments {
     /// Linear-light contrast and saturation, -100..100; zero is unchanged.
     pub contrast: i16,
     pub saturation: i16,
+    /// Unsharp-mask strength, 0..100; zero leaves edges as they are.
+    pub sharpen: u8,
+    /// Edge-preserving noise reduction strength, 0..100.
+    pub denoise: u8,
+    /// Stretches the tonal range so the darkest and brightest 0.5% of pixels
+    /// reach black and white; colours keep their balance.
+    pub auto_levels: bool,
 }
 impl Adjustments {
     pub fn is_neutral(&self) -> bool {
         self == &Self::default()
     }
+    /// True when only exposure, contrast, saturation and grayscale are unchanged.
+    pub fn colour_neutral(&self) -> bool {
+        !self.grayscale && self.exposure == 0 && self.contrast == 0 && self.saturation == 0
+    }
     pub fn validate(&self) -> Result<(), Error> {
         if !(-50..=50).contains(&self.exposure)
             || !(-100..=100).contains(&self.contrast)
             || !(-100..=100).contains(&self.saturation)
+            || self.sharpen > 100
+            || self.denoise > 100
         {
             return Err(Error::InvalidOptions(
-                "Exposure must be -5..5 EV; contrast and saturation must be -100..100.".into(),
+                "Exposure must be -5..5 EV; contrast and saturation must be -100..100; sharpen and noise reduction 0..100.".into(),
             ));
         }
         Ok(())
@@ -225,6 +350,14 @@ impl TextWatermark {
         Ok(())
     }
 }
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum WebpCompression {
+    Lossless,
+    Lossy,
+}
+pub const MAX_LOSSY_WEBP_PIXELS: u64 = 150_000_000;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
@@ -334,9 +467,12 @@ pub struct Options {
     pub border: Option<Border>,
     pub adjustments: Adjustments,
     pub crop: Option<Crop>,
-    /// JPEG quality, 1–100. WebP is lossless and has no quality slider.
+    /// Areas hidden before cropping and every later edit.
+    pub redactions: Vec<Redaction>,
+    /// JPEG or explicitly lossy WebP quality, 1–100.
     pub quality: Option<u8>,
     pub png_compression: Option<PngCompression>,
+    pub webp_compression: Option<WebpCompression>,
     pub icon_sizes: Vec<u16>,
     pub gif_transparency: Option<GifTransparency>,
     /// Bounding box; resize keeps aspect ratio and never upscales by default.
@@ -356,6 +492,9 @@ pub struct Options {
     pub rotate: u16,
     pub flip_horizontal: bool,
     pub flip_vertical: bool,
+    /// Print resolution in pixels per inch, written to JPEG and PNG headers.
+    /// Pixels are not resampled.
+    pub dpi: Option<u16>,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -370,8 +509,10 @@ impl Default for Options {
             border: None,
             adjustments: Adjustments::default(),
             crop: None,
+            redactions: vec![],
             quality: None,
             png_compression: None,
+            webp_compression: None,
             icon_sizes: vec![],
             gif_transparency: None,
             width: None,
@@ -386,12 +527,36 @@ impl Default for Options {
             rotate: 0,
             flip_horizontal: false,
             flip_vertical: false,
+            dpi: None,
         }
     }
 }
 impl Options {
     pub fn validate(&self, to: Format) -> Result<(), Error> {
+        if let Some(dpi) = self.dpi {
+            if !matches!(to, Format::Jpeg | Format::Png) {
+                return Err(Error::InvalidOptions(
+                    "Print resolution can be set on JPEG and PNG files.".into(),
+                ));
+            }
+            if !(crate::dpi::MIN_DPI..=crate::dpi::MAX_DPI).contains(&dpi) {
+                return Err(Error::InvalidOptions(
+                    "Print resolution must be 1 to 10,000 pixels per inch.".into(),
+                ));
+            }
+        }
+        if to == Format::Svg {
+            return Err(Error::InvalidOptions(
+                "SVG is an input format. Choose PNG, WebP or another raster output.".into(),
+            ));
+        }
         self.adjustments.validate()?;
+        if self.webp_compression.is_some() && to != Format::Webp {
+            return Err(Error::InvalidOptions(
+                "WebP compression settings require WebP output.".into(),
+            ));
+        }
+
         if self.gif_transparency.is_some() && to != Format::Gif
             || matches!(
                 self.gif_transparency,
@@ -422,7 +587,11 @@ impl Options {
                     .into(),
             ));
         }
-        if matches!(to, Format::Bmp | Format::Ico | Format::Gif) && self.metadata.any() {
+        if matches!(
+            to,
+            Format::Bmp | Format::Ico | Format::Gif | Format::Avif | Format::Jxl | Format::Heif
+        ) && self.metadata.any()
+        {
             return Err(Error::InvalidOptions(
                 "This output format cannot retain EXIF metadata. Turn off retention or choose another format."
                     .into(),
@@ -482,10 +651,19 @@ impl Options {
                 "Quality must be between 1 and 100.".into(),
             ));
         }
-        if to != Format::Jpeg && (self.quality.is_some() || self.target_bytes.is_some()) {
+        let lossy_webp =
+            to == Format::Webp && self.webp_compression == Some(WebpCompression::Lossy);
+        if to != Format::Jpeg && !lossy_webp && self.target_bytes.is_some() {
             return Err(Error::InvalidOptions(
-                "Quality and target bytes currently apply only to JPEG. WebP encoding is lossless."
-                    .into(),
+                "Target-byte compression requires JPEG or explicitly lossy WebP output.".into(),
+            ));
+        }
+        if !matches!(to, Format::Jpeg | Format::Avif | Format::Heif)
+            && !(to == Format::Webp && self.webp_compression == Some(WebpCompression::Lossy))
+            && self.quality.is_some()
+        {
+            return Err(Error::InvalidOptions(
+                "Quality requires JPEG, AVIF, HEIC or explicitly lossy WebP output.".into(),
             ));
         }
         if self
@@ -496,7 +674,8 @@ impl Options {
                 "Target size must be positive and at most 128 MiB.".into(),
             ));
         }
-        if self.target_bytes.is_some() && self.min_quality > self.quality.unwrap_or(90) {
+        let maximum_quality = self.quality.unwrap_or(if lossy_webp { 80 } else { 90 });
+        if self.target_bytes.is_some() && self.min_quality > maximum_quality {
             return Err(Error::InvalidOptions(
                 "Minimum quality exceeds maximum quality.".into(),
             ));
@@ -531,6 +710,20 @@ impl Options {
                 "Rotation must be 0, 90, 180 or 270 degrees.".into(),
             ));
         }
+        if self.redactions.len() > MAX_REDACTIONS {
+            return Err(Error::InvalidOptions(format!(
+                "Hide at most {MAX_REDACTIONS} areas in one image."
+            )));
+        }
+        if self
+            .redactions
+            .iter()
+            .any(|r| r.width == 0 || r.height == 0 || !(1..=100).contains(&r.strength))
+        {
+            return Err(Error::InvalidOptions(
+                "Each hidden area needs a size, and a strength of 1–100.".into(),
+            ));
+        }
         Ok(())
     }
 }
@@ -553,11 +746,20 @@ pub struct Request {
 #[serde(deny_unknown_fields, rename_all = "snake_case")]
 pub enum FileOperation {
     Checksum,
-    Palette { colours: u8 },
+    Palette {
+        colours: u8,
+    },
     Metadata,
     AnimationInfo,
-    ExtractFrame { index: u16 },
+    ExtractFrame {
+        index: u16,
+    },
     ExtractFrames,
+    /// A bounded PNG preview, for decoders that must not run inside the app.
+    Preview {
+        width: u16,
+        height: u16,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -661,10 +863,15 @@ pub struct Capability {
     pub supports_resize_percent: bool,
     pub supports_exact_resize: bool,
     pub supports_quality: bool,
+    pub quality_requires_lossy: bool,
+    pub webp_encoder: Option<String>,
     pub supports_icon_sizes: bool,
     pub gif_transparency: Vec<String>,
     pub png_compression: Vec<PngCompression>,
+    pub webp_compression: Vec<WebpCompression>,
+    pub lossy_webp_max_pixels: Option<u64>,
     pub supports_target_bytes: bool,
+    pub target_requires_lossy: bool,
     pub animation: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -700,6 +907,7 @@ pub struct Completed {
     pub quality: Option<u8>,
     pub gif_transparency: Option<GifTransparency>,
     pub png_compression: Option<PngCompression>,
+    pub webp_compression: Option<WebpCompression>,
     pub duration_ms: u128,
     pub metadata_removed: bool,
     pub metadata_retained: Vec<String>,
@@ -723,12 +931,15 @@ pub enum Error {
     InvalidInput(String),
     #[error("{0}")]
     InvalidOptions(String),
+    /// The format is recognised, but this platform has no codec for it.
+    #[error("{0}")]
+    CodecUnavailable(String),
     #[error("This operation was cancelled.")]
     Cancelled,
     #[error("This file is too large for the current image limits.")]
     TooLarge,
     #[error(
-        "This engine supports static JPEG, PNG, WebP, single-page 8-bit TIFF, sRGB BMP, ICO and single-frame GIF images."
+        "This engine supports static JPEG, PNG, WebP, AVIF, HEIC, JPEG XL, JPEG 2000, single-page 8-bit TIFF, sRGB BMP, ICO, single-frame GIF and self-contained static SVG images."
     )]
     Unsupported,
     #[error("Animated or multi-image inputs require an animation-aware engine.")]
@@ -740,11 +951,15 @@ pub enum Error {
     )]
     Colour,
     #[error(
-        "No acceptable JPEG fits the requested byte limit. Try a larger limit or allow smaller dimensions."
+        "No acceptable image fits the requested byte limit. Try a larger limit or allow smaller dimensions."
     )]
     TargetTooSmall,
     #[error("The source changed during processing. No result was committed.")]
     InputChanged,
+    #[error("PDF processing failed: {0}")]
+    Pdf(String),
+    #[error("{0}")]
+    PasswordRequired(String),
     #[error("The completed output failed validation.")]
     InvalidOutput,
     #[error("No safe output name is available.")]
@@ -759,6 +974,7 @@ impl Error {
         match self {
             Self::InvalidInput(_) => "invalid_input",
             Self::InvalidOptions(_) => "invalid_options",
+            Self::CodecUnavailable(_) => "codec_unavailable",
             Self::Cancelled => "cancelled",
             Self::TooLarge => "resource_limit",
             Self::Unsupported => "unsupported",
@@ -767,6 +983,8 @@ impl Error {
             Self::Colour => "unsupported_colour",
             Self::TargetTooSmall => "target_unreachable",
             Self::InputChanged => "input_changed",
+            Self::Pdf(_) => "pdf_failure",
+            Self::PasswordRequired(_) => "password_required",
             Self::InvalidOutput => "invalid_output",
             Self::CollisionLimit => "output_collision",
             Self::Io(_) => "file_access",

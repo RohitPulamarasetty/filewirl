@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-create-image-pdf"
+description = "Enables the create_image_pdf command without any pre-configured scope."
+commands.allow = ["create_image_pdf"]
+
+[[permission]]
+identifier = "deny-create-image-pdf"
+description = "Denies the create_image_pdf command without any pre-configured scope."
+commands.deny = ["create_image_pdf"]
