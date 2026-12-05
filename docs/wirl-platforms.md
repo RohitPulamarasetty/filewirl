@@ -29,13 +29,65 @@ coordinates and the display containing the pointer, including negative origins.
 Fade transitions respect Reduce Motion. Processing writes validated separate
 copies through the same worker as Studio.
 
-Quick actions come from the inspected selection (formats, alpha, colour
-profiles, count) and are capped at seven. When the bundle includes Studio, the
-last slot is always **More tools…**: it hands the selection to Studio as an
-open-documents event, the same route as Finder’s Open With, so Studio admits
-the files like a drop and suggests every compatible tool. Unit tests cover the
-action list; delivery to a running and to a closed Studio uses the existing
-open-documents handler.
+Quick actions come from the inspected selection. Eligibility rules decide what
+is safe (formats, alpha, colour profiles, count, PDF or image); a separate
+ranking orders the eligible actions by relevance for that selection, pinned
+favourites and how often each action was chosen, all stored only in local
+preferences. The wheel shows at most six slots. When the bundle includes
+Studio, the last slot is always **More tools…**: it hands the selection to
+Studio as an open-documents event, the same route as Finder’s Open With, so
+Studio admits the files like a drop and suggests every compatible tool. HEIC
+and AVIF photos rank JPEG first; several images rank Make PDF and Compress;
+graphics rank lossless PNG and WebP; several PDFs offer Merge, one PDF offers
+Compress and To images. Images mixed with PDFs go to Studio. **Other format…**
+opens a menu of every writable format plus the quality preset. Right-clicking
+a segment pins or unpins it; a dot marks pinned actions. The hub shows what the
+hovered action will do.
+
+### Conversion quality
+
+Conversion never changes dimensions. Wirl’s preset (Settings → Wirl conversion
+quality) applies per file: **Balanced** (default) encodes photos that were
+already lossy (JPEG, HEIC, AVIF, JPEG 2000) as lossy WebP at quality 82 and
+keeps graphics lossless; **High quality** uses 92; **Smaller files** uses 72
+(JPEG 75) for every source; **Lossless where supported** keeps WebP lossless and
+uses the highest JPEG/AVIF/HEIC quality. Earlier builds always wrote lossless
+WebP, which stores a JPEG’s decoded pixels exactly: an 885 KB photo could become
+a 4.8 MB WebP. Compression to a byte limit remains a separate action.
+
+### Status notifications
+
+One status panel appears at the top right of the display under the pointer.
+It shows progress (with “n of m” for batches), then the output name, format,
+dimensions and original → new size, including how much larger a file became.
+Success and “Stopped” leave after five seconds; hovering pauses the timer and
+the close button dismisses at once. Failures and partial failures stay until
+dismissed and offer Details (and Open in Studio). A success that arrives while
+another is visible joins it (“3 files are ready”). Open and Show in Finder act
+on the verified outputs; dismissing never touches files. VoiceOver hears an
+announcement for each result. The panel follows light/dark appearance through
+system materials and fades without sliding when Reduce Motion is on.
+
+### Setup and permissions
+
+Setup appears on first launch and from the menu (Wirl Setup…) or Settings.
+It asks only for what this design needs:
+
+- **Files & Folders** (Desktop, Documents, Downloads): needed to save results
+  beside originals there. Grant Access reads each folder once so macOS shows
+  its own consent prompt; afterwards the same read reports the answer without a
+  prompt, and a folder that was never asked about is never probed.
+- **Login item** (optional): `SMAppService`, with Login Items approval when
+  macOS requires it.
+- **Finder Quick Action** (optional): the Services entry, with a link to
+  Keyboard settings for a shortcut.
+
+Global *mouse* monitoring and reading the drag pasteboard need no permission,
+so Wirl does not request Accessibility, Input Monitoring, Automation, Screen
+Recording or Full Disk Access. Statuses refresh whenever Filewirl becomes
+active again (for example after returning from System Settings) and with
+Check Again. Set Up Later leaves optional items off. Studio works with nothing
+allowed. Physical consent-prompt acceptance on a clean account remains open.
 
 Apple documents global event observation separately from destination drag data:
 [mouse monitoring](https://developer.apple.com/documentation/appkit/nsevent/addglobalmonitorforevents(matching:handler:)),
@@ -60,6 +112,12 @@ integration for automatic invocation. A mouse hook alone must not be presented
 as proof that the current drag contains files. No Windows Wirl support or
 installer is claimed.
 
+Planned setup on Windows: no elevation and no global hooks by default. Setup
+offers the Explorer context-menu entry (per-user registration), start at login
+(per-user Run key or Startup task), the tray icon, and a hotkey that opens a
+drop surface. Controlled Folder Access may block saving into protected
+folders; setup explains how to allow Filewirl there instead of disabling it.
+
 ## Linux
 
 No native Wirl host or installer is verified. Under the standard
@@ -71,6 +129,12 @@ and a compositor-supported shortcut or desktop integration. Automatic behaviour
 would require separately supported compositor integration. X11 and individual
 file-manager extensions need independent implementations and runtime acceptance;
 they must not be described as universal Linux support.
+
+Planned setup on Linux: XDG autostart for login start, a tray icon through
+StatusNotifierItem where the desktop supports it, a desktop-file action for
+file managers that honour it, and a compositor or desktop shortcut that opens
+the drop surface. Flatpak builds request file access through the document
+portal rather than broad filesystem permissions.
 
 ## Evidence boundaries
 

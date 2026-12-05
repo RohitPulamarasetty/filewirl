@@ -7,7 +7,9 @@ import ServiceManagement
 final class AppDelegate: NSObject, NSApplicationDelegate {
   private var item: NSStatusItem!
   private var wheel: WirlPanel?
-  private var feedback: FeedbackPanel?
+  private lazy var feedback = FeedbackPanel()
+  /// Inspected format of each selected file, so conversions choose per-file quality.
+  private var inspected: [String: String] = [:]
   private let monitor = DragMonitor()
   private var active: ActiveProcess?
   private var task: Task<Void, Never>?
@@ -17,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var quitAfterJob = false
   private var gestureItem: NSMenuItem!
   private var settings: NSWindow?
+  private var setup: SetupWindowController?
   private var ready = false
   private var pendingSettings = false
   private var smokeResults: [ConvertedFile] = []
@@ -91,9 +94,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
     ready = true
+    let automated = CommandLine.arguments.contains("--smoke") || argument("--studio-smoke") != nil
+    if !automated && !UserDefaults.standard.bool(forKey: SetupWindowController.completedKey) {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if self.setup == nil { self.showSetup() } }
+    }
     if pendingSettings {
       pendingSettings = false
-      DispatchQueue.main.async { self.showSettings() }
+      DispatchQueue.main.async { self.requestSettings() }
     }
   }
   func application(_ application: NSApplication, open urls: [URL]) {
@@ -105,6 +112,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
   private func requestSettings() {
     guard ready else { pendingSettings = true; return }
+    // During first-launch setup, reopening the app brings setup forward
+    // instead of stacking Settings on top of it.
+    if setup != nil || !UserDefaults.standard.bool(forKey: SetupWindowController.completedKey) {
+      showSetup()
+      return
+    }
     showSettings()
   }
   private func buildMenu() {
@@ -127,6 +140,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     gestureItem.target = self
     gestureItem.state = WirlDragMode.stored() != .off ? .on : .off
     menu.addItem(gestureItem)
+    let setupItem = NSMenuItem(title: "Wirl Setup…", action: #selector(showSetup), keyEquivalent: "")
+    setupItem.target = self
+    menu.addItem(setupItem)
     let preferences = NSMenuItem(
       title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
     preferences.target = self
@@ -147,8 +163,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     panel.canChooseDirectories = false
     panel.allowsMultipleSelection = true
     panel.allowedContentTypes =
-      [.jpeg, .png, .tiff, .bmp, .gif] + ["webp", "ico", "svg", "avif", "heic", "heif", "jxl", "jp2", "j2k"].compactMap { UTType(filenameExtension: $0) }
-    panel.message = "Choose JPEG, PNG, WebP, HEIC, AVIF, JPEG XL, JPEG 2000, TIFF, BMP, ICO, single-frame GIF or static SVG images. SVGs rasterize at natural dimensions; text uses Filewirl Sans. ICO conversions use the largest image. Originals stay untouched."
+      [.jpeg, .png, .tiff, .bmp, .gif, .pdf] + ["webp", "ico", "svg", "avif", "heic", "heif", "jxl", "jp2", "j2k"].compactMap { UTType(filenameExtension: $0) }
+    panel.message = "Choose PDFs, or JPEG, PNG, WebP, HEIC, AVIF, JPEG XL, JPEG 2000, TIFF, BMP, ICO, single-frame GIF or static SVG images. SVGs rasterize at natural dimensions; text uses Filewirl Sans. ICO conversions use the largest image. Originals stay untouched."
     NSApp.activate(ignoringOtherApps: true)
     if panel.runModal() == .OK { present(panel.urls, dragging: false) }
   }
@@ -177,17 +193,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     Task { @MainActor in
       do {
         var infos: [ImageInfo] = []
-        for file in files { infos.append(try await Engine.inspect(file, active: process)) }
+        var pdfs: [PdfInfo] = []
+        for file in files {
+          if file.pathExtension.lowercased() == "pdf" {
+            pdfs.append(try await Engine.inspectPDF(file, active: process))
+          } else {
+            infos.append(try await Engine.inspect(file, active: process))
+          }
+        }
         guard invocation == ticket else { return }
+        inspected = Dictionary(
+          zip(files.filter { $0.pathExtension.lowercased() != "pdf" }.map(\.path), infos.map(\.format)),
+          uniquingKeysWith: { first, _ in first })
         if dragging && !monitor.mode.acceptsDrag(
           mousePressed: NSEvent.pressedMouseButtons & 1 != 0,
           shiftPressed: NSEvent.modifierFlags.contains(.shift))
         {
           return
         }
-        let actions = WirlAction.forSelection(infos, studio: studioURL != nil)
+        var preferences = WirlPreferences.stored()
+        if CommandLine.arguments.contains("--smoke"), let title = argument("--format") {
+          // Automated checks choose actions by title; pin it for this run only.
+          let all = WirlAction.eligible(infos, pdfs: pdfs, preferences: preferences)
+          if let wanted = all.first(where: { $0.title == title }) { preferences.favourites.insert(wanted.id) }
+        }
+        var actions = WirlAction.forSelection(
+          infos, pdfs: pdfs, studio: studioURL != nil, preferences: preferences)
+        if actions.isEmpty, studioURL != nil {
+          // Mixed images and PDFs: Studio groups them by type.
+          actions = WirlAction.forSelection([], pdfs: [], studio: false) + [
+            WirlAction(
+              id: "studio", title: "Open in Studio", detail: "Studio sorts mixed files by type",
+              symbol: "square.grid.3x3.square", kind: .studio)
+          ]
+        }
+        guard !actions.isEmpty else {
+          if !dragging { showError("Filewirl has no quick actions for this mix of files. Open them in Filewirl Studio.") }
+          return
+        }
         wheel = WirlPanel(
-          files: files, actions: actions, dragging: dragging, requireShift: dragging && monitor.mode == .shift
+          files: files, actions: actions, dragging: dragging,
+          requireShift: dragging && monitor.mode == .shift, favourites: preferences.favourites,
+          onToggleFavourite: { action in WirlPreferences.toggleFavourite(action.id) }
         ) { [weak self] selected, action in self?.perform(selected, action: action) }
         if CommandLine.arguments.contains("--smoke") {
           if let path = argument("--capture"), let view = wheel?.contentView,
@@ -214,50 +261,102 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
   }
-  private func performCombine(_ files: [URL]) {
+  /// Runs one job that turns several inputs into one verified document or image.
+  private func performSingle(
+    _ files: [URL], stage: String,
+    job: @escaping @MainActor (ActiveProcess, @escaping @Sendable (WorkerEvent) -> Void) async throws -> ConvertedFile
+  ) {
     busy = true
     let process = ActiveProcess()
     active = process
-    feedback = FeedbackPanel()
-    feedback?.processing(
-      file: files[0].lastPathComponent, stage: "Combining \(files.count) images…",
+    feedback.processing(
+      file: files.count == 1 ? files[0].lastPathComponent : "\(files.count) files", stage: stage,
       cancel: { [weak self] in self?.cancel() })
     task = Task { @MainActor in
-      var completed: [ConvertedFile] = []
-      var failure: String?
-      var stopped = false
+      var outcome = FeedbackOutcome()
       do {
-        completed = [
-          try await Engine.combine(
-            files, options: ["layout": "row", "format": "png"], active: process
-          ) { _ in }
-        ]
+        outcome.results = [try await job(process) { _ in }]
       } catch is CancellationError {
-        stopped = true
-      } catch { failure = error.localizedDescription }
-      busy = false
-      active = nil
-      task = nil
-      if !completed.isEmpty {
-        feedback?.completed(completed)
-      } else if stopped {
-        feedback?.cancelled()
-      } else {
-        feedback?.close()
+        outcome.cancelled = true
+      } catch {
+        if process.wasCancelled { outcome.cancelled = true } else { outcome.failures = [error.localizedDescription] }
       }
-      if let failure { showError(failure) }
-      smokeResults = completed
-      if CommandLine.arguments.contains("--smoke") { finishSmoke(error: failure) }
-      if quitAfterJob { NSApp.reply(toApplicationShouldTerminate: true) }
+      finish(outcome, files: files)
     }
   }
+  private func finish(_ outcome: FeedbackOutcome, files: [URL]) {
+    busy = false
+    active = nil
+    task = nil
+    feedback.finished(outcome, onOpenStudio: studioURL == nil ? nil : { [weak self] in self?.openInStudio(files) })
+    smokeResults = outcome.results
+    if CommandLine.arguments.contains("--smoke") { finishSmoke(error: outcome.failures.first) }
+    if quitAfterJob { NSApp.reply(toApplicationShouldTerminate: true) }
+  }
+  /// Every format the engine can write from a still image, for the format menu.
+  private static let menuFormats: [(String, String)] = [
+    ("jpeg", "JPEG"), ("png", "PNG"), ("webp", "WebP"), ("avif", "AVIF"), ("heif", "HEIC"),
+    ("jxl", "JPEG XL (lossless)"), ("tiff", "TIFF"), ("bmp", "BMP"), ("gif", "GIF"), ("ico", "ICO icon"),
+  ]
+  /// Pops up a menu at the pointer for a destination format and quality preset.
+  private func chooseFormat() -> String? {
+    let menu = NSMenu(title: "Convert to")
+    menu.autoenablesItems = false
+    let header = NSMenuItem(title: "Convert to", action: nil, keyEquivalent: "")
+    header.isEnabled = false
+    menu.addItem(header)
+    for (index, entry) in Self.menuFormats.enumerated() {
+      let item = NSMenuItem(title: entry.1, action: #selector(menuChoice(_:)), keyEquivalent: "")
+      item.target = self
+      item.tag = index
+      menu.addItem(item)
+    }
+    menu.addItem(.separator())
+    let qualityHeader = NSMenuItem(title: "Quality", action: nil, keyEquivalent: "")
+    qualityHeader.isEnabled = false
+    menu.addItem(qualityHeader)
+    let current = WirlQuality.stored()
+    for (index, preset) in WirlQuality.allCases.enumerated() {
+      let item = NSMenuItem(title: preset.title, action: #selector(menuChoice(_:)), keyEquivalent: "")
+      item.target = self
+      item.tag = 100 + index
+      item.state = preset == current ? .on : .off
+      item.toolTip = preset.explanation
+      menu.addItem(item)
+    }
+    while true {
+      menuSelection = nil
+      NSApp.activate(ignoringOtherApps: true)
+      menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+      guard let tag = menuSelection else { return nil }
+      if tag >= 100 {
+        // Changing the preset keeps the menu open for the format choice.
+        let preset = WirlQuality.allCases[tag - 100]
+        UserDefaults.standard.set(preset.rawValue, forKey: "wirlQuality")
+        for item in menu.items where item.tag >= 100 { item.state = item.tag == tag ? .on : .off }
+        continue
+      }
+      return Self.menuFormats[tag].0
+    }
+  }
+  private var menuSelection: Int?
+  @objc private func menuChoice(_ sender: NSMenuItem) { menuSelection = sender.tag }
+
   private func perform(_ files: [URL], action: WirlAction) {
     guard !busy else { return }
     wheel = nil
+    if !CommandLine.arguments.contains("--smoke") { WirlPreferences.recordUse(action.id) }
     var options: [String: any Sendable] = [:]
     var target: String?
+    var applyQuality = false
     switch action.kind {
-    case .convert(let format): target = format
+    case .convert(let format):
+      target = format
+      applyQuality = true
+    case .chooseFormat:
+      guard let format = chooseFormat() else { return }
+      target = format
+      applyQuality = true
     case .rotate: options["rotate"] = 90
     case .crop(let width, let height):
       let crop: [String: Int]?
@@ -279,7 +378,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       openInStudio(files)
       return
     case .combine:
-      performCombine(files)
+      performSingle(files, stage: "Combining \(files.count) images…") { process, events in
+        try await Engine.combine(files, options: ["layout": "row", "format": "png"], active: process, onEvent: events)
+      }
+      return
+    case .imagesToPdf:
+      let payload: [String: Any] = [
+        "protocol": 1, "operation": "images_to_pdf",
+        "inputs": files.map { ["input": $0.path] }, "options": [String: Any](), "output_dir": NSNull(),
+      ]
+      let request = (try? JSONSerialization.data(withJSONObject: payload)) ?? Data()
+      performSingle(files, stage: "Making a PDF…") { process, events in
+        try await Engine.document(request, inputs: files, active: process, onEvent: events)
+      }
+      return
+    case .pdfMerge, .pdfCompress, .pdfToImages:
+      let kind = action.kind
+      let stage: String =
+        switch kind {
+        case .pdfMerge: "Merging \(files.count) PDFs…"
+        case .pdfCompress: "Compressing your PDF…"
+        default: "Saving pages as images…"
+        }
+      performSingle(files, stage: stage) { process, events in
+        var pages: [[Int]] = []
+        for (index, file) in files.enumerated() {
+          let info = try await Engine.inspectPDF(file, active: process)
+          pages.append([index, 1, info.pages, 0])
+        }
+        var payload: [String: Any] = [
+          "protocol": 1, "inputs": files.map(\.path), "output_dir": NSNull(),
+        ]
+        switch kind {
+        case .pdfToImages:
+          payload["operation"] = "pdf_to_images"
+          payload["export"] = ["format": "png", "dpi": 150]
+        case .pdfCompress:
+          payload["operation"] = "pdf_organize"
+          payload["pages"] = pages
+          payload["options"] = ["compress": true, "images": ["quality": 70, "max_edge": 2000]]
+        default:
+          payload["operation"] = "pdf_organize"
+          payload["pages"] = pages
+          payload["options"] = ["compress": true]
+        }
+        let request = try JSONSerialization.data(withJSONObject: payload)
+        return try await Engine.document(request, inputs: files, active: process, onEvent: events)
+      }
       return
     case .resize:
       let settings: [String: any Sendable]?
@@ -320,57 +465,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     active = process
     let selectedTarget = target
     let selectedOptions = options
-    feedback = FeedbackPanel()
-    feedback?.processing(
-      file: files[0].lastPathComponent, stage: "Preparing your new file…",
+    let quality = WirlQuality.stored()
+    let formats = inspected
+    feedback.processing(
+      file: files[0].lastPathComponent, stage: "Preparing your new file…", index: 0, total: files.count,
       cancel: { [weak self] in self?.cancel() })
     task = Task { @MainActor in
-      var completed: [ConvertedFile] = []
-      var failures: [String] = []
-      var stopped = false
-      for file in files {
-        if Task.isCancelled {
-          stopped = true
+      var outcome = FeedbackOutcome()
+      for (index, file) in files.enumerated() {
+        if Task.isCancelled || process.wasCancelled {
+          outcome.cancelled = true
           break
         }
         do {
-          let format: String
-          if let selectedTarget {
-            format = selectedTarget
+          let source: String
+          if let known = formats[file.path] {
+            source = known
           } else {
-            format = try await Engine.inspect(file, active: process).format
+            source = try await Engine.inspect(file, active: process).format
+          }
+          let format = selectedTarget ?? source
+          var fileOptions = selectedOptions
+          if applyQuality {
+            fileOptions.merge(quality.options(to: format, source: source)) { current, _ in current }
           }
           let output = try await Engine.convert(
-            file, format: format, options: selectedOptions, active: process
+            file, format: format, options: fileOptions, active: process
           ) { [weak self] event in
             guard let stage = event.stage else { return }
             Task { @MainActor [weak self] in
               guard let self, self.busy, self.active === process else { return }
-              self.feedback?.processing(
-                file: file.lastPathComponent, stage: self.stageTitle(stage),
-                cancel: { [weak self] in self?.cancel() })
+              self.feedback.processing(
+                file: file.lastPathComponent, stage: self.stageTitle(stage), index: index,
+                total: files.count, cancel: { [weak self] in self?.cancel() })
             }
           }
-          completed.append(output)
+          outcome.results.append(output)
         } catch is CancellationError {
-          stopped = true
+          outcome.cancelled = true
           break
-        } catch { failures.append(file.lastPathComponent + ": " + error.localizedDescription) }
+        } catch {
+          if process.wasCancelled {
+            outcome.cancelled = true
+            break
+          }
+          outcome.failures.append(file.lastPathComponent + ": " + error.localizedDescription)
+        }
       }
-      busy = false
-      active = nil
-      task = nil
-      if !completed.isEmpty {
-        feedback?.completed(completed)
-      } else if stopped {
-        feedback?.cancelled()
-      } else {
-        feedback?.close()
-      }
-      if !failures.isEmpty { showError(failures.prefix(3).joined(separator: "\n")) }
-      smokeResults = completed
-      if CommandLine.arguments.contains("--smoke") { finishSmoke(error: failures.first) }
-      if quitAfterJob { NSApp.reply(toApplicationShouldTerminate: true) }
+      finish(outcome, files: files)
     }
   }
   private func stageTitle(_ stage: String) -> String {
@@ -426,6 +568,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       maximum: fields[1].stringValue, minimum: fields[2].stringValue, downscale: smaller.state == .on)
     else { showError("Use a size from 0.001 to 134217.728 KB (1 KB = 1,000 bytes) and qualities from 1 to 100, with minimum no higher than maximum."); return nil }
     return value
+  }
+  @objc private func showSetup() {
+    if let setup { setup.show(); return }
+    let controller = SetupWindowController(monitor: monitor) { [weak self] mode in
+      guard let self else { return }
+      if self.monitor.setMode(mode) {
+        UserDefaults.standard.set(mode.rawValue, forKey: "wirlDragMode")
+      }
+      self.gestureItem.state = self.monitor.enabled ? .on : .off
+    }
+    controller.onClose = { [weak self] in self?.setup = nil }
+    setup = controller
+    controller.show()
   }
   @objc private func toggleGesture() {
     let enabled = !monitor.enabled
@@ -500,7 +655,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     alert.messageText = "Filewirl settings"
     alert.informativeText =
       "Filewirl stays in the menu bar when Studio closes. Use the Finder Service or enable experimental drag Wirl. Automatic mode watches for a new file drag; Hold Shift requires the modifier too. File managers may not expose their drag data, and gestures need runtime testing on your Mac. All processing stays on this Mac."
-    let view = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 156))
+    let view = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 214))
+    let qualityLabel = NSTextField(labelWithString: "Wirl conversion quality")
+    qualityLabel.frame = NSRect(x: 0, y: 186, width: 340, height: 20)
+    let quality = NSPopUpButton(frame: NSRect(x: 0, y: 154, width: 340, height: 26))
+    quality.addItems(withTitles: WirlQuality.allCases.map(\.title))
+    quality.selectItem(at: WirlQuality.allCases.firstIndex(of: WirlQuality.stored()) ?? 0)
+    quality.setAccessibilityLabel("Wirl conversion quality")
+    for (index, preset) in WirlQuality.allCases.enumerated() { quality.item(at: index)?.toolTip = preset.explanation }
+    view.addSubview(qualityLabel)
+    view.addSubview(quality)
     let login = NSButton(checkboxWithTitle: "Start Filewirl when I log in", target: nil, action: nil)
     login.frame = NSRect(x: 0, y: 126, width: 340, height: 24)
     login.state = SMAppService.mainApp.status == .enabled ? .on : .off
@@ -526,8 +690,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     alert.accessoryView = view
     alert.addButton(withTitle: "Save")
     alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: "Wirl Setup…")
     NSApp.activate(ignoringOtherApps: true)
-    if alert.runModal() == .alertFirstButtonReturn {
+    let response = alert.runModal()
+    if response == .alertThirdButtonReturn {
+      DispatchQueue.main.async { self.showSetup() }
+      return
+    }
+    if response == .alertFirstButtonReturn {
+      UserDefaults.standard.set(WirlQuality.allCases[quality.indexOfSelectedItem].rawValue, forKey: "wirlQuality")
       let theme = FilewirlTheme.allCases[appearance.selectedSegment]
       UserDefaults.standard.set(theme.rawValue, forKey: "appearance")
       NSApp.appearance = theme.appearance
@@ -581,20 +752,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
   @objc private func openStudio() {
     guard let studioURL else { return }
+    if let smoke = argument("--studio-smoke"), let receipt = argument("--receipt") {
+      // Automated checks start this bundle's own Studio directly. LaunchServices
+      // would hand the request to an installed Studio with the same identifier.
+      let process = Process()
+      process.executableURL = studioURL.appendingPathComponent("Contents/MacOS/filewirl-studio")
+      process.arguments = ["--smoke", smoke, receipt]
+      process.terminationHandler = { _ in
+        DispatchQueue.main.async { NSApp.terminate(nil) }
+      }
+      do { try process.run() } catch { finishSmoke(error: error.localizedDescription) }
+      return
+    }
     Task {
       do {
-        let config = NSWorkspace.OpenConfiguration()
-        let smoke = argument("--studio-smoke")
-        if let smoke, let receipt = argument("--receipt") {
-          config.arguments = ["--smoke", smoke, receipt]
-        }
-        let app = try await NSWorkspace.shared.openApplication(at: studioURL, configuration: config)
-        if smoke != nil {
-          while !app.isTerminated {
-            try await Task.sleep(for: .milliseconds(100))
-          }
-          NSApp.terminate(nil)
-        }
+        _ = try await NSWorkspace.shared.openApplication(
+          at: studioURL, configuration: NSWorkspace.OpenConfiguration())
       } catch { showError(error.localizedDescription) }
     }
   }

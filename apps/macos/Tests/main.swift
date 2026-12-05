@@ -63,7 +63,7 @@ func info(_ format: String, alpha: Bool = false, icc: Bool = false, editable: Bo
     format: format, width: 100, height: 100, bytes: 1000, hasAlpha: alpha, hasIccProfile: icc,
     colourEditable: !icc || editable)
 }
-func titles(_ infos: [ImageInfo]) -> [String] { WirlAction.forSelection(infos).map(\.title) }
+func titles(_ infos: [ImageInfo]) -> [String] { WirlAction.eligible(infos).map(\.title) }
 check(titles([]).isEmpty, "No actions without an inspected selection")
 check(WirlAction.forSelection([], studio: true).isEmpty, "No Studio action without a selection")
 check(
@@ -73,9 +73,12 @@ check(
   WirlAction.forSelection([info("png"), info("jpeg")], studio: true).count <= 7,
   "More tools keeps the wheel at seven actions")
 check(
-  WirlAction.forSelection([info("svg")], studio: true).map(\.title) == ["WebP", "PNG", "JPEG", "More tools…"],
-  "More tools follows the quick actions without displacing them")
-check(titles([info("png"), info("jpeg")]).first == "Combine", "Several images offer Combine first")
+  WirlAction.forSelection([info("svg")], studio: true).map(\.title).prefix(2) == ["PNG", "WebP"],
+  "Artwork ranks lossless destinations first")
+check(
+  WirlAction.forSelection([info("png"), info("jpeg")]).prefix(2).map(\.title) == ["Make PDF", "Compress…"],
+  "Several photos rank Make PDF and Compress first")
+check(titles([info("png"), info("jpeg")]).contains("Combine"), "Several images can be combined")
 check(!titles([info("png")]).contains("Combine"), "One image cannot be combined")
 check(
   !titles([info("png"), info("png", icc: true)]).contains("Combine"),
@@ -96,7 +99,9 @@ check(
 check(
   !titles([info("png"), info("png", alpha: true, icc: true)]).contains("Compress…"),
   "One unsupported file disables a lossy batch action")
-check(titles([info("svg")]) == ["WebP", "PNG", "JPEG"], "SVG offers only actual raster destinations")
+check(
+  titles([info("svg")]) == ["JPEG", "WebP", "PNG", "Make PDF", "Other format…"],
+  "SVG offers only actual raster destinations")
 check(!titles([info("png"), info("svg")]).contains("Rotate 90°"), "A mixed SVG batch cannot request SVG output")
 let process = ActiveProcess()
 process.cancel()
@@ -258,9 +263,14 @@ check(
   "Supported profiled alpha exposes managed JPEG backgrounds")
 
 check(!titles([info("gif")]).contains("Resize…"), "GIF gestures do not silently quantize resized alpha")
-check(titles([info("gif")]) == ["WebP", "PNG", "JPEG", "Compress…"], "Static GIF quick actions expose tested conversion and target-size routes")
+check(
+  titles([info("gif")]) == ["JPEG", "WebP", "PNG", "Make PDF", "Other format…", "Compress…"],
+  "Static GIF quick actions expose tested conversion and target-size routes")
 check(!titles([info("ico")]).contains("Rotate 90°"), "ICO gestures do not silently discard other representations through same-format edits")
-check(WirlAction.forSelection([info("ico")]).allSatisfy({ $0.detail.contains("largest image") }), "ICO conversion gestures state their representation policy")
+check(
+  WirlAction.eligible([info("ico")]).filter({ if case .convert = $0.kind { true } else { false } })
+    .allSatisfy({ $0.detail.contains("largest image") }),
+  "ICO conversion gestures state their representation policy")
 
 for mode in [0,1] {
   let setting = compressionOptions(mode: mode, kilobytes: "9.001", maximum: "80", minimum: "35", downscale: true)
@@ -291,4 +301,88 @@ for count in 1...7 {
   }
 }
 
+
+// Adaptive ranking, favourites and the wheel's size limit.
+for selection in [[info("png")], [info("jpeg")], [info("heif")], [info("png"), info("jpeg"), info("webp")]] {
+  let actions = WirlAction.forSelection(selection, studio: true)
+  check(actions.count <= WirlAction.wheelSlots, "The wheel shows a limited number of actions")
+  check(actions.last?.title == "More tools…", "More tools always closes the wheel")
+  check(Set(actions.map(\.id)).count == actions.count, "No action appears twice")
+}
+check(
+  WirlAction.forSelection([info("heif")]).first?.title == "JPEG",
+  "iPhone photos rank JPEG first")
+check(
+  WirlAction.forSelection([info("png")]).map(\.title) != WirlAction.forSelection([info("jpeg")]).map(\.title),
+  "Different file types get different quick actions")
+let pinned = WirlPreferences(favourites: ["rotate"])
+check(
+  WirlAction.forSelection([info("jpeg")], preferences: pinned).first?.id == "rotate",
+  "A favourite moves to the first slot")
+let used = WirlPreferences(usage: ["crop": 15])
+check(
+  WirlAction.forSelection([info("png")], preferences: used).prefix(3).contains(where: { $0.id == "crop" }),
+  "Frequently used actions rise")
+check(
+  WirlAction.forSelection([], pdfs: [PdfInfo(pages: 3, bytes: 10), PdfInfo(pages: 2, bytes: 10)])
+    .map(\.title) == ["Merge"],
+  "Several PDFs offer Merge, never a merged 'compress'")
+check(
+  WirlAction.forSelection([], pdfs: [PdfInfo(pages: 3, bytes: 10)], studio: true).map(\.title)
+    == ["Compress", "To images", "More tools…"],
+  "One PDF offers compression, page images and Studio")
+check(
+  WirlAction.forSelection([info("png")], pdfs: [PdfInfo(pages: 1, bytes: 1)]).isEmpty,
+  "Mixed images and PDFs have no quick action of their own")
+
+// Encoding presets: photos never become lossless WebP by default.
+check(
+  WirlQuality.balanced.options(to: "webp", source: "jpeg")["webp_compression"] as? String == "lossy",
+  "A JPEG converts to lossy WebP by default")
+check(
+  (WirlQuality.balanced.options(to: "webp", source: "jpeg")["quality"] as? Int) == 82,
+  "Balanced WebP quality is 82")
+check(WirlQuality.balanced.options(to: "webp", source: "png").isEmpty, "PNG graphics stay lossless")
+check(WirlQuality.lossless.options(to: "webp", source: "jpeg").isEmpty, "Lossless preset is lossless")
+check(
+  WirlQuality.smaller.options(to: "webp", source: "png")["webp_compression"] as? String == "lossy",
+  "Smaller files encodes graphics lossily too")
+check(
+  (WirlQuality.high.options(to: "jpeg", source: "png")["quality"] as? Int) == 92,
+  "High quality JPEG")
+check(WirlQuality.balanced.options(to: "png", source: "jpeg").isEmpty, "PNG has no quality")
+let qualitySuite = "filewirl-quality-tests-" + UUID().uuidString
+let qualityDefaults = UserDefaults(suiteName: qualitySuite)!
+check(WirlQuality.stored(in: qualityDefaults) == .balanced, "Balanced is the default preset")
+qualityDefaults.set("bogus", forKey: "wirlQuality")
+check(WirlQuality.stored(in: qualityDefaults) == .balanced, "Unknown presets fall back to Balanced")
+qualityDefaults.removePersistentDomain(forName: qualitySuite)
+
+// Completion notifications.
+func converted(_ input: UInt64, _ output: UInt64, _ name: String = "a.webp") -> ConvertedFile {
+  ConvertedFile(input: "/x/a.jpg", output: "/x/" + name, inputBytes: input, outputBytes: output, width: 40, height: 30)
+}
+var outcome = FeedbackOutcome(results: [converted(885_000, 600_000)])
+check(outcome.kind == .success && outcome.autoDismisses, "Success leaves on its own")
+check(outcome.sizeLine?.contains("WEBP") == true, "The format is shown")
+check(outcome.sizeLine?.contains("32% smaller") == true, "Size reduction is reported")
+check(outcome.detail == "a.webp", "The output name is shown")
+let grown = FeedbackOutcome(results: [converted(885_000, 4_800_000)])
+check(grown.sizeLine?.contains("5.4× larger") == true && grown.grewNoticeably, "Growth is reported honestly")
+let failed = FeedbackOutcome(failures: ["a.png: broken"])
+check(failed.kind == .failure && !failed.autoDismisses, "Errors stay until dismissed")
+let partial = FeedbackOutcome(results: [converted(1, 1)], failures: ["b: bad"])
+check(partial.kind == .partial && !partial.autoDismisses, "Partial failures stay until dismissed")
+check(FeedbackOutcome(cancelled: true).kind == .cancelled, "Cancellation is its own state")
+check(
+  FeedbackOutcome(results: [converted(1, 1)], cancelled: true).kind == .cancelled,
+  "Stopping after some files reports cancellation and keeps the finished files")
+outcome.absorb(FeedbackOutcome(results: [converted(100, 50, "b.webp")]))
+check(outcome.title == "2 files are ready" && outcome.detail == "a.webp, b.webp", "Successes group")
+check(FeedbackOutcome.change(from: 100, to: 100) == "same size", "Equal sizes")
+let area = NSRect(x: -1920, y: 0, width: 1920, height: 1080)
+let placed = FeedbackGeometry.frame(size: NSSize(width: 360, height: 110), in: area)
+check(area.contains(placed) && placed.maxX == area.maxX - 14, "Notification sits inside the pointer's display")
+let tiny = FeedbackGeometry.frame(size: NSSize(width: 360, height: 110), in: NSRect(x: 0, y: 0, width: 300, height: 90))
+check(tiny.width <= 272 && tiny.height <= 62, "Notification shrinks on tiny displays")
 print("\(checks) native appearance, geometry, availability, gesture, cancellation, shortcuts and target-size checks passed")
