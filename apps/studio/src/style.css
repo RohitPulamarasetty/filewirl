@@ -2068,3 +2068,13 @@ input[type="checkbox"],input[type="radio"] { accent-color:var(--accent);width:15
 .comparison-controls{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;margin-bottom:8px}.comparison-controls button{background:transparent;border:0;border-radius:6px;padding:6px;color:var(--muted)}.comparison-controls button[aria-pressed="true"]{background:var(--surface);color:var(--ink)}.comparison-controls label{display:flex;gap:8px;font-size:11px}
 .watermark-modes{display:flex;gap:4px;background:var(--paper);padding:4px;border-radius:10px;margin-bottom:20px}.watermark-modes button{flex:1;border:0;background:transparent;color:var(--muted);border-radius:7px;padding:10px}.watermark-modes button[aria-pressed="true"]{background:var(--fw-raised);color:var(--ink)}
 .preview-zoom>span{width:auto;margin-left:5px;align-self:center}.preview-zoom>input{width:70px}.image-workspace .preview-area{padding-bottom:10px}.image-workspace .edit-preview-note{font-size:11px;margin-block:6px}
+/* Readable settings: every option at body size, help text one step smaller. */
+:is(.inspector,.pdf-settings) label,:is(.inspector,.pdf-settings) .check{font-size:13px;color:var(--ink)}
+:is(.inspector,.pdf-settings) .check{gap:10px;min-height:30px;margin:2px 0;cursor:pointer}
+:is(.inspector,.pdf-settings) .check input{flex:none;width:16px;height:16px}
+:is(.inspector,.pdf-settings) .help{font-size:12px;line-height:1.5;margin:4px 0 14px}
+:is(.inspector,.pdf-settings) label>span{font-size:12px}
+.files-list .section-title,.pdf-documents .section-title{font-size:12px}
+.inspector .edit-disclosure summary{font-size:14px}
+.inspector .policy{font-size:12px;line-height:1.5}
+.inspector .output-summary{font-size:12px}

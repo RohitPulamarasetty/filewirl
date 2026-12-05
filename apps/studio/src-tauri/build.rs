@@ -2,6 +2,14 @@ fn main() {
     let attributes =
         tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
             "selection",
+            "file_selection",
+            "choose_documents",
+            "choose_document_folder",
+            "clear_documents",
+            "remove_document",
+            "enable_file_drop",
+            "subscribe_file_drop",
+            "run_file_tool",
             "animation_selection",
             "choose_animation",
             "preview_animation",

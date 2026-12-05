@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-choose-documents"
+description = "Enables the choose_documents command without any pre-configured scope."
+commands.allow = ["choose_documents"]
+
+[[permission]]
+identifier = "deny-choose-documents"
+description = "Denies the choose_documents command without any pre-configured scope."
+commands.deny = ["choose_documents"]
