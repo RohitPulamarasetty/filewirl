@@ -51,3 +51,16 @@ Image-to-PDF creation uses lopdf 0.48.0 under MIT, with default features disable
 Its pinned transitive dependencies, including encoding_rs's additional BSD terms,
 retain their full notices in both Rust inventories. The PDFKit acceptance probe
 is a development-only test and is not distributed in application bundles.
+
+Documents, spreadsheets, data, archives and audio use pure-Rust libraries under
+their MIT, Apache-2.0 or MPL-2.0 options: zip 9.9.0 with flate2, tar 0.4.46,
+csv 1.4.0, calamine 0.39.0, rust_xlsxwriter 0.105.0, serde_yaml_ng 0.10.0,
+toml 1.2.3, quick-xml, roxmltree, encoding_rs 0.8.44, html2text 0.17.4,
+pulldown-cmark 0.13.6 and symphonia 0.6.1 (MPL-2.0, unmodified; source links
+are in the inventories). ryu is used under its Apache-2.0 option. Their exact
+transitive notices are retained in both Rust inventories. PDF text uses the
+standard PDF fonts, so no font files are embedded.
+
+FLAC, AAC, Apple Lossless, AIFF and CAF encoding and video re-encoding use
+macOS's own `afconvert` and `avconvert`. No audio or video encoder is bundled
+or distributed with Filewirl.

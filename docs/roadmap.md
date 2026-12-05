@@ -28,6 +28,19 @@ They are not account, subscription or usage quotas.
   folder after every tile is verified, from Studio and the CLI.
 - Enhance images (sharpen, edge-preserving noise reduction, auto levels) and
   print resolution (DPI) for JPEG/PNG output.
+- Documents, e-books and slides: DOCX, ODT, RTF, Markdown, HTML, text, EPUB,
+  PPTX and ODP converted through one structured model to PDF, DOCX, ODT, HTML,
+  Markdown, text or RTF; documents combined; embedded media extracted.
+- Spreadsheets: Excel, ODS, CSV and TSV converted with typed values, workbooks
+  combined, and CSV files merged, split and cleaned.
+- Data and text: JSON, JSON Lines, YAML, TOML, XML, CSV and TSV conversion,
+  formatting and minifying with read-back validation; encoding repair; Base64.
+- Archives: ZIP, TAR and TAR.GZ creation, safe extraction and repacking.
+- Audio: pure-Rust decoding and processing (trim, join, gain, normalise, fades,
+  channels, resampling) with WAV everywhere and FLAC, AAC, ALAC, AIFF and CAF
+  through macOS's encoder. Video: re-encode, resize, compress and trim with
+  macOS's video engine, and soundtrack export. Studio opens all of these in a
+  Files workspace with per-family catalogues and search.
 - Streaming SHA-256 verification.
 - macOS menu-bar Wirl and Finder Service, separate on-demand Studio,
   cancellation and safe close, native appearance, login-start settings and
@@ -66,11 +79,13 @@ They are not account, subscription or usage quotas.
 1. PDF page operations, previews, image export (PNG/JPEG at 36–600 ppi, done
    in source builds), text extraction, password handling and compression. Validate page content, forms, links and
    rendering. Genuine redaction requires content-removal verification.
-2. Audio and video conversion, compression, trim, merge, extraction and metadata
-   using a verified offline engine with real stream inspection and cancellation.
-3. Document conversions and OCR with isolated processing, explicit language/font
-   requirements and layout or recognition limits shown in previews.
-4. Archives, structured-data utilities, safe bulk naming and organization.
+2. Audio and video beyond macOS's encoders: MP3/Ogg/Opus output, GIFs and
+   thumbnails from video, MKV/WebM output, and the Windows and Linux engines in
+   the [cross-platform plan](cross-platform.md).
+3. Document fidelity: images, styles and page layout in conversions, embedded
+   fonts for non-Latin PDF text, legacy .doc/.ppt input, and OCR with explicit
+   language requirements and recognition limits shown in previews.
+4. RAR and 7z extraction, encrypted ZIP, safe bulk naming and organization.
 5. Typed presets and repeatable workflows, then explicit opt-in watch folders.
    Every automation should use the same validated operations as Studio and Wirl.
 
