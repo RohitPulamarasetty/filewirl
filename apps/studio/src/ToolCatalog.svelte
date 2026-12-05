@@ -29,14 +29,30 @@
   }>();
   const uid = $props.id();
   const favourites = $derived(toolPrefs.favourites), recent = $derived(toolPrefs.recent);
-  type Family = "images" | "pdf" | "files";
-  const families: Record<Family, { name: string; note: string }> = {
-    images: { name: "Images", note: "Convert, edit and protect photos and graphics" },
-    pdf: { name: "PDF", note: "Arrange, compress and protect documents" },
-    files: { name: "Files", note: "Check and verify any file" },
+  type Family = "images" | "pdf" | "documents" | "spreadsheets" | "data" | "archives" | "audio" | "video" | "files";
+  const families: Record<Family, { name: string; note: string; icon: string }> = {
+    images: { name: "Images", note: "Convert, edit and protect photos and graphics", icon: "image" },
+    pdf: { name: "PDF", note: "Arrange, compress and protect documents", icon: "pdf" },
+    documents: { name: "Documents", note: "Word, OpenDocument, Markdown, e-books and slides", icon: "document" },
+    spreadsheets: { name: "Spreadsheets", note: "Excel, OpenDocument and CSV", icon: "sheet" },
+    data: { name: "Data and text", note: "JSON, YAML, TOML, XML, encodings and Base64", icon: "data" },
+    archives: { name: "Archives", note: "ZIP, TAR and TAR.GZ", icon: "archive" },
+    audio: { name: "Audio", note: "Convert, trim, join and normalise sound", icon: "audio" },
+    video: { name: "Video", note: "Re-encode, resize and trim video", icon: "video" },
+    files: { name: "Utilities", note: "Check and verify any file", icon: "checksum" },
   };
-  const familyOf = (t: CatalogTool): Family =>
-    t.group === "PDF" ? "pdf" : t.group === "Utilities" ? "files" : "images";
+  const groupFamily: Record<string, Family> = {
+    PDF: "pdf",
+    Utilities: "files",
+    Documents: "documents",
+    Presentations: "documents",
+    Spreadsheets: "spreadsheets",
+    Data: "data",
+    Archives: "archives",
+    Audio: "audio",
+    Video: "video",
+  };
+  const familyOf = (t: CatalogTool): Family => groupFamily[t.group] ?? "images";
   /** PDF tools share one registry group; subgroups follow what each tool does. */
   const pdfSub: Record<string, string> = {
     "pdf-organize": "Arrange",
@@ -51,7 +67,7 @@
     "pdf-properties": "Details",
   };
   const subOf = (t: CatalogTool) => pdfSub[t.id] ?? t.group;
-  const subOrder = ["Arrange", "Convert", "Optimise", "Edit", "Create", "Privacy", "Security", "Details", "Utilities"];
+  const subOrder = ["Arrange", "Convert", "Optimise", "Edit", "Create", "Privacy", "Security", "Details", "Documents", "Presentations", "Spreadsheets", "Data", "Archives", "Audio", "Video", "Utilities"];
   /** Shelves group subgroups so no section is a lone card. */
   const shelves: Record<Family, { name: string; note: string; subs: string[] }[]> = {
     images: [
@@ -65,6 +81,15 @@
       { name: "Convert and optimise", note: "Page images and smaller files", subs: ["Convert", "Optimise"] },
       { name: "Protect and describe", note: "Passwords and document details", subs: ["Security", "Details"] },
     ],
+    documents: [
+      { name: "Documents and e-books", note: "Convert, combine and extract", subs: ["Documents"] },
+      { name: "Presentations", note: "Slides as PDF, Word or text, with notes", subs: ["Presentations"] },
+    ],
+    spreadsheets: [{ name: "Spreadsheets and CSV", note: "Convert, combine, split and clean tables", subs: ["Spreadsheets"] }],
+    data: [{ name: "Data and text", note: "Structured data, encodings and Base64", subs: ["Data"] }],
+    archives: [{ name: "Archives", note: "Pack, unpack and repack", subs: ["Archives"] }],
+    audio: [{ name: "Audio", note: "Convert, trim, join and adjust", subs: ["Audio"] }],
+    video: [{ name: "Video", note: "Re-encode and save soundtracks", subs: ["Video"] }],
     files: [{ name: "Check files", note: "Fingerprints that prove a file is unchanged", subs: ["Utilities"] }],
   };
   const usable = $derived(
@@ -172,7 +197,7 @@
   {#if words.length && outcome.notice}<p class="catalog-notice" role="status">{outcome.notice}</p>{/if}
   {#each sections as section (section.key)}
     {#if section.name}<header class="catalog-section" class:family={!!section.family}>
-        {#if section.family}<OperationIcon kind={section.family === "images" ? "image" : section.family === "pdf" ? "pdf" : "checksum"} size={28} />{/if}
+        {#if section.family}<OperationIcon kind={families[section.family].icon} size={28} />{/if}
         <h2>{section.name}</h2>
         <p>{section.note}</p>
         {#if section.family && onopen}<button class="catalog-more" onclick={() => onopen(section.family!)} {disabled}>

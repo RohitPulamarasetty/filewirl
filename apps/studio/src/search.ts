@@ -37,6 +37,8 @@ export type SearchParams = {
   dpi?: number;
   /** PDF pages to select, such as “2-5” or “4”. Selection only: nothing is deleted. */
   pages?: string;
+  /** Video size preset for Convert video, such as “720p”. */
+  preset?: string;
 };
 export type SearchResult<T extends SearchTool = SearchTool> = {
   tool: T;
@@ -57,7 +59,7 @@ export type SearchOutcome<T extends SearchTool = SearchTool> = {
   /** File families worth browsing when the request was unclear. */
   suggestions?: Family[];
 };
-export type Family = "images" | "pdf" | "utilities";
+export type Family = "images" | "pdf" | "documents" | "spreadsheets" | "data" | "archives" | "audio" | "video" | "utilities";
 
 /** Format spellings people use, mapped to registry format names. */
 const FORMATS: Record<string, string> = {
@@ -65,12 +67,14 @@ const FORMATS: Record<string, string> = {
   tif: "tiff", tiff: "tiff", bmp: "bmp", bitmap: "bmp", ico: "ico", icon: "ico", favicon: "ico", gif: "gif",
   svg: "svg", pdf: "pdf", heic: "heic", heif: "heic", iphone: "heic", avif: "avif", jxl: "jxl",
   jp2: "jp2", j2k: "jp2", jpeg2000: "jp2", jpegxl: "jxl", raw: "raw", dng: "raw", cr2: "raw", cr3: "raw", nef: "raw", arw: "raw", orf: "raw", raf: "raw", rw2: "raw", psd: "psd",
-  mp4: "video", mov: "video", mkv: "video", webm: "video", avi: "video", wmv: "video", mpeg: "video", mpg: "video", m4v: "video",
-  mp3: "audio", wav: "audio", flac: "audio", aac: "audio", m4a: "audio", ogg: "audio", opus: "audio", aiff: "audio", wma: "audio",
-  docx: "document", doc: "document", odt: "document", rtf: "document", txt: "document", word: "document", epub: "document", markdown: "document", md: "document",
-  pptx: "document", ppt: "document", odp: "document", powerpoint: "document", xlsx: "document", xls: "document", ods: "document", excel: "document",
-  zip: "archive", rar: "archive", "7z": "archive", tar: "archive", gz: "archive", gzip: "archive",
-  json: "data", csv: "data", tsv: "data", xml: "data", yaml: "data", yml: "data", toml: "data",
+  // Other families carry their family: “video:mp4”, “sheet:xlsx”.
+  mp4: "video:mp4", mov: "video:mov", m4v: "video:m4v", mkv: "video:mkv", webm: "video:webm", avi: "video:avi", wmv: "video:wmv", mpeg: "video:mpeg", mpg: "video:mpeg", "3gp": "video:3gp",
+  mp3: "audio:mp3", wav: "audio:wav", wave: "audio:wav", flac: "audio:flac", aac: "audio:aac", m4a: "audio:m4a", alac: "audio:alac", ogg: "audio:ogg", opus: "audio:opus", aiff: "audio:aiff", aif: "audio:aiff", caf: "audio:caf", wma: "audio:wma",
+  docx: "doc:docx", doc: "doc:doc", word: "doc:docx", odt: "doc:odt", rtf: "doc:rtf", txt: "doc:txt", markdown: "doc:md", md: "doc:md", html: "doc:html", htm: "doc:html", webpage: "doc:html", epub: "doc:epub", ebook: "doc:epub",
+  pptx: "slides:pptx", ppt: "slides:ppt", odp: "slides:odp", powerpoint: "slides:pptx", keynote: "slides:key", slides: "slides:pptx",
+  xlsx: "sheet:xlsx", xls: "sheet:xls", xlsb: "sheet:xlsb", ods: "sheet:ods", excel: "sheet:xlsx", spreadsheet: "sheet:xlsx", numbers: "sheet:numbers",
+  zip: "archive:zip", rar: "archive:rar", "7z": "archive:7z", tar: "archive:tar", tgz: "archive:tar.gz", gz: "archive:tar.gz", gzip: "archive:tar.gz",
+  json: "data:json", jsonl: "data:jsonl", csv: "data:csv", tsv: "data:tsv", xml: "data:xml", yaml: "data:yaml", yml: "data:yaml", toml: "data:toml",
 };
 /** A format word, allowing plurals such as “jpgs” or “pngs”. */
 const format = (word: string): string | undefined => FORMATS[word] ?? (word.length > 3 && word.endsWith("s") ? FORMATS[word.slice(0, -1)] : undefined);
@@ -93,24 +97,73 @@ const INPUT_ONLY: Record<string, string> = {
 };
 const OUTPUTS = new Set(["jpeg", "png", "webp", "avif", "jxl", "heic", "tiff", "bmp", "ico", "gif"]);
 const LABEL: Record<string, string> = { jpeg: "JPG", png: "PNG", webp: "WebP", tiff: "TIFF", bmp: "BMP", ico: "ICO", gif: "GIF", svg: "SVG", pdf: "PDF", heic: "HEIC", avif: "AVIF", jxl: "JPEG XL", jp2: "JPEG 2000", raw: "camera RAW" };
-const TODAY = "Filewirl handles images, PDFs and file checksums today.";
 const PLANNED: Record<string, string> = {
   raw: "Camera RAW files aren't supported yet.",
   psd: "Photoshop files aren't supported yet.",
-  video: `Video tools are planned. ${TODAY}`,
-  audio: `Audio tools are planned. ${TODAY}`,
-  document: `Office and text documents are planned. ${TODAY}`,
-  archive: `Archive tools are planned. ${TODAY}`,
-  data: `Data tools such as JSON, CSV and XML are planned. ${TODAY}`,
 };
 /** Words that name a file family Filewirl does not process yet. */
-const PLANNED_WORDS: [RegExp, string][] = [
-  [/\b(audio|sounds?|songs?|music|podcasts?|voice|soundtrack|ringtone)\b/, "audio"],
-  [/\b(videos?|movies?|clips?|footage|720p|1080p|2160p|4k video|youtube)\b/, "video"],
-  [/\b(spreadsheets?|presentations?|slide ?decks?|slideshows?|word documents?|ebooks?)\b/, "document"],
-  [/\b(zip|unzip|archives?|zipped|rar|7z|tarball|extract archive)\b/, "archive"],
-  [/\b(json|csv|xml|yaml|toml|base64|tsv)\b/, "data"],
-];
+const PLANNED_WORDS: [RegExp, string][] = [];
+/** The family part of a format such as “video:mp4”. */
+const kindOf = (f?: string) => (f?.includes(":") ? f.slice(0, f.indexOf(":")) : undefined);
+const extOf = (f?: string) => (f?.includes(":") ? f.slice(f.indexOf(":") + 1) : f);
+const FILE_LABEL: Record<string, string> = { md: "Markdown", txt: "text", html: "HTML", docx: "Word", xlsx: "Excel", "tar.gz": "TAR.GZ", alac: "Apple Lossless", m4a: "M4A" };
+const fileLabel = (ext: string) => FILE_LABEL[ext] ?? ext.toUpperCase();
+/** What each file tool can save, mirroring the engine registry. */
+const SAVES: Record<string, string[]> = {
+  "audio-convert": ["wav", "flac", "m4a", "alac", "aac", "aiff", "caf"],
+  "video-convert": ["mp4", "mov", "m4v"],
+  "document-convert": ["pdf", "docx", "odt", "html", "md", "txt", "rtf"],
+  "slides-convert": ["pdf", "docx", "odt", "html", "md", "txt", "rtf"],
+  "ebook-convert": ["pdf", "docx", "odt", "html", "md", "txt", "rtf"],
+  "video-audio": ["wav", "flac", "m4a", "alac", "aac", "aiff", "caf"],
+  "sheet-convert": ["xlsx", "csv", "tsv", "json", "html", "md", "pdf", "docx", "odt", "txt"],
+  "data-convert": ["json", "jsonl", "yaml", "toml", "xml", "csv", "tsv", "xlsx", "html", "md"],
+  "archive-convert": ["zip", "tar", "tar.gz"],
+};
+/** Tool and settings for a pair of non-image formats, such as “mp4 to m4a” or “word to pdf”. */
+function fileRoute(from: string | undefined, to: string | undefined, text: string): { intent?: Intent; notice?: string } {
+  const fk = kindOf(from), tk = kindOf(to);
+  const fx = extOf(from), tx = extOf(to);
+  // Naming only a source (“make json readable”, “open zip”) says less than a pair.
+  const target = (tool: string, ext: string | undefined, boost = to ? 10 : 6): Intent => {
+    const out = ext === "aac" && tool === "audio-convert" ? "m4a" : ext;
+    return out && SAVES[tool]?.includes(out) ? { id: tool, params: { format: out }, summary: `To ${fileLabel(out)}`, boost } : { id: tool, boost: boost - 1 };
+  };
+  if (fx === "rar" || fx === "7z") return { notice: `${fx.toUpperCase()} archives can't be opened yet. Filewirl extracts ZIP, TAR, TAR.GZ and GZ.` };
+  if (fx === "doc" || fx === "ppt") return { notice: `Older .${fx} files can't be read yet. Save them as ${fx === "doc" ? "DOCX" : "PPTX"} first, then convert.` };
+  if (fx === "key" || fx === "numbers") return { notice: "Keynote and Numbers files can't be read yet. Export them as PowerPoint or Excel first." };
+  const noMp3 = (tool: string) => ({ intent: { id: tool, boost: 9 }, notice: `Saving ${tx!.toUpperCase()} isn't available yet. M4A (AAC) is small and plays everywhere.` });
+  if (fk === "video") {
+    if (tk === "audio") return ["mp3", "ogg", "opus", "wma"].includes(tx!) ? noMp3("video-audio") : { intent: target("video-audio", tx === "aac" ? "m4a" : tx) };
+    if (to === "gif" || (tk === undefined && to && !tk)) return { notice: "Turning videos into GIFs or pictures is planned." };
+    if (tk === "video" || !to) return SAVES["video-convert"].includes(tx ?? "mp4") || !to ? { intent: target("video-convert", tx) } : { intent: { id: "video-convert", boost: 9 }, notice: `Saving ${tx!.toUpperCase()} video isn't available yet. Filewirl saves MP4, MOV and M4V.` };
+  }
+  if (tk === "video") return { intent: target("video-convert", tx) };
+  if (fk === "audio" || tk === "audio") {
+    if (tk === "audio" && ["mp3", "ogg", "opus", "wma"].includes(tx!)) return noMp3("audio-convert");
+    return { intent: target("audio-convert", tk === "audio" ? tx : undefined) };
+  }
+  if (fk === "archive" || tk === "archive") {
+    if (fk === "archive" && tk === "archive") return { intent: target("archive-convert", tx) };
+    if (tk === "archive") return { intent: { id: "archive-create", summary: `As ${fileLabel(tx!)}`, boost: 10 } };
+    if (!to && /\b(make|create|build|pack|bundle|compress)\b/.test(text)) return { intent: { id: "archive-create", summary: `As ${fileLabel(fx!)}`, boost: 8 } };
+    return { intent: { id: "archive-extract", boost: to ? 10 : 6 } };
+  }
+  if (fk === "slides") {
+    if (to && (OUTPUTS.has(to) || /\b(images?|pictures?)\b/.test(text))) return { intent: { id: "slides-convert", boost: 8 }, notice: "Saving slides as pictures is planned. Convert presentations can save them as PDF today." };
+    return { intent: target("slides-convert", to === "pdf" ? "pdf" : tx) };
+  }
+  if (fx === "epub") return { intent: target("ebook-convert", to === "pdf" ? "pdf" : tx) };
+  if (fk === "sheet") return { intent: target("sheet-convert", to === "pdf" ? "pdf" : tx) };
+  if (fk === "data") {
+    if (fx === "csv" || fx === "tsv") return tk === "sheet" ? { intent: target("sheet-convert", "xlsx") } : { intent: target("data-convert", to === "pdf" ? undefined : tx) };
+    return { intent: target("data-convert", tk === "sheet" ? "xlsx" : tx) };
+  }
+  if (from === "pdf" && (tk === "doc")) return { intent: target("document-convert", tx), notice: "Converting a PDF keeps its text and headings, not its page layout." };
+  if (fk === "doc") return { intent: target("document-convert", to === "pdf" ? "pdf" : tx) };
+  if (tk === "doc" || tk === "sheet" || tk === "data") return { intent: target(tk === "doc" ? "document-convert" : tk === "sheet" ? "sheet-convert" : "data-convert", tx, 8) };
+  return {};
+}
 /** Requests for capabilities that are planned, with the closest tool today. */
 const PLANNED_TASKS: { test: RegExp; notice: string; fallback?: string[]; unless?: RegExp }[] = [
   { test: /\b(ocr|extract (the )?(text|words)|read (the )?(text|words)|(text|words) from|copy text|searchable|recogni[sz]e text)\b/, notice: "Reading text from images and scans (OCR) is planned." },
@@ -119,8 +172,8 @@ const PLANNED_TASKS: { test: RegExp; notice: string; fallback?: string[]; unless
   { test: /transparent|remove (the )?(white )?background|background remov|cut ?out (the )?(person|subject|background)|erase background|no background/, notice: "Background removal is planned. Canvas and borders can add a transparent canvas today.", fallback: ["canvas"], unless: /canvas|border/ },
   { test: /\bmemes?\b/, notice: "Meme captions are planned. Watermark images can add text today.", fallback: ["watermark"] },
   { test: /\b(sign|signature|e ?sign)\b.*\b(pdf|document|contract|form)s?\b|\b(pdf|document)s?\b.*\b(sign|signature)\b/, notice: "Signing PDFs is planned." },
-  { test: /\b(pdf|document)s?\b.*\b(to|into|as)\s+(word|docx|excel|xlsx|powerpoint|pptx|text|txt|markdown|md)\b/, notice: "Converting PDFs to text and Office files is planned." },
-  { test: /\b(duplicates?|dedupe|deduplicate)\b/, notice: "Finding duplicate files is planned. Verify a file can compare checksums today.", fallback: ["checksum"] },
+  { test: /\bpdfs?\b.*\b(to|into|as)\s+(excel|xlsx|powerpoint|pptx)\b/, notice: "Converting PDFs to spreadsheets and slides is planned. Convert documents can save a PDF's text as Word, Markdown or text." },
+  { test: /\b(duplicates?|dedupe|deduplicate)\b/, notice: "Finding duplicate files is planned. Verify a file can compare checksums today.", fallback: ["checksum"], unless: /\b(csv|tsv|rows?|lines?|spreadsheets?|sheets?)\b/ },
   { test: /\b(rename|renaming)\b/, notice: "Batch renaming is planned. Image exports can name copies with a template today.", fallback: ["convert"] },
   { test: /\b(watermark|stamp|page numbers?|add text|annotate|fill (in )?form|edit|change (the )?(text|words|wording))\b.*\bpdfs?\b|\bpdfs?\b.*\b(watermark|stamp|page numbers?|add text|annotate|fill (in )?form|edit)\b/, notice: "Editing PDF content is planned. Filewirl arranges, compresses and protects PDFs today." },
   { test: /\b(redact|black out|blackout|censor)\b.*\bpdfs?\b|\bpdfs?\b.*\b(redact|black out|blackout)\b/, notice: "Permanent PDF redaction is planned." },
@@ -155,6 +208,27 @@ const SYNONYMS: Record<string, string[]> = {
   "pdf-properties": ["title", "author", "properties", "pdf metadata", "creator", "producer"],
   "pdf-protect": ["password", "encrypt", "lock", "secure", "protect", "restrict"],
   "pdf-unlock": ["asks for password", "without password", "password every time", "password prompt", "unlock", "decrypt", "remove password", "open protected", "unprotect", "unsecure"],
+  "document-convert": ["word to pdf", "docx to pdf", "doc to pdf", "markdown", "word document", "rich text", "export document", "save document as", "document converter"],
+  "document-merge": ["combine documents", "merge documents", "join documents", "one document", "combine word"],
+  "slides-convert": ["powerpoint", "slides", "deck", "slide deck", "presentation", "keynote", "speaker notes", "outline"],
+  "ebook-convert": ["ebook", "kindle", "epub"],
+  "office-media": ["embedded", "pictures inside", "images inside", "photos from word", "images from powerpoint", "save images from"],
+  "sheet-convert": ["excel", "workbook", "spreadsheet", "sheet", "table", "xlsx to csv", "excel to csv", "excel to pdf", "numbers"],
+  "sheet-merge": ["combine workbooks", "merge excel", "combine excel", "one workbook", "tabs"],
+  "csv-merge": ["combine csv", "merge csv", "append rows", "stack tables"],
+  "csv-split": ["large csv", "too many rows", "chunks", "split csv"],
+  "csv-clean": ["duplicate rows", "empty rows", "blank rows", "whitespace", "tidy", "clean data", "dedupe"],
+  "data-convert": ["json to csv", "csv to json", "yaml to json", "json to yaml", "xml to json", "config", "developer", "structured data"],
+  "data-format": ["pretty print", "beautify", "readable json", "minify json", "validate json", "lint", "indent"],
+  "text-encoding": ["utf-8", "utf8", "garbled", "weird characters", "mojibake", "encoding", "line endings", "accents broken"],
+  base64: ["data uri", "encode", "decode", "base 64"],
+  "archive-create": ["zip", "zip files", "make zip", "compress folder", "pack", "bundle", "tarball", "archive"],
+  "archive-extract": ["unzip", "unpack", "decompress", "extract zip", "open zip", "zipped"],
+  "archive-convert": ["repack", "zip to tar", "tar to zip", "tgz"],
+  "audio-convert": ["song", "songs", "music", "sound", "podcast", "voice memo", "recording", "trim audio", "cut audio", "louder", "quieter", "volume", "normalise", "normalize", "fade", "ringtone", "mono", "stereo", "sample rate", "bitrate"],
+  "audio-merge": ["join songs", "combine audio", "merge audio", "one track", "back to back", "concatenate"],
+  "video-convert": ["movie", "clip", "footage", "film", "smaller video", "compress video", "trim video", "cut video", "720p", "1080p", "4k", "hevc", "h265", "prores", "screen recording"],
+  "video-audio": ["soundtrack", "sound from video", "audio from video", "music from video", "extract audio", "mp4 to mp3", "video to audio"],
   checksum: ["identical", "same file", "match", "matches", "equal", "tampered", "corrupt", "corrupted", "hash", "sha256", "sha", "verify", "integrity", "checksum", "fingerprint", "md5", "compare"],
 };
 const STOP = new Set(["a", "an", "the", "my", "me", "i", "want", "need", "please", "how", "do", "can", "to", "into", "in", "of", "for", "from", "with", "and", "on", "it", "its", "this", "these", "those", "some", "all", "is", "are", "be", "so", "that", "too", "way", "just", "you", "your", "would", "like", "help", "should", "could", "there", "any", "every", "each", "one", "up", "at", "by", "as", "or", "very", "really", "our", "we", "us", "them", "they", "what", "which", "let", "lets", "im", "ive", "dont", "doesnt", "will", "via", "using", "use", "app", "tool", "tools", "online", "free", "quick", "quickly", "easy", "easily", "fast", "best", "good", "only", "number", "no", "was", "were", "been", "has", "have", "had", "when", "see", "show", "know", "if", "then", "than", "got", "does", "did", "batch", "bulk", "multiple", "several", "many", "lots",
@@ -170,6 +244,8 @@ function rewrite(text: string) {
   return normalise(text)
     .replace(/\bjpe?g\s*xl\b/g, "jpegxl")
     .replace(/\bjpe?g\s*2000\b/g, "jpeg2000")
+    .replace(/\btar\.gz\b/g, "tgz")
+    .replace(/\be-books?\b/g, "ebook")
     .replace(/\b(kilo ?bytes?|kbs)\b/g, "kb")
     .replace(/\b(mega ?bytes?|mbs|megs?)\b/g, "mb")
     .replace(/\b(\d+(?:\.\d+)?)\s*(kb|mb|k|m)\b/g, "$1 $2")
@@ -277,6 +353,8 @@ function understand(text: string) {
   const found: Intent[] = [];
   let notice: string | undefined;
   const fallback: string[] = [];
+  /** The request is understood but nothing listed would do it. */
+  let alone = false;
   const pictures = PICTURES.test(text), documents = DOCUMENTS.test(text);
   const pdf = /\bpdfs?\b/.test(text);
 
@@ -312,7 +390,16 @@ function understand(text: string) {
     if (named.length === 1 && OUTPUTS.has(named[0].f!) && (/^(an?|as|need|want|get|into)$/.test(named[0].before ?? "") || /^(versions?|copy|copies)$/.test(named[0].after ?? ""))) to = named[0].f;
     else if (named.length === 1) from = named[0].f;
   }
-  if (to) {
+  // “Word document to pdf”: the source format may sit before the pair.
+  if (to && !from && kindOf(to) === undefined) {
+    const named = text.split(" ").map(format).find((f) => kindOf(f));
+    if (named) from = named;
+  }
+  const routed = kindOf(from) || kindOf(to) ? fileRoute(from, to, text) : undefined;
+  if (routed) {
+    if (routed.intent) found.push(routed.intent);
+    if (routed.notice) notice = routed.notice;
+  } else if (to) {
     const source = from ?? (/^(photos?|images?|pictures?|pics?|scans?|screenshots?|graphics?|logos?|selfies?|it|them|this|file|files)$/.test((pair?.[1] ?? "it")) ? "image" : undefined);
     if (from && PLANNED[from]) notice = PLANNED[from];
     else if (platformNotice(from)) notice = platformNotice(from);
@@ -438,6 +525,46 @@ function understand(text: string) {
     found.push({ id: "palette", boost: 6 });
   if (/\bgif\b.*\bframes?\b|\bframes?\b.*\bgif\b|\banimated\b/.test(text)) found.push({ id: "animation", boost: 7 });
 
+  // Documents, sheets, data, archives, audio and video written as sentences.
+  const media = /\b(audio|sounds?|songs?|music|podcasts?|voice|recordings?|tracks?|ringtones?|mp3s?|wavs?|flacs?|m4as?)\b/.test(text);
+  // “Audio clip” is sound; a clip on its own is video.
+  const video = /\b(videos?|movies?|footage|films?|mp4s?|movs?|screen recordings?)\b/.test(text) || (/\bclips?\b/.test(text) && !media);
+  if (video && /\b(sound|audio|soundtrack|music|voice)\b/.test(text) && /\b(remove|mute|silence|without|strip)\b/.test(text)) {
+    notice = "Removing a video's sound is planned.";
+    alone = true;
+  } else if ((media || video) && /\b(play|listen|watch|stream|record)\b/.test(text)) {
+    notice = "Filewirl converts audio and video files; it doesn't play or record them.";
+    alone = true;
+  }
+  else if (video && /\b(sound|audio|soundtrack|music|voice|mp3|m4a|wav)\b/.test(text))
+    found.push({ id: "video-audio", boost: 9 });
+  else if (video && /\bgifs?\b/.test(text)) notice = "Turning videos into GIFs or pictures is planned.";
+  else if (video && /\b(thumbnails?|stills?|frames?|screenshots?)\b/.test(text)) notice = "Saving stills from videos is planned.";
+  else if (video) {
+    const preset = /\b(4k|2160p?)\b/.test(text) ? "2160p" : /\b1080p?\b/.test(text) ? "1080p" : /\b720p?\b/.test(text) ? "720p" : /\b(540p?)\b/.test(text) ? "540p" : /\b480p?\b/.test(text) ? "480p" : /\b(hevc|h\.?265)\b/.test(text) ? "hevc-1080p" : undefined;
+    found.push({ id: "video-convert", params: preset ? { preset } : undefined, summary: preset ? `Up to ${preset}` : undefined, boost: 8 });
+  }
+  if (media && !video) {
+    if (/\b(join|merge|combine|together|concatenate|one after another|back to back)\b/.test(text)) found.push({ id: "audio-merge", boost: 9 });
+    else found.push({ id: "audio-convert", boost: 8 });
+  }
+  if (/\b(unzip|unpack|decompress|extract)\b.*\b(zip|archives?|tar|tgz|gz|zipped)\b|\b(open|extract|unpack)\b.*\bzip\b|\bunzip\b/.test(text)) found.push({ id: "archive-extract", boost: 9 });
+  else if (/\b(zip|archive|tar|tarball)\b/.test(text) && /\b(make|create|pack|compress|put|bundle|into|together|these|files|folder)\b/.test(text)) found.push({ id: "archive-create", boost: 9 });
+  if (/\b(rar|7z|7zip|7-zip)\b/.test(text)) notice = "RAR and 7z archives can't be opened yet. Filewirl extracts ZIP, TAR, TAR.GZ and GZ.";
+  const data = /\b(json|yaml|yml|toml|xml|jsonl|config)\b/.test(text);
+  if (data && /\b(readable|pretty|prettify|beautify|indent|format|formatter|minify|compact|validate|lint|check)\b/.test(text)) found.push({ id: "data-format", boost: 9 });
+  const csv = /\b(csvs?|tsvs?)\b/.test(text);
+  if (csv && /\b(merge|combine|join|append|stack|together)\b/.test(text)) found.push({ id: "csv-merge", boost: 9 });
+  if (csv && /\b(split|chunks?|break|divide|parts|smaller files)\b/.test(text)) found.push({ id: "csv-split", boost: 9 });
+  if ((csv || /\brows?\b/.test(text)) && /\b(clean|tidy|dedupe|duplicates?|duplicated|trim|whitespace|empty rows?|blank rows?)\b/.test(text)) found.push({ id: "csv-clean", boost: 9 });
+  if (/\b(excel|xlsx|workbooks?|spreadsheets?|sheets)\b/.test(text) && /\b(merge|combine|join|together|one workbook)\b/.test(text)) found.push({ id: "sheet-merge", boost: 9 });
+  if (/\b(word|docx|odt|markdown|rtf|text files?)\b/.test(text) && /\b(merge|combine|join|together|into one)\b/.test(text)) found.push({ id: "document-merge", boost: 9 });
+  if (/\b(images?|pictures?|photos?|media|videos?)\b.*\b(from|out of|inside|in)\b.*\b(word|docx|pptx|powerpoint|excel|xlsx|odt|epub|presentation|document)\b/.test(text)) found.push({ id: "office-media", boost: 10 });
+  if (/\b(encoding|utf ?8|utf ?16|mojibake|garbled|weird characters|strange characters|latin ?1|windows ?1252|line endings?|crlf)\b/.test(text)) found.push({ id: "text-encoding", boost: 9 });
+  if (/\bbase ?64\b/.test(text)) found.push({ id: "base64", boost: 10 });
+  if (/\b(presentations?|slide ?decks?|slideshows?|powerpoints?)\b/.test(text) && !found.some((f) => f.id === "slides-convert")) found.push({ id: "slides-convert", boost: 7 });
+  if (/\b(ebooks?|e-books?|epubs?)\b/.test(text) && !found.some((f) => f.id === "ebook-convert")) found.push({ id: "ebook-convert", boost: 7 });
+
   // A specific planned task (“pdf to word”) explains more than its file family.
   for (const task of PLANNED_TASKS)
     if (task.test.test(text) && !(task.unless?.test(text))) {
@@ -445,12 +572,19 @@ function understand(text: string) {
       if (task.fallback) fallback.push(...task.fallback);
       break;
     }
-  return { found, notice, fallback };
+  return { found, notice, fallback, alone };
 }
 
 /** Words that only name a file family; matching one says little about the task. */
 const FAMILY_WORD = /^(pdfs?|pages?|documents?|docs?|images?|photos?)$/;
-const FAMILY_OF = (tool: SearchTool): Family => (tool.group === "PDF" ? "pdf" : tool.group === "Utilities" ? "utilities" : "images");
+/** Words that name documents, sheets, data, archives, audio or video. */
+const OTHER_FILES = /\b(docx?|word|odt|rtf|markdown|md|html?|txt|text files?|epub|e-?books?|pptx?|powerpoint|slides?|presentations?|decks?|odp|keynote|xlsx?|xlsb|ods|excel|spreadsheets?|workbooks?|sheets?|csvs?|tsvs?|json|jsonl|yaml|yml|toml|xml|config|base ?64|encoding|utf ?8|zip|zipped|unzip|archives?|tar|tgz|gz|gzip|rar|7z|audio|sounds?|songs?|music|podcasts?|voice|recordings?|tracks?|mp3s?|wavs?|flacs?|m4as?|aac|aiff|ogg|opus|alac|videos?|movies?|clips?|footage|films?|mp4s?|movs?|m4v|mkv|webm|hevc|720p|1080p|4k|rows?|columns?|documents?)\b/;
+const OTHER_FAMILIES = new Set<Family>(["documents", "spreadsheets", "data", "archives", "audio", "video"]);
+const GROUP_OF_TOOL: Record<string, string> = Object.fromEntries(
+  ["document-convert", "document-merge", "slides-convert", "ebook-convert", "office-media", "sheet-convert", "sheet-merge", "csv-merge", "csv-split", "csv-clean", "data-convert", "data-format", "text-encoding", "base64", "archive-create", "archive-extract", "archive-convert", "audio-convert", "audio-merge", "video-convert", "video-audio"].map((id) => [id, id]),
+);
+const GROUP_FAMILY: Record<string, Family> = { PDF: "pdf", Utilities: "utilities", Documents: "documents", Presentations: "documents", Spreadsheets: "spreadsheets", Data: "data", Archives: "archives", Audio: "audio", Video: "video" };
+const FAMILY_OF = (tool: SearchTool): Family => GROUP_FAMILY[tool.group] ?? "images";
 
 /**
  * Ranks `tools` for a request. Most query words should match something;
@@ -461,7 +595,11 @@ export function searchTools<T extends SearchTool>(query: string, tools: T[], rec
   const text = rewrite(query);
   if (!text) return { results: tools.map((tool) => ({ tool, score: 0 })), confidence: "none" };
   const entries = index(tools);
-  const { found, notice, fallback } = understand(text);
+  const { found, notice, fallback, alone } = understand(text);
+  if (alone) return { results: [], notice, confidence: "none" };
+  // Without a word naming another file type, generic requests (“convert”,
+  // “trim the edges”) mean images first, as they always have.
+  const otherFiles = OTHER_FILES.test(text) || found.some((f) => !!GROUP_OF_TOOL[f.id]);
   const all = tokens(text).filter((w) => !STOP.has(w) && !/^\d+(kb|mb|k|m|px|%)?$/.test(w) && !["kb", "mb", "k", "m", "px", "x"].includes(w));
   const specific = all.filter((w) => !GENERIC.has(w));
   // Generic verbs only count when they are all the query says (“convert”).
@@ -485,6 +623,7 @@ export function searchTools<T extends SearchTool>(query: string, tools: T[], rec
     if (specific.length) for (const word of all) if (GENERIC.has(word)) score += wordScore(word, entry) * 0.2;
     for (const phrase of entry.phrases) if (text.includes(phrase)) { score += 3; matched = Math.max(matched, words.length); }
     const family = FAMILY_OF(entry.tool);
+    if (!otherFiles && OTHER_FAMILIES.has(family)) score -= pictures ? 2.5 : 1.2;
     if (pictures && !documents && family === "pdf") score -= 2.5;
     if (documents && !pictures && family === "images" && entry.tool.id !== "images-pdf") score -= 2.5;
     // Several intents may name one tool (“page 4” and “delete”); the strongest wins.

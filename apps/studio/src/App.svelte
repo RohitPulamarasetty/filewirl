@@ -30,6 +30,8 @@
   import { applyScale, clampScale, isMac, maxScale, minScale, modKey, savedScale, scaleShortcut, stepScale } from "./interfaceScale";
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
   import PdfToolsWorkspace, { type PdfSaveRecord } from "./PdfToolsWorkspace.svelte";
+  import FilesWorkspace, { type FileSaveRecord } from "./FilesWorkspace.svelte";
+  import { fileFamilies, familyForGroup, familyForIndex } from "./files";
   import HistoryWorkspace, { type HistoryEntry, type HistoryView } from "./HistoryWorkspace.svelte";
   import ToolSearch, { type Destination } from "./ToolSearch.svelte";
   import CommandPalette from "./CommandPalette.svelte";
@@ -104,12 +106,15 @@
   type ImageDropUpdate =
     | { state: "hover"; count: number }
     | { state: "leave" | "loading" | "cancelled" }
-    | { state: "accepted"; files: FileItem[]; pdfs: number; skipped: string[] }
-    | { state: "pdfs"; count: number; skipped: string[] }
+    | { state: "accepted"; files: FileItem[]; pdfs: number; others?: number; skipped: string[] }
+    | { state: "pdfs"; count: number; others?: number; skipped: string[] }
+    | { state: "files"; count: number; skipped: string[] }
     | { state: "failed"; message: string };
   let dropReady = $state(false);
   /** PDFs chosen or dropped alongside images; the PDF workspace takes them when opened. */
   let waitingPdfs = $state(0);
+  /** Documents, sheets, audio and other files chosen alongside images or PDFs. */
+  let waitingFiles = $state(0);
   /** Files in the last selection that Filewirl cannot open yet. */
   let skippedNote = $state("");
   function noteSkipped(names: string[]) {
@@ -581,6 +586,7 @@
     if(id==="images-pdf"){navigateTool(7);return;}
     if(id==="combine"){combinePreset=params?.layout?{...params}:undefined;navigateTool(8);return;}
     if(id==="split"){splitPreset=params?.columns&&params?.rows?{columns:params.columns,rows:params.rows}:undefined;navigateTool(9);return;}
+    {const family=familyForGroup(toolRegistry.find(t=>t.id===id)?.group??"");if(family){waitingFiles=0;filesPreset=params?.format||params?.preset?{format:params?.format,preset:params?.preset}:undefined;navigateTool(family.index);filesTool=id;return;}}
     if(pdfToolIds.includes(id)){pdfPagesPreset=params?.pages;pdfFormatPreset=params?.format;waitingPdfs=0;navigateTool(6);pdfMode=id;return;}
     if(!toolRegistry.some(t=>t.id===id))return;
     remember();navigateTool(0,false);imageToolId=id;needsTool=false;
@@ -654,6 +660,26 @@
     if (pdfMode) pdfWorkspaceMode = pdfMode;
   });
   const pdfToolIds = toolRegistry.filter((t) => t.group === "PDF").map((t) => t.id);
+  /** Documents, spreadsheets, data, archives, audio and video share one workspace. */
+  let filesView = $state(false), filesOpened = $state(false), filesIndex = $state(11), filesTool = $state("");
+  /** Settings a search understood for a file tool (“mp4 to m4a”), shown for review. */
+  let filesPreset = $state<{ format?: string; preset?: string } | undefined>();
+  $effect(() => { if (filesView) filesOpened = true; });
+  const filesFamily = $derived(familyForIndex(filesIndex) ?? fileFamilies[0]);
+  const filesToolIds = $derived(toolRegistry.filter((t) => filesFamily.groups.includes(t.group)).map((t) => t.id));
+  function recordFiles(record: FileSaveRecord) {
+    void recordHistory({
+      operation: record.tool,
+      title: record.title,
+      files: record.files.length,
+      failed: 0,
+      cancelled: false,
+      input_formats: [...new Set(record.files.map((f) => f.report.format))].slice(0, 32),
+      input_bytes: record.files.reduce((n, f) => n + f.report.bytes, 0),
+      outputs: record.saved.outputs.map((o) => ({ id: o.id, bytes: o.bytes, width: 0, height: 0 })),
+      settings: null,
+    });
+  }
   function recordPdf(record: PdfSaveRecord) {
     void recordHistory({
       operation: record.mode,
@@ -1011,9 +1037,17 @@
     }
     dropState = "idle";
     choosing = false;
+    if (update.state === "files") {
+      noteSkipped(update.skipped ?? []);
+      waitingFiles = 0;
+      // The Files workspace collects the dropped files once it opens.
+      navigateTool(fileFamilies[0].index);
+      return;
+    }
     if (update.state === "pdfs") {
       noteSkipped(update.skipped ?? []);
       waitingPdfs = 0;
+      waitingFiles = update.others ?? 0;
       // The PDF workspace collects the dropped documents once it opens.
       remember();
       activateImageTool("pdf-organize");
@@ -1022,6 +1056,7 @@
     if (update.state === "accepted") {
       acceptImages(update.files);
       waitingPdfs = update.pdfs ?? 0;
+      waitingFiles = update.others ?? 0;
       noteSkipped(update.skipped ?? []);
       if (dropSmoke) {
         dropSmoke = false;
@@ -1045,7 +1080,7 @@
   $effect(() => {
     if (!dropReady) return;
     void invoke("enable_image_drop", {
-      enabled: !settings && !animations && !utilities && !pdfTools && !activity && !busy && !utilityBusy,
+      enabled: !settings && !animations && !utilities && !pdfTools && !filesView && !activity && !busy && !utilityBusy,
       append: combineImages && files.length > 0,
     }).catch(() => {
       error = "Native image drops could not start. Use Choose images.";
@@ -1067,17 +1102,19 @@
   async function chooseAny() {
     choosing = true;
     error = "";
-    let pdfs = false;
+    let pdfs = false, others = false;
     try {
-      const picked = await invoke<{ kind: "chosen"; files: FileItem[]; pdfs: number; skipped: string[] } | { kind: "cancelled" }>("choose_any_files");
+      const picked = await invoke<{ kind: "chosen"; files: FileItem[]; pdfs: number; others: number; skipped: string[] } | { kind: "cancelled" }>("choose_any_files");
       if (picked.kind === "chosen") {
         noteSkipped(picked.skipped);
+        waitingFiles = picked.others;
         if (picked.files.length) {
           acceptImages(picked.files);
           waitingPdfs = picked.pdfs;
         } else {
           waitingPdfs = 0;
           pdfs = picked.pdfs > 0;
+          others = !pdfs && picked.others > 0;
         }
       }
     } catch (e) {
@@ -1087,10 +1124,12 @@
     }
     // The PDF workspace collects the chosen documents once it opens.
     if (pdfs) activateImageTool("pdf-organize");
+    // The Files workspace collects the chosen files once it opens.
+    if (others) { waitingFiles = 0; navigateTool(fileFamilies[0].index); }
   }
   /** Search and palette destinations. */
   function go(to: Destination, query = "") {
-    const index = { home: 4, all: 10, images: 0, pdf: 6, utilities: 2, history: 1, settings: 5 }[to];
+    const index = { home: 4, all: 10, images: 0, pdf: 6, documents: 11, spreadsheets: 12, data: 13, archives: 14, audio: 15, video: 16, utilities: 2, history: 1, settings: 5 }[to];
     if (to === "all") { catalogQuery = query; catalogGroup = "All"; catalogFilter = "All tools"; }
     navigateTool(index);
   }
@@ -1102,17 +1141,18 @@
     void invoke<HistoryView>("history_list").then((view) => { recentRuns = view?.entries?.slice(0, 3) ?? []; }).catch(() => { recentRuns = []; });
   });
   const homeFamilies = $derived([
-    { to: "images" as Destination, title: "Images", icon: "image", sample: "Convert, compress, resize, crop", count: toolRegistry.filter((t) => t.group !== "PDF" && t.group !== "Utilities").length },
+    { to: "images" as Destination, title: "Images", icon: "image", sample: "Convert, compress, resize, crop", count: toolRegistry.filter((t) => t.group !== "PDF" && t.group !== "Utilities" && !familyForGroup(t.group)).length },
     { to: "pdf" as Destination, title: "PDF", icon: "pdf", sample: "Merge, split, organise, protect", count: pdfToolIds.length },
+    ...fileFamilies.map((f) => ({ to: f.id as Destination, title: f.title, icon: f.icon, sample: { documents: "Word, PDF, Markdown, e-books, slides", spreadsheets: "Excel, CSV: convert, merge, clean", data: "JSON, YAML, XML, Base64", archives: "Zip, unzip, TAR.GZ", audio: "Convert, trim, join, normalise", video: "Convert, compress, soundtrack" }[f.id], count: toolRegistry.filter((t) => f.groups.includes(t.group)).length })),
     { to: "utilities" as Destination, title: "File utilities", icon: "checksum", sample: "Verify with SHA-256", count: toolRegistry.filter((t) => t.group === "Utilities").length },
   ]);
   /** Example requests on Home; each fills the search so the result shows first. */
-  const tryRequests = ["png to jpg", "compress under 200 KB", "merge pdfs", "remove location from photos", "3x3 instagram grid"];
+  const tryRequests = ["png to jpg", "compress under 200 KB", "merge pdfs", "word to pdf", "unzip a file", "mov to mp4"];
   function tryRequest(request: string) {
     homeQuery = request;
     homeSearch?.focus();
   }
-  const homeFormats = ["JPG", "PNG", "WebP", ...(isMac ? ["HEIC"] : []), "AVIF", "JPEG XL", "SVG", "GIF", "PDF"];
+  const homeFormats = ["JPG", "PNG", "WebP", ...(isMac ? ["HEIC"] : []), "AVIF", "PDF", "DOCX", "XLSX", "CSV", "JSON", "ZIP", "MP3", "MP4"];
   const popularTools = POPULAR.map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t);
   const favouriteTools = $derived(toolPrefs.favourites.map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t));
   /** File-first: the most useful next steps for what was chosen, when compatible. */
@@ -1624,6 +1664,8 @@
             ? 9
             : pdfTools
             ? 6
+            : filesView
+            ? filesIndex
             : animations
               ? 3
               : utilities
@@ -1631,7 +1673,7 @@
                 : activity
                   ? 1
                   : 0,
-      tool: pdfTools ? pdfMode : imageToolId,
+      tool: pdfTools ? pdfMode : filesView ? filesTool : imageToolId,
       catalog: needsTool,
       options: captureSettings(),
     };
@@ -1643,6 +1685,7 @@
   function restore(r: Route) {
     navigateTool(r.index, false);
     if (r.index === 6) pdfMode = r.tool;
+    else if (familyForIndex(r.index)) filesTool = r.tool;
     else imageToolId = r.tool;
     needsTool = r.catalog;
     restoreSettings(r.options);
@@ -1682,6 +1725,10 @@
     if (index === 6 && !pdfTools) pdfMode = "";
     pdfTools = index === 6;
     if (pdfTools) waitingPdfs = 0;
+    const family = familyForIndex(index);
+    if (family && (!filesView || filesIndex !== index)) filesTool = "";
+    filesView = !!family;
+    if (family) { filesIndex = index; waitingFiles = 0; }
     home = index === 4;
     allTools = index === 10;
     settings = index === 5;
@@ -2040,7 +2087,7 @@
 
 <div
   class:dark
-  class:image-workspace={!needsTool && !imagePdf && !combineImages && !splitImage && !pdfTools && !home && !allTools && !settings && !animations &&
+  class:image-workspace={!needsTool && !imagePdf && !combineImages && !splitImage && !pdfTools && !filesView && !home && !allTools && !settings && !animations &&
     !utilities &&
     !activity &&
     files.length > 0}
@@ -2086,7 +2133,7 @@
     </button>
     <nav class="tool-navigation" aria-label="File tools">
       {#each tools as tool}
-        {@const current = tool.index === 4 ? home : tool.index === 10 ? allTools : !home && !allTools && !settings && (tool.index === 2 ? utilities : tool.index === 1 ? activity : tool.index === 6 ? pdfTools : !utilities && !activity && !pdfTools)}
+        {@const current = tool.index === 4 ? home : tool.index === 10 ? allTools : !home && !allTools && !settings && (tool.index === 2 ? utilities : tool.index === 1 ? activity : tool.index === 6 ? pdfTools : familyForIndex(tool.index) ? filesView && filesIndex === tool.index : !utilities && !activity && !pdfTools && !filesView)}
         {#if tool.index === 0}<p class="nav-caption">Categories</p>{/if}
         {#if tool.index === 1}<p class="nav-caption">Activity</p>{/if}
         <button
@@ -2171,6 +2218,7 @@
         {:else if settings}<span aria-current="page">Settings</span>
         {:else if activity}<span aria-current="page">{tools.find(t=>t.index===1)?.title}</span>
         {:else if utilities}<span aria-current="page">File utilities</span>
+        {:else if filesView}{#if filesTool}<button class="crumb" title={`All ${filesFamily.title.toLowerCase()} tools`} onclick={()=>{remember();filesTool="";}} disabled={utilityBusy}>{filesFamily.title}</button><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><span class="crumb-switch" aria-current="page"><ChoiceSelect label={`${filesFamily.title} tool`} value={filesTool} quiet disabled={utilityBusy} options={toolRegistry.filter(t=>filesFamily.groups.includes(t.group)).map(t=>({value:t.id,label:t.title}))} onchange={id=>{remember();filesTool=id;}}/></span>{:else}<span aria-current="page">{filesFamily.title}</span>{/if}
         {:else if pdfTools}{#if pdfMode}<button class="crumb" title="All PDF tools" onclick={()=>{remember();pdfMode="";}} disabled={utilityBusy}>PDF</button><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><span class="crumb-switch" aria-current="page"><ChoiceSelect label="PDF tool" value={pdfMode} quiet disabled={utilityBusy} options={toolRegistry.filter(t=>t.group==="PDF").map(t=>({value:t.id,label:t.title}))} onchange={id=>{remember();pdfMode=id;}}/></span>{:else}<span aria-current="page">PDF</span>{/if}
         {:else}<button class="crumb" title="All image tools" onclick={()=>{if(!needsTool||imagePdf||combineImages||splitImage||animations){remember();navigateTool(0,false);needsTool=true;}}} disabled={busy||utilityBusy||choosing}>Images</button>{#if !needsTool||imagePdf||combineImages||splitImage||animations}<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>{#if files.length&&!imagePdf&&!combineImages&&!splitImage&&!animations}<span class="crumb-switch" aria-current="page"><ChoiceSelect label="Image tool" value={imageToolId} searchable quiet disabled={busy||choosing} options={toolSwitchOptions} onchange={id=>{if(id==='all'){remember();imageToolId='all';}else activateImageTool(id);}}/></span>{:else}<span aria-current="page">{imagePdf?"Images to PDF":combineImages?"Combine images":splitImage?"Split image":animations?"Extract GIF frames":selectedTool?.title??"Image editor"}</span>{/if}{/if}{/if}
       </nav>
@@ -2265,7 +2313,7 @@
       </div>
     {:else if allTools}
       <section class="heading"><div><h1 tabindex="-1">All tools</h1><p>Every tool Filewirl offers today. Search by task or format, or filter by file type.</p></div></section>
-      <ToolCatalog layout="all" onselect={activateImageTool} onopen={(family)=>{remember();navigateTool(family==="images"?0:family==="pdf"?6:2);}} disabled={busy||utilityBusy||choosing} bind:query={catalogQuery} bind:group={catalogGroup} bind:filter={catalogFilter}/>
+      <ToolCatalog layout="all" onselect={activateImageTool} onopen={(family)=>{remember();navigateTool(family==="images"?0:family==="pdf"?6:fileFamilies.find(f=>f.id===family)?.index??2);}} disabled={busy||utilityBusy||choosing} bind:query={catalogQuery} bind:group={catalogGroup} bind:filter={catalogFilter}/>
     {:else if settings}
       <section class="heading"><div><p class="eyebrow">MAKE IT YOURS</p><h1 tabindex="-1">Settings</h1>
         <p>Simple defaults, with control when you need it.</p></div></section>
@@ -2307,7 +2355,12 @@
         <ToolCatalog allowed={pdfToolIds} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
       <div hidden={!pdfMode}><PdfToolsWorkspace mode={pdfWorkspaceMode} pages={pdfPagesPreset} format={pdfFormatPreset} active={pdfTools && !!pdfMode} bind:busy={utilityBusy} onsaved={recordPdf}/></div>
     </div>{/if}
-    {#if !imagePdf && !combineImages && !splitImage && !home && !allTools && !settings && !utilities && !animations && !pdfTools}
+    {#if filesView || filesOpened}<div hidden={!filesView}>
+      {#if !filesTool}<section class="heading"><div><span class="heading-icon"><OperationIcon kind={filesFamily.icon} size={36} /></span><h1 tabindex="-1">{filesFamily.title}</h1><p>{filesFamily.description}</p></div></section>
+        <ToolCatalog allowed={filesToolIds} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
+      <div hidden={!filesTool}><FilesWorkspace family={filesFamily} bind:tool={filesTool} preset={filesPreset} active={filesView} bind:busy={utilityBusy} systemMedia={onMac} onsaved={recordFiles} onfamily={(f)=>{filesIndex=f.index;}}/></div>
+    </div>{/if}
+    {#if !imagePdf && !combineImages && !splitImage && !home && !allTools && !settings && !utilities && !animations && !pdfTools && !filesView}
       <section class="heading">
         <div>
           {#if selectedTool && !needsTool && !activity}<span class="heading-icon"><OperationIcon kind={selectedTool.icon} size={36} /></span>{/if}
@@ -2338,7 +2391,8 @@
         </li>{/each}
       </ul>{/if}
       {#if error}<div role="alert" class="error">{error}</div>{/if}
-      {#if !activity&&(waitingPdfs||skippedNote)&&!home}<div class="selection-groups" role="status">
+      {#if !activity&&(waitingPdfs||waitingFiles||skippedNote)&&!home}<div class="selection-groups" role="status">
+          {#if waitingFiles}<p><OperationIcon kind="document" size={22}/><span>{waitingFiles === 1 ? "1 other file" : `${waitingFiles} other files`} from the same selection {waitingFiles === 1 ? "is" : "are"} ready in the file tools.</span><button class="secondary" onclick={()=>navigateTool(fileFamilies[0].index)} disabled={busy||utilityBusy||choosing}>Open {waitingFiles === 1 ? "file" : "files"}</button></p>{/if}
           {#if waitingPdfs}<p><OperationIcon kind="pdf" size={22}/><span>{waitingPdfs === 1 ? "1 PDF" : `${waitingPdfs} PDFs`} from the same selection {waitingPdfs === 1 ? "is" : "are"} ready in PDF tools.</span><button class="secondary" onclick={()=>activateImageTool("pdf-organize")} disabled={busy||utilityBusy||choosing}>Open {waitingPdfs === 1 ? "PDF" : "PDFs"}</button></p>{/if}
           {#if skippedNote}<p><span>{skippedNote}</span><button class="text-link" onclick={()=>(skippedNote="")}>Dismiss</button></p>{/if}
         </div>{/if}

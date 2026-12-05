@@ -946,6 +946,24 @@ h2 {
 .family-utilities {
   --tint: #22c55e;
 }
+.family-documents {
+  --tint: #2563eb;
+}
+.family-spreadsheets {
+  --tint: #15803d;
+}
+.family-data {
+  --tint: #9333ea;
+}
+.family-archives {
+  --tint: #a16207;
+}
+.family-audio {
+  --tint: #0d9488;
+}
+.family-video {
+  --tint: #6d28d9;
+}
 .home-family:hover:not(:disabled) {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 45%, transparent), 0 12px 28px -20px var(--tint);
 }
@@ -3692,5 +3710,85 @@ h1[tabindex="-1"]:focus,
   .selection-meta {
     grid-column: 2;
     grid-row: 2;
+  }
+}
+
+/* Files: documents, spreadsheets, data, archives, audio and video ---------- */
+.pdf-tools.files-tools {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+}
+.files-list .file-entry {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.file-facts {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px var(--s-3);
+  margin: 6px 0 0;
+  font-size: var(--t-xs);
+}
+.file-facts div {
+  display: contents;
+}
+.file-facts dt {
+  color: var(--muted);
+}
+.file-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.file-items {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  font-size: var(--t-xs);
+}
+.file-items summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.file-items ul {
+  max-height: 180px;
+  margin: 4px 0 0;
+  padding-left: 16px;
+  overflow: auto;
+}
+.files-times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-2);
+}
+.files-results {
+  display: grid;
+  gap: 4px;
+  max-height: 240px;
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  font-size: var(--t-xs);
+}
+.files-results li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+  align-items: center;
+}
+.files-results span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  .pdf-tools.files-tools {
+    grid-template-columns: minmax(0, 1fr) minmax(250px, 300px);
+  }
+  .pdf-tools.files-tools .files-list {
+    grid-column: auto;
+  }
+}
+@media (max-width: 760px) {
+  .pdf-tools.files-tools {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
