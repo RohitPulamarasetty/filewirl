@@ -191,7 +191,8 @@ pub fn capabilities() -> Vec<Capability> {
                 Format::Gif => {
                     "Single-frame GIF with colour quantization and explicit partial-alpha policy"
                 }
-                Format::Svg | Format::Avif | Format::Jxl | Format::Jp2 | Format::Heif => {
+                Format::Avif => "Still AVIF with quality, tagged sRGB; colour profiles are converted to sRGB and EXIF is not retained",
+                Format::Svg | Format::Jxl | Format::Jp2 | Format::Heif => {
                     unreachable!("input-only format")
                 }
                 Format::Ico => {
@@ -200,7 +201,10 @@ pub fn capabilities() -> Vec<Capability> {
             }
             .into(),
             supports_crop: true,
-            supports_metadata_retention: !matches!(format, Format::Bmp | Format::Ico | Format::Gif),
+            supports_metadata_retention: !matches!(
+                format,
+                Format::Bmp | Format::Ico | Format::Gif | Format::Avif
+            ),
             supports_output_directory: true,
             supports_name_template: true,
             supports_text_watermark: true,
@@ -211,7 +215,7 @@ pub fn capabilities() -> Vec<Capability> {
             supports_colour_adjustments: true,
             supports_resize_percent: true,
             supports_exact_resize: true,
-            supports_quality: matches!(format, Format::Jpeg | Format::Webp),
+            supports_quality: matches!(format, Format::Jpeg | Format::Webp | Format::Avif),
             quality_requires_lossy: format == Format::Webp,
             webp_encoder: (format == Format::Webp).then(crate::webp_lossy::version),
             supports_icon_sizes: format == Format::Ico,

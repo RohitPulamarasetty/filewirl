@@ -61,12 +61,11 @@ const platformNotice = (format?: string) => {
 };
 /** Formats Filewirl opens but cannot save yet. */
 const INPUT_ONLY: Record<string, string> = {
-  avif: "Saving as AVIF isn't available yet. Filewirl opens AVIF files and saves them as JPG, PNG, WebP and more.",
   jxl: "Saving as JPEG XL isn't available yet. Filewirl opens JPEG XL files and saves them as JPG, PNG, WebP and more.",
   heic: "Saving as HEIC isn't available yet. Filewirl opens HEIC photos and saves them as JPG, PNG, WebP and more.",
   jp2: "Saving as JPEG 2000 isn't available yet. Filewirl opens JPEG 2000 files and saves them as JPG, PNG, WebP and more.",
 };
-const OUTPUTS = new Set(["jpeg", "png", "webp", "tiff", "bmp", "ico", "gif"]);
+const OUTPUTS = new Set(["jpeg", "png", "webp", "avif", "tiff", "bmp", "ico", "gif"]);
 const LABEL: Record<string, string> = { jpeg: "JPG", png: "PNG", webp: "WebP", tiff: "TIFF", bmp: "BMP", ico: "ICO", gif: "GIF", svg: "SVG", pdf: "PDF", heic: "HEIC", avif: "AVIF", jxl: "JPEG XL", jp2: "JPEG 2000", raw: "camera RAW" };
 const PLANNED: Record<string, string> = {
   raw: "Camera RAW files aren't supported yet.",
