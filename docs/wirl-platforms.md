@@ -39,7 +39,18 @@ Studio as an open-documents event, the same route as Finder’s Open With, so
 Studio admits the files like a drop and suggests every compatible tool. HEIC
 and AVIF photos rank JPEG first; several images rank Make PDF and Compress;
 graphics rank lossless PNG and WebP; several PDFs offer Merge, one PDF offers
-Compress and To images. Images mixed with PDFs go to Studio. **Other format…**
+Compress and To images. Images mixed with PDFs go to Studio.
+
+Documents, presentations, spreadsheets, data files, archives, audio and video
+get quick actions too. Each non-picture file is first recognised by the
+worker's `file_inspect`, and an action is offered only when its engine tool
+reads every file in the selection: documents offer To PDF, To Word, Plain text
+and (for several) Merge; presentations To PDF and an outline; workbooks To CSV
+and To PDF; CSV To Excel, To JSON and Combine; JSON, YAML, TOML and XML Format
+and conversions; archives Extract and To ZIP; audio To M4A, To WAV and Join;
+video Audio only and To MP4. Any recognised selection can be zipped, and a
+mix of kinds offers ZIP plus Studio. These run the engine tool with its
+default settings; passwords and detailed options stay in Studio. **Other format…**
 opens a menu of every writable format plus the quality preset. Right-clicking
 a segment pins or unpins it; a dot marks pinned actions. The hub shows what the
 hovered action will do.
