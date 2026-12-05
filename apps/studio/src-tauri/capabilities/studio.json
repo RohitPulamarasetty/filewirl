@@ -32,6 +32,7 @@
     "allow-compatible-image-tools",
     "allow-open-result",
     "allow-open-wirl-settings",
+    "allow-open-author-page",
     "allow-preview-edits",
     "allow-extract-palette",
     "allow-inspect-image-metadata",
