@@ -10,7 +10,8 @@ use serde::Serialize;
 use std::cmp::Ordering;
 
 const REPOSITORY: &str = "RohitPulamarasetty/filewirl";
-const RELEASES_API: &str = "https://api.github.com/repos/RohitPulamarasetty/filewirl/releases?per_page=20";
+const RELEASES_API: &str =
+    "https://api.github.com/repos/RohitPulamarasetty/filewirl/releases?per_page=20";
 
 /// The release this build was made for. Release builds set FILEWIRL_RELEASE
 /// (for example 0.1.0-preview.3); a source build reports the crate version.
@@ -31,7 +32,9 @@ impl Version {
         let text = text.trim().trim_start_matches(['v', 'V']);
         let text = text.split('+').next()?;
         let (core, pre) = match text.split_once('-') {
-            Some((core, pre)) if !pre.is_empty() => (core, Some(pre.split('.').map(str::to_owned).collect())),
+            Some((core, pre)) if !pre.is_empty() => {
+                (core, Some(pre.split('.').map(str::to_owned).collect()))
+            }
             Some(_) => return None,
             None => (text, None),
         };
@@ -46,25 +49,27 @@ impl Version {
 
 impl Ord for Version {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.core.cmp(&other.core).then_with(|| match (&self.pre, &other.pre) {
-            (None, None) => Ordering::Equal,
-            (None, Some(_)) => Ordering::Greater,
-            (Some(_), None) => Ordering::Less,
-            (Some(a), Some(b)) => {
-                for (x, y) in a.iter().zip(b) {
-                    let order = match (x.parse::<u64>(), y.parse::<u64>()) {
-                        (Ok(x), Ok(y)) => x.cmp(&y),
-                        (Ok(_), Err(_)) => Ordering::Less,
-                        (Err(_), Ok(_)) => Ordering::Greater,
-                        (Err(_), Err(_)) => x.cmp(y),
-                    };
-                    if order != Ordering::Equal {
-                        return order;
+        self.core
+            .cmp(&other.core)
+            .then_with(|| match (&self.pre, &other.pre) {
+                (None, None) => Ordering::Equal,
+                (None, Some(_)) => Ordering::Greater,
+                (Some(_), None) => Ordering::Less,
+                (Some(a), Some(b)) => {
+                    for (x, y) in a.iter().zip(b) {
+                        let order = match (x.parse::<u64>(), y.parse::<u64>()) {
+                            (Ok(x), Ok(y)) => x.cmp(&y),
+                            (Ok(_), Err(_)) => Ordering::Less,
+                            (Err(_), Ok(_)) => Ordering::Greater,
+                            (Err(_), Err(_)) => x.cmp(y),
+                        };
+                        if order != Ordering::Equal {
+                            return order;
+                        }
                     }
+                    a.len().cmp(&b.len())
                 }
-                a.len().cmp(&b.len())
-            }
-        })
+            })
     }
 }
 impl PartialOrd for Version {
@@ -95,12 +100,18 @@ pub struct UpdateCheck {
 }
 
 fn safe_tag(tag: &str) -> bool {
-    !tag.is_empty() && tag.len() <= 64 && tag.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    !tag.is_empty()
+        && tag.len() <= 64
+        && tag
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
 /// Picks the newest published release from the GitHub API response.
 fn newest(json: &serde_json::Value, current: &str) -> Result<UpdateCheck, String> {
-    let releases = json.as_array().ok_or("GitHub sent an unexpected answer. Try again later.")?;
+    let releases = json
+        .as_array()
+        .ok_or("GitHub sent an unexpected answer. Try again later.")?;
     let installer_suffix = if cfg!(target_os = "macos") {
         ".dmg"
     } else if cfg!(target_os = "windows") {
@@ -118,7 +129,11 @@ fn newest(json: &serde_json::Value, current: &str) -> Result<UpdateCheck, String
         .max_by(|a, b| a.0.cmp(&b.0));
     let mine = Version::parse(current);
     Ok(match latest {
-        None => UpdateCheck { current: current.into(), newer: false, latest: None },
+        None => UpdateCheck {
+            current: current.into(),
+            newer: false,
+            latest: None,
+        },
         Some((version, release, tag)) => {
             let installer = release["assets"].as_array().and_then(|assets| {
                 assets.iter().find_map(|a| {
@@ -134,9 +149,24 @@ fn newest(json: &serde_json::Value, current: &str) -> Result<UpdateCheck, String
                 newer: mine.is_none_or(|mine| version > mine),
                 latest: Some(Release {
                     tag: tag.into(),
-                    name: release["name"].as_str().unwrap_or(tag).chars().take(120).collect(),
-                    published: release["published_at"].as_str().unwrap_or("").chars().take(10).collect(),
-                    notes: release["body"].as_str().unwrap_or("").chars().take(4000).collect(),
+                    name: release["name"]
+                        .as_str()
+                        .unwrap_or(tag)
+                        .chars()
+                        .take(120)
+                        .collect(),
+                    published: release["published_at"]
+                        .as_str()
+                        .unwrap_or("")
+                        .chars()
+                        .take(10)
+                        .collect(),
+                    notes: release["body"]
+                        .as_str()
+                        .unwrap_or("")
+                        .chars()
+                        .take(4000)
+                        .collect(),
                     prerelease: release["prerelease"].as_bool().unwrap_or(false),
                     installer,
                 }),
@@ -189,8 +219,8 @@ pub async fn check_for_updates() -> Result<UpdateCheck, String> {
     if !output.status.success() {
         return Err("Couldn’t reach GitHub. Check your internet connection and try again.".into());
     }
-    let json: serde_json::Value =
-        serde_json::from_slice(&output.stdout).map_err(|_| "GitHub sent an unexpected answer. Try again later.")?;
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .map_err(|_| "GitHub sent an unexpected answer. Try again later.")?;
     newest(&json, current_version())
 }
 
@@ -215,10 +245,12 @@ pub async fn open_filewirl_page(page: String) -> Result<(), String> {
     #[cfg(all(unix, not(target_os = "macos")))]
     let program = "xdg-open";
     let shown = url.clone();
-    let status = tauri::async_runtime::spawn_blocking(move || std::process::Command::new(program).arg(url).status())
-        .await
-        .map_err(|_| "The browser task ended unexpectedly.".to_owned())?
-        .map_err(|e| e.to_string())?;
+    let status = tauri::async_runtime::spawn_blocking(move || {
+        std::process::Command::new(program).arg(url).status()
+    })
+    .await
+    .map_err(|_| "The browser task ended unexpectedly.".to_owned())?
+    .map_err(|e| e.to_string())?;
     if status.success() || cfg!(target_os = "windows") {
         Ok(())
     } else {
@@ -263,7 +295,13 @@ mod tests {
         assert_eq!(latest.tag, "v0.1.0-preview.2");
         assert_eq!(latest.published, "2026-12-03");
         if cfg!(target_os = "macos") {
-            assert_eq!(latest.installer, Some(Installer { name: "Filewirl-0.1.0-preview.2.dmg".into(), bytes: 1234 }));
+            assert_eq!(
+                latest.installer,
+                Some(Installer {
+                    name: "Filewirl-0.1.0-preview.2.dmg".into(),
+                    bytes: 1234
+                })
+            );
         }
         assert!(!newest(&answer, "0.1.0-preview.2").unwrap().newer);
         assert!(!newest(&answer, "0.1.0").unwrap().newer);

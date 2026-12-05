@@ -104,7 +104,9 @@ async fn add_files(
             if !folder_files(&path, &mut found, MAX_FILES + 1, 0) {
                 rejected.push(FileRejected {
                     name: file_name(&path),
-                    message: format!("This folder holds more than {MAX_FILES} files. Choose a smaller folder."),
+                    message: format!(
+                        "This folder holds more than {MAX_FILES} files. Choose a smaller folder."
+                    ),
                 });
                 continue;
             }
@@ -175,18 +177,27 @@ async fn add_files(
 
 /// Regular, visible files below `folder`, depth first and sorted by name.
 /// Returns false once `limit` files are found.
-fn folder_files(folder: &std::path::Path, found: &mut Vec<PathBuf>, limit: usize, depth: usize) -> bool {
+fn folder_files(
+    folder: &std::path::Path,
+    found: &mut Vec<PathBuf>,
+    limit: usize,
+    depth: usize,
+) -> bool {
     if depth > 32 {
         return true;
     }
-    let Ok(entries) = std::fs::read_dir(folder) else { return true };
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return true;
+    };
     let mut entries: Vec<_> = entries.filter_map(Result::ok).collect();
     entries.sort_by_key(|e| e.file_name());
     for entry in entries {
         if entry.file_name().to_string_lossy().starts_with('.') {
             continue;
         }
-        let Ok(kind) = entry.file_type() else { continue };
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
         if kind.is_dir() {
             if !folder_files(&entry.path(), found, limit, depth + 1) {
                 return false;
@@ -216,9 +227,10 @@ pub(super) async fn choose_document_folder(
         return Err("Finish or cancel the current operation first.".into());
     }
     let picker = app.clone();
-    let folder = tauri::async_runtime::spawn_blocking(move || studio_picker(&picker).blocking_pick_folder())
-        .await
-        .map_err(|_| "The chooser could not open.")?;
+    let folder =
+        tauri::async_runtime::spawn_blocking(move || studio_picker(&picker).blocking_pick_folder())
+            .await
+            .map_err(|_| "The chooser could not open.")?;
     let Some(folder) = folder.and_then(|f| f.into_path().ok()) else {
         return Ok(FileChoice {
             files: state.inner.lock().unwrap().documents.clone(),

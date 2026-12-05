@@ -7,7 +7,23 @@
     if (text !== undefined) el.textContent = text;
     return el;
   };
-  fetch("features.json")
+  // On the home page the catalogue loads as its section comes near, so the
+  // first view stays light; the features page needs it at once.
+  const near = new Promise((resolve) => {
+    if (directory || !index || !("IntersectionObserver" in window)) return resolve();
+    const watch = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          watch.disconnect();
+          resolve();
+        }
+      },
+      { rootMargin: "200px 0px" },
+    );
+    watch.observe(index);
+  });
+  near
+    .then(() => fetch("features.json"))
     .then((r) => {
       if (!r.ok) throw Error();
       return r.json();

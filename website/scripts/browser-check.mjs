@@ -103,7 +103,7 @@ try {
         );
         await capture(page, `${theme}-${width}-${document}`);
         if(document==='index.html'){
-          const image=page.locator('.studio-showcase img').filter({visible:true});
+          const image=page.locator('.app-frame img').filter({visible:true}).first();
           await image.scrollIntoViewIfNeeded();
           await image.evaluate(el=>el.decode());
           assert(await image.evaluate(el=>el.naturalWidth>1000));
@@ -287,7 +287,7 @@ try {
   await page.goto(`${base}/features.html?category=pdfs`);
   await ready(page);
   assert.equal(await page.locator(".tool-group h2").textContent(), "PDFs");
-  await page.getByRole("button", { name: "Browse Video", exact: true }).click();
+  await page.locator('.format-choice[data-category="video"]').click();
   assert.equal(await page.locator(".tool-group h2").textContent(), "Video");
   await page.locator("#directory-heading").focus();
   await page.keyboard.press("/");
@@ -297,15 +297,16 @@ try {
       .evaluate((el) => el === document.activeElement),
   );
   // Every catalogue row is a card with its own operation tile.
-  await page.getByRole("button", { name: "Browse All tools", exact: true }).click();
+  await page.locator('.format-choice[data-category="all"]').click();
   const cards = await page.locator(".tool-card").count();
   const catalogue = JSON.parse(await readFile(resolve(import.meta.dirname, "../features.json"), "utf8"));
   assert.equal(cards, catalogue.categories.reduce((n, c) => n + c.tools.length, 0));
-  // Cards stay compact: detail and formats open on demand.
+  // Cards are uniform: an icon, a name and one short line; the full
+  // description is the card's title.
   const card = page.locator('.tool-card[data-tool="image-convert"]');
-  assert.equal(await card.locator(".tool-more").getAttribute("open"), null);
-  await card.getByText("Details", { exact: true }).click();
-  await card.locator(".tool-formats").waitFor();
+  assert((await card.getAttribute("title")).length > (await card.locator(".tool-text p").textContent()).length);
+  const heights = await page.locator(".tool-card").evaluateAll((els) => new Set(els.filter((e) => e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().height))).size);
+  assert.equal(heights, 1, "Tool cards should share one height");
   assert.equal(await page.locator(".tool-card .tool-operation-icon svg").count(), cards);
   checks.push(
     "Tool search, availability intersection, empty/reset, linked categories and icon cards",
@@ -599,12 +600,12 @@ try {
     "earth-256.png",
   );
   checks.push("Touch drag from the photograph and direct tap alternative");
-  const faq = mobile.getByText("Which tools can I use today?", { exact: true });
+  const faq = mobile.getByText("Which file types does Filewirl support?", { exact: true });
   await faq.scrollIntoViewIfNeeded();
   await faq.tap();
   assert.equal(
     await mobile
-      .locator(".workflow-questions details").filter({has:mobile.getByText("Which tools can I use today?",{exact:true})})
+      .locator(".faq-list details").filter({has:mobile.getByText("Which file types does Filewirl support?",{exact:true})})
       .getAttribute("open"),
     "",
   );
@@ -612,7 +613,7 @@ try {
   await mobile.keyboard.press("Enter");
   assert.equal(
     await mobile
-      .locator(".workflow-questions details").filter({has:mobile.getByText("Which tools can I use today?",{exact:true})})
+      .locator(".faq-list details").filter({has:mobile.getByText("Which file types does Filewirl support?",{exact:true})})
       .getAttribute("open"),
     null,
   );
