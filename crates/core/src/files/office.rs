@@ -1,0 +1,1592 @@
+//! Office Open XML, OpenDocument and EPUB packages: reading their text into
+//! the shared document model, writing DOCX and ODT, and extracting embedded
+//! pictures and media. Packages are ZIP files read in memory with bounded
+//! entry sizes; XML is parsed without external entities or DTDs.
+use super::doc::{Block, Doc, Span, escape_xml, tidy};
+use super::{Context, FileToolCompleted, display_name, read_bounded, stem};
+use crate::Error;
+use roxmltree::{Document, Node, ParsingOptions};
+use std::{
+    collections::HashMap,
+    io::{Cursor, Read, Write},
+};
+use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
+
+/// Largest single part read from a package.
+const MAX_PART: u64 = 256 * 1024 * 1024;
+
+pub(crate) struct Package {
+    zip: ZipArchive<Cursor<Vec<u8>>>,
+}
+impl Package {
+    pub fn open(bytes: Vec<u8>) -> Result<Self, Error> {
+        ZipArchive::new(Cursor::new(bytes))
+            .map(|zip| Self { zip })
+            .map_err(|_| Error::InvalidInput("This file isn't a readable document package.".into()))
+    }
+    pub fn names(&self) -> Vec<String> {
+        self.zip
+            .file_names()
+            .filter_map(|n| n.ok().map(|n| n.into_owned()))
+            .collect()
+    }
+    pub fn has(&self, name: &str) -> bool {
+        self.zip.index_for_name(name).is_some()
+    }
+    pub fn read(&mut self, name: &str) -> Result<Option<Vec<u8>>, Error> {
+        let Ok(mut entry) = self.zip.by_name(name) else {
+            return Ok(None);
+        };
+        if entry.size() > MAX_PART {
+            return Err(Error::InvalidInput(
+                "A part of this document is too large.".into(),
+            ));
+        }
+        let mut out = Vec::with_capacity(entry.size() as usize);
+        (&mut entry)
+            .take(MAX_PART + 1)
+            .read_to_end(&mut out)
+            .map_err(|_| Error::InvalidInput("This document package is damaged.".into()))?;
+        if out.len() as u64 > MAX_PART {
+            return Err(Error::InvalidInput(
+                "A part of this document is too large.".into(),
+            ));
+        }
+        Ok(Some(out))
+    }
+    pub fn text(&mut self, name: &str) -> Result<Option<String>, Error> {
+        self.read(name)?
+            .map(|b| super::decode_text(&b, None))
+            .transpose()
+    }
+}
+
+pub(crate) fn parse(xml: &str) -> Result<Document<'_>, Error> {
+    Document::parse_with_options(
+        xml,
+        ParsingOptions {
+            allow_dtd: false,
+            nodes_limit: 50_000_000,
+            ..ParsingOptions::default()
+        },
+    )
+    .map_err(|_| Error::InvalidInput("This document contains XML that can't be read.".into()))
+}
+
+fn child<'a, 'i>(node: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
+    node.children().find(|c| c.tag_name().name() == name)
+}
+fn attr<'a>(node: Node<'a, '_>, name: &str) -> Option<&'a str> {
+    node.attributes()
+        .find(|a| a.name() == name)
+        .map(|a| a.value())
+}
+
+/// Resolve a relative part path against the folder of `base`.
+fn resolve(base: &str, target: &str) -> String {
+    if let Some(abs) = target.strip_prefix('/') {
+        return abs.into();
+    }
+    let mut parts: Vec<&str> = base.split('/').collect();
+    parts.pop();
+    for piece in target.split('/') {
+        match piece {
+            ".." => {
+                parts.pop();
+            }
+            "." | "" => {}
+            p => parts.push(p),
+        }
+    }
+    parts.join("/")
+}
+
+/// Relationship id → (target, external) for a part.
+fn relationships(pkg: &mut Package, part: &str) -> Result<HashMap<String, (String, bool)>, Error> {
+    let (dir, file) = part.rsplit_once('/').unwrap_or(("", part));
+    let rels = if dir.is_empty() {
+        format!("_rels/{file}.rels")
+    } else {
+        format!("{dir}/_rels/{file}.rels")
+    };
+    let mut map = HashMap::new();
+    if let Some(xml) = pkg.text(&rels)? {
+        let doc = parse(&xml)?;
+        for rel in doc
+            .descendants()
+            .filter(|n| n.tag_name().name() == "Relationship")
+        {
+            if let (Some(id), Some(target)) = (attr(rel, "Id"), attr(rel, "Target")) {
+                let external = attr(rel, "TargetMode") == Some("External");
+                let target = if external {
+                    target.to_string()
+                } else {
+                    resolve(part, target)
+                };
+                map.insert(id.to_string(), (target, external));
+            }
+        }
+    }
+    Ok(map)
+}
+
+// Word ------------------------------------------------------------------------
+
+pub(crate) fn read_docx(bytes: Vec<u8>) -> Result<Doc, Error> {
+    let mut pkg = Package::open(bytes)?;
+    let main = main_part(&mut pkg, "word/document.xml")?;
+    let xml = pkg
+        .text(&main)?
+        .ok_or_else(|| Error::InvalidInput("This Word file has no document body.".into()))?;
+    let rels = relationships(&mut pkg, &main)?;
+    let bullets = docx_bullets(&mut pkg)?;
+    let styles = docx_heading_styles(&mut pkg)?;
+    let doc_xml = parse(&xml)?;
+    let mut doc = Doc {
+        title: core_title(&mut pkg)?,
+        ..Doc::default()
+    };
+    let Some(body) = doc_xml
+        .descendants()
+        .find(|n| n.tag_name().name() == "body")
+    else {
+        return Ok(doc);
+    };
+    for node in body.children().filter(Node::is_element) {
+        docx_block(node, &rels, &bullets, &styles, &mut doc);
+    }
+    Ok(doc)
+}
+
+fn main_part(pkg: &mut Package, fallback: &str) -> Result<String, Error> {
+    let rels = relationships(pkg, "")?;
+    // The package relationship names the main part; templates and macros vary.
+    Ok(rels
+        .values()
+        .map(|(t, _)| t.clone())
+        .find(|t| t.ends_with("document.xml") || t.ends_with("presentation.xml"))
+        .filter(|t| pkg.has(t))
+        .unwrap_or_else(|| fallback.into()))
+}
+
+fn core_title(pkg: &mut Package) -> Result<Option<String>, Error> {
+    let Some(xml) = pkg.text("docProps/core.xml")? else {
+        return Ok(None);
+    };
+    let doc = parse(&xml)?;
+    Ok(doc
+        .descendants()
+        .find(|n| n.tag_name().name() == "title")
+        .and_then(|n| n.text())
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned))
+}
+
+/// numId → set of levels that are bullets.
+fn docx_bullets(pkg: &mut Package) -> Result<HashMap<String, Vec<bool>>, Error> {
+    let mut out = HashMap::new();
+    let Some(xml) = pkg.text("word/numbering.xml")? else {
+        return Ok(out);
+    };
+    let doc = parse(&xml)?;
+    let mut abstracts: HashMap<String, Vec<bool>> = HashMap::new();
+    for abs in doc
+        .descendants()
+        .filter(|n| n.tag_name().name() == "abstractNum")
+    {
+        let mut levels = vec![true; 9];
+        for lvl in abs.children().filter(|n| n.tag_name().name() == "lvl") {
+            let index: usize = attr(lvl, "ilvl").and_then(|v| v.parse().ok()).unwrap_or(0);
+            let fmt = child(lvl, "numFmt")
+                .and_then(|n| attr(n, "val"))
+                .unwrap_or("bullet");
+            if index < 9 {
+                levels[index] = fmt == "bullet" || fmt == "none";
+            }
+        }
+        if let Some(id) = attr(abs, "abstractNumId") {
+            abstracts.insert(id.into(), levels);
+        }
+    }
+    for num in doc.descendants().filter(|n| n.tag_name().name() == "num") {
+        let abs = child(num, "abstractNumId").and_then(|n| attr(n, "val"));
+        if let (Some(id), Some(abs)) = (attr(num, "numId"), abs)
+            && let Some(levels) = abstracts.get(abs)
+        {
+            out.insert(id.into(), levels.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// styleId → heading level, from style names like "heading 2" or "Title".
+fn docx_heading_styles(pkg: &mut Package) -> Result<HashMap<String, u8>, Error> {
+    let mut out = HashMap::new();
+    let Some(xml) = pkg.text("word/styles.xml")? else {
+        return Ok(out);
+    };
+    let doc = parse(&xml)?;
+    for style in doc.descendants().filter(|n| n.tag_name().name() == "style") {
+        let (Some(id), Some(name)) = (
+            attr(style, "styleId"),
+            child(style, "name").and_then(|n| attr(n, "val")),
+        ) else {
+            continue;
+        };
+        let lower = name.to_ascii_lowercase();
+        let level = if lower == "title" {
+            Some(1)
+        } else if lower == "subtitle" {
+            Some(2)
+        } else {
+            lower
+                .strip_prefix("heading ")
+                .and_then(|n| n.trim().parse::<u8>().ok())
+                .map(|n| n.clamp(1, 6))
+        };
+        if let Some(level) = level {
+            out.insert(id.into(), level);
+        }
+        let outline = child(style, "pPr")
+            .and_then(|p| child(p, "outlineLvl"))
+            .and_then(|o| attr(o, "val"))
+            .and_then(|v| v.parse::<u8>().ok());
+        if let Some(o) = outline
+            && o < 9
+        {
+            out.entry(id.into()).or_insert((o + 1).min(6));
+        }
+    }
+    Ok(out)
+}
+
+fn docx_block(
+    node: Node,
+    rels: &HashMap<String, (String, bool)>,
+    bullets: &HashMap<String, Vec<bool>>,
+    styles: &HashMap<String, u8>,
+    doc: &mut Doc,
+) {
+    match node.tag_name().name() {
+        "p" => {
+            let ppr = child(node, "pPr");
+            let style = ppr
+                .and_then(|p| child(p, "pStyle"))
+                .and_then(|s| attr(s, "val"))
+                .unwrap_or("");
+            let mut spans = Vec::new();
+            let mut page_break = false;
+            docx_runs(node, rels, &mut spans, None, &mut page_break);
+            let spans = tidy(spans);
+            let numbering = ppr.and_then(|p| child(p, "numPr"));
+            let block = if let Some(level) = styles.get(style).copied().or_else(|| {
+                style
+                    .to_ascii_lowercase()
+                    .strip_prefix("heading")
+                    .and_then(|n| n.parse::<u8>().ok())
+            }) {
+                Block::Heading(level.clamp(1, 6), spans)
+            } else if let Some(num) = numbering {
+                let level: u8 = child(num, "ilvl")
+                    .and_then(|n| attr(n, "val"))
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0);
+                let id = child(num, "numId")
+                    .and_then(|n| attr(n, "val"))
+                    .unwrap_or("");
+                if id == "0" {
+                    Block::Paragraph(spans)
+                } else {
+                    let bullet = bullets
+                        .get(id)
+                        .and_then(|l| l.get(level as usize).copied())
+                        .unwrap_or(true);
+                    Block::Item(!bullet, level.min(8), spans)
+                }
+            } else if style.to_ascii_lowercase().contains("quote") {
+                Block::Quote(spans)
+            } else {
+                Block::Paragraph(spans)
+            };
+            let empty = matches!(&block, Block::Paragraph(s) | Block::Heading(_, s) | Block::Item(_, _, s) | Block::Quote(s) if s.is_empty());
+            if !empty {
+                doc.blocks.push(block);
+            }
+            if page_break {
+                doc.blocks.push(Block::PageBreak);
+            }
+        }
+        "tbl" => {
+            let rows = node
+                .children()
+                .filter(|n| n.tag_name().name() == "tr")
+                .map(|tr| {
+                    tr.children()
+                        .filter(|n| n.tag_name().name() == "tc")
+                        .map(|tc| {
+                            tc.descendants()
+                                .filter(|n| n.tag_name().name() == "p")
+                                .map(|p| {
+                                    p.descendants()
+                                        .filter(|t| t.tag_name().name() == "t")
+                                        .filter_map(|t| t.text())
+                                        .collect::<String>()
+                                })
+                                .collect::<Vec<_>>()
+                                .join("\n")
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .filter(|r: &Vec<String>| !r.is_empty())
+                .collect::<Vec<_>>();
+            if !rows.is_empty() {
+                doc.blocks.push(Block::Table(rows));
+            }
+        }
+        "sdt" => {
+            if let Some(content) = child(node, "sdtContent") {
+                for c in content.children().filter(Node::is_element) {
+                    docx_block(c, rels, bullets, styles, doc);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn docx_runs(
+    node: Node,
+    rels: &HashMap<String, (String, bool)>,
+    spans: &mut Vec<Span>,
+    link: Option<&str>,
+    page_break: &mut bool,
+) {
+    for c in node.children().filter(Node::is_element) {
+        match c.tag_name().name() {
+            "r" => {
+                let rpr = child(c, "rPr");
+                let on = |name: &str| {
+                    rpr.and_then(|r| child(r, name))
+                        .is_some_and(|b| !matches!(attr(b, "val"), Some("0" | "false" | "off")))
+                };
+                let (bold, italic) = (on("b"), on("i"));
+                let code = rpr
+                    .and_then(|r| child(r, "rFonts"))
+                    .and_then(|f| attr(f, "ascii"))
+                    .is_some_and(|f| {
+                        let f = f.to_ascii_lowercase();
+                        f.contains("courier") || f.contains("mono") || f.contains("consolas")
+                    });
+                for part in c.children().filter(Node::is_element) {
+                    let text = match part.tag_name().name() {
+                        "t" => part.text().unwrap_or("").to_string(),
+                        "tab" => "\t".into(),
+                        "br" | "cr" => {
+                            if attr(part, "type") == Some("page") {
+                                *page_break = true;
+                                continue;
+                            }
+                            "\n".into()
+                        }
+                        "noBreakHyphen" => "-".into(),
+                        _ => continue,
+                    };
+                    spans.push(Span {
+                        text,
+                        bold,
+                        italic,
+                        code,
+                        link: link.map(str::to_owned),
+                    });
+                }
+            }
+            "hyperlink" => {
+                let url = attr(c, "id")
+                    .and_then(|id| rels.get(id))
+                    .map(|(t, _)| t.as_str())
+                    .or_else(|| attr(c, "anchor"));
+                docx_runs(c, rels, spans, url, page_break);
+            }
+            "smartTag" | "ins" | "fldSimple" | "customXml" => {
+                docx_runs(c, rels, spans, link, page_break)
+            }
+            _ => {}
+        }
+    }
+}
+
+// OpenDocument ----------------------------------------------------------------
+
+#[derive(Default, Clone, Copy)]
+struct OdfStyle {
+    bold: bool,
+    italic: bool,
+    code: bool,
+}
+
+fn odf_styles(doc: &Document) -> HashMap<String, OdfStyle> {
+    let mut out = HashMap::new();
+    for style in doc.descendants().filter(|n| n.tag_name().name() == "style") {
+        let Some(name) = attr(style, "name") else {
+            continue;
+        };
+        let Some(props) = child(style, "text-properties") else {
+            continue;
+        };
+        let bold = attr(props, "font-weight")
+            .is_some_and(|w| w == "bold" || w.parse::<u32>().is_ok_and(|n| n >= 600));
+        let italic = attr(props, "font-style").is_some_and(|s| s == "italic" || s == "oblique");
+        let code = attr(props, "font-name")
+            .or_else(|| attr(props, "font-family"))
+            .is_some_and(|f| {
+                let f = f.to_ascii_lowercase();
+                f.contains("mono") || f.contains("courier")
+            });
+        out.insert(name.into(), OdfStyle { bold, italic, code });
+    }
+    out
+}
+
+pub(crate) fn read_odt(bytes: Vec<u8>) -> Result<Doc, Error> {
+    let mut pkg = Package::open(bytes)?;
+    let xml = pkg
+        .text("content.xml")?
+        .ok_or_else(|| Error::InvalidInput("This OpenDocument file has no content.".into()))?;
+    let styles_xml = pkg.text("styles.xml")?.unwrap_or_default();
+    let doc_xml = parse(&xml)?;
+    let mut styles = odf_styles(&doc_xml);
+    if let Ok(s) = parse(&styles_xml) {
+        for (k, v) in odf_styles(&s) {
+            styles.entry(k).or_insert(v);
+        }
+    }
+    let mut doc = Doc {
+        title: odf_title(&mut pkg)?,
+        ..Doc::default()
+    };
+    if let Some(text) = doc_xml.descendants().find(|n| {
+        n.tag_name().name() == "text" && n.parent().is_some_and(|p| p.tag_name().name() == "body")
+    }) {
+        odf_blocks(text, &styles, &mut doc, 0, false);
+    }
+    Ok(doc)
+}
+
+fn odf_title(pkg: &mut Package) -> Result<Option<String>, Error> {
+    let Some(xml) = pkg.text("meta.xml")? else {
+        return Ok(None);
+    };
+    let doc = parse(&xml)?;
+    Ok(doc
+        .descendants()
+        .find(|n| n.tag_name().name() == "title")
+        .and_then(|n| n.text())
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned))
+}
+
+fn odf_blocks(
+    node: Node,
+    styles: &HashMap<String, OdfStyle>,
+    doc: &mut Doc,
+    depth: u8,
+    ordered: bool,
+) {
+    for c in node.children().filter(Node::is_element) {
+        match c.tag_name().name() {
+            "h" => {
+                let level: u8 = attr(c, "outline-level")
+                    .and_then(|l| l.parse().ok())
+                    .unwrap_or(1);
+                let spans = odf_spans(c, styles, OdfStyle::default(), None);
+                if !spans.is_empty() {
+                    doc.blocks.push(Block::Heading(level.clamp(1, 6), spans));
+                }
+            }
+            "p" => {
+                let base = attr(c, "style-name")
+                    .and_then(|s| styles.get(s).copied())
+                    .unwrap_or_default();
+                let spans = odf_spans(c, styles, base, None);
+                if !spans.is_empty() {
+                    if depth > 0 {
+                        doc.blocks
+                            .push(Block::Item(ordered, (depth - 1).min(8), spans));
+                    } else {
+                        doc.blocks.push(Block::Paragraph(spans));
+                    }
+                }
+            }
+            "list" => {
+                let numbered = attr(c, "style-name").is_some_and(|s| {
+                    let s = s.to_ascii_lowercase();
+                    s.contains("num") || s.starts_with('l') && s.ends_with("ord")
+                });
+                odf_blocks(c, styles, doc, depth + 1, numbered)
+            }
+            "list-item" | "list-header" | "section" | "deletion" => {
+                odf_blocks(c, styles, doc, depth, ordered)
+            }
+            "table" => {
+                let rows: Vec<Vec<String>> = c
+                    .descendants()
+                    .filter(|n| n.tag_name().name() == "table-row")
+                    .map(|row| {
+                        row.children()
+                            .filter(|n| n.tag_name().name() == "table-cell")
+                            .map(|cell| {
+                                cell.children()
+                                    .filter(Node::is_element)
+                                    .map(|p| {
+                                        super::doc::spans_text(&odf_spans(
+                                            p,
+                                            styles,
+                                            OdfStyle::default(),
+                                            None,
+                                        ))
+                                    })
+                                    .collect::<Vec<_>>()
+                                    .join("\n")
+                            })
+                            .collect()
+                    })
+                    .collect();
+                if !rows.is_empty() {
+                    doc.blocks.push(Block::Table(rows));
+                }
+            }
+            "soft-page-break" => {}
+            _ => {}
+        }
+    }
+}
+
+fn odf_spans(
+    node: Node,
+    styles: &HashMap<String, OdfStyle>,
+    base: OdfStyle,
+    link: Option<&str>,
+) -> Vec<Span> {
+    let mut out = Vec::new();
+    for c in node.children() {
+        if c.is_text() {
+            out.push(Span {
+                text: c.text().unwrap_or("").to_string(),
+                bold: base.bold,
+                italic: base.italic,
+                code: base.code,
+                link: link.map(str::to_owned),
+            });
+            continue;
+        }
+        let text = match c.tag_name().name() {
+            "s" => " ".repeat(
+                attr(c, "c")
+                    .and_then(|n| n.parse().ok())
+                    .unwrap_or(1)
+                    .min(1000),
+            ),
+            "tab" => "\t".into(),
+            "line-break" => "\n".into(),
+            "span" => {
+                let style = attr(c, "style-name").and_then(|s| styles.get(s).copied());
+                let merged = style.map_or(base, |s| OdfStyle {
+                    bold: base.bold || s.bold,
+                    italic: base.italic || s.italic,
+                    code: base.code || s.code,
+                });
+                out.extend(odf_spans(c, styles, merged, link));
+                continue;
+            }
+            "a" => {
+                let href = c
+                    .attributes()
+                    .find(|a| a.name() == "href")
+                    .map(|a| a.value());
+                out.extend(odf_spans(c, styles, base, href));
+                continue;
+            }
+            "note" | "annotation" | "bookmark" | "bookmark-start" | "bookmark-end" => continue,
+            _ => {
+                out.extend(odf_spans(c, styles, base, link));
+                continue;
+            }
+        };
+        out.push(Span {
+            text,
+            bold: base.bold,
+            italic: base.italic,
+            code: base.code,
+            link: link.map(str::to_owned),
+        });
+    }
+    tidy(out)
+}
+
+// Presentations ----------------------------------------------------------------
+
+pub(crate) fn read_pptx(bytes: Vec<u8>, notes: bool) -> Result<Doc, Error> {
+    let mut pkg = Package::open(bytes)?;
+    let main = main_part(&mut pkg, "ppt/presentation.xml")?;
+    let xml = pkg
+        .text(&main)?
+        .ok_or_else(|| Error::InvalidInput("This presentation has no slide list.".into()))?;
+    let rels = relationships(&mut pkg, &main)?;
+    let pres = parse(&xml)?;
+    let slides: Vec<String> = pres
+        .descendants()
+        .filter(|n| n.tag_name().name() == "sldId")
+        .filter_map(|n| {
+            n.attributes()
+                .find(|a| a.name() == "id" && a.namespace().is_some())
+                .and_then(|a| rels.get(a.value()))
+                .map(|(t, _)| t.clone())
+        })
+        .collect();
+    let mut doc = Doc {
+        title: core_title(&mut pkg)?,
+        ..Doc::default()
+    };
+    for (index, slide) in slides.iter().enumerate() {
+        let Some(xml) = pkg.text(slide)? else {
+            continue;
+        };
+        let sx = parse(&xml)?;
+        let slide_rels = relationships(&mut pkg, slide)?;
+        let mut title = String::new();
+        let mut body = Vec::new();
+        for shape in sx
+            .descendants()
+            .filter(|n| matches!(n.tag_name().name(), "sp" | "graphicFrame"))
+        {
+            let ph = shape
+                .descendants()
+                .find(|n| n.tag_name().name() == "ph")
+                .and_then(|p| attr(p, "type"))
+                .unwrap_or("");
+            if shape.tag_name().name() == "graphicFrame" {
+                if let Some(tbl) = shape.descendants().find(|n| n.tag_name().name() == "tbl") {
+                    let rows: Vec<Vec<String>> = tbl
+                        .children()
+                        .filter(|n| n.tag_name().name() == "tr")
+                        .map(|tr| {
+                            tr.children()
+                                .filter(|n| n.tag_name().name() == "tc")
+                                .map(|tc| drawing_text(tc))
+                                .collect()
+                        })
+                        .collect();
+                    body.push(Block::Table(rows));
+                }
+                continue;
+            }
+            let Some(tx) = shape
+                .descendants()
+                .find(|n| n.tag_name().name() == "txBody")
+            else {
+                continue;
+            };
+            if matches!(ph, "title" | "ctrTitle") {
+                title = drawing_text(tx).replace('\n', " ");
+                continue;
+            }
+            for p in tx.children().filter(|n| n.tag_name().name() == "p") {
+                let spans = drawing_spans(p, &slide_rels);
+                if spans.iter().all(|s| s.text.trim().is_empty()) {
+                    continue;
+                }
+                let level: u8 = child(p, "pPr")
+                    .and_then(|pp| attr(pp, "lvl"))
+                    .and_then(|l| l.parse().ok())
+                    .unwrap_or(0);
+                let numbered = child(p, "pPr").is_some_and(|pp| child(pp, "buAutoNum").is_some());
+                let no_bullet = child(p, "pPr").is_some_and(|pp| child(pp, "buNone").is_some());
+                if matches!(ph, "subTitle")
+                    || (no_bullet && level == 0)
+                    || ph.is_empty()
+                        && level == 0
+                        && !numbered
+                        && tx.children().filter(|n| n.tag_name().name() == "p").count() == 1
+                {
+                    body.push(Block::Paragraph(spans));
+                } else {
+                    body.push(Block::Item(numbered, level.min(8), spans));
+                }
+            }
+        }
+        let heading = if title.trim().is_empty() {
+            format!("Slide {}", index + 1)
+        } else {
+            title.trim().to_string()
+        };
+        doc.blocks
+            .push(Block::Heading(2, vec![Span::plain(heading)]));
+        doc.blocks.extend(body);
+        if notes
+            && let Some((notes_part, _)) = slide_rels
+                .values()
+                .find(|(t, ext)| !ext && t.contains("notesSlide"))
+            && let Some(nx) = pkg.text(&notes_part.clone())?
+        {
+            let nd = parse(&nx)?;
+            let text: Vec<String> = nd
+                .descendants()
+                .filter(|n| n.tag_name().name() == "sp")
+                .filter(|sp| {
+                    sp.descendants()
+                        .find(|n| n.tag_name().name() == "ph")
+                        .and_then(|p| attr(p, "type"))
+                        == Some("body")
+                })
+                .filter_map(|sp| sp.descendants().find(|n| n.tag_name().name() == "txBody"))
+                .map(drawing_text)
+                .filter(|t| !t.trim().is_empty())
+                .collect();
+            if !text.is_empty() {
+                doc.blocks.push(Block::Quote(vec![Span {
+                    text: format!("Notes: {}", text.join("\n")),
+                    italic: true,
+                    ..Span::default()
+                }]));
+            }
+        }
+    }
+    if doc.blocks.is_empty() {
+        return Err(Error::InvalidInput(
+            "This presentation has no readable slides.".into(),
+        ));
+    }
+    Ok(doc)
+}
+
+fn drawing_text(node: Node) -> String {
+    node.children()
+        .filter(|n| n.tag_name().name() == "p" || n.tag_name().name() == "txBody")
+        .map(|p| {
+            if p.tag_name().name() == "txBody" {
+                return drawing_text(p);
+            }
+            p.descendants()
+                .filter(|t| t.tag_name().name() == "t" || t.tag_name().name() == "br")
+                .map(|t| {
+                    if t.tag_name().name() == "br" {
+                        "\n"
+                    } else {
+                        t.text().unwrap_or("")
+                    }
+                })
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn drawing_spans(p: Node, rels: &HashMap<String, (String, bool)>) -> Vec<Span> {
+    let mut out = Vec::new();
+    for r in p.children().filter(Node::is_element) {
+        match r.tag_name().name() {
+            "r" | "fld" => {
+                let rpr = child(r, "rPr");
+                let flag = |n: &str| {
+                    rpr.and_then(|x| attr(x, n))
+                        .is_some_and(|v| v == "1" || v == "true")
+                };
+                let link = rpr
+                    .and_then(|x| child(x, "hlinkClick"))
+                    .and_then(|h| h.attributes().find(|a| a.name() == "id").map(|a| a.value()))
+                    .and_then(|id| rels.get(id))
+                    .map(|(t, _)| t.clone());
+                out.push(Span {
+                    text: child(r, "t").and_then(|t| t.text()).unwrap_or("").into(),
+                    bold: flag("b"),
+                    italic: flag("i"),
+                    code: false,
+                    link,
+                });
+            }
+            "br" => out.push(Span::plain("\n")),
+            _ => {}
+        }
+    }
+    tidy(out)
+}
+
+pub(crate) fn read_odp(bytes: Vec<u8>, notes: bool) -> Result<Doc, Error> {
+    let mut pkg = Package::open(bytes)?;
+    let xml = pkg
+        .text("content.xml")?
+        .ok_or_else(|| Error::InvalidInput("This presentation has no content.".into()))?;
+    let x = parse(&xml)?;
+    let styles = odf_styles(&x);
+    let mut doc = Doc {
+        title: odf_title(&mut pkg)?,
+        ..Doc::default()
+    };
+    for (index, page) in x
+        .descendants()
+        .filter(|n| n.tag_name().name() == "page")
+        .enumerate()
+    {
+        let mut title = String::new();
+        let mut body = Doc::default();
+        for frame in page.children().filter(|n| n.tag_name().name() == "frame") {
+            let class = frame
+                .attributes()
+                .find(|a| a.name() == "class")
+                .map(|a| a.value())
+                .unwrap_or("");
+            let Some(text_box) = child(frame, "text-box") else {
+                if let Some(table) = child(frame, "table") {
+                    let wrapper = table.parent().unwrap_or(frame);
+                    odf_blocks(wrapper, &styles, &mut body, 0, false);
+                }
+                continue;
+            };
+            if class == "title" {
+                let mut t = Doc::default();
+                odf_blocks(text_box, &styles, &mut t, 0, false);
+                title = super::doc::to_text(&t).trim().replace('\n', " ");
+                continue;
+            }
+            odf_blocks(text_box, &styles, &mut body, 0, false);
+        }
+        let heading = if title.is_empty() {
+            format!("Slide {}", index + 1)
+        } else {
+            title
+        };
+        doc.blocks
+            .push(Block::Heading(2, vec![Span::plain(heading)]));
+        doc.blocks.extend(body.blocks);
+        if notes && let Some(n) = child(page, "notes") {
+            let mut nd = Doc::default();
+            for frame in n.children().filter(|n| n.tag_name().name() == "frame") {
+                if let Some(tb) = child(frame, "text-box") {
+                    odf_blocks(tb, &styles, &mut nd, 0, false);
+                }
+            }
+            let text = super::doc::to_text(&nd);
+            if !text.trim().is_empty() {
+                doc.blocks.push(Block::Quote(vec![Span {
+                    text: format!("Notes: {}", text.trim()),
+                    italic: true,
+                    ..Span::default()
+                }]));
+            }
+        }
+    }
+    if doc.blocks.is_empty() {
+        return Err(Error::InvalidInput(
+            "This presentation has no readable slides.".into(),
+        ));
+    }
+    Ok(doc)
+}
+
+// EPUB ------------------------------------------------------------------------
+
+pub(crate) fn read_epub(bytes: Vec<u8>) -> Result<Doc, Error> {
+    let mut pkg = Package::open(bytes)?;
+    let container = pkg
+        .text("META-INF/container.xml")?
+        .ok_or_else(|| Error::InvalidInput("This e-book has no container.".into()))?;
+    let cx = parse(&container)?;
+    let opf_path = cx
+        .descendants()
+        .find(|n| n.tag_name().name() == "rootfile")
+        .and_then(|n| attr(n, "full-path"))
+        .ok_or_else(|| Error::InvalidInput("This e-book has no package file.".into()))?
+        .to_string();
+    let opf = pkg
+        .text(&opf_path)?
+        .ok_or_else(|| Error::InvalidInput("This e-book's package file is missing.".into()))?;
+    let ox = parse(&opf)?;
+    let manifest: HashMap<&str, &str> = ox
+        .descendants()
+        .filter(|n| n.tag_name().name() == "item")
+        .filter_map(|n| Some((attr(n, "id")?, attr(n, "href")?)))
+        .collect();
+    let spine: Vec<String> = ox
+        .descendants()
+        .filter(|n| n.tag_name().name() == "itemref")
+        .filter_map(|n| attr(n, "idref"))
+        .filter_map(|id| manifest.get(id))
+        .map(|href| resolve(&opf_path, &percent_decode(href)))
+        .collect();
+    // Font obfuscation also uses encryption.xml; only encrypted chapters (DRM)
+    // make the text unreadable.
+    if let Some(enc) = pkg.text("META-INF/encryption.xml")? {
+        let ex = parse(&enc)?;
+        let locked = ex
+            .descendants()
+            .filter(|n| n.tag_name().name() == "CipherReference")
+            .filter_map(|n| attr(n, "URI"))
+            .map(|uri| resolve("", &percent_decode(uri)))
+            .any(|part| spine.contains(&part));
+        if locked {
+            return Err(Error::InvalidInput(
+                "This e-book is protected by DRM, so its text can't be read.".into(),
+            ));
+        }
+    }
+    let mut doc = Doc {
+        title: ox
+            .descendants()
+            .find(|n| n.tag_name().name() == "title")
+            .and_then(|n| n.text())
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty()),
+        ..Doc::default()
+    };
+    for (i, part) in spine.iter().enumerate() {
+        let Some(html) = pkg.text(part)? else {
+            continue;
+        };
+        let chapter = super::doc::from_html(&html);
+        if i > 0 && !chapter.blocks.is_empty() {
+            doc.blocks.push(Block::PageBreak);
+        }
+        doc.blocks.extend(chapter.blocks);
+    }
+    Ok(doc)
+}
+
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Ok(v) = u8::from_str_radix(&text[i + 1..i + 3], 16)
+        {
+            out.push(v);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+// Writers ---------------------------------------------------------------------
+
+fn zip_options(level: u8) -> SimpleFileOptions {
+    SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated)
+        .compression_level(Some(level.into()))
+        .last_modified_time(zip::DateTime::default())
+}
+
+fn run_xml(span: &Span) -> String {
+    let mut props = String::new();
+    if span.bold {
+        props.push_str("<w:b/>");
+    }
+    if span.italic {
+        props.push_str("<w:i/>");
+    }
+    if span.code {
+        props.push_str(
+            "<w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\" w:cs=\"Courier New\"/>",
+        );
+    }
+    if span.link.is_some() {
+        props.push_str("<w:rStyle w:val=\"Hyperlink\"/>");
+    }
+    let mut out = String::new();
+    for (i, line) in span.text.split('\n').enumerate() {
+        if i > 0 {
+            out.push_str(&format!("<w:r><w:rPr>{props}</w:rPr><w:br/></w:r>"));
+        }
+        for (j, piece) in line.split('\t').enumerate() {
+            if j > 0 {
+                out.push_str(&format!("<w:r><w:rPr>{props}</w:rPr><w:tab/></w:r>"));
+            }
+            if !piece.is_empty() {
+                out.push_str(&format!(
+                    "<w:r><w:rPr>{props}</w:rPr><w:t xml:space=\"preserve\">{}</w:t></w:r>",
+                    escape_xml(piece)
+                ));
+            }
+        }
+    }
+    out
+}
+
+pub(crate) fn write_docx(doc: &Doc) -> Result<Vec<u8>, Error> {
+    let mut links: Vec<String> = Vec::new();
+    let mut body = String::new();
+    let spans_xml = |spans: &[Span], links: &mut Vec<String>| {
+        let mut out = String::new();
+        for span in spans {
+            match &span.link {
+                Some(url) => {
+                    links.push(url.clone());
+                    out.push_str(&format!(
+                        "<w:hyperlink r:id=\"rLink{}\">{}</w:hyperlink>",
+                        links.len(),
+                        run_xml(span)
+                    ));
+                }
+                None => out.push_str(&run_xml(span)),
+            }
+        }
+        out
+    };
+    for block in &doc.blocks {
+        match block {
+            Block::Heading(level, s) => body.push_str(&format!(
+                "<w:p><w:pPr><w:pStyle w:val=\"Heading{}\"/></w:pPr>{}</w:p>",
+                level.clamp(&1, &6),
+                spans_xml(s, &mut links)
+            )),
+            Block::Paragraph(s) => {
+                body.push_str(&format!("<w:p>{}</w:p>", spans_xml(s, &mut links)))
+            }
+            Block::Item(ordered, level, s) => body.push_str(&format!(
+                "<w:p><w:pPr><w:pStyle w:val=\"ListParagraph\"/><w:numPr><w:ilvl w:val=\"{level}\"/><w:numId w:val=\"{}\"/></w:numPr></w:pPr>{}</w:p>",
+                if *ordered { 2 } else { 1 },
+                spans_xml(s, &mut links)
+            )),
+            Block::Quote(s) => body.push_str(&format!(
+                "<w:p><w:pPr><w:pStyle w:val=\"Quote\"/></w:pPr>{}</w:p>",
+                spans_xml(s, &mut links)
+            )),
+            Block::Code(c) => {
+                for line in c.split('\n') {
+                    body.push_str(&format!(
+                        "<w:p><w:pPr><w:pStyle w:val=\"Code\"/></w:pPr>{}</w:p>",
+                        run_xml(&Span { text: line.into(), code: true, ..Span::default() })
+                    ));
+                }
+            }
+            Block::Table(rows) => {
+                let width = rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
+                body.push_str("<w:tbl><w:tblPr><w:tblStyle w:val=\"TableGrid\"/><w:tblW w:w=\"5000\" w:type=\"pct\"/><w:tblBorders><w:top w:val=\"single\" w:sz=\"4\"/><w:left w:val=\"single\" w:sz=\"4\"/><w:bottom w:val=\"single\" w:sz=\"4\"/><w:right w:val=\"single\" w:sz=\"4\"/><w:insideH w:val=\"single\" w:sz=\"4\"/><w:insideV w:val=\"single\" w:sz=\"4\"/></w:tblBorders></w:tblPr><w:tblGrid>");
+                for _ in 0..width {
+                    body.push_str(&format!("<w:gridCol w:w=\"{}\"/>", 9000 / width));
+                }
+                body.push_str("</w:tblGrid>");
+                for (i, row) in rows.iter().enumerate() {
+                    body.push_str("<w:tr>");
+                    for col in 0..width {
+                        let text = row.get(col).map(String::as_str).unwrap_or("");
+                        body.push_str(&format!(
+                            "<w:tc><w:tcPr><w:tcW w:w=\"{}\" w:type=\"dxa\"/></w:tcPr><w:p>{}</w:p></w:tc>",
+                            9000 / width,
+                            run_xml(&Span { text: text.into(), bold: i == 0, ..Span::default() })
+                        ));
+                    }
+                    body.push_str("</w:tr>");
+                }
+                body.push_str("</w:tbl><w:p/>");
+            }
+            Block::Rule => body.push_str("<w:p><w:pPr><w:pBdr><w:bottom w:val=\"single\" w:sz=\"6\" w:space=\"1\" w:color=\"999999\"/></w:pBdr></w:pPr></w:p>"),
+            Block::PageBreak => body.push_str("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>"),
+        }
+    }
+    let document = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><w:body>{body}<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"708\" w:footer=\"708\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>"
+    );
+    let mut doc_rels = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rStyles\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/><Relationship Id=\"rNumbering\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering\" Target=\"numbering.xml\"/>",
+    );
+    for (i, url) in links.iter().enumerate() {
+        doc_rels.push_str(&format!(
+            "<Relationship Id=\"rLink{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"{}\" TargetMode=\"External\"/>",
+            i + 1,
+            escape_xml(url)
+        ));
+    }
+    doc_rels.push_str("</Relationships>");
+    let mut styles = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\" w:eastAsia=\"Calibri\" w:cs=\"Calibri\"/><w:sz w:val=\"22\"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after=\"160\" w:line=\"264\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style>",
+    );
+    for (level, size) in [(1, 40), (2, 32), (3, 28), (4, 24), (5, 22), (6, 22)] {
+        styles.push_str(&format!("<w:style w:type=\"paragraph\" w:styleId=\"Heading{level}\"><w:name w:val=\"heading {level}\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before=\"240\" w:after=\"80\"/><w:outlineLvl w:val=\"{}\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"{size}\"/></w:rPr></w:style>", level - 1));
+    }
+    styles.push_str("<w:style w:type=\"paragraph\" w:styleId=\"ListParagraph\"><w:name w:val=\"List Paragraph\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:spacing w:after=\"40\"/></w:pPr></w:style><w:style w:type=\"paragraph\" w:styleId=\"Quote\"><w:name w:val=\"Quote\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:ind w:left=\"720\"/></w:pPr><w:rPr><w:i/><w:color w:val=\"555555\"/></w:rPr></w:style><w:style w:type=\"paragraph\" w:styleId=\"Code\"><w:name w:val=\"Code\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:shd w:val=\"clear\" w:fill=\"F4F4F6\"/></w:pPr><w:rPr><w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\" w:cs=\"Courier New\"/><w:sz w:val=\"20\"/></w:rPr></w:style><w:style w:type=\"character\" w:styleId=\"Hyperlink\"><w:name w:val=\"Hyperlink\"/><w:rPr><w:color w:val=\"0563C1\"/><w:u w:val=\"single\"/></w:rPr></w:style><w:style w:type=\"table\" w:styleId=\"TableGrid\"><w:name w:val=\"Table Grid\"/></w:style></w:styles>");
+    let mut numbering = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:numbering xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">",
+    );
+    for (id, ordered) in [(1, false), (2, true)] {
+        numbering.push_str(&format!("<w:abstractNum w:abstractNumId=\"{id}\">"));
+        for lvl in 0..9 {
+            let (fmt, text) = if ordered {
+                ("decimal", format!("%{}.", lvl + 1))
+            } else {
+                ("bullet", ["•", "◦", "▪"][lvl % 3].to_string())
+            };
+            numbering.push_str(&format!("<w:lvl w:ilvl=\"{lvl}\"><w:start w:val=\"1\"/><w:numFmt w:val=\"{fmt}\"/><w:lvlText w:val=\"{text}\"/><w:lvlJc w:val=\"left\"/><w:pPr><w:ind w:left=\"{}\" w:hanging=\"360\"/></w:pPr></w:lvl>", 720 * (lvl + 1)));
+        }
+        numbering.push_str("</w:abstractNum>");
+    }
+    numbering.push_str("<w:num w:numId=\"1\"><w:abstractNumId w:val=\"1\"/></w:num><w:num w:numId=\"2\"><w:abstractNumId w:val=\"2\"/></w:num></w:numbering>");
+    let title = escape_xml(&doc.inferred_title().unwrap_or_default());
+    let core = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>{title}</dc:title></cp:coreProperties>"
+    );
+    let parts: [(&str, &str); 7] = [
+        (
+            "[Content_Types].xml",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/><Override PartName=\"/word/numbering.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/></Types>",
+        ),
+        (
+            "_rels/.rels",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/></Relationships>",
+        ),
+        ("word/document.xml", &document),
+        ("word/_rels/document.xml.rels", &doc_rels),
+        ("word/styles.xml", &styles),
+        ("word/numbering.xml", &numbering),
+        ("docProps/core.xml", &core),
+    ];
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, xml) in parts {
+        zip.start_file(name, zip_options(6)).map_err(zip_error)?;
+        zip.write_all(xml.as_bytes())?;
+    }
+    Ok(zip.finish().map_err(zip_error)?.into_inner())
+}
+
+pub(crate) fn write_odt(doc: &Doc) -> Result<Vec<u8>, Error> {
+    let span_xml = |s: &Span| {
+        let mut text = String::new();
+        for (i, line) in s.text.split('\n').enumerate() {
+            if i > 0 {
+                text.push_str("<text:line-break/>");
+            }
+            for (j, piece) in line.split('\t').enumerate() {
+                if j > 0 {
+                    text.push_str("<text:tab/>");
+                }
+                text.push_str(&escape_xml(piece));
+            }
+        }
+        let style = match (s.bold, s.italic, s.code) {
+            (_, _, true) => Some("TCode"),
+            (true, true, _) => Some("TBoldItalic"),
+            (true, false, _) => Some("TBold"),
+            (false, true, _) => Some("TItalic"),
+            _ => None,
+        };
+        if let Some(style) = style {
+            text = format!("<text:span text:style-name=\"{style}\">{text}</text:span>");
+        }
+        if let Some(url) = &s.link {
+            text = format!(
+                "<text:a xlink:type=\"simple\" xlink:href=\"{}\">{text}</text:a>",
+                escape_xml(url)
+            );
+        }
+        text
+    };
+    let spans_xml = |spans: &[Span]| spans.iter().map(span_xml).collect::<String>();
+    let mut body = String::new();
+    let mut open: Vec<bool> = Vec::new();
+    for block in &doc.blocks {
+        if let Block::Item(ordered, level, s) = block {
+            let depth = *level as usize + 1;
+            while open.len() > depth {
+                open.pop();
+                body.push_str("</text:list></text:list-item>");
+            }
+            if open.len() == depth {
+                // Sibling item at the same depth.
+            }
+            while open.len() < depth {
+                // Every level names its style, so a numbered list nested in
+                // bullets (or the reverse) keeps its own markers.
+                if !open.is_empty() {
+                    body.push_str("<text:list-item>");
+                }
+                body.push_str(&format!(
+                    "<text:list text:style-name=\"{}\">",
+                    if *ordered { "LNumbered" } else { "LBullet" }
+                ));
+                open.push(*ordered);
+            }
+            body.push_str(&format!(
+                "<text:list-item><text:p text:style-name=\"PList\">{}</text:p></text:list-item>",
+                spans_xml(s)
+            ));
+            continue;
+        }
+        while open.pop().is_some() {
+            body.push_str(if open.is_empty() {
+                "</text:list>"
+            } else {
+                "</text:list></text:list-item>"
+            });
+        }
+        match block {
+            Block::Heading(level, s) => body.push_str(&format!(
+                "<text:h text:style-name=\"H{0}\" text:outline-level=\"{0}\">{1}</text:h>",
+                level.clamp(&1, &6),
+                spans_xml(s)
+            )),
+            Block::Paragraph(s) => body.push_str(&format!(
+                "<text:p text:style-name=\"PBody\">{}</text:p>",
+                spans_xml(s)
+            )),
+            Block::Quote(s) => body.push_str(&format!(
+                "<text:p text:style-name=\"PQuote\">{}</text:p>",
+                spans_xml(s)
+            )),
+            Block::Code(c) => {
+                for line in c.split('\n') {
+                    body.push_str(&format!(
+                        "<text:p text:style-name=\"PCode\">{}</text:p>",
+                        span_xml(&Span::plain(line))
+                    ));
+                }
+            }
+            Block::Table(rows) => {
+                let width = rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
+                body.push_str(&format!("<table:table table:name=\"Table{}\"><table:table-column table:number-columns-repeated=\"{width}\"/>", body.len()));
+                for (i, row) in rows.iter().enumerate() {
+                    body.push_str("<table:table-row>");
+                    for col in 0..width {
+                        let cell = row.get(col).map(String::as_str).unwrap_or("");
+                        let span = Span {
+                            text: cell.into(),
+                            bold: i == 0,
+                            ..Span::default()
+                        };
+                        body.push_str(&format!("<table:table-cell table:style-name=\"CBorder\" office:value-type=\"string\"><text:p>{}</text:p></table:table-cell>", span_xml(&span)));
+                    }
+                    body.push_str("</table:table-row>");
+                }
+                body.push_str("</table:table>");
+            }
+            Block::Rule => body.push_str("<text:p text:style-name=\"PRule\"/>"),
+            Block::PageBreak => body.push_str("<text:p text:style-name=\"PBreak\"/>"),
+            Block::Item(..) => {}
+        }
+    }
+    while open.pop().is_some() {
+        body.push_str(if open.is_empty() {
+            "</text:list>"
+        } else {
+            "</text:list></text:list-item>"
+        });
+    }
+    let ns = "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:style-ns=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\"";
+    let mut auto = String::new();
+    for (name, props) in [
+        ("TBold", "fo:font-weight=\"bold\""),
+        ("TItalic", "fo:font-style=\"italic\""),
+        (
+            "TBoldItalic",
+            "fo:font-weight=\"bold\" fo:font-style=\"italic\"",
+        ),
+        (
+            "TCode",
+            "style:font-name=\"Courier New\" fo:font-family=\"'Courier New'\"",
+        ),
+    ] {
+        auto.push_str(&format!("<style:style style:name=\"{name}\" style:family=\"text\"><style:text-properties {props}/></style:style>"));
+    }
+    for (level, size) in [(1, 20), (2, 16), (3, 14), (4, 12), (5, 11), (6, 11)] {
+        auto.push_str(&format!("<style:style style:name=\"H{level}\" style:family=\"paragraph\"><style:paragraph-properties fo:margin-top=\"0.4cm\" fo:margin-bottom=\"0.15cm\" fo:keep-with-next=\"always\"/><style:text-properties fo:font-size=\"{size}pt\" fo:font-weight=\"bold\"/></style:style>"));
+    }
+    auto.push_str("<style:style style:name=\"PBody\" style:family=\"paragraph\"><style:paragraph-properties fo:margin-bottom=\"0.25cm\"/></style:style><style:style style:name=\"PList\" style:family=\"paragraph\"/><style:style style:name=\"PQuote\" style:family=\"paragraph\"><style:paragraph-properties fo:margin-left=\"1cm\" fo:margin-bottom=\"0.25cm\"/><style:text-properties fo:font-style=\"italic\" fo:color=\"#555555\"/></style:style><style:style style:name=\"PCode\" style:family=\"paragraph\"><style:paragraph-properties fo:background-color=\"#f4f4f6\"/><style:text-properties style:font-name=\"Courier New\" fo:font-family=\"'Courier New'\" fo:font-size=\"10pt\"/></style:style><style:style style:name=\"PRule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #999999\" fo:margin-bottom=\"0.25cm\"/></style:style><style:style style:name=\"PBreak\" style:family=\"paragraph\"><style:paragraph-properties fo:break-after=\"page\"/></style:style><style:style style:name=\"CBorder\" style:family=\"table-cell\"><style:table-cell-properties fo:border=\"0.5pt solid #999999\" fo:padding=\"0.1cm\"/></style:style>");
+    let level = |n: usize, numbered: bool| {
+        let indent = format!(
+            "<style:list-level-properties text:list-level-position-and-space-mode=\"label-alignment\"><style:list-level-label-alignment text:label-followed-by=\"listtab\" fo:text-indent=\"-0.6cm\" fo:margin-left=\"{:.1}cm\"/></style:list-level-properties>",
+            1.2 * n as f32
+        );
+        if numbered {
+            format!(
+                "<text:list-level-style-number text:level=\"{n}\" style:num-format=\"1\" style:num-suffix=\".\">{indent}</text:list-level-style-number>"
+            )
+        } else {
+            format!(
+                "<text:list-level-style-bullet text:level=\"{n}\" text:bullet-char=\"{}\">{indent}</text:list-level-style-bullet>",
+                ["•", "◦", "▪"][(n - 1) % 3]
+            )
+        }
+    };
+    let lists = format!(
+        "<text:list-style style:name=\"LBullet\">{}</text:list-style><text:list-style style:name=\"LNumbered\">{}</text:list-style>",
+        (1..=9).map(|n| level(n, false)).collect::<String>(),
+        (1..=9).map(|n| level(n, true)).collect::<String>()
+    );
+    let content = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content {ns} office:version=\"1.3\"><office:font-face-decls/><office:automatic-styles>{auto}{lists}</office:automatic-styles><office:body><office:text>{body}</office:text></office:body></office:document-content>"
+    );
+    let title = escape_xml(&doc.inferred_title().unwrap_or_default());
+    let meta = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-meta {ns} office:version=\"1.3\"><office:meta><dc:title>{title}</dc:title><meta:generator>Filewirl</meta:generator></office:meta></office:document-meta>"
+    );
+    let styles = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-styles {ns} office:version=\"1.3\"><office:styles><style:default-style style:family=\"paragraph\"><style:text-properties fo:font-size=\"11pt\"/></style:default-style></office:styles><office:automatic-styles><style:page-layout style:name=\"PM1\"><style:page-layout-properties fo:page-width=\"21cm\" fo:page-height=\"29.7cm\" fo:margin-top=\"2.5cm\" fo:margin-bottom=\"2.5cm\" fo:margin-left=\"2.5cm\" fo:margin-right=\"2.5cm\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"PM1\"/></office:master-styles></office:document-styles>"
+    );
+    let manifest = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"meta.xml\" manifest:media-type=\"text/xml\"/></manifest:manifest>";
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    // The mimetype entry comes first and uncompressed, as the format requires.
+    zip.start_file(
+        "mimetype",
+        SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored)
+            .last_modified_time(zip::DateTime::default()),
+    )
+    .map_err(zip_error)?;
+    zip.write_all(b"application/vnd.oasis.opendocument.text")?;
+    for (name, xml) in [
+        ("content.xml", content.as_str()),
+        ("styles.xml", styles.as_str()),
+        ("meta.xml", meta.as_str()),
+        ("META-INF/manifest.xml", manifest),
+    ] {
+        zip.start_file(name, zip_options(6)).map_err(zip_error)?;
+        zip.write_all(xml.as_bytes())?;
+    }
+    Ok(zip.finish().map_err(zip_error)?.into_inner())
+}
+
+pub(crate) fn zip_error(e: zip::result::ZipError) -> Error {
+    match e {
+        zip::result::ZipError::Io(io) => Error::Io(io),
+        other => Error::InvalidInput(format!("The archive could not be processed: {other}")),
+    }
+}
+
+// Embedded media -----------------------------------------------------------------
+
+/// Pictures, audio and video stored inside DOCX, XLSX, PPTX, OpenDocument and
+/// EPUB packages, saved into a new folder per input.
+pub(crate) fn extract_media(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
+    let total = ctx.inputs().len();
+    for (index, input) in ctx.inputs().iter().enumerate() {
+        ctx.cancel.check()?;
+        ctx.step("extracting", index, total);
+        let mut pkg = Package::open(read_bounded(input)?)?;
+        let media: Vec<String> = pkg
+            .names()
+            .into_iter()
+            .filter(|n| {
+                let lower = n.to_ascii_lowercase();
+                let folder = lower.contains("/media/")
+                    || lower.starts_with("pictures/")
+                    || lower.contains("/images/")
+                    || lower.starts_with("media/")
+                    || lower.contains("/image/");
+                let ext = lower.rsplit('.').next().unwrap_or("");
+                let media_ext = matches!(
+                    ext,
+                    "png"
+                        | "jpg"
+                        | "jpeg"
+                        | "gif"
+                        | "bmp"
+                        | "tif"
+                        | "tiff"
+                        | "webp"
+                        | "svg"
+                        | "emf"
+                        | "wmf"
+                        | "mp3"
+                        | "m4a"
+                        | "wav"
+                        | "mp4"
+                        | "mov"
+                        | "m4v"
+                        | "avi"
+                        | "wmv"
+                        | "ogg"
+                        | "webm"
+                );
+                (folder || lower.ends_with(".jpeg") || lower.ends_with(".png"))
+                    && media_ext
+                    && !n.ends_with('/')
+            })
+            .collect();
+        if media.is_empty() {
+            done.notices.push(format!(
+                "{} has no embedded pictures or media.",
+                display_name(input)
+            ));
+            continue;
+        }
+        let stage = ctx.stage_directory(input)?;
+        let mut used = std::collections::HashSet::new();
+        for name in &media {
+            ctx.cancel.check()?;
+            let Some(bytes) = pkg.read(name)? else {
+                continue;
+            };
+            let base = name.rsplit('/').next().unwrap_or(name);
+            let safe: String = base
+                .chars()
+                .map(|c| {
+                    if c.is_control() || matches!(c, '/' | '\\' | ':') {
+                        '_'
+                    } else {
+                        c
+                    }
+                })
+                .collect();
+            let safe = if safe.starts_with('.') || safe.is_empty() {
+                format!("media{safe}")
+            } else {
+                safe
+            };
+            let mut candidate = safe.clone();
+            let mut n = 1;
+            while !used.insert(candidate.to_ascii_lowercase()) {
+                n += 1;
+                let (s, e) = safe.rsplit_once('.').unwrap_or((&safe, ""));
+                candidate = format!("{s} ({n}).{e}");
+            }
+            std::fs::write(stage.path().join(&candidate), &bytes)?;
+        }
+        ctx.publish_directory(done, stage, input, &format!("{} media", stem(input)))?;
+    }
+    ctx.step("extracting", total, total);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::files::doc::from_markdown;
+    fn sample() -> Doc {
+        from_markdown(
+            "# Report\n\nIntro with **bold**, *italic* and [link](https://example.com).\n\n- a\n- b\n    1. c\n\n| h1 | h2 |\n|---|---|\n| x | y |\n\n> note\n",
+        )
+    }
+    #[test]
+    fn docx_writer_round_trips_through_the_reader() {
+        let doc = sample();
+        let bytes = write_docx(&doc).unwrap();
+        let back = read_docx(bytes).unwrap();
+        assert_eq!(back.title.as_deref(), Some("Report"));
+        assert_eq!(back.blocks, doc.blocks);
+    }
+    #[test]
+    fn odt_writer_round_trips_through_the_reader() {
+        let doc = sample();
+        let back = read_odt(write_odt(&doc).unwrap()).unwrap();
+        assert_eq!(back.title.as_deref(), Some("Report"));
+        let text = super::super::doc::to_text(&back);
+        for needle in [
+            "Report",
+            "Intro with bold, italic and link.",
+            "• a",
+            "1. c",
+            "h1\th2",
+            "note",
+        ] {
+            assert!(text.contains(needle), "{needle} missing from {text}");
+        }
+        let Block::Paragraph(spans) = &back.blocks[1] else {
+            panic!()
+        };
+        assert!(spans.iter().any(|s| s.bold && s.text == "bold"));
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.link.as_deref() == Some("https://example.com"))
+        );
+    }
+    fn epub(extra: &[(&str, &str)]) -> Vec<u8> {
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        let opts = zip_options(1);
+        let mut files = vec![
+            (
+                "META-INF/container.xml",
+                r#"<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/book.opf"/></rootfiles></container>"#,
+            ),
+            (
+                "OEBPS/book.opf",
+                r#"<package xmlns="http://www.idpf.org/2007/opf"><metadata><title>Tale</title></metadata><manifest><item id="c1" href="c1.xhtml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/c1.xhtml",
+                "<html><body><h1>One</h1><p>Once upon a time.</p></body></html>",
+            ),
+        ];
+        files.extend_from_slice(extra);
+        for (name, body) in files {
+            zip.start_file(name, opts).unwrap();
+            zip.write_all(body.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    }
+    #[test]
+    fn epub_reads_spine_and_refuses_drm_chapters_only() {
+        let doc = read_epub(epub(&[])).unwrap();
+        assert_eq!(doc.title.as_deref(), Some("Tale"));
+        assert!(super::super::doc::to_text(&doc).contains("Once upon a time."));
+        let fonts = r#"<encryption><EncryptedData><CipherData><CipherReference URI="OEBPS/font.otf"/></CipherData></EncryptedData></encryption>"#;
+        assert!(read_epub(epub(&[("META-INF/encryption.xml", fonts)])).is_ok());
+        let drm = r#"<encryption><EncryptedData><CipherData><CipherReference URI="OEBPS/c1.xhtml"/></CipherData></EncryptedData></encryption>"#;
+        let err = read_epub(epub(&[("META-INF/encryption.xml", drm)])).unwrap_err();
+        assert!(err.to_string().contains("DRM"), "{err}");
+    }
+    #[test]
+    fn relative_part_paths_resolve() {
+        assert_eq!(
+            resolve("ppt/slides/slide1.xml", "../notesSlides/n1.xml"),
+            "ppt/notesSlides/n1.xml"
+        );
+        assert_eq!(
+            resolve("word/document.xml", "media/a.png"),
+            "word/media/a.png"
+        );
+        assert_eq!(resolve("", "word/document.xml"), "word/document.xml");
+        assert_eq!(percent_decode("a%20b.xhtml"), "a b.xhtml");
+    }
+    #[test]
+    fn pptx_slides_titles_bullets_and_notes() {
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        let opts = zip_options(1);
+        let files = [
+            (
+                "_rels/.rels",
+                r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="x" Target="ppt/presentation.xml"/></Relationships>"#,
+            ),
+            (
+                "ppt/presentation.xml",
+                r#"<p:presentation xmlns:p="p" xmlns:r="r"><p:sldIdLst><p:sldId id="256" r:id="rS1"/></p:sldIdLst></p:presentation>"#,
+            ),
+            (
+                "ppt/_rels/presentation.xml.rels",
+                r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rS1" Type="x" Target="slides/slide1.xml"/></Relationships>"#,
+            ),
+            (
+                "ppt/slides/slide1.xml",
+                r#"<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Quarterly plan</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:nvPr><p:ph idx="1"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:rPr b="1"/><a:t>Grow</a:t></a:r></a:p><a:p><a:pPr lvl="1"/><a:r><a:t>Hire</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"#,
+            ),
+            (
+                "ppt/slides/_rels/slide1.xml.rels",
+                r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rN" Type="x" Target="../notesSlides/notesSlide1.xml"/></Relationships>"#,
+            ),
+            (
+                "ppt/notesSlides/notesSlide1.xml",
+                r#"<p:notes xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="body"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Say hello</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:notes>"#,
+            ),
+        ];
+        for (n, x) in files {
+            zip.start_file(n, opts).unwrap();
+            zip.write_all(x.as_bytes()).unwrap();
+        }
+        let bytes = zip.finish().unwrap().into_inner();
+        let doc = read_pptx(bytes.clone(), true).unwrap();
+        assert_eq!(
+            doc.blocks[0],
+            Block::Heading(2, vec![Span::plain("Quarterly plan")])
+        );
+        assert!(
+            matches!(&doc.blocks[1], Block::Item(false, 0, s) if s[0].bold && s[0].text == "Grow")
+        );
+        assert!(matches!(&doc.blocks[2], Block::Item(false, 1, s) if s[0].text == "Hire"));
+        assert!(matches!(&doc.blocks[3], Block::Quote(s) if s[0].text == "Notes: Say hello"));
+        assert_eq!(read_pptx(bytes, false).unwrap().blocks.len(), 3);
+    }
+}

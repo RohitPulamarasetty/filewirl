@@ -10,6 +10,9 @@ pub struct ToolCapability {
     pub icon: &'static str,
     pub keywords: &'static str,
     pub input_formats: Vec<&'static str>,
+    /// Formats the tool can save; empty when it keeps the input's format or
+    /// writes a report.
+    pub output_formats: Vec<&'static str>,
     pub animation: &'static str,
 }
 pub fn tool_capabilities() -> Vec<ToolCapability> {
@@ -250,6 +253,174 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "pdf unlock remove password decrypt open protected",
         ),
         (
+            "document-convert",
+            "Convert documents",
+            "Turn Word, OpenDocument, RTF, Markdown, HTML, text or PDF text into another document format.",
+            "Documents",
+            "document",
+            "doc docx word odt rtf markdown md html txt text pdf convert export document to pdf word to pdf",
+        ),
+        (
+            "document-merge",
+            "Combine documents",
+            "Join documents, slides and sheets into one PDF, Word or text file.",
+            "Documents",
+            "combine",
+            "merge combine join documents word docx pdf markdown into one",
+        ),
+        (
+            "ebook-convert",
+            "Convert ebooks",
+            "Save EPUB files as PDF, Word, Markdown, HTML or text.",
+            "Documents",
+            "document",
+            "epub ebook kindle convert pdf word text",
+        ),
+        (
+            "office-media",
+            "Extract embedded media",
+            "Save the pictures, audio and video inside Office and OpenDocument files.",
+            "Documents",
+            "image",
+            "extract images pictures photos media from docx pptx xlsx odt epub embedded",
+        ),
+        (
+            "sheet-convert",
+            "Convert spreadsheets",
+            "Save Excel, OpenDocument or data sheets as XLSX, CSV, JSON, HTML, PDF and more.",
+            "Spreadsheets",
+            "sheet",
+            "excel xlsx xls ods spreadsheet sheet csv json pdf convert table workbook export",
+        ),
+        (
+            "sheet-merge",
+            "Combine spreadsheets",
+            "Put sheets from several files into one Excel workbook.",
+            "Spreadsheets",
+            "combine",
+            "merge combine workbooks sheets excel xlsx csv into one workbook tabs",
+        ),
+        (
+            "csv-merge",
+            "Merge CSV files",
+            "Stack CSV or TSV files into one, matching columns by header.",
+            "Spreadsheets",
+            "pdf-merge",
+            "csv tsv merge combine append join rows tables",
+        ),
+        (
+            "csv-split",
+            "Split CSV",
+            "Break a large CSV into parts of the size you choose, each with the header.",
+            "Spreadsheets",
+            "split",
+            "csv tsv split chunk divide rows parts large file",
+        ),
+        (
+            "csv-clean",
+            "Clean CSV",
+            "Trim spaces, drop empty rows and remove duplicate rows.",
+            "Spreadsheets",
+            "enhance",
+            "csv tsv clean tidy trim whitespace duplicates dedupe empty rows delimiter",
+        ),
+        (
+            "slides-convert",
+            "Convert presentations",
+            "Save PowerPoint or OpenDocument slides as PDF, Word, Markdown or text, with speaker notes.",
+            "Presentations",
+            "document",
+            "pptx ppt powerpoint odp slides presentation deck convert pdf outline notes text",
+        ),
+        (
+            "data-convert",
+            "Convert data files",
+            "Convert between JSON, YAML, TOML, XML, CSV and JSON Lines, or make a spreadsheet.",
+            "Data",
+            "data",
+            "json yaml yml toml xml csv tsv jsonl convert data developer config",
+        ),
+        (
+            "data-format",
+            "Format or minify data",
+            "Pretty-print or minify JSON, YAML, TOML and XML, checking that they're valid.",
+            "Data",
+            "text",
+            "json yaml xml toml pretty print beautify minify format validate lint indent",
+        ),
+        (
+            "text-encoding",
+            "Fix text encoding",
+            "Convert text from Windows, Latin or UTF-16 encodings to UTF-8 and choose line endings.",
+            "Data",
+            "text",
+            "encoding utf-8 utf8 utf-16 latin windows-1252 line endings crlf lf mojibake text",
+        ),
+        (
+            "base64",
+            "Base64 encode or decode",
+            "Encode any file as Base64 text, or turn Base64 back into a file.",
+            "Data",
+            "data",
+            "base64 encode decode text binary data uri",
+        ),
+        (
+            "archive-create",
+            "Create an archive",
+            "Pack files into a ZIP, TAR or TAR.GZ archive.",
+            "Archives",
+            "archive",
+            "zip compress pack archive tar gz tgz create folder",
+        ),
+        (
+            "archive-extract",
+            "Extract an archive",
+            "Unpack ZIP, TAR, TAR.GZ and GZ files into a new folder, safely.",
+            "Archives",
+            "folder",
+            "unzip extract unpack decompress zip tar gz tgz open archive",
+        ),
+        (
+            "archive-convert",
+            "Convert archives",
+            "Repack a ZIP as TAR.GZ, or the other way round.",
+            "Archives",
+            "convert",
+            "zip tar gz tgz repack convert archive format",
+        ),
+        (
+            "audio-convert",
+            "Convert audio",
+            "Convert, trim, change volume, normalise, fade and resample audio.",
+            "Audio",
+            "audio",
+            "mp3 wav flac m4a aac alac aiff ogg convert audio music sound trim cut normalize volume fade sample rate mono stereo",
+        ),
+        (
+            "audio-merge",
+            "Join audio",
+            "Put audio files one after another in a single file.",
+            "Audio",
+            "pdf-merge",
+            "join merge combine concatenate audio songs tracks mp3 wav",
+        ),
+        (
+            "video-convert",
+            "Convert video",
+            "Re-encode, resize, compress or trim MP4 and MOV video (macOS).",
+            "Video",
+            "video",
+            "mp4 mov m4v video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut",
+        ),
+        (
+            "video-audio",
+            "Video to audio",
+            "Save the soundtrack of a video as M4A, WAV, FLAC and more.",
+            "Video",
+            "audio",
+            "extract audio from video soundtrack mp4 to mp3 m4a wav sound music",
+        ),
+        (
             "checksum",
             "Verify a file",
             "Calculate SHA-256 and compare an expected hash.",
@@ -268,28 +439,37 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
                 group,
                 icon,
                 keywords,
-                input_formats: match id {
-                    "animation" => vec!["gif"],
-                    "checksum" => vec!["any_regular_file"],
-                    id if id.starts_with("pdf-") => vec!["pdf"],
+                input_formats: match (id, crate::files::file_tool_formats(id)) {
+                    (_, Some((reads, _))) => reads,
+                    ("animation", _) => vec!["gif"],
+                    ("checksum", _) => vec!["any_regular_file"],
+                    (id, _) if id.starts_with("pdf-") => vec!["pdf"],
                     _ => inputs.clone(),
                 },
+                output_formats: crate::files::file_tool_formats(id)
+                    .map(|(_, writes)| writes)
+                    .unwrap_or_default(),
                 animation: if id == "animation" {
                     "gif_frames"
-                } else if id == "checksum" || id.starts_with("pdf-") {
-                    "any"
-                } else {
+                } else if image_tool(id) {
                     "static_only"
+                } else {
+                    "any"
                 },
             },
         )
         .collect()
+}
+/// Tools that work on decoded images, as opposed to PDFs and other files.
+fn image_tool(id: &str) -> bool {
+    id != "checksum" && !id.starts_with("pdf-") && crate::files::file_tool_formats(id).is_none()
 }
 pub fn compatible_tools(infos: &[ImageInfo]) -> Vec<ToolCapability> {
     tool_capabilities()
         .into_iter()
         .filter(|t| match t.id {
             "checksum" => true,
+            id if crate::files::file_tool_formats(id).is_some() => false,
             "animation" => false,
             id if id.starts_with("pdf-") => false,
             "resize" | "adjust" | "enhance" | "canvas" | "watermark" | "palette" | "icons"
@@ -341,6 +521,15 @@ mod tests {
         assert!(filtered.contains(&"convert"));
         assert_eq!(ids(&[]), vec!["checksum"]);
         assert!(!filtered.iter().any(|id| id.starts_with("pdf-")));
+        assert!(!filtered.contains(&"audio-convert") && !filtered.contains(&"data-convert"));
+        // Every file tool the worker runs is discoverable, with its formats.
+        for tool in tool_capabilities()
+            .iter()
+            .filter(|t| crate::files::file_tool_formats(t.id).is_some())
+        {
+            assert!(!tool.input_formats.is_empty(), "{}", tool.id);
+            assert_eq!(tool.animation, "any");
+        }
         let tools = tool_capabilities();
         let unique = tools
             .iter()
