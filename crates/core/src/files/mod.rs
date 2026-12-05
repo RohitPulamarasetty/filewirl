@@ -638,9 +638,13 @@ impl Context<'_> {
     ) -> Result<PathBuf, Error> {
         // System encoders may replace the staged file rather than write
         // through our handle, so size and sync it by path.
-        let staged = fs::File::open(stage.path())?;
-        staged.sync_all()?;
-        let bytes = staged.metadata()?.len();
+        // The handle closes before publishing: Windows refuses to rename a
+        // file that another handle still has open.
+        let bytes = {
+            let staged = fs::File::open(stage.path())?;
+            staged.sync_all()?;
+            staged.metadata()?.len()
+        };
         if bytes == 0 {
             return Err(Error::InvalidOutput);
         }

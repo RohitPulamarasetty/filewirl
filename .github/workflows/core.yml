@@ -33,9 +33,10 @@ jobs:
       - name: Select pinned Rust toolchain
         run: rustup show active-toolchain
       # The AVIF decoder (rav1d) assembles its x86 code with NASM.
-      - name: Install NASM (Linux)
+      - name: Install NASM and fonts (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y nasm
+        # Noto fonts let the PDF writer's multi-script test draw every script.
+        run: sudo apt-get update && sudo apt-get install -y nasm fonts-noto-core fonts-noto-cjk
       - name: Install NASM (macOS)
         if: runner.os == 'macOS'
         run: brew install nasm
