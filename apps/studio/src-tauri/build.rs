@@ -16,6 +16,7 @@ fn main() {
             "hash_files",
             "preview_image",
             "choose_images",
+            "choose_any_files",
             "choose_watermark",
             "choose_output_directory",
             "clear_selection",

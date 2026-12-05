@@ -6,16 +6,23 @@ UI state holds opaque file IDs rather than host paths.
 
 ## Studio workspace
 
-Home shows one section per file family (Images, PDF, Files), each with a link
-into that family's page, and its filter chips choose a family. Family pages
-group their tools into subgroups: Images into convert and compress, edit,
-create and privacy; PDF into arrange pages and optimise and protect. Home
-search covers every implemented operation by title, format and common
-intentions. Unsupported file families are not Studio navigation entries.
-Favourite and recent collections persist locally; Home search and filters
-survive a visit to a tool. Images dropped on Home open the image tools; PDFs
-dropped on Home (or a Finder Open of PDFs) open Organise PDF pages with those
-documents; a mixed drop is refused with an explanation.
+Home is built for discovery rather than listing every operation: a
+prominent search (“What would you like to do?”), a universal drop target
+with one Choose files button, six popular tools across images and PDFs,
+favourites when there are any, the implemented file families with their tool
+counts, and the three most recent History entries (repeatable in one click).
+All tools is the complete, filterable catalogue: one section per family
+(Images, PDF, Files) with search, family chips and All/Favourites/Recent
+collections; family pages group their tools into subgroups. Unsupported file
+families are not navigation entries. Favourites and recent tools are one
+local store shared by Home, the catalogue and search.
+
+Choose files and drops on Home accept images or PDFs. Images open the image
+category with “Suggested for these images” (compatible quick actions chosen
+by file count: compress, convert, resize, crop for one image; combine, images
+to PDF and batch tools for several) above every compatible tool. PDFs open
+Organise PDF pages with those documents; a mixed choice or drop is refused
+with an explanation rather than silently split.
 
 Back/Forward buttons, Alt+Left/Right and Command/Control+[ / ] restore the
 visited tool and its processing settings. History is bounded to 40 entries and
@@ -52,14 +59,13 @@ combobox; other form controls retain native semantics with shared styling.
 elevation, motion) and the shared control styles for both themes; reduced
 motion zeroes transition durations. Operations use one coloured tile family,
 `OperationIcon.svelte`, which `scripts/sync-website-tools.py` also renders for
-the website catalogue. Navigation glyphs stay monochrome. Home groups tools
-into intent shelves; search requires every word to match and otherwise falls
-back to ranked partial matches.
+the website catalogue. Navigation glyphs stay monochrome.
 
 Settings groups common choices first (theme, interface size, where copies
 go, history, Wirl) as labelled rows; keyboard shortcuts sit in a collapsed
 section. Command/Control 1–5 open Home, Images, PDF, File utilities and
-History in sidebar order.
+History. Command/Control K focuses Home search on Home and opens the search
+palette everywhere else; the sidebar Search entry opens the same palette.
 
 Command+ / Command− / Command 0 on macOS, and Control on Windows and Linux,
 scale the whole interface between 75% and 200% using native webview zoom
@@ -197,16 +203,38 @@ and Search Console ownership; local checks do not establish field Core Web Vital
 
 ## Search
 
-One offline search engine (`apps/studio/src/search.ts`) serves Home, the
-category pages and the sidebar (⌘K / Ctrl K, Enter opens the best match). It
-matches titles, registry keywords, input formats and an everyday-word synonym
-table, tolerates typos (Damerau–Levenshtein, one edit for 4–5 letters, two
-from 6) and partial words, and steers between image and PDF tools from words
-such as “photo” or “pages”. Requests it understands carry settings that the
-opened tool shows before anything runs: “png to jpg” opens Convert images
-saving as JPEG, “below 100 KB” opens Compress images with that limit, “50%”
-or “1080 px wide” opens Resize images. Formats and categories that are not
-implemented yet (HEIC, AVIF, video, audio, documents, archives) produce a
-short explanation instead of an empty list. Page requests such as “remove
-pages 3 to 5” open the PDF organiser; nothing is removed until the user saves.
-`scripts/check-search.mjs` holds the relevance contracts.
+Search is deterministic and offline: no model, service or network. One engine
+(`apps/studio/src/search.ts`) serves Home, the ⌘K / Ctrl K palette and the
+All tools catalogue. A request is normalised (case, accents, apostrophes,
+“jpeg xl”, “kilobytes”, number words, “iPhone photo” → HEIC), split into
+words with light plural stemming, then matched against titles, registry
+keywords, input formats and an everyday-word synonym table. Typos are
+tolerated (Damerau–Levenshtein, one edit for 4–5 letters, two from 6), as are
+prefixes and extra words; generic verbs such as “make” or “convert” only count
+when nothing more specific was said. Words such as “photo” or “pages” steer
+between image and PDF tools, and weak coincidental matches are pruned.
+
+Understood requests carry settings that the opened tool shows for review,
+never runs: “png to jpg” and “heic jpg” (Convert images, JPEG), “under 100
+KB” (Compress images, target size), “1920x1080” (Resize to fit), “50%” or
+“1080 px wide”, “3x3 instagram grid” or “nine pieces” (Split image grid),
+“combine photos vertically” or “collage” (Combine images arrangement), and
+“delete pages 2 to 5” (Organise PDF pages with those pages selected; in
+Organise, numbers are positions on the combined page board). Work Filewirl
+does not do yet — video, audio, Office documents, archives, data formats,
+OCR, QR codes, background removal, upscaling, PDF editing and conversion,
+signing, batch renaming, duplicate finding — gets a short honest notice, the
+closest working tool where one exists, and otherwise links to browse a
+family. Each outcome carries a confidence; low-confidence requests suggest
+families instead of guessing.
+
+The palette is a modal dialog (focus returns where it was on Escape) holding
+an ARIA combobox: arrows move, Enter opens, results highlight matched words,
+the first high-confidence result is marked Best match, at most seven results
+show with “Show all N matching tools” leading to All tools, and empty
+searches list recent, favourite and popular tools plus pages to go to.
+`scripts/search-corpus.mjs` holds 160+ realistic requests (misspellings,
+informal wording, word order, units, page ranges, unsupported work); every one
+must pass, and `scripts/check-search.mjs` reports how often the intended tool
+is first or in the top three, checks parameters independently and bounds
+query time over a 5,000-tool catalogue. New tools add their phrasings there.

@@ -11,8 +11,10 @@
   type Cell = { x: number; y: number; width: number; height: number; scaled_width: number; scaled_height: number; offset_x: number; offset_y: number };
   type Sheet = { width: number; height: number; cells: Cell[]; label_height: number; font_px: number; size: number; reduced: boolean; columns: number; rows: number };
   type Saved = { id: string; name: string; width: number; height: number; images: number; bytes: number };
-  let { files, onchoose, onsaved, active = true, busy = $bindable(false) } = $props<{
+  let { files, onchoose, onsaved, active = true, busy = $bindable(false), request } = $props<{
     files: FileItem[];
+    /** An arrangement understood from search (“combine photos vertically”); shown for review. */
+    request?: { layout?: string; columns?: number };
     onchoose: (append?: boolean) => void;
     onsaved?: (saved: Saved, options: Record<string, unknown>) => void;
     active?: boolean;
@@ -46,6 +48,14 @@
     try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch { /* Remembering settings is optional. */ }
   });
   const preset = $derived(layout === "grid" && labels ? "sheet" : layout);
+  $effect(() => {
+    if (!request?.layout) return;
+    const { layout: wanted, columns: c } = request;
+    untrack(() => {
+      choosePreset(wanted);
+      if (c && (wanted === "grid" || wanted === "sheet")) columns = c;
+    });
+  });
   function choosePreset(value: string) {
     if (busy) return;
     if (value === "sheet") { layout = "grid"; labels = true; }

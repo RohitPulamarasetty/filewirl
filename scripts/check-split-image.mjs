@@ -80,14 +80,15 @@ try {
       page.on("pageerror", (e) => errors.push(e.message));
       await page.goto(base);
       await page.waitForLoadState("networkidle");
-      await page.getByRole("heading", { name: "Your files, made simple.", exact: true }).waitFor();
-      // Found from an everyday request.
-      await page.getByLabel("Find the right tool").fill("cut photo into 9 squares");
-      await page.locator('.catalog-open[aria-label^="Split image"]').first().click();
+      await page.getByRole("heading", { name: "What would you like to do?", exact: true }).waitFor();
+      // Found from an everyday request, with the grid it asked for.
+      await page.getByRole("combobox", { name: "Find the right tool" }).fill("cut photo into 9 squares");
+      assert.match((await page.getByRole("option").first().textContent()).trim(), /^Split image.*3 × 3 grid/);
+      await page.keyboard.press("Enter");
       await page.getByRole("heading", { name: "Split image", exact: true }).waitFor();
       await page.getByRole("button", { name: "Choose image", exact: true }).click();
-      // The default 2 × 2 grid, drawn from the engine's own plan.
-      await page.locator(".split-tile").nth(3).waitFor();
+      // The understood 3 × 3 grid, drawn from the engine's own plan.
+      await page.locator(".split-tile").nth(8).waitFor();
       const planOf = () => page.evaluate(() => { const call = window.__calls.filter((c) => c[0] === "split_layout").at(-1); return window.__plan(call[1].id, call[1].options); });
       const drawn = async () => {
         const zoom = await page.locator(".split-stage").evaluate((e, w) => parseFloat(e.style.width) / w, (await planOf()).width);

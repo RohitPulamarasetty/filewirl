@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tools, findTools } from "./tools";
+  import { tools } from "./tools";
   import ToolCatalog from "./ToolCatalog.svelte";
   import FormatPicker, { type FormatChoice } from "./FormatPicker.svelte";
   import OperationIcon, { operationHue } from "./OperationIcon.svelte";
@@ -7,7 +7,7 @@
   import ImagesPdfWorkspace from "./ImagesPdfWorkspace.svelte";
   import CombineWorkspace from "./CombineWorkspace.svelte";
   import SplitWorkspace from "./SplitWorkspace.svelte";
-  import { searchTools, type SearchParams } from "./search";
+  import type { SearchParams } from "./search";
   import AnimationWorkspace from "./AnimationWorkspace.svelte";
   import MetadataPanel from "./MetadataPanel.svelte";
   import type { MetadataPolicy, MetadataReport } from "./metadata";
@@ -30,7 +30,10 @@
   import { applyScale, clampScale, maxScale, minScale, modKey, savedScale, scaleShortcut, stepScale } from "./interfaceScale";
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
   import PdfToolsWorkspace, { type PdfSaveRecord } from "./PdfToolsWorkspace.svelte";
-  import HistoryWorkspace, { type HistoryEntry } from "./HistoryWorkspace.svelte";
+  import HistoryWorkspace, { type HistoryEntry, type HistoryView } from "./HistoryWorkspace.svelte";
+  import ToolSearch, { type Destination } from "./ToolSearch.svelte";
+  import CommandPalette from "./CommandPalette.svelte";
+  import { toolPrefs, noteUse, POPULAR } from "./toolPrefs.svelte";
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -525,9 +528,9 @@
     if(id==="animation"){navigateTool(3);return;}
     if(id==="checksum"){navigateTool(2);return;}
     if(id==="images-pdf"){navigateTool(7);return;}
-    if(id==="combine"){navigateTool(8);return;}
-    if(id==="split"){navigateTool(9);return;}
-    if(pdfToolIds.includes(id)){navigateTool(6);pdfMode=id;return;}
+    if(id==="combine"){combinePreset=params?.layout?{...params}:undefined;navigateTool(8);return;}
+    if(id==="split"){splitPreset=params?.columns&&params?.rows?{columns:params.columns,rows:params.rows}:undefined;navigateTool(9);return;}
+    if(pdfToolIds.includes(id)){pdfPagesPreset=params?.pages;navigateTool(6);pdfMode=id;return;}
     if(!toolRegistry.some(t=>t.id===id))return;
     remember();navigateTool(0,false);imageToolId=id;needsTool=false;
     resize=false;cropping=false;redacting=false;redactSelected=null;rotate=0;flipH=false;flipV=false;
@@ -553,7 +556,8 @@
     if(params?.format&&["webp","png","jpeg","avif","jxl",...(onMac?["heic"]:[]),"tiff","bmp","ico","gif"].includes(params.format)){format=params.format as Format;understood.push(`saving as ${params.format.toUpperCase()}`);}
     if(params?.targetKB&&id==="compress"){targetEnabled=true;targetKB=params.targetKB;understood.push(`a ${params.targetKB} KB limit`);}
     if(params?.percent&&id==="resize"){resizeMode="percent";percent=params.percent;understood.push(`${params.percent}% size`);}
-    if(params?.width&&id==="resize"){resizeMode="width";width=params.width;understood.push(`${params.width} px wide`);}
+    if(params?.width&&params?.height&&id==="resize"){resizeMode="fit";width=params.width;height=params.height;understood.push(`fitting within ${params.width} × ${params.height} px`);}
+    else if(params?.width&&id==="resize"){resizeMode="width";width=params.width;understood.push(`${params.width} px wide`);}
     status=`${toolRegistry.find(t=>t.id===id)?.title??"Image tools"} is ready${understood.length?` with ${understood.join(" and ")}. Check the settings before saving`:""}.`;
   }
   let imagePdf = $state(false);
@@ -568,6 +572,13 @@
   let pdfSmoke = $state(false);
   $effect(()=>{if(imagePdf)pdfOpened=true;});
   let home = $state(true);
+  /** The complete, filterable catalogue of every implemented tool. */
+  let allTools = $state(false);
+  let searchOpen = $state(false), homeQuery = $state(""), homeSearch = $state<HTMLInputElement>();
+  /** Settings a search understood for tools with their own workspace; shown for review. */
+  let splitPreset = $state<{ columns: number; rows: number } | undefined>(),
+    combinePreset = $state<SearchParams | undefined>(),
+    pdfPagesPreset = $state<string | undefined>();
   let settings = $state(false);
   let activity = $state(false);
   let utilities = $state(false);
@@ -885,7 +896,7 @@
   function acceptImages(picked: FileItem[]) {
     if (picked.map((f) => f.id).join() === files.map((f) => f.id).join())
       return;
-    const fromHome=home;
+    const fromHome=home||allTools;
     clearPreviewCache();
     editedPreview = null;
     showingEdit = false;
@@ -905,6 +916,7 @@
     after = false;
     activity = false;
     home = false;
+    allTools = false;
     settings = false;
     status = files.length
       ? `${files.length} image${files.length === 1 ? "" : "s"} selected.`
@@ -982,6 +994,58 @@
       choosing = false;
     }
   }
+  /** Home's universal chooser: images open the image tools, PDFs the page organiser. */
+  async function chooseAny() {
+    choosing = true;
+    error = "";
+    let pdfs = false;
+    try {
+      const picked = await invoke<{ kind: "images"; files: FileItem[] } | { kind: "pdfs"; count: number } | { kind: "cancelled" }>("choose_any_files");
+      if (picked.kind === "images") acceptImages(picked.files);
+      else if (picked.kind === "pdfs") pdfs = true;
+    } catch (e) {
+      error = message(e);
+    } finally {
+      choosing = false;
+    }
+    // The PDF workspace collects the chosen documents once it opens.
+    if (pdfs) activateImageTool("pdf-organize");
+  }
+  /** Search and palette destinations. */
+  function go(to: Destination, query = "") {
+    const index = { home: 4, all: 10, images: 0, pdf: 6, utilities: 2, history: 1, settings: 5 }[to];
+    if (to === "all") { catalogQuery = query; catalogGroup = "All"; catalogFilter = "All tools"; }
+    navigateTool(index);
+  }
+  /** Local History powers Home's recently used list; nothing leaves the computer. */
+  let recentRuns = $state<HistoryEntry[]>([]);
+  $effect(() => {
+    if (!home) return;
+    historyVersion;
+    void invoke<HistoryView>("history_list").then((view) => { recentRuns = view?.entries?.slice(0, 3) ?? []; }).catch(() => { recentRuns = []; });
+  });
+  const homeFamilies = $derived([
+    { to: "images" as Destination, title: "Images", icon: "image", count: toolRegistry.filter((t) => t.group !== "PDF" && t.group !== "Utilities").length },
+    { to: "pdf" as Destination, title: "PDF", icon: "pdf", count: pdfToolIds.length },
+    { to: "utilities" as Destination, title: "File utilities", icon: "checksum", count: toolRegistry.filter((t) => t.group === "Utilities").length },
+  ]);
+  const popularTools = POPULAR.map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t);
+  const favouriteTools = $derived(toolPrefs.favourites.map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t));
+  /** File-first: the most useful next steps for what was chosen, when compatible. */
+  const suggestedTools = $derived.by(() => {
+    if (!files.length) return [];
+    const order = files.length === 1 ? ["compress", "convert", "resize", "crop", "metadata", "split"] : ["combine", "images-pdf", "compress", "convert", "resize", "metadata"];
+    return order.filter((id) => !allowedTools || allowedTools.includes(id)).slice(0, 5).map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t);
+  });
+  const relativeTime = (ms: number) => {
+    const minutes = Math.round((Date.now() - ms) / 60000);
+    if (minutes < 1) return "just now";
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} h ago`;
+    const days = Math.round(hours / 24);
+    return days === 1 ? "yesterday" : `${days} days ago`;
+  };
   async function inspectMetadata() {
     if (busy || choosing || !metadataTarget) return;
     const id = metadataTarget;
@@ -1457,6 +1521,8 @@
     return {
       index: home
         ? 4
+        : allTools
+          ? 10
         : settings
           ? 5
           : imagePdf
@@ -1512,12 +1578,7 @@
     interfaceScale = await applyScale(interfaceScale);
   }
   let toolSearch = $state("");
-  const quickSearch = $derived(searchTools(toolSearch, toolRegistry));
-  let searchInput: HTMLInputElement;
   let navigationButton: HTMLButtonElement;
-  function matchesTool(text: string) {
-    return text.toLowerCase().includes(toolSearch.trim().toLowerCase());
-  }
   function navigateTool(index: number, record=true) {
     if (busy || utilityBusy || choosing) return;
     if(record)remember();
@@ -1530,6 +1591,7 @@
     if (index === 6 && !pdfTools) pdfMode = "";
     pdfTools = index === 6;
     home = index === 4;
+    allTools = index === 10;
     settings = index === 5;
     animations = index === 3;
     utilities = index === 2;
@@ -1571,8 +1633,9 @@
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
       if (event.key.toLowerCase() === "k") {
         event.preventDefault();
-        sidebarCollapsed = false;
-        void tick().then(() => searchInput?.focus());
+        // Home has its own prominent search; everywhere else opens the palette.
+        if (home && homeSearch && !searchOpen) homeSearch.focus();
+        else searchOpen = !searchOpen;
       } else if (/^[1-5]$/.test(event.key)) {
         event.preventDefault();
         // Home, Images, PDF, File utilities, History: the sidebar order.
@@ -1871,7 +1934,7 @@
 
 <div
   class:dark
-  class:image-workspace={!needsTool && !imagePdf && !combineImages && !splitImage && !pdfTools && !home && !settings && !animations &&
+  class:image-workspace={!needsTool && !imagePdf && !combineImages && !splitImage && !pdfTools && !home && !allTools && !settings && !animations &&
     !utilities &&
     !activity &&
     files.length > 0}
@@ -1910,40 +1973,29 @@
         <path d="m5 5 10 10M15 5 5 15" />
       </svg>
     </button>
-    <div class="tool-search">
-      <input
-        bind:this={searchInput}
-        bind:value={toolSearch}
-        onkeydown={(e)=>{const hit=quickSearch.results[0];if(e.key==="Enter"&&toolSearch.trim()&&hit&&!busy&&!utilityBusy&&!choosing){e.preventDefault();remember();activateImageTool(hit.tool.id,hit.params);toolSearch="";}}}
-        type="search"
-        aria-label="Find a tool"
-        placeholder="Find a tool…"
-      />
+    <button class="tool-search" onclick={() => (searchOpen = true)} aria-keyshortcuts={modKey === "⌘" ? "Meta+K" : "Control+K"} title={`Search (${modKey} K)`}>
+      <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.6" /><path d="m13 13 4 4" /></svg>
+      <span class="nav-label">Search</span>
       <kbd aria-hidden="true">{modKey} K</kbd>
-    </div>
+    </button>
     <nav class="tool-navigation" aria-label="File tools">
       {#each tools as tool}
-        {#if findTools(toolSearch).includes(tool)}
-          {#if tool.index === 0}<p class="nav-caption">Categories</p>{/if}
-          {#if tool.index === 1}<p class="nav-caption">Activity</p>{/if}
-          <button
-            aria-label={tool.title}
-            title={tool.title}
-            class:active={tool.index === 4 ? home : !home && !settings && (tool.index === 2 ? utilities : tool.index === 1 ? activity : tool.index === 6 ? pdfTools : !utilities && !activity && !pdfTools)}
-            disabled={busy || utilityBusy || choosing}
-            onclick={() => navigateTool(tool.index)}
-          >
-            <NavIcon kind={tool.icon} /><span class="nav-label">{tool.title}</span>
-            {#if tool.index === 0 && files.length}<span class="count">{files.length}</span>{/if}
-            {#if tool.index === 1 && results.length}<span class="count">{results.length}</span>{/if}
-          </button>
-        {/if}
+        {@const current = tool.index === 4 ? home : tool.index === 10 ? allTools : !home && !allTools && !settings && (tool.index === 2 ? utilities : tool.index === 1 ? activity : tool.index === 6 ? pdfTools : !utilities && !activity && !pdfTools)}
+        {#if tool.index === 0}<p class="nav-caption">Categories</p>{/if}
+        {#if tool.index === 1}<p class="nav-caption">Activity</p>{/if}
+        <button
+          aria-label={tool.title}
+          title={tool.title}
+          aria-current={current ? "page" : undefined}
+          class:active={current}
+          disabled={busy || utilityBusy || choosing}
+          onclick={() => navigateTool(tool.index)}
+        >
+          <NavIcon kind={tool.icon} /><span class="nav-label">{tool.title}</span>
+          {#if tool.index === 0 && files.length}<span class="count">{files.length}</span>{/if}
+          {#if tool.index === 1 && results.length}<span class="count">{results.length}</span>{/if}
+        </button>
       {/each}
-      {#if toolSearch.trim()}{#each quickSearch.results.slice(0,6) as hit (hit.tool.id)}<button class="nav-operation" disabled={busy||utilityBusy||choosing} onclick={()=>{remember();activateImageTool(hit.tool.id,hit.params);toolSearch="";}}><OperationIcon kind={hit.tool.icon} size={18}/><span class="nav-label">{hit.tool.title}{#if hit.summary}<small class="nav-hint"> · {hit.summary}</small>{/if}</span></button>{/each}{/if}
-      {#if toolSearch.trim() && quickSearch.notice}<p class="search-empty" role="status">{quickSearch.notice}</p>
-      {:else if toolSearch && !findTools(toolSearch).length && !quickSearch.results.length}
-        <p class="search-empty" role="status">No matching tool.</p>
-      {/if}
     </nav>
     <div class="sidebar-bottom">
       <div class="appearance-controls">
@@ -1981,6 +2033,7 @@
       </button><span class="development">Development build · 0.1.0</span>
     </div>
   </aside>
+  <CommandPalette bind:open={searchOpen} disabled={busy || utilityBusy || choosing} onselect={activateImageTool} onnavigate={go} />
   <PanelHandle label="Navigation width" bind:value={navWidth} min={192} max={280} initial={216} storageKey="filewirl-nav-width"/>
   <main id="workspace">
     <header class="topbar">
@@ -2008,6 +2061,7 @@
       <div class="history-actions"><button aria-label="Go back" title={`Go back (${modKey} [)`} onclick={()=>travel()} disabled={!history.length||busy||utilityBusy||choosing}><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button><button aria-label="Go forward" title={`Go forward (${modKey} ])`} onclick={()=>travel(true)} disabled={!future.length||busy||utilityBusy||choosing}><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button></div>
       <nav class="breadcrumb" aria-label="Location">
         {#if home}<span aria-current="page">Home</span>
+        {:else if allTools}<span aria-current="page">All tools</span>
         {:else if settings}<span aria-current="page">Settings</span>
         {:else if activity}<span aria-current="page">{tools.find(t=>t.index===1)?.title}</span>
         {:else if utilities}<span aria-current="page">File utilities</span>
@@ -2028,20 +2082,58 @@
         />
       </div>{/if}
     {#if home}
-      <section class="home-hero">
-        <div class="home-intro"><h1 tabindex="-1">Your files, made simple.</h1>
-          <p>Convert, compress, edit and organise images and PDFs right on your computer. Nothing is uploaded, and your originals are never changed.</p></div>
-        <section class="home-drop" aria-label="Add files">
-          <div class="drop-art" aria-hidden="true"><span class="sheet s1"></span><span class="sheet s2"></span><span class="sheet s3"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V6m-4 4 4-4 4 4M6 18.5h12"/></svg></span></div>
-          <div><strong>Drop files to see what you can do.</strong><p>Images open the image tools; PDFs open the page organiser.</p></div>
-          <div class="home-drop-actions">
-            <button class="choose" onclick={()=>choose()} disabled={choosing}>Choose images</button>
-            <button class="secondary" onclick={()=>{remember();activateImageTool("pdf-organize");}} disabled={choosing||busy||utilityBusy}>Choose PDFs</button>
+      <div class="home">
+        <h1 tabindex="-1" class="home-title">What would you like to do?</h1>
+        <ToolSearch bind:query={homeQuery} bind:input={homeSearch} disabled={busy || utilityBusy || choosing} onselect={activateImageTool} onnavigate={go} />
+        <section class="home-drop" class:hover={dropState === "hover"} aria-label="Add files">
+          <svg class="home-drop-icon" viewBox="0 0 40 40" width="46" height="46" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="13" y="6" width="21" height="21" rx="5.5" /><path d="M27 27v1.5a5.5 5.5 0 0 1-5.5 5.5h-10A5.5 5.5 0 0 1 6 28.5v-10A5.5 5.5 0 0 1 11.5 13H13" /></svg>
+          <strong>{dropState === "hover" ? `Drop ${dropCount === 1 ? "it" : `${dropCount} files`} to see what you can do` : "Drop any supported file here"}</strong>
+          <p>We’ll find the right tools for you. Images and PDFs work today.</p>
+          <button class="choose" onclick={chooseAny} disabled={choosing || busy || utilityBusy}>Choose files</button>
+        </section>
+        {#if error}<div role="alert" class="error">{error}</div>{/if}
+        <section class="home-section" aria-labelledby="home-popular">
+          <h2 id="home-popular">Popular tools</h2>
+          <div class="home-tools">
+            {#each popularTools as tool (tool.id)}
+              <button class="home-tool" style={`--op:${operationHue[tool.icon] ?? "var(--accent)"}`} disabled={busy || utilityBusy || choosing} onclick={() => { noteUse(tool.id); activateImageTool(tool.id); }}>
+                <OperationIcon kind={tool.icon} size={34} /><span>{tool.title}</span>
+              </button>
+            {/each}
           </div>
         </section>
-      </section>
-      {#if error}<div role="alert" class="error">{error}</div>{/if}
-      <ToolCatalog layout="home" onselect={activateImageTool} onopen={(family)=>{remember();navigateTool(family==="images"?0:family==="pdf"?6:2);}} disabled={busy||utilityBusy||choosing} bind:query={catalogQuery} bind:group={catalogGroup} bind:filter={catalogFilter}/>
+        {#if favouriteTools.length}<section class="home-section" aria-labelledby="home-favourites">
+            <h2 id="home-favourites">Favourites</h2>
+            <div class="home-chips">
+              {#each favouriteTools as tool (tool.id)}<button class="recent-chip" disabled={busy || utilityBusy || choosing} onclick={() => { noteUse(tool.id); activateImageTool(tool.id); }}><OperationIcon kind={tool.icon} size={20} />{tool.title}</button>{/each}
+            </div>
+          </section>{/if}
+        <section class="home-section" aria-labelledby="home-types">
+          <div class="home-section-head"><h2 id="home-types">Explore by file type</h2><button class="text-link" onclick={() => go("all")} disabled={busy || utilityBusy || choosing}>All {toolRegistry.length} tools</button></div>
+          <div class="home-families">
+            {#each homeFamilies as family (family.to)}
+              <button class={`home-family family-${family.to}`} onclick={() => go(family.to)} disabled={busy || utilityBusy || choosing}>
+                <OperationIcon kind={family.icon} size={30} /><strong>{family.title}</strong><small>{family.count} {family.count === 1 ? "tool" : "tools"}</small>
+              </button>
+            {/each}
+          </div>
+        </section>
+        <section class="home-section" aria-labelledby="home-recent">
+          <div class="home-section-head"><h2 id="home-recent">Recently used</h2>{#if recentRuns.length}<button class="text-link" onclick={() => go("history")} disabled={busy || utilityBusy || choosing}>View history</button>{/if}</div>
+          {#if recentRuns.length}<ul class="home-recent">
+              {#each recentRuns as run (run.id)}<li>
+                  <button onclick={() => repeatFromHistory(run)} disabled={busy || utilityBusy || choosing} aria-label={`Use ${run.title} again, ${run.files} ${run.files === 1 ? "file" : "files"} processed ${relativeTime(run.at_ms)}`}>
+                    <OperationIcon kind={toolRegistry.find((t) => t.id === run.operation)?.icon ?? "convert"} size={30} />
+                    <span><strong>{run.title}</strong><small>{run.files} {run.files === 1 ? "file" : "files"} processed · {relativeTime(run.at_ms)}</small></span>
+                    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" /></svg>
+                  </button>
+                </li>{/each}
+            </ul>{:else}<p class="home-empty">Files you process will appear here, so you can repeat a task in one click. History stays on this computer.</p>{/if}
+        </section>
+      </div>
+    {:else if allTools}
+      <section class="heading"><div><h1 tabindex="-1">All tools</h1><p>Every tool Filewirl offers today. Search by task or format, or filter by file type.</p></div></section>
+      <ToolCatalog layout="all" onselect={activateImageTool} onopen={(family)=>{remember();navigateTool(family==="images"?0:family==="pdf"?6:2);}} disabled={busy||utilityBusy||choosing} bind:query={catalogQuery} bind:group={catalogGroup} bind:filter={catalogFilter}/>
     {:else if settings}
       <section class="heading"><div><p class="eyebrow">MAKE IT YOURS</p><h1 tabindex="-1">Settings</h1>
         <p>Simple defaults, with control when you need it.</p></div></section>
@@ -2076,14 +2168,14 @@
       </section>
     {/if}
     {#if pdfOpened || imagePdf}<div hidden={!imagePdf}><ImagesPdfWorkspace {files} onchoose={(append=false)=>choose(append)} onsaved={(saved)=>recordHistory({operation:"images-pdf",title:"Images to PDF",files:files.length,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy} smoke={pdfSmoke}/></div>{/if}
-    {#if combineOpened || combineImages}<div hidden={!combineImages}><CombineWorkspace {files} active={combineImages} onchoose={(append=false)=>choose(append)} onsaved={(saved)=>recordHistory({operation:"combine",title:"Combine images",files:saved.images,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:saved.width,height:saved.height}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
-    {#if splitOpened || splitImage}<div hidden={!splitImage}><SplitWorkspace {files} active={splitImage} onchoose={()=>choose(false)} onsaved={(saved,file)=>recordHistory({operation:"split",title:"Split image",files:1,failed:0,cancelled:false,input_formats:[file.info.format],input_bytes:file.info.bytes??0,outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
+    {#if combineOpened || combineImages}<div hidden={!combineImages}><CombineWorkspace {files} active={combineImages} request={combinePreset} onchoose={(append=false)=>choose(append)} onsaved={(saved)=>recordHistory({operation:"combine",title:"Combine images",files:saved.images,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:saved.width,height:saved.height}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
+    {#if splitOpened || splitImage}<div hidden={!splitImage}><SplitWorkspace {files} active={splitImage} preset={splitPreset} onchoose={()=>choose(false)} onsaved={(saved,file)=>recordHistory({operation:"split",title:"Split image",files:1,failed:0,cancelled:false,input_formats:[file.info.format],input_bytes:file.info.bytes??0,outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
     {#if pdfTools || pdfToolsOpened}<div hidden={!pdfTools}>
       {#if !pdfMode}<section class="heading"><div><h1 tabindex="-1">PDF tools</h1><p>Arrange, compress and protect documents. Every tool works on copies, offline.</p></div></section>
         <ToolCatalog allowed={pdfToolIds} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
-      <div hidden={!pdfMode}><PdfToolsWorkspace mode={pdfWorkspaceMode} active={pdfTools && !!pdfMode} bind:busy={utilityBusy} onsaved={recordPdf}/></div>
+      <div hidden={!pdfMode}><PdfToolsWorkspace mode={pdfWorkspaceMode} pages={pdfPagesPreset} active={pdfTools && !!pdfMode} bind:busy={utilityBusy} onsaved={recordPdf}/></div>
     </div>{/if}
-    {#if !imagePdf && !combineImages && !splitImage && !home && !settings && !utilities && !animations && !pdfTools}
+    {#if !imagePdf && !combineImages && !splitImage && !home && !allTools && !settings && !utilities && !animations && !pdfTools}
       <section class="heading">
         <div>
           {#if selectedTool && !needsTool && !activity}<span class="heading-icon"><OperationIcon kind={selectedTool.icon} size={36} /></span>{/if}
@@ -2099,6 +2191,7 @@
         </button>{/if}
       </section>
       {#if error}<div role="alert" class="error">{error}</div>{/if}
+      {#if needsTool&&!activity&&suggestedTools.length}<section class="suggested-tools" aria-labelledby="suggested-heading"><h2 id="suggested-heading">Suggested for {files.length === 1 ? "this image" : `these ${files.length} images`}</h2><div class="home-chips">{#each suggestedTools as tool (tool.id)}<button class="recent-chip" disabled={busy||utilityBusy||choosing||checkingTools} onclick={()=>{noteUse(tool.id);activateImageTool(tool.id);}}><OperationIcon kind={tool.icon} size={20} />{tool.title}</button>{/each}</div></section>{/if}
       {#if needsTool&&!activity}<div class="category-intro"><button class="preview-edit" onclick={()=>{remember();needsTool=false;imageToolId="all";if(matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;}}>Full image editor</button><p>Choose a focused tool below, or combine edits in one workspace.</p></div><ToolCatalog bind:query={imageQuery} allowed={(allowedTools??toolRegistry.map(t=>t.id)).filter(id=>id!=="checksum"&&!pdfToolIds.includes(id))} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>
       {:else if activity}
         {#if results.length}<section class="session" aria-label="Completed files">
