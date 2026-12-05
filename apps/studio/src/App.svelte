@@ -539,7 +539,7 @@
     if(id==="images-pdf"){navigateTool(7);return;}
     if(id==="combine"){combinePreset=params?.layout?{...params}:undefined;navigateTool(8);return;}
     if(id==="split"){splitPreset=params?.columns&&params?.rows?{columns:params.columns,rows:params.rows}:undefined;navigateTool(9);return;}
-    if(pdfToolIds.includes(id)){pdfPagesPreset=params?.pages;waitingPdfs=0;navigateTool(6);pdfMode=id;return;}
+    if(pdfToolIds.includes(id)){pdfPagesPreset=params?.pages;pdfFormatPreset=params?.format;waitingPdfs=0;navigateTool(6);pdfMode=id;return;}
     if(!toolRegistry.some(t=>t.id===id))return;
     remember();navigateTool(0,false);imageToolId=id;needsTool=false;
     resize=false;cropping=false;redacting=false;redactSelected=null;rotate=0;flipH=false;flipV=false;
@@ -587,7 +587,8 @@
   /** Settings a search understood for tools with their own workspace; shown for review. */
   let splitPreset = $state<{ columns: number; rows: number } | undefined>(),
     combinePreset = $state<SearchParams | undefined>(),
-    pdfPagesPreset = $state<string | undefined>();
+    pdfPagesPreset = $state<string | undefined>(),
+    pdfFormatPreset = $state<string | undefined>();
   let settings = $state(false);
   let activity = $state(false);
   let utilities = $state(false);
@@ -2228,7 +2229,7 @@
     {#if pdfTools || pdfToolsOpened}<div hidden={!pdfTools}>
       {#if !pdfMode}<section class="heading"><div><h1 tabindex="-1">PDF tools</h1><p>Arrange, compress and protect documents. Every tool works on copies, offline.</p></div></section>
         <ToolCatalog allowed={pdfToolIds} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
-      <div hidden={!pdfMode}><PdfToolsWorkspace mode={pdfWorkspaceMode} pages={pdfPagesPreset} active={pdfTools && !!pdfMode} bind:busy={utilityBusy} onsaved={recordPdf}/></div>
+      <div hidden={!pdfMode}><PdfToolsWorkspace mode={pdfWorkspaceMode} pages={pdfPagesPreset} format={pdfFormatPreset} active={pdfTools && !!pdfMode} bind:busy={utilityBusy} onsaved={recordPdf}/></div>
     </div>{/if}
     {#if !imagePdf && !combineImages && !splitImage && !home && !allTools && !settings && !utilities && !animations && !pdfTools}
       <section class="heading">

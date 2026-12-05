@@ -19,6 +19,7 @@
     "pdf-merge": "#c2410c",
     "pdf-split": "#be185d",
     "pdf-extract": "#b42318",
+    "pdf-images": "#9f1239",
     lock: "#1d4ed8",
     unlock: "#0e7490",
     redact: "#b45309",
@@ -149,6 +150,12 @@
       <path d="M12 12v1.6m0 0-4.2 2.4m4.2-2.4 4.2 2.4" />
       <rect x="4.6" y="15.4" width="4.6" height="4" rx=".9" stroke-opacity=".75" />
       <rect x="14.8" y="15.4" width="4.6" height="4" rx=".9" stroke-opacity=".75" />
+    {:else if kind === "pdf-images"}
+      <rect x="4.6" y="4.8" width="7.4" height="9.4" rx="1.1" fill="#fff" stroke="none" />
+      <path d="M6.4 8h3.8M6.4 10.4h2.6" stroke="var(--op)" stroke-width="1.3" />
+      <rect x="10.6" y="10.4" width="8.8" height="8.8" rx="1.6" stroke-opacity=".85" />
+      <path d="m11.4 17.8 2.6-2.8 1.8 1.8 1.2-1.2 1.8 1.8" />
+      <circle cx="16.8" cy="13" r=".9" fill="#fff" stroke="none" />
     {:else if kind === "pdf-extract"}
       <rect x="5" y="5.4" width="9" height="11.6" rx="1.3" stroke-opacity=".6" />
       <rect x="10.2" y="8.6" width="8.8" height="10.6" rx="1.3" fill="#fff" stroke="none" />

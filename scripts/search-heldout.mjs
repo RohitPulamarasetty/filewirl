@@ -80,7 +80,7 @@ export const heldout = [
   { q: "mp3 to wav", notice: /audio/i, none: true },
   { q: "make a zip file", notice: /archive/i, none: true },
   { q: "convert docx to pdf", notice: /document|office/i },
-  { q: "pdf to jpg", notice: /PDF pages into images/i },
+  { q: "pdf to jpg", top: "pdf-images", params: { format: "jpeg" } },
   { q: "read text from screenshot", notice: /OCR/i },
   { q: "find duplicate photos", notice: /duplicate/i },
   { q: "sign this contract pdf", notice: /sign/i },

@@ -185,7 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         {
           return
         }
-        let actions = WirlAction.forSelection(infos)
+        let actions = WirlAction.forSelection(infos, studio: studioURL != nil)
         wheel = WirlPanel(
           files: files, actions: actions, dragging: dragging, requireShift: dragging && monitor.mode == .shift
         ) { [weak self] selected, action in self?.perform(selected, action: action) }
@@ -275,6 +275,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
       options["crop"] = crop
     case .metadata: break
+    case .studio:
+      openInStudio(files)
+      return
     case .combine:
       performCombine(files)
       return
@@ -593,6 +596,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           NSApp.terminate(nil)
         }
       } catch { showError(error.localizedDescription) }
+    }
+  }
+  /// Hands files to Studio as an open-documents event, the same path as
+  /// Finder's Open With; Studio admits them like a drop and suggests tools.
+  private func openInStudio(_ files: [URL]) {
+    guard let studioURL else { return }
+    Task {
+      do {
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        _ = try await NSWorkspace.shared.open(files, withApplicationAt: studioURL, configuration: config)
+        if CommandLine.arguments.contains("--smoke") { finishSmoke(error: nil) }
+      } catch {
+        showError(error.localizedDescription)
+        if CommandLine.arguments.contains("--smoke") { finishSmoke(error: error.localizedDescription) }
+      }
     }
   }
   @objc private func quit() { NSApp.terminate(nil) }

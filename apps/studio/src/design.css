@@ -2678,6 +2678,30 @@ h1[tabindex="-1"]:focus,
   color: var(--muted);
   font-size: var(--t-xs);
 }
+.pdf-levels:has(> :nth-child(3):last-child) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pdf-estimate {
+  margin-top: var(--s-2);
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+.pdf-estimate strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.pdf-quality {
+  display: grid;
+  grid-template-columns: auto 1fr 3ch;
+  align-items: center;
+  gap: var(--s-2);
+  margin-bottom: var(--s-3);
+  font-size: var(--t-sm);
+}
+.pdf-quality output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 .pdf-compare {
   display: grid;
   grid-template-columns: auto 1fr auto;

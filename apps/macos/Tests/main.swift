@@ -65,6 +65,16 @@ func info(_ format: String, alpha: Bool = false, icc: Bool = false, editable: Bo
 }
 func titles(_ infos: [ImageInfo]) -> [String] { WirlAction.forSelection(infos).map(\.title) }
 check(titles([]).isEmpty, "No actions without an inspected selection")
+check(WirlAction.forSelection([], studio: true).isEmpty, "No Studio action without a selection")
+check(
+  WirlAction.forSelection([info("png"), info("jpeg")], studio: true).last?.title == "More tools…",
+  "With Studio bundled, the last slot opens the selection in Studio")
+check(
+  WirlAction.forSelection([info("png"), info("jpeg")], studio: true).count <= 7,
+  "More tools keeps the wheel at seven actions")
+check(
+  WirlAction.forSelection([info("svg")], studio: true).map(\.title) == ["WebP", "PNG", "JPEG", "More tools…"],
+  "More tools follows the quick actions without displacing them")
 check(titles([info("png"), info("jpeg")]).first == "Combine", "Several images offer Combine first")
 check(!titles([info("png")]).contains("Combine"), "One image cannot be combined")
 check(

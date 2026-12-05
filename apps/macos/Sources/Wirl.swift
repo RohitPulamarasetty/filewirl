@@ -74,11 +74,22 @@ struct WirlAction: Sendable {
     case convert(String)
     case resize, compress, rotate, metadata, combine
     case crop(Int, Int)
+    /// Opens the selection in Filewirl Studio, where every tool is available.
+    case studio
   }
   let title: String
   let detail: String
   let kind: Kind
-  static func forSelection(_ infos: [ImageInfo]) -> [WirlAction] {
+  /// Quick actions for an inspected selection. With `studio`, the last slot is
+  /// always "More tools…", so anything the wheel can't do is one step away.
+  static func forSelection(_ infos: [ImageInfo], studio: Bool = false) -> [WirlAction] {
+    let quick = quickActions(infos)
+    guard studio, !infos.isEmpty else { return quick }
+    let more = WirlAction(
+      title: "More tools…", detail: "Open in Filewirl Studio", kind: .studio)
+    return Array(quick.prefix(6)) + [more]
+  }
+  private static func quickActions(_ infos: [ImageInfo]) -> [WirlAction] {
     guard !infos.isEmpty else { return [] }
     var values: [WirlAction] = []
     let svgInput = infos.contains(where: { $0.format == "svg" })
@@ -240,6 +251,7 @@ private final class WirlView: NSView {
       case .rotate: symbol = "rotate.right"
       case .metadata: symbol = "doc.text.magnifyingglass"
       case .combine: symbol = "square.grid.2x2"
+      case .studio: symbol = "square.grid.3x3.square"
       }
       button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
         .withSymbolConfiguration(.init(pointSize: 20, weight: .regular))

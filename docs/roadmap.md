@@ -56,8 +56,8 @@ They are not account, subscription or usage quotas.
 
 ## Extend the toolkit
 
-1. PDF page operations, previews, image export, text extraction,
-   password handling and compression. Validate page content, forms, links and
+1. PDF page operations, previews, image export (PNG/JPEG at 36–600 ppi, done
+   in source builds), text extraction, password handling and compression. Validate page content, forms, links and
    rendering. Genuine redaction requires content-removal verification.
 2. Audio and video conversion, compression, trim, merge, extraction and metadata
    using a verified offline engine with real stream inspection and cancellation.
