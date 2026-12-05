@@ -162,9 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let panel = NSOpenPanel()
     panel.canChooseDirectories = false
     panel.allowsMultipleSelection = true
-    panel.allowedContentTypes =
-      [.jpeg, .png, .tiff, .bmp, .gif, .pdf] + ["webp", "ico", "svg", "avif", "heic", "heif", "jxl", "jp2", "j2k"].compactMap { UTType(filenameExtension: $0) }
-    panel.message = "Choose PDFs, or JPEG, PNG, WebP, HEIC, AVIF, JPEG XL, JPEG 2000, TIFF, BMP, ICO, single-frame GIF or static SVG images. SVGs rasterize at natural dimensions; text uses Filewirl Sans. ICO conversions use the largest image. Originals stay untouched."
+    panel.message = "Choose pictures, PDFs, documents, presentations, spreadsheets, data files, archives, audio or video. Wirl offers the actions that fit them. Originals stay untouched."
     NSApp.activate(ignoringOtherApps: true)
     if panel.runModal() == .OK { present(panel.urls, dragging: false) }
   }
@@ -194,17 +192,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       do {
         var infos: [ImageInfo] = []
         var pdfs: [PdfInfo] = []
+        var others: [FileInfo] = []
+        var imageFormats: [String: String] = [:]
         for file in files {
-          if file.pathExtension.lowercased() == "pdf" {
+          let ext = file.pathExtension.lowercased()
+          if ext == "pdf" {
             pdfs.append(try await Engine.inspectPDF(file, active: process))
-          } else {
-            infos.append(try await Engine.inspect(file, active: process))
+            continue
+          }
+          // Pictures are inspected by the image engine; anything else is
+          // recognised by the file worker first, so an unknown file gets no actions.
+          var picture = Self.imageExtensions.contains(ext)
+          if !picture {
+            let info = try await Engine.inspectFile(file, active: process)
+            switch info.family {
+            case "image": picture = true
+            case "pdf": pdfs.append(try await Engine.inspectPDF(file, active: process))
+            default: others.append(info)
+            }
+          }
+          if picture {
+            let info = try await Engine.inspect(file, active: process)
+            infos.append(info)
+            imageFormats[file.path] = info.format
           }
         }
         guard invocation == ticket else { return }
-        inspected = Dictionary(
-          zip(files.filter { $0.pathExtension.lowercased() != "pdf" }.map(\.path), infos.map(\.format)),
-          uniquingKeysWith: { first, _ in first })
+        inspected = imageFormats
         if dragging && !monitor.mode.acceptsDrag(
           mousePressed: NSEvent.pressedMouseButtons & 1 != 0,
           shiftPressed: NSEvent.modifierFlags.contains(.shift))
@@ -214,13 +228,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var preferences = WirlPreferences.stored()
         if CommandLine.arguments.contains("--smoke"), let title = argument("--format") {
           // Automated checks choose actions by title; pin it for this run only.
-          let all = WirlAction.eligible(infos, pdfs: pdfs, preferences: preferences)
+          let all = WirlAction.eligible(infos, pdfs: pdfs, files: others, preferences: preferences)
           if let wanted = all.first(where: { $0.title == title }) { preferences.favourites.insert(wanted.id) }
         }
         var actions = WirlAction.forSelection(
-          infos, pdfs: pdfs, studio: studioURL != nil, preferences: preferences)
+          infos, pdfs: pdfs, files: others, studio: studioURL != nil, preferences: preferences)
         if actions.isEmpty, studioURL != nil {
-          // Mixed images and PDFs: Studio groups them by type.
+          // Mixed kinds of file: Studio groups them by type.
           actions = WirlAction.forSelection([], pdfs: [], studio: false) + [
             WirlAction(
               id: "studio", title: "Open in Studio", detail: "Studio sorts mixed files by type",
@@ -259,6 +273,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           finishSmoke(error: error.localizedDescription)
         }
       }
+    }
+  }
+  /// Picture file extensions the image engine reads directly.
+  static let imageExtensions: Set<String> = [
+    "jpg", "jpeg", "jpe", "png", "webp", "gif", "bmp", "tif", "tiff", "ico", "heic", "heif", "avif",
+    "jp2", "j2k", "jxl", "svg",
+  ]
+  static func stage(for tool: String, count: Int) -> String {
+    let files = count == 1 ? "your file" : "\(count) files"
+    return switch tool {
+    case "archive-extract": "Extracting \(files)…"
+    case "archive-create": "Compressing \(files)…"
+    case "document-merge", "sheet-merge", "csv-merge": "Combining \(files)…"
+    case "audio-merge": "Joining \(files)…"
+    case "data-format": "Formatting \(files)…"
+    default: "Converting \(files)…"
+    }
+  }
+  /// Runs one job that writes one or more verified outputs.
+  private func performMany(
+    _ files: [URL], stage: String,
+    job: @escaping @MainActor (ActiveProcess, @escaping @Sendable (WorkerEvent) -> Void) async throws -> [ConvertedFile]
+  ) {
+    busy = true
+    let process = ActiveProcess()
+    active = process
+    feedback.processing(
+      file: files.count == 1 ? files[0].lastPathComponent : "\(files.count) files", stage: stage,
+      cancel: { [weak self] in self?.cancel() })
+    task = Task { @MainActor in
+      var outcome = FeedbackOutcome()
+      do {
+        outcome.results = try await job(process) { _ in }
+      } catch is CancellationError {
+        outcome.cancelled = true
+      } catch {
+        if process.wasCancelled { outcome.cancelled = true } else { outcome.failures = [error.localizedDescription] }
+      }
+      finish(outcome, files: files)
     }
   }
   /// Runs one job that turns several inputs into one verified document or image.
@@ -376,6 +429,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     case .metadata: break
     case .studio:
       openInStudio(files)
+      return
+    case .fileTool(let tool, let to):
+      performMany(files, stage: Self.stage(for: tool, count: files.count)) { process, events in
+        try await Engine.fileTool(tool, inputs: files, to: to, active: process, onEvent: events)
+      }
       return
     case .combine:
       performSingle(files, stage: "Combining \(files.count) images…") { process, events in

@@ -154,6 +154,55 @@ struct Engine {
     }
     throw EngineFailure.message("This PDF could not be read.")
   }
+  /// Recognises any file through the worker, without changing it.
+  static func inspectFile(_ file: URL, active: ActiveProcess) async throws -> FileInfo {
+    struct Event: Decodable { let event: String?; let result: FileInfo? }
+    let request = try JSONSerialization.data(withJSONObject: [
+      "protocol": 1, "operation": "file_inspect", "path": file.path,
+    ])
+    let data = try await run(arguments: ["worker"], input: request, active: active)
+    for line in data.split(separator: 10).reversed() {
+      if let value = try? decoder().decode(Event.self, from: Data(line)), value.event == "completed",
+        let result = value.result
+      {
+        return result
+      }
+    }
+    throw EngineFailure.message("This file could not be recognised.")
+  }
+  /// Runs an engine file tool on the inputs and reports every verified output.
+  static func fileTool(
+    _ tool: String, inputs: [URL], to: String?, active: ActiveProcess,
+    onEvent: @escaping @Sendable (WorkerEvent) -> Void
+  ) async throws -> [ConvertedFile] {
+    struct Output: Decodable { let path: String; let bytes: UInt64 }
+    struct Completed: Decodable { let outputs: [Output]; let sourceBytes: UInt64? }
+    struct Event: Decodable { let event: String?; let result: Completed? }
+    var options: [String: Any] = [:]
+    if let to { options["to"] = to }
+    let request = try JSONSerialization.data(withJSONObject: [
+      "protocol": 1, "operation": "file_tool", "tool": tool, "inputs": inputs.map(\.path),
+      "options": options,
+    ])
+    let data = try await run(arguments: ["worker"], input: request, active: active, onEvent: onEvent)
+    for line in data.split(separator: 10).reversed() {
+      if let value = try? decoder().decode(Event.self, from: Data(line)), value.event == "completed",
+        let result = value.result, !result.outputs.isEmpty
+      {
+        let measured = inputs.reduce(UInt64(0)) {
+          $0 + UInt64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        let source = result.sourceBytes.flatMap { $0 > 0 ? $0 : nil } ?? measured
+        // One result per output; the source size is counted once.
+        return result.outputs.enumerated().map { index, output in
+          ConvertedFile(
+            input: inputs[min(index, inputs.count - 1)].path, output: output.path,
+            inputBytes: index == 0 ? source : 0, outputBytes: output.bytes, width: 0, height: 0)
+        }
+      }
+    }
+    throw EngineFailure.message("The result could not be verified.")
+  }
   /// Runs a typed PDF or image-to-PDF worker request and reports its verified output.
   static func document(
     _ request: Data, inputs: [URL], active: ActiveProcess,

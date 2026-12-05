@@ -141,6 +141,15 @@ struct PdfInfo: Sendable {
   let bytes: UInt64
 }
 
+/// A document, sheet, data file, archive or media file the worker recognised.
+/// `family` is the engine's: document, spreadsheet, presentation, data,
+/// archive, audio, video or other.
+struct FileInfo: Decodable, Sendable {
+  let family: String
+  let format: String
+  let bytes: UInt64
+}
+
 /// Favourites and how often each action was chosen; stored locally only.
 struct WirlPreferences: Sendable {
   var favourites: Set<String> = []
@@ -174,6 +183,9 @@ struct WirlAction: Sendable {
     case chooseFormat
     case imagesToPdf
     case pdfMerge, pdfCompress, pdfToImages
+    /// Runs an engine file tool (documents, sheets, data, archives, media),
+    /// optionally to one output format, with the tool's default settings.
+    case fileTool(String, to: String?)
     /// Opens the selection in Filewirl Studio, where every tool is available.
     case studio
   }
@@ -193,11 +205,11 @@ struct WirlAction: Sendable {
   /// favourites and past use. With `studio`, the last slot is always
   /// "More tools…", so every other compatible tool is one step away.
   static func forSelection(
-    _ infos: [ImageInfo], pdfs: [PdfInfo] = [], studio: Bool = false,
+    _ infos: [ImageInfo], pdfs: [PdfInfo] = [], files: [FileInfo] = [], studio: Bool = false,
     preferences: WirlPreferences = .init(), formats: Set<String> = []
   ) -> [WirlAction] {
-    let candidates = eligible(infos, pdfs: pdfs, preferences: preferences, formats: formats)
-    guard studio, !(infos.isEmpty && pdfs.isEmpty) else {
+    let candidates = eligible(infos, pdfs: pdfs, files: files, preferences: preferences, formats: formats)
+    guard studio, !(infos.isEmpty && pdfs.isEmpty && files.isEmpty), !candidates.isEmpty else {
       return Array(rank(candidates, preferences).prefix(wheelSlots))
     }
     let more = WirlAction(
@@ -219,9 +231,14 @@ struct WirlAction: Sendable {
   /// `formats` lists extra writable formats (for the format menu); it does not
   /// change eligibility.
   static func eligible(
-    _ infos: [ImageInfo], pdfs: [PdfInfo] = [], preferences: WirlPreferences = .init(),
-    formats: Set<String> = []
+    _ infos: [ImageInfo], pdfs: [PdfInfo] = [], files: [FileInfo] = [],
+    preferences: WirlPreferences = .init(), formats: Set<String> = []
   ) -> [WirlAction] {
+    if !files.isEmpty {
+      // Pictures or PDFs mixed with other files go to Studio, which groups them.
+      guard infos.isEmpty, pdfs.isEmpty else { return [] }
+      return fileActions(files)
+    }
     if !pdfs.isEmpty {
       // Mixed images and PDFs go to Studio, which groups them by type.
       guard infos.isEmpty else { return [] }
@@ -278,6 +295,115 @@ struct WirlAction: Sendable {
       values.append(.init(id: "metadata", title: "Metadata", detail: "Remove EXIF/XMP; retain RGB ICC", symbol: "doc.text.magnifyingglass", kind: .metadata, relevance: photo ? 55 : 25))
     }
     return values
+  }
+}
+
+extension WirlAction {
+  /// Formats each engine tool reads, mirroring the core registry.
+  static let reads: [String: Set<String>] = [
+    "document-convert": ["docx", "docm", "odt", "rtf", "md", "txt", "html"],
+    "document-merge": ["docx", "docm", "odt", "rtf", "md", "txt", "html", "epub", "pptx", "pptm", "odp"],
+    "slides-convert": ["pptx", "pptm", "odp"],
+    "sheet-convert": ["xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv"],
+    "sheet-merge": ["xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv"],
+    "csv-merge": ["csv", "tsv"],
+    "data-convert": ["json", "jsonl", "yaml", "toml", "xml", "csv", "tsv"],
+    "data-format": ["json", "jsonl", "yaml", "toml", "xml"],
+    "archive-extract": ["zip", "7z", "tar", "tar.gz", "tar.bz2", "tar.xz", "gz", "bz2", "xz"],
+    "archive-convert": ["zip", "7z", "tar", "tar.gz", "tar.bz2", "tar.xz"],
+    "audio-convert": ["mp3", "m4a", "aac", "wav", "flac", "ogg", "aiff", "caf"],
+    "video-audio": ["mp4", "mov", "m4v", "mkv", "webm"],
+    "video-convert": ["mp4", "mov", "m4v", "3gp"],
+  ]
+
+  /// Quick actions for documents, sheets, data, archives and media. Every
+  /// action is one the engine accepts for every file in the selection.
+  static func fileActions(_ files: [FileInfo]) -> [WirlAction] {
+    let formats = Set(files.map(\.format))
+    let many = files.count >= 2
+    func accepts(_ tool: String) -> Bool { formats.isSubset(of: reads[tool] ?? []) }
+    func action(
+      _ id: String, _ title: String, _ detail: String, _ symbol: String, _ tool: String,
+      to: String? = nil, _ relevance: Int
+    ) -> WirlAction {
+      .init(id: id, title: title, detail: detail, symbol: symbol, kind: .fileTool(tool, to: to), relevance: relevance)
+    }
+    let zip = action(
+      "files.zip", "ZIP", many ? "One archive of these files" : "A compressed copy", "doc.zipper",
+      "archive-create", to: "zip", 30)
+    let families = Set(files.map(\.family))
+    guard families.count == 1, let family = families.first else { return [zip] }
+    var values: [WirlAction] = []
+    switch family {
+    case "document":
+      if accepts("document-convert") {
+        values.append(action("doc.pdf", "To PDF", many ? "A PDF for each document" : "A PDF copy", "doc.richtext", "document-convert", to: "pdf", 90))
+        if !formats.isSubset(of: ["docx", "docm"]) {
+          values.append(action("doc.docx", "To Word", "DOCX copy · text, lists and tables", "doc.text", "document-convert", to: "docx", 70))
+        }
+        if formats != ["txt"] {
+          values.append(action("doc.txt", "Plain text", "Just the words", "text.alignleft", "document-convert", to: "txt", 40))
+        }
+      }
+      if many && accepts("document-merge") {
+        values.append(action("doc.merge", "Merge", "One PDF in this order", "doc.on.doc", "document-merge", to: "pdf", 85))
+      }
+    case "presentation":
+      if accepts("slides-convert") {
+        values.append(action("slides.pdf", "To PDF", "Slide text as a PDF", "doc.richtext", "slides-convert", to: "pdf", 90))
+        values.append(action("slides.docx", "Outline", "Slide text as a Word document", "list.bullet.rectangle", "slides-convert", to: "docx", 50))
+      }
+    case "spreadsheet":
+      if accepts("sheet-convert") {
+        values.append(action("sheet.csv", "To CSV", "A CSV for each worksheet", "tablecells", "sheet-convert", to: "csv", 80))
+        values.append(action("sheet.pdf", "To PDF", "Tables on printable pages", "doc.richtext", "sheet-convert", to: "pdf", 65))
+      }
+      if many && accepts("sheet-merge") {
+        values.append(action("sheet.merge", "Merge", "One workbook, a sheet per file", "square.stack.3d.up", "sheet-merge", 75))
+      }
+    case "data":
+      if formats.isSubset(of: ["csv", "tsv"]) {
+        values.append(action("data.xlsx", "To Excel", "An XLSX workbook", "tablecells", "sheet-convert", to: "xlsx", 80))
+        values.append(action("data.json", "To JSON", "One object per row", "curlybraces", "data-convert", to: "json", 65))
+        if many { values.append(action("data.merge", "Combine", "One table, rows in order", "square.stack.3d.up", "csv-merge", 75)) }
+      } else if accepts("data-format") {
+        values.append(action("data.format", "Format", "Readable indentation", "text.alignleft", "data-format", 80))
+        if !formats.isSubset(of: ["json"]) {
+          values.append(action("data.json", "To JSON", "Same data as JSON", "curlybraces", "data-convert", to: "json", 65))
+        }
+        if !formats.isSubset(of: ["yaml"]) {
+          values.append(action("data.yaml", "To YAML", "Same data as YAML", "doc.plaintext", "data-convert", to: "yaml", 50))
+        }
+      }
+    case "archive":
+      if accepts("archive-extract") {
+        values.append(action("archive.extract", "Extract", many ? "A new folder for each archive" : "Into a new folder", "archivebox", "archive-extract", 95))
+      }
+      if accepts("archive-convert") && formats != ["zip"] {
+        values.append(action("archive.zip", "To ZIP", "Repack for any computer", "doc.zipper", "archive-convert", to: "zip", 50))
+      }
+      return values
+    case "audio":
+      if accepts("audio-convert") {
+        if formats != ["m4a"] {
+          values.append(action("audio.m4a", "To M4A", "AAC · small, plays everywhere", "music.note", "audio-convert", to: "m4a", 85))
+        }
+        if formats != ["wav"] {
+          values.append(action("audio.wav", "To WAV", "Uncompressed", "waveform", "audio-convert", to: "wav", 55))
+        }
+        if many { values.append(action("audio.merge", "Join", "One track, in this order", "music.note.list", "audio-merge", to: "m4a", 70)) }
+      }
+    case "video":
+      if accepts("video-audio") {
+        values.append(action("video.audio", "Audio only", "Soundtrack as M4A", "music.note", "video-audio", to: "m4a", 90))
+      }
+      if accepts("video-convert") && formats != ["mp4"] {
+        values.append(action("video.mp4", "To MP4", "H.264 for sharing", "film", "video-convert", to: "mp4", 70))
+      }
+    default:
+      break
+    }
+    return values + [zip]
   }
 }
 
