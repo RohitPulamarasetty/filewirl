@@ -6,7 +6,10 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String) {
   precondition(condition(), message)
   checks += 1
 }
-let suite = "filewirl-appearance-tests-" + UUID().uuidString
+// test-macos.sh names the run so it can remove the empty preference files
+// macOS leaves behind after a suite's domain is removed.
+let testRun = ProcessInfo.processInfo.environment["FILEWIRL_TEST_RUN"] ?? UUID().uuidString
+let suite = "filewirl-appearance-tests-" + testRun
 let defaults = UserDefaults(suiteName: suite)!
 defer { defaults.removePersistentDomain(forName: suite) }
 check(FilewirlTheme.stored(in: defaults) == .system, "First launch follows system appearance")
@@ -381,7 +384,7 @@ check(
   (WirlQuality.high.options(to: "jpeg", source: "png")["quality"] as? Int) == 92,
   "High quality JPEG")
 check(WirlQuality.balanced.options(to: "png", source: "jpeg").isEmpty, "PNG has no quality")
-let qualitySuite = "filewirl-quality-tests-" + UUID().uuidString
+let qualitySuite = "filewirl-quality-tests-" + testRun
 let qualityDefaults = UserDefaults(suiteName: qualitySuite)!
 check(WirlQuality.stored(in: qualityDefaults) == .balanced, "Balanced is the default preset")
 qualityDefaults.set("bogus", forKey: "wirlQuality")

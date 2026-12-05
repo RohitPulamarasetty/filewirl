@@ -13,8 +13,13 @@ if [[ "$DEST" == "$ROOT" || "$DEST" == "$ROOT/"* || "$DEST" == "$SOURCE" || "$DE
   echo 'Choose a fresh output directory outside the checkout.' >&2
   exit 2
 fi
-mkdir -p "$DEST"
 NATIVE=$(uname -m)
+if [[ "$NATIVE" == arm64 ]] && ! command -v nasm >/dev/null; then
+  # The AV1 decoder used for AVIF builds x86-64 assembly with NASM.
+  echo 'Install NASM to build the Intel half (for example: brew install nasm).' >&2
+  exit 2
+fi
+mkdir -p "$DEST"
 OTHER=x86_64
 if [[ "$NATIVE" == x86_64 ]]; then OTHER=arm64; fi
 TARGET=x86_64-apple-darwin
