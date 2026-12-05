@@ -75,7 +75,8 @@ const FORMATS: Record<string, string> = {
   docx: "doc:docx", doc: "doc:doc", word: "doc:docx", odt: "doc:odt", rtf: "doc:rtf", txt: "doc:txt", markdown: "doc:md", md: "doc:md", html: "doc:html", htm: "doc:html", webpage: "doc:html", epub: "doc:epub", ebook: "doc:epub",
   pptx: "slides:pptx", ppt: "slides:ppt", odp: "slides:odp", powerpoint: "slides:pptx", keynote: "slides:key", slides: "slides:pptx",
   xlsx: "sheet:xlsx", xls: "sheet:xls", xlsb: "sheet:xlsb", ods: "sheet:ods", excel: "sheet:xlsx", spreadsheet: "sheet:xlsx", numbers: "sheet:numbers",
-  zip: "archive:zip", rar: "archive:rar", "7z": "archive:7z", tar: "archive:tar", tgz: "archive:tar.gz", gz: "archive:tar.gz", gzip: "archive:tar.gz",
+  zip: "archive:zip", rar: "archive:rar", "7z": "archive:7z", "7zip": "archive:7z", tar: "archive:tar", tgz: "archive:tar.gz", gz: "archive:tar.gz", gzip: "archive:tar.gz",
+  bz2: "archive:tar.bz2", bzip2: "archive:tar.bz2", tbz2: "archive:tar.bz2", xz: "archive:tar.xz", txz: "archive:tar.xz",
   json: "data:json", jsonl: "data:jsonl", csv: "data:csv", tsv: "data:tsv", xml: "data:xml", yaml: "data:yaml", yml: "data:yaml", toml: "data:toml",
 };
 /** A format word, allowing plurals such as “jpgs” or “pngs”. */
@@ -108,7 +109,7 @@ const PLANNED_WORDS: [RegExp, string][] = [];
 /** The family part of a format such as “video:mp4”. */
 const kindOf = (f?: string) => (f?.includes(":") ? f.slice(0, f.indexOf(":")) : undefined);
 const extOf = (f?: string) => (f?.includes(":") ? f.slice(f.indexOf(":") + 1) : f);
-const FILE_LABEL: Record<string, string> = { md: "Markdown", txt: "text", html: "HTML", docx: "Word", xlsx: "Excel", "tar.gz": "TAR.GZ", alac: "Apple Lossless", m4a: "M4A" };
+const FILE_LABEL: Record<string, string> = { md: "Markdown", txt: "text", html: "HTML", docx: "Word", xlsx: "Excel", "tar.gz": "TAR.GZ", "tar.bz2": "TAR.BZ2", "tar.xz": "TAR.XZ", "7z": "7Z", alac: "Apple Lossless", m4a: "M4A" };
 const fileLabel = (ext: string) => FILE_LABEL[ext] ?? ext.toUpperCase();
 /** What each file tool can save, mirroring the engine registry. */
 const SAVES: Record<string, string[]> = {
@@ -120,7 +121,7 @@ const SAVES: Record<string, string[]> = {
   "video-audio": ["wav", "flac", "m4a", "alac", "aac", "aiff", "caf"],
   "sheet-convert": ["xlsx", "csv", "tsv", "json", "html", "md", "pdf", "docx", "odt", "txt"],
   "data-convert": ["json", "jsonl", "yaml", "toml", "xml", "csv", "tsv", "xlsx", "html", "md"],
-  "archive-convert": ["zip", "tar", "tar.gz"],
+  "archive-convert": ["zip", "7z", "tar", "tar.gz", "tar.bz2", "tar.xz"],
 };
 /** Tool and settings for a pair of non-image formats, such as “mp4 to m4a” or “word to pdf”. */
 function fileRoute(from: string | undefined, to: string | undefined, text: string): { intent?: Intent; notice?: string } {
@@ -131,7 +132,7 @@ function fileRoute(from: string | undefined, to: string | undefined, text: strin
     const out = ext === "aac" && tool === "audio-convert" ? "m4a" : ext;
     return out && SAVES[tool]?.includes(out) ? { id: tool, params: { format: out }, summary: `To ${fileLabel(out)}`, boost } : { id: tool, boost: boost - 1 };
   };
-  if (fx === "rar" || fx === "7z") return { notice: `${fx.toUpperCase()} archives can't be opened yet. Filewirl extracts ZIP, TAR, TAR.GZ and GZ.` };
+  if (fx === "rar" || tx === "rar") return { notice: "RAR isn't supported: its licence doesn't fit Filewirl's. Filewirl opens ZIP, 7Z, TAR, GZ, BZ2 and XZ." };
   if (fx === "doc" || fx === "ppt") return { notice: `Older .${fx} files can't be read yet. Save them as ${fx === "doc" ? "DOCX" : "PPTX"} first, then convert.` };
   if (fx === "key" || fx === "numbers") return { notice: "Keynote and Numbers files can't be read yet. Export them as PowerPoint or Excel first." };
   const noMp3 = (tool: string) => ({ intent: { id: tool, boost: 9 }, notice: `Saving ${tx!.toUpperCase()} isn't available yet. M4A (AAC) is small and plays everywhere.` });
@@ -357,6 +358,7 @@ function understand(text: string) {
   let alone = false;
   const pictures = PICTURES.test(text), documents = DOCUMENTS.test(text);
   const pdf = /\bpdfs?\b/.test(text);
+  const archived = !pdf && /\b(zip|zipped|7z|7zip|7-zip|archives?|tar)\b/.test(text);
 
   // File size targets: “under 100 KB”, “less than 1 MB”, “compress to 200kb”.
   const size = /(?:under|below|less than|smaller than|at most|max(?:imum)?|within|up to|<|to|no more than|around|about)\s*(\d+(?:\.\d+)?)\s*(kb|k|mb|m)\b/.exec(text) ?? /\b(\d+(?:\.\d+)?)\s*(kb|mb|k)\b/.exec(text);
@@ -505,9 +507,9 @@ function understand(text: string) {
     found.push({ id: "pdf-merge", boost: 7 });
   if (pdf && /\b(smaller|reduce|shrink|compress|lighter|size)\b/.test(text) && !found.some((f) => f.id === "pdf-compress"))
     found.push({ id: "pdf-compress", boost: 8 });
-  if (documents && /\b(password|encrypt|lock|protect|secure)\b/.test(text) && !/\b(remove|unlock|decrypt|without|asks?|asking|prompts?|forgot|every time)\b/.test(text))
+  if (documents && !archived && /\b(password|encrypt|lock|protect|secure)\b/.test(text) && !/\b(remove|unlock|decrypt|without|asks?|asking|prompts?|forgot|every time)\b/.test(text))
     found.push({ id: "pdf-protect", boost: 8 });
-  if (documents && /\b(unlock|decrypt|remove (the )?password|without (a )?password|unprotect|asks? for (a )?password|keeps? asking|password (prompt|every time)|forgot (the )?password)\b/.test(text))
+  if (documents && !archived && /\b(unlock|decrypt|remove (the )?password|without (a )?password|unprotect|asks? for (a )?password|keeps? asking|password (prompt|every time)|forgot (the )?password)\b/.test(text))
     found.push({ id: "pdf-unlock", boost: 9 });
   if (documents && /\b(author|title|properties|metadata|creator|subject)\b/.test(text))
     found.push({ id: "pdf-properties", boost: 8 });
@@ -548,9 +550,14 @@ function understand(text: string) {
     if (/\b(join|merge|combine|together|concatenate|one after another|back to back)\b/.test(text)) found.push({ id: "audio-merge", boost: 9 });
     else found.push({ id: "audio-convert", boost: 8 });
   }
-  if (/\b(unzip|unpack|decompress|extract)\b.*\b(zip|archives?|tar|tgz|gz|zipped)\b|\b(open|extract|unpack)\b.*\bzip\b|\bunzip\b/.test(text)) found.push({ id: "archive-extract", boost: 9 });
+  if (/\b(unzip|unpack|decompress|extract)\b.*\b(zip|archives?|tar|tgz|gz|zipped|7z|7zip|bz2|xz)\b|\b(open|extract|unpack)\b.*\bzip\b|\bunzip\b/.test(text)) found.push({ id: "archive-extract", boost: 9 });
   else if (/\b(zip|archive|tar|tarball)\b/.test(text) && /\b(make|create|pack|compress|put|bundle|into|together|these|files|folder)\b/.test(text)) found.push({ id: "archive-create", boost: 9 });
-  if (/\b(rar|7z|7zip|7-zip)\b/.test(text)) notice = "RAR and 7z archives can't be opened yet. Filewirl extracts ZIP, TAR, TAR.GZ and GZ.";
+  if (/\brar\b/.test(text)) notice = "RAR isn't supported: its licence doesn't fit Filewirl's. Filewirl opens ZIP, 7Z, TAR, GZ, BZ2 and XZ.";
+  // Password-protected archives: making one, or opening one.
+  if (/\b(zip|zipped|7z|7zip|7-zip|archives?)\b/.test(text) && /\b(password|passwords|encrypt|encrypted|lock|locked|protect|protected|secure)\b/.test(text)) {
+    if (/\b(open|extract|unzip|unpack|asks?|forgot|have the password|with (a|the|my) password)\b/.test(text)) found.push({ id: "archive-extract", boost: 10 });
+    else found.push({ id: "archive-create", summary: "With a password", boost: 10 });
+  }
   const data = /\b(json|yaml|yml|toml|xml|jsonl|config)\b/.test(text);
   if (data && /\b(readable|pretty|prettify|beautify|indent|format|formatter|minify|compact|validate|lint|check)\b/.test(text)) found.push({ id: "data-format", boost: 9 });
   const csv = /\b(csvs?|tsvs?)\b/.test(text);

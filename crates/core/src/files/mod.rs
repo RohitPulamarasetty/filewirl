@@ -75,6 +75,9 @@ pub struct FileToolOptions {
     pub line_endings: Option<String>,
     /// Compression level, 0 (store) to 9 (smallest).
     pub level: Option<u8>,
+    /// Password to open a protected archive, or to protect a new ZIP or 7Z.
+    /// Used for one run only; never stored or logged.
+    pub password: Option<String>,
     /// Include speaker notes when converting slides.
     pub notes: Option<bool>,
     /// Page size for PDF output: `a4` or `letter`.
@@ -244,6 +247,26 @@ fn sniff(head: &[u8], ext: &str) -> String {
             "gz".into()
         };
     }
+    if starts(b"7z\xBC\xAF\x27\x1C") {
+        return "7z".into();
+    }
+    if starts(b"BZh") && head.get(3).is_some_and(|b| (b'1'..=b'9').contains(b)) {
+        return if ext == "tar.bz2" || ext == "tbz2" || ext == "tbz" {
+            "tar.bz2".into()
+        } else {
+            "bz2".into()
+        };
+    }
+    if starts(b"\xFD7zXZ\x00") {
+        return if ext == "tar.xz" || ext == "txz" {
+            "tar.xz".into()
+        } else {
+            "xz".into()
+        };
+    }
+    if starts(b"Rar!\x1A\x07") {
+        return "rar".into();
+    }
     if head.len() > 262 && &head[257..262] == b"ustar" {
         return "tar".into();
     }
@@ -386,7 +409,7 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         "base64" => (&["any_regular_file"], &[]),
         "archive-create" => (&["any_regular_file"], archive::WRITES),
         "archive-extract" => (archive::READS, &[]),
-        "archive-convert" => (&["zip", "tar", "tar.gz"], archive::WRITES),
+        "archive-convert" => (archive::REPACKS, archive::WRITES),
         "document-convert" => (
             &["docx", "docm", "odt", "rtf", "md", "txt", "html", "pdf"],
             document::WRITES,

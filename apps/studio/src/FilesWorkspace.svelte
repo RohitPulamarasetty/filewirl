@@ -78,6 +78,11 @@
   let encoding = $state("auto");
   let lineEndings = $state<"keep" | "lf" | "crlf">("lf");
   let level = $state(6);
+  // Archive passwords live only in this view for one run; they are never saved.
+  let protect = $state(false);
+  let password = $state("");
+  let confirmPassword = $state("");
+  const lockable = $derived(tool === "archive-create" && (to === "zip" || to === "7z"));
   let base64Mode = $state<"encode" | "decode">("encode");
   let start = $state("");
   let end = $state("");
@@ -164,6 +169,8 @@
     if (tool === "file-split" && files.length !== 1) return "Choose one file to split.";
     if (tool === "file-split" && (!Number.isFinite(partMb) || partMb <= 0)) return "Choose a part size.";
     if (tool === "batch-rename" && renameProblem) return renameProblem;
+    if (lockable && protect && !password) return "Enter a password, or turn protection off.";
+    if (lockable && protect && password !== confirmPassword) return "The passwords don’t match.";
     if (startSeconds === "invalid" || endSeconds === "invalid") return "Write times as seconds or minutes:seconds, such as 1:30.";
     if (typeof startSeconds === "number" && typeof endSeconds === "number" && endSeconds <= startSeconds)
       return "The end time must come after the start.";
@@ -220,8 +227,15 @@
         o.to = base64Mode === "decode" ? "decoded" : "txt";
         break;
       case "archive-create":
+        o.level = level;
+        if (lockable && protect && password) o.password = password;
+        break;
       case "archive-convert":
         o.level = level;
+        if (password) o.password = password;
+        break;
+      case "archive-extract":
+        if (password) o.password = password;
         break;
       case "audio-convert":
       case "audio-merge":
@@ -435,6 +449,9 @@
         progress,
       });
       onsaved?.({ tool, title: current.title, files: used, saved });
+      // Forget an archive password once it has been used.
+      password = "";
+      confirmPassword = "";
       const n = saved.outputs.length;
       if (tool === "batch-rename" && inPlace) {
         // The chosen files now have new names; choose them again to continue.
@@ -612,8 +629,22 @@
           {#if tool === "archive-create" || tool === "archive-convert"}
             <label class="input-row">Compression<select bind:value={level}><option value={0}>None (fastest)</option><option value={3}>Fast</option><option value={6}>Balanced</option><option value={9}>Smallest</option></select></label>
           {/if}
+          {#if lockable}
+            <label class="check"><input type="checkbox" bind:checked={protect} />Protect with a password</label>
+            {#if protect}
+              <label class="input-row">Password<input type="password" autocomplete="new-password" bind:value={password} /></label>
+              <label class="input-row">Confirm<input type="password" autocomplete="new-password" bind:value={confirmPassword} /></label>
+              <p class="help">AES-256. File contents are encrypted{to === "7z" ? ", and so are file names" : "; ZIP keeps file names readable"}. Filewirl doesn’t store the password, and it can’t be recovered.</p>
+            {/if}
+          {/if}
+          {#if tool === "archive-extract" || tool === "archive-convert"}
+            <label class="input-row">Password<input type="password" autocomplete="off" placeholder="Only for protected archives" bind:value={password} /></label>
+          {/if}
           {#if tool === "archive-extract"}
-            <p class="help">Each archive opens into a new folder beside it. Links and paths that would leave the folder are skipped.</p>
+            <p class="help">Each archive opens into a new folder beside it. Links and paths that would leave the folder are skipped. RAR isn’t supported.</p>
+          {/if}
+          {#if tool === "archive-convert"}
+            <p class="help">The new archive isn’t password-protected.</p>
           {/if}
           {#if tool === "audio-convert" || tool === "video-audio" || tool === "video-convert"}
             <div class="files-times">

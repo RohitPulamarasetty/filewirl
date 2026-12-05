@@ -2415,6 +2415,32 @@ struct HistoryRequest {
 fn history_list(history: State<'_, History>) -> HistoryView {
     history.view()
 }
+/// Removes passwords and similar secrets from settings before they reach
+/// History on disk, whatever the page sends.
+fn strip_secrets(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(map) => {
+            map.retain(|key, _| {
+                let key = key.to_ascii_lowercase();
+                !["password", "passphrase", "secret", "token"]
+                    .iter()
+                    .any(|s| key.contains(s))
+            });
+            map.values_mut().for_each(strip_secrets);
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(strip_secrets),
+        _ => {}
+    }
+}
+#[cfg(test)]
+mod secret_tests {
+    #[test]
+    fn history_settings_never_keep_passwords() {
+        let mut v = serde_json::json!({"to":"zip","password":"pw","nested":[{"ownerPassword":"x","level":6}]});
+        super::strip_secrets(&mut v);
+        assert_eq!(v, serde_json::json!({"to":"zip","nested":[{"level":6}]}));
+    }
+}
 /// Records a finished operation. Output paths are resolved natively from the
 /// session's result tokens; the renderer never supplies a path.
 #[tauri::command]
@@ -2435,6 +2461,10 @@ fn history_record(
         || settings_size > 64 * 1024
     {
         return Err("This history record is too large.".into());
+    }
+    let mut record = record;
+    if let Some(settings) = record.settings.as_mut() {
+        strip_secrets(settings);
     }
     let outputs: Vec<StoredOutput> = {
         let inner = state.inner.lock().unwrap();

@@ -373,7 +373,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
         (
             "archive-create",
             "Create an archive",
-            "Pack files into a ZIP, TAR or TAR.GZ archive.",
+            "Pack files into a ZIP, 7Z or TAR archive, with an optional password.",
             "Archives",
             "archive",
             "zip compress pack archive tar gz tgz create folder",
@@ -381,7 +381,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
         (
             "archive-extract",
             "Extract an archive",
-            "Unpack ZIP, TAR, TAR.GZ and GZ files into a new folder, safely.",
+            "Unpack ZIP, 7Z, TAR, GZ, BZ2 and XZ files into a new folder, safely.",
             "Archives",
             "folder",
             "unzip extract unpack decompress zip tar gz tgz open archive",
@@ -389,7 +389,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
         (
             "archive-convert",
             "Convert archives",
-            "Repack a ZIP as TAR.GZ, or the other way round.",
+            "Repack an archive as ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2 or TAR.XZ.",
             "Archives",
             "convert",
             "zip tar gz tgz repack convert archive format",
@@ -549,7 +549,9 @@ pub const CATEGORIES: [&str; 10] = [
 /// works on. Unknown groups are a programming error caught by the tests.
 fn category_of(id: &str, group: &str) -> &'static str {
     match group {
-        "Convert" | "Optimise" | "Edit" | "Privacy" | "Create" if image_tool(id) || id == "animation" => {
+        "Convert" | "Optimise" | "Edit" | "Privacy" | "Create"
+            if image_tool(id) || id == "animation" =>
+        {
             "images"
         }
         "PDF" => "pdf",
@@ -624,13 +626,26 @@ mod tests {
             .into_iter()
             .collect();
         for tool in tool_capabilities() {
-            assert!(CATEGORIES.contains(&tool.category), "{}: {}", tool.id, tool.category);
+            assert!(
+                CATEGORIES.contains(&tool.category),
+                "{}: {}",
+                tool.id,
+                tool.category
+            );
             assert_eq!(tool.categories[0], tool.category, "{}", tool.id);
-            assert!(tool.categories.iter().all(|c| CATEGORIES.contains(c)), "{}", tool.id);
+            assert!(
+                tool.categories.iter().all(|c| CATEGORIES.contains(c)),
+                "{}",
+                tool.id
+            );
             if tool.categories.contains(&"images") {
                 // Reads images, or writes them (PDF to images).
                 let reads_images = tool.input_formats.iter().all(|f| image_inputs.contains(f));
-                assert!(reads_images || tool.id == "pdf-images", "{} is not an image tool", tool.id);
+                assert!(
+                    reads_images || tool.id == "pdf-images",
+                    "{} is not an image tool",
+                    tool.id
+                );
             }
             for (category, family) in [
                 ("audio", ["audio-", "video-audio"]),
@@ -661,12 +676,20 @@ mod tests {
             "office-media",
             "sheet-convert",
         ] {
-            assert!(!in_images.contains(&foreign), "{foreign} leaked into Images");
+            assert!(
+                !in_images.contains(&foreign),
+                "{foreign} leaked into Images"
+            );
         }
         assert!(in_images.contains(&"images-pdf") && in_images.contains(&"pdf-images"));
         // Every category has at least one tool.
         for c in CATEGORIES {
-            assert!(tool_capabilities().iter().any(|t| t.categories.contains(&c)), "{c} is empty");
+            assert!(
+                tool_capabilities()
+                    .iter()
+                    .any(|t| t.categories.contains(&c)),
+                "{c} is empty"
+            );
         }
     }
     #[test]

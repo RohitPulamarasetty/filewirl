@@ -5,11 +5,11 @@
 //! installed font can draw becomes “?” and the caller is told how many.
 use super::doc::{Block, Doc, Span};
 use super::pdf_fonts;
-use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 use crate::Error;
 use lopdf::{
     Document, Object, Stream, StringFormat, content::Content, content::Operation, dictionary,
 };
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 // Advance widths in 1/1000 em for characters 32–126 (Adobe core font metrics).
 const HELVETICA: [u16; 95] = [
@@ -337,7 +337,14 @@ impl Writer<'_> {
         self.flush(&mut out, &mut run, run_font, size);
         out
     }
-    fn word(&mut self, text: &str, font: Font, size: f32, link: Option<String>, space: bool) -> Word {
+    fn word(
+        &mut self,
+        text: &str,
+        font: Font,
+        size: f32,
+        link: Option<String>,
+        space: bool,
+    ) -> Word {
         let glyphs = self.glyphs(text, font, size);
         Word {
             width: glyphs.iter().map(|g| g.width).sum(),
@@ -490,7 +497,14 @@ impl Writer<'_> {
                 let width: f32 = line
                     .iter()
                     .enumerate()
-                    .map(|(i, w)| w.width + if w.space && i + 1 < n { spacing(w) } else { 0.0 })
+                    .map(|(i, w)| {
+                        w.width
+                            + if w.space && i + 1 < n {
+                                spacing(w)
+                            } else {
+                                0.0
+                            }
+                    })
                     .sum();
                 x += (max - width).max(0.0);
             }
@@ -504,7 +518,11 @@ impl Writer<'_> {
             for i in order {
                 let word = &line[i];
                 // Right to left, the space that follows a word sits on its left.
-                let gap = if word.space && i != last { spacing(word) } else { 0.0 };
+                let gap = if word.space && i != last {
+                    spacing(word)
+                } else {
+                    0.0
+                };
                 let before = rtl || word.level % 2 == 1;
                 if before {
                     x += gap;
@@ -655,13 +673,7 @@ pub(crate) fn write_pdf(doc: &Doc, layout: &mut Layout) -> Result<Vec<u8>, Error
                     .into_iter()
                     .next();
                 let words = w.words(spans, 11.0, false, false);
-                w.paragraph(
-                    words,
-                    20.0 + 18.0 * level as f32,
-                    16.0,
-                    marker,
-                    false,
-                );
+                w.paragraph(words, 20.0 + 18.0 * level as f32, 16.0, marker, false);
                 w.y -= 2.0;
             }
             Block::Quote(spans) => {
@@ -913,7 +925,8 @@ mod tests {
         assert!(raw.contains("Identity-H"));
         let pdf = Document::load_mem(&bytes).unwrap();
         let text = pdf.extract_text(&[1]).unwrap();
-        for word in ["Ελληνικά", "Привет", "Zażółć", "漢字かな", "한국어"] {
+        for word in ["Ελληνικά", "Привет", "Zażółć", "漢字かな", "한국어"]
+        {
             assert!(text.contains(word), "{word} missing from {text}");
         }
         // Only the glyphs used are embedded.
