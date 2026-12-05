@@ -31,7 +31,7 @@
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
   import PdfToolsWorkspace, { type PdfSaveRecord } from "./PdfToolsWorkspace.svelte";
   import FilesWorkspace, { type FileSaveRecord } from "./FilesWorkspace.svelte";
-  import { fileFamilies, familyForGroup, familyForIndex } from "./files";
+  import { fileFamilies, familyForCategory, familyForIndex } from "./files";
   import HistoryWorkspace, { type HistoryEntry, type HistoryView } from "./HistoryWorkspace.svelte";
   import ToolSearch, { type Destination } from "./ToolSearch.svelte";
   import CommandPalette from "./CommandPalette.svelte";
@@ -576,7 +576,7 @@
   let checkingTools = $state(false);
   const selectedTool = $derived(toolRegistry.find(t=>t.id===imageToolId));
   /** Tools that accept every selected file; shown in the breadcrumb switcher. */
-  const toolSwitchOptions = $derived([{value:'all',label:'Full image editor'},...toolRegistry.filter(t=>t.group!=="Utilities"&&t.group!=="PDF"&&t.id!=="animation"&&(!allowedTools||allowedTools.includes(t.id))).map(t=>({value:t.id,label:t.title}))]);
+  const toolSwitchOptions = $derived([{value:'all',label:'Full image editor'},...toolRegistry.filter(t=>t.category==="images"&&t.id!=="animation"&&(!allowedTools||allowedTools.includes(t.id))).map(t=>({value:t.id,label:t.title}))]);
   let compatibilityTicket=0;
   $effect(()=>{const ids=files.map(f=>f.id);const ticket=++compatibilityTicket;if(!ids.length){allowedTools=undefined;checkingTools=false;return;}checkingTools=true;void invoke<string[]>("compatible_image_tools",{ids}).then(ids=>{if(ticket===compatibilityTicket)allowedTools=ids;}).catch(()=>{if(ticket===compatibilityTicket)allowedTools=[];}).finally(()=>{if(ticket===compatibilityTicket)checkingTools=false;});});
   function activateImageTool(id:string, params?:SearchParams) {
@@ -586,7 +586,7 @@
     if(id==="images-pdf"){navigateTool(7);return;}
     if(id==="combine"){combinePreset=params?.layout?{...params}:undefined;navigateTool(8);return;}
     if(id==="split"){splitPreset=params?.columns&&params?.rows?{columns:params.columns,rows:params.rows}:undefined;navigateTool(9);return;}
-    {const family=familyForGroup(toolRegistry.find(t=>t.id===id)?.group??"");if(family){waitingFiles=0;filesPreset=params?.format||params?.preset?{format:params?.format,preset:params?.preset}:undefined;navigateTool(family.index);filesTool=id;return;}}
+    {const family=familyForCategory(toolRegistry.find(t=>t.id===id)?.category??"");if(family){waitingFiles=0;filesPreset=params?.format||params?.preset?{format:params?.format,preset:params?.preset}:undefined;navigateTool(family.index);filesTool=id;return;}}
     if(pdfToolIds.includes(id)){pdfPagesPreset=params?.pages;pdfFormatPreset=params?.format;waitingPdfs=0;navigateTool(6);pdfMode=id;return;}
     if(!toolRegistry.some(t=>t.id===id))return;
     remember();navigateTool(0,false);imageToolId=id;needsTool=false;
@@ -659,14 +659,16 @@
     if (pdfTools) pdfToolsOpened = true;
     if (pdfMode) pdfWorkspaceMode = pdfMode;
   });
-  const pdfToolIds = toolRegistry.filter((t) => t.group === "PDF").map((t) => t.id);
+  const pdfToolIds = toolRegistry.filter((t) => t.category === "pdf").map((t) => t.id);
+  /** Every tool a category page lists: its own tools and genuine cross-format ones. */
+  const toolsIn = (category: string) => toolRegistry.filter((t) => t.categories.includes(category)).map((t) => t.id);
   /** Documents, spreadsheets, data, archives, audio and video share one workspace. */
   let filesView = $state(false), filesOpened = $state(false), filesIndex = $state(11), filesTool = $state("");
   /** Settings a search understood for a file tool (“mp4 to m4a”), shown for review. */
   let filesPreset = $state<{ format?: string; preset?: string } | undefined>();
   $effect(() => { if (filesView) filesOpened = true; });
   const filesFamily = $derived(familyForIndex(filesIndex) ?? fileFamilies[0]);
-  const filesToolIds = $derived(toolRegistry.filter((t) => filesFamily.groups.includes(t.group)).map((t) => t.id));
+  const filesToolIds = $derived(toolsIn(filesFamily.category));
   function recordFiles(record: FileSaveRecord) {
     void recordHistory({
       operation: record.tool,
@@ -1129,7 +1131,7 @@
   }
   /** Search and palette destinations. */
   function go(to: Destination, query = "") {
-    const index = { home: 4, all: 10, images: 0, pdf: 6, documents: 11, spreadsheets: 12, data: 13, archives: 14, audio: 15, video: 16, utilities: 2, history: 1, settings: 5 }[to];
+    const index = { home: 4, all: 10, images: 0, pdf: 6, documents: 11, presentations: 17, spreadsheets: 12, data: 13, archives: 14, audio: 15, video: 16, utilities: 2, history: 1, settings: 5 }[to];
     if (to === "all") { catalogQuery = query; catalogGroup = "All"; catalogFilter = "All tools"; }
     navigateTool(index);
   }
@@ -1141,10 +1143,10 @@
     void invoke<HistoryView>("history_list").then((view) => { recentRuns = view?.entries?.slice(0, 3) ?? []; }).catch(() => { recentRuns = []; });
   });
   const homeFamilies = $derived([
-    { to: "images" as Destination, title: "Images", icon: "image", sample: "Convert, compress, resize, crop", count: toolRegistry.filter((t) => t.group !== "PDF" && t.group !== "Utilities" && !familyForGroup(t.group)).length },
-    { to: "pdf" as Destination, title: "PDF", icon: "pdf", sample: "Merge, split, organise, protect", count: pdfToolIds.length },
-    ...fileFamilies.map((f) => ({ to: f.id as Destination, title: f.title, icon: f.icon, sample: { documents: "Word, PDF, Markdown, e-books, slides", spreadsheets: "Excel, CSV: convert, merge, clean", data: "JSON, YAML, XML, Base64", archives: "Zip, unzip, TAR.GZ", audio: "Convert, trim, join, normalise", video: "Convert, compress, soundtrack" }[f.id], count: toolRegistry.filter((t) => f.groups.includes(t.group)).length })),
-    { to: "utilities" as Destination, title: "File utilities", icon: "checksum", sample: "Verify with SHA-256", count: toolRegistry.filter((t) => t.group === "Utilities").length },
+    { to: "images" as Destination, title: "Images", icon: "image", sample: "Convert, compress, resize, crop", count: toolsIn("images").length },
+    { to: "pdf" as Destination, title: "PDF", icon: "pdf", sample: "Merge, split, organise, protect", count: toolsIn("pdf").length },
+    ...fileFamilies.map((f) => ({ to: f.id as Destination, title: f.title, icon: f.icon, sample: { documents: "Word, OpenDocument, Markdown, e-books", presentations: "PowerPoint and OpenDocument slides", spreadsheets: "Excel, CSV: convert, merge, clean", data: "JSON, YAML, XML, Base64", archives: "Zip, unzip, TAR.GZ", audio: "Convert, trim, join, normalise", video: "Convert, compress, soundtrack" }[f.id], count: toolsIn(f.category).length })),
+    { to: "utilities" as Destination, title: "File utilities", icon: "utilities", sample: "Verify with SHA-256", count: toolsIn("utilities").length },
   ]);
   /** Example requests on Home; each fills the search so the result shows first. */
   const tryRequests = ["png to jpg", "compress under 200 KB", "merge pdfs", "word to pdf", "unzip a file", "mov to mp4"];
@@ -2218,8 +2220,8 @@
         {:else if settings}<span aria-current="page">Settings</span>
         {:else if activity}<span aria-current="page">{tools.find(t=>t.index===1)?.title}</span>
         {:else if utilities}<span aria-current="page">File utilities</span>
-        {:else if filesView}{#if filesTool}<button class="crumb" title={`All ${filesFamily.title.toLowerCase()} tools`} onclick={()=>{remember();filesTool="";}} disabled={utilityBusy}>{filesFamily.title}</button><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><span class="crumb-switch" aria-current="page"><ChoiceSelect label={`${filesFamily.title} tool`} value={filesTool} quiet disabled={utilityBusy} options={toolRegistry.filter(t=>filesFamily.groups.includes(t.group)).map(t=>({value:t.id,label:t.title}))} onchange={id=>{remember();filesTool=id;}}/></span>{:else}<span aria-current="page">{filesFamily.title}</span>{/if}
-        {:else if pdfTools}{#if pdfMode}<button class="crumb" title="All PDF tools" onclick={()=>{remember();pdfMode="";}} disabled={utilityBusy}>PDF</button><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><span class="crumb-switch" aria-current="page"><ChoiceSelect label="PDF tool" value={pdfMode} quiet disabled={utilityBusy} options={toolRegistry.filter(t=>t.group==="PDF").map(t=>({value:t.id,label:t.title}))} onchange={id=>{remember();pdfMode=id;}}/></span>{:else}<span aria-current="page">PDF</span>{/if}
+        {:else if filesView}{#if filesTool}<button class="crumb" title={`All ${filesFamily.title.toLowerCase()} tools`} onclick={()=>{remember();filesTool="";}} disabled={utilityBusy}>{filesFamily.title}</button><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><span class="crumb-switch" aria-current="page"><ChoiceSelect label={`${filesFamily.title} tool`} value={filesTool} quiet disabled={utilityBusy} options={toolRegistry.filter(t=>t.categories.includes(filesFamily.category)).map(t=>({value:t.id,label:t.title}))} onchange={id=>{remember();filesTool=id;}}/></span>{:else}<span aria-current="page">{filesFamily.title}</span>{/if}
+        {:else if pdfTools}{#if pdfMode}<button class="crumb" title="All PDF tools" onclick={()=>{remember();pdfMode="";}} disabled={utilityBusy}>PDF</button><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><span class="crumb-switch" aria-current="page"><ChoiceSelect label="PDF tool" value={pdfMode} quiet disabled={utilityBusy} options={toolRegistry.filter(t=>t.category==="pdf").map(t=>({value:t.id,label:t.title}))} onchange={id=>{remember();pdfMode=id;}}/></span>{:else}<span aria-current="page">PDF</span>{/if}
         {:else}<button class="crumb" title="All image tools" onclick={()=>{if(!needsTool||imagePdf||combineImages||splitImage||animations){remember();navigateTool(0,false);needsTool=true;}}} disabled={busy||utilityBusy||choosing}>Images</button>{#if !needsTool||imagePdf||combineImages||splitImage||animations}<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>{#if files.length&&!imagePdf&&!combineImages&&!splitImage&&!animations}<span class="crumb-switch" aria-current="page"><ChoiceSelect label="Image tool" value={imageToolId} searchable quiet disabled={busy||choosing} options={toolSwitchOptions} onchange={id=>{if(id==='all'){remember();imageToolId='all';}else activateImageTool(id);}}/></span>{:else}<span aria-current="page">{imagePdf?"Images to PDF":combineImages?"Combine images":splitImage?"Split image":animations?"Extract GIF frames":selectedTool?.title??"Image editor"}</span>{/if}{/if}{/if}
       </nav>
     </header>
@@ -2352,12 +2354,12 @@
     {#if splitOpened || splitImage}<div hidden={!splitImage}><SplitWorkspace {files} active={splitImage} preset={splitPreset} onchoose={()=>choose(false)} onclear={clear} onsaved={(saved,file)=>recordHistory({operation:"split",title:"Split image",files:1,failed:0,cancelled:false,input_formats:[file.info.format],input_bytes:file.info.bytes??0,outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
     {#if pdfTools || pdfToolsOpened}<div hidden={!pdfTools}>
       {#if !pdfMode}<section class="heading"><div><h1 tabindex="-1">PDF tools</h1><p>Arrange, compress and protect documents. Every tool works on copies, offline.</p></div></section>
-        <ToolCatalog allowed={pdfToolIds} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
+        <ToolCatalog category="pdf" disabled={utilityBusy} onselect={activateImageTool}/>{/if}
       <div hidden={!pdfMode}><PdfToolsWorkspace mode={pdfWorkspaceMode} pages={pdfPagesPreset} format={pdfFormatPreset} active={pdfTools && !!pdfMode} bind:busy={utilityBusy} onsaved={recordPdf}/></div>
     </div>{/if}
     {#if filesView || filesOpened}<div hidden={!filesView}>
       {#if !filesTool}<section class="heading"><div><span class="heading-icon"><OperationIcon kind={filesFamily.icon} size={36} /></span><h1 tabindex="-1">{filesFamily.title}</h1><p>{filesFamily.description}</p></div></section>
-        <ToolCatalog allowed={filesToolIds} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
+        <ToolCatalog category={filesFamily.category} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
       <div hidden={!filesTool}><FilesWorkspace family={filesFamily} bind:tool={filesTool} preset={filesPreset} active={filesView} bind:busy={utilityBusy} systemMedia={onMac} onsaved={recordFiles} onfamily={(f)=>{filesIndex=f.index;}}/></div>
     </div>{/if}
     {#if !imagePdf && !combineImages && !splitImage && !home && !allTools && !settings && !utilities && !animations && !pdfTools && !filesView}
@@ -2397,7 +2399,7 @@
           {#if skippedNote}<p><span>{skippedNote}</span><button class="text-link" onclick={()=>(skippedNote="")}>Dismiss</button></p>{/if}
         </div>{/if}
       {#if needsTool&&!activity&&suggestedTools.length}<section class="suggested-tools" aria-labelledby="suggested-heading"><h2 id="suggested-heading">Suggested for {files.length === 1 ? "this image" : `these ${files.length} images`}</h2><div class="home-chips">{#each suggestedTools as tool (tool.id)}<button class="recent-chip" disabled={busy||utilityBusy||choosing||checkingTools} onclick={()=>{noteUse(tool.id);activateImageTool(tool.id);}}><OperationIcon kind={tool.icon} size={20} />{tool.title}</button>{/each}</div></section>{/if}
-      {#if needsTool&&!activity}<div class="category-intro"><button class="preview-edit" onclick={()=>{remember();needsTool=false;imageToolId="all";if(matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;}}>Full image editor</button><p>Choose a focused tool below, or combine edits in one workspace.</p></div><ToolCatalog bind:query={imageQuery} allowed={(allowedTools??toolRegistry.map(t=>t.id)).filter(id=>id!=="checksum"&&!pdfToolIds.includes(id))} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>
+      {#if needsTool&&!activity}<div class="category-intro"><button class="preview-edit" onclick={()=>{remember();needsTool=false;imageToolId="all";if(matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;}}>Full image editor</button><p>Choose a focused tool below, or combine edits in one workspace.</p></div><ToolCatalog bind:query={imageQuery} category="images" allowed={allowedTools} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>
       {:else if activity}
         {#if results.length}<section class="session" aria-label="Completed files">
           <h2 class="session-title">This session</h2>

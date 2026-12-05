@@ -1,5 +1,5 @@
 /** Families of the Files workspace: documents, spreadsheets, data, archives, audio and video. */
-export type FileFamilyId = "documents" | "spreadsheets" | "data" | "archives" | "audio" | "video";
+export type FileFamilyId = "documents" | "presentations" | "spreadsheets" | "data" | "archives" | "audio" | "video";
 
 export type FileFamily = {
   id: FileFamilyId;
@@ -7,8 +7,8 @@ export type FileFamily = {
   index: number;
   title: string;
   icon: string;
-  /** Registry groups whose tools this family lists. */
-  groups: string[];
+  /** Registry category whose tools this family lists (a tool's `categories`). */
+  category: FileFamilyId;
   description: string;
   /** Extensions its chooser offers. */
   extensions: string[];
@@ -20,16 +20,25 @@ export const fileFamilies: FileFamily[] = [
     index: 11,
     title: "Documents",
     icon: "document",
-    groups: ["Documents", "Presentations"],
-    description: "Convert and combine Word, OpenDocument, RTF, Markdown, HTML, e-books and slides. Every tool works on copies, offline.",
-    extensions: ["docx", "docm", "odt", "rtf", "md", "markdown", "txt", "text", "html", "htm", "epub", "pptx", "pptm", "odp", "xlsx", "xlsm", "ods", "csv", "tsv"],
+    category: "documents",
+    description: "Convert and combine Word, OpenDocument, RTF, Markdown, HTML and e-books. Every tool works on copies, offline.",
+    extensions: ["docx", "docm", "doc", "odt", "rtf", "md", "markdown", "txt", "text", "html", "htm", "epub", "pdf", "pptx", "pptm", "odp", "xlsx", "xlsm", "ods", "csv", "tsv"],
+  },
+  {
+    id: "presentations",
+    index: 17,
+    title: "Presentations",
+    icon: "slides",
+    category: "presentations",
+    description: "Turn PowerPoint and OpenDocument slides into PDF, Word, Markdown or text, and save the pictures and media inside them.",
+    extensions: ["pptx", "pptm", "ppt", "odp"],
   },
   {
     id: "spreadsheets",
     index: 12,
     title: "Spreadsheets",
     icon: "sheet",
-    groups: ["Spreadsheets"],
+    category: "spreadsheets",
     description: "Convert Excel and OpenDocument sheets, combine workbooks, and merge, split or clean CSV files.",
     extensions: ["xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv", "json", "yaml", "yml", "toml", "xml"],
   },
@@ -38,7 +47,7 @@ export const fileFamilies: FileFamily[] = [
     index: 13,
     title: "Data and text",
     icon: "data",
-    groups: ["Data"],
+    category: "data",
     description: "Convert JSON, YAML, TOML, XML and CSV, format or minify them, fix text encodings and work with Base64.",
     extensions: ["json", "jsonl", "ndjson", "yaml", "yml", "toml", "xml", "csv", "tsv", "txt", "text", "log", "srt", "md", "html", "b64", "base64", "*"],
   },
@@ -47,7 +56,7 @@ export const fileFamilies: FileFamily[] = [
     index: 14,
     title: "Archives",
     icon: "archive",
-    groups: ["Archives"],
+    category: "archives",
     description: "Create ZIP, TAR and TAR.GZ archives, extract them safely, or repack one as another.",
     extensions: ["*"],
   },
@@ -56,7 +65,7 @@ export const fileFamilies: FileFamily[] = [
     index: 15,
     title: "Audio",
     icon: "audio",
-    groups: ["Audio"],
+    category: "audio",
     description: "Convert, trim, join, normalise and fade audio. Decoding is built in; FLAC, AAC, ALAC, AIFF and CAF use the encoders built into macOS.",
     extensions: ["mp3", "m4a", "aac", "wav", "flac", "ogg", "aiff", "aif", "caf", "mp4", "mov", "m4v", "mkv", "webm"],
   },
@@ -65,18 +74,20 @@ export const fileFamilies: FileFamily[] = [
     index: 16,
     title: "Video",
     icon: "video",
-    groups: ["Video"],
+    category: "video",
     description: "Re-encode, resize, compress and trim MP4 and MOV video with the video engine built into macOS, or save a video's soundtrack.",
     extensions: ["mp4", "mov", "m4v", "3gp", "mkv", "webm"],
   },
 ];
 
 export const familyForIndex = (index: number) => fileFamilies.find((f) => f.index === index);
-export const familyForGroup = (group: string) => fileFamilies.find((f) => f.groups.includes(group));
+/** The Files workspace family that owns a category, if it is one of them. */
+export const familyForCategory = (category: string) => fileFamilies.find((f) => f.category === category);
 /** The family a file belongs in, from the engine's report. */
 export function familyForReport(family: string): FileFamily {
   const id: FileFamilyId =
-    family === "document" || family === "presentation" ? "documents"
+    family === "document" ? "documents"
+    : family === "presentation" ? "presentations"
     : family === "spreadsheet" ? "spreadsheets"
     : family === "archive" ? "archives"
     : family === "audio" ? "audio"

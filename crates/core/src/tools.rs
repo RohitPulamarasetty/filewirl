@@ -7,6 +7,12 @@ pub struct ToolCapability {
     pub title: &'static str,
     pub description: &'static str,
     pub group: &'static str,
+    /// The one category a tool belongs to (images, pdf, documents,
+    /// presentations, spreadsheets, audio, video, archives, data, utilities).
+    pub category: &'static str,
+    /// Every category page that lists the tool: its own first, then any
+    /// other category whose files it reads or writes.
+    pub categories: Vec<&'static str>,
     pub icon: &'static str,
     pub keywords: &'static str,
     pub input_formats: Vec<&'static str>,
@@ -437,6 +443,8 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
                 title,
                 description,
                 group,
+                category: category_of(id, group),
+                categories: categories_of(id, group),
                 icon,
                 keywords,
                 input_formats: match (id, crate::files::file_tool_formats(id)) {
@@ -459,6 +467,63 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             },
         )
         .collect()
+}
+/// Every category a tool can be listed in.
+pub const CATEGORIES: [&str; 10] = [
+    "images",
+    "pdf",
+    "documents",
+    "presentations",
+    "spreadsheets",
+    "audio",
+    "video",
+    "archives",
+    "data",
+    "utilities",
+];
+/// A tool's own category, from the registry group that describes what it
+/// works on. Unknown groups are a programming error caught by the tests.
+fn category_of(id: &str, group: &str) -> &'static str {
+    match group {
+        "Convert" | "Optimise" | "Edit" | "Privacy" | "Create" if image_tool(id) || id == "animation" => {
+            "images"
+        }
+        "PDF" => "pdf",
+        "Documents" => "documents",
+        "Presentations" => "presentations",
+        "Spreadsheets" => "spreadsheets",
+        "Audio" => "audio",
+        "Video" => "video",
+        "Archives" => "archives",
+        "Data" => "data",
+        "Utilities" => "utilities",
+        _ => "unknown",
+    }
+}
+/// Secondary listings for tools that genuinely cross two kinds of file, such
+/// as images to PDF. Nothing else is listed outside its own category.
+fn categories_of(id: &str, group: &str) -> Vec<&'static str> {
+    let mut all = vec![category_of(id, group)];
+    let extra: &[&'static str] = match id {
+        "images-pdf" => &["pdf"],
+        "pdf-images" => &["images"],
+        "document-convert" | "document-merge" => &["pdf"],
+        "office-media" => &["presentations", "spreadsheets"],
+        "slides-convert" => &["documents"],
+        "ebook-convert" => &[],
+        "sheet-convert" | "csv-merge" | "csv-split" | "csv-clean" => &["data"],
+        "data-convert" => &["spreadsheets"],
+        "video-audio" => &["audio"],
+        "base64" | "checksum" => &[],
+        "archive-create" => &["utilities"],
+        _ => &[],
+    };
+    for c in extra {
+        if !all.contains(c) {
+            all.push(c);
+        }
+    }
+    all
 }
 /// Tools that work on decoded images, as opposed to PDFs and other files.
 fn image_tool(id: &str) -> bool {
@@ -484,6 +549,63 @@ pub fn compatible_tools(infos: &[ImageInfo]) -> Vec<ToolCapability> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Category pages list only tools for their own files, plus the few
+    /// tools that convert between two kinds (images to PDF and back).
+    #[test]
+    fn categories_are_complete_and_never_contaminated() {
+        let image_inputs: std::collections::HashSet<&str> = tool_capabilities()
+            .into_iter()
+            .find(|t| t.id == "convert")
+            .unwrap()
+            .input_formats
+            .into_iter()
+            .collect();
+        for tool in tool_capabilities() {
+            assert!(CATEGORIES.contains(&tool.category), "{}: {}", tool.id, tool.category);
+            assert_eq!(tool.categories[0], tool.category, "{}", tool.id);
+            assert!(tool.categories.iter().all(|c| CATEGORIES.contains(c)), "{}", tool.id);
+            if tool.categories.contains(&"images") {
+                // Reads images, or writes them (PDF to images).
+                let reads_images = tool.input_formats.iter().all(|f| image_inputs.contains(f));
+                assert!(reads_images || tool.id == "pdf-images", "{} is not an image tool", tool.id);
+            }
+            for (category, family) in [
+                ("audio", ["audio-", "video-audio"]),
+                ("video", ["video-", "video-"]),
+                ("archives", ["archive-", "archive-"]),
+            ] {
+                if tool.categories.contains(&category) {
+                    assert!(
+                        family.iter().any(|p| tool.id.starts_with(p)),
+                        "{} listed under {category}",
+                        tool.id
+                    );
+                }
+            }
+        }
+        let in_images = tool_capabilities()
+            .into_iter()
+            .filter(|t| t.categories.contains(&"images"))
+            .map(|t| t.id)
+            .collect::<Vec<_>>();
+        for foreign in [
+            "audio-convert",
+            "video-convert",
+            "document-convert",
+            "archive-create",
+            "data-convert",
+            "checksum",
+            "office-media",
+            "sheet-convert",
+        ] {
+            assert!(!in_images.contains(&foreign), "{foreign} leaked into Images");
+        }
+        assert!(in_images.contains(&"images-pdf") && in_images.contains(&"pdf-images"));
+        // Every category has at least one tool.
+        for c in CATEGORIES {
+            assert!(tool_capabilities().iter().any(|t| t.categories.contains(&c)), "{c} is empty");
+        }
+    }
     #[test]
     fn compatibility_filters_profile_dependent_routes_and_static_animation() {
         let mut info = ImageInfo {

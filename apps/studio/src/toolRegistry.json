@@ -4,6 +4,10 @@
     "title": "Convert images",
     "description": "Save images in another format.",
     "group": "Convert",
+    "category": "images",
+    "categories": [
+      "images"
+    ],
     "icon": "convert",
     "keywords": "jpg jpeg png webp tiff tif bmp ico gif svg format conversion",
     "input_formats": [
@@ -28,6 +32,10 @@
     "title": "Compress images",
     "description": "Choose quality or a measured file-size limit.",
     "group": "Optimise",
+    "category": "images",
+    "categories": [
+      "images"
+    ],
     "icon": "compress",
     "keywords": "smaller size compression 100kb 200kb 500kb 1mb quality jpeg webp png",
     "input_formats": [
@@ -52,6 +60,10 @@
     "title": "Resize images",
     "description": "Change dimensions while keeping proportions.",
     "group": "Edit",
+    "category": "images",
+    "categories": [
+      "images"
+    ],
     "icon": "resize",
     "keywords": "width height dimensions percentage scale enlarge",
     "input_formats": [
@@ -76,6 +88,10 @@
     "title": "Crop images",
     "description": "Keep the part you want with a visual crop.",
     "group": "Edit",
+    "category": "images",
+    "categories": [
+      "images"
+    ],
     "icon": "crop",
     "keywords": "cut trim rectangle aspect ratio",
     "input_formats": [
@@ -100,6 +116,10 @@
     "title": "Rotate and flip",
     "description": "Turn images or mirror them.",
     "group": "Edit",
+    "category": "images",
+    "categories": [
+      "images"
+    ],
     "icon": "rotate",
     "keywords": "rotation clockwise counterclockwise horizontal vertical",
     "input_formats": [
@@ -124,6 +144,10 @@
     "title": "Adjust colours",
     "description": "Change exposure, contrast and saturation.",
     "group": "Edit",
+    "category": "images",
+    "categories": [
+      "images"
+    ],
     "icon": "adjust",
     "keywords": "photo editor grayscale exposure contrast saturation colour color",
     "input_formats": [
@@ -148,6 +172,10 @@
     "title": "Enhance images",
     "description": "Sharpen, reduce noise and fix flat, dull photos.",
     "group": "Edit",
+    "category": "images",
+    "categories": [
+      "images"
+    ],
     "icon": "enhance",
     "keywords": "sharpen sharper crisp clear clearer clarity blurry denoise noise grain grainy auto levels auto enhance improve fix dull flat photo quality",
     "input_formats": [
@@ -172,6 +200,10 @@
     "title": "Watermark images",
     "description": "Add text or a logo to a batch.",
     "group": "Privacy",
+    "category": "images",
+    "categories": [
+      "images"
+    ],
     "icon": "watermark",
     "keywords": "branding overlay text logo opacity",
     "input_formats": [
@@ -196,6 +228,10 @@
     "title": "Canvas and borders",
     "description": "Add padding, backgrounds or a border.",
     "group": "Create",
+    "category": "images",
+    "categories": [
+      "images"
+    ],
     "icon": "canvas",
     "keywords": "padding border frame background canvas",
     "input_formats": [
@@ -220,6 +256,10 @@
     "title": "Image metadata",
     "description": "Inspect EXIF/GPS or remove it from new copies.",
     "group": "Privacy",
+    "category": "images",
+    "categories": [
+      "images"
+    ],
     "icon": "metadata",
     "keywords": "privacy exif gps camera copyright metadata remove",
     "input_formats": [
@@ -244,6 +284,10 @@
     "title": "Blur and redact",
     "description": "Pixelate, blur or black out faces, plates and text for good.",
     "group": "Privacy",
+    "category": "images",
+    "categories": [
+      "images"
+    ],
     "icon": "redact",
     "keywords": "privacy blur pixelate redact hide censor mosaic face licence license number plate text black out anonymise anonymize",
     "input_formats": [
@@ -268,6 +312,10 @@
     "title": "Extract colours",
     "description": "Find dominant colours without changing a file.",
     "group": "Create",
+    "category": "images",
+    "categories": [
+      "images"
+    ],
     "icon": "palette",
     "keywords": "palette dominant colors colours hex",
     "input_formats": [
@@ -292,6 +340,10 @@
     "title": "Create icons",
     "description": "Build ICO files with multiple sizes.",
     "group": "Create",
+    "category": "images",
+    "categories": [
+      "images"
+    ],
     "icon": "icons",
     "keywords": "favicon ico app icons resolutions",
     "input_formats": [
@@ -316,6 +368,10 @@
     "title": "Combine images",
     "description": "Join images in a row, column, grid or labelled contact sheet.",
     "group": "Create",
+    "category": "images",
+    "categories": [
+      "images"
+    ],
     "icon": "combine",
     "keywords": "combine merge join stitch append side by side horizontal vertical stack grid collage contact sheet montage tile panorama photos together",
     "input_formats": [
@@ -340,6 +396,10 @@
     "title": "Split image",
     "description": "Cut one image into a grid or fixed-size tiles in a new folder.",
     "group": "Create",
+    "category": "images",
+    "categories": [
+      "images"
+    ],
     "icon": "split",
     "keywords": "split cut slice divide chop crop into tiles grid pieces parts squares carousel panorama instagram grid sprite",
     "input_formats": [
@@ -364,6 +424,11 @@
     "title": "Images to PDF",
     "description": "Arrange mixed images into one document or separate PDFs.",
     "group": "Create",
+    "category": "images",
+    "categories": [
+      "images",
+      "pdf"
+    ],
     "icon": "pdf",
     "keywords": "document pages pdf print combine merge images to pdf",
     "input_formats": [
@@ -388,6 +453,10 @@
     "title": "Extract GIF frames",
     "description": "Save one frame or a complete frame collection.",
     "group": "Create",
+    "category": "images",
+    "categories": [
+      "images"
+    ],
     "icon": "frames",
     "keywords": "animated gif animation frame extraction",
     "input_formats": [
@@ -401,6 +470,10 @@
     "title": "Organise PDF pages",
     "description": "Reorder, rotate, repeat or delete pages.",
     "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
     "icon": "pdf-pages",
     "keywords": "pdf pages reorder rearrange sort delete remove rotate arrange organize organise",
     "input_formats": [
@@ -414,6 +487,10 @@
     "title": "Merge PDFs",
     "description": "Combine PDFs into one document in any order.",
     "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
     "icon": "pdf-merge",
     "keywords": "pdf merge combine join append documents",
     "input_formats": [
@@ -427,6 +504,10 @@
     "title": "Split PDF",
     "description": "Save every page, every few pages or chosen ranges as new PDFs.",
     "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
     "icon": "pdf-split",
     "keywords": "pdf split separate divide break pages ranges",
     "input_formats": [
@@ -440,6 +521,11 @@
     "title": "PDF to images",
     "description": "Save pages as PNG or JPEG pictures at the resolution you choose.",
     "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf",
+      "images"
+    ],
     "icon": "pdf-images",
     "keywords": "pdf to images pictures png jpg jpeg export pages render rasterise rasterize convert screenshot",
     "input_formats": [
@@ -453,6 +539,10 @@
     "title": "Extract PDF pages",
     "description": "Pick pages and save them as a new PDF.",
     "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
     "icon": "pdf-extract",
     "keywords": "pdf extract select pick copy pages subset",
     "input_formats": [
@@ -466,6 +556,10 @@
     "title": "Rotate PDF",
     "description": "Turn all pages or only the ones you choose.",
     "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
     "icon": "rotate",
     "keywords": "pdf rotate turn landscape portrait sideways upside down",
     "input_formats": [
@@ -479,6 +573,10 @@
     "title": "Compress PDF",
     "description": "Shrink pictures and repack the file, with a lossless option.",
     "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
     "icon": "compress",
     "keywords": "pdf compress smaller reduce size optimise optimize lossless",
     "input_formats": [
@@ -492,6 +590,10 @@
     "title": "PDF properties",
     "description": "Edit or remove the title, author and other details.",
     "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
     "icon": "metadata",
     "keywords": "pdf metadata properties title author subject keywords remove privacy information",
     "input_formats": [
@@ -505,6 +607,10 @@
     "title": "Protect PDF",
     "description": "Add a password that's needed to open the file.",
     "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
     "icon": "lock",
     "keywords": "pdf protect password encrypt lock secure aes permissions",
     "input_formats": [
@@ -518,6 +624,10 @@
     "title": "Unlock PDF",
     "description": "Save a copy without its password, using the password you know.",
     "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
     "icon": "unlock",
     "keywords": "pdf unlock remove password decrypt open protected",
     "input_formats": [
@@ -531,6 +641,11 @@
     "title": "Convert documents",
     "description": "Turn Word, OpenDocument, RTF, Markdown, HTML, text or PDF text into another document format.",
     "group": "Documents",
+    "category": "documents",
+    "categories": [
+      "documents",
+      "pdf"
+    ],
     "icon": "document",
     "keywords": "doc docx word odt rtf markdown md html txt text pdf convert export document to pdf word to pdf",
     "input_formats": [
@@ -559,6 +674,11 @@
     "title": "Combine documents",
     "description": "Join documents, slides and sheets into one PDF, Word or text file.",
     "group": "Documents",
+    "category": "documents",
+    "categories": [
+      "documents",
+      "pdf"
+    ],
     "icon": "combine",
     "keywords": "merge combine join documents word docx pdf markdown into one",
     "input_formats": [
@@ -598,6 +718,10 @@
     "title": "Convert ebooks",
     "description": "Save EPUB files as PDF, Word, Markdown, HTML or text.",
     "group": "Documents",
+    "category": "documents",
+    "categories": [
+      "documents"
+    ],
     "icon": "document",
     "keywords": "epub ebook kindle convert pdf word text",
     "input_formats": [
@@ -619,6 +743,12 @@
     "title": "Extract embedded media",
     "description": "Save the pictures, audio and video inside Office and OpenDocument files.",
     "group": "Documents",
+    "category": "documents",
+    "categories": [
+      "documents",
+      "presentations",
+      "spreadsheets"
+    ],
     "icon": "image",
     "keywords": "extract images pictures photos media from docx pptx xlsx odt epub embedded",
     "input_formats": [
@@ -641,6 +771,11 @@
     "title": "Convert spreadsheets",
     "description": "Save Excel, OpenDocument or data sheets as XLSX, CSV, JSON, HTML, PDF and more.",
     "group": "Spreadsheets",
+    "category": "spreadsheets",
+    "categories": [
+      "spreadsheets",
+      "data"
+    ],
     "icon": "sheet",
     "keywords": "excel xlsx xls ods spreadsheet sheet csv json pdf convert table workbook export",
     "input_formats": [
@@ -675,6 +810,10 @@
     "title": "Combine spreadsheets",
     "description": "Put sheets from several files into one Excel workbook.",
     "group": "Spreadsheets",
+    "category": "spreadsheets",
+    "categories": [
+      "spreadsheets"
+    ],
     "icon": "combine",
     "keywords": "merge combine workbooks sheets excel xlsx csv into one workbook tabs",
     "input_formats": [
@@ -700,6 +839,11 @@
     "title": "Merge CSV files",
     "description": "Stack CSV or TSV files into one, matching columns by header.",
     "group": "Spreadsheets",
+    "category": "spreadsheets",
+    "categories": [
+      "spreadsheets",
+      "data"
+    ],
     "icon": "pdf-merge",
     "keywords": "csv tsv merge combine append join rows tables",
     "input_formats": [
@@ -717,6 +861,11 @@
     "title": "Split CSV",
     "description": "Break a large CSV into parts of the size you choose, each with the header.",
     "group": "Spreadsheets",
+    "category": "spreadsheets",
+    "categories": [
+      "spreadsheets",
+      "data"
+    ],
     "icon": "split",
     "keywords": "csv tsv split chunk divide rows parts large file",
     "input_formats": [
@@ -734,6 +883,11 @@
     "title": "Clean CSV",
     "description": "Trim spaces, drop empty rows and remove duplicate rows.",
     "group": "Spreadsheets",
+    "category": "spreadsheets",
+    "categories": [
+      "spreadsheets",
+      "data"
+    ],
     "icon": "enhance",
     "keywords": "csv tsv clean tidy trim whitespace duplicates dedupe empty rows delimiter",
     "input_formats": [
@@ -751,6 +905,11 @@
     "title": "Convert presentations",
     "description": "Save PowerPoint or OpenDocument slides as PDF, Word, Markdown or text, with speaker notes.",
     "group": "Presentations",
+    "category": "presentations",
+    "categories": [
+      "presentations",
+      "documents"
+    ],
     "icon": "document",
     "keywords": "pptx ppt powerpoint odp slides presentation deck convert pdf outline notes text",
     "input_formats": [
@@ -774,6 +933,11 @@
     "title": "Convert data files",
     "description": "Convert between JSON, YAML, TOML, XML, CSV and JSON Lines, or make a spreadsheet.",
     "group": "Data",
+    "category": "data",
+    "categories": [
+      "data",
+      "spreadsheets"
+    ],
     "icon": "data",
     "keywords": "json yaml yml toml xml csv tsv jsonl convert data developer config",
     "input_formats": [
@@ -804,6 +968,10 @@
     "title": "Format or minify data",
     "description": "Pretty-print or minify JSON, YAML, TOML and XML, checking that they're valid.",
     "group": "Data",
+    "category": "data",
+    "categories": [
+      "data"
+    ],
     "icon": "text",
     "keywords": "json yaml xml toml pretty print beautify minify format validate lint indent",
     "input_formats": [
@@ -821,6 +989,10 @@
     "title": "Fix text encoding",
     "description": "Convert text from Windows, Latin or UTF-16 encodings to UTF-8 and choose line endings.",
     "group": "Data",
+    "category": "data",
+    "categories": [
+      "data"
+    ],
     "icon": "text",
     "keywords": "encoding utf-8 utf8 utf-16 latin windows-1252 line endings crlf lf mojibake text",
     "input_formats": [
@@ -842,6 +1014,10 @@
     "title": "Base64 encode or decode",
     "description": "Encode any file as Base64 text, or turn Base64 back into a file.",
     "group": "Data",
+    "category": "data",
+    "categories": [
+      "data"
+    ],
     "icon": "data",
     "keywords": "base64 encode decode text binary data uri",
     "input_formats": [
@@ -855,6 +1031,11 @@
     "title": "Create an archive",
     "description": "Pack files into a ZIP, TAR or TAR.GZ archive.",
     "group": "Archives",
+    "category": "archives",
+    "categories": [
+      "archives",
+      "utilities"
+    ],
     "icon": "archive",
     "keywords": "zip compress pack archive tar gz tgz create folder",
     "input_formats": [
@@ -872,6 +1053,10 @@
     "title": "Extract an archive",
     "description": "Unpack ZIP, TAR, TAR.GZ and GZ files into a new folder, safely.",
     "group": "Archives",
+    "category": "archives",
+    "categories": [
+      "archives"
+    ],
     "icon": "folder",
     "keywords": "unzip extract unpack decompress zip tar gz tgz open archive",
     "input_formats": [
@@ -888,6 +1073,10 @@
     "title": "Convert archives",
     "description": "Repack a ZIP as TAR.GZ, or the other way round.",
     "group": "Archives",
+    "category": "archives",
+    "categories": [
+      "archives"
+    ],
     "icon": "convert",
     "keywords": "zip tar gz tgz repack convert archive format",
     "input_formats": [
@@ -907,6 +1096,10 @@
     "title": "Convert audio",
     "description": "Convert, trim, change volume, normalise, fade and resample audio.",
     "group": "Audio",
+    "category": "audio",
+    "categories": [
+      "audio"
+    ],
     "icon": "audio",
     "keywords": "mp3 wav flac m4a aac alac aiff ogg convert audio music sound trim cut normalize volume fade sample rate mono stereo",
     "input_formats": [
@@ -940,6 +1133,10 @@
     "title": "Join audio",
     "description": "Put audio files one after another in a single file.",
     "group": "Audio",
+    "category": "audio",
+    "categories": [
+      "audio"
+    ],
     "icon": "pdf-merge",
     "keywords": "join merge combine concatenate audio songs tracks mp3 wav",
     "input_formats": [
@@ -973,6 +1170,10 @@
     "title": "Convert video",
     "description": "Re-encode, resize, compress or trim MP4 and MOV video (macOS).",
     "group": "Video",
+    "category": "video",
+    "categories": [
+      "video"
+    ],
     "icon": "video",
     "keywords": "mp4 mov m4v video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut",
     "input_formats": [
@@ -993,6 +1194,11 @@
     "title": "Video to audio",
     "description": "Save the soundtrack of a video as M4A, WAV, FLAC and more.",
     "group": "Video",
+    "category": "video",
+    "categories": [
+      "video",
+      "audio"
+    ],
     "icon": "audio",
     "keywords": "extract audio from video soundtrack mp4 to mp3 m4a wav sound music",
     "input_formats": [
@@ -1018,6 +1224,10 @@
     "title": "Verify a file",
     "description": "Calculate SHA-256 and compare an expected hash.",
     "group": "Utilities",
+    "category": "utilities",
+    "categories": [
+      "utilities"
+    ],
     "icon": "checksum",
     "keywords": "integrity checksum sha256 hash verify",
     "input_formats": [

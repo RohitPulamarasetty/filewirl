@@ -32,6 +32,8 @@
     audio: "#0d9488",
     transcribe: "#0369a1",
     document: "#2563eb",
+    slides: "#ea580c",
+    utilities: "#4d7c0f",
     sheet: "#15803d",
     text: "#475569",
     data: "#9333ea",
@@ -138,9 +140,10 @@
       <rect x="14.2" y="14.2" width="4.8" height="4.8" rx="1.4" fill="#fff" fill-opacity=".45" stroke="none" />
       <rect x="5" y="14.2" width="4.8" height="4.8" rx="1.4" fill="#fff" fill-opacity=".7" stroke="none" />
     {:else if kind === "pdf"}
-      <path d="M7.5 4.8h6.2l3.8 3.8v10.1a.9.9 0 0 1-.9.9H7.5a.9.9 0 0 1-.9-.9V5.7a.9.9 0 0 1 .9-.9Z" fill="#fff" stroke="none" />
+      <path d="M8.5 4.8h5.2l3.8 3.8v10.1a.9.9 0 0 1-.9.9H8.5a.9.9 0 0 1-.9-.9V5.7a.9.9 0 0 1 .9-.9Z" fill="#fff" stroke="none" />
       <path d="M13.5 4.9v3.9h3.9" stroke="var(--op)" stroke-width="1.2" />
-      <path d="M9.2 12.6h5.6M9.2 15.6h3.6" stroke="var(--op)" stroke-width="1.5" />
+      <rect x="4.4" y="11.6" width="10.6" height="5.6" rx="1.4" fill="var(--op)" stroke="#fff" stroke-width="1.2" />
+      <path d="M6.4 15.8v-2.8h1a.9.9 0 0 1 0 1.8h-1M9.6 15.8V13h.6a1.4 1.4 0 0 1 0 2.8ZM13.6 13h-1.4v2.8M12.2 14.4h1.1" stroke-width="1" />
     {:else if kind === "pdf-pages"}
       <rect x="5" y="5.2" width="6" height="7.6" rx="1.1" fill="#fff" stroke="none" />
       <rect x="13" y="5.2" width="6" height="7.6" rx="1.1" stroke-opacity=".6" />
@@ -207,6 +210,12 @@
       <path d="M7.5 4.8h6.2l3.8 3.8v10.1a.9.9 0 0 1-.9.9H7.5a.9.9 0 0 1-.9-.9V5.7a.9.9 0 0 1 .9-.9Z" fill="#fff" stroke="none" />
       <path d="M13.5 4.9v3.9h3.9" stroke="var(--op)" stroke-width="1.2" />
       <path d="M9.2 11.2h5.6M9.2 13.8h5.6M9.2 16.4h3.2" stroke="var(--op)" stroke-width="1.3" />
+    {:else if kind === "slides"}
+      <rect x="4.6" y="5.4" width="14.8" height="10" rx="1.6" fill="#fff" stroke="none" />
+      <path d="M12 15.4v3.4M9.2 18.8h5.6" />
+      <path d="M8.4 12.6v-1.8M11.2 12.6V8.4M14 12.6v-2.8" stroke="var(--op)" stroke-width="1.6" />
+    {:else if kind === "utilities"}
+      <path d="M14.8 5a3.9 3.9 0 0 0-3.7 5.2l-5.6 5.6a1.7 1.7 0 0 0 2.4 2.4l5.6-5.6a3.9 3.9 0 0 0 5.2-3.7l-2.4 2.4-2.3-.6-.6-2.3Z" fill="#fff" stroke="none" />
     {:else if kind === "sheet"}
       <rect x="5" y="5.4" width="14" height="13.2" rx="1.8" fill="#fff" stroke="none" />
       <path d="M5.4 10h13.2M5.4 14.2h13.2M10.2 5.8v12.4" stroke="var(--op)" stroke-width="1.3" />
