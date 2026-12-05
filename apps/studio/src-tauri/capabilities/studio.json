@@ -1,7 +1,9 @@
 {
   "identifier": "studio-local",
   "description": "Local workspaces selected by the native chooser or OS image drops.",
-  "windows": ["studio"],
+  "windows": [
+    "studio"
+  ],
   "permissions": [
     "allow-selection",
     "allow-animation-selection",
@@ -58,6 +60,14 @@
     "allow-subscribe-interface-zoom",
     "core:window:allow-is-focused",
     "core:window:allow-set-theme",
-    "core:webview:allow-set-webview-zoom"
+    "core:webview:allow-set-webview-zoom",
+    "allow-file-selection",
+    "allow-choose-documents",
+    "allow-choose-document-folder",
+    "allow-clear-documents",
+    "allow-remove-document",
+    "allow-enable-file-drop",
+    "allow-subscribe-file-drop",
+    "allow-run-file-tool"
   ]
 }

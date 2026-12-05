@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-subscribe-file-drop"
+description = "Enables the subscribe_file_drop command without any pre-configured scope."
+commands.allow = ["subscribe_file_drop"]
+
+[[permission]]
+identifier = "deny-subscribe-file-drop"
+description = "Denies the subscribe_file_drop command without any pre-configured scope."
+commands.deny = ["subscribe_file_drop"]

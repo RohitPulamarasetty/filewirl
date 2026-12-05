@@ -59,6 +59,12 @@ const pages = [
   ["colour", "adjust colours"],
   ["images-pdf", "images to pdf"],
   ["pdf-organise", "organise pdf pages"],
+  ["editor", "images"],
+  ["documents", "convert documents"],
+  ["csv", "clean csv"],
+  ["archive", "create an archive"],
+  ["audio", "convert audio"],
+  ["rename", "rename files"],
 ];
 
 await mkdir(out, { recursive: true });
@@ -92,8 +98,13 @@ try {
               if (command === "preview_image" || command === "preview_edits") return preview;
               if (command === "image_pdf_layout") return args.items.map((_, i) => ({ width: 595.28, height: 841.89, placements: [{ input_index: i, x: 28, y: 300, width: 539, height: 300, clip: [28, 28, 539, 786] }] }));
               if (command === "pdf_selection") return docs;
+              if (command === "choose_documents" || command === "choose_document_folder") {
+                const ext = (args?.extensions ?? ["csv"])[0];
+                const report = (b) => ({ family: "data", format: ext, bytes: b, details: [["Rows", "1,204"]], items: [] });
+                return { files: [{ id: "d1", name: `quarterly-sales.${ext}`, report: report(48210) }, { id: "d2", name: `regional-targets.${ext}`, report: report(9120) }], rejected: [] };
+              }
               if (command === "pdf_pages") return [];
-              if (command === "utility_selection") return [];
+              if (command === "utility_selection" || command === "file_selection") return [];
               if (command === "animation_selection") return null;
               if (command === "inspect_image_metadata") return { fields: [], location: false, camera: false, dates: false, software: false, comments: false };
               if (command === "plugin:window|is_focused") return true;
@@ -132,6 +143,16 @@ try {
           }
           // The selection summary expanded, as after clicking "2 images selected".
           if (name === "selection") await page.getByRole("button", { name: /images? selected/ }).click();
+          // Every edit at once, with the ICO options that add the most settings.
+          // Files chosen, so the tool's settings show.
+          if (["documents", "csv", "archive", "audio", "rename"].includes(name)) {
+            await page.getByRole("button", { name: "Choose files", exact: true }).first().click({ timeout: 1500 }).catch(() => {});
+            await page.waitForTimeout(200);
+          }
+          if (name === "editor") {
+            await page.getByRole("button", { name: "Full image editor" }).click();
+            await page.getByRole("button", { name: "ICO", exact: true }).click().catch(() => {});
+          }
           await page.waitForTimeout(250);
           const label = `${name}-${sizeName}-${theme}-${scale}x`;
           await page.screenshot({ path: resolve(out, `${label}.png`), fullPage: false });
