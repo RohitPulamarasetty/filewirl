@@ -42,14 +42,14 @@ const pages = [
   [
     "index.html",
     "/",
-    "Filewirl — Offline image tools for Mac",
-    "Convert, compress, resize and watermark images locally. Filewirl is free, open source, and preserves your originals. macOS developer preview available.",
+    "Filewirl — Offline image and PDF tools",
+    "Convert, compress, resize and watermark images, and organise, merge and protect PDFs, on your own computer. Free, open source and offline; originals stay untouched. macOS developer preview available.",
   ],
   [
     "features.html",
     "/features.html",
-    "Filewirl features — Offline image converter, compressor and PDF creation",
-    "Explore implemented Filewirl image tools, GIF frame extraction, images to PDF and SHA-256 verification. See supported formats and current source-build limits.",
+    "Filewirl features — Offline image and PDF tools",
+    "Explore Filewirl's image tools, PDF organising, merging, splitting, compression and protection, task search and SHA-256 verification, with supported formats and what the published preview includes.",
   ],
 ];
 for (const [file, path, title, description] of pages) {

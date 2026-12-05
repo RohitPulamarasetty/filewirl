@@ -299,7 +299,13 @@ try {
   // Every catalogue row is a card with its own operation tile.
   await page.getByRole("button", { name: "Browse All tools", exact: true }).click();
   const cards = await page.locator(".tool-card").count();
-  assert.equal(cards, 76);
+  const catalogue = JSON.parse(await readFile(resolve(import.meta.dirname, "../features.json"), "utf8"));
+  assert.equal(cards, catalogue.categories.reduce((n, c) => n + c.tools.length, 0));
+  // Cards stay compact: detail and formats open on demand.
+  const card = page.locator('.tool-card[data-tool="image-convert"]');
+  assert.equal(await card.locator(".tool-more").getAttribute("open"), null);
+  await card.getByText("Details", { exact: true }).click();
+  await card.locator(".tool-formats").waitFor();
   assert.equal(await page.locator(".tool-card .tool-operation-icon svg").count(), cards);
   checks.push(
     "Tool search, availability intersection, empty/reset, linked categories and icon cards",
