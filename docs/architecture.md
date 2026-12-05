@@ -273,3 +273,32 @@ What runs where:
 - **Wirl:** never links the engine. It drives the same worker binary.
 
 A worker that faults returns "The file could not be processed." Its staged outputs are never published, and originals are read-only inputs throughout.
+
+## Documents, spreadsheets, data, archives, audio and video
+
+`crates/core/src/files` holds one module per family, behind a single
+`file_tool` worker operation (`{"operation":"file_tool","tool":…,"inputs":[…],
+"output_dir":…,"options":{…}}`) and a `file_inspect` operation that reports a
+file's family, format and facts (pages, sheets, entries, duration, tracks).
+Studio's Files workspace keeps opaque ids for chosen files, as the image and
+PDF workspaces do; paths never reach the web view.
+
+- **Documents** (`doc.rs`, `office.rs`, `document.rs`, `pdf_writer.rs`): every
+  reader produces one structured model, and every writer consumes it, so any
+  input reaches any output. Packages are ZIP files read in memory with bounded
+  parts; XML is parsed without DTDs or external entities.
+- **Spreadsheets** (`sheet.rs`): typed cells from calamine or the CSV reader;
+  XLSX written with rust_xlsxwriter.
+- **Data** (`data.rs`): conversion through ordered JSON values; every output is
+  parsed again before it is published.
+- **Archives** (`archive.rs`): untrusted input, normal path components only,
+  entry, size and ratio limits, staged folder published whole.
+- **Audio and video** (`media.rs`): symphonia decodes in streaming blocks into
+  the processing chain and a WAV writer. Encoders that are not pure Rust
+  (`afconvert`, `avconvert` on macOS) run as child processes with a cleared
+  environment on a private staging path and can be cancelled; their output is
+  decoded or parsed again (duration, tracks) before the exclusive commit.
+
+Each module publishes through the same no-clobber commit as images, and a
+zero-byte or unreadable result is an error, not a saved file. The
+[cross-platform plan](cross-platform.md) lists which parts depend on macOS.
