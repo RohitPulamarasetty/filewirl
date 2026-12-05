@@ -200,7 +200,12 @@ fn jpeg_xl_decodes_to_the_expected_pixels() {
 #[test]
 fn modern_inputs_work_with_other_operations() {
     let dir = tempfile::tempdir().unwrap();
-    for name in ["apple-alpha.avif", "alpha.jp2", "tiny.jxl"] {
+    let names: &[&str] = if cfg!(target_os = "macos") {
+        &["apple-alpha.avif", "alpha.jp2", "tiny.jxl", "alpha.heic"]
+    } else {
+        &["apple-alpha.avif", "alpha.jp2", "tiny.jxl"]
+    };
+    for &name in names {
         let input = copy(dir.path(), name);
         let done = split_image(
             &SplitRequest {
@@ -258,24 +263,92 @@ fn animated_avif_and_compressed_jxl_metadata_are_refused_not_guessed() {
     run(&path, Format::Png).unwrap();
 }
 
+fn max_difference(a: &RgbaImage, b: &RgbaImage) -> u8 {
+    assert_eq!(a.dimensions(), b.dimensions());
+    a.pixels()
+        .zip(b.pixels())
+        .flat_map(|(p, q)| (0..4).map(move |c| p.0[c].abs_diff(q.0[c])))
+        .max()
+        .unwrap()
+}
+
+#[cfg(target_os = "macos")]
 #[test]
-fn heic_is_refused_until_a_decoder_is_available() {
+fn heic_matches_the_system_decoder_upright_and_with_alpha() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = copy(dir.path(), "alpha.heic");
+    let before = fs::read(&input).unwrap();
+    let info = inspect(&input, &Cancellation::default()).unwrap();
+    assert_eq!(
+        (info.format, info.width, info.height, info.has_alpha),
+        (Format::Heif, 24, 16, true)
+    );
+    let out = rgba(&run(&input, Format::Png).unwrap().output);
+    assert!(max_difference(&out, &rgba(&fixture("alpha-heic-apple.png"))) <= 1);
+    assert_eq!(alpha_rows(&out), (vec![255], vec![128]));
+    assert_eq!(fs::read(&input).unwrap(), before);
+    // `irot` turns the stored 24 × 16 pixels upright.
+    let input = copy(dir.path(), "gps.heic");
+    let info = inspect(&input, &Cancellation::default()).unwrap();
+    assert_eq!((info.width, info.height), (16, 24));
+    let out = rgba(&run(&input, Format::Png).unwrap().output);
+    assert!(max_difference(&out, &rgba(&fixture("gps-heic-apple.png"))) <= 1);
+    assert!(
+        inspect_metadata(&input, &Cancellation::default())
+            .unwrap()
+            .has_gps
+    );
+    let jpeg = run(&input, Format::Jpeg).unwrap();
+    assert!(
+        !inspect_metadata(&jpeg.output, &Cancellation::default())
+            .unwrap()
+            .has_gps
+    );
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn heic_explains_that_the_platform_codec_is_missing() {
     let dir = tempfile::tempdir().unwrap();
     let input = copy(dir.path(), "gps.heic");
     assert!(matches!(
         inspect(&input, &Cancellation::default()),
-        Err(Error::Unsupported)
+        Err(Error::CodecUnavailable(_))
+    ));
+}
+
+#[test]
+fn heic_sequences_are_refused_not_reduced_to_a_still() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut bytes = fs::read(fixture("alpha.heic")).unwrap();
+    let ftyp = u32::from_be_bytes(bytes[..4].try_into().unwrap()) as usize;
+    // Rewrite every brand as a sequence brand.
+    for at in (8..ftyp).step_by(4).filter(|&at| at != 12) {
+        bytes[at..at + 4].copy_from_slice(b"msf1");
+    }
+    let path = dir.path().join("sequence.heic");
+    fs::write(&path, &bytes).unwrap();
+    assert!(matches!(
+        inspect(&path, &Cancellation::default()),
+        Err(Error::Animation)
     ));
 }
 
 #[test]
 fn truncated_and_corrupted_modern_files_fail_cleanly() {
     let dir = tempfile::tempdir().unwrap();
-    for name in ["apple-alpha.avif", "gps.avif", "alpha.jp2", "tiny.jxl"] {
+    for name in [
+        "apple-alpha.avif",
+        "gps.avif",
+        "alpha.jp2",
+        "tiny.jxl",
+        "alpha.heic",
+        "gps.heic",
+    ] {
         let bytes = fs::read(fixture(name)).unwrap();
         let ext = name.rsplit('.').next().unwrap();
-        // AV1 pixel decoding runs in a worker process; see the CLI tests.
-        let decode = ext != "avif";
+        // AV1 and system-codec pixel decoding run in a worker process; see the CLI tests.
+        let decode = !matches!(ext, "avif" | "heic");
         for cut in [bytes.len() / 3, bytes.len() * 2 / 3, bytes.len() - 1] {
             let path = dir.path().join(format!("cut-{cut}.{ext}"));
             fs::write(&path, &bytes[..cut]).unwrap();

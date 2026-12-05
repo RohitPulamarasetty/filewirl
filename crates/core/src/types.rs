@@ -32,6 +32,9 @@ pub enum Format {
     Jxl,
     /// JPEG 2000 (JP2 container or raw codestream); input only.
     Jp2,
+    /// HEIC/HEIF still images; input only. Pixels come from the operating
+    /// system's HEIF codec, so availability depends on the platform.
+    Heif,
 }
 impl Format {
     pub const ALL: [Self; 7] = [
@@ -43,7 +46,7 @@ impl Format {
         Self::Ico,
         Self::Gif,
     ];
-    pub const INPUTS: [Self; 11] = [
+    pub const INPUTS: [Self; 12] = [
         Self::Jpeg,
         Self::Png,
         Self::Webp,
@@ -55,10 +58,18 @@ impl Format {
         Self::Avif,
         Self::Jxl,
         Self::Jp2,
+        Self::Heif,
     ];
+    /// Inputs this build can decode on this platform.
+    pub fn inputs() -> Vec<Self> {
+        Self::INPUTS
+            .into_iter()
+            .filter(|f| *f != Self::Heif || crate::system_codec::heif_available())
+            .collect()
+    }
     /// Formats decoded by Filewirl's own modern-codec adapters.
     pub fn is_modern(self) -> bool {
-        matches!(self, Self::Avif | Self::Jxl | Self::Jp2)
+        matches!(self, Self::Avif | Self::Jxl | Self::Jp2 | Self::Heif)
     }
     pub fn extension(self) -> &'static str {
         match self {
@@ -73,6 +84,7 @@ impl Format {
             Self::Avif => "avif",
             Self::Jxl => "jxl",
             Self::Jp2 => "jp2",
+            Self::Heif => "heic",
         }
     }
     pub fn supports_icc(self) -> bool {
@@ -87,7 +99,7 @@ impl Format {
             Self::Bmp => image::ImageFormat::Bmp,
             Self::Ico => image::ImageFormat::Ico,
             Self::Gif => image::ImageFormat::Gif,
-            Self::Svg | Self::Avif | Self::Jxl | Self::Jp2 => {
+            Self::Svg | Self::Avif | Self::Jxl | Self::Jp2 | Self::Heif => {
                 return Err(Error::InvalidOptions(format!(
                     "{} is an input format here. Choose another output.",
                     self.extension().to_uppercase()
@@ -116,6 +128,7 @@ impl FromStr for Format {
             "avif" => Ok(Self::Avif),
             "jxl" => Ok(Self::Jxl),
             "jp2" | "j2k" | "j2c" | "jpf" | "jpx" => Ok(Self::Jp2),
+            "heic" | "heif" | "hif" => Ok(Self::Heif),
             _ => Err("Choose jpeg, png, webp, tiff, bmp, ico or gif.".into()),
         }
     }
@@ -867,12 +880,15 @@ pub enum Error {
     InvalidInput(String),
     #[error("{0}")]
     InvalidOptions(String),
+    /// The format is recognised, but this platform has no codec for it.
+    #[error("{0}")]
+    CodecUnavailable(String),
     #[error("This operation was cancelled.")]
     Cancelled,
     #[error("This file is too large for the current image limits.")]
     TooLarge,
     #[error(
-        "This engine supports static JPEG, PNG, WebP, AVIF, JPEG XL, JPEG 2000, single-page 8-bit TIFF, sRGB BMP, ICO, single-frame GIF and self-contained static SVG images."
+        "This engine supports static JPEG, PNG, WebP, AVIF, HEIC, JPEG XL, JPEG 2000, single-page 8-bit TIFF, sRGB BMP, ICO, single-frame GIF and self-contained static SVG images."
     )]
     Unsupported,
     #[error("Animated or multi-image inputs require an animation-aware engine.")]
@@ -907,6 +923,7 @@ impl Error {
         match self {
             Self::InvalidInput(_) => "invalid_input",
             Self::InvalidOptions(_) => "invalid_options",
+            Self::CodecUnavailable(_) => "codec_unavailable",
             Self::Cancelled => "cancelled",
             Self::TooLarge => "resource_limit",
             Self::Unsupported => "unsupported",

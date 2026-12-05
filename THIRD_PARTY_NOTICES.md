@@ -38,6 +38,9 @@ jxl-oxide 0.12.6 (MIT OR Apache-2.0) for JPEG XL and hayro-jpeg2000 0.5.0
 imgref and to_method under CC0, are retained in both Rust inventories. Building
 rav1d's optional x86 assembly needs NASM; Apple silicon builds need nothing extra.
 
+HEIC and HEIF decoding uses the operating system's own codec (ImageIO on
+macOS). No HEVC decoder is bundled or distributed with Filewirl.
+
 Image-to-PDF creation uses lopdf 0.48.0 under MIT, with default features disabled.
 Its pinned transitive dependencies, including encoding_rs's additional BSD terms,
 retain their full notices in both Rust inventories. The PDFKit acceptance probe

@@ -767,7 +767,7 @@ async fn choose_watermark(
                 "Image watermark",
                 &[
                     "jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp", "ico", "gif", "svg",
-                    "avif", "jxl", "jp2", "j2k",
+                    "avif", "heic", "heif", "jxl", "jp2", "j2k",
                 ],
             )
             .blocking_pick_file()
@@ -817,7 +817,7 @@ async fn choose_images(
                 "Static images",
                 &[
                     "jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp", "ico", "gif", "svg",
-                    "avif", "jxl", "jp2", "j2k",
+                    "avif", "heic", "heif", "jxl", "jp2", "j2k",
                 ],
             )
             .blocking_pick_files()

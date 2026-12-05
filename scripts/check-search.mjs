@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { searchTools, distance } from "../apps/studio/src/search.ts";
+import { searchTools, searchPlatform, distance } from "../apps/studio/src/search.ts";
 const root = resolve(import.meta.dirname, "..");
 const registry = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"));
 const top = (q, n = 1) => searchTools(q, registry).results.slice(0, n).map((r) => r.tool.id);
@@ -71,5 +71,13 @@ assert.equal(distance("wtaermark", "watermark"), 1);
 // Empty searches list everything; nonsense lists nothing.
 assert.equal(searchTools("", registry).results.length, registry.length);
 assert.equal(searchTools("zzqxv", registry).results.length, 0);
+// HEIC needs a platform codec: macOS opens it, other platforms explain.
+searchPlatform("other");
+assert.match(searchTools("HEIC to JPG", registry).notice ?? "", /open on macOS today/);
+searchPlatform("mac");
+assert.equal(searchTools("HEIC to JPG", registry).notice, undefined);
+assert.deepEqual(first("HEIC to JPG").params, { format: "jpeg" });
+assert.equal(first("heic photos to pdf").tool.id, "images-pdf");
+assert.match(searchTools("png to heic", registry).notice ?? "", /Saving as HEIC/);
 if (failures) process.exit(1);
 console.log(`${cases.length} search relevance checks passed.`);

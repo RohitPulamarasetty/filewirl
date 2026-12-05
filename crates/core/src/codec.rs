@@ -82,6 +82,8 @@ fn decoder(bytes: &[u8], format: Format) -> Result<Decoder<'_>, Error> {
         Box::new(crate::modern::contained(|| crate::modern::jxl(bytes))?)
     } else if format == Format::Jp2 {
         Box::new(crate::modern::contained(|| crate::modern::jp2(bytes))?)
+    } else if format == Format::Heif {
+        Box::new(crate::modern::contained(|| crate::modern::heif(bytes))?)
     } else {
         let mut reader = ImageReader::with_format(Cursor::new(bytes), format.image_format()?);
         reader.limits(limits);
@@ -671,7 +673,7 @@ pub(crate) fn encode(
     let img = expanded.as_ref().unwrap_or(img);
     let mut bytes = BoundedBytes::default();
     match to {
-        Format::Svg | Format::Jxl | Format::Jp2 => {
+        Format::Svg | Format::Jxl | Format::Jp2 | Format::Heif => {
             return Err(Error::InvalidOptions(format!(
                 "{} output is unavailable.",
                 to.extension().to_uppercase()
@@ -987,7 +989,7 @@ fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
         Format::Svg => return crate::svg::check(bytes),
         Format::Gif => return crate::gif::check(bytes),
         // Their decoders validate headers and limits before any pixels are read.
-        Format::Avif | Format::Jxl | Format::Jp2 => return Ok(()),
+        Format::Avif | Format::Jxl | Format::Jp2 | Format::Heif => return Ok(()),
         Format::Ico => {
             let directory = crate::ico::directory(bytes)?;
             for entry in directory.entries {

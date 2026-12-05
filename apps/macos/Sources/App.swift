@@ -147,8 +147,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     panel.canChooseDirectories = false
     panel.allowsMultipleSelection = true
     panel.allowedContentTypes =
-      [.jpeg, .png, .tiff, .bmp, .gif] + ["webp", "ico", "svg", "avif", "jxl", "jp2", "j2k"].compactMap { UTType(filenameExtension: $0) }
-    panel.message = "Choose JPEG, PNG, WebP, AVIF, JPEG XL, JPEG 2000, TIFF, BMP, ICO, single-frame GIF or static SVG images. SVGs rasterize at natural dimensions; text uses Filewirl Sans. ICO conversions use the largest image. Originals stay untouched."
+      [.jpeg, .png, .tiff, .bmp, .gif] + ["webp", "ico", "svg", "avif", "heic", "heif", "jxl", "jp2", "j2k"].compactMap { UTType(filenameExtension: $0) }
+    panel.message = "Choose JPEG, PNG, WebP, HEIC, AVIF, JPEG XL, JPEG 2000, TIFF, BMP, ICO, single-frame GIF or static SVG images. SVGs rasterize at natural dimensions; text uses Filewirl Sans. ICO conversions use the largest image. Originals stay untouched."
     NSApp.activate(ignoringOtherApps: true)
     if panel.runModal() == .OK { present(panel.urls, dragging: false) }
   }

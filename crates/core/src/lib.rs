@@ -10,6 +10,7 @@ mod codec;
 mod combine;
 mod modern;
 mod split;
+mod system_codec;
 pub use combine::*;
 pub use split::*;
 pub mod colour;
@@ -105,7 +106,10 @@ pub fn decodes_out_of_process(path: &Path) -> bool {
         }
         read += n;
     }
-    modern::sniff(&header[..read]) == Some(Format::Avif)
+    matches!(
+        modern::sniff(&header[..read]),
+        Some(Format::Avif | Format::Heif)
+    )
 }
 pub fn checksum(path: &Path, cancel: &Cancellation) -> Result<String, Error> {
     checksum_with_progress(path, cancel, |_, _| {}).map(|result| result.sha256)
@@ -174,7 +178,7 @@ pub fn capabilities() -> Vec<Capability> {
         .into_iter()
         .map(|format| Capability {
             id: format!("image.{}", format.extension()),
-            input_formats: Format::INPUTS.to_vec(),
+            input_formats: Format::inputs(),
             output_format: format,
             description: match format {
                 Format::Webp => {
@@ -187,7 +191,7 @@ pub fn capabilities() -> Vec<Capability> {
                 Format::Gif => {
                     "Single-frame GIF with colour quantization and explicit partial-alpha policy"
                 }
-                Format::Svg | Format::Avif | Format::Jxl | Format::Jp2 => {
+                Format::Svg | Format::Avif | Format::Jxl | Format::Jp2 | Format::Heif => {
                     unreachable!("input-only format")
                 }
                 Format::Ico => {

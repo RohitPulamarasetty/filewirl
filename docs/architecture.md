@@ -249,3 +249,23 @@ Third-party parsing and decoding runs inside `catch_unwind`, so an internal asse
 - No partial output is left.
 
 None of the three formats can be written yet.
+
+### Platform codecs and process isolation
+
+HEIC/HEIF goes through `system_codec`, a small interface with one function per format. The interface:
+- takes bytes that Filewirl's own parser has already admitted;
+- returns upright-before-transform 8-bit pixels in a colour space the caller names.
+
+Backends by platform:
+- **macOS:** uses ImageIO.
+- **Windows:** Windows Imaging Component with the HEIF/HEVC extensions.
+- **Linux:** a run-time-loaded system libheif.
+
+The Windows and Linux backends are the planned routes. Until each is verified, it reports `codec_unavailable` with an explanation. Registry metadata stays platform-neutral; the engine refuses a HEIC file at open time where no codec exists.
+
+What runs where:
+- **Studio, in-process:** only header parsing and pure-Rust decoders (`image`, resvg, jxl-oxide, hayro). Their panics are caught by `catch_unwind` or the blocking-task join.
+- **Worker only:** formats whose pixels need C or system code (AVIF and HEIC/HEIF), selected by `decodes_out_of_process`. This covers both previews and exports.
+- **Wirl:** never links the engine. It drives the same worker binary.
+
+A worker that faults returns "The file could not be processed." Its staged outputs are never published, and originals are read-only inputs throughout.
