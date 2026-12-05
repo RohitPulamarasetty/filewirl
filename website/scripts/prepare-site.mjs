@@ -85,7 +85,7 @@ for (const [file, path, title, description] of pages) {
       .replace(/&amp;/g, "&")
       .replace(/\s+/g, " ")
       .trim();
-  const faqBlock = html.match(/<div class="workflow-questions" id="faq">([\s\S]*?)<\/div>/);
+  const faqBlock = html.match(/<div class="faq-list" id="faq">([\s\S]*?)<\/div>/);
   const faq = faqBlock
     ? [
         ...faqBlock[1].matchAll(

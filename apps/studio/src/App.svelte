@@ -2267,7 +2267,7 @@
           </div>
           <div class="home-drop-copy">
             <strong>{dropState === "hover" ? `Drop ${dropCount === 1 ? "it" : `${dropCount} files`} to see what you can do` : "Drop any supported file here"}</strong>
-            <p>We’ll group your files by type and suggest the right tools. Images and PDFs work today.</p>
+            <p>Images, PDFs, documents, sheets, archives, audio and video: we’ll sort them by type and suggest the right tools.</p>
             <div class="home-drop-actions">
               <button class="choose" onclick={chooseAny} disabled={choosing || busy || utilityBusy}>Choose files</button>
               <ul class="home-formats" aria-label="Supported file types">{#each homeFormats as format (format)}<li>{format}</li>{/each}</ul>

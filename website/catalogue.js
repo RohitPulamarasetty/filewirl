@@ -13,25 +13,23 @@
       return r.json();
     })
     .then((data) => {
-      document
-        .querySelectorAll("[data-availability]")
-        .forEach((el) => (el.textContent = data.availability));
       if (index)
         for (const category of data.categories) {
-          const link = create("a", "category-index-row");
+          const link = create("a", "category-card");
           link.href = `features.html?category=${category.id}`;
+          const top = create("div", "category-card-top");
           const file = create("span", "catalogue-icon");
           file.setAttribute("aria-hidden", "true");
           file.innerHTML = category.icon_svg ?? "";
-          const copy = create("div");
-          copy.append(
+          const ready = category.tools.filter((t) => t.status === "source");
+          top.append(file, create("span", "category-count", `${ready.length} tools`));
+          const examples = create("ul");
+          for (const tool of ready.slice(0, 4)) examples.append(create("li", "", tool.name));
+          link.append(
+            top,
             create("h3", "", category.name),
             create("p", "", category.summary),
-          );
-          link.append(
-            file,
-            copy,
-            create("span", "category-count", `${category.tools.length} tools`),
+            examples,
           );
           index.append(link);
         }
@@ -71,44 +69,19 @@
           search.select();
         }
       });
-      const studio = new Map(
-        (data.studio_tools ?? []).map((t) => [t.title.toLowerCase(), t]),
-      );
       function card(tool) {
         const item = create("li", "tool-card");
         item.dataset.tool = tool.id;
-        item.dataset.availability = tool.status;
+        item.dataset.status = tool.status;
+        item.title = tool.description;
         const mark = create("span", "tool-operation-icon");
         mark.setAttribute("aria-hidden", "true");
         mark.innerHTML = tool.icon_svg ?? "";
-        item.append(
-          mark,
-          create(
-            "span",
-            `tool-badge status-${tool.status}`,
-            data.statuses[tool.status],
-          ),
-          create("h3", "", tool.name),
-        );
-        // Compact cards: the first sentence shows; the rest and the formats sit
-        // behind a Details disclosure, matching the generated page.
-        const parts = /^([\s\S]+?[.!?])\s+([\s\S]+)$/.exec(tool.description);
-        item.append(create("p", "", parts ? parts[1] : tool.description));
-        const implemented = studio.get(tool.name.toLowerCase());
-        if ((parts && parts[2]) || implemented) {
-          const more = create("details", "tool-more");
-          more.append(create("summary", "", "Details"));
-          if (parts) more.append(create("p", "", parts[2]));
-          if (implemented)
-            more.append(
-              create(
-                "small",
-                "tool-formats",
-                `Inputs: ${implemented.input_formats.join(", ").toUpperCase()} · Output: ${implemented.output}`,
-              ),
-            );
-          item.append(more);
-        }
+        const text = create("div", "tool-text");
+        text.append(create("h3", "", tool.name), create("p", "", tool.short ?? tool.description));
+        item.append(mark, text);
+        if (tool.status !== "source")
+          item.append(create("span", `tool-badge status-${tool.status}`, data.statuses[tool.status]));
         return item;
       }
       function render() {
@@ -133,7 +106,7 @@
             (tool) =>
               (availability.value === "all" ||
                 tool.status === availability.value) &&
-              `${group.name} ${tool.name} ${tool.description}`
+              `${group.name} ${tool.name} ${tool.short ?? ""} ${tool.description}`
                 .toLocaleLowerCase()
                 .includes(query),
           );
@@ -148,11 +121,9 @@
           icon.innerHTML = group.icon_svg ?? "";
           const name = create("h2", "", group.name);
           name.id = `category-${group.id}`;
-          const title = create("div");
-          title.append(name, create("p", "", group.summary));
           heading.append(
             icon,
-            title,
+            name,
             create(
               "span",
               "group-tool-count",

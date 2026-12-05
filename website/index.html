@@ -104,70 +104,48 @@
       </nav>
     </header>
     <main id="main">
-      <section class="hero" id="top" aria-labelledby="hero-title">
-        <div class="hero-copy wrap">
-          <a
-            class="project-status"
-            href="https://github.com/RohitPulamarasetty/filewirl"
-            ><svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-              <path d="M6 3v10m0-7h5a3 3 0 0 1 3 3v4" />
-              <circle cx="6" cy="3" r="2" />
-              <circle cx="6" cy="15" r="2" />
-              <circle cx="14" cy="15" r="2" /></svg
-            >Free &amp; open source</a
-          >
-          <h1 id="hero-title">All your file tools. <span>One app.</span></h1>
-          <p class="hero-description">
-            Convert and edit images, PDFs, documents, spreadsheets, archives,
-            audio and video, and check files in batches. Offline, with your
-            originals untouched.
-          </p>
-          <div class="hero-actions">
-            <a class="button button-white" href="#downloads"
-              ><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg
-              >Download Filewirl</a
-            ><a
-              class="button button-dark"
-              href="https://github.com/RohitPulamarasetty/filewirl"
-              ><img
-                draggable="false"
-                class="brand-icon"
-                src="assets/icons/github.svg"
-                alt=""
-                width="19"
-                height="19"
-              />View on GitHub</a
+      <section class="hero2" id="top" aria-labelledby="hero-title">
+        <div class="wrap hero2-grid">
+          <div class="hero2-copy">
+            <a class="project-status" href="https://github.com/RohitPulamarasetty/filewirl"
+              ><svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M6 3v10m0-7h5a3 3 0 0 1 3 3v4" />
+                <circle cx="6" cy="3" r="2" />
+                <circle cx="6" cy="15" r="2" />
+                <circle cx="14" cy="15" r="2" /></svg
+              >Free &amp; open source</a
             >
+            <h1 id="hero-title">All your file tools. <span>One app.</span></h1>
+            <p class="hero-description">
+              Convert, compress and edit images, PDFs, documents, spreadsheets,
+              archives, audio and video — on your own computer. Nothing is
+              uploaded, and your originals are never changed.
+            </p>
+            <div class="hero-actions">
+              <a class="button button-white" href="#downloads"
+                ><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg
+                >Download for Mac</a
+              ><a class="button button-dark" href="features.html">See every tool</a>
+            </div>
+            <p class="platform-line">
+              <span><img draggable="false" src="assets/icons/apple.svg" alt="" width="15" height="15" />macOS 13+ · Apple silicon &amp; Intel</span
+              ><span><img draggable="false" src="assets/icons/windows11.svg" alt="" width="14" height="14" />Windows planned</span
+              ><span><img draggable="false" src="assets/icons/linux.svg" alt="" width="16" height="16" />Linux planned</span>
+            </p>
           </div>
-          <p class="platform-line">
-            <span
-              ><img
-                draggable="false"
-                src="assets/icons/apple.svg"
-                alt=""
-                width="15"
-                height="15"
-              />macOS preview</span
-            ><span
-              ><img
-                draggable="false"
-                src="assets/icons/windows11.svg"
-                alt=""
-                width="14"
-                height="14"
-              />Windows planned</span
-            ><span
-              ><img
-                draggable="false"
-                src="assets/icons/linux.svg"
-                alt=""
-                width="16"
-                height="16"
-              />Linux planned</span
-            >
-          </p>
+          <figure class="app-frame">
+            <div class="app-frame-bar" aria-hidden="true"><i></i><i></i><i></i><span>Filewirl Studio</span></div>
+            <img class="shot-dark" src="assets/studio-home-dark.webp" width="2560" height="1600" fetchpriority="high" decoding="async" alt="Filewirl Studio Home: search for a task, drop files, and every file category in the sidebar" />
+            <img class="shot-light" src="assets/studio-home-light.webp" width="2560" height="1600" decoding="async" alt="Filewirl Studio Home in light appearance: search for a task, drop files, and every file category in the sidebar" />
+          </figure>
         </div>
+        <ul class="wrap stat-strip" aria-label="Filewirl at a glance">
+          <li><b>57</b><span>tools today</span></li>
+          <li><b>10</b><span>kinds of file</span></li>
+          <li><b>0</b><span>uploads or accounts</span></li>
+          <li><b>Free</b><span>Apache-2.0 open source</span></li>
+        </ul>
       </section>
       <section class="demo-section" aria-labelledby="wirl-title">
         <div class="wirl-demo wrap" id="wirl">
@@ -416,182 +394,81 @@
           >
         </div>
       </section>
-      <section
-        class="principles-section section-space"
-        aria-labelledby="principles-title"
-      >
-        <div class="principles wrap reveal">
-          <div class="section-intro">
-            <p class="eyebrow">ON YOUR COMPUTER. IN YOUR CONTROL.</p>
-            <h2 id="principles-title">Work offline.<br />Keep the original.</h2>
-            <p>
-              Everyday file jobs shouldn’t need a browser upload, an account or
-              a copy of your original.
-            </p>
-          </div>
-          <div class="principle-list">
-            <article>
-              <svg viewBox="0 0 28 28" fill="none" aria-hidden="true">
-                <rect x="3" y="4" width="22" height="15" rx="2" />
-                <path d="M9 24h10m-5-5v5M8 9h12M8 13h7" />
-              </svg>
-              <div>
-                <h3>Process locally.</h3>
-                <p>
-                  Every tool works offline. Files are processed on your
-                  computer and never uploaded.
-                </p>
-              </div>
-            </article>
-            <article>
-              <svg viewBox="0 0 28 28" fill="none" aria-hidden="true">
-                <path d="M8 3h10l5 5v16H8V3Z" />
-                <path d="M18 3v5h5M5 8H3v17h15v-1m-6-8 3 3 5-6" />
-              </svg>
-              <div>
-                <h3>Keep the original.</h3>
-                <p>
-                  Results save as separate, validated files. Existing files are
-                  never overwritten.
-                </p>
-              </div>
-            </article>
-            <article>
-              <svg viewBox="0 0 28 28" fill="none" aria-hidden="true">
-                <circle cx="14" cy="14" r="11" />
-                <path d="m9 14 3 3 7-7" />
-              </svg>
-              <div>
-                <h3>Skip the account.</h3>
-                <p>
-                  No sign-up or subscription. Filewirl is free and open source
-                  under Apache-2.0.
-                </p>
-              </div>
-            </article>
-          </div>
-        </div>
-      </section>
-      <section
-        class="tools-section section-space"
-        id="tools"
-        aria-labelledby="tools-title"
-      >
+      <section class="band" id="tools" aria-labelledby="tools-title">
         <div class="wrap">
-          <div class="tools-heading reveal">
-            <p class="eyebrow">ONE TOOLKIT. MANY FILE TYPES.</p>
-            <h2 id="tools-title">From images to everyday workflows.</h2>
-            <p>Find the tools for the files you work with.</p>
+          <div class="band-heading reveal">
+            <p class="eyebrow">ONE TOOLKIT. EVERY FILE.</p>
+            <h2 id="tools-title">Pick a file type. Find the tool.</h2>
+            <p>From photos and PDFs to spreadsheets, archives and video.</p>
           </div>
-          <div class="category-index" data-category-index></div>
-          <p class="availability-note" data-availability>
-            Explore the catalogue for availability.
-          </p>
-          <a class="button button-dark catalogue-link" href="features.html"
-            >Explore all features</a
-          >
+          <div class="category-grid" data-category-index></div>
+          <div class="band-actions">
+            <a class="button button-dark" href="features.html">Explore all features</a>
+          </div>
         </div>
       </section>
-      <section
-        class="source-section section-space"
-        id="open-source"
-        aria-labelledby="source-title"
-      >
-        <div class="open-source wrap reveal">
-          <div class="source-intro">
-            <img
-              draggable="false"
-              class="brand-icon"
-              src="assets/icons/github.svg"
-              width="38"
-              height="38"
-              alt=""
-            />
-            <p class="eyebrow">BUILT IN THE OPEN</p>
-            <h2 id="source-title">Free. Open.<br />Yours to keep.</h2>
-            <p>
-              No accounts, uploads or subscriptions. Inspect the code, report a
-              bug, or help shape the next useful tool.
-            </p>
-            <a
-              class="button button-dark"
-              href="https://github.com/RohitPulamarasetty/filewirl"
-              >Explore Filewirl on GitHub</a
-            ><span class="license-label"
-              >Free software · Apache License 2.0</span
-            >
+      <section class="band band-raised" aria-labelledby="principles-title">
+        <div class="wrap">
+          <div class="band-heading reveal">
+            <p class="eyebrow">ON YOUR COMPUTER. IN YOUR CONTROL.</p>
+            <h2 id="principles-title">Private by design.</h2>
+            <p>Everyday file jobs shouldn’t need an upload, an account or a subscription.</p>
           </div>
-          <div class="source-panel">
-            <div class="source-panel-heading">
-              <img
-                draggable="false"
-                class="brand-icon"
-                src="assets/icons/github.svg"
-                alt=""
-                width="17"
-                height="17"
-              /><span>RohitPulamarasetty / <strong>filewirl</strong></span
-              ><span class="public-label">Public</span>
-            </div>
-            <p>Built for your desktop and the command line.</p>
-            <ul>
-              <li>Local processing</li>
-              <li>Originals preserved</li>
-              <li>Inspectable source code</li>
-              <li>Apache License 2.0</li>
+          <div class="value-grid">
+            <article class="value-card reveal">
+              <svg viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect x="3" y="4" width="22" height="15" rx="2" /><path d="M9 24h10m-5-5v5M8 9h12M8 13h7" /></svg>
+              <h3>Works offline</h3>
+              <p>Every tool runs on your computer. Files never leave it, and the app sends no telemetry.</p>
+            </article>
+            <article class="value-card reveal">
+              <svg viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M8 3h10l5 5v16H8V3Z" /><path d="M18 3v5h5M5 8H3v17h15v-1m-6-8 3 3 5-6" /></svg>
+              <h3>Originals stay safe</h3>
+              <p>Results are new, checked files. Nothing is overwritten, and nothing is deleted for you.</p>
+            </article>
+            <article class="value-card reveal">
+              <svg viewBox="0 0 28 28" fill="none" aria-hidden="true"><circle cx="14" cy="14" r="11" /><path d="m9 14 3 3 7-7" /></svg>
+              <h3>Free, for real</h3>
+              <p>No sign-up, no daily limits, no watermarks. Open source under Apache-2.0.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+      <section class="band" aria-labelledby="studio-title">
+        <div class="wrap split">
+          <div class="split-copy reveal">
+            <p class="eyebrow">FILEWIRL STUDIO</p>
+            <h2 id="studio-title">A calm workspace for bigger jobs.</h2>
+            <ul class="check-list">
+              <li><b>Just ask.</b> Type “png to jpg”, “under 200 KB” or “unzip” — search understands everyday words, offline.</li>
+              <li><b>See before you save.</b> Preview edits, compare sizes and work through whole batches.</li>
+              <li><b>Quick actions.</b> Wirl puts the right actions beside the files you select in Finder.</li>
+              <li><b>Private History.</b> Reopen or repeat recent work, stored only on your Mac.</li>
             </ul>
-
-            <a
-              href="https://github.com/RohitPulamarasetty/filewirl/blob/main/CONTRIBUTING.md"
-              >Build instructions</a
-            >
           </div>
+          <figure class="app-frame reveal">
+            <div class="app-frame-bar" aria-hidden="true"><i></i><i></i><i></i><span>Convert images</span></div>
+            <img class="shot-dark" src="assets/studio-editor-dark.webp" width="2560" height="1600" loading="lazy" decoding="async" alt="Converting two images in Studio, with a preview and format settings" />
+            <img class="shot-light" src="assets/studio-editor-light.webp" width="2560" height="1600" loading="lazy" decoding="async" alt="Converting two images in Studio, light appearance" />
+          </figure>
         </div>
       </section>
-      <section
-        class="workflow-section section-space"
-        aria-labelledby="workflow-title"
-      >
-        <div class="daily-workflow wrap">
+      <section class="band" id="open-source" aria-labelledby="source-title">
+        <div class="wrap oss-card reveal">
+          <img draggable="false" class="brand-icon" src="assets/icons/github.svg" width="40" height="40" alt="" />
           <div>
-            <p class="eyebrow">FITS AROUND YOUR WORK</p>
-            <h2 id="workflow-title">Quick actions. A full workspace.</h2>
-            <p class="workflow-intro">
-              Keep Filewirl in the menu bar. Open Studio when you need a closer
-              look.
-            </p>
+            <h2 id="source-title">Built in the open.</h2>
+            <p>Read the code, report a bug or suggest the next tool.</p>
           </div>
-          <div class="workflow-grid">
-            <article>
-              <span class="workflow-tag">WIRL</span>
-              <h3>Your files, within reach.</h3>
-              <p>
-                Choose images from the macOS menu bar or use Finder’s Transform
-                with Filewirl service. The preview includes experimental
-                Shift-drag; source builds also offer an experimental Automatic
-                mode. Drag gestures are off by default.
-              </p>
-            </article>
-            <article>
-              <span class="workflow-tag">STUDIO</span>
-              <h3>See it before you save it.</h3>
-              <p>
-                Preview real edits, compare measured file sizes, and export a
-                batch. Search tools, collapse the sidebar, and move between
-                workspaces with your keyboard.
-              </p>
-            </article>
-            <article>
-              <span class="workflow-tag">ALWAYS LOCAL</span>
-              <h3>Close the window. Keep the tools.</h3>
-              <p>
-                Closing Studio leaves the menu-bar app available. Enable start
-                at login in Settings to keep Filewirl ready after restarting
-                your Mac.
-              </p>
-            </article>
+          <a class="button button-dark" href="https://github.com/RohitPulamarasetty/filewirl">View on GitHub</a>
+        </div>
+      </section>
+      <section class="band band-raised" aria-labelledby="faq-title">
+        <div class="wrap faq-wrap">
+          <div class="band-heading">
+            <p class="eyebrow">QUESTIONS</p>
+            <h2 id="faq-title">Good to know.</h2>
           </div>
-          <div class="workflow-questions" id="faq">
+          <div class="faq-list" id="faq">
             <details><summary>What is Filewirl?</summary><p>Filewirl is a free, open-source desktop app for everyday file work: converting, compressing and editing images; organising, merging, splitting and protecting PDFs; converting documents, slides, spreadsheets and data; packing and unpacking archives; converting audio and video; and checking, comparing, renaming and splitting files. Studio is the full workspace and Wirl offers quick actions for the files you select.</p></details>
             <details><summary>Does Filewirl upload my files?</summary><p>No. Every tool processes files on your computer, offline. The desktop app has no accounts and sends no telemetry, and History stays on your computer. This website’s wheel uses prepared samples and never opens your own files.</p></details>
             <details><summary>Where are my originals and saved files?</summary><p>Originals stay untouched. Results save as new files beside the source or in a folder you choose, and existing files are never overwritten: a clashing name gets a numbered copy. Successful results can be revealed in Finder.</p></details>
@@ -601,30 +478,7 @@
             <details><summary>What can’t Filewirl do yet?</summary><p>Opening RAR archives, saving MP3 or Opus audio, legacy .doc and .ppt files, OCR, and video to GIF are not available. Documents converted to PDF use Filewirl’s clean document style rather than the original page design. Windows and Linux installers are not yet available.</p></details>
             <details><summary>Which Macs does Filewirl run on?</summary><p>The macOS developer preview runs on macOS 13 Ventura or later, on both Apple silicon and Intel Macs, from one universal download. It is not notarized yet, so macOS may ask you to approve it before it opens.</p></details>
             <details><summary>Is Filewirl free and open source?</summary><p>Yes. Filewirl is free software under Apache-2.0. The official logo and bundled dependencies retain their separate branding and license notices.</p></details>
-            <p class="faq-more"><a href="features.html">Explore the feature catalogue</a></p>
           </div>
-        </div>
-      </section>
-      <section class="studio-showcase section-space" aria-labelledby="studio-showcase-title">
-        <div class="wrap">
-          <div class="showcase-intro reveal">
-            <div>
-              <p class="eyebrow">FILEWIRL STUDIO</p>
-              <h2 id="studio-showcase-title">Your tools, with room to work.</h2>
-              <p>Pick a file type, find the tool, bring your files and save a new copy. Studio keeps your batch, preview, settings and history together, and never touches the original.</p>
-              <a href="features.html">Explore every tool →</a>
-            </div>
-            <ul class="showcase-points">
-              <li><b>Images</b><span>Convert, compress, crop, adjust, watermark, redact and build icons.</span></li>
-              <li><b>PDF</b><span>Organise, merge, split, compress, protect and unlock documents.</span></li>
-              <li><b>Private history</b><span>Reopen what you made, kept only on this computer.</span></li>
-            </ul>
-          </div>
-          <figure class="showcase-shot reveal">
-            <img class="shot-dark" src="assets/studio-home.webp" width="2320" height="1560" loading="lazy" decoding="async" alt="Filewirl Studio Home in dark appearance, with Images and PDF tool sections" />
-            <img class="shot-light" src="assets/studio-home-light.webp" width="2320" height="1560" loading="lazy" decoding="async" alt="Filewirl Studio Home in light appearance, with Images and PDF tool sections" />
-            <figcaption>Captured from the current source build on macOS. The published preview has fewer tools.</figcaption>
-          </figure>
         </div>
       </section>
       <section
