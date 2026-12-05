@@ -529,7 +529,7 @@ try {
       await page.locator('.file-list .file-item').last().scrollIntoViewIfNeeded();
       await page.locator('.file-list .file-item').first().scrollIntoViewIfNeeded();
       await page.waitForFunction(
-        () => document.querySelectorAll(".file-glyph img").length === 2,
+        () => document.querySelectorAll(".file-list .file-glyph img").length === 2,
       );
       assert.equal(
         await page.evaluate(() => window.__previewMaximum),
@@ -537,7 +537,7 @@ try {
         "Foreground previews and thumbnails share admission",
       );
       assert.ok(
-        await page.locator(".file-glyph").evaluateAll((elements) =>
+        await page.locator(".file-list .file-glyph").evaluateAll((elements) =>
           elements.every((element) => {
             const bounds = element.getBoundingClientRect();
             return bounds.width <= 40 && bounds.height <= 40;
@@ -1160,7 +1160,7 @@ try {
         await page.evaluate(
           () => window.__cropRequests.at(-1).options.adjustments,
         ),
-        { grayscale: true, exposure: 12, contrast: -25, saturation: 40 },
+        { grayscale: true, exposure: 12, contrast: -25, saturation: 40, sharpen: 0, denoise: 0, auto_levels: false },
       );
       await field("Exposure (EV)").fill("6");
       assert(await run.isDisabled());

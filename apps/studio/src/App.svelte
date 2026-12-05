@@ -544,6 +544,19 @@
     markedFiles = [];
     if (!files.some((f) => f.id === selectedId)) selectedId = files[0]?.id ?? "";
   }
+  /** Removes one file from the selection; files on disk are never touched. */
+  function removeFile(id: string) {
+    if (busy || choosing) return;
+    const rest = files.filter((f) => f.id !== id);
+    if (!rest.length) {
+      void clear();
+      return;
+    }
+    files = rest;
+    markedFiles = markedFiles.filter((m) => m !== id);
+    if (selectedId === id) selectedId = files[0]?.id ?? "";
+  }
+  let selectionOpen = $state(false);
   function reorderFile(id: string) {
     if (busy || choosing || !draggedFile || draggedFile === id) return;
     const from = files.findIndex((f) => f.id === draggedFile),
@@ -2286,9 +2299,9 @@
         </details>
       </section>
     {/if}
-    {#if pdfOpened || imagePdf}<div hidden={!imagePdf}><ImagesPdfWorkspace {files} onchoose={(append=false)=>choose(append)} onsaved={(saved)=>recordHistory({operation:"images-pdf",title:"Images to PDF",files:files.length,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy} smoke={pdfSmoke}/></div>{/if}
-    {#if combineOpened || combineImages}<div hidden={!combineImages}><CombineWorkspace {files} active={combineImages} request={combinePreset} onchoose={(append=false)=>choose(append)} onsaved={(saved)=>recordHistory({operation:"combine",title:"Combine images",files:saved.images,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:saved.width,height:saved.height}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
-    {#if splitOpened || splitImage}<div hidden={!splitImage}><SplitWorkspace {files} active={splitImage} preset={splitPreset} onchoose={()=>choose(false)} onsaved={(saved,file)=>recordHistory({operation:"split",title:"Split image",files:1,failed:0,cancelled:false,input_formats:[file.info.format],input_bytes:file.info.bytes??0,outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
+    {#if pdfOpened || imagePdf}<div hidden={!imagePdf}><ImagesPdfWorkspace {files} onchoose={(append=false)=>choose(append)} onclear={clear} onsaved={(saved)=>recordHistory({operation:"images-pdf",title:"Images to PDF",files:files.length,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy} smoke={pdfSmoke}/></div>{/if}
+    {#if combineOpened || combineImages}<div hidden={!combineImages}><CombineWorkspace {files} active={combineImages} request={combinePreset} onchoose={(append=false)=>choose(append)} onclear={clear} onsaved={(saved)=>recordHistory({operation:"combine",title:"Combine images",files:saved.images,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:saved.width,height:saved.height}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
+    {#if splitOpened || splitImage}<div hidden={!splitImage}><SplitWorkspace {files} active={splitImage} preset={splitPreset} onchoose={()=>choose(false)} onclear={clear} onsaved={(saved,file)=>recordHistory({operation:"split",title:"Split image",files:1,failed:0,cancelled:false,input_formats:[file.info.format],input_bytes:file.info.bytes??0,outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
     {#if pdfTools || pdfToolsOpened}<div hidden={!pdfTools}>
       {#if !pdfMode}<section class="heading"><div><h1 tabindex="-1">PDF tools</h1><p>Arrange, compress and protect documents. Every tool works on copies, offline.</p></div></section>
         <ToolCatalog allowed={pdfToolIds} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
@@ -2302,13 +2315,28 @@
           <p>
             {activity
               ? "Open, find or repeat your recent work."
-              : needsTool?(files.length?`${files.length} images ready. Choose what to do next.`:"Convert, refine and create. All on your computer."):selectedTool?.description??"Edit, compare, and save new copies."}
+              : needsTool?(files.length?"Choose what to do with your selection.":"Convert, refine and create. All on your computer."):selectedTool?.description??"Edit, compare, and save new copies."}
           </p>
         </div>
-        {#if files.length&&!activity}<button class="choose" onclick={() => choose(true)} disabled={busy || choosing}>
-          {choosing ? "Opening chooser…" : "+ Choose images"}
-        </button>{/if}
+        {#if files.length&&!activity}<div class="selection-bar">
+          <button class="selection-summary" aria-expanded={selectionOpen} aria-controls="selection-details" onclick={()=>selectionOpen=!selectionOpen}>
+            <span class="selection-stack" aria-hidden="true">{#each files.slice(0,3) as file (file.id)}<ImageThumbnail id={file.id}/>{/each}</span>
+            <span>{files.length} {files.length===1?"image":"images"} selected</span><span class="chevron" aria-hidden="true">{selectionOpen?"▴":"▾"}</span>
+          </button>
+          <button class="text-link" onclick={clear} disabled={busy || choosing}>Clear</button>
+          <button class="choose" onclick={() => choose(true)} disabled={busy || choosing}>
+            {choosing ? "Opening chooser…" : "+ Add images"}
+          </button>
+        </div>{/if}
       </section>
+      {#if files.length&&!activity&&selectionOpen}<ul id="selection-details" class="selection-details" aria-label="Selected images">
+        {#each files as file (file.id)}<li>
+          <ImageThumbnail id={file.id}/>
+          <span class="selection-name" title={file.name}>{file.name}</span>
+          <span class="selection-meta">{file.info.format.toUpperCase()} · {file.info.width} × {file.info.height}{file.info.bytes?` · ${sizes(file.info.bytes)}`:""}</span>
+          <button class="selection-remove" aria-label={`Remove ${file.name} from the selection`} title="Remove from selection (the file stays on your computer)" onclick={()=>removeFile(file.id)} disabled={busy||choosing}>×</button>
+        </li>{/each}
+      </ul>{/if}
       {#if error}<div role="alert" class="error">{error}</div>{/if}
       {#if !activity&&(waitingPdfs||skippedNote)&&!home}<div class="selection-groups" role="status">
           {#if waitingPdfs}<p><OperationIcon kind="pdf" size={22}/><span>{waitingPdfs === 1 ? "1 PDF" : `${waitingPdfs} PDFs`} from the same selection {waitingPdfs === 1 ? "is" : "are"} ready in PDF tools.</span><button class="secondary" onclick={()=>activateImageTool("pdf-organize")} disabled={busy||utilityBusy||choosing}>Open {waitingPdfs === 1 ? "PDF" : "PDFs"}</button></p>{/if}

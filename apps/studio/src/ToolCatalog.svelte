@@ -187,7 +187,7 @@
             onclick={() => select(tool.id, hints.get(tool.id)?.params)}
             aria-label={hints.get(tool.id) ? `${tool.title}, ${hints.get(tool.id)?.summary}` : tool.title}
           >
-            <OperationIcon kind={tool.icon} size={40} /><span>
+            <OperationIcon kind={tool.icon} size={44} /><span>
               <strong>{tool.title}{#if hints.get(tool.id)}<em class="catalog-hint">{hints.get(tool.id)?.summary}</em>{/if}</strong><small>{tool.description}</small>
             </span><span class="catalog-arrow" aria-hidden="true"
               ><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9m-3.5-3.5L12.5 8 9 11.5" /></svg></span>

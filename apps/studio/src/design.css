@@ -579,7 +579,7 @@ h2 {
    work and what Filewirl promises about files. The full catalogue lives in All
    tools so Home stays calm as the toolkit grows. */
 .home {
-  width: min(100%, 1080px);
+  width: min(100%, 1440px);
   margin: 0 auto;
   padding: 26px var(--s-8) var(--s-10);
   display: flex;
@@ -851,7 +851,8 @@ h2 {
 }
 .home-tools {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  /* Six popular tools: three or two per row divide them evenly. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(300px, calc((100% - 2 * 12px) / 3))), 1fr));
   gap: 12px;
 }
 .home-tool {
@@ -859,9 +860,9 @@ h2 {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 14px;
-  min-height: 74px;
-  padding: 14px 16px 14px 14px;
+  gap: 16px;
+  min-height: 88px;
+  padding: 18px 18px 18px 18px;
   border: 0;
   border-radius: var(--r-lg);
   background: var(--fw-panel);
@@ -894,7 +895,7 @@ h2 {
   min-width: 0;
 }
 .home-tool-text > span {
-  font-size: var(--t-md);
+  font-size: var(--t-lg);
   font-weight: 620;
 }
 .home-tool-text small {
@@ -1561,8 +1562,8 @@ h2 {
   }
 }
 .catalog-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(236px, 100%), 1fr));
-  gap: var(--s-2);
+  grid-template-columns: repeat(auto-fill, minmax(min(272px, 100%), 1fr));
+  gap: var(--s-3);
 }
 .catalog-tool {
   position: relative;
@@ -1600,30 +1601,30 @@ h2 {
 }
 .catalog-open {
   align-items: center;
-  gap: 14px;
-  min-height: 84px;
-  padding: 16px 40px 16px 16px;
+  gap: 16px;
+  min-height: 104px;
+  padding: 20px 44px 20px 20px;
   border-radius: inherit;
 }
 .catalog-open:focus-visible {
   box-shadow: var(--ring);
 }
 .catalog-open strong {
-  font-size: var(--t-md);
+  font-size: var(--t-lg);
   font-weight: 620;
   letter-spacing: -0.01em;
-  margin-bottom: 3px;
+  margin-bottom: 4px;
 }
 .catalog-open small {
-  font-size: var(--t-xs);
+  font-size: var(--t-sm);
   line-height: 1.45;
 }
 .catalog-arrow {
   display: grid;
   place-items: center;
   position: absolute;
-  right: 12px;
-  bottom: 12px;
+  right: 14px;
+  bottom: 14px;
   color: var(--op, var(--accent));
   opacity: 0;
   transform: translateX(-4px);
@@ -1635,8 +1636,8 @@ h2 {
   transform: none;
 }
 .catalog-favourite {
-  top: 8px;
-  right: 8px;
+  top: 10px;
+  right: 10px;
   z-index: 1;
   opacity: 0.55;
   transition: opacity var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
@@ -3075,7 +3076,6 @@ h1[tabindex="-1"]:focus,
   opacity: 0.5;
   fill: currentColor;
 }
-.combine-item :global(.file-glyph),
 .combine-item .file-glyph {
   flex-shrink: 0;
   width: 36px;
@@ -3559,5 +3559,138 @@ h1[tabindex="-1"]:focus,
   }
   .combine-zoom input[type="range"] {
     display: none;
+  }
+}
+
+/* ── Selection summary ─────────────────────────────────────────────────── */
+/* One line saying what is selected, with Clear and Add beside it. The list
+   expands in place to show names and details and to drop single files. */
+.heading > div.selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+.heading > div.selection-bar .text-link {
+  padding: 6px 4px;
+}
+.selection-count {
+  color: var(--muted);
+  font-size: var(--t-sm);
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+}
+.selection-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 5px 10px 5px 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fw-panel);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--ink);
+  font-size: var(--t-sm);
+  font-weight: 560;
+  cursor: pointer;
+}
+.selection-summary:hover {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.selection-summary:focus-visible,
+.selection-remove:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+.selection-stack {
+  display: inline-flex;
+}
+.selection-stack > * {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 0 0 2px var(--fw-panel);
+  object-fit: cover;
+  flex: none;
+}
+.selection-stack > * + * {
+  margin-left: -8px;
+}
+.selection-summary .chevron {
+  color: var(--muted);
+  font-size: 10px;
+}
+.selection-details {
+  list-style: none;
+  margin: 0 var(--s-8) var(--s-4);
+  padding: var(--s-1);
+  max-height: 240px;
+  overflow: auto;
+  border-radius: var(--r-lg);
+  background: var(--fw-panel);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.selection-details li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s-3);
+  padding: 6px 8px;
+  border-radius: var(--r-md, 8px);
+}
+.selection-details li:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.selection-details li > :first-child {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  overflow: hidden;
+  object-fit: cover;
+}
+.selection-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-sm);
+  font-weight: 560;
+}
+.selection-meta {
+  color: var(--muted);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.selection-remove {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  cursor: pointer;
+}
+.selection-remove:hover {
+  background: color-mix(in srgb, var(--danger, #d33) 12%, transparent);
+  color: var(--danger, #d33);
+}
+@media (max-width: 640px) {
+  .heading > div.selection-bar {
+    justify-content: flex-start;
+  }
+  .selection-details {
+    margin-inline: var(--s-4);
+  }
+  .selection-details li {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+  }
+  .selection-meta {
+    grid-column: 2;
+    grid-row: 2;
   }
 }

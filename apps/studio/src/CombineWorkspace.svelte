@@ -11,8 +11,10 @@
   type Cell = { x: number; y: number; width: number; height: number; scaled_width: number; scaled_height: number; offset_x: number; offset_y: number };
   type Sheet = { width: number; height: number; cells: Cell[]; label_height: number; font_px: number; size: number; reduced: boolean; columns: number; rows: number };
   type Saved = { id: string; name: string; width: number; height: number; images: number; bytes: number };
-  let { files, onchoose, onsaved, active = true, busy = $bindable(false), request } = $props<{
+  let { files, onchoose, onclear, onsaved, active = true, busy = $bindable(false), request } = $props<{
     files: FileItem[];
+    /** Empties the selection; files on disk are untouched. */
+    onclear?: () => void;
     /** An arrangement understood from search (“combine photos vertically”); shown for review. */
     request?: { layout?: string; columns?: number };
     onchoose: (append?: boolean) => void;
@@ -304,7 +306,7 @@
     <h1 tabindex="-1">Combine images</h1>
     <p>Join photos side by side, stacked, in a grid or as a labelled contact sheet.</p>
   </div>
-  {#if files.length}<button class="secondary" onclick={() => onchoose(true)} disabled={busy}>Add images</button>{/if}
+  {#if files.length}<div class="selection-bar"><span class="selection-count">{files.length} {files.length===1?"image":"images"} selected</span>{#if onclear}<button class="text-link" onclick={onclear} disabled={busy}>Clear</button>{/if}<button class="secondary" onclick={() => onchoose(true)} disabled={busy}>+ Add images</button></div>{/if}
 </section>
 
 {#if !files.length}

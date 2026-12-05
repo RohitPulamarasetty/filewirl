@@ -7,7 +7,7 @@
   type Placement={input_index:number;x:number;y:number;width:number;height:number;clip:number[]};
   type Page={width:number;height:number;placements:Placement[]};
   type Saved={id:string;name:string;pages:number;images:number;bytes:number;files:number;directory:boolean};
-  let {files,onchoose,onsaved,busy=$bindable(false),smoke=false}=$props<{files:FileItem[];onchoose:(append?:boolean)=>void;onsaved?:(saved:Saved)=>void;busy?:boolean;smoke?:boolean}>();
+  let {files,onchoose,onclear,onsaved,busy=$bindable(false),smoke=false}=$props<{files:FileItem[];onchoose:(append?:boolean)=>void;onclear?:()=>void;onsaved?:(saved:Saved)=>void;busy?:boolean;smoke?:boolean}>();
   let order=$state<string[]>([]), rotations=$state<Record<string,number>>({}), removed=$state<string[]>([]);
   let paper=$state("a4"),orientation=$state("auto"),margin=$state(10),fit=$state("fit"),columns=$state(1),rows=$state(1),gap=$state(5);
   let customWidth=$state(210),customHeight=$state(297),dpi=$state(96),alignment=$state("center"),background=$state("#ffffff");
@@ -47,7 +47,7 @@
   async function cancel(){status="Stopping at a safe checkpoint…";await invoke("cancel_job");}
   async function access(action:string){if(!saved)return;try{await invoke(action,{id:saved.id});}catch(e){error=String(e);}}
 </script>
-<section class="heading"><div><p class="eyebrow">CREATE</p><h1 tabindex="-1">Images to PDF</h1><p>Arrange your images. Choose a page style. Save a new document.</p></div>{#if files.length}<button class="choose" onclick={()=>onchoose(true)} disabled={busy}>Add images</button>{/if}</section>
+<section class="heading"><div><p class="eyebrow">CREATE</p><h1 tabindex="-1">Images to PDF</h1><p>Arrange your images. Choose a page style. Save a new document.</p></div>{#if files.length}<div class="selection-bar"><span class="selection-count">{files.length} {files.length===1?"image":"images"} selected</span>{#if onclear}<button class="text-link" onclick={onclear} disabled={busy}>Clear</button>{/if}<button class="choose" onclick={()=>onchoose(true)} disabled={busy}>+ Add images</button></div>{/if}</section>
 {#if !files.length}
   <section class="pdf-empty"><h2>One document. Any mix of supported images.</h2><p>Drop images here or choose them. Your originals stay untouched.</p><button class="choose" onclick={()=>onchoose(false)}>Choose images</button></section>
 {:else}
