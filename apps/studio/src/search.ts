@@ -22,6 +22,8 @@ export type SearchTool = {
 export type SearchParams = {
   /** Output format for Convert images. */
   format?: string;
+  /** Start time in seconds for audio and video tools. */
+  start?: number;
   /** Target file size for Compress images, in kilobytes. */
   targetKB?: number;
   /** Resize to this width in pixels. */
@@ -530,7 +532,15 @@ function understand(text: string) {
   // Documents, sheets, data, archives, audio and video written as sentences.
   const media = /\b(audio|sounds?|songs?|music|podcasts?|voice|recordings?|tracks?|ringtones?|mp3s?|wavs?|flacs?|m4as?)\b/.test(text);
   // “Audio clip” is sound; a clip on its own is video.
-  const video = /\b(videos?|movies?|footage|films?|mp4s?|movs?|screen recordings?)\b/.test(text) || (/\bclips?\b/.test(text) && !media);
+  const video = /\b(videos?|movies?|footage|films?|mp4s?|movs?|screen recordings?)\b/.test(text) || (/\bclips?\b/.test(text) && !/\b(audio|sound|voice|music)\s+clips?\b/.test(text));
+  // “Cut the first 10 seconds”: trimming from the start is a setting of the convert tools.
+  const lead = /\b(cut|trim|remove|skip|drop|chop|delete)\b(?:\s+off)?(?:\s+the)?\s+(?:first|opening|initial)\s+(\d+(?:\.\d+)?)\s*(seconds?|secs?|s|minutes?|mins?)\b/.exec(text);
+  if (lead) {
+    const start = Number(lead[2]) * (/^m/.test(lead[3]) ? 60 : 1);
+    const summary = `Start at ${lead[2]} ${/^m/.test(lead[3]) ? "min" : "s"}`;
+    if (video || !media) found.push({ id: "video-convert", params: { start }, summary, boost: video ? 10 : 8 });
+    if (media || !video) found.push({ id: "audio-convert", params: { start }, summary, boost: media ? 10 : 8 });
+  }
   if (video && /\b(sound|audio|soundtrack|music|voice)\b/.test(text) && /\b(remove|mute|silence|without|strip)\b/.test(text)) {
     notice = "Removing a video's sound is planned.";
     alone = true;
