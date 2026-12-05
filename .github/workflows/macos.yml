@@ -13,6 +13,9 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # The AVIF decoder (rav1d) assembles its x86 code with NASM.
+      - name: Install NASM
+        run: brew install nasm
       - name: Native interaction model tests
         run: scripts/test-macos.sh
       - name: Build and verify development bundle

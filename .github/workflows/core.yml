@@ -36,6 +36,9 @@ jobs:
       - name: Install NASM (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y nasm
+      - name: Install NASM (macOS)
+        if: runner.os == 'macOS'
+        run: brew install nasm
       - name: Install NASM (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

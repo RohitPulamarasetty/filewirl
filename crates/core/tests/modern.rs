@@ -5,6 +5,7 @@ use filewirl_core::{
     Cancellation, Error, Format, Options, Request, SplitOperation, SplitOptions, SplitRequest,
     convert, inspect, inspect_metadata, split_image,
 };
+#[cfg_attr(not(target_os = "macos"), allow(unused_imports))]
 use image::{GenericImageView, RgbaImage};
 use std::{
     fs,
@@ -263,6 +264,7 @@ fn animated_avif_and_compressed_jxl_metadata_are_refused_not_guessed() {
     run(&path, Format::Png).unwrap();
 }
 
+#[cfg(target_os = "macos")]
 fn max_difference(a: &RgbaImage, b: &RgbaImage) -> u8 {
     assert_eq!(a.dimensions(), b.dimensions());
     a.pixels()
@@ -271,6 +273,9 @@ fn max_difference(a: &RgbaImage, b: &RgbaImage) -> u8 {
         .max()
         .unwrap()
 }
+
+#[cfg(target_os = "macos")]
+const HEIC_TOLERANCE: u8 = 6;
 
 #[cfg(target_os = "macos")]
 #[test]
@@ -284,7 +289,10 @@ fn heic_matches_the_system_decoder_upright_and_with_alpha() {
         (Format::Heif, 24, 16, true)
     );
     let out = rgba(&run(&input, Format::Png).unwrap().output);
-    assert!(max_difference(&out, &rgba(&fixture("alpha-heic-apple.png"))) <= 1);
+    // The fixture comes from one macOS release's decoder; others round a
+    // little differently, so allow a few levels.
+    let difference = max_difference(&out, &rgba(&fixture("alpha-heic-apple.png")));
+    assert!(difference <= HEIC_TOLERANCE, "differs by {difference}");
     assert_eq!(alpha_rows(&out), (vec![255], vec![128]));
     assert_eq!(fs::read(&input).unwrap(), before);
     // `irot` turns the stored 24 × 16 pixels upright.
@@ -292,7 +300,8 @@ fn heic_matches_the_system_decoder_upright_and_with_alpha() {
     let info = inspect(&input, &Cancellation::default()).unwrap();
     assert_eq!((info.width, info.height), (16, 24));
     let out = rgba(&run(&input, Format::Png).unwrap().output);
-    assert!(max_difference(&out, &rgba(&fixture("gps-heic-apple.png"))) <= 1);
+    let difference = max_difference(&out, &rgba(&fixture("gps-heic-apple.png")));
+    assert!(difference <= HEIC_TOLERANCE, "differs by {difference}");
     assert!(
         inspect_metadata(&input, &Cancellation::default())
             .unwrap()

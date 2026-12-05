@@ -19,6 +19,9 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
+      # The AVIF decoder (rav1d) assembles its x86 code with NASM.
+      - name: Install NASM
+        run: brew install nasm
       - name: Build and verify desktop development bundle
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/filewirl-studio-target
