@@ -100,6 +100,12 @@ try {
     await page.keyboard.press("ArrowUp");
     await page.getByText(/one file at a time/).waitFor();
     assert.deepEqual((await calls(page, "performance_set")).at(-1), { mode: "resource-saver" });
+    // Resource saver trims decoration only; the others leave it alone.
+    await radio(page, "Resource saver").check();
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.performance), "resource-saver");
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("button")).transitionDuration), "1e-06s");
+    await radio(page, "Automatic").check();
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.performance), "automatic");
     assert.deepEqual(errors, []);
     await context.close();
   }

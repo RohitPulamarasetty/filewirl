@@ -69,6 +69,24 @@
   }
 }
 
+/* Resource saver: no decoration that costs the processor or graphics chip.
+   Layout, colour and content are unchanged. */
+:root[data-performance="resource-saver"] {
+  --dur-1: 0ms;
+  --dur-2: 0ms;
+  --dur-3: 0ms;
+}
+:root[data-performance="resource-saver"] *,
+:root[data-performance="resource-saver"] *::before,
+:root[data-performance="resource-saver"] *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
 /* ── Base ───────────────────────────────────────────────────────────────── */
 body {
   font-family: var(--font);
