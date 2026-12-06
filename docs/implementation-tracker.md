@@ -5,13 +5,13 @@ Working list, newest findings first. Verification levels: **implemented**,
 (installed app), **cross-platform verified**, **production-ready**. Nothing below
 is production-ready yet.
 
-## Baseline (7 December 2026, `main` after PR #52)
+## Baseline (6 December 2026, `main` at 2de9ae7, after PR #64)
 
 | Check | Result |
 | --- | --- |
-| `cargo test --workspace` (core + CLI) | All suites pass: 120 core unit tests, 29 CLI interface tests, 4 CLI unit tests and 21 feature suites |
-| Studio backend `cargo test` (apps/studio/src-tauri) | 55 unit tests + 1 permissions test pass |
-| Studio `svelte-check` / `vite build` | 0 errors, 0 warnings; build succeeds |
+| `cargo test --workspace` (core + CLI) | All suites pass: 130 core unit tests plus the CLI interface, CLI unit and feature suites (all `cargo test --workspace` suites pass) |
+| Studio backend `cargo test` (apps/studio/src-tauri) | 58 unit tests + 1 permissions test pass |
+| Studio `svelte-check` / `vite build` | 0 errors, 0 warnings across 192 files |
 | CI coverage of Studio | Unit checks only, on ubuntu-24.04 and windows-latest. The full app is built and run on macOS only |
 
 ## Measured on one machine (Apple M3, 8 cores, 8 GB, macOS, SSD)
@@ -85,6 +85,8 @@ These are single-machine measurements, not guarantees for older hardware.
    availability from `downloads.json`.
 
 ## Done in this pass
+
+- Reconciled the baseline above with `main` after PR #64 (tests re-run locally). Application UI zoom (Cmd/Ctrl + / - / 0, 75%-200%, persisted, Settings control) is already implemented in `apps/studio/src/interfaceScale.ts`; it has not been checked in the packaged app on Windows or Linux.
 
 - Recovered the competitor research notes (`docs/competitor-research.md`).
 - Website corrections merged (PRs #49, #50, #52).
