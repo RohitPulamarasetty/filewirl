@@ -164,6 +164,7 @@ function fileRoute(from: string | undefined, to: string | undefined, text: strin
     if (fx === "csv" || fx === "tsv") return tk === "sheet" ? { intent: target("sheet-convert", "xlsx") } : { intent: target("data-convert", to === "pdf" ? undefined : tx) };
     return { intent: target("data-convert", tk === "sheet" ? "xlsx" : tx) };
   }
+  if (from === "pdf" && (tx === "txt" || tx === "json")) return { intent: { id: "pdf-text", summary: `As ${fileLabel(tx)}`, boost: 10, params: { format: tx } } };
   if (from === "pdf" && (tk === "doc")) return { intent: target("document-convert", tx), notice: "Converting a PDF keeps its text and headings, not its page layout." };
   if (fk === "doc") return { intent: target("document-convert", to === "pdf" ? "pdf" : tx) };
   if (tk === "doc" || tk === "sheet" || tk === "data") return { intent: target(tk === "doc" ? "document-convert" : tk === "sheet" ? "sheet-convert" : "data-convert", tx, 8) };
@@ -171,7 +172,7 @@ function fileRoute(from: string | undefined, to: string | undefined, text: strin
 }
 /** Requests for capabilities that are planned, with the closest tool today. */
 const PLANNED_TASKS: { test: RegExp; notice: string; fallback?: string[]; unless?: RegExp }[] = [
-  { test: /\b(ocr|extract (the )?(text|words)|read (the )?(text|words)|(text|words) from|copy text|searchable|recogni[sz]e text)\b/, notice: "Reading text from images and scans (OCR) is planned." },
+  { test: /\b(ocr|extract (the )?(text|words)|read (the )?(text|words)|(text|words) from|copy text|searchable|recogni[sz]e text)\b/, notice: "Reading text from images and scans (OCR) is planned." , unless: /^(?=.*\bpdfs?\b)(?!.*\b(scan\w*|searchable|ocr|images?|photos?|screenshots?|pictures?)\b)/ },
   { test: /\bbarcodes?\b/, notice: "Barcode tools are planned. Make QR codes and Read QR codes work today.", fallback: ["qr-create", "qr-read"], unless: /\bqr\b/ },
   { test: /\b(upscale|upscaling|super resolution|increase\b.*\bresolution|(higher|more|better) resolution|unblur|deblur|restore)\b/, notice: "AI upscaling and restoration are planned. Enhance images can sharpen, and Resize can enlarge, today.", fallback: ["resize", "enhance"] },
   { test: /transparent|remove (the )?(white )?background|background remov|cut ?out (the )?(person|subject|background)|erase background|no background/, notice: "Background removal is planned. Canvas and borders can add a transparent canvas today.", fallback: ["canvas"], unless: /canvas|border/ },
@@ -210,6 +211,7 @@ const SYNONYMS: Record<string, string[]> = {
   "pdf-compress": ["large", "big", "too large", "too big", "email", "heavy", "upload", "smaller pdf", "reduce pdf", "compress pdf", "shrink pdf", "smaller", "shrink", "reduce"],
   "pdf-properties": ["title", "author", "properties", "pdf metadata", "creator", "producer"],
   "pdf-protect": ["password", "encrypt", "lock", "secure", "protect", "restrict"],
+  "pdf-text": ["pdf text", "text from pdf", "pdf to text", "pdf to txt", "text out of pdf", "words in pdf"],
   "pdf-number": ["page numbers", "number pages", "numbering", "paginate", "page count", "footer", "bates"],
   "pdf-watermark": ["watermark", "stamp", "draft", "confidential", "overlay text", "mark pages"],
   "qr-create": ["qr", "qr code", "make qr", "generate qr", "qrcode", "wifi qr", "link to qr"],
@@ -516,6 +518,8 @@ function understand(text: string) {
     found.push({ id: "pdf-compress", boost: 8 });
   if (documents && !archived && /\b(password|encrypt|lock|protect|secure)\b/.test(text) && !/\b(remove|unlock|decrypt|without|asks?|asking|prompts?|forgot|every time)\b/.test(text))
     found.push({ id: "pdf-protect", boost: 8 });
+  if (pdf && /\b(text|words|txt)\b/.test(text) && /\b(extract|copy|get|save|pull|export|to txt|to text|into text|as text|plain)\b|\bto (txt|text)\b/.test(text) && !/\b(scan\w*|searchable|ocr|word document|docx|powerpoint)\b/.test(text))
+    found.push({ id: "pdf-text", boost: 10 });
   if (documents && /\b(page ?numbers?|number (the |my |all )?pages|paginat\w*|bates)\b/.test(text) && !/\b(remove|delete|drop)\b/.test(text))
     found.push({ id: "pdf-number", boost: 10 });
   if (pdf && /\b(watermark\w*|stamp\w*|draft|confidential)\b/.test(text))
@@ -666,6 +670,8 @@ export function searchTools<T extends SearchTool>(query: string, tools: T[], rec
     if (specific.length) for (const word of all) if (GENERIC.has(word)) score += wordScore(word, entry) * 0.2;
     for (const phrase of entry.phrases) if (text.includes(phrase)) { score += 3; matched = Math.max(matched, words.length); }
     const family = FAMILY_OF(entry.tool);
+    // Text extraction is a PDF tool; the word "text" alone means other tools.
+    if (entry.tool.id === "pdf-text" && !/\bpdfs?\b/.test(text)) score -= 3;
     if (!otherFiles && OTHER_FAMILIES.has(family)) score -= pictures ? 2.5 : 1.2;
     if (pictures && !documents && family === "pdf") score -= 2.5;
     if (documents && !pictures && family === "images" && entry.tool.id !== "images-pdf") score -= 2.5;
