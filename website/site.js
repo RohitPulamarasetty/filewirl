@@ -46,7 +46,6 @@ const downloads = document.querySelector("[data-downloads]");
 if (downloads) {
   const primary = document.querySelector("#download-primary");
   const file = document.querySelector("#download-file");
-  const checksum = document.querySelector("#download-checksum");
   function disableDownload() {
     primary.removeAttribute("href");
     primary.removeAttribute("download");
@@ -56,7 +55,6 @@ if (downloads) {
       "Download unavailable for the selected platform",
     );
     file.hidden = true;
-    checksum.hidden = true;
   }
   primary.addEventListener("click", (event) => {
     if (primary.getAttribute("aria-disabled") === "true")
@@ -127,10 +125,6 @@ if (downloads) {
           );
           file.textContent = `${artifact.format} · ${artifact.architecture} · ${(artifact.bytes / 1024 / 1024).toFixed(1)} MB · ${artifact.version}`;
           file.hidden = false;
-          document.querySelector("#download-sha").textContent = artifact.sha256;
-          document.querySelector("#verify-command").textContent =
-            `shasum -a 256 ~/Downloads/${new URL(artifact.url).pathname.split("/").pop()}`;
-          checksum.hidden = platform.id !== "macos";
         }
         primary.querySelector("span").textContent = "Download";
       }

@@ -69,6 +69,8 @@ for category in data['categories']:
 by_title={t['title'].lower():t for t in data['studio_tools']}
 path.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n')
 e=html.escape
+def ready(c):
+    return sum(1 for t in c['tools'] if t['status']=='source')
 def card(tool,category):
     # Uniform cards: icon, name, one short line and a footer with the category
     # and, only when not yet available, a status. The full description stays in
@@ -77,15 +79,16 @@ def card(tool,category):
     return (f'<li class="tool-card" data-tool="{tool["id"]}" data-status="{tool["status"]}" title="{e(tool["description"])}">'
             f'<span class="tool-operation-icon" aria-hidden="true">{tool["icon_svg"]}</span>'
             f'<h3>{e(tool["name"])}</h3><p>{e(tool["short"])}</p>'
-            f'<span class="tool-meta"><span class="tool-cat">{e(category["name"])}</span>{badge}</span></li>')
+            +(f'<span class="tool-meta">{badge}</span>' if badge else '')+'</li>')
 groups=[]
 for c in data['categories']:
-    groups.append(f'<section class="tool-group" aria-labelledby="category-{c["id"]}" style="--group:{c["hue"]}"><div class="tool-group-heading"><span class="group-icon" aria-hidden="true">{c["icon_svg"]}</span><h2 id="category-{c["id"]}">{e(c["name"])}</h2><span class="group-tool-count">{len(c["tools"])} tools</span></div><ul class="tool-cards">'+''.join(card(t,c) for t in c['tools'])+'</ul></section>')
+    groups.append(f'<section class="tool-group" aria-labelledby="category-{c["id"]}" style="--group:{c["hue"]}"><div class="tool-group-heading"><span class="group-icon" aria-hidden="true">{c["icon_svg"]}</span><h2 id="category-{c["id"]}">{e(c["name"])}</h2><span class="group-tool-count">{ready(c)} tools</span></div><ul class="tool-cards">'+''.join(card(t,c) for t in c['tools'])+'</ul></section>')
 def chip(cid,name,hue,count):
     return (f'<button type="button" class="format-choice" data-category="{cid}" aria-pressed="{"true" if cid=="all" else "false"}" style="--hue:{hue}">'
             f'<span class="chip-dot" aria-hidden="true"></span>{e(name)}<small>{count}</small></button>')
-total=sum(len(c['tools']) for c in data['categories'])
-chips=chip('all','All tools','#7381ff',total)+''.join(chip(c['id'],c['name'],c['hue'],len(c['tools'])) for c in data['categories'])
+total=sum(ready(c) for c in data['categories'])
+all_rows=sum(len(c['tools']) for c in data['categories'])
+chips=chip('all','All tools','#7381ff',total)+''.join(chip(c['id'],c['name'],c['hue'],ready(c)) for c in data['categories'])
 def fill(text,marker,body):
     return re.sub(rf'(<!-- {marker}:start -->)[\s\S]*?(<!-- {marker}:end -->)',lambda m:m[1]+body+m[2],text,count=1)
 p=root/'website/features.html'
@@ -97,7 +100,7 @@ p.write_text(s)
 # Home-page figures follow the registry too.
 p=root/'website/index.html'
 s=p.read_text()
-s=re.sub(r'(data-stat="tools">)\d+',lambda m:m[1]+str(len(data['studio_tools'])),s)
+s=re.sub(r'(data-stat="tools">)\d+',lambda m:m[1]+str(total),s)
 s=re.sub(r'(data-stat="categories">)\d+',lambda m:m[1]+str(len(data['categories'])),s)
 p.write_text(s)
-print(f'Website references {len(registry)} implemented engine tools and {total} catalogue rows.')
+print(f'Website references {len(registry)} implemented engine tools and {total} available catalogue rows of {all_rows}.')

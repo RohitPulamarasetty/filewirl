@@ -275,6 +275,7 @@ try {
     "Interrupted circular reveal, reduced motion and unsupported-browser fallback",
   );
   checks.push("Saved/system appearance, prepaint persistence and navigation");
+  await page.locator("#availability-filter").selectOption("all");
   await page.locator("#tool-search").fill("OCR");
   assert.equal(await page.locator(".tool-card").count(), 1);
   assert.equal(
@@ -299,7 +300,10 @@ try {
       .locator("#tool-search")
       .evaluate((el) => el === document.activeElement),
   );
-  // Every catalogue row is a card with its own operation tile.
+  // Every catalogue row is a card with its own operation tile. The default
+  // view lists only tools that work today.
+  assert.equal(await page.locator("#availability-filter").inputValue(), "source");
+  await page.selectOption("#availability-filter", "all");
   await page.locator('.format-choice[data-category="all"]').click();
   const cards = await page.locator(".tool-card").count();
   const catalogue = JSON.parse(await readFile(resolve(import.meta.dirname, "../features.json"), "utf8"));
@@ -459,14 +463,10 @@ try {
   checks.push(
     "Platform selector offers verified installers and never substitutes a source ZIP",
   );
-  // The download page shows the checksum of the verified installer.
+  // The main download card stays free of checksum and terminal noise.
   await page.locator('input[name="platform"][value="macos"]').check();
-  const macInstaller = releases.platforms.find((p) => p.id === "macos").artifacts[0];
-  assert.equal(await page.locator("#download-sha").textContent(), macInstaller.sha256);
-  assert((await page.locator("#verify-command").textContent()).startsWith("shasum -a 256 ~/Downloads/Filewirl-"));
-  await page.locator('input[name="platform"][value="windows"]').check();
-  assert(await page.locator("#download-checksum").isHidden());
-  checks.push("Download page shows the verified installer's SHA-256 and a verify command only when one exists");
+  assert.equal(await page.locator("#download-sha, #verify-command, #download-checksum").count(), 0);
+  checks.push("Download card omits checksum and terminal commands; checksums live on GitHub Releases");
   // Studio screenshots follow the system setting, a saved choice and the toggle.
   for (const [system, saved, want] of [
     ["dark", null, "dark"],

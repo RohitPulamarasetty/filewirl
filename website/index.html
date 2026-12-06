@@ -80,10 +80,9 @@
               <img src="assets/shots/studio-home-light.webp" srcset="assets/shots/studio-home-light-1600.webp 1600w, assets/shots/studio-home-light.webp 2560w" sizes="(min-width: 1500px) 1400px, 92vw" width="2560" height="1600" fetchpriority="high" alt="Filewirl Studio Home: search for a task, drop files, and browse every file category in the sidebar." />
             </picture>
           </figure>
-            <p class="shot-note">Real Studio interface, captured in a browser with sample files. Follows your appearance setting.</p>
           </div>
           <ul class="stat-strip" aria-label="Filewirl at a glance">
-            <li class="reveal"><b data-stat="tools">65</b><span>tools in Studio today</span></li>
+            <li class="reveal"><b data-stat="tools">85</b><span>tools in Studio today</span></li>
             <li class="reveal" style="--i:1"><b data-stat="categories">8</b><span>categories of work</span></li>
             <li class="reveal" style="--i:2"><b>0</b><span>uploads, accounts or ads</span></li>
             <li class="reveal" style="--i:3"><b>Free</b><span>Apache-2.0 open source</span></li>
@@ -341,33 +340,17 @@
       </section>
 
       <section class="section" aria-labelledby="principles-title">
-        <div class="wrap-wide">
+        <div class="wrap-wide principles-layout">
           <div class="section-head reveal">
             <p class="eyebrow">On your computer, in your control</p>
             <h2 id="principles-title">Private by design. Simple by default.</h2>
             <p>Everyday file jobs shouldn’t need an upload, an account or a subscription.</p>
           </div>
-          <div class="bento">
-            <article class="tile tile-a reveal">
-              <div class="tile-art" aria-hidden="true"><svg class="rings" viewBox="0 0 320 140" width="420" height="184"><circle cx="160" cy="70" r="62" /><circle cx="160" cy="70" r="44" /><circle cx="160" cy="70" r="26" /><circle class="core" cx="160" cy="70" r="14" /><path d="M154 70l4 4 8-9" /></svg></div>
-              <h3>Works offline</h3>
-              <p>Every tool runs on your computer. Files never leave it, and the app sends no telemetry.</p>
-            </article>
-            <article class="tile tile-b reveal" style="--i:1">
-              <div class="tile-art" aria-hidden="true"><div class="copy-art"><span class="doc"></span><svg viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5" /></svg><span class="doc new"></span></div></div>
-              <h3>Originals stay safe</h3>
-              <p>Results are new, checked files. Nothing is overwritten, and nothing is deleted for you.</p>
-            </article>
-            <article class="tile tile-c reveal">
-              <div class="tile-art" aria-hidden="true"><span class="big-glyph">$0</span></div>
-              <h3>Free, for real</h3>
-              <p>No sign-up, no daily limits, no watermarks. Open source under Apache-2.0.</p>
-            </article>
-            <article class="tile tile-e reveal" style="--i:1">
-              <div class="tile-art" aria-hidden="true"><div class="search-art"><div>png to jpg<i>Convert images</i></div><div>under 200 KB<i>Target size</i></div><div>unzip<i>Extract archive</i></div></div></div>
-              <h3>Just ask</h3>
-              <p>Type “png to jpg”, “under 200 KB” or “unzip”. Search understands everyday words, offline and without a language model.</p>
-            </article>
+          <div class="principle-grid">
+            <article class="principle-card reveal" style="--i:0"><span class="pr-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></span><div><h3>Private and offline</h3><p>Every tool runs on your computer. Files never leave it, and the app sends no telemetry.</p></div></article>
+            <article class="principle-card reveal" style="--i:1"><span class="pr-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="11" height="14" rx="2"/><path d="M9 21h9a2 2 0 0 0 2-2V8"/></svg></span><div><h3>Originals stay safe</h3><p>Results are new files. Nothing is overwritten or deleted for you.</p></div></article>
+            <article class="principle-card reveal" style="--i:0"><span class="pr-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.2c-.6-.8-1.5-1.2-2.5-1.2-1.4 0-2.5.8-2.5 2 0 3 5 1.4 5 4.2 0 1.2-1.1 2-2.5 2-1.1 0-2-.5-2.6-1.3M12 6v2m0 8v2"/></svg></span><div><h3>Free, for real</h3><p>No account, daily limits or watermarks. Open source under Apache-2.0.</p></div></article>
+            <article class="principle-card reveal" style="--i:1"><span class="pr-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></span><div><h3>Just ask</h3><p>Type “png to jpg” or “under 200 KB”. Search understands plain words, offline.</p></div></article>
           </div>
         </div>
       </section>
@@ -396,7 +379,7 @@
             </div>
             <div class="showcase-panels">
               <div class="showcase-panel" id="panel-home" data-title="Home">
-                <figure class="screen">
+                <figure class="screen" role="group" aria-label="Studio screenshot, scrolls sideways on small screens" tabindex="0">
             <div class="screen-bar" aria-hidden="true"><i></i><i></i><i></i><span>Home</span></div>
             <picture>
               <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-home-dark-1600.webp 1600w, assets/shots/studio-home-dark.webp 2560w" sizes="(min-width: 1300px) 1240px, 92vw" />
@@ -407,7 +390,7 @@
                 <p class="showcase-caption"><strong>Home</strong><span>Search for a task in everyday words, or drop files and see what can be done with them.</span></p>
               </div>
               <div class="showcase-panel" id="panel-editor" data-title="Convert images">
-                <figure class="screen">
+                <figure class="screen" role="group" aria-label="Studio screenshot, scrolls sideways on small screens" tabindex="0">
             <div class="screen-bar" aria-hidden="true"><i></i><i></i><i></i><span>Convert images</span></div>
             <picture>
               <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-editor-dark-1600.webp 1600w, assets/shots/studio-editor-dark.webp 2560w" sizes="(min-width: 1300px) 1240px, 92vw" />
@@ -418,7 +401,7 @@
                 <p class="showcase-caption"><strong>Convert images</strong><span>Preview the result, compare sizes and work through whole batches before saving.</span></p>
               </div>
               <div class="showcase-panel" id="panel-search" data-title="Search">
-                <figure class="screen">
+                <figure class="screen" role="group" aria-label="Studio screenshot, scrolls sideways on small screens" tabindex="0">
             <div class="screen-bar" aria-hidden="true"><i></i><i></i><i></i><span>Search</span></div>
             <picture>
               <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-search-dark-1600.webp 1600w, assets/shots/studio-search-dark.webp 2560w" sizes="(min-width: 1300px) 1240px, 92vw" />
@@ -429,7 +412,6 @@
                 <p class="showcase-caption"><strong>Search</strong><span>Plain-language task search runs on your Mac and suggests the matching tool.</span></p>
               </div>
             </div>
-            <p class="shot-note" data-shot-note>Captured from the real Studio interface in a browser with sample files; native file access is simulated. <a href="assets/shots/manifest.json">Capture details</a>.</p>
           </div>
           <ul class="feature-trio">
             <li class="reveal"><h3>See before you save</h3><p>Preview edits, compare file sizes and work through whole batches in one place.</p></li>

@@ -61,32 +61,47 @@
         </div>
       </section>
 
-      <section class="section wrap-wide" style="padding-top:clamp(40px,5vw,72px)" aria-labelledby="principles-title">
-        <div class="section-head reveal"><p class="eyebrow">Principles</p><h2 id="principles-title">Four promises.</h2></div>
-        <div class="principles">
-          <article class="principle reveal"><span class="num">01</span><h3>Offline, always</h3><p>Every tool processes files on your computer. There are no accounts, uploads or telemetry, and history stays on your Mac.</p></article>
-          <article class="principle reveal" style="--i:1"><span class="num">02</span><h3>Originals untouched</h3><p>Results are new files saved beside the source or in a folder you choose. Existing files are never overwritten and nothing is deleted for you.</p></article>
-          <article class="principle reveal"><span class="num">03</span><h3>Honest about limits</h3><p>Features are labelled by what is actually available, from the published preview to planned work. Unsupported formats are rejected, not guessed at.</p></article>
-          <article class="principle reveal" style="--i:1"><span class="num">04</span><h3>Open source</h3><p>Apache-2.0. Read the code, report a bug or suggest the next tool. The official logo and bundled dependencies keep their own notices.</p></article>
+      <section class="section wrap-wide about-first" aria-labelledby="why-title">
+        <div class="split">
+          <div class="section-head reveal" style="margin-bottom:0">
+            <p class="eyebrow">Why it exists</p>
+            <h2 id="why-title">Small jobs shouldn’t need a website.</h2>
+          </div>
+          <div class="prose reveal">
+            <p>Resizing a photo, merging two PDFs or converting a spreadsheet is a two-minute job. Most online converters turn it into an upload, a sign-up, a daily limit and a watermark, and your files take a trip to someone else’s server.</p>
+            <p>Filewirl does the same work on your computer. Drop files in, pick a result, and get a new file next to the original. It is free, has no quotas, and works without a connection.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section wrap-wide" style="padding-top:0" aria-labelledby="principles-title">
+        <div class="principles-layout">
+          <div class="section-head reveal" style="margin-bottom:0"><p class="eyebrow">Principles</p><h2 id="principles-title">Four promises.</h2></div>
+          <div class="principle-grid">
+          <article class="principle-card reveal" style="--i:0"><span class="pr-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></span><div><h3>Offline, always</h3><p>Every tool runs on your computer. No accounts, uploads or telemetry, and history stays with you.</p></div></article>
+          <article class="principle-card reveal" style="--i:1"><span class="pr-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="11" height="14" rx="2"/><path d="M9 21h9a2 2 0 0 0 2-2V8"/></svg></span><div><h3>Originals untouched</h3><p>Results are new files beside the source or in a folder you choose. Nothing is overwritten.</p></div></article>
+          <article class="principle-card reveal" style="--i:0"><span class="pr-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5m0 3v.01"/></svg></span><div><h3>Honest about limits</h3><p>Features are labelled by what exists today. Unsupported formats are rejected, not guessed at.</p></div></article>
+          <article class="principle-card reveal" style="--i:1"><span class="pr-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m8 8-4 4 4 4m8-8 4 4-4 4m-3-10-2 12"/></svg></span><div><h3>Open source</h3><p>Apache-2.0. Read the code, report a bug or suggest the next tool.</p></div></article>
+          </div>
         </div>
       </section>
 
       <section class="section wrap-wide" style="padding-top:0" aria-labelledby="status-title">
         <div class="split">
           <div class="section-head reveal" style="margin-bottom:0">
-            <p class="eyebrow">Availability</p>
+            <p class="eyebrow">Where it stands</p>
             <h2 id="status-title">What works today.</h2>
-            <p>Filewirl is in developer preview. The numbers on this site come from the same registry the app uses.</p>
+            <p>Filewirl is working toward a 1.0 release for macOS, Windows and Linux. The numbers on this site come from the same registry the app uses.</p>
             <a class="button button-ghost" href="features.html">See every tool</a>
           </div>
           <div class="reveal" style="overflow-x:auto">
             <table class="status-table">
-              <thead><tr><th scope="col">Stage</th><th scope="col">Where</th><th scope="col">What it means</th></tr></thead>
+              <thead><tr><th scope="col">Stage</th><th scope="col">What it means</th></tr></thead>
               <tbody>
-                <tr><td>Available now</td><td>Source builds</td><td>Working in source. The macOS preview download includes image tools and checksums; source builds add the rest.</td></tr>
-                <tr><td>In development</td><td>Planned for source</td><td>Being built; not yet usable.</td></tr>
-                <tr><td>Planned</td><td>Roadmap</td><td>Listed so you can see where Filewirl is heading. No promises on dates.</td></tr>
-                <tr><td>Platforms</td><td>macOS 13+</td><td>Windows and Linux installers are not available yet.</td></tr>
+                <tr><td>Available now</td><td>Working in the app. Source builds include everything that is finished.</td></tr>
+                <tr><td>In development</td><td>Being built; not yet usable.</td></tr>
+                <tr><td>Planned</td><td>On the roadmap. No promises on dates.</td></tr>
+                <tr><td>Platforms</td><td>macOS today. Windows and Linux installers are not available yet.</td></tr>
               </tbody>
             </table>
           </div>
@@ -106,25 +121,17 @@
         </div>
       </section>
 
-      <section class="section wrap-wide" style="padding-top:0" aria-labelledby="built-title">
-        <div class="section-head reveal">
-          <p class="eyebrow">How it’s built</p>
-          <h2 id="built-title">Small, native, auditable.</h2>
-          <p>A shared engine does the file work. The Studio app and quick actions sit on top of it.</p>
-        </div>
-        <ul class="stack reveal"><li>Rust engine</li><li>Tauri 2 desktop shell</li><li>Svelte 5 interface</li><li>Static website, no trackers</li><li>Apache-2.0</li></ul>
-      </section>
-
       <section class="section wrap-wide" style="padding-top:0" aria-labelledby="who-title">
         <div class="split">
           <div class="section-head reveal" style="margin-bottom:0">
-            <p class="eyebrow">The maker</p>
-            <h2 id="who-title">Made in the open.</h2>
+            <p class="eyebrow">Built in the open</p>
+            <h2 id="who-title">Small, native, auditable.</h2>
+            <ul class="stack"><li>Rust engine</li><li>Tauri 2 shell</li><li>Svelte 5 interface</li><li>No trackers</li></ul>
           </div>
           <div class="prose reveal">
-            <p>Filewirl is created by <a href="https://linktr.ee/rohitpulamarasetty" rel="author">Rohit Kumar Pulamarasetty</a>. Bug reports, ideas and pull requests are welcome on <a href="https://github.com/RohitPulamarasetty/filewirl">GitHub</a>.</p>
+            <p>A shared engine does the file work; the Studio app and quick actions sit on top of it. Filewirl is created by <a href="https://linktr.ee/rohitpulamarasetty" rel="author">Rohit Kumar Pulamarasetty</a>. Bug reports, ideas and pull requests are welcome on <a href="https://github.com/RohitPulamarasetty/filewirl">GitHub</a>.</p>
             <p>The sample photograph in the Wirl preview is the Apollo 17 view of Earth from NASA. <a href="https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17_with_transparent_background.png">Image credit and source</a>.</p>
-            <div class="hero-actions" style="justify-content:flex-start"><a class="button button-primary" href="download.html"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg>Download for Mac</a><a class="button button-ghost" href="https://github.com/RohitPulamarasetty/filewirl/issues">Report an issue</a></div>
+            <div class="hero-actions" style="justify-content:flex-start"><a class="button button-primary" href="download.html"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg>Download</a><a class="button button-ghost" href="https://github.com/RohitPulamarasetty/filewirl/issues">Report an issue</a></div>
           </div>
         </div>
       </section>

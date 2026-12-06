@@ -4,9 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0d0e11" />
-    <meta name="description" content="Download the Filewirl macOS developer preview, check its SHA-256 checksum and see what Windows and Linux builds are planned. Free, open source and offline." />
+    <meta name="description" content="Download the Filewirl macOS developer preview and see what Windows and Linux builds are planned. Free, open source and offline." />
     <meta property="og:title" content="Download Filewirl — Free offline file toolkit for Mac" />
-    <meta property="og:description" content="Download the Filewirl macOS developer preview, check its SHA-256 checksum and see what Windows and Linux builds are planned. Free, open source and offline." />
+    <meta property="og:description" content="Download the Filewirl macOS developer preview and see what Windows and Linux builds are planned. Free, open source and offline." />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="https://filewirl.vercel.app/assets/social-preview.png" />
     <meta property="og:image:width" content="1200" />
@@ -25,10 +25,10 @@
     <meta name="robots" content="index, follow" />
     <meta property="og:url" content="https://filewirl.vercel.app/download.html" />
     <meta name="twitter:title" content="Download Filewirl — Free offline file toolkit for Mac" />
-    <meta name="twitter:description" content="Download the Filewirl macOS developer preview, check its SHA-256 checksum and see what Windows and Linux builds are planned. Free, open source and offline." />
+    <meta name="twitter:description" content="Download the Filewirl macOS developer preview and see what Windows and Linux builds are planned. Free, open source and offline." />
     <meta name="twitter:image" content="https://filewirl.vercel.app/assets/social-preview.png" />
     <link rel="apple-touch-icon" href="assets/filewirl-192.png" />
-    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://filewirl.vercel.app/#website","url":"https://filewirl.vercel.app/","name":"Filewirl"},{"@type":"SoftwareApplication","@id":"https://filewirl.vercel.app/#software","name":"Filewirl","url":"https://filewirl.vercel.app/","applicationCategory":"MultimediaApplication","operatingSystem":"macOS 13 or later (developer preview)","description":"Download the Filewirl macOS developer preview, check its SHA-256 checksum and see what Windows and Linux builds are planned. Free, open source and offline.","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Rohit Kumar Pulamarasetty","url":"https://linktr.ee/rohitpulamarasetty","sameAs":["https://github.com/RohitPulamarasetty"]}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Filewirl","item":"https://filewirl.vercel.app/"},{"@type":"ListItem","position":2,"name":"Download","item":"https://filewirl.vercel.app/download.html"}]}]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://filewirl.vercel.app/#website","url":"https://filewirl.vercel.app/","name":"Filewirl"},{"@type":"SoftwareApplication","@id":"https://filewirl.vercel.app/#software","name":"Filewirl","url":"https://filewirl.vercel.app/","applicationCategory":"MultimediaApplication","operatingSystem":"macOS 13 or later (developer preview)","description":"Download the Filewirl macOS developer preview and see what Windows and Linux builds are planned. Free, open source and offline.","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Rohit Kumar Pulamarasetty","url":"https://linktr.ee/rohitpulamarasetty","sameAs":["https://github.com/RohitPulamarasetty"]}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Filewirl","item":"https://filewirl.vercel.app/"},{"@type":"ListItem","position":2,"name":"Download","item":"https://filewirl.vercel.app/download.html"}]}]}</script>
     <!-- discovery:end -->
   </head>
   <body>
@@ -72,12 +72,7 @@
             <p id="download-file" class="download-file" hidden></p>
             <div class="download-actions">
               <a class="button button-primary" id="download-primary" role="link" aria-disabled="true" aria-describedby="download-explanation"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg><span>Download</span></a>
-              <a class="text-link" href="https://github.com/RohitPulamarasetty/filewirl/releases">Release notes on GitHub</a>
-            </div>
-            <div class="checksum" id="download-checksum" hidden>
-              <span>SHA-256 checksum</span>
-              <code id="download-sha"></code>
-              <pre class="command" id="verify-command"></pre>
+              <a class="text-link" href="https://github.com/RohitPulamarasetty/filewirl/releases">Release notes and checksums</a>
             </div>
           </div>
         </div>
@@ -87,23 +82,13 @@
         <div class="section-head reveal">
           <p class="eyebrow">Install on Mac</p>
           <h2 id="install-title">Three steps, no account.</h2>
-          <p>The preview is a universal build: one download for Apple silicon and Intel Macs.</p>
+          <p>One universal download covers Apple silicon and Intel Macs.</p>
         </div>
         <ol class="steps">
           <li class="reveal"><h3>Open the disk image</h3><p>Open the downloaded DMG and drag Filewirl into Applications.</p></li>
           <li class="reveal" style="--i:1"><h3>Approve the first launch</h3><p>The preview is not notarized yet, so macOS may ask for approval. Control-click Filewirl, choose Open, then confirm.</p></li>
           <li class="reveal" style="--i:2"><h3>Choose files</h3><p>Open Studio, drop files or search for a task. Results are saved as new files beside the originals or in a folder you pick.</p></li>
         </ol>
-      </section>
-
-      <section class="section wrap-wide" style="padding-top:0" aria-labelledby="req-title">
-        <h2 id="req-title" class="reveal" style="margin-bottom:clamp(28px,4vw,56px)">What to expect.</h2>
-        <dl class="spec-list reveal">
-          <div><dt>System</dt><dd>macOS 13 Ventura or later. Apple silicon and Intel.</dd></div>
-          <div><dt>Privacy</dt><dd>Files are processed on your computer. No accounts, no uploads, no telemetry.</dd></div>
-          <div><dt>Licence</dt><dd>Apache-2.0. The logo and bundled dependencies keep their own notices.</dd></div>
-          <div><dt>Other platforms</dt><dd>Windows and Linux installers are not available yet. Follow releases for updates.</dd></div>
-        </dl>
       </section>
 
       <section class="section wrap-wide" style="padding-top:0" aria-labelledby="source-title">
@@ -115,9 +100,9 @@
             <a class="button button-ghost" href="https://github.com/RohitPulamarasetty/filewirl"><img class="brand-icon" draggable="false" src="assets/icons/github.svg" alt="" width="18" height="18" />Filewirl on GitHub</a>
           </div>
           <div class="prose reveal">
-            <h3>Verify what you download</h3>
-            <p>Every published installer lists its SHA-256 checksum above. Compare it with the checksum of the file on your Mac before opening it; Terminal prints it with the command shown for your download.</p>
-            <p>Filewirl only offers installers from its GitHub releases, and never swaps in a source archive for a missing installer.</p>
+            <h3>Requirements</h3>
+            <p>macOS 13 Ventura or later, Apple silicon or Intel. Windows and Linux installers are not available yet; they are planned for the same 1.0 release.</p>
+            <p>Installers are published only on GitHub Releases, each with a SHA-256 checksum for anyone who wants to verify the file.</p>
           </div>
         </div>
       </section>
