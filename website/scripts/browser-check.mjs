@@ -24,9 +24,15 @@ const server = createServer(async (req, res) => {
     const pathname = decodeURIComponent(
       new URL(req.url, "http://localhost").pathname,
     );
+    // Mirror Vercel's cleanUrls: *.html redirects permanently, clean paths serve the page.
+    if (/\.html$/.test(pathname)) {
+      const clean = pathname === "/index.html" ? "/" : pathname.slice(0, -5);
+      res.writeHead(308, { Location: clean + new URL(req.url, "http://localhost").search });
+      return res.end();
+    }
     const file = resolve(
       web,
-      "." + (pathname === "/" ? "/index.html" : pathname),
+      "." + (pathname === "/" ? "/index.html" : extname(pathname) ? pathname : `${pathname}.html`),
     );
     if (
       !file.startsWith(web + sep) ||
@@ -90,7 +96,7 @@ try {
       const page = await context.newPage();
       page.on("pageerror", (error) => errors.push(error.message));
       for (const document of ["index.html", "features.html", "download.html", "about.html"]) {
-        await page.goto(`${base}/${document}`);
+        await page.goto(`${base}${document === "index.html" ? "/" : "/" + document.replace(".html", "")}`);
         await ready(page);
         assert.equal(
           await page.locator("html").getAttribute("data-theme"),
@@ -285,7 +291,7 @@ try {
   await page.locator('.format-choice[data-category="audio"]').click();
   assert.equal(await page.locator(".tool-group").count(), 1);
   assert.equal(await page.locator(".tool-group h2").textContent(), "Audio");
-  await page.goto(`${base}/features.html?category=pdfs`);
+  await page.goto(`${base}/features?category=pdfs`);
   await ready(page);
   assert.equal(await page.locator(".tool-group h2").textContent(), "PDFs");
   await page.locator('.format-choice[data-category="video"]').click();
@@ -461,7 +467,7 @@ try {
   const releases = JSON.parse(
     await readFile(resolve(web, "downloads.json"), "utf8"),
   );
-  await page.goto(`${base}/download.html`);
+  await page.goto(`${base}/download`);
   await ready(page);
   for (const platform of releases.platforms) {
     await page
@@ -555,7 +561,7 @@ try {
         },
       }),
     );
-    await installerPage.goto(`${base}/download.html`);
+    await installerPage.goto(`${base}/download`);
     await installerPage
       .locator(`input[name="platform"][value="${platformId}"]:checked`)
       .waitFor();
@@ -737,8 +743,41 @@ try {
   await mobile.locator("#site-menu a").first().waitFor({ state: "visible" });
   await capture(mobile, "menu-mobile");
   await mobile.locator("#site-menu").getByRole("link", { name: "About", exact: true }).tap();
-  await mobile.waitForURL("**/about.html");
+  await mobile.waitForURL("**/about");
   checks.push("Mobile menu opens, lists the pages and navigates");
+  for (const clean of ["/", "/features", "/download", "/about"]) {
+    const legacy = await fetch(`${base}${clean === "/" ? "/index.html" : clean + ".html"}?x=1`, { redirect: "manual" });
+    assert.equal(legacy.status, 308);
+    assert.equal(legacy.headers.get("location"), `${clean}?x=1`);
+  }
+  checks.push("Legacy .html addresses redirect permanently to clean URLs and keep the query");
+  for (const [name, [w, h]] of Object.entries({ desktop: [1280, 800], phone: [390, 844] })) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+    const p = await ctx.newPage();
+    for (const start of ["/", "/features", "/download", "/about"]) {
+      await p.goto(`${base}${start}`);
+      await ready(p);
+      await p.locator('.site-footer a[rel="author"]').click();
+      await p.waitForURL("**/about#creator");
+      await p.waitForFunction(() => {
+        const t = document.querySelector("#creator-title").getBoundingClientRect().top;
+        return t > 0 && t < innerHeight;
+      });
+      await p.waitForTimeout(900);
+      const clearance = await p.evaluate(() => ({
+        top: document.querySelector("#creator-title").getBoundingClientRect().top,
+        header: document.querySelector(".site-header").getBoundingClientRect().bottom,
+      }));
+      assert(clearance.top >= clearance.header, `Creator heading hidden under the header from ${start} on ${name}`);
+    }
+    await p.goto(`${base}/about#creator`);
+    await ready(p);
+    await p.waitForTimeout(900);
+    const direct = await p.evaluate(() => ({ top: document.querySelector("#creator").getBoundingClientRect().top, header: document.querySelector(".site-header").getBoundingClientRect().bottom }));
+    assert(direct.top >= 0 && direct.top < 200, `Direct /about#creator must show the creator heading ${JSON.stringify(direct)} ${name}`);
+    await ctx.close();
+  }
+  checks.push("Footer creator link and /about#creator land on the creator section below the header, on desktop and phone");
   await touch.close();
   assert.deepEqual(errors, []);
   console.log(checks.map((s) => `✓ ${s}`).join("\n"));

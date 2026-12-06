@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://filewirl.vercel.app/">Website</a> ·
-  <a href="https://filewirl.vercel.app/features.html">Every tool</a> ·
+  <a href="https://filewirl.vercel.app/features">Every tool</a> ·
   <a href="https://github.com/RohitPulamarasetty/filewirl/releases">Download</a>
 </p>
 

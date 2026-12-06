@@ -1,16 +1,17 @@
 # Filewirl
 
-> Free, open-source desktop file tools that process files offline, never upload them, and preserve originals.
+> Free, open-source desktop file tools (Apache-2.0) that convert, compress and edit images, PDFs, documents, spreadsheets, audio, video and archives offline. Files are processed on the user's computer and never uploaded; originals are preserved.
 
-Filewirl is built for macOS, Windows and Linux. Installers are listed on the download page only once they are published and verified, so check it for what is available now. Current source builds add capabilities beyond any published preview; consult the capability matrix before describing availability.
+Filewirl targets macOS, Windows and Linux. Availability changes by release: the download page and the GitHub releases list show which installers are published and verified now, and a system without a verified installer is marked unavailable. Current source builds include capabilities beyond any published preview; check the capability matrix before describing what a given release can do. This file is a plain summary for automated readers; it does not influence search ranking or visibility.
 
-- [Product and downloads](https://filewirl.vercel.app/): Studio provides a full workspace. Wirl offers contextual native actions for selected files; global drag activation is experimental and opt-in.
-- [Download](https://filewirl.vercel.app/download.html): Installers for each system, chosen from release metadata; a system without a verified installer is marked unavailable.
-- [About](https://filewirl.vercel.app/about.html): Principles, availability stages, known limits and credits.
-- [Frequently asked questions](https://filewirl.vercel.app/#faq): Privacy, supported formats, supported computers and who made it.
-- [Features](https://filewirl.vercel.app/features.html): Every working tool, searchable and grouped by file type.
-- [Capability matrix](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/capability-matrix.md): Supported formats, processing evidence and native acceptance gaps.
-- [Source and license](https://github.com/RohitPulamarasetty/filewirl): Apache-2.0; branding and third-party licenses have separate notices.
+- [Home](https://filewirl.vercel.app/): What Filewirl is, the interactive Wirl demo and answered questions (privacy, formats, supported computers, licence, creator).
+- [Features](https://filewirl.vercel.app/features): Every working tool, searchable and grouped by file type.
+- [Download](https://filewirl.vercel.app/download): Installers chosen from release metadata, install steps and system requirements.
+- [About and creator](https://filewirl.vercel.app/about#creator): Why it exists and who created it: Rohit Kumar Pulamarasetty.
+- [Source code and issues](https://github.com/RohitPulamarasetty/filewirl): Official repository, licensed Apache-2.0; branding and third-party licences have separate notices.
+- [Releases](https://github.com/RohitPulamarasetty/filewirl/releases): Published versions and release notes.
+- [Capability matrix](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/capability-matrix.md): Supported formats, processing evidence and known gaps.
+- [Documentation](https://github.com/RohitPulamarasetty/filewirl/tree/main/docs): Architecture, development and roadmap notes.
 
 ## Current source capabilities
 
