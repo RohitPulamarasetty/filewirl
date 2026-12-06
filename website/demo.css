@@ -173,7 +173,7 @@
   position: relative;
   z-index: 2;
   border-radius: 50%;
-  touch-action: none;
+  touch-action: pan-y;
   user-select: none;
   transform: scale(0.965);
   opacity: 0.94; }

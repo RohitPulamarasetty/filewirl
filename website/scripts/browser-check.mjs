@@ -745,6 +745,36 @@ try {
   await mobile.locator("#site-menu").getByRole("link", { name: "About", exact: true }).tap();
   await mobile.waitForURL("**/about");
   checks.push("Mobile menu opens, lists the pages and navigates");
+  {
+    // Scrolling while the demonstration file travels must not strand it away from the Wirl.
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const p = await ctx.newPage();
+    await p.goto(`${base}/`);
+    await ready(p);
+    await p.evaluate(() => document.querySelector("#demo-scene").scrollIntoView({ block: "center", behavior: "instant" }));
+    await p.waitForFunction(() => !document.querySelector("#play-demo").disabled);
+    await p.locator("#play-demo").click();
+    await p.waitForTimeout(250);
+    await p.mouse.wheel(0, 260);
+    await p.locator("#sample-output:not([hidden])").waitFor({ state: "attached" });
+    await p.waitForFunction(() => document.querySelector("#demo-scene").dataset.state === "done", null, { timeout: 5000 });
+    assert.equal(await p.locator(".drag-preview").count(), 0, "No stray file may remain after the demonstration");
+    // Mid-flight the file stays on the Wirl, not at its old viewport position.
+    await p.evaluate(() => scrollTo(0, 0));
+    await p.evaluate(() => document.querySelector("#demo-scene").scrollIntoView({ block: "center", behavior: "instant" }));
+    await p.locator("#play-demo").click();
+    await p.waitForTimeout(200);
+    await p.mouse.wheel(0, 200);
+    await p.waitForTimeout(250);
+    const gap = await p.evaluate(() => {
+      const f = document.querySelector(".drag-preview")?.getBoundingClientRect();
+      const w = document.querySelector("#wheel, .wirl")?.getBoundingClientRect();
+      return f && w ? Math.abs(f.top + f.height / 2 - (w.top + w.height / 2)) : 0;
+    });
+    assert(gap < 300, `File drifted ${gap}px from the Wirl while scrolling`);
+    await ctx.close();
+    checks.push("Scrolling during the Wirl demonstration keeps the file with the wheel");
+  }
   for (const clean of ["/", "/features", "/download", "/about"]) {
     const legacy = await fetch(`${base}${clean === "/" ? "/index.html" : clean + ".html"}?x=1`, { redirect: "manual" });
     assert.equal(legacy.status, 308);

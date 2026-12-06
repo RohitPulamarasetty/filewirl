@@ -166,6 +166,37 @@
         fill: "forwards",
       });
   }
+  // The flying file reads live positions every frame, so scrolling while it
+  // travels cannot leave it behind in the viewport.
+  function fly(file, from, to, ms) {
+    let stopped = false;
+    const finished = new Promise((resolve, reject) => {
+      const t0 = performance.now();
+      const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+      const step = (now) => {
+        if (stopped) return reject(new Error("cancelled"));
+        const t = Math.min(1, (now - t0) / ms),
+          e = ease(t),
+          a = from.getBoundingClientRect(),
+          b = to.getBoundingClientRect(),
+          x = b.left + b.width / 2 - a.width / 2,
+          y = b.top + b.height / 2 - a.height / 2;
+        file.style.transform = `translate3d(${a.left + (x - a.left) * e}px,${a.top + (y - a.top) * e}px,0)`;
+        if (t < 1) requestAnimationFrame(step);
+        else resolve();
+      };
+      requestAnimationFrame(step);
+    });
+    finished.catch(() => {});
+    return { finished, cancel: () => (stopped = true) };
+  }
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (drag?.moved && !frame) frame = requestAnimationFrame(track);
+    },
+    { passive: true },
+  );
   function track() {
     frame = null;
     if (!drag?.moved || !preview) return;
@@ -408,19 +439,9 @@
     play.disabled = true;
     const ticket = generation;
     scene.dataset.state = "dragging";
-    const a = source.getBoundingClientRect(),
-      b = actions[demo].getBoundingClientRect();
-    makePreview(a);
+    makePreview(source.getBoundingClientRect());
     status.textContent = "Drag a file to the action you need.";
-    animation = preview.animate(
-      [
-        { transform: `translate3d(${a.left}px,${a.top}px,0)` },
-        {
-          transform: `translate3d(${b.left + b.width / 2 - a.width / 2}px,${b.top + b.height / 2 - a.height / 2}px,0)`,
-        },
-      ],
-      { duration: 780, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" },
-    );
+    animation = fly(preview, source, actions[demo], 780);
     try {
       await animation.finished;
     } catch {
