@@ -1,10 +1,12 @@
 /**
- * Update checks and the one-time welcome, remembered on this computer only.
+ * Update checks and installs, remembered on this computer only.
  *
- * Checking is off until the person asks: either with "Check for updates" or by
- * turning on automatic checks, which then look at most once a day. A check is
- * one anonymous request to GitHub Releases made by the native side; Filewirl
- * never downloads or installs anything itself.
+ * The preference has three settings: "off" (the default, nothing is ever
+ * requested), "notify" (look for a new version at most once a day and say so)
+ * and "auto" (also download and verify it, then install it when Filewirl is
+ * next quit). A check is one anonymous request to GitHub Releases made by the
+ * native side. Nothing is installed unless its signature verifies; see
+ * docs/updates.md.
  */
 import { invoke } from "@tauri-apps/api/core";
 
@@ -16,12 +18,24 @@ export type Release = {
   prerelease: boolean;
   installer: { name: string; bytes: number } | null;
 };
-export type UpdateCheck = { current: string; newer: boolean; latest: Release | null };
+export type UpdateCheck = {
+  current: string;
+  newer: boolean;
+  latest: Release | null;
+  /** This build can download, verify and install the update itself. */
+  installable: boolean;
+  /** Why not, when it cannot; empty otherwise. */
+  blocker: string;
+};
+/** A verified update waiting on this computer. */
+export type Staged = { version: string; install_on_quit: boolean; replaces_app: boolean };
+export type UpdateMode = "off" | "notify" | "auto";
 
-const AUTO = "filewirl-update-auto";
+const MODE = "filewirl-update-mode";
+/** The earlier on/off switch; "on" meant notify. */
+const LEGACY_AUTO = "filewirl-update-auto";
 const LAST = "filewirl-update-last";
 const DISMISSED = "filewirl-update-dismissed";
-const WELCOMED = "filewirl-welcomed-v1";
 const DAY = 24 * 60 * 60 * 1000;
 
 function read(key: string) {
@@ -39,21 +53,32 @@ function write(key: string, value: string) {
   }
 }
 
+export function savedMode(): UpdateMode {
+  const mode = read(MODE);
+  if (mode === "off" || mode === "notify" || mode === "auto") return mode;
+  return read(LEGACY_AUTO) === "on" ? "notify" : "off";
+}
+
 export const updates = $state({
   version: "",
-  auto: read(AUTO) === "on",
+  mode: savedMode(),
   checking: false,
+  downloading: false,
   result: null as UpdateCheck | null,
+  staged: null as Staged | null,
   error: "",
   checkedAt: Number(read(LAST)) || 0,
   dismissed: read(DISMISSED) ?? "",
-  welcomed: read(WELCOMED) === "yes",
 });
 
 /** The newer release to mention outside About, unless the person dismissed it. */
 export function pendingRelease(): Release | null {
   const r = updates.result;
   return r?.newer && r.latest && r.latest.tag !== updates.dismissed ? r.latest : null;
+}
+
+function describe(e: unknown, fallback: string) {
+  return typeof e === "string" && e ? e : fallback;
 }
 
 export async function checkForUpdates() {
@@ -65,9 +90,54 @@ export async function checkForUpdates() {
     updates.checkedAt = Date.now();
     write(LAST, String(updates.checkedAt));
   } catch (e) {
-    updates.error = typeof e === "string" ? e : "The update check didn’t finish. Try again later.";
+    updates.error = describe(e, "The update check didn’t finish. Try again later.");
   } finally {
     updates.checking = false;
+  }
+  const r = updates.result;
+  if (updates.mode === "auto" && r?.newer && r.installable && !updates.staged) {
+    await downloadUpdate(true);
+  }
+}
+
+/** Downloads and verifies the update; `installOnQuit` installs it at the next quit. */
+export async function downloadUpdate(installOnQuit: boolean) {
+  if (updates.downloading) return;
+  updates.downloading = true;
+  updates.error = "";
+  try {
+    updates.staged = await invoke<Staged>("download_update", { installOnQuit });
+  } catch (e) {
+    updates.error = describe(e, "The update could not be downloaded. Try again later.");
+  } finally {
+    updates.downloading = false;
+  }
+}
+
+export async function setInstallOnQuit(enabled: boolean) {
+  try {
+    await invoke("set_install_on_quit", { enabled });
+    if (updates.staged) updates.staged = { ...updates.staged, install_on_quit: enabled };
+  } catch (e) {
+    updates.error = describe(e, "That could not be saved.");
+  }
+}
+
+/** Quits Filewirl, installs the verified update and reopens it. */
+export async function installNow() {
+  try {
+    await invoke("install_update");
+  } catch (e) {
+    updates.error = describe(e, "The update could not be installed.");
+  }
+}
+
+export async function discardUpdate() {
+  try {
+    await invoke("discard_update");
+    updates.staged = null;
+  } catch {
+    /* The staged copy stays until the next run clears it. */
   }
 }
 
@@ -77,23 +147,26 @@ export async function loadUpdates() {
   } catch {
     updates.version = "";
   }
-  if (updates.auto && Date.now() - updates.checkedAt > DAY) await checkForUpdates();
+  try {
+    updates.staged = (await invoke<Staged | null>("update_status")) ?? null;
+  } catch {
+    updates.staged = null;
+  }
+  if (updates.mode !== "off" && Date.now() - updates.checkedAt > DAY) await checkForUpdates();
 }
 
-export function setAutoUpdates(on: boolean) {
-  updates.auto = on;
-  write(AUTO, on ? "on" : "off");
-  if (on && Date.now() - updates.checkedAt > DAY) void checkForUpdates();
+export function setUpdateMode(mode: UpdateMode) {
+  updates.mode = mode;
+  write(MODE, mode);
+  if (mode !== "off" && Date.now() - updates.checkedAt > DAY) void checkForUpdates();
+  else if (mode === "auto" && updates.result?.newer && updates.result.installable && !updates.staged) {
+    void downloadUpdate(true);
+  }
 }
 
 export function dismissRelease(tag: string) {
   updates.dismissed = tag;
   write(DISMISSED, tag);
-}
-
-export function finishWelcome() {
-  updates.welcomed = true;
-  write(WELCOMED, "yes");
 }
 
 export function openPage(page: "website" | "source" | "issues" | "releases" | `release:${string}`) {

@@ -38,6 +38,7 @@ try {
       await context.addInitScript(() => {
         const file = (id, name) => ({ id, name, info: { format: "png", width: 640, height: 480, bytes: 1000, alpha: true, icc: false, editable: true } });
         window.__choice = { kind: "chosen", files: [file("a", "beach.png"), file("b", "tower.png")], pdfs: 2, skipped: ["notes.txt"] };
+        try { localStorage.setItem("filewirl-welcomed-v1", "yes"); } catch {}
         window.__TAURI_INTERNALS__ = {
           metadata: { currentWindow: { label: "studio" }, currentWebview: { label: "studio" } },
           transformCallback: () => 1,

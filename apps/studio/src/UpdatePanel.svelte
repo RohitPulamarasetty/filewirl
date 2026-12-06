@@ -1,0 +1,115 @@
+<script lang="ts">
+  /**
+   * Checking for, downloading and installing updates, for Settings (with the
+   * automatic-update preference) and for About (status and actions only).
+   */
+  import {
+    updates, checkForUpdates, downloadUpdate, installNow, discardUpdate, setInstallOnQuit,
+    setUpdateMode, openPage, megabytes, type UpdateMode,
+  } from "./updates.svelte";
+
+  let { variant }: { variant: "settings" | "about" } = $props();
+  let pageError = $state("");
+
+  const modes: { id: UpdateMode; label: string; hint: string }[] = [
+    { id: "off", label: "Off", hint: "Filewirl never contacts GitHub unless you choose Check for updates." },
+    { id: "notify", label: "Tell me", hint: "Once a day, look for a new version and say so. Nothing is downloaded." },
+    { id: "auto", label: "Download automatically", hint: "Also download and verify it, then install it when you next quit Filewirl." },
+  ];
+
+  const latest = $derived(updates.result?.newer ? updates.result.latest : null);
+  const status = $derived(
+    updates.checking ? "Checking GitHub for a newer version…"
+    : updates.downloading ? "Downloading and verifying the update…"
+    : updates.error ? updates.error
+    : updates.staged ? `Version ${updates.staged.version} is downloaded and verified.`
+    : latest ? `${latest.name} is available${latest.published ? ` (released ${latest.published})` : ""}.`
+    : updates.result ? "You have the latest version."
+    : "Nothing is checked until you ask" + (updates.mode === "off" ? "." : ", or once a day."),
+  );
+
+  async function openRelease() {
+    pageError = "";
+    if (!latest) return;
+    try {
+      await openPage(`release:${latest.tag}`);
+    } catch (e) {
+      pageError = typeof e === "string" ? e : "Your browser could not open.";
+    }
+  }
+</script>
+
+{#snippet details()}
+  <p aria-live="polite" class="update-status">{status}</p>
+  {#if pageError}<p class="update-status" role="alert">{pageError}</p>{/if}
+  {#if updates.staged}
+    <p class="update-sub">
+      {#if updates.staged.replaces_app}
+        Your settings and history stay as they are.
+      {:else}
+        Open the verified installer to finish; your settings and history stay as they are.
+      {/if}
+    </p>
+  {:else if latest && !updates.result?.installable && updates.result?.blocker}
+    <p class="update-sub">{updates.result.blocker} You can download it from GitHub and replace the app.</p>
+  {:else if latest?.installer}
+    <p class="update-sub">{latest.installer.name}, {megabytes(latest.installer.bytes)}.</p>
+  {/if}
+  {#if latest?.notes}
+    <details class="about-notes"><summary>What’s new</summary><pre>{latest.notes}</pre></details>
+  {/if}
+{/snippet}
+
+{#snippet actions()}
+  {#if updates.staged}
+    <button class="primary" onclick={installNow}>{updates.staged.replaces_app ? "Restart to update" : "Open installer"}</button>
+    {#if updates.staged.replaces_app}
+      <label class="pref-switch"><input type="checkbox" checked={updates.staged.install_on_quit} onchange={(e) => setInstallOnQuit(e.currentTarget.checked)} /> Install when I quit</label>
+    {/if}
+    <button class="secondary" onclick={discardUpdate}>Discard</button>
+  {:else if latest && updates.result?.installable}
+    <button class="primary" disabled={updates.downloading} onclick={() => downloadUpdate(false)}>Download update</button>
+  {:else if latest}
+    <button class="primary" onclick={openRelease}>Download from GitHub</button>
+  {/if}
+  <button class="secondary" disabled={updates.checking || updates.downloading} onclick={checkForUpdates}>
+    {updates.checking ? "Checking…" : "Check for updates"}
+  </button>
+{/snippet}
+
+{#if variant === "settings"}
+  <div class="pref-row">
+    <fieldset class="update-mode">
+      <legend><strong>Automatic updates</strong></legend>
+      {#each modes as mode (mode.id)}
+        <label>
+          <input type="radio" name="update-mode" value={mode.id} checked={updates.mode === mode.id} onchange={() => setUpdateMode(mode.id)} />
+          <span><strong>{mode.label}</strong><small>{mode.hint}</small></span>
+        </label>
+      {/each}
+      <p class="update-sub">Each check is one anonymous request to GitHub. It carries no files, names or usage details. Updates install only if their signature verifies.</p>
+    </fieldset>
+  </div>
+  <div class="pref-row">
+    <div><strong>Version {updates.version || "—"}</strong>{@render details()}</div>
+    <div class="pref-actions">{@render actions()}</div>
+  </div>
+{:else}
+  <section class="about-update" aria-label="Updates">
+    {@render details()}
+    <div class="about-actions">{@render actions()}</div>
+  </section>
+{/if}
+
+<style>
+  .update-status { margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
+  :global(.about) .update-status { margin: 0; }
+  .update-sub { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+  .update-mode { border: 0; margin: 0; padding: 0; display: grid; gap: 10px; min-width: 0; }
+  .update-mode legend { padding: 0; margin-bottom: 6px; }
+  .update-mode label { display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; cursor: pointer; }
+  .update-mode input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--fw-accent); }
+  .update-mode span { display: grid; gap: 2px; text-align: left; }
+  .update-mode small { font-size: 12px; line-height: 1.45; color: var(--muted); }
+  .update-mode input:focus-visible { outline: 2px solid var(--fw-accent); outline-offset: 2px; }
+</style>

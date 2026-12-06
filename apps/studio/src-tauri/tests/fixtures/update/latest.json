@@ -1,0 +1,12 @@
+{
+  "version": "0.2.0",
+  "notes": "Fixes.",
+  "pub_date": "2026-12-06T00:00:00Z",
+  "platforms": {
+    "darwin-aarch64": {
+      "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.2.0/payload.bin",
+      "signature": "untrusted comment: signature from filewirl test key\nRUStjqyvB9gU0nkvKWPvbr88ARXMaR5PmZe94CAAJNztpJWVaDwBGskIJVFfUhL88BxvGv+KcFSQ1MYxoOm5Maq9L6F1YPknBQU=\ntrusted comment: filewirl-update version=0.2.0 platform=darwin-aarch64\nvZ19D7FnhSbILhXUj3Xy2AMimU7wRHwItet2PP7dlPsM4b/C3iGK3XsAWXU77H+Qvc1H+VG8p0+8glH5CI1nBw==\n",
+      "size": 50
+    }
+  }
+}

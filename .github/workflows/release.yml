@@ -1,0 +1,154 @@
+name: Release (draft)
+# Builds the macOS app, signs the update archive and uploads everything to a
+# DRAFT, PRE-RELEASE GitHub release. It never publishes: the owner reviews the
+# draft and presses Publish. Run it manually; there is deliberately no tag or
+# push trigger. See docs/updates.md for the secrets this needs.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Version to build, without v (for example 0.1.0-preview.3). Its core must equal VERSION.
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Version is consistent and the update key exists
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          python3 scripts/version.py check --release "$RELEASE"
+          python3 scripts/check-update-key.py
+
+  macos:
+    needs: verify
+    runs-on: macos-15
+    timeout-minutes: 90
+    # Only this job can write to the repository, and only to create a draft.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Install build and signing tools
+        run: brew install nasm minisign
+      - name: Build the desktop bundle
+        env:
+          FILEWIRL_RELEASE: ${{ inputs.release }}
+        run: scripts/build-desktop-macos.sh "$RUNNER_TEMP/filewirl-desktop"
+
+      - name: Stamp the release into the app
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          APP="$RUNNER_TEMP/filewirl-desktop/Filewirl.app"
+          plutil -replace FilewirlRelease -string "$RELEASE" "$APP/Contents/Info.plist"
+          # Ad-hoc re-sign so the stamped development bundle stays valid; the next step replaces this with Developer ID when configured.
+          codesign --force --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+
+      # Developer ID signing and notarization run only when the owner has added
+      # the Apple secrets. Without them the draft carries an ad-hoc signed
+      # development bundle and says so in its notes.
+      - name: Developer ID signing and notarization
+        id: apple
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          if [[ -z "$APPLE_CERTIFICATE" || -z "$APPLE_SIGNING_IDENTITY" || -z "$APPLE_ID" || -z "$APPLE_TEAM_ID" || -z "$APPLE_APP_PASSWORD" ]]; then
+            echo "notarized=false" >> "$GITHUB_OUTPUT"
+            echo "Apple signing secrets are not set; keeping the ad-hoc signed development bundle."
+            exit 0
+          fi
+          KEYCHAIN="$RUNNER_TEMP/release.keychain-db"
+          KEYCHAIN_PASSWORD=$(uuidgen)
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$KEYCHAIN" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN"
+          APP="$RUNNER_TEMP/filewirl-desktop/Filewirl.app"
+          STUDIO="$APP/Contents/Resources/Filewirl Studio.app"
+          for bundle in "$STUDIO" "$APP"; do
+            codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$bundle"
+          done
+          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple "$APP"
+          echo "notarized=true" >> "$GITHUB_OUTPUT"
+
+      - name: Sign the update archive
+        env:
+          RELEASE: ${{ inputs.release }}
+          MINISIGN_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.UPDATE_SIGNING_PASSWORD }}
+        run: |
+          [[ -n "$MINISIGN_KEY" && -n "$MINISIGN_PASSWORD" ]] || { echo "UPDATE_SIGNING_KEY and UPDATE_SIGNING_PASSWORD secrets are required." >&2; exit 1; }
+          umask 077
+          printf '%s\n' "$MINISIGN_KEY" > "$RUNNER_TEMP/update.key"
+          export MINISIGN_SECRET_KEY_FILE="$RUNNER_TEMP/update.key"
+          scripts/package-update-macos.sh "$RUNNER_TEMP/filewirl-desktop/Filewirl.app" "$RELEASE" "$RUNNER_TEMP/release" darwin-aarch64 darwin-x86_64
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/update.key" "$RUNNER_TEMP/certificate.p12"
+
+      - name: Verify the archive against the committed public key
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          ARCHIVE="$RUNNER_TEMP/release/Filewirl-$RELEASE-macos.app.tar.gz"
+          # The public key file holds a comment line then the key; minisign wants -P with the key itself.
+          KEY=$(grep -v '^#' apps/studio/src-tauri/updater/filewirl-update.pub | sed -n 2p)
+          for platform in darwin-aarch64 darwin-x86_64; do
+            minisign -V -P "$KEY" -m "$ARCHIVE" -x "$ARCHIVE.$platform.minisig"
+          done
+
+      - name: Write the update feed
+        env:
+          RELEASE: ${{ inputs.release }}
+          NOTARIZED: ${{ steps.apple.outputs.notarized }}
+        run: |
+          DIR="$RUNNER_TEMP/release"
+          ARCHIVE="$DIR/Filewirl-$RELEASE-macos.app.tar.gz"
+          {
+            echo "Draft build of Filewirl $RELEASE. Review before publishing."
+            if [[ "$NOTARIZED" != "true" ]]; then
+              echo
+              echo "This build is NOT notarized: macOS will warn on first open."
+            fi
+          } > "$DIR/notes.md"
+          python3 scripts/make-update-feed.py --tag "v$RELEASE" --notes "$DIR/notes.md" --output "$DIR/latest.json" \
+            --entry darwin-aarch64 "$ARCHIVE" "$ARCHIVE.darwin-aarch64.minisig" \
+            --entry darwin-x86_64 "$ARCHIVE" "$ARCHIVE.darwin-x86_64.minisig"
+
+      - name: Create the draft pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          DIR="$RUNNER_TEMP/release"
+          # --draft keeps it private and --prerelease keeps it out of "latest".
+          # Publishing is a deliberate manual step in the GitHub UI.
+          gh release create "v$RELEASE" \
+            --draft --prerelease --target "$GITHUB_SHA" \
+            --title "Filewirl $RELEASE" --notes-file "$DIR/notes.md" \
+            "$DIR/Filewirl-$RELEASE-macos.app.tar.gz" \
+            "$DIR/Filewirl-$RELEASE-macos.app.tar.gz.darwin-aarch64.minisig" \
+            "$DIR/Filewirl-$RELEASE-macos.app.tar.gz.darwin-x86_64.minisig" \
+            "$DIR/latest.json"

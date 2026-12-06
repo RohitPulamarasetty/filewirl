@@ -81,7 +81,7 @@ admission rules; extensions alone do not establish a capability.
 | Linux Wirl | Native global integration | Missing | Wayland destination restrictions documented separately | None |
 | Studio | Home/Images discovery with intent search, design system and operation icons, interface scale, persistent local history, settings history, resizable image panels, file ordering/removal, continuous zoom/pan and comparison | Implemented with limits | Chromium/WebKit layout, keyboard and axe contracts; 2048px proxies; specialized PDF/animation panels retain existing layouts | Local macOS bundle installed and visually inspected; worker regression separate from physical Finder/assistive-technology acceptance |
 | Website/Studio/Wirl | Appearance | Implemented separately | Shared palette; website/Studio transitions; native Wirl appearance | Cross-process preference synchronization still missing |
-| macOS distribution | Install/update local app | Implemented development installer | Staged signature validation and rollback; no clobber | Ad-hoc only; Developer ID/notarization missing |
+| macOS distribution | Install/update local app | Implemented development installer; signed in-app updates implemented ([updates](updates.md)) | Staged signature validation and rollback; no clobber; unit-tested swap, feed and signature rules | Ad-hoc only; Developer ID/notarization and update signing key missing; real signed update not yet exercised |
 | Windows/Linux distribution | Installers/tray/file manager | Missing/unverified | Source builds are not installers | None |
 
 No category is marked complete. Next image gates remain HEIC/HEIF on Windows and

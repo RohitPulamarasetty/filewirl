@@ -20,6 +20,7 @@ image = { version = "=0.25.10", default-features = false, features = ["jpeg", "p
 base64 = "=0.22.1"
 moxcms = { version = "=0.8.1", default-features = false }
 tempfile = "=3.27.0"
+minisign-verify = "=0.3.0"
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"
 [profile.release]

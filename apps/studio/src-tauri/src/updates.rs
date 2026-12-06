@@ -6,8 +6,12 @@
 //! data. Filewirl never downloads or installs anything by itself; a newer
 //! release opens in the browser, where the person downloads the installer
 //! and can compare it with the published SHA-256.
+use crate::updater::{
+    Offer, Updater, parse_feed, platform_key, signing_key_present, validate_download_url,
+};
 use serde::Serialize;
 use std::cmp::Ordering;
+use tauri::State;
 
 const REPOSITORY: &str = "RohitPulamarasetty/filewirl";
 const RELEASES_API: &str =
@@ -22,13 +26,13 @@ pub fn current_version() -> &'static str {
 /// A version such as 1.2.3 or 1.2.3-preview.4, compared like SemVer:
 /// a release sorts after its own pre-releases.
 #[derive(Debug, PartialEq, Eq)]
-struct Version {
+pub struct Version {
     core: [u64; 3],
     pre: Option<Vec<String>>,
 }
 
 impl Version {
-    fn parse(text: &str) -> Option<Self> {
+    pub fn parse(text: &str) -> Option<Self> {
         let text = text.trim().trim_start_matches(['v', 'V']);
         let text = text.split('+').next()?;
         let (core, pre) = match text.split_once('-') {
@@ -44,6 +48,12 @@ impl Version {
             return None;
         }
         Some(Self { core: version, pre })
+    }
+}
+
+impl Version {
+    pub fn is_prerelease(&self) -> bool {
+        self.pre.is_some()
     }
 }
 
@@ -97,6 +107,17 @@ pub struct UpdateCheck {
     current: String,
     newer: bool,
     latest: Option<Release>,
+    /// True when this build can download, verify and install the update itself.
+    installable: bool,
+    /// Why it cannot, in words for the person; empty when installable.
+    blocker: String,
+}
+
+/// The release a check settled on, and where its update feed lives.
+#[derive(Debug, PartialEq)]
+struct Picked {
+    check: UpdateCheck,
+    feed_url: Option<String>,
 }
 
 fn safe_tag(tag: &str) -> bool {
@@ -107,8 +128,11 @@ fn safe_tag(tag: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
-/// Picks the newest published release from the GitHub API response.
-fn newest(json: &serde_json::Value, current: &str) -> Result<UpdateCheck, String> {
+/// Picks the newest published release this build may move to.
+///
+/// A stable build only follows stable releases; a pre-release build follows
+/// both, so developer previews keep updating until a stable release exists.
+fn newest(json: &serde_json::Value, current: &str) -> Result<Picked, String> {
     let releases = json
         .as_array()
         .ok_or("GitHub sent an unexpected answer. Try again later.")?;
@@ -119,20 +143,27 @@ fn newest(json: &serde_json::Value, current: &str) -> Result<UpdateCheck, String
     } else {
         ".AppImage"
     };
+    let mine = Version::parse(current);
+    let follows_previews = mine.as_ref().is_none_or(Version::is_prerelease);
     let latest = releases
         .iter()
         .filter(|r| !r["draft"].as_bool().unwrap_or(true))
         .filter_map(|r| {
             let tag = r["tag_name"].as_str().filter(|t| safe_tag(t))?;
-            Some((Version::parse(tag)?, r, tag))
+            let version = Version::parse(tag)?;
+            (follows_previews || !version.is_prerelease()).then_some((version, r, tag))
         })
         .max_by(|a, b| a.0.cmp(&b.0));
-    let mine = Version::parse(current);
     Ok(match latest {
-        None => UpdateCheck {
-            current: current.into(),
-            newer: false,
-            latest: None,
+        None => Picked {
+            check: UpdateCheck {
+                current: current.into(),
+                newer: false,
+                latest: None,
+                installable: false,
+                blocker: String::new(),
+            },
+            feed_url: None,
         },
         Some((version, release, tag)) => {
             let installer = release["assets"].as_array().and_then(|assets| {
@@ -144,38 +175,112 @@ fn newest(json: &serde_json::Value, current: &str) -> Result<UpdateCheck, String
                     })
                 })
             });
-            UpdateCheck {
-                current: current.into(),
-                newer: mine.is_none_or(|mine| version > mine),
-                latest: Some(Release {
-                    tag: tag.into(),
-                    name: release["name"]
-                        .as_str()
-                        .unwrap_or(tag)
-                        .chars()
-                        .take(120)
-                        .collect(),
-                    published: release["published_at"]
-                        .as_str()
-                        .unwrap_or("")
-                        .chars()
-                        .take(10)
-                        .collect(),
-                    notes: release["body"]
-                        .as_str()
-                        .unwrap_or("")
-                        .chars()
-                        .take(4000)
-                        .collect(),
-                    prerelease: release["prerelease"].as_bool().unwrap_or(false),
-                    installer,
-                }),
+            let feed_url = release["assets"].as_array().and_then(|assets| {
+                assets.iter().find_map(|a| {
+                    (a["name"].as_str()? == "latest.json")
+                        .then(|| a["browser_download_url"].as_str().map(str::to_owned))?
+                })
+            });
+            Picked {
+                check: UpdateCheck {
+                    current: current.into(),
+                    newer: mine.is_none_or(|mine| version > mine),
+                    installable: false,
+                    blocker: String::new(),
+                    latest: Some(Release {
+                        tag: tag.into(),
+                        name: release["name"]
+                            .as_str()
+                            .unwrap_or(tag)
+                            .chars()
+                            .take(120)
+                            .collect(),
+                        published: release["published_at"]
+                            .as_str()
+                            .unwrap_or("")
+                            .chars()
+                            .take(10)
+                            .collect(),
+                        notes: release["body"]
+                            .as_str()
+                            .unwrap_or("")
+                            .chars()
+                            .take(4000)
+                            .collect(),
+                        prerelease: release["prerelease"].as_bool().unwrap_or(false),
+                        installer,
+                    }),
+                },
+                feed_url,
             }
         }
     })
 }
 
-fn curl() -> &'static str {
+/// One anonymous HTTPS GET with curl, which ships with every supported system.
+fn fetch(url: &str, accept: &str, max_bytes: u32) -> Result<Vec<u8>, String> {
+    let output = std::process::Command::new(curl())
+        .args([
+            "--silent",
+            "--show-error",
+            "--fail",
+            "--location",
+            "--proto",
+            "=https",
+            "--proto-redir",
+            "=https",
+            "--max-time",
+            "20",
+            "--max-filesize",
+            &max_bytes.to_string(),
+            "--header",
+            accept,
+            "--user-agent",
+            "Filewirl-update-check",
+            url,
+        ])
+        .output()
+        .map_err(|_| "Filewirl couldn’t start the update check on this computer.".to_owned())?;
+    if output.status.success() {
+        Ok(output.stdout)
+    } else {
+        Err("Couldn’t reach GitHub. Check your internet connection and try again.".into())
+    }
+}
+
+/// Reads the release's update feed and fills in whether it can be installed.
+/// Any problem leaves the release as a manual download instead of failing the check.
+fn apply_feed(picked: &mut Picked, offer: &mut Option<Offer>) {
+    let check = &mut picked.check;
+    let Some(release) = check.latest.as_ref().filter(|_| check.newer) else {
+        return;
+    };
+    let tag = release.tag.clone();
+    check.blocker = match (&picked.feed_url, signing_key_present()) {
+        (_, false) => "This build can’t verify updates yet.".into(),
+        (None, _) => "This release doesn’t include an update package.".into(),
+        (Some(url), true) => {
+            let found = validate_download_url(url)
+                .map_err(|e| e.to_string())
+                .and_then(|_| fetch(url, "Accept: application/octet-stream", 1_000_000))
+                .and_then(|bytes| String::from_utf8(bytes).map_err(|_| "Bad feed.".into()))
+                .and_then(|text| {
+                    parse_feed(&text, &check.current, platform_key(), Some(&tag))
+                        .map_err(|e| e.to_string())
+                });
+            match found {
+                Ok(found) => {
+                    *offer = Some(found);
+                    String::new()
+                }
+                Err(why) => why,
+            }
+        }
+    };
+    check.installable = offer.is_some();
+}
+
+pub fn curl() -> &'static str {
     if cfg!(target_os = "macos") {
         "/usr/bin/curl"
     } else if cfg!(target_os = "windows") {
@@ -191,37 +296,24 @@ pub fn app_version() -> &'static str {
 }
 
 #[tauri::command]
-pub async fn check_for_updates() -> Result<UpdateCheck, String> {
-    let output = tauri::async_runtime::spawn_blocking(|| {
-        std::process::Command::new(curl())
-            .args([
-                "--silent",
-                "--show-error",
-                "--fail",
-                "--location",
-                "--proto",
-                "=https",
-                "--max-time",
-                "20",
-                "--max-filesize",
-                "5000000",
-                "--header",
-                "Accept: application/vnd.github+json",
-                "--user-agent",
-                "Filewirl-update-check",
-                RELEASES_API,
-            ])
-            .output()
+pub async fn check_for_updates(state: State<'_, Updater>) -> Result<UpdateCheck, String> {
+    let (check, offer) = tauri::async_runtime::spawn_blocking(|| {
+        let body = fetch(
+            RELEASES_API,
+            "Accept: application/vnd.github+json",
+            5_000_000,
+        )?;
+        let json: serde_json::Value = serde_json::from_slice(&body)
+            .map_err(|_| "GitHub sent an unexpected answer. Try again later.".to_owned())?;
+        let mut picked = newest(&json, current_version())?;
+        let mut offer = None;
+        apply_feed(&mut picked, &mut offer);
+        Ok::<_, String>((picked.check, offer))
     })
     .await
-    .map_err(|_| "The update check ended unexpectedly.".to_owned())?
-    .map_err(|_| "Filewirl couldn’t start the update check on this computer.".to_owned())?;
-    if !output.status.success() {
-        return Err("Couldn’t reach GitHub. Check your internet connection and try again.".into());
-    }
-    let json: serde_json::Value = serde_json::from_slice(&output.stdout)
-        .map_err(|_| "GitHub sent an unexpected answer. Try again later.")?;
-    newest(&json, current_version())
+    .map_err(|_| "The update check ended unexpectedly.".to_owned())??;
+    state.remember_offer(offer);
+    Ok(check)
 }
 
 /// Opens one of Filewirl's own pages. The page names are fixed, so the
@@ -289,7 +381,9 @@ mod tests {
             {"tag_name": "v9.9.9/../../x", "draft": false},
             {"tag_name": "v0.1.0-preview.1", "draft": false},
         ]);
-        let found = newest(&answer, "0.1.0-preview.1").unwrap();
+        let picked = newest(&answer, "0.1.0-preview.1").unwrap();
+        assert_eq!(picked.feed_url, None);
+        let found = picked.check;
         assert!(found.newer);
         let latest = found.latest.unwrap();
         assert_eq!(latest.tag, "v0.1.0-preview.2");
@@ -303,10 +397,20 @@ mod tests {
                 })
             );
         }
-        assert!(!newest(&answer, "0.1.0-preview.2").unwrap().newer);
-        assert!(!newest(&answer, "0.1.0").unwrap().newer);
-        assert!(!newest(&json!([]), "0.1.0").unwrap().newer);
+        assert!(!newest(&answer, "0.1.0-preview.2").unwrap().check.newer);
+        // A stable build does not follow pre-releases.
+        assert!(newest(&answer, "0.1.0").unwrap().check.latest.is_none());
+        assert!(!newest(&json!([]), "0.1.0").unwrap().check.newer);
         assert!(newest(&json!({"message": "rate limited"}), "0.1.0").is_err());
+    }
+
+    #[test]
+    fn the_release_feed_asset_is_found() {
+        let answer = json!([{"tag_name": "v0.2.0", "draft": false, "assets": [
+            {"name": "latest.json", "browser_download_url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.2.0/latest.json"}]}]);
+        let picked = newest(&answer, "0.1.0").unwrap();
+        assert!(picked.check.newer && !picked.check.installable);
+        assert!(picked.feed_url.unwrap().ends_with("/v0.2.0/latest.json"));
     }
 
     #[test]

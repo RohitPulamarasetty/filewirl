@@ -37,14 +37,14 @@ cp "$CARGO_TARGET_DIR/release/filewirl" "$APP/Contents/MacOS/filewirl-engine"
 cp assets/brand/filewirl.icns "$APP/Contents/Resources/"
 cp LICENSE NOTICE assets/BRANDING.md assets/licenses/RUST-NOTICES.txt \
   assets/licenses/STUDIO-RUST-NOTICES.txt assets/licenses/STUDIO-WEB-NOTICES.txt "$APP/Contents/Resources/"
-python3 - "$APP/Contents/Info.plist" <<'PY'
+python3 - "$APP/Contents/Info.plist" "$(tr -d '[:space:]' < "$ROOT/VERSION")" <<'PY'
 import plistlib, sys
 from pathlib import Path
 info = {
     "CFBundleIdentifier": "io.github.rohitpulamarasetty.filewirl.studio.dev",
     "CFBundleExecutable": "filewirl-studio", "CFBundleName": "Filewirl Studio",
     "CFBundlePackageType": "APPL", "CFBundleVersion": "1",
-    "CFBundleShortVersionString": "0.1.0", "CFBundleIconFile": "filewirl.icns",
+    "CFBundleShortVersionString": sys.argv[2], "CFBundleIconFile": "filewirl.icns",
     "LSMinimumSystemVersion": "13.0", "LSMultipleInstancesProhibited": True,
     "NSHighResolutionCapable": True, "NSPrincipalClass": "NSApplication",
     "NSHumanReadableCopyright": "Copyright © 2026 Rohit Kumar Pulamarasetty.",

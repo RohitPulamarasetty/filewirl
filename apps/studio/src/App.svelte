@@ -37,7 +37,10 @@
   import CommandPalette from "./CommandPalette.svelte";
   import { resetToolPrefs, toolPrefs, noteUse, POPULAR } from "./toolPrefs.svelte";
   import { onMount, tick } from "svelte";
-  import { updates, loadUpdates, checkForUpdates, setAutoUpdates, dismissRelease, finishWelcome, openPage, pendingRelease, megabytes } from "./updates.svelte";
+  import { updates, loadUpdates, dismissRelease, openPage, pendingRelease } from "./updates.svelte";
+  import UpdatePanel from "./UpdatePanel.svelte";
+  import Onboarding from "./Onboarding.svelte";
+  import { showWelcome } from "./welcome.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import logo from "../../../assets/brand/filewirl-192.png";
@@ -2248,27 +2251,12 @@
       </div>{/if}
     {#if home}
       <div class="home">
-        {#if !updates.welcomed}
-          <section class="welcome-card" aria-labelledby="welcome-title">
-            <img src={logo} width="44" height="44" alt="" />
-            <div class="welcome-body">
-              <h2 id="welcome-title">Welcome to Filewirl</h2>
-              <ol class="welcome-steps">
-                <li><strong>Find a tool.</strong> Type what you want, like “heic to jpg” or “under 100 KB”.</li>
-                <li><strong>Add files.</strong> Drop or choose them; Filewirl suggests what fits.</li>
-                <li><strong>Save copies.</strong> Results are checked first, and your originals never change.</li>
-              </ol>
-              <label class="welcome-option"><input type="checkbox" checked={updates.auto} onchange={(e)=>setAutoUpdates(e.currentTarget.checked)} /><span>Tell me when a new version is out</span><small>(one anonymous check a day with GitHub; you can change this in Settings)</small></label>
-            </div>
-            <button class="primary" onclick={()=>{finishWelcome();homeSearch?.focus();}}>Get started</button>
-          </section>
-        {:else if pendingRelease()}
+        {#if pendingRelease()}
           {@const release = pendingRelease()!}
           <section class="update-note" aria-label="Update available">
             <span class="update-dot" aria-hidden="true"></span>
             <p><strong>{release.name}</strong> is available. You have {updates.result?.current}.</p>
-            <button class="secondary" onclick={()=>aboutDialog?.showModal()}>What’s new</button>
-            <button class="primary" onclick={async()=>{try{await openPage(`release:${release.tag}`);}catch(e){error=message(e);}}}>Download</button>
+            <button class="primary" onclick={()=>aboutDialog?.showModal()}>Update</button>
             <button class="close-note" aria-label="Hide this update notice" onclick={()=>dismissRelease(release.tag)}>×</button>
           </section>
         {/if}
@@ -2402,19 +2390,15 @@
               </div></div>
           </section>
           <section class="pref-group" aria-labelledby="pref-updates"><h2 id="pref-updates">Updates</h2>
-            <div class="pref-row"><div><strong>Check automatically</strong><p>Once a day, Filewirl asks GitHub whether a newer version is out. The request carries no files, names or usage details. Off until you turn it on.</p></div>
-              <label class="pref-switch"><input type="checkbox" checked={updates.auto} onchange={(e)=>setAutoUpdates(e.currentTarget.checked)} /> Check</label></div>
-            <div class="pref-row"><div><strong>Version {updates.version || "—"}</strong><p aria-live="polite">{updates.checking ? "Checking…" : updates.error ? updates.error : updates.result ? (updates.result.newer && updates.result.latest ? `${updates.result.latest.name} is available.` : "You have the latest version.") : "Filewirl never downloads or installs anything by itself. A new version opens in your browser."}</p></div>
-              <div class="pref-actions">
-                {#if updates.result?.newer && updates.result.latest}<button class="primary" onclick={async()=>{try{await openPage(`release:${updates.result!.latest!.tag}`);}catch(e){error=message(e);}}}>Download</button>{/if}
-                <button class="secondary" disabled={updates.checking} onclick={checkForUpdates}>Check now</button>
-              </div></div>
+            <UpdatePanel variant="settings" />
           </section>
           <section class="pref-group" aria-labelledby="pref-shortcuts"><h2 id="pref-shortcuts">Keyboard shortcuts</h2>
             <dl class="pref-shortcuts"><dt>Find a tool</dt><dd><kbd>{modKey}</kbd><kbd>K</kbd></dd><dt>Home · Images · PDF · File utilities · History</dt><dd><kbd>{modKey}</kbd><kbd>1–5</kbd></dd><dt>Show or hide the sidebar</dt><dd><kbd>{modKey}</kbd><kbd>\</kbd></dd><dt>Back · Forward</dt><dd><kbd>{modKey}</kbd><kbd>[</kbd> · <kbd>{modKey}</kbd><kbd>]</kbd></dd><dt>Interface size</dt><dd><kbd>{modKey}</kbd><kbd>+</kbd> · <kbd>{modKey}</kbd><kbd>−</kbd> · <kbd>{modKey}</kbd><kbd>0</kbd></dd></dl>
           </section>
           <section class="pref-group" aria-labelledby="pref-advanced"><h2 id="pref-advanced">Advanced</h2>
             <div class="pref-row"><div><strong>Audio and video encoders</strong><p>{onMac ? "This Mac’s built-in encoders save FLAC, AAC, Apple Lossless, AIFF, CAF and MP4/MOV video. WAV is built into Filewirl." : "WAV is built into Filewirl. Other encoders are not available on this system yet."}</p></div></div>
+            <div class="pref-row"><div><strong>Welcome tour</strong><p>What Filewirl does, how it keeps your files private, where results go and how to open files.</p></div>
+              <button class="secondary" onclick={showWelcome}>Show welcome</button></div>
             <div class="pref-row"><div><strong>About and licences</strong><p>Version, author and the open-source software Filewirl uses.</p></div>
               <button class="secondary" onclick={()=>aboutDialog?.showModal()}>About Filewirl</button></div>
           </section>
@@ -3666,6 +3650,7 @@
       </footer>
     {/if}
   </main>
+  <Onboarding />
   <dialog
     bind:this={aboutDialog}
     onclose={() => (licenses = "")}
@@ -3682,25 +3667,7 @@
     <h2 id="about-title">Filewirl</h2>
     <p class="about-tagline">All your file tools. One app.</p>
     <p class="about-version">Version {updates.version || "0.1.0"} · Developer preview</p>
-    <section class="about-update" aria-label="Updates" aria-live="polite">
-      {#if updates.checking}
-        <p>Checking GitHub for a newer version…</p>
-      {:else if updates.error}
-        <p>{updates.error}</p>
-      {:else if updates.result?.newer && updates.result.latest}
-        {@const latest = updates.result.latest}
-        <p><strong>{latest.name}</strong> is available{latest.published ? ` (released ${latest.published})` : ""}.{latest.installer ? ` ${latest.installer.name}, ${megabytes(latest.installer.bytes)}.` : ""}</p>
-        {#if latest.notes}<details class="about-notes"><summary>What’s new</summary><pre>{latest.notes}</pre></details>{/if}
-      {:else if updates.result}
-        <p>You have the latest version.</p>
-      {:else}
-        <p>Updates are never installed automatically. Check now, then download the new version from GitHub and replace the app.</p>
-      {/if}
-      <div class="about-actions">
-        {#if updates.result?.newer && updates.result.latest}<button class="primary" onclick={async()=>{try{await openPage(`release:${updates.result!.latest!.tag}`);}catch(e){error=message(e);}}}>Download update</button>{/if}
-        <button class="secondary" disabled={updates.checking} onclick={checkForUpdates}>{updates.checking ? "Checking…" : "Check for updates"}</button>
-      </div>
-    </section>
+    <UpdatePanel variant="about" />
     <ul class="about-points">
       <li>Works offline. Files never leave this computer.</li>
       <li>Originals are never changed or overwritten.</li>

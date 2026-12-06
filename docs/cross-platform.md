@@ -39,7 +39,7 @@ WebView2 (Windows) and WebKitGTK (Linux) without changes to the UI code.
 | Video re-encode, resize, compress, trim | `avconvert` presets | Media Foundation transcode (H.264/HEVC where the system codec is installed) | GStreamer from the distribution, detected at run time; the tool is reported unavailable when the plugins are missing |
 | HEIC/HEIF decode and encode | ImageIO | WIC with the HEIF/HEVC extensions | System libheif |
 | Wirl (quick actions, drop target) | Menu-bar app, Finder Service | Tray app, Explorer context menu (IExplorerCommand) | Tray (StatusNotifierItem), file-manager actions (Nautilus/Dolphin) |
-| Installer and updates | Staged app installer | MSIX or signed MSI | AppImage, Flatpak and .deb |
+| Installer and updates | Staged app installer; signed in-app updates ([updates](updates.md)) | MSIX or signed MSI; updater opens the verified installer | AppImage, Flatpak and .deb; updater opens the verified installer |
 
 Rules that hold on every platform:
 
