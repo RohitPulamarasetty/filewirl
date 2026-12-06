@@ -27,7 +27,7 @@ for (const [page, html] of contents) {
   const all = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
   assert.equal(all.length, new Set(all).size, `Duplicate ids in ${page}`);
   for (const [, value] of html.matchAll(/\b(?:src|href)="([^"]+)"/g)) {
-    if (value.startsWith("https:")) continue;
+    if (value.startsWith("https:") || value.startsWith("mailto:")) continue;
     const url = new URL(value, `https://filewirl.invalid/${page}`);
     assert.equal(url.origin, "https://filewirl.invalid");
     assert(!value.includes(".."));
