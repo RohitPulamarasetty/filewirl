@@ -111,20 +111,31 @@ if (downloadButtons.length)
         button.href = `download.html#${platform.id}`;
       }
     }
-    if (meta && platform) {
-      meta.replaceChildren();
-      if (artifact) {
-        meta.append(
-          Object.assign(document.createElement("b"), { textContent: artifact.version }),
-          ` · ${artifact.architecture} · ${release.megabytes(artifact.bytes)}`,
-        );
-      } else {
-        meta.append(
-          `The ${platform.name} installer isn’t published yet. `,
-          Object.assign(document.createElement("a"), { href: "download.html", textContent: "See all downloads" }),
-          ".",
-        );
-      }
+    const pill = document.querySelector("[data-status-pill]");
+    const hasInstaller = (p) => p.artifacts.some((a) => release.verifiedInstaller(p, a));
+    if (pill && platform) {
+      const waiting = data.platforms.filter((p) => !hasInstaller(p)).map((p) => p.name);
+      pill.querySelector("b").textContent = platform.name === "macOS" ? "Mac" : platform.name;
+      pill.querySelector("span").textContent = artifact
+        ? `Free download${waiting.length ? ` · ${waiting.join(" and ")} coming` : ""}`
+        : `Free and open source · ${platform.name} installer coming`;
+    }
+    if (meta) {
+      const icons = { macos: "apple", windows: "windows11", linux: "linux" };
+      meta.replaceChildren(
+        ...data.platforms.map((p) => {
+          const a = p.artifacts.find((x) => release.verifiedInstaller(p, x));
+          const span = document.createElement("span");
+          const img = Object.assign(document.createElement("img"), {
+            className: "brand-icon", src: `assets/icons/${icons[p.id]}.svg`, alt: "", width: 15, height: 15, draggable: false,
+          });
+          const text = document.createElement("span");
+          text.append(a ? `${p.name} · ${a.architecture}` : `${p.name} planned`);
+          if (a && p.id === platform?.id) text.append(" · ", Object.assign(document.createElement("b"), { textContent: a.version }), ` · ${release.megabytes(a.bytes)}`);
+          span.append(img, text);
+          return span;
+        }),
+      );
     }
   });
 

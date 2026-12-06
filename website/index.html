@@ -65,13 +65,14 @@
       <section class="band hero" id="top" aria-labelledby="hero-title">
         <div class="wrap-wide">
           <div class="hero-inner">
-            <h1 class="hero-title" id="hero-title" style="--i:0"><span>All your file tools.</span> <span class="hero-accent">Entirely offline.</span></h1>
-            <p class="lede" style="--i:1">Convert, compress and edit images, PDFs, documents, audio and video right on your computer. Nothing is uploaded, and your originals are never changed.</p>
-            <div class="button-row hero-actions" style="--i:2">
+            <a class="status-pill" href="download.html" style="--i:0" data-status-pill><b>Mac</b><span>Free download · Windows and Linux coming</span></a>
+            <h1 class="hero-title" id="hero-title" style="--i:1"><span>All your file tools.</span> <span class="hero-accent">Entirely offline.</span></h1>
+            <p class="lede" style="--i:2">Convert, compress and edit images, PDFs, documents, spreadsheets, archives, audio and video on your own computer. Nothing is uploaded, and your originals are never changed.</p>
+            <div class="button-row hero-actions" style="--i:3">
               <a class="button button-primary" href="download.html" data-download><svg viewBox="0 0 24 24" data-motion="download" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg><span data-download-label>Download Filewirl</span></a>
               <a class="button button-secondary" href="features.html">Browse all tools<svg viewBox="0 0 24 24" data-motion="arrow" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
             </div>
-            <p class="hero-meta" style="--i:3" data-download-meta>Free and open source for macOS, Windows and Linux.</p>
+            <p class="platform-line" style="--i:4" data-download-meta><span><img class="brand-icon" draggable="false" src="assets/icons/apple.svg" alt="" width="15" height="15" />macOS · Apple silicon &amp; Intel</span><span><img class="brand-icon" draggable="false" src="assets/icons/windows11.svg" alt="" width="14" height="14" />Windows planned</span><span><img class="brand-icon" draggable="false" src="assets/icons/linux.svg" alt="" width="16" height="16" />Linux planned</span></p>
           </div>
           <div class="showcase" data-showcase>
             <figure class="window">
@@ -80,23 +81,23 @@
                 <div class="showcase-stage">
                 <div class="showcase-panel" id="panel-home" role="tabpanel" aria-labelledby="tab-home">
                   <picture>
-                    <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-home-dark-960.webp 960w, assets/shots/studio-home-dark-1600.webp 1600w, assets/shots/studio-home-dark.webp 2560w" sizes="(max-width: 720px) 780px, 1040px" />
-                    <source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-home-light-960.webp 960w, assets/shots/studio-home-light-1600.webp 1600w, assets/shots/studio-home-light.webp 2560w" sizes="(max-width: 720px) 780px, 1040px" />
-                    <img src="assets/shots/studio-home-light-1600.webp" srcset="assets/shots/studio-home-light-960.webp 960w, assets/shots/studio-home-light-1600.webp 1600w, assets/shots/studio-home-light.webp 2560w" sizes="(max-width: 720px) 780px, 1040px" width="2560" height="1600" fetchpriority="high" alt="Filewirl Studio Home: search for a task, drop files, and browse every file category from the sidebar." />
+                    <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-home-dark-960.webp 960w, assets/shots/studio-home-dark-1600.webp 1600w, assets/shots/studio-home-dark.webp 2560w" sizes="(max-width: 720px) 780px, (max-width: 1700px) 94vw, 1560px" />
+                    <source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-home-light-960.webp 960w, assets/shots/studio-home-light-1600.webp 1600w, assets/shots/studio-home-light.webp 2560w" sizes="(max-width: 720px) 780px, (max-width: 1700px) 94vw, 1560px" />
+                    <img src="assets/shots/studio-home-light-1600.webp" srcset="assets/shots/studio-home-light-960.webp 960w, assets/shots/studio-home-light-1600.webp 1600w, assets/shots/studio-home-light.webp 2560w" sizes="(max-width: 720px) 780px, (max-width: 1700px) 94vw, 1560px" width="2560" height="1600" fetchpriority="high" alt="Filewirl Studio Home: search for a task, drop files, and browse every file category from the sidebar." />
                   </picture>
                 </div>
                 <div class="showcase-panel" id="panel-editor" role="tabpanel" aria-labelledby="tab-editor" hidden>
                   <picture>
-                    <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-editor-dark-960.webp 960w, assets/shots/studio-editor-dark-1600.webp 1600w, assets/shots/studio-editor-dark.webp 2560w" sizes="(max-width: 720px) 780px, 1040px" />
-                    <source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-editor-light-960.webp 960w, assets/shots/studio-editor-light-1600.webp 1600w, assets/shots/studio-editor-light.webp 2560w" sizes="(max-width: 720px) 780px, 1040px" />
-                    <img src="assets/shots/studio-editor-light-1600.webp" srcset="assets/shots/studio-editor-light-960.webp 960w, assets/shots/studio-editor-light-1600.webp 1600w, assets/shots/studio-editor-light.webp 2560w" sizes="(max-width: 720px) 780px, 1040px" width="2560" height="1600" loading="lazy" decoding="async" alt="Convert images in Filewirl Studio: two images with a live preview and output format settings." />
+                    <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-editor-dark-960.webp 960w, assets/shots/studio-editor-dark-1600.webp 1600w, assets/shots/studio-editor-dark.webp 2560w" sizes="(max-width: 720px) 780px, (max-width: 1700px) 94vw, 1560px" />
+                    <source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-editor-light-960.webp 960w, assets/shots/studio-editor-light-1600.webp 1600w, assets/shots/studio-editor-light.webp 2560w" sizes="(max-width: 720px) 780px, (max-width: 1700px) 94vw, 1560px" />
+                    <img src="assets/shots/studio-editor-light-1600.webp" srcset="assets/shots/studio-editor-light-960.webp 960w, assets/shots/studio-editor-light-1600.webp 1600w, assets/shots/studio-editor-light.webp 2560w" sizes="(max-width: 720px) 780px, (max-width: 1700px) 94vw, 1560px" width="2560" height="1600" loading="lazy" decoding="async" alt="Convert images in Filewirl Studio: two images with a live preview and output format settings." />
                   </picture>
                 </div>
                 <div class="showcase-panel" id="panel-search" role="tabpanel" aria-labelledby="tab-search" hidden>
                   <picture>
-                    <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-search-dark-960.webp 960w, assets/shots/studio-search-dark-1600.webp 1600w, assets/shots/studio-search-dark.webp 2560w" sizes="(max-width: 720px) 780px, 1040px" />
-                    <source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-search-light-960.webp 960w, assets/shots/studio-search-light-1600.webp 1600w, assets/shots/studio-search-light.webp 2560w" sizes="(max-width: 720px) 780px, 1040px" />
-                    <img src="assets/shots/studio-search-light-1600.webp" srcset="assets/shots/studio-search-light-960.webp 960w, assets/shots/studio-search-light-1600.webp 1600w, assets/shots/studio-search-light.webp 2560w" sizes="(max-width: 720px) 780px, 1040px" width="2560" height="1600" loading="lazy" decoding="async" alt="Filewirl Studio task search suggesting tools for the words “png to jpg”." />
+                    <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-search-dark-960.webp 960w, assets/shots/studio-search-dark-1600.webp 1600w, assets/shots/studio-search-dark.webp 2560w" sizes="(max-width: 720px) 780px, (max-width: 1700px) 94vw, 1560px" />
+                    <source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-search-light-960.webp 960w, assets/shots/studio-search-light-1600.webp 1600w, assets/shots/studio-search-light.webp 2560w" sizes="(max-width: 720px) 780px, (max-width: 1700px) 94vw, 1560px" />
+                    <img src="assets/shots/studio-search-light-1600.webp" srcset="assets/shots/studio-search-light-960.webp 960w, assets/shots/studio-search-light-1600.webp 1600w, assets/shots/studio-search-light.webp 2560w" sizes="(max-width: 720px) 780px, (max-width: 1700px) 94vw, 1560px" width="2560" height="1600" loading="lazy" decoding="async" alt="Filewirl Studio task search suggesting tools for the words “png to jpg”." />
                   </picture>
                 </div>
                 </div>
