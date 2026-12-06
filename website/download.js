@@ -50,6 +50,8 @@
       builds.append(el("p", "build-pending", `No ${platform.name} installer has been published yet.`));
       const follow = el("a", "button button-secondary button-small", "Follow releases on GitHub");
       follow.href = releases;
+      follow.target = "_blank";
+      follow.rel = "noopener noreferrer";
       follow.style.marginTop = "14px";
       builds.append(follow);
     }

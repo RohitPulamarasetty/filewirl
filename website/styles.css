@@ -557,6 +557,9 @@ h3 {
   .nav .nav-cta {
     display: none;
   }
+  .nav-links .nav-download-mobile {
+    display: block;
+  }
 }
 
 /* Hero */
@@ -994,7 +997,7 @@ h3 {
   color: var(--bg);
 }
 .showcase-panels {
-  max-width: 1000px;
+  max-width: 1120px;
   width: 100%;
   margin-inline: auto;
 }
@@ -2200,4 +2203,29 @@ pre.command {
     font-size: 0.9rem;
     white-space: nowrap;
   }
+}
+
+/* Releases link in the header, with the latest published version */
+.release-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font: 600 0.7rem / 1.6 var(--mono);
+  letter-spacing: 0.02em;
+  vertical-align: 1px;
+}
+.release-badge[hidden] {
+  display: none;
+}
+.release-badge.is-new {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--selected-ink);
+}
+
+.nav-download-mobile {
+  display: none;
 }

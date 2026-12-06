@@ -602,6 +602,51 @@ try {
     await auto.close();
     checks.push("Wirl demonstration plays by itself when its section is reached");
   }
+  {
+    // Hero download button, status tag and Releases link follow the visitor's system and GitHub.
+    for (const [system, label] of [["MacIntel", "macOS"], ["Win32", "Windows"], ["Linux x86_64", "Linux"]]) {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      await ctx.addInitScript((value) => Object.defineProperty(navigator, "platform", { get: () => value }), system);
+      await ctx.addInitScript(() => Object.defineProperty(navigator, "userAgentData", { get: () => undefined }));
+      const sys = await ctx.newPage();
+      await sys.goto(base);
+      await ready(sys);
+      await sys.getByRole("link", { name: `Download for ${label}` }).first().waitFor();
+      assert.equal(await sys.locator("[data-status-pill] b").textContent(), "Open source");
+      await ctx.close();
+    }
+    const gh = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await gh.addInitScript(() => localStorage.setItem("filewirl-release-seen", "v0.0.1"));
+    await gh.route("https://api.github.com/**", (route) => route.fulfill({ json: [{ tag_name: "v9.9.9" }] }));
+    const ghPage = await gh.newPage();
+    await ghPage.goto(base);
+    await ready(ghPage);
+    await ghPage.locator("[data-release-badge]").waitFor();
+    await ghPage.locator(".nav-releases").hover();
+    await ghPage.locator("[data-release-badge]").filter({ hasText: "New · v9.9.9" }).waitFor();
+    assert.equal(await ghPage.locator(".nav-releases").getAttribute("target"), "_blank");
+    const unsafe = await ghPage.locator('a[href^="http"]:not([download])').evaluateAll((els) =>
+      els.filter((a) => new URL(a.href).origin !== location.origin && (a.target !== "_blank" || !/noopener/.test(a.rel))).map((a) => a.href),
+    );
+    assert.deepEqual(unsafe, [], "External links open in a new tab with noopener");
+    await gh.close();
+    // The demonstration shows a different action on every run.
+    const demo = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+    const demoPage = await demo.newPage();
+    await demoPage.goto(base);
+    await ready(demoPage);
+    await demoPage.waitForFunction(() => !document.querySelector("#play-demo").disabled);
+    const seen = [];
+    for (let i = 0; i < 4; i++) {
+      await demoPage.locator("#play-demo").click();
+      await demoPage.locator('#demo-scene[data-state="done"]').waitFor();
+      seen.push(await demoPage.locator("#output-name").textContent());
+      await demoPage.locator("#reset-demo").click();
+    }
+    assert(seen.every((name, i) => i === 0 || name !== seen[i - 1]), `Consecutive demos differ: ${seen}`);
+    await demo.close();
+    checks.push("Hero button, tag and Releases link follow the system and GitHub; external links open in new tabs; Wirl varies its demonstration");
+  }
   const touch = await browser.newContext({
       viewport: { width: 390, height: 844 },
       hasTouch: true,
