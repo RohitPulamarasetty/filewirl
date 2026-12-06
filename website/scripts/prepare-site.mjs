@@ -53,9 +53,9 @@ if (output !== source) {
 
 const pages = [
   ["index.html", "/", "WebPage", null],
-  ["features.html", "/features.html", "CollectionPage", "Features"],
-  ["download.html", "/download.html", "WebPage", "Download"],
-  ["about.html", "/about.html", "AboutPage", "About"],
+  ["features.html", "/features", "CollectionPage", "Features"],
+  ["download.html", "/download", "WebPage", "Download"],
+  ["about.html", "/about", "AboutPage", "About"],
 ];
 const social = `${origin}/assets/social-preview.jpg`;
 const socialAlt =
@@ -103,7 +103,7 @@ for (const [file, path, pageType, crumb] of pages) {
         (m) => [plain(m[1]), plain(m[2])],
       )
     : [];
-  const person = { "@type": "Person", "@id": `${origin}/about.html#creator`, name: creator.name, url: `${origin}/about.html`, sameAs: creator.sameAs };
+  const person = { "@type": "Person", "@id": `${origin}/about#creator`, name: creator.name, url: `${origin}/about#creator`, sameAs: creator.sameAs, ...(path === "/about" ? { mainEntityOfPage: { "@id": `${url}#webpage` } } : {}) };
   const graph = [
     {
       "@type": "WebSite",
@@ -129,7 +129,7 @@ for (const [file, path, pageType, crumb] of pages) {
         ? { softwareRequirements: available.map(({ platform }) => platform.requirements).filter(Boolean).join(" ") }
         : {}),
       ...(newest ? { softwareVersion: newest.version, downloadUrl: newest.url } : {}),
-      installUrl: `${origin}/download.html`,
+      installUrl: `${origin}/download`,
       releaseNotes: `${repository}/releases`,
       license: "https://www.apache.org/licenses/LICENSE-2.0",
       isAccessibleForFree: true,
@@ -201,8 +201,10 @@ for (const [file, path, pageType, crumb] of pages) {
     "",
     "    <!-- discovery:start -->",
     `    <link rel="canonical" href="${url}" />`,
-    meta("name", "robots", preview ? "noindex, follow" : "index, follow"),
+    meta("name", "robots", preview ? "noindex, follow" : "index, follow, max-image-preview:large"),
     meta("name", "author", creator.name),
+    `    <link rel="author" href="${origin}/about#creator" />`,
+    '    <link rel="license" href="https://www.apache.org/licenses/LICENSE-2.0" />',
     meta("property", "og:site_name", "Filewirl"),
     meta("property", "og:locale", "en_US"),
     meta("property", "og:type", "website"),
@@ -233,7 +235,9 @@ await writeFile(
 );
 await writeFile(
   resolve(output, "robots.txt"),
-  `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`,
+  preview
+    ? "User-agent: *\nDisallow: /\n"
+    : `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`,
 );
 console.log(
   `Prepared ${preview ? "non-indexable preview" : "production"} website for ${origin}`,

@@ -31,7 +31,10 @@ for (const [page, html] of contents) {
     const url = new URL(value, `https://filewirl.invalid/${page}`);
     assert.equal(url.origin, "https://filewirl.invalid");
     assert(!value.includes(".."));
-    const path = url.pathname.slice(1) || page;
+    // Public pages use clean URLs; never link to the .html files directly.
+    assert(!/\.html(?:[#?]|$)/.test(value), `Use a clean URL instead of ${value}`);
+    const clean = url.pathname === "/" ? "index.html" : /\.[a-z0-9]+$/.test(url.pathname) ? url.pathname.slice(1) : `${url.pathname.slice(1)}.html`;
+    const path = url.pathname === "/" && !value.startsWith("/") ? page : clean;
     assert((await stat(resolve(web, path))).isFile(), `Missing ${value}`);
     if (url.hash) {
       const target = contents.get(path);

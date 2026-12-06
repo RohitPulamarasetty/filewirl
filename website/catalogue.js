@@ -33,7 +33,7 @@
       if (index)
         for (const category of data.categories) {
           const link = create("a", "category-card");
-          link.href = `features.html?category=${category.id}`;
+          link.href = `/features?category=${category.id}`;
           const top = create("div", "category-card-top");
           const file = create("span", "catalogue-icon");
           file.setAttribute("aria-hidden", "true");
@@ -73,8 +73,8 @@
             null,
             "",
             category === "all"
-              ? "features.html"
-              : `features.html?category=${category}`,
+              ? "/features"
+              : `/features?category=${category}`,
           );
           render();
         }),
@@ -174,7 +174,7 @@
       document.querySelector("#clear-filters").addEventListener("click", () => {
         search.value = "";
         category = "all";
-        history.replaceState(null, "", "features.html");
+        history.replaceState(null, "", "/features");
         render();
         search.focus();
       });

@@ -22,11 +22,16 @@ assert.deepEqual(
 const sitemap = await readFile(join(web, "sitemap.xml"), "utf8");
 for (const [name, path] of [
   ["index.html", "/"],
-  ["features.html", "/features.html"],
+  ["features.html", "/features"],
+  ["download.html", "/download"],
+  ["about.html", "/about"],
 ]) {
   const html = await readFile(join(web, name), "utf8");
   assert(html.includes(`rel="canonical" href="${origin + path}"`));
-  assert(html.includes('content="index, follow"'));
+  assert(html.includes('content="index, follow, max-image-preview:large"'));
+  assert(html.includes(`property="og:url" content="${origin + path}"`));
+  assert(!/\.html/.test(html.match(/<!-- discovery:start -->[\s\S]*<!-- discovery:end -->/)[0]), "Discovery metadata must use clean URLs");
+  assert(html.includes('<title>') && html.includes('name="description"'));
   const scripts = [
     ...html.matchAll(
       /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g,
@@ -58,12 +63,22 @@ try {
       ),
     );
   assert(
-    (await readFile(join(output, "robots.txt"), "utf8")).includes("Allow: /"),
+    (await readFile(join(output, "robots.txt"), "utf8")).includes("Disallow: /"),
   );
+  assert(
+    (await readFile(join(web, "robots.txt"), "utf8")).includes(`Sitemap: ${origin}/sitemap.xml`),
+  );
+  assert(!(await readFile(join(web, "sitemap.xml"), "utf8")).includes(".html"));
+  const person = JSON.parse((await readFile(join(web, "about.html"), "utf8")).match(/ld\+json">([\s\S]*?)<\/script>/)[1])["@graph"].find((x) => x["@type"] === "Person");
+  assert.equal(person.url, `${origin}/about#creator`);
+  const about = await readFile(join(web, "about.html"), "utf8");
+  assert(about.includes('id="creator"'));
+  for (const file of ["index.html", "features.html", "download.html", "about.html"])
+    assert((await readFile(join(web, file), "utf8")).includes('<a href="/about#creator" rel="author">'), `${file} footer must link to the creator section`);
   // Source remains indexable after an isolated preview build.
   assert(
     (await readFile(join(web, "index.html"), "utf8")).includes(
-      'content="index, follow"',
+      'content="index, follow, max-image-preview:large"',
     ),
   );
   assert.throws(() =>

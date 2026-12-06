@@ -106,7 +106,7 @@ if (downloadButtons.length)
     for (const button of downloadButtons) {
       if (platform) {
         button.querySelector("[data-download-label]").textContent = `Download for ${platform.name}`;
-        button.href = `download.html#${platform.id}`;
+        button.href = `/download#${platform.id}`;
       }
     }
     if (meta) {
