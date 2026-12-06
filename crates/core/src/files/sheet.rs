@@ -236,31 +236,114 @@ pub(crate) fn read_delimited(text: &str, delimiter: u8) -> Result<Vec<Vec<String
     Ok(rows)
 }
 
+/// How delimited text is read. Spreadsheets and structured data ignore it.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ReadSettings {
+    pub encoding: Option<String>,
+    pub delimiter: Option<u8>,
+}
+impl ReadSettings {
+    pub fn from_options(o: &super::FileToolOptions) -> Result<Self, Error> {
+        let delimiter = match o.input_delimiter.as_deref() {
+            None | Some("" | "auto") => None,
+            Some("tab" | "\\t") => Some(b'\t'),
+            Some(d)
+                if d.len() == 1
+                    && d.is_ascii()
+                    && d != "\""
+                    && !d.as_bytes()[0].is_ascii_control() =>
+            {
+                Some(d.as_bytes()[0])
+            }
+            Some(_) => {
+                return Err(Error::InvalidOptions(
+                    "Choose a one-character delimiter, or Automatic.".into(),
+                ));
+            }
+        };
+        Ok(Self {
+            encoding: o.encoding.clone().filter(|e| !e.is_empty() && e != "auto"),
+            delimiter,
+        })
+    }
+}
+
+/// What reading a file produced: its tables, anything the person should know
+/// about how faithfully they were read, and the delimiter that was used.
+pub(crate) struct Table {
+    pub sheets: Vec<Sheet>,
+    pub notices: Vec<String>,
+    pub delimiter: Option<u8>,
+}
+
+/// True when a quoted field is opened and never closed, which makes the rest of
+/// the file read as one cell.
+fn has_unclosed_quote(text: &str, delimiter: u8) -> bool {
+    let b = text.as_bytes();
+    let (mut in_quotes, mut at_start, mut i) = (false, true, 0);
+    while i < b.len() {
+        let c = b[i];
+        if in_quotes {
+            if c == b'"' {
+                if b.get(i + 1) == Some(&b'"') {
+                    i += 1;
+                } else {
+                    in_quotes = false;
+                    at_start = false;
+                }
+            }
+        } else if c == b'"' && at_start {
+            in_quotes = true;
+            at_start = false;
+        } else {
+            at_start = c == delimiter || c == b'\n' || c == b'\r';
+        }
+        i += 1;
+    }
+    in_quotes
+}
+
 /// Every worksheet in a spreadsheet, or the one table in CSV, TSV or JSON.
 pub(crate) fn read_sheets(path: &Path) -> Result<Vec<Sheet>, Error> {
+    Ok(read_table(path, &ReadSettings::default())?.sheets)
+}
+
+pub(crate) fn read_table(path: &Path, settings: &ReadSettings) -> Result<Table, Error> {
     let format = detect_format(path)?;
     let bytes = read_bounded(path)?;
-    match format.as_str() {
+    let mut notices = Vec::new();
+    let mut delimiter = None;
+    let sheets = match format.as_str() {
         "csv" | "tsv" | "txt" => {
-            let text = super::decode_text(&bytes, None)?;
-            let rows = read_delimited(&text, delimiter_for(&format, &text))?;
-            Ok(vec![Sheet {
+            let text = super::decode_text(&bytes, settings.encoding.as_deref())?;
+            let used = settings
+                .delimiter
+                .unwrap_or_else(|| delimiter_for(&format, &text));
+            delimiter = Some(used);
+            if has_unclosed_quote(&text, used) {
+                notices.push(format!(
+                    "{}: a quote mark is never closed, so the rows after it were read as one cell. Check the delimiter and quoting.",
+                    display_name(path)
+                ));
+            }
+            let rows = read_delimited(&text, used)?;
+            vec![Sheet {
                 name: stem(path),
                 rows: rows
                     .iter()
                     .map(|r| r.iter().map(|v| Cell::infer(v)).collect())
                     .collect(),
-            }])
+            }]
         }
         "json" | "jsonl" | "yaml" | "toml" | "xml" => {
             let value = super::data::parse(&bytes, &format)?;
-            Ok(vec![Sheet {
+            vec![Sheet {
                 name: stem(path),
                 rows: super::data::table(&value)?
                     .into_iter()
                     .map(|r| r.into_iter().map(|v| json_cell(&v)).collect())
                     .collect(),
-            }])
+            }]
         }
         "xlsx" | "xlsm" | "xlsb" | "xls" | "ods" => {
             let mut book =
@@ -268,10 +351,14 @@ pub(crate) fn read_sheets(path: &Path) -> Result<Vec<Sheet>, Error> {
                     Error::InvalidInput(format!("{} can't be read: {e}", display_name(path)))
                 })?;
             let mut sheets = Vec::new();
+            let mut formulas = 0usize;
             for name in book.sheet_names() {
                 let range = book.worksheet_range(&name).map_err(|e| {
                     Error::InvalidInput(format!("The sheet “{name}” can't be read: {e}"))
                 })?;
+                if let Ok(f) = book.worksheet_formula(&name) {
+                    formulas += f.used_cells().filter(|(_, _, v)| !v.is_empty()).count();
+                }
                 // Keep the sheet's own top-left offset so cells stay in place.
                 let (top, left) = range
                     .start()
@@ -291,13 +378,36 @@ pub(crate) fn read_sheets(path: &Path) -> Result<Vec<Sheet>, Error> {
                 }
                 sheets.push(Sheet { name, rows });
             }
-            Ok(sheets)
+            if formulas > 0 {
+                notices.push(if formulas == 1 {
+                    format!(
+                        "{}: 1 formula was saved as its last calculated value.",
+                        display_name(path)
+                    )
+                } else {
+                    format!(
+                        "{}: {formulas} formulas were saved as their last calculated values.",
+                        display_name(path)
+                    )
+                });
+            }
+            sheets
         }
-        other => Err(Error::InvalidInput(format!(
-            "{} ({other}) isn't a spreadsheet or table Filewirl can read.",
-            display_name(path)
-        ))),
+        other => {
+            return Err(Error::InvalidInput(format!(
+                "{} ({other}) isn't a spreadsheet or table Filewirl can read.",
+                display_name(path)
+            )));
+        }
+    };
+    if sheets.iter().all(|s| s.rows.is_empty()) {
+        notices.push(format!("{} has no data.", display_name(path)));
     }
+    Ok(Table {
+        sheets,
+        notices,
+        delimiter,
+    })
 }
 
 fn json_cell(v: &serde_json::Value) -> Cell {
@@ -539,11 +649,14 @@ pub(crate) const WRITES: &[&str] = &[
 pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     let to = ctx.require_target(WRITES)?;
     let header = ctx.options().header.unwrap_or(true);
+    let settings = ReadSettings::from_options(ctx.options())?;
     let total = ctx.inputs().len();
     for (i, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
         ctx.step("converting", i, total);
-        let sheets = chosen(read_sheets(input)?, ctx.options().sheet.as_deref())?;
+        let table = read_table(input, &settings)?;
+        done.notices.extend(table.notices);
+        let sheets = chosen(table.sheets, ctx.options().sheet.as_deref())?;
         let name = if total == 1 {
             ctx.options().name.clone()
         } else {
@@ -620,11 +733,14 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
 /// Every input table becomes a worksheet of one new workbook.
 pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     let mut all = Vec::new();
+    let settings = ReadSettings::from_options(ctx.options())?;
     let total = ctx.inputs().len();
     for (i, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
         ctx.step("reading", i, total);
-        let sheets = read_sheets(input)?;
+        let table = read_table(input, &settings)?;
+        done.notices.extend(table.notices);
+        let sheets = table.sheets;
         let many = sheets.len() > 1;
         for mut sheet in sheets {
             sheet.name = if many {
@@ -647,6 +763,59 @@ pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
     ctx.publish(done, &bytes, first, "xlsx", Some(&name))?;
     ctx.step("reading", total, total);
     Ok(())
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct TablePreview {
+    /// Every sheet in the file.
+    pub sheets: Vec<String>,
+    /// The sheet shown.
+    pub sheet: String,
+    /// The first rows, as text, trimmed to the requested window.
+    pub rows: Vec<Vec<String>>,
+    pub total_rows: usize,
+    pub total_columns: usize,
+    /// The delimiter used for delimited text: `,` `;` `|` or `tab`.
+    pub delimiter: Option<String>,
+    pub notices: Vec<String>,
+}
+
+/// The first rows of a table as the chosen settings would read it, without
+/// writing anything. Uses the same reader as the conversions.
+pub fn table_preview(
+    path: &Path,
+    options: &super::FileToolOptions,
+    max_rows: usize,
+    max_columns: usize,
+) -> Result<TablePreview, Error> {
+    let settings = ReadSettings::from_options(options)?;
+    let table = read_table(path, &settings)?;
+    let names: Vec<String> = table.sheets.iter().map(|s| s.name.clone()).collect();
+    let shown = chosen(table.sheets, options.sheet.as_deref())?;
+    let sheet = shown
+        .into_iter()
+        .next()
+        .ok_or_else(|| Error::InvalidInput(format!("{} has no sheets.", display_name(path))))?;
+    Ok(TablePreview {
+        sheet: sheet.name.clone(),
+        total_rows: sheet.rows.len(),
+        total_columns: sheet.rows.iter().map(Vec::len).max().unwrap_or(0),
+        rows: sheet
+            .rows
+            .iter()
+            .take(max_rows)
+            .map(|r| r.iter().take(max_columns).map(Cell::text).collect())
+            .collect(),
+        sheets: names,
+        delimiter: table.delimiter.map(|d| {
+            if d == b'\t' {
+                "tab".into()
+            } else {
+                (d as char).to_string()
+            }
+        }),
+        notices: table.notices,
+    })
 }
 
 pub(crate) fn inspect(path: &Path, report: &mut FileReport) -> Result<(), Error> {
@@ -870,5 +1039,91 @@ mod tests {
         let v: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&done.outputs[0].path).unwrap()).unwrap();
         assert_eq!(v, serde_json::json!([]));
+    }
+
+    fn convert_opts(to: &str) -> FileToolOptions {
+        FileToolOptions {
+            to: Some(to.into()),
+            ..Default::default()
+        }
+    }
+    fn json_of(done: &crate::files::FileToolCompleted) -> serde_json::Value {
+        serde_json::from_slice(&std::fs::read(&done.outputs[0].path).unwrap()).unwrap()
+    }
+    #[test]
+    fn chosen_encoding_and_delimiter_are_used_when_reading() {
+        let dir = tempfile::tempdir().unwrap();
+        // Windows-1252 text that UTF-8 detection would also accept as-is, separated by `|`.
+        let csv = write(dir.path(), "x.csv", b"caf\xe9|qty\nr\xe9sum\xe9|2\n");
+        let mut o = convert_opts("json");
+        o.encoding = Some("windows-1252".into());
+        o.input_delimiter = Some("|".into());
+        let v = json_of(&run(&request("sheet-convert", vec![csv.clone()], o)).unwrap());
+        assert_eq!(v[0]["café"], "résumé");
+        assert_eq!(v[0]["qty"], 2);
+        let mut bad = convert_opts("json");
+        bad.input_delimiter = Some("ab".into());
+        assert!(run(&request("sheet-convert", vec![csv.clone()], bad)).is_err());
+        let mut unknown = convert_opts("json");
+        unknown.encoding = Some("klingon".into());
+        assert!(run(&request("sheet-convert", vec![csv], unknown)).is_err());
+    }
+    #[test]
+    fn conversions_warn_about_what_they_could_not_keep() {
+        let dir = tempfile::tempdir().unwrap();
+        let quote = write(dir.path(), "q.csv", b"a,b\n\"open,1\n2,3\n");
+        let done = run(&request("sheet-convert", vec![quote], convert_opts("json"))).unwrap();
+        assert!(
+            done.notices
+                .iter()
+                .any(|n| n.contains("quote") && n.contains("q.csv")),
+            "{:?}",
+            done.notices
+        );
+        let empty = write(dir.path(), "e.csv", b"");
+        let done = run(&request("sheet-convert", vec![empty], convert_opts("xlsx"))).unwrap();
+        assert!(
+            done.notices.iter().any(|n| n.contains("no data")),
+            "{:?}",
+            done.notices
+        );
+        // A workbook with formulas: values are kept, and the person is told.
+        let mut book = Workbook::new();
+        let ws = book.add_worksheet();
+        ws.write_number(0, 0, 2.0).unwrap();
+        ws.write_formula(0, 1, "=A1*3").unwrap();
+        let xlsx = write(dir.path(), "f.xlsx", &book.save_to_buffer().unwrap());
+        let done = run(&request("sheet-convert", vec![xlsx], convert_opts("csv"))).unwrap();
+        assert!(
+            done.notices.iter().any(|n| n.contains("1 formula")),
+            "{:?}",
+            done.notices
+        );
+    }
+    #[test]
+    fn preview_lists_sheets_and_trims_to_the_requested_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut body = String::from("id;name\n");
+        for i in 0..50 {
+            body.push_str(&format!("{i};n{i}\n"));
+        }
+        let csv = write(dir.path(), "p.csv", body.as_bytes());
+        let p = table_preview(&csv, &FileToolOptions::default(), 5, 10).unwrap();
+        assert_eq!(p.sheets, vec!["p"]);
+        assert_eq!(p.rows.len(), 5);
+        assert_eq!(p.rows[0], vec!["id", "name"]);
+        assert_eq!(p.total_rows, 51);
+        assert_eq!(p.total_columns, 2);
+        assert_eq!(p.delimiter.as_deref(), Some(";"));
+        let named = table_preview(
+            &csv,
+            &FileToolOptions {
+                sheet: Some("missing".into()),
+                ..Default::default()
+            },
+            5,
+            10,
+        );
+        assert!(named.is_err());
     }
 }

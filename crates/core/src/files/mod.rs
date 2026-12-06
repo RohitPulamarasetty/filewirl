@@ -22,6 +22,7 @@ mod pdf_media;
 mod pdf_writer;
 mod qr;
 mod sheet;
+pub use sheet::{TablePreview, table_preview};
 mod utilities;
 
 pub use media::{MediaInfo, system_media_available};
@@ -73,6 +74,9 @@ pub struct FileToolOptions {
     pub sheet: Option<String>,
     /// Source text encoding label, such as `windows-1252` or `shift_jis`.
     pub encoding: Option<String>,
+    /// Field delimiter of delimited text being read: one character, `tab`, or
+    /// `auto` (the default) to detect it.
+    pub input_delimiter: Option<String>,
     /// Line endings for text output: `lf`, `crlf` or `keep`.
     pub line_endings: Option<String>,
     /// Compression level, 0 (store) to 9 (smallest).
