@@ -40,7 +40,8 @@
           const ready = category.tools.filter((t) => t.status === "source");
           top.append(file, create("span", "category-count", `${ready.length} tools`));
           const examples = create("ul");
-          for (const tool of ready.slice(0, 4)) examples.append(create("li", "", tool.name));
+          examples.setAttribute("aria-label", "Example tools");
+          for (const tool of ready.slice(0, 3)) examples.append(create("li", "", tool.name));
           link.append(
             top,
             create("h3", "", category.name),
@@ -49,6 +50,13 @@
           );
           index.append(link);
         }
+      for (const stat of document.querySelectorAll("[data-stat]"))
+        stat.textContent =
+          stat.dataset.stat === "tools"
+            ? data.studio_tools.length
+            : data.categories.length;
+      for (const note of document.querySelectorAll("[data-availability]"))
+        note.textContent = data.availability;
       if (!directory) return;
       let category =
         new URLSearchParams(location.search).get("category") || "all";
@@ -85,7 +93,7 @@
           search.select();
         }
       });
-      function card(tool) {
+      function card(tool, group) {
         const item = create("li", "tool-card");
         item.dataset.tool = tool.id;
         item.dataset.status = tool.status;
@@ -93,11 +101,11 @@
         const mark = create("span", "tool-operation-icon");
         mark.setAttribute("aria-hidden", "true");
         mark.innerHTML = tool.icon_svg ?? "";
-        const text = create("div", "tool-text");
-        text.append(create("h3", "", tool.name), create("p", "", tool.short ?? tool.description));
-        item.append(mark, text);
+        const meta = create("span", "tool-meta");
+        meta.append(create("span", "tool-cat", group.name));
         if (tool.status !== "source")
-          item.append(create("span", `tool-badge status-${tool.status}`, data.statuses[tool.status]));
+          meta.append(create("span", `tool-badge status-${tool.status}`, data.statuses[tool.status]));
+        item.append(mark, create("h3", "", tool.name), create("p", "", tool.short ?? tool.description), meta);
         return item;
       }
       function render() {
@@ -147,7 +155,7 @@
             ),
           );
           const list = create("ul", "tool-cards");
-          list.append(...tools.map(card));
+          list.append(...tools.map((tool) => card(tool, group)));
           section.append(heading, list);
           directory.append(section);
           if (!reduced())
