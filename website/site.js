@@ -1,11 +1,13 @@
+// Behaviour shared by every page: appearance controls, reveals, header,
+// mobile menu, the Studio showcase, FAQ and release-aware download buttons.
+const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 for (const button of document.querySelectorAll(".theme-toggle")) {
   const sync = () => {
     const dark = document.documentElement.dataset.theme === "dark";
-    button.setAttribute(
-      "aria-label",
-      `Switch to ${dark ? "light" : "dark"} appearance`,
-    );
-    button.title = `Switch to ${dark ? "light" : "dark"} appearance`;
+    const label = `Switch to ${dark ? "light" : "dark"} appearance`;
+    button.setAttribute("aria-label", label);
+    button.title = label;
   };
   sync();
   button.addEventListener("click", () => {
@@ -26,6 +28,7 @@ for (const button of document.querySelectorAll(".theme-system")) {
   );
   addEventListener("filewirl-appearance", sync);
 }
+
 if ("IntersectionObserver" in window) {
   document.documentElement.classList.add("has-reveals");
   const observer = new IntersectionObserver(
@@ -38,138 +41,110 @@ if ("IntersectionObserver" in window) {
     },
     { threshold: 0.06 },
   );
-  document
-    .querySelectorAll(".reveal")
-    .forEach((element) => observer.observe(element));
+  document.querySelectorAll(".reveal").forEach((el) => observer.observe(el));
 }
-const downloads = document.querySelector("[data-downloads]");
-if (downloads) {
-  const primary = document.querySelector("#download-primary");
-  const file = document.querySelector("#download-file");
-  function disableDownload() {
-    primary.removeAttribute("href");
-    primary.removeAttribute("download");
-    primary.setAttribute("aria-disabled", "true");
-    primary.setAttribute(
-      "aria-label",
-      "Download unavailable for the selected platform",
-    );
-    file.hidden = true;
-  }
-  primary.addEventListener("click", (event) => {
-    if (primary.getAttribute("aria-disabled") === "true")
-      event.preventDefault();
-  });
-  fetch("downloads.json")
+
+// ── Release metadata ────────────────────────────────────────────────────
+// downloads.json is the single source for versions, installers and sizes.
+// Only artifacts that are verified and hosted on this repository's GitHub
+// Releases are ever offered.
+const release = (() => {
+  const REPO_PATH = /^\/RohitPulamarasetty\/filewirl\/releases\/download\/[^/]+\/[^/]+$/;
+  const extensions = {
+    macos: /\.dmg$/i,
+    windows: /\.(exe|msi)$/i,
+    linux: /\.(AppImage|deb|rpm|tar\.gz)$/i,
+  };
+  const verifiedInstaller = (platform, artifact) => {
+    if (
+      artifact.verified !== true ||
+      !/^[a-f0-9]{64}$/.test(artifact.sha256) ||
+      !artifact.version ||
+      !Number.isSafeInteger(artifact.bytes) ||
+      artifact.bytes <= 0
+    )
+      return false;
+    try {
+      const url = new URL(artifact.url);
+      return (
+        url.origin === "https://github.com" &&
+        !url.search &&
+        !url.hash &&
+        REPO_PATH.test(url.pathname) &&
+        extensions[platform.id]?.test(url.pathname)
+      );
+    } catch {
+      return false;
+    }
+  };
+  const platformOf = () => {
+    const ua = navigator.userAgentData?.platform || navigator.platform || "";
+    const agent = navigator.userAgent || "";
+    if (/android|iphone|ipad|ipod/i.test(agent)) return null;
+    if (/mac/i.test(ua) && navigator.maxTouchPoints <= 1) return "macos";
+    if (/win/i.test(ua)) return "windows";
+    if (/linux|cros|x11/i.test(ua + agent)) return "linux";
+    return null;
+  };
+  const megabytes = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  const data = fetch("downloads.json")
     .then((r) => {
       if (!r.ok) throw Error();
       return r.json();
     })
-    .then((data) => {
-      const ua = navigator.userAgentData?.platform || navigator.platform || "";
-      const detected =
-        /mac/i.test(ua) && navigator.maxTouchPoints <= 1
-          ? "macos"
-          : /win/i.test(ua)
-            ? "windows"
-            : /linux/i.test(ua) && !/android/i.test(navigator.userAgent)
-              ? "linux"
-              : null;
-      const options = document.querySelector("#platform-options");
-      function verifiedInstaller(platform, artifact) {
-        if (
-          artifact.verified !== true ||
-          !/^[a-f0-9]{64}$/.test(artifact.sha256) ||
-          !artifact.version ||
-          !Number.isSafeInteger(artifact.bytes) ||
-          artifact.bytes <= 0
-        )
-          return false;
-        try {
-          const url = new URL(artifact.url);
-          const extensions = {
-            macos: /\.dmg$/i,
-            windows: /\.(exe|msi)$/i,
-            linux: /\.(AppImage|deb|rpm|tar\.gz)$/i,
-          };
-          return (
-            url.origin === "https://github.com" &&
-            !url.search &&
-            !url.hash &&
-            /^\/RohitPulamarasetty\/filewirl\/releases\/download\/[^/]+\/[^/]+$/.test(
-              url.pathname,
-            ) &&
-            extensions[platform.id]?.test(url.pathname)
-          );
-        } catch {
-          return false;
-        }
-      }
-      function choose(id) {
-        const platform = data.platforms.find((p) => p.id === id);
-        document.querySelector("#download-platform").textContent =
-          `Filewirl for ${platform.name}`;
-        const artifact = platform.artifacts.find((a) =>
-          verifiedInstaller(platform, a),
-        );
-        disableDownload();
-        document.querySelector("#download-explanation").textContent =
-          platform.description;
-        if (artifact) {
-          primary.href = artifact.url;
-          primary.setAttribute("download", "");
-          primary.removeAttribute("aria-disabled");
-          primary.setAttribute(
-            "aria-label",
-            `Download Filewirl for ${platform.name}`,
-          );
-          file.textContent = `${artifact.format} · ${artifact.architecture} · ${(artifact.bytes / 1024 / 1024).toFixed(1)} MB · ${artifact.version}`;
-          file.hidden = false;
-        }
-        primary.querySelector("span").textContent = "Download";
-      }
-      for (const platform of data.platforms) {
-        const label = document.createElement("label");
-        const radio = document.createElement("input");
-        radio.type = "radio";
-        radio.name = "platform";
-        radio.value = platform.id;
-        radio.checked = platform.id === (detected || "macos");
-        const image = document.createElement("img");
-        image.className = "brand-icon";
-        image.src = platform.icon;
-        image.alt = "";
-        image.width = 28;
-        image.height = 28;
-        image.draggable = false;
-        const name = document.createElement("span");
-        name.textContent = platform.name;
-        label.append(radio, image, name);
-        options.append(label);
-        radio.addEventListener("change", () => choose(platform.id));
-      }
-      if (detected)
-        document.querySelector("#platform-hint").textContent =
-          `${data.platforms.find((p) => p.id === detected).name} detected · choose any platform`;
-      choose(detected || "macos");
-    })
-    .catch(() => {
-      disableDownload();
-      document.querySelector("#download-explanation").textContent =
-        "Download availability could not be loaded. Check GitHub Releases and try again.";
-    });
-}
+    .catch(() => null);
+  return { data, verifiedInstaller, platformOf, megabytes };
+})();
+window.FilewirlRelease = release;
 
+// Download buttons outside the download page follow the visitor's system.
+const downloadButtons = document.querySelectorAll("[data-download]");
+if (downloadButtons.length)
+  release.data.then((data) => {
+    if (!data) return;
+    const platform = data.platforms.find((p) => p.id === release.platformOf());
+    const artifact = platform?.artifacts.find((a) => release.verifiedInstaller(platform, a));
+    const meta = document.querySelector("[data-download-meta]");
+    for (const button of downloadButtons) {
+      if (platform) {
+        button.querySelector("[data-download-label]").textContent = `Download for ${platform.name}`;
+        button.href = `download.html#${platform.id}`;
+      }
+    }
+    if (meta && platform) {
+      meta.replaceChildren();
+      if (artifact) {
+        meta.append(
+          Object.assign(document.createElement("b"), { textContent: artifact.version }),
+          ` · ${artifact.architecture} · ${release.megabytes(artifact.bytes)}`,
+        );
+      } else {
+        meta.append(
+          `The ${platform.name} installer isn’t published yet. `,
+          Object.assign(document.createElement("a"), { href: "download.html", textContent: "See all downloads" }),
+          ".",
+        );
+      }
+    }
+  });
+
+// ── Header, menu, preview note ──────────────────────────────────────────
 const header = document.querySelector(".site-header");
-let scrollFrame;
+const directoryBar = document.querySelector(".directory-bar");
+let frame;
 function updateHeader() {
-  scrollFrame = null;
-  header?.classList.toggle("is-scrolled", scrollY > 16);
+  frame = null;
+  header?.classList.toggle("is-scrolled", scrollY > 8);
+  if (directoryBar && getComputedStyle(directoryBar).position === "sticky")
+    directoryBar.classList.toggle(
+      "is-stuck",
+      directoryBar.getBoundingClientRect().top <= (header?.offsetHeight ?? 0) + 1 && scrollY > 8,
+    );
 }
 addEventListener(
   "scroll",
   () => {
-    if (!scrollFrame) scrollFrame = requestAnimationFrame(updateHeader);
+    if (!frame) frame = requestAnimationFrame(updateHeader);
   },
   { passive: true },
 );
@@ -189,7 +164,6 @@ for (const info of document.querySelectorAll(".preview-info")) {
   });
 }
 
-// Mobile menu: links stay visible without script; with it they fold into a panel.
 (() => {
   const button = document.querySelector(".menu-button");
   const menu = document.querySelector("#site-menu");
@@ -211,48 +185,110 @@ for (const info of document.querySelectorAll(".preview-info")) {
       button.focus();
     }
   });
-  matchMedia("(min-width: 881px)").addEventListener("change", () => set(false));
+  matchMedia("(min-width: 821px)").addEventListener("change", () => set(false));
 })();
 
-// Studio screenshot tabs. Without script every screen is shown in turn.
+// ── Studio screenshot tabs ──────────────────────────────────────────────
+// Panels share one grid cell with a fixed aspect ratio, so switching never
+// moves the page. Hidden screens load only when their tab is approached.
 (() => {
   const root = document.querySelector("[data-showcase]");
   if (!root) return;
-  const panels = [...root.querySelectorAll(".showcase-panel")];
-  const list = root.querySelector('[role="tablist"]');
-  const tabs = panels.map((panel, index) => {
-    const tab = document.createElement("button");
-    tab.type = "button";
-    tab.role = "tab";
-    tab.id = `tab-${panel.id}`;
-    tab.textContent = panel.dataset.title;
-    tab.setAttribute("aria-controls", panel.id);
-    panel.setAttribute("role", "tabpanel");
-    panel.setAttribute("aria-labelledby", tab.id);
+  const tabs = [...root.querySelectorAll('[role="tab"]')];
+  const panels = tabs.map((tab) => document.getElementById(tab.getAttribute("aria-controls")));
+  let current = 0;
+  let fade;
+  const wake = (index) =>
+    panels[index].querySelectorAll("img").forEach((img) => (img.loading = "eager"));
+  const ready = (index) => {
+    const img = panels[index].querySelector("img");
+    return Promise.race([
+      img?.decode?.().catch(() => {}) ?? Promise.resolve(),
+      new Promise((resolve) => setTimeout(resolve, 600)),
+    ]);
+  };
+  async function select(next) {
+    if (next === current) return;
+    const previous = current;
+    current = next;
+    fade?.cancel();
+    tabs.forEach((tab, index) => {
+      tab.setAttribute("aria-selected", String(index === next));
+      tab.tabIndex = index === next ? 0 : -1;
+    });
+    wake(next);
+    panels[next].hidden = false;
+    panels[next].style.zIndex = "2";
+    panels[previous].style.zIndex = "1";
+    panels.forEach((panel, index) => {
+      if (index !== next && index !== previous) panel.hidden = true;
+    });
+    if (!reduced()) {
+      panels[next].style.opacity = "0";
+      await ready(next);
+      if (current !== next) return;
+      panels[next].style.opacity = "";
+      const easing = "cubic-bezier(.2,.8,.2,1)";
+      const out = panels[previous].animate(
+        [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(.985) translateY(-6px)" }],
+        { duration: 380, easing, fill: "forwards" },
+      );
+      fade = panels[next].animate(
+        [{ opacity: 0, transform: "scale(1.025) translateY(14px)", filter: "blur(6px)" }, { opacity: 1, transform: "scale(1) translateY(0)", filter: "blur(0)" }],
+        { duration: 560, easing },
+      );
+      try {
+        await fade.finished;
+      } catch {
+        out.cancel();
+        return;
+      }
+      out.cancel();
+    }
+    if (current === next) panels[previous].hidden = true;
+  }
+  tabs.forEach((tab, index) => {
+    for (const type of ["pointerenter", "focus"]) tab.addEventListener(type, () => wake(index), { once: true });
     tab.addEventListener("click", () => select(index));
     tab.addEventListener("keydown", (event) => {
       const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-      if (step === undefined) return;
+      const jump = { Home: 0, End: tabs.length - 1 }[event.key];
+      if (step === undefined && jump === undefined) return;
       event.preventDefault();
-      const next = (index + step + tabs.length) % tabs.length;
+      const next = jump ?? (index + step + tabs.length) % tabs.length;
       select(next);
       tabs[next].focus();
     });
-    list.append(tab);
-    return tab;
   });
-  function select(selected) {
-    tabs.forEach((tab, index) => {
-      tab.setAttribute("aria-selected", String(index === selected));
-      tab.tabIndex = index === selected ? 0 : -1;
-      panels[index].hidden = index !== selected;
-    });
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-      panels[selected].animate(
-        [{ opacity: 0, translate: "0 14px" }, { opacity: 1, translate: "0 0" }],
-        { duration: 450, easing: "cubic-bezier(.2,.8,.2,1)" },
-      );
-  }
-  list.hidden = false;
-  select(0);
 })();
+
+// ── FAQ: smooth open and close; native <details> keeps keyboard support ──
+for (const details of document.querySelectorAll(".faq-list details")) {
+  const summary = details.querySelector("summary");
+  let animation;
+  summary.addEventListener("click", (event) => {
+    if (reduced()) return;
+    event.preventDefault();
+    animation?.cancel();
+    const from = details.offsetHeight;
+    const options = { duration: 280, easing: "cubic-bezier(.2,.8,.2,1)" };
+    if (details.open) {
+      details.classList.add("closing");
+      animation = details.animate(
+        { height: [`${from}px`, `${summary.offsetHeight}px`] },
+        options,
+      );
+      animation.onfinish = () => {
+        details.open = false;
+        details.classList.remove("closing");
+      };
+      animation.oncancel = () => details.classList.remove("closing");
+    } else {
+      details.open = true;
+      animation = details.animate(
+        { height: [`${summary.offsetHeight}px`, `${details.offsetHeight}px`] },
+        options,
+      );
+    }
+  });
+}
