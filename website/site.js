@@ -109,15 +109,6 @@ if (downloadButtons.length)
         button.href = `download.html#${platform.id}`;
       }
     }
-    const pill = document.querySelector("[data-status-pill]");
-    const hasInstaller = (p) => p.artifacts.some((a) => release.verifiedInstaller(p, a));
-    if (pill && platform) {
-      const waiting = data.platforms.filter((p) => !hasInstaller(p)).map((p) => p.name);
-      pill.querySelector("b").textContent = "Open source";
-      pill.querySelector("span").textContent = artifact
-        ? `Free for ${platform.name}${waiting.length ? ` · ${waiting.join(" and ")} coming` : ""}`
-        : `Free · ${platform.name} installer coming`;
-    }
     if (meta) {
       const icons = { macos: "apple", windows: "windows11", linux: "linux" };
       meta.replaceChildren(
@@ -275,59 +266,15 @@ for (const info of document.querySelectorAll(".preview-info")) {
   select(0, true);
 })();
 
-// ── Releases link: shows the newest published release ───────────────────────
-// The badge starts from downloads.json (same origin, so opening the site never
-// contacts a third party). When the visitor points at, focuses or touches the
-// link, it asks GitHub once for the newest release, pre-releases included, and
-// remembers the answer for half an hour. "New" appears when a release has been
-// published since the visitor last opened the link.
+// ── GitHub stars: a same-origin file refreshed twice a day by a scheduled workflow
 (() => {
-  const badge = document.querySelector("[data-release-badge]");
-  if (!badge) return;
-  const link = badge.closest("a");
-  const KEY = "filewirl-release";
-  const SEEN = "filewirl-release-seen";
-  const store = (area) => {
-    try {
-      return window[area];
-    } catch {
-      return null;
-    }
-  };
-  let current = "";
-  const show = (tag) => {
-    if (!tag || tag === current) return;
-    current = tag;
-    const seen = store("localStorage")?.getItem(SEEN);
-    const fresh = Boolean(seen) && seen !== tag;
-    badge.classList.toggle("is-new", fresh);
-    badge.textContent = fresh ? `New · ${tag}` : tag;
-    badge.hidden = false;
-    link.setAttribute("aria-label", `Releases, latest ${tag}${fresh ? ", new" : ""}`);
-    if (!seen) store("localStorage")?.setItem(SEEN, tag);
-  };
-  link.addEventListener("click", () => current && store("localStorage")?.setItem(SEEN, current));
-  release.data.then((data) => {
-    const version = data?.platforms.flatMap((p) => p.artifacts).find((a) => a.verified && a.version)?.version;
-    if (version) show(/^v/.test(version) ? version : `v${version}`);
-  });
-  const live = () => {
-    try {
-      const value = JSON.parse(store("sessionStorage")?.getItem(KEY) ?? "null");
-      if (value && Date.now() - value.at < 30 * 60 * 1000) return show(value.tag);
-    } catch {}
-    fetch("https://api.github.com/repos/RohitPulamarasetty/filewirl/releases?per_page=1", { headers: { Accept: "application/vnd.github+json" } })
-      .then((r) => {
-        if (!r.ok) throw Error();
-        return r.json();
-      })
-      .then((list) => {
-        const tag = list[0]?.tag_name;
-        if (!/^[\w.+-]{1,40}$/.test(tag ?? "")) throw Error();
-        store("sessionStorage")?.setItem(KEY, JSON.stringify({ tag, at: Date.now() }));
-        show(tag);
-      })
-      .catch(() => {});
-  };
-  for (const type of ["pointerenter", "focus", "touchstart"]) link.addEventListener(type, live, { once: true, passive: true });
+  const label = document.querySelector("[data-star-label]");
+  if (!label) return;
+  fetch("github-stats.json")
+    .then((r) => (r.ok ? r.json() : Promise.reject()))
+    .then(({ stars }) => {
+      if (!Number.isSafeInteger(stars) || stars < 1 || stars > 1e7) return;
+      label.textContent = `${new Intl.NumberFormat("en").format(stars)} ${stars === 1 ? "star" : "stars"} on GitHub`;
+    })
+    .catch(() => {});
 })();

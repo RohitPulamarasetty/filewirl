@@ -38,6 +38,7 @@ if (output !== source) {
     "catalogue.js",
     "download.js",
     "downloads.json",
+    "github-stats.json",
     "features.json",
     "assets",
     "samples",

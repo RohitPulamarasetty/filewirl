@@ -612,23 +612,24 @@ try {
       await sys.goto(base);
       await ready(sys);
       await sys.getByRole("link", { name: `Download for ${label}` }).first().waitFor();
-      assert.equal(await sys.locator("[data-status-pill] b").textContent(), "Open source");
       await ctx.close();
     }
     const gh = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-    await gh.addInitScript(() => localStorage.setItem("filewirl-release-seen", "v0.0.1"));
-    await gh.route("https://api.github.com/**", (route) => route.fulfill({ json: [{ tag_name: "v9.9.9" }] }));
     const ghPage = await gh.newPage();
+    const outside = [];
+    ghPage.on("request", (r) => !r.url().startsWith(base) && outside.push(r.url()));
     await ghPage.goto(base);
     await ready(ghPage);
-    await ghPage.locator("[data-release-badge]").waitFor();
-    await ghPage.locator(".nav-releases").hover();
-    await ghPage.locator("[data-release-badge]").filter({ hasText: "New · v9.9.9" }).waitFor();
+    await ghPage.locator("[data-star-label]").filter({ hasText: /star/ }).waitFor();
     assert.equal(await ghPage.locator(".nav-releases").getAttribute("target"), "_blank");
+    assert.equal(await ghPage.locator(".nav-releases").textContent(), "Releases");
+    assert.equal(await ghPage.locator("[data-status-pill]").getAttribute("href"), "https://github.com/RohitPulamarasetty/filewirl");
+    assert.equal(await ghPage.locator("[data-status-pill] b").textContent(), "Open source");
     const unsafe = await ghPage.locator('a[href^="http"]:not([download])').evaluateAll((els) =>
       els.filter((a) => new URL(a.href).origin !== location.origin && (a.target !== "_blank" || !/noopener/.test(a.rel))).map((a) => a.href),
     );
     assert.deepEqual(unsafe, [], "External links open in a new tab with noopener");
+    assert.deepEqual(outside, [], "Star count comes from this site, not GitHub");
     await gh.close();
     // The demonstration shows a different action on every run.
     const demo = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
