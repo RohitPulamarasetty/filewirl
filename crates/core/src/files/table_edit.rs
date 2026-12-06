@@ -74,13 +74,13 @@ pub struct Sort {
 pub(crate) const WRITES: &[&str] = &["csv", "tsv", "xlsx", "json"];
 
 /// The table an edit works on, and what reading it taught us.
-struct Source {
-    rows: Vec<Vec<String>>,
-    delimiter: Option<u8>,
-    notices: Vec<String>,
+pub(crate) struct Source {
+    pub rows: Vec<Vec<String>>,
+    pub delimiter: Option<u8>,
+    pub notices: Vec<String>,
 }
 
-fn read_text_table(
+pub(crate) fn read_text_table(
     path: &Path,
     settings: &ReadSettings,
     sheet: Option<&str>,
@@ -529,14 +529,7 @@ pub(crate) fn edit_table(ctx: &Context, done: &mut FileToolCompleted) -> Result<
                     }
                 }
                 let delim = pick_delimiter(ctx, &to, source.delimiter)?;
-                let mut w = csv::WriterBuilder::new()
-                    .delimiter(delim)
-                    .flexible(true)
-                    .from_writer(Vec::new());
-                for row in &rows {
-                    w.write_record(row).map_err(|_| Error::InvalidOutput)?;
-                }
-                let bytes = w.into_inner().map_err(|_| Error::InvalidOutput)?;
+                let bytes = super::sheet::delimited_text(&rows, delim)?;
                 ctx.publish(done, &bytes, input, &to, Some(&name))?;
             }
             _ => {

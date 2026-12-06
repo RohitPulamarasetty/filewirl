@@ -587,6 +587,22 @@ fn delimited(sheet: &Sheet, delimiter: u8) -> Result<Vec<u8>, Error> {
         .map_err(|e| Error::InvalidOptions(e.to_string()))
 }
 
+/// Rows of text written as delimited text, with no reformatting of values.
+pub(crate) fn delimited_text(rows: &[Vec<String>], delimiter: u8) -> Result<Vec<u8>, Error> {
+    let mut writer = csv::WriterBuilder::new()
+        .delimiter(delimiter)
+        .flexible(true)
+        .from_writer(Vec::new());
+    for row in rows {
+        writer
+            .write_record(row)
+            .map_err(|e| Error::InvalidOptions(e.to_string()))?;
+    }
+    writer
+        .into_inner()
+        .map_err(|e| Error::InvalidOptions(e.to_string()))
+}
+
 pub(crate) fn json(sheets: &[Sheet], header: bool) -> serde_json::Value {
     let table = |sheet: &Sheet| -> serde_json::Value {
         if header && !sheet.rows.is_empty() {
@@ -676,7 +692,15 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                     _ => b',',
                 };
                 if sheets.len() == 1 {
-                    let bytes = delimited(&sheets[0], delim)?;
+                    // Delimited text keeps its values exactly as written
+                    // (`1.50` stays `1.50`); only workbooks are typed.
+                    let bytes =
+                        if matches!(super::detect_format(input)?.as_str(), "csv" | "tsv" | "txt") {
+                            let raw = super::table_edit::read_text_table(input, &settings, None)?;
+                            delimited_text(&raw.rows, delim)?
+                        } else {
+                            delimited(&sheets[0], delim)?
+                        };
                     ctx.publish(done, &bytes, input, &to, name.as_deref())?;
                 } else {
                     let stage = ctx.stage_directory(input)?;
@@ -789,6 +813,38 @@ pub fn table_preview(
     max_columns: usize,
 ) -> Result<TablePreview, Error> {
     let settings = ReadSettings::from_options(options)?;
+    // Delimited text is shown as written (`1.50`, not `1.5`), exactly what the
+    // table editor reads and saves.
+    if matches!(super::detect_format(path)?.as_str(), "csv" | "tsv" | "txt") {
+        let source = super::table_edit::read_text_table(path, &settings, None)?;
+        let name = super::stem(path);
+        if options.sheet.as_deref().is_some_and(|w| w != name) {
+            return Err(Error::InvalidOptions(format!(
+                "There's no sheet named “{}”.",
+                options.sheet.as_deref().unwrap_or_default()
+            )));
+        }
+        return Ok(TablePreview {
+            sheets: vec![name.clone()],
+            sheet: name,
+            total_rows: source.rows.len(),
+            total_columns: source.rows.iter().map(Vec::len).max().unwrap_or(0),
+            rows: source
+                .rows
+                .iter()
+                .take(max_rows)
+                .map(|r| r.iter().take(max_columns).cloned().collect())
+                .collect(),
+            delimiter: source.delimiter.map(|d| {
+                if d == b'\t' {
+                    "tab".into()
+                } else {
+                    (d as char).to_string()
+                }
+            }),
+            notices: source.notices,
+        });
+    }
     let table = read_table(path, &settings)?;
     let names: Vec<String> = table.sheets.iter().map(|s| s.name.clone()).collect();
     let shown = chosen(table.sheets, options.sheet.as_deref())?;
@@ -1125,5 +1181,30 @@ mod tests {
             10,
         );
         assert!(named.is_err());
+    }
+    #[test]
+    fn delimited_to_delimited_conversion_keeps_values_as_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let csv = write(dir.path(), "r.csv", b"a;b\n1.50;007\n2.00;+4155551234\n");
+        let mut o = convert_opts("tsv");
+        o.input_delimiter = Some(";".into());
+        let done = run(&request("sheet-convert", vec![csv], o)).unwrap();
+        let text = std::fs::read_to_string(&done.outputs[0].path).unwrap();
+        assert_eq!(text, "a\tb\n1.50\t007\n2.00\t+4155551234\n");
+    }
+    #[test]
+    fn preview_of_delimited_text_shows_values_as_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let csv = write(
+            dir.path(),
+            "q.csv",
+            b"a;b
+1.50;007
+2.00;=1+1
+",
+        );
+        let p = table_preview(&csv, &FileToolOptions::default(), 5, 10).unwrap();
+        assert_eq!(p.rows[1], vec!["1.50", "007"]);
+        assert_eq!(p.rows[2], vec!["2.00", "=1+1"]);
     }
 }
