@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "availability": "Image tools and SHA-256 checksums work in the macOS developer preview. Current source builds add PDF tools, documents, presentations, spreadsheets, data, archives (including 7Z and password-protected ZIP), audio and video tools, file utilities and task search. Video conversion and some audio formats use engines built into macOS. The catalogue also lists planned tools; Windows and Linux installers are not yet available.",
+  "availability": "Every tool listed here works in the latest Filewirl code. The Mac download currently available is older and includes fewer of them; the next release adds the rest.",
   "statuses": {
     "source": "Working in source",
     "development": "In development",
