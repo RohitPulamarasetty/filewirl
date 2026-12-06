@@ -10,6 +10,7 @@ mod codec;
 mod combine;
 pub mod dpi;
 mod modern;
+pub mod resources;
 mod split;
 mod system_codec;
 pub use combine::*;
