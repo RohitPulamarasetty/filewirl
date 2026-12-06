@@ -113,8 +113,8 @@ fn parse(data: &[u8], depth: u8) -> Result<Vec<Node>, Error> {
     let mut out = Vec::new();
     let mut at = 0;
     while at < data.len() {
-        let (kind, head, total) =
-            header(data, at).ok_or_else(|| Error::InvalidInput("This movie's index is damaged.".into()))?;
+        let (kind, head, total) = header(data, at)
+            .ok_or_else(|| Error::InvalidInput("This movie's index is damaged.".into()))?;
         let body = &data[at + head..at + total];
         out.push(if CONTAINERS.contains(&&kind) {
             Node::Container(kind, parse(body, depth + 1)?)
@@ -260,20 +260,28 @@ fn read_top(file: &mut std::fs::File) -> Result<Source, Error> {
             let size = u32::from_be_bytes(head[0..4].try_into().unwrap()) as u64;
             let kind: [u8; 4] = head[4..8].try_into().unwrap();
             match size {
-                1 if head.len() >= 16 => (kind, 16, u64::from_be_bytes(head[8..16].try_into().unwrap())),
+                1 if head.len() >= 16 => (
+                    kind,
+                    16,
+                    u64::from_be_bytes(head[8..16].try_into().unwrap()),
+                ),
                 0 => (kind, 8, len - at),
                 n => (kind, 8, n),
             }
         };
         if total < h || at + total > len {
-            return Err(Error::InvalidInput("This movie is damaged or cut short.".into()));
+            return Err(Error::InvalidInput(
+                "This movie is damaged or cut short.".into(),
+            ));
         }
         match &kind {
             b"moof" | b"mfra" => return Err(unsupported("it is a fragmented movie")),
             b"ftyp" if total <= 4096 => ftyp = read_exact_at(file, at, total as usize)?,
             b"moov" => {
                 if total > MAX_MOOV {
-                    return Err(Error::InvalidInput("This movie's index is too large.".into()));
+                    return Err(Error::InvalidInput(
+                        "This movie's index is too large.".into(),
+                    ));
                 }
                 moov = read_exact_at(file, at + h, (total - h) as usize)?;
             }
@@ -354,7 +362,8 @@ pub(crate) fn mute_file(
             display_name(input)
         )));
     }
-    children.retain(|c| !(c.kind() == b"trak" && handler(c) == Some(*b"soun")) && c.kind() != b"iods");
+    children
+        .retain(|c| !(c.kind() == b"trak" && handler(c) == Some(*b"soun")) && c.kind() != b"iods");
     if !children
         .iter()
         .any(|c| c.kind() == b"trak" && handler(c) == Some(*b"vide"))
@@ -366,7 +375,11 @@ pub(crate) fn mute_file(
     }
     // Every remaining chunk, in the order it lies in the source.
     let mut all: Vec<(u64, u64, usize, usize)> = Vec::new();
-    for (t, trak) in children.iter().enumerate().filter(|(_, c)| c.kind() == b"trak") {
+    for (t, trak) in children
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.kind() == b"trak")
+    {
         let c = chunks(trak)?;
         for (i, (offset, size)) in c.offsets.iter().zip(&c.sizes).enumerate() {
             all.push((*offset, *size, t, i));
@@ -377,12 +390,18 @@ pub(crate) fn mute_file(
     let mut end = 0;
     for (offset, size, ..) in &all {
         if *offset < end || offset.saturating_add(*size) > source_len {
-            return Err(unsupported("its picture data overlaps or lies outside the file"));
+            return Err(unsupported(
+                "its picture data overlaps or lies outside the file",
+            ));
         }
         end = offset + size;
     }
     let data_total: u64 = all.iter().map(|c| c.1).sum();
-    let mdat_head: u64 = if data_total + 8 <= u64::from(u32::MAX) { 8 } else { 16 };
+    let mdat_head: u64 = if data_total + 8 <= u64::from(u32::MAX) {
+        8
+    } else {
+        16
+    };
     // Offsets don't change the index's size, so lay it out once to learn it.
     let mut probe = Vec::new();
     moov.write(&mut probe);
@@ -496,7 +515,13 @@ mod tests {
         n.to_be_bytes()
     }
     /// A track whose chunks are `sizes` (one sample per chunk), at `offsets`.
-    fn trak(handler: &[u8; 4], codec: &[u8; 4], offsets: &[u64], sizes: &[u32], wide: bool) -> Vec<u8> {
+    fn trak(
+        handler: &[u8; 4],
+        codec: &[u8; 4],
+        offsets: &[u64],
+        sizes: &[u32],
+        wide: bool,
+    ) -> Vec<u8> {
         let mut tkhd = vec![0u8; 84];
         tkhd[0] = 0;
         tkhd[3] = 7;
@@ -565,8 +590,20 @@ mod tests {
                 b"moov",
                 &[
                     mvhd(),
-                    trak(b"vide", b"avc1", &[v0, v1], &[V[0].len() as u32, V[1].len() as u32], wide),
-                    trak(b"soun", b"mp4a", &[a0, a1], &[A[0].len() as u32, A[1].len() as u32], wide),
+                    trak(
+                        b"vide",
+                        b"avc1",
+                        &[v0, v1],
+                        &[V[0].len() as u32, V[1].len() as u32],
+                        wide,
+                    ),
+                    trak(
+                        b"soun",
+                        b"mp4a",
+                        &[a0, a1],
+                        &[A[0].len() as u32, A[1].len() as u32],
+                        wide,
+                    ),
                 ]
                 .concat(),
             )
@@ -611,22 +648,42 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let source = write(dir.path(), "clip.mp4", &movie(moov_last, wide));
             let original = std::fs::read(&source).unwrap();
-            assert_eq!(super::super::media::mp4_info(&source).unwrap().codec, "mp4a");
-            let done = run(&request("video-mute", vec![source.clone()], FileToolOptions::default())).unwrap();
+            assert_eq!(
+                super::super::media::mp4_info(&source).unwrap().codec,
+                "mp4a"
+            );
+            let done = run(&request(
+                "video-mute",
+                vec![source.clone()],
+                FileToolOptions::default(),
+            ))
+            .unwrap();
             let out = &done.outputs[0].path;
             assert_eq!(out.file_name().unwrap(), "clip muted.mp4");
             let (chunks, tracks, bytes) = muted_chunks(out);
             assert_eq!(tracks, 1, "only the picture track remains");
-            assert_eq!(chunks, vec![V[0].to_vec(), V[1].to_vec()], "moov_last={moov_last} wide={wide}");
+            assert_eq!(
+                chunks,
+                vec![V[0].to_vec(), V[1].to_vec()],
+                "moov_last={moov_last} wide={wide}"
+            );
             for needle in A {
-                assert!(!bytes.windows(needle.len()).any(|w| w == needle), "sound bytes remain");
+                assert!(
+                    !bytes.windows(needle.len()).any(|w| w == needle),
+                    "sound bytes remain"
+                );
             }
             let info = super::super::media::mp4_info(out).unwrap();
             assert!(info.codec.is_empty() && info.video_codec == "avc1" && info.width == 320);
             assert!(bytes.len() < original.len());
             assert_eq!(std::fs::read(&source).unwrap(), original, "input untouched");
             // Running again never replaces the first result.
-            let again = run(&request("video-mute", vec![source], FileToolOptions::default())).unwrap();
+            let again = run(&request(
+                "video-mute",
+                vec![source],
+                FileToolOptions::default(),
+            ))
+            .unwrap();
             assert_ne!(&again.outputs[0].path, out);
         }
     }
@@ -638,12 +695,20 @@ mod tests {
         let ftyp = bx(b"ftyp", b"isom\0\0\x02\0");
         let silent = [
             ftyp.clone(),
-            bx(b"moov", &[mvhd(), trak(b"vide", b"avc1", &[200], &[4], false)].concat()),
+            bx(
+                b"moov",
+                &[mvhd(), trak(b"vide", b"avc1", &[200], &[4], false)].concat(),
+            ),
             bx(b"mdat", b"data"),
         ]
         .concat();
         let silent = write(dir.path(), "silent.mp4", &silent);
-        let error = run(&request("video-mute", vec![silent], FileToolOptions::default())).unwrap_err();
+        let error = run(&request(
+            "video-mute",
+            vec![silent],
+            FileToolOptions::default(),
+        ))
+        .unwrap_err();
         assert!(error.to_string().contains("no sound"), "{error}");
         // Fragmented movies are refused, not mangled.
         let fragmented = write(
@@ -651,11 +716,23 @@ mod tests {
             "frag.mp4",
             &[ftyp.clone(), bx(b"moov", &mvhd()), bx(b"moof", b"")].concat(),
         );
-        let error = run(&request("video-mute", vec![fragmented], FileToolOptions::default())).unwrap_err();
+        let error = run(&request(
+            "video-mute",
+            vec![fragmented],
+            FileToolOptions::default(),
+        ))
+        .unwrap_err();
         assert!(error.to_string().contains("fragmented"), "{error}");
         // Not a movie at all.
         let text = write(dir.path(), "note.mp4", b"hello, not a movie");
-        assert!(run(&request("video-mute", vec![text], FileToolOptions::default())).is_err());
+        assert!(
+            run(&request(
+                "video-mute",
+                vec![text],
+                FileToolOptions::default()
+            ))
+            .is_err()
+        );
         let leftovers: Vec<_> = std::fs::read_dir(dir.path())
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())

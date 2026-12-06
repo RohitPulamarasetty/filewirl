@@ -21,7 +21,10 @@ fn margins(ctx: &Context) -> Result<[f64; 4], Error> {
         Error::InvalidOptions("Give four margins: top, right, bottom and left.".into())
     })?;
     let all = [top, right, bottom, left];
-    if all.iter().any(|m| !m.is_finite() || *m < 0.0 || *m > 2000.0) {
+    if all
+        .iter()
+        .any(|m| !m.is_finite() || *m < 0.0 || *m > 2000.0)
+    {
         return Err(Error::InvalidOptions(
             "Margins are 0 to 2000 millimetres.".into(),
         ));
@@ -98,8 +101,9 @@ pub(crate) fn crop(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Er
         ctx.cancel.check()?;
         ctx.step("Cropping", index, total);
         let bytes = read_bounded(input)?;
-        let mut doc = Document::load_mem(&bytes)
-            .map_err(|_| Error::InvalidInput(format!("{} isn't a readable PDF.", display_name(input))))?;
+        let mut doc = Document::load_mem(&bytes).map_err(|_| {
+            Error::InvalidInput(format!("{} isn't a readable PDF.", display_name(input)))
+        })?;
         if doc.is_encrypted() || doc.was_encrypted() {
             return Err(Error::PasswordRequired(
                 "Unlock this PDF first, then crop it.".into(),
@@ -181,7 +185,8 @@ mod tests {
     fn sample(dir: &std::path::Path) -> std::path::PathBuf {
         let mut doc = Document::with_version("1.5");
         let pages_id = doc.new_object_id();
-        let font = doc.add_object(dictionary! {"Type"=>"Font","Subtype"=>"Type1","BaseFont"=>"Helvetica"});
+        let font =
+            doc.add_object(dictionary! {"Type"=>"Font","Subtype"=>"Type1","BaseFont"=>"Helvetica"});
         let mut kids = Vec::new();
         for rotate in [0, 90] {
             let content = doc.add_object(lopdf::Stream::new(
@@ -235,11 +240,17 @@ mod tests {
         assert_eq!(out.file_name().unwrap(), "paper cropped.pdf");
         // Upright page: 595 - 144 wide, 842 - 72 high.
         let (w, h) = visible(out, 0);
-        assert!((w - 451.0).abs() < 0.5 && (h - 770.0).abs() < 0.5, "{w}×{h}");
+        assert!(
+            (w - 451.0).abs() < 0.5 && (h - 770.0).abs() < 0.5,
+            "{w}×{h}"
+        );
         // Rotated page shows 842 across and 595 down: the same trims remove
         // 144 from the displayed width and 72 from the displayed height.
         let (w, h) = visible(out, 1);
-        assert!((w - 698.0).abs() < 0.5 && (h - 523.0).abs() < 0.5, "{w}×{h}");
+        assert!(
+            (w - 698.0).abs() < 0.5 && (h - 523.0).abs() < 0.5,
+            "{w}×{h}"
+        );
         // Which edges moved: upright, top trims the high-y edge and left the
         // low-x edge; a page turned 90° clockwise shows its left edge on top
         // and its bottom edge on the left.
@@ -251,7 +262,11 @@ mod tests {
             .collect();
         let near = |a: [f64; 4], b: [f64; 4]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.1);
         assert!(near(boxes[0], [144.0, 0.0, 595.0, 770.0]), "{:?}", boxes[0]);
-        assert!(near(boxes[1], [72.0, 144.0, 595.0, 842.0]), "{:?}", boxes[1]);
+        assert!(
+            near(boxes[1], [72.0, 144.0, 595.0, 842.0]),
+            "{:?}",
+            boxes[1]
+        );
         assert!(done.notices.iter().any(|n| n.contains("does not delete")));
         assert_eq!(std::fs::read(&pdf).unwrap(), original);
     }
@@ -263,7 +278,11 @@ mod tests {
         let page = [0.0, 0.0, 300.0, 500.0];
         let moved = |rotate| {
             let out = inset(page, top, rotate);
-            let edge = out.iter().zip(page).position(|(a, b)| (a - b).abs() > 1.0).unwrap();
+            let edge = out
+                .iter()
+                .zip(page)
+                .position(|(a, b)| (a - b).abs() > 1.0)
+                .unwrap();
             (edge, (out[edge] - page[edge]).round())
         };
         assert_eq!(moved(0), (3, -72.0), "upper edge");
@@ -285,16 +304,36 @@ mod tests {
         .unwrap();
         let out = &done.outputs[0].path;
         let (w, h) = visible(out, 0);
-        assert!((w - 595.0).abs() < 0.5 && (h - 842.0).abs() < 0.5, "page 1 untouched: {w}×{h}");
+        assert!(
+            (w - 595.0).abs() < 0.5 && (h - 842.0).abs() < 0.5,
+            "page 1 untouched: {w}×{h}"
+        );
         let (w, _) = visible(out, 1);
         assert!(w < 842.0 - 50.0);
-        for bad in [vec![0.0; 4], vec![1.0, 2.0], vec![-1.0, 0.0, 0.0, 0.0], vec![300.0, 0.0, 300.0, 0.0]] {
+        for bad in [
+            vec![0.0; 4],
+            vec![1.0, 2.0],
+            vec![-1.0, 0.0, 0.0, 0.0],
+            vec![300.0, 0.0, 300.0, 0.0],
+        ] {
             assert!(
-                run(&request("pdf-crop", vec![pdf.clone()], options(bad.clone(), None))).is_err(),
+                run(&request(
+                    "pdf-crop",
+                    vec![pdf.clone()],
+                    options(bad.clone(), None)
+                ))
+                .is_err(),
                 "{bad:?}"
             );
         }
-        assert!(run(&request("pdf-crop", vec![pdf], options(vec![5.0; 4], Some("9")))).is_err());
+        assert!(
+            run(&request(
+                "pdf-crop",
+                vec![pdf],
+                options(vec![5.0; 4], Some("9"))
+            ))
+            .is_err()
+        );
         // Nothing was written for refused requests.
         let names: Vec<_> = std::fs::read_dir(dir.path())
             .unwrap()
