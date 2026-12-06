@@ -153,7 +153,7 @@ Known gaps, in priority order:
 5. Native Studio runs of the PDF page numbers and watermark tools, which were
    only exercised through the CLI and engine.
 
-### Website redesign (branch `website-redesign`)
+### Website (core design frozen after PR #49)
 
 Status by verification level:
 
@@ -168,14 +168,20 @@ Status by verification level:
   download selection (with fixture installers), screenshot swapping and the
   mobile menu. Screenshots come from the real Studio interface with the native
   side simulated (`cd website && npm run shots`); recapture after Studio UI changes.
-- **Verified in real app / production-ready:** not claimed. Pages were reviewed
-  visually at 375, 768, 1280 and 1680 px; production deployment is unverified.
+- **Production:** PR #49 is live at filewirl.vercel.app. Checked after deploy:
+  new privacy section, 85 available tools on the home page, no checksum block on
+  the download card, the macOS DMG link and the Studio screenshots return 200.
+- **Known limits:** Studio screenshots are still browser-harness captures with
+  simulated native calls. Replace them with captures from the installed app once
+  the application redesign lands. Windows and Linux downloads are not available.
+- **Rule:** from here the website changes only for screenshots, tool data
+  (`scripts/sync-website-tools.py`), documentation and release information.
 
 ### Not started
 
 Offline OCR and searchable PDF, background removal and upscaling, video-to-GIF,
-thumbnails, audio removal, MP3 output, legacy DOC/PPT, barcode tools, website
-redesign, onboarding, signed updates, Windows and Linux applications.
+thumbnails, audio removal, MP3 output, legacy DOC/PPT, barcode tools,
+onboarding, signed updates, Windows and Linux applications.
 ## Blocked on owner credentials
 
 The update architecture is implemented and tested ([updates](updates.md)), but
