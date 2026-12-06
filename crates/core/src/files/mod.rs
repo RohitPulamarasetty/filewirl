@@ -380,9 +380,9 @@ pub fn family(format: &str) -> FileFamily {
         "docx" | "docm" | "doc" | "odt" | "rtf" | "md" | "txt" | "html" | "epub" => {
             FileFamily::Document
         }
-        "xlsx" | "xlsm" | "xlsb" | "xls" | "ods" => FileFamily::Spreadsheet,
+        "xlsx" | "xlsm" | "xlsb" | "xls" | "ods" | "csv" | "tsv" => FileFamily::Spreadsheet,
         "pptx" | "pptm" | "ppt" | "odp" => FileFamily::Presentation,
-        "csv" | "tsv" | "json" | "jsonl" | "yaml" | "toml" | "xml" => FileFamily::Data,
+        "json" | "jsonl" | "yaml" | "toml" | "xml" => FileFamily::Data,
         "zip" | "tar" | "tar.gz" | "gz" | "7z" | "rar" | "bz2" | "xz" | "tar.bz2" | "tar.xz" => {
             FileFamily::Archive
         }

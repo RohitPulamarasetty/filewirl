@@ -394,7 +394,7 @@
     notices = choice.rejected.map((r) => `${r.name}: ${r.message}`);
     status = files.length ? `${files.length} ${files.length === 1 ? "file" : "files"} ready.` : "";
     // Files from Home pick their own family when none is open yet.
-    if (family.id !== "utilities" && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id)) {
+    if (family.id !== "utilities" && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id || current?.input_formats.includes(f.report.format))) {
       onfamily?.(familyForReport(files[0].report.family));
     }
   }
