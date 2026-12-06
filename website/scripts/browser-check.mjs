@@ -75,8 +75,10 @@ try {
   });
   for (const theme of ["light", "dark"])
     for (const [width, height] of [
-      [1440, 1000],
-      [390, 844],
+      [1680, 1000],
+      [1280, 900],
+      [768, 1024],
+      [375, 812],
       [320, 740],
       [2560, 1440],
     ]) {
@@ -87,7 +89,7 @@ try {
       });
       const page = await context.newPage();
       page.on("pageerror", (error) => errors.push(error.message));
-      for (const document of ["index.html", "features.html"]) {
+      for (const document of ["index.html", "features.html", "download.html", "about.html"]) {
         await page.goto(`${base}/${document}`);
         await ready(page);
         assert.equal(
@@ -103,10 +105,11 @@ try {
         );
         await capture(page, `${theme}-${width}-${document}`);
         if(document==='index.html'){
-          const image=page.locator('.app-frame img').filter({visible:true}).first();
+          const image=page.locator('.screen img').filter({visible:true}).first();
           await image.scrollIntoViewIfNeeded();
           await image.evaluate(el=>el.decode());
-          assert(await image.evaluate(el=>el.naturalWidth>1000));
+          assert((await image.evaluate(el=>el.currentSrc)).includes(`studio-home-${theme}`), 'Screenshot must match the active appearance');
+          assert(await image.evaluate(el=>el.complete && el.naturalWidth>=250));
           assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
         }
         const audit = await new AxeBuilder({ page })
@@ -304,7 +307,7 @@ try {
   // Cards are uniform: an icon, a name and one short line; the full
   // description is the card's title.
   const card = page.locator('.tool-card[data-tool="image-convert"]');
-  assert((await card.getAttribute("title")).length > (await card.locator(".tool-text p").textContent()).length);
+  assert((await card.getAttribute("title")).length > (await card.locator("p").textContent()).length);
   const heights = await page.locator(".tool-card").evaluateAll((els) => new Set(els.filter((e) => e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().height))).size);
   assert.equal(heights, 1, "Tool cards should share one height");
   assert.equal(await page.locator(".tool-card .tool-operation-icon svg").count(), cards);
@@ -314,6 +317,8 @@ try {
   await page.goto(base);
   await ready(page);
   await page.locator("#wirl").scrollIntoViewIfNeeded();
+  // The sample is draggable once its manifest has loaded and labelled it.
+  await page.waitForFunction(() => /KB/.test(document.querySelector("#sample-file").getAttribute("aria-label")));
   assert.equal(
     Math.round((await page.locator(".site-header").boundingBox()).y),
     0,
@@ -423,13 +428,15 @@ try {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.locator("#play-demo").click();
   await page.locator('#demo-scene[data-state="done"]').waitFor();
-  assert.equal(
-    await page.evaluate(
-      () =>
-        document.getAnimations().filter((a) => a.playState === "running")
-          .length,
+  assert.deepEqual(
+    await page.evaluate(() =>
+      document
+        .getAnimations()
+        .filter((a) => a.playState === "running")
+        .map((a) => `${a.transitionProperty ?? a.animationName} on ${a.effect?.target?.tagName}.${a.effect?.target?.className}`),
     ),
-    0,
+    [],
+    "Reduced motion must leave no running animations",
   );
   checks.push(
     "Keyboard selection/reset, animation interruption and reduced motion",
@@ -437,6 +444,8 @@ try {
   const releases = JSON.parse(
     await readFile(resolve(web, "downloads.json"), "utf8"),
   );
+  await page.goto(`${base}/download.html`);
+  await ready(page);
   for (const platform of releases.platforms) {
     await page
       .locator(`input[name="platform"][value="${platform.id}"]`)
@@ -450,6 +459,44 @@ try {
   checks.push(
     "Platform selector offers verified installers and never substitutes a source ZIP",
   );
+  // The download page shows the checksum of the verified installer.
+  await page.locator('input[name="platform"][value="macos"]').check();
+  const macInstaller = releases.platforms.find((p) => p.id === "macos").artifacts[0];
+  assert.equal(await page.locator("#download-sha").textContent(), macInstaller.sha256);
+  assert((await page.locator("#verify-command").textContent()).startsWith("shasum -a 256 ~/Downloads/Filewirl-"));
+  await page.locator('input[name="platform"][value="windows"]').check();
+  assert(await page.locator("#download-checksum").isHidden());
+  checks.push("Download page shows the verified installer's SHA-256 and a verify command only when one exists");
+  // Studio screenshots follow the system setting, a saved choice and the toggle.
+  for (const [system, saved, want] of [
+    ["dark", null, "dark"],
+    ["light", null, "light"],
+    ["light", "dark", "dark"],
+    ["dark", "light", "light"],
+  ]) {
+    const themed = await browser.newContext({ colorScheme: system, viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+    if (saved) await themed.addInitScript((value) => localStorage.setItem("filewirl-theme", value), saved);
+    const shots = await themed.newPage();
+    await shots.goto(base);
+    await shots.waitForFunction((theme) => new RegExp(`studio-home-${theme}`).test(document.querySelector(".hero-stage img").currentSrc), want);
+    if (!saved) {
+      await shots.locator(".theme-toggle").click();
+      const flipped = want === "dark" ? "light" : "dark";
+      await shots.waitForFunction((theme) => new RegExp(`studio-home-${theme}`).test(document.querySelector(".hero-stage img").currentSrc), flipped);
+    }
+    await themed.close();
+  }
+  checks.push("Screenshots swap between real light and dark captures with the system setting, a saved choice and the manual toggle");
+  await page.goto(base);
+  await ready(page);
+  const tab = page.getByRole("tab", { name: "Search" });
+  await tab.scrollIntoViewIfNeeded();
+  await tab.click();
+  assert(await page.locator("#panel-search").isVisible());
+  assert(await page.locator("#panel-home").isHidden());
+  await tab.press("ArrowRight");
+  assert.equal(await page.getByRole("tab", { name: "Home" }).getAttribute("aria-selected"), "true");
+  checks.push("Studio screenshot tabs switch panels by click and keyboard");
   await context.close();
   // Installer selection is exercised with download responses, without publishing fixtures.
   for (const [platformId, platformName, extension] of [
@@ -492,7 +539,7 @@ try {
         },
       }),
     );
-    await installerPage.goto(base);
+    await installerPage.goto(`${base}/download.html`);
     await installerPage
       .locator(`input[name="platform"][value="${platformId}"]:checked`)
       .waitFor();
@@ -619,6 +666,16 @@ try {
   );
   await capture(mobile, "workflow-mobile");
   checks.push("Workflow FAQ supports touch and native keyboard disclosure");
+  await mobile.goto(base);
+  await ready(mobile);
+  assert.equal(await mobile.locator("#site-menu").evaluate((el) => getComputedStyle(el).visibility), "hidden");
+  await mobile.locator(".menu-button").tap();
+  assert.equal(await mobile.locator(".menu-button").getAttribute("aria-expanded"), "true");
+  await mobile.locator("#site-menu a").first().waitFor({ state: "visible" });
+  await capture(mobile, "menu-mobile");
+  await mobile.locator("#site-menu").getByRole("link", { name: "About", exact: true }).tap();
+  await mobile.waitForURL("**/about.html");
+  checks.push("Mobile menu opens, lists the pages and navigates");
   await touch.close();
   assert.deepEqual(errors, []);
   console.log(checks.map((s) => `✓ ${s}`).join("\n"));

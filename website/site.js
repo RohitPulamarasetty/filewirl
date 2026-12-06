@@ -46,6 +46,7 @@ const downloads = document.querySelector("[data-downloads]");
 if (downloads) {
   const primary = document.querySelector("#download-primary");
   const file = document.querySelector("#download-file");
+  const checksum = document.querySelector("#download-checksum");
   function disableDownload() {
     primary.removeAttribute("href");
     primary.removeAttribute("download");
@@ -55,6 +56,7 @@ if (downloads) {
       "Download unavailable for the selected platform",
     );
     file.hidden = true;
+    checksum.hidden = true;
   }
   primary.addEventListener("click", (event) => {
     if (primary.getAttribute("aria-disabled") === "true")
@@ -125,6 +127,10 @@ if (downloads) {
           );
           file.textContent = `${artifact.format} · ${artifact.architecture} · ${(artifact.bytes / 1024 / 1024).toFixed(1)} MB · ${artifact.version}`;
           file.hidden = false;
+          document.querySelector("#download-sha").textContent = artifact.sha256;
+          document.querySelector("#verify-command").textContent =
+            `shasum -a 256 ~/Downloads/${new URL(artifact.url).pathname.split("/").pop()}`;
+          checksum.hidden = platform.id !== "macos";
         }
         primary.querySelector("span").textContent = "Download";
       }
@@ -139,8 +145,8 @@ if (downloads) {
         image.className = "brand-icon";
         image.src = platform.icon;
         image.alt = "";
-        image.width = 24;
-        image.height = 24;
+        image.width = 28;
+        image.height = 28;
         image.draggable = false;
         const name = document.createElement("span");
         name.textContent = platform.name;
@@ -188,3 +194,71 @@ for (const info of document.querySelectorAll(".preview-info")) {
     if (!info.contains(event.target)) info.open = false;
   });
 }
+
+// Mobile menu: links stay visible without script; with it they fold into a panel.
+(() => {
+  const button = document.querySelector(".menu-button");
+  const menu = document.querySelector("#site-menu");
+  if (!button || !menu) return;
+  const set = (open) => {
+    document.documentElement.classList.toggle("nav-open", open);
+    button.setAttribute("aria-expanded", String(open));
+    button.setAttribute("aria-label", open ? "Close menu" : "Menu");
+  };
+  button.addEventListener("click", () =>
+    set(button.getAttribute("aria-expanded") !== "true"),
+  );
+  menu.addEventListener("click", (event) => {
+    if (event.target.closest("a")) set(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && button.getAttribute("aria-expanded") === "true") {
+      set(false);
+      button.focus();
+    }
+  });
+  matchMedia("(min-width: 881px)").addEventListener("change", () => set(false));
+})();
+
+// Studio screenshot tabs. Without script every screen is shown in turn.
+(() => {
+  const root = document.querySelector("[data-showcase]");
+  if (!root) return;
+  const panels = [...root.querySelectorAll(".showcase-panel")];
+  const list = root.querySelector('[role="tablist"]');
+  const tabs = panels.map((panel, index) => {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.role = "tab";
+    tab.id = `tab-${panel.id}`;
+    tab.textContent = panel.dataset.title;
+    tab.setAttribute("aria-controls", panel.id);
+    panel.setAttribute("role", "tabpanel");
+    panel.setAttribute("aria-labelledby", tab.id);
+    tab.addEventListener("click", () => select(index));
+    tab.addEventListener("keydown", (event) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      if (step === undefined) return;
+      event.preventDefault();
+      const next = (index + step + tabs.length) % tabs.length;
+      select(next);
+      tabs[next].focus();
+    });
+    list.append(tab);
+    return tab;
+  });
+  function select(selected) {
+    tabs.forEach((tab, index) => {
+      tab.setAttribute("aria-selected", String(index === selected));
+      tab.tabIndex = index === selected ? 0 : -1;
+      panels[index].hidden = index !== selected;
+    });
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      panels[selected].animate(
+        [{ opacity: 0, translate: "0 14px" }, { opacity: 1, translate: "0 0" }],
+        { duration: 450, easing: "cubic-bezier(.2,.8,.2,1)" },
+      );
+  }
+  list.hidden = false;
+  select(0);
+})();
