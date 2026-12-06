@@ -121,9 +121,12 @@ Known gaps, in priority order:
 
 1. Large CSV streaming. Tables are read whole (up to 2 GiB); a streaming
    reader with progress would remove that ceiling.
-2. Spreadsheet transformations: filter, sort, select and reorder columns,
-   rename columns, find and replace, transpose, date standardisation, missing
-   values, CSV formula-injection policy on export.
+2. Spreadsheet transformations beyond the table editor (`sheet-edit`, which
+   does column choice and rename, find and replace, filter, sort, fill, trim,
+   remove empty and repeated rows, transpose and CSV formula protection):
+   reordering columns in Studio (the engine already honours the order given),
+   date standardisation, splitting and joining columns, and a preview of the
+   edited result rather than the original.
 3. Formulas are flattened to values; preserving them in XLSX output needs the
    formula text from calamine and a writer option.
 4. Settings audit of every other tool, using the spreadsheet workspace as the

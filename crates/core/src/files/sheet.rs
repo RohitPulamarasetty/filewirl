@@ -278,7 +278,7 @@ pub(crate) struct Table {
 
 /// True when a quoted field is opened and never closed, which makes the rest of
 /// the file read as one cell.
-fn has_unclosed_quote(text: &str, delimiter: u8) -> bool {
+pub(crate) fn has_unclosed_quote(text: &str, delimiter: u8) -> bool {
     let b = text.as_bytes();
     let (mut in_quotes, mut at_start, mut i) = (false, true, 0);
     while i < b.len() {
@@ -587,7 +587,7 @@ fn delimited(sheet: &Sheet, delimiter: u8) -> Result<Vec<u8>, Error> {
         .map_err(|e| Error::InvalidOptions(e.to_string()))
 }
 
-fn json(sheets: &[Sheet], header: bool) -> serde_json::Value {
+pub(crate) fn json(sheets: &[Sheet], header: bool) -> serde_json::Value {
     let table = |sheet: &Sheet| -> serde_json::Value {
         if header && !sheet.rows.is_empty() {
             let width = sheet.rows.iter().map(Vec::len).max().unwrap_or(0);

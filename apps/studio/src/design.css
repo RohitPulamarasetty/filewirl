@@ -3993,3 +3993,19 @@ h1[tabindex="-1"]:focus,
   border-bottom: 1px solid var(--line, rgba(127, 127, 127, 0.18));
 }
 .table-scroll th { position: sticky; top: 0; background: var(--surface); font-weight: 600; }
+
+/* Table editor: grouped settings and per-column rows. */
+.edit-group {
+  margin: var(--s-3) 0;
+  padding: var(--s-3);
+  border: 1px solid var(--line, var(--border, currentColor));
+  border-radius: var(--r-2, 10px);
+  min-inline-size: 0;
+}
+.edit-group legend { padding-inline: 6px; font-size: var(--t-xs); font-weight: 600; }
+.edit-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; margin: 4px 0; }
+.edit-col input:not([type="checkbox"]) { min-width: 0; }
+.edit-col input:not([type="checkbox"]) {
+  width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 6px;
+  color: var(--ink); background: var(--surface);
+}
