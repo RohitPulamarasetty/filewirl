@@ -1,0 +1,112 @@
+// Download page. Everything shown here, including versions, installers,
+// architectures, sizes and install steps, comes from downloads.json, so a new
+// release only needs that file to change.
+(async () => {
+  const root = document.querySelector("[data-downloads]");
+  if (!root) return;
+  const release = window.FilewirlRelease;
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  const title = document.querySelector("#download-platform");
+  const tag = document.querySelector("#release-tag");
+  const explanation = document.querySelector("#download-explanation");
+  const builds = document.querySelector("#download-builds");
+  const install = document.querySelector("#download-install");
+  const steps = document.querySelector("#download-steps");
+  const requirements = document.querySelector("#download-requirements");
+  const options = document.querySelector("#platform-options");
+  const releases = "https://github.com/RohitPulamarasetty/filewirl/releases";
+
+  const data = await release.data;
+  if (!data) {
+    explanation.textContent = "Download information could not be loaded. Check GitHub Releases and try again.";
+    return;
+  }
+  const detected = release.platformOf();
+  // The CPU family is only exposed to scripts as a hint; fall back to the first listed build.
+  let architecture = null;
+  try {
+    const hints = await navigator.userAgentData?.getHighEntropyValues(["architecture"]);
+    architecture = { arm: "arm64", x86: "x64" }[hints?.architecture] ?? null;
+  } catch {}
+  const available = (platform) => platform.artifacts.filter((a) => release.verifiedInstaller(platform, a));
+
+  function choose(id) {
+    const platform = data.platforms.find((p) => p.id === id) ?? data.platforms[0];
+    const list = available(platform);
+    const best = list.find((a) => a.arch?.includes(architecture)) ?? list[0];
+    const ordered = best ? [best, ...list.filter((a) => a !== best)] : [];
+    title.textContent = `Filewirl for ${platform.name}`;
+    tag.textContent = best ? `${best.version}${best.development ? " · developer preview" : ""}` : "";
+    explanation.textContent = best ? platform.description : platform.unavailable;
+    requirements.textContent = platform.requirements ?? "";
+    requirements.hidden = !platform.requirements;
+    builds.replaceChildren();
+    if (!ordered.length) {
+      builds.append(el("p", "build-pending", `No ${platform.name} installer has been published yet.`));
+      const follow = el("a", "button button-secondary button-small", "Follow releases on GitHub");
+      follow.href = releases;
+      follow.style.marginTop = "14px";
+      builds.append(follow);
+    }
+    ordered.forEach((artifact, index) => {
+      const row = el("div", "build");
+      const info = el("div", "build-info");
+      info.append(
+        el("b", "", `${artifact.format} · ${artifact.architecture}`),
+        el("span", "", `${release.megabytes(artifact.bytes)} · ${artifact.version}${artifact === best && list.length > 1 ? " · recommended for this computer" : ""}`),
+      );
+      const link = el("a", `button ${index === 0 ? "button-primary" : "button-secondary"}`);
+      link.href = artifact.url;
+      link.setAttribute("download", "");
+      link.setAttribute("aria-label", `Download Filewirl for ${platform.name}, ${artifact.architecture}`);
+      if (index === 0) link.id = "download-primary";
+      link.innerHTML = '<svg viewBox="0 0 24 24" data-motion="download" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg>';
+      link.append(el("span", "", "Download"));
+      row.append(info, link);
+      builds.append(row);
+    });
+    const guide = ordered.length ? (platform.install ?? []) : [];
+    install.hidden = !guide.length;
+    document.querySelector("#install-heading").textContent = `Install on ${platform.name}`;
+    steps.replaceChildren(
+      ...guide.map(([heading, text]) => {
+        const item = el("li");
+        item.append(el("b", "", heading), ` ${text}`);
+        return item;
+      }),
+    );
+    history.replaceState(null, "", `#${platform.id}`);
+  }
+
+  const wanted = location.hash.slice(1);
+  const initial = data.platforms.some((p) => p.id === wanted) ? wanted : detected ?? data.platforms[0].id;
+  for (const platform of data.platforms) {
+    const label = el("label", "platform-option");
+    const radio = el("input");
+    radio.type = "radio";
+    radio.name = "platform";
+    radio.value = platform.id;
+    radio.checked = platform.id === initial;
+    const icon = el("img", "brand-icon");
+    Object.assign(icon, { src: platform.icon, alt: "", width: 30, height: 30, draggable: false });
+    const text = el("span");
+    const list = available(platform);
+    text.append(
+      el("b", "", platform.name),
+      el("small", "", list.length ? [...new Set(list.map((a) => a.architecture))].join(", ") : "Not published yet"),
+    );
+    label.append(radio, icon, text);
+    options.append(label);
+    radio.addEventListener("change", () => choose(platform.id));
+  }
+  if (detected) {
+    const name = data.platforms.find((p) => p.id === detected)?.name;
+    if (name) document.querySelector("#platform-hint").textContent = `${name} detected. You can choose another computer.`;
+  }
+  choose(initial);
+})();
