@@ -72,11 +72,7 @@ pub struct ProcessingPlan {
 
 /// Choose limits for a batch. `per_job_memory` is the caller's estimate of the
 /// peak memory one worker needs for the largest file in the batch.
-pub fn plan(
-    mode: PerformanceMode,
-    system: SystemResources,
-    per_job_memory: u64,
-) -> ProcessingPlan {
+pub fn plan(mode: PerformanceMode, system: SystemResources, per_job_memory: u64) -> ProcessingPlan {
     let per_job = per_job_memory.max(16 * MIB);
     let total = system.total_memory.unwrap_or(ASSUMED_MEMORY);
     // Free memory is a better guide than installed memory, but never trust a
@@ -92,7 +88,9 @@ pub fn plan(
         PerformanceMode::Automatic => ProcessingPlan {
             // Leave a core for the interface and cap at four: beyond that,
             // disks and memory bandwidth, not cores, limit most file work.
-            workers: (cpus.saturating_sub(1)).clamp(1, 4).min(by_memory(RESERVED_MEMORY)),
+            workers: (cpus.saturating_sub(1))
+                .clamp(1, 4)
+                .min(by_memory(RESERVED_MEMORY)),
             preview_edge: if total < 6 * 1024 * MIB { 1280 } else { 2048 },
         },
         PerformanceMode::MaxPerformance => ProcessingPlan {
@@ -109,7 +107,14 @@ fn memory() -> (Option<u64>, Option<u64>) {
     };
     let field = |name: &str| {
         text.lines()
-            .find_map(|line| line.strip_prefix(name)?.trim().strip_suffix("kB")?.trim().parse::<u64>().ok())
+            .find_map(|line| {
+                line.strip_prefix(name)?
+                    .trim()
+                    .strip_suffix("kB")?
+                    .trim()
+                    .parse::<u64>()
+                    .ok()
+            })
             .map(|kb| kb * 1024)
     };
     (field("MemTotal:"), field("MemAvailable:"))
@@ -141,7 +146,8 @@ fn memory() -> (Option<u64>, Option<u64>) {
 #[cfg(target_os = "macos")]
 fn mach_available() -> Option<u64> {
     let mut stats: libc::vm_statistics64 = unsafe { std::mem::zeroed() };
-    let mut count = (std::mem::size_of::<libc::vm_statistics64>() / std::mem::size_of::<libc::integer_t>())
+    let mut count = (std::mem::size_of::<libc::vm_statistics64>()
+        / std::mem::size_of::<libc::integer_t>())
         as libc::mach_msg_type_number_t;
     // SAFETY: `stats` is a writable vm_statistics64 and `count` is its length in words.
     #[allow(deprecated)]
@@ -157,7 +163,9 @@ fn mach_available() -> Option<u64> {
         return None;
     }
     let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) }.max(0) as u64;
-    let pages = u64::from(stats.free_count) + u64::from(stats.inactive_count) + u64::from(stats.speculative_count);
+    let pages = u64::from(stats.free_count)
+        + u64::from(stats.inactive_count)
+        + u64::from(stats.speculative_count);
     Some(pages * page)
 }
 
@@ -202,13 +210,21 @@ mod tests {
 
     #[test]
     fn resource_saver_is_always_one_worker_with_smaller_previews() {
-        let plan = plan(PerformanceMode::ResourceSaver, machine(32, 64, 60), 50 * MIB);
+        let plan = plan(
+            PerformanceMode::ResourceSaver,
+            machine(32, 64, 60),
+            50 * MIB,
+        );
         assert_eq!((plan.workers, plan.preview_edge), (1, 1024));
     }
 
     #[test]
     fn maximum_uses_cores_but_still_respects_memory() {
-        let big = plan(PerformanceMode::MaxPerformance, machine(8, 32, 28), 100 * MIB);
+        let big = plan(
+            PerformanceMode::MaxPerformance,
+            machine(8, 32, 28),
+            100 * MIB,
+        );
         assert_eq!(big.workers, 8);
         let tight = plan(PerformanceMode::MaxPerformance, machine(8, 4, 1), 600 * MIB);
         assert_eq!(tight.workers, 1);
@@ -216,7 +232,11 @@ mod tests {
 
     #[test]
     fn unknown_memory_is_treated_carefully() {
-        let unknown = SystemResources { cpus: 8, total_memory: None, available_memory: None };
+        let unknown = SystemResources {
+            cpus: 8,
+            total_memory: None,
+            available_memory: None,
+        };
         let plan = plan(PerformanceMode::Automatic, unknown, 800 * MIB);
         assert_eq!(plan.workers, 1);
         assert_eq!(plan.preview_edge, 1280);
@@ -224,7 +244,11 @@ mod tests {
 
     #[test]
     fn a_reading_above_installed_memory_is_not_trusted() {
-        let odd = SystemResources { cpus: 8, total_memory: Some(4 * 1024 * MIB), available_memory: Some(64 * 1024 * MIB) };
+        let odd = SystemResources {
+            cpus: 8,
+            total_memory: Some(4 * 1024 * MIB),
+            available_memory: Some(64 * 1024 * MIB),
+        };
         assert_eq!(plan(PerformanceMode::Automatic, odd, 1000 * MIB).workers, 3);
     }
 
