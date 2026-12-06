@@ -358,6 +358,24 @@
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-pdf-watermark\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#7c4ff0\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-pdf-watermark)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 5s4.8 4.9 4.8 8.1a4.8 4.8 0 0 1-9.6 0C7.2 9.9 12 5 12 5Z\" fill=\"#fff\" fill-opacity=\".38\" /> <path d=\"M10.3 13.6a1.9 1.9 0 0 0 1.9 1.8\" /></g></svg>"
         },
         {
+          "id": "pdf-text",
+          "name": "Extract PDF text",
+          "description": "Save the text stored in a PDF as plain text, Markdown or JSON, page by page, for all pages or a range. Scanned pages hold pictures, not text, and are reported as empty.",
+          "status": "source",
+          "icon": "text",
+          "short": "Save a PDF’s text as TXT, Markdown or JSON.",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-pdf-text\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#475569\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-pdf-text)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 7.2V5.8h12v1.4M12 5.8v12.4M9.6 18.2h4.8\" stroke-width=\"2\" /></g></svg>"
+        },
+        {
+          "id": "pdf-crop",
+          "name": "Crop PDF",
+          "description": "Trim margins from every page or a chosen range, measured on the page as you see it. Cropping hides the edges but does not delete what is in them.",
+          "status": "source",
+          "icon": "crop",
+          "short": "Trim margins from PDF pages.",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-pdf-crop\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#e0820a\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-pdf-crop)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9\" y=\"9\" width=\"6\" height=\"6\" fill=\"#fff\" fill-opacity=\".4\" stroke=\"none\" /> <path d=\"M8.5 4.8v10.7h10.7M4.8 8.5h10.7v10.7\" /></g></svg>"
+        },
+        {
           "id": "pdf-ocr",
           "name": "OCR scanned pages",
           "description": "Recognize text using an optional offline OCR engine.",
@@ -421,6 +439,15 @@
           "icon": "audio",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-video-audio\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0d9488\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-video-audio)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5.4 10.6v2.8M8.4 8.2v7.6M11.4 5.6v12.8M14.4 8.8v6.4M17.4 7.4v9.2M20 10.8v2.4\" stroke-width=\"2\" /></g></svg>",
           "short": "Save a video’s soundtrack as M4A, WAV or FLAC."
+        },
+        {
+          "id": "video-mute",
+          "name": "Remove sound from video",
+          "description": "Save a silent copy of an MP4, MOV, M4V or 3GP movie without re-encoding the picture. The sound is removed from the file, not just switched off.",
+          "status": "source",
+          "icon": "video",
+          "short": "Save a silent copy of a video.",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-video-mute\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#6d28d9\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-video-mute)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.6\" y=\"6.4\" width=\"11\" height=\"11.2\" rx=\"2\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m15.6 10.6 3.8-2.2v7.2l-3.8-2.2\" /> <path d=\"m8.8 9.6 3.4 2.4-3.4 2.4Z\" fill=\"#6d28d9\" stroke=\"#6d28d9\" stroke-width=\"1\" /></g></svg>"
         },
         {
           "id": "video-gif",
@@ -1699,6 +1726,50 @@
       "output": "A new PDF"
     },
     {
+      "id": "pdf-text",
+      "title": "Extract PDF text",
+      "description": "Save the text in a PDF as plain text, Markdown or JSON, page by page.",
+      "group": "Documents",
+      "category": "documents",
+      "categories": [
+        "documents",
+        "pdf"
+      ],
+      "icon": "text",
+      "keywords": "pdf text extract copy txt markdown json selectable",
+      "input_formats": [
+        "pdf"
+      ],
+      "output_formats": [
+        "txt",
+        "md",
+        "json"
+      ],
+      "animation": "any",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-pdf-text\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#475569\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-pdf-text)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 7.2V5.8h12v1.4M12 5.8v12.4M9.6 18.2h4.8\" stroke-width=\"2\" /></g></svg>",
+      "output": "Text, Markdown, JSON"
+    },
+    {
+      "id": "pdf-crop",
+      "title": "Crop PDF",
+      "description": "Trim margins from every page or a chosen range.",
+      "group": "Documents",
+      "category": "documents",
+      "categories": [
+        "documents",
+        "pdf"
+      ],
+      "icon": "crop",
+      "keywords": "pdf crop trim margins whitespace cut edges page size",
+      "input_formats": [
+        "pdf"
+      ],
+      "output_formats": [],
+      "animation": "any",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-pdf-crop\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#e0820a\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-pdf-crop)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9\" y=\"9\" width=\"6\" height=\"6\" fill=\"#fff\" fill-opacity=\".4\" stroke=\"none\" /> <path d=\"M8.5 4.8v10.7h10.7M4.8 8.5h10.7v10.7\" /></g></svg>",
+      "output": "A new PDF"
+    },
+    {
       "id": "pdf-unlock",
       "title": "Unlock PDF",
       "description": "Save a copy without its password, using the password you know.",
@@ -2390,6 +2461,28 @@
       "animation": "any",
       "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-video-audio\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0d9488\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-video-audio)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5.4 10.6v2.8M8.4 8.2v7.6M11.4 5.6v12.8M14.4 8.8v6.4M17.4 7.4v9.2M20 10.8v2.4\" stroke-width=\"2\" /></g></svg>",
       "output": "WAV, FLAC, M4A (AAC), Apple Lossless, AAC, AIFF, CAF"
+    },
+    {
+      "id": "video-mute",
+      "title": "Remove sound from video",
+      "description": "Save a silent copy of a video without re-encoding the picture.",
+      "group": "Video",
+      "category": "video",
+      "categories": [
+        "video"
+      ],
+      "icon": "video",
+      "keywords": "mute remove audio sound from video silent soundless strip audio track mp4 mov without sound",
+      "input_formats": [
+        "mp4",
+        "mov",
+        "m4v",
+        "3gp"
+      ],
+      "output_formats": [],
+      "animation": "any",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-video-mute\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#6d28d9\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-video-mute)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.6\" y=\"6.4\" width=\"11\" height=\"11.2\" rx=\"2\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m15.6 10.6 3.8-2.2v7.2l-3.8-2.2\" /> <path d=\"m8.8 9.6 3.4 2.4-3.4 2.4Z\" fill=\"#6d28d9\" stroke=\"#6d28d9\" stroke-width=\"1\" /></g></svg>",
+      "output": "New image copies or an on-screen report"
     },
     {
       "id": "checksum",
