@@ -323,6 +323,14 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "merge combine workbooks sheets excel xlsx csv into one workbook tabs",
         ),
         (
+            "sheet-edit",
+            "Edit a table",
+            "Choose and rename columns, filter and sort rows, find and replace, fill gaps, remove duplicates or flip rows and columns. Values stay exactly as written.",
+            "Spreadsheets",
+            "sheet",
+            "edit table csv xlsx columns rename filter sort find replace transpose dedupe clean fill missing rows",
+        ),
+        (
             "csv-merge",
             "Merge CSV files",
             "Stack CSV or TSV files into one, matching columns by header.",
@@ -609,7 +617,7 @@ fn categories_of(id: &str, group: &str) -> Vec<&'static str> {
         "office-media" => &["presentations", "spreadsheets"],
         "slides-convert" => &["documents"],
         "ebook-convert" => &[],
-        "sheet-convert" | "csv-merge" | "csv-split" | "csv-clean" => &["data"],
+        "sheet-convert" | "sheet-edit" | "csv-merge" | "csv-split" | "csv-clean" => &["data"],
         "data-convert" => &["spreadsheets"],
         "video-audio" => &["audio"],
         "base64" | "checksum" => &[],
