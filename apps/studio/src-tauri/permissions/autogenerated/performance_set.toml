@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-performance-set"
+description = "Enables the performance_set command without any pre-configured scope."
+commands.allow = ["performance_set"]
+
+[[permission]]
+identifier = "deny-performance-set"
+description = "Denies the performance_set command without any pre-configured scope."
+commands.deny = ["performance_set"]

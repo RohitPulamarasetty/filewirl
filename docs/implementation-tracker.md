@@ -30,13 +30,21 @@ These are single-machine measurements, not guarantees for older hardware.
 
 ## Findings and priorities
 
-1. **No resource governance (high).** Batches run one file at a time
-   (`workspace.rs`, the per-file loop near line 2275), so large batches are slow
-   on fast machines, and there is no memory estimate or user-facing performance
-   preference. Workers get a scrubbed environment but no memory limit.
-   *Started:* `crates/core/src/resources.rs` plans workers and preview size from
-   cores and free memory for Automatic, Resource saver and Maximum modes
-   (unit-tested, not yet wired into Studio, CLI or Settings).
+1. **Resource governance (high) — wired, partly verified.** The planner in
+   `crates/core/src/resources.rs` now drives Studio batches, the CLI
+   (`filewirl convert --performance`, `filewirl resources`), the worker gate
+   (a slot semaphore, `FILEWIRL_WORKER_SLOTS`, replacing the old system-wide
+   single lock), preview size, and a Settings → Performance choice (Automatic,
+   Resource saver, Maximum performance). Output files are byte-identical in
+   every mode and keep input order. Measured on an 8-core Mac with a release
+   CLI: saver 4.9 s, automatic 1.3 s, maximum 0.9 s for the same batch.
+   Tests: core, CLI end-to-end for all three modes, Studio backend, and a
+   browser contract (`scripts/check-performance-ui.mjs`).
+   *Open:* memory detection on Windows and Linux beyond `/proc/meminfo`;
+   counting WebView helper processes in the plan; non-image batches (PDF,
+   documents) do not use the planner yet; nothing measured on a 2-core/4 GB
+   machine. macOS `time -l` peak figures are inflated by the malloc cache; use
+   `MallocLargeCache=0` when measuring.
 2. **Compatibility floor unknown (high).** macOS 13 is set by choice, not by a
    measured dependency. Next: find the lowest macOS the Tauri shell, Swift Wirl
    app and ImageIO paths allow. Windows and Linux Studio builds do not exist yet.
@@ -61,4 +69,7 @@ These are single-machine measurements, not guarantees for older hardware.
 
 - Recovered the competitor research notes (`docs/competitor-research.md`).
 - Website corrections merged (PRs #49, #50, #52).
-- Added the unit-tested resource planner (see finding 1).
+- Added the unit-tested resource planner and wired it into Studio, the CLI,
+  the worker gate and Settings (see finding 1).
+- Added `scripts/merge-when-green.py`: merges only when every check has
+  finished successfully on the PR's current head; a timeout is a failure.

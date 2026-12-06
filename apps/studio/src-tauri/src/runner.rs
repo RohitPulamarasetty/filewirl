@@ -4,15 +4,26 @@ use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 #[derive(Default)]
 pub struct ActiveJob {
     cancelled: Cancellation,
     child: Mutex<Option<Child>>,
+    /// How many worker processes the job may run at once (0 means one).
+    slots: AtomicUsize,
 }
 impl ActiveJob {
+    pub fn set_slots(&self, slots: usize) {
+        self.slots.store(slots, Ordering::Release);
+    }
+    fn slots(&self) -> usize {
+        self.slots.load(Ordering::Acquire).max(1)
+    }
     pub fn cancelled(&self) -> bool {
         self.cancelled.check().is_err()
     }
@@ -432,6 +443,7 @@ fn execute_coded<T: serde::de::DeserializeOwned>(
         .find(|path| path.is_file())
         .ok_or_else(|| plain("The bundled processing engine is missing.".into()))?;
     let mut child = worker_command(&executable, &std::env::temp_dir())
+        .env("FILEWIRL_WORKER_SLOTS", job.slots().to_string())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

@@ -1202,3 +1202,92 @@ fn tool_command_runs_file_tools_with_relative_paths_and_lists_them() {
         "PDF tools have their own commands"
     );
 }
+#[test]
+fn every_performance_mode_gives_identical_files_in_input_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut inputs = Vec::new();
+    for index in 0..6u8 {
+        let path = dir.path().join(format!("photo{index}.png"));
+        let mut picture = image::RgbImage::new(64 + u32::from(index), 48);
+        for (x, y, pixel) in picture.enumerate_pixels_mut() {
+            *pixel = image::Rgb([(x * 3) as u8 ^ index, (y * 5) as u8, index * 40]);
+        }
+        picture.save(&path).unwrap();
+        inputs.push(path);
+    }
+    let mut outputs = Vec::new();
+    for mode in ["resource-saver", "automatic", "maximum"] {
+        let folder = dir.path().join(mode);
+        std::fs::create_dir(&folder).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+            .arg("convert")
+            .args(&inputs)
+            .args([
+                "--to",
+                "jpeg",
+                "--performance",
+                mode,
+                "--json",
+                "--output-dir",
+            ])
+            .arg(&folder)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{mode}: {}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+        let payload: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        let names: Vec<_> = payload["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| {
+                std::path::Path::new(r["result"]["output"].as_str().unwrap())
+                    .file_name()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect();
+        let expected: Vec<_> = (0..6)
+            .map(|i| std::ffi::OsString::from(format!("photo{i}.jpg")))
+            .collect();
+        assert_eq!(
+            names, expected,
+            "{mode} must report files in the order given"
+        );
+        outputs.push(
+            names
+                .iter()
+                .map(|name| std::fs::read(folder.join(name)).unwrap())
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert_eq!(
+        outputs[0], outputs[1],
+        "resource saver and automatic differ"
+    );
+    assert_eq!(outputs[0], outputs[2], "resource saver and maximum differ");
+}
+
+#[test]
+fn resources_command_reports_limits_per_mode() {
+    let run = |mode: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+            .args(["resources", "--performance", mode])
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
+    };
+    let saver = run("resource-saver");
+    assert_eq!(saver["workers"], 1);
+    assert!(run("automatic")["workers"].as_u64().unwrap() >= 1);
+    assert!(run("maximum")["cpus"].as_u64().unwrap() >= 1);
+    let bad = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .args(["resources", "--performance", "turbo"])
+        .output()
+        .unwrap();
+    assert!(!bad.status.success());
+}

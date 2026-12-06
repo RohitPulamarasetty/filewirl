@@ -305,7 +305,7 @@ struct Workspace {
     smoke_image_pdf: bool,
     smoke_format: Option<Format>,
 }
-#[derive(Clone, Copy, Default)]
+#[derive(PartialEq, Clone, Copy, Default)]
 enum SmokeMode {
     #[default]
     Convert,
@@ -1639,6 +1639,11 @@ async fn preview_edits(
     progress: Channel<Progress>,
 ) -> Result<EditPreview, String> {
     options.validate(format).map_err(|e| e.to_string())?;
+    // Smaller previews in Resource saver; the saved file is never affected.
+    let edge = app
+        .state::<crate::performance::Performance>()
+        .plan(0)
+        .preview_edge;
     let attachments = attachments.unwrap_or_default();
     if attachments.output_directory_id.is_some() {
         return Err("Edit previews do not use an export folder.".into());
@@ -1717,10 +1722,10 @@ async fn preview_edits(
                 let job = ActiveJob::default();
                 Some(format!(
                     "data:image/png;base64,{}",
-                    runner::preview(&done.output, 2048, 2048, &job)?
+                    runner::preview(&done.output, edge as u16, edge as u16, &job)?
                 ))
             } else {
-                match filewirl_core::make_preview(&done.output, 2048, 2048, worker.cancellation()) {
+                match filewirl_core::make_preview(&done.output, edge, edge, worker.cancellation()) {
                     Ok(preview) => Some(format!(
                         "data:image/png;base64,{}",
                         STANDARD.encode(preview.png)
@@ -2265,22 +2270,38 @@ async fn run_job(
         .smoke_receipt
         .as_ref()
         .and_then(|_| app.get_webview_window("studio"));
+    // Files processed at once follow the person's performance preference and
+    // the largest image in the batch. Smoke runs stay strictly sequential so
+    // their staged cancel and close hooks keep their meaning.
+    let largest = files
+        .iter()
+        .map(|file| crate::performance::image_memory_estimate(file.info.width, file.info.height))
+        .max()
+        .unwrap_or(0);
+    let workers = if smoke_mode == SmokeMode::Convert && observed.is_none() {
+        app.state::<crate::performance::Performance>()
+            .plan(largest)
+            .workers
+            .min(files.len())
+            .max(1)
+    } else {
+        1
+    };
+    worker.set_slots(workers);
     let computation = tauri::async_runtime::spawn_blocking(move || {
-        let mut result = JobResults {
-            results: Vec::new(),
-            failures: Vec::new(),
-            cancelled: false,
-        };
-        let mut outputs = Vec::new();
-        for (index, file) in files.into_iter().enumerate() {
+        enum Outcome {
+            Done(ResultFile, PathBuf),
+            Failed(Failure),
+            Cancelled,
+        }
+        let total = files.len();
+        let queue = Mutex::new(files.into_iter().enumerate());
+        let finished: Mutex<Vec<(usize, Outcome)>> = Mutex::new(Vec::new());
+        let process = |index: usize, file: Selected| -> Outcome {
             let mut options = options.clone();
             options.name_index += index as u32;
             if let Some(areas) = redactions.get(&file.id) {
                 options.redactions.clone_from(areas);
-            }
-            if worker.cancelled() {
-                result.cancelled = true;
-                break;
             }
             match runner::convert(
                 &file.path,
@@ -2315,11 +2336,10 @@ async fn run_job(
                         || done.output == file.path
                         || !done.output.is_file()
                     {
-                        result.failures.push(Failure {
+                        return Outcome::Failed(Failure {
                             name: file.name,
                             message: "The output location could not be validated.".into(),
                         });
-                        continue;
                     }
                     let id = Uuid::new_v4().to_string();
                     let name = done
@@ -2328,34 +2348,71 @@ async fn run_job(
                         .unwrap_or_default()
                         .to_string_lossy()
                         .into();
-                    result.results.push(ResultFile {
-                        webp_compression: done.webp_compression,
-                        quality: done.quality,
-                        gif_transparency: done.gif_transparency,
-                        icon_images: done.icon_images,
-                        png_compression: done.png_compression,
-                        metadata_retained: done.metadata_retained,
-                        id: id.clone(),
-                        name,
-                        input_name: file.name,
-                        input_id: file.id,
-                        bytes: done.output_bytes,
-                        width: done.width,
-                        height: done.height,
-                        preview: None,
-                    });
-                    outputs.push((id, done.output));
+                    Outcome::Done(
+                        ResultFile {
+                            webp_compression: done.webp_compression,
+                            quality: done.quality,
+                            gif_transparency: done.gif_transparency,
+                            icon_images: done.icon_images,
+                            png_compression: done.png_compression,
+                            metadata_retained: done.metadata_retained,
+                            id,
+                            name,
+                            input_name: file.name,
+                            input_id: file.id,
+                            bytes: done.output_bytes,
+                            width: done.width,
+                            height: done.height,
+                            preview: None,
+                        },
+                        done.output,
+                    )
                 }
                 Err(message) => {
                     if worker.cancelled() {
-                        result.cancelled = true;
-                        break;
+                        Outcome::Cancelled
+                    } else {
+                        Outcome::Failed(Failure {
+                            name: file.name,
+                            message,
+                        })
                     }
-                    result.failures.push(Failure {
-                        name: file.name,
-                        message,
-                    });
                 }
+            }
+        };
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                scope.spawn(|| {
+                    loop {
+                        if worker.cancelled() {
+                            break;
+                        }
+                        let Some((index, file)) = queue.lock().unwrap().next() else {
+                            break;
+                        };
+                        let outcome = process(index, file);
+                        finished.lock().unwrap().push((index, outcome));
+                    }
+                });
+            }
+        });
+        // Results keep the order the files were chosen in, whichever finished first.
+        let mut finished = finished.into_inner().unwrap();
+        finished.sort_by_key(|(index, _)| *index);
+        let mut result = JobResults {
+            results: Vec::new(),
+            failures: Vec::new(),
+            cancelled: finished.len() < total && worker.cancelled(),
+        };
+        let mut outputs = Vec::new();
+        for (_, outcome) in finished {
+            match outcome {
+                Outcome::Done(file, output) => {
+                    outputs.push((file.id.clone(), output));
+                    result.results.push(file);
+                }
+                Outcome::Failed(failure) => result.failures.push(failure),
+                Outcome::Cancelled => result.cancelled = true,
             }
         }
         (result, outputs)
@@ -2836,6 +2893,13 @@ pub fn start() {
                 _ => History::disabled(),
             };
             app.manage(history);
+            let performance = match app.path().app_data_dir() {
+                Ok(folder) if !smoke => {
+                    crate::performance::Performance::load(folder.join("performance.json"))
+                }
+                _ => crate::performance::Performance::disabled(),
+            };
+            app.manage(performance);
             // A smoke run neither reads nor writes the person's staged updates.
             let staged = match app.path().app_data_dir() {
                 Ok(folder) if !smoke => Updater::load(&folder.join("updates")),
@@ -2847,6 +2911,8 @@ pub fn start() {
         .manage(workspace)
         .invoke_handler(tauri::generate_handler![
             selection,
+            crate::performance::performance_get,
+            crate::performance::performance_set,
             updater::download_update,
             updater::update_status,
             updater::set_install_on_quit,

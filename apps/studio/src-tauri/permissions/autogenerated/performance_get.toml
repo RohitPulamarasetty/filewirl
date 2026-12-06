@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-performance-get"
+description = "Enables the performance_get command without any pre-configured scope."
+commands.allow = ["performance_get"]
+
+[[permission]]
+identifier = "deny-performance-get"
+description = "Denies the performance_get command without any pre-configured scope."
+commands.deny = ["performance_get"]

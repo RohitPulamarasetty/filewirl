@@ -1,5 +1,8 @@
-//! A per-user OS file lock bounds jobs across the native shell, Studio and CLI.
-//! The lock contains no input paths or content and is released by the OS on exit.
+//! Per-user OS file locks bound jobs across the native shell, Studio and CLI.
+//! One lock file is one slot; a caller that may run several workers at once
+//! says so in FILEWIRL_WORKER_SLOTS (1 to 16, default 1) and takes any free
+//! slot below that number. The locks contain no input paths or content and are
+//! released by the OS on exit.
 use filewirl_core::{Cancellation, Error};
 use std::{
     fs::{self, File, OpenOptions},
@@ -54,7 +57,7 @@ fn private_directory() -> Result<PathBuf, Error> {
     }
     Ok(path)
 }
-fn open_lock(directory: &Path) -> Result<File, Error> {
+fn open_lock(directory: &Path, slot: usize) -> Result<File, Error> {
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(true).truncate(false);
     #[cfg(unix)]
@@ -62,7 +65,12 @@ fn open_lock(directory: &Path) -> Result<File, Error> {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
     }
-    let path = directory.join("processing.lock");
+    // Slot 0 keeps the original name so older and newer builds still exclude each other.
+    let path = directory.join(if slot == 0 {
+        "processing.lock".to_owned()
+    } else {
+        format!("processing-{slot}.lock")
+    });
     if fs::symlink_metadata(&path).is_ok_and(|m| m.is_symlink() || !m.is_file()) {
         return Err(denied().into());
     }
@@ -83,27 +91,39 @@ fn open_lock(directory: &Path) -> Result<File, Error> {
     }
     Ok(file)
 }
-fn acquire_in(directory: &Path, cancel: &Cancellation) -> Result<Lease, Error> {
-    let file = open_lock(directory)?;
+fn acquire_in(directory: &Path, cancel: &Cancellation, slots: usize) -> Result<Lease, Error> {
+    let files = (0..slots.clamp(1, MAX_SLOTS))
+        .map(|slot| open_lock(directory, slot))
+        .collect::<Result<Vec<_>, _>>()?;
     let start = Instant::now();
     loop {
         cancel.check()?;
-        match file.try_lock() {
-            Ok(()) => return Ok(Lease { _file: file }),
-            Err(fs::TryLockError::WouldBlock) => {
-                if start.elapsed() > Duration::from_secs(300) {
-                    return Err(Error::InvalidInput(
-                        "Another job is still running. Try again when it finishes.".into(),
-                    ));
-                }
-                thread::sleep(Duration::from_millis(40));
+        let mut files = files.iter().map(File::try_clone);
+        for file in files.by_ref() {
+            let file = file?;
+            match file.try_lock() {
+                Ok(()) => return Ok(Lease { _file: file }),
+                Err(fs::TryLockError::WouldBlock) => {}
+                Err(fs::TryLockError::Error(error)) => return Err(error.into()),
             }
-            Err(fs::TryLockError::Error(error)) => return Err(error.into()),
         }
+        if start.elapsed() > Duration::from_secs(300) {
+            return Err(Error::InvalidInput(
+                "Another job is still running. Try again when it finishes.".into(),
+            ));
+        }
+        thread::sleep(Duration::from_millis(40));
     }
 }
+const MAX_SLOTS: usize = 16;
+fn requested_slots() -> usize {
+    std::env::var("FILEWIRL_WORKER_SLOTS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(1)
+}
 pub fn acquire(cancel: &Cancellation) -> Result<Lease, Error> {
-    acquire_in(&private_directory()?, cancel)
+    acquire_in(&private_directory()?, cancel, requested_slots())
 }
 
 #[cfg(test)]
@@ -113,21 +133,34 @@ mod tests {
     fn lease_releases_without_deleting_or_truncating_the_lock() {
         let d = tempfile::tempdir().unwrap();
         let c = Cancellation::default();
-        let first = acquire_in(d.path(), &c).unwrap();
+        let first = acquire_in(d.path(), &c, 1).unwrap();
         assert!(matches!(
-            open_lock(d.path()).unwrap().try_lock(),
+            open_lock(d.path(), 0).unwrap().try_lock(),
             Err(fs::TryLockError::WouldBlock)
         ));
         drop(first);
-        let _next = acquire_in(d.path(), &c).unwrap();
+        let _next = acquire_in(d.path(), &c, 1).unwrap();
     }
     #[test]
     fn a_waiting_worker_can_cancel() {
         let d = tempfile::tempdir().unwrap();
         let c = Cancellation::default();
-        let _first = acquire_in(d.path(), &c).unwrap();
+        let _first = acquire_in(d.path(), &c, 1).unwrap();
         c.cancel();
-        assert!(matches!(acquire_in(d.path(), &c), Err(Error::Cancelled)));
+        assert!(matches!(acquire_in(d.path(), &c, 1), Err(Error::Cancelled)));
+    }
+    #[test]
+    fn extra_slots_let_workers_run_side_by_side_but_no_further() {
+        let d = tempfile::tempdir().unwrap();
+        let c = Cancellation::default();
+        let first = acquire_in(d.path(), &c, 2).unwrap();
+        let _second = acquire_in(d.path(), &c, 2).unwrap();
+        // Both slots are taken, so a third worker must wait and can cancel.
+        c.cancel();
+        assert!(matches!(acquire_in(d.path(), &c, 2), Err(Error::Cancelled)));
+        drop(first);
+        let fresh = Cancellation::default();
+        assert!(acquire_in(d.path(), &fresh, 2).is_ok());
     }
     #[cfg(unix)]
     #[test]
@@ -136,7 +169,7 @@ mod tests {
         let p = d.path().join("protected");
         fs::write(&p, b"preserved").unwrap();
         std::os::unix::fs::symlink(&p, d.path().join("processing.lock")).unwrap();
-        assert!(acquire_in(d.path(), &Cancellation::default()).is_err());
+        assert!(acquire_in(d.path(), &Cancellation::default(), 1).is_err());
         assert_eq!(fs::read(p).unwrap(), b"preserved");
     }
 }

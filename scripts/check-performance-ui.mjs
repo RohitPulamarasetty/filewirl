@@ -1,0 +1,134 @@
+// The Performance preference in Settings, with IPC doubles for the native side.
+// Planning and processing are tested natively (cargo test); this establishes
+// what the page shows and sends: three choices, the saved one selected, the
+// choice sent to the backend, the hardware summary, failures, accessibility.
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFile, stat } from "node:fs/promises";
+import { resolve, extname, sep } from "node:path";
+import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
+import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+const root = resolve(import.meta.dirname, "..");
+const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
+const server = createServer(async (req, res) => {
+  try {
+    const path = resolve(web, "." + new URL(req.url, "http://localhost").pathname.replace(/^\/$/, "/index.html"));
+    if (!path.startsWith(web + sep) || !types[extname(path)] || !(await stat(path)).isFile()) throw Error();
+    res.writeHead(200, { "content-type": types[extname(path)], "cache-control": "no-store" });
+    res.end(await readFile(path));
+  } catch {
+    res.writeHead(404);
+    res.end();
+  }
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const base = `http://127.0.0.1:${server.address().port}`;
+const axe = async (page, where) => {
+  const found = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations;
+  assert.deepEqual(found.map((v) => v.id), [], `${where}: ${JSON.stringify(found.map((v) => v.nodes.map((n) => n.target)))}`);
+};
+const noOverflow = async (page, where) => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${where} overflows`);
+
+async function open(browser, { saved = "automatic", cpus = 8, memory = 16 * 1024 ** 3, failSave = false, width = 1366, height = 768 } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
+  await context.addInitScript(({ saved, cpus, memory, failSave }) => {
+    localStorage.setItem("filewirl-welcomed-v1", "yes");
+    let mode = saved;
+    const view = () => ({ mode, workers: mode === "resource-saver" ? 1 : Math.min(cpus, 4), preview_edge: mode === "resource-saver" ? 1024 : 2048, cpus, total_memory: memory, available_memory: memory / 2 });
+    window.__calls = [];
+    window.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: "studio" }, currentWebview: { label: "studio" } },
+      transformCallback: () => 1,
+      unregisterCallback: () => {},
+      invoke: async (command, args) => {
+        window.__calls.push([command, args]);
+        if (command === "performance_get") return view();
+        if (command === "performance_set") {
+          if (failSave) throw "The setting could not be saved.";
+          mode = args.mode;
+          return view();
+        }
+        if (command === "app_version") return "0.1.0";
+        if (command === "selection") return { files: [], smoke: false, checksum: false, host_settings: true };
+        if (command === "pdf_selection") return [];
+        if (command === "history_list") return { enabled: true, retention_days: 30, available: true, entries: [] };
+        return null;
+      },
+    };
+  }, { saved, cpus, memory, failSave });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(base);
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("group", { name: "Performance" }).waitFor();
+  return { page, context, errors };
+}
+const calls = (page, name) => page.evaluate((n) => window.__calls.filter(([c]) => c === n).map(([, a]) => a), name);
+const radio = (page, name) => page.getByRole("radio", { name: new RegExp(name) });
+
+let browser;
+try {
+  browser = await (process.env.FILEWIRL_TEST_BROWSER === "webkit" ? webkit : chromium).launch({ headless: true });
+
+  // Three choices; the saved one is selected; Automatic is the default.
+  {
+    const { page, context, errors } = await open(browser);
+    assert.equal(await page.locator("input[name=performance-mode]").count(), 3);
+    await radio(page, "Automatic").waitFor();
+    assert.equal(await radio(page, "Automatic").isChecked(), true);
+    assert.equal(await radio(page, "Resource saver").isChecked(), false);
+    assert.equal(await radio(page, "Maximum performance").isChecked(), false);
+    await page.getByText(/8 processor cores, 16 GB memory/).waitFor();
+    await page.getByText(/up to 4 files at a time/).waitFor();
+    await page.getByText(/identical in every mode/).waitFor();
+    await noOverflow(page, "Settings 1366x768");
+    await axe(page, "Settings performance");
+
+    // Choosing sends exactly that mode and the summary follows the answer.
+    await radio(page, "Resource saver").check();
+    await page.getByText(/one file at a time/).waitFor();
+    assert.deepEqual(await calls(page, "performance_set"), [{ mode: "resource-saver" }]);
+    await radio(page, "Maximum performance").check();
+    assert.deepEqual((await calls(page, "performance_set")).at(-1), { mode: "max-performance" });
+    assert.equal(await radio(page, "Maximum performance").isChecked(), true);
+
+    // Keyboard: arrow keys move between choices.
+    await radio(page, "Maximum performance").focus();
+    await page.keyboard.press("ArrowUp");
+    await page.getByText(/one file at a time/).waitFor();
+    assert.deepEqual((await calls(page, "performance_set")).at(-1), { mode: "resource-saver" });
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  // A saved choice is shown on the next visit; a small computer reads plainly.
+  {
+    const { page, context } = await open(browser, { saved: "resource-saver", cpus: 2, memory: 4 * 1024 ** 3 });
+    assert.equal(await radio(page, "Resource saver").isChecked(), true);
+    await page.getByText(/2 processor cores, 4\.0 GB memory/).waitFor();
+    await context.close();
+  }
+
+  // A failed save is reported, not hidden.
+  {
+    const { page, context } = await open(browser, { failSave: true });
+    await radio(page, "Maximum performance").check({ force: true }).catch(() => {});
+    await page.getByRole("alert").getByText("The setting could not be saved.").waitFor();
+    await context.close();
+  }
+
+  // A small window.
+  {
+    const { page, context } = await open(browser, { width: 800, height: 600 });
+    await noOverflow(page, "Settings 800");
+    await axe(page, "Settings performance 800");
+    await context.close();
+  }
+  console.log("Performance preference contracts passed.");
+} finally {
+  await browser?.close();
+  server.close();
+}

@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod colour;
 mod history;
+mod performance;
 mod platform;
 mod runner;
 mod updater;
