@@ -6,13 +6,14 @@
 use super::{Context, FileToolCompleted, display_name, read_bounded, stem};
 use crate::Error;
 use hayro::hayro_interpret::font::Glyph;
+use hayro::hayro_interpret::font::GlyphRun;
 use hayro::hayro_interpret::hayro_cmap::BfString;
 use hayro::hayro_interpret::hayro_syntax::{LoadPdfError, Pdf};
 use hayro::hayro_interpret::{
-    BlendMode, ClipPath, Context as Interpreter, Device, InterpreterCache, DrawMode, DrawProps, Image,
-    ImageDrawProps, InterpreterSettings, SoftMask, interpret_page, util::TransformExt,
+    BlendMode, ClipPath, Context as Interpreter, Device, DrawMode, DrawProps, Image,
+    ImageDrawProps, InterpreterCache, InterpreterSettings, SoftMask, interpret_page,
+    util::TransformExt,
 };
-use hayro::hayro_interpret::font::GlyphRun;
 use hayro::kurbo::{BezPath, Point, Rect};
 use std::fmt::Write as _;
 
@@ -196,9 +197,7 @@ fn page_text(pdf: &Pdf, page_number: u32) -> String {
 }
 
 pub(crate) fn extract(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
-    let to = ctx
-        .target()
-        .unwrap_or_else(|| "txt".into());
+    let to = ctx.target().unwrap_or_else(|| "txt".into());
     if !WRITES.contains(&to.as_str()) {
         return Err(Error::InvalidOptions(
             "Save PDF text as TXT, Markdown or JSON.".into(),
@@ -334,10 +333,17 @@ mod tests {
             ))
             .unwrap();
             let out = &done.outputs[0].path;
-            assert_eq!(out.file_name().unwrap().to_str().unwrap(), format!("report text.{to}"));
+            assert_eq!(
+                out.file_name().unwrap().to_str().unwrap(),
+                format!("report text.{to}")
+            );
             texts.push(std::fs::read_to_string(out).unwrap());
         }
-        assert!(texts[0].contains("Quarterly report\n"), "{:?}", &texts[0][..200]);
+        assert!(
+            texts[0].contains("Quarterly report\n"),
+            "{:?}",
+            &texts[0][..200]
+        );
         assert!(texts[0].contains("Revenue grew in Zürich and Oslo.\n"));
         assert!(texts[0].contains("line number 0 of the long list"));
         assert!(texts[0].contains("Zürich"));
@@ -349,7 +355,12 @@ mod tests {
         // The original is untouched.
         assert_eq!(std::fs::read(&pdf).unwrap(), original);
         // A second run never overwrites the first result.
-        let again = run(&request("pdf-text", vec![pdf.clone()], FileToolOptions::default())).unwrap();
+        let again = run(&request(
+            "pdf-text",
+            vec![pdf.clone()],
+            FileToolOptions::default(),
+        ))
+        .unwrap();
         assert_ne!(again.outputs[0].path, dir.path().join("report text.txt"));
         assert!(dir.path().join("report text.txt").exists());
     }
@@ -379,10 +390,14 @@ mod tests {
         let page = blank.add_object(lopdf::dictionary! {
             "Type" => "Page", "Parent" => pages, "MediaBox" => vec![0.into(), 0.into(), 200.into(), 200.into()],
         });
-        blank.objects.insert(pages, lopdf::Object::Dictionary(lopdf::dictionary! {
-            "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1,
-        }));
-        let catalog = blank.add_object(lopdf::dictionary! { "Type" => "Catalog", "Pages" => pages });
+        blank.objects.insert(
+            pages,
+            lopdf::Object::Dictionary(lopdf::dictionary! {
+                "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1,
+            }),
+        );
+        let catalog =
+            blank.add_object(lopdf::dictionary! { "Type" => "Catalog", "Pages" => pages });
         blank.trailer.set("Root", catalog);
         let mut bytes = Vec::new();
         blank.save_to(&mut bytes).unwrap();
