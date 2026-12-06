@@ -275,6 +275,7 @@ try {
     "Interrupted circular reveal, reduced motion and unsupported-browser fallback",
   );
   checks.push("Saved/system appearance, prepaint persistence and navigation");
+  await page.locator("#availability-filter").selectOption("all");
   await page.locator("#tool-search").fill("OCR");
   assert.equal(await page.locator(".tool-card").count(), 1);
   assert.equal(
@@ -299,7 +300,10 @@ try {
       .locator("#tool-search")
       .evaluate((el) => el === document.activeElement),
   );
-  // Every catalogue row is a card with its own operation tile.
+  // Every catalogue row is a card with its own operation tile. The default
+  // view lists only tools that work today.
+  assert.equal(await page.locator("#availability-filter").inputValue(), "source");
+  await page.selectOption("#availability-filter", "all");
   await page.locator('.format-choice[data-category="all"]').click();
   const cards = await page.locator(".tool-card").count();
   const catalogue = JSON.parse(await readFile(resolve(import.meta.dirname, "../features.json"), "utf8"));

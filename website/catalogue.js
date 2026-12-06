@@ -29,6 +29,7 @@
       return r.json();
     })
     .then((data) => {
+      const total = data.categories.reduce((n, c) => n + c.tools.filter((t) => t.status === "source").length, 0);
       if (index)
         for (const category of data.categories) {
           const link = create("a", "category-card");
@@ -41,7 +42,7 @@
           top.append(file, create("span", "category-count", `${ready.length} tools`));
           const examples = create("ul");
           examples.setAttribute("aria-label", "Example tools");
-          for (const tool of ready.slice(0, 3)) examples.append(create("li", "", tool.name));
+          for (const tool of ready.slice(0, 2)) examples.append(create("li", "", tool.name));
           link.append(
             top,
             create("h3", "", category.name),
@@ -53,7 +54,7 @@
       for (const stat of document.querySelectorAll("[data-stat]"))
         stat.textContent =
           stat.dataset.stat === "tools"
-            ? data.studio_tools.length
+            ? total
             : data.categories.length;
       for (const note of document.querySelectorAll("[data-availability]"))
         note.textContent = data.availability;
@@ -63,7 +64,6 @@
       if (!data.categories.some((c) => c.id === category)) category = "all";
       const search = document.querySelector("#tool-search"),
         availability = document.querySelector("#availability-filter");
-      const total = data.categories.reduce((n, c) => n + c.tools.length, 0);
       const reduced = () =>
         matchMedia("(prefers-reduced-motion: reduce)").matches;
       // The format chips are rendered into the page; they only need behaviour.
@@ -169,14 +169,14 @@
             );
         }
         document.querySelector("#tool-count").textContent =
-          `${count} of ${total} tools${query ? ` matching “${search.value.trim()}”` : ""}`;
+          `${count} ${count === 1 ? "tool" : "tools"}${availability.value === "all" ? " listed, including planned" : ""}${query ? ` matching “${search.value.trim()}”` : ""}`;
         document.querySelector("#empty-search").hidden = count > 0;
       }
       search.addEventListener("input", render);
       availability.addEventListener("change", render);
       document.querySelector("#clear-filters").addEventListener("click", () => {
         search.value = "";
-        availability.value = "all";
+        availability.value = "source";
         category = "all";
         history.replaceState(null, "", "features.html");
         render();
