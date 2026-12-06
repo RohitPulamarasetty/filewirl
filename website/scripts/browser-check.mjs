@@ -351,6 +351,21 @@ try {
     window.__nativeImageDrags = 0;
     document.addEventListener("dragstart", () => window.__nativeImageDrags++);
   });
+  // Smooth scrolling can still be moving on a slow machine; measure once it stops.
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        let last = -1;
+        let still = 0;
+        const tick = () => {
+          still = scrollY === last ? still + 1 : 0;
+          last = scrollY;
+          if (still >= 6) resolve();
+          else requestAnimationFrame(tick);
+        };
+        tick();
+      }),
+  );
   const source = page.locator("#sample-file"),
     image = await source.locator("img").boundingBox(),
     target = await page.locator('[data-action="webp"]').boundingBox();
