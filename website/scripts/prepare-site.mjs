@@ -19,7 +19,10 @@ if (output !== source) {
   for (const item of [
     "index.html",
     "features.html",
+    "download.html",
+    "about.html",
     "styles.css",
+    "demo.css",
     "palette.css",
     "theme.js",
     "appearance-reveal.js",
@@ -44,6 +47,18 @@ const pages = [
     "/",
     "Filewirl — Offline file converter and toolkit for Mac",
     "Convert and edit images, PDFs, documents, spreadsheets, archives, audio and video on your own computer. Free, open source and offline; files are never uploaded and originals stay untouched. macOS developer preview available.",
+  ],
+  [
+    "download.html",
+    "/download.html",
+    "Download Filewirl — Free offline file toolkit for Mac",
+    "Download the Filewirl macOS developer preview, check its SHA-256 checksum and see what Windows and Linux builds are planned. Free, open source and offline.",
+  ],
+  [
+    "about.html",
+    "/about.html",
+    "About Filewirl — Private, open-source file tools",
+    "Why Filewirl exists, how it keeps files on your computer, what works today and what does not, and who builds it. Apache-2.0 open source.",
   ],
   [
     "features.html",
@@ -145,7 +160,7 @@ for (const [file, path, title, description] of pages) {
               {
                 "@type": "ListItem",
                 position: 2,
-                name: "Features",
+                name: { "/features.html": "Features", "/download.html": "Download", "/about.html": "About" }[path],
                 item: origin + path,
               },
             ],

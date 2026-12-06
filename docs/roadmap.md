@@ -131,8 +131,26 @@ Known gaps, in priority order:
 5. Native Studio runs of the PDF page numbers and watermark tools, which were
    only exercised through the CLI and engine.
 
+### Website redesign (branch `website-redesign`)
+
+Status by verification level:
+
+- **Implemented:** new home, features, download and about pages with a shared
+  design system, light/dark appearance toggle, mobile menu, equal-size feature
+  cards with search and category filters, and `<picture>` screenshots that swap
+  with the site appearance.
+- **Unit-tested:** `scripts/check-website.mjs` checks links, anchors, srcsets,
+  screenshot manifest and sample hashes.
+- **Browser-tested with stubs:** `npm test` in `website/` runs Playwright and
+  axe on all four pages at 320–2560 px in both appearances, plus the Wirl demo,
+  download selection (with fixture installers), screenshot swapping and the
+  mobile menu. Screenshots come from the real Studio interface with the native
+  side simulated (`cd website && npm run shots`); recapture after Studio UI changes.
+- **Verified in real app / production-ready:** not claimed. Pages were reviewed
+  visually at 375, 768, 1280 and 1680 px; production deployment is unverified.
+
 ### Not started
 
 Offline OCR and searchable PDF, background removal and upscaling, video-to-GIF,
-thumbnails, audio removal, MP3 output, legacy DOC/PPT, barcode tools, website
-redesign, onboarding, signed updates, Windows and Linux applications.
+thumbnails, audio removal, MP3 output, legacy DOC/PPT, barcode tools,
+onboarding, signed updates, Windows and Linux applications.

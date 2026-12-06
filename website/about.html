@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0d0e11" />
+    <meta name="description" content="Why Filewirl exists, how it keeps files on your computer, what works today and what does not, and who builds it. Apache-2.0 open source." />
+    <meta property="og:title" content="About Filewirl — Private, open-source file tools" />
+    <meta property="og:description" content="Why Filewirl exists, how it keeps files on your computer, what works today and what does not, and who builds it. Apache-2.0 open source." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://filewirl.vercel.app/assets/social-preview.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <title>About Filewirl — Private, open-source file tools</title>
+    <link rel="icon" href="assets/filewirl.ico" sizes="any" />
+    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="preload" href="assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="site.js" defer></script>
+
+    <!-- discovery:start -->
+    <link rel="canonical" href="https://filewirl.vercel.app/about.html" />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:url" content="https://filewirl.vercel.app/about.html" />
+    <meta name="twitter:title" content="About Filewirl — Private, open-source file tools" />
+    <meta name="twitter:description" content="Why Filewirl exists, how it keeps files on your computer, what works today and what does not, and who builds it. Apache-2.0 open source." />
+    <meta name="twitter:image" content="https://filewirl.vercel.app/assets/social-preview.png" />
+    <link rel="apple-touch-icon" href="assets/filewirl-192.png" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://filewirl.vercel.app/#website","url":"https://filewirl.vercel.app/","name":"Filewirl"},{"@type":"SoftwareApplication","@id":"https://filewirl.vercel.app/#software","name":"Filewirl","url":"https://filewirl.vercel.app/","applicationCategory":"MultimediaApplication","operatingSystem":"macOS 13 or later (developer preview)","description":"Why Filewirl exists, how it keeps files on your computer, what works today and what does not, and who builds it. Apache-2.0 open source.","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Rohit Kumar Pulamarasetty","url":"https://linktr.ee/rohitpulamarasetty","sameAs":["https://github.com/RohitPulamarasetty"]}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Filewirl","item":"https://filewirl.vercel.app/"},{"@type":"ListItem","position":2,"name":"About","item":"https://filewirl.vercel.app/about.html"}]}]}</script>
+    <!-- discovery:end -->
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <nav class="nav wrap-wide" aria-label="Main navigation">
+        <a class="wordmark" href="index.html" aria-label="Filewirl home"><img draggable="false" src="assets/filewirl-96.png" alt="" width="34" height="34" /><span>filewirl</span></a>
+        <div class="nav-links" id="site-menu">
+          <a href="features.html">Features</a>
+          <a href="download.html">Download</a>
+          <a href="about.html" aria-current="page">About</a>
+          <a class="nav-github" href="https://github.com/RohitPulamarasetty/filewirl"><img draggable="false" class="brand-icon" src="assets/icons/github.svg" width="16" height="16" alt="" />GitHub</a>
+        </div>
+        <button class="theme-toggle" type="button" aria-label="Switch to dark appearance" title="Switch appearance">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <g class="theme-sun"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></g>
+            <path class="theme-moon" d="M20.5 13.1A8.6 8.6 0 0 1 10.9 3.5 8.6 8.6 0 1 0 20.5 13.1Z" />
+          </svg>
+        </button>
+        <a class="button button-primary button-small nav-cta" href="download.html"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg><span>Download</span></a>
+        <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><span></span></button>
+      </nav>
+    </header>
+    <main id="main">
+      <section class="page-hero" aria-labelledby="about-title">
+        <div class="wrap-wide">
+          <p class="eyebrow">About</p>
+          <h1 id="about-title">File tools that respect your files.</h1>
+          <p class="lede">Filewirl is a free, open-source desktop app for everyday file work. It does the job on your own computer, keeps your originals safe and tells you plainly what it can and cannot do.</p>
+        </div>
+      </section>
+
+      <section class="section wrap-wide" style="padding-top:clamp(40px,5vw,72px)" aria-labelledby="principles-title">
+        <div class="section-head reveal"><p class="eyebrow">Principles</p><h2 id="principles-title">Four promises.</h2></div>
+        <div class="principles">
+          <article class="principle reveal"><span class="num">01</span><h3>Offline, always</h3><p>Every tool processes files on your computer. There are no accounts, uploads or telemetry, and history stays on your Mac.</p></article>
+          <article class="principle reveal" style="--i:1"><span class="num">02</span><h3>Originals untouched</h3><p>Results are new files saved beside the source or in a folder you choose. Existing files are never overwritten and nothing is deleted for you.</p></article>
+          <article class="principle reveal"><span class="num">03</span><h3>Honest about limits</h3><p>Features are labelled by what is actually available, from the published preview to planned work. Unsupported formats are rejected, not guessed at.</p></article>
+          <article class="principle reveal" style="--i:1"><span class="num">04</span><h3>Open source</h3><p>Apache-2.0. Read the code, report a bug or suggest the next tool. The official logo and bundled dependencies keep their own notices.</p></article>
+        </div>
+      </section>
+
+      <section class="section wrap-wide" style="padding-top:0" aria-labelledby="status-title">
+        <div class="split">
+          <div class="section-head reveal" style="margin-bottom:0">
+            <p class="eyebrow">Availability</p>
+            <h2 id="status-title">What works today.</h2>
+            <p>Filewirl is in developer preview. The numbers on this site come from the same registry the app uses.</p>
+            <a class="button button-ghost" href="features.html">See every tool</a>
+          </div>
+          <div class="reveal" style="overflow-x:auto">
+            <table class="status-table">
+              <thead><tr><th scope="col">Stage</th><th scope="col">Where</th><th scope="col">What it means</th></tr></thead>
+              <tbody>
+                <tr><td>Available now</td><td>Source builds</td><td>Working in source. The macOS preview download includes image tools and checksums; source builds add the rest.</td></tr>
+                <tr><td>In development</td><td>Planned for source</td><td>Being built; not yet usable.</td></tr>
+                <tr><td>Planned</td><td>Roadmap</td><td>Listed so you can see where Filewirl is heading. No promises on dates.</td></tr>
+                <tr><td>Platforms</td><td>macOS 13+</td><td>Windows and Linux installers are not available yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="section wrap-wide" style="padding-top:0" aria-labelledby="limits-title">
+        <div class="split">
+          <div class="section-head reveal" style="margin-bottom:0">
+            <p class="eyebrow">Limits</p>
+            <h2 id="limits-title">What Filewirl can’t do yet.</h2>
+          </div>
+          <div class="prose reveal">
+            <p>Opening RAR archives, saving MP3 or Opus audio, legacy .doc and .ppt files, OCR, video to GIF, camera RAW, lossy JPEG XL and offline AI enhancement are not available. HEIC works on macOS only, through the system codec. Documents converted to PDF use Filewirl’s own clean layout rather than the original page design.</p>
+            <p>The <a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/capability-matrix.md">capability matrix</a> lists supported formats and the evidence behind each claim.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section wrap-wide" style="padding-top:0" aria-labelledby="built-title">
+        <div class="section-head reveal">
+          <p class="eyebrow">How it’s built</p>
+          <h2 id="built-title">Small, native, auditable.</h2>
+          <p>A shared engine does the file work. The Studio app and quick actions sit on top of it.</p>
+        </div>
+        <ul class="stack reveal"><li>Rust engine</li><li>Tauri 2 desktop shell</li><li>Svelte 5 interface</li><li>Static website, no trackers</li><li>Apache-2.0</li></ul>
+      </section>
+
+      <section class="section wrap-wide" style="padding-top:0" aria-labelledby="who-title">
+        <div class="split">
+          <div class="section-head reveal" style="margin-bottom:0">
+            <p class="eyebrow">The maker</p>
+            <h2 id="who-title">Made in the open.</h2>
+          </div>
+          <div class="prose reveal">
+            <p>Filewirl is created by <a href="https://linktr.ee/rohitpulamarasetty" rel="author">Rohit Kumar Pulamarasetty</a>. Bug reports, ideas and pull requests are welcome on <a href="https://github.com/RohitPulamarasetty/filewirl">GitHub</a>.</p>
+            <p>The sample photograph in the Wirl preview is the Apollo 17 view of Earth from NASA. <a href="https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17_with_transparent_background.png">Image credit and source</a>.</p>
+            <div class="hero-actions" style="justify-content:flex-start"><a class="button button-primary" href="download.html"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg>Download for Mac</a><a class="button button-ghost" href="https://github.com/RohitPulamarasetty/filewirl/issues">Report an issue</a></div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="site-footer wrap-wide">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="wordmark" href="index.html"><img draggable="false" src="assets/filewirl-96.png" alt="" width="34" height="34" /><span>filewirl</span></a>
+          <p>Free, open-source file tools that run on your computer. Nothing is uploaded; originals stay untouched.</p>
+        </div>
+        <nav class="footer-col" aria-label="Product">
+          <h2>Product</h2>
+          <ul>
+            <li><a href="features.html">Features</a></li>
+            <li><a href="download.html">Download</a></li>
+            <li><a href="index.html#wirl">Try Wirl</a></li>
+            <li><a href="index.html#faq">Questions</a></li>
+          </ul>
+        </nav>
+        <nav class="footer-col" aria-label="Project">
+          <h2>Project</h2>
+          <ul>
+            <li><a href="about.html">About</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl">GitHub</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/issues">Issues</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/releases">Releases</a></li>
+          </ul>
+        </nav>
+        <nav class="footer-col" aria-label="Legal">
+          <h2>Legal</h2>
+          <ul>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/LICENSE">Apache-2.0 licence</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/THIRD_PARTY_NOTICES.md">Third-party notices</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/assets/BRANDING.md">Branding</a></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17_with_transparent_background.png">Image credit</a></li>
+          </ul>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <p>Copyright © 2026 Rohit Kumar Pulamarasetty.</p>
+        <p>Created by <a href="https://linktr.ee/rohitpulamarasetty" rel="author">Rohit Kumar Pulamarasetty</a>. <button class="theme-system" type="button">Use system appearance</button></p>
+      </div>
+    </footer>
+  </body>
+</html>

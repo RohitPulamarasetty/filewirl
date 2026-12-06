@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 const root = resolve(import.meta.dirname, ".."),
   web = resolve(root, "website");
-const pages = ["index.html", "features.html"];
+const pages = ["index.html", "features.html", "download.html", "about.html"];
 const contents = new Map(
   await Promise.all(
     pages.map(async (page) => [
@@ -42,12 +42,32 @@ for (const [page, html] of contents) {
     }
     count++;
   }
+  // Responsive screenshot sets must exist for both appearances.
+  for (const [, set] of html.matchAll(/\bsrcset="([^"]+)"/g))
+    for (const candidate of set.split(",")) {
+      const path = candidate.trim().split(/\s+/)[0];
+      assert((await stat(resolve(web, path))).isFile(), `Missing ${path}`);
+      count++;
+    }
+  for (const picture of html.match(/<picture>[\s\S]*?<\/picture>/g) ?? []) {
+    assert(/<source data-scheme="dark" media="\(prefers-color-scheme: dark\)"/.test(picture), "Dark screenshot source missing");
+    assert(/<source data-scheme="light" media="\(prefers-color-scheme: light\)"/.test(picture), "Light screenshot source missing");
+    assert(/<img [^>]*alt="[^"]+"/.test(picture), "Screenshot needs alt text");
+    assert(picture.includes("-dark") && picture.includes("-light"));
+  }
 }
 const html = contents.get("index.html");
 assert(html.includes("All your file tools."));
 assert(html.includes("prepared outputs"));
 assert((await stat(resolve(web, "palette.css"))).isFile());
 assert(html.includes("demo-window") && html.includes("preview-info"));
+const shots = JSON.parse(await readFile(resolve(web, "assets/shots/manifest.json"), "utf8"));
+assert.equal(shots.schema, 1);
+assert(/real Filewirl Studio/i.test(shots.what) && /simulated/.test(shots.what), "Screenshots must be labelled honestly");
+for (const shot of shots.shots)
+  for (const theme of ["light", "dark"])
+    for (const size of ["", "-1600"])
+      assert((await stat(resolve(web, `assets/shots/studio-${shot.name}-${theme}${size}.webp`))).isFile());
 assert(!html.includes('class="demo-footnote"'));
 for (const [, url] of (
   await readFile(resolve(web, "styles.css"), "utf8")
