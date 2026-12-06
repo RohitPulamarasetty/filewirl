@@ -265,8 +265,8 @@ h3 { font-size: var(--fs-h3); line-height: 1.3; letter-spacing: -0.012em; font-w
 .hero-inner { position: relative; text-align: center; display: flex; flex-direction: column; align-items: center; }
 .hero-title { font-size: var(--fs-hero); line-height: 1.04; letter-spacing: -0.055em; font-weight: 750; }
 .hero-title span { display: block; }
-.hero-accent { color: var(--accent); background: linear-gradient(100deg, var(--accent-strong), var(--accent) 45%, color-mix(in srgb, var(--accent) 60%, #fff)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
-:root[data-theme="light"] .hero-accent { background: linear-gradient(100deg, var(--accent-strong), var(--accent)); -webkit-background-clip: text; background-clip: text; }
+.hero-accent { color: transparent; background: linear-gradient(100deg, var(--accent), color-mix(in srgb, var(--accent) 40%, var(--ink)) 55%, var(--ink)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; padding-bottom: 0.08em; }
+:root[data-theme="light"] .hero-accent { background: linear-gradient(100deg, var(--accent-strong), var(--accent) 60%, color-mix(in srgb, var(--accent) 55%, var(--ink))); -webkit-background-clip: text; background-clip: text; }
 .hero .lede { max-width: 46rem; margin-top: 22px; }
 .hero-actions { margin-top: 32px; justify-content: center; }
 .hero-meta { margin-top: 16px; min-height: 1.5em; font-size: var(--fs-xs); color: var(--muted); }
