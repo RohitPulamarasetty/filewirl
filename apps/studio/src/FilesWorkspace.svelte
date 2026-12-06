@@ -140,6 +140,8 @@
   let digits = $state(2);
   let inPlace = $state(false);
   let partMb = $state(100);
+  let pageList = $state("");
+  let cropMm = $state({ top: 0, right: 0, bottom: 0, left: 0 });
   let qrText = $state("");
   let qrSize = $state(1024);
   let qrLevel = $state<"low" | "medium" | "quartile" | "high">("medium");
@@ -169,6 +171,7 @@
     "audio-convert": "m4a",
     "qr-create": "png",
     "qr-read": "txt",
+    "pdf-text": "txt",
     "audio-merge": "m4a",
     "video-convert": "mp4",
     "video-audio": "m4a",
@@ -300,6 +303,11 @@
     if (startSeconds === "invalid" || endSeconds === "invalid") return "Write times as seconds or minutes:seconds, such as 1:30.";
     if (typeof startSeconds === "number" && typeof endSeconds === "number" && endSeconds <= startSeconds)
       return "The end time must come after the start.";
+    if (tool === "pdf-crop") {
+      const m = Object.values(cropMm);
+      if (m.some((v) => !Number.isFinite(v) || v < 0 || v > 2000)) return "Margins are 0 to 2000 millimetres.";
+      if (m.every((v) => v === 0)) return "Enter a margin to trim from at least one side.";
+    }
     if (tool === "csv-split" && (!Number.isFinite(rowsPerFile) || rowsPerFile < 1)) return "Choose how many rows each part holds.";
     if (destination === "folder" && !directory) return "Choose an output folder.";
     if (mediaTools.includes(tool) && !systemMedia && tool !== "audio-convert" && tool !== "audio-merge")
@@ -383,6 +391,14 @@
         break;
       case "archive-extract":
         if (password) o.password = password;
+        break;
+      case "pdf-text":
+        if (pageList.trim()) o.pages = pageList.trim();
+        if (password) o.password = password;
+        break;
+      case "pdf-crop":
+        if (pageList.trim()) o.pages = pageList.trim();
+        o.margins = [cropMm.top, cropMm.right, cropMm.bottom, cropMm.left];
         break;
       case "audio-convert":
       case "audio-merge":
@@ -649,6 +665,9 @@
     : tool === "archive-extract" ? (multi ? `Extract ${files.length} archives` : "Extract")
     : tool === "archive-create" ? `Create ${formatLabel(to)}`
     : tool === "office-media" ? "Extract media"
+    : tool === "pdf-text" ? `Save text as ${formatLabel(to)}`
+    : tool === "pdf-crop" ? "Crop PDF"
+    : tool === "video-mute" ? "Remove sound"
     : manyIntoOne ? `Combine into ${formatLabel(to || "one file")}`
     : tool === "csv-split" ? "Split"
     : tool === "csv-clean" ? "Clean"
@@ -1020,6 +1039,26 @@
             <label class="input-row">Size<select bind:value={qrSize}><option value={512}>512 px</option><option value={1024}>1024 px</option><option value={2048}>2048 px (print)</option></select></label>
             <label class="input-row">Error correction<select bind:value={qrLevel}><option value="low">Low (most text)</option><option value="medium">Medium</option><option value="quartile">Quartile</option><option value="high">High</option></select></label>
             <p class="help">Each non-empty line becomes its own QR code. Wi-Fi codes are named after the network, never the password.</p>
+          {/if}
+          {#if tool === "pdf-text"}
+            <label class="input-row">Pages<input bind:value={pageList} placeholder="All pages, or 1-3, 5" spellcheck="false" inputmode="numeric" /></label>
+            <label class="input-row">Password<input type="password" autocomplete="off" placeholder="Only for protected PDFs" bind:value={password} /></label>
+            <p class="help">Saves the text that is stored in the PDF. Scanned pages hold pictures, not text, and are reported as empty.</p>
+          {/if}
+          {#if tool === "pdf-crop"}
+            <div class="files-times">
+              <label class="input-row">Top<input type="number" min="0" max="2000" step="1" bind:value={cropMm.top} /><span class="value">mm</span></label>
+              <label class="input-row">Bottom<input type="number" min="0" max="2000" step="1" bind:value={cropMm.bottom} /><span class="value">mm</span></label>
+            </div>
+            <div class="files-times">
+              <label class="input-row">Left<input type="number" min="0" max="2000" step="1" bind:value={cropMm.left} /><span class="value">mm</span></label>
+              <label class="input-row">Right<input type="number" min="0" max="2000" step="1" bind:value={cropMm.right} /><span class="value">mm</span></label>
+            </div>
+            <label class="input-row">Pages<input bind:value={pageList} placeholder="All pages, or 1-3, 5" spellcheck="false" inputmode="numeric" /></label>
+            <p class="help">Margins are measured on the page as you see it. Cropping hides the trimmed edges but doesn’t delete what’s in them, so don’t use it to remove private content. Protected PDFs need unlocking first.</p>
+          {/if}
+          {#if tool === "video-mute"}
+            <p class="help">Saves a silent copy beside the original. The picture isn’t re-encoded, so quality is unchanged and it’s quick. Works on MP4, MOV, M4V and 3GP on every computer; the sound is removed from the file, not just switched off.</p>
           {/if}
           {#if tool === "qr-read"}
             <p class="help">Finds every QR code in each picture and saves the text. Works best with sharp, straight shots.</p>

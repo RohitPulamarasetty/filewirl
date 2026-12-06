@@ -267,6 +267,22 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "pdf watermark stamp draft confidential text overlay mark",
         ),
         (
+            "pdf-text",
+            "Extract PDF text",
+            "Save the text in a PDF as plain text, Markdown or JSON, page by page.",
+            "Documents",
+            "text",
+            "pdf text extract copy txt markdown json selectable",
+        ),
+        (
+            "pdf-crop",
+            "Crop PDF",
+            "Trim margins from every page or a chosen range.",
+            "Documents",
+            "crop",
+            "pdf crop trim margins whitespace cut edges page size",
+        ),
+        (
             "pdf-unlock",
             "Unlock PDF",
             "Save a copy without its password, using the password you know.",
@@ -451,6 +467,14 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "extract audio from video soundtrack mp4 to mp3 m4a wav sound music",
         ),
         (
+            "video-mute",
+            "Remove sound from video",
+            "Save a silent copy of a video without re-encoding the picture.",
+            "Video",
+            "video",
+            "mute remove audio sound from video silent soundless strip audio track mp4 mov without sound",
+        ),
+        (
             "checksum",
             "Verify a file",
             "Calculate SHA-256 and compare an expected hash.",
@@ -613,7 +637,7 @@ fn categories_of(id: &str, group: &str) -> Vec<&'static str> {
     let extra: &[&'static str] = match id {
         "images-pdf" => &["pdf"],
         "pdf-images" => &["images"],
-        "document-convert" | "document-merge" => &["pdf"],
+        "document-convert" | "document-merge" | "pdf-text" | "pdf-crop" => &["pdf"],
         "office-media" => &["presentations", "spreadsheets"],
         "slides-convert" => &["documents"],
         "ebook-convert" => &[],
