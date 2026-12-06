@@ -1,0 +1,41 @@
+name: Bug report
+description: Something did not work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Do not attach files with personal data. For security problems see SECURITY.md instead.
+  - type: input
+    id: version
+    attributes:
+      label: Filewirl version
+      placeholder: 0.1.0-preview.2 or a commit
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system
+      placeholder: macOS 15.1, Apple silicon
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options: [Studio, Wirl menu, Command line, Website]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The tool, the file type and the settings you chose.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected and what happened
+    validations:
+      required: true
