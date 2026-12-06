@@ -479,17 +479,25 @@ fn delimited(sheet: &Sheet, delimiter: u8) -> Result<Vec<u8>, Error> {
 
 fn json(sheets: &[Sheet], header: bool) -> serde_json::Value {
     let table = |sheet: &Sheet| -> serde_json::Value {
-        if header && sheet.rows.len() > 1 {
-            let names: Vec<String> = sheet.rows[0]
-                .iter()
-                .enumerate()
-                .map(|(i, c)| {
-                    let t = c.text();
-                    if t.trim().is_empty() {
+        if header && !sheet.rows.is_empty() {
+            let width = sheet.rows.iter().map(Vec::len).max().unwrap_or(0);
+            let mut seen = std::collections::HashSet::new();
+            let names: Vec<String> = (0..width)
+                .map(|i| {
+                    let t = sheet.rows[0].get(i).map(Cell::text).unwrap_or_default();
+                    let base = if t.trim().is_empty() {
                         format!("column{}", i + 1)
                     } else {
                         t
+                    };
+                    // Repeated headers would overwrite each other's values.
+                    let mut name = base.clone();
+                    let mut n = 1;
+                    while !seen.insert(name.clone()) {
+                        n += 1;
+                        name = format!("{base} ({n})");
                     }
+                    name
                 })
                 .collect();
             sheet.rows[1..]
@@ -798,5 +806,69 @@ mod tests {
         ] {
             assert_eq!(from_data(&Data::Error(e)), Cell::Text(want.into()));
         }
+    }
+
+    #[test]
+    fn utf16_text_tables_are_read_not_mistaken_for_audio() {
+        // Excel's "Unicode Text" export: a UTF-16 LE byte-order mark, then tab-separated text.
+        let mut bytes = vec![0xFF, 0xFE];
+        for unit in "name\tqty\nZoë\t2\n".encode_utf16() {
+            bytes.extend_from_slice(&unit.to_le_bytes());
+        }
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["export.csv", "export.tsv", "export.txt"] {
+            let path = write(dir.path(), name, &bytes);
+            let sheets = read_sheets(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(
+                sheets[0].rows[0],
+                vec![Cell::Text("name".into()), Cell::Text("qty".into())]
+            );
+            assert_eq!(sheets[0].rows[1][0], Cell::Text("Zoë".into()));
+        }
+        // A real MP3 with the same first byte is still audio.
+        let mp3 = write(
+            dir.path(),
+            "song.mp3",
+            &[0xFF, 0xFB, 0x90, 0x00, 0, 0, 0, 0],
+        );
+        assert_eq!(detect_format(&mp3).unwrap(), "mp3");
+    }
+
+    #[test]
+    fn json_keeps_every_value_even_with_repeated_or_missing_headers() {
+        let dir = tempfile::tempdir().unwrap();
+        let csv = write(dir.path(), "t.csv", b"name,name,\nx,y,z\n1,2,3,4\n");
+        let done = run(&request(
+            "sheet-convert",
+            vec![csv],
+            FileToolOptions {
+                to: Some("json".into()),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let v: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&done.outputs[0].path).unwrap()).unwrap();
+        assert_eq!(v[0]["name"], "x");
+        assert_eq!(v[0]["name (2)"], "y");
+        assert_eq!(v[0]["column3"], "z");
+        assert_eq!(
+            v[1]["column4"], 4,
+            "a value past the header row must not vanish"
+        );
+        // A header with no data rows is an empty list, not a list holding the header.
+        let only = write(dir.path(), "h.csv", b"a,b\n");
+        let done = run(&request(
+            "sheet-convert",
+            vec![only],
+            FileToolOptions {
+                to: Some("json".into()),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let v: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&done.outputs[0].path).unwrap()).unwrap();
+        assert_eq!(v, serde_json::json!([]));
     }
 }
