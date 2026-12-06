@@ -106,7 +106,26 @@ They are not account, subscription or usage quotas.
 
 Updated at the end of each milestone so the next session starts from facts.
 
-### Spreadsheet milestone (branch `fix/spreadsheet-processing`)
+### Milestone tracker
+
+Verification levels, lowest to highest: **implemented**, **unit-tested**,
+**browser-stubbed** (Studio in a browser with native calls stubbed),
+**real-app** (the installed macOS app driven by hand or automation),
+**cross-platform**, **production-ready**. A row claims only the level it has
+reached. Platform: macOS, Windows, Linux (core tests run on all three in CI).
+
+| Milestone | Priority | Status | Verified | Branch / PR | Remaining | Blockers |
+|---|---|---|---|---|---|---|
+| Spreadsheet engine, sheet/encoding/delimiter settings, table preview | P0 | Merged | unit-tested, browser-stubbed | #42 | Real-app run | none |
+| Edit a table (`sheet-edit`) | P0 | In review | unit-tested, browser-stubbed | #45 | Real-app run, column reordering UI | none |
+| Website redesign | P0 | In progress | n/a | session `website-redesign` | Light/dark screenshots after Studio redesign | Studio redesign |
+| Feature-gap matrix and missing tools | P0 | In progress | n/a | session `feature-gaps` | OCR, background removal, video-to-GIF, thumbnails, barcodes | model/dependency choices |
+| Update infrastructure and onboarding | P1 | In progress | n/a | session `updates` | Signing and notarisation | Developer ID and update-signing keys from the owner |
+| Branch review, README, repo metadata | P1 | In progress | n/a | session `repo-hygiene` | Deployment record cleanup | none |
+| Studio UI/UX overhaul (shared components, settings, results, Settings/About, Wirl) | P0 | Not started | n/a | none | Everything | none |
+| Windows and Linux apps | P2 | Not started | core tests only | none | Installers, platform integration | macOS quality bar first |
+
+### Spreadsheet milestone (merged in #42)
 
 Done and tested in the engine: strict number inference, Excel error spelling,
 UTF-16 text tables, lossless JSON export, chosen encoding and delimiter,
