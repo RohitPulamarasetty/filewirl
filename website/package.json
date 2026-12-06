@@ -4,7 +4,8 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "test": "node scripts/browser-check.mjs"
+    "test": "node scripts/browser-check.mjs",
+    "shots": "node ../scripts/capture-website-shots.mjs --build"
   },
   "devDependencies": {
     "playwright": "1.65.1",
