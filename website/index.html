@@ -3,17 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#0e0f12" />
-    <title>Filewirl — Free offline file converter and PDF, image and media tools</title>
+    <meta name="theme-color" content="#0d0e11" />
     <meta name="description" content="Convert, compress and edit images, PDFs, documents, audio, video and archives on your own computer. Free, open source and offline: your files are never uploaded." />
+    <title>Filewirl — Free offline file converter and PDF, image and media tools</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
     <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
-    <link rel="preload" href="assets/fonts/mona-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
     <script src="theme.js"></script>
-    <link rel="stylesheet" href="palette.css" />
     <link rel="stylesheet" href="styles.css" />
-    <link rel="stylesheet" href="demo.css" />
     <script src="site.js" defer></script>
+    <script src="catalogue.js" defer></script>
     <script src="app.js" defer></script>
 
     <!-- discovery:start -->
@@ -37,14 +36,14 @@
     <meta name="twitter:image" content="https://filewirl.vercel.app/assets/social-preview.jpg" />
     <meta name="twitter:image:alt" content="Filewirl: all your file tools, 100% offline. Free and open source for macOS, Windows and Linux." />
     <link rel="apple-touch-icon" href="assets/filewirl-192.png" />
-    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://filewirl.vercel.app/#website","url":"https://filewirl.vercel.app/","name":"Filewirl","inLanguage":"en","publisher":{"@id":"https://filewirl.vercel.app/about.html#creator"}},{"@type":"SoftwareApplication","@id":"https://filewirl.vercel.app/#software","name":"Filewirl","url":"https://filewirl.vercel.app/","description":"Filewirl is a free, open-source desktop app that converts, compresses and edits images, PDFs, documents, spreadsheets, audio, video and archives offline. Files are processed on your computer and never uploaded.","applicationCategory":"UtilitiesApplication","applicationSubCategory":"File conversion and file management","operatingSystem":"macOS","softwareRequirements":"Requires macOS 13 Ventura or later.","softwareVersion":"0.1.0-preview.2","downloadUrl":"https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.1.0-preview.2/Filewirl-0.1.0-preview.2-universal.dmg","installUrl":"https://filewirl.vercel.app/download.html","releaseNotes":"https://github.com/RohitPulamarasetty/filewirl/releases","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"featureList":["Convert, compress, resize and edit images","Merge, split, protect and organise PDFs","Convert documents, slides, spreadsheets and data files","Create and extract ZIP, 7Z and TAR archives","Convert, trim and join audio and video","Works offline; files are never uploaded","Originals are never changed"],"screenshot":"https://filewirl.vercel.app/assets/shots/studio-home-light-1600.webp","image":"https://filewirl.vercel.app/assets/social-preview.jpg","creator":{"@id":"https://filewirl.vercel.app/about.html#creator"},"author":{"@id":"https://filewirl.vercel.app/about.html#creator"},"sameAs":["https://github.com/RohitPulamarasetty/filewirl"]},{"@type":"SoftwareSourceCode","@id":"https://filewirl.vercel.app/#source","name":"Filewirl source code","codeRepository":"https://github.com/RohitPulamarasetty/filewirl","license":"https://www.apache.org/licenses/LICENSE-2.0","author":{"@id":"https://filewirl.vercel.app/about.html#creator"}},{"@type":"Person","@id":"https://filewirl.vercel.app/about.html#creator","name":"Rohit Kumar Pulamarasetty","url":"https://filewirl.vercel.app/about.html","sameAs":["https://github.com/RohitPulamarasetty","https://www.linkedin.com/in/rohit-kumar-pulamarasetty/","https://www.instagram.com/rohitpulamarasetty","https://x.com/RPulamarasetty","https://linktr.ee/rohitpulamarasetty"]},{"@type":"WebPage","@id":"https://filewirl.vercel.app/#webpage","url":"https://filewirl.vercel.app/","name":"Filewirl — Free offline file converter and PDF, image and media tools","description":"Convert, compress and edit images, PDFs, documents, audio, video and archives on your own computer. Free, open source and offline: your files are never uploaded.","inLanguage":"en","isPartOf":{"@id":"https://filewirl.vercel.app/#website"},"primaryImageOfPage":{"@type":"ImageObject","url":"https://filewirl.vercel.app/assets/social-preview.jpg","width":1200,"height":630},"about":{"@id":"https://filewirl.vercel.app/#software"}},{"@type":"FAQPage","@id":"https://filewirl.vercel.app/#faq","mainEntity":[{"@type":"Question","name":"Is Filewirl really free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Filewirl is free and open source under the Apache-2.0 licence, with no subscriptions, accounts or daily usage limits."}},{"@type":"Question","name":"Does Filewirl upload my files?","acceptedAnswer":{"@type":"Answer","text":"No. File processing happens directly on your computer, offline. Your files stay with you, and the app sends no telemetry."}},{"@type":"Question","name":"What kinds of files can I work with?","acceptedAnswer":{"@type":"Answer","text":"Everyday images, PDFs, documents, spreadsheets, presentations, audio, video, archives and data files. The Features page lists every tool and the formats it handles."}},{"@type":"Question","name":"Which computers can run Filewirl?","acceptedAnswer":{"@type":"Answer","text":"Filewirl is built for macOS, Windows and Linux, and is designed to stay light on older computers. The Download page shows verified compatibility and the installers available right now."}},{"@type":"Question","name":"Who created Filewirl?","acceptedAnswer":{"@type":"Answer","text":"Filewirl was created by Rohit Kumar Pulamarasetty, with a simple belief: you shouldn’t have to pay to work with your own files. Learn more on the About page."}}]}]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://filewirl.vercel.app/#website","url":"https://filewirl.vercel.app/","name":"Filewirl","inLanguage":"en","publisher":{"@id":"https://filewirl.vercel.app/about.html#creator"}},{"@type":"SoftwareApplication","@id":"https://filewirl.vercel.app/#software","name":"Filewirl","url":"https://filewirl.vercel.app/","description":"Filewirl is a free, open-source desktop app that converts, compresses and edits images, PDFs, documents, spreadsheets, audio, video and archives offline. Files are processed on your computer and never uploaded.","applicationCategory":"UtilitiesApplication","applicationSubCategory":"File conversion and file management","operatingSystem":"macOS","softwareRequirements":"Requires macOS 13 Ventura or later.","softwareVersion":"0.1.0-preview.2","downloadUrl":"https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.1.0-preview.2/Filewirl-0.1.0-preview.2-universal.dmg","installUrl":"https://filewirl.vercel.app/download.html","releaseNotes":"https://github.com/RohitPulamarasetty/filewirl/releases","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"featureList":["Convert, compress, resize and edit images","Merge, split, protect and organise PDFs","Convert documents, slides, spreadsheets and data files","Create and extract ZIP, 7Z and TAR archives","Convert, trim and join audio and video","Works offline; files are never uploaded","Originals are never changed"],"screenshot":"https://filewirl.vercel.app/assets/shots/studio-home-light-1600.webp","image":"https://filewirl.vercel.app/assets/social-preview.jpg","creator":{"@id":"https://filewirl.vercel.app/about.html#creator"},"author":{"@id":"https://filewirl.vercel.app/about.html#creator"},"sameAs":["https://github.com/RohitPulamarasetty/filewirl"]},{"@type":"SoftwareSourceCode","@id":"https://filewirl.vercel.app/#source","name":"Filewirl source code","codeRepository":"https://github.com/RohitPulamarasetty/filewirl","license":"https://www.apache.org/licenses/LICENSE-2.0","author":{"@id":"https://filewirl.vercel.app/about.html#creator"}},{"@type":"Person","@id":"https://filewirl.vercel.app/about.html#creator","name":"Rohit Kumar Pulamarasetty","url":"https://filewirl.vercel.app/about.html","sameAs":["https://github.com/RohitPulamarasetty","https://www.linkedin.com/in/rohit-kumar-pulamarasetty/","https://www.instagram.com/rohitpulamarasetty","https://x.com/RPulamarasetty","https://linktr.ee/rohitpulamarasetty"]},{"@type":"WebPage","@id":"https://filewirl.vercel.app/#webpage","url":"https://filewirl.vercel.app/","name":"Filewirl — Free offline file converter and PDF, image and media tools","description":"Convert, compress and edit images, PDFs, documents, audio, video and archives on your own computer. Free, open source and offline: your files are never uploaded.","inLanguage":"en","isPartOf":{"@id":"https://filewirl.vercel.app/#website"},"primaryImageOfPage":{"@type":"ImageObject","url":"https://filewirl.vercel.app/assets/social-preview.jpg","width":1200,"height":630},"about":{"@id":"https://filewirl.vercel.app/#software"}},{"@type":"FAQPage","@id":"https://filewirl.vercel.app/#faq","mainEntity":[{"@type":"Question","name":"What is Filewirl?","acceptedAnswer":{"@type":"Answer","text":"Filewirl is a free, open-source desktop app for everyday file work: converting, compressing and editing images; organising, merging, splitting and protecting PDFs; converting documents, slides, spreadsheets and data; packing and unpacking archives; converting audio and video; and checking, comparing, renaming and splitting files. Studio is the full workspace and Wirl offers quick actions for the files you select."}},{"@type":"Question","name":"Does Filewirl upload my files?","acceptedAnswer":{"@type":"Answer","text":"No. Every tool processes files on your computer, offline. The desktop app has no accounts and sends no telemetry, and History stays on your computer. This website’s wheel uses prepared samples and never opens your own files."}},{"@type":"Question","name":"Where are my originals and saved files?","acceptedAnswer":{"@type":"Answer","text":"Originals stay untouched. Results save as new files beside the source or in a folder you choose, and existing files are never overwritten: a clashing name gets a numbered copy. Successful results can be revealed in Finder."}},{"@type":"Question","name":"Which file types does Filewirl support?","acceptedAnswer":{"@type":"Answer","text":"Current source builds open JPEG, PNG, WebP, still AVIF, JPEG XL, JPEG 2000, TIFF, BMP, ICO, GIF, SVG and, on macOS, HEIC; PDF; Word, OpenDocument, RTF, Markdown, HTML, EPUB and PowerPoint; Excel, OpenDocument sheets, CSV, JSON, YAML, TOML and XML; ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, GZ, BZ2 and XZ archives; common audio including MP3, AAC, FLAC, WAV and OGG Vorbis; and MP4, MOV and M4V video. The feature catalogue lists the outputs of every tool."}},{"@type":"Question","name":"Can Filewirl convert HEIC to JPEG?","acceptedAnswer":{"@type":"Answer","text":"On macOS, yes: it opens HEIC and HEIF photos with the system’s own codec and saves them as JPEG, PNG, WebP and more, and it can save images as HEIC. Windows and Linux support is planned."}},{"@type":"Question","name":"Can I make password-protected ZIP or 7Z archives?","acceptedAnswer":{"@type":"Answer","text":"Yes. Current source builds can protect ZIP and 7Z archives with AES-256 and open protected ZIP and 7Z files with their password. The password is used for that job only and is never saved."}},{"@type":"Question","name":"What can’t Filewirl do yet?","acceptedAnswer":{"@type":"Answer","text":"Opening RAR archives, saving MP3 or Opus audio, legacy .doc and .ppt files, OCR, and video to GIF are not available. Documents converted to PDF use Filewirl’s clean document style rather than the original page design. Windows and Linux installers are not yet available."}},{"@type":"Question","name":"Which Macs does Filewirl run on?","acceptedAnswer":{"@type":"Answer","text":"Filewirl for Mac runs on macOS 13 Ventura or later, on both Apple silicon and Intel Macs, from one universal download. It is not notarized yet, so macOS may ask you to approve it before it opens."}},{"@type":"Question","name":"Is Filewirl free and open source?","acceptedAnswer":{"@type":"Answer","text":"Yes. Filewirl is free software under Apache-2.0. The official logo and bundled dependencies retain their separate branding and license notices."}}]}]}</script>
     <!-- discovery:end -->
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
     <header class="site-header">
       <nav class="nav wrap-wide" aria-label="Main navigation">
-        <a class="wordmark" href="index.html" aria-label="Filewirl home"><img draggable="false" src="assets/filewirl-96.png" alt="" width="32" height="32" /><span>filewirl</span></a>
+        <a class="wordmark" href="index.html" aria-label="Filewirl home"><img draggable="false" src="assets/filewirl-96.png" alt="" width="34" height="34" /><span>filewirl</span></a>
         <div class="nav-links" id="site-menu">
           <a href="features.html">Features</a>
           <a href="download.html">Download</a>
@@ -57,219 +56,438 @@
             <path class="theme-moon" d="M20.5 13.1A8.6 8.6 0 0 1 10.9 3.5 8.6 8.6 0 1 0 20.5 13.1Z" />
           </svg>
         </button>
-        <a class="button button-primary button-small nav-cta" href="download.html"><svg viewBox="0 0 24 24" data-motion="download" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg><span>Download</span></a>
+        <a class="button button-primary button-small nav-cta" href="download.html"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg><span>Download</span></a>
         <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><span></span></button>
       </nav>
     </header>
     <main id="main">
-      <section class="band hero" id="top" aria-labelledby="hero-title">
+      <section class="hero" id="top" aria-labelledby="hero-title">
         <div class="wrap-wide">
-          <div class="hero-inner">
+          <div class="hero-copy">
             <a class="status-pill" href="download.html" style="--i:0" data-status-pill><b>Mac</b><span>Free download · Windows and Linux coming</span></a>
-            <h1 class="hero-title" id="hero-title" style="--i:1"><span>All your file tools.</span> <span class="hero-accent">Entirely offline.</span></h1>
+            <h1 id="hero-title" style="--i:1">All your file tools. <span class="gradient-text">Entirely offline.</span></h1>
             <p class="lede" style="--i:2">Convert, compress and edit images, PDFs, documents, spreadsheets, archives, audio and video on your own computer. Nothing is uploaded, and your originals are never changed.</p>
-            <div class="button-row hero-actions" style="--i:3">
-              <a class="button button-primary" href="download.html" data-download><svg viewBox="0 0 24 24" data-motion="download" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg><span data-download-label>Download Filewirl</span></a>
-              <a class="button button-secondary" href="features.html">Browse all tools<svg viewBox="0 0 24 24" data-motion="arrow" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
+            <div class="hero-actions" style="--i:3">
+              <a class="button button-primary" href="download.html" data-download><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg><span data-download-label>Download for Mac</span></a>
+              <a class="button button-ghost" href="features.html">Explore every tool</a>
             </div>
-            <p class="platform-line" style="--i:4" data-download-meta><span><img class="brand-icon" draggable="false" src="assets/icons/apple.svg" alt="" width="15" height="15" />macOS · Apple silicon &amp; Intel</span><span><img class="brand-icon" draggable="false" src="assets/icons/windows11.svg" alt="" width="14" height="14" />Windows planned</span><span><img class="brand-icon" draggable="false" src="assets/icons/linux.svg" alt="" width="16" height="16" />Linux planned</span></p>
+            <p class="platform-line" style="--i:4" data-download-meta>
+              <span><img class="brand-icon" draggable="false" src="assets/icons/apple.svg" alt="" width="15" height="15" />macOS 13+ · Apple silicon &amp; Intel</span>
+              <span><img class="brand-icon" draggable="false" src="assets/icons/windows11.svg" alt="" width="14" height="14" />Windows planned</span>
+              <span><img class="brand-icon" draggable="false" src="assets/icons/linux.svg" alt="" width="16" height="16" />Linux planned</span>
+            </p>
           </div>
-          <div class="showcase" data-showcase>
-            <figure class="window">
-              <div class="window-bar" aria-hidden="true"><span class="lights"><i></i><i></i><i></i></span><span class="window-name">Filewirl Studio</span></div>
-              <div class="window-view" role="group" aria-label="Studio screenshot. Scrolls sideways on small screens." tabindex="0">
-                <div class="showcase-stage">
-                <div class="showcase-panel" id="panel-home" role="tabpanel" aria-labelledby="tab-home">
-                  <picture>
-                    <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-home-dark-960.webp 960w, assets/shots/studio-home-dark-1600.webp 1600w, assets/shots/studio-home-dark.webp 2560w" sizes="(max-width: 720px) 780px, (max-width: 1700px) 94vw, 1560px" />
-                    <source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-home-light-960.webp 960w, assets/shots/studio-home-light-1600.webp 1600w, assets/shots/studio-home-light.webp 2560w" sizes="(max-width: 720px) 780px, (max-width: 1700px) 94vw, 1560px" />
-                    <img src="assets/shots/studio-home-light-1600.webp" srcset="assets/shots/studio-home-light-960.webp 960w, assets/shots/studio-home-light-1600.webp 1600w, assets/shots/studio-home-light.webp 2560w" sizes="(max-width: 720px) 780px, (max-width: 1700px) 94vw, 1560px" width="2560" height="1600" fetchpriority="high" alt="Filewirl Studio Home: search for a task, drop files, and browse every file category from the sidebar." />
-                  </picture>
-                </div>
-                <div class="showcase-panel" id="panel-editor" role="tabpanel" aria-labelledby="tab-editor" hidden>
-                  <picture>
-                    <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-editor-dark-960.webp 960w, assets/shots/studio-editor-dark-1600.webp 1600w, assets/shots/studio-editor-dark.webp 2560w" sizes="(max-width: 720px) 780px, (max-width: 1700px) 94vw, 1560px" />
-                    <source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-editor-light-960.webp 960w, assets/shots/studio-editor-light-1600.webp 1600w, assets/shots/studio-editor-light.webp 2560w" sizes="(max-width: 720px) 780px, (max-width: 1700px) 94vw, 1560px" />
-                    <img src="assets/shots/studio-editor-light-1600.webp" srcset="assets/shots/studio-editor-light-960.webp 960w, assets/shots/studio-editor-light-1600.webp 1600w, assets/shots/studio-editor-light.webp 2560w" sizes="(max-width: 720px) 780px, (max-width: 1700px) 94vw, 1560px" width="2560" height="1600" loading="lazy" decoding="async" alt="Convert images in Filewirl Studio: two images with a live preview and output format settings." />
-                  </picture>
-                </div>
-                <div class="showcase-panel" id="panel-search" role="tabpanel" aria-labelledby="tab-search" hidden>
-                  <picture>
-                    <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-search-dark-960.webp 960w, assets/shots/studio-search-dark-1600.webp 1600w, assets/shots/studio-search-dark.webp 2560w" sizes="(max-width: 720px) 780px, (max-width: 1700px) 94vw, 1560px" />
-                    <source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-search-light-960.webp 960w, assets/shots/studio-search-light-1600.webp 1600w, assets/shots/studio-search-light.webp 2560w" sizes="(max-width: 720px) 780px, (max-width: 1700px) 94vw, 1560px" />
-                    <img src="assets/shots/studio-search-light-1600.webp" srcset="assets/shots/studio-search-light-960.webp 960w, assets/shots/studio-search-light-1600.webp 1600w, assets/shots/studio-search-light.webp 2560w" sizes="(max-width: 720px) 780px, (max-width: 1700px) 94vw, 1560px" width="2560" height="1600" loading="lazy" decoding="async" alt="Filewirl Studio task search suggesting tools for the words “png to jpg”." />
-                  </picture>
-                </div>
-                </div>
+          <div class="hero-stage">
+            <div class="showcase" data-showcase>
+            <div class="tabs" role="tablist" aria-label="Studio screens" hidden>
+            </div>
+            <div class="showcase-panels">
+              <div class="showcase-panel" id="panel-home" data-title="Home">
+                <figure class="screen" role="group" aria-label="Studio screenshot, scrolls sideways on small screens" tabindex="0">
+            <div class="screen-bar" aria-hidden="true"><i></i><i></i><i></i><span>Home</span></div>
+            <picture>
+              <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-home-dark-960.webp 960w, assets/shots/studio-home-dark-1600.webp 1600w, assets/shots/studio-home-dark.webp 2560w" sizes="(min-width: 1100px) 1000px, 92vw" />
+              <source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-home-light-960.webp 960w, assets/shots/studio-home-light-1600.webp 1600w, assets/shots/studio-home-light.webp 2560w" sizes="(min-width: 1100px) 1000px, 92vw" />
+              <img src="assets/shots/studio-home-light.webp" srcset="assets/shots/studio-home-light-960.webp 960w, assets/shots/studio-home-light-1600.webp 1600w, assets/shots/studio-home-light.webp 2560w" sizes="(min-width: 1100px) 1000px, 92vw" width="2560" height="1600" fetchpriority="high" decoding="async" alt="Studio Home with a task search box, a drop area and the file categories." />
+            </picture>
+          </figure>
+                <p class="showcase-caption"><strong>Home</strong><span>Search for a task in everyday words, or drop files and see what can be done with them.</span></p>
               </div>
-            </figure>
-              <div class="tabs" role="tablist" aria-label="Studio screens"><button type="button" role="tab" id="tab-home" aria-controls="panel-home" aria-selected="true" tabindex="0">Home</button><button type="button" role="tab" id="tab-editor" aria-controls="panel-editor" aria-selected="false" tabindex="-1">Convert images</button><button type="button" role="tab" id="tab-search" aria-controls="panel-search" aria-selected="false" tabindex="-1">Search</button></div>
+              <div class="showcase-panel" id="panel-editor" data-title="Convert images">
+                <figure class="screen" role="group" aria-label="Studio screenshot, scrolls sideways on small screens" tabindex="0">
+            <div class="screen-bar" aria-hidden="true"><i></i><i></i><i></i><span>Convert images</span></div>
+            <picture>
+              <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-editor-dark-960.webp 960w, assets/shots/studio-editor-dark-1600.webp 1600w, assets/shots/studio-editor-dark.webp 2560w" sizes="(min-width: 1100px) 1000px, 92vw" />
+              <source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-editor-light-960.webp 960w, assets/shots/studio-editor-light-1600.webp 1600w, assets/shots/studio-editor-light.webp 2560w" sizes="(min-width: 1100px) 1000px, 92vw" />
+              <img src="assets/shots/studio-editor-light.webp" srcset="assets/shots/studio-editor-light-960.webp 960w, assets/shots/studio-editor-light-1600.webp 1600w, assets/shots/studio-editor-light.webp 2560w" sizes="(min-width: 1100px) 1000px, 92vw" width="2560" height="1600" loading="lazy" decoding="async" alt="Convert images in Studio: two images with a preview and output format settings." />
+            </picture>
+          </figure>
+                <p class="showcase-caption"><strong>Convert images</strong><span>Preview the result, compare sizes and work through whole batches before saving.</span></p>
+              </div>
+              <div class="showcase-panel" id="panel-search" data-title="Search">
+                <figure class="screen" role="group" aria-label="Studio screenshot, scrolls sideways on small screens" tabindex="0">
+            <div class="screen-bar" aria-hidden="true"><i></i><i></i><i></i><span>Search</span></div>
+            <picture>
+              <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-search-dark-960.webp 960w, assets/shots/studio-search-dark-1600.webp 1600w, assets/shots/studio-search-dark.webp 2560w" sizes="(min-width: 1100px) 1000px, 92vw" />
+              <source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-search-light-960.webp 960w, assets/shots/studio-search-light-1600.webp 1600w, assets/shots/studio-search-light.webp 2560w" sizes="(min-width: 1100px) 1000px, 92vw" />
+              <img src="assets/shots/studio-search-light.webp" srcset="assets/shots/studio-search-light-960.webp 960w, assets/shots/studio-search-light-1600.webp 1600w, assets/shots/studio-search-light.webp 2560w" sizes="(min-width: 1100px) 1000px, 92vw" width="2560" height="1600" loading="lazy" decoding="async" alt="Studio task search suggesting tools for the words “png to jpg”." />
+            </picture>
+          </figure>
+                <p class="showcase-caption"><strong>Search</strong><span>Plain-language task search runs on your Mac and suggests the matching tool.</span></p>
+              </div>
+            </div>
           </div>
+          </div>
+          <ul class="stat-strip" aria-label="Filewirl at a glance">
+            <li class="reveal"><b data-stat="tools">85</b><span>tools in Studio today</span></li>
+            <li class="reveal" style="--i:1"><b data-stat="categories">8</b><span>categories of work</span></li>
+            <li class="reveal" style="--i:2"><b>0</b><span>uploads, accounts or ads</span></li>
+            <li class="reveal" style="--i:3"><b>Free</b><span>Apache-2.0 open source</span></li>
+          </ul>
+        </div>
+        <div class="ticker" role="group" aria-label="Formats Filewirl opens, including JPG, PNG, WebP, HEIC, AVIF, TIFF, SVG, PDF and more">
+          <div class="ticker-track"><span>JPG</span><span>PNG</span><span>WebP</span><span>HEIC</span><span>AVIF</span><span>TIFF</span><span>SVG</span><span>PDF</span><span>DOCX</span><span>PPTX</span><span>XLSX</span><span>CSV</span><span>JSON</span><span>EPUB</span><span>ZIP</span><span>7Z</span><span>TAR</span><span>MP4</span><span>MOV</span><span>MP3</span><span>WAV</span><span>FLAC</span><span>M4A</span><span aria-hidden="true">JPG</span><span aria-hidden="true">PNG</span><span aria-hidden="true">WebP</span><span aria-hidden="true">HEIC</span><span aria-hidden="true">AVIF</span><span aria-hidden="true">TIFF</span><span aria-hidden="true">SVG</span><span aria-hidden="true">PDF</span><span aria-hidden="true">DOCX</span><span aria-hidden="true">PPTX</span><span aria-hidden="true">XLSX</span><span aria-hidden="true">CSV</span><span aria-hidden="true">JSON</span><span aria-hidden="true">EPUB</span><span aria-hidden="true">ZIP</span><span aria-hidden="true">7Z</span><span aria-hidden="true">TAR</span><span aria-hidden="true">MP4</span><span aria-hidden="true">MOV</span><span aria-hidden="true">MP3</span><span aria-hidden="true">WAV</span><span aria-hidden="true">FLAC</span><span aria-hidden="true">M4A</span></div>
         </div>
       </section>
 
-      <section class="band band-alt" id="wirl" aria-labelledby="wirl-title">
-        <div class="wrap-wide wirl-demo">
+      <section class="demo-section" aria-labelledby="wirl-title">
+        <div class="wirl-demo wrap-wide" id="wirl">
           <div class="demo-intro reveal">
+            <p class="eyebrow">Meet Wirl</p>
             <h2 id="wirl-title">Drag a file. Choose an action.</h2>
-            <p>Wirl puts your most useful tools right beside the file you’re working with.</p>
+            <p>Your most useful tools, right beside your file.</p>
           </div>
           <div class="demo-window reveal">
-            <div class="window-bar">
-              <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span class="window-title"><img src="assets/filewirl-96.png" alt="" width="18" height="18" draggable="false" />Filewirl</span>
+            <div class="window-titlebar">
+              <span class="window-lights" aria-hidden="true"
+                ><i></i><i></i><i></i></span
+              ><span class="window-title"
+                ><img
+                  src="assets/filewirl-96.png"
+                  alt=""
+                  width="20"
+                  height="20"
+                  draggable="false"
+                />Filewirl</span
+              >
               <details class="preview-info">
                 <summary aria-label="About this interactive preview">i</summary>
                 <div>
                   <strong>Try the sample.</strong>
-                  <p>This interactive preview uses prepared outputs from Filewirl’s image engine. It doesn’t open or upload your files.</p>
-                  <a href="https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17_with_transparent_background.png">Photo: NASA / Apollo 17 · transparent edition</a>
+                  <p>
+                    This interactive preview uses prepared outputs from
+                    Filewirl’s image engine. It doesn’t open or upload your
+                    files.
+                  </p>
+                  <a
+                    href="https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17_with_transparent_background.png"
+                    >Photo: NASA / Apollo 17 · transparent edition</a
+                  >
                 </div>
               </details>
             </div>
-            <div class="demo-toolbar">
-              <span class="demo-preview-label"><span aria-hidden="true"></span>Interactive preview</span>
-              <button class="play-demo" id="play-demo" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 3.5 10 6.5-10 6.5v-13Z" /></svg><span>Play demo</span></button>
-            </div>
-            <div class="demo-scene" id="demo-scene" data-state="ready" data-menu="closed">
-              <svg class="flow-lines" viewBox="0 0 1100 450" aria-hidden="true"><path class="flow-input" d="M190 225h175" /><path class="flow-output" d="M735 225h175" /></svg>
-              <div class="sample-source">
-                <button class="sample-file" id="sample-file" type="button" aria-label="Try the sample PNG. Drag it onto the wheel, or press Enter to choose an action.">
-                  <span class="file-face"><svg class="file-outline" viewBox="0 0 88 108" aria-hidden="true"><path d="M12 1h43l32 32v63a11 11 0 0 1-11 11H12A11 11 0 0 1 1 96V12A11 11 0 0 1 12 1Z" /><path d="M55 1v22a10 10 0 0 0 10 10h22" /></svg><img class="sample-thumbnail" src="samples/thumbnail.png" width="48" height="48" draggable="false" alt="Apollo 17 photograph of Earth" /><span class="file-extension">PNG</span></span>
-                  <strong>earth.png</strong><span class="file-size" id="source-size">Sample image</span>
-                </button>
-                <span class="drag-caption" id="drag-caption">Drag to the wheel</span>
+            <div class="demo-heading">
+              <div>
+                <span class="demo-preview-label"
+                  ><span aria-hidden="true"></span>Interactive preview</span
+                >
               </div>
-              <div class="wirl" id="wheel" role="group" aria-label="Wirl sample image actions">
-                <svg class="wheel-surface" viewBox="0 0 500 500" aria-hidden="true">
-                  <g class="wheel-body">
-                    <circle class="wheel-outer" cx="250" cy="250" r="234" />
-                    <g id="wheel-sectors"></g>
-                    <g id="wheel-ticks"></g>
-                  </g>
+              <button class="play-demo" id="play-demo" type="button">
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="m7 4 9 6-9 6V4Z" /></svg
+                >Play demo
+              </button>
+            </div>
+            <div class="demo-scene" id="demo-scene" data-state="ready">
+              <svg
+                class="flow-lines"
+                viewBox="0 0 1100 450"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path class="flow-input" d="M190 225h175" />
+                <path class="flow-output" d="M735 225h175" />
+              </svg>
+              <div class="sample-source">
+                <button
+                  class="sample-file"
+                  id="sample-file"
+                  type="button"
+                  aria-label="Try the sample PNG. Drag it onto the wheel, or press Enter to choose an action."
+                >
+                  <span class="file-face"
+                    ><svg
+                      class="file-outline"
+                      viewBox="0 0 88 108"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M12 1h43l32 32v63a11 11 0 0 1-11 11H12A11 11 0 0 1 1 96V12A11 11 0 0 1 12 1Z"
+                      />
+                      <path d="M55 1v22a10 10 0 0 0 10 10h22" /></svg
+                    ><img
+                      class="sample-thumbnail"
+                      src="samples/thumbnail.png"
+                      width="48"
+                      height="48"
+                      draggable="false"
+                      alt="Apollo 17 photograph of Earth"
+                    /><span class="file-extension">PNG</span></span
+                  ><strong>earth.png</strong
+                  ><span class="file-size" id="source-size"
+                    >Sample image</span
+                  ></button
+                ><span class="drag-caption">Drag to the wheel</span>
+              </div>
+              <div
+                class="wirl"
+                id="wheel"
+                role="group"
+                aria-label="Wirl sample image actions"
+              >
+                <svg
+                  class="wheel-surface"
+                  viewBox="0 0 500 500"
+                  aria-hidden="true"
+                >
+                  <defs>
+                    <linearGradient id="wheel-base" x1="0" y1="0" x2="1" y2="1">
+                      <stop stop-color="#1a1e28" />
+                      <stop offset=".5" stop-color="#11141b" />
+                      <stop offset="1" stop-color="#0d1016" />
+                    </linearGradient>
+                    <linearGradient id="hub-base" x1="0" y1="0" x2=".8" y2="1">
+                      <stop stop-color="#1b202b" />
+                      <stop offset="1" stop-color="#0c0e13" />
+                    </linearGradient>
+                  </defs>
+                  <circle class="wheel-outer" cx="250" cy="250" r="234" />
+                  <g id="wheel-sectors"></g>
                   <circle class="wheel-inner" cx="250" cy="250" r="87" />
-                  <circle class="wheel-ping" cx="250" cy="250" r="87" />
-                  <circle class="wheel-progress" cx="250" cy="250" r="87" pathLength="100" />
+                  <g id="wheel-ticks"></g>
                 </svg>
-              <button class="wheel-action action-webp" data-action="webp" type="button" aria-label="Convert sample to lossless WebP"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5V3Z" /><path d="M14 3v5h5M8 14l3 3 5-6" /></svg><span>WebP</span></button>
-              <button class="wheel-action action-jpeg" data-action="jpeg" type="button" aria-label="Convert sample to JPEG with a white background"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="8" cy="8" r="1.5" /><path d="m3 17 5-5 4 4 4-7 5 8" /></svg><span>JPEG</span></button>
-              <button class="wheel-action action-resize" data-action="resize" type="button" aria-label="Resize sample to 256 pixels wide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7M21 3l-7 7M10 21H3v-7m0 7 7-7" /><path d="M10 3H3v7m11 11h7v-7" /></svg><span>Resize</span></button>
-              <button class="wheel-action action-rotate" data-action="rotate" type="button" aria-label="Rotate sample 90 degrees clockwise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7" /></svg><span>Rotate</span></button>
-              <button class="wheel-action action-compress" data-action="compress" type="button" aria-label="Compress sample to a JPEG under 100 KB"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 6 6m0 0V3m0 6H3m18 12-6-6m0 0v6m0-6h6M15 3h6v6M3 15v6h6" /></svg><span>Compress</span></button>
-              <button class="wheel-action action-metadata" data-action="metadata" type="button" aria-label="Create a PNG copy without EXIF or XMP metadata"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5V3Z" /><path d="M14 3v5h5M8 12h7M8 16h4m3-1 4 4m0-4-4 4" /></svg><span>Metadata</span></button>
-                <button class="wheel-hub" id="reset-demo" type="button" aria-label="Reset the Wirl preview"><img draggable="false" src="assets/filewirl-192.png" alt="" width="100" height="100" /><span>WIRL</span></button>
+                <button
+                  class="wheel-action action-webp"
+                  data-action="webp"
+                  type="button"
+                  aria-label="Convert sample to lossless WebP"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M5 3h9l5 5v13H5V3Z" />
+                    <path d="M14 3v5h5M8 14l3 3 5-6" /></svg
+                  ><span>WebP</span>
+                </button>
+                <button
+                  class="wheel-action action-jpeg"
+                  data-action="jpeg"
+                  type="button"
+                  aria-label="Convert sample to JPEG with a white background"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="3" />
+                    <circle cx="8" cy="8" r="1.5" />
+                    <path d="m3 17 5-5 4 4 4-7 5 8" /></svg
+                  ><span>JPEG</span>
+                </button>
+                <button
+                  class="wheel-action action-resize"
+                  data-action="resize"
+                  type="button"
+                  aria-label="Resize sample to 256 pixels wide"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M14 3h7v7M21 3l-7 7M10 21H3v-7m0 7 7-7" />
+                    <path d="M10 3H3v7m11 11h7v-7" /></svg
+                  ><span>Resize</span>
+                </button>
+                <button
+                  class="wheel-action action-rotate"
+                  data-action="rotate"
+                  type="button"
+                  aria-label="Rotate sample 90 degrees clockwise"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7" /></svg
+                  ><span>Rotate</span>
+                </button>
+                <button
+                  class="wheel-action action-compress"
+                  data-action="compress"
+                  type="button"
+                  aria-label="Compress sample to a JPEG under 100 KB"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path
+                      d="m3 3 6 6m0 0V3m0 6H3m18 12-6-6m0 0v6m0-6h6M15 3h6v6M3 15v6h6"
+                    /></svg
+                  ><span>Compress</span>
+                </button>
+                <button
+                  class="wheel-action action-metadata"
+                  data-action="metadata"
+                  type="button"
+                  aria-label="Create a PNG copy without EXIF or XMP metadata"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M5 3h9l5 5v13H5V3Z" />
+                    <path d="M14 3v5h5M8 12h7M8 16h4m3-1 4 4m0-4-4 4" /></svg
+                  ><span>Metadata</span>
+                </button>
+                <button
+                  class="wheel-hub"
+                  id="reset-demo"
+                  type="button"
+                  aria-label="Reset the Wirl preview"
+                >
+                  <img
+                    draggable="false"
+                    src="assets/filewirl-192.png"
+                    alt=""
+                    width="102"
+                    height="102"
+                  /><span>WIRL</span>
+                </button>
               </div>
               <div class="sample-output" id="sample-output">
-                <span class="output-mark" aria-hidden="true"><svg viewBox="0 0 88 108"><path d="M12 1h43l32 32v63a11 11 0 0 1-11 11H12A11 11 0 0 1 1 96V12A11 11 0 0 1 12 1Z" /><path d="M55 1v22a10 10 0 0 0 10 10h22" /></svg><img class="output-thumbnail" id="output-thumbnail" alt="" draggable="false" hidden /><span class="output-check"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></svg></span><span class="output-type" id="output-type">COPY</span></span>
-                <strong id="output-name">A new file.</strong>
-                <span class="file-size" id="output-size">Original untouched.</span>
-                <a class="save-sample" id="save-sample" href="samples/sample-webp.webp" download hidden>Download sample</a>
+                <span class="output-mark" aria-hidden="true"
+                  ><svg viewBox="0 0 88 108" fill="none">
+                    <path
+                      d="M12 1h43l32 32v63a11 11 0 0 1-11 11H12A11 11 0 0 1 1 96V12A11 11 0 0 1 12 1Z"
+                    />
+                    <path d="M55 1v22a10 10 0 0 0 10 10h22" /></svg
+                  ><img
+                    class="output-thumbnail"
+                    id="output-thumbnail"
+                    alt=""
+                    draggable="false"
+                    hidden
+                  /><span class="output-check"
+                    ><svg viewBox="0 0 24 24" fill="none">
+                      <path d="m5 12 4 4L19 6" /></svg></span
+                  ><span class="output-type" id="output-type">COPY</span></span
+                ><strong id="output-name">A new file.</strong
+                ><span class="file-size" id="output-size"
+                  >Original untouched.</span
+                ><a
+                  class="save-sample"
+                  id="save-sample"
+                  href="samples/sample-webp.webp"
+                  download
+                  hidden
+                  >Download sample</a
+                >
               </div>
-              <span class="demo-cursor" id="demo-cursor" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 2.5v17l4.6-4.2 3.2 6.6 3-1.4-3.2-6.5 6.3-.5L4 2.5Z" /></svg></span>
             </div>
-            <div class="demo-receipt" aria-live="polite" aria-atomic="true"><span class="receipt-mark" aria-hidden="true"></span><p id="demo-status">Drag the sample onto the wheel, or tap it to choose an action.</p></div>
+            <div class="demo-receipt" aria-live="polite" aria-atomic="true">
+              <span class="receipt-mark" aria-hidden="true"></span>
+              <p id="demo-status">
+                Choose an action on the wheel, or drag the sample onto it.
+              </p>
+            </div>
             <div class="window-statusbar" aria-hidden="true">
-              <span class="demo-step step-drop"><b>01</b> Drag a file</span><span class="demo-step step-choose"><b>02</b> Choose an action</span><span class="demo-step step-done"><b>03</b> Get a new copy</span>
+              <span class="demo-step step-drop"><b>01</b> Drag a file</span
+              ><span class="demo-step step-choose"
+                ><b>02</b> Choose an action</span
+              ><span class="demo-step step-done"><b>03</b> Get a new copy</span>
             </div>
           </div>
-          <noscript><p class="muted">Enable JavaScript to try the sample preview.</p></noscript>
+          <noscript><p>Enable JavaScript to try the sample preview.</p></noscript>
         </div>
       </section>
 
-      <section class="band" aria-labelledby="principles-title">
-        <div class="wrap-wide principles">
+      <section class="section" aria-labelledby="principles-title">
+        <div class="wrap-wide principles-layout">
           <div class="section-head reveal">
+            <p class="eyebrow">On your computer, in your control</p>
             <h2 id="principles-title">Private by design. Simple by default.</h2>
             <p>Everyday file jobs shouldn’t need an upload, an account or a subscription.</p>
           </div>
-          <ul class="benefits">
-              <li class="benefit reveal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg><h3>Private and offline</h3><p>Every tool runs on your computer. Your files never leave it, and the app sends no telemetry.</p></li>
-              <li class="benefit reveal"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="11" height="14" rx="2"/><path d="M9 21h9a2 2 0 0 0 2-2V8"/></svg><h3>Originals stay safe</h3><p>Results are saved as new files. Nothing is overwritten or deleted for you.</p></li>
-              <li class="benefit reveal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4m8-8 4 4-4 4m-2.5-10-3 12"/></svg><h3>Free and open source</h3><p>No account, daily limits or watermarks. Licensed under Apache-2.0.</p></li>
-              <li class="benefit reveal"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><h3>Just ask</h3><p>Type “png to jpg” or “under 200 KB”. Search understands plain words, offline.</p></li>
-              <li class="benefit reveal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg><h3>See before you save</h3><p>Preview edits, compare file sizes and work through whole batches in one place.</p></li>
-              <li class="benefit reveal"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><h3>Private history</h3><p>Reopen or repeat recent work. History stays on your computer.</p></li>
+          <div class="principle-grid">
+            <article class="principle-card reveal" style="--i:0"><span class="pr-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></span><div><h3>Private and offline</h3><p>Every tool runs on your computer. Files never leave it, and the app sends no telemetry.</p></div></article>
+            <article class="principle-card reveal" style="--i:1"><span class="pr-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="11" height="14" rx="2"/><path d="M9 21h9a2 2 0 0 0 2-2V8"/></svg></span><div><h3>Originals stay safe</h3><p>Results are new files. Nothing is overwritten or deleted for you.</p></div></article>
+            <article class="principle-card reveal" style="--i:0"><span class="pr-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.2c-.6-.8-1.5-1.2-2.5-1.2-1.4 0-2.5.8-2.5 2 0 3 5 1.4 5 4.2 0 1.2-1.1 2-2.5 2-1.1 0-2-.5-2.6-1.3M12 6v2m0 8v2"/></svg></span><div><h3>Free, for real</h3><p>No account, daily limits or watermarks. Open source under Apache-2.0.</p></div></article>
+            <article class="principle-card reveal" style="--i:1"><span class="pr-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></span><div><h3>Just ask</h3><p>Type “png to jpg” or “under 200 KB”. Search understands plain words, offline.</p></div></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="tools" aria-labelledby="tools-title">
+        <div class="wrap-wide">
+          <div class="section-head reveal">
+            <p class="eyebrow">One toolkit, every file</p>
+            <h2 id="tools-title">Pick a file type. Find the tool.</h2>
+            <p>From photos and PDFs to spreadsheets, archives and video.</p>
+          </div>
+          <div class="category-grid" data-category-index></div>
+          <div class="band-actions"><a class="button button-ghost" href="features.html">Browse all tools</a></div>
+        </div>
+      </section>
+
+      <section class="section" aria-label="More from Studio">
+        <div class="wrap-wide">
+          <ul class="feature-trio">
+            <li class="reveal"><h3>See before you save</h3><p>Preview edits, compare file sizes and work through whole batches in one place.</p></li>
+            <li class="reveal" style="--i:1"><h3>Quick actions with Wirl</h3><p>Wirl puts the right actions beside the files you select in Finder.</p></li>
+            <li class="reveal" style="--i:2"><h3>Private History</h3><p>Reopen or repeat recent work, stored only on your Mac.</p></li>
           </ul>
         </div>
       </section>
 
-      <section class="band band-alt" id="tools" aria-labelledby="tools-title">
+      <section class="section" aria-labelledby="faq-title">
         <div class="wrap-wide">
           <div class="section-head reveal">
-            <h2 id="tools-title">Pick a file type. Find the tool.</h2>
-            <p>From photos and PDFs to spreadsheets, archives and video.</p>
+            <p class="eyebrow">Questions</p>
+            <h2 id="faq-title">Good to know.</h2>
           </div>
-          <div class="category-grid"><!-- categories:start --><a class="category-card" style="--hue:#0284c7" href="features.html?category=images"><div class="category-card-top"><span class="catalogue-icon" aria-hidden="true"><svg class="op-icon" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><linearGradient id="op-sheen-category-images" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect width="24" height="24" rx="6.5" fill="#0284c7"/><rect width="24" height="24" rx="6.5" fill="url(#op-sheen-category-images)"/><rect x=".5" y=".5" width="23" height="23" rx="6" fill="none" stroke="#fff" stroke-opacity=".16"/><g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4.8" y="5.6" width="14.4" height="12.8" rx="2.2" fill="#fff" fill-opacity=".3" stroke="none" /> <path d="m5.4 16.6 4.2-4.4 3 3 2.2-2.2 3.8 3.8" /> <circle cx="15.2" cy="9.4" r="1.6" fill="#fff" stroke="none" /></g></svg></span><span class="category-count">22 tools</span></div><h3>Images</h3><p>Convert, compress and edit images.</p><ul aria-label="Example tools"><li>Convert images</li><li>SVG to images</li></ul></a><a class="category-card" style="--hue:#d92d20" href="features.html?category=pdfs"><div class="category-card-top"><span class="catalogue-icon" aria-hidden="true"><svg class="op-icon" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><linearGradient id="op-sheen-category-pdfs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect width="24" height="24" rx="6.5" fill="#d92d20"/><rect width="24" height="24" rx="6.5" fill="url(#op-sheen-category-pdfs)"/><rect x=".5" y=".5" width="23" height="23" rx="6" fill="none" stroke="#fff" stroke-opacity=".16"/><g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 4.8h5.2l3.8 3.8v10.1a.9.9 0 0 1-.9.9H8.5a.9.9 0 0 1-.9-.9V5.7a.9.9 0 0 1 .9-.9Z" fill="#fff" stroke="none" /> <path d="M13.5 4.9v3.9h3.9" stroke="#d92d20" stroke-width="1.2" /> <rect x="4.4" y="11.6" width="10.6" height="5.6" rx="1.4" fill="#d92d20" stroke="#fff" stroke-width="1.2" /> <path d="M6.4 15.8v-2.8h1a.9.9 0 0 1 0 1.8h-1M9.6 15.8V13h.6a1.4 1.4 0 0 1 0 2.8ZM13.6 13h-1.4v2.8M12.2 14.4h1.1" stroke-width="1" /></g></svg></span><span class="category-count">15 tools</span></div><h3>PDFs</h3><p>Work with pages, scans and documents.</p><ul aria-label="Example tools"><li>Merge PDFs</li><li>Split PDF</li></ul></a><a class="category-card" style="--hue:#6d28d9" href="features.html?category=video"><div class="category-card-top"><span class="catalogue-icon" aria-hidden="true"><svg class="op-icon" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><linearGradient id="op-sheen-category-video" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect width="24" height="24" rx="6.5" fill="#6d28d9"/><rect width="24" height="24" rx="6.5" fill="url(#op-sheen-category-video)"/><rect x=".5" y=".5" width="23" height="23" rx="6" fill="none" stroke="#fff" stroke-opacity=".16"/><g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4.6" y="6.4" width="11" height="11.2" rx="2" fill="#fff" stroke="none" /> <path d="m15.6 10.6 3.8-2.2v7.2l-3.8-2.2" /> <path d="m8.8 9.6 3.4 2.4-3.4 2.4Z" fill="#6d28d9" stroke="#6d28d9" stroke-width="1" /></g></svg></span><span class="category-count">6 tools</span></div><h3>Video</h3><p>Re-encode, resize and trim clips, or save their soundtrack.</p><ul aria-label="Example tools"><li>Convert video</li><li>Compress video</li></ul></a><a class="category-card" style="--hue:#0d9488" href="features.html?category=audio"><div class="category-card-top"><span class="catalogue-icon" aria-hidden="true"><svg class="op-icon" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><linearGradient id="op-sheen-category-audio" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect width="24" height="24" rx="6.5" fill="#0d9488"/><rect width="24" height="24" rx="6.5" fill="url(#op-sheen-category-audio)"/><rect x=".5" y=".5" width="23" height="23" rx="6" fill="none" stroke="#fff" stroke-opacity=".16"/><g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.4 10.6v2.8M8.4 8.2v7.6M11.4 5.6v12.8M14.4 8.8v6.4M17.4 7.4v9.2M20 10.8v2.4" stroke-width="2" /></g></svg></span><span class="category-count">5 tools</span></div><h3>Audio</h3><p>Convert, trim, join and adjust sound files.</p><ul aria-label="Example tools"><li>Convert audio</li><li>Compress audio</li></ul></a><a class="category-card" style="--hue:#2563eb" href="features.html?category=documents"><div class="category-card-top"><span class="catalogue-icon" aria-hidden="true"><svg class="op-icon" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><linearGradient id="op-sheen-category-documents" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect width="24" height="24" rx="6.5" fill="#2563eb"/><rect width="24" height="24" rx="6.5" fill="url(#op-sheen-category-documents)"/><rect x=".5" y=".5" width="23" height="23" rx="6" fill="none" stroke="#fff" stroke-opacity=".16"/><g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 4.8h6.2l3.8 3.8v10.1a.9.9 0 0 1-.9.9H7.5a.9.9 0 0 1-.9-.9V5.7a.9.9 0 0 1 .9-.9Z" fill="#fff" stroke="none" /> <path d="M13.5 4.9v3.9h3.9" stroke="#2563eb" stroke-width="1.2" /> <path d="M9.2 11.2h5.6M9.2 13.8h5.6M9.2 16.4h3.2" stroke="#2563eb" stroke-width="1.3" /></g></svg></span><span class="category-count">16 tools</span></div><h3>Documents</h3><p>Office files, e-books, slides, spreadsheets and structured data.</p><ul aria-label="Example tools"><li>Office to PDF</li><li>Convert documents</li></ul></a><a class="category-card" style="--hue:#a16207" href="features.html?category=archives"><div class="category-card-top"><span class="catalogue-icon" aria-hidden="true"><svg class="op-icon" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><linearGradient id="op-sheen-category-archives" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect width="24" height="24" rx="6.5" fill="#a16207"/><rect width="24" height="24" rx="6.5" fill="url(#op-sheen-category-archives)"/><rect x=".5" y=".5" width="23" height="23" rx="6" fill="none" stroke="#fff" stroke-opacity=".16"/><g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5.2" y="5" width="13.6" height="14" rx="2" fill="#fff" fill-opacity=".3" stroke="none" /> <path d="M12 5.4v2m0 1.4v2m0 1.4v2" stroke-width="2.2" /> <rect x="10.4" y="14.4" width="3.2" height="3.6" rx=".8" fill="#fff" stroke="none" /></g></svg></span><span class="category-count">5 tools</span></div><h3>Archives</h3><p>Pack, unpack, protect and repack archives.</p><ul aria-label="Example tools"><li>Create an archive</li><li>Extract an archive</li></ul></a><a class="category-card" style="--hue:#4d7c0f" href="features.html?category=utilities"><div class="category-card-top"><span class="catalogue-icon" aria-hidden="true"><svg class="op-icon" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><linearGradient id="op-sheen-category-utilities" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect width="24" height="24" rx="6.5" fill="#4d7c0f"/><rect width="24" height="24" rx="6.5" fill="url(#op-sheen-category-utilities)"/><rect x=".5" y=".5" width="23" height="23" rx="6" fill="none" stroke="#fff" stroke-opacity=".16"/><g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.8 18 7v4.6c0 3.6-2.6 6.3-6 7.4-3.4-1.1-6-3.8-6-7.4V7Z" fill="#fff" stroke="none" /> <path d="m9.3 11.9 1.9 1.9 3.6-3.8" stroke="#4d7c0f" stroke-width="1.8" /></g></svg></span><span class="category-count">14 tools</span></div><h3>File utilities</h3><p>Small tools for everyday file work.</p><ul aria-label="Example tools"><li>Rename files</li><li>Verify a file</li></ul></a><a class="category-card" style="--hue:#7c3aed" href="features.html?category=workflows"><div class="category-card-top"><span class="catalogue-icon" aria-hidden="true"><svg class="op-icon" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><linearGradient id="op-sheen-category-workflows" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect width="24" height="24" rx="6.5" fill="#7c3aed"/><rect width="24" height="24" rx="6.5" fill="url(#op-sheen-category-workflows)"/><rect x=".5" y=".5" width="23" height="23" rx="6" fill="none" stroke="#fff" stroke-opacity=".16"/><g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7.4" r="2.2" fill="#fff" stroke="none" /> <circle cx="17" cy="12" r="2.2" fill="#fff" stroke="none" /> <circle cx="7" cy="16.6" r="2.2" fill="#fff" stroke="none" /> <path d="M9.2 7.4h1.6a2 2 0 0 1 2 2v.6a2 2 0 0 0 2 2M9.2 16.6h1.6a2 2 0 0 0 2-2V14a2 2 0 0 1 2-2" stroke-opacity=".8" /></g></svg></span><span class="category-count">2 tools</span></div><h3>Workflows</h3><p>Repeat jobs and work from your desktop.</p><ul aria-label="Example tools"><li>Search and command palette</li><li>Studio workspace</li></ul></a><!-- categories:end --></div>
-          <div class="center-actions"><a class="button button-secondary" href="features.html">Browse all tools<svg viewBox="0 0 24 24" data-motion="arrow" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a></div>
-        </div>
-      </section>
-
-      <section class="band" aria-labelledby="faq-title">
-        <div class="wrap faq">
-          <div class="section-head reveal"><h2 id="faq-title">Good to know</h2></div>
-          <div class="faq-list reveal" id="faq">
-            <details><summary>Is Filewirl really free?</summary><p>Yes. Filewirl is free and open source under the Apache-2.0 licence, with no subscriptions, accounts or daily usage limits.</p></details>
-            <details><summary>Does Filewirl upload my files?</summary><p>No. File processing happens directly on your computer, offline. Your files stay with you, and the app sends no telemetry.</p></details>
-            <details><summary>What kinds of files can I work with?</summary><p>Everyday images, PDFs, documents, spreadsheets, presentations, audio, video, archives and data files. The <a href="features.html">Features page</a> lists every tool and the formats it handles.</p></details>
-            <details><summary>Which computers can run Filewirl?</summary><p>Filewirl is built for macOS, Windows and Linux, and is designed to stay light on older computers. The <a href="download.html">Download page</a> shows verified compatibility and the installers available right now.</p></details>
-            <details><summary>Who created Filewirl?</summary><p>Filewirl was created by Rohit Kumar Pulamarasetty, with a simple belief: you shouldn’t have to pay to work with your own files. Learn more on the <a href="about.html">About page</a>.</p></details>
+          <div class="faq-list" id="faq">
+            <details><summary>What is Filewirl?</summary><p>Filewirl is a free, open-source desktop app for everyday file work: converting, compressing and editing images; organising, merging, splitting and protecting PDFs; converting documents, slides, spreadsheets and data; packing and unpacking archives; converting audio and video; and checking, comparing, renaming and splitting files. Studio is the full workspace and Wirl offers quick actions for the files you select.</p></details>
+            <details><summary>Does Filewirl upload my files?</summary><p>No. Every tool processes files on your computer, offline. The desktop app has no accounts and sends no telemetry, and History stays on your computer. This website’s wheel uses prepared samples and never opens your own files.</p></details>
+            <details><summary>Where are my originals and saved files?</summary><p>Originals stay untouched. Results save as new files beside the source or in a folder you choose, and existing files are never overwritten: a clashing name gets a numbered copy. Successful results can be revealed in Finder.</p></details>
+            <details><summary>Which file types does Filewirl support?</summary><p>Current source builds open JPEG, PNG, WebP, still AVIF, JPEG XL, JPEG 2000, TIFF, BMP, ICO, GIF, SVG and, on macOS, HEIC; PDF; Word, OpenDocument, RTF, Markdown, HTML, EPUB and PowerPoint; Excel, OpenDocument sheets, CSV, JSON, YAML, TOML and XML; ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, GZ, BZ2 and XZ archives; common audio including MP3, AAC, FLAC, WAV and OGG Vorbis; and MP4, MOV and M4V video. The feature catalogue lists the outputs of every tool.</p></details>
+            <details><summary>Can Filewirl convert HEIC to JPEG?</summary><p>On macOS, yes: it opens HEIC and HEIF photos with the system’s own codec and saves them as JPEG, PNG, WebP and more, and it can save images as HEIC. Windows and Linux support is planned.</p></details>
+            <details><summary>Can I make password-protected ZIP or 7Z archives?</summary><p>Yes. Current source builds can protect ZIP and 7Z archives with AES-256 and open protected ZIP and 7Z files with their password. The password is used for that job only and is never saved.</p></details>
+            <details><summary>What can’t Filewirl do yet?</summary><p>Opening RAR archives, saving MP3 or Opus audio, legacy .doc and .ppt files, OCR, and video to GIF are not available. Documents converted to PDF use Filewirl’s clean document style rather than the original page design. Windows and Linux installers are not yet available.</p></details>
+            <details><summary>Which Macs does Filewirl run on?</summary><p>Filewirl for Mac runs on macOS 13 Ventura or later, on both Apple silicon and Intel Macs, from one universal download. It is not notarized yet, so macOS may ask you to approve it before it opens.</p></details>
+            <details><summary>Is Filewirl free and open source?</summary><p>Yes. Filewirl is free software under Apache-2.0. The official logo and bundled dependencies retain their separate branding and license notices.</p></details>
+          
           </div>
         </div>
       </section>
 
-      <section class="band band-alt" aria-labelledby="cta-title">
-        <div class="wrap">
-          <div class="cta reveal">
-            <img draggable="false" src="assets/filewirl-192.png" alt="" width="72" height="72" loading="lazy" />
-            <h2 id="cta-title">Get Filewirl.</h2>
-            <p>Free and open source. Your files stay on your computer.</p>
-            <div class="button-row">
-              <a class="button button-primary" href="download.html" data-download><svg viewBox="0 0 24 24" data-motion="download" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg><span data-download-label>Download Filewirl</span></a>
-              <a class="button button-secondary" href="https://github.com/RohitPulamarasetty/filewirl"><img class="brand-icon" draggable="false" src="assets/icons/github.svg" alt="" width="18" height="18" />View on GitHub</a>
-            </div>
+      <section class="section" aria-labelledby="cta-title">
+        <div class="wrap-wide">
+        <div class="cta reveal">
+          <img draggable="false" src="assets/filewirl-192.png" alt="" width="88" height="88" />
+          <h2 id="cta-title">Get Filewirl.</h2>
+          <p>Free and open source. Your files stay on your computer.</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="download.html" data-download><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg><span data-download-label>Download for Mac</span></a>
+            <a class="button button-ghost" href="https://github.com/RohitPulamarasetty/filewirl"><img class="brand-icon" draggable="false" src="assets/icons/github.svg" alt="" width="18" height="18" />View on GitHub</a>
           </div>
+        </div>
         </div>
       </section>
     </main>
     <footer class="site-footer">
       <div class="wrap-wide">
-        <div class="footer-grid">
-          <div class="footer-brand">
-            <a class="wordmark" href="index.html"><img draggable="false" src="assets/filewirl-96.png" alt="" width="32" height="32" /><span>filewirl</span></a>
-            <p>Free, open-source file tools that run on your computer. Nothing is uploaded; originals stay untouched.</p>
-          </div>
-          <nav class="footer-col" aria-label="Product">
-            <h2>Product</h2>
-            <ul>
-              <li><a href="features.html">Features</a></li>
-              <li><a href="download.html">Download</a></li>
-              <li><a href="index.html#wirl">Try Wirl</a></li>
-              <li><a href="index.html#faq">Questions</a></li>
-            </ul>
-          </nav>
-          <nav class="footer-col" aria-label="Project">
-            <h2>Project</h2>
-            <ul>
-              <li><a href="about.html">About</a></li>
-              <li><a href="https://github.com/RohitPulamarasetty/filewirl">GitHub</a></li>
-              <li><a href="https://github.com/RohitPulamarasetty/filewirl/issues">Issues</a></li>
-              <li><a href="https://github.com/RohitPulamarasetty/filewirl/releases">Releases</a></li>
-            </ul>
-          </nav>
-          <nav class="footer-col" aria-label="Legal">
-            <h2>Legal</h2>
-            <ul>
-              <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/LICENSE">Apache-2.0 licence</a></li>
-              <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/THIRD_PARTY_NOTICES.md">Third-party notices</a></li>
-              <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/assets/BRANDING.md">Branding</a></li>
-              <li><a href="https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17_with_transparent_background.png">Image credit</a></li>
-            </ul>
-          </nav>
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="wordmark" href="index.html"><img draggable="false" src="assets/filewirl-96.png" alt="" width="34" height="34" /><span>filewirl</span></a>
+          <p>Free, open-source file tools that run on your computer. Nothing is uploaded; originals stay untouched.</p>
         </div>
-        <div class="footer-bottom">
-          <p>Copyright © 2026 Rohit Kumar Pulamarasetty.</p>
-          <p>Created by <a href="about.html" rel="author">Rohit Kumar Pulamarasetty</a>. <button class="theme-system" type="button">Use system appearance</button></p>
-        </div>
+        <nav class="footer-col" aria-label="Product">
+          <h2>Product</h2>
+          <ul>
+            <li><a href="features.html">Features</a></li>
+            <li><a href="download.html">Download</a></li>
+            <li><a href="index.html#wirl">Try Wirl</a></li>
+            <li><a href="index.html#faq">Questions</a></li>
+          </ul>
+        </nav>
+        <nav class="footer-col" aria-label="Project">
+          <h2>Project</h2>
+          <ul>
+            <li><a href="about.html">About</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl">GitHub</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/issues">Issues</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/releases">Releases</a></li>
+          </ul>
+        </nav>
+        <nav class="footer-col" aria-label="Legal">
+          <h2>Legal</h2>
+          <ul>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/LICENSE">Apache-2.0 licence</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/THIRD_PARTY_NOTICES.md">Third-party notices</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/assets/BRANDING.md">Branding</a></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17_with_transparent_background.png">Image credit</a></li>
+          </ul>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <p>Copyright © 2026 Rohit Kumar Pulamarasetty.</p>
+        <p>Created by <a href="about.html" rel="author">Rohit Kumar Pulamarasetty</a>. <button class="theme-system" type="button">Use system appearance</button></p>
+      </div>
       </div>
     </footer>
   </body>

@@ -1,13 +1,11 @@
-// Behaviour shared by every page: appearance controls, reveals, header,
-// mobile menu, the Studio showcase, FAQ and release-aware download buttons.
-const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 for (const button of document.querySelectorAll(".theme-toggle")) {
   const sync = () => {
     const dark = document.documentElement.dataset.theme === "dark";
-    const label = `Switch to ${dark ? "light" : "dark"} appearance`;
-    button.setAttribute("aria-label", label);
-    button.title = label;
+    button.setAttribute(
+      "aria-label",
+      `Switch to ${dark ? "light" : "dark"} appearance`,
+    );
+    button.title = `Switch to ${dark ? "light" : "dark"} appearance`;
   };
   sync();
   button.addEventListener("click", () => {
@@ -28,7 +26,6 @@ for (const button of document.querySelectorAll(".theme-system")) {
   );
   addEventListener("filewirl-appearance", sync);
 }
-
 if ("IntersectionObserver" in window) {
   document.documentElement.classList.add("has-reveals");
   const observer = new IntersectionObserver(
@@ -41,9 +38,10 @@ if ("IntersectionObserver" in window) {
     },
     { threshold: 0.06 },
   );
-  document.querySelectorAll(".reveal").forEach((el) => observer.observe(el));
+  document
+    .querySelectorAll(".reveal")
+    .forEach((element) => observer.observe(element));
 }
-
 // ── Release metadata ────────────────────────────────────────────────────
 // downloads.json is the single source for versions, installers and sizes.
 // Only artifacts that are verified and hosted on this repository's GitHub
@@ -139,23 +137,16 @@ if (downloadButtons.length)
     }
   });
 
-// ── Header, menu, preview note ──────────────────────────────────────────
 const header = document.querySelector(".site-header");
-const directoryBar = document.querySelector(".directory-bar");
-let frame;
+let scrollFrame;
 function updateHeader() {
-  frame = null;
-  header?.classList.toggle("is-scrolled", scrollY > 8);
-  if (directoryBar && getComputedStyle(directoryBar).position === "sticky")
-    directoryBar.classList.toggle(
-      "is-stuck",
-      directoryBar.getBoundingClientRect().top <= (header?.offsetHeight ?? 0) + 1 && scrollY > 8,
-    );
+  scrollFrame = null;
+  header?.classList.toggle("is-scrolled", scrollY > 16);
 }
 addEventListener(
   "scroll",
   () => {
-    if (!frame) frame = requestAnimationFrame(updateHeader);
+    if (!scrollFrame) scrollFrame = requestAnimationFrame(updateHeader);
   },
   { passive: true },
 );
@@ -175,6 +166,7 @@ for (const info of document.querySelectorAll(".preview-info")) {
   });
 }
 
+// Mobile menu: links stay visible without script; with it they fold into a panel.
 (() => {
   const button = document.querySelector(".menu-button");
   const menu = document.querySelector("#site-menu");
@@ -196,31 +188,50 @@ for (const info of document.querySelectorAll(".preview-info")) {
       button.focus();
     }
   });
-  matchMedia("(min-width: 821px)").addEventListener("change", () => set(false));
+  matchMedia("(min-width: 881px)").addEventListener("change", () => set(false));
 })();
 
-// ── Studio screenshot tabs ──────────────────────────────────────────────
-// Panels share one grid cell with a fixed aspect ratio, so switching never
-// moves the page. Hidden screens load only when their tab is approached.
+// Studio screenshot tabs. Without script every screen is shown in turn.
 (() => {
   const root = document.querySelector("[data-showcase]");
   if (!root) return;
-  const tabs = [...root.querySelectorAll('[role="tab"]')];
-  const panels = tabs.map((tab) => document.getElementById(tab.getAttribute("aria-controls")));
+  const panels = [...root.querySelectorAll(".showcase-panel")];
+  const list = root.querySelector('[role="tablist"]');
+  const tabs = panels.map((panel, index) => {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.role = "tab";
+    tab.id = `tab-${panel.id}`;
+    tab.textContent = panel.dataset.title;
+    tab.setAttribute("aria-controls", panel.id);
+    panel.setAttribute("role", "tabpanel");
+    panel.setAttribute("aria-labelledby", tab.id);
+    tab.addEventListener("click", () => select(index));
+    tab.addEventListener("keydown", (event) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      if (step === undefined) return;
+      event.preventDefault();
+      const next = (index + step + tabs.length) % tabs.length;
+      select(next);
+      tabs[next].focus();
+    });
+    list.append(tab);
+    return tab;
+  });
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let current = 0;
   let fade;
   const wake = (index) =>
     panels[index].querySelectorAll("img").forEach((img) => (img.loading = "eager"));
-  const ready = (index) => {
-    const img = panels[index].querySelector("img");
-    return Promise.race([
-      img?.decode?.().catch(() => {}) ?? Promise.resolve(),
+  const ready = (index) =>
+    Promise.race([
+      panels[index].querySelector("img")?.decode?.().catch(() => {}) ?? Promise.resolve(),
       new Promise((resolve) => setTimeout(resolve, 600)),
     ]);
-  };
-  async function select(next) {
-    if (next === current) return;
+  // Panels share one grid cell, so switching never moves the page.
+  async function select(next, first = false) {
     const previous = current;
+    if (!first && next === previous) return;
     current = next;
     fade?.cancel();
     tabs.forEach((tab, index) => {
@@ -229,77 +240,38 @@ for (const info of document.querySelectorAll(".preview-info")) {
     });
     wake(next);
     panels[next].hidden = false;
+    if (first || reduced.matches) {
+      panels.forEach((panel, index) => (panel.hidden = index !== next));
+      return;
+    }
     panels[next].style.zIndex = "2";
     panels[previous].style.zIndex = "1";
     panels.forEach((panel, index) => {
       if (index !== next && index !== previous) panel.hidden = true;
     });
-    if (!reduced()) {
-      panels[next].style.opacity = "0";
-      await ready(next);
-      if (current !== next) return;
-      panels[next].style.opacity = "";
-      const easing = "cubic-bezier(.2,.8,.2,1)";
-      const out = panels[previous].animate(
-        [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(.985) translateY(-6px)" }],
-        { duration: 380, easing, fill: "forwards" },
-      );
-      fade = panels[next].animate(
-        [{ opacity: 0, transform: "scale(1.025) translateY(14px)", filter: "blur(6px)" }, { opacity: 1, transform: "scale(1) translateY(0)", filter: "blur(0)" }],
-        { duration: 560, easing },
-      );
-      try {
-        await fade.finished;
-      } catch {
-        out.cancel();
-        return;
-      }
+    panels[next].style.opacity = "0";
+    await ready(next);
+    if (current !== next) return;
+    panels[next].style.opacity = "";
+    const easing = "cubic-bezier(.2,.8,.2,1)";
+    const out = panels[previous].animate(
+      [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(.985) translateY(-6px)" }],
+      { duration: 380, easing, fill: "forwards" },
+    );
+    fade = panels[next].animate(
+      [{ opacity: 0, transform: "scale(1.02) translateY(12px)", filter: "blur(5px)" }, { opacity: 1, transform: "scale(1) translateY(0)", filter: "blur(0)" }],
+      { duration: 520, easing },
+    );
+    try {
+      await fade.finished;
+    } catch {
       out.cancel();
+      return;
     }
+    out.cancel();
     if (current === next) panels[previous].hidden = true;
+    panels[next].style.zIndex = "";
   }
-  tabs.forEach((tab, index) => {
-    for (const type of ["pointerenter", "focus"]) tab.addEventListener(type, () => wake(index), { once: true });
-    tab.addEventListener("click", () => select(index));
-    tab.addEventListener("keydown", (event) => {
-      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-      const jump = { Home: 0, End: tabs.length - 1 }[event.key];
-      if (step === undefined && jump === undefined) return;
-      event.preventDefault();
-      const next = jump ?? (index + step + tabs.length) % tabs.length;
-      select(next);
-      tabs[next].focus();
-    });
-  });
+  list.hidden = false;
+  select(0, true);
 })();
-
-// ── FAQ: smooth open and close; native <details> keeps keyboard support ──
-for (const details of document.querySelectorAll(".faq-list details")) {
-  const summary = details.querySelector("summary");
-  let animation;
-  summary.addEventListener("click", (event) => {
-    if (reduced()) return;
-    event.preventDefault();
-    animation?.cancel();
-    const from = details.offsetHeight;
-    const options = { duration: 280, easing: "cubic-bezier(.2,.8,.2,1)" };
-    if (details.open) {
-      details.classList.add("closing");
-      animation = details.animate(
-        { height: [`${from}px`, `${summary.offsetHeight}px`] },
-        options,
-      );
-      animation.onfinish = () => {
-        details.open = false;
-        details.classList.remove("closing");
-      };
-      animation.oncancel = () => details.classList.remove("closing");
-    } else {
-      details.open = true;
-      animation = details.animate(
-        { height: [`${summary.offsetHeight}px`, `${details.offsetHeight}px`] },
-        options,
-      );
-    }
-  });
-}

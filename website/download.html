@@ -3,14 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#0e0f12" />
+    <meta name="theme-color" content="#0d0e11" />
     <title>Download Filewirl — Free file tools for macOS, Windows and Linux</title>
     <meta name="description" content="Download Filewirl, the free open-source offline file toolkit. See the installers available for macOS, Windows and Linux, with install steps and system requirements." />
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
     <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
-    <link rel="preload" href="assets/fonts/mona-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
     <script src="theme.js"></script>
-    <link rel="stylesheet" href="palette.css" />
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
     <script src="download.js" defer></script>
@@ -43,7 +42,7 @@
     <a class="skip-link" href="#main">Skip to content</a>
     <header class="site-header">
       <nav class="nav wrap-wide" aria-label="Main navigation">
-        <a class="wordmark" href="index.html" aria-label="Filewirl home"><img draggable="false" src="assets/filewirl-96.png" alt="" width="32" height="32" /><span>filewirl</span></a>
+        <a class="wordmark" href="index.html" aria-label="Filewirl home"><img draggable="false" src="assets/filewirl-96.png" alt="" width="34" height="34" /><span>filewirl</span></a>
         <div class="nav-links" id="site-menu">
           <a href="features.html">Features</a>
           <a href="download.html" aria-current="page">Download</a>
@@ -56,17 +55,20 @@
             <path class="theme-moon" d="M20.5 13.1A8.6 8.6 0 0 1 10.9 3.5 8.6 8.6 0 1 0 20.5 13.1Z" />
           </svg>
         </button>
-        <a class="button button-primary button-small nav-cta" href="download.html"><svg viewBox="0 0 24 24" data-motion="download" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg><span>Download</span></a>
+        <a class="button button-primary button-small nav-cta" href="download.html"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg><span>Download</span></a>
         <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><span></span></button>
       </nav>
     </header>
     <main id="main">
-      <section class="band" aria-labelledby="download-title">
-        <div class="wrap page-head">
+      <section class="page-hero" aria-labelledby="download-title">
+        <div class="wrap-wide">
+          <p class="eyebrow">Download</p>
           <h1 id="download-title">Download Filewirl</h1>
           <p class="lede">Free and open source for macOS, Windows and Linux.</p>
         </div>
-        <div class="wrap" data-downloads style="margin-top: 32px">
+      </section>
+      <section class="section download-section" aria-label="Choose a download">
+        <div class="wrap-wide download-wrap" data-downloads>
           <fieldset class="platform-picker">
             <legend id="platform-hint">Choose your computer</legend>
             <div class="platform-options" id="platform-options"></div>
@@ -88,43 +90,43 @@
     </main>
     <footer class="site-footer">
       <div class="wrap-wide">
-        <div class="footer-grid">
-          <div class="footer-brand">
-            <a class="wordmark" href="index.html"><img draggable="false" src="assets/filewirl-96.png" alt="" width="32" height="32" /><span>filewirl</span></a>
-            <p>Free, open-source file tools that run on your computer. Nothing is uploaded; originals stay untouched.</p>
-          </div>
-          <nav class="footer-col" aria-label="Product">
-            <h2>Product</h2>
-            <ul>
-              <li><a href="features.html">Features</a></li>
-              <li><a href="download.html">Download</a></li>
-              <li><a href="index.html#wirl">Try Wirl</a></li>
-              <li><a href="index.html#faq">Questions</a></li>
-            </ul>
-          </nav>
-          <nav class="footer-col" aria-label="Project">
-            <h2>Project</h2>
-            <ul>
-              <li><a href="about.html">About</a></li>
-              <li><a href="https://github.com/RohitPulamarasetty/filewirl">GitHub</a></li>
-              <li><a href="https://github.com/RohitPulamarasetty/filewirl/issues">Issues</a></li>
-              <li><a href="https://github.com/RohitPulamarasetty/filewirl/releases">Releases</a></li>
-            </ul>
-          </nav>
-          <nav class="footer-col" aria-label="Legal">
-            <h2>Legal</h2>
-            <ul>
-              <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/LICENSE">Apache-2.0 licence</a></li>
-              <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/THIRD_PARTY_NOTICES.md">Third-party notices</a></li>
-              <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/assets/BRANDING.md">Branding</a></li>
-              <li><a href="https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17_with_transparent_background.png">Image credit</a></li>
-            </ul>
-          </nav>
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="wordmark" href="index.html"><img draggable="false" src="assets/filewirl-96.png" alt="" width="34" height="34" /><span>filewirl</span></a>
+          <p>Free, open-source file tools that run on your computer. Nothing is uploaded; originals stay untouched.</p>
         </div>
-        <div class="footer-bottom">
-          <p>Copyright © 2026 Rohit Kumar Pulamarasetty.</p>
-          <p>Created by <a href="about.html" rel="author">Rohit Kumar Pulamarasetty</a>. <button class="theme-system" type="button">Use system appearance</button></p>
-        </div>
+        <nav class="footer-col" aria-label="Product">
+          <h2>Product</h2>
+          <ul>
+            <li><a href="features.html">Features</a></li>
+            <li><a href="download.html">Download</a></li>
+            <li><a href="index.html#wirl">Try Wirl</a></li>
+            <li><a href="index.html#faq">Questions</a></li>
+          </ul>
+        </nav>
+        <nav class="footer-col" aria-label="Project">
+          <h2>Project</h2>
+          <ul>
+            <li><a href="about.html">About</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl">GitHub</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/issues">Issues</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/releases">Releases</a></li>
+          </ul>
+        </nav>
+        <nav class="footer-col" aria-label="Legal">
+          <h2>Legal</h2>
+          <ul>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/LICENSE">Apache-2.0 licence</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/THIRD_PARTY_NOTICES.md">Third-party notices</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/assets/BRANDING.md">Branding</a></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17_with_transparent_background.png">Image credit</a></li>
+          </ul>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <p>Copyright © 2026 Rohit Kumar Pulamarasetty.</p>
+        <p>Created by <a href="about.html" rel="author">Rohit Kumar Pulamarasetty</a>. <button class="theme-system" type="button">Use system appearance</button></p>
+      </div>
       </div>
     </footer>
   </body>
