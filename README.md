@@ -3,7 +3,7 @@
 </p>
 
 <h1 align="center">Filewirl</h1>
-<p align="center"><b>All your file tools. One app.</b><br>Convert, compress, edit and organise everyday files, offline and free.</p>
+<p align="center"><b>All your file tools. Entirely offline.</b><br>Convert, compress, edit and organise everyday files, offline and free.</p>
 
 <p align="center">
   <a href="https://github.com/RohitPulamarasetty/filewirl/releases"><img src="https://img.shields.io/github/v/release/RohitPulamarasetty/filewirl?include_prereleases&amp;style=flat-square&amp;label=download&amp;color=5b6cff" alt="Latest release"></a>
@@ -19,12 +19,12 @@
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="website/assets/studio-home-dark.webp">
-  <img src="website/assets/studio-home-light.webp" alt="Filewirl Studio Home with tool search and file categories" width="49%">
+  <source media="(prefers-color-scheme: dark)" srcset="website/assets/shots/studio-home-dark.webp">
+  <img src="website/assets/shots/studio-home-light.webp" alt="Filewirl Studio Home with tool search and file categories" width="49%">
 </picture>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="website/assets/studio-editor-dark.webp">
-  <img src="website/assets/studio-editor-light.webp" alt="Filewirl Studio editing an image with live preview" width="49%">
+  <source media="(prefers-color-scheme: dark)" srcset="website/assets/shots/studio-editor-dark.webp">
+  <img src="website/assets/shots/studio-editor-light.webp" alt="Filewirl Studio editing an image with live preview" width="49%">
 </picture>
 </p>
 

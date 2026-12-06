@@ -2,13 +2,13 @@
 
 > Free, open-source desktop file tools that process files offline, never upload them, and preserve originals.
 
-The macOS developer-preview download supports Apple silicon and Intel on macOS 13 or later. Windows and Linux installers are not available. Current source builds add capabilities beyond the published preview; consult the capability matrix before describing availability.
+Filewirl is built for macOS, Windows and Linux. Installers are listed on the download page only once they are published and verified, so check it for what is available now. Current source builds add capabilities beyond any published preview; consult the capability matrix before describing availability.
 
 - [Product and downloads](https://filewirl.vercel.app/): Studio provides a full workspace. Wirl offers contextual native actions for selected files; global drag activation is experimental and opt-in.
-- [Download](https://filewirl.vercel.app/download.html): Verified macOS installer with its SHA-256 checksum; Windows and Linux are listed as unavailable.
+- [Download](https://filewirl.vercel.app/download.html): Installers for each system, chosen from release metadata; a system without a verified installer is marked unavailable.
 - [About](https://filewirl.vercel.app/about.html): Principles, availability stages, known limits and credits.
-- [Frequently asked questions](https://filewirl.vercel.app/#faq): Privacy, supported formats, Mac compatibility and current limits.
-- [Features](https://filewirl.vercel.app/features.html): Every tool with its formats and availability, and a separately labelled roadmap.
+- [Frequently asked questions](https://filewirl.vercel.app/#faq): Privacy, supported formats, supported computers and who made it.
+- [Features](https://filewirl.vercel.app/features.html): Every working tool, searchable and grouped by file type.
 - [Capability matrix](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/capability-matrix.md): Supported formats, processing evidence and native acceptance gaps.
 - [Source and license](https://github.com/RohitPulamarasetty/filewirl): Apache-2.0; branding and third-party licenses have separate notices.
 

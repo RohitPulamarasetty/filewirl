@@ -19,6 +19,10 @@ const types = {
   ".woff2": "font/woff2",
   ".ico": "image/x-icon",
 };
+const config = JSON.parse(await readFile(resolve(web, "vercel.json"), "utf8"));
+const headers = Object.fromEntries(
+  config.headers.find((h) => h.source === "/(.*)").headers.map((h) => [h.key, h.value]),
+);
 const server = createServer(async (req, res) => {
   try {
     const pathname = decodeURIComponent(
@@ -35,6 +39,7 @@ const server = createServer(async (req, res) => {
     )
       throw Error("Not found");
     res.writeHead(200, {
+      ...headers,
       "Content-Type": types[extname(file)],
       "Cache-Control": "no-store",
     });
@@ -105,7 +110,7 @@ try {
         );
         await capture(page, `${theme}-${width}-${document}`);
         if(document==='index.html'){
-          const image=page.locator('.screen img').filter({visible:true}).first();
+          const image=page.locator('.showcase-panel img').filter({visible:true}).first();
           await image.scrollIntoViewIfNeeded();
           await image.evaluate(el=>el.decode());
           assert((await image.evaluate(el=>el.currentSrc)).includes(`studio-home-${theme}`), 'Screenshot must match the active appearance');
@@ -275,24 +280,23 @@ try {
     "Interrupted circular reveal, reduced motion and unsupported-browser fallback",
   );
   checks.push("Saved/system appearance, prepaint persistence and navigation");
-  await page.locator("#availability-filter").selectOption("all");
-  await page.locator("#tool-search").fill("Saved presets");
-  assert.equal(await page.locator(".tool-card").count(), 1);
-  assert.equal(
-    await page.locator(".tool-card").getAttribute("data-tool"),
-    "flow-presets",
-  );
-  await page.locator("#availability-filter").selectOption("source");
+  await page.goto(`${base}/features.html`);
+  await ready(page);
+  // The public catalogue lists only working tools: no availability choice, and
+  // roadmap rows such as OCR never appear.
+  assert.equal(await page.locator("#availability-filter, .availability-note").count(), 0);
+  await page.locator("#tool-search").fill("OCR");
+  assert.equal(await page.locator(".tool-card:visible").count(), 0);
   assert(await page.locator("#empty-search").isVisible());
   await page.locator("#clear-filters").click();
   await page.locator('.format-choice[data-category="audio"]').click();
-  assert.equal(await page.locator(".tool-group").count(), 1);
-  assert.equal(await page.locator(".tool-group h2").textContent(), "Audio");
+  assert.equal(await page.locator(".tool-group:visible").count(), 1);
+  assert.equal(await page.locator(".tool-group:visible h2").textContent(), "Audio");
   await page.goto(`${base}/features.html?category=pdfs`);
   await ready(page);
-  assert.equal(await page.locator(".tool-group h2").textContent(), "PDFs");
+  assert.equal(await page.locator(".tool-group:visible h2").textContent(), "PDFs");
   await page.locator('.format-choice[data-category="video"]').click();
-  assert.equal(await page.locator(".tool-group h2").textContent(), "Video");
+  assert.equal(await page.locator(".tool-group:visible h2").textContent(), "Video");
   await page.locator("#directory-heading").focus();
   await page.keyboard.press("/");
   assert(
@@ -300,23 +304,28 @@ try {
       .locator("#tool-search")
       .evaluate((el) => el === document.activeElement),
   );
-  // Every catalogue row is a card with its own operation tile. The default
-  // view lists only tools that work today.
-  assert.equal(await page.locator("#availability-filter").inputValue(), "source");
-  await page.selectOption("#availability-filter", "all");
   await page.locator('.format-choice[data-category="all"]').click();
-  const cards = await page.locator(".tool-card").count();
   const catalogue = JSON.parse(await readFile(resolve(import.meta.dirname, "../features.json"), "utf8"));
-  assert.equal(cards, catalogue.categories.reduce((n, c) => n + c.tools.length, 0));
+  const working = catalogue.categories.reduce((n, c) => n + c.tools.filter((t) => t.status === "source").length, 0);
+  assert.equal(await page.locator(".tool-card:visible").count(), working);
+  assert.equal(await page.locator("#tool-count").textContent(), `${working} tools`);
+  assert.equal(await page.locator('.format-choice[data-category="all"] small').textContent(), String(working));
   // Cards are uniform: an icon, a name and one short line; the full
   // description is the card's title.
   const card = page.locator('.tool-card[data-tool="image-convert"]');
   assert((await card.getAttribute("title")).length > (await card.locator("p").textContent()).length);
-  const heights = await page.locator(".tool-card").evaluateAll((els) => new Set(els.filter((e) => e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().height))).size);
+  const heights = await page.locator(".tool-card:visible").evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().height))).size);
   assert.equal(heights, 1, "Tool cards should share one height");
-  assert.equal(await page.locator(".tool-card .tool-operation-icon svg").count(), cards);
+  assert.equal(await page.locator(".tool-card .tool-operation-icon svg").count(), working);
+  await page.locator("#tool-search").fill("merge pdf");
+  assert((await page.locator(".tool-card:visible").count()) >= 1);
+  await page.locator("#tool-search").fill("zzzz-no-such-tool");
+  assert.equal(await page.locator(".tool-card:visible").count(), 0);
+  await page.locator("#empty-search").waitFor({ state: "visible" });
+  await page.locator("#clear-filters").click();
+  assert.equal(await page.locator(".tool-card:visible").count(), working);
   checks.push(
-    "Tool search, availability intersection, empty/reset, linked categories and icon cards",
+    "Tool search, category filters, synchronized counts, empty/reset and icon cards without planned tools",
   );
   await page.goto(base);
   await ready(page);
@@ -352,14 +361,16 @@ try {
     document.addEventListener("dragstart", () => window.__nativeImageDrags++);
   });
   const source = page.locator("#sample-file"),
-    image = await source.locator("img").boundingBox(),
-    target = await page.locator('[data-action="webp"]').boundingBox();
+    image = await source.locator("img").boundingBox();
   const x = image.x + image.width / 2,
     y = image.y + image.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 80, y - 40, { steps: 8 });
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(700);
+  // The menu opens as the file is lifted; its actions settle in place.
+  assert.equal(await page.locator("#demo-scene").getAttribute("data-menu"), "open");
+  const target = await page.locator('[data-action="webp"]').boundingBox();
   assert.equal(
     await page.locator(".drag-preview strong").textContent(),
     "earth.png",
@@ -455,10 +466,13 @@ try {
       .locator(`input[name="platform"][value="${platform.id}"]`)
       .check();
     const artifact = platform.artifacts.find((a) => a.verified);
-    assert.equal(
-      await page.locator("#download-primary").getAttribute("href"),
-      artifact ? artifact.url : null,
-    );
+    if (artifact)
+      assert.equal(await page.locator("#download-primary").getAttribute("href"), artifact.url);
+    else {
+      assert.equal(await page.locator("#download-primary").count(), 0);
+      assert(await page.locator(".build-pending").isVisible());
+      assert.equal(await page.locator(".install").isVisible(), false, "Install steps wait for a published installer");
+    }
   }
   checks.push(
     "Platform selector offers verified installers and never substitutes a source ZIP",
@@ -478,11 +492,11 @@ try {
     if (saved) await themed.addInitScript((value) => localStorage.setItem("filewirl-theme", value), saved);
     const shots = await themed.newPage();
     await shots.goto(base);
-    await shots.waitForFunction((theme) => new RegExp(`studio-home-${theme}`).test(document.querySelector(".hero-stage img").currentSrc), want);
+    await shots.waitForFunction((theme) => new RegExp(`studio-home-${theme}`).test(document.querySelector(".showcase-panel:not([hidden]) img").currentSrc), want);
     if (!saved) {
       await shots.locator(".theme-toggle").click();
       const flipped = want === "dark" ? "light" : "dark";
-      await shots.waitForFunction((theme) => new RegExp(`studio-home-${theme}`).test(document.querySelector(".hero-stage img").currentSrc), flipped);
+      await shots.waitForFunction((theme) => new RegExp(`studio-home-${theme}`).test(document.querySelector(".showcase-panel:not([hidden]) img").currentSrc), flipped);
     }
     await themed.close();
   }
@@ -493,7 +507,7 @@ try {
   await tab.scrollIntoViewIfNeeded();
   await tab.click();
   assert(await page.locator("#panel-search").isVisible());
-  assert(await page.locator("#panel-home").isHidden());
+  await page.locator("#panel-home").waitFor({ state: "hidden" });
   await tab.press("ArrowRight");
   assert.equal(await page.getByRole("tab", { name: "Home" }).getAttribute("aria-selected"), "true");
   checks.push("Studio screenshot tabs switch panels by click and keyboard");
@@ -561,28 +575,16 @@ try {
     );
     await installerPage.reload();
     await installerPage.locator("#platform-options input").first().waitFor();
-    assert.equal(
-      await installerPage.locator("#download-primary").getAttribute("href"),
-      null,
-    );
-    assert.equal(
-      await installerPage
-        .locator("#download-primary")
-        .getAttribute("aria-disabled"),
-      "true",
-    );
+    assert.equal(await installerPage.locator("#download-primary").count(), 0);
     await installerPage.unroute("**/downloads.json");
     await installerPage.route("**/downloads.json", (route) =>
       route.fulfill({ status: 503, body: "Unavailable" }),
     );
     await installerPage.reload();
     await installerPage
-      .getByText(/Download availability could not be loaded/)
+      .getByText(/Download information could not be loaded/)
       .waitFor();
-    assert.equal(
-      await installerPage.locator("#download-primary").getAttribute("href"),
-      null,
-    );
+    assert.equal(await installerPage.locator("#download-primary").count(), 0);
     await installerContext.close();
   }
   checks.push(
@@ -599,7 +601,8 @@ try {
   await ready(mobile);
   await mobile.locator("#sample-file").scrollIntoViewIfNeeded();
   const a = await mobile.locator("#sample-file img").boundingBox(),
-    z = await mobile.locator('[data-action="jpeg"]').boundingBox(),
+    w = await mobile.locator("#wheel").boundingBox(),
+    z = { x: w.x + w.width * 0.796 - 1, y: w.y + w.height * 0.328 - 1, width: 2, height: 2 },
     cdp = await touch.newCDPSession(mobile);
   const sx = a.x + a.width / 2,
     sy = a.y + a.height / 2,
@@ -647,12 +650,12 @@ try {
     "earth-256.png",
   );
   checks.push("Touch drag from the photograph and direct tap alternative");
-  const faq = mobile.getByText("Which file types does Filewirl support?", { exact: true });
+  const faq = mobile.getByText("What kinds of files can I work with?", { exact: true });
   await faq.scrollIntoViewIfNeeded();
   await faq.tap();
   assert.equal(
     await mobile
-      .locator(".faq-list details").filter({has:mobile.getByText("Which file types does Filewirl support?",{exact:true})})
+      .locator(".faq-list details").filter({has:mobile.getByText("What kinds of files can I work with?",{exact:true})})
       .getAttribute("open"),
     "",
   );
@@ -660,7 +663,7 @@ try {
   await mobile.keyboard.press("Enter");
   assert.equal(
     await mobile
-      .locator(".faq-list details").filter({has:mobile.getByText("Which file types does Filewirl support?",{exact:true})})
+      .locator(".faq-list details").filter({has:mobile.getByText("What kinds of files can I work with?",{exact:true})})
       .getAttribute("open"),
     null,
   );
