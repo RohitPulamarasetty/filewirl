@@ -676,6 +676,24 @@
     "animation": "any"
   },
   {
+    "id": "pdf-crop",
+    "title": "Crop PDF",
+    "description": "Trim margins from every page or a chosen range.",
+    "group": "Documents",
+    "category": "documents",
+    "categories": [
+      "documents",
+      "pdf"
+    ],
+    "icon": "crop",
+    "keywords": "pdf crop trim margins whitespace cut edges page size",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
     "id": "pdf-unlock",
     "title": "Unlock PDF",
     "description": "Save a copy without its password, using the password you know.",
@@ -1320,6 +1338,26 @@
       "aiff",
       "caf"
     ],
+    "animation": "any"
+  },
+  {
+    "id": "video-mute",
+    "title": "Remove sound from video",
+    "description": "Save a silent copy of a video without re-encoding the picture.",
+    "group": "Video",
+    "category": "video",
+    "categories": [
+      "video"
+    ],
+    "icon": "video",
+    "keywords": "mute remove audio sound from video silent soundless strip audio track mp4 mov without sound",
+    "input_formats": [
+      "mp4",
+      "mov",
+      "m4v",
+      "3gp"
+    ],
+    "output_formats": [],
     "animation": "any"
   },
   {
