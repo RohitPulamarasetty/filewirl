@@ -252,7 +252,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate {
     rows["folders"]?.primary.title = folderStatus == .denied ? "Retry" : "Grant Access"
 
     let login: SetupStatus =
-      switch SMAppService.mainApp.status {
+      switch LoginItem.state {
       case .enabled: .allowed
       case .requiresApproval: .needsApproval
       default: .off
@@ -289,11 +289,11 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate {
   @objc private func openKeyboardSettings() { NSWorkspace.shared.open(SystemSettingsLink.keyboardShortcuts) }
   @objc private func enableLogin() {
     do {
-      if SMAppService.mainApp.status == .requiresApproval {
-        SMAppService.openSystemSettingsLoginItems()
+      if LoginItem.state == .requiresApproval {
+        LoginItem.openSettings()
       } else {
-        try SMAppService.mainApp.register()
-        if SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+        try LoginItem.register()
+        if LoginItem.state == .requiresApproval { LoginItem.openSettings() }
       }
     } catch {
       rows["login"]?.set(.off, note: "macOS did not allow this: \(error.localizedDescription) Install Filewirl in Applications and try again.")

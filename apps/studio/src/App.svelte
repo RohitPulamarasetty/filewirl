@@ -42,6 +42,7 @@
   import PerformancePanel from "./PerformancePanel.svelte";
   import Onboarding from "./Onboarding.svelte";
   import { showWelcome } from "./welcome.svelte";
+  import { loadPerformance } from "./performance.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import logo from "../../../assets/brand/filewirl-192.png";
@@ -1775,6 +1776,7 @@
   }
   onMount(() => {
     void loadUpdates();
+    void loadPerformance();
     try {
       const saved = localStorage.getItem("filewirl-sidebar");
       sidebarCollapsed = saved

@@ -1,17 +1,7 @@
 <script lang="ts">
   /** Performance preference for Settings: how much of the computer a batch may use. */
-  import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
-
-  type Mode = "automatic" | "resource-saver" | "max-performance";
-  interface View {
-    mode: Mode;
-    workers: number;
-    preview_edge: number;
-    cpus: number;
-    total_memory: number | null;
-    available_memory: number | null;
-  }
+  import { performance, loadPerformance, setPerformance, type Mode } from "./performance.svelte";
 
   const modes: { id: Mode; label: string; hint: string }[] = [
     { id: "automatic", label: "Automatic (recommended)", hint: "Adapts to this computer’s processor and free memory." },
@@ -19,16 +9,17 @@
     { id: "max-performance", label: "Maximum performance", hint: "Uses more of the available processor and memory to finish batches faster." },
   ];
 
-  let view = $state<View | null>(null);
+  const view = $derived(performance.view);
   let failed = $state("");
 
   onMount(async () => {
-    try { view = await invoke<View>("performance_get"); } catch { failed = "Performance settings could not be read."; }
+    await loadPerformance();
+    if (!performance.view) failed = "Performance settings could not be read.";
   });
 
   async function choose(mode: Mode) {
     failed = "";
-    try { view = await invoke<View>("performance_set", { mode }); } catch (e) { failed = typeof e === "string" ? e : "The setting could not be saved."; }
+    try { await setPerformance(mode); } catch (e) { failed = typeof e === "string" ? e : "The setting could not be saved."; }
   }
 
   const gigabytes = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(bytes < 10 * 1024 ** 3 ? 1 : 0)} GB`;

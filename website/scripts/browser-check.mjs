@@ -276,11 +276,11 @@ try {
   );
   checks.push("Saved/system appearance, prepaint persistence and navigation");
   await page.locator("#availability-filter").selectOption("all");
-  await page.locator("#tool-search").fill("OCR");
+  await page.locator("#tool-search").fill("Saved presets");
   assert.equal(await page.locator(".tool-card").count(), 1);
   assert.equal(
     await page.locator(".tool-card").getAttribute("data-tool"),
-    "pdf-ocr",
+    "flow-presets",
   );
   await page.locator("#availability-filter").selectOption("source");
   assert(await page.locator("#empty-search").isVisible());

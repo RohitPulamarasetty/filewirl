@@ -117,7 +117,33 @@ fn memory() -> (Option<u64>, Option<u64>) {
             })
             .map(|kb| kb * 1024)
     };
-    (field("MemTotal:"), field("MemAvailable:"))
+    let (total, available) = (field("MemTotal:"), field("MemAvailable:"));
+    // Containers and virtual machines limit memory below what /proc/meminfo shows.
+    match cgroup_limit() {
+        Some(limit) => (
+            total.map(|t| t.min(limit)).or(Some(limit)),
+            available.map(|a| a.min(limit)),
+        ),
+        None => (total, available),
+    }
+}
+
+/// The cgroup v2 or v1 memory limit, when one is set.
+#[cfg(target_os = "linux")]
+fn cgroup_limit() -> Option<u64> {
+    [
+        "/sys/fs/cgroup/memory.max",
+        "/sys/fs/cgroup/memory/memory.limit_in_bytes",
+    ]
+    .iter()
+    .find_map(|path| parse_limit(&std::fs::read_to_string(path).ok()?))
+}
+
+/// "max" and absurdly large values mean unlimited.
+#[cfg(any(target_os = "linux", test))]
+fn parse_limit(text: &str) -> Option<u64> {
+    let value = text.trim().parse::<u64>().ok()?;
+    (value < 1 << 50).then_some(value)
 }
 
 #[cfg(target_os = "macos")]
@@ -169,7 +195,21 @@ fn mach_available() -> Option<u64> {
     Some(pages * page)
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(windows)]
+fn memory() -> (Option<u64>, Option<u64>) {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    // SAFETY: the struct is plain data and its length field is set as the API requires.
+    unsafe {
+        let mut status: MEMORYSTATUSEX = std::mem::zeroed();
+        status.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+        if GlobalMemoryStatusEx(&mut status) == 0 {
+            return (None, None);
+        }
+        (Some(status.ullTotalPhys), Some(status.ullAvailPhys))
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn memory() -> (Option<u64>, Option<u64>) {
     // Not reported yet on this platform: plans fall back to a careful default.
     (None, None)
@@ -250,6 +290,13 @@ mod tests {
             available_memory: Some(64 * 1024 * MIB),
         };
         assert_eq!(plan(PerformanceMode::Automatic, odd, 1000 * MIB).workers, 3);
+    }
+
+    #[test]
+    fn container_limits_are_read_and_unlimited_is_ignored() {
+        assert_eq!(parse_limit("4294967296\n"), Some(4 << 30));
+        assert_eq!(parse_limit("max\n"), None);
+        assert_eq!(parse_limit("9223372036854771712"), None);
     }
 
     #[test]
