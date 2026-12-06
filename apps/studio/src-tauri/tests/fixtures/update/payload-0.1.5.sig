@@ -1,0 +1,4 @@
+untrusted comment: signature from filewirl test key
+RUStjqyvB9gU0nkvKWPvbr88ARXMaR5PmZe94CAAJNztpJWVaDwBGskIJVFfUhL88BxvGv+KcFSQ1MYxoOm5Maq9L6F1YPknBQU=
+trusted comment: filewirl-update version=0.1.5 platform=darwin-aarch64
+SQ0yXMmlk6OFEQfOScqaZyrNx/dcTBkYsDoKU9cXXZzDA6HqKSUD4zAfqkfaC1F3qtr5CQwxqSvvvxDmptHGAg==

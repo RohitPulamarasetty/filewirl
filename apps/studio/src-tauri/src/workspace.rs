@@ -21,6 +21,7 @@ use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
 mod files;
+use crate::updater::{self, Updater};
 use crate::updates::*;
 mod pdf;
 
@@ -2835,11 +2836,22 @@ pub fn start() {
                 _ => History::disabled(),
             };
             app.manage(history);
+            // A smoke run neither reads nor writes the person's staged updates.
+            let staged = match app.path().app_data_dir() {
+                Ok(folder) if !smoke => Updater::load(&folder.join("updates")),
+                _ => Updater::default(),
+            };
+            app.manage(staged);
             Ok(())
         })
         .manage(workspace)
         .invoke_handler(tauri::generate_handler![
             selection,
+            updater::download_update,
+            updater::update_status,
+            updater::set_install_on_quit,
+            updater::install_update,
+            updater::discard_update,
             animation_selection,
             choose_animation,
             preview_animation,
@@ -2952,6 +2964,10 @@ pub fn start() {
                 if !paths.is_empty() {
                     open_paths(app, paths);
                 }
+            }
+            if let tauri::RunEvent::Exit = event {
+                updater::apply_on_exit(app);
+                return;
             }
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
                 let state = app.state::<Workspace>();

@@ -101,6 +101,7 @@ try {
           window.__editRequests = [];
           window.__previewActive = 0;
           window.__previewMaximum = 0;
+          try { localStorage.setItem("filewirl-welcomed-v1", "yes"); } catch {}
           window.__TAURI_INTERNALS__ = {
             metadata: {
               currentWindow: { label: "studio" },

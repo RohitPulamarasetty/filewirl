@@ -136,3 +136,24 @@ Known gaps, in priority order:
 Offline OCR and searchable PDF, background removal and upscaling, video-to-GIF,
 thumbnails, audio removal, MP3 output, legacy DOC/PPT, barcode tools, website
 redesign, onboarding, signed updates, Windows and Linux applications.
+## Blocked on owner credentials
+
+The update architecture is implemented and tested ([updates](updates.md)), but
+these items need things only the owner can supply. No secret is ever committed.
+
+- **Update signing key pair.** Generate it with `minisign -G`, commit the
+  public key to `apps/studio/src-tauri/updater/filewirl-update.pub` and add the
+  secret key and password as the `UPDATE_SIGNING_KEY` and
+  `UPDATE_SIGNING_PASSWORD` repository secrets. Until then installs fail
+  closed and updates are manual downloads. Then run `release.yml` once to prove
+  the workflow end to end and install the result over an older build.
+- **Apple Developer ID certificate and notarization credentials**
+  (`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`,
+  `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`). Without them releases are
+  ad-hoc signed development bundles.
+- **Windows code-signing certificate and Linux packaging** for in-place updates
+  there; today those systems open the verified installer. Studio needs Windows
+  and Linux release jobs beside the macOS one.
+- **Universal DMG in the draft release.** The release workflow publishes the
+  update archive and feed; attaching the `.dmg` that first-time installs use
+  still goes through the existing universal packaging scripts.
