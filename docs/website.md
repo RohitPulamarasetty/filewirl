@@ -15,7 +15,7 @@ Tokens are in `styles.css` (type scale, band surfaces, motion durations). Motion
 
 ## Assets
 
-- **Font**: `assets/fonts/mona-sans-latin.woff2` is a Latin subset of the variable Mona Sans (SIL OFL 1.1), renamed "Filewirl Sans" because the licence reserves the name "Mona". The licence and copyright strings are retained.
+- **Font**: `assets/fonts/mona-sans-latin.woff2` is a Latin subset of Mona Sans (SIL OFL 1.1) that keeps every variable axis (width, weight, optical size) and all OpenType features, so type renders as in the full font. The licence is in `assets/fonts/MonaSans-OFL.txt`.
 - **Social preview**: `assets/social-preview.jpg`, 1200×630, metadata stripped, made from the supplied PNG without modifying it.
 - **Screenshots**: `assets/shots/studio-{home,editor,search}-{light,dark}` in 960/1600/2560 widths, delivered with theme-aware `<picture>` elements and explicit dimensions. Only the first is high priority.
 
