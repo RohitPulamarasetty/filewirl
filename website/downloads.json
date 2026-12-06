@@ -1,10 +1,18 @@
 {
+  "schema": 2,
   "platforms": [
     {
       "id": "macos",
       "name": "macOS",
       "icon": "assets/icons/apple.svg",
-      "description": "Developer preview for macOS 13 or later. Apple silicon and Intel. Not notarized; macOS may require approval before opening.",
+      "description": "A developer preview for Apple silicon and Intel Macs. It isn’t notarized yet, so macOS may ask you to approve it the first time.",
+      "unavailable": "The macOS installer isn’t published yet.",
+      "requirements": "Requires macOS 13 Ventura or later.",
+      "install": [
+        ["Open the disk image.", "Double-click the downloaded DMG, then drag Filewirl into Applications."],
+        ["Approve the first launch.", "If macOS says it can’t verify Filewirl, Control-click it in Applications, choose Open, then confirm."],
+        ["Choose your files.", "Open Studio, drop files or search for a task. Results are saved as new files beside the originals."]
+      ],
       "artifacts": [
         {
           "verified": true,
@@ -14,6 +22,7 @@
           "bytes": 19118005,
           "format": "DMG",
           "architecture": "Apple silicon & Intel",
+          "arch": ["arm64", "x64"],
           "development": true,
           "notarized": false
         }
@@ -23,14 +32,26 @@
       "id": "windows",
       "name": "Windows",
       "icon": "assets/icons/windows11.svg",
-      "description": "The Windows installer is not available yet. Follow releases for updates.",
+      "description": "The Windows installer for Filewirl.",
+      "unavailable": "Filewirl for Windows is in development. This page will list the installer as soon as one is published.",
+      "requirements": "",
+      "install": [
+        ["Run the installer.", "Open the downloaded file and follow the prompts."],
+        ["Start Filewirl.", "Open it from the Start menu, then drop files or search for a task."]
+      ],
       "artifacts": []
     },
     {
       "id": "linux",
       "name": "Linux",
       "icon": "assets/icons/linux.svg",
-      "description": "The Linux installer is not available yet. Follow releases for updates.",
+      "description": "The Linux download for Filewirl.",
+      "unavailable": "Filewirl for Linux is in development. This page will list the download as soon as one is published.",
+      "requirements": "",
+      "install": [
+        ["Allow it to run.", "Right-click the downloaded file, open Properties and allow it to run as a program."],
+        ["Start Filewirl.", "Double-click the file, then drop files or search for a task."]
+      ],
       "artifacts": []
     }
   ],

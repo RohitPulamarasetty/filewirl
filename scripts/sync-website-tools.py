@@ -70,37 +70,42 @@ by_title={t['title'].lower():t for t in data['studio_tools']}
 path.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n')
 e=html.escape
 def ready(c):
-    return sum(1 for t in c['tools'] if t['status']=='source')
-def card(tool,category):
-    # Uniform cards: icon, name, one short line and a footer with the category
-    # and, only when not yet available, a status. The full description stays in
-    # features.json and the title tip.
-    badge=f'<span class="tool-badge status-{tool["status"]}">{e(data["statuses"][tool["status"]])}</span>' if tool['status']!='source' else ''
-    return (f'<li class="tool-card" data-tool="{tool["id"]}" data-status="{tool["status"]}" title="{e(tool["description"])}">'
+    return [t for t in c['tools'] if t['status']=='source']
+# The public catalogue lists only tools that work in the current code. Planned
+# and in-development rows stay in features.json for the roadmap.
+def card(tool):
+    return (f'<li class="tool-card" data-tool="{tool["id"]}" title="{e(tool["description"])}">'
             f'<span class="tool-operation-icon" aria-hidden="true">{tool["icon_svg"]}</span>'
-            f'<h3>{e(tool["name"])}</h3><p>{e(tool["short"])}</p>'
-            +(f'<span class="tool-meta">{badge}</span>' if badge else '')+'</li>')
+            f'<h3>{e(tool["name"])}</h3><p>{e(tool["short"])}</p></li>')
 groups=[]
 for c in data['categories']:
-    groups.append(f'<section class="tool-group" aria-labelledby="category-{c["id"]}" style="--group:{c["hue"]}"><div class="tool-group-heading"><span class="group-icon" aria-hidden="true">{c["icon_svg"]}</span><h2 id="category-{c["id"]}">{e(c["name"])}</h2><span class="group-tool-count">{ready(c)} tools</span></div><ul class="tool-cards">'+''.join(card(t,c) for t in c['tools'])+'</ul></section>')
+    tools=ready(c)
+    if not tools: continue
+    groups.append(f'<section class="tool-group" data-category="{c["id"]}" aria-labelledby="category-{c["id"]}" style="--group:{c["hue"]}"><div class="tool-group-heading"><span class="group-icon" aria-hidden="true">{c["icon_svg"]}</span><h2 id="category-{c["id"]}">{e(c["name"])}</h2><span class="group-tool-count">{len(tools)} tools</span></div><ul class="tool-cards">'+''.join(card(t) for t in tools)+'</ul></section>')
 def chip(cid,name,hue,count):
     return (f'<button type="button" class="format-choice" data-category="{cid}" aria-pressed="{"true" if cid=="all" else "false"}" style="--hue:{hue}">'
             f'<span class="chip-dot" aria-hidden="true"></span>{e(name)}<small>{count}</small></button>')
-total=sum(ready(c) for c in data['categories'])
+total=sum(len(ready(c)) for c in data['categories'])
 all_rows=sum(len(c['tools']) for c in data['categories'])
-chips=chip('all','All tools','#7381ff',total)+''.join(chip(c['id'],c['name'],c['hue'],ready(c)) for c in data['categories'])
+chips=chip('all','All tools','#7381ff',total)+''.join(chip(c['id'],c['name'],c['hue'],len(ready(c))) for c in data['categories'] if ready(c))
+def category_card(c):
+    tools=ready(c)
+    examples=''.join(f'<li>{e(t["name"])}</li>' for t in tools[:2])
+    return (f'<a class="category-card" style="--hue:{c["hue"]}" href="features.html?category={c["id"]}">'
+            f'<div class="category-card-top"><span class="catalogue-icon" aria-hidden="true">{c["icon_svg"]}</span><span class="category-count">{len(tools)} tools</span></div>'
+            f'<h3>{e(c["name"])}</h3><p>{e(c["summary"])}</p><ul aria-label="Example tools">{examples}</ul></a>')
+categories=''.join(category_card(c) for c in data['categories'] if ready(c))
 def fill(text,marker,body):
     return re.sub(rf'(<!-- {marker}:start -->)[\s\S]*?(<!-- {marker}:end -->)',lambda m:m[1]+body+m[2],text,count=1)
 p=root/'website/features.html'
 s=p.read_text()
 s=fill(s,'directory',''.join(groups))
 s=fill(s,'chips',chips)
-s=re.sub(r'(<p class="availability-note" data-availability>)[\s\S]*?</p>',lambda m:m[1]+html.escape(data['availability'])+'</p>',s,count=1)
 p.write_text(s)
-# Home-page figures follow the registry too.
+# The home page shows the same categories, rendered into the page so they are
+# crawlable and never pop in after load.
 p=root/'website/index.html'
 s=p.read_text()
-s=re.sub(r'(data-stat="tools">)\d+',lambda m:m[1]+str(total),s)
-s=re.sub(r'(data-stat="categories">)\d+',lambda m:m[1]+str(len(data['categories'])),s)
+s=fill(s,'categories',categories)
 p.write_text(s)
-print(f'Website references {len(registry)} implemented engine tools and {total} available catalogue rows of {all_rows}.')
+print(f'Website references {len(registry)} implemented engine tools and lists {total} available catalogue rows ({all_rows} including roadmap rows).')

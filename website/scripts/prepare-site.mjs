@@ -1,11 +1,18 @@
-// Static discovery assets. Production identity is configured once in site-config.json.
+// Static discovery assets. Production identity is configured once in
+// site-config.json; each page's own <title> and meta description are the
+// source for its search and social metadata, and downloads.json supplies the
+// version, operating systems and download links, so nothing is typed twice.
+//
+//   node scripts/prepare-site.mjs            # refresh the source pages in place
+//   node scripts/prepare-site.mjs .output    # build a fresh output directory
 import { readFile, writeFile, cp, mkdir, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 const source = resolve(import.meta.dirname, "..");
-const config = JSON.parse(
-  await readFile(resolve(source, "site-config.json"), "utf8"),
-);
+const read = async (name) => JSON.parse(await readFile(resolve(source, name), "utf8"));
+const config = await read("site-config.json");
+const downloads = await read("downloads.json");
 const origin = new URL(config.origin).origin;
+const repository = config.repository;
 const output = process.argv[2] ? resolve(process.argv[2]) : source;
 const preview = process.env.VERCEL_ENV === "preview";
 if (output !== source) {
@@ -21,14 +28,15 @@ if (output !== source) {
     "features.html",
     "download.html",
     "about.html",
+    "palette.css",
     "styles.css",
     "demo.css",
-    "palette.css",
     "theme.js",
     "appearance-reveal.js",
     "app.js",
     "site.js",
     "catalogue.js",
+    "download.js",
     "downloads.json",
     "features.json",
     "assets",
@@ -41,133 +49,180 @@ if (output !== source) {
       force: false,
     });
 }
+
 const pages = [
-  [
-    "index.html",
-    "/",
-    "Filewirl — Offline file converter and toolkit for Mac",
-    "Convert and edit images, PDFs, documents, spreadsheets, archives, audio and video on your own computer. Free, open source and offline; files are never uploaded and originals stay untouched. macOS developer preview available.",
-  ],
-  [
-    "download.html",
-    "/download.html",
-    "Download Filewirl — Free offline file toolkit for Mac",
-    "Download the Filewirl macOS developer preview, check its SHA-256 checksum and see what Windows and Linux builds are planned. Free, open source and offline.",
-  ],
-  [
-    "about.html",
-    "/about.html",
-    "About Filewirl — Private, open-source file tools",
-    "Why Filewirl exists, how it keeps files on your computer, what works today and what does not, and who builds it. Apache-2.0 open source.",
-  ],
-  [
-    "features.html",
-    "/features.html",
-    "Filewirl features — Offline tools for images, PDFs, documents, archives and media",
-    "Every Filewirl tool with its formats: images, PDFs, Word and OpenDocument files, slides, spreadsheets and data, ZIP and 7Z archives, audio, video and file utilities, and what the published preview includes.",
-  ],
+  ["index.html", "/", "WebPage", null],
+  ["features.html", "/features.html", "CollectionPage", "Features"],
+  ["download.html", "/download.html", "WebPage", "Download"],
+  ["about.html", "/about.html", "AboutPage", "About"],
 ];
-for (const [file, path, title, description] of pages) {
+const social = `${origin}/assets/social-preview.jpg`;
+const socialAlt =
+  "Filewirl: all your file tools, 100% offline. Free and open source for macOS, Windows and Linux.";
+const creator = {
+  name: "Rohit Kumar Pulamarasetty",
+  sameAs: [
+    "https://github.com/RohitPulamarasetty",
+    "https://www.linkedin.com/in/rohit-kumar-pulamarasetty/",
+    "https://www.instagram.com/rohitpulamarasetty",
+    "https://x.com/RPulamarasetty",
+    "https://linktr.ee/rohitpulamarasetty",
+  ],
+};
+// Only verified installers count. The operating systems and version published
+// in structured data follow the release metadata automatically.
+const available = downloads.platforms
+  .map((platform) => ({
+    platform,
+    artifacts: platform.artifacts.filter((a) => a.verified === true),
+  }))
+  .filter(({ artifacts }) => artifacts.length);
+const newest = available[0]?.artifacts[0];
+const attr = (value) =>
+  value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+const plain = (t) =>
+  t
+    .replace(/<[^>]+>/g, "")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/\s+/g, " ")
+    .trim();
+
+for (const [file, path, pageType, crumb] of pages) {
   let html = await readFile(resolve(output, file), "utf8");
-  html = html.replace(
-    /\s*<!-- discovery:start -->[\s\S]*?<!-- discovery:end -->/,
-    "",
+  html = html.replace(/\s*<!-- discovery:start -->[\s\S]*?<!-- discovery:end -->/, "");
+  const title = plain(html.match(/<title>([^<]*)<\/title>/)[1]);
+  const description = plain(
+    html.match(/<meta\s+name="description"\s+content="([^"]*)"/)[1],
   );
-  html = html
-    .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
-    .replace(
-      /(<meta\s+name="description"\s+content=")[^"]*("\s*\/>)/,
-      `$1${description}$2`,
-    );
-  html = html
-    .replace(
-      /(<meta\s+property="og:title"\s+content=")[^"]*("\s*\/>)/,
-      `$1${title}$2`,
-    )
-    .replace(
-      /(<meta\s+property="og:description"\s+content=")[^"]*("\s*\/>)/,
-      `$1${description}$2`,
-    );
-  html = html.replace(
-    /https:\/\/raw.githubusercontent.com\/RohitPulamarasetty\/filewirl\/main\/website\/assets\/social-preview.png/g,
-    `${origin}/assets/social-preview.png`,
-  );
-  // The FAQ structured data is read from the visible questions, so the two
-  // can never disagree.
-  const plain = (t) =>
-    t
-      .replace(/<[^>]+>/g, "")
-      .replace(/&amp;/g, "&")
-      .replace(/\s+/g, " ")
-      .trim();
-  const faqBlock = html.match(/<div class="faq-list" id="faq">([\s\S]*?)<\/div>/);
+  const url = origin + path;
+  const faqBlock = html.match(/<div class="faq-list[^"]*" id="faq">([\s\S]*?)<\/div>/);
   const faq = faqBlock
-    ? [
-        ...faqBlock[1].matchAll(
-          /<details><summary>([\s\S]*?)<\/summary><p>([\s\S]*?)<\/p><\/details>/g,
-        ),
-      ].map((m) => [plain(m[1]), plain(m[2])])
+    ? [...faqBlock[1].matchAll(/<details[^>]*><summary>([\s\S]*?)<\/summary><p>([\s\S]*?)<\/p><\/details>/g)].map(
+        (m) => [plain(m[1]), plain(m[2])],
+      )
     : [];
+  const person = { "@type": "Person", "@id": `${origin}/about.html#creator`, name: creator.name, url: `${origin}/about.html`, sameAs: creator.sameAs };
   const graph = [
     {
       "@type": "WebSite",
       "@id": `${origin}/#website`,
       url: origin + "/",
       name: "Filewirl",
+      inLanguage: "en",
+      publisher: { "@id": person["@id"] },
     },
     {
       "@type": "SoftwareApplication",
       "@id": `${origin}/#software`,
       name: "Filewirl",
       url: origin + "/",
-      applicationCategory: "MultimediaApplication",
-      operatingSystem: "macOS 13 or later (developer preview)",
-      description,
+      description:
+        "Filewirl is a free, open-source desktop app that converts, compresses and edits images, PDFs, documents, spreadsheets, audio, video and archives offline. Files are processed on your computer and never uploaded.",
+      applicationCategory: "UtilitiesApplication",
+      applicationSubCategory: "File conversion and file management",
+      operatingSystem: available.length
+        ? available.map(({ platform }) => platform.name).join(", ")
+        : "macOS, Windows, Linux",
+      ...(available.length
+        ? { softwareRequirements: available.map(({ platform }) => platform.requirements).filter(Boolean).join(" ") }
+        : {}),
+      ...(newest ? { softwareVersion: newest.version, downloadUrl: newest.url } : {}),
+      installUrl: `${origin}/download.html`,
+      releaseNotes: `${repository}/releases`,
       license: "https://www.apache.org/licenses/LICENSE-2.0",
       isAccessibleForFree: true,
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-      author: {
-        "@type": "Person",
-        name: "Rohit Kumar Pulamarasetty",
-        url: "https://linktr.ee/rohitpulamarasetty",
-        sameAs: ["https://github.com/RohitPulamarasetty"],
-      },
+      featureList: [
+        "Convert, compress, resize and edit images",
+        "Merge, split, protect and organise PDFs",
+        "Convert documents, slides, spreadsheets and data files",
+        "Create and extract ZIP, 7Z and TAR archives",
+        "Convert, trim and join audio and video",
+        "Works offline; files are never uploaded",
+        "Originals are never changed",
+      ],
+      screenshot: `${origin}/assets/shots/studio-home-light-1600.webp`,
+      image: social,
+      creator: { "@id": person["@id"] },
+      author: { "@id": person["@id"] },
+      sameAs: [repository],
     },
-    ...(path === "/"
-      ? faq.length
-        ? [
-            {
-              "@type": "FAQPage",
-              "@id": `${origin}/#faq`,
-              mainEntity: faq.map(([name, text]) => ({
-                "@type": "Question",
-                name,
-                acceptedAnswer: { "@type": "Answer", text },
-              })),
-            },
-          ]
-        : []
-      : [
+    {
+      "@type": "SoftwareSourceCode",
+      "@id": `${origin}/#source`,
+      name: "Filewirl source code",
+      codeRepository: repository,
+      license: "https://www.apache.org/licenses/LICENSE-2.0",
+      author: { "@id": person["@id"] },
+    },
+    person,
+    {
+      "@type": pageType,
+      "@id": `${url}#webpage`,
+      url,
+      name: title,
+      description,
+      inLanguage: "en",
+      isPartOf: { "@id": `${origin}/#website` },
+      primaryImageOfPage: { "@type": "ImageObject", url: social, width: 1200, height: 630 },
+      ...(crumb ? { breadcrumb: { "@id": `${url}#breadcrumb` } } : {}),
+      ...(path === "/" ? { about: { "@id": `${origin}/#software` } } : {}),
+    },
+    ...(crumb
+      ? [
           {
             "@type": "BreadcrumbList",
+            "@id": `${url}#breadcrumb`,
             itemListElement: [
-              {
-                "@type": "ListItem",
-                position: 1,
-                name: "Filewirl",
-                item: origin + "/",
-              },
-              {
-                "@type": "ListItem",
-                position: 2,
-                name: { "/features.html": "Features", "/download.html": "Download", "/about.html": "About" }[path],
-                item: origin + path,
-              },
+              { "@type": "ListItem", position: 1, name: "Filewirl", item: origin + "/" },
+              { "@type": "ListItem", position: 2, name: crumb, item: url },
             ],
           },
-        ]),
+        ]
+      : []),
+    ...(faq.length
+      ? [
+          {
+            "@type": "FAQPage",
+            "@id": `${url}#faq`,
+            mainEntity: faq.map(([name, text]) => ({
+              "@type": "Question",
+              name,
+              acceptedAnswer: { "@type": "Answer", text },
+            })),
+          },
+        ]
+      : []),
   ];
-  const block = `\n    <!-- discovery:start -->\n    <link rel="canonical" href="${origin + path}" />\n    <meta name="robots" content="${preview ? "noindex, follow" : "index, follow"}" />\n    <meta property="og:url" content="${origin + path}" />\n    <meta name="twitter:title" content="${title}" />\n    <meta name="twitter:description" content="${description}" />\n    <meta name="twitter:image" content="${origin}/assets/social-preview.png" />\n    <link rel="apple-touch-icon" href="assets/filewirl-192.png" />\n    <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": graph })}</script>\n    <!-- discovery:end -->\n`;
+  const meta = (kind, name, value) => `    <meta ${kind}="${name}" content="${attr(String(value))}" />`;
+  const block = [
+    "",
+    "    <!-- discovery:start -->",
+    `    <link rel="canonical" href="${url}" />`,
+    meta("name", "robots", preview ? "noindex, follow" : "index, follow"),
+    meta("name", "author", creator.name),
+    meta("property", "og:site_name", "Filewirl"),
+    meta("property", "og:locale", "en_US"),
+    meta("property", "og:type", "website"),
+    meta("property", "og:url", url),
+    meta("property", "og:title", title),
+    meta("property", "og:description", description),
+    meta("property", "og:image", social),
+    meta("property", "og:image:type", "image/jpeg"),
+    meta("property", "og:image:width", 1200),
+    meta("property", "og:image:height", 630),
+    meta("property", "og:image:alt", socialAlt),
+    meta("name", "twitter:card", "summary_large_image"),
+    meta("name", "twitter:title", title),
+    meta("name", "twitter:description", description),
+    meta("name", "twitter:image", social),
+    meta("name", "twitter:image:alt", socialAlt),
+    '    <link rel="apple-touch-icon" href="assets/filewirl-192.png" />',
+    `    <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": graph })}</script>`,
+    "    <!-- discovery:end -->",
+    "",
+  ].join("\n");
   html = html.replace(/[ \t]*<\/head>/, block + "  </head>");
   await writeFile(resolve(output, file), html);
 }

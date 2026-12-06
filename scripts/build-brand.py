@@ -4,14 +4,12 @@
 """Build faithful brand derivatives (Python, Pillow, fonttools[woff])."""
 import base64
 import hashlib
-from io import BytesIO
 from pathlib import Path
 import re
 import subprocess
 import tempfile
 
-from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
-from fontTools.ttLib import TTFont
+from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
 MASTER = ROOT / "filewirl_logo_new.png"
@@ -61,14 +59,5 @@ with tempfile.TemporaryDirectory() as temporary:
     subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(brand/"filewirl.icns")], check=True)
 header = brand / "readme-header.svg"
 header.write_text(re.sub(r'data:image/png;base64,[A-Za-z0-9+/=]+', "data:image/png;base64," + base64.b64encode((brand/"filewirl-192.png").read_bytes()).decode(), header.read_text()))
-font = TTFont(web / "fonts/mona-sans.woff2")
-font.flavor = None
-buffer = BytesIO()
-font.save(buffer)
-font_bytes = buffer.getvalue()
-social = Image.new("RGB", (1200,630), "#090a0d")
-social.paste(logo(160), (520,70), logo(160))
-draw = ImageDraw.Draw(social)
-for text, y, size, color in [("All your file tools.",255,76,"#f6f7fa"),("One app.",345,76,"#aab3c5"),("Filewirl · Open source · Offline first",505,25,"#aab3c5")]:
-    draw.text((600,y), text, font=ImageFont.truetype(BytesIO(font_bytes),size), fill=color, anchor="mt")
-social.save(web / "social-preview.png", optimize=True)
+# The social preview (website/assets/social-preview.jpg) is a curated 1200x630 image,
+# not generated here; see docs/website.md for how it was prepared.
