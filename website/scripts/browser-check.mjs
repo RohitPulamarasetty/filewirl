@@ -275,15 +275,12 @@ try {
     "Interrupted circular reveal, reduced motion and unsupported-browser fallback",
   );
   checks.push("Saved/system appearance, prepaint persistence and navigation");
-  await page.locator("#availability-filter").selectOption("all");
-  await page.locator("#tool-search").fill("Saved presets");
-  assert.equal(await page.locator(".tool-card").count(), 1);
-  assert.equal(
-    await page.locator(".tool-card").getAttribute("data-tool"),
-    "flow-presets",
-  );
-  await page.locator("#availability-filter").selectOption("source");
+  // Only working tools are listed, and there is no availability filter.
+  assert.equal(await page.locator("#availability-filter").count(), 0);
+  await page.locator("#tool-search").fill("zzzz-no-such-tool");
+  assert.equal(await page.locator(".tool-card").count(), 0);
   assert(await page.locator("#empty-search").isVisible());
+  assert.notEqual(await page.locator(".directory-bar").evaluate((el) => getComputedStyle(el).position), "sticky", "The search bar is not pinned");
   await page.locator("#clear-filters").click();
   await page.locator('.format-choice[data-category="audio"]').click();
   assert.equal(await page.locator(".tool-group").count(), 1);
@@ -302,12 +299,10 @@ try {
   );
   // Every catalogue row is a card with its own operation tile. The default
   // view lists only tools that work today.
-  assert.equal(await page.locator("#availability-filter").inputValue(), "source");
-  await page.selectOption("#availability-filter", "all");
   await page.locator('.format-choice[data-category="all"]').click();
   const cards = await page.locator(".tool-card").count();
   const catalogue = JSON.parse(await readFile(resolve(import.meta.dirname, "../features.json"), "utf8"));
-  assert.equal(cards, catalogue.categories.reduce((n, c) => n + c.tools.length, 0));
+  assert.equal(cards, catalogue.categories.reduce((n, c) => n + c.tools.filter((t) => t.status === "source").length, 0));
   // Cards are uniform: an icon, a name and one short line; the full
   // description is the card's title.
   const card = page.locator('.tool-card[data-tool="image-convert"]');
@@ -594,6 +589,19 @@ try {
   checks.push(
     "OS detection and real download events select DMG/EXE/AppImage fixtures; wrong formats and unavailable registries cannot download source archives",
   );
+  {
+    // The demonstration plays by itself, once, when the visitor reaches it.
+    const auto = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await auto.addInitScript(() => Object.defineProperty(navigator, "webdriver", { get: () => false }));
+    const autoPage = await auto.newPage();
+    await autoPage.goto(base);
+    await ready(autoPage);
+    assert.equal(await autoPage.locator("#demo-scene").getAttribute("data-state"), "ready", "Wirl waits until it is reached");
+    await autoPage.locator("#wirl").scrollIntoViewIfNeeded();
+    await autoPage.locator('#demo-scene[data-state="done"]').waitFor({ timeout: 15000 });
+    await auto.close();
+    checks.push("Wirl demonstration plays by itself when its section is reached");
+  }
   const touch = await browser.newContext({
       viewport: { width: 390, height: 844 },
       hasTouch: true,

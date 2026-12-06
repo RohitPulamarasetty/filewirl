@@ -416,6 +416,24 @@
     await new Promise((r) => setTimeout(r, 180));
     if (ticket === generation) pick(0);
   });
+  // Play the demonstration once, when the visitor reaches it. The button replays it.
+  if ("IntersectionObserver" in window && !motion.matches && !navigator.webdriver) {
+    const watch = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        watch.disconnect();
+        let tries = 0;
+        const start = () => {
+          if (drag || playing || preview) return;
+          if (!play.disabled) play.click();
+          else if (++tries < 40) setTimeout(start, 150);
+        };
+        setTimeout(start, 500);
+      },
+      { threshold: 0.6 },
+    );
+    watch.observe(scene);
+  }
   source.disabled = true;
   play.disabled = true;
   actions.forEach((button) => (button.disabled = true));

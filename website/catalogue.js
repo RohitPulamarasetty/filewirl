@@ -62,8 +62,7 @@
       let category =
         new URLSearchParams(location.search).get("category") || "all";
       if (!data.categories.some((c) => c.id === category)) category = "all";
-      const search = document.querySelector("#tool-search"),
-        availability = document.querySelector("#availability-filter");
+      const search = document.querySelector("#tool-search");
       const reduced = () =>
         matchMedia("(prefers-reduced-motion: reduce)").matches;
       // The format chips are rendered into the page; they only need behaviour.
@@ -129,8 +128,7 @@
           if (category !== "all" && group.id !== category) continue;
           const tools = group.tools.filter(
             (tool) =>
-              (availability.value === "all" ||
-                tool.status === availability.value) &&
+              tool.status === "source" &&
               `${group.name} ${tool.name} ${tool.short ?? ""} ${tool.description}`
                 .toLocaleLowerCase()
                 .includes(query),
@@ -169,14 +167,12 @@
             );
         }
         document.querySelector("#tool-count").textContent =
-          `${count} ${count === 1 ? "tool" : "tools"}${availability.value === "all" ? " listed, including planned" : ""}${query ? ` matching “${search.value.trim()}”` : ""}`;
+          `${count} ${count === 1 ? "tool" : "tools"}${query ? ` matching “${search.value.trim()}”` : ""}`;
         document.querySelector("#empty-search").hidden = count > 0;
       }
       search.addEventListener("input", render);
-      availability.addEventListener("change", render);
       document.querySelector("#clear-filters").addEventListener("click", () => {
         search.value = "";
-        availability.value = "source";
         category = "all";
         history.replaceState(null, "", "features.html");
         render();

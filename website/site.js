@@ -129,7 +129,6 @@ if (downloadButtons.length)
           });
           const text = document.createElement("span");
           text.append(a ? `${p.name} · ${a.architecture}` : `${p.name} planned`);
-          if (a && p.id === platform?.id) text.append(" · ", Object.assign(document.createElement("b"), { textContent: a.version }), ` · ${release.megabytes(a.bytes)}`);
           span.append(img, text);
           return span;
         }),
