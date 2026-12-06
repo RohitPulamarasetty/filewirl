@@ -69,30 +69,35 @@ for category in data['categories']:
 by_title={t['title'].lower():t for t in data['studio_tools']}
 path.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n')
 e=html.escape
-def card(tool):
-    # Uniform cards: name, one short line and, only when not yet available, a
-    # status. The full description stays in features.json and the title tip.
+def card(tool,category):
+    # Uniform cards: icon, name, one short line and a footer with the category
+    # and, only when not yet available, a status. The full description stays in
+    # features.json and the title tip.
     badge=f'<span class="tool-badge status-{tool["status"]}">{e(data["statuses"][tool["status"]])}</span>' if tool['status']!='source' else ''
     return (f'<li class="tool-card" data-tool="{tool["id"]}" data-status="{tool["status"]}" title="{e(tool["description"])}">'
             f'<span class="tool-operation-icon" aria-hidden="true">{tool["icon_svg"]}</span>'
-            f'<div class="tool-text"><h3>{e(tool["name"])}</h3><p>{e(tool["short"])}</p></div>{badge}</li>')
+            f'<h3>{e(tool["name"])}</h3><p>{e(tool["short"])}</p>'
+            f'<span class="tool-meta"><span class="tool-cat">{e(category["name"])}</span>{badge}</span></li>')
 groups=[]
 for c in data['categories']:
-    groups.append(f'<section class="tool-group" aria-labelledby="category-{c["id"]}" style="--group:{c["hue"]}"><div class="tool-group-heading"><span class="group-icon" aria-hidden="true">{c["icon_svg"]}</span><h2 id="category-{c["id"]}">{e(c["name"])}</h2><span class="group-tool-count">{len(c["tools"])} tools</span></div><ul class="tool-cards">'+''.join(card(t) for t in c['tools'])+'</ul></section>')
-p=root/'website/features.html'
-s=p.read_text()
-s=re.sub(r'\s*<!-- implemented:start -->.*?<!-- implemented:end -->','',s,flags=re.S)
-s=re.sub(r'<div id="tool-directory">.*?</div>\s*<!-- directory:end -->','<div id="tool-directory"></div>',s,flags=re.S)
-s=s.replace('<div id="tool-directory"></div>','<div id="tool-directory">'+''.join(groups)+'</div><!-- directory:end -->')
-s=s.replace('Search and filters need JavaScript. The current source tools are listed above.','Search and filters need JavaScript. Every tool is listed above.')
-# Reserve the initial catalogue layout before the enhancement script loads.
-path_data='M12 1h28l31 31v43a12 12 0 0 1-12 12H12A11 11 0 0 1 1 76V12A11 11 0 0 1 12 1Zm28 0v20a11 11 0 0 0 11 11h20'
-def chip(cid,name,fmt,hue,count):
+    groups.append(f'<section class="tool-group" aria-labelledby="category-{c["id"]}" style="--group:{c["hue"]}"><div class="tool-group-heading"><span class="group-icon" aria-hidden="true">{c["icon_svg"]}</span><h2 id="category-{c["id"]}">{e(c["name"])}</h2><span class="group-tool-count">{len(c["tools"])} tools</span></div><ul class="tool-cards">'+''.join(card(t,c) for t in c['tools'])+'</ul></section>')
+def chip(cid,name,hue,count):
     return (f'<button type="button" class="format-choice" data-category="{cid}" aria-pressed="{"true" if cid=="all" else "false"}" style="--hue:{hue}">'
             f'<span class="chip-dot" aria-hidden="true"></span>{e(name)}<small>{count}</small></button>')
 total=sum(len(c['tools']) for c in data['categories'])
-formats=chip('all','All tools','ALL','#5b5bf0',total)+''.join(chip(c['id'],c['name'],c['format'],c['hue'],len(c['tools'])) for c in data['categories'])
-s=re.sub(r'(<div\s+class="format-browser"[^>]*aria-label="Browse file types"\s*>)[\s\S]*?</div>',lambda m:m[1]+formats+'</div>',s,count=1)
+chips=chip('all','All tools','#7381ff',total)+''.join(chip(c['id'],c['name'],c['hue'],len(c['tools'])) for c in data['categories'])
+def fill(text,marker,body):
+    return re.sub(rf'(<!-- {marker}:start -->)[\s\S]*?(<!-- {marker}:end -->)',lambda m:m[1]+body+m[2],text,count=1)
+p=root/'website/features.html'
+s=p.read_text()
+s=fill(s,'directory',''.join(groups))
+s=fill(s,'chips',chips)
 s=re.sub(r'(<p class="availability-note" data-availability>)[\s\S]*?</p>',lambda m:m[1]+html.escape(data['availability'])+'</p>',s,count=1)
+p.write_text(s)
+# Home-page figures follow the registry too.
+p=root/'website/index.html'
+s=p.read_text()
+s=re.sub(r'(data-stat="tools">)\d+',lambda m:m[1]+str(len(data['studio_tools'])),s)
+s=re.sub(r'(data-stat="categories">)\d+',lambda m:m[1]+str(len(data['categories'])),s)
 p.write_text(s)
 print(f'Website references {len(registry)} implemented engine tools and {total} catalogue rows.')
