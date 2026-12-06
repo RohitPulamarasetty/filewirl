@@ -79,13 +79,18 @@ These are single-machine measurements, not guarantees for older hardware.
 8. **Update flow is unit-tested only (high).** An upgrade between two packaged
    builds has not been run. Production signing keys and Apple credentials are
    still owner actions (see `docs/updates.md`).
-9. **Website tool count counts source-available tools.** Of the 85, the published
-   macOS download includes only the image tools; the Features page now says so.
+9. **Website tool count counts source-available tools.** The Features page lists
+   only working tools (85) with no availability filter; the published macOS preview
+   includes only the image tools, and the Download page shows each system's
+   availability from `downloads.json`.
 
 ## Done in this pass
 
 - Recovered the competitor research notes (`docs/competitor-research.md`).
 - Website corrections merged (PRs #49, #50, #52).
+- Website redesign merged (PR #56); core design frozen until release preparation.
+  Open: replace the browser-harness screenshots with native 100% captures and
+  regenerate the 960px variants once the app UI settles (see `docs/website.md`).
 - Added the unit-tested resource planner and wired it into Studio, the CLI,
   the worker gate and Settings (see finding 1).
 - Added `scripts/merge-when-green.py`: merges only when every check has
