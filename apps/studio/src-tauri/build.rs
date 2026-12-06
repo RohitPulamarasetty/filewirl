@@ -11,6 +11,7 @@ fn main() {
             "enable_file_drop",
             "subscribe_file_drop",
             "run_file_tool",
+            "preview_table",
             "animation_selection",
             "choose_animation",
             "preview_animation",

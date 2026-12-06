@@ -940,6 +940,7 @@ fn worker(cancel: &Cancellation) -> ExitCode {
         Some(op) if op.starts_with("pdf_") => return pdf::worker(&bytes, cancel),
         Some("file_tool") => return file_tool_worker(&bytes, cancel),
         Some("file_inspect") => return file_inspect_worker(&bytes, cancel),
+        Some("table_preview") => return table_preview_worker(&bytes),
         _ => {}
     }
     if serde_json::from_slice::<Value>(&bytes).is_ok_and(|value| value.get("operation").is_some()) {
@@ -1093,6 +1094,45 @@ struct InspectRequest {
     #[allow(dead_code)]
     operation: String,
     path: std::path::PathBuf,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TablePreviewRequest {
+    protocol: u8,
+    #[allow(dead_code)]
+    operation: String,
+    path: std::path::PathBuf,
+    #[serde(default)]
+    options: filewirl_core::files::FileToolOptions,
+    max_rows: usize,
+    max_columns: usize,
+}
+
+/// The first rows of a table as the chosen settings would read it.
+fn table_preview_worker(bytes: &[u8]) -> ExitCode {
+    let request: TablePreviewRequest = match serde_json::from_slice(bytes) {
+        Ok(v) => v,
+        Err(_) => return fail("invalid_request", "Expected a table to preview."),
+    };
+    if request.protocol != 1 {
+        return fail("protocol_version", "Unsupported worker protocol version.");
+    }
+    if request.max_rows > 500 || request.max_columns > 100 {
+        return fail("invalid_request", "That preview window is too large.");
+    }
+    match filewirl_core::files::table_preview(
+        &request.path,
+        &request.options,
+        request.max_rows,
+        request.max_columns,
+    ) {
+        Ok(preview) => {
+            emit(&json!({"protocol":1,"event":"completed","result":preview}));
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail(e.code(), &e),
+    }
 }
 
 /// Describe any file without writing anything.

@@ -101,3 +101,38 @@ They are not account, subscription or usage quotas.
   downloaded hashes and publish installers only after runtime acceptance.
 - Add operations to Wirl and mark catalogue entries as working only after their
   actual engine path passes output, cancellation and original-preservation checks.
+
+## Current status and next steps
+
+Updated at the end of each milestone so the next session starts from facts.
+
+### Spreadsheet milestone (branch `fix/spreadsheet-processing`)
+
+Done and tested in the engine: strict number inference, Excel error spelling,
+UTF-16 text tables, lossless JSON export, chosen encoding and delimiter,
+conversion warnings, `table_preview`, CSV/TSV classed as spreadsheets.
+Done in Studio and verified in a browser harness with native calls stubbed:
+sheet picker, delimiter and encoding controls, table preview, stale-result
+clearing, category-aware breadcrumbs. Not yet verified in the native app: the
+Studio window opened on another macOS Space during the session, so the real
+window could not be driven after the rebuild.
+
+Known gaps, in priority order:
+
+1. Large CSV streaming. Tables are read whole (up to 2 GiB); a streaming
+   reader with progress would remove that ceiling.
+2. Spreadsheet transformations: filter, sort, select and reorder columns,
+   rename columns, find and replace, transpose, date standardisation, missing
+   values, CSV formula-injection policy on export.
+3. Formulas are flattened to values; preserving them in XLSX output needs the
+   formula text from calamine and a writer option.
+4. Settings audit of every other tool, using the spreadsheet workspace as the
+   reference: visible defaults, Advanced disclosure, preview where it helps.
+5. Native Studio runs of the PDF page numbers and watermark tools, which were
+   only exercised through the CLI and engine.
+
+### Not started
+
+Offline OCR and searchable PDF, background removal and upscaling, video-to-GIF,
+thumbnails, audio removal, MP3 output, legacy DOC/PPT, barcode tools, website
+redesign, onboarding, signed updates, Windows and Linux applications.

@@ -195,6 +195,22 @@ pub fn inspect_file(
     )
 }
 
+/// The first rows of a table, read in the worker with the chosen settings.
+pub fn table_preview(
+    input: &Path,
+    options: &filewirl_core::files::FileToolOptions,
+    job: &ActiveJob,
+) -> Result<filewirl_core::files::TablePreview, String> {
+    execute(
+        &serde_json::json!({
+            "protocol": 1, "operation": "table_preview", "path": input,
+            "options": options, "max_rows": 25, "max_columns": 20,
+        }),
+        job,
+        |_, _, _| {},
+    )
+}
+
 /// A worker failure with its machine-readable code, such as `password_required`.
 pub struct WorkerError {
     pub code: Option<String>,
