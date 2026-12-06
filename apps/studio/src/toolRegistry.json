@@ -870,6 +870,39 @@
     "animation": "any"
   },
   {
+    "id": "sheet-edit",
+    "title": "Edit a table",
+    "description": "Choose and rename columns, filter and sort rows, find and replace, fill gaps, remove duplicates or flip rows and columns. Values stay exactly as written.",
+    "group": "Spreadsheets",
+    "category": "spreadsheets",
+    "categories": [
+      "spreadsheets",
+      "data"
+    ],
+    "icon": "sheet",
+    "keywords": "edit table csv xlsx columns rename filter sort find replace transpose dedupe clean fill missing rows",
+    "input_formats": [
+      "xlsx",
+      "xlsm",
+      "xlsb",
+      "xls",
+      "ods",
+      "csv",
+      "tsv",
+      "json",
+      "yaml",
+      "toml",
+      "xml"
+    ],
+    "output_formats": [
+      "csv",
+      "tsv",
+      "xlsx",
+      "json"
+    ],
+    "animation": "any"
+  },
+  {
     "id": "csv-merge",
     "title": "Merge CSV files",
     "description": "Stack CSV or TSV files into one, matching columns by header.",

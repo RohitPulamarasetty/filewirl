@@ -82,6 +82,31 @@
   let readEncoding = $state("auto");
   let outDelim = $state(",");
   let toTouched = $state(false);
+  // Table editor settings; columns are referred to by position so repeated or blank headers work.
+  let editDelim = $state("keep");
+  let hiddenCols = $state<number[]>([]);
+  let renames = $state<Record<number, string>>({});
+  let edFind = $state("");
+  let edReplace = $state("");
+  let edFindCol = $state("");
+  let edWhole = $state(false);
+  let edCase = $state(false);
+  let edFilterOn = $state(false);
+  let edFilterCol = $state("#1");
+  let edFilterOp = $state("equals");
+  let edFilterValue = $state("");
+  let edSortOn = $state(false);
+  let edSortCol = $state("#1");
+  let edSortDesc = $state(false);
+  let edFill = $state("");
+  let edFillOn = $state(false);
+  let edEmptyCols = $state(false);
+  let edTranspose = $state(false);
+  let edProtect = $state(true);
+  // Unlike cleaning, editing removes nothing unless asked.
+  let edTrim = $state(false);
+  let edDedupe = $state(false);
+  let edDropEmpty = $state(false);
   type TablePreview = { sheets: string[]; sheet: string; rows: string[][]; total_rows: number; total_columns: number; delimiter: string | null; notices: string[] };
   let tablePreview = $state<TablePreview | null>(null);
   let tablePreviewError = $state("");
@@ -161,8 +186,8 @@
     if (!list.includes(to)) to = list.includes(defaults[id]) ? defaults[id] : list[0];
   });
   const sheetFormats = ["xlsx", "xlsm", "xlsb", "xls", "ods"];
-  const readsSettings = ["sheet-convert", "sheet-merge"];
-  const previewTools = ["sheet-convert", "sheet-merge", "csv-clean", "csv-split", "csv-merge"];
+  const readsSettings = ["sheet-convert", "sheet-merge", "sheet-edit"];
+  const previewTools = ["sheet-convert", "sheet-merge", "sheet-edit", "csv-clean", "csv-split", "csv-merge"];
   const csvLike = $derived(files.some((f) => ["csv", "tsv", "txt"].includes(f.report.format)));
   $effect(() => {
     if (files.length && !files.some((f) => f.id === previewFileId)) previewFileId = files[0].id;
@@ -170,10 +195,46 @@
   const previewFile = $derived(files.find((f) => f.id === previewFileId) ?? files[0]);
   // A conversion should change something: Excel files open as CSV, tables as Excel.
   $effect(() => {
-    if (tool !== "sheet-convert" || toTouched || !files.length) return;
-    const pick = sheetFormats.includes(files[0].report.format) ? "csv" : "xlsx";
+    if ((tool !== "sheet-convert" && tool !== "sheet-edit") || toTouched || !files.length) return;
+    const own = files[0].report.format;
+    // An edit saves in the file's own format when it can; a conversion changes it.
+    const pick = tool === "sheet-edit" ? (targets.includes(own) ? own : "csv") : sheetFormats.includes(own) ? "csv" : "xlsx";
     if (targets.includes(pick) && to !== pick) to = pick;
   });
+  /** Column names for the editor, from the first previewed row. */
+  const editColumns = $derived.by(() => {
+    const first = tablePreview?.rows[0] ?? [];
+    return first.map((v, i) => (header && v.trim() ? v : `Column ${i + 1}`));
+  });
+  // A different table or sheet starts with every column kept.
+  $effect(() => {
+    void [previewFileId, tablePreview?.sheet, header];
+    hiddenCols = [];
+    renames = {};
+    edFindCol = "";
+  });
+  /** The edit the settings describe, in the form the engine reads. */
+  function editOptions() {
+    const e: Record<string, unknown> = {};
+    const kept = editColumns.map((_, i) => i).filter((i) => !hiddenCols.includes(i));
+    if (hiddenCols.length) e.columns = kept.map((i) => `#${i + 1}`);
+    const rn = kept.flatMap((i, n) => (renames[i]?.trim() && renames[i].trim() !== editColumns[i] ? [{ from: `#${n + 1}`, to: renames[i].trim() }] : []));
+    if (rn.length) e.rename = rn;
+    if (edFind) {
+      e.find = edFind;
+      e.replace = edReplace;
+      if (edFindCol) e.find_column = edFindCol;
+      if (edWhole) e.whole_cell = true;
+      if (edCase) e.case_sensitive = true;
+    }
+    if (edFilterOn) e.filter = { column: edFilterCol, op: edFilterOp, value: edFilterValue };
+    if (edSortOn) e.sort = { column: edSortCol, descending: edSortDesc };
+    if (edFillOn) e.fill_missing = edFill;
+    if (edEmptyCols) e.drop_empty_columns = true;
+    if (edTranspose) e.transpose = true;
+    if (!edProtect) e.protect_formulas = false;
+    return e;
+  }
   /** Settings that change how a table is read, shared by the preview and the run. */
   function readOptions(o: Record<string, unknown>) {
     if (csvLike) {
@@ -202,7 +263,7 @@
   });
   // A result belongs to the settings that made it; changing them clears it.
   $effect(() => {
-    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile];
+    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim];
     saved = null;
   });
   // Search settings (“mp4 to m4a”, “720p”) are applied once per request.
@@ -231,6 +292,9 @@
     if (tool === "file-split" && files.length !== 1) return "Choose one file to split.";
     if (tool === "file-split" && (!Number.isFinite(partMb) || partMb <= 0)) return "Choose a part size.";
     if (tool === "batch-rename" && renameProblem) return renameProblem;
+    if (tool === "sheet-edit" && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1 && !sheetName)
+      return "Choose the sheet to edit.";
+    if (tool === "sheet-edit" && editColumns.length && hiddenCols.length >= editColumns.length) return "Keep at least one column.";
     if (lockable && protect && !password) return "Enter a password, or turn protection off.";
     if (lockable && protect && password !== confirmPassword) return "The passwords don’t match.";
     if (startSeconds === "invalid" || endSeconds === "invalid") return "Write times as seconds or minutes:seconds, such as 1:30.";
@@ -274,6 +338,16 @@
         break;
       case "sheet-merge":
         readOptions(o);
+        break;
+      case "sheet-edit":
+        o.header = header;
+        o.trim = edTrim;
+        o.dedupe = edDedupe;
+        o.drop_empty = edDropEmpty;
+        if (sheetName && files.length === 1) o.sheet = sheetName;
+        if ((to === "csv" || to === "tsv") && editDelim !== "keep") o.delimiter = editDelim;
+        readOptions(o);
+        o.edit = editOptions();
         break;
       case "data-convert":
       case "data-format":
@@ -578,6 +652,7 @@
     : manyIntoOne ? `Combine into ${formatLabel(to || "one file")}`
     : tool === "csv-split" ? "Split"
     : tool === "csv-clean" ? "Clean"
+    : tool === "sheet-edit" ? "Save edited table"
     : tool === "data-format" ? (pretty ? "Format" : "Minify")
     : tool === "text-encoding" ? "Convert to UTF-8"
     : tool === "base64" ? (base64Mode === "encode" ? "Encode" : "Decode")
@@ -726,12 +801,12 @@
           {#if targets.length && tool !== "base64"}
             <label class="input-row">{tool === "file-hashes" ? "Checksum" : "Save as"}<select bind:value={to} onchange={() => (toTouched = true)}>{#each targets as f}<option value={f}>{formatLabel(f)}</option>{/each}</select></label>
           {/if}
-          {#if tool === "sheet-convert" && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1}
+          {#if (tool === "sheet-convert" || tool === "sheet-edit") && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1}
             <label class="input-row">Sheets<select bind:value={sheetName} onchange={() => (previewSheet = sheetName)}>
-              <option value="">All sheets ({tablePreview?.sheets.length})</option>
+              <option value="">{tool === "sheet-edit" ? "Choose a sheet…" : `All sheets (${tablePreview?.sheets.length})`}</option>
               {#each tablePreview?.sheets ?? [] as s}<option value={s}>{s}</option>{/each}
             </select></label>
-            {#if !sheetName && (to === "csv" || to === "tsv")}<p class="help">Each sheet is saved as its own file in a new folder.</p>{/if}
+            {#if tool === "sheet-convert" && !sheetName && (to === "csv" || to === "tsv")}<p class="help">Each sheet is saved as its own file in a new folder.</p>{/if}
           {/if}
           {#if readsSettings.includes(tool) && csvLike}
             <label class="input-row">Columns split by<select bind:value={inputDelim}>
@@ -750,6 +825,67 @@
               <option value="euc-kr">EUC-KR</option>
               <option value="windows-1251">Windows (Cyrillic)</option>
             </select></label>
+          {/if}
+          {#if tool === "sheet-edit"}
+            <label class="check"><input type="checkbox" bind:checked={header} /> First row names the columns</label>
+            {#if to === "csv" || to === "tsv"}
+              <label class="input-row">Separate with<select bind:value={editDelim}><option value="keep">Same as the original</option><option value=",">Comma ,</option><option value=";">Semicolon ;</option><option value="tab">Tab</option><option value="|">Pipe |</option></select></label>
+            {/if}
+            {#if editColumns.length}
+              <fieldset class="edit-group"><legend>Columns</legend>
+                {#each editColumns as c, i}
+                  <div class="edit-col">
+                    <label class="check"><input type="checkbox" checked={!hiddenCols.includes(i)} onchange={(e) => (hiddenCols = e.currentTarget.checked ? hiddenCols.filter((x) => x !== i) : [...hiddenCols, i])} /><span class="sr-only">Keep </span>{c}</label>
+                    {#if !hiddenCols.includes(i)}<input aria-label={`New name for ${c}`} placeholder="Rename" bind:value={renames[i]} />{/if}
+                  </div>
+                {/each}
+                {#if (tablePreview?.total_columns ?? 0) > editColumns.length}<p class="help">Showing the first {editColumns.length} of {tablePreview?.total_columns} columns; the others are kept.</p>{/if}
+              </fieldset>
+            {/if}
+            <fieldset class="edit-group"><legend>Find and replace</legend>
+              <label class="input-row">Find<input bind:value={edFind} /></label>
+              <label class="input-row">Replace with<input bind:value={edReplace} placeholder="Nothing" /></label>
+              {#if edFind}
+                <label class="input-row">In<select bind:value={edFindCol}><option value="">Every column</option>{#each editColumns as c, i}<option value={`#${i + 1}`}>{c}</option>{/each}</select></label>
+                <label class="check"><input type="checkbox" bind:checked={edWhole} /> Whole cell only</label>
+                <label class="check"><input type="checkbox" bind:checked={edCase} /> Match capitals</label>
+              {/if}
+            </fieldset>
+            <fieldset class="edit-group"><legend>Rows</legend>
+              <label class="check"><input type="checkbox" bind:checked={edFilterOn} /> Keep only rows where…</label>
+              {#if edFilterOn}
+                <label class="input-row">Column<select bind:value={edFilterCol}>{#each editColumns as c, i}<option value={`#${i + 1}`}>{c}</option>{/each}</select></label>
+                <label class="input-row">Condition<select bind:value={edFilterOp}>
+                  <option value="equals">is</option><option value="not_equals">is not</option>
+                  <option value="contains">contains</option><option value="not_contains">doesn’t contain</option>
+                  <option value="starts_with">starts with</option><option value="ends_with">ends with</option>
+                  <option value="greater">is greater than</option><option value="greater_or_equal">is at least</option>
+                  <option value="less">is less than</option><option value="less_or_equal">is at most</option>
+                  <option value="is_empty">is empty</option><option value="is_not_empty">isn’t empty</option>
+                </select></label>
+                {#if edFilterOp !== "is_empty" && edFilterOp !== "is_not_empty"}<label class="input-row">Value<input bind:value={edFilterValue} /></label>{/if}
+              {/if}
+              <label class="check"><input type="checkbox" bind:checked={edSortOn} /> Sort rows</label>
+              {#if edSortOn}
+                <label class="input-row">By<select bind:value={edSortCol}>{#each editColumns as c, i}<option value={`#${i + 1}`}>{c}</option>{/each}</select></label>
+                <label class="check"><input type="checkbox" bind:checked={edSortDesc} /> Largest or last first</label>
+              {/if}
+            </fieldset>
+            <fieldset class="edit-group"><legend>Tidy up</legend>
+              <label class="check"><input type="checkbox" bind:checked={edTrim} /> Trim spaces around values</label>
+              <label class="check"><input type="checkbox" bind:checked={edDropEmpty} /> Remove empty rows</label>
+              <label class="check"><input type="checkbox" bind:checked={edDedupe} /> Remove duplicate rows</label>
+              <label class="check"><input type="checkbox" bind:checked={edEmptyCols} /> Remove empty columns</label>
+              <label class="check"><input type="checkbox" bind:checked={edFillOn} /> Fill empty cells with…</label>
+              {#if edFillOn}<label class="input-row">Fill with<input bind:value={edFill} /></label>{/if}
+              <label class="check"><input type="checkbox" bind:checked={edTranspose} /> Swap rows and columns</label>
+            </fieldset>
+            {#if to === "csv" || to === "tsv"}
+              <label class="check"><input type="checkbox" bind:checked={edProtect} /> Protect against formulas</label>
+              <p class="help">Cells starting with = or @ get an apostrophe so Excel and Numbers show them as text instead of running them. Turn off only for data you trust. Values are saved exactly as written (1.50 stays 1.50). The preview shows the table before editing.</p>
+            {:else}
+              <p class="help">Values are saved as written; numbers and dates are recognised only when you save as Excel. The preview shows the table before editing.</p>
+            {/if}
           {/if}
           {#if tool === "sheet-convert" && to === "csv"}
             <label class="input-row">Separate with<select bind:value={outDelim}><option value=",">Comma ,</option><option value=";">Semicolon ;</option><option value="|">Pipe |</option></select></label>

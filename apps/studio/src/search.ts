@@ -221,6 +221,7 @@ const SYNONYMS: Record<string, string[]> = {
   "ebook-convert": ["ebook", "kindle", "epub"],
   "office-media": ["embedded", "pictures inside", "images inside", "photos from word", "images from powerpoint", "save images from", "images from pdf", "extract images from pdf", "pictures from pdf"],
   "sheet-convert": ["excel", "workbook", "spreadsheet", "sheet", "table", "xlsx to csv", "excel to csv", "excel to pdf", "numbers"],
+  "sheet-edit": ["edit csv", "edit table", "edit excel", "filter rows", "sort rows", "rename columns", "remove columns", "delete column", "find and replace", "transpose", "clean up data"],
   "sheet-merge": ["combine workbooks", "merge excel", "combine excel", "one workbook", "tabs"],
   "csv-merge": ["combine csv", "merge csv", "append rows", "stack tables"],
   "csv-split": ["large csv", "too many rows", "chunks", "split csv"],
@@ -623,7 +624,7 @@ const OTHER_FILES = /\b(docx?|word|odt|rtf|markdown|md|html?|txt|text files?|epu
 const UTILITY_WORDS = /\b(duplicates?|dupes?|identical|same files?|copies|rename[ds]?|renaming|file ?names?|compare|comparing|diff|differences?|checksums?|hash(es)?|sha-?\d*|md5|manifest|parts?|chunks?|pieces|reassemble|file info(rmation)?|extension)\b/;
 const OTHER_FAMILIES = new Set<Family>(["documents", "presentations", "spreadsheets", "data", "archives", "audio", "video"]);
 const GROUP_OF_TOOL: Record<string, string> = Object.fromEntries(
-  ["document-convert", "document-merge", "slides-convert", "ebook-convert", "office-media", "sheet-convert", "sheet-merge", "csv-merge", "csv-split", "csv-clean", "data-convert", "data-format", "text-encoding", "base64", "archive-create", "archive-extract", "archive-convert", "audio-convert", "audio-merge", "video-convert", "video-audio"].map((id) => [id, id]),
+  ["document-convert", "document-merge", "slides-convert", "ebook-convert", "office-media", "sheet-convert", "sheet-edit", "sheet-merge", "csv-merge", "csv-split", "csv-clean", "data-convert", "data-format", "text-encoding", "base64", "archive-create", "archive-extract", "archive-convert", "audio-convert", "audio-merge", "video-convert", "video-audio"].map((id) => [id, id]),
 );
 const GROUP_FAMILY: Record<string, Family> = { PDF: "pdf", Utilities: "utilities", Documents: "documents", Presentations: "documents", Spreadsheets: "spreadsheets", Data: "data", Archives: "archives", Audio: "audio", Video: "video" };
 const FAMILY_OF = (tool: SearchTool): Family => (tool.category as Family | undefined) ?? GROUP_FAMILY[tool.group] ?? "images";

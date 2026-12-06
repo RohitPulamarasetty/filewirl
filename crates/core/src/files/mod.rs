@@ -22,7 +22,9 @@ mod pdf_media;
 mod pdf_writer;
 mod qr;
 mod sheet;
+mod table_edit;
 pub use sheet::{TablePreview, table_preview};
+pub use table_edit::{Filter as TableFilter, Rename as TableRename, Sort as TableSort, TableEdit};
 mod utilities;
 
 pub use media::{MediaInfo, system_media_available};
@@ -77,6 +79,8 @@ pub struct FileToolOptions {
     /// Field delimiter of delimited text being read: one character, `tab`, or
     /// `auto` (the default) to detect it.
     pub input_delimiter: Option<String>,
+    /// Edits applied by the table editor.
+    pub edit: Option<TableEdit>,
     /// Line endings for text output: `lf`, `crlf` or `keep`.
     pub line_endings: Option<String>,
     /// Compression level, 0 (store) to 9 (smallest).
@@ -442,6 +446,7 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         ),
         "sheet-convert" => (SHEETS, sheet::WRITES),
         "sheet-merge" => (SHEETS, &["xlsx"]),
+        "sheet-edit" => (SHEETS, table_edit::WRITES),
         "audio-convert" | "audio-merge" => (media::AUDIO_READS, media::AUDIO_WRITES),
         "video-convert" => (media::VIDEO_READS, media::VIDEO_WRITES),
         "video-audio" => (&["mp4", "mov", "m4v", "mkv", "webm"], media::AUDIO_WRITES),
@@ -552,6 +557,7 @@ pub fn run_file_tool(
         "office-media" => office::extract_media(&ctx, &mut done)?,
         "sheet-convert" => sheet::convert(&ctx, &mut done)?,
         "sheet-merge" => sheet::merge(&ctx, &mut done)?,
+        "sheet-edit" => table_edit::edit_table(&ctx, &mut done)?,
         "audio-convert" => media::audio_convert(&ctx, &mut done)?,
         "audio-merge" => media::audio_merge(&ctx, &mut done)?,
         "video-convert" => media::video_convert(&ctx, &mut done)?,
