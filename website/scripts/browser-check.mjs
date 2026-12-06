@@ -346,6 +346,9 @@ try {
     window.__nativeImageDrags = 0;
     document.addEventListener("dragstart", () => window.__nativeImageDrags++);
   });
+  await page.evaluate(() =>
+    document.querySelector("#sample-file").scrollIntoView({ block: "center", behavior: "instant" }),
+  );
   // Smooth scrolling can still be moving on a slow machine; measure once it stops.
   await page.evaluate(
     () =>
@@ -369,7 +372,7 @@ try {
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 80, y - 40, { steps: 8 });
-  await page.waitForTimeout(200);
+  await page.locator(".drag-preview strong").waitFor({ timeout: 5000 });
   assert.equal(
     await page.locator(".drag-preview strong").textContent(),
     "earth.png",
