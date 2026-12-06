@@ -36,7 +36,7 @@
 | 🖼️ **Images** | Convert (JPEG, PNG, WebP, AVIF, HEIC, JPEG XL, TIFF, GIF, ICO), compress to a target size, resize, crop, watermark, redact, adjust colours |
 | 📄 **PDFs** | Merge, split, organise pages, compress, protect, unlock, page numbers, watermarks, images to PDF, PDF to images and pictures out of PDFs |
 | 📝 **Documents** | Word, OpenDocument, RTF, Markdown, HTML, EPUB and PowerPoint to PDF, DOCX, Markdown and more |
-| 📊 **Sheets & data** | Excel, ODS, CSV and TSV conversion; clean and split CSVs; JSON, YAML, TOML and XML |
+| 📊 **Sheets & data** | Excel, ODS, CSV and TSV conversion with sheet, encoding and delimiter choices and a table preview; edit tables (columns, filter, sort, find and replace); clean and split CSVs; JSON, YAML, TOML and XML |
 | 🗜️ **Archives** | Create and extract ZIP, 7Z and TAR, with AES-256 passwords |
 | 🎵 **Audio & video** | Convert, trim, normalise and join audio; re-encode and resize video (macOS) |
 | 🧰 **Utilities** | Checksums, duplicate finder, file compare, batch rename, split and join large files, make and read QR codes |
