@@ -109,15 +109,6 @@ if (downloadButtons.length)
         button.href = `download.html#${platform.id}`;
       }
     }
-    const pill = document.querySelector("[data-status-pill]");
-    const hasInstaller = (p) => p.artifacts.some((a) => release.verifiedInstaller(p, a));
-    if (pill && platform) {
-      const waiting = data.platforms.filter((p) => !hasInstaller(p)).map((p) => p.name);
-      pill.querySelector("b").textContent = platform.name === "macOS" ? "Mac" : platform.name;
-      pill.querySelector("span").textContent = artifact
-        ? `Free download${waiting.length ? ` · ${waiting.join(" and ")} coming` : ""}`
-        : `Free and open source · ${platform.name} installer coming`;
-    }
     if (meta) {
       const icons = { macos: "apple", windows: "windows11", linux: "linux" };
       meta.replaceChildren(
@@ -273,4 +264,17 @@ for (const info of document.querySelectorAll(".preview-info")) {
   }
   list.hidden = false;
   select(0, true);
+})();
+
+// ── GitHub stars: a same-origin file refreshed twice a day by a scheduled workflow
+(() => {
+  const label = document.querySelector("[data-star-label]");
+  if (!label) return;
+  fetch("github-stats.json")
+    .then((r) => (r.ok ? r.json() : Promise.reject()))
+    .then(({ stars }) => {
+      if (!Number.isSafeInteger(stars) || stars < 1 || stars > 1e7) return;
+      label.textContent = `${new Intl.NumberFormat("en").format(stars)} ${stars === 1 ? "star" : "stars"} on GitHub`;
+    })
+    .catch(() => {});
 })();

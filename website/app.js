@@ -382,11 +382,26 @@
       reset(true);
     }
   });
+  // Each run shows a different action from the last one.
+  function nextDemo() {
+    let last = -1;
+    try {
+      last = Number(localStorage.getItem("wirl-last-demo") ?? -1);
+    } catch {}
+    let next;
+    do next = Math.floor(Math.random() * actions.length);
+    while (next === last && actions.length > 1);
+    try {
+      localStorage.setItem("wirl-last-demo", String(next));
+    } catch {}
+    return next;
+  }
   play.addEventListener("click", async () => {
     reset();
     if (!manifest) return;
+    const demo = nextDemo();
     if (motion.matches) {
-      pick(0);
+      pick(demo);
       return;
     }
     playing = true;
@@ -394,7 +409,7 @@
     const ticket = generation;
     scene.dataset.state = "dragging";
     const a = source.getBoundingClientRect(),
-      b = actions[0].getBoundingClientRect();
+      b = actions[demo].getBoundingClientRect();
     makePreview(a);
     status.textContent = "Drag a file to the action you need.";
     animation = preview.animate(
@@ -412,9 +427,9 @@
       return;
     }
     if (ticket !== generation) return;
-    highlight(0);
+    highlight(demo);
     await new Promise((r) => setTimeout(r, 180));
-    if (ticket === generation) pick(0);
+    if (ticket === generation) pick(demo);
   });
   // Play the demonstration once, when the visitor reaches it. The button replays it.
   if ("IntersectionObserver" in window && !motion.matches && !navigator.webdriver) {

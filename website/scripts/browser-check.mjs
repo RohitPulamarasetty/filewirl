@@ -346,6 +346,9 @@ try {
     window.__nativeImageDrags = 0;
     document.addEventListener("dragstart", () => window.__nativeImageDrags++);
   });
+  await page.evaluate(() =>
+    document.querySelector("#sample-file").scrollIntoView({ block: "center", behavior: "instant" }),
+  );
   // Smooth scrolling can still be moving on a slow machine; measure once it stops.
   await page.evaluate(
     () =>
@@ -369,7 +372,7 @@ try {
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 80, y - 40, { steps: 8 });
-  await page.waitForTimeout(200);
+  await page.locator(".drag-preview strong").waitFor({ timeout: 5000 });
   assert.equal(
     await page.locator(".drag-preview strong").textContent(),
     "earth.png",
@@ -601,6 +604,52 @@ try {
     await autoPage.locator('#demo-scene[data-state="done"]').waitFor({ timeout: 15000 });
     await auto.close();
     checks.push("Wirl demonstration plays by itself when its section is reached");
+  }
+  {
+    // Hero download button, status tag and Releases link follow the visitor's system and GitHub.
+    for (const [system, label] of [["MacIntel", "macOS"], ["Win32", "Windows"], ["Linux x86_64", "Linux"]]) {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      await ctx.addInitScript((value) => Object.defineProperty(navigator, "platform", { get: () => value }), system);
+      await ctx.addInitScript(() => Object.defineProperty(navigator, "userAgentData", { get: () => undefined }));
+      const sys = await ctx.newPage();
+      await sys.goto(base);
+      await ready(sys);
+      await sys.getByRole("link", { name: `Download for ${label}` }).first().waitFor();
+      await ctx.close();
+    }
+    const gh = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const ghPage = await gh.newPage();
+    const outside = [];
+    ghPage.on("request", (r) => !r.url().startsWith(base) && outside.push(r.url()));
+    await ghPage.goto(base);
+    await ready(ghPage);
+    await ghPage.locator("[data-star-label]").filter({ hasText: /star/ }).waitFor();
+    assert.equal(await ghPage.locator(".nav-releases").getAttribute("target"), "_blank");
+    assert.equal(await ghPage.locator(".nav-releases").textContent(), "Releases");
+    assert.equal(await ghPage.locator("[data-status-pill]").getAttribute("href"), "https://github.com/RohitPulamarasetty/filewirl");
+    assert.equal(await ghPage.locator("[data-status-pill] b").textContent(), "Open source");
+    const unsafe = await ghPage.locator('a[href^="http"]:not([download])').evaluateAll((els) =>
+      els.filter((a) => new URL(a.href).origin !== location.origin && (a.target !== "_blank" || !/noopener/.test(a.rel))).map((a) => a.href),
+    );
+    assert.deepEqual(unsafe, [], "External links open in a new tab with noopener");
+    assert.deepEqual(outside, [], "Star count comes from this site, not GitHub");
+    await gh.close();
+    // The demonstration shows a different action on every run.
+    const demo = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+    const demoPage = await demo.newPage();
+    await demoPage.goto(base);
+    await ready(demoPage);
+    await demoPage.waitForFunction(() => !document.querySelector("#play-demo").disabled);
+    const seen = [];
+    for (let i = 0; i < 4; i++) {
+      await demoPage.locator("#play-demo").click();
+      await demoPage.locator('#demo-scene[data-state="done"]').waitFor();
+      seen.push(await demoPage.locator("#output-name").textContent());
+      await demoPage.locator("#reset-demo").click();
+    }
+    assert(seen.every((name, i) => i === 0 || name !== seen[i - 1]), `Consecutive demos differ: ${seen}`);
+    await demo.close();
+    checks.push("Hero button, tag and Releases link follow the system and GitHub; external links open in new tabs; Wirl varies its demonstration");
   }
   const touch = await browser.newContext({
       viewport: { width: 390, height: 844 },
