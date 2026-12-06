@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/) once Filewirl leaves preview.
+
+## [Unreleased]
+
+### Added
+- Repository hygiene: security policy, code of conduct, issue and pull request templates, this changelog, and a [branch review](docs/branch-review.md).
+- [Development guide](docs/development.md), moved out of the contributing page.
+
+### Changed
+- README rewritten as a short product page.
+
+## [0.1.0-preview.2] - 2026-12-03
+
+macOS developer preview (Apple silicon and Intel, not notarized). See the [release](https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.1.0-preview.2).
+
+## [0.1.0-preview.1] - 2026-12-03
+
+First macOS developer preview. See the [release](https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.1.0-preview.1).
+
+[Unreleased]: https://github.com/RohitPulamarasetty/filewirl/compare/v0.1.0-preview.2...HEAD
+[0.1.0-preview.2]: https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.1.0-preview.2
+[0.1.0-preview.1]: https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.1.0-preview.1

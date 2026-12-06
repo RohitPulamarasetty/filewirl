@@ -17,10 +17,16 @@
   <a href="https://github.com/RohitPulamarasetty/filewirl/releases">Download</a>
 </p>
 
+<p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="website/assets/studio-home-dark.webp">
-  <img src="website/assets/studio-home-light.webp" alt="Filewirl Studio Home with tool search and file categories">
+  <img src="website/assets/studio-home-light.webp" alt="Filewirl Studio Home with tool search and file categories" width="49%">
 </picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="website/assets/studio-editor-dark.webp">
+  <img src="website/assets/studio-editor-light.webp" alt="Filewirl Studio editing an image with live preview" width="49%">
+</picture>
+</p>
 
 ## Why Filewirl
 
@@ -43,7 +49,7 @@
 
 Press <kbd>⌘K</kbd> and just type what you want, like “heic to jpg” or “under 100 KB”. On macOS, the **Wirl** menu brings quick actions right to your files.
 
-See the [full feature list and limits](docs/features.md).
+See the [full feature list](docs/features.md) and the [capability matrix](docs/capability-matrix.md) for what is verified and what is not.
 
 ## Download
 
@@ -58,7 +64,7 @@ Get the latest macOS build from [Releases](https://github.com/RohitPulamarasetty
 cargo run -p filewirl-cli -- tool --list
 ```
 
-Everything else is in [CONTRIBUTING.md](CONTRIBUTING.md).
+Full setup, tests and packaging are in the [development guide](docs/development.md). See [CONTRIBUTING.md](CONTRIBUTING.md), the [changelog](CHANGELOG.md) and the [security policy](SECURITY.md).
 
 ## License
 
