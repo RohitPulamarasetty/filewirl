@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "crates/**", "Cargo.*", "assets/licenses/**", "assets/fonts/**", "assets/brand/**", "website/appearance-reveal.js", "scripts/check-image-workspace.mjs", "scripts/check-pdf-pages.mjs", "scripts/check-updates-ui.mjs", "scripts/version.py", "scripts/make-update-feed.py", "scripts/test-release-scripts.py", "scripts/check-update-key.py", "scripts/package-update-macos.sh", "VERSION", ".github/workflows/studio.yml"]
+    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "crates/**", "Cargo.*", "assets/licenses/**", "assets/fonts/**", "assets/brand/**", "website/appearance-reveal.js", "scripts/check-image-workspace.mjs", "scripts/check-pdf-pages.mjs", "scripts/check-updates-ui.mjs", "scripts/check-performance-ui.mjs", "scripts/version.py", "scripts/make-update-feed.py", "scripts/test-release-scripts.py", "scripts/check-update-key.py", "scripts/package-update-macos.sh", "VERSION", ".github/workflows/studio.yml"]
   pull_request:
-    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "crates/**", "Cargo.*", "assets/licenses/**", "assets/fonts/**", "assets/brand/**", "website/appearance-reveal.js", "scripts/check-image-workspace.mjs", "scripts/check-pdf-pages.mjs", "scripts/check-updates-ui.mjs", "scripts/version.py", "scripts/make-update-feed.py", "scripts/test-release-scripts.py", "scripts/check-update-key.py", "scripts/package-update-macos.sh", "VERSION", ".github/workflows/studio.yml"]
+    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "crates/**", "Cargo.*", "assets/licenses/**", "assets/fonts/**", "assets/brand/**", "website/appearance-reveal.js", "scripts/check-image-workspace.mjs", "scripts/check-pdf-pages.mjs", "scripts/check-updates-ui.mjs", "scripts/check-performance-ui.mjs", "scripts/version.py", "scripts/make-update-feed.py", "scripts/test-release-scripts.py", "scripts/check-update-key.py", "scripts/package-update-macos.sh", "VERSION", ".github/workflows/studio.yml"]
 permissions:
   contents: read
 concurrency:
@@ -51,6 +51,10 @@ jobs:
         env:
           FILEWIRL_STUDIO_WEB: ${{ runner.temp }}/filewirl-desktop/studio/web
         run: node scripts/check-updates-ui.mjs
+      - name: Performance preference contract
+        env:
+          FILEWIRL_STUDIO_WEB: ${{ runner.temp }}/filewirl-desktop/studio/web
+        run: node scripts/check-performance-ui.mjs
       - name: Version and release tooling
         run: |
           python3 scripts/version.py check

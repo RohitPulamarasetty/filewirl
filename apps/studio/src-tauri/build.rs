@@ -62,6 +62,8 @@ fn main() {
             "history_configure",
             "history_open",
             "history_reveal",
+            "performance_get",
+            "performance_set",
             "pdf_selection",
             "choose_pdfs",
             "remove_pdf",

@@ -39,6 +39,7 @@
   import { onMount, tick } from "svelte";
   import { updates, loadUpdates, dismissRelease, openPage, pendingRelease } from "./updates.svelte";
   import UpdatePanel from "./UpdatePanel.svelte";
+  import PerformancePanel from "./PerformancePanel.svelte";
   import Onboarding from "./Onboarding.svelte";
   import { showWelcome } from "./welcome.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
@@ -2342,7 +2343,7 @@
         <p>Everything stays on this computer.</p></div></section>
       <div class="settings-layout">
         <nav class="settings-nav" aria-label="Settings sections">
-          {#each [["general","General"],["appearance","Appearance"],["output","Output"],["wirl","Wirl and startup"],["privacy","Privacy and history"],["updates","Updates"],["shortcuts","Keyboard shortcuts"],["advanced","Advanced"]] as [id,label]}
+          {#each [["general","General"],["appearance","Appearance"],["output","Output"],["performance","Performance"],["wirl","Wirl and startup"],["privacy","Privacy and history"],["updates","Updates"],["shortcuts","Keyboard shortcuts"],["advanced","Advanced"]] as [id,label]}
             <a href={`#pref-${id}`} aria-current={settingsSection===id?"true":undefined} onclick={(e)=>{e.preventDefault();settingsSection=id;document.getElementById(`pref-${id}`)?.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});}}>{label}</a>
           {/each}
         </nav>
@@ -2376,6 +2377,9 @@
           <section class="pref-group" aria-labelledby="pref-output"><h2 id="pref-output">Output</h2>
             <div class="pref-row"><div><strong>Where new files go</strong><p>Beside the originals, unless you choose a folder in a tool. A name that’s taken gets a number; existing files are never replaced.</p></div></div>
             <div class="pref-row"><div><strong>Originals</strong><p>Every tool writes new files and checks them before saving. Only Rename files can change an original’s name, and only after you confirm.</p></div></div>
+          </section>
+          <section class="pref-group" aria-labelledby="pref-performance"><h2 id="pref-performance">Performance</h2>
+            <PerformancePanel />
           </section>
           <section class="pref-group" aria-labelledby="pref-wirl"><h2 id="pref-wirl">Wirl and startup</h2>
             <div class="pref-row"><div><strong>Wirl</strong><p>Quick actions from the menu bar and Finder: when Wirl appears, its quality preset, and whether Filewirl starts when you log in.</p></div>

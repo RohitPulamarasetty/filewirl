@@ -56,6 +56,8 @@
     "allow-history-configure",
     "allow-history-open",
     "allow-history-reveal",
+    "allow-performance-get",
+    "allow-performance-set",
     "allow-pdf-selection",
     "allow-choose-pdfs",
     "allow-remove-pdf",

@@ -1,6 +1,7 @@
 mod pdf;
 mod worker_gate;
 use clap::{Parser, Subcommand};
+use filewirl_core::resources::{PerformanceMode, SystemResources, plan};
 use filewirl_core::{
     Adjustments, Anchor, Border, Cancellation, Canvas, ColourPolicy, Crop, FileRequest, Format,
     GifTransparency, ImageWatermark, Options, PngCompression, RedactStyle, Redaction, Request,
@@ -28,6 +29,14 @@ struct Cli {
 enum Command {
     /// Show exact currently implemented conversion capabilities.
     Capabilities,
+    /// Show how many files a batch would process at once on this computer.
+    Resources {
+        #[arg(long, default_value = "automatic")]
+        performance: PerformanceMode,
+        /// Estimated peak memory of one worker, in MiB.
+        #[arg(long, default_value_t = 300)]
+        worker_mib: u64,
+    },
     /// Run a document, spreadsheet, data, archive, audio, video or file
     /// utility tool, such as `document-convert`, `archive-create` or
     /// `duplicates`. `filewirl tool --list` shows every tool id.
@@ -132,6 +141,10 @@ enum Command {
 struct ConvertArgs {
     #[arg(required = true)]
     input: Vec<PathBuf>,
+    /// How much of the computer a batch may use: automatic (default),
+    /// resource-saver or maximum. Output quality is the same in every mode.
+    #[arg(long, default_value = "automatic")]
+    performance: PerformanceMode,
     #[arg(long)]
     to: Format,
     /// Crop oriented input pixels before resizing: X,Y,WIDTH,HEIGHT.
@@ -609,6 +622,22 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Command::Resources {
+            performance,
+            worker_mib,
+        } => {
+            let system = SystemResources::detect();
+            let chosen = plan(performance, system, worker_mib * 1024 * 1024);
+            emit(&json!({
+                "performance": performance,
+                "workers": chosen.workers,
+                "preview_edge": chosen.preview_edge,
+                "cpus": system.cpus,
+                "total_memory": system.total_memory,
+                "available_memory": system.available_memory,
+            }));
+            ExitCode::SUCCESS
+        }
         Command::Capabilities => {
             emit(
                 &json!({"protocol":1,"tools":filewirl_core::tool_capabilities(),"system_media":filewirl_core::files::system_media_available(),"svg_input":{"input_only":true,"rasterization":"natural_dimensions_96_dpi_before_pixel_edits","max_input_bytes":filewirl_core::MAX_SVG_INPUT_BYTES,"max_pixels":filewirl_core::MAX_SVG_PIXELS,"max_xml_nodes":filewirl_core::MAX_SVG_NODES,"max_depth":filewirl_core::MAX_SVG_DEPTH,"max_expanded_nodes":filewirl_core::MAX_SVG_EXPANDED_NODES,"font":"Filewirl Sans","external_resources":false,"embedded_images":false,"animation":false},"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}],"animation_tools":[{"id":"gif.extract_frames","output_format":"png","timing_manifest":true,"max_output_bytes":filewirl_core::MAX_FRAME_EXPORT_BYTES,"exclusive_folder_commit":true,"platforms":["macos","windows","linux"]},{"id":"gif.inspect","max_frames":200,"max_canvas_pixels":12000000,"max_composited_pixels":100000000,"writes_files":false},{"id":"gif.extract_frame","output_format":"png","explicit_frame":true,"preserves_animation":false}],"image_tools":[{"id":"image.palette","input_formats":Format::inputs(),"min_colours":1,"max_colours":16,"colour_space":"srgb","alpha_weighted":true,"writes_files":false},{"id":"image.metadata","input_formats":Format::inputs(),"writes_files":false,"field_limit":256}]}),
@@ -688,6 +717,7 @@ fn main() -> ExitCode {
         Command::Convert(args) => {
             let ConvertArgs {
                 input,
+                performance,
                 to,
                 crop,
                 redact,
@@ -855,52 +885,98 @@ fn main() -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             };
-            let mut outcomes = Vec::new();
-            let mut failed = false;
-            for (index, source) in input.into_iter().enumerate() {
+            // Files at once: the performance mode, the cores and the memory
+            // the largest image is expected to need.
+            let largest = input
+                .iter()
+                .filter_map(|path| inspect(path, &cancel).ok())
+                .map(|info| u64::from(info.width) * u64::from(info.height) * 12 + 64 * 1024 * 1024)
+                .max()
+                .unwrap_or(0);
+            let workers = plan(performance, SystemResources::detect(), largest)
+                .workers
+                .min(input.len())
+                .max(1);
+            struct Slot {
+                ok: bool,
+                line: Option<String>,
+                json: Value,
+            }
+            let total = input.len();
+            let queue = std::sync::Mutex::new(input.into_iter().enumerate());
+            // Finished files are reported in the order they were given.
+            let ready = std::sync::Mutex::new((
+                0usize,
+                (0..total).map(|_| None).collect::<Vec<Option<Slot>>>(),
+                Vec::new(),
+                false,
+            ));
+            let run = |index: usize, source: PathBuf| -> Slot {
                 let mut options = options.clone();
-                let Some(number) = u32::try_from(index)
-                    .ok()
-                    .and_then(|index| start_number.checked_add(index))
-                else {
-                    emit(
-                        &json!({"error":"invalid_options","message":"Filename sequence exceeds its supported range."}),
-                    );
-                    return ExitCode::FAILURE;
-                };
-                options.name_index = number;
+                options.name_index = start_number + index as u32;
                 let request = Request {
                     protocol: 1,
                     input: source.clone(),
                     to,
-                    options: options.clone(),
+                    options,
                     output_dir: output_dir.clone(),
                     watermark_input: watermark_image.clone(),
                 };
                 match convert(&request, &cancel, &|_| {}) {
-                    Ok(result) => {
-                        if !as_json {
-                            println!(
-                                "Saved {} ({} bytes)",
-                                result.output.to_string_lossy().escape_default(),
-                                result.output_bytes
-                            )
-                        }
-                        outcomes.push(json!({"ok":true,"result":result}));
-                    }
-                    Err(error) => {
-                        failed = true;
-                        if !as_json {
-                            eprintln!(
-                                "{}: {}",
-                                source.to_string_lossy().escape_default(),
-                                safe_message(&error)
-                            )
-                        }
-                        outcomes.push(json!({"ok":false,"input":source,"error":error.code(),"message":safe_message(&error)}));
-                    }
+                    Ok(result) => Slot {
+                        ok: true,
+                        line: Some(format!(
+                            "Saved {} ({} bytes)",
+                            result.output.to_string_lossy().escape_default(),
+                            result.output_bytes
+                        )),
+                        json: json!({"ok":true,"result":result}),
+                    },
+                    Err(error) => Slot {
+                        ok: false,
+                        line: Some(format!(
+                            "{}: {}",
+                            source.to_string_lossy().escape_default(),
+                            safe_message(&error)
+                        )),
+                        json: json!({"ok":false,"input":source,"error":error.code(),"message":safe_message(&error)}),
+                    },
                 }
-            }
+            };
+            std::thread::scope(|scope| {
+                for _ in 0..workers {
+                    scope.spawn(|| {
+                        loop {
+                            if cancel.check().is_err() {
+                                break;
+                            }
+                            let Some((index, source)) = queue.lock().unwrap().next() else {
+                                break;
+                            };
+                            let slot = run(index, source);
+                            let mut guard = ready.lock().unwrap();
+                            guard.1[index] = Some(slot);
+                            while guard.0 < total && guard.1[guard.0].is_some() {
+                                let next = guard.0;
+                                let slot = guard.1[next].take().unwrap();
+                                guard.0 += 1;
+                                if !slot.ok {
+                                    guard.3 = true;
+                                }
+                                if !as_json && let Some(line) = &slot.line {
+                                    if slot.ok {
+                                        println!("{line}")
+                                    } else {
+                                        eprintln!("{line}")
+                                    }
+                                }
+                                guard.2.push(slot.json);
+                            }
+                        }
+                    });
+                }
+            });
+            let (_, _, outcomes, failed) = ready.into_inner().unwrap();
             if as_json {
                 emit(&json!({"protocol":1,"results":outcomes}))
             }
