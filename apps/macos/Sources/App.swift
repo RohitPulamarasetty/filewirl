@@ -725,7 +725,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     view.addSubview(quality)
     let login = NSButton(checkboxWithTitle: "Start Filewirl when I log in", target: nil, action: nil)
     login.frame = NSRect(x: 0, y: 126, width: 340, height: 24)
-    login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+    login.state = loginEnabled() ? .on : .off
+    if !loginSupported {
+      login.isEnabled = false
+      login.toolTip = "Starting at login needs macOS 13 or newer. Add Filewirl in System Settings → Users & Groups → Login Items."
+    }
     let gestureLabel = NSTextField(labelWithString: "Drag Wirl (experimental)")
     gestureLabel.frame = NSRect(x: 0, y: 98, width: 340, height: 20)
     let gesture = NSPopUpButton(frame: NSRect(x: 0, y: 66, width: 340, height: 26))
@@ -768,20 +772,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showError("macOS could not start the drag observer. Use the Finder Quick Action or image chooser.")
       }
       do {
-        try setLoginEnabled(login.state == .on)
+        if loginSupported { try setLoginEnabled(login.state == .on) }
       } catch {
         showError("The login setting could not be changed. Install Filewirl in Applications and try again. " + error.localizedDescription)
       }
     }
   }
+  private var loginSupported: Bool { LoginItem.state != .unsupported }
+  private func loginEnabled() -> Bool { LoginItem.state == .enabled }
   private func setLoginEnabled(_ enabled: Bool) throws {
     if enabled {
-      if SMAppService.mainApp.status != .enabled { try SMAppService.mainApp.register() }
-      if SMAppService.mainApp.status == .requiresApproval {
-        SMAppService.openSystemSettingsLoginItems()
-      }
-    } else if SMAppService.mainApp.status != .notRegistered {
-      try SMAppService.mainApp.unregister()
+      if LoginItem.state != .enabled { try LoginItem.register() }
+      if LoginItem.state == .requiresApproval { LoginItem.openSettings() }
+    } else {
+      try LoginItem.unregister()
     }
   }
   @objc private func about() {
