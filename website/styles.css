@@ -1787,6 +1787,15 @@ pre.command {
   font-size: 0.95rem;
 }
 
+/* Reduced motion: content is simply shown, and any transition in flight is cancelled. */
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1 !important;
+    translate: none !important;
+    transition: none !important;
+  }
+}
+
 /* Motion — only when the visitor has not asked for less. */
 @media (prefers-reduced-motion: no-preference) {
   .has-reveals .reveal {
@@ -1879,6 +1888,16 @@ pre.command {
   }
 }
 @media (max-width: 980px) {
+  .tile {
+    align-content: start;
+    min-height: 0;
+  }
+  .tile-art {
+    position: relative;
+    inset: auto;
+    height: 150px;
+    margin-bottom: 8px;
+  }
   .bento {
     grid-template-columns: 1fr 1fr;
   }
@@ -1930,16 +1949,7 @@ pre.command {
   .tile-e {
     grid-column: span 1;
   }
-  .tile {
-    align-content: start;
-    min-height: 0;
-  }
-  .tile-art {
-    position: relative;
-    inset: auto;
-    height: 150px;
-    margin-bottom: 8px;
-  }
+
   .search-row {
     grid-template-columns: 1fr;
   }
