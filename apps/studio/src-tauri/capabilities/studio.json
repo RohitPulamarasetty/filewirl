@@ -66,6 +66,7 @@
     "core:webview:allow-set-webview-zoom",
     "allow-file-selection",
     "allow-choose-documents",
+    "allow-preview-table",
     "allow-choose-document-folder",
     "allow-clear-documents",
     "allow-remove-document",

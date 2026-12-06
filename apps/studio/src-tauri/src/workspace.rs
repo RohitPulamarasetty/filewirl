@@ -2900,6 +2900,7 @@ pub fn start() {
             files::remove_document,
             files::clear_documents,
             files::run_file_tool,
+            files::preview_table,
             files::subscribe_file_drop,
             files::enable_file_drop,
             subscribe_interface_zoom

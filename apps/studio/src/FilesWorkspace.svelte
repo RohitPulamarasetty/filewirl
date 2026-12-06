@@ -76,6 +76,17 @@
   let dedupe = $state(true);
   let dropEmpty = $state(true);
   let encoding = $state("auto");
+  // Spreadsheet and table settings.
+  let sheetName = $state("");
+  let inputDelim = $state("auto");
+  let readEncoding = $state("auto");
+  let outDelim = $state(",");
+  let toTouched = $state(false);
+  type TablePreview = { sheets: string[]; sheet: string; rows: string[][]; total_rows: number; total_columns: number; delimiter: string | null; notices: string[] };
+  let tablePreview = $state<TablePreview | null>(null);
+  let tablePreviewError = $state("");
+  let previewFileId = $state("");
+  let previewSheet = $state("");
   let lineEndings = $state<"keep" | "lf" | "crlf">("lf");
   let level = $state(6);
   // Archive passwords live only in this view for one run; they are never saved.
@@ -149,12 +160,57 @@
     }
     if (!list.includes(to)) to = list.includes(defaults[id]) ? defaults[id] : list[0];
   });
+  const sheetFormats = ["xlsx", "xlsm", "xlsb", "xls", "ods"];
+  const readsSettings = ["sheet-convert", "sheet-merge"];
+  const previewTools = ["sheet-convert", "sheet-merge", "csv-clean", "csv-split", "csv-merge"];
+  const csvLike = $derived(files.some((f) => ["csv", "tsv", "txt"].includes(f.report.format)));
+  $effect(() => {
+    if (files.length && !files.some((f) => f.id === previewFileId)) previewFileId = files[0].id;
+  });
+  const previewFile = $derived(files.find((f) => f.id === previewFileId) ?? files[0]);
+  // A conversion should change something: Excel files open as CSV, tables as Excel.
+  $effect(() => {
+    if (tool !== "sheet-convert" || toTouched || !files.length) return;
+    const pick = sheetFormats.includes(files[0].report.format) ? "csv" : "xlsx";
+    if (targets.includes(pick) && to !== pick) to = pick;
+  });
+  /** Settings that change how a table is read, shared by the preview and the run. */
+  function readOptions(o: Record<string, unknown>) {
+    if (csvLike) {
+      if (inputDelim !== "auto") o.input_delimiter = inputDelim;
+      if (readEncoding !== "auto") o.encoding = readEncoding;
+    }
+    return o;
+  }
+  // The preview reads with the settings on screen, so what is shown is what is converted.
+  let tableTicket = 0;
+  $effect(() => {
+    if (!previewTools.includes(tool) || !previewFile || busy) {
+      if (!previewFile || !previewTools.includes(tool)) { tablePreview = null; tablePreviewError = ""; }
+      return;
+    }
+    const id = previewFile.id;
+    const o: Record<string, unknown> = readsSettings.includes(tool) ? readOptions({}) : {};
+    if (previewSheet) o.sheet = previewSheet;
+    const ticket = ++tableTicket;
+    const timer = setTimeout(() => {
+      void invoke<TablePreview>("preview_table", { id, options: o })
+        .then((r) => { if (ticket === tableTicket) { tablePreview = r; tablePreviewError = ""; } })
+        .catch((e) => { if (ticket === tableTicket) { tablePreview = null; tablePreviewError = String(e); } });
+    }, 150);
+    return () => clearTimeout(timer);
+  });
+  // A result belongs to the settings that made it; changing them clears it.
+  $effect(() => {
+    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile];
+    saved = null;
+  });
   // Search settings (“mp4 to m4a”, “720p”) are applied once per request.
   let appliedRequest: object | undefined;
   $effect(() => {
     if (!request || request === appliedRequest || !current) return;
     appliedRequest = request;
-    if (request.format && targets.includes(request.format)) to = request.format;
+    if (request.format && targets.includes(request.format)) { to = request.format; toTouched = true; }
     if (request.preset) preset = request.preset;
     if (typeof request.start === "number") start = String(request.start);
   });
@@ -211,7 +267,13 @@
         break;
       case "sheet-convert":
         if (to === "pdf") o.page = page;
-        o.header = header;
+        if (to === "json") o.header = header;
+        if (to === "csv" && outDelim !== ",") o.delimiter = outDelim;
+        if (sheetName && files.length === 1) o.sheet = sheetName;
+        readOptions(o);
+        break;
+      case "sheet-merge":
+        readOptions(o);
         break;
       case "data-convert":
       case "data-format":
@@ -326,10 +388,13 @@
   function accept(choice: Choice) {
     files = choice.files;
     saved = null;
+    sheetName = "";
+    previewSheet = "";
+    previewFileId = "";
     notices = choice.rejected.map((r) => `${r.name}: ${r.message}`);
     status = files.length ? `${files.length} ${files.length === 1 ? "file" : "files"} ready.` : "";
     // Files from Home pick their own family when none is open yet.
-    if (family.id !== "utilities" && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id)) {
+    if (family.id !== "utilities" && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id || current?.input_formats.includes(f.report.format))) {
       onfamily?.(familyForReport(files[0].report.family));
     }
   }
@@ -367,6 +432,8 @@
     try {
       files = await invoke<OpenFile[]>("remove_document", { id });
       saved = null;
+      sheetName = "";
+      previewSheet = "";
     } catch (e) {
       error = String(e);
     }
@@ -376,6 +443,9 @@
       await invoke("clear_documents");
       files = [];
       saved = null;
+      sheetName = "";
+      previewSheet = "";
+      toTouched = false;
       notices = [];
       status = "Selection cleared. Your files are unchanged.";
     } catch (e) {
@@ -610,13 +680,79 @@
             </li>
           {/each}
         </ul>
+        {#if previewTools.includes(tool)}
+          <div class="table-preview">
+            <div class="section-title">Preview</div>
+            {#if files.length > 1}
+              <label class="input-row">File<select bind:value={previewFileId} onchange={() => (previewSheet = "")}>{#each files as f}<option value={f.id}>{f.name}</option>{/each}</select></label>
+            {/if}
+            {#if tablePreviewError}
+              <p class="help" role="status">{tablePreviewError}</p>
+            {:else if tablePreview}
+              {#if tablePreview.sheets.length > 1}
+                <div class="sheet-tabs" role="group" aria-label="Sheets">
+                  {#each tablePreview.sheets as s}
+                    <button class:on={s === tablePreview.sheet} aria-pressed={s === tablePreview.sheet} onclick={() => (previewSheet = s)}>{s}</button>
+                  {/each}
+                </div>
+              {/if}
+              <p class="help">{plural(tablePreview.total_rows, "row")} × {plural(tablePreview.total_columns, "column")}{tablePreview.delimiter ? ` · split by ${tablePreview.delimiter === "tab" ? "tab" : tablePreview.delimiter}` : ""}{tablePreview.total_rows > tablePreview.rows.length || tablePreview.total_columns > (tablePreview.rows[0]?.length ?? 0) ? ` · first ${tablePreview.rows.length} rows shown` : ""}</p>
+              {#if tablePreview.rows.length}
+                <!-- A scrollable table must be reachable by keyboard so it can be scrolled without a mouse. -->
+                <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+                <div class="table-scroll" role="region" aria-label="First rows of the table" tabindex="0">
+                  <table>
+                    <tbody>
+                      {#each tablePreview.rows as row, r}
+                        <tr>{#each row as cell}{#if r === 0 && header && tool !== "sheet-merge"}<th scope="col">{cell}</th>{:else}<td>{cell}</td>{/if}{/each}</tr>
+                      {/each}
+                    </tbody>
+                  </table>
+                </div>
+              {:else}
+                <p class="help">This table has no rows.</p>
+              {/if}
+              {#each tablePreview.notices as n}<p class="help">{n}</p>{/each}
+            {:else}
+              <p class="help" role="status">Reading the table…</p>
+            {/if}
+          </div>
+        {/if}
       </section>
 
       <section class="pdf-settings" aria-label="Settings">
         <h2 class="inspector-title">Settings</h2>
         <fieldset disabled={busy}>
           {#if targets.length && tool !== "base64"}
-            <label class="input-row">{tool === "file-hashes" ? "Checksum" : "Save as"}<select bind:value={to}>{#each targets as f}<option value={f}>{formatLabel(f)}</option>{/each}</select></label>
+            <label class="input-row">{tool === "file-hashes" ? "Checksum" : "Save as"}<select bind:value={to} onchange={() => (toTouched = true)}>{#each targets as f}<option value={f}>{formatLabel(f)}</option>{/each}</select></label>
+          {/if}
+          {#if tool === "sheet-convert" && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1}
+            <label class="input-row">Sheets<select bind:value={sheetName} onchange={() => (previewSheet = sheetName)}>
+              <option value="">All sheets ({tablePreview?.sheets.length})</option>
+              {#each tablePreview?.sheets ?? [] as s}<option value={s}>{s}</option>{/each}
+            </select></label>
+            {#if !sheetName && (to === "csv" || to === "tsv")}<p class="help">Each sheet is saved as its own file in a new folder.</p>{/if}
+          {/if}
+          {#if readsSettings.includes(tool) && csvLike}
+            <label class="input-row">Columns split by<select bind:value={inputDelim}>
+              <option value="auto">Automatic{tablePreview?.delimiter ? ` (${tablePreview.delimiter === "tab" ? "tab" : tablePreview.delimiter})` : ""}</option>
+              <option value=",">Comma ,</option><option value=";">Semicolon ;</option><option value="tab">Tab</option><option value="|">Pipe |</option>
+            </select></label>
+            <label class="input-row">Text encoding<select bind:value={readEncoding}>
+              <option value="auto">Automatic</option>
+              <option value="utf-8">UTF-8</option>
+              <option value="windows-1252">Windows (Western)</option>
+              <option value="iso-8859-1">Latin-1</option>
+              <option value="utf-16le">UTF-16</option>
+              <option value="shift_jis">Shift JIS</option>
+              <option value="gbk">GBK</option>
+              <option value="big5">Big5</option>
+              <option value="euc-kr">EUC-KR</option>
+              <option value="windows-1251">Windows (Cyrillic)</option>
+            </select></label>
+          {/if}
+          {#if tool === "sheet-convert" && to === "csv"}
+            <label class="input-row">Separate with<select bind:value={outDelim}><option value=",">Comma ,</option><option value=";">Semicolon ;</option><option value="|">Pipe |</option></select></label>
           {/if}
           {#if ["document-convert", "slides-convert", "ebook-convert", "audio-convert"].includes(tool) && multi}
             <label class="check"><input type="checkbox" bind:checked={combine} /> Combine into one file</label>
@@ -634,7 +770,7 @@
             </div>
             {#if pretty}<label class="input-row">Indent<select bind:value={indent}>{#each [2, 4, 8] as n}<option value={n}>{n} spaces</option>{/each}</select></label>{/if}
           {/if}
-          {#if ["csv-merge", "csv-split", "sheet-convert"].includes(tool)}
+          {#if ["csv-merge", "csv-split"].includes(tool) || (tool === "sheet-convert" && to === "json")}
             <label class="check"><input type="checkbox" bind:checked={header} /> First row names the columns</label>
           {/if}
           {#if tool === "csv-split"}

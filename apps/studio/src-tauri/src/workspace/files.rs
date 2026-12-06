@@ -315,6 +315,30 @@ pub(super) fn clear_documents(state: State<'_, Workspace>) -> Result<(), String>
     Ok(())
 }
 
+/// The first rows of one open table, read with the settings on screen, so the
+/// person sees what a conversion will see before saving anything.
+#[tauri::command]
+pub(super) async fn preview_table(
+    state: State<'_, Workspace>,
+    id: String,
+    options: FileToolOptions,
+) -> Result<filewirl_core::files::TablePreview, String> {
+    let path = {
+        let inner = state.inner.lock().unwrap();
+        inner
+            .documents
+            .iter()
+            .find(|d| d.id == id)
+            .map(|d| d.path.clone())
+            .ok_or("This file selection expired. Choose the files again.")?
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        runner::table_preview(&path, &options, &ActiveJob::default())
+    })
+    .await
+    .map_err(|_| "The preview ended unexpectedly.".to_owned())?
+}
+
 /// Runs one file tool on the chosen files, in the order given.
 #[tauri::command]
 pub(super) async fn run_file_tool(

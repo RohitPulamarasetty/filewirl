@@ -22,6 +22,7 @@ mod pdf_media;
 mod pdf_writer;
 mod qr;
 mod sheet;
+pub use sheet::{TablePreview, table_preview};
 mod utilities;
 
 pub use media::{MediaInfo, system_media_available};
@@ -73,6 +74,9 @@ pub struct FileToolOptions {
     pub sheet: Option<String>,
     /// Source text encoding label, such as `windows-1252` or `shift_jis`.
     pub encoding: Option<String>,
+    /// Field delimiter of delimited text being read: one character, `tab`, or
+    /// `auto` (the default) to detect it.
+    pub input_delimiter: Option<String>,
     /// Line endings for text output: `lf`, `crlf` or `keep`.
     pub line_endings: Option<String>,
     /// Compression level, 0 (store) to 9 (smallest).
@@ -339,8 +343,16 @@ fn sniff(head: &[u8], ext: &str) -> String {
             _ => "mp4".into(),
         };
     }
+    // FF FE is the UTF-16 LE byte-order mark as well as an MP3 frame sync, so a
+    // text file such as Excel's "Unicode Text" export is only audio when its
+    // extension says so.
+    let utf16_text = starts(&[0xFF, 0xFE]) && !matches!(ext, "mp3" | "mp2" | "mpga");
     if starts(b"ID3")
-        || (head.len() > 1 && head[0] == 0xFF && head[1] & 0xE0 == 0xE0 && ext != "aac")
+        || (head.len() > 1
+            && head[0] == 0xFF
+            && head[1] & 0xE0 == 0xE0
+            && ext != "aac"
+            && !utf16_text)
     {
         return if ext == "aac" {
             "aac".into()
@@ -368,9 +380,9 @@ pub fn family(format: &str) -> FileFamily {
         "docx" | "docm" | "doc" | "odt" | "rtf" | "md" | "txt" | "html" | "epub" => {
             FileFamily::Document
         }
-        "xlsx" | "xlsm" | "xlsb" | "xls" | "ods" => FileFamily::Spreadsheet,
+        "xlsx" | "xlsm" | "xlsb" | "xls" | "ods" | "csv" | "tsv" => FileFamily::Spreadsheet,
         "pptx" | "pptm" | "ppt" | "odp" => FileFamily::Presentation,
-        "csv" | "tsv" | "json" | "jsonl" | "yaml" | "toml" | "xml" => FileFamily::Data,
+        "json" | "jsonl" | "yaml" | "toml" | "xml" => FileFamily::Data,
         "zip" | "tar" | "tar.gz" | "gz" | "7z" | "rar" | "bz2" | "xz" | "tar.bz2" | "tar.xz" => {
             FileFamily::Archive
         }
