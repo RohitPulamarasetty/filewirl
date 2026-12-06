@@ -211,6 +211,8 @@ const SYNONYMS: Record<string, string[]> = {
   "pdf-compress": ["large", "big", "too large", "too big", "email", "heavy", "upload", "smaller pdf", "reduce pdf", "compress pdf", "shrink pdf", "smaller", "shrink", "reduce"],
   "pdf-properties": ["title", "author", "properties", "pdf metadata", "creator", "producer"],
   "pdf-protect": ["password", "encrypt", "lock", "secure", "protect", "restrict"],
+  "video-mute": ["mute video", "remove sound", "remove audio from video", "silent video", "strip audio", "no sound"],
+  "pdf-crop": ["crop pdf", "trim pdf", "pdf margins", "remove margins", "cut pdf edges", "pdf whitespace"],
   "pdf-text": ["pdf text", "text from pdf", "pdf to text", "pdf to txt", "text out of pdf", "words in pdf"],
   "pdf-number": ["page numbers", "number pages", "numbering", "paginate", "page count", "footer", "bates"],
   "pdf-watermark": ["watermark", "stamp", "draft", "confidential", "overlay text", "mark pages"],
@@ -518,6 +520,10 @@ function understand(text: string) {
     found.push({ id: "pdf-compress", boost: 8 });
   if (documents && !archived && /\b(password|encrypt|lock|protect|secure)\b/.test(text) && !/\b(remove|unlock|decrypt|without|asks?|asking|prompts?|forgot|every time)\b/.test(text))
     found.push({ id: "pdf-protect", boost: 8 });
+  if (/\b(mute|silent|soundless|(remove|strip|delete|without|drop|no) (the )?(audio|sound))\b/.test(text) && /\b(videos?|movies?|clips?|footage|mp4|mov|m4v)\b/.test(text))
+    found.push({ id: "video-mute", boost: 10 });
+  if (pdf && /\b(crop\w*|trim\w*|margins?|white ?space)\b/.test(text) && !/\b(pages?|rotate|split|extract)\b.*\b(trim|crop)/.test(text))
+    found.push({ id: "pdf-crop", boost: 10 });
   if (pdf && /\b(text|words|txt)\b/.test(text) && /\b(extract|copy|get|save|pull|export|to txt|to text|into text|as text|plain)\b|\bto (txt|text)\b/.test(text) && !/\b(scan\w*|searchable|ocr|word document|docx|powerpoint)\b/.test(text))
     found.push({ id: "pdf-text", boost: 10 });
   if (documents && /\b(page ?numbers?|number (the |my |all )?pages|paginat\w*|bates)\b/.test(text) && !/\b(remove|delete|drop)\b/.test(text))
@@ -557,8 +563,7 @@ function understand(text: string) {
     if (media || !video) found.push({ id: "audio-convert", params: { start }, summary, boost: media ? 10 : 8 });
   }
   if (video && /\b(sound|audio|soundtrack|music|voice)\b/.test(text) && /\b(remove|mute|silence|without|strip)\b/.test(text)) {
-    notice = "Removing a video's sound is planned.";
-    alone = true;
+    found.push({ id: "video-mute", boost: 12 });
   } else if ((media || video) && /\b(play|listen|watch|stream|record)\b/.test(text)) {
     notice = "Filewirl converts audio and video files; it doesn't play or record them.";
     alone = true;
@@ -670,8 +675,8 @@ export function searchTools<T extends SearchTool>(query: string, tools: T[], rec
     if (specific.length) for (const word of all) if (GENERIC.has(word)) score += wordScore(word, entry) * 0.2;
     for (const phrase of entry.phrases) if (text.includes(phrase)) { score += 3; matched = Math.max(matched, words.length); }
     const family = FAMILY_OF(entry.tool);
-    // Text extraction is a PDF tool; the word "text" alone means other tools.
-    if (entry.tool.id === "pdf-text" && !/\bpdfs?\b/.test(text)) score -= 3;
+    // These are PDF tools; “text”, “trim” or “edges” alone mean other tools.
+    if ((entry.tool.id === "pdf-text" || entry.tool.id === "pdf-crop") && !/\bpdfs?\b/.test(text)) score -= 3;
     if (!otherFiles && OTHER_FAMILIES.has(family)) score -= pictures ? 2.5 : 1.2;
     if (pictures && !documents && family === "pdf") score -= 2.5;
     if (documents && !pictures && family === "images" && entry.tool.id !== "images-pdf") score -= 2.5;

@@ -18,6 +18,7 @@ mod document;
 mod media;
 mod office;
 pub(crate) mod pdf_fonts;
+mod pdf_crop;
 mod pdf_media;
 mod pdf_text;
 mod pdf_writer;
@@ -27,6 +28,7 @@ mod table_edit;
 pub use sheet::{TablePreview, table_preview};
 pub use table_edit::{Filter as TableFilter, Rename as TableRename, Sort as TableSort, TableEdit};
 mod utilities;
+mod video_mute;
 
 pub use media::{MediaInfo, system_media_available};
 
@@ -148,6 +150,8 @@ pub struct FileToolOptions {
     pub error_correction: Option<String>,
     /// PDF pages to use, such as `1-3, 5`; every page when empty.
     pub pages: Option<String>,
+    /// Millimetres to trim from a PDF page: top, right, bottom, left.
+    pub margins: Option<Vec<f64>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -462,6 +466,8 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         "file-split" => (&["any_regular_file"], &[]),
         "file-join" => (&["any_regular_file"], &[]),
         "pdf-text" => (&["pdf"], pdf_text::WRITES),
+        "pdf-crop" => (&["pdf"], &[]),
+        "video-mute" => (video_mute::READS, &[]),
         "qr-create" => (&["txt", "csv", "md"], qr::WRITES),
         "qr-read" => (
             &[
@@ -575,6 +581,8 @@ pub fn run_file_tool(
         "file-split" => utilities::split(&ctx, &mut done)?,
         "file-join" => utilities::join(&ctx, &mut done)?,
         "pdf-text" => pdf_text::extract(&ctx, &mut done)?,
+        "pdf-crop" => pdf_crop::crop(&ctx, &mut done)?,
+        "video-mute" => video_mute::mute(&ctx, &mut done)?,
         "qr-create" => qr::create(&ctx, &mut done)?,
         "qr-read" => qr::read(&ctx, &mut done)?,
         other => {
