@@ -3972,3 +3972,24 @@ h1[tabindex="-1"]:focus,
     align-items: flex-start;
   }
 }
+
+/* Table preview in the Files workspace */
+.table-preview { margin-top: 18px; }
+.table-preview .input-row { margin: 6px 0; }
+.sheet-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+.sheet-tabs button {
+  font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 999px;
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.3)); background: transparent; color: inherit; cursor: pointer;
+}
+.sheet-tabs button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink, #fff); }
+.sheet-tabs button:focus-visible, .table-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.table-scroll {
+  max-height: 280px; overflow: auto; margin-top: 6px; border-radius: 8px;
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.25));
+}
+.table-scroll table { border-collapse: collapse; width: max-content; min-width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+.table-scroll th, .table-scroll td {
+  text-align: left; padding: 5px 10px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis;
+  border-bottom: 1px solid var(--line, rgba(127, 127, 127, 0.18));
+}
+.table-scroll th { position: sticky; top: 0; background: var(--surface); font-weight: 600; }
