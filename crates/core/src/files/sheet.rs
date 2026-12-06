@@ -50,17 +50,7 @@ impl Cell {
         if t.is_empty() {
             return Cell::Empty;
         }
-        let digits = t.trim_start_matches(['-', '+']);
-        let leading_zero = digits.len() > 1 && digits.starts_with('0') && !digits.starts_with("0.");
-        let too_long = digits.chars().filter(char::is_ascii_digit).count() > 15;
-        if !leading_zero
-            && !too_long
-            && t.chars()
-                .all(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'))
-            && t.chars().any(|c| c.is_ascii_digit())
-            && let Ok(n) = t.parse::<f64>()
-            && n.is_finite()
-        {
+        if let Some(n) = parse_plain_number(t) {
             return Cell::Number(n);
         }
         match t.to_ascii_lowercase().as_str() {
@@ -87,6 +77,38 @@ impl Cell {
             other => other.text().into(),
         }
     }
+}
+
+/// A number only when the text is unmistakably one. Identifiers stay text:
+/// leading zeros (`007`), a leading plus (`+14155551234`), values of more than
+/// 15 digits, and bare exponents (`1E3` is a product code, `1.5E+10` is a number).
+fn parse_plain_number(t: &str) -> Option<f64> {
+    let body = t.strip_prefix('-').unwrap_or(t);
+    let (mantissa, exponent) = match body.find(['e', 'E']) {
+        Some(i) => (&body[..i], Some(&body[i + 1..])),
+        None => (body, None),
+    };
+    let (int, frac) = match mantissa.split_once('.') {
+        Some((i, f)) => (i, Some(f)),
+        None => (mantissa, None),
+    };
+    let digits_only = |x: &str| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit());
+    if !digits_only(int) || frac.is_some_and(|f| !digits_only(f)) {
+        return None;
+    }
+    if int.len() > 1 && int.starts_with('0') {
+        return None;
+    }
+    if int.len() + frac.map_or(0, str::len) > 15 {
+        return None;
+    }
+    if let Some(e) = exponent {
+        let e = e.strip_prefix(['+', '-']).unwrap_or(e);
+        if frac.is_none() || !digits_only(e) {
+            return None;
+        }
+    }
+    t.parse::<f64>().ok().filter(|n| n.is_finite())
 }
 
 fn format_number(n: f64) -> String {
@@ -143,6 +165,20 @@ pub(crate) struct Sheet {
     pub rows: Vec<Vec<Cell>>,
 }
 
+fn excel_error(e: &calamine::CellErrorType) -> &'static str {
+    use calamine::CellErrorType::*;
+    match e {
+        Div0 => "#DIV/0!",
+        NA => "#N/A",
+        Name => "#NAME?",
+        Null => "#NULL!",
+        Num => "#NUM!",
+        Ref => "#REF!",
+        Value => "#VALUE!",
+        _ => "#ERROR!",
+    }
+}
+
 fn from_data(d: &Data) -> Cell {
     match d {
         Data::Empty => Cell::Empty,
@@ -160,7 +196,7 @@ fn from_data(d: &Data) -> Cell {
         }
         Data::DateTimeIso(s) => parse_iso_date(s).unwrap_or_else(|| Cell::Text(s.clone())),
         Data::DurationIso(s) => Cell::Text(s.clone()),
-        Data::Error(e) => Cell::Text(format!("#{e:?}")),
+        Data::Error(e) => Cell::Text(excel_error(e).into()),
     }
 }
 
@@ -726,5 +762,41 @@ mod tests {
         ))
         .unwrap();
         assert!(lopdf::Document::load(&pdf.outputs[0].path).is_ok());
+    }
+
+    #[test]
+    fn csv_text_that_looks_numeric_but_is_not_stays_text() {
+        // Phone numbers, exponent-looking codes and padded values are identifiers.
+        assert_eq!(
+            Cell::infer("+14155551234"),
+            Cell::Text("+14155551234".into())
+        );
+        assert_eq!(Cell::infer("1E3"), Cell::Text("1E3".into()));
+        assert_eq!(Cell::infer("1e3"), Cell::Text("1e3".into()));
+        assert_eq!(Cell::infer("1,5"), Cell::Text("1,5".into()));
+        assert_eq!(Cell::infer("1.5E+10"), Cell::Number(1.5e10));
+        assert_eq!(
+            Cell::infer("1234567890123456"),
+            Cell::Text("1234567890123456".into())
+        );
+        // Plain numbers still become numbers.
+        assert_eq!(Cell::infer("-12.5"), Cell::Number(-12.5));
+        assert_eq!(Cell::infer("0.5"), Cell::Number(0.5));
+        assert_eq!(Cell::infer("3"), Cell::Number(3.0));
+    }
+    #[test]
+    fn excel_error_cells_keep_their_excel_spelling() {
+        use calamine::CellErrorType::*;
+        for (e, want) in [
+            (Div0, "#DIV/0!"),
+            (NA, "#N/A"),
+            (Name, "#NAME?"),
+            (Null, "#NULL!"),
+            (Num, "#NUM!"),
+            (Ref, "#REF!"),
+            (Value, "#VALUE!"),
+        ] {
+            assert_eq!(from_data(&Data::Error(e)), Cell::Text(want.into()));
+        }
     }
 }
