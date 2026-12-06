@@ -3,14 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#0e0f12" />
-    <title>About Filewirl — Free, private file tools by Rohit Kumar Pulamarasetty</title>
+    <meta name="theme-color" content="#0d0e11" />
     <meta name="description" content="Why Filewirl exists, how it keeps your files on your computer, and who builds it. Free and open source under the Apache-2.0 licence." />
+    <title>About Filewirl — Free, private file tools by Rohit Kumar Pulamarasetty</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
     <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
-    <link rel="preload" href="assets/fonts/mona-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
     <script src="theme.js"></script>
-    <link rel="stylesheet" href="palette.css" />
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
 
@@ -42,7 +41,7 @@
     <a class="skip-link" href="#main">Skip to content</a>
     <header class="site-header">
       <nav class="nav wrap-wide" aria-label="Main navigation">
-        <a class="wordmark" href="index.html" aria-label="Filewirl home"><img draggable="false" src="assets/filewirl-96.png" alt="" width="32" height="32" /><span>filewirl</span></a>
+        <a class="wordmark" href="index.html" aria-label="Filewirl home"><img draggable="false" src="assets/filewirl-96.png" alt="" width="34" height="34" /><span>filewirl</span></a>
         <div class="nav-links" id="site-menu">
           <a href="features.html">Features</a>
           <a href="download.html">Download</a>
@@ -55,18 +54,23 @@
             <path class="theme-moon" d="M20.5 13.1A8.6 8.6 0 0 1 10.9 3.5 8.6 8.6 0 1 0 20.5 13.1Z" />
           </svg>
         </button>
-        <a class="button button-primary button-small nav-cta" href="download.html"><svg viewBox="0 0 24 24" data-motion="download" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg><span>Download</span></a>
+        <a class="button button-primary button-small nav-cta" href="download.html"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg><span>Download</span></a>
         <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><span></span></button>
       </nav>
     </header>
     <main id="main">
-      <section class="band" aria-labelledby="about-title">
-        <div class="wrap-wide page-head" style="padding-top: clamp(24px, 4vw, 48px)">
+      <section class="page-hero" aria-labelledby="about-title">
+        <div class="wrap-wide">
+          <p class="eyebrow">About</p>
           <h1 id="about-title">Your files. Your freedom.</h1>
           <p class="lede">You shouldn’t have to pay to work with your own files.</p>
         </div>
-        <div class="wrap-wide split" style="margin-top: clamp(40px, 6vw, 72px)" aria-labelledby="why-title">
-          <div class="section-head reveal">
+      </section>
+
+      <section class="section" aria-labelledby="why-title">
+        <div class="wrap-wide split">
+          <div class="section-head reveal" style="margin-bottom:0">
+            <p class="eyebrow">Why Filewirl exists</p>
             <h2 id="why-title">It’s your file. It shouldn’t cost you.</h2>
           </div>
           <div class="prose prose-large reveal">
@@ -78,12 +82,13 @@
         </div>
       </section>
 
-      <section class="band band-alt" aria-labelledby="creator-title">
-        <div class="wrap creator">
+      <section class="section" aria-labelledby="creator-title">
+        <div class="wrap-wide creator">
           <figure class="creator-photo reveal">
-            <img src="assets/creator-rohit-720.webp" srcset="assets/creator-rohit-480.webp 480w, assets/creator-rohit-720.webp 720w" sizes="(min-width: 820px) 340px, 260px" width="720" height="900" alt="Rohit Kumar Pulamarasetty, creator of Filewirl, smiling outdoors in a dark green hoodie with headphones around his neck" loading="lazy" decoding="async" />
+            <img src="assets/creator-rohit-720.webp" srcset="assets/creator-rohit-480.webp 480w, assets/creator-rohit-720.webp 720w" sizes="(min-width: 900px) 420px, 80vw" width="720" height="900" alt="Rohit Kumar Pulamarasetty, creator of Filewirl, smiling outdoors in a dark green hoodie with headphones around his neck" loading="lazy" decoding="async" />
           </figure>
           <div class="creator-body reveal">
+            <p class="eyebrow">Meet the creator</p>
             <h2 id="creator-title">Hey, I’m Rohit.</h2>
             <p class="creator-role">Rohit Kumar Pulamarasetty · Creator of Filewirl</p>
             <div class="prose">
@@ -92,25 +97,26 @@
               <p>It’s an open-source project, and I’d love for more people to use it, contribute to it and help make it better.</p>
             </div>
             <ul class="social-links" aria-label="Rohit’s links">
-              <li><a class="social-link" href="https://github.com/RohitPulamarasetty" rel="me noopener"><img class="brand-icon" draggable="false" src="assets/icons/github.svg" alt="" width="19" height="19" />GitHub</a></li>
-              <li><a class="social-link" href="https://www.linkedin.com/in/rohit-kumar-pulamarasetty/" rel="me noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 10.5V16M8 7.8v.01M12 16v-5.5M12 13c0-1.5 1-2.5 2.3-2.5s2.2 1 2.2 2.5V16"/></svg><span>LinkedIn</span></a></li>
-              <li><a class="social-link" href="https://www.instagram.com/rohitpulamarasetty" rel="me noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17 7v.01"/></svg><span>Instagram</span></a></li>
-              <li><a class="social-link" href="https://x.com/RPulamarasetty" rel="me noopener"><svg class="filled" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></svg>X</a></li>
-              <li><a class="social-link" href="https://linktr.ee/rohitpulamarasetty" rel="me noopener"><svg class="filled" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 6.8 8.6h3.1L5.6 13.7h4.9V21h3v-7.3h4.9l-4.3-5.1h3.1L12 2.5Z"/></svg><span>Linktree</span></a></li>
-              <li><a class="social-link" href="mailto:rohitpulamarasetty@gmail.com"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="m4 8 8 6 8-6"/></svg><span>Email</span></a></li>
+              <li><a class="social-link" href="https://x.com/RPulamarasetty" rel="me noopener"><svg class="filled" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></svg><span><b>X</b><small>@RPulamarasetty</small></span></a></li>
+              <li><a class="social-link" href="https://linktr.ee/rohitpulamarasetty" rel="me noopener"><svg class="filled" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 2.5 6.8 8.6h3.1L5.6 13.7h4.9V21h3v-7.3h4.9l-4.3-5.1h3.1L12 2.5Z"/></svg><span><b>Linktree</b><small>All my links</small></span></a></li>
+              <li><a class="social-link" href="https://github.com/RohitPulamarasetty" rel="me noopener"><img class="brand-icon" draggable="false" src="assets/icons/github.svg" alt="" width="20" height="20" /><span><b>GitHub</b><small>RohitPulamarasetty</small></span></a></li>
+              <li><a class="social-link" href="https://www.linkedin.com/in/rohit-kumar-pulamarasetty/" rel="me noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 10.5V16M8 7.8v.01M12 16v-5.5M12 13c0-1.5 1-2.5 2.3-2.5s2.2 1 2.2 2.5V16"/></svg><span><b>LinkedIn</b><small>Rohit Kumar Pulamarasetty</small></span></a></li>
+              <li><a class="social-link" href="https://www.instagram.com/rohitpulamarasetty" rel="me noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17 7v.01"/></svg><span><b>Instagram</b><small>@rohitpulamarasetty</small></span></a></li>
+              <li><a class="social-link" href="mailto:rohitpulamarasetty@gmail.com"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="m4 8 8 6 8-6"/></svg><span><b>Email</b><small>Say hello</small></span></a></li>
             </ul>
           </div>
         </div>
       </section>
 
-      <section class="band" aria-labelledby="join-title">
-        <div class="wrap split">
-          <div class="section-head reveal">
-            <h2 id="join-title">Help make it better</h2>
+      <section class="section" aria-labelledby="join-title">
+        <div class="wrap-wide split">
+          <div class="section-head reveal" style="margin-bottom:0">
+            <p class="eyebrow">Open source</p>
+            <h2 id="join-title">Help make it better.</h2>
           </div>
           <div class="prose reveal">
             <p>Filewirl is licensed under Apache-2.0. Report a bug, suggest a tool or send a pull request on GitHub, or read what works and what doesn’t yet in the project documentation.</p>
-            <div class="button-row" style="margin-top: 22px"><a class="button button-primary" href="download.html"><svg viewBox="0 0 24 24" data-motion="download" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg><span>Download</span></a><a class="button button-secondary" href="https://github.com/RohitPulamarasetty/filewirl">View on GitHub</a></div>
+            <div class="hero-actions" style="justify-content:flex-start"><a class="button button-primary" href="download.html"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg>Download</a><a class="button button-ghost" href="https://github.com/RohitPulamarasetty/filewirl">View on GitHub</a></div>
             <p class="credit">The Earth photograph in the Wirl demo is from NASA’s Apollo 17 mission. <a href="https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17_with_transparent_background.png">Image credit</a>.</p>
           </div>
         </div>
@@ -118,43 +124,43 @@
     </main>
     <footer class="site-footer">
       <div class="wrap-wide">
-        <div class="footer-grid">
-          <div class="footer-brand">
-            <a class="wordmark" href="index.html"><img draggable="false" src="assets/filewirl-96.png" alt="" width="32" height="32" /><span>filewirl</span></a>
-            <p>Free, open-source file tools that run on your computer. Nothing is uploaded; originals stay untouched.</p>
-          </div>
-          <nav class="footer-col" aria-label="Product">
-            <h2>Product</h2>
-            <ul>
-              <li><a href="features.html">Features</a></li>
-              <li><a href="download.html">Download</a></li>
-              <li><a href="index.html#wirl">Try Wirl</a></li>
-              <li><a href="index.html#faq">Questions</a></li>
-            </ul>
-          </nav>
-          <nav class="footer-col" aria-label="Project">
-            <h2>Project</h2>
-            <ul>
-              <li><a href="about.html">About</a></li>
-              <li><a href="https://github.com/RohitPulamarasetty/filewirl">GitHub</a></li>
-              <li><a href="https://github.com/RohitPulamarasetty/filewirl/issues">Issues</a></li>
-              <li><a href="https://github.com/RohitPulamarasetty/filewirl/releases">Releases</a></li>
-            </ul>
-          </nav>
-          <nav class="footer-col" aria-label="Legal">
-            <h2>Legal</h2>
-            <ul>
-              <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/LICENSE">Apache-2.0 licence</a></li>
-              <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/THIRD_PARTY_NOTICES.md">Third-party notices</a></li>
-              <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/assets/BRANDING.md">Branding</a></li>
-              <li><a href="https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17_with_transparent_background.png">Image credit</a></li>
-            </ul>
-          </nav>
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="wordmark" href="index.html"><img draggable="false" src="assets/filewirl-96.png" alt="" width="34" height="34" /><span>filewirl</span></a>
+          <p>Free, open-source file tools that run on your computer. Nothing is uploaded; originals stay untouched.</p>
         </div>
-        <div class="footer-bottom">
-          <p>Copyright © 2026 Rohit Kumar Pulamarasetty.</p>
-          <p>Created by <a href="about.html" rel="author">Rohit Kumar Pulamarasetty</a>. <button class="theme-system" type="button">Use system appearance</button></p>
-        </div>
+        <nav class="footer-col" aria-label="Product">
+          <h2>Product</h2>
+          <ul>
+            <li><a href="features.html">Features</a></li>
+            <li><a href="download.html">Download</a></li>
+            <li><a href="index.html#wirl">Try Wirl</a></li>
+            <li><a href="index.html#faq">Questions</a></li>
+          </ul>
+        </nav>
+        <nav class="footer-col" aria-label="Project">
+          <h2>Project</h2>
+          <ul>
+            <li><a href="about.html">About</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl">GitHub</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/issues">Issues</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/releases">Releases</a></li>
+          </ul>
+        </nav>
+        <nav class="footer-col" aria-label="Legal">
+          <h2>Legal</h2>
+          <ul>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/LICENSE">Apache-2.0 licence</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/THIRD_PARTY_NOTICES.md">Third-party notices</a></li>
+            <li><a href="https://github.com/RohitPulamarasetty/filewirl/blob/main/assets/BRANDING.md">Branding</a></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17_with_transparent_background.png">Image credit</a></li>
+          </ul>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <p>Copyright © 2026 Rohit Kumar Pulamarasetty.</p>
+        <p>Created by <a href="about.html" rel="author">Rohit Kumar Pulamarasetty</a>. <button class="theme-system" type="button">Use system appearance</button></p>
+      </div>
       </div>
     </footer>
   </body>
