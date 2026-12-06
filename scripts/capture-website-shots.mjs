@@ -1,19 +1,32 @@
 // Website screenshots of Studio, light and dark, rendered from the built
 // interface (apps/studio/dist) with sample data in place of the native side.
 //
-//   node scripts/capture-website-shots.mjs
+//   cd website && npm run shots          # builds Studio first, then captures
+//   node scripts/capture-website-shots.mjs [--build] [--only home,editor]
 //
-// Writes website/assets/studio-*.webp. Run after `npm run build` in apps/studio.
+// Writes website/assets/shots/studio-<name>-<theme>[-1600].webp and
+// manifest.json. The Studio UI changes often; re-run this after it does and
+// commit the result. The native side is simulated by scripts/studio-doubles.mjs,
+// so these show the real interface, not real file processing.
 import { createServer } from "node:http";
-import { readFile, stat, rm } from "node:fs/promises";
+import { readFile, stat, rm, mkdir, writeFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { execFileSync } from "node:child_process";
 import { chromium } from "../website/node_modules/playwright/index.mjs";
 import { studioDoubles } from "./studio-doubles.mjs";
 const root = resolve(import.meta.dirname, "..");
-const web = resolve(root, "apps/studio/dist");
-const assets = resolve(root, "website/assets");
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
+const studio = resolve(root, "apps/studio");
+const web = resolve(studio, "dist");
+const shotsDir = resolve(root, "website/assets/shots");
+const args = process.argv.slice(2);
+const only = args.includes("--only") ? args[args.indexOf("--only") + 1].split(",") : null;
+if (args.includes("--build") || !(await stat(web).catch(() => null))) {
+  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+  if (!(await stat(resolve(studio, "node_modules")).catch(() => null)))
+    execFileSync(npm, ["ci", "--no-audit", "--no-fund"], { cwd: studio, stdio: "inherit" });
+  execFileSync(npm, ["run", "build"], { cwd: studio, stdio: "inherit" });
+}
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf", ".svg": "image/svg+xml", ".json": "application/json" };
 const server = createServer(async (req, res) => {
   try {
     const path = resolve(web, "." + new URL(req.url, "http://localhost").pathname.replace(/^\/$/, "/index.html"));
@@ -28,39 +41,83 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
 const preview = "data:image/png;base64," + (await readFile(resolve(root, "website/samples/sample.png"))).toString("base64");
+const finder = (page) => page.getByRole("combobox", { name: "Find the right tool" });
 const shots = [
-  // [name, steps]
-  ["home", async () => {}],
-  ["editor", async (page) => {
-    await page.getByRole("button", { name: "Choose files", exact: true }).click();
-    await page.keyboard.press("Control+k");
-    const palette = page.getByRole("dialog", { name: "Search Filewirl" });
-    const onHome = !(await palette.isVisible());
-    const box = onHome ? page.getByRole("combobox", { name: "Find the right tool" }) : palette.getByRole("combobox");
-    await box.fill("convert images");
-    await page.keyboard.press("Enter");
-  }],
-];
+  { name: "home", title: "Home", steps: async () => {} },
+  {
+    name: "editor",
+    title: "Convert images",
+    steps: async (page) => {
+      await page.getByRole("button", { name: "Choose files", exact: true }).click();
+      await page.keyboard.press("Control+k");
+      const palette = page.getByRole("dialog", { name: "Search Filewirl" });
+      const onHome = !(await palette.isVisible());
+      const box = onHome ? finder(page) : palette.getByRole("combobox");
+      await box.fill("convert images");
+      await page.keyboard.press("Enter");
+    },
+  },
+  {
+    name: "search",
+    title: "Search",
+    steps: async (page) => {
+      // The command palette opens over a workspace, so choose files first.
+      await page.getByRole("button", { name: "Choose files", exact: true }).click();
+      await page.keyboard.press("Control+k");
+      const palette = page.getByRole("dialog", { name: "Search Filewirl" });
+      await palette.waitFor();
+      await palette.getByRole("combobox").fill("png to jpg");
+    },
+  },
+].filter((s) => !only || only.includes(s.name));
+const width = 1280, height = 800, scale = 2;
+const toWebp = (png, out, size) =>
+  execFileSync("python3", ["-I", "-c", "import sys; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB'); s=int(sys.argv[3]); im=im if s==im.width else im.resize((s, round(im.height*s/im.width)), Image.LANCZOS); im.save(sys.argv[2], 'WEBP', quality=86, method=6)", png, out, String(size)]);
+await mkdir(shotsDir, { recursive: true });
 const browser = await chromium.launch({ headless: true });
+const written = [];
 try {
   for (const theme of ["dark", "light"])
-    for (const [name, steps] of shots) {
-      const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, colorScheme: theme, reducedMotion: "reduce" });
+    for (const shot of shots) {
+      const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: theme, reducedMotion: "reduce" });
       await context.addInitScript(studioDoubles, { preview });
       const page = await context.newPage();
       await page.goto(base);
       await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
-      await steps(page);
-      await page.waitForTimeout(600);
-      const png = resolve(assets, `.studio-${name}-${theme}.png`);
+      await shot.steps(page);
+      await page.waitForTimeout(700);
+      const png = resolve(shotsDir, `.studio-${shot.name}-${theme}.png`);
       await page.screenshot({ path: png });
-      const webp = resolve(assets, `studio-${name}-${theme}.webp`);
-      execFileSync("python3", ["-I", "-c", "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], 'WEBP', quality=86, method=6)", png, webp]);
+      for (const [suffix, size] of [["", width * scale], ["-1600", 1600]]) {
+        const file = `studio-${shot.name}-${theme}${suffix}.webp`;
+        toWebp(png, resolve(shotsDir, file), size);
+        written.push(file);
+        console.log(`Saved website/assets/shots/${file}`);
+      }
       await rm(png);
       await context.close();
-      console.log(`Saved ${webp.slice(root.length + 1)}`);
     }
 } finally {
   await browser.close();
   server.close();
 }
+const sha = (() => { try { return execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root }).toString().trim(); } catch { return null; } })();
+if (!only)
+  await writeFile(
+    resolve(shotsDir, "manifest.json"),
+    JSON.stringify(
+      {
+        schema: 1,
+        what: "Screenshots of the real Filewirl Studio interface (apps/studio, built from source), rendered in a browser. The native side is simulated with sample files, so file names, sizes and results are illustrative, not output of the installed app.",
+        studioVersion: JSON.parse(await readFile(resolve(studio, "package.json"), "utf8")).version,
+        sourceCommit: sha,
+        captured: new Date().toISOString().slice(0, 10),
+        viewport: { width, height, deviceScaleFactor: scale },
+        themes: ["light", "dark"],
+        regenerate: "cd website && npm run shots",
+        shots: shots.map((s) => ({ name: s.name, title: s.title, files: written.filter((f) => f.startsWith(`studio-${s.name}-`)) })),
+      },
+      null,
+      2,
+    ) + "\n",
+  );
