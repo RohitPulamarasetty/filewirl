@@ -140,6 +140,7 @@
   let digits = $state(2);
   let inPlace = $state(false);
   let partMb = $state(100);
+  let pageList = $state("");
   let qrText = $state("");
   let qrSize = $state(1024);
   let qrLevel = $state<"low" | "medium" | "quartile" | "high">("medium");
@@ -169,6 +170,7 @@
     "audio-convert": "m4a",
     "qr-create": "png",
     "qr-read": "txt",
+    "pdf-text": "txt",
     "audio-merge": "m4a",
     "video-convert": "mp4",
     "video-audio": "m4a",
@@ -382,6 +384,10 @@
         if (password) o.password = password;
         break;
       case "archive-extract":
+        if (password) o.password = password;
+        break;
+      case "pdf-text":
+        if (pageList.trim()) o.pages = pageList.trim();
         if (password) o.password = password;
         break;
       case "audio-convert":
@@ -649,6 +655,7 @@
     : tool === "archive-extract" ? (multi ? `Extract ${files.length} archives` : "Extract")
     : tool === "archive-create" ? `Create ${formatLabel(to)}`
     : tool === "office-media" ? "Extract media"
+    : tool === "pdf-text" ? `Save text as ${formatLabel(to)}`
     : manyIntoOne ? `Combine into ${formatLabel(to || "one file")}`
     : tool === "csv-split" ? "Split"
     : tool === "csv-clean" ? "Clean"
@@ -1020,6 +1027,11 @@
             <label class="input-row">Size<select bind:value={qrSize}><option value={512}>512 px</option><option value={1024}>1024 px</option><option value={2048}>2048 px (print)</option></select></label>
             <label class="input-row">Error correction<select bind:value={qrLevel}><option value="low">Low (most text)</option><option value="medium">Medium</option><option value="quartile">Quartile</option><option value="high">High</option></select></label>
             <p class="help">Each non-empty line becomes its own QR code. Wi-Fi codes are named after the network, never the password.</p>
+          {/if}
+          {#if tool === "pdf-text"}
+            <label class="input-row">Pages<input bind:value={pageList} placeholder="All pages, or 1-3, 5" spellcheck="false" inputmode="numeric" /></label>
+            <label class="input-row">Password<input type="password" autocomplete="off" placeholder="Only for protected PDFs" bind:value={password} /></label>
+            <p class="help">Saves the text that is stored in the PDF. Scanned pages hold pictures, not text, and are reported as empty.</p>
           {/if}
           {#if tool === "qr-read"}
             <p class="help">Finds every QR code in each picture and saves the text. Works best with sharp, straight shots.</p>

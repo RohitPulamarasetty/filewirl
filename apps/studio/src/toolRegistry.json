@@ -654,6 +654,28 @@
     "animation": "any"
   },
   {
+    "id": "pdf-text",
+    "title": "Extract PDF text",
+    "description": "Save the text in a PDF as plain text, Markdown or JSON, page by page.",
+    "group": "Documents",
+    "category": "documents",
+    "categories": [
+      "documents",
+      "pdf"
+    ],
+    "icon": "text",
+    "keywords": "pdf text extract copy txt markdown json selectable",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [
+      "txt",
+      "md",
+      "json"
+    ],
+    "animation": "any"
+  },
+  {
     "id": "pdf-unlock",
     "title": "Unlock PDF",
     "description": "Save a copy without its password, using the password you know.",

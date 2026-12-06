@@ -19,6 +19,7 @@ mod media;
 mod office;
 pub(crate) mod pdf_fonts;
 mod pdf_media;
+mod pdf_text;
 mod pdf_writer;
 mod qr;
 mod sheet;
@@ -145,6 +146,8 @@ pub struct FileToolOptions {
     pub size: Option<u32>,
     /// QR error correction: `low`, `medium`, `quartile` or `high`.
     pub error_correction: Option<String>,
+    /// PDF pages to use, such as `1-3, 5`; every page when empty.
+    pub pages: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -458,6 +461,7 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         "batch-rename" => (&["any_regular_file"], &[]),
         "file-split" => (&["any_regular_file"], &[]),
         "file-join" => (&["any_regular_file"], &[]),
+        "pdf-text" => (&["pdf"], pdf_text::WRITES),
         "qr-create" => (&["txt", "csv", "md"], qr::WRITES),
         "qr-read" => (
             &[
@@ -570,6 +574,7 @@ pub fn run_file_tool(
         "batch-rename" => utilities::rename(&ctx, &mut done)?,
         "file-split" => utilities::split(&ctx, &mut done)?,
         "file-join" => utilities::join(&ctx, &mut done)?,
+        "pdf-text" => pdf_text::extract(&ctx, &mut done)?,
         "qr-create" => qr::create(&ctx, &mut done)?,
         "qr-read" => qr::read(&ctx, &mut done)?,
         other => {

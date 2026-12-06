@@ -267,6 +267,14 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "pdf watermark stamp draft confidential text overlay mark",
         ),
         (
+            "pdf-text",
+            "Extract PDF text",
+            "Save the text in a PDF as plain text, Markdown or JSON, page by page.",
+            "Documents",
+            "text",
+            "pdf text extract copy txt markdown json selectable",
+        ),
+        (
             "pdf-unlock",
             "Unlock PDF",
             "Save a copy without its password, using the password you know.",
@@ -613,7 +621,7 @@ fn categories_of(id: &str, group: &str) -> Vec<&'static str> {
     let extra: &[&'static str] = match id {
         "images-pdf" => &["pdf"],
         "pdf-images" => &["images"],
-        "document-convert" | "document-merge" => &["pdf"],
+        "document-convert" | "document-merge" | "pdf-text" => &["pdf"],
         "office-media" => &["presentations", "spreadsheets"],
         "slides-convert" => &["documents"],
         "ebook-convert" => &[],
