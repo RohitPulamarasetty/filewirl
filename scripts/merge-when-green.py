@@ -63,6 +63,8 @@ def main():
             sys.exit("Not merging: no checks are reported for this commit.")
         if not pending:
             break
+        if args.check_only:
+            sys.exit(f"Not ready: {len(pending)} check(s) still running: {', '.join(pending)}")
         if time.time() > deadline:
             sys.exit(f"Not merging: timed out with checks still running: {', '.join(pending)}")
         print(f"Waiting on {len(pending)} check(s): {', '.join(pending)}", flush=True)
