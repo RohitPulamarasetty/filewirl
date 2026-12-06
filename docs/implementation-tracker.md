@@ -45,16 +45,33 @@ These are single-machine measurements, not guarantees for older hardware.
    documents) do not use the planner yet; nothing measured on a 2-core/4 GB
    machine. macOS `time -l` peak figures are inflated by the malloc cache; use
    `MallocLargeCache=0` when measuring.
-2. **Compatibility floor unknown (high).** macOS 13 is set by choice, not by a
-   measured dependency. Next: find the lowest macOS the Tauri shell, Swift Wirl
-   app and ImageIO paths allow. Windows and Linux Studio builds do not exist yet.
-3. **Cold start and old-hardware numbers missing (high).** Build a repeatable
-   measurement script and run it in a 2-core/4 GB virtual machine.
-4. **Video is absent (high).** No video decoding or encoding in the engine
-   (`symphonia` handles audio only). Needs a licence and size evaluation before
-   any dependency is chosen.
-5. **No OCR or offline AI (high).** Models must be optional downloads with
-   integrity checks and a Settings page.
+2. **Compatibility floor (high) — measured at build level only.** Release
+   binaries already link for macOS 11 (`otool` minos 11.0; Apple Silicon cannot
+   run anything older). The only API holding Wirl at macOS 13 was `SMAppService`
+   (start at login); it now sits behind `LoginItem.swift` with an availability
+   check, and Wirl compiles for macOS 11 on arm64 and x86_64. Nothing has run
+   on macOS 11 or 12, and Intel Macs are untested, so the bundle still says
+   13.0 and no older version is claimed. Next: boot macOS 11/12 (virtual
+   machine or spare Mac), run the app, then lower `LSMinimumSystemVersion` and
+   the `-target` flags. Windows and Linux Studio builds do not exist yet.
+3. **Measurement exists; old-hardware numbers do not (high).**
+   `scripts/measure-performance.py` (`cli`, `app`, `size`, `budgets`) measures
+   start time, throughput per mode, peak memory, stray temporary files, and for
+   the macOS app the whole footprint including WebView helpers. First run
+   (Apple M3, 8 GB): idle total 134 MB (app 40 + WebKit helpers 94; the earlier
+   27.6 MB figure left the helpers out), idle CPU 0.3 %, settled start 2.9 s
+   uncached and 0.8 s warm, bundle 48 MB. Still needed: the same run on a
+   2-core/4 GB machine, and Windows and Linux implementations of `app`.
+4. **Video is macOS-only, not absent (high).** The earlier docs and the
+   "no video in the engine" note are both true: `crates/core/src/files/media.rs`
+   drives `/usr/bin/avconvert` (H.264, HEVC, ProRes, resize, trim) and
+   `afconvert`, which exist only on macOS; the portable engine
+   (`symphonia`) decodes audio only. Windows and Linux therefore have no video
+   tools until a bundled engine is chosen after a licence and size review.
+5. **OCR and AI features are out of scope until after v1.0.0.** No models,
+   inference runtimes, OCR engines or model-management UI. Conventional
+   algorithms (sharpen, denoise, levels, interpolation) stay in scope. The
+   catalogue rows for background removal, OCR and transcription were removed.
 6. **Audio is decode-only for lossy output (medium).** MP3/Opus/AAC encoding not
    available (see the capability matrix).
 7. **Tool-by-tool settings audit not done (high).** Use the spreadsheet workspace

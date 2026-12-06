@@ -149,15 +149,6 @@
           "short": "Blur, pixelate or black out faces, plates and text."
         },
         {
-          "id": "image-background",
-          "name": "Remove backgrounds",
-          "description": "Use an optional offline background-removal model.",
-          "status": "planned",
-          "icon": "background",
-          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-image-background\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#059669\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-image-background)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 5h3.5v3.5H5zM12 5h3.5v3.5H12zM8.5 8.5H12V12H8.5zM15.5 8.5H19V12h-3.5zM5 12h3.5v3.5H5z\" fill=\"#fff\" fill-opacity=\".28\" stroke=\"none\" /> <circle cx=\"12\" cy=\"10\" r=\"2.6\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M7.4 19a4.6 4.6 0 0 1 9.2 0Z\" fill=\"#fff\" stroke=\"none\" /></g></svg>",
-          "short": "Remove backgrounds with an optional offline model."
-        },
-        {
           "id": "image-optimize",
           "name": "Optimize images",
           "description": "More image encoders and optimization strategies.",
@@ -374,15 +365,6 @@
           "icon": "crop",
           "short": "Trim margins from PDF pages.",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-pdf-crop\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#e0820a\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-pdf-crop)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9\" y=\"9\" width=\"6\" height=\"6\" fill=\"#fff\" fill-opacity=\".4\" stroke=\"none\" /> <path d=\"M8.5 4.8v10.7h10.7M4.8 8.5h10.7v10.7\" /></g></svg>"
-        },
-        {
-          "id": "pdf-ocr",
-          "name": "OCR scanned pages",
-          "description": "Recognize text using an optional offline OCR engine.",
-          "status": "planned",
-          "icon": "ocr",
-          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-pdf-ocr\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0f766e\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-pdf-ocr)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 8.4V6.6A1.6 1.6 0 0 1 6.6 5h1.8M15.6 5h1.8A1.6 1.6 0 0 1 19 6.6v1.8M19 15.6v1.8a1.6 1.6 0 0 1-1.6 1.6h-1.8M8.4 19H6.6A1.6 1.6 0 0 1 5 17.4v-1.8\" /> <path d=\"M8.6 9.6h6.8M8.6 12h6.8M8.6 14.4h4.2\" stroke-width=\"1.5\" /></g></svg>",
-          "short": "Make scanned pages searchable, offline."
         }
       ],
       "icon": "pdf",
@@ -522,15 +504,6 @@
           "icon": "adjust",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-audio-normalize\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#d9468f\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-audio-normalize)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"6\" /> <path d=\"M12 6a6 6 0 0 1 0 12Z\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M12 3.6v.6M12 19.8v.6M3.6 12h.6M19.8 12h.6\" stroke-opacity=\".55\" /></g></svg>",
           "short": "Even out loudness or change the volume."
-        },
-        {
-          "id": "audio-transcribe",
-          "name": "Offline transcription",
-          "description": "Transcribe speech with an optional offline model.",
-          "status": "planned",
-          "icon": "transcribe",
-          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-audio-transcribe\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0369a1\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-audio-transcribe)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5.2 8.6v3.8M7.8 6.6v7.8M10.4 8.2v4.6\" stroke-width=\"1.9\" /> <path d=\"M13.4 8h5.4M13.4 11.2h5.4M5.4 17.4h13.4\" /></g></svg>",
-          "short": "Turn speech into text with an offline model."
         }
       ],
       "icon": "audio",
