@@ -459,14 +459,10 @@ try {
   checks.push(
     "Platform selector offers verified installers and never substitutes a source ZIP",
   );
-  // The download page shows the checksum of the verified installer.
+  // The main download card stays free of checksum and terminal noise.
   await page.locator('input[name="platform"][value="macos"]').check();
-  const macInstaller = releases.platforms.find((p) => p.id === "macos").artifacts[0];
-  assert.equal(await page.locator("#download-sha").textContent(), macInstaller.sha256);
-  assert((await page.locator("#verify-command").textContent()).startsWith("shasum -a 256 ~/Downloads/Filewirl-"));
-  await page.locator('input[name="platform"][value="windows"]').check();
-  assert(await page.locator("#download-checksum").isHidden());
-  checks.push("Download page shows the verified installer's SHA-256 and a verify command only when one exists");
+  assert.equal(await page.locator("#download-sha, #verify-command, #download-checksum").count(), 0);
+  checks.push("Download card omits checksum and terminal commands; checksums live on GitHub Releases");
   // Studio screenshots follow the system setting, a saved choice and the toggle.
   for (const [system, saved, want] of [
     ["dark", null, "dark"],

@@ -4,9 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0d0e11" />
-    <meta name="description" content="Download the Filewirl macOS developer preview, check its SHA-256 checksum and see what Windows and Linux builds are planned. Free, open source and offline." />
+    <meta name="description" content="Download the Filewirl macOS developer preview and see what Windows and Linux builds are planned. Free, open source and offline." />
     <meta property="og:title" content="Download Filewirl — Free offline file toolkit for Mac" />
-    <meta property="og:description" content="Download the Filewirl macOS developer preview, check its SHA-256 checksum and see what Windows and Linux builds are planned. Free, open source and offline." />
+    <meta property="og:description" content="Download the Filewirl macOS developer preview and see what Windows and Linux builds are planned. Free, open source and offline." />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="https://filewirl.vercel.app/assets/social-preview.png" />
     <meta property="og:image:width" content="1200" />
@@ -25,10 +25,10 @@
     <meta name="robots" content="index, follow" />
     <meta property="og:url" content="https://filewirl.vercel.app/download.html" />
     <meta name="twitter:title" content="Download Filewirl — Free offline file toolkit for Mac" />
-    <meta name="twitter:description" content="Download the Filewirl macOS developer preview, check its SHA-256 checksum and see what Windows and Linux builds are planned. Free, open source and offline." />
+    <meta name="twitter:description" content="Download the Filewirl macOS developer preview and see what Windows and Linux builds are planned. Free, open source and offline." />
     <meta name="twitter:image" content="https://filewirl.vercel.app/assets/social-preview.png" />
     <link rel="apple-touch-icon" href="assets/filewirl-192.png" />
-    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://filewirl.vercel.app/#website","url":"https://filewirl.vercel.app/","name":"Filewirl"},{"@type":"SoftwareApplication","@id":"https://filewirl.vercel.app/#software","name":"Filewirl","url":"https://filewirl.vercel.app/","applicationCategory":"MultimediaApplication","operatingSystem":"macOS 13 or later (developer preview)","description":"Download the Filewirl macOS developer preview, check its SHA-256 checksum and see what Windows and Linux builds are planned. Free, open source and offline.","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Rohit Kumar Pulamarasetty","url":"https://linktr.ee/rohitpulamarasetty","sameAs":["https://github.com/RohitPulamarasetty"]}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Filewirl","item":"https://filewirl.vercel.app/"},{"@type":"ListItem","position":2,"name":"Download","item":"https://filewirl.vercel.app/download.html"}]}]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://filewirl.vercel.app/#website","url":"https://filewirl.vercel.app/","name":"Filewirl"},{"@type":"SoftwareApplication","@id":"https://filewirl.vercel.app/#software","name":"Filewirl","url":"https://filewirl.vercel.app/","applicationCategory":"MultimediaApplication","operatingSystem":"macOS 13 or later (developer preview)","description":"Download the Filewirl macOS developer preview and see what Windows and Linux builds are planned. Free, open source and offline.","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Rohit Kumar Pulamarasetty","url":"https://linktr.ee/rohitpulamarasetty","sameAs":["https://github.com/RohitPulamarasetty"]}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Filewirl","item":"https://filewirl.vercel.app/"},{"@type":"ListItem","position":2,"name":"Download","item":"https://filewirl.vercel.app/download.html"}]}]}</script>
     <!-- discovery:end -->
   </head>
   <body>
@@ -72,12 +72,7 @@
             <p id="download-file" class="download-file" hidden></p>
             <div class="download-actions">
               <a class="button button-primary" id="download-primary" role="link" aria-disabled="true" aria-describedby="download-explanation"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg><span>Download</span></a>
-              <a class="text-link" href="https://github.com/RohitPulamarasetty/filewirl/releases">Release notes on GitHub</a>
-            </div>
-            <div class="checksum" id="download-checksum" hidden>
-              <span>SHA-256 checksum</span>
-              <code id="download-sha"></code>
-              <pre class="command" id="verify-command"></pre>
+              <a class="text-link" href="https://github.com/RohitPulamarasetty/filewirl/releases">Release notes and checksums</a>
             </div>
           </div>
         </div>
@@ -115,8 +110,8 @@
             <a class="button button-ghost" href="https://github.com/RohitPulamarasetty/filewirl"><img class="brand-icon" draggable="false" src="assets/icons/github.svg" alt="" width="18" height="18" />Filewirl on GitHub</a>
           </div>
           <div class="prose reveal">
-            <h3>Verify what you download</h3>
-            <p>Every published installer lists its SHA-256 checksum above. Compare it with the checksum of the file on your Mac before opening it; Terminal prints it with the command shown for your download.</p>
+            <h3>Where installers come from</h3>
+            <p>Installers are published on GitHub Releases, each with a SHA-256 checksum if you want to verify the file.</p>
             <p>Filewirl only offers installers from its GitHub releases, and never swaps in a source archive for a missing installer.</p>
           </div>
         </div>

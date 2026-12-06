@@ -101,11 +101,12 @@
         const mark = create("span", "tool-operation-icon");
         mark.setAttribute("aria-hidden", "true");
         mark.innerHTML = tool.icon_svg ?? "";
-        const meta = create("span", "tool-meta");
-        meta.append(create("span", "tool-cat", group.name));
-        if (tool.status !== "source")
+        item.append(mark, create("h3", "", tool.name), create("p", "", tool.short ?? tool.description));
+        if (tool.status !== "source") {
+          const meta = create("span", "tool-meta");
           meta.append(create("span", `tool-badge status-${tool.status}`, data.statuses[tool.status]));
-        item.append(mark, create("h3", "", tool.name), create("p", "", tool.short ?? tool.description), meta);
+          item.append(meta);
+        }
         return item;
       }
       function render() {
