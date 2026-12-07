@@ -713,7 +713,10 @@ fn main() -> ExitCode {
                 }
             }
         }
-        Command::Worker => worker(&cancel),
+        Command::Worker => {
+            watch_cancel_file(cancel.clone());
+            worker(&cancel)
+        }
         Command::Convert(args) => {
             let ConvertArgs {
                 input,
@@ -988,6 +991,20 @@ fn main() -> ExitCode {
         }
     }
 }
+/// A host that can't signal its worker (Studio on Windows, where the worker has
+/// no console) names a file in FILEWIRL_CANCEL_FILE and creates it to cancel.
+fn watch_cancel_file(cancel: Arc<Cancellation>) {
+    let Some(path) = std::env::var_os("FILEWIRL_CANCEL_FILE").map(PathBuf::from) else {
+        return;
+    };
+    std::thread::spawn(move || {
+        while !path.exists() {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        cancel.cancel();
+    });
+}
+
 fn worker(cancel: &Cancellation) -> ExitCode {
     let mut bytes = Vec::new();
     if std::io::stdin()

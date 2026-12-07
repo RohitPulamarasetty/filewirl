@@ -1291,3 +1291,33 @@ fn resources_command_reports_limits_per_mode() {
         .unwrap();
     assert!(!bad.status.success());
 }
+
+#[test]
+fn a_cancel_file_stops_the_worker_where_signals_cannot() {
+    let folder = tempfile::tempdir().unwrap();
+    let input = folder.path().join("large.bin");
+    // Sparse, and long enough to hash that the file is always seen in time.
+    std::fs::File::create(&input)
+        .unwrap()
+        .set_len(1 << 30)
+        .unwrap();
+    let flag = folder.path().join("cancel");
+    std::fs::File::create(&flag).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .arg("worker")
+        .env("FILEWIRL_CANCEL_FILE", &flag)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let request = serde_json::json!({"protocol":1,"operation":"checksum","input":input});
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(request.to_string().as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("\"error\":\"cancelled\""));
+}
