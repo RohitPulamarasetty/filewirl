@@ -49,7 +49,7 @@ try {
             if (command === "selection") return { files: [], smoke: false, checksum: false, host_settings: true };
             if (command === "choose_any_files") return window.__choice;
             if (command === "compatible_image_tools") return ["convert", "compress", "resize", "combine", "images-pdf", "metadata", "crop", "split"];
-            if (command === "pdf_selection") return [];
+            if (command === "pdf_selection" || command === "file_selection" || command === "utility_selection") return [];
             if (command === "history_list") return { enabled: true, retention_days: 30, available: true, entries: [
               { id: "h1", at_ms: Date.now() - 120000, operation: "compress", title: "Compress images", files: 4, failed: 0, cancelled: false, input_formats: ["jpeg"], output_formats: ["jpeg"], input_bytes: 10, output_bytes: 5, folder: null, outputs: [], settings: null },
             ] };
