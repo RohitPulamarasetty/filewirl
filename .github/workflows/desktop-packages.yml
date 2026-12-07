@@ -74,7 +74,7 @@ jobs:
         run: |
           mkdir -p out
           find target/release/bundle apps/studio/src-tauri/target/release/bundle -type f \
-            \( -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) \
+            \( -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) ! -name 'linuxdeploy*' \
             -exec cp {} out/ \; 2>/dev/null || true
           ls -l out
           test -n "$(ls out)"
