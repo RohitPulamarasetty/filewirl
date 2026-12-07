@@ -11,6 +11,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ### Changed
 - README rewritten as a short product page.
 
+### Fixed
+- Converting to XLSX no longer fails for long file names containing emoji.
+- Linux: short videos stay near the chosen bitrate.
+- Windows: Cancel stops the media engine and cleans up, no console windows open, and "show in folder" passes Explorer an ordinary path.
+
 ## [0.1.0-preview.2] - 2026-12-03
 
 macOS developer preview (Apple silicon and Intel, not notarized). See the [release](https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.1.0-preview.2).
