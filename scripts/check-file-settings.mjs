@@ -32,17 +32,23 @@ try {
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: "studio" }, currentWebview: { label: "studio" } },
       transformCallback: () => 1,
+      // Nothing serves this scheme here, so players fall back to stills.
+      convertFileSrc: (id, scheme) => `${scheme}://localhost/${id}`,
       unregisterCallback: () => {},
       invoke: async (command, args) => {
         if (command === "selection") return { files: [], smoke: false, checksum: false, host_settings: true };
         if (command === "choose_documents") {
           const format = window.__format;
-          const file = (id, name) => ({ id, name: `${name}.${format}`, report: { family: "data", format, bytes: 100, details: [], items: [] } });
+          const file = (id, name) => ({ id, name: `${name}.${format}`, report: { family: ["mp4", "mkv"].includes(format) ? "video" : format === "wav" ? "audio" : "data", format, bytes: 100, details: [], items: [] } });
           return { files: [file("a", "one"), file("b", "two")], rejected: [] };
         }
         if (command === "file_selection" || command === "pdf_selection" || command === "utility_selection") return [];
         if (command === "preview_table") return { sheets: ["one"], sheet: "one", rows: [["a"]], total_rows: 1, total_columns: 1, delimiter: ",", notices: [] };
         if (command === "history_list") return { enabled: false, retention_days: 30, available: true, entries: [] };
+        if (command === "audio_outputs") return ["wav", "flac", "mp3", "opus", "m4a"];
+        // Fewer than the registry lists, as an engine without some encoders would.
+        if (command === "video_outputs") return ["webm", "mkv", "mp4", "gif"];
+        if (command === "media_preview") return { seconds: 90, details: [["Duration", "01:30"]], frame: null, peaks: [10, 200, 90] };
         if (command === "run_file_tool") {
           window.__run = { tool: args.tool, options: args.options };
           return { outputs: [{ id: "o", name: "out", bytes: 1, directory: false }], source_bytes: 1, notices: [] };
@@ -57,12 +63,14 @@ try {
   await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
   const settings = page.getByRole("region", { name: "Settings", exact: true });
   const saveAs = settings.getByLabel("Save as");
-  const open = async (title, format) => {
+  const open = async (title, format, query = title) => {
     await page.keyboard.press("Control+k");
     const palette = page.getByRole("dialog", { name: "Search Filewirl" });
     const box = (await palette.isVisible()) ? palette.getByRole("combobox") : page.getByRole("combobox", { name: "Find the right tool" });
-    await box.fill(title);
-    await page.keyboard.press("Enter");
+    await box.fill(query);
+    // Some titles aren't ranked first for their own words; pick those by name.
+    if (query === title) await page.keyboard.press("Enter");
+    else await page.getByRole("option", { name: new RegExp(`^\\s*${title}`) }).click();
     await page.getByRole("heading", { name: title, exact: true, level: 1 }).waitFor();
     await page.evaluate((f) => (window.__format = f), format);
     const choose = page.getByRole("button", { name: /^(Choose files|\+ Add files)$/ }).first();
@@ -116,6 +124,40 @@ try {
   await page.evaluate(() => scrollTo(0, 0));
   const action = await settings.locator("button.run").boundingBox();
   assert.ok(action.y + action.height <= 720, `action below the window at ${action.y}`);
+
+  // Video: only writable formats, a keyboard trim bar and honest quality.
+  await open("Convert video", "mkv");
+  assert.deepEqual(await saveAs.locator("option").evaluateAll((o) => o.map((x) => x.value)), ["mp4", "webm", "mkv", "gif"]);
+  const preview = page.getByRole("group", { name: "Preview of one.mkv" });
+  await preview.getByText("no still frame could be made").waitFor();
+  const trimStart = preview.getByRole("slider", { name: "Trim start" });
+  await trimStart.focus();
+  await page.keyboard.press("PageUp");
+  await page.keyboard.press("ArrowRight");
+  await preview.getByRole("slider", { name: "Trim end" }).focus();
+  await page.keyboard.press("PageDown");
+  let sent = await run();
+  assert.equal(sent.start, 5.1);
+  assert.equal(sent.end, 85);
+  assert.equal(sent.quality, "balanced");
+  assert.equal("video_bitrate" in sent, false);
+  await settings.getByLabel("Quality").selectOption("custom");
+  assert.equal(await settings.locator("button.run").isDisabled(), true, "a custom bitrate is required");
+  await settings.getByLabel("Bitrate (kbps)").fill("4000");
+  sent = await run();
+  assert.deepEqual([sent.quality, sent.video_bitrate], ["high", 4000]);
+
+  await open("Convert audio", "wav");
+  await saveAs.selectOption("mp3");
+  assert.equal((await run()).bitrate, 256, "the default stays at high quality");
+  await settings.getByLabel("Quality").selectOption("smaller");
+  assert.equal((await run()).bitrate, 128);
+
+  await open("Video to pictures", "mp4", "save a thumbnail");
+  const frame = page.getByRole("slider", { name: "Frame time" });
+  await frame.focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal((await run()).start, 0.1);
 
   assert.deepEqual(errors, []);
   console.log("File tool settings contracts passed.");

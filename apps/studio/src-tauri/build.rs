@@ -12,6 +12,7 @@ fn main() {
             "subscribe_file_drop",
             "run_file_tool",
             "preview_table",
+            "media_preview",
             "animation_selection",
             "choose_animation",
             "preview_animation",

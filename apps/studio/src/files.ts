@@ -149,6 +149,14 @@ export const formatLabel = (f: string) =>
     md5: "MD5",
   })[f] ?? f.toUpperCase();
 
+/** "1:02.5" or "1:02:03", in a form parseTime reads back. */
+export function clockTime(seconds: number): string {
+  const tenths = Math.round(seconds * 10);
+  const h = Math.floor(tenths / 36000), m = Math.floor(tenths / 600) % 60, s = (tenths % 600) / 10;
+  const pad = (s < 10 ? "0" : "") + (tenths % 10 ? s.toFixed(1) : s.toFixed(0));
+  return h ? `${h}:${String(m).padStart(2, "0")}:${pad}` : `${m}:${pad}`;
+}
+
 /** Parse "1:23", "1:02:03" or "83.5" into seconds; empty gives null. */
 export function parseTime(text: string): number | null | "invalid" {
   const t = text.trim();

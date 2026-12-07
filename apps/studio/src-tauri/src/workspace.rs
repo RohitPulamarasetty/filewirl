@@ -2985,10 +2985,26 @@ pub fn start() {
             files::clear_documents,
             files::run_file_tool,
             files::preview_table,
+            files::media_preview,
             files::subscribe_file_drop,
             files::enable_file_drop,
             subscribe_interface_zoom
         ])
+        // Local previews only: the page asks by id, never by path, and only
+        // the Studio window is answered.
+        .register_asynchronous_uri_scheme_protocol("filewirl-media", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            let allowed = ctx.webview_label() == "studio";
+            tauri::async_runtime::spawn_blocking(move || {
+                let id = request.uri().path().trim_start_matches('/');
+                let path = allowed
+                    .then(|| files::previewable(&app.state::<Workspace>(), id))
+                    .flatten()
+                    .unwrap_or_default();
+                let range = request.headers().get("range").and_then(|v| v.to_str().ok());
+                responder.respond(files::serve_media(&path, range));
+            });
+        })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::DragDrop(event) = event
                 && (window.label() != "studio"

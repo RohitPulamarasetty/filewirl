@@ -228,11 +228,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var preferences = WirlPreferences.stored()
         if CommandLine.arguments.contains("--smoke"), let title = argument("--format") {
           // Automated checks choose actions by title; pin it for this run only.
-          let all = WirlAction.eligible(infos, pdfs: pdfs, files: others, preferences: preferences)
+          let all = WirlAction.eligible(
+            infos, pdfs: pdfs, files: others, preferences: preferences, mediaEngine: Engine.hasMediaEngine)
           if let wanted = all.first(where: { $0.title == title }) { preferences.favourites.insert(wanted.id) }
         }
         var actions = WirlAction.forSelection(
-          infos, pdfs: pdfs, files: others, studio: studioURL != nil, preferences: preferences)
+          infos, pdfs: pdfs, files: others, studio: studioURL != nil, preferences: preferences,
+          mediaEngine: Engine.hasMediaEngine)
         if actions.isEmpty, studioURL != nil {
           // Mixed kinds of file: Studio groups them by type.
           actions = WirlAction.forSelection([], pdfs: [], studio: false) + [
