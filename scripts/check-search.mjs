@@ -194,6 +194,8 @@ assert.deepEqual(first("jpg to heif").params, { format: "heic" });
   assert.equal(withPng[0].tool.id, "compress");
   assert.equal(withPng[0].compatible, true);
   assert.equal(searchTools("compress", registry).results[0].compatible, undefined);
+  // Selected pictures do not turn a request for data files into a picture tool.
+  assert.equal(searchTools("convert data files", registry, [], [], ["png"]).results[0].tool.id, "data-convert");
 }
 if (failures) process.exit(1);
 console.log(`${cases.length} search relevance checks passed.`);
