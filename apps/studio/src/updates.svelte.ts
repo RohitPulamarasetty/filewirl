@@ -26,9 +26,12 @@ export type UpdateCheck = {
   installable: boolean;
   /** Why not, when it cannot; empty otherwise. */
   blocker: string;
+  /** The system's package manager owns this copy. */
+  managed?: boolean;
 };
 /** A verified update waiting on this computer. */
-export type Staged = { version: string; install_on_quit: boolean; replaces_app: boolean };
+export type Staged = { version: string; install_on_quit: boolean; failed?: boolean };
+export type Progress = { received: number; total: number };
 export type UpdateMode = "off" | "notify" | "auto";
 
 const MODE = "filewirl-update-mode";
@@ -64,6 +67,7 @@ export const updates = $state({
   mode: savedMode(),
   checking: false,
   downloading: false,
+  progress: null as Progress | null,
   result: null as UpdateCheck | null,
   staged: null as Staged | null,
   error: "",
@@ -105,12 +109,19 @@ export async function downloadUpdate(installOnQuit: boolean) {
   if (updates.downloading) return;
   updates.downloading = true;
   updates.error = "";
+  updates.progress = null;
+  const poll = setInterval(async () => {
+    const progress = await invoke<Progress | null>("update_progress").catch(() => null);
+    if (updates.downloading) updates.progress = progress;
+  }, 400);
   try {
     updates.staged = await invoke<Staged>("download_update", { installOnQuit });
   } catch (e) {
     updates.error = describe(e, "The update could not be downloaded. Try again later.");
   } finally {
+    clearInterval(poll);
     updates.downloading = false;
+    updates.progress = null;
   }
 }
 

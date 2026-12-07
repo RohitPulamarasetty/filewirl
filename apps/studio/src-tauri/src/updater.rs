@@ -14,13 +14,18 @@
 //! * Nothing is installed from the download directly. The archive is unpacked
 //!   into a fresh staging folder, checked (same bundle identifier, announced
 //!   version, valid code signature on macOS) and only then marked ready.
-//! * Installing replaces the app bundle after Studio has quit, keeps the old
-//!   bundle until the new one is in place, and rolls back if the swap fails.
+//! * Installing happens after Studio has quit, never while a job is running,
+//!   and keeps the old app until the new one is in place (see [`crate::install`]).
 //!
 //! Settings and history live in the person's data directory and the webview
 //! profile, never inside the app bundle, so replacing the bundle keeps them as
 //! long as the bundle identifier is unchanged, which is checked above.
-use crate::updates::{Version, curl, current_version};
+use crate::install;
+#[cfg(target_os = "macos")]
+use crate::install::running_bundle;
+#[cfg(feature = "update-testing")]
+use crate::update_testing;
+use crate::updates::{PROTOCOLS, Version, curl_command, current_version};
 use minisign_verify::{PublicKey, Signature};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -28,14 +33,17 @@ use std::fmt;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager, State};
 
 /// The public half of the update signing key. The private half exists only as
 /// a CI secret. Until the owner generates a key pair this file holds a note,
 /// and updates are offered for manual download only.
+#[cfg(not(feature = "update-testing"))]
 const PUBLIC_KEY: &str = include_str!("../updater/filewirl-update.pub");
+#[cfg(feature = "update-testing")]
+const PUBLIC_KEY: &str = update_testing::PUBLIC_KEY;
 const REPOSITORY_PATH: &str = "/RohitPulamarasetty/filewirl/releases/download/";
 const MAX_FEED_BYTES: usize = 1_000_000;
 const MAX_ARCHIVE_BYTES: u64 = 600_000_000;
@@ -128,6 +136,10 @@ pub struct Offer {
 
 /// Only this repository's release assets may be downloaded, over HTTPS.
 pub fn validate_download_url(url: &str) -> Result<(), UpdateError> {
+    #[cfg(feature = "update-testing")]
+    if update_testing::allowed_url(url) {
+        return Ok(());
+    }
     let rest = url
         .strip_prefix("https://")
         .ok_or(UpdateError::UntrustedUrl)?;
@@ -266,15 +278,27 @@ pub struct Staged {
     /// verified installer elsewhere.
     pub payload: String,
     pub install_on_quit: bool,
+    /// Kept so an installer is verified again just before it runs.
+    #[serde(default)]
+    pub signature: String,
+    /// An install was started. Still being here means it did not finish.
+    #[serde(default)]
+    pub attempted: bool,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct StagedView {
     pub version: String,
     pub install_on_quit: bool,
-    /// False when this system opens the verified installer instead of
-    /// replacing the app itself.
-    pub replaces_app: bool,
+    /// The last install did not finish and the previous version was kept.
+    pub failed: bool,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Progress {
+    pub received: u64,
+    /// 0 when the feed did not say.
+    pub total: u64,
 }
 
 #[derive(Default)]
@@ -283,6 +307,8 @@ pub struct Updater {
     staged: Mutex<Option<(PathBuf, Staged)>>,
     busy: AtomicBool,
     relaunch: AtomicBool,
+    /// The file being downloaded and its announced size.
+    downloading: Arc<Mutex<Option<(PathBuf, u64)>>>,
 }
 
 impl Updater {
@@ -324,8 +350,18 @@ impl Updater {
             .map(|(_, s)| StagedView {
                 version: s.version.clone(),
                 install_on_quit: s.install_on_quit,
-                replaces_app: cfg!(target_os = "macos"),
+                failed: s.attempted,
             })
+    }
+
+    /// A restart-to-update is under way.
+    pub fn restarting(&self) -> bool {
+        self.relaunch.load(Ordering::Acquire)
+    }
+
+    #[cfg(feature = "update-testing")]
+    pub fn failed_install(&self) -> bool {
+        self.view().is_some_and(|v| v.failed)
     }
 
     pub fn remember_offer(&self, offer: Option<Offer>) {
@@ -341,16 +377,16 @@ fn updates_folder(app: &AppHandle) -> Result<PathBuf, UpdateError> {
 }
 
 fn run_curl_download(url: &str, to: &Path) -> Result<(), UpdateError> {
-    let status = std::process::Command::new(curl())
+    let status = curl_command()
         .args([
             "--silent",
             "--show-error",
             "--fail",
             "--location",
             "--proto",
-            "=https",
+            PROTOCOLS,
             "--proto-redir",
-            "=https",
+            PROTOCOLS,
             "--max-time",
             "900",
             "--max-filesize",
@@ -382,16 +418,6 @@ fn plist_value(plist: &Path, key: &str) -> Option<String> {
     out.status
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
-}
-
-/// The outermost `.app` that contains this process: the bundle to replace.
-#[cfg(target_os = "macos")]
-fn running_bundle() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
-    exe.ancestors()
-        .filter(|p| p.extension().is_some_and(|e| e == "app"))
-        .last()
-        .map(Path::to_path_buf)
 }
 
 /// Unpacks and checks a macOS update archive, returning the app bundle's
@@ -456,6 +482,7 @@ fn stage(
     folder: &Path,
     offer: &Offer,
     install_on_quit: bool,
+    downloading: &Mutex<Option<(PathBuf, u64)>>,
 ) -> Result<(PathBuf, Staged), UpdateError> {
     // Re-check the offer so a bad one cannot arrive through shared state.
     validate_download_url(&offer.url)?;
@@ -468,17 +495,36 @@ fn stage(
         .map_err(|e| UpdateError::Staging(e.to_string()))?;
     let name = offer.url.rsplit('/').next().unwrap_or("update");
     let archive = scratch.path().join(name);
+    *downloading.lock().unwrap() = Some((archive.clone(), offer.bytes));
     run_curl_download(&offer.url, &archive)?;
+    let received = fs::metadata(&archive).map_err(|e| UpdateError::Staging(e.to_string()))?;
+    if offer.bytes != 0 && received.len() != offer.bytes {
+        return Err(UpdateError::Staging(
+            "the download is not the announced size.".into(),
+        ));
+    }
     verify_archive(&key, &offer.signature, &archive, &offer.version, platform)?;
     #[cfg(target_os = "macos")]
     let payload = unpack_and_check(scratch.path(), &archive, &offer.version)?;
     #[cfg(not(target_os = "macos"))]
-    let payload = name.to_owned();
+    let payload = {
+        install::check_package(&archive, name, platform)
+            .map_err(|why| UpdateError::Staging(why.to_owned()))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&archive, fs::Permissions::from_mode(0o755))
+                .map_err(|e| UpdateError::Staging(e.to_string()))?;
+        }
+        name.to_owned()
+    };
     let staged = Staged {
         version: offer.version.clone(),
         platform: platform.to_owned(),
         payload,
         install_on_quit,
+        signature: offer.signature.clone(),
+        attempted: false,
     };
     write_staged(scratch.path(), &staged)?;
     let final_dir = folder.join(format!("{}-{platform}", offer.version));
@@ -502,85 +548,54 @@ fn write_staged(dir: &Path, staged: &Staged) -> Result<(), UpdateError> {
 
 // ------------------------------------------------------------- install
 
-/// Swaps one app bundle for another after the running process has exited.
-///
-/// Arguments: pid, current bundle, new bundle, backup path, relaunch (0/1).
-/// The new bundle is first copied next to the current one so the swap is two
-/// renames on one volume; any failure puts the original back.
-#[cfg(unix)]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub const SWAP_SCRIPT: &str = r#"#!/bin/sh
-pid=$1; cur=$2; new=$3; bak=$4; relaunch=$5
-n=0
-while kill -0 "$pid" 2>/dev/null; do
-  n=$((n+1)); [ "$n" -gt 600 ] && exit 3
-  sleep 0.1
-done
-tmp="$cur.update"
-[ -e "$bak" ] || [ -e "$tmp" ] && exit 4
-if command -v ditto >/dev/null 2>&1; then ditto "$new" "$tmp"; else cp -R "$new" "$tmp"; fi || { rm -rf "$tmp"; exit 5; }
-mv "$cur" "$bak" || { rm -rf "$tmp"; exit 6; }
-if mv "$tmp" "$cur"; then
-  rm -rf "$bak"
-  [ "$relaunch" = 1 ] && command -v open >/dev/null 2>&1 && open "$cur"
-  exit 0
-fi
-mv "$bak" "$cur"
-rm -rf "$tmp"
-exit 7
-"#;
-
-#[cfg(target_os = "macos")]
-fn spawn_swap(staged_dir: &Path, staged: &Staged, relaunch: bool) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
-    use std::os::unix::process::CommandExt;
-    let current = running_bundle().ok_or("The running app could not be located.")?;
-    let parent = current.parent().ok_or("The running app has no folder.")?;
-    let writable = tempfile::Builder::new()
-        .prefix(".filewirl-write-test-")
-        .tempfile_in(parent)
-        .is_ok();
-    if !writable {
-        return Err("Filewirl can’t replace itself in this folder. Move it to Applications, or download the new version.".into());
+/// Checks the staged update once more and starts the helper that installs it
+/// after Studio exits.
+fn start_install(state: &Updater, relaunch: bool) -> Result<(), String> {
+    let mut guard = state.staged.lock().unwrap();
+    let (dir, staged) = guard.as_mut().ok_or("No update is ready.")?;
+    let kind = install::detect();
+    let payload = dir.join(&staged.payload);
+    // The macOS payload is an unpacked bundle, checked when it was staged.
+    if kind != install::Kind::Bundle {
+        let checked = signing_key().and_then(|key| {
+            let signature = &staged.signature;
+            verify_archive(&key, signature, &payload, &staged.version, platform_key())
+        });
+        if let Err(why) = checked {
+            let _ = fs::remove_dir_all(dir);
+            *guard = None;
+            return Err(text(why));
+        }
     }
-    let script = staged_dir.join("swap.sh");
-    fs::write(&script, SWAP_SCRIPT).map_err(|e| e.to_string())?;
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
-    let backup = parent.join(format!(
-        ".{}.previous",
-        current.file_name().unwrap().to_string_lossy()
-    ));
-    std::process::Command::new("/bin/sh")
-        .arg(&script)
-        .arg(std::process::id().to_string())
-        .arg(&current)
-        .arg(staged_dir.join(&staged.payload))
-        .arg(backup)
-        .arg(if relaunch { "1" } else { "0" })
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .process_group(0)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    // Recorded first, so a failed install is reported rather than retried at
+    // every quit.
+    let quietly = staged.install_on_quit;
+    staged.install_on_quit = false;
+    staged.attempted = true;
+    write_staged(dir, staged).map_err(text)?;
+    let helpers = dir.parent().unwrap_or(dir);
+    let result = install::spawn(&kind, helpers, &payload, relaunch);
+    if result.is_err() {
+        staged.install_on_quit = quietly;
+        staged.attempted = false;
+        write_staged(dir, staged).map_err(text)?;
+    }
+    result
 }
 
-/// Called as Studio exits: starts the swap if one was requested.
+/// Called as Studio exits: installs if "Install when I quit" is on. A restart
+/// has already started its helper.
 pub fn apply_on_exit(app: &AppHandle) {
     let state = app.state::<Updater>();
-    let relaunch = state.relaunch.load(Ordering::Acquire);
-    let staged = state.staged.lock().unwrap().clone();
-    let Some((dir, staged)) = staged else { return };
-    if !(relaunch || staged.install_on_quit) {
-        return;
+    let wanted = state
+        .staged
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|(_, s)| s.install_on_quit);
+    if wanted && !state.restarting() {
+        let _ = start_install(&state, false);
     }
-    #[cfg(target_os = "macos")]
-    {
-        let _ = spawn_swap(&dir, &staged, relaunch);
-    }
-    #[cfg(not(target_os = "macos"))]
-    let _ = (dir, staged);
 }
 
 // ------------------------------------------------------------ commands
@@ -613,23 +628,43 @@ pub async fn download_update(
             return Err(text(UpdateError::NotNewer));
         }
         let folder = updates_folder(&app).map_err(text)?;
-        let old = state.staged.lock().unwrap().take();
-        let staged =
-            tauri::async_runtime::spawn_blocking(move || stage(&folder, &offer, install_on_quit))
-                .await
-                .map_err(|_| "The update ended unexpectedly.".to_owned())?
-                .map_err(text)?;
-        if let Some((dir, _)) = old
-            && dir != staged.0
+        let downloading = state.downloading.clone();
+        let staged = tauri::async_runtime::spawn_blocking(move || {
+            stage(&folder, &offer, install_on_quit, &downloading)
+        })
+        .await
+        .map_err(|_| "The update ended unexpectedly.".to_owned())?
+        .map_err(text)?;
+        let dir = staged.0.clone();
+        // An earlier staged update is dropped only once the new one is ready.
+        let old = state.staged.lock().unwrap().replace(staged);
+        if let Some((old, _)) = old
+            && old != dir
         {
-            let _ = fs::remove_dir_all(dir);
+            let _ = fs::remove_dir_all(old);
         }
-        *state.staged.lock().unwrap() = Some(staged);
         Ok(state.view().expect("just staged"))
     }
     .await;
+    *state.downloading.lock().unwrap() = None;
     state.busy.store(false, Ordering::Release);
+    #[cfg(feature = "update-testing")]
+    update_testing::trace(&match &result {
+        Ok(_) => "outcome download ok".to_owned(),
+        Err(why) => format!("outcome download error: {why}"),
+    });
     result
+}
+
+/// How far the current download has got.
+#[tauri::command]
+pub fn update_progress(state: State<'_, Updater>) -> Option<Progress> {
+    let guard = state.downloading.lock().unwrap();
+    let (path, total) = guard.as_ref()?;
+    Some(Progress {
+        received: fs::metadata(path).map_or(0, |m| m.len()),
+        total: *total,
+    })
 }
 
 #[tauri::command]
@@ -646,22 +681,28 @@ pub fn set_install_on_quit(state: State<'_, Updater>, enabled: bool) -> Result<(
 }
 
 /// Quits Studio and installs the staged update, reopening it afterwards.
+/// Refused while a task is running.
 #[tauri::command]
-pub fn install_update(app: AppHandle, state: State<'_, Updater>) -> Result<(), String> {
-    let (dir, staged) = state
-        .staged
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or("No update is ready.")?;
-    if cfg!(target_os = "macos") {
-        state.relaunch.store(true, Ordering::Release);
-        app.exit(0);
-    } else {
-        // Windows and Linux: open the verified installer; the person runs it.
-        crate::platform::open(&dir.join(&staged.payload))?;
+pub async fn install_update(app: AppHandle) -> Result<(), String> {
+    if !crate::workspace::hold_for_restart(&app) {
+        return Err("Finish or cancel the current task first, then restart to update.".into());
     }
-    Ok(())
+    let handle = app.clone();
+    let started = tauri::async_runtime::spawn_blocking(move || {
+        let state = handle.state::<Updater>();
+        state.relaunch.store(true, Ordering::Release);
+        start_install(&state, true).inspect_err(|_| {
+            state.relaunch.store(false, Ordering::Release);
+        })
+    })
+    .await
+    .map_err(|_| "The update ended unexpectedly.".to_owned())
+    .and_then(|result| result);
+    match started {
+        Ok(()) => app.exit(0),
+        Err(_) => crate::workspace::release_restart(&app),
+    }
+    started
 }
 
 #[tauri::command]
@@ -936,85 +977,5 @@ mod tests {
             parse_feed(&text, "0.1.0", "darwin-aarch64", None),
             Err(UpdateError::UntrustedUrl)
         );
-    }
-
-    #[cfg(unix)]
-    mod swap {
-        use super::*;
-        use std::process::Command;
-
-        fn bundle(root: &Path, name: &str, marker: &str) -> PathBuf {
-            let app = root.join(name);
-            fs::create_dir_all(app.join("Contents")).unwrap();
-            fs::write(app.join("Contents/marker"), marker).unwrap();
-            app
-        }
-        fn run(cur: &Path, new: &Path, bak: &Path, pid: &str) -> i32 {
-            let root = cur.parent().unwrap();
-            let script = root.join("swap.sh");
-            fs::write(&script, SWAP_SCRIPT).unwrap();
-            Command::new("/bin/sh")
-                .arg(&script)
-                .args([pid])
-                .args([cur, new, bak])
-                .arg("0")
-                .status()
-                .unwrap()
-                .code()
-                .unwrap()
-        }
-        /// A process id that is not running.
-        fn dead_pid() -> String {
-            let mut child = Command::new("true").spawn().unwrap();
-            let pid = child.id();
-            child.wait().unwrap();
-            pid.to_string()
-        }
-
-        #[test]
-        fn swap_replaces_the_app_and_removes_the_backup() {
-            let root = tempfile::tempdir().unwrap();
-            let cur = bundle(root.path(), "Filewirl.app", "old");
-            let new = bundle(&root.path().join("stage-parent"), "Filewirl.app", "new");
-            let bak = root.path().join(".Filewirl.app.previous");
-            assert_eq!(run(&cur, &new, &bak, &dead_pid()), 0);
-            assert_eq!(
-                fs::read_to_string(cur.join("Contents/marker")).unwrap(),
-                "new"
-            );
-            assert!(!bak.exists());
-            assert!(!root.path().join("Filewirl.app.update").exists());
-        }
-
-        #[test]
-        fn swap_with_a_missing_new_app_keeps_the_original() {
-            let root = tempfile::tempdir().unwrap();
-            let cur = bundle(root.path(), "Filewirl.app", "old");
-            let missing = root.path().join("nowhere/Filewirl.app");
-            let bak = root.path().join(".Filewirl.app.previous");
-            assert_ne!(run(&cur, &missing, &bak, &dead_pid()), 0);
-            assert_eq!(
-                fs::read_to_string(cur.join("Contents/marker")).unwrap(),
-                "old"
-            );
-            assert!(!bak.exists());
-        }
-
-        #[test]
-        fn swap_never_overwrites_an_existing_backup() {
-            let root = tempfile::tempdir().unwrap();
-            let cur = bundle(root.path(), "Filewirl.app", "old");
-            let new = bundle(&root.path().join("s"), "Filewirl.app", "new");
-            let bak = bundle(root.path(), ".Filewirl.app.previous", "keep");
-            assert_ne!(run(&cur, &new, &bak, &dead_pid()), 0);
-            assert_eq!(
-                fs::read_to_string(cur.join("Contents/marker")).unwrap(),
-                "old"
-            );
-            assert_eq!(
-                fs::read_to_string(bak.join("Contents/marker")).unwrap(),
-                "keep"
-            );
-        }
     }
 }

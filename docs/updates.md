@@ -34,45 +34,59 @@ and a Tauri-compatible `latest.json` feed.**
 4. Keeping the minisign format and the `latest.json` shape means the plugin
    remains a drop-in alternative if the bundler is adopted.
 
-What we give up: delta downloads, a download progress bar, and ownership of a
-~60-line shell swap script (tested, see below).
+What we give up: delta downloads, and ownership of the small install helpers
+(a shell swap script and a PowerShell wrapper around the NSIS installer).
 
 ## How an update happens
 
 1. **Check** (`check_for_updates`). One anonymous HTTPS request lists the
    repository's published releases (drafts are invisible to it). A stable build
    follows stable releases; a pre-release build follows both. The newest
-   release must be strictly newer than the running version.
-2. **Feed.** The release's `latest.json` asset is fetched. It must be for the
+   release must be strictly newer than the running version. Offline, the check
+   says it couldn't reach GitHub, changes nothing and is tried again later.
+2. **Who may install.** macOS replaces its app bundle. On Windows only a copy
+   installed by the NSIS installer updates itself. On Linux only an AppImage
+   owned by this account, in a folder it can write, does. A deb, rpm or other
+   copy under `/usr` or `/opt` belongs to the package manager: it is told a new
+   version is out and nothing is downloaded.
+3. **Feed.** The release's `latest.json` asset is fetched. It must be for the
    same version as the release tag and offer a package for this platform
    (`darwin-aarch64`, `darwin-x86_64`, `windows-x86_64`, `linux-x86_64`, …).
    If anything is missing or invalid, the update is shown as a manual download
    instead. A check never fails because of a broken feed.
-3. **Download** (`download_update`). HTTPS only, from
+4. **Download** (`download_update`). HTTPS only, from
    `github.com/RohitPulamarasetty/filewirl/releases/download/…`; redirects
    must also be HTTPS. Anything else, including query strings, `..`, other
-   hosts, user-info or ports, is refused before curl runs.
-4. **Verify.** The archive is checked against the public key compiled into the
-   build (`apps/studio/src-tauri/updater/filewirl-update.pub`). The signature's
+   hosts, user-info or ports, is refused before curl runs. The interface shows
+   how much has arrived (`update_progress`).
+5. **Verify.** The size must match the feed and the package must check out
+   against the public key compiled into the build
+   (`apps/studio/src-tauri/updater/filewirl-update.pub`). The signature's
    *trusted comment* must read `filewirl-update version=<V> platform=<P>`, so a
-   validly signed older archive cannot be replayed as a newer version, and a
+   validly signed older package cannot be replayed as a newer version, and a
    build for another platform is rejected. A failed check discards the file.
-5. **Stage.** The archive is unpacked into a fresh folder under the app data
-   directory. On macOS the bundle must contain exactly one app, announce the
-   expected version (`FilewirlRelease` in `Info.plist`), have the same bundle
-   identifier as the running app, and pass `codesign --verify --deep --strict`.
-   Only then is it marked ready (`staged.json`). Stale or older staged updates
-   are deleted at launch.
-6. **Install** (macOS). *Restart to update* quits Studio and reopens it;
-   *Install when I quit* (on by default after an automatic download) does the
-   same swap at the next quit. After Studio exits, a detached script waits for
-   the process to end, copies the new bundle next to the old one, renames the
-   old to a hidden backup, renames the new into place, removes the backup, and
-   puts the original back if any step fails. It never overwrites an existing
-   backup. If the app's folder is not writable the person is told to move the
-   app or download manually.
-   On Windows and Linux the verified installer is opened for the person to run;
-   in-place replacement there is not implemented.
+6. **Stage.** Into a fresh folder under the app data directory. On macOS the
+   archive is unpacked and the bundle must contain exactly one app, announce
+   the expected version (`FilewirlRelease` in `Info.plist`), have the same
+   bundle identifier and pass `codesign --verify --deep --strict`. On Windows
+   the file must be a `-setup.exe` program, on Linux an AppImage. Only then is
+   it marked ready (`staged.json`). Stale or older staged updates are deleted
+   at launch.
+7. **Install.** *Restart to update* installs and reopens Filewirl; it is
+   refused while a task is running, and no new task can start once it is under
+   way. *Install when I quit* (on by default after an automatic download) does
+   the same at the next quit. Windows and Linux verify the signature again
+   first. A helper waits for Studio to exit, then:
+   - **macOS and AppImage:** copies the new app beside the old one, renames the
+     old one to a hidden backup, renames the new one into place and removes the
+     backup. Any failed step puts the original back. It never overwrites an
+     existing backup.
+   - **Windows:** copies the install folder, runs the installer silently
+     (`/S /UPDATE`) over it and restores the copy if the installer fails. It
+     does not run while anything else is running from that folder, because a
+     silent install would end it.
+   If an install does not finish, the previous version reopens (after
+   *Restart to update*), says so, and does not retry by itself.
 
 **Downgrade protection** applies at three points: the feed's version must be
 newer than the running one (and equal to its release tag), `download_update`
@@ -80,9 +94,9 @@ re-checks that, and the signed trusted comment ties each archive to its exact
 version. A stable build ignores pre-releases.
 
 **Settings preservation.** Settings, history and the welcome flag live in the
-webview profile and the app data directory, outside the bundle. Replacing the
-bundle keeps them as long as the bundle identifier is unchanged, which step 5
-enforces. Updating never edits those stores.
+webview profile and the app data directory, outside the app. Replacing the app
+keeps them as long as the identifier is unchanged (checked on macOS, and fixed
+by the build configuration elsewhere). Updating never edits those stores.
 
 ## Preference
 
@@ -143,7 +157,7 @@ Nothing here is, or may ever be, committed.
    verify updates yet", and updates stay manual downloads.
    ```bash
    brew install minisign
-   minisign -G -p apps/studio/src-tauri/updater/filewirl-update.pub -s ~/filewirl-update.key
+   minisign -G -E -p apps/studio/src-tauri/updater/filewirl-update.pub -s ~/filewirl-update.key
    ```
    Commit the `.pub` file. Store the secret key file's *contents* as the
    repository secret `UPDATE_SIGNING_KEY` and its password as
@@ -158,23 +172,38 @@ Nothing here is, or may ever be, committed.
 Rotating the signing key requires a release signed with the old key that
 carries the new public key.
 
+## Packaged upgrade tests
+
+The *Desktop packages* workflow builds an old and a new package with the
+`update-testing` Cargo feature, signs the new one with a key generated in the
+job and thrown away, and runs `scripts/check-update-upgrade.py`: offline check,
+tampered package, signature for another version, automatic download and install
+at quit, restart to update, a blocked install, and (Linux) a deb that only
+notifies.
+
+The feature points a build at a loopback feed and that key, and drives the app
+by itself. All three values are fixed at compile time, never read when the app
+runs, and `build.rs` refuses the feature unless the version is
+`X.Y.Z-updatetest.N`. Release builds do not enable it.
+
 ## Verified, and not yet verified
 
 Verified by automated tests: version ordering and channels; feed parsing and
-every rejection path (older or equal versions, tag mismatch, missing platform,
-oversized or malformed feeds, non-HTTPS or foreign URLs); signature
-verification (valid, tampered file, wrong key, garbage, replayed older
-signature, wrong platform, Tauri-style wrapped signatures) against test-only
-fixtures; the feed generator's output is parsed by Studio's own parser; the
-swap script on throwaway bundles (success, missing new bundle, existing backup
-untouched); version tooling; the welcome and update UI in Chromium and WebKit
-with accessibility checks; command registration and permissions.
+every rejection path; signature verification against test-only fixtures; the
+feed generator's output is parsed by Studio's own parser; install-kind
+detection; the swap script on throwaway apps; a restart never interrupting a
+job; version tooling; the update UI in Chromium and WebKit with accessibility
+checks; command registration and permissions; and, on Windows and Linux CI
+runners, the packaged upgrades above.
 
-Not verified, because no signing keys exist yet: a real signed, notarized
-release downloaded and installed over a running app; the workflow end to end
-(its steps were written against the documented tools but have not run); Studio
-and the menu-bar host replacing together on a notarized build. Download
-progress is not shown. Windows and Linux open the verified installer instead
-of replacing the app. Test signatures in
+Not verified: any update with the real signing key, which does not exist yet; a
+download from GitHub; a signed, notarized macOS release installed over a
+running app; Authenticode-signed installers and SmartScreen; an install by a
+person on a real desktop; an installer that fails part-way through writing
+files; a new version that installs but will not start (nothing rolls that
+back); rpm-based distributions. The update check needs `curl`, which some Linux
+desktops do not install by default. The release workflow still builds and signs
+only macOS, so no Windows or Linux update can be offered until it also publishes
+their packages and `latest.json` entries. Test signatures in
 `apps/studio/src-tauri/tests/fixtures/update/` use throwaway keys whose private
 halves were discarded; they say nothing about the real key.

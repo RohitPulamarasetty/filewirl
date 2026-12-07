@@ -2643,6 +2643,25 @@ fn unicode_arguments(
         .collect()
 }
 
+/// Claims the job slot so a restart can never interrupt work, and no work can
+/// start while Studio is on its way out. False if a task or chooser is busy.
+pub fn hold_for_restart(app: &tauri::AppHandle) -> bool {
+    app.state::<Workspace>().claim_idle()
+}
+pub fn release_restart(app: &tauri::AppHandle) {
+    app.state::<Workspace>().inner.lock().unwrap().active = None;
+}
+impl Workspace {
+    fn claim_idle(&self) -> bool {
+        let mut inner = self.inner.lock().unwrap();
+        if inner.active.is_some() || self.choosing.load(Ordering::Acquire) {
+            return false;
+        }
+        inner.active = Some(Arc::new(ActiveJob::default()));
+        true
+    }
+}
+
 pub fn start() {
     let mut workspace = Workspace::default();
     let args = unicode_arguments(std::env::args_os()).unwrap_or_else(|message| {
@@ -2915,6 +2934,8 @@ pub fn start() {
                 Ok(folder) if !smoke => Updater::load(&folder.join("updates")),
                 _ => Updater::default(),
             };
+            #[cfg(feature = "update-testing")]
+            crate::update_testing::start(app.handle().clone(), staged.failed_install());
             app.manage(staged);
             Ok(())
         })
@@ -2924,6 +2945,7 @@ pub fn start() {
             crate::performance::performance_get,
             crate::performance::performance_set,
             updater::download_update,
+            updater::update_progress,
             updater::update_status,
             updater::set_install_on_quit,
             updater::install_update,
@@ -3064,6 +3086,10 @@ pub fn start() {
                 return;
             }
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
+                // A restart-to-update already holds the job slot.
+                if app.state::<Updater>().restarting() {
+                    return;
+                }
                 let state = app.state::<Workspace>();
                 if let Some(job) = state.inner.lock().unwrap().active.clone() {
                     api.prevent_exit();
@@ -3092,6 +3118,19 @@ pub fn start() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_restart_to_update_never_interrupts_a_running_job() {
+        let workspace = super::Workspace::default();
+        let job = std::sync::Arc::new(crate::runner::ActiveJob::default());
+        workspace.inner.lock().unwrap().active = Some(job.clone());
+        assert!(!workspace.claim_idle());
+        assert!(!job.cancelled(), "the job is left running");
+        workspace.inner.lock().unwrap().active = None;
+        assert!(workspace.claim_idle());
+        // The slot is now taken, so no new job can start.
+        assert!(workspace.inner.lock().unwrap().active.is_some());
+    }
+
     use super::*;
 
     fn file() -> Selected {
