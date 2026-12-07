@@ -28,6 +28,7 @@
     ],
     "copyright": "Copyright © 2026 Rohit Kumar Pulamarasetty.",
     "category": "Utility",
+    "linux": { "deb": { "depends": ["curl"] }, "rpm": { "depends": ["curl"] } },
     "shortDescription": "Offline file tools",
     "longDescription": "Convert and edit images, PDFs, documents, spreadsheets, data, archives, audio and video offline. Files are never uploaded and originals are never changed."
   }
