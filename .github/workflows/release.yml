@@ -44,7 +44,15 @@ jobs:
       - name: Build the desktop bundle
         env:
           FILEWIRL_RELEASE: ${{ inputs.release }}
-        run: scripts/build-desktop-macos.sh "$RUNNER_TEMP/filewirl-desktop"
+        run: |
+          # One archive serves both Mac feed entries, so it must hold both.
+          scripts/build-desktop-macos.sh "$RUNNER_TEMP/native-build"
+          CARGO_TARGET_DIR="$RUNNER_TEMP/native-build/rust-target" \
+          FILEWIRL_STUDIO_WEB="$RUNNER_TEMP/native-build/studio/web" \
+            scripts/build-universal-macos.sh "$RUNNER_TEMP/native-build/Filewirl.app" "$RUNNER_TEMP/filewirl-desktop"
+          for binary in Contents/MacOS/Filewirl Contents/MacOS/filewirl-engine "Contents/Resources/Filewirl Studio.app/Contents/MacOS/filewirl-studio"; do
+            lipo "$RUNNER_TEMP/filewirl-desktop/Filewirl.app/$binary" -verify_arch arm64 x86_64
+          done
 
       - name: Stamp the release into the app
         env:
@@ -85,7 +93,8 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN"
           APP="$RUNNER_TEMP/filewirl-desktop/Filewirl.app"
           STUDIO="$APP/Contents/Resources/Filewirl Studio.app"
-          for bundle in "$STUDIO" "$APP"; do
+          # Inside out: notarization rejects any executable left ad-hoc signed.
+          for bundle in "$APP/Contents/MacOS/filewirl-engine" "$STUDIO" "$APP"; do
             codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$bundle"
           done
           ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/notarize.zip"

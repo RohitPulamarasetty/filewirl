@@ -2600,7 +2600,12 @@ fn history_reveal(history: State<'_, History>, id: String, index: usize) -> Resu
 /// Audio formats this installation can actually write.
 #[tauri::command]
 fn audio_outputs() -> Vec<&'static str> {
-    filewirl_core::files::audio_outputs_with(runner::media_engine_installed())
+    filewirl_core::files::audio_outputs_with(runner::media_engine().as_deref())
+}
+
+#[tauri::command]
+fn video_outputs() -> Vec<&'static str> {
+    filewirl_core::files::video_outputs_with(runner::media_engine().as_deref())
 }
 #[tauri::command]
 fn license_text(app: tauri::AppHandle, third_party: Option<bool>) -> Result<String, String> {
@@ -2976,6 +2981,7 @@ pub fn start() {
             open_author_page,
             app_version,
             audio_outputs,
+            video_outputs,
             check_for_updates,
             open_filewirl_page,
             preview_edits,

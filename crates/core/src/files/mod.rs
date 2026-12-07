@@ -29,6 +29,7 @@ pub use sheet::{TablePreview, table_preview};
 pub use table_edit::{Filter as TableFilter, Rename as TableRename, Sort as TableSort, TableEdit};
 mod utilities;
 mod video;
+pub use video::video_outputs_with;
 mod video_mute;
 
 pub use media::{

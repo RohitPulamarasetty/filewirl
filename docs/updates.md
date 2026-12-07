@@ -157,7 +157,7 @@ Nothing here is, or may ever be, committed.
    verify updates yet", and updates stay manual downloads.
    ```bash
    brew install minisign
-   minisign -G -p apps/studio/src-tauri/updater/filewirl-update.pub -s ~/filewirl-update.key
+   minisign -G -E -p apps/studio/src-tauri/updater/filewirl-update.pub -s ~/filewirl-update.key
    ```
    Commit the `.pub` file. Store the secret key file's *contents* as the
    repository secret `UPDATE_SIGNING_KEY` and its password as

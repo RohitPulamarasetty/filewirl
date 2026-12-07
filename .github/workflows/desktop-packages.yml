@@ -51,7 +51,7 @@ jobs:
           key: media-${{ matrix.os }}-${{ hashFiles('scripts/build-media-engine.sh') }}
       - name: Build the media engine (Linux)
         if: runner.os == 'Linux' && steps.media.outputs.cache-hit != 'true'
-        run: scripts/build-media-engine.sh media-engine media-sources
+        run: FILEWIRL_MEDIA_PROFILE=extended scripts/build-media-engine.sh media-engine media-sources
       - name: Set up MSYS2 (Windows)
         if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
         uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
@@ -59,11 +59,11 @@ jobs:
           msystem: MINGW64
           install: >-
             make diffutils tar xz curl perl
-            mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm mingw-w64-x86_64-pkgconf mingw-w64-x86_64-zlib
+            mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm mingw-w64-x86_64-pkgconf mingw-w64-x86_64-zlib mingw-w64-x86_64-python
       - name: Build the media engine (Windows)
         if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
         shell: msys2 {0}
-        run: scripts/build-media-engine.sh media-engine media-sources
+        run: FILEWIRL_MEDIA_PROFILE=extended scripts/build-media-engine.sh media-engine media-sources
       - name: Build frontend and engine
         run: |
           npm ci --prefix apps/studio --ignore-scripts --no-audit --no-fund
