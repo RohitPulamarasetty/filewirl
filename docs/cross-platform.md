@@ -75,6 +75,6 @@ website catalogue only after it passes on that platform.
 | Platform | Package | Size in artifact | Verified in CI |
 | --- | --- | --- | --- |
 | Windows x64 | NSIS per-user installer, embedded WebView2 bootstrapper | 16 MB | Silent install, engine `--version`, Studio stays running 15 s, silent uninstall removes it |
-| Linux x64 (Ubuntu 22.04 build) | AppImage, deb, rpm | 175 MB zipped (the AppImage bundles WebKitGTK) | deb install, engine `--version`, Studio stays running 20 s under Xvfb, remove |
+| Linux x64 (Ubuntu 22.04 build) | AppImage, deb, rpm | deb 21.5 MB, rpm 21.5 MB, AppImage 98 MB (it bundles WebKitGTK). The first artifact also held 36 MB of packaging tools by mistake | deb install, engine `--version`, Studio stays running 20 s under Xvfb, remove |
 
 Not verified: any real workflow (adding files, processing, drag-and-drop), Wayland, GNOME/KDE, ARM64, Windows 10, high-DPI, long and Unicode paths, notifications. The in-app updater is macOS-only (`updater.rs` uses `plutil`, `tar` and `codesign`), so Windows and Linux have no update path yet. Video and lossy audio output still depend on macOS tools.
