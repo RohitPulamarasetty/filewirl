@@ -37,6 +37,7 @@
     "allow-open-author-page",
     "allow-app-version",
     "allow-audio-outputs",
+    "allow-video-outputs",
     "allow-check-for-updates",
     "allow-open-filewirl-page",
     "allow-download-update",

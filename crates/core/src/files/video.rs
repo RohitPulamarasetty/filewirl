@@ -1,7 +1,7 @@
 //! Video through Filewirl's media engine: convert, compress, trim, resize,
 //! crop, rotate, flip, GIF, thumbnails and frames. Every filter value is a
 //! validated number, so nothing typed by a person reaches the engine's syntax.
-use super::media::{engine_command, media_engine, mp4_info, run_engine};
+use super::media::{engine_command, engine_encoders, media_engine, mp4_info, run_engine};
 use super::{Context, FileToolCompleted, display_name, stem};
 use crate::Error;
 use image::AnimationDecoder;
@@ -121,14 +121,38 @@ fn filters(ctx: &Context, height: Option<u32>) -> Result<Vec<String>, Error> {
     Ok(chain)
 }
 
-/// Which H.264 encoder this engine has: the operating system's, if any.
-fn h264() -> Option<&'static str> {
-    let list =
-        engine_command().and_then(|mut c| c.args(["-hide_banner", "-encoders"]).output().ok());
-    let list = String::from_utf8_lossy(&list?.stdout).into_owned();
+/// Which H.264 encoder an engine has: the operating system's, if any.
+fn h264(encoders: &[String]) -> Option<&'static str> {
     ["h264_videotoolbox", "h264_mf"]
         .into_iter()
-        .find(|name| list.contains(name))
+        .find(|name| encoders.iter().any(|e| e == name))
+}
+
+pub(crate) fn engine_video_outputs(engine: &Path) -> Vec<&'static str> {
+    let encoders = engine_encoders(engine);
+    let has = |name: &str| encoders.iter().any(|e| e == name);
+    let mpeg = h264(&encoders).is_some() || has("mpeg4");
+    ENGINE_WRITES
+        .iter()
+        .copied()
+        .filter(|to| match *to {
+            "webm" => has("libvpx-vp9"),
+            "mkv" => mpeg || has("libvpx-vp9"),
+            "gif" => has("gif"),
+            _ => mpeg && has("aac"),
+        })
+        .collect()
+}
+
+/// The video formats this computer can write, with the engine and the system.
+pub fn video_outputs_with(engine: Option<&Path>) -> Vec<&'static str> {
+    let own = engine.map(engine_video_outputs).unwrap_or_default();
+    let system = super::system_media_available();
+    ENGINE_WRITES
+        .iter()
+        .copied()
+        .filter(|to| own.contains(to) || (system && matches!(*to, "mp4" | "mov" | "m4v")))
+        .collect()
 }
 
 fn encoder_args(
@@ -150,7 +174,12 @@ fn encoder_args(
     };
     let mut args: Vec<String> = Vec::new();
     let mut add = |list: &[&str]| args.extend(list.iter().map(|s| (*s).to_string()));
-    if to == "webm" {
+    let encoders = media_engine()
+        .map(|e| engine_encoders(&e))
+        .unwrap_or_default();
+    let mpeg = h264(&encoders).is_some() || encoders.iter().any(|e| e == "mpeg4");
+    // MKV holds either family; without the MPEG one it is VP9 and Opus.
+    if to == "webm" || (to == "mkv" && !mpeg) {
         add(&[
             "-c:v",
             "libvpx-vp9",
@@ -167,7 +196,13 @@ fn encoder_args(
         }
         add(&["-c:a", "libopus", "-b:a", "96k"]);
     } else {
-        match h264() {
+        if !mpeg {
+            return Err(Error::CodecUnavailable(format!(
+                "This copy of Filewirl can't write {}. WebM, MKV and GIF are available.",
+                to.to_uppercase()
+            )));
+        }
+        match h264(&encoders) {
             // The system encoders work from a bitrate, scaled to the picture.
             Some(encoder) => {
                 let lines = plan.height.map_or(source_height, |h| h.min(source_height));
@@ -289,6 +324,15 @@ fn encode(
     let first = errors.and_then(|t| t.join().ok()).flatten();
     if status.success() {
         return Ok(());
+    }
+    if first
+        .as_deref()
+        .is_some_and(|l| l.contains("Decoder") && l.contains("not found"))
+    {
+        return Err(Error::CodecUnavailable(format!(
+            "This copy of Filewirl can't read the codec inside {}.",
+            display_name(input)
+        )));
     }
     Err(Error::InvalidInput(format!(
         "{} couldn't be processed: {}",

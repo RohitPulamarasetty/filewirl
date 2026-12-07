@@ -44,6 +44,7 @@ fn main() {
             "open_author_page",
             "app_version",
             "audio_outputs",
+            "video_outputs",
             "check_for_updates",
             "open_filewirl_page",
             "download_update",
