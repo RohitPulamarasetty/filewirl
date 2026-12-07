@@ -1,6 +1,6 @@
 <script lang="ts">
   import { invoke, Channel } from "@tauri-apps/api/core";
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
   import registry from "./toolRegistry.json";
   import { formatBytes } from "./pdfPages";
@@ -208,6 +208,12 @@
     const pick = tool === "sheet-edit" ? (targets.includes(own) ? own : "csv") : sheetFormats.includes(own) ? "csv" : "xlsx";
     if (targets.includes(pick) && to !== pick) to = pick;
   });
+  // Merging and cleaning keep the input's format unless another is chosen.
+  $effect(() => {
+    if ((tool !== "csv-merge" && tool !== "csv-clean") || toTouched || !files.length) return;
+    const pick = files[0].report.format === "tsv" ? "tsv" : "csv";
+    if (targets.includes(pick) && to !== pick) to = pick;
+  });
   /** Column names for the editor, from the first previewed row. */
   const editColumns = $derived.by(() => {
     const first = tablePreview?.rows[0] ?? [];
@@ -270,7 +276,7 @@
   });
   // A result belongs to the settings that made it; changing them clears it.
   $effect(() => {
-    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim];
+    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, qrSize, qrLevel, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace];
     saved = null;
   });
   // Search settings (“mp4 to m4a”, “720p”) are applied once per request.
@@ -281,6 +287,26 @@
     if (request.format && targets.includes(request.format)) { to = request.format; toTouched = true; }
     if (request.preset) preset = request.preset;
     if (typeof request.start === "number") start = String(request.start);
+  });
+  const writesText = ["document-convert", "document-merge", "slides-convert", "ebook-convert", "sheet-convert", "data-convert"];
+  const textTarget = $derived(to === "txt" || to === "md");
+  /** Formats the engine writes either readable or compact; only JSON takes an indent. */
+  const layoutFormats = $derived(tool === "data-format" ? files.map((f) => f.report.format) : [to]);
+  const hasLayout = $derived(layoutFormats.some((f) => ["json", "toml", "xml"].includes(f)));
+  const hasIndent = $derived(layoutFormats.includes("json"));
+  /** TAR is a plain container with nothing to compress. */
+  const compresses = $derived(to !== "tar");
+  // A name, password or page range belongs to the task it was typed for.
+  $effect(() => {
+    void tool;
+    untrack(() => {
+      name = "";
+      password = "";
+      confirmPassword = "";
+      protect = false;
+      pageList = "";
+      toTouched = false;
+    });
   });
   const startSeconds = $derived(parseTime(start));
   const endSeconds = $derived(parseTime(end));
@@ -319,6 +345,16 @@
     return "";
   });
 
+  /**
+   * Merge and clean choose their output by delimiter, not by `to`. A CSV saved
+   * as CSV keeps its own delimiter, such as a semicolon.
+   */
+  function tableTarget(o: Record<string, unknown>) {
+    if (to === "tsv") o.delimiter = "tab";
+    else if (files[0]?.report.format === "tsv") o.delimiter = ",";
+    delete o.to;
+  }
+
   function options() {
     const o: Record<string, unknown> = {};
     if (tool === "qr-create") {
@@ -335,14 +371,16 @@
         if (multi && combine) o.combine = true;
         if (tool === "slides-convert") o.notes = notes;
         if (to === "pdf") o.page = page;
-        if (to === "txt" || to === "md") o.line_endings = lineEndings;
+        if (textTarget) o.line_endings = lineEndings;
         break;
       case "document-merge":
         o.notes = notes;
         if (to === "pdf") o.page = page;
+        if (textTarget) o.line_endings = lineEndings;
         break;
       case "sheet-convert":
         if (to === "pdf") o.page = page;
+        if (textTarget) o.line_endings = lineEndings;
         if (to === "json") o.header = header;
         if (to === "csv" && outDelim !== ",") o.delimiter = outDelim;
         if (sheetName && files.length === 1) o.sheet = sheetName;
@@ -363,20 +401,25 @@
         break;
       case "data-convert":
       case "data-format":
-        o.pretty = pretty;
-        o.indent = indent;
+        if (hasLayout) o.pretty = pretty;
+        if (hasIndent && pretty) o.indent = indent;
+        if (tool === "data-convert" && textTarget) o.line_endings = lineEndings;
         break;
       case "csv-merge":
         o.header = header;
+        tableTarget(o);
         break;
       case "csv-split":
         o.header = header;
         o.rows_per_file = Math.floor(rowsPerFile);
+        // Each part keeps its file's own format.
+        delete o.to;
         break;
       case "csv-clean":
         o.trim = trim;
         o.dedupe = dedupe;
         o.drop_empty = dropEmpty;
+        tableTarget(o);
         break;
       case "text-encoding":
         if (encoding !== "auto") o.encoding = encoding;
@@ -554,6 +597,82 @@
     next.splice(to_, 0, ...next.splice(from, 1));
     files = next;
   }
+  /** Every setting back to how the tool opens; the chosen files stay. */
+  function resetSettings() {
+    combine = false;
+    notes = true;
+    page = "a4";
+    pretty = true;
+    indent = 2;
+    header = true;
+    rowsPerFile = 1000;
+    trim = true;
+    dedupe = true;
+    dropEmpty = true;
+    encoding = "auto";
+    sheetName = "";
+    inputDelim = "auto";
+    readEncoding = "auto";
+    outDelim = ",";
+    editDelim = "keep";
+    edFind = "";
+    edReplace = "";
+    edFindCol = "";
+    edWhole = false;
+    edCase = false;
+    edFilterOn = false;
+    edFilterCol = "#1";
+    edFilterOp = "equals";
+    edFilterValue = "";
+    edSortOn = false;
+    edSortCol = "#1";
+    edSortDesc = false;
+    edFill = "";
+    edFillOn = false;
+    edEmptyCols = false;
+    edTranspose = false;
+    edProtect = true;
+    edTrim = false;
+    edDedupe = false;
+    edDropEmpty = false;
+    lineEndings = "lf";
+    level = 6;
+    protect = false;
+    password = "";
+    confirmPassword = "";
+    base64Mode = "encode";
+    start = "";
+    end = "";
+    gain = 0;
+    normalize = false;
+    channels = "keep";
+    sampleRate = "keep";
+    fadeIn = 0;
+    fadeOut = 0;
+    bitrate = 256;
+    preset = "1080p";
+    similar = true;
+    threshold = 6;
+    pattern = "{name}";
+    find = "";
+    replaceWith = "";
+    letterCase = "keep";
+    startNumber = 1;
+    digits = 2;
+    inPlace = false;
+    partMb = 100;
+    pageList = "";
+    qrSize = 1024;
+    qrLevel = "medium";
+    name = "";
+    hiddenCols = [];
+    renames = {};
+    cropMm = { top: 0, right: 0, bottom: 0, left: 0 };
+    destination = "originals";
+    previewSheet = "";
+    toTouched = false;
+    to = targets.includes(defaults[tool]) ? defaults[tool] : (targets[0] ?? "");
+  }
   /** Save a QR code from typed text: there are no originals to save beside. */
   async function saveTypedQr() {
     if (!qrText.trim() || busy) return;
@@ -676,7 +795,7 @@
     : tool === "csv-split" ? "Split"
     : tool === "csv-clean" ? "Clean"
     : tool === "sheet-edit" ? "Save edited table"
-    : tool === "data-format" ? (pretty ? "Format" : "Minify")
+    : tool === "data-format" ? (pretty || !hasLayout ? "Format" : "Minify")
     : tool === "text-encoding" ? "Convert to UTF-8"
     : tool === "base64" ? (base64Mode === "encode" ? "Encode" : "Decode")
     : tool === "batch-rename" ? (inPlace ? `Rename ${plural(files.length, "file")}` : `Copy with new names`)
@@ -819,9 +938,12 @@
       </section>
 
       <section class="pdf-settings" aria-label="Settings">
-        <h2 class="inspector-title">Settings</h2>
+        <div class="settings-head">
+          <h2 class="inspector-title">Settings</h2>
+          <button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button>
+        </div>
         <fieldset disabled={busy}>
-          {#if targets.length && tool !== "base64"}
+          {#if targets.length && tool !== "base64" && tool !== "csv-split"}
             <label class="input-row">{tool === "file-hashes" ? "Checksum" : "Save as"}<select bind:value={to} onchange={() => (toTouched = true)}>{#each targets as f}<option value={f}>{formatLabel(f)}</option>{/each}</select></label>
           {/if}
           {#if (tool === "sheet-convert" || tool === "sheet-edit") && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1}
@@ -922,12 +1044,12 @@
           {#if to === "pdf"}
             <label class="input-row">Page size<select bind:value={page}><option value="a4">A4</option><option value="letter">US Letter</option></select></label>
           {/if}
-          {#if tool === "data-convert" || tool === "data-format"}
+          {#if (tool === "data-convert" || tool === "data-format") && hasLayout}
             <div class="segmented" role="radiogroup" aria-label="Layout">
               <label><input type="radio" name="data-pretty" value={true} bind:group={pretty} />Readable</label>
               <label><input type="radio" name="data-pretty" value={false} bind:group={pretty} />Compact</label>
             </div>
-            {#if pretty}<label class="input-row">Indent<select bind:value={indent}>{#each [2, 4, 8] as n}<option value={n}>{n} spaces</option>{/each}</select></label>{/if}
+            {#if pretty && hasIndent}<label class="input-row">Indent<select bind:value={indent}>{#each [2, 4, 8] as n}<option value={n}>{n} spaces</option>{/each}</select></label>{/if}
           {/if}
           {#if ["csv-merge", "csv-split"].includes(tool) || (tool === "sheet-convert" && to === "json")}
             <label class="check"><input type="checkbox" bind:checked={header} /> First row names the columns</label>
@@ -953,8 +1075,8 @@
               <option value="windows-1251">Windows (Cyrillic)</option>
             </select></label>
           {/if}
-          {#if tool === "text-encoding" || ((to === "txt" || to === "md") && tool.endsWith("-convert"))}
-            <label class="input-row">Line endings<select bind:value={lineEndings}><option value="lf">macOS and Linux (LF)</option><option value="crlf">Windows (CRLF)</option><option value="keep">Keep</option></select></label>
+          {#if tool === "text-encoding" || (textTarget && writesText.includes(tool))}
+            <label class="input-row">Line endings<select bind:value={lineEndings}><option value="lf">macOS and Linux (LF)</option><option value="crlf">Windows (CRLF)</option>{#if tool === "text-encoding"}<option value="keep">Keep</option>{/if}</select></label>
           {/if}
           {#if tool === "base64"}
             <div class="segmented" role="radiogroup" aria-label="Direction">
@@ -963,7 +1085,7 @@
             </div>
             <p class="help">{base64Mode === "encode" ? "Saves each file as Base64 text." : "Turns Base64 text back into a file; its type is detected."}</p>
           {/if}
-          {#if tool === "archive-create" || tool === "archive-convert"}
+          {#if (tool === "archive-create" || tool === "archive-convert") && compresses}
             <label class="input-row">Compression<select bind:value={level}><option value={0}>None (fastest)</option><option value={3}>Fast</option><option value={6}>Balanced</option><option value={9}>Smallest</option></select></label>
           {/if}
           {#if lockable}
@@ -1109,10 +1231,12 @@
             </details>
           {/if}
         </fieldset>
-        {#if problem && files.length}<p class="help pdf-problem">{problem}</p>{/if}
-        <button class="run" disabled={!!problem || busy} onclick={confirmRun}>{busy ? "Working…" : runLabel}</button>
-        {#if busy}<button class="cancel" onclick={cancel}>Cancel</button>{/if}
-        {#if busy && total > 1}<progress value={completed} max={total} aria-label="Progress"></progress>{/if}
+        <div class="run-bar">
+          {#if problem && files.length}<p class="help pdf-problem">{problem}</p>{/if}
+          <button class="run" disabled={!!problem || busy} onclick={confirmRun}>{busy ? "Working…" : runLabel}</button>
+          {#if busy}<button class="cancel" onclick={cancel}>Cancel</button>{/if}
+          {#if busy && total > 1}<progress value={completed} max={total} aria-label="Progress"></progress>{/if}
+        </div>
         {#if saved}
           <div class="pdf-saved" bind:this={savedCard}>
             <strong>{saved.outputs.length === 1 ? saved.outputs[0].name : `${saved.outputs.length} results`}</strong>

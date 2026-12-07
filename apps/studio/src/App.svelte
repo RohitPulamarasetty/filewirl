@@ -3596,8 +3596,14 @@
             {#if flattenBlocked}<p class="error">
                 Profiled transparency cannot be flattened safely yet. Choose PNG
                 or WebP.
-              </p>{/if}{#if !optionsValid}<p class="error">
-                {metadataBlocked
+              </p>{/if}
+            <div class="export-actions">
+            {#if !optionsValid}<p class="error export-problem">
+                {textWatermarkEnabled && !watermarkText.trim()
+                  ? "Enter the watermark text."
+                  : redacting && redactCount === 0
+                    ? "Mark at least one area to blur or cover."
+                    : metadataBlocked
                   ? `${formatLabels[format]} cannot retain EXIF. Turn off retention or choose another format.`
                   : !namingValid
                     ? "Check the filename template and sequence number."
@@ -3605,7 +3611,6 @@
                       ? "Choose an output folder."
                       : "Check the settings above and their displayed limits."}
               </p>{/if}
-            <div class="export-actions">
             <div class="output-summary"><span>Output</span><strong>{formatLabels[format]} · {outputMode==='folder'?'Chosen folder':'Original folder'}</strong></div>
             <button
               bind:this={editButton}

@@ -1202,10 +1202,12 @@
           {/if}
         </details>
       </fieldset>
-      {#if problem && documents.length}<p class="help pdf-problem">{problem}</p>{/if}
-      <button class="run" disabled={!!problem || busy} onclick={save}>{busy ? "Working…" : runLabel}</button>
-      {#if busy}<button class="cancel" onclick={cancel}>Cancel</button>{/if}
-      {#if busy && stage === "writing" && total > 1}<progress value={completed} max={total} aria-label="Files written"></progress>{/if}
+      <div class="run-bar">
+        {#if problem && documents.length}<p class="help pdf-problem">{problem}</p>{/if}
+        <button class="run" disabled={!!problem || busy} onclick={save}>{busy ? "Working…" : runLabel}</button>
+        {#if busy}<button class="cancel" onclick={cancel}>Cancel</button>{/if}
+        {#if busy && stage === "writing" && total > 1}<progress value={completed} max={total} aria-label="Files written"></progress>{/if}
+      </div>
       {#if saved}
         <div class="pdf-saved" bind:this={savedCard}>
           <strong>{saved.name}</strong>

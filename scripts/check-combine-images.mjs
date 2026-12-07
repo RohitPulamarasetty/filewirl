@@ -88,8 +88,8 @@ try {
       // Understood requests: a format pair shows its setting; planned work explains itself.
       await search.fill("png to jpg");
       assert.match(await firstOption(), /^Convert images.*To JPG/);
-      await search.fill("make video smaller");
-      assert.match(await page.locator(".search-notice").textContent(), /Video tools are planned/);
+      await search.fill("remove background from photo");
+      assert.match(await page.locator(".search-notice").textContent(), /Background removal/);
       await search.fill("compres below 200 kb");
       assert.match(await firstOption(), /^Compress images.*Target 200 KB/);
       // Arrow keys move through results; Escape clears the request.
