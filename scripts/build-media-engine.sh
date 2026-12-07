@@ -2,15 +2,32 @@
 # Build Filewirl's media engine: a minimal LGPL FFmpeg program (filewirl-media)
 # from pinned official sources. No GPL or nonfree parts and no network support.
 # Usage: scripts/build-media-engine.sh OUTPUT_DIRECTORY [SOURCE_CACHE]
+# FILEWIRL_MEDIA_PROFILE picks the codecs: "open" (default) has no H.264, HEVC,
+# AAC, MPEG-2/4, AC-3 or ProRes; "extended" adds them, for internal builds only.
+# FILEWIRL_MEDIA_ARCH=x86_64|arm64 builds for the other Mac architecture.
 # Runs on macOS, Linux and Windows (MSYS2 MinGW). See assets/licenses/MEDIA-ENGINE.md.
 set -euo pipefail
 [[ $# -ge 1 ]] || { echo "Usage: $0 OUTPUT_DIRECTORY [SOURCE_CACHE]" >&2; exit 2; }
 mkdir -p "$1" "${2:-$1/sources}"
 OUT=$(cd "$1" && pwd)
+SCRIPTS=$(cd "$(dirname "$0")" && pwd)
 CACHE=$(cd "${2:-$1/sources}" && pwd)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 PREFIX="$WORK/prefix"
+PROFILE=${FILEWIRL_MEDIA_PROFILE:-open}
+[[ "$PROFILE" == open || "$PROFILE" == extended ]] || { echo 'FILEWIRL_MEDIA_PROFILE is open or extended' >&2; exit 2; }
+HOST=(); VPX_TARGET=(); CROSS=()
+if [[ -n "${FILEWIRL_MEDIA_ARCH:-}" ]]; then
+  [[ "$(uname -s)" == Darwin ]] || { echo 'FILEWIRL_MEDIA_ARCH is for macOS' >&2; exit 2; }
+  case "$FILEWIRL_MEDIA_ARCH" in
+    x86_64) HOST=(--host=x86_64-apple-darwin); VPX_TARGET=(--target=x86_64-darwin20-gcc) ;;
+    arm64) HOST=(--host=aarch64-apple-darwin); VPX_TARGET=(--target=arm64-darwin20-gcc) ;;
+    *) echo 'FILEWIRL_MEDIA_ARCH is x86_64 or arm64' >&2; exit 2 ;;
+  esac
+  export CC="clang -arch $FILEWIRL_MEDIA_ARCH" CXX="clang++ -arch $FILEWIRL_MEDIA_ARCH"
+  CROSS=(--enable-cross-compile "--arch=$FILEWIRL_MEDIA_ARCH" --target-os=darwin "--cc=$CC")
+fi
 # The bundled libraries and the program must share one minimum macOS version.
 [[ "$(uname -s)" == Darwin ]] && export MACOSX_DEPLOYMENT_TARGET=11.0
 JOBS=$( (nproc || sysctl -n hw.ncpu) 2>/dev/null | head -1)
@@ -29,19 +46,31 @@ fetch opus-1.5.2.tar.gz 65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee8
 fetch libvpx-1.15.2.tar.gz 26fcd3db88045dee380e581862a6ef106f49b74b6396ee95c2993a260b4636aa \
   https://github.com/webmproject/libvpx/archive/refs/tags/v1.15.2.tar.gz
 
-(cd "$WORK/lame-3.100" && ./configure --prefix="$PREFIX" --disable-shared --enable-static \
+(cd "$WORK/lame-3.100" && ./configure --prefix="$PREFIX" ${HOST[@]+"${HOST[@]}"} --disable-shared --enable-static \
   --disable-frontend --disable-decoder >/dev/null && make -j"$JOBS" >/dev/null && make install >/dev/null)
-(cd "$WORK/opus-1.5.2" && ./configure --prefix="$PREFIX" --disable-shared --enable-static \
+(cd "$WORK/opus-1.5.2" && ./configure --prefix="$PREFIX" ${HOST[@]+"${HOST[@]}"} --disable-shared --enable-static \
   --disable-doc --disable-extra-programs >/dev/null && make -j"$JOBS" >/dev/null && make install >/dev/null)
-(cd "$WORK/libvpx-1.15.2" && ./configure --prefix="$PREFIX" --disable-shared --enable-static \
+(cd "$WORK/libvpx-1.15.2" && ./configure --prefix="$PREFIX" ${VPX_TARGET[@]+"${VPX_TARGET[@]}"} --disable-shared --enable-static \
   --disable-examples --disable-tools --disable-docs --disable-unit-tests --enable-vp9-highbitdepth \
   >/dev/null && make -j"$JOBS" >/dev/null && make install >/dev/null)
 
+# Royalty-free or long-expired formats.
+DECODERS=vp8,vp9,mjpeg,png,gif,mp3,flac,vorbis,opus,alac,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_s16be,pcm_s24be,pcm_u8,subrip,webvtt,ass
+ENCODERS=wrapped_avframe,libmp3lame,libopus,libvpx_vp9,alac,flac,mjpeg,png,gif,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be,subrip,webvtt
+PARSERS=vp8,vp9,mpegaudio,flac,opus,vorbis
+BSFS=vp9_superframe
 PLATFORM=()
-case "$(uname -s)" in
-  Darwin) PLATFORM=(--enable-videotoolbox --enable-encoder=h264_videotoolbox,hevc_videotoolbox) ;;
-  MINGW*|MSYS*) PLATFORM=(--enable-mediafoundation --enable-d3d11va --enable-encoder=h264_mf --extra-ldflags=-static) ;;
-esac
+if [[ "$PROFILE" == extended ]]; then
+  DECODERS+=,h264,hevc,mpeg4,mpeg2video,prores,aac,ac3,mov_text
+  ENCODERS+=,aac,mpeg4,mov_text
+  PARSERS+=,h264,hevc,mpeg4video,mpegvideo,aac,ac3
+  BSFS+=,aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb
+  case "$(uname -s)" in
+    Darwin) PLATFORM=(--enable-videotoolbox --enable-encoder=h264_videotoolbox,hevc_videotoolbox) ;;
+    MINGW*|MSYS*) PLATFORM=(--enable-mediafoundation --enable-d3d11va --enable-encoder=h264_mf) ;;
+  esac
+fi
+[[ "$(uname -s)" == MINGW* || "$(uname -s)" == MSYS* ]] && PLATFORM+=(--extra-ldflags=-static)
 
 cd "$WORK/ffmpeg-8.1.4"
 CONFIGURE=(
@@ -51,16 +80,16 @@ CONFIGURE=(
   --enable-protocol=file,pipe
   --enable-demuxer=mov,matroska,avi,mp3,aac,wav,flac,ogg,aiff,caf,gif,image2,srt,webvtt,ass
   --enable-muxer=null,mp4,mov,ipod,matroska,webm,mp3,adts,ogg,opus,wav,flac,aiff,caf,gif,image2,srt,webvtt
-  --enable-decoder=h264,hevc,vp8,vp9,mpeg4,mpeg2video,mjpeg,prores,png,gif,aac,mp3,flac,vorbis,opus,alac,ac3,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_s16be,pcm_s24be,pcm_u8,mov_text,subrip,webvtt,ass
-  --enable-encoder=wrapped_avframe,libmp3lame,libopus,libvpx_vp9,aac,alac,flac,mpeg4,mjpeg,png,gif,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be,mov_text,subrip,webvtt
-  --enable-parser=h264,hevc,vp8,vp9,mpeg4video,mpegvideo,aac,mpegaudio,flac,opus,vorbis,ac3
-  --enable-bsf=aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb,vp9_superframe
+  "--enable-decoder=$DECODERS"
+  "--enable-encoder=$ENCODERS"
+  "--enable-parser=$PARSERS"
+  "--enable-bsf=$BSFS"
   --enable-filter=scale,crop,pad,transpose,hflip,vflip,fps,format,setsar,setpts,trim,overlay,concat,split,palettegen,paletteuse,null,anull,aresample,aformat,atempo,volume,afade,loudnorm,silenceremove,atrim,asetpts,amix
   "--extra-cflags=-I$PREFIX/include" "--extra-ldflags=-L$PREFIX/lib" --extra-libs=-lm
   --pkg-config-flags=--static
 )
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig"
-./configure "${CONFIGURE[@]}" ${PLATFORM[@]+"${PLATFORM[@]}"} > "$OUT/configure.log"
+./configure "${CONFIGURE[@]}" ${CROSS[@]+"${CROSS[@]}"} ${PLATFORM[@]+"${PLATFORM[@]}"} > "$OUT/configure.log"
 grep -q '^License: LGPL' "$OUT/configure.log" || { echo 'Build is not LGPL' >&2; exit 1; }
 make -j"$JOBS" >/dev/null
 
@@ -75,5 +104,10 @@ cp "$WORK/opus-1.5.2/COPYING" "$OUT/licenses/Opus-BSD.txt"
 cp "$WORK/libvpx-1.15.2/LICENSE" "$OUT/licenses/libvpx-BSD.txt"
 cp "$WORK/libvpx-1.15.2/PATENTS" "$OUT/licenses/libvpx-PATENTS.txt"
 printf '%s\n' "${CONFIGURE[@]/$PREFIX/PREFIX}" ${PLATFORM[@]+"${PLATFORM[@]}"} > "$OUT/licenses/FFmpeg-configuration.txt"
+echo "$PROFILE" > "$OUT/licenses/PROFILE.txt"
+# A cross-built program may not run here; the caller checks it where it can.
+if [[ -z "${FILEWIRL_MEDIA_ARCH:-}" ]]; then
+  python3 "$SCRIPTS/check-media-engine.py" "$OUT/filewirl-media$EXT" "$PROFILE"
+fi
 (cd "$OUT" && { command -v sha256sum >/dev/null && sha256sum "filewirl-media$EXT" || shasum -a 256 "filewirl-media$EXT"; } > SHA256SUMS.txt)
 ls -l "$OUT/filewirl-media$EXT"

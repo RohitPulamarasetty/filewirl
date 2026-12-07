@@ -24,7 +24,7 @@ jobs:
         run: brew install nasm pkg-config
       - name: Build the media engine
         run: |
-          scripts/build-media-engine.sh "$RUNNER_TEMP/media-engine"
+          FILEWIRL_MEDIA_PROFILE=extended scripts/build-media-engine.sh "$RUNNER_TEMP/media-engine"
           echo "FILEWIRL_MEDIA_ENGINE_DIR=$RUNNER_TEMP/media-engine" >> "$GITHUB_ENV"
       - name: Build and verify desktop development bundle
         env:

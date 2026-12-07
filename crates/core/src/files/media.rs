@@ -63,22 +63,46 @@ pub(crate) fn engine_command() -> Option<Command> {
     media_engine().map(Command::new)
 }
 
+/// The encoders an engine was built with. Builds differ, so ask it.
+pub(crate) fn engine_encoders(engine: &Path) -> Vec<String> {
+    let Ok(output) = Command::new(engine)
+        .args(["-hide_banner", "-encoders"])
+        .stdin(std::process::Stdio::null())
+        .output()
+    else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&output.stdout)
+        .split("------")
+        .nth(1)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| line.split_whitespace().nth(1))
+        .map(str::to_string)
+        .collect()
+}
+
 /// The audio formats this computer can actually write.
 pub fn available_audio_outputs() -> Vec<&'static str> {
-    audio_outputs_with(media_engine().is_some())
+    audio_outputs_with(media_engine().as_deref())
 }
 
 /// As above, for a host that knows where its worker's media engine is.
-pub fn audio_outputs_with(engine: bool) -> Vec<&'static str> {
+pub fn audio_outputs_with(engine: Option<&Path>) -> Vec<&'static str> {
     let system = system_media_available();
+    let encoders = engine.map(engine_encoders).unwrap_or_default();
+    let has = |name: &str| encoders.iter().any(|e| e == name);
     AUDIO_WRITES
         .iter()
         .copied()
         .filter(|to| match *to {
             "wav" | "flac" => true,
-            "mp3" | "opus" => engine,
-            "caf" => system,
-            _ => system || engine,
+            "mp3" => has("libmp3lame"),
+            "opus" => has("libopus"),
+            "m4a" | "aac" => system || has("aac"),
+            "alac" => system || has("alac"),
+            "aiff" => system || has("pcm_s16be"),
+            _ => system,
         })
         .collect()
 }
@@ -1079,7 +1103,13 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         .preset
         .as_deref()
         .is_some_and(|p| p.starts_with("hevc") || p == "prores");
-    if media_engine().is_some() && !apple_only {
+    // An engine without that format leaves it to macOS, which has its own
+    // encoder for the same codec; elsewhere the engine explains the refusal.
+    let engine = media_engine();
+    let writes = engine
+        .as_deref()
+        .is_some_and(|e| super::video::engine_video_outputs(e).contains(&to.as_str()));
+    if engine.is_some() && !apple_only && (writes || !system_media_available()) {
         return super::video::convert(ctx, done, &to);
     }
     if o.crop.is_some()
@@ -1579,8 +1609,62 @@ mod tests {
     }
 
     #[test]
+    fn open_profile_video_writes_open_formats_only() {
+        let Some(engine) = media_engine() else {
+            return;
+        };
+        if engine_encoders(&engine).contains(&"mpeg4".into()) {
+            return;
+        }
+        use crate::files::video_outputs_with;
+        let outputs = video_outputs_with(Some(&engine));
+        assert!(["webm", "mkv", "gif"].iter().all(|f| outputs.contains(f)));
+        assert_eq!(outputs.contains(&"mp4"), system_media_available());
+        let dir = tempfile::tempdir().unwrap();
+        for i in 0..30u32 {
+            image::RgbImage::from_fn(160, 120, |x, y| {
+                image::Rgb([(x + i * 4) as u8, y as u8, 90])
+            })
+            .save(dir.path().join(format!("f{i:02}.png")))
+            .unwrap();
+        }
+        let source = dir.path().join("clip.webm");
+        let status = engine_command()
+            .unwrap()
+            .args(["-v", "error", "-framerate", "15", "-i"])
+            .arg(dir.path().join("f%02d.png"))
+            .args(["-c:v", "libvpx-vp9"])
+            .arg(&source)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let make = |to: &str| {
+            run(&request(
+                "video-convert",
+                vec![source.clone()],
+                FileToolOptions {
+                    to: Some(to.into()),
+                    name: Some(format!("made-{to}")),
+                    ..Default::default()
+                },
+            ))
+        };
+        for to in ["webm", "mkv", "gif"] {
+            make(to).unwrap_or_else(|e| panic!("{to}: {e}"));
+        }
+        // Refused outright, not swapped for another codec.
+        if !system_media_available() {
+            assert!(matches!(make("mp4"), Err(Error::CodecUnavailable(_))));
+        }
+    }
+
+    #[test]
     fn video_tools_when_the_engine_is_available() {
         if media_engine().is_none() {
+            return;
+        }
+        // The open profile has no MPEG-4 to make this source with.
+        if !engine_encoders(&media_engine().unwrap()).contains(&"mpeg4".into()) {
             return;
         }
         let dir = tempfile::tempdir().unwrap();

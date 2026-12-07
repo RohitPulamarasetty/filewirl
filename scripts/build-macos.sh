@@ -36,6 +36,10 @@ cp assets/brand/filewirl.icns LICENSE NOTICE assets/BRANDING.md \
 # Optional media engine from scripts/build-media-engine.sh. Release builds leave
 # it out until its redistribution review is done (assets/licenses/MEDIA-ENGINE.md).
 if [[ -n "${FILEWIRL_MEDIA_ENGINE_DIR:-}" ]]; then
+  # A release may only ever carry the open profile, judged by the program itself.
+  if [[ -n "${FILEWIRL_RELEASE:-}" ]]; then
+    python3 scripts/check-media-engine.py "$FILEWIRL_MEDIA_ENGINE_DIR/filewirl-media" open
+  fi
   cp "$FILEWIRL_MEDIA_ENGINE_DIR/filewirl-media" "$BUNDLE/Contents/MacOS/filewirl-media"
   mkdir -p "$BUNDLE/Contents/Resources/media-licenses"
   cp "$FILEWIRL_MEDIA_ENGINE_DIR"/licenses/* assets/licenses/MEDIA-ENGINE.md \
