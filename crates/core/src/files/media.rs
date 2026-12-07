@@ -58,6 +58,11 @@ pub fn media_engine() -> Option<PathBuf> {
     Some(std::env::current_exe().ok()?.with_file_name(name)).filter(|p| p.is_file())
 }
 
+/// A command for the media engine, when it is installed.
+pub(crate) fn engine_command() -> Option<Command> {
+    media_engine().map(Command::new)
+}
+
 /// The audio formats this computer can actually write.
 pub fn available_audio_outputs() -> Vec<&'static str> {
     audio_outputs_with(media_engine().is_some())
@@ -93,7 +98,7 @@ fn engine_args(to: &str, bits: u16, bitrate: Option<u32>) -> Vec<String> {
 
 /// Run the media engine on local files only. Paths are passed as separate
 /// arguments with a `file:` prefix, so a name can't be read as an option or URL.
-fn run_engine(
+pub(crate) fn run_engine(
     input: &Path,
     options: &[String],
     output: Option<&Path>,
@@ -1068,6 +1073,27 @@ fn avconvert(
 pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     validate(ctx)?;
     let to = ctx.target().unwrap_or_else(|| "mp4".into());
+    let o = ctx.options();
+    // The media engine does everything except Apple's HEVC and ProRes presets.
+    let apple_only = o
+        .preset
+        .as_deref()
+        .is_some_and(|p| p.starts_with("hevc") || p == "prores");
+    if media_engine().is_some() && !apple_only {
+        return super::video::convert(ctx, done, &to);
+    }
+    if o.crop.is_some()
+        || o.rotate.is_some()
+        || o.flip.is_some()
+        || o.fps.is_some()
+        || o.video_bitrate.is_some()
+        || o.quality.is_some()
+        || o.mute == Some(true)
+    {
+        return Err(Error::CodecUnavailable(
+            "Those video settings need Filewirl's media engine.".into(),
+        ));
+    }
     if !VIDEO_WRITES.contains(&to.as_str()) {
         return Err(Error::InvalidOptions(
             "Video can be saved as MP4, MOV or M4V.".into(),
@@ -1543,6 +1569,96 @@ mod tests {
             // About 96 kbit/s for one second.
             assert!((4_000..30_000).contains(&size), "{to} {size}");
         }
+    }
+
+    #[test]
+    fn video_tools_when_the_engine_is_available() {
+        if media_engine().is_none() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        for i in 0..30u32 {
+            image::RgbImage::from_fn(160, 120, |x, y| {
+                image::Rgb([(x + i * 4) as u8, y as u8, 90])
+            })
+            .save(dir.path().join(format!("f{i:02}.png")))
+            .unwrap();
+        }
+        let source = dir.path().join("clip 100%.mp4");
+        let status = engine_command()
+            .unwrap()
+            .args(["-v", "error", "-framerate", "15", "-i"])
+            .arg(dir.path().join("f%02d.png"))
+            .args(["-c:v", "mpeg4", "-q:v", "3"])
+            .arg(&source)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let make = |tool: &str, options: FileToolOptions| {
+            run(&request(tool, vec![source.clone()], options))
+                .unwrap_or_else(|e| panic!("{tool}: {e}"))
+                .outputs[0]
+                .path
+                .clone()
+        };
+        for to in ["mp4", "webm", "mkv", "gif"] {
+            let out = make(
+                "video-convert",
+                FileToolOptions {
+                    to: Some(to.into()),
+                    ..Default::default()
+                },
+            );
+            assert_eq!(out.extension().unwrap(), to);
+        }
+        // Crop, turn, shrink, trim and mute together; the result has that size.
+        let out = make(
+            "video-convert",
+            FileToolOptions {
+                to: Some("mp4".into()),
+                crop: Some(vec![0, 20, 0, 20]),
+                rotate: Some(90),
+                preset: Some("480p".into()),
+                start: Some(0.5),
+                end: Some(1.5),
+                mute: Some(true),
+                name: Some("turned".into()),
+                ..Default::default()
+            },
+        );
+        let info = mp4_info(&out).unwrap();
+        assert_eq!((info.width, info.height), (120, 120));
+        assert!((info.seconds - 1.0).abs() < 0.2, "{}", info.seconds);
+        let thumbnail = make(
+            "video-frames",
+            FileToolOptions {
+                to: Some("png".into()),
+                start: Some(1.0),
+                ..Default::default()
+            },
+        );
+        assert_eq!(image::image_dimensions(&thumbnail).unwrap(), (160, 120));
+        let folder = make(
+            "video-frames",
+            FileToolOptions {
+                to: Some("jpg".into()),
+                fps: Some(5.0),
+                ..Default::default()
+            },
+        );
+        let count = std::fs::read_dir(folder).unwrap().count();
+        assert!((9..=11).contains(&count), "{count}");
+        assert!(
+            run(&request(
+                "video-convert",
+                vec![source.clone()],
+                FileToolOptions {
+                    rotate: Some(45),
+                    ..Default::default()
+                },
+            ))
+            .is_err()
+        );
     }
 
     #[test]

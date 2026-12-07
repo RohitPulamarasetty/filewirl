@@ -453,10 +453,18 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
         (
             "video-convert",
             "Convert video",
-            "Re-encode, resize, compress or trim MP4 and MOV video (macOS).",
+            "Convert, compress, resize, crop, rotate or trim video, or make a GIF.",
             "Video",
             "video",
-            "mp4 mov m4v video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut",
+            "mp4 mov m4v webm mkv avi gif video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut crop rotate flip frame rate",
+        ),
+        (
+            "video-frames",
+            "Video to pictures",
+            "Save a thumbnail or a series of frames from a video as JPG or PNG.",
+            "Video",
+            "video",
+            "video thumbnail screenshot frame extract still picture poster jpg png",
         ),
         (
             "video-audio",
