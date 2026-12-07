@@ -380,11 +380,11 @@
         {
           "id": "video-convert",
           "name": "Convert video",
-          "description": "Re-encode MP4, MOV and M4V as H.264, HEVC or ProRes with the video engine built into macOS. Windows and Linux need a bundled engine that is still planned.",
+          "description": "Convert video to MP4, MOV, M4V, WebM or MKV with crop, rotate, flip, frame rate and bitrate settings. Needs Filewirl’s media engine, which released builds do not include yet; on macOS, MP4, MOV and M4V also convert with Apple’s own engine.",
           "status": "source",
           "icon": "video",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-video-convert\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#6d28d9\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-video-convert)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.6\" y=\"6.4\" width=\"11\" height=\"11.2\" rx=\"2\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m15.6 10.6 3.8-2.2v7.2l-3.8-2.2\" /> <path d=\"m8.8 9.6 3.4 2.4-3.4 2.4Z\" fill=\"#6d28d9\" stroke=\"#6d28d9\" stroke-width=\"1\" /></g></svg>",
-          "short": "Convert MP4, MOV and M4V to H.264, HEVC or ProRes."
+          "short": "Convert video to MP4, WebM, MKV or MOV."
         },
         {
           "id": "video-compress",
@@ -434,20 +434,20 @@
         {
           "id": "video-gif",
           "name": "Create GIFs",
-          "description": "Turn a supported clip into an animated GIF.",
-          "status": "planned",
+          "description": "Turn a clip into a looping GIF with a chosen size and frame rate. Needs Filewirl’s media engine, which released builds do not include yet.",
+          "status": "source",
           "icon": "frames",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-video-gif\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0f9a8c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-video-gif)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"7.6\" width=\"10.6\" height=\"9.2\" rx=\"1.6\" stroke-opacity=\".55\" /> <rect x=\"8.6\" y=\"5.2\" width=\"10.6\" height=\"9.2\" rx=\"1.6\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m12.8 7.8 3 2-3 2Z\" fill=\"#0f9a8c\" stroke=\"#0f9a8c\" stroke-width=\"1\" /></g></svg>",
           "short": "Turn a short clip into an animated GIF."
         },
         {
           "id": "video-thumbnail",
-          "name": "Create thumbnails",
-          "description": "Export selected video frames as images.",
-          "status": "planned",
+          "name": "Video to pictures",
+          "description": "Save one picture at a chosen time, or a series of frames, as JPG or PNG. Needs Filewirl’s media engine, which released builds do not include yet.",
+          "status": "source",
           "icon": "image",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-video-thumbnail\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0284c7\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-video-thumbnail)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"5.6\" width=\"14.4\" height=\"12.8\" rx=\"2.2\" fill=\"#fff\" fill-opacity=\".3\" stroke=\"none\" /> <path d=\"m5.4 16.6 4.2-4.4 3 3 2.2-2.2 3.8 3.8\" /> <circle cx=\"15.2\" cy=\"9.4\" r=\"1.6\" fill=\"#fff\" stroke=\"none\" /></g></svg>",
-          "short": "Save frames from a video as images."
+          "short": "Save a thumbnail or frames as JPG or PNG."
         }
       ],
       "icon": "video",
@@ -2384,28 +2384,62 @@
     {
       "id": "video-convert",
       "title": "Convert video",
-      "description": "Re-encode, resize, compress or trim MP4 and MOV video (macOS).",
+      "description": "Convert, compress, resize, crop, rotate or trim video, or make a GIF.",
       "group": "Video",
       "category": "video",
       "categories": [
         "video"
       ],
       "icon": "video",
-      "keywords": "mp4 mov m4v video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut",
+      "keywords": "mp4 mov m4v webm mkv avi gif video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut crop rotate flip frame rate",
       "input_formats": [
         "mp4",
         "mov",
         "m4v",
-        "3gp"
+        "3gp",
+        "mkv",
+        "webm",
+        "avi"
       ],
       "output_formats": [
         "mp4",
         "mov",
-        "m4v"
+        "m4v",
+        "webm",
+        "mkv",
+        "gif"
       ],
       "animation": "any",
       "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-video-convert\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#6d28d9\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-video-convert)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.6\" y=\"6.4\" width=\"11\" height=\"11.2\" rx=\"2\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m15.6 10.6 3.8-2.2v7.2l-3.8-2.2\" /> <path d=\"m8.8 9.6 3.4 2.4-3.4 2.4Z\" fill=\"#6d28d9\" stroke=\"#6d28d9\" stroke-width=\"1\" /></g></svg>",
-      "output": "MP4, MOV, M4V"
+      "output": "MP4, MOV, M4V, WEBM, MKV, GIF"
+    },
+    {
+      "id": "video-frames",
+      "title": "Video to pictures",
+      "description": "Save a thumbnail or a series of frames from a video as JPG or PNG.",
+      "group": "Video",
+      "category": "video",
+      "categories": [
+        "video"
+      ],
+      "icon": "video",
+      "keywords": "video thumbnail screenshot frame extract still picture poster jpg png",
+      "input_formats": [
+        "mp4",
+        "mov",
+        "m4v",
+        "3gp",
+        "mkv",
+        "webm",
+        "avi"
+      ],
+      "output_formats": [
+        "jpg",
+        "png"
+      ],
+      "animation": "any",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-video-frames\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#6d28d9\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-video-frames)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.6\" y=\"6.4\" width=\"11\" height=\"11.2\" rx=\"2\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m15.6 10.6 3.8-2.2v7.2l-3.8-2.2\" /> <path d=\"m8.8 9.6 3.4 2.4-3.4 2.4Z\" fill=\"#6d28d9\" stroke=\"#6d28d9\" stroke-width=\"1\" /></g></svg>",
+      "output": "JPG, PNG"
     },
     {
       "id": "video-audio",

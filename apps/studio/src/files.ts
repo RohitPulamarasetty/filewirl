@@ -75,8 +75,8 @@ export const fileFamilies: FileFamily[] = [
     title: "Video",
     icon: "video",
     category: "video",
-    description: "Re-encode, resize, compress and trim MP4 and MOV video with the video engine built into macOS, or save a video's soundtrack.",
-    extensions: ["mp4", "mov", "m4v", "3gp", "mkv", "webm"],
+    description: "Convert, compress, resize, crop, rotate and trim video, make GIFs, save frames or the soundtrack.",
+    extensions: ["mp4", "mov", "m4v", "3gp", "mkv", "webm", "avi"],
   },
 ];
 

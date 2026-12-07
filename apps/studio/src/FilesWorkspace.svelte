@@ -130,6 +130,17 @@
   let fadeOut = $state(0);
   let bitrate = $state(256);
   let preset = $state("1080p");
+  // Video settings the media engine understands.
+  let videoSize = $state("best");
+  let videoQuality = $state("balanced");
+  let videoFps = $state("keep");
+  let videoBitrate = $state("");
+  let videoRotate = $state("0");
+  let videoFlip = $state("none");
+  let videoCrop = $state({ top: 0, right: 0, bottom: 0, left: 0 });
+  let videoMute = $state(false);
+  let frameMode = $state<"one" | "many">("one");
+  let framesPerSecond = $state(1);
   let similar = $state(true);
   let threshold = $state(6);
   let pattern = $state("{name}");
@@ -156,10 +167,12 @@
   void invoke<string[]>("audio_outputs").then((list) => { if (Array.isArray(list) && list.length) audioOutputs = list; }).catch(() => {});
 
   const mediaTools = ["audio-convert", "audio-merge", "video-convert", "video-audio"];
+  /** The media engine is what writes MP3, so its presence means full video tools. */
+  const engineReady = $derived(audioOutputs.includes("mp3"));
   /** Formats offered for the current tool, without those this computer can't encode. */
   const targets = $derived(
     (current?.output_formats ?? []).filter(
-      (f) => !mediaTools.includes(tool) || tool === "video-convert" || audioOutputs.includes(f),
+      (f) => !mediaTools.includes(tool) || audioOutputs.includes(f) || (tool === "video-convert" && (engineReady || ["mp4", "mov", "m4v"].includes(f))),
     ),
   );
   const defaults: Record<string, string> = {
@@ -178,6 +191,7 @@
     "pdf-text": "txt",
     "audio-merge": "m4a",
     "video-convert": "mp4",
+    "video-frames": "jpg",
     "video-audio": "m4a",
     "file-report": "csv",
     "file-hashes": "sha256",
@@ -276,7 +290,7 @@
   });
   // A result belongs to the settings that made it; changing them clears it.
   $effect(() => {
-    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, qrSize, qrLevel, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace];
+    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace];
     saved = null;
   });
   // Search settings (“mp4 to m4a”, “720p”) are applied once per request.
@@ -340,8 +354,10 @@
     }
     if (tool === "csv-split" && (!Number.isFinite(rowsPerFile) || rowsPerFile < 1)) return "Choose how many rows each part holds.";
     if (destination === "folder" && !directory) return "Choose an output folder.";
-    if (tool === "video-convert" && !systemMedia)
-      return "Video tools use the video engine built into macOS, which isn't available on this computer.";
+    if (tool === "video-convert" && !engineReady && !systemMedia)
+      return "Video tools need Filewirl's media engine, which this build doesn't include.";
+    if (tool === "video-frames" && !engineReady)
+      return "Saving pictures from video needs Filewirl's media engine, which this build doesn't include.";
     return "";
   });
 
@@ -483,8 +499,28 @@
       case "file-split":
         o.part_bytes = Math.round(partMb * 1024 * 1024);
         break;
+      case "video-frames":
+        o.preset = videoSize;
+        if (typeof startSeconds === "number") o.start = startSeconds;
+        if (frameMode === "many") {
+          o.fps = Math.min(30, Math.max(1, Math.floor(framesPerSecond || 1)));
+          if (typeof endSeconds === "number") o.end = endSeconds;
+        }
+        break;
       case "video-convert":
-        o.preset = preset;
+        if (engineReady) {
+          o.preset = videoSize;
+          if (to !== "gif") {
+            o.quality = videoQuality;
+            if (videoMute) o.mute = true;
+            if (Number(videoBitrate) > 0) o.video_bitrate = Math.round(Number(videoBitrate));
+          }
+          if (videoFps !== "keep") o.fps = Number(videoFps);
+          if (videoRotate !== "0") o.rotate = Number(videoRotate);
+          if (videoFlip !== "none") o.flip = videoFlip;
+          const c = [videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left].map((v) => Math.max(0, Math.floor(v || 0)));
+          if (c.some((v) => v > 0)) o.crop = c;
+        } else o.preset = preset;
         if (typeof startSeconds === "number") o.start = startSeconds;
         if (typeof endSeconds === "number") o.end = endSeconds;
         break;
@@ -651,6 +687,16 @@
     fadeOut = 0;
     bitrate = 256;
     preset = "1080p";
+    videoSize = "best";
+    videoQuality = "balanced";
+    videoFps = "keep";
+    videoBitrate = "";
+    videoRotate = "0";
+    videoFlip = "none";
+    videoCrop = { top: 0, right: 0, bottom: 0, left: 0 };
+    videoMute = false;
+    frameMode = "one";
+    framesPerSecond = 1;
     similar = true;
     threshold = 6;
     pattern = "{name}";
@@ -1111,7 +1157,58 @@
               <label class="input-row">End<input placeholder="End" bind:value={end} inputmode="decimal" /></label>
             </div>
           {/if}
-          {#if tool === "video-convert"}
+          {#if tool === "video-convert" && engineReady}
+            <label class="input-row">Size<select bind:value={videoSize}>
+              <option value="best">Keep original</option>
+              {#each ["2160p", "1080p", "720p", "480p"] as size}<option value={size}>Up to {size === "2160p" ? "4K" : size}</option>{/each}
+            </select></label>
+            {#if to !== "gif"}
+              <label class="input-row">Quality<select bind:value={videoQuality}>
+                <option value="smaller">Smaller file</option>
+                <option value="balanced">Balanced</option>
+                <option value="high">High quality</option>
+              </select></label>
+              <label class="check-row"><input type="checkbox" bind:checked={videoMute} /> Remove sound</label>
+            {/if}
+            <details class="edit-disclosure">
+              <summary>More video settings</summary>
+              <label class="input-row">Frame rate<select bind:value={videoFps}>
+                <option value="keep">{to === "gif" ? "12 per second" : "Keep original"}</option>
+                {#each [10, 15, 24, 30, 60] as rate}<option value={String(rate)}>{rate} per second</option>{/each}
+              </select></label>
+              {#if to !== "gif"}<label class="input-row">Bitrate (kbps)<input bind:value={videoBitrate} inputmode="numeric" placeholder="Automatic" /></label>{/if}
+              <label class="input-row">Rotate<select bind:value={videoRotate}>
+                <option value="0">No</option><option value="90">90° right</option><option value="180">180°</option><option value="270">90° left</option>
+              </select></label>
+              <label class="input-row">Flip<select bind:value={videoFlip}>
+                <option value="none">No</option><option value="horizontal">Left to right</option><option value="vertical">Top to bottom</option>
+              </select></label>
+              <p class="help">Crop, in pixels from each edge</p>
+              <div class="files-times">
+                <label class="input-row">Top<input type="number" min="0" bind:value={videoCrop.top} /></label>
+                <label class="input-row">Bottom<input type="number" min="0" bind:value={videoCrop.bottom} /></label>
+                <label class="input-row">Left<input type="number" min="0" bind:value={videoCrop.left} /></label>
+                <label class="input-row">Right<input type="number" min="0" bind:value={videoCrop.right} /></label>
+              </div>
+            </details>
+            <p class="help">Sizes are limits: a video is never enlarged.</p>
+          {/if}
+          {#if tool === "video-frames"}
+            <label class="input-row">Save<select bind:value={frameMode}>
+              <option value="one">One picture</option>
+              <option value="many">A series of pictures</option>
+            </select></label>
+            <div class="files-times">
+              <label class="input-row">{frameMode === "one" ? "At" : "From"}<input placeholder="0:00" bind:value={start} inputmode="decimal" /></label>
+              {#if frameMode === "many"}<label class="input-row">To<input placeholder="End" bind:value={end} inputmode="decimal" /></label>{/if}
+            </div>
+            {#if frameMode === "many"}<label class="input-row">Pictures per second<input type="number" min="1" max="30" bind:value={framesPerSecond} /></label>{/if}
+            <label class="input-row">Size<select bind:value={videoSize}>
+              <option value="best">Keep original</option>
+              {#each ["1080p", "720p", "480p"] as size}<option value={size}>Up to {size}</option>{/each}
+            </select></label>
+          {/if}
+          {#if tool === "video-convert" && !engineReady}
             <label class="input-row">Quality<select bind:value={preset}>
               <option value="2160p">4K (H.264)</option>
               <option value="1080p">1080p (H.264)</option>

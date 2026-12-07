@@ -116,7 +116,7 @@ const fileLabel = (ext: string) => FILE_LABEL[ext] ?? ext.toUpperCase();
 /** What each file tool can save, mirroring the engine registry. */
 const SAVES: Record<string, string[]> = {
   "audio-convert": ["wav", "flac", "m4a", "alac", "aac", "aiff", "caf"],
-  "video-convert": ["mp4", "mov", "m4v"],
+  "video-convert": ["mp4", "mov", "m4v", "webm", "mkv", "gif"],
   "document-convert": ["pdf", "docx", "odt", "html", "md", "txt", "rtf"],
   "slides-convert": ["pdf", "docx", "odt", "html", "md", "txt", "rtf"],
   "ebook-convert": ["pdf", "docx", "odt", "html", "md", "txt", "rtf"],
@@ -141,7 +141,7 @@ function fileRoute(from: string | undefined, to: string | undefined, text: strin
   if (fk === "video") {
     if (tk === "audio") return ["mp3", "ogg", "opus", "wma"].includes(tx!) ? noMp3("video-audio") : { intent: target("video-audio", tx === "aac" ? "m4a" : tx) };
     if (to === "gif" || (tk === undefined && to && !tk)) return { notice: "Turning videos into GIFs or pictures is planned." };
-    if (tk === "video" || !to) return SAVES["video-convert"].includes(tx ?? "mp4") || !to ? { intent: target("video-convert", tx) } : { intent: { id: "video-convert", boost: 9 }, notice: `Saving ${tx!.toUpperCase()} video isn't available yet. Filewirl saves MP4, MOV and M4V.` };
+    if (tk === "video" || !to) return SAVES["video-convert"].includes(tx ?? "mp4") || !to ? { intent: target("video-convert", tx) } : { intent: { id: "video-convert", boost: 9 }, notice: `Saving ${tx!.toUpperCase()} video isn't available yet. Filewirl saves MP4, MOV, M4V, WebM, MKV and GIF.` };
   }
   if (tk === "video") return { intent: target("video-convert", tx) };
   if (fk === "audio" || tk === "audio") {
@@ -239,6 +239,7 @@ const SYNONYMS: Record<string, string[]> = {
   "archive-convert": ["repack", "zip to tar", "tar to zip", "tgz"],
   "audio-convert": ["song", "songs", "music", "sound", "podcast", "voice memo", "recording", "trim audio", "cut audio", "louder", "quieter", "volume", "normalise", "normalize", "fade", "ringtone", "mono", "stereo", "sample rate", "bitrate"],
   "audio-merge": ["join songs", "combine audio", "merge audio", "one track", "back to back", "concatenate"],
+  "video-frames": ["thumbnail from video", "screenshot from video", "extract frames", "video to images", "video still", "poster frame"],
   "video-convert": ["movie", "clip", "footage", "film", "smaller video", "compress video", "trim video", "cut video", "720p", "1080p", "4k", "hevc", "h265", "prores", "screen recording"],
   "video-audio": ["soundtrack", "sound from video", "audio from video", "music from video", "extract audio", "mp4 to mp3", "video to audio"],
   checksum: ["identical", "same file", "match", "matches", "equal", "tampered", "corrupt", "corrupted", "hash", "sha256", "sha", "verify", "integrity", "checksum", "fingerprint", "md5", "compare"],

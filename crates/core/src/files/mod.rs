@@ -28,6 +28,7 @@ mod table_edit;
 pub use sheet::{TablePreview, table_preview};
 pub use table_edit::{Filter as TableFilter, Rename as TableRename, Sort as TableSort, TableEdit};
 mod utilities;
+mod video;
 mod video_mute;
 
 pub use media::{
@@ -118,6 +119,20 @@ pub struct FileToolOptions {
     /// Video size and codec preset: `2160p`, `1080p`, `720p`, `540p`, `480p`,
     /// `hevc-1080p`, `hevc-2160p`, `hevc-best`, `best`, `medium`, `small`, `prores`.
     pub preset: Option<String>,
+    /// Video quality: `smaller`, `balanced` or `high`.
+    pub quality: Option<String>,
+    /// Video bitrate in kilobits per second.
+    pub video_bitrate: Option<u32>,
+    /// Video frames per second, or how many pictures per second to save.
+    pub fps: Option<f64>,
+    /// Turn video clockwise by 90, 180 or 270 degrees.
+    pub rotate: Option<u16>,
+    /// Mirror video `horizontal` or `vertical`.
+    pub flip: Option<String>,
+    /// Pixels to cut from a video: top, right, bottom, left.
+    pub crop: Option<Vec<u32>>,
+    /// Leave the sound out of a converted video.
+    pub mute: Option<bool>,
     /// Combine every input into one output.
     pub combine: Option<bool>,
     /// Checksum algorithm: `sha256` (default), `sha512`, `sha1` or `md5`.
@@ -402,7 +417,7 @@ pub fn family(format: &str) -> FileFamily {
         "mp3" | "m4a" | "aac" | "wav" | "flac" | "ogg" | "opus" | "aiff" | "caf" => {
             FileFamily::Audio
         }
-        "mp4" | "mov" | "m4v" | "mkv" | "webm" | "3gp" => FileFamily::Video,
+        "mp4" | "mov" | "m4v" | "mkv" | "webm" | "3gp" | "avi" => FileFamily::Video,
         "pdf" => FileFamily::Pdf,
         "jpeg" | "png" | "webp" | "gif" | "tiff" | "tif" | "bmp" | "ico" | "svg" | "avif"
         | "heic" | "heif" | "jxl" | "jp2" => FileFamily::Image,
@@ -417,7 +432,7 @@ pub const OPEN_EXTENSIONS: &[&str] = &[
     "epub", "xlsx", "xlsm", "xlsb", "xls", "ods", "pptx", "pptm", "odp", "csv", "tsv", "json",
     "jsonl", "ndjson", "yaml", "yml", "toml", "xml", "zip", "tar", "gz", "tgz", "mp3", "m4a",
     "aac", "wav", "flac", "ogg", "aiff", "aif", "caf", "mp4", "mov", "m4v", "mkv", "webm", "3gp",
-    "b64", "base64",
+    "avi", "b64", "base64",
 ];
 
 /// What each file tool reads and can save, for discovery. The engines check
@@ -457,7 +472,8 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         "sheet-merge" => (SHEETS, &["xlsx"]),
         "sheet-edit" => (SHEETS, table_edit::WRITES),
         "audio-convert" | "audio-merge" => (media::AUDIO_READS, media::AUDIO_WRITES),
-        "video-convert" => (media::VIDEO_READS, media::VIDEO_WRITES),
+        "video-convert" => (video::ENGINE_READS, video::ENGINE_WRITES),
+        "video-frames" => (video::ENGINE_READS, video::FRAME_WRITES),
         "video-audio" => (&["mp4", "mov", "m4v", "mkv", "webm"], media::AUDIO_WRITES),
         "file-report" => (&["any_regular_file"], &["csv", "txt", "json"]),
         "file-hashes" => (&["any_regular_file"], utilities::ALGORITHMS),
@@ -573,6 +589,7 @@ pub fn run_file_tool(
         "audio-convert" => media::audio_convert(&ctx, &mut done)?,
         "audio-merge" => media::audio_merge(&ctx, &mut done)?,
         "video-convert" => media::video_convert(&ctx, &mut done)?,
+        "video-frames" => video::frames(&ctx, &mut done)?,
         "video-audio" => media::video_audio(&ctx, &mut done)?,
         "file-report" => utilities::report(&ctx, &mut done)?,
         "file-hashes" => utilities::checksums(&ctx, &mut done)?,

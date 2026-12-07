@@ -1293,24 +1293,56 @@
   {
     "id": "video-convert",
     "title": "Convert video",
-    "description": "Re-encode, resize, compress or trim MP4 and MOV video (macOS).",
+    "description": "Convert, compress, resize, crop, rotate or trim video, or make a GIF.",
     "group": "Video",
     "category": "video",
     "categories": [
       "video"
     ],
     "icon": "video",
-    "keywords": "mp4 mov m4v video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut",
+    "keywords": "mp4 mov m4v webm mkv avi gif video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut crop rotate flip frame rate",
     "input_formats": [
       "mp4",
       "mov",
       "m4v",
-      "3gp"
+      "3gp",
+      "mkv",
+      "webm",
+      "avi"
     ],
     "output_formats": [
       "mp4",
       "mov",
-      "m4v"
+      "m4v",
+      "webm",
+      "mkv",
+      "gif"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "video-frames",
+    "title": "Video to pictures",
+    "description": "Save a thumbnail or a series of frames from a video as JPG or PNG.",
+    "group": "Video",
+    "category": "video",
+    "categories": [
+      "video"
+    ],
+    "icon": "video",
+    "keywords": "video thumbnail screenshot frame extract still picture poster jpg png",
+    "input_formats": [
+      "mp4",
+      "mov",
+      "m4v",
+      "3gp",
+      "mkv",
+      "webm",
+      "avi"
+    ],
+    "output_formats": [
+      "jpg",
+      "png"
     ],
     "animation": "any"
   },
