@@ -1,0 +1,33 @@
+name: Media engine
+# Builds the open-formats engine, the only profile a release may carry, and
+# checks both what it contains and that the processing tests pass with it.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/build-media-engine.sh"
+      - "scripts/check-media-engine.py"
+      - "crates/core/src/files/media.rs"
+      - "crates/core/src/files/video.rs"
+      - ".github/workflows/media-engine.yml"
+  pull_request:
+    paths:
+      - "scripts/build-media-engine.sh"
+      - "scripts/check-media-engine.py"
+      - "crates/core/src/files/media.rs"
+      - "crates/core/src/files/video.rs"
+      - ".github/workflows/media-engine.yml"
+permissions:
+  contents: read
+jobs:
+  open:
+    name: Open-formats engine
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y nasm pkg-config zlib1g-dev
+      - name: Build and check the engine
+        run: scripts/build-media-engine.sh "$RUNNER_TEMP/media-engine"
+      - name: Processing tests with this engine
+        run: FILEWIRL_MEDIA_ENGINE="$RUNNER_TEMP/media-engine/filewirl-media" cargo test --locked -p filewirl-core --lib media

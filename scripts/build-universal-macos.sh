@@ -47,6 +47,14 @@ xcrun swiftc -Osize -swift-version 6 -warnings-as-errors -target "$OTHER-apple-m
   apps/macos/Sources/*.swift -o "$WORK/Filewirl-other"
 lipo -create "$SOURCE/Contents/MacOS/Filewirl" "$WORK/Filewirl-other" -output "$APP/Contents/MacOS/Filewirl"
 lipo -create "$SOURCE/Contents/MacOS/filewirl-engine" "$CARGO_TARGET_DIR/$TARGET/release/filewirl" -output "$APP/Contents/MacOS/filewirl-engine"
+if [[ -f "$SOURCE/Contents/MacOS/filewirl-media" ]]; then
+  # Built by FILEWIRL_MEDIA_ARCH=<other> scripts/build-media-engine.sh, same profile.
+  OTHER_ENGINE="${FILEWIRL_MEDIA_ENGINE_OTHER_DIR:?Set it to a $OTHER media engine build}"
+  cmp "$OTHER_ENGINE/licenses/PROFILE.txt" "$SOURCE/Contents/Resources/media-licenses/PROFILE.txt"
+  lipo "$OTHER_ENGINE/filewirl-media" -verify_arch "$OTHER"
+  lipo -create "$SOURCE/Contents/MacOS/filewirl-media" "$OTHER_ENGINE/filewirl-media" -output "$APP/Contents/MacOS/filewirl-media"
+  codesign --force --sign - "$APP/Contents/MacOS/filewirl-media"
+fi
 STUDIO="Contents/Resources/Filewirl Studio.app"
 lipo -create "$SOURCE/$STUDIO/Contents/MacOS/filewirl-studio" "$CARGO_TARGET_DIR/$TARGET/release/filewirl-studio" -output "$APP/$STUDIO/Contents/MacOS/filewirl-studio"
 codesign --force --sign - "$APP/Contents/MacOS/filewirl-engine"
