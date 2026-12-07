@@ -1893,14 +1893,14 @@ mod tests {
             if ext == "avi" {
                 avi(&source, 10, 5);
             } else {
-                let video = if ext == "webm" { "libvpx-vp9" } else { "mpeg4" };
                 let status = engine_command()
                     .unwrap()
                     .args(["-v", "error", "-framerate", "5", "-i"])
                     .arg(dir.path().join("f%02d.png"))
                     .arg("-i")
                     .arg(&sound)
-                    .args(["-c:v", video, "-c:a", "libopus"])
+                    // Codecs every engine profile writes.
+                    .args(["-c:v", "libvpx-vp9", "-c:a", "libopus"])
                     .arg(&source)
                     .status()
                     .unwrap();
@@ -1915,7 +1915,7 @@ mod tests {
                 "video-convert",
                 vec![source.clone()],
                 FileToolOptions {
-                    to: Some("mp4".into()),
+                    to: Some("webm".into()),
                     name: Some(format!("{ext} converted")),
                     ..Default::default()
                 },
