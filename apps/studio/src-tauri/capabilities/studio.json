@@ -36,6 +36,7 @@
     "allow-open-wirl-settings",
     "allow-open-author-page",
     "allow-app-version",
+    "allow-audio-outputs",
     "allow-check-for-updates",
     "allow-open-filewirl-page",
     "allow-download-update",

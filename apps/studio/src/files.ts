@@ -66,7 +66,7 @@ export const fileFamilies: FileFamily[] = [
     title: "Audio",
     icon: "audio",
     category: "audio",
-    description: "Convert, trim, join, normalise and fade audio. Decoding, WAV and FLAC are built in; AAC, ALAC, AIFF and CAF use the encoders built into macOS.",
+    description: "Convert, trim, join, normalise and fade audio. Save as WAV, FLAC, MP3, Opus, AAC and more, depending on this computer.",
     extensions: ["mp3", "m4a", "aac", "wav", "flac", "ogg", "aiff", "aif", "caf", "mp4", "mov", "m4v", "mkv", "webm"],
   },
   {
@@ -133,6 +133,8 @@ export const formatLabel = (f: string) =>
     "7z": "7Z (7-Zip)",
     wav: "WAV",
     flac: "FLAC",
+    mp3: "MP3",
+    opus: "Opus",
     m4a: "M4A (AAC)",
     alac: "Apple Lossless (M4A)",
     aac: "AAC (ADTS)",

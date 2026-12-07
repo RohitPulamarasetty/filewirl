@@ -6,7 +6,7 @@ name: Desktop packages
 on:
   workflow_dispatch:
   pull_request:
-    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*"]
+    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "crates/core/src/files/media.rs"]
 permissions:
   contents: read
 concurrency:
@@ -35,12 +35,35 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y nasm libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev rpm xvfb xauth dbus-x11 file
+          sudo apt-get install --no-install-recommends -y nasm yasm zlib1g-dev pkg-config libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev rpm xvfb xauth dbus-x11 file
       - name: Install NASM (Windows)
         if: runner.os == 'Windows'
         run: |
           choco install nasm -y --no-progress
           echo "C:\\Program Files\\NASM" >> "$GITHUB_PATH"
+      - name: Restore the media engine
+        id: media
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            media-engine
+            media-sources
+          key: media-${{ matrix.os }}-${{ hashFiles('scripts/build-media-engine.sh') }}
+      - name: Build the media engine (Linux)
+        if: runner.os == 'Linux' && steps.media.outputs.cache-hit != 'true'
+        run: scripts/build-media-engine.sh media-engine media-sources
+      - name: Set up MSYS2 (Windows)
+        if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        with:
+          msystem: MINGW64
+          install: >-
+            make diffutils tar xz curl
+            mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm mingw-w64-x86_64-pkgconf mingw-w64-x86_64-zlib
+      - name: Build the media engine (Windows)
+        if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
+        shell: msys2 {0}
+        run: scripts/build-media-engine.sh media-engine media-sources
       - name: Build frontend and engine
         run: |
           npm ci --prefix apps/studio --ignore-scripts --no-audit --no-fund
@@ -49,6 +72,12 @@ jobs:
           EXT=""; [[ "$RUNNER_OS" == Windows ]] && EXT=".exe"
           mkdir -p apps/studio/src-tauri/binaries
           cp "target/release/filewirl$EXT" "apps/studio/src-tauri/binaries/filewirl-engine-${{ matrix.triple }}$EXT"
+          cp "media-engine/filewirl-media$EXT" "apps/studio/src-tauri/binaries/filewirl-media-${{ matrix.triple }}$EXT"
+      - name: Test the Rust engine against the media engine
+        run: |
+          EXT=""; [[ "$RUNNER_OS" == Windows ]] && EXT=".exe"
+          export FILEWIRL_MEDIA_ENGINE="$PWD/media-engine/filewirl-media$EXT"
+          cargo test --locked -p filewirl-core --lib media
       - name: Install the Tauri packager
         run: npm install --prefix "$RUNNER_TEMP/tauri-cli" @tauri-apps/cli@2.13.0 --ignore-scripts --no-audit --no-fund
       - name: Build packages
@@ -58,9 +87,11 @@ jobs:
           import json
           print(json.dumps({"bundle": {
               "active": True,
-              "externalBin": ["binaries/filewirl-engine"],
+              "externalBin": ["binaries/filewirl-engine", "binaries/filewirl-media"],
               "icon": ["../../../assets/brand/filewirl-512.png", "../../../assets/brand/filewirl.ico"],
-              "resources": {"../../../LICENSE": "LICENSE", "../../../NOTICE": "NOTICE"},
+              "resources": {"../../../LICENSE": "LICENSE", "../../../NOTICE": "NOTICE",
+                            "../../../media-engine/licenses": "media-licenses",
+                            "../../../assets/licenses/MEDIA-ENGINE.md": "media-licenses/MEDIA-ENGINE.md"},
               "windows": {
                   "webviewInstallMode": {"type": "embedBootstrapper"},
                   "nsis": {"installMode": "currentUser", "displayLanguageSelector": False},
@@ -85,6 +116,9 @@ jobs:
           sudo apt-get install -y ./out/*.deb
           dpkg -L filewirl-studio | grep -E 'filewirl-(studio|engine)$'
           /usr/bin/filewirl-engine --version
+          python3 -c "import wave; w=wave.open('tone.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes(bytes(88200)); w.close()"
+          mkdir -p made && /usr/bin/filewirl-engine tool audio-convert tone.wav --to mp3 --output-dir made
+          test -s made/*.mp3
           set +e
           xvfb-run -a timeout 20 dbus-run-session -- /usr/bin/filewirl-studio
           code=$?
@@ -104,6 +138,10 @@ jobs:
           # The installer may start the app itself; stop it so the check below is deterministic.
           Get-Process filewirl-studio -ErrorAction SilentlyContinue | Stop-Process -Force
           & "$dir/filewirl-engine.exe" --version
+          python -c "import wave; w=wave.open('tone.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes(bytes(88200)); w.close()"
+          New-Item -ItemType Directory made | Out-Null
+          & "$dir/filewirl-engine.exe" tool audio-convert tone.wav --to mp3 --output-dir made
+          if (-not (Get-ChildItem made/*.mp3 | Where-Object Length -gt 0)) { throw 'The installed app did not write an MP3' }
           $p = Start-Process -FilePath "$dir/filewirl-studio.exe" -PassThru
           Start-Sleep 15
           if ($p.HasExited) { throw "Studio exited early with code $($p.ExitCode)" }
@@ -116,4 +154,13 @@ jobs:
         with:
           name: filewirl-studio-${{ matrix.triple }}
           path: out/*
+          retention-days: 14
+      # LGPL: the exact sources travel with any build that contains the engine.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: runner.os == 'Linux'
+        with:
+          name: filewirl-media-engine-sources
+          path: |
+            media-sources/*
+            scripts/build-media-engine.sh
           retention-days: 14

@@ -125,6 +125,20 @@ fn engine_candidates(executable: &Path) -> Vec<PathBuf> {
     paths
 }
 
+/// The media engine ships beside the worker that runs the conversions.
+pub fn media_engine_installed() -> bool {
+    let name = if cfg!(windows) {
+        "filewirl-media.exe"
+    } else {
+        "filewirl-media"
+    };
+    std::env::current_exe().is_ok_and(|executable| {
+        engine_candidates(&executable)
+            .iter()
+            .any(|worker| worker.is_file() && worker.with_file_name(name).is_file())
+    })
+}
+
 pub fn desktop_host_bundle() -> Option<PathBuf> {
     #[cfg(target_os = "macos")]
     {

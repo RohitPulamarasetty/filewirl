@@ -30,7 +30,9 @@ pub use table_edit::{Filter as TableFilter, Rename as TableRename, Sort as Table
 mod utilities;
 mod video_mute;
 
-pub use media::{MediaInfo, system_media_available};
+pub use media::{
+    MediaInfo, audio_outputs_with, available_audio_outputs, media_engine, system_media_available,
+};
 
 /// Inputs read into memory are bounded; archives and media stream instead.
 pub(crate) const MAX_IN_MEMORY: u64 = 2 * 1024 * 1024 * 1024;

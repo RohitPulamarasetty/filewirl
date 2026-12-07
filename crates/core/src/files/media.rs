@@ -29,7 +29,9 @@ use symphonia::core::{
 pub(crate) const AUDIO_READS: &[&str] = &[
     "mp3", "m4a", "aac", "wav", "flac", "ogg", "aiff", "caf", "mp4", "mov", "m4v", "mkv", "webm",
 ];
-pub(crate) const AUDIO_WRITES: &[&str] = &["wav", "flac", "m4a", "alac", "aac", "aiff", "caf"];
+pub(crate) const AUDIO_WRITES: &[&str] = &[
+    "wav", "flac", "mp3", "opus", "m4a", "alac", "aac", "aiff", "caf",
+];
 pub(crate) const VIDEO_READS: &[&str] = &["mp4", "mov", "m4v", "3gp"];
 pub(crate) const VIDEO_WRITES: &[&str] = &["mp4", "mov", "m4v"];
 
@@ -38,6 +40,86 @@ pub fn system_media_available() -> bool {
     cfg!(target_os = "macos")
         && Path::new("/usr/bin/afconvert").exists()
         && Path::new("/usr/bin/avconvert").exists()
+}
+
+/// Filewirl's own media engine (a minimal LGPL FFmpeg build), shipped beside
+/// this program. Nothing on PATH is ever used.
+pub fn media_engine() -> Option<PathBuf> {
+    // Development builds and tests may point at a locally built engine.
+    #[cfg(debug_assertions)]
+    if let Some(path) = std::env::var_os("FILEWIRL_MEDIA_ENGINE") {
+        return Some(PathBuf::from(path)).filter(|p| p.is_file());
+    }
+    let name = if cfg!(windows) {
+        "filewirl-media.exe"
+    } else {
+        "filewirl-media"
+    };
+    Some(std::env::current_exe().ok()?.with_file_name(name)).filter(|p| p.is_file())
+}
+
+/// The audio formats this computer can actually write.
+pub fn available_audio_outputs() -> Vec<&'static str> {
+    audio_outputs_with(media_engine().is_some())
+}
+
+/// As above, for a host that knows where its worker's media engine is.
+pub fn audio_outputs_with(engine: bool) -> Vec<&'static str> {
+    let system = system_media_available();
+    AUDIO_WRITES
+        .iter()
+        .copied()
+        .filter(|to| match *to {
+            "wav" | "flac" => true,
+            "mp3" | "opus" => engine,
+            "caf" => system,
+            _ => system || engine,
+        })
+        .collect()
+}
+
+fn engine_args(to: &str, bits: u16, bitrate: Option<u32>) -> Vec<String> {
+    let rate = |default: u32| format!("{}k", bitrate.unwrap_or(default));
+    let codec: Vec<String> = match to {
+        "mp3" => vec!["libmp3lame".into(), "-b:a".into(), rate(192)],
+        "opus" => vec!["libopus".into(), "-b:a".into(), rate(128)],
+        "m4a" | "aac" => vec!["aac".into(), "-b:a".into(), rate(256)],
+        "alac" => vec!["alac".into()],
+        "aiff" => vec![if bits == 24 { "pcm_s24be" } else { "pcm_s16be" }.into()],
+        _ => return Vec::new(),
+    };
+    std::iter::once("-c:a".to_string()).chain(codec).collect()
+}
+
+/// Run the media engine on local files only. Paths are passed as separate
+/// arguments with a `file:` prefix, so a name can't be read as an option or URL.
+fn run_engine(
+    input: &Path,
+    options: &[String],
+    output: Option<&Path>,
+    cancel: &Cancellation,
+) -> Result<(), Error> {
+    let engine = media_engine().ok_or_else(|| {
+        Error::CodecUnavailable("Filewirl's media engine isn't installed.".into())
+    })?;
+    let local = |path: &Path| {
+        let mut value = std::ffi::OsString::from("file:");
+        value.push(path);
+        value
+    };
+    let mut args: Vec<std::ffi::OsString> = ["-hide_banner", "-nostdin", "-v", "error", "-y"]
+        .map(Into::into)
+        .to_vec();
+    args.extend(["-protocol_whitelist".into(), "file".into(), "-i".into()]);
+    args.push(local(input));
+    args.extend(options.iter().map(Into::into));
+    match output {
+        Some(path) => args.push(local(path)),
+        // Decode everything and discard it, to check a file.
+        None => args.extend(["-f".into(), "null".into(), "-".into()]),
+    }
+    let refs: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_os_str()).collect();
+    run_tool(&engine, &refs, cancel)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -519,7 +601,11 @@ fn extension_for(to: &str) -> &str {
 }
 
 /// Run a system tool, cancellable, with no inherited input or output.
-fn run_tool(program: &str, args: &[&std::ffi::OsStr], cancel: &Cancellation) -> Result<(), Error> {
+fn run_tool(
+    program: impl AsRef<std::ffi::OsStr>,
+    args: &[&std::ffi::OsStr],
+    cancel: &Cancellation,
+) -> Result<(), Error> {
     let mut child = Command::new(program)
         .args(args)
         .stdin(Stdio::null())
@@ -527,9 +613,7 @@ fn run_tool(program: &str, args: &[&std::ffi::OsStr], cancel: &Cancellation) -> 
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|_| {
-            Error::CodecUnavailable(
-                "The system media encoder isn't available on this computer.".into(),
-            )
+            Error::CodecUnavailable("The media encoder isn't available on this computer.".into())
         })?;
     loop {
         if cancel.check().is_err() {
@@ -552,7 +636,7 @@ fn run_tool(program: &str, args: &[&std::ffi::OsStr], cancel: &Cancellation) -> 
                 .trim()
                 .to_string();
             return Err(Error::InvalidInput(format!(
-                "The system encoder couldn't convert this file: {line}"
+                "The encoder couldn't convert this file: {line}"
             )));
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -719,11 +803,38 @@ fn finish_audio(
         ctx.publish_stage(done, staged, input, "flac", name)?;
         return Ok(());
     }
-    if !system_media_available() {
+    if !available_audio_outputs().contains(&to) {
         return Err(Error::CodecUnavailable(format!(
-            "Saving {} needs the system audio encoder, which is available on macOS today. WAV and FLAC work everywhere.",
+            "Saving {} isn't available on this computer. WAV and FLAC work everywhere.",
             to.to_uppercase()
         )));
+    }
+    // macOS keeps using its own encoders; the engine fills the gaps.
+    if !system_media_available() || matches!(to, "mp3" | "opus") {
+        let mut staged = ctx.stage(input)?;
+        let extension = extension_for(to);
+        // The staged name has no extension, so name the container explicitly.
+        let container = match to {
+            "mp3" => "mp3",
+            "opus" => "opus",
+            "m4a" | "alac" => "ipod",
+            "aac" => "adts",
+            _ => "aiff",
+        };
+        let mut options = engine_args(to, bits, ctx.options().bitrate);
+        options.extend([
+            "-map_metadata".into(),
+            "-1".into(),
+            "-f".into(),
+            container.into(),
+        ]);
+        run_engine(wav.path(), &options, Some(staged.path()), ctx.cancel)?;
+        if staged.as_file_mut().metadata()?.len() == 0 {
+            return Err(Error::InvalidOutput);
+        }
+        run_engine(staged.path(), &[], None, ctx.cancel).map_err(|_| Error::InvalidOutput)?;
+        ctx.publish_stage(done, staged, input, extension, name)?;
+        return Ok(());
     }
     let ext = extension_for(to);
     let directory = std::fs::canonicalize(ctx.directory(input)?)?;
@@ -1302,20 +1413,26 @@ mod tests {
         assert!((seconds - 1.5).abs() < 0.01, "{seconds}");
     }
     #[test]
-    fn rejects_bad_settings_and_mp3_output() {
+    fn rejects_bad_settings_and_unavailable_formats() {
         let dir = tempfile::tempdir().unwrap();
         let a = tone(dir.path(), "a.wav", 8_000, 1, 0.1);
-        assert!(
-            run(&request(
-                "audio-convert",
-                vec![a.clone()],
-                FileToolOptions {
-                    to: Some("mp3".into()),
-                    ..Default::default()
-                }
-            ))
-            .is_err()
-        );
+        // MP3 needs the media engine; Ogg output is not offered at all.
+        for to in ["mp3", "ogg"] {
+            if to == "mp3" && media_engine().is_some() {
+                continue;
+            }
+            assert!(
+                run(&request(
+                    "audio-convert",
+                    vec![a.clone()],
+                    FileToolOptions {
+                        to: Some(to.into()),
+                        ..Default::default()
+                    }
+                ))
+                .is_err()
+            );
+        }
         assert!(
             run(&request(
                 "audio-convert",
@@ -1393,6 +1510,33 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(samples(&done.outputs[0].path), samples(&src));
+    }
+
+    #[test]
+    fn media_engine_formats_when_available() {
+        if media_engine().is_none() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        // A name that would be taken for an option or a protocol without `file:`.
+        let src = tone(dir.path(), "-y concat:été.wav", 44_100, 2, 1.0);
+        for to in ["mp3", "opus"] {
+            let done = run(&request(
+                "audio-convert",
+                vec![src.clone()],
+                FileToolOptions {
+                    to: Some(to.into()),
+                    bitrate: Some(96),
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
+            let out = &done.outputs[0].path;
+            assert_eq!(out.extension().unwrap(), to);
+            let size = std::fs::metadata(out).unwrap().len();
+            // About 96 kbit/s for one second.
+            assert!((4_000..30_000).contains(&size), "{to} {size}");
+        }
     }
 
     #[test]

@@ -151,11 +151,15 @@
   let destination = $state<"originals" | "folder">("originals");
   let directory = $state<{ id: string; name: string } | null>(null);
 
+  /** What this installation can write; the safe minimum until it answers. */
+  let audioOutputs = $state<string[]>(["wav", "flac"]);
+  void invoke<string[]>("audio_outputs").then((list) => { if (Array.isArray(list) && list.length) audioOutputs = list; }).catch(() => {});
+
   const mediaTools = ["audio-convert", "audio-merge", "video-convert", "video-audio"];
   /** Formats offered for the current tool, without those this computer can't encode. */
   const targets = $derived(
     (current?.output_formats ?? []).filter(
-      (f) => systemMedia || !mediaTools.includes(tool) || f === "wav" || f === "flac" || tool === "video-convert",
+      (f) => !mediaTools.includes(tool) || tool === "video-convert" || audioOutputs.includes(f),
     ),
   );
   const defaults: Record<string, string> = {
@@ -411,7 +415,7 @@
         if (sampleRate !== "keep") o.sample_rate = Number(sampleRate);
         if (fadeIn) o.fade_in = fadeIn;
         if (fadeOut) o.fade_out = fadeOut;
-        if (to === "m4a" || to === "aac") o.bitrate = bitrate;
+        if (["m4a", "aac", "mp3", "opus"].includes(to)) o.bitrate = bitrate;
         if (tool === "audio-convert" && multi && combine) o.combine = true;
         if (tool === "audio-merge") {
           delete o.start;
@@ -1003,7 +1007,7 @@
             <p class="help">Sizes are limits: a video is never enlarged.</p>
           {/if}
           {#if tool === "audio-convert" || tool === "audio-merge" || tool === "video-audio"}
-            {#if to === "m4a" || to === "aac"}
+            {#if ["m4a", "aac", "mp3", "opus"].includes(to)}
               <label class="input-row">Bitrate<select bind:value={bitrate}>{#each [96, 128, 192, 256, 320] as b}<option value={b}>{b} kbps</option>{/each}</select></label>
             {/if}
             <details class="edit-disclosure">
@@ -1019,7 +1023,7 @@
                 <label class="input-row">Fade out<input type="number" min="0" max="600" step="0.5" bind:value={fadeOut} /><span class="value">s</span></label>
               {/if}
             </details>
-            {#if !systemMedia}<p class="help">This computer saves audio as WAV or FLAC. AAC, ALAC, AIFF and CAF use the encoders built into macOS.</p>{/if}
+            {#if !audioOutputs.includes("mp3")}<p class="help">MP3 and Opus need Filewirl’s media engine, which this build doesn’t include.</p>{/if}
           {/if}
           {#if tool === "file-hashes" || tool === "hash-verify"}
             <p class="help">{tool === "file-hashes" ? "Saves a list that shasum, sha256sum and Filewirl can check later. SHA-256 is the safest choice; MD5 and SHA-1 only match older lists." : "Choose a .sha256, .md5 or SHA256SUMS list. The files it names are checked in the same folder."}</p>
