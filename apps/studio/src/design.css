@@ -3864,6 +3864,25 @@ h1[tabindex="-1"]:focus,
     margin-bottom: 10px;
   }
 }
+/* Short windows (720 px) still show every category and History. */
+@media (max-height: 760px) {
+  .sidebar button {
+    min-height: 26px;
+    padding-block: 2px;
+  }
+  .nav-caption {
+    margin-top: 6px;
+  }
+}
+/* Settings choices are shown whole; a long one takes its own line. */
+.inspector .input-row select {
+  width: auto;
+  min-width: 135px;
+  max-width: 100%;
+}
+.export-actions .export-problem {
+  margin: 0 0 var(--s-2);
+}
 
 /* File utilities: folder choice, rename preview and duplicate lists -------- */
 .empty-actions {
