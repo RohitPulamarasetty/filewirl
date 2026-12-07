@@ -40,7 +40,7 @@ fetch libvpx-1.15.2.tar.gz 26fcd3db88045dee380e581862a6ef106f49b74b6396ee95c2993
 PLATFORM=()
 case "$(uname -s)" in
   Darwin) PLATFORM=(--enable-videotoolbox --enable-encoder=h264_videotoolbox,hevc_videotoolbox) ;;
-  MINGW*|MSYS*) PLATFORM=(--enable-mediafoundation --enable-encoder=h264_mf --extra-ldflags=-static) ;;
+  MINGW*|MSYS*) PLATFORM=(--enable-mediafoundation --enable-d3d11va --enable-encoder=h264_mf --extra-ldflags=-static) ;;
 esac
 
 cd "$WORK/ffmpeg-8.1.4"
