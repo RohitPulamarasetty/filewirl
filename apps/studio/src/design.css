@@ -2461,6 +2461,25 @@ h1[tabindex="-1"]:focus,
   width: 100%;
   margin-top: var(--s-2);
 }
+/* The primary action stays in reach while long settings scroll above it. */
+.pdf-settings .run-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 0 calc(-1 * var(--s-4)) calc(-1 * var(--s-3));
+  padding: 0 var(--s-4) var(--s-3);
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  background: var(--surface);
+}
+.settings-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+.settings-head .text-link {
+  min-height: 24px;
+}
 .pdf-problem {
   margin: var(--s-3) 0 0;
 }
