@@ -339,6 +339,137 @@ pub(super) async fn preview_table(
     .map_err(|_| "The preview ended unexpectedly.".to_owned())?
 }
 
+/// The path behind an id the page may preview: a chosen file or a result of
+/// this session. The page never names a path.
+pub(super) fn previewable(state: &Workspace, id: &str) -> Option<PathBuf> {
+    let inner = state.inner.lock().unwrap();
+    inner
+        .documents
+        .iter()
+        .find(|d| d.id == id)
+        .map(|d| &d.path)
+        .or_else(|| inner.outputs.get(id))
+        .filter(|path| media_type(path).is_some())
+        .cloned()
+}
+
+/// Facts, a still picture and a waveform, made by the engine for files the
+/// window can't play and for the trim bar.
+#[tauri::command]
+pub(super) async fn media_preview(
+    state: State<'_, Workspace>,
+    id: String,
+    at: Option<f64>,
+    waveform: bool,
+) -> Result<filewirl_core::files::MediaPreview, String> {
+    let path = previewable(&state, &id).ok_or("This preview expired.")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        runner::media_preview(&path, at, waveform, &ActiveJob::default())
+    })
+    .await
+    .map_err(|_| "The preview ended unexpectedly.".to_owned())?
+}
+
+/// Content types the preview scheme serves; every other file is refused.
+fn media_type(path: &std::path::Path) -> Option<&'static str> {
+    Some(
+        match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+            "mp4" => "video/mp4",
+            "m4v" => "video/x-m4v",
+            "mov" => "video/quicktime",
+            "3gp" => "video/3gpp",
+            "mkv" => "video/x-matroska",
+            "webm" => "video/webm",
+            "avi" => "video/x-msvideo",
+            "mp3" => "audio/mpeg",
+            "m4a" => "audio/mp4",
+            "aac" => "audio/aac",
+            "wav" => "audio/wav",
+            "flac" => "audio/flac",
+            "ogg" | "opus" => "audio/ogg",
+            "aiff" | "aif" => "audio/aiff",
+            "caf" => "audio/x-caf",
+            "gif" => "image/gif",
+            "png" => "image/png",
+            "jpg" | "jpeg" => "image/jpeg",
+            _ => return None,
+        },
+    )
+}
+
+/// The most bytes one ranged reply carries, so long videos stream in pieces.
+const RANGE_BYTES: u64 = 4 * 1024 * 1024;
+/// The most a request without a range may load, such as an animated GIF.
+const WHOLE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// The first and last byte of a `Range: bytes=…` header within `length`.
+fn byte_range(header: &str, length: u64) -> Option<(u64, u64)> {
+    let (first, last) = header.strip_prefix("bytes=")?.split_once('-')?;
+    let last_byte = length.checked_sub(1)?;
+    let (start, end) = if first.is_empty() {
+        let suffix: u64 = last.parse().ok().filter(|n| *n > 0)?;
+        (length.saturating_sub(suffix), last_byte)
+    } else {
+        let start: u64 = first.parse().ok()?;
+        let end = if last.is_empty() {
+            last_byte
+        } else {
+            last.parse::<u64>().ok()?.min(last_byte)
+        };
+        (start, end)
+    };
+    (start <= end && start <= last_byte).then(|| (start, end.min(start + RANGE_BYTES - 1)))
+}
+
+/// One reply of the `filewirl-media:` scheme for an already authorised file.
+pub(super) fn serve_media(
+    path: &std::path::Path,
+    range: Option<&str>,
+) -> tauri::http::Response<Vec<u8>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let status = |code: u16| {
+        let mut response = tauri::http::Response::new(Vec::new());
+        *response.status_mut() = tauri::http::StatusCode::from_u16(code).unwrap_or_default();
+        response
+    };
+    let Some(kind) = media_type(path) else {
+        return status(404);
+    };
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return status(404);
+    };
+    let Ok(length) = file.metadata().map(|m| m.len()) else {
+        return status(404);
+    };
+    let part = match range {
+        Some(header) => match byte_range(header, length) {
+            Some(part) => Some(part),
+            None => return status(416),
+        },
+        None if length > WHOLE_BYTES => return status(413),
+        None => None,
+    };
+    let (start, size) = part.map_or((0, length), |(a, b)| (a, b - a + 1));
+    let mut body = Vec::new();
+    if file.seek(SeekFrom::Start(start)).is_err()
+        || file.take(size).read_to_end(&mut body).is_err()
+        || body.len() as u64 != size
+    {
+        return status(500);
+    }
+    let mut response = tauri::http::Response::builder()
+        .status(if part.is_some() { 206 } else { 200 })
+        .header("Content-Type", kind)
+        .header("Content-Length", size)
+        .header("Accept-Ranges", "bytes")
+        .header("X-Content-Type-Options", "nosniff")
+        .header("Cache-Control", "no-store");
+    if let Some((a, b)) = part {
+        response = response.header("Content-Range", format!("bytes {a}-{b}/{length}"));
+    }
+    response.body(body).unwrap_or_else(|_| status(500))
+}
+
 /// Runs one file tool on the chosen files, in the order given.
 #[tauri::command]
 pub(super) async fn run_file_tool(
@@ -529,6 +660,38 @@ mod tests {
         for name in ["a.png", "b.pdf", "c", "d.exe"] {
             assert!(!is_other_file(std::path::Path::new(name)), "{name}");
         }
+    }
+    #[test]
+    fn preview_ranges_stay_inside_the_file() {
+        assert_eq!(byte_range("bytes=0-1", 10), Some((0, 1)));
+        assert_eq!(byte_range("bytes=4-", 10), Some((4, 9)));
+        assert_eq!(byte_range("bytes=-3", 10), Some((7, 9)));
+        assert_eq!(byte_range("bytes=8-99", 10), Some((8, 9)));
+        for bad in [
+            "bytes=10-",
+            "bytes=5-4",
+            "bytes=-0",
+            "items=0-1",
+            "bytes=a-",
+        ] {
+            assert_eq!(byte_range(bad, 10), None, "{bad}");
+        }
+        assert_eq!(byte_range("bytes=0-", 0), None);
+        assert_eq!(byte_range("bytes=0-", 1 << 30), Some((0, RANGE_BYTES - 1)));
+    }
+    #[test]
+    fn preview_serves_only_media() {
+        let dir = tempfile::tempdir().unwrap();
+        let clip = dir.path().join("a.mp4");
+        let notes = dir.path().join("a.txt");
+        std::fs::write(&clip, b"0123456789").unwrap();
+        std::fs::write(&notes, b"private").unwrap();
+        let part = serve_media(&clip, Some("bytes=2-4"));
+        assert_eq!(part.status(), 206);
+        assert_eq!(part.body(), b"234");
+        assert_eq!(part.headers()["Content-Range"], "bytes 2-4/10");
+        assert_eq!(serve_media(&clip, None).body().len(), 10);
+        assert_eq!(serve_media(&notes, None).status(), 404);
     }
     #[test]
     fn saved_results_hide_paths() {

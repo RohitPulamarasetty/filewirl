@@ -341,11 +341,36 @@ fn encode(
     )))
 }
 
-/// Length and height when the container says so (MP4 family only).
-fn source(input: &Path) -> (f64, u32) {
-    mp4_info(input).map_or((0.0, 1080), |i| {
-        (i.seconds, if i.height == 0 { 1080 } else { i.height })
-    })
+/// Length and picture height of the source: from the MP4 boxes, or from the
+/// engine's header summary for MKV, WebM, AVI and anything else it reads.
+/// A length of 0 means unknown, so no percentage is reported.
+pub(crate) fn source(input: &Path) -> (f64, u32) {
+    if let Ok(i) = mp4_info(input)
+        && i.seconds > 0.0
+        && i.height > 0
+    {
+        return (i.seconds, i.height);
+    }
+    let text = header(input).unwrap_or_default();
+    let height = summary(&text)
+        .iter()
+        .find(|(name, _)| name == "Video")
+        .and_then(|(_, v)| v.split_once(" × "))
+        .and_then(|(_, rest)| rest.split(' ').next()?.parse().ok());
+    (duration(&text).unwrap_or(0.0), height.unwrap_or(1080))
+}
+
+/// Seconds from the summary's `Duration: 00:01:02.50` line.
+pub(crate) fn duration(text: &str) -> Option<f64> {
+    let line = text
+        .lines()
+        .find_map(|l| l.trim_start().strip_prefix("Duration: "))?;
+    let mut parts = line.split(',').next()?.split(':');
+    let mut total = 0.0;
+    for _ in 0..3 {
+        total = total * 60.0 + parts.next()?.trim().parse::<f64>().ok()?;
+    }
+    Some(total).filter(|t| t.is_finite() && *t > 0.0)
 }
 
 pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> Result<(), Error> {
@@ -508,6 +533,11 @@ pub(crate) fn frames(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
 /// Duration, picture and sound of any video the engine reads, from its header
 /// summary. `None` when there is no engine or it can't read the file.
 pub(crate) fn describe(path: &Path) -> Option<Vec<(String, String)>> {
+    Some(summary(&header(path)?)).filter(|d| !d.is_empty())
+}
+
+/// The engine's description of a file's container and streams.
+pub(crate) fn header(path: &Path) -> Option<String> {
     use std::io::Read;
     let mut input = std::ffi::OsString::from("file:");
     input.push(path);
@@ -532,7 +562,7 @@ pub(crate) fn describe(path: &Path) -> Option<Vec<(String, String)>> {
     let _ = child.kill();
     let _ = child.wait();
     read.ok()?;
-    Some(summary(&String::from_utf8_lossy(&text))).filter(|d| !d.is_empty())
+    Some(String::from_utf8_lossy(&text).into_owned())
 }
 
 fn summary(text: &str) -> Vec<(String, String)> {
@@ -605,6 +635,8 @@ mod tests {
   Stream #0:1: Audio: opus, 48000 Hz, stereo, fltp (default)
   Stream #0:2: Video: png (png / 0x20676E70), rgba, 300x300 (attached pic)
 ";
+        assert_eq!(duration(text), Some(62.5));
+        assert_eq!(duration("  Duration: N/A, bitrate: N/A"), None);
         let found = summary(text);
         let pairs: Vec<(&str, &str)> = found
             .iter()

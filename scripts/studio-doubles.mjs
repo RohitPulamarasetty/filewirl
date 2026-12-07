@@ -12,6 +12,7 @@ export function studioDoubles({ preview, welcome = false }) {
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: "studio" }, currentWebview: { label: "studio" } },
     transformCallback: () => 1,
+    convertFileSrc: (id, scheme) => `${scheme}://localhost/${encodeURIComponent(id)}`,
     unregisterCallback: () => {},
     invoke: async (command, args) => {
       // No native zoom here: the preview falls back to CSS zoom.
@@ -35,6 +36,8 @@ export function studioDoubles({ preview, welcome = false }) {
       if (command === "plugin:window|is_focused") return true;
       if (command === "app_version") return "0.1.0-preview.2";
       if (command === "audio_outputs") return ["wav", "flac", "mp3", "opus", "m4a", "alac", "aac", "aiff", "caf"];
+      if (command === "video_outputs") return ["mp4", "mov", "m4v", "webm", "mkv", "gif"];
+      if (command === "media_preview") return { seconds: 62.5, details: [["Duration", "01:02"]], frame: null, peaks: Array.from({ length: 200 }, (_, i) => (i * 37) % 255) };
       if (command === "check_for_updates")
         return { current: "0.1.0-preview.2", newer: true, latest: { tag: "v0.1.0-preview.3", name: "Filewirl 0.1.0 Preview 3", published: "2026-12-05", prerelease: true, notes: "Readable settings in every tool.\nSpreadsheet and document tools open files again.\nUpdate checks and a new About page.", installer: { name: "Filewirl-0.1.0-preview.3-universal.dmg", bytes: 41_200_000 } }, installable: false, blocker: "This build can’t verify updates yet." };
       if (command === "update_status") return null;

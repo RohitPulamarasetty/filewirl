@@ -1017,6 +1017,7 @@ fn worker(cancel: &Cancellation) -> ExitCode {
         Some("file_tool") => return file_tool_worker(&bytes, cancel),
         Some("file_inspect") => return file_inspect_worker(&bytes, cancel),
         Some("table_preview") => return table_preview_worker(&bytes),
+        Some("media_preview") => return media_preview_worker(&bytes, cancel),
         _ => {}
     }
     if serde_json::from_slice::<Value>(&bytes).is_ok_and(|value| value.get("operation").is_some()) {
@@ -1203,6 +1204,37 @@ fn table_preview_worker(bytes: &[u8]) -> ExitCode {
         request.max_rows,
         request.max_columns,
     ) {
+        Ok(preview) => {
+            emit(&json!({"protocol":1,"event":"completed","result":preview}));
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail(e.code(), &e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MediaPreviewRequest {
+    protocol: u8,
+    #[allow(dead_code)]
+    operation: String,
+    path: std::path::PathBuf,
+    #[serde(default)]
+    at: Option<f64>,
+    #[serde(default)]
+    waveform: bool,
+}
+
+/// Facts, a still picture and a waveform for one audio or video file.
+fn media_preview_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
+    let request: MediaPreviewRequest = match serde_json::from_slice(bytes) {
+        Ok(v) => v,
+        Err(_) => return fail("invalid_request", "Expected a media file to preview."),
+    };
+    if request.protocol != 1 {
+        return fail("protocol_version", "Unsupported worker protocol version.");
+    }
+    match filewirl_core::files::media_preview(&request.path, request.at, request.waveform, cancel) {
         Ok(preview) => {
             emit(&json!({"protocol":1,"event":"completed","result":preview}));
             ExitCode::SUCCESS

@@ -41,6 +41,7 @@
     "allow-check-for-updates",
     "allow-open-filewirl-page",
     "allow-download-update",
+    "allow-update-progress",
     "allow-update-status",
     "allow-set-install-on-quit",
     "allow-install-update",
@@ -81,6 +82,7 @@
     "allow-remove-document",
     "allow-enable-file-drop",
     "allow-subscribe-file-drop",
-    "allow-run-file-tool"
+    "allow-run-file-tool",
+    "allow-media-preview"
   ]
 }

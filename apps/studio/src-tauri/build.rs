@@ -1,5 +1,14 @@
 fn main() {
     println!("cargo:rerun-if-env-changed=FILEWIRL_RELEASE");
+    // The update-testing feature points a build at a local feed and a throwaway
+    // key. Refuse to compile it into anything that could pass for a release.
+    if std::env::var_os("CARGO_FEATURE_UPDATE_TESTING").is_some() {
+        let release = std::env::var("FILEWIRL_RELEASE").unwrap_or_default();
+        assert!(
+            release.contains("-updatetest."),
+            "the update-testing feature is only for builds versioned X.Y.Z-updatetest.N"
+        );
+    }
     let attributes =
         tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
             "selection",
@@ -12,6 +21,7 @@ fn main() {
             "subscribe_file_drop",
             "run_file_tool",
             "preview_table",
+            "media_preview",
             "animation_selection",
             "choose_animation",
             "preview_animation",
@@ -47,6 +57,7 @@ fn main() {
             "check_for_updates",
             "open_filewirl_page",
             "download_update",
+            "update_progress",
             "update_status",
             "set_install_on_quit",
             "install_update",

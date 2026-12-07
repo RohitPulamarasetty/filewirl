@@ -53,9 +53,11 @@ async function open(browser, { welcomed, mode, scenario = {}, width = 1280 }) {
         if (command === "update_status") return staged;
         if (command === "check_for_updates") {
           if (scenario.checkError) throw scenario.checkError;
-          return { current: "0.1.0", newer: !scenario.upToDate, latest: release, installable: !!scenario.installable, blocker: scenario.installable ? "" : "This build can’t verify updates yet." };
+          return { current: "0.1.0", newer: !scenario.upToDate, latest: release, installable: !!scenario.installable, managed: !!scenario.managed, blocker: scenario.installable ? "" : scenario.managed ? "This copy was installed by your system’s package manager, so update it there." : "This build can’t verify updates yet." };
         }
+        if (command === "update_progress") return scenario.slowDownload ? { received: 10_485_760, total: 41_943_040 } : null;
         if (command === "download_update") {
+          if (scenario.slowDownload) await new Promise((r) => setTimeout(r, 1500));
           if (scenario.downloadError) throw scenario.downloadError;
           staged = { version: "0.2.0", install_on_quit: args.installOnQuit, replaces_app: true };
           return staged;
@@ -197,6 +199,37 @@ try {
     await axe(page, "About with an update");
     await about.getByRole("button", { name: "Download from GitHub", exact: true }).click();
     assert.deepEqual(await calls(page, "open_filewirl_page"), [{ page: "release:v0.2.0" }]);
+    await context.close();
+  }
+
+  // A long download shows how far it has got.
+  {
+    const { page, context } = await open(browser, { welcomed: true, scenario: { installable: true, slowDownload: true } });
+    await settings(page);
+    await pane(page).getByRole("button", { name: "Check for updates", exact: true }).click();
+    await pane(page).getByRole("button", { name: "Download update", exact: true }).click();
+    await pane(page).getByRole("progressbar", { name: "Download progress" }).waitFor();
+    await pane(page).getByText("10.0 MB of 40.0 MB").waitFor();
+    await axe(page, "Settings while downloading");
+    await pane(page).getByText("Version 0.2.0 is downloaded and verified.").waitFor();
+    assert.equal(await pane(page).getByRole("progressbar").count(), 0);
+    await context.close();
+  }
+  // A package-managed copy only says so; a failed install is reported.
+  {
+    const { page, context } = await open(browser, { welcomed: true, scenario: { managed: true } });
+    await settings(page);
+    await pane(page).getByRole("button", { name: "Check for updates", exact: true }).click();
+    await pane(page).getByText(/package manager/).waitFor();
+    assert.equal(await pane(page).getByRole("button", { name: "Download update" }).count(), 0);
+    await pane(page).getByRole("button", { name: "View release on GitHub", exact: true }).waitFor();
+    await context.close();
+  }
+  {
+    const staged = { version: "0.2.0", install_on_quit: false, failed: true };
+    const { page, context } = await open(browser, { welcomed: true, scenario: { staged } });
+    await settings(page);
+    await pane(page).getByText("Version 0.2.0 was not installed.").waitFor();
     await context.close();
   }
 

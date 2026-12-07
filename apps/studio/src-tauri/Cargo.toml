@@ -7,6 +7,9 @@ license = "Apache-2.0"
 authors = ["Rohit Kumar Pulamarasetty"]
 repository = "https://github.com/RohitPulamarasetty/filewirl"
 [workspace]
+[features]
+# CI only: a local update feed and throwaway key. See build.rs and docs/updates.md.
+update-testing = []
 [build-dependencies]
 tauri-build = "=2.8.0"
 [dependencies]

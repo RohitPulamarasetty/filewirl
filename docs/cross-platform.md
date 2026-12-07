@@ -39,7 +39,7 @@ WebView2 (Windows) and WebKitGTK (Linux) without changes to the UI code.
 | Video re-encode, resize, compress, trim | `avconvert` presets | Media Foundation transcode (H.264/HEVC where the system codec is installed) | GStreamer from the distribution, detected at run time; the tool is reported unavailable when the plugins are missing |
 | HEIC/HEIF decode and encode | ImageIO | WIC with the HEIF/HEVC extensions | System libheif |
 | Wirl (quick actions, drop target) | Menu-bar app, Finder Service | Tray app, Explorer context menu (IExplorerCommand) | Tray (StatusNotifierItem), file-manager actions (Nautilus/Dolphin) |
-| Installer and updates | Staged app installer; signed in-app updates ([updates](updates.md)) | MSIX or signed MSI; updater opens the verified installer | AppImage, Flatpak and .deb; updater opens the verified installer |
+| Installer and updates | Staged app installer; signed in-app updates ([updates](updates.md)) | Signed NSIS installer; in-app updates run it ([updates](updates.md)) | AppImage updates itself; deb and rpm are left to the package manager |
 
 Rules that hold on every platform:
 
@@ -77,4 +77,4 @@ website catalogue only after it passes on that platform.
 | Windows x64 | NSIS per-user installer, embedded WebView2 bootstrapper | 16 MB | Silent install, engine `--version`, Studio stays running 15 s, silent uninstall removes it |
 | Linux x64 (Ubuntu 22.04 build) | AppImage, deb, rpm | deb 21.5 MB, rpm 21.5 MB, AppImage 98 MB (it bundles WebKitGTK). The first artifact also held 36 MB of packaging tools by mistake | deb install, engine `--version`, Studio stays running 20 s under Xvfb, remove |
 
-Not verified: any real workflow (adding files, processing, drag-and-drop), Wayland, GNOME/KDE, ARM64, Windows 10, high-DPI, long and Unicode paths, notifications. The in-app updater is macOS-only (`updater.rs` uses `plutil`, `tar` and `codesign`), so Windows and Linux have no update path yet. Video and lossy audio output still depend on macOS tools.
+Not verified: any real workflow (adding files, processing, drag-and-drop), Wayland, GNOME/KDE, ARM64, Windows 10, high-DPI, long and Unicode paths, notifications. In-app updates are exercised on CI with test keys only ([updates](updates.md)); no Windows or Linux update is published yet. Video and lossy audio output still depend on macOS tools.
