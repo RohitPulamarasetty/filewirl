@@ -3,9 +3,11 @@
 //! The check runs only when the person asks for it, or after they turn on
 //! automatic checks. It sends one anonymous HTTPS request to the GitHub
 //! Releases API for this repository: no identifiers, file names or usage
-//! data. Filewirl never downloads or installs anything by itself; a newer
-//! release opens in the browser, where the person downloads the installer
-//! and can compare it with the published SHA-256.
+//! data. Downloading and installing are [`crate::updater`]'s job; a copy that
+//! cannot replace itself only says that a newer release exists.
+use crate::install::{self, Kind};
+#[cfg(feature = "update-testing")]
+use crate::update_testing;
 use crate::updater::{
     Offer, Updater, parse_feed, platform_key, signing_key_present, validate_download_url,
 };
@@ -14,6 +16,13 @@ use std::cmp::Ordering;
 use tauri::State;
 
 const REPOSITORY: &str = "RohitPulamarasetty/filewirl";
+#[cfg(feature = "update-testing")]
+const RELEASES_API: &str = update_testing::RELEASES_API;
+#[cfg(feature = "update-testing")]
+pub const PROTOCOLS: &str = "=http,https";
+#[cfg(not(feature = "update-testing"))]
+pub const PROTOCOLS: &str = "=https";
+#[cfg(not(feature = "update-testing"))]
 const RELEASES_API: &str =
     "https://api.github.com/repos/RohitPulamarasetty/filewirl/releases?per_page=20";
 
@@ -111,6 +120,8 @@ pub struct UpdateCheck {
     installable: bool,
     /// Why it cannot, in words for the person; empty when installable.
     blocker: String,
+    /// The system's package manager owns this copy, so it only notifies.
+    managed: bool,
 }
 
 /// The release a check settled on, and where its update feed lives.
@@ -139,7 +150,7 @@ fn newest(json: &serde_json::Value, current: &str) -> Result<Picked, String> {
     let installer_suffix = if cfg!(target_os = "macos") {
         ".dmg"
     } else if cfg!(target_os = "windows") {
-        ".msi"
+        "-setup.exe"
     } else {
         ".AppImage"
     };
@@ -162,6 +173,7 @@ fn newest(json: &serde_json::Value, current: &str) -> Result<Picked, String> {
                 latest: None,
                 installable: false,
                 blocker: String::new(),
+                managed: false,
             },
             feed_url: None,
         },
@@ -187,6 +199,7 @@ fn newest(json: &serde_json::Value, current: &str) -> Result<Picked, String> {
                     newer: mine.is_none_or(|mine| version > mine),
                     installable: false,
                     blocker: String::new(),
+                    managed: false,
                     latest: Some(Release {
                         tag: tag.into(),
                         name: release["name"]
@@ -219,16 +232,16 @@ fn newest(json: &serde_json::Value, current: &str) -> Result<Picked, String> {
 
 /// One anonymous HTTPS GET with curl, which ships with every supported system.
 fn fetch(url: &str, accept: &str, max_bytes: u32) -> Result<Vec<u8>, String> {
-    let output = std::process::Command::new(curl())
+    let output = curl_command()
         .args([
             "--silent",
             "--show-error",
             "--fail",
             "--location",
             "--proto",
-            "=https",
+            PROTOCOLS,
             "--proto-redir",
-            "=https",
+            PROTOCOLS,
             "--max-time",
             "20",
             "--max-filesize",
@@ -250,12 +263,17 @@ fn fetch(url: &str, accept: &str, max_bytes: u32) -> Result<Vec<u8>, String> {
 
 /// Reads the release's update feed and fills in whether it can be installed.
 /// Any problem leaves the release as a manual download instead of failing the check.
-fn apply_feed(picked: &mut Picked, offer: &mut Option<Offer>) {
+fn apply_feed(picked: &mut Picked, offer: &mut Option<Offer>, kind: &Kind) {
     let check = &mut picked.check;
     let Some(release) = check.latest.as_ref().filter(|_| check.newer) else {
         return;
     };
     let tag = release.tag.clone();
+    check.managed = *kind == Kind::PackageManaged;
+    if !kind.replaces_itself() {
+        check.blocker = kind.blocker().into();
+        return;
+    }
     check.blocker = match (&picked.feed_url, signing_key_present()) {
         (_, false) => "This build can’t verify updates yet.".into(),
         (None, _) => "This release doesn’t include an update package.".into(),
@@ -280,14 +298,26 @@ fn apply_feed(picked: &mut Picked, offer: &mut Option<Offer>) {
     check.installable = offer.is_some();
 }
 
-pub fn curl() -> &'static str {
-    if cfg!(target_os = "macos") {
+/// The system's curl, started so it behaves the same from inside an AppImage.
+pub fn curl_command() -> std::process::Command {
+    let program = if cfg!(target_os = "macos") {
         "/usr/bin/curl"
     } else if cfg!(target_os = "windows") {
         "curl.exe"
     } else {
         "curl"
+    };
+    #[allow(unused_mut)]
+    let mut command = std::process::Command::new(program);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW: no console flashes up for a check.
+        command.creation_flags(0x0800_0000);
     }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    install::leave_appimage(&mut command);
+    command
 }
 
 #[tauri::command]
@@ -297,7 +327,7 @@ pub fn app_version() -> &'static str {
 
 #[tauri::command]
 pub async fn check_for_updates(state: State<'_, Updater>) -> Result<UpdateCheck, String> {
-    let (check, offer) = tauri::async_runtime::spawn_blocking(|| {
+    let result = tauri::async_runtime::spawn_blocking(|| {
         let body = fetch(
             RELEASES_API,
             "Accept: application/vnd.github+json",
@@ -307,11 +337,23 @@ pub async fn check_for_updates(state: State<'_, Updater>) -> Result<UpdateCheck,
             .map_err(|_| "GitHub sent an unexpected answer. Try again later.".to_owned())?;
         let mut picked = newest(&json, current_version())?;
         let mut offer = None;
-        apply_feed(&mut picked, &mut offer);
+        apply_feed(&mut picked, &mut offer, &install::detect());
         Ok::<_, String>((picked.check, offer))
     })
     .await
-    .map_err(|_| "The update check ended unexpectedly.".to_owned())??;
+    .map_err(|_| "The update check ended unexpectedly.".to_owned())
+    .and_then(|result| result);
+    // A check that leads to a download is reported when the download ends.
+    #[cfg(feature = "update-testing")]
+    match &result {
+        Err(why) => update_testing::trace(&format!("outcome check error: {why}")),
+        Ok((check, _)) if !check.installable => update_testing::trace(&format!(
+            "outcome check newer={} managed={} blocker={}",
+            check.newer, check.managed, check.blocker
+        )),
+        Ok(_) => update_testing::trace("check installable"),
+    }
+    let (check, offer) = result?;
     state.remember_offer(offer);
     Ok(check)
 }
@@ -411,6 +453,22 @@ mod tests {
         let picked = newest(&answer, "0.1.0").unwrap();
         assert!(picked.check.newer && !picked.check.installable);
         assert!(picked.feed_url.unwrap().ends_with("/v0.2.0/latest.json"));
+    }
+
+    #[test]
+    fn copies_that_cannot_replace_themselves_only_notify() {
+        let answer = json!([{"tag_name": "v0.2.0", "draft": false, "assets": [
+            {"name": "latest.json", "browser_download_url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.2.0/latest.json"}]}]);
+        for (kind, managed) in [(Kind::PackageManaged, true), (Kind::Manual, false)] {
+            let mut picked = newest(&answer, "0.1.0").unwrap();
+            let mut offer = None;
+            // Returns before the feed is requested.
+            apply_feed(&mut picked, &mut offer, &kind);
+            assert!(offer.is_none() && !picked.check.installable);
+            assert!(picked.check.newer);
+            assert_eq!(picked.check.managed, managed);
+            assert_eq!(picked.check.blocker, kind.blocker());
+        }
     }
 
     #[test]

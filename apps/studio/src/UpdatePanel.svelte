@@ -22,6 +22,7 @@
     updates.checking ? "Checking GitHub for a newer version…"
     : updates.downloading ? "Downloading and verifying the update…"
     : updates.error ? updates.error
+    : updates.staged?.failed ? `Version ${updates.staged.version} was not installed. Your previous version is still here.`
     : updates.staged ? `Version ${updates.staged.version} is downloaded and verified.`
     : latest ? `${latest.name} is available${latest.published ? ` (released ${latest.published})` : ""}.`
     : updates.result ? "You have the latest version."
@@ -42,16 +43,15 @@
 {#snippet details()}
   <p aria-live="polite" class="update-status">{status}</p>
   {#if pageError}<p class="update-status" role="alert">{pageError}</p>{/if}
+  {#if updates.downloading && updates.progress?.received}
+    {@const p = updates.progress}
+    <progress class="update-progress" aria-label="Download progress" value={p.total ? p.received : undefined} max={p.total || undefined}></progress>
+    <p class="update-sub">{megabytes(p.received)}{p.total ? ` of ${megabytes(p.total)}` : ""}</p>
+  {/if}
   {#if updates.staged}
-    <p class="update-sub">
-      {#if updates.staged.replaces_app}
-        Your settings and history stay as they are.
-      {:else}
-        Open the verified installer to finish; your settings and history stay as they are.
-      {/if}
-    </p>
+    <p class="update-sub">Your settings and history stay as they are.</p>
   {:else if latest && !updates.result?.installable && updates.result?.blocker}
-    <p class="update-sub">{updates.result.blocker} You can download it from GitHub and replace the app.</p>
+    <p class="update-sub">{updates.result.blocker}{updates.result.managed ? "" : " You can download it from GitHub and replace the app."}</p>
   {:else if latest?.installer}
     <p class="update-sub">{latest.installer.name}, {megabytes(latest.installer.bytes)}.</p>
   {/if}
@@ -62,15 +62,13 @@
 
 {#snippet actions()}
   {#if updates.staged}
-    <button class="primary" onclick={installNow}>{updates.staged.replaces_app ? "Restart to update" : "Open installer"}</button>
-    {#if updates.staged.replaces_app}
-      <label class="pref-switch"><input type="checkbox" checked={updates.staged.install_on_quit} onchange={(e) => setInstallOnQuit(e.currentTarget.checked)} /> Install when I quit</label>
-    {/if}
+    <button class="primary" onclick={installNow}>Restart to update</button>
+    <label class="pref-switch"><input type="checkbox" checked={updates.staged.install_on_quit} onchange={(e) => setInstallOnQuit(e.currentTarget.checked)} /> Install when I quit</label>
     <button class="secondary" onclick={discardUpdate}>Discard</button>
   {:else if latest && updates.result?.installable}
     <button class="primary" disabled={updates.downloading} onclick={() => downloadUpdate(false)}>Download update</button>
   {:else if latest}
-    <button class="primary" onclick={openRelease}>Download from GitHub</button>
+    <button class="primary" onclick={openRelease}>{updates.result?.managed ? "View release on GitHub" : "Download from GitHub"}</button>
   {/if}
   <button class="secondary" disabled={updates.checking || updates.downloading} onclick={checkForUpdates}>
     {updates.checking ? "Checking…" : "Check for updates"}
@@ -104,6 +102,7 @@
 <style>
   .update-status { margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
   :global(.about) .update-status { margin: 0; }
+  .update-progress { display: block; width: 100%; max-width: 320px; margin-top: 8px; accent-color: var(--fw-accent); }
   .update-sub { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
   .update-mode { border: 0; margin: 0; padding: 0; display: grid; gap: 10px; min-width: 0; }
   .update-mode legend { padding: 0; margin-bottom: 6px; }
