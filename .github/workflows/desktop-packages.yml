@@ -58,7 +58,7 @@ jobs:
         with:
           msystem: MINGW64
           install: >-
-            make diffutils tar xz curl
+            make diffutils tar xz curl perl
             mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm mingw-w64-x86_64-pkgconf mingw-w64-x86_64-zlib
       - name: Build the media engine (Windows)
         if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
