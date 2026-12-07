@@ -153,17 +153,17 @@ fn engine_candidates(executable: &Path) -> Vec<PathBuf> {
 }
 
 /// The media engine ships beside the worker that runs the conversions.
-pub fn media_engine_installed() -> bool {
+pub fn media_engine() -> Option<PathBuf> {
     let name = if cfg!(windows) {
         "filewirl-media.exe"
     } else {
         "filewirl-media"
     };
-    std::env::current_exe().is_ok_and(|executable| {
-        engine_candidates(&executable)
-            .iter()
-            .any(|worker| worker.is_file() && worker.with_file_name(name).is_file())
-    })
+    engine_candidates(&std::env::current_exe().ok()?)
+        .iter()
+        .filter(|worker| worker.is_file())
+        .map(|worker| worker.with_file_name(name))
+        .find(|engine| engine.is_file())
 }
 
 pub fn desktop_host_bundle() -> Option<PathBuf> {
