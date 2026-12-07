@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filewirl architecture overview</title>
+<style>
+  @page { size: A4; margin: 14mm; }
+  * { box-sizing: border-box; }
+  body { font: 10.5pt/1.45 system-ui, sans-serif; color: #15181e; margin: 0 auto; max-width: 182mm; background: #fff; }
+  section { break-before: page; }
+  section:first-of-type { break-before: auto; }
+  h1 { font-size: 22pt; margin: 0 0 2mm; }
+  h2 { font-size: 15pt; margin: 0 0 3mm; border-bottom: 2px solid #15181e; padding-bottom: 1.5mm; }
+  h3 { font-size: 11.5pt; margin: 5mm 0 2mm; }
+  p { margin: 0 0 2.5mm; }
+  ul { margin: 0 0 2mm; padding-left: 5mm; }
+  code { font: 9pt ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+  table { width: 100%; border-collapse: collapse; font-size: 9.5pt; margin: 1mm 0 3mm; }
+  th, td { border: 1px solid #aeb4c0; padding: 1.4mm 2mm; text-align: left; vertical-align: top; }
+  th { background: #eceef3; }
+  tr, .row, .box, .flow { break-inside: avoid; }
+  .note { color: #4b5262; font-size: 9.5pt; }
+  .row { display: flex; gap: 3mm; justify-content: center; align-items: stretch; }
+  .box { border: 1.4px solid #3a4150; border-radius: 2.5mm; padding: 2mm 2.5mm; flex: 1; text-align: center; font-size: 9.5pt; background: #fff; }
+  .box b { display: block; font-size: 10.5pt; }
+  .box code { font-size: 8.5pt; }
+  .ui { background: #e8edff; }
+  .core { background: #e6f4ea; }
+  .ext { background: #fdf1dc; }
+  .no { border-style: dashed; background: #f3f3f3; }
+  .down { text-align: center; font-size: 9pt; color: #4b5262; margin: 1mm 0; }
+  .down::before { content: "\2193  "; font-size: 13pt; color: #15181e; }
+  .flow { display: flex; align-items: stretch; gap: 1mm; margin: 2mm 0; }
+  .flow .box { padding: 1.5mm 1mm; font-size: 9pt; }
+  .flow .box b { font-size: 9.5pt; }
+  .arrow { align-self: center; font-size: 13pt; }
+  .tag { display: inline-block; border: 1px solid #3a4150; border-radius: 1mm; padding: 0 1.2mm; font-size: 8.5pt; white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<section>
+  <h1>Filewirl architecture overview</h1>
+  <p class="note">Describes <code>origin/main</code> at <code>3570e28</code> (7 December 2026), checked against the code. Detailed processing rules are in <code>docs/architecture.md</code>.
+  Work on parallel branches to media workspaces, updates and engine profiles is <b>in progress</b> and not described here.</p>
+
+  <h3>Four different things, kept apart</h3>
+  <table>
+    <tr><th>State</th><th>Meaning here</th><th>What it contains</th></tr>
+    <tr><td><b>Implemented</b></td><td>Code on <code>main</code></td><td>Images, PDF, documents, spreadsheets, data, archives, audio, video, utilities; Studio; macOS Wirl; updater code</td></tr>
+    <tr><td><b>Internal builds</b></td><td>CI or local bundles, not releases</td><td>Unsigned Windows and Linux installers; ad-hoc signed macOS development bundle</td></tr>
+    <tr><td><b>Published</b></td><td>GitHub releases</td><td>Two macOS pre-releases from 3 December 2026: image tools and SHA-256 only</td></tr>
+    <tr><td><b>Verified</b></td><td>Evidence from a test or recorded check</td><td>Varies by platform and layer; see the last page</td></tr>
+  </table>
+
+  <h3>Layers</h3>
+  <div class="row">
+    <div class="box ui"><b>Studio</b>Svelte + TypeScript in a Tauri 2 webview<br><code>apps/studio/src</code></div>
+    <div class="box ui"><b>Wirl (macOS)</b>AppKit menu-bar app, drag wheel, Finder Service<br><code>apps/macos</code></div>
+    <div class="box ui"><b>CLI</b><code>filewirl</code> commands<br><code>crates/cli</code></div>
+  </div>
+  <div class="down">Studio: typed Tauri commands. Wirl and Studio: start a worker process.</div>
+  <div class="row">
+    <div class="box ui"><b>Native host (Rust)</b>Choosers, drops, opaque tokens, history, performance, updater<br><code>apps/studio/src-tauri/src</code></div>
+  </div>
+  <div class="down">one JSON request on stdin; newline-delimited events on stdout</div>
+  <div class="row">
+    <div class="box core"><b>Worker</b><code>filewirl worker</code> (bundled as <code>filewirl-engine</code>)</div>
+  </div>
+  <div class="down">function calls</div>
+  <div class="row">
+    <div class="box core"><b>Core library</b>Validation, codecs, tools, staged no-clobber output<br><code>crates/core</code></div>
+  </div>
+  <div class="down">child processes, only where needed</div>
+  <div class="row">
+    <div class="box ext"><b>filewirl-media</b>Minimal LGPL FFmpeg, shipped beside the worker</div>
+    <div class="box ext"><b>macOS tools</b><code>afconvert</code>, <code>avconvert</code>, ImageIO (HEIC)</div>
+  </div>
+  <p class="note" style="margin-top:3mm">Studio also links the core library for inspection, layout and bounded previews. AVIF and HEIC pixels are decoded only in the worker. Wirl does not link the core.</p>
+</section>
+
+<section>
+  <h2>Native bridge and trust boundary</h2>
+  <div class="flow">
+    <div class="box ui"><b>Renderer</b>tokens + typed options<br>no paths, no shell</div><div class="arrow">&rarr;</div>
+    <div class="box ui"><b>Tauri command</b>allow-listed capability</div><div class="arrow">&rarr;</div>
+    <div class="box ui"><b>Host</b>resolves token to path</div><div class="arrow">&rarr;</div>
+    <div class="box core"><b>Worker</b>validates again</div>
+  </div>
+  <ul>
+    <li>The content security policy allows no remote content (<code>connect-src</code> is IPC only).</li>
+    <li>Commands are declared in <code>src-tauri/build.rs</code> and granted in <code>capabilities/studio.json</code>; <code>tests/permissions.rs</code> checks them.</li>
+    <li>The worker path comes from the bundle layout, never from the renderer, <code>PATH</code> or an environment variable.</li>
+    <li>Native chooser and drag events create the tokens. Result open and reveal also work by token (<code>platform.rs</code>).</li>
+    <li>Wirl starts the same worker with fixed argument arrays (<code>Engine.swift</code>). <code>filewirl://settings</code> only opens preferences.</li>
+  </ul>
+
+  <h2 style="margin-top:7mm">Workers</h2>
+  <div class="flow">
+    <div class="box"><b>Request</b>protocol 1, at most 4 MiB</div><div class="arrow">&rarr;</div>
+    <div class="box"><b>Dispatch</b>by <code>operation</code></div><div class="arrow">&rarr;</div>
+    <div class="box"><b>Lease</b>per-user file lock slot</div><div class="arrow">&rarr;</div>
+    <div class="box core"><b>Core job</b>stage events, cancellable</div><div class="arrow">&rarr;</div>
+    <div class="box"><b>Result</b>completed or failed</div>
+  </div>
+  <ul>
+    <li>Operations include image conversion, <code>images_to_pdf</code>, <code>combine_images</code>, <code>split_image</code>, <code>pdf_*</code>, <code>file_tool</code>, <code>file_inspect</code> and <code>table_preview</code>.</li>
+    <li>One job runs at a time by default. A host may allow up to 16 slots (<code>FILEWIRL_WORKER_SLOTS</code>), driven by the performance setting.</li>
+    <li>Studio starts workers with a cleared environment and a minimal <code>PATH</code>. A crashed worker fails the job; nothing staged is published.</li>
+    <li>Cancel sends SIGINT on Unix and kills the process on Windows.</li>
+    <li>These are resource bounds and process separation, <b>not</b> an operating-system sandbox.</li>
+  </ul>
+
+  <h3>Output transaction (every tool)</h3>
+  <div class="flow">
+    <div class="box"><b>Read</b>original, read-only</div><div class="arrow">&rarr;</div>
+    <div class="box"><b>Process</b>bounded</div><div class="arrow">&rarr;</div>
+    <div class="box"><b>Stage</b>private file or folder</div><div class="arrow">&rarr;</div>
+    <div class="box"><b>Validate</b>decode or parse again</div><div class="arrow">&rarr;</div>
+    <div class="box core"><b>Commit</b>never overwrites; numbered name</div>
+  </div>
+  <p class="note">Validation depth depends on the format. A batch is a series of single-file commits, not one atomic transaction.</p>
+</section>
+
+<section>
+  <h2>Tool registry and availability</h2>
+  <div class="flow">
+    <div class="box core"><b>Core registry</b><code>tools.rs</code></div><div class="arrow">&rarr;</div>
+    <div class="box"><b><code>filewirl capabilities</code></b>JSON, with media availability</div><div class="arrow">&rarr;</div>
+    <div class="box"><b><code>sync-tool-registry.py</code></b><code>--check</code> in builds</div><div class="arrow">&rarr;</div>
+    <div class="box ui"><b><code>toolRegistry.json</code></b>66 entries: search, catalogue, suggestions</div>
+  </div>
+  <ul>
+    <li><code>files/mod.rs</code> holds the per-tool input and output formats and the <code>file_tool</code> dispatch.</li>
+    <li>Audio output formats are computed at run time from the media engine and macOS tools. WAV and FLAC are always offered.</li>
+    <li>The website catalogue is generated separately by <code>sync-website-tools.py</code>. It describes <code>main</code>, which is ahead of the published download.</li>
+  </ul>
+
+  <h2 style="margin-top:7mm">Core processing families</h2>
+  <table>
+    <tr><th>Family</th><th>Main modules in <code>crates/core/src</code></th></tr>
+    <tr><td>Images and GIF frames</td><td><code>lib.rs</code>, <code>codec.rs</code>, <code>modern.rs</code>, <code>system_codec.rs</code>, <code>gif.rs</code>, <code>animation.rs</code>, <code>combine.rs</code>, <code>split.rs</code></td></tr>
+    <tr><td>PDF</td><td><code>pdf_tools.rs</code>, <code>image_pdf.rs</code>, <code>pdf_render.rs</code>, <code>files/pdf_*.rs</code></td></tr>
+    <tr><td>Documents, sheets, data</td><td><code>files/document.rs</code>, <code>doc.rs</code>, <code>office.rs</code>, <code>sheet.rs</code>, <code>data.rs</code></td></tr>
+    <tr><td>Archives and utilities</td><td><code>files/archive.rs</code>, <code>utilities.rs</code>, <code>qr.rs</code></td></tr>
+    <tr><td>Audio and video</td><td><code>files/media.rs</code>, <code>video.rs</code>, <code>video_mute.rs</code></td></tr>
+    <tr><td>Shared safety</td><td><code>output.rs</code>, <code>naming.rs</code>, <code>resources.rs</code></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Media engine and video processing</h2>
+  <p><code>scripts/build-media-engine.sh</code> builds <code>filewirl-media</code> from checksum-pinned FFmpeg 8.1.4, LAME, Opus and libvpx, without GPL, nonfree or network parts. Filewirl runs it as a separate program, on local <code>file:</code> paths with a protocol allow-list.</p>
+
+  <h3>Audio</h3>
+  <div class="flow">
+    <div class="box core"><b>Decode</b>symphonia (Rust)</div><div class="arrow">&rarr;</div>
+    <div class="box core"><b>Process</b>trim, resample, gain, fades</div><div class="arrow">&rarr;</div>
+    <div class="box core"><b>WAV / FLAC</b>Rust, every platform</div><div class="arrow">&rarr;</div>
+    <div class="box ext"><b>Other formats</b>engine: MP3, Opus. macOS or engine: AAC, ALAC, AIFF. macOS only: CAF</div>
+  </div>
+
+  <h3>Which path converts a video</h3>
+  <div class="row">
+    <div class="box"><b><code>video-convert</code></b>Is the engine installed, and is the preset not Apple HEVC or ProRes?</div>
+  </div>
+  <div class="row" style="margin-top:3mm">
+    <div class="box ext"><b>Yes: media engine</b>Reads MP4, MOV, M4V, 3GP, MKV, WebM, AVI<br>Writes MP4, MOV, M4V, MKV, WebM, GIF</div>
+    <div class="box ext"><b>No: <code>avconvert</code> (macOS)</b>MP4, MOV, M4V presets; no crop, rotate, flip, frame-rate, bitrate, quality or mute settings</div>
+    <div class="box no"><b>Neither</b>Reported unavailable</div>
+  </div>
+
+  <h3>Encoders on the engine path</h3>
+  <table>
+    <tr><th>Output</th><th>Video</th><th>Audio</th></tr>
+    <tr><td>WebM</td><td>VP9 (libvpx)</td><td>Opus</td></tr>
+    <tr><td>MP4, MOV, M4V, MKV</td><td>System H.264 (VideoToolbox or Media Foundation); otherwise MPEG-4 Part 2</td><td>AAC</td></tr>
+    <tr><td>GIF</td><td>Palette filter, 12 fps and 480 lines by default</td><td>none</td></tr>
+  </table>
+  <ul>
+    <li><code>video-frames</code> writes one JPG or PNG, or a folder of up to 3,000, and needs the engine.</li>
+    <li>Progress comes from the engine's <code>-progress</code> output; cancel kills the child.</li>
+    <li>Conversions keep the first video and first audio stream and drop subtitles and metadata.</li>
+    <li>Pictures and GIFs are checked with Rust decoders; video is fully decoded by the engine before commit.</li>
+    <li><code>video-mute</code> is a separate Rust path that needs no engine. MKV, WebM and AVI details come from the engine's header summary.</li>
+  </ul>
+  <p class="note"><b>Distribution limit:</b> release builds leave the engine out until the LGPL source publication and codec patent review in <code>assets/licenses/MEDIA-ENGINE.md</code> are done. Engine features are therefore in internal builds only.</p>
+</section>
+
+<section>
+  <h2>Platform packaging</h2>
+  <table>
+    <tr><th></th><th>macOS</th><th>Windows x64</th><th>Linux x64</th></tr>
+    <tr><th>Built by</th><td><code>build-desktop-macos.sh</code>, <code>build-universal-macos.sh</code>, <code>package-macos.py</code></td><td><code>desktop-packages.yml</code></td><td><code>desktop-packages.yml</code></td></tr>
+    <tr><th>Format</th><td>Filewirl.app, DMG</td><td>NSIS per-user installer</td><td>AppImage, deb, rpm</td></tr>
+    <tr><th>Signing</th><td>Ad-hoc only</td><td>Unsigned</td><td>Unsigned</td></tr>
+    <tr><th>Published</th><td>Preview 1 and 2 (universal DMG)</td><td>No</td><td>No</td></tr>
+    <tr><th>Media engine</th><td>Only when <code>FILEWIRL_MEDIA_ENGINE_DIR</code> is set (Studio CI)</td><td>Included in CI package</td><td>Included in CI package</td></tr>
+    <tr><th>Quick actions</th><td>Wirl menu-bar app</td><td>Not implemented</td><td>Not implemented</td></tr>
+  </table>
+  <h3>macOS bundle layout</h3>
+  <div class="box ui" style="text-align:left"><b>Filewirl.app (Wirl host)</b>
+    <code>Contents/MacOS/Filewirl</code>, <code>filewirl-engine</code>, optional <code>filewirl-media</code>
+    <div class="box" style="margin-top:2mm;text-align:left"><b>Contents/Resources/Filewirl Studio.app</b>Opened on demand; uses the outer app's worker; exits when its window closes.</div>
+  </div>
+
+  <h2 style="margin-top:7mm">Releases and updates</h2>
+  <div class="flow">
+    <div class="box"><b><code>release.yml</code></b>manual; draft pre-release</div><div class="arrow">&rarr;</div>
+    <div class="box"><b>Owner publishes</b>by hand</div><div class="arrow">&rarr;</div>
+    <div class="box ui"><b>Check</b>GitHub releases + <code>latest.json</code></div><div class="arrow">&rarr;</div>
+    <div class="box ui"><b>Download + verify</b>minisign, version, platform</div><div class="arrow">&rarr;</div>
+    <div class="box ui"><b>Install</b>macOS swaps the app</div>
+  </div>
+  <ul>
+    <li>Checks are off by default. This is the app's network path, using the system <code>curl</code>.</li>
+    <li>In-place replacement is macOS-only. The code for other systems opens a verified installer; no Windows or Linux update package is produced.</li>
+    <li><b>Not operational yet:</b> the public key is a placeholder, no secrets are set, the workflow has never run, and neither published preview contains this updater's release flow. Known workflow gaps are in <code>docs/signing.md</code>.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>What is verified</h2>
+  <table>
+    <tr><th>Area</th><th>Evidence</th><th>Not established</th></tr>
+    <tr><td>Core and CLI</td><td><code>core.yml</code> on Linux, Windows and macOS. At <code>3570e28</code> Linux and Windows passed; the macOS job was <b>cancelled</b>. It passed at the previous merge.</td><td>Universal format coverage. Tests needing the media engine return early when it is absent.</td></tr>
+    <tr><td>Studio and Wirl</td><td><code>studio.yml</code> and <code>macos.yml</code> passed at <code>3570e28</code>: host tests, browser contracts with doubles, native model tests, bundled MP3 smoke test</td><td>Browser doubles are not native integration. Physical Finder drags, permissions prompts, assistive technology</td></tr>
+    <tr><td>Native macOS GUI</td><td>Recorded manual checks on Apple silicon (<code>docs/architecture.md</code>, release notes)</td><td>Physical Intel GUI; re-check of newer tool families</td></tr>
+    <tr><td>Windows, Linux packages</td><td>Install, run engine, write an MP3, Studio stays running, uninstall</td><td>Real workflows, drag and drop, Wayland, ARM64, high DPI</td></tr>
+    <tr><td>Updater</td><td>Automated tests with throwaway keys and bundles</td><td>A real signed release installed over a running app</td></tr>
+    <tr><td>Published previews</td><td>Release notes record image processing checks and DMG verification</td><td>Anything added after them; notarization</td></tr>
+  </table>
+
+  <h2 style="margin-top:7mm">Key repository files</h2>
+  <table>
+    <tr><th>Path</th><th>Role</th></tr>
+    <tr><td><code>crates/core/src/{lib,tools,output}.rs</code></td><td>Image pipeline, registry, commit rules</td></tr>
+    <tr><td><code>crates/core/src/files/</code></td><td>Non-image tool families</td></tr>
+    <tr><td><code>crates/cli/src/{main,worker_gate}.rs</code></td><td>Commands, worker protocol, job slots</td></tr>
+    <tr><td><code>apps/studio/src/App.svelte</code>, <code>*Workspace.svelte</code></td><td>Studio interface</td></tr>
+    <tr><td><code>apps/studio/src-tauri/src/{workspace,runner}.rs</code></td><td>Native bridge and worker launching</td></tr>
+    <tr><td><code>apps/studio/src-tauri/src/{updates,updater}.rs</code></td><td>Update check, verify, install</td></tr>
+    <tr><td><code>apps/macos/Sources/</code></td><td>Wirl</td></tr>
+    <tr><td><code>scripts/</code>, <code>.github/workflows/</code></td><td>Builds, checks, packaging, release</td></tr>
+    <tr><td><code>website/</code></td><td>Site and download metadata (<code>downloads.json</code>)</td></tr>
+    <tr><td><code>docs/{architecture,updates,signing,cross-platform,capability-matrix}.md</code></td><td>Detailed rules and limits</td></tr>
+  </table>
+</section>
+</body>
+</html>
