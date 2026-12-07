@@ -79,6 +79,11 @@ struct Engine {
   static var executable: URL {
     Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/filewirl-engine")
   }
+  /// The worker finds its media engine beside itself.
+  static var hasMediaEngine: Bool {
+    FileManager.default.isExecutableFile(
+      atPath: executable.deletingLastPathComponent().appendingPathComponent("filewirl-media").path)
+  }
   static func decoder() -> JSONDecoder {
     let d = JSONDecoder()
     d.keyDecodingStrategy = .convertFromSnakeCase

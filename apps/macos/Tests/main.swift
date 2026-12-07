@@ -357,6 +357,15 @@ check(fileTitles([file("audio", "flac"), file("audio", "wav")]).contains("Join")
 check(fileTitles([file("audio", "m4a")]).first == "To WAV", "M4A is not converted to itself")
 check(fileTitles([file("video", "mov")]).first == "Audio only", "Video offers its soundtrack first")
 check(!fileTitles([file("video", "mkv")]).contains("To MP4"), "MKV isn't offered a conversion the engine can't read")
+func engineTitles(_ format: String) -> [String] {
+  WirlAction.forSelection([], files: [file("video", format)], mediaEngine: true).map(\.title)
+}
+for format in ["mkv", "webm", "avi"] {
+  check(engineTitles(format).contains("To MP4") && engineTitles(format).contains("Thumbnail"), "The media engine converts \(format) and saves a frame")
+}
+check(!engineTitles("webm").contains("To WebM") && engineTitles("mp4").contains("To WebM"), "No same-format WebM conversion")
+check(!engineTitles("avi").contains("Audio only"), "AVI soundtracks aren't offered")
+check(!fileTitles([file("video", "mov")]).contains("Thumbnail"), "Frames need the media engine")
 check(fileTitles([file("document", "docx"), file("audio", "mp3")]) == ["ZIP"], "Mixed kinds can still be zipped")
 check(fileTitles([file("other", "bin")]) == ["ZIP"], "Unknown files can only be archived")
 check(WirlAction.forSelection([info("png")], files: [file("document", "docx")]).isEmpty, "Pictures mixed with documents go to Studio")

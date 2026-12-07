@@ -16,6 +16,8 @@ mod data;
 mod doc;
 mod document;
 mod media;
+mod media_preview;
+pub use media_preview::{MediaPreview, media_preview};
 mod office;
 mod pdf_crop;
 pub(crate) mod pdf_fonts;

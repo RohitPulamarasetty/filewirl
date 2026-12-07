@@ -236,6 +236,23 @@ pub fn table_preview(
     )
 }
 
+/// A still picture, waveform and facts for one audio or video file.
+pub fn media_preview(
+    input: &Path,
+    at: Option<f64>,
+    waveform: bool,
+    job: &ActiveJob,
+) -> Result<filewirl_core::files::MediaPreview, String> {
+    execute(
+        &serde_json::json!({
+            "protocol": 1, "operation": "media_preview", "path": input,
+            "at": at, "waveform": waveform,
+        }),
+        job,
+        |_, _, _| {},
+    )
+}
+
 /// A worker failure with its machine-readable code, such as `password_required`.
 pub struct WorkerError {
     pub code: Option<String>,
