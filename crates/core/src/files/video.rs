@@ -460,3 +460,121 @@ pub(crate) fn frames(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
     }
     Ok(())
 }
+
+/// Duration, picture and sound of any video the engine reads, from its header
+/// summary. `None` when there is no engine or it can't read the file.
+pub(crate) fn describe(path: &Path) -> Option<Vec<(String, String)>> {
+    use std::io::Read;
+    let mut input = std::ffi::OsString::from("file:");
+    input.push(path);
+    let mut child = super::media::engine_command()?
+        .args([
+            "-hide_banner",
+            "-nostdin",
+            "-protocol_whitelist",
+            "file",
+            "-i",
+        ])
+        .arg(input)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .ok()?;
+    // A file can carry any amount of text in its tags; read only so much.
+    let mut text = Vec::new();
+    let read = child.stderr.take()?.take(256 * 1024).read_to_end(&mut text);
+    // With no output named the engine always exits unsuccessfully.
+    let _ = child.kill();
+    let _ = child.wait();
+    read.ok()?;
+    Some(summary(&String::from_utf8_lossy(&text))).filter(|d| !d.is_empty())
+}
+
+fn summary(text: &str) -> Vec<(String, String)> {
+    let mut details: Vec<(String, String)> = Vec::new();
+    for line in text.lines().map(str::trim_start) {
+        let mut add = |name: &str, value: String| {
+            // The first stream of each kind is the one the tools use.
+            if !value.is_empty() && details.iter().all(|(n, _)| n != name) {
+                details.push((name.into(), value));
+            }
+        };
+        if let Some(rest) = line.strip_prefix("Duration: ") {
+            let mut fields = rest.split(", ");
+            if let Some(time) = fields.next().and_then(|t| t.split('.').next())
+                && time != "N/A"
+            {
+                add("Duration", time.trim_start_matches("00:").into());
+            }
+            if let Some(rate) = fields.find_map(|f| f.strip_prefix("bitrate: "))
+                && rate != "N/A"
+            {
+                add("Bitrate", rate.into());
+            }
+        } else if line.starts_with("Stream #") {
+            if let Some((_, rest)) = line.split_once("Video: ") {
+                // Cover art is stored as a picture stream; it isn't the video.
+                if rest.contains("(attached pic)") {
+                    continue;
+                }
+                let codec = rest.split([' ', ',']).next().unwrap_or_default();
+                let size = rest.split([' ', ',']).find(|word| {
+                    word.split_once('x').is_some_and(|(w, h)| {
+                        w.parse::<u32>().is_ok_and(|w| w > 0) && h.parse::<u32>().is_ok()
+                    })
+                });
+                let mut value = codec.to_uppercase();
+                if let Some((w, h)) = size.and_then(|s| s.split_once('x')) {
+                    value = format!("{w} × {h} · {value}");
+                }
+                add("Video", value);
+                if let Some(fps) = rest.split(", ").find_map(|f| f.strip_suffix(" fps")) {
+                    add("Frame rate", format!("{fps} fps"));
+                }
+            } else if let Some((_, rest)) = line.split_once("Audio: ") {
+                let mut fields = rest.split(", ");
+                let codec = fields.next().unwrap_or_default();
+                let mut value = codec.split(' ').next().unwrap_or_default().to_uppercase();
+                for field in fields.take(2) {
+                    value = format!("{value} · {}", field.split(" (").next().unwrap_or(field));
+                }
+                add("Audio", value);
+            }
+        }
+    }
+    details
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_engine_summary_and_ignores_tag_text() {
+        let text = "Input #0, matroska,webm, from 'file:a.mkv':
+  Metadata:
+    title           : Duration: 99:00:00
+                    : Stream #9:9: Video: fake, 1x1
+  Duration: 00:01:02.50, start: 0.000000, bitrate: 812 kb/s
+  Stream #0:0(eng): Video: vp9 (Profile 0), yuv420p(tv, progressive), 640x360, SAR 1:1 DAR 16:9, 29.97 fps, 29.97 tbr (default)
+  Stream #0:1: Audio: opus, 48000 Hz, stereo, fltp (default)
+  Stream #0:2: Video: png (png / 0x20676E70), rgba, 300x300 (attached pic)
+";
+        let found = summary(text);
+        let pairs: Vec<(&str, &str)> = found
+            .iter()
+            .map(|(a, b)| (a.as_str(), b.as_str()))
+            .collect();
+        assert_eq!(
+            pairs,
+            [
+                ("Duration", "01:02"),
+                ("Bitrate", "812 kb/s"),
+                ("Video", "640 × 360 · VP9"),
+                ("Frame rate", "29.97 fps"),
+                ("Audio", "OPUS · 48000 Hz · stereo"),
+            ]
+        );
+    }
+}

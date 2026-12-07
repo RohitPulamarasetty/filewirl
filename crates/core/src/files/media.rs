@@ -1317,6 +1317,13 @@ fn clock(seconds: f64) -> String {
 }
 
 pub(crate) fn inspect(path: &Path, format: &str, report: &mut FileReport) -> Result<(), Error> {
+    if super::video::ENGINE_READS.contains(&format)
+        && let Some(details) = super::video::describe(path)
+    {
+        report.details.extend(details);
+        return Ok(());
+    }
+    // Without the engine, the MP4 family can still be read from its boxes.
     if VIDEO_READS.contains(&format)
         && let Ok(info) = mp4_info(path)
     {
@@ -1610,6 +1617,15 @@ mod tests {
                 },
             );
             assert_eq!(out.extension().unwrap(), to);
+            if to != "gif" {
+                let report = crate::files::inspect_file(&out, &Cancellation::default()).unwrap();
+                let value = |name: &str| report.details.iter().find(|d| d.0 == name);
+                assert!(
+                    value("Video").unwrap().1.starts_with("160 × 120"),
+                    "{report:?}"
+                );
+                assert!(value("Duration").is_some() && value("Frame rate").is_some());
+            }
         }
         // Crop, turn, shrink, trim and mute together; the result has that size.
         let out = make(
