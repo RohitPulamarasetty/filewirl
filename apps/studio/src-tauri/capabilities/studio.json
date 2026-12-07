@@ -41,6 +41,7 @@
     "allow-check-for-updates",
     "allow-open-filewirl-page",
     "allow-download-update",
+    "allow-update-progress",
     "allow-update-status",
     "allow-set-install-on-quit",
     "allow-install-update",

@@ -6,7 +6,7 @@ name: Desktop packages
 on:
   workflow_dispatch:
   pull_request:
-    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "crates/core/src/files/media.rs", "scripts/test-installed-app.py"]
+    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/build.rs", "scripts/check-update-upgrade.py", "scripts/test-installed-app.py"]
 permissions:
   contents: read
 concurrency:
@@ -205,3 +205,101 @@ jobs:
             media-sources/*
             scripts/build-media-engine.sh
           retention-days: 14
+
+  # Real packaged upgrades: an old and a new build made with the test-only
+  # update-testing feature and a signing key that exists only for this job.
+  # Nothing here is uploaded or released.
+  update-upgrade:
+    name: Update upgrade (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, triple: x86_64-pc-windows-msvc, old: nsis, new: nsis }
+          - { os: ubuntu-22.04, triple: x86_64-unknown-linux-gnu, old: "appimage,deb", new: appimage }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y nasm pkg-config libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus-x11 file curl libfuse2
+      - name: Install NASM (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          choco install nasm -y --no-progress
+          echo "C:\\Program Files\\NASM" >> "$GITHUB_PATH"
+      - name: Build frontend, engine and tools
+        run: |
+          npm ci --prefix apps/studio --ignore-scripts --no-audit --no-fund
+          npm run build --prefix apps/studio
+          cargo build --locked --release -p filewirl-cli
+          EXT=""; [[ "$RUNNER_OS" == Windows ]] && EXT=".exe"
+          mkdir -p apps/studio/src-tauri/binaries
+          cp "target/release/filewirl$EXT" "apps/studio/src-tauri/binaries/filewirl-engine-${{ matrix.triple }}$EXT"
+          npm install --prefix "$RUNNER_TEMP/tauri-cli" @tauri-apps/cli@2.13.0 --ignore-scripts --no-audit --no-fund
+          cargo install rsign2 --version 0.6.7 --locked
+      - name: Generate a throwaway signing key
+        run: |
+          mkdir -p "$RUNNER_TEMP/update-key"
+          rsign generate -W -f -p "$RUNNER_TEMP/update-key/test.pub" -s "$RUNNER_TEMP/update-key/test.key"
+          {
+            echo "FILEWIRL_TEST_FEED=http://127.0.0.1:8765/releases"
+            echo "FILEWIRL_TEST_TRACE_DIR=$RUNNER_TEMP/update-trace"
+            echo "FILEWIRL_TEST_PUBKEY_FILE=$RUNNER_TEMP/update-key/test.pub"
+          } >> "$GITHUB_ENV"
+      - name: Test overrides cannot be built into a release
+        run: |
+          for release in "" 0.2.0 0.2.0-preview.1; do
+            if FILEWIRL_RELEASE="$release" cargo check --locked --release --manifest-path apps/studio/src-tauri/Cargo.toml --features update-testing 2> refused.log; then
+              echo "update-testing built for release '$release'" >&2; exit 1
+            fi
+            grep -q "only for builds versioned" refused.log
+          done
+      - name: Build the old and new test packages
+        run: |
+          build() { # number, bundles, folder
+            export FILEWIRL_RELEASE="0.1.0-updatetest.$1"
+            python3 -c 'import json, sys; print(json.dumps({"version": sys.argv[1], "bundle": {
+              "active": True,
+              "externalBin": ["binaries/filewirl-engine"],
+              "icon": ["../../../assets/brand/filewirl-512.png", "../../../assets/brand/filewirl.ico"],
+              "windows": {"webviewInstallMode": {"type": "embedBootstrapper"},
+                          "nsis": {"installMode": "currentUser", "displayLanguageSelector": False}},
+              "linux": {"deb": {"depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"]}}}}))' \
+              "$FILEWIRL_RELEASE" > "$RUNNER_TEMP/upgrade-bundle.json"
+            rm -rf apps/studio/src-tauri/target/release/bundle
+            (cd apps/studio/src-tauri && node "$RUNNER_TEMP/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" build \
+              --features update-testing --config "$RUNNER_TEMP/upgrade-bundle.json" --bundles "$2" --ci)
+            mkdir -p "$3"
+            find apps/studio/src-tauri/target/release/bundle -type f \( -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' \) ! -name 'linuxdeploy*' -exec cp {} "$3"/ \;
+            ls -l "$3"
+          }
+          build 1 "${{ matrix.old }}" upgrade/old
+          build 2 "${{ matrix.new }}" upgrade/new
+      - name: Upgrade the packaged app (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 20
+        run: |
+          Xvfb :99 -screen 0 1280x900x24 >/dev/null 2>&1 &
+          export DISPLAY=:99
+          eval "$(dbus-launch --sh-syntax)"
+          python3 scripts/check-update-upgrade.py --old upgrade/old/*.AppImage --new upgrade/new/*.AppImage \
+            --deb upgrade/old/*.deb --key "$RUNNER_TEMP/update-key/test.key" --trace "$RUNNER_TEMP/update-trace"
+      - name: Upgrade the packaged app (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 20
+        run: |
+          python scripts/check-update-upgrade.py --old "$(ls upgrade/old/*-setup.exe)" --new "$(ls upgrade/new/*-setup.exe)" \
+            --key "$RUNNER_TEMP/update-key/test.key" --trace "$RUNNER_TEMP/update-trace"
+      - name: Discard the throwaway key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/update-key"

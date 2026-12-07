@@ -100,5 +100,14 @@ class FeedTests(unittest.TestCase):
             feed.build("v0.2.0", "", [("darwin-aarch64", FIXTURES / "payload.bin", bad)])
 
 
+class UpdateTestingStaysOutOfReleases(unittest.TestCase):
+    def test_nothing_that_builds_a_release_enables_it(self):
+        for path in [ROOT / ".github/workflows/release.yml", *(ROOT / "scripts").glob("*.sh")]:
+            self.assertNotIn("update-testing", path.read_text(), path.name)
+        manifest = (ROOT / "apps/studio/src-tauri/Cargo.toml").read_text()
+        self.assertIn("\nupdate-testing = []\n", manifest)
+        self.assertNotIn("default = [", manifest)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -39,7 +39,7 @@ WebView2 (Windows) and WebKitGTK (Linux) without changes to the UI code.
 | Video re-encode, resize, compress, trim | `avconvert` presets | Media Foundation transcode (H.264/HEVC where the system codec is installed) | GStreamer from the distribution, detected at run time; the tool is reported unavailable when the plugins are missing |
 | HEIC/HEIF decode and encode | ImageIO | WIC with the HEIF/HEVC extensions | System libheif |
 | Wirl (quick actions, drop target) | Menu-bar app, Finder Service | Tray app, Explorer context menu (IExplorerCommand) | Tray (StatusNotifierItem), file-manager actions (Nautilus/Dolphin) |
-| Installer and updates | Staged app installer; signed in-app updates ([updates](updates.md)) | MSIX or signed MSI; updater opens the verified installer | AppImage, Flatpak and .deb; updater opens the verified installer |
+| Installer and updates | Staged app installer; signed in-app updates ([updates](updates.md)) | Signed NSIS installer; in-app updates run it ([updates](updates.md)) | AppImage updates itself; deb and rpm are left to the package manager |
 
 Rules that hold on every platform:
 
@@ -94,4 +94,4 @@ Problems it found, now fixed: converting to XLSX failed for long file names cont
 
 Fixed after reading the Windows code paths: Studio's Cancel killed the worker, which would leave the media engine running and staging files behind; Studio and each job would open console windows; and "show in folder" passed Explorer a `\\?\` path. The script exercises the new cancellation mechanism the way Studio calls it. Clicking Cancel, the absence of console windows and the Explorer behaviour have not been observed on a Windows desktop.
 
-Not verified: anything done in Studio's window. **Native file choosers and drag and drop are not exercised** on any platform: the system dialogs and an OS drag cannot be driven by this script, and the launch smoke test does not interact with the window. These need a person on each platform. Also unverified: Wayland, GNOME/KDE, ARM64, Windows 10, high-DPI, network drives and notifications. The in-app updater is macOS-only (`updater.rs` uses `plutil`, `tar` and `codesign`), so Windows and Linux have no update path yet.
+Not verified: anything done in Studio's window. **Native file choosers and drag and drop are not exercised** on any platform: the system dialogs and an OS drag cannot be driven by this script, and the launch smoke test does not interact with the window. These need a person on each platform. Also unverified: Wayland, GNOME/KDE, ARM64, Windows 10, high-DPI, network drives and notifications. In-app updates are exercised on CI with test keys only ([updates](updates.md)); no Windows or Linux update is published yet.
