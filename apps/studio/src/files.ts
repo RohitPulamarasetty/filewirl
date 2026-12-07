@@ -66,7 +66,7 @@ export const fileFamilies: FileFamily[] = [
     title: "Audio",
     icon: "audio",
     category: "audio",
-    description: "Convert, trim, join, normalise and fade audio. Decoding is built in; FLAC, AAC, ALAC, AIFF and CAF use the encoders built into macOS.",
+    description: "Convert, trim, join, normalise and fade audio. Decoding, WAV and FLAC are built in; AAC, ALAC, AIFF and CAF use the encoders built into macOS.",
     extensions: ["mp3", "m4a", "aac", "wav", "flac", "ogg", "aiff", "aif", "caf", "mp4", "mov", "m4v", "mkv", "webm"],
   },
   {

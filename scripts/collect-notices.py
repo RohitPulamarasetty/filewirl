@@ -36,6 +36,9 @@ def license_texts(package):
     directory = Path(package["manifest_path"]).parent
     files = sorted(p for p in directory.iterdir() if p.is_file() and p.name.upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE", "COPYRIGHT", "PATENTS")))
     texts = [(file.name, file.read_text(errors="replace")) for file in files]
+    # Some crates keep their texts in a LICENSES folder instead.
+    if not texts and (directory / "LICENSES").is_dir():
+        texts = [(file.name, file.read_text(errors="replace")) for file in sorted((directory / "LICENSES").iterdir()) if file.is_file()]
     # These archives omit their monorepo's MIT text. Pin to their recorded VCS revision.
     if not texts and package["name"] in {"objc2", "objc2-encode", "block2", "dispatch2"}:
         sha = json.loads((directory / ".cargo_vcs_info.json").read_text())["git"]["sha1"]
