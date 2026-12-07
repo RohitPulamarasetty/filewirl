@@ -67,3 +67,14 @@ Rules that hold on every platform:
 
 Each step updates the [capability matrix](capability-matrix.md) and the
 website catalogue only after it passes on that platform.
+
+## Package build status (7 December 2026)
+
+`.github/workflows/desktop-packages.yml` (manual or on changes to the workflow and Tauri config) builds unsigned internal packages from the shared Studio app, with the engine as a sidecar next to the executable.
+
+| Platform | Package | Size in artifact | Verified in CI |
+| --- | --- | --- | --- |
+| Windows x64 | NSIS per-user installer, embedded WebView2 bootstrapper | 16 MB | Silent install, engine `--version`, Studio stays running 15 s, silent uninstall removes it |
+| Linux x64 (Ubuntu 22.04 build) | AppImage, deb, rpm | 175 MB zipped (the AppImage bundles WebKitGTK) | deb install, engine `--version`, Studio stays running 20 s under Xvfb, remove |
+
+Not verified: any real workflow (adding files, processing, drag-and-drop), Wayland, GNOME/KDE, ARM64, Windows 10, high-DPI, long and Unicode paths, notifications. The in-app updater is macOS-only (`updater.rs` uses `plutil`, `tar` and `codesign`), so Windows and Linux have no update path yet. Video and lossy audio output still depend on macOS tools.
