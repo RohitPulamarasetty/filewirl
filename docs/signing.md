@@ -1,0 +1,174 @@
+# Signing checklist
+
+What the owner has to apply for, buy or configure. Facts were checked on
+7 December 2026 against the linked pages; re-check before paying or applying.
+**Unconfirmed** marks anything not established. Never commit a private key,
+certificate, password or token.
+
+## Where things stand
+
+- Published releases are two macOS previews, ad-hoc signed and not notarized.
+- The repository has no Actions secrets, `release.yml` has never run, and
+  `apps/studio/src-tauri/updater/filewirl-update.pub` is still a placeholder.
+- Windows and Linux packages are unsigned internal CI artifacts.
+
+## Order of work
+
+| # | Action | Cost | Unlocks |
+| --- | --- | --- | --- |
+| 1 | Generate the update key and add two secrets | Free | Verifiable updates; `release.yml` can run |
+| 2 | Decide on Apple Developer Program enrolment | USD 99 a year | Notarized macOS builds |
+| 3 | Fix the release workflow gaps listed below | Free | A draft that is safe to publish |
+| 4 | Publish a Windows build, then apply to SignPath Foundation | Free if accepted | Signed Windows installer |
+| 5 | Choose a Linux GPG key and publishing format | Free | Signed Linux downloads |
+
+## 1. Update signing (minisign)
+
+How it works is in [updates](updates.md). It is independent of Apple and
+Microsoft signing and does not remove their warnings.
+
+Generate an **Ed25519** key pair, outside the repository:
+
+```bash
+brew install minisign
+minisign -G -E -p apps/studio/src-tauri/updater/filewirl-update.pub -s ~/filewirl-update.key
+```
+
+Use `-E`. Homebrew now ships [minisign 2.0.0](https://formulae.brew.sh/formula/minisign),
+whose default key type is SLH-DSA
+([README](https://github.com/jedisct1/minisign#readme)). Studio's verifier and
+`scripts/check-update-key.py` accept only Ed25519, so the plain `minisign -G`
+shown in `updates.md` would produce a key they reject.
+
+- [ ] Set a non-empty password (the workflow requires one).
+- [ ] Commit the `.pub` file only.
+- [ ] Secret `UPDATE_SIGNING_KEY`: the whole contents of the secret key file.
+- [ ] Secret `UPDATE_SIGNING_PASSWORD`: its password.
+- [ ] Keep an offline backup of the key and password.
+
+**Unconfirmed:** that minisign 2.0.0 signing with an Ed25519 key produces the
+pre-hashed signature `make-update-feed.py` expects. The first workflow run will
+show it.
+
+## 2. macOS: Developer ID and notarization
+
+- Membership is [USD 99 a year](https://developer.apple.com/programs/enroll/),
+  priced locally. Individuals need an Apple Account with two-factor
+  authentication, to be of legal age, and to enrol under their legal name with
+  a verifiable address.
+- A [Developer ID certificate](https://developer.apple.com/developer-id/) is
+  needed for distribution outside the App Store, and is created by the
+  [Account Holder](https://developer.apple.com/help/account/certificates/create-developer-id-certificates).
+  Apple's notary service then checks the signed build.
+- **No fee waiver for an individual or student open-source developer.** The
+  [waiver](https://developer.apple.com/help/account/membership/fee-waivers/) is
+  only for legal entities that are nonprofits, accredited educational
+  institutions or government bodies, and it excludes individuals and sole
+  proprietors. Being open source does not qualify.
+- The [GitHub Student Developer Pack offers](https://education.github.com/pack/offers)
+  listed no Apple membership or code-signing certificate when checked. Its
+  certificate offer is a website TLS certificate. **Unconfirmed:** whether a
+  university can add a student to its own team for this project. A certificate
+  would then name the university, so treat that as unsuitable unless it agrees
+  in writing.
+
+After enrolling, create a *Developer ID Application* certificate, export it
+with its private key as a `.p12`, and create an app-specific password.
+
+| Secret | Value |
+| --- | --- |
+| `APPLE_CERTIFICATE` | `base64 -i certificate.p12` output |
+| `APPLE_CERTIFICATE_PASSWORD` | The `.p12` export password |
+| `APPLE_SIGNING_IDENTITY` | `Developer ID Application: <name> (<team id>)` |
+| `APPLE_ID` | Apple Account email used for notarization |
+| `APPLE_TEAM_ID` | Team ID from the membership page |
+| `APPLE_APP_PASSWORD` | The app-specific password |
+
+If any of these except the certificate password is missing, `release.yml`
+silently keeps the ad-hoc signature and says so in the draft notes.
+
+## 3. Release workflow gaps to fix first
+
+Found by reading the scripts; the workflow has never run.
+
+- [ ] It builds on an Apple silicon runner without
+  `build-universal-macos.sh`, yet signs the same archive for `darwin-x86_64`.
+  An Intel Mac would be offered an app it cannot run.
+- [ ] Developer ID signing covers the two app bundles only. The nested
+  `filewirl-engine` keeps its ad-hoc signature without hardened runtime or
+  timestamp, so notarization is expected to fail. Sign helpers first, inside out.
+- [ ] It produces an update archive but no DMG for first-time installs.
+- [ ] Bundle identifiers still end in `.dev`. Choose final ones before the
+  first signed release: the updater refuses an identifier change.
+- [ ] The media engine is deliberately left out of release builds until the
+  redistribution and patent review in
+  [MEDIA-ENGINE.md](../assets/licenses/MEDIA-ENGINE.md) is done.
+
+## 4. Windows: SignPath Foundation
+
+Free signing for open-source projects, at SignPath's discretion
+([terms](https://signpath.org/terms.html), [apply](https://signpath.org/apply)).
+The certificate names SignPath Foundation, not the maintainer.
+
+Conditions and how Filewirl stands:
+
+| Condition | Status |
+| --- | --- |
+| OSI licence, no commercial dual licensing, no proprietary code | Apache-2.0; bundled licences are in the repository |
+| Actively maintained, with functionality described on the download page | Appears met |
+| **Already released in the form to be signed** | **Not met: no Windows release exists** |
+| Maintainers own the repository and build scripts; builds are automated and verifiable | GitHub Actions builds the NSIS installer |
+| Multi-factor authentication on GitHub and SignPath | Owner to confirm |
+| Authors, Reviewers and Approvers roles named; every signing request approved by hand | To do |
+| "Code signing policy" on the home and download pages, with the SignPath credit, roles and a privacy statement | To do |
+| Uninstaller provided | The NSIS uninstall is smoke-tested in CI |
+| Product name and version metadata consistent | Check: the product is named "Filewirl Studio" |
+
+**Unconfirmed:** acceptance (SignPath also assesses project reputation), and
+whether `filewirl-media.exe`, which this repository builds from unmodified
+FFmpeg sources, may be signed or must ship unsigned inside the installer. Ask
+in the application.
+
+Once accepted, the [GitHub action](https://docs.signpath.io/trusted-build-systems/github)
+`signpath/github-action-submit-signing-request` signs an uploaded artifact. All
+earlier jobs must run on GitHub-hosted runners. No workflow consumes these yet;
+the names are proposals:
+
+| Name | Kind |
+| --- | --- |
+| `SIGNPATH_API_TOKEN` | Secret |
+| `SIGNPATH_ORGANIZATION_ID` | Variable |
+| `SIGNPATH_PROJECT_SLUG` | Variable |
+| `SIGNPATH_SIGNING_POLICY_SLUG` | Variable |
+
+Paid fallback:
+[Azure Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart)
+offers public certificates to individuals only in the United States and Canada
+(organizations in more countries). Price not checked here.
+
+## 5. Linux
+
+There is no single signing authority; users trust a key you publish. Nothing in
+the workflows signs Linux packages today.
+
+- **AppImage:** a GPG signature can be
+  [embedded](https://docs.appimage.org/packaging-guide/optional/signatures.html),
+  but it is not checked at launch; users need a separate validator.
+  [Tauri](https://tauri.app/distribute/sign/linux/) reads `SIGN=1`, `SIGN_KEY`,
+  `APPIMAGETOOL_SIGN_PASSPHRASE` and `APPIMAGETOOL_FORCE_SIGN=1`.
+- **deb:** `apt` verifies a signed repository `Release` file, not individual
+  [downloaded packages](https://wiki.debian.org/SecureApt). A direct download
+  needs a published checksum file with a detached signature.
+- **rpm:** [`rpmsign --addsign`](https://rpm.org/docs/4.20.x/man/rpmsign.8)
+  signs the package; users import the public key before verifying.
+
+Checklist:
+
+- [ ] Create a dedicated release GPG key offline; publish its fingerprint in
+  the README and on the download page.
+- [ ] Sign `SHA256SUMS.txt`, and sign the rpm and AppImage.
+- [ ] Proposed secrets (no workflow reads them yet): `LINUX_GPG_PRIVATE_KEY`,
+  `LINUX_GPG_PASSPHRASE`.
+- [ ] For the in-app update feed, Linux and Windows packages also need minisign
+  signatures with the trusted comment described in [updates](updates.md);
+  only the macOS packaging script writes them today.

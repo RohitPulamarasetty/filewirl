@@ -1,5 +1,9 @@
 # Processing architecture
 
+A visual overview of the layers, bridge, media engine, packaging and updates is
+in [architecture-overview.html](architecture-overview.html) (open locally or
+print to PDF).
+
 The implemented processing layer has two components:
 
 - `crates/core`: typed operation options, image inspection/transforms, bounded decoding/encoding, streaming checksums and output transactions. It has no UI, network client or shell execution.
