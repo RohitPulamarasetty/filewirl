@@ -191,9 +191,15 @@ def video(path, seconds=3, size=(640, 360), fps=24):
         picture_stream.pix_fmt = "yuv420p"
         picture_stream.bit_rate = 4_000_000
         sound = container.add_stream("aac", rate=48000, layout="mono")
-        noise = [Image.effect_noise(size, 60 + i).convert("RGB") for i in range(8)]
+        # Soft blotches drifting sideways: detail and motion an encoder can
+        # trade for size, as in camera footage. Per-pixel noise stays large at
+        # any quality.
+        wide = (size[0] * 2, size[1])
+        coarse = (wide[0] // 4, wide[1] // 4)
+        scene = Image.effect_noise(coarse, 60).resize(wide, Image.BICUBIC).convert("RGB")
         for index in range(seconds * fps):
-            frame = av.VideoFrame.from_image(noise[index % len(noise)])
+            left = index * 3 % size[0]
+            frame = av.VideoFrame.from_image(scene.crop((left, 0, left + size[0], size[1])))
             container.mux(picture_stream.encode(frame))
         for index in range(seconds * 48000 // 1024):
             frame = av.AudioFrame(format="fltp", layout="mono", samples=1024)
@@ -375,10 +381,16 @@ def videos(src, out):
         info = probe(result)
         assert info["size"] == (640, 360) and abs(info["frames"] - 72) <= 2, (target, info)
         assert info["audio"] and abs(info["seconds"] - 3) < 0.2, (target, info)
-    smaller = tool(out, "video-convert", [source], "mp4",
+    # Rate control needs a few seconds to settle, so compress a longer clip.
+    longer = video(src / f"{ODD} longer.mp4", 12)
+    smaller = tool(out, "video-convert", [longer], "mp4",
                    {"preset": "480p", "quality": "smaller", "video_bitrate": 400})
     info = probe(smaller)
-    assert info["size"][1] <= 360 and smaller.stat().st_size < source.stat().st_size / 2, info
+    bytes_out = smaller.stat().st_size
+    assert info["size"][1] <= 360 and bytes_out < longer.stat().st_size / 2, (bytes_out, info)
+    # Under twice the 400 kbps asked for, sound included.
+    rate = bytes_out * 8 / 12
+    assert rate < 800_000, f"asked for 400 kbps, got {rate:.0f} bit/s"
     gif = tool(out, "video-convert", [source], "gif", {"start": 0, "end": 1})
     image = opened(gif)
     assert image.format == "GIF" and 10 <= image.n_frames <= 14, image.n_frames
