@@ -1518,8 +1518,14 @@ mod tests {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
-        // A name that would be taken for an option or a protocol without `file:`.
-        let src = tone(dir.path(), "-y concat:été.wav", 44_100, 2, 1.0);
+        // Names that would be taken for an option or a protocol without `file:`.
+        // Windows has no colons in file names (one opens an NTFS data stream).
+        let name = if cfg!(windows) {
+            "-y concat [1] été.wav"
+        } else {
+            "-y concat:été.wav"
+        };
+        let src = tone(dir.path(), name, 44_100, 2, 1.0);
         for to in ["mp3", "opus"] {
             let done = run(&request(
                 "audio-convert",

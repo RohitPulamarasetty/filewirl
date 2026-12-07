@@ -33,6 +33,15 @@ cp assets/brand/filewirl-192.png "$BUNDLE/Contents/Resources/filewirl.png"
 cp assets/brand/filewirl-template.png "$BUNDLE/Contents/Resources/filewirl-template.png"
 cp assets/brand/filewirl.icns LICENSE NOTICE assets/BRANDING.md \
   assets/licenses/RUST-NOTICES.txt "$BUNDLE/Contents/Resources/"
+# Optional media engine from scripts/build-media-engine.sh. Release builds leave
+# it out until its redistribution review is done (assets/licenses/MEDIA-ENGINE.md).
+if [[ -n "${FILEWIRL_MEDIA_ENGINE_DIR:-}" ]]; then
+  cp "$FILEWIRL_MEDIA_ENGINE_DIR/filewirl-media" "$BUNDLE/Contents/MacOS/filewirl-media"
+  mkdir -p "$BUNDLE/Contents/Resources/media-licenses"
+  cp "$FILEWIRL_MEDIA_ENGINE_DIR"/licenses/* assets/licenses/MEDIA-ENGINE.md \
+    "$BUNDLE/Contents/Resources/media-licenses/"
+  codesign --force --sign - "$BUNDLE/Contents/MacOS/filewirl-media"
+fi
 plutil -lint "$BUNDLE/Contents/Info.plist"
 codesign --force --sign - "$BUNDLE/Contents/MacOS/filewirl-engine"
 codesign --force --sign - "$BUNDLE"

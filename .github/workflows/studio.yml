@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "crates/**", "Cargo.*", "assets/licenses/**", "assets/fonts/**", "assets/brand/**", "website/appearance-reveal.js", "scripts/check-image-workspace.mjs", "scripts/check-pdf-pages.mjs", "scripts/check-updates-ui.mjs", "scripts/check-performance-ui.mjs", "scripts/check-file-settings.mjs", "scripts/version.py", "scripts/make-update-feed.py", "scripts/test-release-scripts.py", "scripts/check-update-key.py", "scripts/package-update-macos.sh", "VERSION", ".github/workflows/studio.yml"]
+    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "scripts/build-media-engine.sh", "crates/**", "Cargo.*", "assets/licenses/**", "assets/fonts/**", "assets/brand/**", "website/appearance-reveal.js", "scripts/check-image-workspace.mjs", "scripts/check-pdf-pages.mjs", "scripts/check-updates-ui.mjs", "scripts/check-performance-ui.mjs", "scripts/check-file-settings.mjs", "scripts/version.py", "scripts/make-update-feed.py", "scripts/test-release-scripts.py", "scripts/check-update-key.py", "scripts/package-update-macos.sh", "VERSION", ".github/workflows/studio.yml"]
   pull_request:
-    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "crates/**", "Cargo.*", "assets/licenses/**", "assets/fonts/**", "assets/brand/**", "website/appearance-reveal.js", "scripts/check-image-workspace.mjs", "scripts/check-pdf-pages.mjs", "scripts/check-updates-ui.mjs", "scripts/check-performance-ui.mjs", "scripts/check-file-settings.mjs", "scripts/version.py", "scripts/make-update-feed.py", "scripts/test-release-scripts.py", "scripts/check-update-key.py", "scripts/package-update-macos.sh", "VERSION", ".github/workflows/studio.yml"]
+    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "scripts/build-media-engine.sh", "crates/**", "Cargo.*", "assets/licenses/**", "assets/fonts/**", "assets/brand/**", "website/appearance-reveal.js", "scripts/check-image-workspace.mjs", "scripts/check-pdf-pages.mjs", "scripts/check-updates-ui.mjs", "scripts/check-performance-ui.mjs", "scripts/check-file-settings.mjs", "scripts/version.py", "scripts/make-update-feed.py", "scripts/test-release-scripts.py", "scripts/check-update-key.py", "scripts/package-update-macos.sh", "VERSION", ".github/workflows/studio.yml"]
 permissions:
   contents: read
 concurrency:
@@ -21,11 +21,22 @@ jobs:
           node-version: 22
       # The AVIF decoder (rav1d) assembles its x86 code with NASM.
       - name: Install NASM
-        run: brew install nasm
+        run: brew install nasm pkg-config
+      - name: Build the media engine
+        run: |
+          scripts/build-media-engine.sh "$RUNNER_TEMP/media-engine"
+          echo "FILEWIRL_MEDIA_ENGINE_DIR=$RUNNER_TEMP/media-engine" >> "$GITHUB_ENV"
       - name: Build and verify desktop development bundle
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/filewirl-studio-target
         run: scripts/build-desktop-macos.sh "$RUNNER_TEMP/filewirl-desktop"
+      - name: The bundled app writes MP3 on its own
+        run: |
+          BIN="$RUNNER_TEMP/filewirl-desktop/Filewirl.app/Contents/MacOS"
+          cd "$RUNNER_TEMP"
+          python3 -c "import wave; w=wave.open('tone.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes(bytes(88200)); w.close()"
+          mkdir -p made && env -i "$BIN/filewirl-engine" tool audio-convert tone.wav --to mp3 --output-dir made
+          test -s made/tone.mp3
       - name: Studio unit and security checks
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/filewirl-studio-target
