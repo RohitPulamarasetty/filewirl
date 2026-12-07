@@ -18,3 +18,7 @@ website/.vercel/
 
 # Tauri sidecar staged by CI
 apps/studio/src-tauri/binaries/
+
+# Media engine build output in CI
+/media-engine/
+/media-sources/

@@ -2597,6 +2597,11 @@ fn history_open(history: State<'_, History>, id: String, index: usize) -> Result
 fn history_reveal(history: State<'_, History>, id: String, index: usize) -> Result<(), String> {
     crate::platform::reveal(&history.output_path(&id, index)?)
 }
+/// Audio formats this installation can actually write.
+#[tauri::command]
+fn audio_outputs() -> Vec<&'static str> {
+    filewirl_core::files::audio_outputs_with(runner::media_engine_installed())
+}
 #[tauri::command]
 fn license_text(app: tauri::AppHandle, third_party: Option<bool>) -> Result<String, String> {
     if third_party.unwrap_or(false) {
@@ -2948,6 +2953,7 @@ pub fn start() {
             open_wirl_settings,
             open_author_page,
             app_version,
+            audio_outputs,
             check_for_updates,
             open_filewirl_page,
             preview_edits,

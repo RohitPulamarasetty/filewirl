@@ -1241,6 +1241,8 @@
     "output_formats": [
       "wav",
       "flac",
+      "mp3",
+      "opus",
       "m4a",
       "alac",
       "aac",
@@ -1278,6 +1280,8 @@
     "output_formats": [
       "wav",
       "flac",
+      "mp3",
+      "opus",
       "m4a",
       "alac",
       "aac",
@@ -1332,6 +1336,8 @@
     "output_formats": [
       "wav",
       "flac",
+      "mp3",
+      "opus",
       "m4a",
       "alac",
       "aac",

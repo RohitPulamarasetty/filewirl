@@ -2328,6 +2328,8 @@
       "output_formats": [
         "wav",
         "flac",
+        "mp3",
+        "opus",
         "m4a",
         "alac",
         "aac",
@@ -2336,7 +2338,7 @@
       ],
       "animation": "any",
       "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-audio-convert\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0d9488\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-audio-convert)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5.4 10.6v2.8M8.4 8.2v7.6M11.4 5.6v12.8M14.4 8.8v6.4M17.4 7.4v9.2M20 10.8v2.4\" stroke-width=\"2\" /></g></svg>",
-      "output": "WAV, FLAC, M4A (AAC), Apple Lossless, AAC, AIFF, CAF"
+      "output": "WAV, FLAC, MP3, OPUS, M4A (AAC), Apple Lossless, AAC, AIFF, CAF"
     },
     {
       "id": "audio-merge",
@@ -2367,6 +2369,8 @@
       "output_formats": [
         "wav",
         "flac",
+        "mp3",
+        "opus",
         "m4a",
         "alac",
         "aac",
@@ -2375,7 +2379,7 @@
       ],
       "animation": "any",
       "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-audio-merge\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#c2410c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-audio-merge)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"5\" width=\"5.8\" height=\"7.4\" rx=\"1.1\" stroke-opacity=\".7\" /> <rect x=\"13.4\" y=\"5\" width=\"5.8\" height=\"7.4\" rx=\"1.1\" stroke-opacity=\".7\" /> <path d=\"M7.7 12.4v1.4a2 2 0 0 0 2 2H12m4.3-3.4v1.4a2 2 0 0 1-2 2H12m0 0v3.4m-1.6-1.6L12 19.4l1.6-1.6\" /></g></svg>",
-      "output": "WAV, FLAC, M4A (AAC), Apple Lossless, AAC, AIFF, CAF"
+      "output": "WAV, FLAC, MP3, OPUS, M4A (AAC), Apple Lossless, AAC, AIFF, CAF"
     },
     {
       "id": "video-convert",
@@ -2425,6 +2429,8 @@
       "output_formats": [
         "wav",
         "flac",
+        "mp3",
+        "opus",
         "m4a",
         "alac",
         "aac",
@@ -2433,7 +2439,7 @@
       ],
       "animation": "any",
       "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-video-audio\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0d9488\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-video-audio)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5.4 10.6v2.8M8.4 8.2v7.6M11.4 5.6v12.8M14.4 8.8v6.4M17.4 7.4v9.2M20 10.8v2.4\" stroke-width=\"2\" /></g></svg>",
-      "output": "WAV, FLAC, M4A (AAC), Apple Lossless, AAC, AIFF, CAF"
+      "output": "WAV, FLAC, MP3, OPUS, M4A (AAC), Apple Lossless, AAC, AIFF, CAF"
     },
     {
       "id": "video-mute",

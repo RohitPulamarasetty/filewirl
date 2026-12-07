@@ -42,6 +42,7 @@ fn main() {
             "open_wirl_settings",
             "open_author_page",
             "app_version",
+            "audio_outputs",
             "check_for_updates",
             "open_filewirl_page",
             "download_update",
