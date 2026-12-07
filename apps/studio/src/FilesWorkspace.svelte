@@ -155,7 +155,7 @@
   /** Formats offered for the current tool, without those this computer can't encode. */
   const targets = $derived(
     (current?.output_formats ?? []).filter(
-      (f) => systemMedia || !mediaTools.includes(tool) || f === "wav" || tool === "video-convert",
+      (f) => systemMedia || !mediaTools.includes(tool) || f === "wav" || f === "flac" || tool === "video-convert",
     ),
   );
   const defaults: Record<string, string> = {
@@ -310,7 +310,7 @@
     }
     if (tool === "csv-split" && (!Number.isFinite(rowsPerFile) || rowsPerFile < 1)) return "Choose how many rows each part holds.";
     if (destination === "folder" && !directory) return "Choose an output folder.";
-    if (mediaTools.includes(tool) && !systemMedia && tool !== "audio-convert" && tool !== "audio-merge")
+    if (tool === "video-convert" && !systemMedia)
       return "Video tools use the video engine built into macOS, which isn't available on this computer.";
     return "";
   });
@@ -1019,7 +1019,7 @@
                 <label class="input-row">Fade out<input type="number" min="0" max="600" step="0.5" bind:value={fadeOut} /><span class="value">s</span></label>
               {/if}
             </details>
-            {#if !systemMedia}<p class="help">This computer saves audio as WAV. FLAC, AAC, ALAC, AIFF and CAF use the encoders built into macOS.</p>{/if}
+            {#if !systemMedia}<p class="help">This computer saves audio as WAV or FLAC. AAC, ALAC, AIFF and CAF use the encoders built into macOS.</p>{/if}
           {/if}
           {#if tool === "file-hashes" || tool === "hash-verify"}
             <p class="help">{tool === "file-hashes" ? "Saves a list that shasum, sha256sum and Filewirl can check later. SHA-256 is the safest choice; MD5 and SHA-1 only match older lists." : "Choose a .sha256, .md5 or SHA256SUMS list. The files it names are checked in the same folder."}</p>

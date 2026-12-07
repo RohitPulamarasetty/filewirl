@@ -59,6 +59,7 @@ pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["h
 symphonia = { version = "=0.6.1", default-features = false, features = ["mp3", "aac", "isomp4", "flac", "vorbis", "ogg", "wav", "pcm", "alac", "adpcm", "aiff", "mkv", "caf"] }
 qrcode = { version = "=0.15.0", default-features = false }
 rqrr = "=0.11.0"
+flacenc = { version = "=0.5.1", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"

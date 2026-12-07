@@ -3,8 +3,8 @@
 //! Audio is decoded in pure Rust (symphonia: MP3, AAC, ALAC, FLAC, Vorbis,
 //! WAV, AIFF, CAF and the audio of MP4, MOV, MKV and WebM), processed in
 //! streaming blocks (trim, channels, a windowed-sinc resampler, gain, peak
-//! normalisation and fades) and written as WAV everywhere. On macOS the
-//! system's own `afconvert` encodes FLAC, AAC, ALAC, AIFF and CAF, and
+//! normalisation and fades) and written as WAV or FLAC everywhere. On macOS
+//! the system's own `afconvert` encodes AAC, ALAC, AIFF and CAF, and
 //! `avconvert` re-encodes video with Apple's presets. Both run locally,
 //! write only to a private staging file, and their output is checked before
 //! it is published.
@@ -562,7 +562,6 @@ fn run_tool(program: &str, args: &[&std::ffi::OsStr], cancel: &Cancellation) -> 
 fn afconvert_args(to: &str, bits: u16, bitrate: Option<u32>) -> Vec<String> {
     let rate = |default: u32| (bitrate.unwrap_or(default) * 1000).to_string();
     match to {
-        "flac" => vec!["-f".into(), "flac".into(), "-d".into(), "flac".into()],
         "m4a" => vec![
             "-f".into(),
             "m4af".into(),
@@ -608,6 +607,86 @@ fn afconvert_args(to: &str, bits: u16, bitrate: Option<u32>) -> Vec<String> {
     }
 }
 
+const FLAC_BLOCK: usize = 4096;
+
+/// Losslessly encode one of our staged PCM WAV files (44-byte header, 16 or
+/// 24 bit) as FLAC, one block at a time so long recordings stay out of memory.
+fn write_flac(wav: &Path, out: &mut File, cancel: &Cancellation) -> Result<(), Error> {
+    use flacenc::{
+        bitsink::ByteSink,
+        component::{BitRepr, StreamInfo},
+        error::Verify,
+        source::{Context as Digest, Fill, FrameBuf},
+    };
+    let failed = |_| Error::CodecUnavailable("This audio can't be saved as FLAC.".into());
+    let mut input = std::io::BufReader::new(File::open(wav)?);
+    let mut header = [0u8; 44];
+    input.read_exact(&mut header)?;
+    let channels = usize::from(u16::from_le_bytes([header[22], header[23]]));
+    let rate = u32::from_le_bytes([header[24], header[25], header[26], header[27]]) as usize;
+    let bits = usize::from(u16::from_le_bytes([header[34], header[35]]));
+    let width = bits / 8;
+
+    let config = flacenc::config::Encoder::default()
+        .into_verified()
+        .map_err(|_| Error::InvalidOutput)?;
+    let mut info = StreamInfo::new(rate, channels, bits).map_err(|_| {
+        Error::InvalidOptions("FLAC can't hold this sample rate or channel count.".into())
+    })?;
+    info.set_block_sizes(FLAC_BLOCK, FLAC_BLOCK)
+        .map_err(|_| Error::InvalidOutput)?;
+    let mut buffer = FrameBuf::with_size(channels, FLAC_BLOCK).map_err(|_| Error::InvalidOutput)?;
+    let mut digest = Digest::new(bits, channels);
+
+    let mut out = BufWriter::new(out);
+    // "fLaC", then a final STREAMINFO block of 34 bytes, filled in afterwards.
+    out.write_all(b"fLaC\x80\x00\x00\x22")?;
+    out.write_all(&[0u8; 34])?;
+    let mut bytes = vec![0u8; FLAC_BLOCK * channels * width];
+    let (mut smallest, mut largest) = (usize::MAX, 0usize);
+    let mut number = 0usize;
+    loop {
+        cancel.check()?;
+        let mut filled = 0;
+        while filled < bytes.len() {
+            match input.read(&mut bytes[filled..])? {
+                0 => break,
+                n => filled += n,
+            }
+        }
+        if filled == 0 {
+            break;
+        }
+        buffer
+            .fill_le_bytes(&bytes[..filled], width)
+            .map_err(|_| Error::InvalidOutput)?;
+        digest
+            .fill_le_bytes(&bytes[..filled], width)
+            .map_err(|_| Error::InvalidOutput)?;
+        let frame =
+            flacenc::encode_fixed_size_frame(&config, &buffer, number, &info).map_err(failed)?;
+        let mut sink = ByteSink::new();
+        frame.write(&mut sink).map_err(|_| Error::InvalidOutput)?;
+        smallest = smallest.min(sink.as_slice().len());
+        largest = largest.max(sink.as_slice().len());
+        out.write_all(sink.as_slice())?;
+        number += 1;
+    }
+    if number == 0 {
+        return Err(Error::InvalidOutput);
+    }
+    info.set_md5_digest(&digest.md5_digest());
+    info.set_total_samples(digest.total_samples());
+    info.set_frame_sizes(smallest, largest)
+        .map_err(|_| Error::InvalidOutput)?;
+    let mut sink = ByteSink::new();
+    info.write(&mut sink).map_err(|_| Error::InvalidOutput)?;
+    out.seek(SeekFrom::Start(8))?;
+    out.write_all(sink.as_slice())?;
+    out.flush()?;
+    Ok(())
+}
+
 /// Check a written audio file decodes.
 fn verify_audio(path: &Path) -> Result<(), Error> {
     let mut d = open_audio(path).map_err(|_| Error::InvalidOutput)?;
@@ -632,9 +711,17 @@ fn finish_audio(
         ctx.publish_stage(done, wav, input, "wav", name)?;
         return Ok(());
     }
+    if to == "flac" {
+        // Pure Rust, so FLAC is the same on every platform.
+        let mut staged = ctx.stage(input)?;
+        write_flac(wav.path(), staged.as_file_mut(), ctx.cancel)?;
+        verify_audio(staged.path())?;
+        ctx.publish_stage(done, staged, input, "flac", name)?;
+        return Ok(());
+    }
     if !system_media_available() {
         return Err(Error::CodecUnavailable(format!(
-            "Saving {} needs the system audio encoder, which is available on macOS today. WAV works everywhere.",
+            "Saving {} needs the system audio encoder, which is available on macOS today. WAV and FLAC work everywhere.",
             to.to_uppercase()
         )));
     }
@@ -1255,6 +1342,59 @@ mod tests {
             .is_err()
         );
     }
+    /// Every sample of a file, as the decoder returns it.
+    fn samples(path: &Path) -> Vec<f32> {
+        let mut d = open_audio(path).unwrap();
+        let mut all = Vec::new();
+        while let Some(block) = d.next().unwrap() {
+            all.extend_from_slice(block);
+        }
+        all
+    }
+
+    #[test]
+    fn flac_is_lossless_on_every_platform() {
+        let dir = tempfile::tempdir().unwrap();
+        // Lengths around the block size, mono and stereo.
+        for (name, rate, channels, seconds) in [
+            ("a.wav", 44_100, 2, 1.0),
+            ("b.wav", 48_000, 1, 0.3),
+            ("c.wav", 96_000, 2, 0.01),
+        ] {
+            let src = tone(dir.path(), name, rate, channels, seconds);
+            let done = run(&request(
+                "audio-convert",
+                vec![src.clone()],
+                FileToolOptions {
+                    to: Some("flac".into()),
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
+            let out = &done.outputs[0].path;
+            assert_eq!(out.extension().unwrap(), "flac");
+            assert_eq!(&std::fs::read(out).unwrap()[..4], b"fLaC");
+            assert_eq!(samples(out), samples(&src), "{name}");
+        }
+    }
+
+    #[test]
+    fn soundtrack_extraction_to_flac_needs_no_system_encoder() {
+        let dir = tempfile::tempdir().unwrap();
+        // A WAV stands in for a container whose audio the built-in decoder reads.
+        let src = tone(dir.path(), "clip.wav", 44_100, 2, 0.5);
+        let done = run(&request(
+            "video-audio",
+            vec![src.clone()],
+            FileToolOptions {
+                to: Some("flac".into()),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        assert_eq!(samples(&done.outputs[0].path), samples(&src));
+    }
+
     #[test]
     fn system_encoders_when_available() {
         if !system_media_available() {
@@ -1262,7 +1402,7 @@ mod tests {
         }
         let dir = tempfile::tempdir().unwrap();
         let src = tone(dir.path(), "tone.wav", 44_100, 2, 1.0);
-        for to in ["flac", "m4a", "alac", "aiff", "caf", "aac"] {
+        for to in ["m4a", "alac", "aiff", "caf", "aac"] {
             let done = run(&request(
                 "audio-convert",
                 vec![src.clone()],

@@ -2402,7 +2402,7 @@
             <dl class="pref-shortcuts"><dt>Find a tool</dt><dd><kbd>{modKey}</kbd><kbd>K</kbd></dd><dt>Home · Images · PDF · File utilities · History</dt><dd><kbd>{modKey}</kbd><kbd>1–5</kbd></dd><dt>Show or hide the sidebar</dt><dd><kbd>{modKey}</kbd><kbd>\</kbd></dd><dt>Back · Forward</dt><dd><kbd>{modKey}</kbd><kbd>[</kbd> · <kbd>{modKey}</kbd><kbd>]</kbd></dd><dt>Interface size</dt><dd><kbd>{modKey}</kbd><kbd>+</kbd> · <kbd>{modKey}</kbd><kbd>−</kbd> · <kbd>{modKey}</kbd><kbd>0</kbd></dd></dl>
           </section>
           <section class="pref-group" aria-labelledby="pref-advanced"><h2 id="pref-advanced">Advanced</h2>
-            <div class="pref-row"><div><strong>Audio and video encoders</strong><p>{onMac ? "This Mac’s built-in encoders save FLAC, AAC, Apple Lossless, AIFF, CAF and MP4/MOV video. WAV is built into Filewirl." : "WAV is built into Filewirl. Other encoders are not available on this system yet."}</p></div></div>
+            <div class="pref-row"><div><strong>Audio and video encoders</strong><p>{onMac ? "This Mac’s built-in encoders save AAC, Apple Lossless, AIFF, CAF and MP4/MOV video. WAV and FLAC are built into Filewirl." : "WAV and FLAC are built into Filewirl. Other encoders are not available on this system yet."}</p></div></div>
             <div class="pref-row"><div><strong>Welcome tour</strong><p>What Filewirl does, how it keeps your files private, where results go and how to open files.</p></div>
               <button class="secondary" onclick={showWelcome}>Show welcome</button></div>
             <div class="pref-row"><div><strong>About and licences</strong><p>Version, author and the open-source software Filewirl uses.</p></div>
