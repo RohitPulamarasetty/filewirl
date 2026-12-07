@@ -22,7 +22,7 @@ jobs:
           - { name: Windows x64, os: windows-latest, triple: x86_64-pc-windows-msvc, bundles: nsis }
           - { name: Linux x64, os: ubuntu-22.04, triple: x86_64-unknown-linux-gnu, bundles: "appimage,deb,rpm" }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -94,16 +94,24 @@ jobs:
           test ! -e /usr/bin/filewirl-studio
       - name: Smoke test the Windows installer
         if: runner.os == 'Windows'
+        timeout-minutes: 10
+        shell: pwsh
         run: |
-          INSTALLER=$(ls out/*-setup.exe | head -1)
-          "$INSTALLER" /S
-          DIR="$LOCALAPPDATA/Filewirl Studio"
-          ls "$DIR"
-          "$DIR/filewirl-engine.exe" --version
-          powershell -NoProfile -Command "\$p = Start-Process -FilePath '$DIR/filewirl-studio.exe' -PassThru; Start-Sleep 15; if (\$p.HasExited) { Write-Error 'Studio exited early'; exit 1 } else { Stop-Process -Id \$p.Id; 'Studio stayed running' }"
-          "$DIR/uninstall.exe" /S
-          sleep 5
-          test ! -e "$DIR/filewirl-studio.exe"
+          $installer = (Get-ChildItem out/*-setup.exe | Select-Object -First 1).FullName
+          Start-Process -FilePath $installer -ArgumentList '/S' -Wait
+          $dir = Join-Path $env:LOCALAPPDATA 'Filewirl Studio'
+          Get-ChildItem $dir
+          # The installer may start the app itself; stop it so the check below is deterministic.
+          Get-Process filewirl-studio -ErrorAction SilentlyContinue | Stop-Process -Force
+          & "$dir/filewirl-engine.exe" --version
+          $p = Start-Process -FilePath "$dir/filewirl-studio.exe" -PassThru
+          Start-Sleep 15
+          if ($p.HasExited) { throw "Studio exited early with code $($p.ExitCode)" }
+          Stop-Process -Id $p.Id -Force
+          Get-Process filewirl-studio -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Process -FilePath "$dir/uninstall.exe" -ArgumentList '/S' -Wait
+          Start-Sleep 5
+          if (Test-Path "$dir/filewirl-studio.exe") { throw 'Uninstall left the application behind' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: filewirl-studio-${{ matrix.triple }}
