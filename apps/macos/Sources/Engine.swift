@@ -84,6 +84,20 @@ struct Engine {
     FileManager.default.isExecutableFile(
       atPath: executable.deletingLastPathComponent().appendingPathComponent("filewirl-media").path)
   }
+  /// The open-formats build has no MPEG codecs, so it can neither read H.264
+  /// nor write MP4. Asked once; an engine that can't answer counts as open.
+  static let mediaEngineIsOpen: Bool = {
+    let process = Process()
+    let output = Pipe()
+    process.executableURL = executable.deletingLastPathComponent().appendingPathComponent("filewirl-media")
+    process.arguments = ["-hide_banner", "-encoders"]
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    guard (try? process.run()) != nil else { return true }
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    return !String(decoding: data, as: UTF8.self).contains(" mpeg4 ")
+  }()
   static func decoder() -> JSONDecoder {
     let d = JSONDecoder()
     d.keyDecodingStrategy = .convertFromSnakeCase
