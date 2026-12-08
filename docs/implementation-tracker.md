@@ -5,14 +5,19 @@ Working list, newest findings first. Verification levels: **implemented**,
 (installed app), **cross-platform verified**, **production-ready**. Nothing below
 is production-ready yet.
 
-## Baseline (6 December 2026, `main` at 2de9ae7, after PR #64)
+## Since the 6 December baseline (to 8 December 2026)
 
-| Check | Result |
-| --- | --- |
-| `cargo test --workspace` (core + CLI) | All suites pass: 130 core unit tests plus the CLI interface, CLI unit and feature suites (all `cargo test --workspace` suites pass) |
-| Studio backend `cargo test` (apps/studio/src-tauri) | 58 unit tests + 1 permissions test pass |
-| Studio `svelte-check` / `vite build` | 0 errors, 0 warnings across 192 files |
-| CI coverage of Studio | Unit checks only, on ubuntu-24.04 and windows-latest. The full app is built and run on macOS only |
+| Area | State | Verification |
+| --- | --- | --- |
+| Media engine (LGPL, open and extended builds) | Merged | Unit-tested; open build checked in CI; universal macOS bundle built locally |
+| Media workspaces: preview, trim, frames, waveform, presets | Merged | Unit-tested and browser-tested; **not** tried in an installed app |
+| Updates on Windows and Linux | Merged | Real packaged upgrades on CI with throwaway keys; nothing published |
+| Installed-app processing | Merged | Command-line and worker runs on installed Windows, deb and rpm builds; Studio's window, file choosers and drag and drop not exercised |
+| Native macOS UI | Barely checked | Launch, welcome dialog and Home in dark appearance only |
+
+Open: native UI pass on all three platforms; notifications and their preferences;
+onboarding and file-manager integrations; Windows and Linux packages in the
+release workflow; production signing ([signing](signing.md)).
 
 ## Measured on one machine (Apple M3, 8 cores, 8 GB, macOS, SSD)
 
@@ -62,23 +67,21 @@ These are single-machine measurements, not guarantees for older hardware.
    27.6 MB figure left the helpers out), idle CPU 0.3 %, settled start 2.9 s
    uncached and 0.8 s warm, bundle 48 MB. Still needed: the same run on a
    2-core/4 GB machine, and Windows and Linux implementations of `app`.
-4. **Video is macOS-only, not absent (high).** The earlier docs and the
-   "no video in the engine" note are both true: `crates/core/src/files/media.rs`
-   drives `/usr/bin/avconvert` (H.264, HEVC, ProRes, resize, trim) and
-   `afconvert`, which exist only on macOS; the portable engine
-   (`symphonia`) decodes audio only. Windows and Linux therefore have no video
-   tools until a bundled engine is chosen after a licence and size review.
+4. **Release video support is limited to open formats (high).** The
+   open-formats engine cannot read H.264, HEVC or AAC. Distributing those is an
+   owner and legal decision.
 5. **OCR and AI features are out of scope until after v1.0.0.** No models,
    inference runtimes, OCR engines or model-management UI. Conventional
    algorithms (sharpen, denoise, levels, interpolation) stay in scope. The
    catalogue rows for background removal, OCR and transcription were removed.
-6. **Audio is decode-only for lossy output (medium).** MP3/Opus/AAC encoding not
-   available (see the capability matrix).
+6. **Lossy audio output needs the media engine (low).** MP3 and Opus come from
+   it; builds without it say so.
 7. **Tool-by-tool settings audit not done (high).** Use the spreadsheet workspace
    as the reference and record each tool's decisions here as they are done.
-8. **Update flow is unit-tested only (high).** An upgrade between two packaged
-   builds has not been run. Production signing keys and Apple credentials are
-   still owner actions (see `docs/updates.md`).
+8. **Updates are tested with throwaway keys only (high).** No production key or
+   Apple credentials yet (owner actions, [updates](updates.md)); the release
+   workflow publishes macOS only; a new version that fails to start is not
+   rolled back.
 9. **Website tool count counts source-available tools.** The Features page lists
    only working tools (85) with no availability filter; the published macOS preview
    includes only the image tools, and the Download page shows each system's
