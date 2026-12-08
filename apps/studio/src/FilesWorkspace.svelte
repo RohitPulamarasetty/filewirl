@@ -1072,7 +1072,7 @@
       (tool === "audio-split" && audioQuality === "custom"),
   );
   // Text preview ------------------------------------------------------------------
-  const textInputs = ["json", "xml", "yaml", "yml", "toml", "txt", "md", "markdown", "html", "csv", "tsv", "rtf", "srt", "vtt", "log"];
+  const textInputs = ["json", "xml", "yaml", "yml", "toml", "txt", "md", "markdown", "html", "csv", "tsv", "rtf", "srt", "vtt", "log", "docx", "docm", "odt", "epub", "pptx", "pptm", "odp"];
   const textOutput = /\.(json|xml|ya?ml|toml|txt|md|html|csv|tsv|sha1|sha256|sha512|md5)$/i;
   let textId = $state("");
   const readable = $derived(
@@ -1199,7 +1199,10 @@
             {#if readable.length > 1}
               <div class="input-row"><span aria-hidden="true">File</span><ChoiceSelect label="File" value={textFile.id} onchange={(v) => (textId = String(v))} options={[...(readable).map((f) => ({ value: f.id, label: f.name }))]} /></div>
             {/if}
-            <TextPreview id={textFile.id} name={textFile.name} />
+            <TextPreview id={textFile.id} name={textFile.name} prose={["docx", "docm", "odt", "rtf", "epub", "pptx", "pptm", "odp"].includes(textFile.report.format)} />
+            {#if ["docx", "docm", "odt", "rtf", "epub", "pptx", "pptm", "odp"].includes(textFile.report.format)}
+              <p class="help">Words only. Layout, pictures and fonts are not shown.</p>
+            {/if}
           </div>
         {/if}
         {#if previewTools.includes(tool)}

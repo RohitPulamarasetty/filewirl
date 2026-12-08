@@ -12,6 +12,30 @@ pub(crate) const READS: &[&str] = &[
 ];
 pub(crate) const WRITES: &[&str] = &["pdf", "docx", "odt", "html", "md", "txt", "rtf"];
 
+/// Larger files are converted as usual but not parsed just to be looked at.
+const PREVIEW_INPUT_LIMIT: u64 = 40 * 1024 * 1024;
+
+/// The words of a document or slide deck, cut to `limit` bytes, and whether
+/// anything was cut. Layout, pictures and fonts are not part of it.
+pub fn document_preview(path: &Path, limit: usize) -> Result<(String, bool), Error> {
+    let size = std::fs::metadata(path)?;
+    if !size.is_file() || size.len() > PREVIEW_INPUT_LIMIT {
+        return Err(Error::InvalidInput(
+            "This file is too large to preview. It can still be processed.".into(),
+        ));
+    }
+    let mut text = doc::to_text(&read(path, false)?);
+    let truncated = text.len() > limit;
+    if truncated {
+        let mut end = limit;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text.truncate(end);
+    }
+    Ok((text, truncated))
+}
+
 /// Read any supported document-like file into the model.
 pub(crate) fn read(path: &Path, notes: bool) -> Result<Doc, Error> {
     let format = detect_format(path)?;
@@ -511,6 +535,22 @@ mod tests {
     use super::*;
     use crate::files::FileToolOptions;
     use crate::files::tests_support::*;
+    #[test]
+    fn a_preview_is_the_words_cut_on_a_character_boundary() {
+        let folder = tempfile::tempdir().unwrap();
+        let source = folder.path().join("notes.md");
+        std::fs::write(&source, "# Title\n\nCafé 東京 body words.\n").unwrap();
+        let (all, cut) = document_preview(&source, 4096).unwrap();
+        assert!(
+            all.contains("Title") && all.contains("東京") && !all.contains('#'),
+            "{all}"
+        );
+        assert!(!cut);
+        let inside = all.find('東').unwrap() + 1;
+        let (head, cut) = document_preview(&source, inside).unwrap();
+        assert!(cut && all.starts_with(&head) && head.len() < inside);
+    }
+
     #[test]
     fn rtf_reads_text_styles_and_escapes() {
         let doc = read_rtf(br"{\rtf1\ansi{\fonttbl{\f0 Arial;}}{\*\generator Word;}Hello {\b bold} caf\'e9 \u8364? done\par Second\line line\par}");

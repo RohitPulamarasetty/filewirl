@@ -351,6 +351,25 @@ pub(super) struct TextPreview {
     truncated: bool,
 }
 
+/// Formats whose bytes aren't readable as they stand: their words are extracted.
+const DOCUMENT_PREVIEWS: &[&str] = &["docx", "docm", "odt", "rtf", "epub", "pptx", "pptm", "odp"];
+
+fn read_preview(path: &std::path::Path) -> Result<TextPreview, String> {
+    let extension = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    if !extension.is_some_and(|e| DOCUMENT_PREVIEWS.contains(&e.as_str())) {
+        return read_text_head(path);
+    }
+    let (text, truncated) = filewirl_core::files::document_preview(path, TEXT_PREVIEW_BYTES)
+        .map_err(|e| e.to_string())?;
+    if text.trim().is_empty() {
+        return Err("There are no words to show in this file.".into());
+    }
+    Ok(TextPreview { text, truncated })
+}
+
 fn read_text_head(path: &std::path::Path) -> Result<TextPreview, String> {
     use std::io::Read;
     let unreadable = |_| "This file can't be read any more.".to_owned();
@@ -400,7 +419,7 @@ pub(super) async fn preview_text(
             .or_else(|| inner.outputs.get(&id).cloned())
             .ok_or("This file selection expired. Choose the files again.")?
     };
-    tauri::async_runtime::spawn_blocking(move || read_text_head(&path))
+    tauri::async_runtime::spawn_blocking(move || read_preview(&path))
         .await
         .map_err(|_| "The preview ended unexpectedly.".to_owned())?
 }

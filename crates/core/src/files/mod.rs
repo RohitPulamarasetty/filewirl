@@ -15,6 +15,7 @@ mod archive;
 mod data;
 mod doc;
 mod document;
+pub use document::document_preview;
 mod gif_edit;
 mod media;
 mod media_preview;
