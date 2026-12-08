@@ -143,7 +143,7 @@
   let videoFlip = $state("none");
   let videoCrop = $state({ top: 0, right: 0, bottom: 0, left: 0 });
   let videoMute = $state(false);
-  let videoAdvanced = $state(false);
+  let advancedOpen = $state(false);
   let frameMode = $state<"one" | "many">("one");
   let framesPerSecond = $state(1);
   let similar = $state(true);
@@ -308,13 +308,14 @@
     void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace];
     saved = null;
   });
-  // Times belong to the task they were set for. This runs before a search's
-  // own start time is applied below.
+  // Settings belong to the task they were set for. This runs before a search's
+  // own settings are applied below.
   $effect(() => {
     void tool;
     untrack(() => {
-      start = "";
-      end = "";
+      const keep = destination;
+      resetSettings();
+      destination = keep;
     });
   });
   // Search settings (“mp4 to m4a”, “720p”) are applied once per request.
@@ -337,18 +338,6 @@
   const hasIndent = $derived(layoutFormats.includes("json"));
   /** TAR is a plain container with nothing to compress. */
   const compresses = $derived(to !== "tar");
-  // A name, password or page range belongs to the task it was typed for.
-  $effect(() => {
-    void tool;
-    untrack(() => {
-      name = "";
-      password = "";
-      confirmPassword = "";
-      protect = false;
-      pageList = "";
-      toTouched = false;
-    });
-  });
   const startSeconds = $derived(parseTime(start));
   const endSeconds = $derived(parseTime(end));
   const multi = $derived(files.length > 1);
@@ -719,7 +708,7 @@
     fadeOut = 0;
     bitrate = 256;
     audioQuality = "high";
-    videoAdvanced = false;
+    advancedOpen = false;
     preset = "1080p";
     videoSize = "best";
     videoQuality = "balanced";
@@ -922,6 +911,14 @@
     const percent = Math.round((after / saved.source_bytes - 1) * 100);
     return `${percent === 0 ? "about the same as" : `${Math.abs(percent)}% ${percent < 0 ? "smaller" : "larger"} than`} the original ${formatBytes(saved.source_bytes)}`;
   });
+  const hasAdvanced = $derived(
+    manyIntoOne || files.length === 1 ||
+      (readsSettings.includes(tool) && csvLike) ||
+      (tool === "sheet-edit" && (to === "csv" || to === "tsv")) ||
+      tool === "text-encoding" || (textTarget && writesText.includes(tool)) ||
+      (tool === "video-convert" && engineReady) ||
+      ["audio-convert", "audio-merge", "video-audio", "qr-create", "batch-rename"].includes(tool),
+  );
   const ordered = $derived(["document-merge", "sheet-merge", "csv-merge", "audio-merge"].includes(tool) || (combine && multi));
   const takesFolders = $derived(family.id === "utilities" || tool === "archive-create");
 </script>
@@ -1076,29 +1073,8 @@
             </select></label>
             {#if tool === "sheet-convert" && !sheetName && (to === "csv" || to === "tsv")}<p class="help">Each sheet is saved as its own file in a new folder.</p>{/if}
           {/if}
-          {#if readsSettings.includes(tool) && csvLike}
-            <label class="input-row">Columns split by<select bind:value={inputDelim}>
-              <option value="auto">Automatic{tablePreview?.delimiter ? ` (${tablePreview.delimiter === "tab" ? "tab" : tablePreview.delimiter})` : ""}</option>
-              <option value=",">Comma ,</option><option value=";">Semicolon ;</option><option value="tab">Tab</option><option value="|">Pipe |</option>
-            </select></label>
-            <label class="input-row">Text encoding<select bind:value={readEncoding}>
-              <option value="auto">Automatic</option>
-              <option value="utf-8">UTF-8</option>
-              <option value="windows-1252">Windows (Western)</option>
-              <option value="iso-8859-1">Latin-1</option>
-              <option value="utf-16le">UTF-16</option>
-              <option value="shift_jis">Shift JIS</option>
-              <option value="gbk">GBK</option>
-              <option value="big5">Big5</option>
-              <option value="euc-kr">EUC-KR</option>
-              <option value="windows-1251">Windows (Cyrillic)</option>
-            </select></label>
-          {/if}
           {#if tool === "sheet-edit"}
             <label class="check"><input type="checkbox" bind:checked={header} /> First row names the columns</label>
-            {#if to === "csv" || to === "tsv"}
-              <label class="input-row">Separate with<select bind:value={editDelim}><option value="keep">Same as the original</option><option value=",">Comma ,</option><option value=";">Semicolon ;</option><option value="tab">Tab</option><option value="|">Pipe |</option></select></label>
-            {/if}
             {#if editColumns.length}
               <fieldset class="edit-group"><legend>Columns</legend>
                 {#each editColumns as c, i}
@@ -1155,9 +1131,6 @@
               <p class="help">Values are saved as written; numbers and dates are recognised only when you save as Excel. The preview shows the table before editing.</p>
             {/if}
           {/if}
-          {#if tool === "sheet-convert" && to === "csv"}
-            <label class="input-row">Separate with<select bind:value={outDelim}><option value=",">Comma ,</option><option value=";">Semicolon ;</option><option value="|">Pipe |</option></select></label>
-          {/if}
           {#if ["document-convert", "slides-convert", "ebook-convert", "audio-convert"].includes(tool) && multi}
             <label class="check"><input type="checkbox" bind:checked={combine} /> Combine into one file</label>
           {/if}
@@ -1172,7 +1145,6 @@
               <label><input type="radio" name="data-pretty" value={true} bind:group={pretty} />Readable</label>
               <label><input type="radio" name="data-pretty" value={false} bind:group={pretty} />Compact</label>
             </div>
-            {#if pretty && hasIndent}<label class="input-row">Indent<select bind:value={indent}>{#each [2, 4, 8] as n}<option value={n}>{n} spaces</option>{/each}</select></label>{/if}
           {/if}
           {#if ["csv-merge", "csv-split"].includes(tool) || (tool === "sheet-convert" && to === "json")}
             <label class="check"><input type="checkbox" bind:checked={header} /> First row names the columns</label>
@@ -1197,9 +1169,6 @@
               <option value="euc-kr">EUC-KR</option>
               <option value="windows-1251">Windows (Cyrillic)</option>
             </select></label>
-          {/if}
-          {#if tool === "text-encoding" || (textTarget && writesText.includes(tool))}
-            <label class="input-row">Line endings<select bind:value={lineEndings}><option value="lf">macOS and Linux (LF)</option><option value="crlf">Windows (CRLF)</option>{#if tool === "text-encoding"}<option value="keep">Keep</option>{/if}</select></label>
           {/if}
           {#if tool === "base64"}
             <div class="segmented" role="radiogroup" aria-label="Direction">
@@ -1236,7 +1205,7 @@
           {/if}
           {#if tool === "video-convert" && engineReady}
             {#if to !== "gif"}
-              <label class="input-row">Quality<select bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") videoAdvanced = true; }}>
+              <label class="input-row">Quality<select bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") advancedOpen = true; }}>
                 <option value="smaller">Smaller file</option>
                 <option value="balanced">Balanced</option>
                 <option value="high">High quality</option>
@@ -1246,34 +1215,10 @@
             {:else}
               <p class="help">GIFs are saved up to 480p at 12 frames per second unless you change it under Advanced.</p>
             {/if}
-            <details class="edit-disclosure" bind:open={videoAdvanced}>
-              <summary>Advanced video settings</summary>
-              <label class="input-row">Resolution<select bind:value={videoSize}>
-                <option value="best">{to === "gif" ? "Up to 480p" : "Keep original"}</option>
-                {#each ["2160p", "1080p", "720p", "480p"] as size}<option value={size}>Up to {size === "2160p" ? "4K" : size}</option>{/each}
-              </select></label>
-              <label class="input-row">Frame rate<select bind:value={videoFps}>
-                <option value="keep">{to === "gif" ? "12 per second" : "Keep original"}</option>
-                {#each [10, 15, 24, 30, 60] as rate}<option value={String(rate)}>{rate} per second</option>{/each}
-              </select></label>
-              {#if to !== "gif"}
-                {#if videoQuality === "custom"}<label class="input-row">Bitrate (kbps)<input bind:value={videoBitrate} inputmode="numeric" placeholder="Such as 4000" /></label>{/if}
-                <p class="help">The codec follows the format you save as. The result lists the codecs that were written.</p>
-              {/if}
-              <label class="input-row">Rotate<select bind:value={videoRotate}>
-                <option value="0">No</option><option value="90">90° right</option><option value="180">180°</option><option value="270">90° left</option>
-              </select></label>
-              <label class="input-row">Flip<select bind:value={videoFlip}>
-                <option value="none">No</option><option value="horizontal">Left to right</option><option value="vertical">Top to bottom</option>
-              </select></label>
-              <p class="help">Crop, in pixels from each edge</p>
-              <div class="files-times">
-                <label class="input-row">Top<input type="number" min="0" bind:value={videoCrop.top} /></label>
-                <label class="input-row">Bottom<input type="number" min="0" bind:value={videoCrop.bottom} /></label>
-                <label class="input-row">Left<input type="number" min="0" bind:value={videoCrop.left} /></label>
-                <label class="input-row">Right<input type="number" min="0" bind:value={videoCrop.right} /></label>
-              </div>
-            </details>
+            <label class="input-row">Resolution<select bind:value={videoSize}>
+              <option value="best">{to === "gif" ? "Up to 480p" : "Keep original"}</option>
+              {#each ["2160p", "1080p", "720p", "480p"] as size}<option value={size}>Up to {size === "2160p" ? "4K" : size}</option>{/each}
+            </select></label>
             <p class="help">Sizes are limits: a video is never enlarged.</p>
           {/if}
           {#if tool === "video-frames"}
@@ -1310,32 +1255,13 @@
           {/if}
           {#if tool === "audio-convert" || tool === "audio-merge" || tool === "video-audio"}
             {#if ["m4a", "aac", "mp3", "opus"].includes(to)}
-              <label class="input-row">Quality<select bind:value={audioQuality}>
+              <label class="input-row">Quality<select bind:value={audioQuality} onchange={() => { if (audioQuality === "custom") advancedOpen = true; }}>
                 <option value="smaller">Smaller file (128 kbps)</option>
                 <option value="balanced">Balanced (192 kbps)</option>
                 <option value="high">High quality (256 kbps)</option>
                 <option value="custom">Custom</option>
               </select></label>
-              {#if audioQuality === "custom"}
-                <details class="edit-disclosure" open>
-                  <summary>Advanced audio settings</summary>
-                  <label class="input-row">Bitrate<select bind:value={bitrate}>{#each [64, 96, 128, 160, 192, 256, 320] as b}<option value={b}>{b} kbps</option>{/each}</select></label>
-                </details>
-              {/if}
             {/if}
-            <details class="edit-disclosure">
-              <summary>Volume and channels</summary>
-              {#if tool !== "audio-merge"}
-                <label class="check"><input type="checkbox" bind:checked={normalize} /> Normalise loudest peak to -1 dB</label>
-              {/if}
-              <label class="input-row">Volume<input type="range" min="-30" max="20" step="1" bind:value={gain} disabled={normalize} /><span class="value">{gain > 0 ? "+" : ""}{gain} dB</span></label>
-              <label class="input-row">Channels<select bind:value={channels}><option value="keep">Keep</option><option value="1">Mono</option><option value="2">Stereo</option></select></label>
-              <label class="input-row">Sample rate<select bind:value={sampleRate}><option value="keep">Keep</option><option value="22050">22.05 kHz</option><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option><option value="96000">96 kHz</option></select></label>
-              {#if tool !== "audio-merge"}
-                <label class="input-row">Fade in<input type="number" min="0" max="600" step="0.5" bind:value={fadeIn} /><span class="value">s</span></label>
-                <label class="input-row">Fade out<input type="number" min="0" max="600" step="0.5" bind:value={fadeOut} /><span class="value">s</span></label>
-              {/if}
-            </details>
             {#if !audioOutputs.includes("mp3")}<p class="help">MP3 and Opus need Filewirl’s media engine, which this build doesn’t include.</p>{/if}
           {/if}
           {#if tool === "file-hashes" || tool === "hash-verify"}
@@ -1354,7 +1280,6 @@
           {/if}
           {#if tool === "qr-create"}
             <label class="input-row">Size<select bind:value={qrSize}><option value={512}>512 px</option><option value={1024}>1024 px</option><option value={2048}>2048 px (print)</option></select></label>
-            <label class="input-row">Error correction<select bind:value={qrLevel}><option value="low">Low (most text)</option><option value="medium">Medium</option><option value="quartile">Quartile</option><option value="high">High</option></select></label>
             <p class="help">Each non-empty line becomes its own QR code. Wi-Fi codes are named after the network, never the password.</p>
           {/if}
           {#if tool === "pdf-text"}
@@ -1390,12 +1315,6 @@
               <label class="input-row">Find<input bind:value={find} spellcheck="false" /></label>
               <label class="input-row">Replace with<input bind:value={replaceWith} spellcheck="false" /></label>
             </div>
-            <details class="edit-disclosure">
-              <summary>Numbers and letter case</summary>
-              <label class="input-row">Start at<input type="number" min="0" max="999999" step="1" bind:value={startNumber} /></label>
-              <label class="input-row">Digits<select bind:value={digits}>{#each [0, 2, 3, 4] as d}<option value={d}>{d === 0 ? "As needed" : `${d} (${"0".repeat(d - 1)}1)`}</option>{/each}</select></label>
-              <label class="input-row">Letter case<select bind:value={letterCase}><option value="keep">Keep</option><option value="lower">lower case</option><option value="upper">UPPER CASE</option><option value="title">Title Case</option></select></label>
-            </details>
             <div class="segmented" role="radiogroup" aria-label="How to rename">
               <label><input type="radio" name="rename-mode" value={false} bind:group={inPlace} />Make renamed copies</label>
               <label><input type="radio" name="rename-mode" value={true} bind:group={inPlace} />Rename originals</label>
@@ -1415,10 +1334,90 @@
           <label class="input-row">Save to<select bind:value={destination}><option value="originals">Beside the original</option><option value="folder">A folder you choose</option></select></label>
           {#if destination === "folder"}<button class="crop-reset" onclick={folder}>{directory ? `Change ${directory.name}` : "Choose output folder"}</button>{/if}
           {/if}
-          {#if manyIntoOne || files.length === 1}
-            <details class="edit-disclosure">
+          {#if hasAdvanced}
+            <details class="edit-disclosure" bind:open={advancedOpen}>
               <summary>Advanced</summary>
+          {#if readsSettings.includes(tool) && csvLike}
+            <label class="input-row">Columns split by<select bind:value={inputDelim}>
+              <option value="auto">Automatic{tablePreview?.delimiter ? ` (${tablePreview.delimiter === "tab" ? "tab" : tablePreview.delimiter})` : ""}</option>
+              <option value=",">Comma ,</option><option value=";">Semicolon ;</option><option value="tab">Tab</option><option value="|">Pipe |</option>
+            </select></label>
+            <label class="input-row">Text encoding<select bind:value={readEncoding}>
+              <option value="auto">Automatic</option>
+              <option value="utf-8">UTF-8</option>
+              <option value="windows-1252">Windows (Western)</option>
+              <option value="iso-8859-1">Latin-1</option>
+              <option value="utf-16le">UTF-16</option>
+              <option value="shift_jis">Shift JIS</option>
+              <option value="gbk">GBK</option>
+              <option value="big5">Big5</option>
+              <option value="euc-kr">EUC-KR</option>
+              <option value="windows-1251">Windows (Cyrillic)</option>
+            </select></label>
+          {/if}
+            {#if tool === "sheet-edit" && (to === "csv" || to === "tsv")}
+              <label class="input-row">Separate with<select bind:value={editDelim}><option value="keep">Same as the original</option><option value=",">Comma ,</option><option value=";">Semicolon ;</option><option value="tab">Tab</option><option value="|">Pipe |</option></select></label>
+            {/if}
+          {#if tool === "sheet-convert" && to === "csv"}
+            <label class="input-row">Separate with<select bind:value={outDelim}><option value=",">Comma ,</option><option value=";">Semicolon ;</option><option value="|">Pipe |</option></select></label>
+          {/if}
+          {#if (tool === "data-convert" || tool === "data-format") && hasLayout}
+            {#if pretty && hasIndent}<label class="input-row">Indent<select bind:value={indent}>{#each [2, 4, 8] as n}<option value={n}>{n} spaces</option>{/each}</select></label>{/if}
+          {/if}
+          {#if tool === "text-encoding" || (textTarget && writesText.includes(tool))}
+            <label class="input-row">Line endings<select bind:value={lineEndings}><option value="lf">macOS and Linux (LF)</option><option value="crlf">Windows (CRLF)</option>{#if tool === "text-encoding"}<option value="keep">Keep</option>{/if}</select></label>
+          {/if}
+          {#if tool === "video-convert" && engineReady}
+              <label class="input-row">Frame rate<select bind:value={videoFps}>
+                <option value="keep">{to === "gif" ? "12 per second" : "Keep original"}</option>
+                {#each [10, 15, 24, 30, 60] as rate}<option value={String(rate)}>{rate} per second</option>{/each}
+              </select></label>
+              {#if to !== "gif"}
+                {#if videoQuality === "custom"}<label class="input-row">Bitrate (kbps)<input bind:value={videoBitrate} inputmode="numeric" placeholder="Such as 4000" /></label>{/if}
+                <p class="help">The codec follows the format you save as. The result lists the codecs that were written.</p>
+              {/if}
+              <label class="input-row">Rotate<select bind:value={videoRotate}>
+                <option value="0">No</option><option value="90">90° right</option><option value="180">180°</option><option value="270">90° left</option>
+              </select></label>
+              <label class="input-row">Flip<select bind:value={videoFlip}>
+                <option value="none">No</option><option value="horizontal">Left to right</option><option value="vertical">Top to bottom</option>
+              </select></label>
+              <p class="help">Crop, in pixels from each edge</p>
+              <div class="files-times">
+                <label class="input-row">Top<input type="number" min="0" bind:value={videoCrop.top} /></label>
+                <label class="input-row">Bottom<input type="number" min="0" bind:value={videoCrop.bottom} /></label>
+                <label class="input-row">Left<input type="number" min="0" bind:value={videoCrop.left} /></label>
+                <label class="input-row">Right<input type="number" min="0" bind:value={videoCrop.right} /></label>
+              </div>
+          {/if}
+          {#if tool === "audio-convert" || tool === "audio-merge" || tool === "video-audio"}
+            {#if ["m4a", "aac", "mp3", "opus"].includes(to)}
+              {#if audioQuality === "custom"}
+                                  <label class="input-row">Bitrate<select bind:value={bitrate}>{#each [64, 96, 128, 160, 192, 256, 320] as b}<option value={b}>{b} kbps</option>{/each}</select></label>
+              {/if}
+            {/if}
+              {#if tool !== "audio-merge"}
+                <label class="check"><input type="checkbox" bind:checked={normalize} /> Normalise loudest peak to -1 dB</label>
+              {/if}
+              <label class="input-row">Volume<input type="range" min="-30" max="20" step="1" bind:value={gain} disabled={normalize} /><span class="value">{gain > 0 ? "+" : ""}{gain} dB</span></label>
+              <label class="input-row">Channels<select bind:value={channels}><option value="keep">Keep</option><option value="1">Mono</option><option value="2">Stereo</option></select></label>
+              <label class="input-row">Sample rate<select bind:value={sampleRate}><option value="keep">Keep</option><option value="22050">22.05 kHz</option><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option><option value="96000">96 kHz</option></select></label>
+              {#if tool !== "audio-merge"}
+                <label class="input-row">Fade in<input type="number" min="0" max="600" step="0.5" bind:value={fadeIn} /><span class="value">s</span></label>
+                <label class="input-row">Fade out<input type="number" min="0" max="600" step="0.5" bind:value={fadeOut} /><span class="value">s</span></label>
+              {/if}
+          {/if}
+          {#if tool === "qr-create"}
+            <label class="input-row">Error correction<select bind:value={qrLevel}><option value="low">Low (most text)</option><option value="medium">Medium</option><option value="quartile">Quartile</option><option value="high">High</option></select></label>
+          {/if}
+          {#if tool === "batch-rename"}
+              <label class="input-row">Start at<input type="number" min="0" max="999999" step="1" bind:value={startNumber} /></label>
+              <label class="input-row">Digits<select bind:value={digits}>{#each [0, 2, 3, 4] as d}<option value={d}>{d === 0 ? "As needed" : `${d} (${"0".repeat(d - 1)}1)`}</option>{/each}</select></label>
+              <label class="input-row">Letter case<select bind:value={letterCase}><option value="keep">Keep</option><option value="lower">lower case</option><option value="upper">UPPER CASE</option><option value="title">Title Case</option></select></label>
+          {/if}
+          {#if manyIntoOne || files.length === 1}
               <label class="input-row">File name<input bind:value={name} placeholder="Automatic" maxlength="200" /></label>
+          {/if}
             </details>
           {/if}
         </fieldset>

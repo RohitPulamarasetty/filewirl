@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PresetChoice from "./PresetChoice.svelte";
   import { tools } from "./tools";
   import ToolCatalog from "./ToolCatalog.svelte";
   import FormatPicker, { type FormatChoice } from "./FormatPicker.svelte";
@@ -185,6 +186,7 @@
         files.some((f) => f.info.icc && !f.info.editable)),
   );
   let width = $state(1200);
+  const commonSizes = [1920, 1280, 800];
   let resize = $state(false);
   let resizeMode = $state<"width" | "fit" | "exact" | "percent">("width");
   let height = $state(1200);
@@ -465,6 +467,12 @@
   let heicQuality = $state(80);
   let webpCompression = $state<WebpCompression>("lossless");
   let webpQuality = $state(80);
+  /** Real encoder values behind the named choices; each format's default is its middle one. */
+  const qualityPresets = (low: number, middle: number, high: number) => [
+    { value: low, label: "Small", note: `Smallest file; some detail is lost (quality ${low}).` },
+    { value: middle, label: "Balanced", note: `Good looks at a modest size (quality ${middle}).` },
+    { value: high, label: "Best", note: `Closest to the original, larger file (quality ${high}).` },
+  ];
   // Photos that were already lossy grow when stored losslessly (a JPEG can
   // become a WebP several times larger), so WebP follows the selection until
   // the person picks a compression themselves.
@@ -477,7 +485,7 @@
     if (webpChosen || imageToolId === "compress") return;
     const lossy = photoSelection;
     webpCompression = lossy ? "lossy" : "lossless";
-    if (lossy) webpQuality = 82;
+    if (lossy) webpQuality = 80;
   });
   const webpQualityValid = $derived(
     format !== "webp" ||
@@ -596,10 +604,26 @@
     if(pdfToolIds.includes(id)){pdfPagesPreset=params?.pages;pdfFormatPreset=params?.format;waitingPdfs=0;navigateTool(6);pdfMode=id;return;}
     if(!toolRegistry.some(t=>t.id===id))return;
     remember();navigateTool(0,false);imageToolId=id;needsTool=false;
+    applyToolDefaults(id);
+    // Settings understood from a search are shown, never run automatically.
+    const understood:string[]=[];
+    if(params?.format&&["webp","png","jpeg","avif","jxl",...(onMac?["heic"]:[]),"tiff","bmp","ico","gif"].includes(params.format)){format=params.format as Format;understood.push(`saving as ${params.format.toUpperCase()}`);}
+    if(params?.dpi&&id==="convert"){dpiEnabled=true;dpi=params.dpi;if(format!=="jpeg"&&format!=="png")format=photoSelection?"jpeg":"png";understood.push(`${params.dpi} DPI`);}
+    if(params?.targetKB&&id==="compress"){targetEnabled=true;targetKB=params.targetKB;understood.push(`a ${params.targetKB} KB limit`);}
+    if(params?.percent&&id==="resize"){resizeMode="percent";percent=params.percent;understood.push(`${params.percent}% size`);}
+    if(params?.width&&params?.height&&id==="resize"){resizeMode="fit";width=params.width;height=params.height;understood.push(`fitting within ${params.width} × ${params.height} px`);}
+    else if(params?.width&&id==="resize"){resizeMode="width";width=params.width;understood.push(`${params.width} px wide`);}
+    status=`${toolRegistry.find(t=>t.id===id)?.title??"Image tools"} is ready${understood.length?` with ${understood.join(" and ")}. Check the settings before saving`:""}.`;
+  }
+  let exportAdvanced = $state(false), resizeAdvanced = $state(false);
+  $effect(() => { if (exportBlocked || !dpiValid) exportAdvanced = true; });
+  $effect(() => { if (!allowUpscale && resize && resizeMode === "percent" && percent > 100) resizeAdvanced = true; });
+  /** How a tool opens: other tools' edits are switched off. */
+  function applyToolDefaults(id: string) {
     resize=false;cropping=false;redacting=false;redactSelected=null;rotate=0;flipH=false;flipV=false;
     adjusting=false;canvasEnabled=false;borderEnabled=false;textWatermarkEnabled=false;imageWatermarkEnabled=false;
     metadataPolicy={authorship:false,camera:false,capture_time:false,location:false};metadataOpen=false;paletteOpen=false;
-    format="webp";webpChosen=false;webpCompression=photoSelection?"lossy":"lossless";if(photoSelection)webpQuality=82;targetEnabled=false;allowDownscale=false;colourPolicy="preserve";
+    format="webp";webpChosen=false;webpCompression=photoSelection?"lossy":"lossless";if(photoSelection)webpQuality=80;targetEnabled=false;allowDownscale=false;colourPolicy="preserve";
     moreEditsOpen=false;
     if(id==="compress"){webpCompression="lossy";webpQuality=80;}
     if(id==="resize"){resize=true;resizeMode="width";width=1200;allowUpscale=false;}
@@ -615,15 +639,21 @@
     if(id==="metadata")metadataOpen=true;
     if(id==="palette")paletteOpen=true;
     if(id==="icons"){format="ico";colourPolicy="srgb";}
-    // Settings understood from a search are shown, never run automatically.
-    const understood:string[]=[];
-    if(params?.format&&["webp","png","jpeg","avif","jxl",...(onMac?["heic"]:[]),"tiff","bmp","ico","gif"].includes(params.format)){format=params.format as Format;understood.push(`saving as ${params.format.toUpperCase()}`);}
-    if(params?.dpi&&id==="convert"){dpiEnabled=true;dpi=params.dpi;if(format!=="jpeg"&&format!=="png")format=photoSelection?"jpeg":"png";understood.push(`${params.dpi} DPI`);}
-    if(params?.targetKB&&id==="compress"){targetEnabled=true;targetKB=params.targetKB;understood.push(`a ${params.targetKB} KB limit`);}
-    if(params?.percent&&id==="resize"){resizeMode="percent";percent=params.percent;understood.push(`${params.percent}% size`);}
-    if(params?.width&&params?.height&&id==="resize"){resizeMode="fit";width=params.width;height=params.height;understood.push(`fitting within ${params.width} × ${params.height} px`);}
-    else if(params?.width&&id==="resize"){resizeMode="width";width=params.width;understood.push(`${params.width} px wide`);}
-    status=`${toolRegistry.find(t=>t.id===id)?.title??"Image tools"} is ready${understood.length?` with ${understood.join(" and ")}. Check the settings before saving`:""}.`;
+  }
+  /** Reset keeps the chosen files and output folder. */
+  let initialSettings: ReturnType<typeof captureSettings> | undefined;
+  onMount(() => { initialSettings = captureSettings(); });
+  function resetImageSettings() {
+    if (busy || !initialSettings) return;
+    const folder = outputFolder, mode = outputMode;
+    restoreSettings(initialSettings);
+    outputFolder = folder;
+    outputMode = mode;
+    dpiEnabled = false;
+    dpi = 300;
+    redactStyle = "pixelate";
+    redactStrength = 50;
+    applyToolDefaults(imageToolId);
   }
   let imagePdf = $state(false);
   /** Combine images keeps its own order and settings while hidden. */
@@ -2778,7 +2808,10 @@
           </section>
           <PanelHandle label="Settings panel width" bind:value={settingsWidth} min={280} max={440} initial={312} reverse storageKey="filewirl-settings-width"/>
           <section class="inspector" aria-label="Image settings">
-            <h2 class="inspector-title">Settings</h2>
+            <div class="settings-head">
+              <h2 class="inspector-title">Settings</h2>
+              <button class="text-link" onclick={resetImageSettings} disabled={busy}>Reset</button>
+            </div>
             {#if files.some(f => f.info.format === "svg")}<p class="help svg-policy">
               SVGs become images at their natural size (96 DPI) before edits. Text uses Filewirl Sans; outline text first to keep exact lettering. Linked/embedded images, external resources, scripts and animation are unsupported.
             </p>{/if}
@@ -2787,15 +2820,6 @@
               <div hidden={!["all","convert","compress","icons","metadata"].includes(imageToolId)}>
               <FormatPicker bind:value={format} formats={outputChoices} describe={false} />
               <p class="help">{formatHelp[format]}</p>
-              <label class="input-row">
-                Colour profile<select bind:value={colourPolicy}>
-                  <option value="preserve">Keep original</option><option
-                    value="srgb"
-                  >
-                    Convert to sRGB
-                  </option>
-                </select>
-              </label>
               {#if exportBlocked}<p class="error">
                   {colourPolicy === "preserve"
                     ? `${formatLabels[format]} cannot retain ICC data. Choose Convert to sRGB or another output format.`
@@ -2871,16 +2895,7 @@
                     </option>
                   </select>
                 </label>
-                {#if webpCompression === "lossy"}<label for="webp-quality">
-                    WebP quality <span>{webpQuality}</span>
-                  </label><input
-                    id="webp-quality"
-                    type="range"
-                    min="1"
-                    max="100"
-                    step="1"
-                    bind:value={webpQuality}
-                  />
+                {#if webpCompression === "lossy"}<PresetChoice label="WebP quality" bind:value={webpQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />
                   <p class="help">
                     RGB values can change, even at quality 100. Alpha values
                     stay exact. WebP allows up to 16,383 pixels on each side. Preview edits to compare the measured file
@@ -2891,6 +2906,52 @@
                     only to lossy RGB.
                   </p>{/if}
               {/if}
+              {#if format === "avif"}<PresetChoice label="AVIF quality" bind:value={avifQuality} presets={qualityPresets(55, 70, 85)} min={1} max={100} />{/if}
+              {#if format === "heic"}<PresetChoice label="HEIC quality" bind:value={heicQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />{/if}
+              {#if format === "jpeg"}<PresetChoice label="JPEG quality" bind:value={quality} presets={qualityPresets(70, 85, 93)} min={1} max={100} />{/if}
+              {#if targetSupported}
+                <label class="check">
+                  <input type="checkbox" bind:checked={targetEnabled} /> Set a size
+                  limit
+                </label>
+                {#if targetEnabled}
+                  <label class="input-row">
+                    Maximum KB<input
+                      type="number"
+                      min="0.001"
+                      max="134217.728"
+                      step="0.001"
+                      bind:value={targetKB}
+                    />
+                  </label>
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      bind:checked={allowDownscale}
+                      disabled={colourBlocked}
+                    /> Allow smaller dimensions
+                  </label>
+                  <p class="help">
+                    1 KB = 1,000 bytes. The chosen quality is the maximum; the
+                    search keeps the best fitting quality. Dimensions change
+                    only when allowed. If no result fits, nothing is saved.
+                  </p>
+                {/if}
+              {/if}
+              <details class="edit-disclosure" bind:open={exportAdvanced}>
+                <summary>Advanced</summary>
+              <label class="input-row">
+                Colour profile<select bind:value={colourPolicy}>
+                  <option value="preserve">Keep original</option><option
+                    value="srgb"
+                  >
+                    Convert to sRGB
+                  </option>
+                </select>
+              </label>
+              {#if format === "jpeg"}<label class="input-row">
+                  JPEG background<input type="color" bind:value={background} />
+                </label>{/if}
               {#if format === "png"}
                 <label class="input-row">
                   PNG compression<select bind:value={pngCompression}>
@@ -2926,50 +2987,7 @@
                   {#if !dpiValid}<p class="error">Use 1 to 10,000 pixels per inch.</p>{/if}
                 {/if}
               {/if}
-              {#if format === "avif"}<label for="avif-quality">
-                  AVIF quality <span>{avifQuality}</span>
-                </label><input
-                  id="avif-quality"
-                  type="range"
-                  min="1"
-                  max="100"
-                  bind:value={avifQuality}
-                />{/if}
-              {#if format === "heic"}<label for="heic-quality">
-                  HEIC quality <span>{heicQuality}</span>
-                </label><input
-                  id="heic-quality"
-                  type="range"
-                  min="1"
-                  max="100"
-                  bind:value={heicQuality}
-                />{/if}
-              {#if format === "jpeg"}<label class="input-row">
-                  JPEG background<input type="color" bind:value={background} />
-                </label><label for="quality">
-                  JPEG quality <span>{quality}</span>
-                </label><input
-                  id="quality"
-                  type="range"
-                  min="1"
-                  max="100"
-                  bind:value={quality}
-                />{/if}
-              {#if targetSupported}
-                <label class="check">
-                  <input type="checkbox" bind:checked={targetEnabled} /> Set a size
-                  limit
-                </label>
-                {#if targetEnabled}
-                  <label class="input-row">
-                    Maximum KB<input
-                      type="number"
-                      min="0.001"
-                      max="134217.728"
-                      step="0.001"
-                      bind:value={targetKB}
-                    />
-                  </label>
+              {#if targetSupported && targetEnabled}
                   <label class="input-row">
                     Minimum quality<input
                       type="number"
@@ -2979,20 +2997,8 @@
                       bind:value={minQuality}
                     />
                   </label>
-                  <label class="check">
-                    <input
-                      type="checkbox"
-                      bind:checked={allowDownscale}
-                      disabled={colourBlocked}
-                    /> Allow smaller dimensions
-                  </label>
-                  <p class="help">
-                    1 KB = 1,000 bytes. The quality slider is the maximum; the
-                    search keeps the best fitting quality. Dimensions change
-                    only when allowed. If no result fits, nothing is saved.
-                  </p>
-                {/if}
               {/if}
+              </details>
               </div>
               <div hidden={!["all","redact"].includes(imageToolId)}>
                 {#if imageToolId === "all"}
@@ -3147,6 +3153,13 @@
                     <option value="percent">Percentage</option>
                   </select>
                 </label>
+                {#if resizeMode !== "percent"}
+                  <div class="size-presets" role="group" aria-label="Common sizes">
+                    {#each commonSizes as size}
+                      <button type="button" aria-pressed={width === size && (resizeMode === "width" || height === size)} onclick={() => { width = size; height = size; }}>{size} px</button>
+                    {/each}
+                  </div>
+                {/if}
                 {#if resizeMode === "percent"}
                   <label class="input-row">
                     Scale (%)<input
@@ -3179,15 +3192,19 @@
                     </label>
                   {/if}
                 {/if}
-                <label class="check">
-                  <input type="checkbox" bind:checked={allowUpscale} /> Allow enlargement
-                </label>
                 <p class="help">
                   {resizeMode === "exact"
                     ? "Exact dimensions can stretch the image."
-                    : "Proportions stay the same."} Enlargement interpolates pixels;
-                  it does not restore detail.
+                    : "Proportions stay the same."} Pictures are not enlarged
+                  unless you allow it under Advanced.
                 </p>
+                <details class="edit-disclosure" bind:open={resizeAdvanced}>
+                  <summary>Advanced</summary>
+                  <label class="check">
+                    <input type="checkbox" bind:checked={allowUpscale} /> Allow enlargement
+                  </label>
+                  <p class="help">Enlargement interpolates pixels; it does not restore detail.</p>
+                </details>
                 {#if !allowUpscale && resizeMode === "percent" && percent > 100}<p
                     class="error"
                   >
