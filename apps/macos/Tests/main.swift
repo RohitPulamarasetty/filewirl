@@ -383,6 +383,27 @@ for files in [[file("document", "epub")], [file("spreadsheet", "numbers")], [fil
   }
 }
 
+// The wheel always has six positions, More tools last, and invents nothing.
+let selections: [[WirlAction]] = [
+  WirlAction.forSelection([info("png"), info("jpeg")], studio: true),
+  WirlAction.forSelection([], pdfs: [PdfInfo(pages: 3, bytes: 10)], studio: true),
+  WirlAction.forSelection([], files: [file("archive", "gz")], studio: true),
+  WirlAction.forSelection([info("png")], pdfs: [PdfInfo(pages: 1, bytes: 1)], studio: true),
+]
+for actions in selections {
+  let slots = WirlAction.wheel(actions, studio: true)
+  check(slots.count == 6, "Exactly six positions")
+  check(slots.last?.title == "More tools…" && slots.last?.isAvailable == true, "More tools is sixth")
+  check(slots.filter { $0.id == "studio" }.count == 1, "Studio appears once")
+  let real = actions.filter { $0.id != "studio" }
+  check(slots.prefix(real.count).map(\.id) == real.map(\.id), "Ranked actions keep their order")
+}
+let sparse = WirlAction.wheel(selections[1], studio: true)
+check(sparse.map(\.title) == ["Compress", "To images", "File details", "", "", "More tools…"], "One detail view, then empty positions")
+check(sparse.map(\.isAvailable) == [true, true, true, false, false, true], "Empty positions cannot run")
+let alone = WirlAction.wheel(WirlAction.forSelection([], files: [file("archive", "gz")]), studio: false)
+check(alone.count == 6 && alone.last?.isAvailable == false, "Without Studio the sixth position is disabled")
+
 // Encoding presets: photos never become lossless WebP by default.
 check(
   WirlQuality.balanced.options(to: "webp", source: "jpeg")["webp_compression"] as? String == "lossy",
