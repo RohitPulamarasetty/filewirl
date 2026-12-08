@@ -38,6 +38,7 @@
   import CommandPalette from "./CommandPalette.svelte";
   import { resetToolPrefs, toolPrefs, noteUse, POPULAR } from "./toolPrefs.svelte";
   import { onMount, tick } from "svelte";
+  import { version as appVersion } from "../package.json";
   import { updates, loadUpdates, dismissRelease, openPage, pendingRelease } from "./updates.svelte";
   import UpdatePanel from "./UpdatePanel.svelte";
   import DesktopSettings from "./DesktopSettings.svelte";
@@ -2263,7 +2264,7 @@
         onclick={() => aboutDialog?.showModal()}
       >
         <NavIcon kind="info" /><span class="nav-label">About Filewirl</span>
-      </button><span class="development">Development build · 0.1.0</span>
+      </button><span class="development">Development build · {appVersion}</span>
     </div>
   </aside>
   <CommandPalette bind:open={searchOpen} disabled={busy || utilityBusy || choosing} selected={selectedFormats} onselect={activateImageTool} onnavigate={go} />
@@ -3728,7 +3729,7 @@
     </button><img src={logo} width="72" height="72" alt="Filewirl" />
     <h2 id="about-title">Filewirl</h2>
     <p class="about-tagline">All your file tools. One app.</p>
-    <p class="about-version">Version {updates.version || "0.1.0"} · Developer preview</p>
+    <p class="about-version">Version {updates.version || appVersion} · Developer preview</p>
     <UpdatePanel variant="about" />
     <ul class="about-points">
       <li>Works offline. Files never leave this computer.</li>
