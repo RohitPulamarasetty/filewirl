@@ -4,7 +4,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+Version 0.3.0 preview, not yet released.
+
 ### Added
+- PDF watermarks and page numbers are previewed on the page before saving.
+- Studio notifications on macOS (not yet seen on a real desktop).
+- Update downloads can be cancelled and retried, and the update notice postponed.
 - Wirl for Windows and Linux (not yet run on either): a six-position radial window opened from file-manager menus, hand-off to Studio tools, and optional notifications.
 - Repository hygiene: security policy, code of conduct, issue and pull request templates, this changelog, and a [branch review](docs/branch-review.md).
 - [Development guide](docs/development.md), moved out of the contributing page.
@@ -17,10 +22,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - GIFs: resize, change speed, limit frame rate and reduce colours.
 
 ### Changed
+- Every choice in Studio uses Filewirl's own dropdown, and confirmations use Filewirl dialogs.
 - README rewritten as a short product page.
 - Technical settings sit under one Advanced section per tool; image and PDF tools gain Reset, and settings no longer carry from one file or PDF tool to another.
 
 ### Fixed
+- File tool settings that were ignored, silently clamped or offered where they could not work, including trim and fades when combining audio, low-rate M4A saving and QR picture size.
+- A watermark marked Diagonal away from the centre was silently drawn straight.
+- Unexpected failures show a plain message instead of a script error.
 - Converting to XLSX no longer fails for long file names containing emoji.
 - Linux: short videos stay near the chosen bitrate.
 - Windows: Cancel stops the media engine and cleans up, no console windows open, and "show in folder" passes Explorer an ordinary path.
