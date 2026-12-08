@@ -59,7 +59,7 @@ const pages = [
 ];
 const social = `${origin}/assets/social-preview.jpg`;
 const socialAlt =
-  "Filewirl: all your file tools, 100% offline. Free and open source for macOS, Windows and Linux.";
+  "Filewirl: all your file tools, 100% offline. Free and open source.";
 const creator = {
   name: "Rohit Kumar Pulamarasetty",
   sameAs: [
@@ -124,7 +124,7 @@ for (const [file, path, pageType, crumb] of pages) {
       applicationSubCategory: "File conversion and file management",
       operatingSystem: available.length
         ? available.map(({ platform }) => platform.name).join(", ")
-        : "macOS, Windows, Linux",
+        : "macOS",
       ...(available.length
         ? { softwareRequirements: available.map(({ platform }) => platform.requirements).filter(Boolean).join(" ") }
         : {}),
