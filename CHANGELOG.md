@@ -5,6 +5,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Added
+- Wirl for Windows and Linux (not yet run on either): a six-position radial window opened from file-manager menus, hand-off to Studio tools, and optional notifications.
 - Repository hygiene: security policy, code of conduct, issue and pull request templates, this changelog, and a [branch review](docs/branch-review.md).
 - [Development guide](docs/development.md), moved out of the contributing page.
 - In-app updates for the Windows installer and the Linux AppImage, with download progress; deb and rpm installs are only told about new versions. See [updates](docs/updates.md).

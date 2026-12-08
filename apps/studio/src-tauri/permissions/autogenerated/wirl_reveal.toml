@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-wirl-reveal"
+description = "Enables the wirl_reveal command without any pre-configured scope."
+commands.allow = ["wirl_reveal"]
+
+[[permission]]
+identifier = "deny-wirl-reveal"
+description = "Denies the wirl_reveal command without any pre-configured scope."
+commands.deny = ["wirl_reveal"]

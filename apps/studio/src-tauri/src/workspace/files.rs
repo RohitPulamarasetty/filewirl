@@ -539,6 +539,7 @@ pub(super) fn serve_media(
 /// Runs one file tool on the chosen files, in the order given.
 #[tauri::command]
 pub(super) async fn run_file_tool(
+    app: tauri::AppHandle,
     state: State<'_, Workspace>,
     tool: String,
     ids: Vec<String>,
@@ -605,6 +606,10 @@ pub(super) async fn run_file_tool(
         .map(|done| (done, request))
     })
     .await;
+    match &result {
+        Ok(Ok((done, _))) => crate::notify::finished(&app, done.outputs.len(), 0, job.cancelled()),
+        _ => crate::notify::finished(&app, 0, 1, job.cancelled()),
+    }
     let mut inner = state.inner.lock().unwrap();
     inner.active = None;
     let (done, request) = result.map_err(|_| "The task ended unexpectedly.".to_owned())??;

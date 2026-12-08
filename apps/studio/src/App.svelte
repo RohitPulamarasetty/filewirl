@@ -40,6 +40,7 @@
   import { onMount, tick } from "svelte";
   import { updates, loadUpdates, dismissRelease, openPage, pendingRelease } from "./updates.svelte";
   import UpdatePanel from "./UpdatePanel.svelte";
+  import DesktopSettings from "./DesktopSettings.svelte";
   import PerformancePanel from "./PerformancePanel.svelte";
   import Onboarding from "./Onboarding.svelte";
   import { showWelcome } from "./welcome.svelte";
@@ -1172,6 +1173,35 @@
     // The Files workspace collects the chosen files once it opens.
     if (others) { waitingFiles = 0; navigateTool(fileFamilies[0].index); }
   }
+  /** Files and a tool handed over by Wirl, a file manager or a second launch. */
+  let handoffWaiting = $state(false), handoffRetry = $state(0);
+  $effect(() => {
+    handoffRetry;
+    if (!handoffWaiting || !dropReady || busy || utilityBusy || choosing) return;
+    handoffWaiting = false;
+    void takeHandoff();
+  });
+  async function takeHandoff() {
+    type Handoff = { tool: string | null; files: FileItem[] | null; pdfs: number; others: number; skipped: string[] };
+    let handed: Handoff | null;
+    try {
+      handed = await invoke<Handoff | null>("accept_handoff");
+    } catch {
+      setTimeout(() => { handoffWaiting = true; handoffRetry++; }, 1000);
+      return;
+    }
+    if (!handed) return;
+    // Leaving the current workspace lets the next one collect the new files.
+    navigateTool(4);
+    await tick();
+    noteSkipped(handed.skipped);
+    if (handed.files) acceptImages(handed.files);
+    waitingPdfs = handed.files ? handed.pdfs : 0;
+    waitingFiles = handed.files || handed.pdfs ? handed.others : 0;
+    if (handed.tool) activateImageTool(handed.tool);
+    else if (!handed.files && handed.pdfs) activateImageTool("pdf-organize");
+    else if (!handed.files && handed.others) navigateTool(fileFamilies[0].index);
+  }
   /** Search and palette destinations. */
   function go(to: Destination, query = "") {
     const index = { home: 4, all: 10, images: 0, pdf: 6, documents: 11, presentations: 17, spreadsheets: 12, data: 13, archives: 14, audio: 15, video: 16, utilities: 2, history: 1, settings: 5 }[to];
@@ -2098,6 +2128,9 @@
         moreEditsOpen = adjusting || canvasEnabled || borderEnabled || textWatermarkEnabled || imageWatermarkEnabled;
         exportOptionsOpen = outputMode === "folder" || namingEnabled;
         dropReady = true;
+        const handoffs = new Channel<null>();
+        handoffs.onmessage = () => { handoffWaiting = true; };
+        void invoke("subscribe_handoff", { updates: handoffs }).catch(() => {});
         checksumSmoke = initial.checksum;
         utilities = initial.checksum;
         if (
@@ -2414,8 +2447,9 @@
             <PerformancePanel />
           </section>
           <section class="pref-group" aria-labelledby="pref-wirl"><h2 id="pref-wirl">Wirl and startup</h2>
-            <div class="pref-row"><div><strong>Wirl</strong><p>Quick actions from the menu bar and Finder: when Wirl appears, its quality preset, and whether Filewirl starts when you log in.</p></div>
-              {#if hostSettings}<button class="secondary" onclick={async()=>{try{await invoke("open_wirl_settings");}catch(e){error=message(e);}}}>Open Wirl settings</button>{:else}<p class="pref-note">Available in the Filewirl app, or from the Wirl menu-bar icon.</p>{/if}</div>
+            <div class="pref-row"><div><strong>Wirl</strong><p>{onMac ? "Quick actions from the menu bar and Finder: when Wirl appears, its quality preset, and whether Filewirl starts when you log in." : "Quick actions for selected files, opened from your file manager’s menu."}</p></div>
+              {#if hostSettings}<button class="secondary" onclick={async()=>{try{await invoke("open_wirl_settings");}catch(e){error=message(e);}}}>Open Wirl settings</button>{:else if onMac}<p class="pref-note">Available in the Filewirl app, or from the Wirl menu-bar icon.</p>{/if}</div>
+            <DesktopSettings />
           </section>
           <section class="pref-group" aria-labelledby="pref-privacy"><h2 id="pref-privacy">Privacy and history</h2>
             <div class="pref-row"><div><strong>Offline by design</strong><p>Files are processed on this computer. Nothing is uploaded and there is no usage tracking.</p></div></div>

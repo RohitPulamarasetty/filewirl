@@ -38,7 +38,7 @@ WebView2 (Windows) and WebKitGTK (Linux) without changes to the UI code.
 | AAC / M4A / ALAC / AIFF / CAF output | `afconvert` | Media Foundation AAC encoder (built in) through the `windows` crate | GStreamer from the distribution when its AAC plugin is installed; otherwise only WAV and FLAC are offered |
 | Video re-encode, resize, compress, trim | `avconvert` presets | Media Foundation transcode (H.264/HEVC where the system codec is installed) | GStreamer from the distribution, detected at run time; the tool is reported unavailable when the plugins are missing |
 | HEIC/HEIF decode and encode | ImageIO | WIC with the HEIF/HEVC extensions | System libheif |
-| Wirl (quick actions, drop target) | Menu-bar app, Finder Service | Tray app, Explorer context menu (IExplorerCommand) | Tray (StatusNotifierItem), file-manager actions (Nautilus/Dolphin) |
+| Wirl (quick actions) | Menu-bar app, Finder Service | Radial window from the Explorer menu and Send to ([unverified](wirl-platforms.md)) | Radial window from Dolphin and Nautilus ([unverified](wirl-platforms.md)) |
 | Installer and updates | Staged app installer; signed in-app updates ([updates](updates.md)) | Signed NSIS installer; in-app updates run it ([updates](updates.md)) | AppImage updates itself; deb and rpm are left to the package manager |
 
 Rules that hold on every platform:

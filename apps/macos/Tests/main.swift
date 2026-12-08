@@ -332,8 +332,8 @@ check(
   "Several PDFs offer Merge, never a merged 'compress'")
 check(
   WirlAction.forSelection([], pdfs: [PdfInfo(pages: 3, bytes: 10)], studio: true).map(\.title)
-    == ["Compress", "To images", "More tools…"],
-  "One PDF offers compression, page images and Studio")
+    == ["Compress", "To images", "Split…", "Organise…", "More tools…"],
+  "One PDF offers compression, page images, page tools in Studio and Studio itself")
 check(
   WirlAction.forSelection([info("png")], pdfs: [PdfInfo(pages: 1, bytes: 1)]).isEmpty,
   "Mixed images and PDFs have no quick action of their own")
@@ -399,8 +399,11 @@ for actions in selections {
   check(slots.prefix(real.count).map(\.id) == real.map(\.id), "Ranked actions keep their order")
 }
 let sparse = WirlAction.wheel(selections[1], studio: true)
-check(sparse.map(\.title) == ["Compress", "To images", "File details", "", "", "More tools…"], "One detail view, then empty positions")
-check(sparse.map(\.isAvailable) == [true, true, true, false, false, true], "Empty positions cannot run")
+check(sparse.map(\.title) == ["Compress", "To images", "Split…", "Organise…", "File details", "More tools…"], "Page tools open in Studio")
+let merge = WirlAction.wheel(
+  WirlAction.forSelection([], pdfs: [PdfInfo(pages: 3, bytes: 10), PdfInfo(pages: 2, bytes: 10)], studio: true), studio: true)
+check(merge.map(\.title) == ["Merge", "File details", "", "", "", "More tools…"], "One detail view, then empty positions")
+check(merge.map(\.isAvailable) == [true, true, false, false, false, true], "Empty positions cannot run")
 let alone = WirlAction.wheel(WirlAction.forSelection([], files: [file("archive", "gz")]), studio: false)
 check(alone.count == 6 && alone.last?.isAvailable == false, "Without Studio the sixth position is disabled")
 

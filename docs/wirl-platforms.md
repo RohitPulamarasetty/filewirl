@@ -112,41 +112,72 @@ formats are not supported by automatic detection. The chooser and Finder
 Service remain available when gesture observation is unavailable. Configuring
 an OS keyboard shortcut for the Finder Service provides a keyboard alternative.
 
-## Windows
+## Windows and Linux
 
-The processing core has platform-specific filesystem support, but the Wirl host
-has not been implemented or runtime-tested. Windows OLE
-[RegisterDragDrop](https://learn.microsoft.com/en-us/windows/win32/api/ole2/nf-ole2-registerdragdrop)
-registers a destination window. It does not by itself provide a desktop-wide
-file-drag-start event. A Windows implementation needs a native destination,
-per-monitor DPI handling, tray and keyboard invocation, plus validated shell
-integration for automatic invocation. A mouse hook alone must not be presented
-as proof that the current drag contains files. No Windows Wirl support or
-installer is claimed.
+Wirl is a small frameless window in the Studio app. It opens only when asked:
+there are no global input hooks, drag observers or tray process. Studio works
+without it.
 
-Planned setup on Windows: no elevation and no global hooks by default. Setup
-offers the Explorer context-menu entry (per-user registration), start at login
-(per-user Run key or Startup task), the tray icon, and a hotkey that opens a
-drop surface. Controlled Folder Access may block saving into protected
-folders; setup explains how to allow Filewirl there instead of disabling it.
+### Positions
 
-## Linux
+Six positions, clockwise from the top. Five depend on the files' format,
+family and count and on the encoders this computer has; the sixth is always
+**More tools**, which opens Studio with the same files in the same order. A
+position with nothing real to offer is empty and disabled. Quick actions write
+new copies beside the originals with safe defaults through the same worker as
+Studio; actions that need settings (resize, crop, compress to a size, split,
+organise, rotate pages, trim) open that Studio tool with the files loaded. The
+rules are in `crates/core/src/wirl.rs`. The macOS host still has its own Swift
+rules.
 
-No native Wirl host or installer is verified. Under the standard
-[Wayland data-device protocol](https://wayland.freedesktop.org/docs/html/apa.html#protocol-spec-wl_data_device),
-a destination receives drag offers when the drag enters one of its surfaces.
-There is no portable global file-drag-start notification for another client's
-drag. A supported alternative needs explicit invocation of a real drop surface
-and a compositor-supported shortcut or desktop integration. Automatic behaviour
-would require separately supported compositor integration. X11 and individual
-file-manager extensions need independent implementations and runtime acceptance;
-they must not be described as universal Linux support.
+Keys: arrows move, 1 to 6 choose, Enter activates, Esc closes. A running
+action continues if the window is closed, and can be cancelled. The window
+follows Studio's light or dark choice and reduced motion. It is centred on the
+cursor and kept inside that monitor's work area at its scale; under Wayland the
+compositor decides the position. Wirl runs are not added to History.
 
-Planned setup on Linux: XDG autostart for login start, a tray icon through
-StatusNotifierItem where the desktop supports it, a desktop-file action for
-file managers that honour it, and a compositor or desktop shortcut that opens
-the drop surface. Flatpak builds request file access through the document
-portal rather than broad filesystem permissions.
+### Entry points
+
+`filewirl-studio --wirl <files>` shows Wirl. `--open [<tool>] <files>` (or bare
+paths) opens Studio. `--` ends the options. A second launch hands its files to
+the running app; launches within 0.4 seconds of each other are combined.
+
+| System | Entry | Added by | Removed by |
+| --- | --- | --- | --- |
+| Windows | Explorer context menu (under “Show more options” on Windows 11) | NSIS installer, current user | Uninstaller |
+| Windows | Send to ▸ Filewirl quick actions | NSIS installer | Uninstaller |
+| Linux deb/rpm | Dolphin service menu; launcher “Quick actions” action | Package | Package manager |
+| Linux, including AppImage | Nautilus script and Dolphin menu for one account; AppImage also gets a launcher entry | Studio Settings ▸ Wirl and startup | The same switch |
+
+Explorer starts one process per selected file from the context menu and offers
+it for at most 100 files; the arrival order there is not guaranteed. Send to
+passes every file to one process and is bounded by the Windows command-line
+length. Moving an AppImage breaks its entries until the switch is turned off
+and on. No `IExplorerCommand` extension or Nautilus Python extension is shipped.
+
+### Notifications
+
+Processing completed, batch completed, failed and update available, each
+switchable in Settings, shown only while no Filewirl window is in front and
+never containing file names. One per run; each release is announced once.
+
+### Not verified
+
+None of this has been run on Windows or Linux. Unit tests (action rules,
+argument parsing, hand-off, window placement, Linux entry files), the browser
+contract check `scripts/check-wirl.mjs` and an ignored test that runs the quick
+actions through the real worker passed on macOS only. Still open on real
+desktops: the transparent window, focus and placement, mixed-DPI monitors,
+single-instance forwarding, the installer hooks, package desktop entries,
+Nautilus and Dolphin menus, notifications and screen readers. The packaging
+workflow has new checks for the installed entries that have not run yet.
+
+## macOS hand-off to a tool
+
+**More tools** uses an open-documents event. For **Split…** and **Organise…**
+the host first writes `handoff.json`, naming only the tool, into Studio's data
+folder; Studio reads and removes it when the files arrive and ignores it after
+30 seconds. This has not been exercised between two installed apps.
 
 ## Evidence boundaries
 

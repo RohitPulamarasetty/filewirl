@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-wirl-close"
+description = "Enables the wirl_close command without any pre-configured scope."
+commands.allow = ["wirl_close"]
+
+[[permission]]
+identifier = "deny-wirl-close"
+description = "Denies the wirl_close command without any pre-configured scope."
+commands.deny = ["wirl_close"]

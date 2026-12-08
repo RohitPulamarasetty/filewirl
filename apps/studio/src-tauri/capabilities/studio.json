@@ -84,6 +84,13 @@
     "allow-enable-file-drop",
     "allow-subscribe-file-drop",
     "allow-run-file-tool",
-    "allow-media-preview"
+    "allow-media-preview",
+    "allow-subscribe-handoff",
+    "allow-accept-handoff",
+    "allow-notification-get",
+    "allow-notification-set",
+    "allow-notify-update",
+    "allow-integration-status",
+    "allow-integration-set"
   ]
 }

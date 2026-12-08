@@ -188,6 +188,8 @@ struct WirlAction: Sendable {
     case fileTool(String, to: String?)
     /// Opens the selection in Filewirl Studio, where every tool is available.
     case studio
+    /// Needs settings: opens this Studio tool with the selection loaded.
+    case studioTool(String)
     /// Names, kinds and sizes of the selection; changes nothing.
     case details
     /// An empty position: drawn, never chosen.
@@ -214,9 +216,15 @@ struct WirlAction: Sendable {
     preferences: WirlPreferences = .init(), formats: Set<String> = [], mediaEngine: Bool = false,
     openEngine: Bool = false
   ) -> [WirlAction] {
-    let candidates = eligible(
+    var candidates = eligible(
       infos, pdfs: pdfs, files: files, preferences: preferences, formats: formats, mediaEngine: mediaEngine,
       openEngine: openEngine)
+    if studio, pdfs.count == 1, infos.isEmpty, files.isEmpty {
+      candidates += [
+        .init(id: "pdf.split", title: "Split…", detail: "Choose pages in Studio", symbol: "scissors", kind: .studioTool("pdf-split"), relevance: 60),
+        .init(id: "pdf.organize", title: "Organise…", detail: "Reorder pages in Studio", symbol: "square.grid.2x2", kind: .studioTool("pdf-organize"), relevance: 55),
+      ]
+    }
     guard studio, !(infos.isEmpty && pdfs.isEmpty && files.isEmpty), !candidates.isEmpty else {
       return Array(rank(candidates, preferences).prefix(wheelSlots))
     }

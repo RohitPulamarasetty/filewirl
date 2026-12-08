@@ -1,3 +1,4 @@
+use crate::handoff;
 use crate::history::{History, HistoryView, StoredEntry, StoredOutput};
 use crate::runner::{self, ActiveJob};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -24,6 +25,7 @@ mod files;
 use crate::updater::{self, Updater};
 use crate::updates::*;
 mod pdf;
+mod wirl;
 
 #[derive(Clone, Serialize)]
 struct Selected {
@@ -286,6 +288,7 @@ struct Workspace {
     smoke_edit_preview: bool,
     smoke_crop: Option<Crop>,
     pending_open_paths: Mutex<Option<Vec<PathBuf>>>,
+    wirl: wirl::Hub,
     /// PDFs dropped or opened outside the PDF workspace, waiting for it to open.
     pending_pdf_paths: Mutex<Option<Vec<PathBuf>>>,
     /// Documents, sheets, audio and other files waiting for the Files workspace.
@@ -1928,6 +1931,8 @@ async fn create_image_pdf(
         })
     })
     .await;
+    let ok = matches!(&result, Ok(Ok(_)));
+    crate::notify::finished(&app, ok.into(), (!ok).into(), job.cancelled());
     let mut inner = state.inner.lock().unwrap();
     inner.active = None;
     let result = result.map_err(|_| "The PDF task ended unexpectedly.".to_owned())?;
@@ -1997,6 +2002,7 @@ fn combine_layout(
 }
 #[tauri::command]
 async fn combine_images(
+    app: tauri::AppHandle,
     state: State<'_, Workspace>,
     ids: Vec<String>,
     options: filewirl_core::CombineOptions,
@@ -2047,6 +2053,8 @@ async fn combine_images(
         })
     })
     .await;
+    let ok = matches!(&result, Ok(Ok(_)));
+    crate::notify::finished(&app, ok.into(), (!ok).into(), job.cancelled());
     let mut inner = state.inner.lock().unwrap();
     inner.active = None;
     let done = result.map_err(|_| "The combine task ended unexpectedly.".to_owned())??;
@@ -2092,6 +2100,7 @@ fn split_layout(
 }
 #[tauri::command]
 async fn split_image(
+    app: tauri::AppHandle,
     state: State<'_, Workspace>,
     id: String,
     options: filewirl_core::SplitOptions,
@@ -2133,6 +2142,8 @@ async fn split_image(
         })
     })
     .await;
+    let ok = matches!(&result, Ok(Ok(_)));
+    crate::notify::finished(&app, ok.into(), (!ok).into(), job.cancelled());
     let mut inner = state.inner.lock().unwrap();
     inner.active = None;
     let done = result.map_err(|_| "The split task ended unexpectedly.".to_owned())??;
@@ -2418,6 +2429,10 @@ async fn run_job(
         (result, outputs)
     })
     .await;
+    if let Ok((done, _)) = &computation {
+        let (made, failed) = (done.results.len(), done.failures.len());
+        crate::notify::finished(&app, made, failed, done.cancelled);
+    }
     let mut inner = state.inner.lock().unwrap();
     inner.active = None;
     let (result, outputs) =
@@ -2886,15 +2901,30 @@ pub fn start() {
     }
     // Native command-line paths follow the same asynchronous admission as OS drops.
     // Renderer commands still accept opaque tokens only.
-    if workspace.smoke_receipt.is_none()
-        && let Some(index) = args.iter().position(|arg| arg == "--open")
-    {
-        *workspace.pending_open_paths.get_mut().unwrap() =
-            Some(args[index + 1..].iter().map(PathBuf::from).collect());
-    }
+    let launch = match (&workspace.smoke_receipt, std::env::current_dir()) {
+        (None, Ok(cwd)) => handoff::parse(args.get(1..).unwrap_or_default(), &cwd),
+        _ => None,
+    };
     workspace.smoke_image_pdf = args.iter().any(|arg| arg == "--image-pdf");
     let smoke = workspace.smoke_receipt.is_some();
-    tauri::Builder::default()
+    let mut context = tauri::generate_context!();
+    // Started for Wirl: Studio waits hidden until it is asked for.
+    if launch
+        .as_ref()
+        .is_some_and(|l| l.mode == handoff::Mode::Wirl && !l.files.is_empty())
+    {
+        for window in &mut context.config_mut().app.windows {
+            window.visible = false;
+        }
+    }
+    let mut builder = tauri::Builder::default();
+    // Registered first, so a second launch hands over before anything else
+    // starts. macOS delivers files to the running app by itself.
+    if !smoke && !cfg!(target_os = "macos") {
+        builder = builder.plugin(tauri_plugin_single_instance::init(wirl::second_instance));
+    }
+    builder
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .on_menu_event(|app, event| {
             let action = match event.id().as_ref() {
@@ -2937,6 +2967,15 @@ pub fn start() {
             #[cfg(feature = "update-testing")]
             crate::update_testing::start(app.handle().clone(), staged.failed_install());
             app.manage(staged);
+            app.manage(match app.path().app_data_dir() {
+                Ok(folder) if !smoke => {
+                    crate::notify::Notifications::load(folder.join("notifications.json"))
+                }
+                _ => crate::notify::Notifications::default(),
+            });
+            if let Some(launch) = launch.clone() {
+                wirl::receive(app.handle(), launch);
+            }
             Ok(())
         })
         .manage(workspace)
@@ -3017,7 +3056,20 @@ pub fn start() {
             files::media_preview,
             files::subscribe_file_drop,
             files::enable_file_drop,
-            subscribe_interface_zoom
+            subscribe_interface_zoom,
+            wirl::wirl_load,
+            wirl::wirl_run,
+            wirl::wirl_cancel,
+            wirl::wirl_open_studio,
+            wirl::wirl_reveal,
+            wirl::wirl_close,
+            wirl::subscribe_handoff,
+            wirl::accept_handoff,
+            crate::notify::notification_get,
+            crate::notify::notification_set,
+            crate::notify::notify_update,
+            crate::integrate::integration_status,
+            crate::integrate::integration_set
         ])
         // Local previews only: the page asks by id, never by path, and only
         // the Studio window is answered.
@@ -3035,6 +3087,13 @@ pub fn start() {
             });
         })
         .on_window_event(|window, event| {
+            if window.label() == "wirl" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    wirl::dismiss(window.app_handle());
+                }
+                return;
+            }
             if let tauri::WindowEvent::DragDrop(event) = event
                 && (window.label() != "studio"
                     || (!pdf::pdf_drop(window, event) && !files::file_drop(window, event)))
@@ -3043,6 +3102,11 @@ pub fn start() {
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<Workspace>();
+                if wirl::wirl_is_working(&state) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    return;
+                }
                 if let Some(cancel) = &*state.drop_cancel.lock().unwrap() {
                     cancel.cancel();
                 }
@@ -3069,7 +3133,7 @@ pub fn start() {
                 }
             }
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Filewirl Studio could not start")
         .run(|app, event| {
             // Finder "Open With" and `open -a` deliver files to a running Studio
@@ -3079,7 +3143,23 @@ pub fn start() {
                 let paths: Vec<PathBuf> =
                     urls.iter().filter_map(|u| u.to_file_path().ok()).collect();
                 if !paths.is_empty() {
-                    open_paths(app, paths);
+                    // The macOS Wirl host may have asked for a particular tool.
+                    let tool = app
+                        .path()
+                        .app_data_dir()
+                        .ok()
+                        .and_then(|d| handoff::take_note(&d, std::time::SystemTime::now()));
+                    match tool {
+                        Some(tool) => wirl::dispatch(
+                            app,
+                            handoff::Launch {
+                                mode: handoff::Mode::Studio,
+                                tool: Some(tool),
+                                files: paths,
+                            },
+                        ),
+                        None => open_paths(app, paths),
+                    }
                 }
             }
             if let tauri::RunEvent::Exit = event {

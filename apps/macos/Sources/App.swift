@@ -432,6 +432,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     case .studio:
       openInStudio(files)
       return
+    case .studioTool(let tool):
+      openInStudio(files, tool: tool)
+      return
     case .fileTool(let tool, let to):
       performMany(files, stage: Self.stage(for: tool, count: files.count)) { process, events in
         try await Engine.fileTool(tool, inputs: files, to: to, active: process, onEvent: events)
@@ -850,8 +853,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
   /// Hands files to Studio as an open-documents event, the same path as
   /// Finder's Open With; Studio admits them like a drop and suggests tools.
-  private func openInStudio(_ files: [URL]) {
+  /// An open-documents event cannot name a tool, so one is left as a short-lived
+  /// note in Studio's own data folder. The note holds no file names.
+  private func openInStudio(_ files: [URL], tool: String? = nil) {
     guard let studioURL else { return }
+    if let tool, let identifier = Bundle(url: studioURL)?.bundleIdentifier,
+      let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+    {
+      let folder = support.appendingPathComponent(identifier, isDirectory: true)
+      // Without the note Studio still opens the files and suggests tools.
+      try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try? JSONSerialization.data(withJSONObject: ["tool": tool])
+        .write(to: folder.appendingPathComponent("handoff.json"), options: .atomic)
+    }
     Task {
       do {
         let config = NSWorkspace.OpenConfiguration()
