@@ -2,6 +2,7 @@
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { onMount, tick, untrack } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
+  import MediaPreview from "./MediaPreview.svelte";
   import registry from "./toolRegistry.json";
   import { formatBytes } from "./pdfPages";
   import { type FileFamily, familyForReport, formatLabel, parseTime } from "./files";
@@ -129,6 +130,9 @@
   let fadeIn = $state(0);
   let fadeOut = $state(0);
   let bitrate = $state(256);
+  // "High" is 256 kbps, the quality audio tools have always saved at.
+  let audioQuality = $state<"smaller" | "balanced" | "high" | "custom">("high");
+  const audioBitrates = { smaller: 128, balanced: 192, high: 256 };
   let preset = $state("1080p");
   // Video settings the media engine understands.
   let videoSize = $state("best");
@@ -139,6 +143,7 @@
   let videoFlip = $state("none");
   let videoCrop = $state({ top: 0, right: 0, bottom: 0, left: 0 });
   let videoMute = $state(false);
+  let videoAdvanced = $state(false);
   let frameMode = $state<"one" | "many">("one");
   let framesPerSecond = $state(1);
   let similar = $state(true);
@@ -166,13 +171,23 @@
   let audioOutputs = $state<string[]>(["wav", "flac"]);
   void invoke<string[]>("audio_outputs").then((list) => { if (Array.isArray(list) && list.length) audioOutputs = list; }).catch(() => {});
 
+  /** Video formats the engine says it can write; null until it answers. */
+  let videoOutputs = $state<string[] | null>(null);
+  void invoke<string[]>("video_outputs").then((list) => { if (Array.isArray(list) && list.length) videoOutputs = list; }).catch(() => {});
+
   const mediaTools = ["audio-convert", "audio-merge", "video-convert", "video-audio"];
   /** The media engine is what writes MP3, so its presence means full video tools. */
   const engineReady = $derived(audioOutputs.includes("mp3"));
   /** Formats offered for the current tool, without those this computer can't encode. */
   const targets = $derived(
     (current?.output_formats ?? []).filter(
-      (f) => !mediaTools.includes(tool) || audioOutputs.includes(f) || (tool === "video-convert" && (engineReady || ["mp4", "mov", "m4v"].includes(f))),
+      (f) =>
+        !mediaTools.includes(tool) ||
+        (tool === "video-convert"
+          ? videoOutputs
+            ? videoOutputs.includes(f)
+            : engineReady || ["mp4", "mov", "m4v"].includes(f)
+          : audioOutputs.includes(f)),
     ),
   );
   const defaults: Record<string, string> = {
@@ -290,8 +305,17 @@
   });
   // A result belongs to the settings that made it; changing them clears it.
   $effect(() => {
-    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace];
+    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace];
     saved = null;
+  });
+  // Times belong to the task they were set for. This runs before a search's
+  // own start time is applied below.
+  $effect(() => {
+    void tool;
+    untrack(() => {
+      start = "";
+      end = "";
+    });
   });
   // Search settings (“mp4 to m4a”, “720p”) are applied once per request.
   let appliedRequest: object | undefined;
@@ -299,7 +323,10 @@
     if (!request || request === appliedRequest || !current) return;
     appliedRequest = request;
     if (request.format && targets.includes(request.format)) { to = request.format; toTouched = true; }
-    if (request.preset) preset = request.preset;
+    if (request.preset) {
+      preset = request.preset;
+      if (["2160p", "1080p", "720p", "480p"].includes(request.preset)) videoSize = request.preset;
+    }
     if (typeof request.start === "number") start = String(request.start);
   });
   const writesText = ["document-convert", "document-merge", "slides-convert", "ebook-convert", "sheet-convert", "data-convert"];
@@ -354,6 +381,10 @@
     }
     if (tool === "csv-split" && (!Number.isFinite(rowsPerFile) || rowsPerFile < 1)) return "Choose how many rows each part holds.";
     if (destination === "folder" && !directory) return "Choose an output folder.";
+    if (tool === "video-convert" && engineReady && to !== "gif" && videoQuality === "custom") {
+      const rate = Number(videoBitrate);
+      if (!Number.isFinite(rate) || rate < 100 || rate > 100000) return "Enter a bitrate from 100 to 100,000 kbps under Advanced.";
+    }
     if (tool === "video-convert" && !engineReady && !systemMedia)
       return "Video tools need Filewirl's media engine, which this build doesn't include.";
     if (tool === "video-frames" && !engineReady)
@@ -474,7 +505,7 @@
         if (sampleRate !== "keep") o.sample_rate = Number(sampleRate);
         if (fadeIn) o.fade_in = fadeIn;
         if (fadeOut) o.fade_out = fadeOut;
-        if (["m4a", "aac", "mp3", "opus"].includes(to)) o.bitrate = bitrate;
+        if (["m4a", "aac", "mp3", "opus"].includes(to)) o.bitrate = audioQuality === "custom" ? bitrate : audioBitrates[audioQuality];
         if (tool === "audio-convert" && multi && combine) o.combine = true;
         if (tool === "audio-merge") {
           delete o.start;
@@ -511,9 +542,10 @@
         if (engineReady) {
           o.preset = videoSize;
           if (to !== "gif") {
-            o.quality = videoQuality;
+            // A custom bitrate sets the picture; the sound stays at high quality.
+            o.quality = videoQuality === "custom" ? "high" : videoQuality;
             if (videoMute) o.mute = true;
-            if (Number(videoBitrate) > 0) o.video_bitrate = Math.round(Number(videoBitrate));
+            if (videoQuality === "custom") o.video_bitrate = Math.round(Number(videoBitrate));
           }
           if (videoFps !== "keep") o.fps = Number(videoFps);
           if (videoRotate !== "0") o.rotate = Number(videoRotate);
@@ -686,6 +718,8 @@
     fadeIn = 0;
     fadeOut = 0;
     bitrate = 256;
+    audioQuality = "high";
+    videoAdvanced = false;
     preset = "1080p";
     videoSize = "best";
     videoQuality = "balanced";
@@ -857,6 +891,37 @@
     : to ? `Save as ${formatLabel(to)}`
     : "Run",
   );
+  // Media preview ---------------------------------------------------------------
+  const previewKinds = ["audio-convert", "audio-merge", "video-audio", "video-convert", "video-frames", "video-mute"];
+  let mediaId = $state("");
+  const mediaFile = $derived(
+    previewKinds.includes(tool)
+      ? (files.find((f) => f.id === mediaId && ["audio", "video"].includes(f.report.family)) ??
+          files.find((f) => ["audio", "video"].includes(f.report.family)))
+      : undefined,
+  );
+  const mediaMode = $derived(
+    tool === "video-frames" && frameMode === "one" ? "frame"
+    : ["audio-convert", "video-audio", "video-convert", "video-frames"].includes(tool) ? "trim"
+    : "play",
+  );
+  const pictureOutput = /\.(gif|png|jpe?g)$/i;
+  const videoOutput = /\.(mp4|mov|m4v|3gp|mkv|webm|avi)$/i;
+  const audioOutput = /\.(mp3|m4a|aac|wav|flac|ogg|opus|aiff|caf)$/i;
+  /** The one saved file, when it can be played or shown. */
+  const resultMedia = $derived.by(() => {
+    if (!previewKinds.includes(tool) || saved?.outputs.length !== 1) return null;
+    const out = saved.outputs[0];
+    const picture = pictureOutput.test(out.name), video = videoOutput.test(out.name);
+    return !out.directory && (picture || video || audioOutput.test(out.name)) ? { ...out, picture, video } : null;
+  });
+  /** Measured against the originals, never estimated. */
+  const sizeChange = $derived.by(() => {
+    if (!saved?.source_bytes || !["audio-convert", "audio-merge", "video-convert", "video-mute"].includes(tool)) return "";
+    const after = saved.outputs.reduce((s, o) => s + o.bytes, 0);
+    const percent = Math.round((after / saved.source_bytes - 1) * 100);
+    return `${percent === 0 ? "about the same as" : `${Math.abs(percent)}% ${percent < 0 ? "smaller" : "larger"} than`} the original ${formatBytes(saved.source_bytes)}`;
+  });
   const ordered = $derived(["document-merge", "sheet-merge", "csv-merge", "audio-merge"].includes(tool) || (combine && multi));
   const takesFolders = $derived(family.id === "utilities" || tool === "archive-create");
 </script>
@@ -943,6 +1008,18 @@
             </li>
           {/each}
         </ul>
+        {#if mediaFile}
+          <div class="table-preview">
+            <div class="section-title">Preview</div>
+            {#if files.length > 1}
+              <label class="input-row">File<select value={mediaFile.id} onchange={(e) => (mediaId = e.currentTarget.value)}>{#each files as f}<option value={f.id}>{f.name}</option>{/each}</select></label>
+              {#if mediaMode !== "play"}<p class="help">The times you set apply to every chosen file.</p>{/if}
+            {/if}
+            {#key mediaFile.id}
+              <MediaPreview id={mediaFile.id} name={mediaFile.name} video={mediaFile.report.family === "video"} mode={mediaMode} bind:start bind:end {active} disabled={busy} />
+            {/key}
+          </div>
+        {/if}
         {#if previewTools.includes(tool)}
           <div class="table-preview">
             <div class="section-title">Preview</div>
@@ -1158,25 +1235,31 @@
             </div>
           {/if}
           {#if tool === "video-convert" && engineReady}
-            <label class="input-row">Size<select bind:value={videoSize}>
-              <option value="best">Keep original</option>
-              {#each ["2160p", "1080p", "720p", "480p"] as size}<option value={size}>Up to {size === "2160p" ? "4K" : size}</option>{/each}
-            </select></label>
             {#if to !== "gif"}
-              <label class="input-row">Quality<select bind:value={videoQuality}>
+              <label class="input-row">Quality<select bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") videoAdvanced = true; }}>
                 <option value="smaller">Smaller file</option>
                 <option value="balanced">Balanced</option>
                 <option value="high">High quality</option>
+                <option value="custom">Custom bitrate</option>
               </select></label>
               <label class="check-row"><input type="checkbox" bind:checked={videoMute} /> Remove sound</label>
+            {:else}
+              <p class="help">GIFs are saved up to 480p at 12 frames per second unless you change it under Advanced.</p>
             {/if}
-            <details class="edit-disclosure">
-              <summary>More video settings</summary>
+            <details class="edit-disclosure" bind:open={videoAdvanced}>
+              <summary>Advanced video settings</summary>
+              <label class="input-row">Resolution<select bind:value={videoSize}>
+                <option value="best">{to === "gif" ? "Up to 480p" : "Keep original"}</option>
+                {#each ["2160p", "1080p", "720p", "480p"] as size}<option value={size}>Up to {size === "2160p" ? "4K" : size}</option>{/each}
+              </select></label>
               <label class="input-row">Frame rate<select bind:value={videoFps}>
                 <option value="keep">{to === "gif" ? "12 per second" : "Keep original"}</option>
                 {#each [10, 15, 24, 30, 60] as rate}<option value={String(rate)}>{rate} per second</option>{/each}
               </select></label>
-              {#if to !== "gif"}<label class="input-row">Bitrate (kbps)<input bind:value={videoBitrate} inputmode="numeric" placeholder="Automatic" /></label>{/if}
+              {#if to !== "gif"}
+                {#if videoQuality === "custom"}<label class="input-row">Bitrate (kbps)<input bind:value={videoBitrate} inputmode="numeric" placeholder="Such as 4000" /></label>{/if}
+                <p class="help">The codec follows the format you save as. The result lists the codecs that were written.</p>
+              {/if}
               <label class="input-row">Rotate<select bind:value={videoRotate}>
                 <option value="0">No</option><option value="90">90° right</option><option value="180">180°</option><option value="270">90° left</option>
               </select></label>
@@ -1227,7 +1310,18 @@
           {/if}
           {#if tool === "audio-convert" || tool === "audio-merge" || tool === "video-audio"}
             {#if ["m4a", "aac", "mp3", "opus"].includes(to)}
-              <label class="input-row">Bitrate<select bind:value={bitrate}>{#each [96, 128, 192, 256, 320] as b}<option value={b}>{b} kbps</option>{/each}</select></label>
+              <label class="input-row">Quality<select bind:value={audioQuality}>
+                <option value="smaller">Smaller file (128 kbps)</option>
+                <option value="balanced">Balanced (192 kbps)</option>
+                <option value="high">High quality (256 kbps)</option>
+                <option value="custom">Custom</option>
+              </select></label>
+              {#if audioQuality === "custom"}
+                <details class="edit-disclosure" open>
+                  <summary>Advanced audio settings</summary>
+                  <label class="input-row">Bitrate<select bind:value={bitrate}>{#each [64, 96, 128, 160, 192, 256, 320] as b}<option value={b}>{b} kbps</option>{/each}</select></label>
+                </details>
+              {/if}
             {/if}
             <details class="edit-disclosure">
               <summary>Volume and channels</summary>
@@ -1332,12 +1426,17 @@
           {#if problem && files.length}<p class="help pdf-problem">{problem}</p>{/if}
           <button class="run" disabled={!!problem || busy} onclick={confirmRun}>{busy ? "Working…" : runLabel}</button>
           {#if busy}<button class="cancel" onclick={cancel}>Cancel</button>{/if}
-          {#if busy && total > 1}<progress value={completed} max={total} aria-label="Progress"></progress>{/if}
+          {#if busy && total > 1}<progress value={completed} max={total} aria-label="Progress"></progress>{#if stage === "encoding" && previewKinds.includes(tool) && total === 1000}<span class="help">{Math.floor(completed / 10)}%</span>{/if}{/if}
         </div>
         {#if saved}
           <div class="pdf-saved" bind:this={savedCard}>
             <strong>{saved.outputs.length === 1 ? saved.outputs[0].name : `${saved.outputs.length} results`}</strong>
-            <p>{formatBytes(saved.outputs.reduce((s, o) => s + o.bytes, 0))}{saved.outputs.some((o) => o.directory) ? " · folder" : ""}</p>
+            <p>{formatBytes(saved.outputs.reduce((s, o) => s + o.bytes, 0))}{saved.outputs.some((o) => o.directory) ? " · folder" : ""}{sizeChange ? ` · ${sizeChange}` : ""}</p>
+            {#if resultMedia}
+              {#key resultMedia.id}
+                <MediaPreview id={resultMedia.id} name={resultMedia.name} video={resultMedia.video} picture={resultMedia.picture} mode="result" {active} />
+              {/key}
+            {/if}
             {#each saved.notices as notice}<p class="help">{notice}</p>{/each}
             {#if saved.preview?.length && tool === "duplicates"}
               <ul class="files-results duplicates-list">{#each saved.preview.slice(0, 100) as [file, note]}<li><span>{file}</span><small>{note}</small></li>{/each}</ul>

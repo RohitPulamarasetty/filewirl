@@ -82,6 +82,7 @@
     "allow-remove-document",
     "allow-enable-file-drop",
     "allow-subscribe-file-drop",
-    "allow-run-file-tool"
+    "allow-run-file-tool",
+    "allow-media-preview"
   ]
 }

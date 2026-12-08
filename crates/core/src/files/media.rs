@@ -451,6 +451,45 @@ struct Source {
     path: PathBuf,
 }
 
+/// Where to decode `input` from. The pure-Rust decoder reads most soundtracks;
+/// for the rest, such as Opus, the media engine first writes the first audio
+/// track to a private temporary file that lives as long as the returned guard.
+fn decodable(
+    input: &Path,
+    cancel: &Cancellation,
+) -> Result<(PathBuf, Option<tempfile::TempPath>), Error> {
+    let original = match open_audio(input) {
+        Ok(_) => return Ok((input.to_owned(), None)),
+        Err(e) => e,
+    };
+    if media_engine().is_none() {
+        return Err(original);
+    }
+    // CAF has 64-bit sizes, so long recordings fit.
+    let temp = tempfile::Builder::new()
+        .prefix("filewirl-audio-")
+        .suffix(".caf")
+        .tempfile()?
+        .into_temp_path();
+    let options = [
+        "-map",
+        "0:a:0",
+        "-vn",
+        "-sn",
+        "-dn",
+        "-c:a",
+        "pcm_s16le",
+        "-f",
+        "caf",
+    ]
+    .map(String::from);
+    match run_engine(input, &options, Some(&temp), cancel) {
+        Ok(()) => Ok((temp.to_path_buf(), Some(temp))),
+        Err(Error::Cancelled) => Err(Error::Cancelled),
+        Err(_) => Err(original),
+    }
+}
+
 /// Measure a source for normalisation and fades: (frames, peak, rate, channels).
 fn measure(path: &Path, cancel: &Cancellation) -> Result<(u64, f32, u32, usize), Error> {
     let mut d = open_audio(path)?;
@@ -905,14 +944,15 @@ pub(crate) fn audio_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         ctx.cancel.check()?;
         ctx.step("decoding", i, total);
         let o = ctx.options().clone();
+        let (from, _decoded) = decodable(input, ctx.cancel)?;
         let needs_measure = o.normalize.unwrap_or(false) || o.fade_out.is_some();
         let (frames, peak) = if needs_measure {
-            let (f, p, _, _) = measure(input, ctx.cancel)?;
+            let (f, p, _, _) = measure(&from, ctx.cancel)?;
             (Some(f), p)
         } else {
             (None, 1.0)
         };
-        let probe = open_audio(input)?;
+        let probe = open_audio(&from)?;
         let bits: u16 = if probe.bits > 16 && to != "m4a" && to != "aac" {
             24
         } else {
@@ -949,9 +989,7 @@ pub(crate) fn audio_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
             }
         };
         render(
-            &[Source {
-                path: input.clone(),
-            }],
+            &[Source { path: from.clone() }],
             ctx,
             &mut wav,
             &plan_for,
@@ -989,18 +1027,20 @@ pub(crate) fn audio_merge(ctx: &Context, done: &mut FileToolCompleted) -> Result
         )));
     }
     let first = &ctx.inputs()[0];
-    let probe = open_audio(first)?;
+    let mut sources = Vec::new();
+    let mut decoded = Vec::new();
+    for input in ctx.inputs() {
+        let (path, guard) = decodable(input, ctx.cancel)?;
+        sources.push(Source { path });
+        decoded.push(guard);
+    }
+    let probe = open_audio(&sources[0].path)?;
     let out_rate = ctx.options().sample_rate.unwrap_or(probe.rate);
     let out_channels = ctx
         .options()
         .channels
         .map_or(probe.channels.min(8), usize::from);
     drop(probe);
-    let sources: Vec<Source> = ctx
-        .inputs()
-        .iter()
-        .map(|p| Source { path: p.clone() })
-        .collect();
     let gain = 10f32.powf(ctx.options().gain_db.unwrap_or(0.0) as f32 / 20.0);
     let stage = ctx.stage(first)?;
     let mut wav = WavWriter::new(
@@ -1164,13 +1204,13 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
 /// Save a video's soundtrack as audio.
 pub(crate) fn video_audio(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     let to = ctx.target().unwrap_or_else(|| "m4a".into());
+    // Pure-Rust decoding handles AAC, ALAC, MP3, FLAC and Vorbis tracks; the
+    // media engine decodes others such as Opus (see `decodable`). Without it,
+    // macOS can still export M4A itself.
+    let engine = media_engine().is_some();
     for input in ctx.inputs() {
         ctx.cancel.check()?;
-        // Pure-Rust decoding handles AAC, ALAC, MP3, FLAC and Vorbis tracks.
-        if open_audio(input).is_ok() {
-            continue;
-        }
-        if to == "m4a" && system_media_available() {
+        if engine || open_audio(input).is_ok() || (to == "m4a" && system_media_available()) {
             continue;
         }
         return Err(Error::CodecUnavailable(format!(
@@ -1180,7 +1220,7 @@ pub(crate) fn video_audio(ctx: &Context, done: &mut FileToolCompleted) -> Result
     }
     let mut sub = Vec::new();
     for input in ctx.inputs() {
-        if open_audio(input).is_ok() {
+        if engine || open_audio(input).is_ok() {
             sub.push(input.clone());
             continue;
         }
@@ -1397,6 +1437,38 @@ pub(crate) fn inspect(path: &Path, format: &str, report: &mut FileReport) -> Res
         ),
     ));
     Ok(())
+}
+
+/// At most `buckets` loudness peaks (0 to 255) across a whole soundtrack.
+pub(crate) fn waveform(
+    path: &Path,
+    buckets: usize,
+    cancel: &Cancellation,
+) -> Result<Vec<u8>, Error> {
+    let (from, _decoded) = decodable(path, cancel)?;
+    let mut d = open_audio(&from)?;
+    let mut fine = Vec::new();
+    let (mut peak, mut count) = (0.0f32, 0usize);
+    while let Some(block) = d.next()? {
+        cancel.check()?;
+        let block = block.to_vec();
+        for frame in block.chunks(d.channels) {
+            peak = frame.iter().fold(peak, |p, s| p.max(s.abs()));
+            count += 1;
+            if count == 2048 {
+                fine.push(peak);
+                (peak, count) = (0.0, 0);
+            }
+        }
+    }
+    if count > 0 {
+        fine.push(peak);
+    }
+    let size = fine.len().div_ceil(buckets.max(1)).max(1);
+    Ok(fine
+        .chunks(size)
+        .map(|c| (c.iter().copied().fold(0.0, f32::max).min(1.0) * 255.0) as u8)
+        .collect())
 }
 
 #[cfg(test)]
@@ -1759,6 +1831,125 @@ mod tests {
             ))
             .is_err()
         );
+    }
+
+    /// A silent Motion-JPEG AVI; the engine reads AVI but can't write it.
+    fn avi(path: &Path, frames: u32, rate: u32) {
+        let mut jpeg = std::io::Cursor::new(Vec::new());
+        image::RgbImage::from_pixel(64, 48, image::Rgb([60, 40, 90]))
+            .write_to(&mut jpeg, image::ImageFormat::Jpeg)
+            .unwrap();
+        let mut jpeg = jpeg.into_inner();
+        if jpeg.len() % 2 == 1 {
+            jpeg.push(0);
+        }
+        let chunk =
+            |id: &[u8], body: &[u8]| [id, &(body.len() as u32).to_le_bytes(), body].concat();
+        let list = |id: &[u8], kind: &[u8], body: &[u8]| chunk(id, &[kind, body].concat());
+        let words = |v: &[u32]| v.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<u8>>();
+        let size = jpeg.len() as u32;
+        let avih = words(&[
+            1_000_000 / rate,
+            0,
+            0,
+            0,
+            frames,
+            0,
+            1,
+            size,
+            64,
+            48,
+            0,
+            0,
+            0,
+            0,
+        ]);
+        let mut strh = b"vidsMJPG".to_vec();
+        strh.extend(words(&[0, 0, 0, 1, rate, 0, frames, size, 0, 0, 0, 0]));
+        let mut strf = words(&[40, 64, 48, 0x0018_0001]);
+        strf.extend(b"MJPG");
+        strf.extend(words(&[64 * 48 * 3, 0, 0, 0, 0]));
+        let strl = [chunk(b"strh", &strh), chunk(b"strf", &strf)].concat();
+        let hdrl = [chunk(b"avih", &avih), list(b"LIST", b"strl", &strl)].concat();
+        let movi: Vec<u8> = (0..frames).flat_map(|_| chunk(b"00dc", &jpeg)).collect();
+        let body = [list(b"LIST", b"hdrl", &hdrl), list(b"LIST", b"movi", &movi)].concat();
+        std::fs::write(path, list(b"RIFF", b"AVI ", &body)).unwrap();
+    }
+
+    #[test]
+    fn opus_soundtracks_and_progress_for_other_containers() {
+        if media_engine().is_none() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        for i in 0..10u8 {
+            image::RgbImage::from_pixel(64, 48, image::Rgb([i * 20, 40, 90]))
+                .save(dir.path().join(format!("f{i:02}.png")))
+                .unwrap();
+        }
+        let sound = tone(dir.path(), "sound.wav", 48_000, 2, 2.0);
+        for ext in ["webm", "mkv", "avi"] {
+            let source = dir.path().join(format!("clip.{ext}"));
+            if ext == "avi" {
+                avi(&source, 10, 5);
+            } else {
+                let status = engine_command()
+                    .unwrap()
+                    .args(["-v", "error", "-framerate", "5", "-i"])
+                    .arg(dir.path().join("f%02d.png"))
+                    .arg("-i")
+                    .arg(&sound)
+                    // Codecs every engine profile writes.
+                    .args(["-c:v", "libvpx-vp9", "-c:a", "libopus"])
+                    .arg(&source)
+                    .status()
+                    .unwrap();
+                assert!(status.success(), "{ext}");
+            }
+
+            // The length and height drive the progress percentage and bitrate.
+            let (seconds, lines) = crate::files::video::source(&source);
+            assert!((1.5..2.5).contains(&seconds), "{ext} {seconds}");
+            assert_eq!(lines, 48, "{ext}");
+            run(&request(
+                "video-convert",
+                vec![source.clone()],
+                FileToolOptions {
+                    to: Some("webm".into()),
+                    name: Some(format!("{ext} converted")),
+                    ..Default::default()
+                },
+            ))
+            .unwrap_or_else(|e| panic!("{ext}: {e}"));
+
+            // Stills and waveforms for the preview.
+            let preview =
+                crate::files::media_preview(&source, Some(1.0), true, &Cancellation::default())
+                    .unwrap();
+            assert!(preview.seconds.is_some_and(|s| s > 1.5), "{ext}");
+            assert!(preview.frame.is_some(), "{ext}");
+            if ext == "avi" {
+                assert!(preview.peaks.is_empty());
+                continue;
+            }
+            assert!(preview.peaks.iter().any(|p| *p > 100), "{ext}");
+
+            // WebM and MKV carry Opus here, which only the engine decodes.
+            assert!(open_audio(&source).is_err(), "{ext}");
+            let done = run(&request(
+                "video-audio",
+                vec![source],
+                FileToolOptions {
+                    to: Some("wav".into()),
+                    name: Some(format!("{ext} sound")),
+                    ..Default::default()
+                },
+            ))
+            .unwrap_or_else(|e| panic!("{ext}: {e}"));
+            let (rate, channels, seconds, peak) = wav_info(&done.outputs[0].path);
+            assert_eq!((rate, channels), (48_000, 2), "{ext}");
+            assert!((seconds - 2.0).abs() < 0.1 && peak > 0.3, "{ext} {seconds}");
+        }
     }
 
     #[test]
