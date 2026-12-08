@@ -45,7 +45,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y nasm yasm zlib1g-dev pkg-config libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev rpm xvfb xauth dbus-x11 file
+          sudo apt-get install --no-install-recommends -y nasm yasm zlib1g-dev pkg-config libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev rpm xvfb xauth dbus-x11 file imagemagick
       - name: Install NASM (Windows)
         if: runner.os == 'Windows'
         run: |
@@ -172,6 +172,64 @@ jobs:
           if (Test-Path "$dir/filewirl-studio.exe") { throw 'Uninstall left the application behind' }
           if (Test-Path -LiteralPath $verb) { throw 'Uninstall left the Explorer menu entry' }
           if (Test-Path $sendTo) { throw 'Uninstall left the Send to entry' }
+      # Pictures of the installed app and Wirl in real windows, for review. They
+      # show only test files made here. A hosted runner is not a person's
+      # desktop: no compositor, file manager or second monitor is exercised.
+      - name: Picture the installed windows (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: |
+          sudo apt-get install -y ./out/*.deb
+          mkdir -p screens
+          python3 -c "from pathlib import Path; Path('notes.txt').write_text('sample\n')"
+          Xvfb :98 -screen 0 1280x900x24 >/dev/null 2>&1 &
+          export DISPLAY=:98
+          eval "$(dbus-launch --sh-syntax)"
+          shot() { # name, arguments for Studio
+            name=$1; shift
+            /usr/bin/filewirl-studio "$@" > "screens/$name.log" 2>&1 &
+            sleep 12
+            import -window root "screens/$name.png"
+            pkill -x filewirl-studio || true
+            sleep 2
+          }
+          shot studio
+          shot wirl-audio --wirl "$PWD/tone.wav"
+          shot wirl-text --wirl "$PWD/notes.txt"
+          sudo apt-get remove -y filewirl-studio
+      - name: Picture the installed windows (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $installer = (Get-ChildItem out/*-setup.exe | Select-Object -First 1).FullName
+          Start-Process -FilePath $installer -ArgumentList '/S' -Wait
+          $dir = Join-Path $env:LOCALAPPDATA 'Filewirl Studio'
+          Get-Process filewirl-studio -ErrorAction SilentlyContinue | Stop-Process -Force
+          New-Item -ItemType Directory screens -Force | Out-Null
+          'sample' | Set-Content notes.txt
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name, $arguments) {
+            $options = @{ FilePath = "$dir/filewirl-studio.exe" }
+            if ($arguments) { $options.ArgumentList = $arguments }
+            Start-Process @options
+            Start-Sleep 12
+            $area = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+            [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+            $image.Save("$PWD/screens/$name.png")
+            Get-Process filewirl-studio -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep 2
+          }
+          Shot 'studio' $null
+          Shot 'wirl-audio' @('--wirl', "`"$PWD\tone.wav`"")
+          Shot 'wirl-text' @('--wirl', "`"$PWD\notes.txt`"")
+          Start-Process -FilePath "$dir/uninstall.exe" -ArgumentList '/S' -Wait
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: screens-${{ matrix.triple }}
+          path: screens
+          retention-days: 7
       # Real processing through the installed packages, checked by independent
       # libraries that exist only on this runner. These steps install and remove
       # the package themselves.
