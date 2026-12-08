@@ -62,6 +62,8 @@ pub enum UpdateError {
     BadSignature,
     WrongTarget,
     Staging(String),
+    /// The person stopped the download.
+    Cancelled,
 }
 impl fmt::Display for UpdateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -81,6 +83,7 @@ impl fmt::Display for UpdateError {
                 "The update was signed for a different version or computer, so it was discarded.",
             ),
             Self::Staging(why) => write!(f, "The update could not be prepared: {why}"),
+            Self::Cancelled => f.write_str("Download cancelled. Nothing was changed."),
         }
     }
 }
@@ -309,6 +312,7 @@ pub struct Updater {
     relaunch: AtomicBool,
     /// The file being downloaded and its announced size.
     downloading: Arc<Mutex<Option<(PathBuf, u64)>>>,
+    cancel: Arc<AtomicBool>,
 }
 
 impl Updater {
@@ -376,8 +380,27 @@ fn updates_folder(app: &AppHandle) -> Result<PathBuf, UpdateError> {
         .map_err(|e| UpdateError::Staging(e.to_string()))
 }
 
-fn run_curl_download(url: &str, to: &Path) -> Result<(), UpdateError> {
-    let status = curl_command()
+/// Waits for the download, stopping it as soon as the person cancels.
+fn wait_unless_cancelled(
+    child: &mut std::process::Child,
+    cancel: &AtomicBool,
+) -> Result<std::process::ExitStatus, UpdateError> {
+    loop {
+        if cancel.load(Ordering::Acquire) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(UpdateError::Cancelled);
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status),
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
+            Err(e) => return Err(UpdateError::Staging(e.to_string())),
+        }
+    }
+}
+
+fn run_curl_download(url: &str, to: &Path, cancel: &AtomicBool) -> Result<(), UpdateError> {
+    let mut child = curl_command()
         .args([
             "--silent",
             "--show-error",
@@ -397,8 +420,9 @@ fn run_curl_download(url: &str, to: &Path) -> Result<(), UpdateError> {
         ])
         .arg(to)
         .arg(url)
-        .status()
+        .spawn()
         .map_err(|e| UpdateError::Staging(e.to_string()))?;
+    let status = wait_unless_cancelled(&mut child, cancel)?;
     if status.success() {
         Ok(())
     } else {
@@ -483,6 +507,7 @@ fn stage(
     offer: &Offer,
     install_on_quit: bool,
     downloading: &Mutex<Option<(PathBuf, u64)>>,
+    cancel: &AtomicBool,
 ) -> Result<(PathBuf, Staged), UpdateError> {
     // Re-check the offer so a bad one cannot arrive through shared state.
     validate_download_url(&offer.url)?;
@@ -496,7 +521,7 @@ fn stage(
     let name = offer.url.rsplit('/').next().unwrap_or("update");
     let archive = scratch.path().join(name);
     *downloading.lock().unwrap() = Some((archive.clone(), offer.bytes));
-    run_curl_download(&offer.url, &archive)?;
+    run_curl_download(&offer.url, &archive, cancel)?;
     let received = fs::metadata(&archive).map_err(|e| UpdateError::Staging(e.to_string()))?;
     if offer.bytes != 0 && received.len() != offer.bytes {
         return Err(UpdateError::Staging(
@@ -629,8 +654,10 @@ pub async fn download_update(
         }
         let folder = updates_folder(&app).map_err(text)?;
         let downloading = state.downloading.clone();
+        state.cancel.store(false, Ordering::Release);
+        let cancel = state.cancel.clone();
         let staged = tauri::async_runtime::spawn_blocking(move || {
-            stage(&folder, &offer, install_on_quit, &downloading)
+            stage(&folder, &offer, install_on_quit, &downloading, &cancel)
         })
         .await
         .map_err(|_| "The update ended unexpectedly.".to_owned())?
@@ -654,6 +681,12 @@ pub async fn download_update(
         Err(why) => format!("outcome download error: {why}"),
     });
     result
+}
+
+/// Stops a download that is in progress; the partial file is removed with it.
+#[tauri::command]
+pub fn cancel_download(state: State<'_, Updater>) {
+    state.cancel.store(true, Ordering::Release);
 }
 
 /// How far the current download has got.
@@ -715,6 +748,19 @@ pub fn discard_update(state: State<'_, Updater>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn cancelling_stops_the_download_program() {
+        let mut child = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .unwrap();
+        let cancel = AtomicBool::new(true);
+        let result = wait_unless_cancelled(&mut child, &cancel);
+        assert!(matches!(result, Err(UpdateError::Cancelled)));
+        assert!(child.try_wait().unwrap().is_some(), "the program is gone");
+    }
 
     const KEY_A: &str = include_str!("../tests/fixtures/update/test-a.pub");
     const KEY_B: &str = include_str!("../tests/fixtures/update/test-b.pub");

@@ -5,7 +5,7 @@
    */
   import {
     updates, checkForUpdates, downloadUpdate, installNow, discardUpdate, setInstallOnQuit,
-    setUpdateMode, openPage, megabytes, type UpdateMode,
+    setUpdateMode, openPage, megabytes, cancelDownload, type UpdateMode,
   } from "./updates.svelte";
 
   let { variant }: { variant: "settings" | "about" } = $props();
@@ -20,7 +20,9 @@
   const latest = $derived(updates.result?.newer ? updates.result.latest : null);
   const status = $derived(
     updates.checking ? "Checking GitHub for a newer version…"
-    : updates.downloading ? "Downloading and verifying the update…"
+    : updates.cancelling && updates.downloading ? "Cancelling…"
+    : updates.downloading && updates.progress?.total && updates.progress.received >= updates.progress.total ? "Verifying the update…"
+    : updates.downloading ? "Downloading the update…"
     : updates.error ? updates.error
     : updates.staged?.failed ? `Version ${updates.staged.version} was not installed. Your previous version is still here.`
     : updates.staged ? `Version ${updates.staged.version} is downloaded and verified.`
@@ -65,14 +67,19 @@
     <button class="primary" onclick={installNow}>Restart to update</button>
     <label class="pref-switch"><input type="checkbox" checked={updates.staged.install_on_quit} onchange={(e) => setInstallOnQuit(e.currentTarget.checked)} /> Install when I quit</label>
     <button class="secondary" onclick={discardUpdate}>Discard</button>
+  {:else if updates.downloading}
+    <button class="secondary" disabled={updates.cancelling} onclick={cancelDownload}>Cancel download</button>
   {:else if latest && updates.result?.installable}
-    <button class="primary" disabled={updates.downloading} onclick={() => downloadUpdate(false)}>Download update</button>
+    <button class="primary" onclick={() => downloadUpdate(false)}>{updates.failed === "download" ? "Retry download" : "Download update"}</button>
   {:else if latest}
     <button class="primary" onclick={openRelease}>{updates.result?.managed ? "View release on GitHub" : "Download from GitHub"}</button>
   {/if}
-  <button class="secondary" disabled={updates.checking || updates.downloading} onclick={checkForUpdates}>
-    {updates.checking ? "Checking…" : "Check for updates"}
-  </button>
+  {#if latest}<button class="secondary" onclick={openRelease}>Release notes</button>{/if}
+  {#if !updates.downloading && !updates.staged}
+    <button class="secondary check" disabled={updates.checking} onclick={checkForUpdates}>
+      {updates.checking ? "Checking…" : "Check for updates"}
+    </button>
+  {/if}
 {/snippet}
 
 {#if variant === "settings"}
@@ -100,6 +107,8 @@
 {/if}
 
 <style>
+  /* The label changes while checking; the button keeps its width. */
+  :global(.studio) button.check { min-width: 148px; }
   .update-status { margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
   :global(.about) .update-status { margin: 0; }
   .update-progress { display: block; width: 100%; max-width: 320px; margin-top: 8px; accent-color: var(--fw-accent); }

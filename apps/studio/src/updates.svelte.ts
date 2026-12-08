@@ -39,6 +39,7 @@ const MODE = "filewirl-update-mode";
 const LEGACY_AUTO = "filewirl-update-auto";
 const LAST = "filewirl-update-last";
 const DISMISSED = "filewirl-update-dismissed";
+const SNOOZED = "filewirl-update-later";
 const DAY = 24 * 60 * 60 * 1000;
 
 function read(key: string) {
@@ -71,6 +72,10 @@ export const updates = $state({
   result: null as UpdateCheck | null,
   staged: null as Staged | null,
   error: "",
+  cancelling: false,
+  /** What failed, so Retry repeats the right step. */
+  failed: null as "check" | "download" | null,
+  snoozedUntil: Number(read(SNOOZED)) || 0,
   checkedAt: Number(read(LAST)) || 0,
   dismissed: read(DISMISSED) ?? "",
 });
@@ -78,7 +83,9 @@ export const updates = $state({
 /** The newer release to mention outside About, unless the person dismissed it. */
 export function pendingRelease(): Release | null {
   const r = updates.result;
-  return r?.newer && r.latest && r.latest.tag !== updates.dismissed ? r.latest : null;
+  return r?.newer && r.latest && r.latest.tag !== updates.dismissed && Date.now() >= updates.snoozedUntil
+    ? r.latest
+    : null;
 }
 
 function describe(e: unknown, fallback: string) {
@@ -89,12 +96,14 @@ export async function checkForUpdates() {
   if (updates.checking) return;
   updates.checking = true;
   updates.error = "";
+  updates.failed = null;
   try {
     updates.result = await invoke<UpdateCheck>("check_for_updates");
     updates.checkedAt = Date.now();
     write(LAST, String(updates.checkedAt));
   } catch (e) {
     updates.error = describe(e, "The update check didn’t finish. Try again later.");
+    updates.failed = "check";
   } finally {
     updates.checking = false;
   }
@@ -110,6 +119,8 @@ export async function downloadUpdate(installOnQuit: boolean) {
   if (updates.downloading) return;
   updates.downloading = true;
   updates.error = "";
+  updates.failed = null;
+  updates.cancelling = false;
   updates.progress = null;
   const poll = setInterval(async () => {
     const progress = await invoke<Progress | null>("update_progress").catch(() => null);
@@ -119,11 +130,24 @@ export async function downloadUpdate(installOnQuit: boolean) {
     updates.staged = await invoke<Staged>("download_update", { installOnQuit });
   } catch (e) {
     updates.error = describe(e, "The update could not be downloaded. Try again later.");
+    // A cancelled download is not a failure; the Download button comes back.
+    if (!updates.cancelling) updates.failed = "download";
   } finally {
     clearInterval(poll);
     updates.downloading = false;
     updates.progress = null;
   }
+}
+
+export async function cancelDownload() {
+  updates.cancelling = true;
+  await invoke("cancel_download").catch(() => {});
+}
+
+/** Hides the notice outside About and Settings until tomorrow. */
+export function remindLater() {
+  updates.snoozedUntil = Date.now() + DAY;
+  write(SNOOZED, String(updates.snoozedUntil));
 }
 
 export async function setInstallOnQuit(enabled: boolean) {

@@ -56,7 +56,10 @@ async function open(browser, { welcomed, mode, scenario = {}, width = 1280 }) {
           return { current: "0.1.0", newer: !scenario.upToDate, latest: release, installable: !!scenario.installable, managed: !!scenario.managed, blocker: scenario.installable ? "" : scenario.managed ? "This copy was installed by your system’s package manager, so update it there." : "This build can’t verify updates yet." };
         }
         if (command === "update_progress") return scenario.slowDownload ? { received: 10_485_760, total: 41_943_040 } : null;
+        if (command === "cancel_download") { window.__cancel?.(); return null; }
         if (command === "download_update") {
+          if (scenario.cancellable && window.__calls.filter(([c]) => c === "download_update").length === 1)
+            await new Promise((_, reject) => { window.__cancel = () => reject("Download cancelled. Nothing was changed."); });
           if (scenario.slowDownload) await new Promise((r) => setTimeout(r, 1500));
           if (scenario.downloadError) throw scenario.downloadError;
           staged = { version: "0.2.0", install_on_quit: args.installOnQuit, replaces_app: true };
@@ -213,6 +216,19 @@ try {
     await axe(page, "Settings while downloading");
     await pane(page).getByText("Version 0.2.0 is downloaded and verified.").waitFor();
     assert.equal(await pane(page).getByRole("progressbar").count(), 0);
+    await context.close();
+  }
+  // A download can be cancelled, and then started again.
+  {
+    const { page, context } = await open(browser, { welcomed: true, scenario: { installable: true, cancellable: true } });
+    await settings(page);
+    await pane(page).getByRole("button", { name: "Check for updates", exact: true }).click();
+    await pane(page).getByRole("button", { name: "Download update", exact: true }).click();
+    await pane(page).getByRole("button", { name: "Cancel download", exact: true }).click();
+    await pane(page).getByText("Download cancelled. Nothing was changed.").waitFor();
+    assert.equal(await pane(page).getByRole("button", { name: "Retry download" }).count(), 0, "cancelling is not a failure");
+    await pane(page).getByRole("button", { name: "Download update", exact: true }).click();
+    await pane(page).getByText("Version 0.2.0 is downloaded and verified.").waitFor();
     await context.close();
   }
   // A package-managed copy only says so; a failed install is reported.

@@ -2985,6 +2985,7 @@ pub fn start() {
             crate::performance::performance_set,
             updater::download_update,
             updater::update_progress,
+            updater::cancel_download,
             updater::update_status,
             updater::set_install_on_quit,
             updater::install_update,

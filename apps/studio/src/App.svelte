@@ -39,7 +39,7 @@
   import { resetToolPrefs, toolPrefs, noteUse, POPULAR } from "./toolPrefs.svelte";
   import { onMount, tick } from "svelte";
   import { version as appVersion } from "../package.json";
-  import { updates, loadUpdates, dismissRelease, openPage, pendingRelease } from "./updates.svelte";
+  import { updates, loadUpdates, dismissRelease, remindLater, openPage, pendingRelease } from "./updates.svelte";
   import UpdatePanel from "./UpdatePanel.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import { ask } from "./dialog.svelte";
@@ -2325,7 +2325,8 @@
           <section class="update-note" aria-label="Update available">
             <span class="update-dot" aria-hidden="true"></span>
             <p><strong>{release.name}</strong> is available. You have {updates.result?.current}.</p>
-            <button class="primary" onclick={()=>aboutDialog?.showModal()}>Update</button>
+            <button class="primary" onclick={()=>aboutDialog?.showModal()}>View update</button>
+            <button class="secondary" onclick={remindLater}>Remind me later</button>
             <button class="close-note" aria-label="Hide this update notice" onclick={()=>dismissRelease(release.tag)}>×</button>
           </section>
         {/if}
