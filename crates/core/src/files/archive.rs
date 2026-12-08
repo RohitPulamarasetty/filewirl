@@ -1070,6 +1070,8 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
 
 /// Names shown when browsing an archive.
 const MAX_LISTED: usize = 5000;
+/// Studio reads at most 256 KiB from its worker, so long names list fewer.
+const MAX_LISTED_BYTES: usize = 200_000;
 
 /// List an archive's contents for browsing, without writing anything. Each pair
 /// is a path (folders end in `/`) and its unpacked size in bytes.
@@ -1078,7 +1080,7 @@ fn contents(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     let format = detect_format(input)?;
     let secret = password(ctx);
     let mut found: Vec<(String, u64)> = Vec::new();
-    let (mut seen, mut more) = (0usize, false);
+    let (mut seen, mut bytes, mut more) = (0usize, 0usize, false);
     let mut add = |name: &str, size: u64, dir: bool| -> Result<(), Error> {
         seen += 1;
         if seen > MAX_ENTRIES {
@@ -1089,14 +1091,17 @@ fn contents(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
         let Some(path) = safe_path(name) else {
             return Ok(());
         };
-        if found.len() >= MAX_LISTED {
-            more = true;
-            return Ok(());
-        }
         let mut path = slashed(&path);
         if dir {
             path.push('/');
         }
+        // The name as it is sent, plus its size and punctuation.
+        let cost = serde_json::to_string(&path).map_or(path.len(), |sent| sent.len()) + 32;
+        if more || found.len() >= MAX_LISTED || bytes + cost > MAX_LISTED_BYTES {
+            more = true;
+            return Ok(());
+        }
+        bytes += cost;
         found.push((path, size));
         Ok(())
     };
@@ -1149,7 +1154,8 @@ fn contents(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     }
     if more {
         done.notices.push(format!(
-            "Only the first {MAX_LISTED} entries are listed. Extract everything to get the rest."
+            "Only the first {} entries are listed. Extract everything to get the rest.",
+            found.len()
         ));
     }
     done.preview = found
@@ -1793,5 +1799,31 @@ mod tests {
             let result = &done.preview[0].1;
             assert!(result.starts_with("Damaged"), "{to}: {result}");
         }
+
+        // A long listing still fits what Studio reads from its worker.
+        let long = dir.path().join("long.zip");
+        let mut sink = Sink::new("zip", File::create(&long).unwrap(), 0, None).unwrap();
+        for i in 0..2000 {
+            let name = format!("{}/{i}.txt", "n".repeat(200));
+            sink.add(&name, 0, 0, &mut &b""[..], &none).unwrap();
+        }
+        sink.finish().unwrap();
+        let listed = run(&request(
+            "archive-extract",
+            vec![long],
+            FileToolOptions {
+                preview: Some(true),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        assert!(!listed.preview.is_empty() && listed.preview.len() < 2000);
+        assert!(serde_json::to_vec(&listed).unwrap().len() < 262_144);
+        assert!(
+            listed
+                .notices
+                .iter()
+                .any(|n| n.starts_with("Only the first"))
+        );
     }
 }
