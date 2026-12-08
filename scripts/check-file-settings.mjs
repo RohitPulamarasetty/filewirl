@@ -43,6 +43,7 @@ try {
           return { files: [file("a", "one"), file("b", "two")], rejected: [] };
         }
         if (command === "file_selection" || command === "pdf_selection" || command === "utility_selection") return [];
+        if (command === "preview_text") return { text: `contents of ${args.id}`, truncated: false };
         if (command === "preview_table") return { sheets: ["one"], sheet: "one", rows: [["a"]], total_rows: 1, total_columns: 1, delimiter: ",", notices: [] };
         if (command === "history_list") return { enabled: false, retention_days: 30, available: true, entries: [] };
         if (command === "audio_outputs") return ["wav", "flac", "mp3", "opus", "m4a"];
@@ -84,6 +85,8 @@ try {
     return page.evaluate(() => window.__run.options);
   };
 
+  const advanced = () => settings.locator("summary", { hasText: "Advanced" }).click();
+
   // Merge and clean choose their output by delimiter, which the engine reads.
   await open("Clean CSV", "csv");
   assert.equal("delimiter" in (await run()), false, "CSV keeps its own delimiter");
@@ -99,6 +102,8 @@ try {
   // Text output from a spreadsheet carries the chosen line endings.
   await open("Convert spreadsheets", "xlsx");
   await saveAs.selectOption("txt");
+  assert.equal(await settings.getByLabel("Line endings").isVisible(), false, "Advanced starts closed");
+  await advanced();
   await settings.getByLabel("Line endings").selectOption("crlf");
   assert.equal((await run()).line_endings, "crlf");
 
@@ -108,6 +113,8 @@ try {
   assert.equal(await settings.getByRole("radiogroup", { name: "Layout" }).count(), 0);
   assert.equal("pretty" in (await run()), false);
   await saveAs.selectOption("xml");
+  // A text input can be read before converting.
+  await page.getByRole("region", { name: "Contents of one.json" }).getByText("contents of a").waitFor();
   await settings.getByRole("radiogroup", { name: "Layout" }).waitFor();
   assert.equal(await settings.getByLabel("Indent").count(), 0);
 
@@ -152,6 +159,14 @@ try {
   assert.equal((await run()).bitrate, 256, "the default stays at high quality");
   await settings.getByLabel("Quality").selectOption("smaller");
   assert.equal((await run()).bitrate, 128);
+
+  // Settings made for one tool do not follow into another.
+  await advanced();
+  await settings.getByLabel("Channels").selectOption("1");
+  await open("Video to audio", "mp4", "extract audio from video");
+  const fresh = await run();
+  assert.equal("channels" in fresh, false);
+  assert.equal(fresh.bitrate, 256);
 
   await open("Video to pictures", "mp4", "save a thumbnail");
   const frame = page.getByRole("slider", { name: "Frame time" });

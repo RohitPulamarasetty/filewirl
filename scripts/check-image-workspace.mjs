@@ -5,6 +5,12 @@ import { readFile, stat, mkdir } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 // Output formats are one-click chips when suggested, otherwise in the searchable list.
+/** Opens every Advanced section, as clicking its summary would. */
+const openAdvanced = (page) =>
+  page.locator("details.edit-disclosure > summary", { hasText: /^Advanced$/ }).evaluateAll((all) =>
+    all.forEach((summary) => summary.parentElement.open || summary.click()),
+  );
+
 async function chooseFormat(page, name) {
   const chip = page.locator(".format-quick").getByRole("button", { name, exact: true });
   if (await chip.count()) return chip.click();
@@ -562,6 +568,7 @@ try {
         exact: true,
       });
       await webpMode.selectOption("lossy");
+      await page.getByRole("radiogroup", { name: "WebP quality" }).getByRole("radio", { name: "Custom" }).check();
       const webpQuality = page.getByRole("slider", { name: /WebP quality/ });
       await webpQuality.evaluate((el) => {
         el.value = "35";
@@ -742,6 +749,7 @@ try {
         name: "PNG compression",
         exact: true,
       });
+      await openAdvanced(page);
       await pngEffort.selectOption("high");
       await page
         .getByRole("button", { name: "Preview selected image", exact: true })
@@ -783,6 +791,7 @@ try {
       );
       await page.getByRole("combobox", { name: "Search output format" }).press("Escape");
       await chooseFormat(page, "AVIF");
+      await page.getByRole("radiogroup", { name: "AVIF quality" }).getByRole("radio", { name: "Custom" }).check();
       await page.getByRole("slider", { name: /AVIF quality/ }).waitFor();
       assert.equal(
         JSON.parse(await page.evaluate(() => localStorage.getItem("filewirl-recent-formats")))[0],
@@ -794,6 +803,7 @@ try {
       // HEIC is offered where the browser reports macOS, with its own quality.
       if (/Mac/.test(await page.evaluate(() => navigator.userAgent))) {
         await chooseFormat(page, "HEIC");
+        await page.getByRole("radiogroup", { name: "HEIC quality" }).getByRole("radio", { name: "Custom" }).check();
         await page.getByRole("slider", { name: /HEIC quality/ }).waitFor();
       }
       await chooseFormat(page, "WebP");
@@ -1107,6 +1117,7 @@ try {
         await run.isDisabled(),
         "Enlargement requires explicit permission",
       );
+      await openAdvanced(page);
       await page
         .getByRole("checkbox", { name: "Allow enlargement", exact: true })
         .check();
@@ -1190,6 +1201,7 @@ try {
         .getByRole("checkbox", { name: "Adjust colours", exact: true })
         .uncheck();
       await chooseFormat(page, "JPEG");
+      await openAdvanced(page);
       await page.getByLabel("JPEG background").evaluate((input) => {
         input.value = "#804020";
         input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1693,6 +1705,7 @@ try {
         exact: true,
       });
       assert(await singleRun.isDisabled());
+      await openAdvanced(page);
       await page
         .getByRole("combobox", { name: "Colour profile", exact: true })
         .selectOption("srgb");
@@ -1711,6 +1724,7 @@ try {
         "tiff",
       );
       await chooseFormat(page, "WebP");
+      await openAdvanced(page);
       await page
         .getByRole("combobox", { name: "Colour profile", exact: true })
         .selectOption("preserve");
@@ -2124,6 +2138,7 @@ try {
         exact: true,
       });
       await byteLimit.fill("9.001");
+      await openAdvanced(page);
       await page
         .getByRole("spinbutton", { name: "Minimum quality", exact: true })
         .fill("35");
@@ -2481,10 +2496,11 @@ try {
         // PDF to images: format, resolution and pages become one export request.
         await switchTool("PDF to images");
         await page.getByText("1,240 × 1,755 px", { exact: false }).waitFor();
-        await page.getByRole("radio", { name: /^300 ppi/ }).check();
+        await page.getByRole("radiogroup", { name: "Resolution" }).getByRole("radio", { name: "High" }).check();
         await page.getByText("2,480 × 3,509 px", { exact: false }).waitFor();
         await page.getByRole("radio", { name: "JPEG", exact: true }).check();
-        await page.getByRole("slider", { name: "Quality" }).fill("75");
+        await openAdvanced(page);
+        await page.getByRole("slider", { name: "JPEG quality" }).fill("75");
         await page.getByRole("radio", { name: "Choose pages" }).check();
         await page.getByRole("textbox", { name: "Pages", exact: true }).fill("2-3, 9");
         await page.getByText("“9” is outside pages 1–4.").waitFor();

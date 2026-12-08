@@ -8,9 +8,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Repository hygiene: security policy, code of conduct, issue and pull request templates, this changelog, and a [branch review](docs/branch-review.md).
 - [Development guide](docs/development.md), moved out of the contributing page.
 - In-app updates for the Windows installer and the Linux AppImage, with download progress; deb and rpm installs are only told about new versions. See [updates](docs/updates.md).
+- Named quality choices (with an exact Custom value) for JPEG, WebP, AVIF and HEIC, Low, Standard and High resolution for PDF to images, and common resize sizes.
+- Studio previews the start of text, data and checksum files, before and after processing.
 
 ### Changed
 - README rewritten as a short product page.
+- Technical settings sit under one Advanced section per tool; image and PDF tools gain Reset, and settings no longer carry from one file or PDF tool to another.
 
 ### Fixed
 - Converting to XLSX no longer fails for long file names containing emoji.

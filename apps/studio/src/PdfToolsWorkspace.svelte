@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PresetChoice from "./PresetChoice.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { onMount, tick, untrack } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
@@ -88,9 +89,9 @@
   let imageQuality = $state(90);
   let imagePages = $state<"all" | "ranges">("all");
   const resolutions = [
-    { value: 72, label: "72 ppi", note: "Screen" },
-    { value: 150, label: "150 ppi", note: "Standard" },
-    { value: 300, label: "300 ppi", note: "Print" },
+    { value: 72, label: "Low", note: "72 ppi · small files for screens" },
+    { value: 150, label: "Standard", note: "150 ppi · clear for everyday use" },
+    { value: 300, label: "High", note: "300 ppi · sharp enough to print" },
   ];
   let pickText = $state("");
   let metadata = $state<"keep" | "remove" | "set">("keep");
@@ -249,6 +250,43 @@
   $effect(() => {
     currentId;
     untrack(() => resetDocument(current));
+  });
+  /** Every setting back to how a tool opens; files, page edits and the output folder stay. */
+  function resetSettings() {
+    splitMode = "every";
+    splitSize = 2;
+    imageFormat = format === "jpeg" ? "jpeg" : "png";
+    dpi = 150;
+    imageQuality = 90;
+    imagePages = "all";
+    metadata = mode === "pdf-properties" ? "set" : "keep";
+    const info = current?.info;
+    details = { title: info?.title ?? "", author: info?.author ?? "", subject: info?.subject ?? "", keywords: info?.keywords ?? "" };
+    compress = true;
+    level = "balanced";
+    password = "";
+    confirm = "";
+    allowPrint = true;
+    allowCopy = true;
+    numberStyle = "{n}";
+    numberCustom = "Page {n}";
+    numberPosition = "bottom_center";
+    numberSize = 11;
+    numberStart = 1;
+    skipFirst = false;
+    markText = "CONFIDENTIAL";
+    markSize = 60;
+    markOpacity = 25;
+    markDiagonal = true;
+    markPosition = "center";
+    markPages = "all";
+    name = "";
+    saved = null;
+  }
+  // Settings do not follow the user into another PDF tool.
+  $effect(() => {
+    void mode;
+    untrack(resetSettings);
   });
   // A search naming PNG or JPEG chooses the image format.
   $effect(() => {
@@ -1070,7 +1108,10 @@
     </section>
 
     <section class="pdf-settings" aria-label="PDF settings">
-      <h2 class="inspector-title">Settings</h2>
+      <div class="settings-head">
+        <h2 class="inspector-title">Settings</h2>
+        <button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button>
+      </div>
       <fieldset disabled={busy}>
         {#if mode === "pdf-split"}
           <div class="segmented" role="radiogroup" aria-label="Split into">
@@ -1093,17 +1134,7 @@
             {/each}
           </div>
           <p class="help">{imageFormat === "png" ? "Lossless: sharpest text and line art." : "Smaller files: best for scans and photos."}</p>
-          <div class="pdf-levels" role="radiogroup" aria-label="Resolution">
-            {#each resolutions as option}
-              <label class="pdf-level">
-                <input type="radio" name="pdf-dpi" value={option.value} bind:group={dpi} />
-                <span><strong>{option.label}</strong><small>{option.note}</small></span>
-              </label>
-            {/each}
-          </div>
-          {#if imageFormat === "jpeg"}
-            <label class="pdf-quality">Quality<input type="range" min="30" max="100" bind:value={imageQuality} /><output>{imageQuality}</output></label>
-          {/if}
+          <PresetChoice label="Resolution" bind:value={dpi} presets={resolutions} min={36} max={600} unit="ppi" />
           <div class="segmented" role="radiogroup" aria-label="Pages to save">
             {#each [["all", "All pages"], ["ranges", "Choose pages"]] as [value, label]}
               <label><input type="radio" name="image-pages" {value} bind:group={imagePages} />{label}</label>
@@ -1186,6 +1217,9 @@
         <details class="edit-disclosure">
           <summary>Advanced</summary>
           <label class="input-row">File name<input bind:value={name} placeholder={defaultName ?? (mode === "pdf-split" || mode === "pdf-images" ? "Same as the original" : "Automatic")} maxlength="200" /></label>
+          {#if mode === "pdf-images" && imageFormat === "jpeg"}
+            <label class="pdf-quality">JPEG quality<input type="range" min="30" max="100" bind:value={imageQuality} /><output>{imageQuality}</output></label>
+          {/if}
           {#if mode === "pdf-protect"}
             <label class="check"><input type="checkbox" bind:checked={allowPrint} /> Allow printing</label>
             <label class="check"><input type="checkbox" bind:checked={allowCopy} /> Allow copying text and pictures</label>
