@@ -57,7 +57,7 @@ fetch libvpx-1.15.2.tar.gz 26fcd3db88045dee380e581862a6ef106f49b74b6396ee95c2993
 # Royalty-free or long-expired formats.
 DECODERS=vp8,vp9,mjpeg,png,gif,mp3,flac,vorbis,opus,alac,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_s16be,pcm_s24be,pcm_u8,subrip,webvtt,ass
 ENCODERS=wrapped_avframe,libmp3lame,libopus,libvpx_vp9,alac,flac,mjpeg,png,gif,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be,subrip,webvtt
-PARSERS=vp8,vp9,mpegaudio,flac,opus,vorbis
+PARSERS=vp8,vp9,mpegaudio,flac,opus,vorbis,gif
 BSFS=vp9_superframe
 PLATFORM=()
 if [[ "$PROFILE" == extended ]]; then

@@ -140,7 +140,8 @@ function fileRoute(from: string | undefined, to: string | undefined, text: strin
   const noMp3 = (tool: string) => ({ intent: { id: tool, boost: 9 }, notice: `Saving ${tx!.toUpperCase()} isn't available yet. M4A (AAC) is small and plays everywhere.` });
   if (fk === "video") {
     if (tk === "audio") return ["mp3", "ogg", "opus", "wma"].includes(tx!) ? noMp3("video-audio") : { intent: target("video-audio", tx === "aac" ? "m4a" : tx) };
-    if (to === "gif" || (tk === undefined && to && !tk)) return { notice: "Turning videos into GIFs or pictures is planned." };
+    if (to === "gif") return { intent: { id: "video-convert", summary: "To GIF", boost: 10, params: { format: "gif" } } };
+    if (tk === "image") return { intent: { id: "video-frames", boost: 10 } };
     if (tk === "video" || !to) return SAVES["video-convert"].includes(tx ?? "mp4") || !to ? { intent: target("video-convert", tx) } : { intent: { id: "video-convert", boost: 9 }, notice: `Saving ${tx!.toUpperCase()} video isn't available yet. Filewirl saves MP4, MOV, M4V, WebM, MKV and GIF.` };
   }
   if (tk === "video") return { intent: target("video-convert", tx) };
