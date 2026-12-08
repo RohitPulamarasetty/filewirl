@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-wirl-open-studio"
+description = "Enables the wirl_open_studio command without any pre-configured scope."
+commands.allow = ["wirl_open_studio"]
+
+[[permission]]
+identifier = "deny-wirl-open-studio"
+description = "Denies the wirl_open_studio command without any pre-configured scope."
+commands.deny = ["wirl_open_studio"]

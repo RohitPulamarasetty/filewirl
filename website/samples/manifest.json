@@ -11,6 +11,17 @@
     "original": "https://upload.wikimedia.org/wikipedia/commons/4/43/The_Earth_seen_from_Apollo_17_with_transparent_background.png"
   },
   "actions": {
+    "resize": {
+      "path": "samples/sample-resize.png",
+      "filename": "earth-256.png",
+      "bytes": 158395,
+      "width": 256,
+      "height": 255,
+      "format": "png",
+      "title": "Resized to 256 pixels wide.",
+      "detail": "Proportions kept. Original PNG preserved.",
+      "sha256": "9cf9ffc8fdc694a1ab50bbfbfb453b759d8a8b205ee25c0b3a9346d166c6653b"
+    },
     "webp": {
       "path": "samples/sample-webp.webp",
       "filename": "earth.webp",
@@ -33,28 +44,6 @@
       "detail": "Quality 85. A separate image, with the original preserved.",
       "sha256": "dced3f72c5b1d6a2a32855d077ed9aaafd81e27504e836acbd3a20e30026ae61"
     },
-    "resize": {
-      "path": "samples/sample-resize.png",
-      "filename": "earth-256.png",
-      "bytes": 158395,
-      "width": 256,
-      "height": 255,
-      "format": "png",
-      "title": "Resized to 256 pixels wide.",
-      "detail": "Proportions kept. Original PNG preserved.",
-      "sha256": "9cf9ffc8fdc694a1ab50bbfbfb453b759d8a8b205ee25c0b3a9346d166c6653b"
-    },
-    "rotate": {
-      "path": "samples/sample-rotate.png",
-      "filename": "earth-rotated.png",
-      "bytes": 568492,
-      "width": 509,
-      "height": 512,
-      "format": "png",
-      "title": "Rotated 90\u00b0 clockwise.",
-      "detail": "A new PNG copy. Original preserved.",
-      "sha256": "607ab12eb94da6338175442ce695d7ca9c12e29d3033ebb1ac9578e9b6a16e73"
-    },
     "compress": {
       "path": "samples/sample-compress.jpg",
       "filename": "earth-small.jpg",
@@ -66,16 +55,15 @@
       "detail": "Measured JPEG output. Original PNG preserved.",
       "sha256": "04715bd0f1ac308199e4204c5c6b3cb7aeae3898a78325fcf59a46d129046dd6"
     },
-    "metadata": {
-      "path": "samples/sample-metadata.png",
-      "filename": "earth-clean.png",
-      "bytes": 566224,
-      "width": 512,
-      "height": 509,
-      "format": "png",
-      "title": "New PNG copy created.",
-      "detail": "EXIF/XMP omitted. This sample contains neither.",
-      "sha256": "bc6dffb2d7b088214c6dc29a4fdf8cb71974a9a97d70d59facddc52797fc4b18"
+    "pdf": {
+      "path": "samples/sample-pdf.pdf",
+      "filename": "earth.pdf",
+      "bytes": 555656,
+      "pages": 1,
+      "format": "pdf",
+      "title": "Made a PDF.",
+      "detail": "One A4 page, fitted. Original PNG preserved.",
+      "sha256": "39a1cdd00375b31c0d6d672287dc72d3987d1b856316dc80b88911d34106e130"
     }
   }
 }

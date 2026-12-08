@@ -259,9 +259,11 @@ pub(super) async fn choose_documents(
     // Only extensions Filewirl knows are offered, whatever the renderer asks.
     let filter: Vec<&'static str> = match &extensions {
         Some(list) if list.iter().any(|e| e == "*") => Vec::new(),
+        // GIFs belong to Images when dropped; here only Edit a GIF asks for them.
         Some(list) => OPEN_EXTENSIONS
             .iter()
             .copied()
+            .chain(["gif"])
             .filter(|e| list.iter().any(|l| l.eq_ignore_ascii_case(e)))
             .collect(),
         None => OPEN_EXTENSIONS.to_vec(),
@@ -537,6 +539,7 @@ pub(super) fn serve_media(
 /// Runs one file tool on the chosen files, in the order given.
 #[tauri::command]
 pub(super) async fn run_file_tool(
+    app: tauri::AppHandle,
     state: State<'_, Workspace>,
     tool: String,
     ids: Vec<String>,
@@ -603,6 +606,10 @@ pub(super) async fn run_file_tool(
         .map(|done| (done, request))
     })
     .await;
+    match &result {
+        Ok(Ok((done, _))) => crate::notify::finished(&app, done.outputs.len(), 0, job.cancelled()),
+        _ => crate::notify::finished(&app, 0, 1, job.cancelled()),
+    }
     let mut inner = state.inner.lock().unwrap();
     inner.active = None;
     let (done, request) = result.map_err(|_| "The task ended unexpectedly.".to_owned())??;

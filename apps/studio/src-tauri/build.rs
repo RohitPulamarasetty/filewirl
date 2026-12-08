@@ -88,6 +88,19 @@ fn main() {
             "subscribe_pdf_drop",
             "enable_pdf_drop",
             "subscribe_interface_zoom",
+            "wirl_load",
+            "wirl_run",
+            "wirl_cancel",
+            "wirl_open_studio",
+            "wirl_reveal",
+            "wirl_close",
+            "subscribe_handoff",
+            "accept_handoff",
+            "notification_get",
+            "notification_set",
+            "notify_update",
+            "integration_status",
+            "integration_set",
         ]));
     tauri_build::try_build(attributes).expect("Studio configuration must validate");
 }

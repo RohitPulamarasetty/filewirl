@@ -1,6 +1,6 @@
 # v1.0.0 release readiness
 
-State on 8 December 2026. Nothing here authorises a release, tag or public
+State on 8 December 2026, version 0.2.0. Nothing here authorises a release, tag or public
 installer. "Open" means not done or not verified; passing CI or launching is not
 counted as functional verification. Details: [signing](signing.md),
 [updates](updates.md), [cross-platform](cross-platform.md),
@@ -8,27 +8,29 @@ counted as functional verification. Details: [signing](signing.md),
 
 | Area | State | Still needed |
 | --- | --- | --- |
-| Tool completeness | Image, PDF, document, spreadsheet, data, archive, audio, video and file tools exist; availability differs by platform and media engine | A tool-by-tool pass in the packaged app; decide what ships without the media engine |
-| Settings | Named presets and one Advanced section in review (PR #82) | Resampling choice is not offered; split-image, combine, GIF-frame and checksum workspaces not reviewed |
-| Previews | Images, PDF pages, tables, audio and video; text and data in PR #82 | No page preview for documents or slides; no watermark or page-number preview; no archive tree or selective extraction |
-| Wirl, macOS | Six fixed positions in review (PR #83, stacked on #81) | Physical Finder drag, multiple displays, permissions and Studio handoff by hand; actions needing settings cannot open a specific Studio tool |
-| Wirl, Windows and Linux | Not implemented | Decide whether 1.0 ships without it |
-| macOS | Local builds and CI | Apple silicon and Intel acceptance of an installed, signed build |
-| Windows x64 | Installed engine passed 14 of 14 checks on CI | Anything in Studio's window: choosers, drag and drop, scaling, notifications |
-| Linux x64 | deb, AppImage and rpm engines passed 13 of 13 on CI | Studio window on GNOME and KDE, X11 and Wayland |
-| Installation | Windows and deb install and uninstall smoke-tested | macOS DMG; clean-account install on every platform |
-| Updates | Exercised on CI with test keys only | Real signing key; universal macOS archive; first signed update |
-| Performance | One Apple M3, 8 GB: idle about 134 MB, start about 2.9 s | 2-core, 4 GB hardware; large-file peak memory; low disk and low memory |
-| Output integrity | Staged, validated, no-clobber writes; originals checked unchanged by the installed-app test | Low-storage and power-loss behaviour |
-| Security | Offline processing; hostile-archive limits; opaque file ids in Studio | Review of 1.0 changes; dependency and FFmpeg advisory check at release time |
-| Accessibility | Automated scan of image and PDF flows at three widths, light and dark | VoiceOver, Narrator and Orca by hand; 75–200 % zoom in packaged apps |
-| Signing | Ad-hoc macOS previews; Windows and Linux unsigned | Update key; Apple Developer decision; SignPath; Linux GPG key; final bundle identifiers |
-| Licensing | Apache-2.0 with bundled notices | Media-engine redistribution and patent decision; ship LGPL sources and notices if bundled |
-| Website | Unchanged | New screenshots at 100 % scale once the interface settles; catalogue checked against the release build |
+| Tool completeness | 72 tools; all pass the packaged macOS engine sweep ([matrix](verification-matrix.md)) | Windows and Linux sweep results; every setting and format; extra barcode types and animated WebP/APNG editing are not built |
+| Settings | Named presets and one Advanced section | Resampling choice not offered; split-image, combine, GIF-frame and checksum workspaces not reviewed |
+| Previews | Images, PDF pages, tables, text, data, audio, video, archive tree | No page preview for documents or slides; no watermark or page-number preview |
+| Wirl, macOS | Six fixed positions, hand-off to a named tool | Finder drag, multiple displays, permissions and hand-off by hand |
+| Wirl, Windows and Linux | Implemented; unit and browser tested | Never run on either system: window, placement, file-manager menus, single instance |
+| Notifications | Windows and Linux, with preferences | Not observed on a desktop; macOS has Wirl feedback only |
+| macOS | Universal DMG built locally; engine tested; idle 132 MB, cold start 2.3 s | Studio window and Wirl by hand; Intel hardware |
+| Windows x64 | CI install, processing, uninstall and update upgrade passed | Anything in a real window |
+| Linux x64 | CI deb, AppImage, rpm processing and AppImage upgrade passed | GNOME, KDE, X11, Wayland by hand |
+| Updates | Upgrade between packaged builds passed on CI with throwaway keys | macOS upgrade between packaged builds; real signing key |
+| Performance | One Apple M3, 8 GB | 2-core, 4 GB hardware; large files; low disk and memory |
+| Security | serde_json advisories fixed; npm audit clean; FFmpeg 8.1.4 is latest on its branch | Unmaintained transitive crates (paste, rustybuzz, ttf-parser, unsafe-libyaml, chrono, zvariant, zbus_names); unsound heapless 0.8 |
+| Accessibility | Automated checks | VoiceOver, Narrator, Orca; 75 to 200 % zoom in packaged apps |
+| Signing | Ad-hoc macOS; Windows and Linux unsigned | See [signing](signing.md) |
+| Licensing | Apache-2.0 with notices; extended-engine installers go to draft releases only | Media redistribution and patent decision |
+| Website | Platform status and catalogue updated | New native screenshots at 100 % scale, light and dark; social image still lists all three platforms under "Download" |
 
-## Owner decisions
+## Owner actions
 
-1. Whether release builds include the media engine, and which profile.
-2. Apple Developer Program enrolment and the final bundle identifiers.
-3. Generating and keeping the update signing key.
-4. Whether Windows and Linux ship in 1.0 without Wirl.
+1. Install the internal builds and check Studio and Wirl by hand, on all three systems.
+2. Decide whether release builds include the media engine, and which profile.
+3. Decide on Apple Developer Program enrolment (USD 99 a year) and final bundle identifiers.
+4. Generate and keep the update signing key ([signing](signing.md)).
+5. Delete older workflow artifacts that contain the extended media engine, if they should not stay public.
+
+v1.0.0 is not ready: items 1 to 4 and the unverified rows above block it.

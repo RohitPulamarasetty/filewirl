@@ -43,6 +43,7 @@ mod types;
 pub use tools::{CATEGORIES, ToolCapability, compatible_tools, tool_capabilities};
 mod watermark;
 mod webp_lossy;
+pub mod wirl;
 
 pub use codec::{convert, inspect, inspect_metadata, make_preview, palette, tiff_rgb_profile};
 pub use types::*;

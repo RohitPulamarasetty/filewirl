@@ -2,8 +2,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #[cfg(test)]
 mod colour;
+mod handoff;
 mod history;
 mod install;
+mod integrate;
+mod notify;
 mod performance;
 mod platform;
 mod runner;

@@ -41,13 +41,12 @@
 
 <section>
   <h1>Filewirl architecture overview</h1>
-  <p class="note">Describes <code>origin/main</code> at <code>3570e28</code> (7 December 2026), checked against the code. Detailed processing rules are in <code>docs/architecture.md</code>.
-  Work on parallel branches to media workspaces, updates and engine profiles is <b>in progress</b> and not described here.</p>
+  <p class="note">Describes version <code>0.2.0</code> (branch <code>v1-completion</code>, 8 December 2026), checked against the code. Detailed processing rules are in <code>docs/architecture.md</code>.</p>
 
   <h3>Four different things, kept apart</h3>
   <table>
     <tr><th>State</th><th>Meaning here</th><th>What it contains</th></tr>
-    <tr><td><b>Implemented</b></td><td>Code on <code>main</code></td><td>Images, PDF, documents, spreadsheets, data, archives, audio, video, utilities; Studio; macOS Wirl; updater code</td></tr>
+    <tr><td><b>Implemented</b></td><td>Code on <code>main</code></td><td>Images, PDF, documents, spreadsheets, data, archives, audio, video, utilities; Studio; Wirl on macOS, Windows and Linux; updater code</td></tr>
     <tr><td><b>Internal builds</b></td><td>CI or local bundles, not releases</td><td>Unsigned Windows and Linux installers; ad-hoc signed macOS development bundle</td></tr>
     <tr><td><b>Published</b></td><td>GitHub releases</td><td>Two macOS pre-releases from 3 December 2026: image tools and SHA-256 only</td></tr>
     <tr><td><b>Verified</b></td><td>Evidence from a test or recorded check</td><td>Varies by platform and layer; see the last page</td></tr>
@@ -56,7 +55,7 @@
   <h3>Layers</h3>
   <div class="row">
     <div class="box ui"><b>Studio</b>Svelte + TypeScript in a Tauri 2 webview<br><code>apps/studio/src</code></div>
-    <div class="box ui"><b>Wirl (macOS)</b>AppKit menu-bar app, drag wheel, Finder Service<br><code>apps/macos</code></div>
+    <div class="box ui"><b>Wirl</b>macOS: AppKit menu-bar app (<code>apps/macos</code>). Windows, Linux: radial window in Studio (<code>Wirl.svelte</code>)</div>
     <div class="box ui"><b>CLI</b><code>filewirl</code> commands<br><code>crates/cli</code></div>
   </div>
   <div class="down">Studio: typed Tauri commands. Wirl and Studio: start a worker process.</div>
@@ -77,6 +76,55 @@
     <div class="box ext"><b>macOS tools</b><code>afconvert</code>, <code>avconvert</code>, ImageIO (HEIC)</div>
   </div>
   <p class="note" style="margin-top:3mm">Studio also links the core library for inspection, layout and bounded previews. AVIF and HEIC pixels are decoded only in the worker. Wirl does not link the core.</p>
+</section>
+
+<section>
+  <h2>From a click to a finished file</h2>
+  <p>This is what happens when someone adds a file, picks a tool and presses the main button.</p>
+<div class="flow"><div class="box ui"><b>1. Choose</b>chooser, drop, Wirl or file manager</div><div class="arrow">&rarr;</div><div class="box ui"><b>2. Admit</b>host keeps the path, page gets a token</div><div class="arrow">&rarr;</div><div class="box core"><b>3. Inspect</b>format recognised from content</div><div class="arrow">&rarr;</div><div class="box ui"><b>4. Settings</b>simple choices; Advanced closed</div></div><div class="flow"><div class="box ui"><b>5. Command</b>token + typed options</div><div class="arrow">&rarr;</div><div class="box core"><b>6. Worker</b>validates again, takes a job slot</div><div class="arrow">&rarr;</div><div class="box core"><b>7. Stage</b>write privately, decode again</div><div class="arrow">&rarr;</div><div class="box core"><b>8. Commit</b>new name, never overwrite</div></div>
+  <h3>Sequence</h3>
+  <table>
+    <tr><th>Step</th><th>Studio page</th><th>Native host</th><th>Worker</th></tr>
+    <tr><td>Start</td><td>calls the tool command &rarr;</td><td>resolves tokens, starts a process &rarr;</td><td>reads one JSON request</td></tr>
+    <tr><td>Progress</td><td>shows stage and bar</td><td>&larr; forwards events</td><td>&larr; one JSON event per line</td></tr>
+    <tr><td>Cancel</td><td>Cancel button &rarr;</td><td>macOS, Linux: interrupt signal. Windows: creates a cancel file</td><td>stops, kills the media engine, removes staged files</td></tr>
+    <tr><td>Finish</td><td>result card, open or show</td><td>&larr; result tokens, history, notification</td><td>&larr; output paths and sizes</td></tr>
+  </table>
+  <h3>Settings</h3>
+  <ul>
+    <li>Named presets (<code>PresetChoice.svelte</code>) map to real engine options; each workspace keeps its own values.</li>
+    <li>The worker rejects values out of range, so a broken page cannot ask for unsafe work.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Previews</h2>
+  <table>
+    <tr><th>Kind</th><th>How</th><th>Bound</th></tr>
+    <tr><td>Images</td><td><code>preview_image</code>, <code>preview_edits</code></td><td>scaled down; size follows the performance mode</td></tr>
+    <tr><td>PDF</td><td>page thumbnails (<code>pdfPages.ts</code>, <code>pdf_render.rs</code>)</td><td>pages rendered as needed</td></tr>
+    <tr><td>Tables, text, data</td><td><code>preview_table</code>, <code>preview_text</code></td><td>first part of the file only</td></tr>
+    <tr><td>Audio, video</td><td><code>MediaPreview.svelte</code>, waveform</td><td>byte ranges, not the whole file</td></tr>
+    <tr><td>Archives</td><td><code>ArchiveTree.svelte</code></td><td>listing capped to fit the reply limit</td></tr>
+  </table>
+  <p class="note">No page preview for documents or slides.</p>
+
+  <h2 style="margin-top:7mm">Wirl and the hand-off to Studio</h2>
+<div class="flow"><div class="box ui"><b>Entry</b>mac: drag. Windows: Explorer menu or SendTo. Linux: file-manager action</div><div class="arrow">&rarr;</div><div class="box ui"><b>Wheel</b>six fixed positions</div><div class="arrow">&rarr;</div><div class="box core"><b>Quick action</b>safe defaults, same worker</div><div class="arrow">&rarr;</div><div class="box ui"><b>More tools, or a tool with settings</b>Studio opens with the same files</div></div>
+  <ul>
+    <li>Five contextual actions; the sixth is always More tools. Unused places stay disabled.</li>
+    <li>Windows and Linux choices come from <code>crates/core/src/wirl.rs</code>; macOS has its own Swift rules in <code>Wirl.swift</code>.</li>
+    <li>Launch arguments <code>--wirl</code> and <code>--open</code> are forwarded to the running Studio (<code>handoff.rs</code>). No global input hooks on Windows or Linux.</li>
+    <li>Windows and Linux Wirl have never been run on those systems.</li>
+  </ul>
+
+  <h2 style="margin-top:7mm">Resources and security</h2>
+  <ul>
+    <li><code>resources.rs</code> turns cores and memory into job count and preview size: Automatic, Resource saver, Maximum. Output quality never changes.</li>
+    <li>Processing is offline. The only network path is the optional update check.</li>
+    <li>Archive extraction refuses unsafe paths and enforces size limits.</li>
+    <li>Originals are never modified.</li>
+  </ul>
 </section>
 
 <section>
@@ -107,7 +155,7 @@
     <li>Operations include image conversion, <code>images_to_pdf</code>, <code>combine_images</code>, <code>split_image</code>, <code>pdf_*</code>, <code>file_tool</code>, <code>file_inspect</code> and <code>table_preview</code>.</li>
     <li>One job runs at a time by default. A host may allow up to 16 slots (<code>FILEWIRL_WORKER_SLOTS</code>), driven by the performance setting.</li>
     <li>Studio starts workers with a cleared environment and a minimal <code>PATH</code>. A crashed worker fails the job; nothing staged is published.</li>
-    <li>Cancel sends SIGINT on Unix and kills the process on Windows.</li>
+    <li>Cancel sends SIGINT on Unix; on Windows the host creates a cancel file that the worker watches.</li>
     <li>These are resource bounds and process separation, <b>not</b> an operating-system sandbox.</li>
   </ul>
 
@@ -128,7 +176,7 @@
     <div class="box core"><b>Core registry</b><code>tools.rs</code></div><div class="arrow">&rarr;</div>
     <div class="box"><b><code>filewirl capabilities</code></b>JSON, with media availability</div><div class="arrow">&rarr;</div>
     <div class="box"><b><code>sync-tool-registry.py</code></b><code>--check</code> in builds</div><div class="arrow">&rarr;</div>
-    <div class="box ui"><b><code>toolRegistry.json</code></b>66 entries: search, catalogue, suggestions</div>
+    <div class="box ui"><b><code>toolRegistry.json</code></b>72 entries: search, catalogue, suggestions</div>
   </div>
   <ul>
     <li><code>files/mod.rs</code> holds the per-tool input and output formats and the <code>file_tool</code> dispatch.</li>
@@ -196,7 +244,7 @@
     <tr><th>Signing</th><td>Ad-hoc only</td><td>Unsigned</td><td>Unsigned</td></tr>
     <tr><th>Published</th><td>Preview 1 and 2 (universal DMG)</td><td>No</td><td>No</td></tr>
     <tr><th>Media engine</th><td>Only when <code>FILEWIRL_MEDIA_ENGINE_DIR</code> is set (Studio CI)</td><td>Included in CI package</td><td>Included in CI package</td></tr>
-    <tr><th>Quick actions</th><td>Wirl menu-bar app</td><td>Not implemented</td><td>Not implemented</td></tr>
+    <tr><th>Quick actions</th><td>Wirl menu-bar app</td><td>Wirl window and file-manager entries (not run)</td><td>Wirl window and file-manager entries (not run)</td></tr>
   </table>
   <h3>macOS bundle layout</h3>
   <div class="box ui" style="text-align:left"><b>Filewirl.app (Wirl host)</b>
@@ -214,8 +262,8 @@
   </div>
   <ul>
     <li>Checks are off by default. This is the app's network path, using the system <code>curl</code>.</li>
-    <li>In-place replacement is macOS-only. The code for other systems opens a verified installer; no Windows or Linux update package is produced.</li>
-    <li><b>Not operational yet:</b> the public key is a placeholder, no secrets are set, the workflow has never run, and neither published preview contains this updater's release flow. Known workflow gaps are in <code>docs/signing.md</code>.</li>
+    <li>macOS and AppImage replace the app; the Windows installer runs the update; deb and rpm stay with the package manager. Exercised in CI with throwaway keys.</li>
+    <li><b>Not operational yet:</b> the public key is a placeholder, no secrets are set, the workflow has never run, and neither published preview contains this release flow. Known workflow gaps are in <code>docs/signing.md</code>.</li>
   </ul>
 </section>
 
@@ -223,8 +271,8 @@
   <h2>What is verified</h2>
   <table>
     <tr><th>Area</th><th>Evidence</th><th>Not established</th></tr>
-    <tr><td>Core and CLI</td><td><code>core.yml</code> on Linux, Windows and macOS. At <code>3570e28</code> Linux and Windows passed; the macOS job was <b>cancelled</b>. It passed at the previous merge.</td><td>Universal format coverage. Tests needing the media engine return early when it is absent.</td></tr>
-    <tr><td>Studio and Wirl</td><td><code>studio.yml</code> and <code>macos.yml</code> passed at <code>3570e28</code>: host tests, browser contracts with doubles, native model tests, bundled MP3 smoke test</td><td>Browser doubles are not native integration. Physical Finder drags, permissions prompts, assistive technology</td></tr>
+    <tr><td>Core and CLI</td><td>Local tests on macOS (346 tests, media tests against the built engine); <code>core.yml</code> on three systems</td><td>Every format combination</td></tr>
+    <tr><td>Studio and Wirl</td><td>88 host tests, browser contracts with stand-ins, 348 Swift checks</td><td>Real window on Windows and Linux; Finder drags; assistive technology</td></tr>
     <tr><td>Native macOS GUI</td><td>Recorded manual checks on Apple silicon (<code>docs/architecture.md</code>, release notes)</td><td>Physical Intel GUI; re-check of newer tool families</td></tr>
     <tr><td>Windows, Linux packages</td><td>Install, run engine, write an MP3, Studio stays running, uninstall</td><td>Real workflows, drag and drop, Wayland, ARM64, high DPI</td></tr>
     <tr><td>Updater</td><td>Automated tests with throwaway keys and bundles</td><td>A real signed release installed over a running app</td></tr>

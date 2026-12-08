@@ -2,7 +2,7 @@
 
 > Free, open-source desktop file tools (Apache-2.0) that convert, compress and edit images, PDFs, documents, spreadsheets, audio, video and archives offline. Files are processed on the user's computer and never uploaded; originals are preserved.
 
-Filewirl targets macOS, Windows and Linux. Availability changes by release: the download page and the GitHub releases list show which installers are published and verified now, and a system without a verified installer is marked unavailable. Current source builds include capabilities beyond any published preview; check the capability matrix before describing what a given release can do. This file is a plain summary for automated readers; it does not influence search ranking or visibility.
+Platform status: a developer preview is published for macOS 13 or later (Apple silicon and Intel). Windows x64 and Linux x64 apps work in internal builds and are in testing; they are not publicly downloadable. Wirl, the quick-action wheel, currently ships on macOS only; Wirl for Windows and Linux is in development. There is no 1.0 release yet. Availability changes by release: the download page and the GitHub releases list show which installers are published and verified now, and a system without a verified installer is marked unavailable. Current source builds include capabilities beyond any published preview; check the capability matrix before describing what a given release can do. This file is a plain summary for automated readers; it does not influence search ranking or visibility.
 
 - [Home](https://filewirl.vercel.app/): What Filewirl is, the interactive Wirl demo and answered questions (privacy, formats, supported computers, licence, creator).
 - [Features](https://filewirl.vercel.app/features): Every working tool, searchable and grouped by file type.
@@ -20,13 +20,13 @@ Filewirl targets macOS, Windows and Linux. Availability changes by release: the 
 - Documents and slides: Word (DOCX), OpenDocument, RTF, Markdown, HTML, text and EPUB convert to PDF, DOCX, ODT, HTML, Markdown, RTF or text; PowerPoint (PPTX) and OpenDocument slides convert with speaker notes; documents merge into one file; embedded pictures and media can be saved. PDFs written by Filewirl embed subsets of installed fonts, so most scripts, including right-to-left text, appear correctly.
 - Spreadsheets and data: Excel (XLSX, XLSM, XLSB, XLS), OpenDocument sheets, CSV and TSV convert and merge; CSV files merge, split and clean; JSON, JSON Lines, YAML, TOML and XML convert and pretty-print; text encodings convert to UTF-8; Base64 encodes and decodes.
 - Archives: create ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2 and TAR.XZ; extract those plus GZ, BZ2 and XZ; repack between them; AES-256 passwords for ZIP and 7Z.
-- Audio and video: audio reads MP3, M4A, AAC, WAV, FLAC, OGG Vorbis, AIFF and CAF and saves WAV everywhere and FLAC, M4A (AAC), Apple Lossless, AIFF and CAF on macOS, with trimming, volume and joining; MP4, MOV and M4V video re-encode, resize and trim on macOS; soundtracks can be saved from video.
+- Audio and video: audio reads MP3, M4A, AAC, WAV, FLAC, OGG Vorbis, AIFF and CAF and saves WAV everywhere and FLAC, M4A (AAC), Apple Lossless, AIFF and CAF on macOS, with trimming, volume and joining; MP4, MOV and M4V video re-encode, resize and trim on macOS; soundtracks can be saved from video. Source builds with the optional media engine add MP3 and Opus output, more video formats, GIF and frame export; published builds do not include that engine.
 - File utilities: SHA-256/SHA-512/SHA-1/MD5 checksums and checksum-list verification, duplicate finding (never deletes), file comparison, batch renaming with a preview, file reports, and splitting and joining large files.
 - Task search understands everyday requests offline, without a language model.
 
 ## Not implemented
 
-RAR archives, MP3 or Opus output, legacy .doc and .ppt files, video to GIF, OCR, camera RAW, lossy JPEG XL, HEIC on Windows/Linux and offline AI enhancement. Documents converted to PDF use Filewirl's own clean layout rather than the original page design.
+RAR archives, legacy .doc and .ppt files, OCR, camera RAW, lossy JPEG XL, HEIC on Windows/Linux and offline AI enhancement. Documents converted to PDF use Filewirl's own clean layout rather than the original page design.
 
 ## Privacy
 

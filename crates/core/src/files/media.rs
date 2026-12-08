@@ -26,6 +26,9 @@ use symphonia::core::{
     meta::MetadataOptions,
 };
 
+mod edit;
+pub(crate) use edit::{segment, split as audio_split, tags as audio_tags};
+
 pub(crate) const AUDIO_READS: &[&str] = &[
     "mp3", "m4a", "aac", "wav", "flac", "ogg", "aiff", "caf", "mp4", "mov", "m4v", "mkv", "webm",
 ];
@@ -918,7 +921,24 @@ fn finish_audio(
     args.push(target.path().as_os_str().to_owned());
     let refs: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_os_str()).collect();
     ctx.step("encoding", 999, 1000);
-    run_tool("/usr/bin/afconvert", &refs, ctx.cancel)?;
+    if let Err(error) = run_tool("/usr/bin/afconvert", &refs, ctx.cancel) {
+        // Apple's AAC encoder refuses bitrates too high for the sample rate
+        // and channel count (256 kbps for 8 kHz mono, for example).
+        if !matches!(to, "m4a" | "aac") {
+            return Err(error);
+        }
+        ctx.cancel.check()?;
+        if ctx.options().bitrate.is_some() {
+            return Err(Error::InvalidOptions(
+                "That bitrate is too high for this recording. Choose a lower one, or leave it on automatic.".into(),
+            ));
+        }
+        let mut automatic = refs.clone();
+        if let Some(at) = automatic.iter().position(|a| *a == "-b") {
+            automatic.drain(at..at + 2);
+        }
+        run_tool("/usr/bin/afconvert", &automatic, ctx.cancel)?;
+    }
     drop(wav);
     verify_audio(target.path())?;
     ctx.publish_stage(done, target, input, ext, name)?;
@@ -927,6 +947,7 @@ fn finish_audio(
 
 pub(crate) fn audio_convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     validate(ctx)?;
+    edit::validate(ctx)?;
     let to = ctx.target().unwrap_or_else(|| "wav".into());
     if !AUDIO_WRITES.contains(&to.as_str()) {
         return Err(Error::InvalidOptions(if to == "mp3" {
@@ -962,7 +983,7 @@ pub(crate) fn audio_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         let out_channels = o.channels.map_or(probe.channels.min(8), usize::from);
         let known = frames.or(probe.frames);
         drop(probe);
-        let stage = ctx.stage(input)?;
+        let mut stage = ctx.stage(input)?;
         let file = BufWriter::new(stage.reopen()?);
         let mut wav = WavWriter::new(file, out_rate, out_channels as u16, bits)?;
         let plan_for = |d: &Decoder, _: u64| -> Plan {
@@ -983,8 +1004,11 @@ pub(crate) fn audio_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
                 out_channels,
                 out_rate,
                 gain,
-                fade_in: (o.fade_in.unwrap_or(0.0) * f64::from(out_rate)) as u64,
-                fade_out: (o.fade_out.unwrap_or(0.0) * f64::from(out_rate)) as u64,
+                // Fades are heard at the final speed, so scale them before it.
+                fade_in: (o.fade_in.unwrap_or(0.0) * o.speed.unwrap_or(1.0) * f64::from(out_rate))
+                    as u64,
+                fade_out: (o.fade_out.unwrap_or(0.0) * o.speed.unwrap_or(1.0) * f64::from(out_rate))
+                    as u64,
                 total_out: src_frames.map(|f| (f as f64 * ratio).round() as u64),
             }
         };
@@ -1003,6 +1027,26 @@ pub(crate) fn audio_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
                 display_name(input)
             ));
         }
+        if o.remove_silence == Some(true) {
+            let mut trimmed = ctx.stage(input)?;
+            let removed = edit::remove_silence(
+                stage.path(),
+                trimmed.as_file_mut(),
+                o.silence_db.unwrap_or(-45.0),
+                o.silence_seconds.unwrap_or(0.7),
+                ctx.cancel,
+            )?;
+            done.notices.push(format!(
+                "{}: {removed:.1} seconds of silence removed.",
+                display_name(input)
+            ));
+            stage = trimmed;
+        }
+        if let Some(speed) = o.speed {
+            let mut changed = ctx.stage(input)?;
+            edit::change_speed(ctx, stage.path(), changed.as_file_mut(), speed, bits)?;
+            stage = changed;
+        }
         let name = if total == 1 {
             ctx.options().name.clone()
         } else {
@@ -1019,6 +1063,7 @@ pub(crate) fn audio_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
 /// Join audio files end to end at the first file's sample rate and channels.
 pub(crate) fn audio_merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     validate(ctx)?;
+    edit::refuse_single_only(ctx)?;
     let to = ctx.target().unwrap_or_else(|| "wav".into());
     if !AUDIO_WRITES.contains(&to.as_str()) {
         return Err(Error::InvalidOptions(format!(
@@ -1159,6 +1204,7 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         || o.video_bitrate.is_some()
         || o.quality.is_some()
         || o.mute == Some(true)
+        || o.aspect.is_some()
     {
         return Err(Error::CodecUnavailable(
             "Those video settings need Filewirl's media engine.".into(),
@@ -1210,7 +1256,9 @@ pub(crate) fn video_audio(ctx: &Context, done: &mut FileToolCompleted) -> Result
     let engine = media_engine().is_some();
     for input in ctx.inputs() {
         ctx.cancel.check()?;
-        if engine || open_audio(input).is_ok() || (to == "m4a" && system_media_available()) {
+        let plain = ctx.options().speed.is_none() && ctx.options().remove_silence != Some(true);
+        if engine || open_audio(input).is_ok() || (plain && to == "m4a" && system_media_available())
+        {
             continue;
         }
         return Err(Error::CodecUnavailable(format!(
@@ -1528,6 +1576,20 @@ mod tests {
         assert!((seconds - 2.0).abs() < 0.01, "{seconds}");
         assert!((peak - 0.891).abs() < 0.02, "{peak}");
         assert!(done.outputs[0].path.ends_with("tone converted.wav"));
+    }
+    #[test]
+    fn saves_m4a_from_a_low_rate_recording() {
+        if !system_media_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let src = tone(dir.path(), "low.wav", 8_000, 1, 1.0);
+        let options = FileToolOptions {
+            to: Some("m4a".into()),
+            ..Default::default()
+        };
+        let done = run(&request("audio-convert", vec![src], options)).unwrap();
+        assert!(done.outputs[0].path.extension().is_some_and(|e| e == "m4a"));
     }
     #[test]
     fn merges_files_of_different_rates() {

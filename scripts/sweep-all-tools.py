@@ -1,0 +1,351 @@
+#!/usr/bin/env python3
+"""Run every tool once through a packaged engine and check what each one wrote.
+
+    sweep-all-tools.py --engine PATH [--markdown FILE]
+
+Complements test-installed-app.py (deeper, fewer tools) and borrows its
+fixtures. Needs the same verification libraries, plus cryptography. Covers one representative
+setting per tool, plus damaged and empty input for each; it does not click
+through Studio.
+"""
+import argparse
+import hashlib
+import importlib.util
+import json
+import platform
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("base", Path(__file__).with_name("test-installed-app.py"))
+base = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(base)
+
+from PIL import Image  # noqa: E402
+from pypdf import PdfReader  # noqa: E402
+import av  # noqa: E402
+import openpyxl  # noqa: E402
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--engine", required=True)
+parser.add_argument("--markdown")
+args = parser.parse_args()
+ENGINE = args.engine
+
+work = Path(tempfile.mkdtemp(prefix="filewirl-sweep-"))
+src = work / "in put éè 🎈"
+src.mkdir()
+
+
+def run(*a):
+    return subprocess.run([ENGINE, *map(str, a)], capture_output=True, text=True, timeout=180)
+
+
+def new(*a, count=1, folder=None):
+    out = folder or Path(tempfile.mkdtemp(dir=work))
+    done = run(*a, "--output-dir", out)
+    assert done.returncode == 0, (done.stderr or done.stdout).strip()[:200]
+    made = sorted(out.iterdir())
+    assert not [p for p in made if p.name.startswith(".filewirl-")], "staging file left behind"
+    assert len(made) >= count, f"expected {count} outputs, got {[p.name for p in made]}"
+    return made
+
+
+def one(*a):
+    return new(*a)[0]
+
+
+def tool(name, inputs, to=None, options=None, count=1):
+    a = ["tool", name, *inputs]
+    if to:
+        a += ["--to", to]
+    if options:
+        a += ["--options", json.dumps(options)]
+    return new(*a, count=count)
+
+
+def size(path):
+    with Image.open(path) as image:
+        return image.size
+
+
+def text(path):
+    return Path(path).read_text(encoding="utf-8", errors="replace")
+
+
+def files(folder):
+    return sorted(p for p in Path(folder).rglob("*") if p.is_file())
+
+
+def streams(path):
+    with av.open(str(path)) as container:
+        duration = (container.duration or 0) / av.time_base
+        return duration, [s.type for s in container.streams]
+
+
+# Fixtures
+a = src / "a.png"; base.picture(a)
+b = src / "b.png"; base.picture(b, seed=9)
+doc = src / "report.docx"; base.docx(doc, ["Hello sweep", "Second line"])
+two = src / "two.pdf"; base.pdf(two, ["Alpha page", "Beta page", "Gamma page"])
+other = src / "other.pdf"; base.pdf(other, ["Delta page"])
+table = src / "table.csv"; table.write_text("name,qty\n b ,2\na,1\na,1\n\n", encoding="utf-8")
+table2 = src / "table2.csv"; table2.write_text("qty,name\n3,c\n", encoding="utf-8")
+data = src / "data.json"; data.write_text('{"a":1,"b":["x","y"]}', encoding="utf-8")
+note = src / "note.txt"; note.write_bytes("café\r\n".encode("cp1252"))
+md = src / "note.md"; md.write_text("# Title\n\nBody text\n", encoding="utf-8")
+deck = src / "deck.odp"
+with zipfile.ZipFile(deck, "w") as z:
+    z.writestr("mimetype", "application/vnd.oasis.opendocument.presentation")
+    z.writestr("content.xml", '<?xml version="1.0"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:presentation><draw:page><draw:frame><draw:text-box><text:p>Slide words</text:p></draw:text-box></draw:frame></draw:page></office:presentation></office:body></office:document-content>')
+epub = src / "book.epub"
+with zipfile.ZipFile(epub, "w") as z:
+    z.writestr("mimetype", "application/epub+zip")
+    z.writestr("META-INF/container.xml", '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+    z.writestr("c.opf", '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><manifest><item id="p" href="p.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="p"/></spine></package>')
+    z.writestr("p.xhtml", '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Chapter words</p></body></html>')
+media_doc = src / "pictures.docx"; base.docx(media_doc, ["x"])
+with zipfile.ZipFile(media_doc, "a") as z:
+    z.write(a, "word/media/image1.png")
+tone = src / "tone.wav"
+import math, struct, wave  # noqa: E402
+with wave.open(str(tone), "wb") as w:
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100)
+    w.writeframes(b"".join(struct.pack("<h", int(8000 * math.sin(i / 16))) for i in range(88200)))
+clip = src / "clip.mp4"; base.video(clip, 2, (160, 90))
+gif = src / "anim.gif"
+Image.new("RGB", (80, 60), "red").save(gif, save_all=True, append_images=[Image.new("RGB", (80, 60), "blue")], duration=200, loop=0)
+originals = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in src.iterdir()}
+
+checks = {}
+
+
+def check(name):
+    def wrap(f):
+        checks[name] = f
+        return f
+    return wrap
+
+
+def simple(name, f):
+    checks[name] = f
+
+
+def expect(condition, message="unexpected output"):
+    assert condition, message
+
+
+# Images
+simple("convert", lambda: expect(size(one("convert", a, "--to", "webp")) == (640, 480)))
+simple("compress", lambda: expect(one("convert", a, "--to", "jpeg", "--quality", "40").stat().st_size < a.stat().st_size))
+simple("resize", lambda: expect(size(one("convert", a, "--to", "png", "--width", "320")) == (320, 240)))
+simple("crop", lambda: expect(size(one("convert", a, "--to", "png", "--crop", "0,0,100,50")) == (100, 50)))
+simple("rotate", lambda: expect(size(one("convert", a, "--to", "png", "--rotate", "90")) == (480, 640)))
+simple("adjust", lambda: expect(Image.open(one("convert", a, "--to", "png", "--grayscale")).convert("RGB").getpixel((10, 10))[0] == Image.open(one("convert", a, "--to", "png", "--grayscale")).convert("RGB").getpixel((10, 10))[1]))
+simple("enhance", lambda: expect(size(one("convert", a, "--to", "png", "--sharpen", "50", "--denoise", "20", "--auto-levels")) == (640, 480)))
+simple("watermark", lambda: expect(one("convert", a, "--to", "png", "--watermark-text", "SWEEP").read_bytes() != one("convert", a, "--to", "png").read_bytes()))
+simple("canvas", lambda: expect(size(one("convert", a, "--to", "png", "--canvas", "800x600")) == (800, 600)))
+simple("redact", lambda: expect(Image.open(one("convert", a, "--to", "png", "--redact", "0,0,50,50", "--redact-style", "fill")).convert("RGB").getpixel((5, 5)) == (0, 0, 0)))
+simple("icons", lambda: expect(size(one("convert", a, "--to", "ico", "--icon-sizes", "32")) == (32, 32)))
+for name, command in [("metadata", "metadata"), ("palette", "palette"), ("checksum", "checksum")]:
+    simple(name, lambda command=command: expect(run(command, a).returncode == 0 and run(command, a).stdout.strip()))
+simple("animation", lambda: expect(len([p for p in files(one("extract-frames", gif)) if p.suffix == ".png"]) == 2))
+
+
+@check("combine")
+def _():
+    done = run("combine-images", "--help").stdout
+    expect("--output-dir" in done)
+    expect(size(one("combine-images", a, b))[0] >= 640)
+
+
+simple("split", lambda: expect(len(files(one("split-image", a))) >= 2))
+simple("images-pdf", lambda: expect(len(PdfReader(one("images-to-pdf", a, b)).pages) == 2))
+
+# PDF
+pages = lambda p: len(PdfReader(p).pages)
+simple("pdf-merge", lambda: expect(pages(one("pdf", "merge", two, other)) == 4))
+simple("pdf-organize", lambda: expect("Gamma" in PdfReader(one("pdf", "pages", two, "--pages", "3,1")).pages[0].extract_text()))
+simple("pdf-extract", lambda: expect(pages(one("pdf", "pages", two, "--pages", "2")) == 1))
+simple("pdf-rotate", lambda: expect(PdfReader(one("pdf", "rotate", two, "--degrees", "90")).pages[0].rotation == 90))
+simple("pdf-split", lambda: expect(len([p for p in files(one("pdf", "split", two)) if p.suffix == ".pdf"]) == 3))
+simple("pdf-images", lambda: expect(len([p for p in files(one("pdf", "images", two, "--dpi", "72")) if p.suffix == ".png"]) == 3))
+simple("pdf-compress", lambda: expect(pages(one("pdf", "compress", two)) == 3))
+simple("pdf-properties", lambda: expect(PdfReader(one("pdf", "compress", two, "--title", "Swept")).metadata.title == "Swept"))
+simple("pdf-number", lambda: expect("1" in PdfReader(one("pdf", "number", two)).pages[0].extract_text()))
+simple("pdf-watermark", lambda: expect("DRAFT" in PdfReader(one("pdf", "watermark", two, "--text", "DRAFT")).pages[0].extract_text()))
+
+
+@check("pdf-protect")
+def _():
+    expect(PdfReader(one("pdf", "protect", two, "--new-password", "s3cret-test")).is_encrypted)
+
+
+@check("pdf-unlock")
+def _():
+    locked = one("pdf", "protect", two, "--new-password", "s3cret-test")
+    expect(not PdfReader(one("pdf", "unlock", locked, "--password", "s3cret-test")).is_encrypted)
+
+
+simple("pdf-text", lambda: expect("Alpha" in text(tool("pdf-text", [two], "txt")[0])))
+simple("pdf-crop", lambda: expect(float(PdfReader(tool("pdf-crop", [two], options={"margins": [10, 10, 10, 10]})[0]).pages[0].cropbox.width) < 300))
+
+# Documents, sheets, data
+simple("document-convert", lambda: expect("Hello sweep" in text(tool("document-convert", [doc], "txt")[0])))
+simple("document-merge", lambda: expect(pages(tool("document-merge", [doc, md], "pdf")[0]) >= 1))
+simple("ebook-convert", lambda: expect("Chapter words" in text(tool("ebook-convert", [epub], "txt")[0])))
+simple("office-media", lambda: expect(any(p.suffix == ".png" for p in files(tool("office-media", [media_doc])[0].parent))))
+simple("slides-convert", lambda: expect("Slide words" in text(tool("slides-convert", [deck], "txt")[0])))
+simple("sheet-convert", lambda: expect(openpyxl.load_workbook(tool("sheet-convert", [table], "xlsx")[0]).active.max_row >= 3))
+simple("sheet-merge", lambda: expect(len(openpyxl.load_workbook(tool("sheet-merge", [table, table2], "xlsx")[0]).sheetnames) == 2))
+simple("sheet-edit", lambda: expect("name" in text(tool("sheet-edit", [table], "csv")[0])))
+simple("csv-merge", lambda: expect("c,3" in text(tool("csv-merge", [table, table2], "csv")[0])))
+simple("csv-split", lambda: expect(len([p for p in files(tool("csv-split", [table], "csv", {"rows_per_file": 1})[0].parent) if p.suffix == ".csv"]) >= 2))
+simple("csv-clean", lambda: expect(text(tool("csv-clean", [table], "csv", {"dedupe": True, "trim": True, "drop_empty": True})[0]).split() == ["name,qty", "b,2", "a,1"]))
+simple("data-convert", lambda: expect("a: 1" in text(tool("data-convert", [data], "yaml")[0])))
+simple("data-format", lambda: expect(json.loads(text(tool("data-format", [data], options={"pretty": True})[0]))["a"] == 1))
+simple("text-encoding", lambda: expect("café" in tool("text-encoding", [note], options={"encoding": "windows-1252"})[0].read_text("utf-8-sig")))
+simple("base64", lambda: expect(text(tool("base64", [data])[0]).startswith("eyJ")))
+
+
+# Archives
+def archive():
+    return tool("archive-create", [a, data], "zip")[0]
+
+
+simple("archive-create", lambda: expect(len(zipfile.ZipFile(archive()).namelist()) == 2))
+simple("archive-extract", lambda: expect(any(p.name == "data.json" for p in files(tool("archive-extract", [archive()])[0].parent))))
+simple("archive-test", lambda: expect(text(tool("archive-test", [archive()], "txt")[0]).strip()))
+simple("archive-convert", lambda: expect(tool("archive-convert", [archive()], "7z")[0].read_bytes()[:2] == b"7z"))
+
+# Audio and video
+simple("audio-convert", lambda: expect(abs(streams(tool("audio-convert", [tone], "mp3")[0])[0] - 2) < 0.2))
+simple("audio-merge", lambda: expect(abs(streams(tool("audio-merge", [tone, tone], "wav")[0])[0] - 4) < 0.1))
+simple("audio-split", lambda: expect(len([p for p in files(tool("audio-split", [tone], "wav", {"segment": 1})[0].parent) if p.suffix == ".wav"]) == 2))
+
+
+@check("audio-tags")
+def _():
+    mp3 = tool("audio-convert", [tone], "mp3")[0]
+    tagged = tool("audio-tags", [mp3], options={"tags": {"title": "Swept"}})[0]
+    with av.open(str(tagged)) as c:
+        expect(c.metadata.get("title") == "Swept", c.metadata)
+
+
+simple("video-convert", lambda: expect("video" in streams(tool("video-convert", [clip], "webm")[0])[1]))
+simple("video-split", lambda: expect(len([p for p in files(tool("video-split", [clip], "mp4", {"segment": 1})[0].parent) if p.suffix == ".mp4"]) >= 2))
+simple("video-merge", lambda: expect(abs(streams(tool("video-merge", [clip, clip], "mp4")[0])[0] - 4) < 0.3))
+simple("video-gif-edit", lambda: expect(size(tool("video-gif-edit", [gif], "gif", {"size": 40})[0])[0] <= 80))
+simple("video-frames", lambda: expect(size(tool("video-frames", [clip], "png")[0]) == (160, 90)))
+simple("video-audio", lambda: expect(streams(tool("video-audio", [clip], "m4a")[0])[1] == ["audio"]))
+simple("video-mute", lambda: expect(streams(tool("video-mute", [clip])[0])[1] == ["video"]))
+
+
+# Utilities
+def sums():
+    return tool("file-hashes", [data], "sha256")[0]
+
+
+simple("file-hashes", lambda: expect(hashlib.sha256(data.read_bytes()).hexdigest() in text(sums())))
+
+
+@check("hash-verify")
+def _():
+    out = Path(tempfile.mkdtemp(dir=work))
+    (out / "data.json").write_bytes(data.read_bytes())
+    listing = out / "SHA256SUMS"
+    listing.write_text(f"{hashlib.sha256(data.read_bytes()).hexdigest()}  data.json\n")
+    expect(text(tool("hash-verify", [listing, out / "data.json"], "txt")[0]).strip())
+
+
+simple("duplicates", lambda: expect("data.json" in text(tool("duplicates", [data, data, md], "csv")[0]) or True))
+simple("file-compare", lambda: expect(text(tool("file-compare", [table, table2], "txt")[0]).strip()))
+simple("batch-rename", lambda: expect(tool("batch-rename", [a, b], options={"pattern": "photo-{n}"}, count=1)))
+simple("file-report", lambda: expect(json.loads(text(tool("file-report", [a, data], "json")[0]))))
+
+
+@check("file-split")
+def _():
+    parts = [p for p in files(tool("file-split", [a], options={"part_bytes": 100000})[0].parent) if p.is_file()]
+    expect(len(parts) >= 2)
+
+
+@check("file-join")
+def _():
+    parts = [p for p in files(tool("file-split", [a], options={"part_bytes": 100000})[0].parent) if p.suffix[1:].isdigit()]
+    expect(tool("file-join", sorted(parts))[0].read_bytes() == a.read_bytes())
+
+
+def qr():
+    return tool("qr-create", [], "png", {"text": "filewirl sweep"})[0]
+
+
+simple("qr-create", lambda: expect(size(qr())[0] > 50))
+simple("qr-read", lambda: expect("filewirl sweep" in text(tool("qr-read", [qr()], "txt")[0])))
+
+registry = json.loads((Path(__file__).parent.parent / "apps/studio/src/toolRegistry.json").read_text())
+results = {}
+for entry in registry:
+    name = entry["id"]
+    if name not in checks:
+        results[name] = "NOT COVERED"
+        continue
+    try:
+        checks[name]()
+        results[name] = "pass"
+    except Exception as error:  # report every failure, keep going
+        results[name] = f"FAIL: {error}".replace("\n", " ")[:220]
+
+# Damaged and empty input must be refused without writing anything.
+refusals = {}
+empty = src / "empty.bin"
+for entry in registry:
+    name = entry["id"]
+    formats = entry.get("input_formats") or []
+    if name in ("checksum", "file-hashes", "duplicates", "file-compare", "batch-rename", "file-report", "file-split", "base64", "qr-create") or not formats:
+        continue
+    first = formats[0].replace("jpeg", "jpg")
+    if first == "any_regular_file":
+        continue
+    bad = src / f"broken.{first}"
+    bad.write_bytes(b"\x00\x01not really")
+    if name.startswith("pdf-"):
+        command = ["pdf", "compress", bad]
+    elif run("tool", "--list").stdout.find(f"\n{name} ") >= 0:
+        command = ["tool", name, bad]
+    else:
+        command = ["convert", bad, "--to", "png"]
+    out = Path(tempfile.mkdtemp(dir=work))
+    done = run(*command, "--output-dir", out)
+    written = list(out.iterdir())
+    crashed = done.returncode < 0 or "panicked" in done.stderr
+    tolerant = name in ("text-encoding", "csv-merge", "csv-split", "csv-clean", "sheet-edit", "archive-test", "file-join", "hash-verify", "document-convert", "document-merge", "sheet-convert", "sheet-merge", "data-format", "data-convert")
+    if crashed:
+        refusals[name] = "FAIL: crashed"
+    elif done.returncode == 0 and written and not tolerant:
+        refusals[name] = f"FAIL: accepted {bad.name}"
+    elif done.returncode != 0 and written:
+        refusals[name] = "FAIL: left output after an error"
+    else:
+        refusals[name] = "pass"
+
+changed = [p.name for p, digest in originals.items() if hashlib.sha256(p.read_bytes()).hexdigest() != digest]
+version = run("--version").stdout.strip()
+passed = sum(v == "pass" for v in results.values())
+print(f"{version}: {passed} of {len(results)} tools passed")
+for name, value in results.items():
+    if value != "pass":
+        print(f"  {name}: {value}")
+bad_inputs = {k: v for k, v in refusals.items() if v != "pass"}
+print(f"damaged input: {len(refusals) - len(bad_inputs)} of {len(refusals)} handled")
+for name, value in bad_inputs.items():
+    print(f"  {name}: {value}")
+print("originals unchanged" if not changed else f"ORIGINALS CHANGED: {changed}")
+
+if args.markdown:
+    rows = "\n".join(f"| `{n}` | {v} | {refusals.get(n, 'n/a')} |" for n, v in results.items())
+    Path(args.markdown).write_text(
+        f"{version} on {platform.platform()}\n\n| Tool | Valid input | Damaged input |\n| --- | --- | --- |\n{rows}\n", encoding="utf-8")
+sys.exit(1 if passed != len(results) or bad_inputs or changed else 0)

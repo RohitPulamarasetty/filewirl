@@ -1,6 +1,6 @@
 [package]
 name = "filewirl-studio"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.95"
 license = "Apache-2.0"
@@ -15,9 +15,11 @@ tauri-build = "=2.8.0"
 [dependencies]
 tauri = "=2.13.0"
 tauri-plugin-dialog = { version = "=2.7.3", default-features = false, features = ["xdg-portal"] }
+tauri-plugin-notification = "=2.8.1"
+tauri-plugin-single-instance = "=2.5.5"
 filewirl-core = { path = "../../../crates/core" }
 serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 uuid = { version = "=1.29.3", features = ["v4"] }
 image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "webp", "tiff", "bmp", "ico", "gif"] }
 base64 = "=0.22.1"

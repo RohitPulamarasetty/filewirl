@@ -1,14 +1,14 @@
 name: Desktop packages
 # Builds internal Windows and Linux installers from the shared Studio app and
-# uploads them as workflow artifacts. Nothing here is a release: the packages
+# adds them to a draft release when started by hand. Nothing here is published: the packages
 # are unsigned development builds. They get an install-and-launch smoke test,
 # which is not full acceptance testing. See docs/cross-platform.md.
 on:
   workflow_dispatch:
   pull_request:
-    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/build.rs", "scripts/check-update-upgrade.py", "scripts/test-installed-app.py"]
+    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/build.rs", "apps/studio/src-tauri/windows/**", "apps/studio/src-tauri/linux/**", "scripts/check-update-upgrade.py", "scripts/test-installed-app.py", "scripts/sweep-all-tools.py"]
 permissions:
-  contents: read
+  contents: write # draft releases for internal installers
 concurrency:
   group: desktop-packages-${{ github.ref }}
   cancel-in-progress: true
@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 60
     env:
       # Used only to check outputs in CI; never shipped.
-      VERIFY_LIBRARIES: pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2
+      VERIFY_LIBRARIES: pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography
     defaults:
       run:
         shell: bash
@@ -119,6 +119,8 @@ jobs:
           sudo apt-get install -y ./out/*.deb
           dpkg -L filewirl-studio | grep -E 'filewirl-(studio|engine)$'
           /usr/bin/filewirl-engine --version
+          test -f /usr/share/kio/servicemenus/filewirl-wirl.desktop
+          grep -q -- '--wirl' /usr/share/applications/*ilewirl*.desktop
           python3 -c "import wave; w=wave.open('tone.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes(bytes(88200)); w.close()"
           mkdir -p made && /usr/bin/filewirl-engine tool audio-convert tone.wav --to mp3 --output-dir made
           test -s made/*.mp3
@@ -141,6 +143,10 @@ jobs:
           # The installer may start the app itself; stop it so the check below is deterministic.
           Get-Process filewirl-studio -ErrorAction SilentlyContinue | Stop-Process -Force
           & "$dir/filewirl-engine.exe" --version
+          $verb = 'Registry::HKEY_CURRENT_USER\Software\Classes\*\shell\FilewirlWirl\command'
+          $sendTo = Join-Path $env:APPDATA 'Microsoft\Windows\SendTo\Filewirl quick actions.lnk'
+          if (-not (Test-Path -LiteralPath $verb)) { throw 'The Explorer menu entry is missing' }
+          if (-not (Test-Path $sendTo)) { throw 'The Send to entry is missing' }
           python -c "import wave; w=wave.open('tone.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes(bytes(88200)); w.close()"
           New-Item -ItemType Directory made | Out-Null
           & "$dir/filewirl-engine.exe" tool audio-convert tone.wav --to mp3 --output-dir made
@@ -153,6 +159,8 @@ jobs:
           Start-Process -FilePath "$dir/uninstall.exe" -ArgumentList '/S' -Wait
           Start-Sleep 5
           if (Test-Path "$dir/filewirl-studio.exe") { throw 'Uninstall left the application behind' }
+          if (Test-Path -LiteralPath $verb) { throw 'Uninstall left the Explorer menu entry' }
+          if (Test-Path $sendTo) { throw 'Uninstall left the Send to entry' }
       # Real processing through the installed packages, checked by independent
       # libraries that exist only on this runner. These steps install and remove
       # the package themselves.
@@ -164,6 +172,7 @@ jobs:
         run: |
           sudo apt-get install -y ./out/*.deb
           "$RUNNER_TEMP/verify/bin/python" scripts/test-installed-app.py --engine /usr/bin/filewirl-engine
+          "$RUNNER_TEMP/verify/bin/python" scripts/sweep-all-tools.py --engine /usr/bin/filewirl-engine
           sudo apt-get remove -y filewirl-studio
           mkdir "$RUNNER_TEMP/appimage" && cp out/*.AppImage "$RUNNER_TEMP/appimage/app" && chmod +x "$RUNNER_TEMP/appimage/app"
           (cd "$RUNNER_TEMP/appimage" && ./app --appimage-extract >/dev/null)
@@ -189,22 +198,29 @@ jobs:
           Get-Process filewirl-studio -ErrorAction SilentlyContinue | Stop-Process -Force
           & "$env:RUNNER_TEMP/verify/Scripts/python" scripts/test-installed-app.py --engine "$dir/filewirl-engine.exe" --studio "$dir/filewirl-studio.exe"
           $code = $LASTEXITCODE
+          $env:PYTHONUTF8 = '1'
+          & "$env:RUNNER_TEMP/verify/Scripts/python" scripts/sweep-all-tools.py --engine "$dir/filewirl-engine.exe"
+          if ($LASTEXITCODE -ne 0) { $code = $LASTEXITCODE }
           Start-Process -FilePath "$dir/uninstall.exe" -ArgumentList '/S' -Wait
           exit $code
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: filewirl-studio-${{ matrix.triple }}
-          path: out/*
-          retention-days: 14
-      # LGPL: the exact sources travel with any build that contains the engine.
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: runner.os == 'Linux'
-        with:
-          name: filewirl-media-engine-sources
-          path: |
-            media-sources/*
-            scripts/build-media-engine.sh
-          retention-days: 14
+      # The repository is public, so workflow artifacts are too. Installers carry
+      # the internal "extended" media engine, so they go only to a draft release,
+      # which collaborators alone can see. Runs started by hand only.
+      - name: Add the installers to the internal draft release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="internal-${GITHUB_SHA::7}"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --prerelease --target "$GITHUB_SHA" \
+            --title "Internal build ${GITHUB_SHA::7}" --notes "Unsigned internal test build of commit $GITHUB_SHA. Do not publish." || true
+          mv out/SHA256SUMS.txt "out/SHA256SUMS-${{ matrix.triple }}.txt"
+          files=(out/*)
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            tar -czf media-engine-sources.tar.gz media-sources scripts/build-media-engine.sh
+            files+=(media-engine-sources.tar.gz)
+          fi
+          gh release upload "$tag" "${files[@]}" --clobber
 
   # Real packaged upgrades: an old and a new build made with the test-only
   # update-testing feature and a signing key that exists only for this job.

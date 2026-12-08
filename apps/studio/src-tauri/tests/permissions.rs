@@ -51,6 +51,7 @@ fn every_invoked_command_is_registered_listed_and_granted() {
     assert!(names.len() > 40, "found only {names:?}");
     let build = fs::read_to_string(root.join("build.rs")).unwrap();
     let capability = fs::read_to_string(root.join("capabilities/studio.json")).unwrap();
+    let wirl = fs::read_to_string(root.join("capabilities/wirl.json")).unwrap();
     let workspace = fs::read_to_string(root.join("src/workspace.rs")).unwrap();
     let handler = &workspace[workspace.find("generate_handler![").unwrap()..];
     let handler = &handler[..handler.find(']').unwrap()];
@@ -59,8 +60,14 @@ fn every_invoked_command_is_registered_listed_and_granted() {
         if !build.contains(&format!("\"{name}\"")) {
             problems.push(format!("{name}: missing from build.rs"));
         }
-        if !capability.contains(&format!("\"allow-{}\"", name.replace('_', "-"))) {
-            problems.push(format!("{name}: not granted in capabilities/studio.json"));
+        // The radial window has its own, smaller grant.
+        let granted = if name.starts_with("wirl_") {
+            &wirl
+        } else {
+            &capability
+        };
+        if !granted.contains(&format!("\"allow-{}\"", name.replace('_', "-"))) {
+            problems.push(format!("{name}: not granted to its window"));
         }
         if !handler
             .split(|c: char| !(c.is_alphanumeric() || c == '_'))

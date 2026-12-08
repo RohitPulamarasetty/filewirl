@@ -1,0 +1,15 @@
+{
+  "identifier": "wirl-local",
+  "description": "The radial menu: it names positions, never paths.",
+  "windows": [
+    "wirl"
+  ],
+  "permissions": [
+    "allow-wirl-load",
+    "allow-wirl-run",
+    "allow-wirl-cancel",
+    "allow-wirl-open-studio",
+    "allow-wirl-reveal",
+    "allow-wirl-close"
+  ]
+}

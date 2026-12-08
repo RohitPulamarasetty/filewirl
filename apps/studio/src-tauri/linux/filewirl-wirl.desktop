@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Service
+MimeType=all/allfiles;
+Actions=wirl;
+X-KDE-Priority=TopLevel
+
+[Desktop Action wirl]
+Name=Quick actions with Filewirl
+Icon=filewirl-studio
+Exec=filewirl-studio --wirl -- %F

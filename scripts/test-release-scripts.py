@@ -48,7 +48,8 @@ class VersionTests(unittest.TestCase):
     def test_a_single_stale_file_is_reported(self):
         tmp = self.copy()
         conf = tmp / "apps/studio/src-tauri/tauri.conf.json"
-        conf.write_text(conf.read_text().replace('"version": "0.1.0"', '"version": "0.0.9"'))
+        core = (ROOT / "VERSION").read_text().strip()
+        conf.write_text(conf.read_text().replace(f'"version": "{core}"', '"version": "0.0.9"'))
         problems = version.check(tmp)
         self.assertEqual(len(problems), 1)
         self.assertIn("tauri.conf.json", problems[0])

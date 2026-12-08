@@ -448,6 +448,33 @@
           "icon": "image",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-video-thumbnail\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0284c7\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-video-thumbnail)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"5.6\" width=\"14.4\" height=\"12.8\" rx=\"2.2\" fill=\"#fff\" fill-opacity=\".3\" stroke=\"none\" /> <path d=\"m5.4 16.6 4.2-4.4 3 3 2.2-2.2 3.8 3.8\" /> <circle cx=\"15.2\" cy=\"9.4\" r=\"1.6\" fill=\"#fff\" stroke=\"none\" /></g></svg>",
           "short": "Save a thumbnail or frames as JPG or PNG."
+        },
+        {
+          "id": "video-split",
+          "name": "Split video",
+          "description": "Cut a video into parts of equal length, in a new folder. Needs Filewirl’s media engine, which released builds do not include yet.",
+          "status": "source",
+          "short": "Cut a video into parts of equal length, in a new folder.",
+          "icon": "trim",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-video-split\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#db2777\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-video-split)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.6\" y=\"9.2\" width=\"14.8\" height=\"5.6\" rx=\"1.4\" stroke-opacity=\".55\" /> <rect x=\"8.2\" y=\"9.2\" width=\"7.6\" height=\"5.6\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M8.2 6.4v11.2M15.8 6.4v11.2\" stroke-width=\"2\" /></g></svg>"
+        },
+        {
+          "id": "video-merge",
+          "name": "Join videos",
+          "description": "Put videos one after another in a single file. Needs Filewirl’s media engine, which released builds do not include yet.",
+          "status": "source",
+          "short": "Put videos one after another in a single file.",
+          "icon": "combine",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-video-merge\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#3d63dd\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-video-merge)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"4.8\" width=\"6.4\" height=\"14.4\" rx=\"1.6\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"12.8\" y=\"4.8\" width=\"6.4\" height=\"6.4\" rx=\"1.6\" fill=\"#fff\" fill-opacity=\".72\" stroke=\"none\" /> <rect x=\"12.8\" y=\"12.8\" width=\"6.4\" height=\"6.4\" rx=\"1.6\" fill=\"#fff\" fill-opacity=\".45\" stroke=\"none\" /></g></svg>"
+        },
+        {
+          "id": "video-gif-edit",
+          "name": "Edit a GIF",
+          "description": "Resize an animated GIF, change its speed, or use fewer frames and colours.",
+          "status": "source",
+          "short": "Resize an animated GIF, change its speed, or use fewer frames and colours.",
+          "icon": "frames",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-video-gif-edit\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0f9a8c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-video-gif-edit)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"7.6\" width=\"10.6\" height=\"9.2\" rx=\"1.6\" stroke-opacity=\".55\" /> <rect x=\"8.6\" y=\"5.2\" width=\"10.6\" height=\"9.2\" rx=\"1.6\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m12.8 7.8 3 2-3 2Z\" fill=\"#0f9a8c\" stroke=\"#0f9a8c\" stroke-width=\"1\" /></g></svg>"
         }
       ],
       "icon": "video",
@@ -463,7 +490,7 @@
         {
           "id": "audio-convert",
           "name": "Convert audio",
-          "description": "Read MP3, M4A, AAC, WAV, FLAC, OGG Vorbis, AIFF and CAF. Save WAV everywhere; FLAC, M4A (AAC), Apple Lossless, AIFF and CAF use the encoders built into macOS. MP3 and Opus output are not offered.",
+          "description": "Read MP3, M4A, AAC, WAV, FLAC, OGG Vorbis, AIFF and CAF. Save WAV everywhere; FLAC, M4A (AAC), Apple Lossless, AIFF and CAF use the encoders built into macOS. MP3 and Opus output need Filewirl’s media engine, which released builds do not include yet.",
           "status": "source",
           "icon": "audio",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-audio-convert\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0d9488\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-audio-convert)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5.4 10.6v2.8M8.4 8.2v7.6M11.4 5.6v12.8M14.4 8.8v6.4M17.4 7.4v9.2M20 10.8v2.4\" stroke-width=\"2\" /></g></svg>",
@@ -504,6 +531,24 @@
           "icon": "adjust",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-audio-normalize\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#d9468f\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-audio-normalize)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"6\" /> <path d=\"M12 6a6 6 0 0 1 0 12Z\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M12 3.6v.6M12 19.8v.6M3.6 12h.6M19.8 12h.6\" stroke-opacity=\".55\" /></g></svg>",
           "short": "Even out loudness or change the volume."
+        },
+        {
+          "id": "audio-split",
+          "name": "Split audio",
+          "description": "Cut a recording into parts of equal length, in a new folder.",
+          "status": "source",
+          "short": "Cut a recording into parts of equal length, in a new folder.",
+          "icon": "trim",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-audio-split\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#db2777\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-audio-split)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.6\" y=\"9.2\" width=\"14.8\" height=\"5.6\" rx=\"1.4\" stroke-opacity=\".55\" /> <rect x=\"8.2\" y=\"9.2\" width=\"7.6\" height=\"5.6\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M8.2 6.4v11.2M15.8 6.4v11.2\" stroke-width=\"2\" /></g></svg>"
+        },
+        {
+          "id": "audio-tags",
+          "name": "Edit audio tags",
+          "description": "Change the title, artist, album and other tags in copies, without re-encoding. Needs Filewirl’s media engine, which released builds do not include yet.",
+          "status": "source",
+          "short": "Change the title, artist, album and other tags in copies, without re-encoding.",
+          "icon": "metadata",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-audio-tags\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#39486a\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-audio-tags)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 18.8s-5-4.7-5-8.3a5 5 0 0 1 10 0c0 3.6-5 8.3-5 8.3Z\" fill=\"#fff\" fill-opacity=\".3\" /> <circle cx=\"12\" cy=\"10.5\" r=\"1.7\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m5.6 5.6 12.8 12.8\" stroke=\"#ff7b7f\" stroke-width=\"2\" /></g></svg>"
         }
       ],
       "icon": "audio",
@@ -715,6 +760,15 @@
           "icon": "preview",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-archive-preview\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0ea5e9\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-archive-preview)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.4 12s2.8-5.2 7.6-5.2 7.6 5.2 7.6 5.2-2.8 5.2-7.6 5.2S4.4 12 4.4 12Z\" fill=\"#fff\" fill-opacity=\".3\" /> <circle cx=\"12\" cy=\"12\" r=\"2.6\" fill=\"#fff\" stroke=\"none\" /></g></svg>",
           "short": "See what’s inside before you extract."
+        },
+        {
+          "id": "archive-test",
+          "name": "Check an archive",
+          "description": "Read a ZIP, 7Z or TAR archive end to end and report any damage.",
+          "status": "source",
+          "short": "Read a ZIP, 7Z or TAR archive end to end and report any damage.",
+          "icon": "archive",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-archive-test\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#a16207\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-archive-test)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5.2\" y=\"5\" width=\"13.6\" height=\"14\" rx=\"2\" fill=\"#fff\" fill-opacity=\".3\" stroke=\"none\" /> <path d=\"M12 5.4v2m0 1.4v2m0 1.4v2\" stroke-width=\"2.2\" /> <rect x=\"10.4\" y=\"14.4\" width=\"3.2\" height=\"3.6\" rx=\".8\" fill=\"#fff\" stroke=\"none\" /></g></svg>"
         }
       ],
       "icon": "archive",
@@ -957,7 +1011,7 @@
         {
           "id": "flow-tray",
           "name": "System tray and menu bar",
-          "description": "Native macOS menu-bar entry point; other platform hosts are planned.",
+          "description": "Native macOS menu-bar entry point; Wirl for Windows and Linux is in development.",
           "status": "development",
           "icon": "menubar",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-flow-tray\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#64748b\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-flow-tray)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.6\" y=\"5.4\" width=\"14.8\" height=\"13.2\" rx=\"2\" stroke-opacity=\".55\" /> <path d=\"M4.8 8.8h14.4\" /> <rect x=\"11.6\" y=\"10.6\" width=\"6.4\" height=\"6\" rx=\"1.2\" fill=\"#fff\" stroke=\"none\" /></g></svg>",
@@ -2244,14 +2298,14 @@
     {
       "id": "archive-extract",
       "title": "Extract an archive",
-      "description": "Unpack ZIP, 7Z, TAR, GZ, BZ2 and XZ files into a new folder, safely.",
+      "description": "Browse ZIP, 7Z and TAR contents, then unpack everything or only what you pick.",
       "group": "Archives",
       "category": "archives",
       "categories": [
         "archives"
       ],
       "icon": "folder",
-      "keywords": "unzip extract unpack decompress zip tar gz tgz open archive",
+      "keywords": "unzip extract unpack decompress zip tar gz tgz open archive list contents browse select files",
       "input_formats": [
         "zip",
         "7z",
@@ -2267,6 +2321,35 @@
       "animation": "any",
       "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-archive-extract\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#d97706\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-archive-extract)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.8 7.4a1.6 1.6 0 0 1 1.6-1.6h3.4l1.8 2h6a1.6 1.6 0 0 1 1.6 1.6v7.8a1.6 1.6 0 0 1-1.6 1.6H6.4a1.6 1.6 0 0 1-1.6-1.6Z\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M9.4 13.2h5.2\" stroke=\"#d97706\" stroke-width=\"1.5\" /></g></svg>",
       "output": "A new folder"
+    },
+    {
+      "id": "archive-test",
+      "title": "Check an archive",
+      "description": "Read a ZIP, 7Z or TAR archive end to end and report any damage.",
+      "group": "Archives",
+      "category": "archives",
+      "categories": [
+        "archives"
+      ],
+      "icon": "checksum",
+      "keywords": "test check verify integrity damaged corrupt broken zip 7z tar archive crc",
+      "input_formats": [
+        "zip",
+        "7z",
+        "tar",
+        "tar.gz",
+        "tar.bz2",
+        "tar.xz",
+        "gz",
+        "bz2",
+        "xz"
+      ],
+      "output_formats": [
+        "txt"
+      ],
+      "animation": "any",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-archive-test\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#4d7c0f\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-archive-test)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4.8 18 7v4.6c0 3.6-2.6 6.3-6 7.4-3.4-1.1-6-3.8-6-7.4V7Z\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m9.3 11.9 1.9 1.9 3.6-3.8\" stroke=\"#4d7c0f\" stroke-width=\"1.8\" /></g></svg>",
+      "output": "Text"
     },
     {
       "id": "archive-convert",
@@ -2302,14 +2385,14 @@
     {
       "id": "audio-convert",
       "title": "Convert audio",
-      "description": "Convert, trim, change volume, normalise, fade and resample audio.",
+      "description": "Convert, trim, change speed or volume, remove silence, fade and resample audio.",
       "group": "Audio",
       "category": "audio",
       "categories": [
         "audio"
       ],
       "icon": "audio",
-      "keywords": "mp3 wav flac m4a aac alac aiff ogg convert audio music sound trim cut normalize volume fade sample rate mono stereo",
+      "keywords": "mp3 wav flac m4a aac alac aiff ogg convert audio music sound trim cut normalize volume fade sample rate mono stereo speed faster slower tempo remove silence pauses",
       "input_formats": [
         "mp3",
         "m4a",
@@ -2382,16 +2465,80 @@
       "output": "WAV, FLAC, MP3, OPUS, M4A (AAC), Apple Lossless, AAC, AIFF, CAF"
     },
     {
+      "id": "audio-split",
+      "title": "Split audio",
+      "description": "Cut a recording into parts of equal length, in a new folder.",
+      "group": "Audio",
+      "category": "audio",
+      "categories": [
+        "audio"
+      ],
+      "icon": "split",
+      "keywords": "split cut divide audio mp3 podcast recording into parts chunks segments minutes",
+      "input_formats": [
+        "mp3",
+        "m4a",
+        "aac",
+        "wav",
+        "flac",
+        "ogg",
+        "aiff",
+        "caf",
+        "mp4",
+        "mov",
+        "m4v",
+        "mkv",
+        "webm"
+      ],
+      "output_formats": [
+        "wav",
+        "flac",
+        "mp3",
+        "opus",
+        "m4a",
+        "alac",
+        "aac",
+        "aiff",
+        "caf"
+      ],
+      "animation": "any",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-audio-split\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0d7f8c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-audio-split)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"4.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"12.8\" y=\"4.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".72\" stroke=\"none\" /> <rect x=\"4.8\" y=\"12.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".72\" stroke=\"none\" /> <rect x=\"12.8\" y=\"12.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".45\" stroke=\"none\" /></g></svg>",
+      "output": "WAV, FLAC, MP3, OPUS, M4A (AAC), Apple Lossless, AAC, AIFF, CAF"
+    },
+    {
+      "id": "audio-tags",
+      "title": "Edit audio tags",
+      "description": "Change the title, artist, album and other tags in copies, without re-encoding.",
+      "group": "Audio",
+      "category": "audio",
+      "categories": [
+        "audio"
+      ],
+      "icon": "metadata",
+      "keywords": "audio tags id3 metadata title artist album genre year track composer mp3 m4a flac edit music info",
+      "input_formats": [
+        "mp3",
+        "m4a",
+        "flac",
+        "ogg",
+        "opus"
+      ],
+      "output_formats": [],
+      "animation": "any",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-audio-tags\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#39486a\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-audio-tags)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 18.8s-5-4.7-5-8.3a5 5 0 0 1 10 0c0 3.6-5 8.3-5 8.3Z\" fill=\"#fff\" fill-opacity=\".3\" /> <circle cx=\"12\" cy=\"10.5\" r=\"1.7\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m5.6 5.6 12.8 12.8\" stroke=\"#ff7b7f\" stroke-width=\"2\" /></g></svg>",
+      "output": "A tagged copy in the same format"
+    },
+    {
       "id": "video-convert",
       "title": "Convert video",
-      "description": "Convert, compress, resize, crop, rotate or trim video, or make a GIF.",
+      "description": "Convert, compress, resize, crop, reshape, rotate or trim video, or make a GIF.",
       "group": "Video",
       "category": "video",
       "categories": [
         "video"
       ],
       "icon": "video",
-      "keywords": "mp4 mov m4v webm mkv avi gif video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut crop rotate flip frame rate",
+      "keywords": "mp4 mov m4v webm mkv avi gif video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut crop rotate flip frame rate bitrate aspect ratio square vertical widescreen",
       "input_formats": [
         "mp4",
         "mov",
@@ -2412,6 +2559,89 @@
       "animation": "any",
       "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-video-convert\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#6d28d9\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-video-convert)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.6\" y=\"6.4\" width=\"11\" height=\"11.2\" rx=\"2\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m15.6 10.6 3.8-2.2v7.2l-3.8-2.2\" /> <path d=\"m8.8 9.6 3.4 2.4-3.4 2.4Z\" fill=\"#6d28d9\" stroke=\"#6d28d9\" stroke-width=\"1\" /></g></svg>",
       "output": "MP4, MOV, M4V, WEBM, MKV, GIF"
+    },
+    {
+      "id": "video-split",
+      "title": "Split video",
+      "description": "Cut a video into parts of equal length, in a new folder.",
+      "group": "Video",
+      "category": "video",
+      "categories": [
+        "video"
+      ],
+      "icon": "split",
+      "keywords": "split cut divide video into parts clips segments minutes story status",
+      "input_formats": [
+        "mp4",
+        "mov",
+        "m4v",
+        "3gp",
+        "mkv",
+        "webm",
+        "avi"
+      ],
+      "output_formats": [
+        "mp4",
+        "mov",
+        "m4v",
+        "webm",
+        "mkv"
+      ],
+      "animation": "any",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-video-split\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0d7f8c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-video-split)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"4.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"12.8\" y=\"4.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".72\" stroke=\"none\" /> <rect x=\"4.8\" y=\"12.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".72\" stroke=\"none\" /> <rect x=\"12.8\" y=\"12.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".45\" stroke=\"none\" /></g></svg>",
+      "output": "MP4, MOV, M4V, WEBM, MKV"
+    },
+    {
+      "id": "video-merge",
+      "title": "Join videos",
+      "description": "Put videos one after another in a single file.",
+      "group": "Video",
+      "category": "video",
+      "categories": [
+        "video"
+      ],
+      "icon": "pdf-merge",
+      "keywords": "join merge combine concatenate append videos clips together",
+      "input_formats": [
+        "mp4",
+        "mov",
+        "m4v",
+        "3gp",
+        "mkv",
+        "webm",
+        "avi"
+      ],
+      "output_formats": [
+        "mp4",
+        "mov",
+        "m4v",
+        "webm",
+        "mkv"
+      ],
+      "animation": "any",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-video-merge\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#c2410c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-video-merge)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"5\" width=\"5.8\" height=\"7.4\" rx=\"1.1\" stroke-opacity=\".7\" /> <rect x=\"13.4\" y=\"5\" width=\"5.8\" height=\"7.4\" rx=\"1.1\" stroke-opacity=\".7\" /> <path d=\"M7.7 12.4v1.4a2 2 0 0 0 2 2H12m4.3-3.4v1.4a2 2 0 0 1-2 2H12m0 0v3.4m-1.6-1.6L12 19.4l1.6-1.6\" /></g></svg>",
+      "output": "MP4, MOV, M4V, WEBM, MKV"
+    },
+    {
+      "id": "video-gif-edit",
+      "title": "Edit a GIF",
+      "description": "Resize an animated GIF, change its speed, or use fewer frames and colours.",
+      "group": "Video",
+      "category": "video",
+      "categories": [
+        "video"
+      ],
+      "icon": "frames",
+      "keywords": "animated gif resize optimise optimize compress smaller speed faster slower frame rate colours colors",
+      "input_formats": [
+        "gif"
+      ],
+      "output_formats": [
+        "gif"
+      ],
+      "animation": "any",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-video-gif-edit\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0f9a8c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-video-gif-edit)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"7.6\" width=\"10.6\" height=\"9.2\" rx=\"1.6\" stroke-opacity=\".55\" /> <rect x=\"8.6\" y=\"5.2\" width=\"10.6\" height=\"9.2\" rx=\"1.6\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m12.8 7.8 3 2-3 2Z\" fill=\"#0f9a8c\" stroke=\"#0f9a8c\" stroke-width=\"1\" /></g></svg>",
+      "output": "GIF"
     },
     {
       "id": "video-frames",

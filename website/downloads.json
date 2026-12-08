@@ -33,7 +33,7 @@
       "name": "Windows",
       "icon": "assets/icons/windows11.svg",
       "description": "The Windows installer for Filewirl.",
-      "unavailable": "Filewirl for Windows is in development. This page will list the installer as soon as one is published.",
+      "unavailable": "Filewirl for Windows x64 is in testing. There is no public installer yet; this page will list one once it is published.",
       "requirements": "",
       "install": [
         ["Run the installer.", "Open the downloaded file and follow the prompts."],
@@ -46,7 +46,7 @@
       "name": "Linux",
       "icon": "assets/icons/linux.svg",
       "description": "The Linux download for Filewirl.",
-      "unavailable": "Filewirl for Linux is in development. This page will list the download as soon as one is published.",
+      "unavailable": "Filewirl for Linux x64 is in testing. There is no public download yet; this page will list one once it is published.",
       "requirements": "",
       "install": [
         ["Allow it to run.", "Right-click the downloaded file, open Properties and allow it to run as a program."],

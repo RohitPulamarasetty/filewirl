@@ -4,5 +4,10 @@ export default defineConfig({
   plugins: [svelte()],
   clearScreen: false,
   server: { port: 4174, strictPort: true },
-  build: { target: "es2022", sourcemap: false },
+  build: {
+    target: "es2022",
+    sourcemap: false,
+    // Studio and the small Windows/Linux Wirl window.
+    rolldownOptions: { input: ["index.html", "wirl.html"] },
+  },
 });
