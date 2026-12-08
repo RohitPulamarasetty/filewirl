@@ -99,6 +99,7 @@ export async function checkForUpdates() {
     updates.checking = false;
   }
   const r = updates.result;
+  if (r?.newer && r.latest) void invoke("notify_update", { tag: r.latest.tag })?.catch(() => {});
   if (updates.mode === "auto" && r?.newer && r.installable && !updates.staged) {
     await downloadUpdate(true);
   }
