@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
+import { chooseOption, chosenOption, offeredOptions } from "./choose-option.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
@@ -98,29 +99,29 @@ try {
   // Merge and clean choose their output by delimiter, which the engine reads.
   await open("Clean CSV", "csv");
   assert.equal("delimiter" in (await run()), false, "CSV keeps its own delimiter");
-  await saveAs.selectOption("tsv");
+  await chooseOption(saveAs, "tsv");
   assert.deepEqual(await run(), { delimiter: "tab", trim: true, dedupe: true, drop_empty: true });
   await open("Merge CSV files", "tsv");
-  assert.equal(await saveAs.inputValue(), "tsv", "TSV input stays TSV");
-  await saveAs.selectOption("csv");
+  assert.equal(await chosenOption(saveAs), "tsv", "TSV input stays TSV");
+  await chooseOption(saveAs, "csv");
   assert.equal((await run()).delimiter, ",");
   await open("Split CSV", "csv");
   assert.equal(await saveAs.count(), 0, "parts keep their format");
 
   // Text output from a spreadsheet carries the chosen line endings.
   await open("Convert spreadsheets", "xlsx");
-  await saveAs.selectOption("txt");
+  await chooseOption(saveAs, "txt");
   assert.equal(await settings.getByLabel("Line endings").isVisible(), false, "Advanced starts closed");
   await advanced();
-  await settings.getByLabel("Line endings").selectOption("crlf");
+  await chooseOption(settings.getByLabel("Line endings"), "crlf");
   assert.equal((await run()).line_endings, "crlf");
 
   // Layout controls appear only for formats that use them.
   await open("Convert data files", "json");
-  await saveAs.selectOption("yaml");
+  await chooseOption(saveAs, "yaml");
   assert.equal(await settings.getByRole("radiogroup", { name: "Layout" }).count(), 0);
   assert.equal("pretty" in (await run()), false);
-  await saveAs.selectOption("xml");
+  await chooseOption(saveAs, "xml");
   // A text input can be read before converting.
   await page.getByRole("region", { name: "Contents of one.json" }).getByText("contents of a").waitFor();
   await settings.getByRole("radiogroup", { name: "Layout" }).waitFor();
@@ -128,11 +129,11 @@ try {
 
   // TAR compresses nothing; Reset restores the opening settings.
   await open("Create an archive", "csv");
-  await saveAs.selectOption("tar");
+  await chooseOption(saveAs, "tar");
   assert.equal(await settings.getByLabel("Compression").count(), 0);
   await settings.getByRole("button", { name: "Reset", exact: true }).click();
-  assert.equal(await saveAs.inputValue(), "zip");
-  assert.equal(await settings.getByLabel("Compression").inputValue(), "6");
+  assert.equal(await chosenOption(saveAs), "zip");
+  assert.equal(await chosenOption(settings.getByLabel("Compression")), "6");
 
   // A long settings panel keeps its action on screen.
   await open("Edit a table", "csv");
@@ -142,7 +143,7 @@ try {
 
   // Video: only writable formats, a keyboard trim bar and honest quality.
   await open("Convert video", "mkv");
-  assert.deepEqual(await saveAs.locator("option").evaluateAll((o) => o.map((x) => x.value)), ["mp4", "webm", "mkv", "gif"]);
+  assert.deepEqual(await offeredOptions(saveAs), ["mp4", "webm", "mkv", "gif"]);
   const preview = page.getByRole("group", { name: "Preview of one.mkv" });
   await preview.getByText("no still frame could be made").waitFor();
   const trimStart = preview.getByRole("slider", { name: "Trim start" });
@@ -156,21 +157,21 @@ try {
   assert.equal(sent.end, 85);
   assert.equal(sent.quality, "balanced");
   assert.equal("video_bitrate" in sent, false);
-  await settings.getByLabel("Quality").selectOption("custom");
+  await chooseOption(settings.getByLabel("Quality"), "custom");
   assert.equal(await settings.locator("button.run").isDisabled(), true, "a custom bitrate is required");
   await settings.getByLabel("Bitrate (kbps)").fill("4000");
   sent = await run();
   assert.deepEqual([sent.quality, sent.video_bitrate], ["high", 4000]);
 
   await open("Convert audio", "wav");
-  await saveAs.selectOption("mp3");
+  await chooseOption(saveAs, "mp3");
   assert.equal((await run()).bitrate, 256, "the default stays at high quality");
-  await settings.getByLabel("Quality").selectOption("smaller");
+  await chooseOption(settings.getByLabel("Quality"), "smaller");
   assert.equal((await run()).bitrate, 128);
 
   // Settings made for one tool do not follow into another.
   await advanced();
-  await settings.getByLabel("Channels").selectOption("1");
+  await chooseOption(settings.getByLabel("Channels"), "1");
   await open("Video to audio", "mp4", "extract audio from video");
   const fresh = await run();
   assert.equal("channels" in fresh, false);
@@ -186,8 +187,8 @@ try {
   await open("Convert video", "mkv");
   assert.equal("aspect" in (await run()), false);
   await advanced();
-  await settings.getByLabel("Aspect ratio").selectOption("1:1");
-  await settings.getByLabel("Fit by").selectOption("pad");
+  await chooseOption(settings.getByLabel("Aspect ratio"), "1:1");
+  await chooseOption(settings.getByLabel("Fit by"), "pad");
   sent = await run();
   assert.deepEqual([sent.aspect, sent.fit], ["1:1", "pad"]);
 
@@ -203,7 +204,7 @@ try {
 
   await open("Convert audio", "wav");
   await advanced();
-  await settings.getByLabel("Speed").selectOption("1.5");
+  await chooseOption(settings.getByLabel("Speed"), "1.5");
   await settings.getByLabel("Shorten silences").check();
   sent = await run();
   assert.deepEqual([sent.speed, sent.remove_silence, sent.silence_db, sent.silence_seconds], [1.5, true, -45, 0.7]);
@@ -215,10 +216,10 @@ try {
 
   await open("Edit a GIF", "gif", "resize gif");
   assert.deepEqual(await run(), {});
-  await settings.getByLabel("Width").selectOption("480");
-  await settings.getByLabel("Speed").selectOption("2");
+  await chooseOption(settings.getByLabel("Width"), "480");
+  await chooseOption(settings.getByLabel("Speed"), "2");
   await advanced();
-  await settings.getByLabel("Colours").selectOption("64");
+  await chooseOption(settings.getByLabel("Colours"), "64");
   assert.deepEqual(await run(), { size: 480, speed: 2, colors: 64 });
 
   // One file shows its tags; only what changed is written, "" removes.

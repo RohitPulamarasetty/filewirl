@@ -20,6 +20,7 @@
 </script>
 
 <script lang="ts">
+  import { explain } from "./errors";
   import { invoke } from "@tauri-apps/api/core";
   import { tick } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
@@ -111,7 +112,7 @@
       await invoke(command, args);
       error = "";
     } catch (e) {
-      error = String(e);
+      error = explain(e);
     }
   }
   async function remove(entry: HistoryEntry) {

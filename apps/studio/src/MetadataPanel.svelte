@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSelect from "./ChoiceSelect.svelte";
   import type { MetadataPolicy, MetadataReport } from "./metadata";
   let {
     open = $bindable(false),
@@ -38,15 +39,7 @@
 
 <details bind:open class="metadata-panel">
   <summary>Image metadata</summary>
-  <label class="input-row">
-    Inspect version<select bind:value={source} {disabled}>
-      <option value="original">Original</option>{#if savedAvailable}<option
-          value="saved"
-        >
-          Saved copy
-        </option>{/if}
-    </select>
-  </label>
+  <div class="input-row"><span aria-hidden="true">Inspect version</span><ChoiceSelect label="Inspect version" bind:value={source} disabled={disabled} options={[{ value: "original", label: "Original" }, ...(savedAvailable ? [{ value: "saved", label: "Saved copy" }] : [])]} /></div>
   <button
     class="choose watermark-picker"
     bind:this={inspectButton}

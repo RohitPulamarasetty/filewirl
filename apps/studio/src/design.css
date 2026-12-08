@@ -4120,3 +4120,25 @@ h1[tabindex="-1"]:focus,
   flex: none;
   opacity: 0.7;
 }
+
+/* ── Dropdowns in settings rows ─────────────────────────────────────────── */
+.studio .input-row > .choice-select {
+  flex: 0 1 auto;
+  min-width: min(150px, 100%);
+  max-width: 68%;
+}
+.studio .input-row.resize-method > .choice-select {
+  width: 100%;
+  max-width: 100%;
+}
+.studio .choice-select:not(.quiet) > button {
+  min-height: 34px;
+  padding: 0 var(--s-3);
+  border-color: var(--hairline-strong);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--fw-sunken) 55%, var(--fw-panel));
+  font-weight: 500;
+}
+.studio .choice-select > button:disabled {
+  opacity: 0.48;
+}

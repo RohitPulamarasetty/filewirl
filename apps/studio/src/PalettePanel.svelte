@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSelect from "./ChoiceSelect.svelte";
   import type { Palette } from "./palette";
   let {
     open = $bindable(false),
@@ -27,22 +28,8 @@
 
 <details bind:open class="palette-panel">
   <summary>Colour palette</summary>
-  <label class="input-row">
-    Palette source<select bind:value={source} {disabled}>
-      <option value="original">Original</option>{#if savedAvailable}<option
-          value="saved"
-        >
-          Saved copy
-        </option>{/if}
-    </select>
-  </label>
-  <label class="input-row">
-    Palette size<select bind:value={colours} {disabled}>
-      {#each [1, 3, 5, 8, 12, 16] as count}<option value={count}>
-          {count} colours
-        </option>{/each}
-    </select>
-  </label>
+  <div class="input-row"><span aria-hidden="true">Palette source</span><ChoiceSelect label="Palette source" bind:value={source} disabled={disabled} options={[{ value: "original", label: "Original" }, ...(savedAvailable ? [{ value: "saved", label: "Saved copy" }] : [])]} /></div>
+  <div class="input-row"><span aria-hidden="true">Palette size</span><ChoiceSelect label="Palette size" bind:value={colours} disabled={disabled} options={[...([1, 3, 5, 8, 12, 16]).map((count) => ({ value: count, label: `${count} colours` }))]} /></div>
   <button
     class="choose watermark-picker"
     bind:this={extractButton}

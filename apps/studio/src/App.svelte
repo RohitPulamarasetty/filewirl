@@ -39,8 +39,10 @@
   import { resetToolPrefs, toolPrefs, noteUse, POPULAR } from "./toolPrefs.svelte";
   import { onMount, tick } from "svelte";
   import { version as appVersion } from "../package.json";
-  import { updates, loadUpdates, dismissRelease, openPage, pendingRelease } from "./updates.svelte";
+  import { updates, loadUpdates, dismissRelease, remindLater, openPage, pendingRelease } from "./updates.svelte";
   import UpdatePanel from "./UpdatePanel.svelte";
+  import ConfirmDialog from "./ConfirmDialog.svelte";
+  import { ask } from "./dialog.svelte";
   import DesktopSettings from "./DesktopSettings.svelte";
   import PerformancePanel from "./PerformancePanel.svelte";
   import Onboarding from "./Onboarding.svelte";
@@ -2323,7 +2325,8 @@
           <section class="update-note" aria-label="Update available">
             <span class="update-dot" aria-hidden="true"></span>
             <p><strong>{release.name}</strong> is available. You have {updates.result?.current}.</p>
-            <button class="primary" onclick={()=>aboutDialog?.showModal()}>Update</button>
+            <button class="primary" onclick={()=>aboutDialog?.showModal()}>View update</button>
+            <button class="secondary" onclick={remindLater}>Remind me later</button>
             <button class="close-note" aria-label="Hide this update notice" onclick={()=>dismissRelease(release.tag)}>×</button>
           </section>
         {/if}
@@ -2418,7 +2421,7 @@
             <div class="pref-row"><div><strong>Find any tool</strong><p>Search understands everyday requests, such as “make this photo smaller” or “word to pdf”.</p></div>
               <button class="secondary" onclick={()=>{searchOpen=true;}}><kbd>{modKey}</kbd> <kbd>K</kbd> Search</button></div>
             <div class="pref-row"><div><strong>Favourite and recent tools</strong><p>{toolPrefs.favourites.length} favourite{toolPrefs.favourites.length===1?"":"s"} and {toolPrefs.recent.length} recently used, shown on Home.</p></div>
-              <button class="secondary" disabled={!toolPrefs.favourites.length&&!toolPrefs.recent.length} onclick={()=>{if(confirm("Forget your favourite and recently used tools? Your files and History are not affected."))resetToolPrefs();}}>Reset</button></div>
+              <button class="secondary" disabled={!toolPrefs.favourites.length&&!toolPrefs.recent.length} onclick={async()=>{if(await ask({title:"Forget favourites and recent tools?",body:"Your files and History are not affected.",action:"Forget",danger:true}))resetToolPrefs();}}>Reset</button></div>
           </section>
           <section class="pref-group" aria-labelledby="pref-appearance"><h2 id="pref-appearance">Appearance</h2>
             <div class="pref-row"><div><strong id="pref-theme">Theme</strong><p>{appearance === "system" ? "Following your computer’s appearance." : `Always ${appearance}.`}</p></div>
@@ -2861,17 +2864,7 @@
                     : "This profile cannot be converted safely yet."}
                 </p>{/if}
               {#if format === "gif"}
-                <label class="input-row">
-                  GIF transparency<select bind:value={gifAlpha}>
-                    <option value="threshold">Hard edges</option><option
-                      value="matte"
-                    >
-                      Matte background
-                    </option><option value="preserve">
-                      Keep binary transparency
-                    </option>
-                  </select>
-                </label>
+                <div class="input-row"><span aria-hidden="true">GIF transparency</span><ChoiceSelect label="GIF transparency" bind:value={gifAlpha} options={[{ value: "threshold", label: "Hard edges" }, { value: "matte", label: "Matte background" }, { value: "preserve", label: "Keep binary transparency" }]} /></div>
                 {#if gifAlpha === "threshold"}<label class="input-row">
                     Alpha cutoff<input
                       type="number"
@@ -2918,18 +2911,7 @@
                   </p>{/if}
               {/if}
               {#if format === "webp"}
-                <label class="input-row">
-                  WebP compression<select
-                    bind:value={webpCompression}
-                    onchange={() => (webpChosen = true)}
-                  >
-                    <option value="lossless">Lossless · exact pixels</option><option
-                      value="lossy"
-                    >
-                      Lossy · smaller, best for photos
-                    </option>
-                  </select>
-                </label>
+                <div class="input-row"><span aria-hidden="true">WebP compression</span><ChoiceSelect label="WebP compression" bind:value={webpCompression} onchange={() => (webpChosen = true)} options={[{ value: "lossless", label: "Lossless · exact pixels" }, { value: "lossy", label: "Lossy · smaller, best for photos" }]} /></div>
                 {#if webpCompression === "lossy"}<PresetChoice label="WebP quality" bind:value={webpQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />
                   <p class="help">
                     RGB values can change, even at quality 100. Alpha values
@@ -2975,26 +2957,12 @@
               {/if}
               <details class="edit-disclosure" bind:open={exportAdvanced}>
                 <summary>Advanced</summary>
-              <label class="input-row">
-                Colour profile<select bind:value={colourPolicy}>
-                  <option value="preserve">Keep original</option><option
-                    value="srgb"
-                  >
-                    Convert to sRGB
-                  </option>
-                </select>
-              </label>
+              <div class="input-row"><span aria-hidden="true">Colour profile</span><ChoiceSelect label="Colour profile" bind:value={colourPolicy} options={[{ value: "preserve", label: "Keep original" }, { value: "srgb", label: "Convert to sRGB" }]} /></div>
               {#if format === "jpeg"}<label class="input-row">
                   JPEG background<input type="color" bind:value={background} />
                 </label>{/if}
               {#if format === "png"}
-                <label class="input-row">
-                  PNG compression<select bind:value={pngCompression}>
-                    <option value="fast">Fast</option><option value="balanced">
-                      Balanced
-                    </option><option value="high">High effort</option>
-                  </select>
-                </label>
+                <div class="input-row"><span aria-hidden="true">PNG compression</span><ChoiceSelect label="PNG compression" bind:value={pngCompression} options={[{ value: "fast", label: "Fast" }, { value: "balanced", label: "Balanced" }, { value: "high", label: "High effort" }]} /></div>
                 <p class="help">
                   All levels retain pixel values. Higher effort may take longer.
                   Preview edits to compare the measured file size.
@@ -3098,23 +3066,10 @@
                 /> Crop image
               </label>
               {#if cropping}
-                <label class="input-row">
-                  Crop aspect<select
-                    bind:value={cropAspect}
-                    onchange={applyCropAspect}
-                  >
-                    <option value="free">Freeform</option>
-                    {#each Object.entries(cropRatios) as [name, ratio]}<option
-                        value={name}
-                        disabled={files.some(
+                <div class="input-row"><span aria-hidden="true">Crop aspect</span><ChoiceSelect label="Crop aspect" bind:value={cropAspect} onchange={applyCropAspect} options={[{ value: "free", label: "Freeform" }, ...(Object.entries(cropRatios)).map(([name, ratio]) => ({ value: name, label: name, disabled: files.some(
                           (f) =>
                             f.info.width < ratio[0] || f.info.height < ratio[1],
-                        )}
-                      >
-                        {name}
-                      </option>{/each}
-                  </select>
-                </label>
+                        ) }))]} /></div>
                 <p class="help">
                   Drag over the original, or enter pixels. Crop happens before
                   resize and rotation.
@@ -3180,14 +3135,7 @@
                 /> Resize image
               </label>
               {#if resize}
-                <label class="input-row resize-method">
-                  Resize method<select bind:value={resizeMode}>
-                    <option value="width">Maximum width</option>
-                    <option value="fit">Fit within bounds</option>
-                    <option value="exact">Exact dimensions</option>
-                    <option value="percent">Percentage</option>
-                  </select>
-                </label>
+                <div class="input-row resize-method"><span aria-hidden="true">Resize method</span><ChoiceSelect label="Resize method" bind:value={resizeMode} options={[{ value: "width", label: "Maximum width" }, { value: "fit", label: "Fit within bounds" }, { value: "exact", label: "Exact dimensions" }, { value: "percent", label: "Percentage" }]} /></div>
                 {#if resizeMode !== "percent"}
                   <div class="size-presets" role="group" aria-label="Common sizes">
                     {#each commonSizes as size}
@@ -3360,13 +3308,7 @@
                     bind:value={canvasHeight}
                   />
                 </label>
-                <label class="input-row">
-                  Image position<select bind:value={canvasAnchor}>
-                    {#each anchors as anchor}<option value={anchor}>
-                        {anchor.replaceAll("_", " ")}
-                      </option>{/each}
-                  </select>
-                </label>
+                <div class="input-row"><span aria-hidden="true">Image position</span><ChoiceSelect label="Image position" bind:value={canvasAnchor} options={[...(anchors).map((anchor) => ({ value: anchor, label: anchor.replaceAll("_", " ") }))]} /></div>
                 <label class="check">
                   <input type="checkbox" bind:checked={canvasTransparent} /> Transparent
                   canvas
@@ -3443,13 +3385,7 @@
                   />
                 </label>
                 {#if imageToolId==='watermark'}<AnchorPicker label="Text position" bind:value={watermarkAnchor}/>{/if}
-                <label class="input-row" hidden={imageToolId==='watermark'}>
-                  Text position<select bind:value={watermarkAnchor}>
-                    {#each anchors as anchor}<option value={anchor}>
-                        {anchor.replaceAll("_", " ")}
-                      </option>{/each}
-                  </select>
-                </label>
+                <div class="input-row" hidden={imageToolId==='watermark'}><span aria-hidden="true">Text position</span><ChoiceSelect label="Text position" bind:value={watermarkAnchor} options={[...(anchors).map((anchor) => ({ value: anchor, label: anchor.replaceAll("_", " ") }))]} /></div>
                 <label class="input-row">
                   Text margin (px)<input
                     type="number"
@@ -3508,13 +3444,7 @@
                   />
                 </label>
                 {#if imageToolId==='watermark'}<AnchorPicker label="Watermark position" bind:value={imageMarkAnchor}/>{/if}
-                <label class="input-row" hidden={imageToolId==='watermark'}>
-                  Watermark position<select bind:value={imageMarkAnchor}>
-                    {#each anchors as anchor}<option value={anchor}>
-                        {anchor.replaceAll("_", " ")}
-                      </option>{/each}
-                  </select>
-                </label>
+                <div class="input-row" hidden={imageToolId==='watermark'}><span aria-hidden="true">Watermark position</span><ChoiceSelect label="Watermark position" bind:value={imageMarkAnchor} options={[...(anchors).map((anchor) => ({ value: anchor, label: anchor.replaceAll("_", " ") }))]} /></div>
                 <label class="input-row">
                   Image margin (px)<input
                     type="number"
@@ -3566,15 +3496,7 @@
               </div>
               <details class="edit-disclosure" bind:open={exportOptionsOpen} hidden={imageToolId==="palette"}>
                 <summary>Export options</summary>
-              <label class="input-row">
-                Save new files<select bind:value={outputMode}>
-                  <option value="originals">Beside originals</option><option
-                    value="folder"
-                  >
-                    Selected folder
-                  </option>
-                </select>
-              </label>
+              <div class="input-row"><span aria-hidden="true">Save new files</span><ChoiceSelect label="Save new files" bind:value={outputMode} options={[{ value: "originals", label: "Beside originals" }, { value: "folder", label: "Selected folder" }]} /></div>
               {#if outputMode === "folder"}
                 <button
                   class="choose watermark-picker"
@@ -3616,15 +3538,7 @@
               {/if}
               </details>
               <div hidden={!["all","rotate"].includes(imageToolId)}>
-              <label class="input-row rotation">
-                Rotation<select bind:value={rotate}>
-                  <option value={0}>None</option><option value={90}>
-                    90° clockwise
-                  </option><option value={180}>180°</option><option value={270}>
-                    90° counterclockwise
-                  </option>
-                </select>
-              </label>
+              <div class="input-row rotation"><span aria-hidden="true">Rotation</span><ChoiceSelect label="Rotation" bind:value={rotate} options={[{ value: 0, label: "None" }, { value: 90, label: "90° clockwise" }, { value: 180, label: "180°" }, { value: 270, label: "90° counterclockwise" }]} /></div>
               <div class="flips">
                 <label class="check">
                   <input type="checkbox" bind:checked={flipH} /> Flip ↔
@@ -3768,6 +3682,7 @@
         readonly
         value={licenses}></textarea>{/if}
   </dialog>
+    <ConfirmDialog />
 </div>
 
 {#if dropState !== "idle"}

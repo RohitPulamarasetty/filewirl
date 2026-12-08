@@ -72,6 +72,7 @@
     {disabled}
     searchable
     value={value}
+    shown={quick.some((f) => f.value === value) ? "More formats" : undefined}
     options={formats.map((f) => ({
       value: f.value,
       label: f.label,

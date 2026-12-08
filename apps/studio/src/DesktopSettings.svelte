@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { explain } from "./errors";
   // Windows and Linux settings: notifications and file-manager entries.
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
@@ -28,7 +29,7 @@
       await invoke("notification_set", { preferences: next });
       preferences = next;
     } catch (e) {
-      problem = String(e);
+      problem = explain(e);
     }
   }
   async function integrate(on: boolean) {
@@ -36,7 +37,7 @@
     try {
       await invoke("integration_set", { enabled: on });
     } catch (e) {
-      problem = String(e);
+      problem = explain(e);
     }
     menus = await invoke("integration_status");
   }

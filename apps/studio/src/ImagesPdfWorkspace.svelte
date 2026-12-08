@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { explain } from "./errors";
+  import ChoiceSelect from "./ChoiceSelect.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import ImageThumbnail from "./ImageThumbnail.svelte";
   import { requestPreview } from "./previewClient";
@@ -28,7 +30,7 @@
   $effect(()=>{const input=items,settings=options,sig=signature;const run=++ticket;planning=true;layoutError="";pageIndex=0;
     if(!input.length||!formValid){pages=[];planning=false;plannedSignature=sig;return;}
     // Debounce numeric editing; stale geometry can never enable Save.
-    const timer=setTimeout(()=>{void invoke<Page[]>("image_pdf_layout",{items:input,options:settings}).then(result=>{if(run===ticket){pages=result;plannedSignature=sig;}}).catch(e=>{if(run===ticket){layoutError=String(e);pages=[];}}).finally(()=>{if(run===ticket)planning=false;});},120);
+    const timer=setTimeout(()=>{void invoke<Page[]>("image_pdf_layout",{items:input,options:settings}).then(result=>{if(run===ticket){pages=result;plannedSignature=sig;}}).catch(e=>{if(run===ticket){layoutError=explain(e);pages=[];}}).finally(()=>{if(run===ticket)planning=false;});},120);
     return()=>clearTimeout(timer);
   });
   $effect(()=>{const current=page;const selected=ordered;if(!current){previews={};return;}const controller=new AbortController();
@@ -42,10 +44,10 @@
   $effect(()=>{if(smoke&&valid&&!smokeStarted){smokeStarted=true;void tick().then(()=>makeButton?.click());}});
   function move(id:string,offset:number){if(busy)return;const list=[...order],index=list.indexOf(id),next=index+offset;if(next<0||next>=list.length)return;[list[index],list[next]]=[list[next],list[index]];order=list;status="Image order updated.";}
   function drop(id:string){if(!dragged||busy)return;const list=order.filter(x=>x!==dragged),target=list.indexOf(id);list.splice(target,0,dragged);order=list;dragged=null;status="Image order updated.";}
-  async function folder(){try{directory=await invoke("choose_output_directory");}catch(e){error=String(e);}}
-  async function make(){if(!valid||busy)return;const exportingSignature=signature;busy=true;error="";status="Preparing your PDF…";stage="waiting";completed=0;total=ordered.length;const progress=new Channel<{stage:string;completed?:number;total?:number}>();progress.onmessage=p=>{stage=p.stage;completed=p.completed??completed;total=p.total??total;status=stage==="validating"?"Checking the PDF and its images…":stage==="committing"?"Saving the verified result…":stage==="waiting"?"Waiting for another job…":`Preparing images · ${completed} of ${total}`;};try{saved=await invoke<Saved>("create_image_pdf",{items,options,outputDirectoryId:mode==="folder"?directory?.id:null,progress});savedSignature=exportingSignature;onsaved?.(saved);status=`${saved.pages} page${saved.pages===1?"":"s"} ready. Originals unchanged.`;}catch(e){error=String(e);status="No new result was published. Your originals are unchanged.";}finally{busy=false;stage="";}}
+  async function folder(){try{directory=await invoke("choose_output_directory");}catch(e){error=explain(e);}}
+  async function make(){if(!valid||busy)return;const exportingSignature=signature;busy=true;error="";status="Preparing your PDF…";stage="waiting";completed=0;total=ordered.length;const progress=new Channel<{stage:string;completed?:number;total?:number}>();progress.onmessage=p=>{stage=p.stage;completed=p.completed??completed;total=p.total??total;status=stage==="validating"?"Checking the PDF and its images…":stage==="committing"?"Saving the verified result…":stage==="waiting"?"Waiting for another job…":`Preparing images · ${completed} of ${total}`;};try{saved=await invoke<Saved>("create_image_pdf",{items,options,outputDirectoryId:mode==="folder"?directory?.id:null,progress});savedSignature=exportingSignature;onsaved?.(saved);status=`${saved.pages} page${saved.pages===1?"":"s"} ready. Originals unchanged.`;}catch(e){error=explain(e);status="No new result was published. Your originals are unchanged.";}finally{busy=false;stage="";}}
   async function cancel(){status="Stopping at a safe checkpoint…";await invoke("cancel_job");}
-  async function access(action:string){if(!saved)return;try{await invoke(action,{id:saved.id});}catch(e){error=String(e);}}
+  async function access(action:string){if(!saved)return;try{await invoke(action,{id:saved.id});}catch(e){error=explain(e);}}
 </script>
 <section class="heading"><div><p class="eyebrow">CREATE</p><h1 tabindex="-1">Images to PDF</h1><p>Arrange your images. Choose a page style. Save a new document.</p></div>{#if files.length}<div class="selection-bar"><span class="selection-count">{files.length} {files.length===1?"image":"images"} selected</span>{#if onclear}<button class="text-link" onclick={onclear} disabled={busy}>Clear</button>{/if}<button class="choose" onclick={()=>onchoose(true)} disabled={busy}>+ Add images</button></div>{/if}</section>
 {#if !files.length}
@@ -76,15 +78,15 @@
     </section>
     <section class="pdf-settings" aria-label="PDF settings"><fieldset disabled={busy}>
       <legend>Page layout</legend>
-      <label class="input-row">Export<select bind:value={separate}><option value={false}>One combined PDF</option><option value={true}>Individual PDFs in a folder</option></select></label>
-      <label class="input-row">Page size<select bind:value={paper}><option value="a4">A4</option><option value="a3">A3</option><option value="a5">A5</option><option value="letter">Letter</option><option value="legal">Legal</option><option value="image">Original image dimensions</option><option value="custom">Custom size</option></select></label>
+      <div class="input-row"><span aria-hidden="true">Export</span><ChoiceSelect label="Export" bind:value={separate} options={[{ value: false, label: "One combined PDF" }, { value: true, label: "Individual PDFs in a folder" }]} /></div>
+      <div class="input-row"><span aria-hidden="true">Page size</span><ChoiceSelect label="Page size" bind:value={paper} options={[{ value: "a4", label: "A4" }, { value: "a3", label: "A3" }, { value: "a5", label: "A5" }, { value: "letter", label: "Letter" }, { value: "legal", label: "Legal" }, { value: "image", label: "Original image dimensions" }, { value: "custom", label: "Custom size" }]} /></div>
       {#if paper==="custom"}<label class="input-row">Page width (mm)<input type="number" min="1" max="5080" bind:value={customWidth}/></label><label class="input-row">Page height (mm)<input type="number" min="1" max="5080" bind:value={customHeight}/></label>{/if}
-      <label class="input-row">Orientation<select bind:value={orientation}><option value="auto">Automatic</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
+      <div class="input-row"><span aria-hidden="true">Orientation</span><ChoiceSelect label="Orientation" bind:value={orientation} options={[{ value: "auto", label: "Automatic" }, { value: "portrait", label: "Portrait" }, { value: "landscape", label: "Landscape" }]} /></div>
       <label class="input-row">Margins (mm)<input type="number" min="0" max="5080" step="0.5" bind:value={margin}/></label>
-      <label class="input-row">Image fit<select bind:value={fit}><option value="fit">Fit entire image</option><option value="fill">Fill (crop edges)</option><option value="stretch">Stretch to fit</option></select></label>
+      <div class="input-row"><span aria-hidden="true">Image fit</span><ChoiceSelect label="Image fit" bind:value={fit} options={[{ value: "fit", label: "Fit entire image" }, { value: "fill", label: "Fill (crop edges)" }, { value: "stretch", label: "Stretch to fit" }]} /></div>
       <details class="edit-disclosure"><summary>More page options</summary>
         {#if !separate&&paper!=="image"}<label class="input-row">Images across<input type="number" min="1" max="65535" bind:value={columns}/></label><label class="input-row">Images down<input type="number" min="1" max="65535" bind:value={rows}/></label><label class="input-row">Spacing (mm)<input type="number" min="0" step="0.5" bind:value={gap}/></label>{/if}
-        <label class="input-row">Alignment<select bind:value={alignment}><option value="center">Centre</option><option value="top_left">Top left</option><option value="top">Top</option><option value="top_right">Top right</option><option value="left">Left</option><option value="right">Right</option><option value="bottom_left">Bottom left</option><option value="bottom">Bottom</option><option value="bottom_right">Bottom right</option></select></label>
+        <div class="input-row"><span aria-hidden="true">Alignment</span><ChoiceSelect label="Alignment" bind:value={alignment} options={[{ value: "center", label: "Centre" }, { value: "top_left", label: "Top left" }, { value: "top", label: "Top" }, { value: "top_right", label: "Top right" }, { value: "left", label: "Left" }, { value: "right", label: "Right" }, { value: "bottom_left", label: "Bottom left" }, { value: "bottom", label: "Bottom" }, { value: "bottom_right", label: "Bottom right" }]} /></div>
         <label class="input-row">Page background<input type="color" bind:value={background}/></label>
         {#if paper==="image"}<label class="input-row">Page scale (DPI)<input type="number" min="1" max="65535" bind:value={dpi}/></label><p class="help">DPI changes the physical page size, not image resolution.</p>{/if}
         <label class="check"><input type="checkbox" bind:checked={pageNumbers}/> Add page numbers</label>
@@ -92,7 +94,7 @@
         {#if lossy}<label class="input-row">JPEG quality<input type="number" min="1" max="100" bind:value={quality}/></label><p class="help">Image colours may change. Transparency stays lossless.</p>{:else}<p class="help">Lossless image storage keeps the decoded pixels. Images with supported colour profiles are converted to sRGB.</p>{/if}
         <label class="input-row">PDF title<input maxlength="1000" bind:value={title}/></label><label class="input-row">PDF author<input maxlength="1000" bind:value={author}/></label>
       </details>
-      <label class="input-row">Save PDF<select bind:value={mode}><option value="originals">Beside the first image</option><option value="folder">Selected folder</option></select></label>
+      <div class="input-row"><span aria-hidden="true">Save PDF</span><ChoiceSelect label="Save PDF" bind:value={mode} options={[{ value: "originals", label: "Beside the first image" }, { value: "folder", label: "Selected folder" }]} /></div>
       {#if mode==="folder"}<button class="crop-reset" onclick={folder}>{directory?`Change ${directory.name}`:"Choose output folder"}</button>{/if}
       <p class="help">Originals and existing files are never replaced. Source EXIF/GPS data is omitted. SVG text uses Filewirl Sans; outline text before import to keep exact lettering.</p>
     </fieldset>

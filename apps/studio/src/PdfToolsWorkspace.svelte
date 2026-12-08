@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { explain } from "./errors";
+  import ChoiceSelect from "./ChoiceSelect.svelte";
   import PresetChoice from "./PresetChoice.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { onMount, tick, untrack } from "svelte";
@@ -379,7 +381,7 @@
     try {
       accept(await invoke<Choice>("choose_pdfs", { append }));
     } catch (e) {
-      error = String(e);
+      error = explain(e);
       status = "";
     } finally {
       choosing = false;
@@ -398,7 +400,7 @@
       locked = locked.filter((l) => l.id !== entry.id);
       status = `${entry.name} is open.`;
     } catch (e) {
-      entry.error = String(e);
+      entry.error = explain(e);
       entry.password = "";
     } finally {
       entry.opening = false;
@@ -424,7 +426,7 @@
       error = "";
       status = "Selection cleared. Your files are unchanged.";
     } catch (e) {
-      error = String(e);
+      error = explain(e);
     }
   }
   async function remove(id: string) {
@@ -432,14 +434,14 @@
       sync(await invoke<PdfDocument[]>("remove_pdf", { id }));
       saved = null;
     } catch (e) {
-      error = String(e);
+      error = explain(e);
     }
   }
   async function folder() {
     try {
       directory = await invoke("choose_output_directory");
     } catch (e) {
-      error = String(e);
+      error = explain(e);
     }
   }
 
@@ -828,7 +830,7 @@
       await tick();
       savedCard?.scrollIntoView({ block: "nearest" });
     } catch (e) {
-      error = String(e);
+      error = explain(e);
       status = "Nothing was saved. Your originals are unchanged.";
     } finally {
       busy = false;
@@ -844,7 +846,7 @@
     try {
       await invoke(action, { id: saved.id });
     } catch (e) {
-      error = String(e);
+      error = explain(e);
     }
   }
   const change = $derived(saved && saved.source_bytes ? 1 - saved.bytes / saved.source_bytes : null);
@@ -1160,21 +1162,12 @@
           <label class="input-row">Confirm<input type="password" autocomplete="new-password" bind:value={confirm} /></label>
         {/if}
         {#if mode === "pdf-number"}
-          <label class="input-row">Style<select bind:value={numberStyle}>
-            <option value={"{n}"}>3</option>
-            <option value={"Page {n}"}>Page 3</option>
-            <option value={"{n} / {total}"}>3 / 12</option>
-            <option value={"Page {n} of {total}"}>Page 3 of 12</option>
-            <option value={"- {n} -"}>- 3 -</option>
-            <option value="custom">Custom…</option>
-          </select></label>
+          <div class="input-row"><span aria-hidden="true">Style</span><ChoiceSelect label="Style" bind:value={numberStyle} options={[{ value: "{n}", label: "3" }, { value: "Page {n}", label: "Page 3" }, { value: "{n} / {total}", label: "3 / 12" }, { value: "Page {n} of {total}", label: "Page 3 of 12" }, { value: "- {n} -", label: "- 3 -" }, { value: "custom", label: "Custom…" }]} /></div>
           {#if numberStyle === "custom"}
             <label class="input-row">Format<input bind:value={numberCustom} maxlength="200" placeholder={"Page {n} of {total}"} /></label>
             <p class="help">{"{n}"} is the page number and {"{total}"} the number of pages.</p>
           {/if}
-          <label class="input-row">Position<select bind:value={numberPosition}>
-            {#each stampPositions as [value, label]}<option {value}>{label}</option>{/each}
-          </select></label>
+          <div class="input-row"><span aria-hidden="true">Position</span><ChoiceSelect label="Position" bind:value={numberPosition} options={[...(stampPositions).map(([value, label]) => ({ value: value, label: label }))]} /></div>
           <label class="pdf-quality">Size<input type="range" min="6" max="48" bind:value={numberSize} /><output>{numberSize} pt</output></label>
           <label class="input-row">Start at<input type="number" min="0" bind:value={numberStart} /></label>
           <label class="check"><input type="checkbox" bind:checked={skipFirst} /> Don’t number the first page</label>
@@ -1184,9 +1177,7 @@
           <label class="pdf-quality">Size<input type="range" min="12" max="200" bind:value={markSize} /><output>{markSize} pt</output></label>
           <label class="pdf-quality">Opacity<input type="range" min="5" max="100" bind:value={markOpacity} /><output>{markOpacity}%</output></label>
           <label class="check"><input type="checkbox" bind:checked={markDiagonal} /> Diagonal</label>
-          <label class="input-row">Position<select bind:value={markPosition}>
-            {#each stampPositions as [value, label]}<option {value}>{label}</option>{/each}
-          </select></label>
+          <div class="input-row"><span aria-hidden="true">Position</span><ChoiceSelect label="Position" bind:value={markPosition} options={[...(stampPositions).map(([value, label]) => ({ value: value, label: label }))]} /></div>
           <div class="segmented" role="radiogroup" aria-label="Pages to watermark">
             {#each [["all", "All pages"], ["ranges", "Choose pages"]] as [value, label]}
               <label><input type="radio" name="mark-pages" {value} bind:group={markPages} />{label}</label>
@@ -1212,7 +1203,7 @@
             <p class="help">Removes the title, author, dates, software names and XMP metadata.</p>
           {/if}
         {/if}
-        <label class="input-row">Save to<select bind:value={destination}><option value="originals">Beside the original</option><option value="folder">A folder you choose</option></select></label>
+        <div class="input-row"><span aria-hidden="true">Save to</span><ChoiceSelect label="Save to" bind:value={destination} options={[{ value: "originals", label: "Beside the original" }, { value: "folder", label: "A folder you choose" }]} /></div>
         {#if destination === "folder"}<button class="crop-reset" onclick={folder}>{directory ? `Change ${directory.name}` : "Choose output folder"}</button>{/if}
         <details class="edit-disclosure">
           <summary>Advanced</summary>
@@ -1229,7 +1220,7 @@
             <label class="check"><input type="checkbox" bind:checked={compress} /> Compress losslessly</label>
           {/if}
           {#if mode !== "pdf-properties" && mode !== "pdf-images"}
-            <label class="input-row">Document details<select bind:value={metadata}><option value="keep">Keep</option><option value="remove">Remove</option></select></label>
+            <div class="input-row"><span aria-hidden="true">Document details</span><ChoiceSelect label="Document details" bind:value={metadata} options={[{ value: "keep", label: "Keep" }, { value: "remove", label: "Remove" }]} /></div>
           {/if}
           {#if mode === "pdf-organize" || mode === "pdf-merge" || mode === "pdf-extract" || mode === "pdf-split"}
             <p class="help">Links between kept pages stay. Bookmarks, form fields and accessibility tags are kept when every page of one PDF stays in order.</p>

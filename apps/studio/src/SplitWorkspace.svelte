@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { explain } from "./errors";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
@@ -82,7 +83,7 @@
     const timer = setTimeout(() => {
       invoke<Plan>("split_layout", { id, options: settings })
         .then((result) => { if (run === ticket) { plan = result; planned = sig; } })
-        .catch((e) => { if (run === ticket) { planError = String(e); plan = null; } })
+        .catch((e) => { if (run === ticket) { planError = explain(e); plan = null; } })
         .finally(() => { if (run === ticket) planning = false; });
     }, 100);
     return () => clearTimeout(timer);
@@ -118,7 +119,7 @@
   let saved = $state<Saved | null>(null), savedSignature = $state(""), completed = $state(0), total = $state(0);
   let status = $state(""), error = $state("");
   async function folder() {
-    try { directory = await invoke("choose_output_directory"); if (directory) saveTo = "folder"; } catch (e) { error = String(e); }
+    try { directory = await invoke("choose_output_directory"); if (directory) saveTo = "folder"; } catch (e) { error = explain(e); }
   }
   async function split() {
     if (!ready || busy || !file) return;
@@ -136,14 +137,14 @@
       onsaved?.(saved, source);
       status = `${saved.tiles} tiles saved in ${saved.name}. Your original is unchanged.`;
     } catch (e) {
-      error = String(e);
+      error = explain(e);
       status = "No tiles were saved. Your original is unchanged.";
     } finally {
       busy = false;
     }
   }
-  async function cancel() { status = "Stopping at a safe checkpoint…"; try { await invoke("cancel_job"); } catch (e) { error = String(e); } }
-  async function access(action: string) { if (saved) try { await invoke(action, { id: saved.id }); } catch (e) { error = String(e); } }
+  async function cancel() { status = "Stopping at a safe checkpoint…"; try { await invoke("cancel_job"); } catch (e) { error = explain(e); } }
+  async function access(action: string) { if (saved) try { await invoke(action, { id: saved.id }); } catch (e) { error = explain(e); } }
   const bytes = (n: number) => n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`;
   const presets: [number, number, string][] = [[2, 2, "2 × 2"], [3, 3, "3 × 3"], [3, 1, "3 across"], [1, 3, "3 down"]];
   const stem = $derived(file?.name.replace(/\.[^.]+$/, "") ?? "image");

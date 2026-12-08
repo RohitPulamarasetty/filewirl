@@ -59,6 +59,7 @@ fn main() {
             "open_filewirl_page",
             "download_update",
             "update_progress",
+            "cancel_download",
             "update_status",
             "set_install_on_quit",
             "install_update",
