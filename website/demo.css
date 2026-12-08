@@ -231,17 +231,17 @@
   stroke: currentColor;
   stroke-width: 1.4; }
 .wheel-action:is(.active, .chosen) { color: var(--selected-ink); }
-.action-webp { left: 50%;
+.action-resize { left: 50%;
   top: 15.7%; }
-.action-jpeg { left: 79.6%;
+.action-webp { left: 79.6%;
   top: 32.8%; }
-.action-resize { left: 79.6%;
+.action-jpeg { left: 79.6%;
   top: 67.2%; }
-.action-rotate { left: 50%;
+.action-compress { left: 50%;
   top: 84.3%; }
-.action-compress { left: 20.4%;
+.action-pdf { left: 20.4%;
   top: 67.2%; }
-.action-metadata { left: 20.4%;
+.action-more { left: 20.4%;
   top: 32.8%; }
 .wheel-hub { position: absolute;
   left: 34%;

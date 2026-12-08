@@ -247,6 +247,17 @@
                   <g id="wheel-ticks"></g>
                 </svg>
                 <button
+                  class="wheel-action action-resize"
+                  data-action="resize"
+                  type="button"
+                  aria-label="Resize sample to 256 pixels wide"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M14 3h7v7M21 3l-7 7M10 21H3v-7m0 7 7-7" />
+                    <path d="M10 3H3v7m11 11h7v-7" /></svg
+                  ><span>Resize</span>
+                </button>
+                <button
                   class="wheel-action action-webp"
                   data-action="webp"
                   type="button"
@@ -270,27 +281,6 @@
                   ><span>JPEG</span>
                 </button>
                 <button
-                  class="wheel-action action-resize"
-                  data-action="resize"
-                  type="button"
-                  aria-label="Resize sample to 256 pixels wide"
-                >
-                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path d="M14 3h7v7M21 3l-7 7M10 21H3v-7m0 7 7-7" />
-                    <path d="M10 3H3v7m11 11h7v-7" /></svg
-                  ><span>Resize</span>
-                </button>
-                <button
-                  class="wheel-action action-rotate"
-                  data-action="rotate"
-                  type="button"
-                  aria-label="Rotate sample 90 degrees clockwise"
-                >
-                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7" /></svg
-                  ><span>Rotate</span>
-                </button>
-                <button
                   class="wheel-action action-compress"
                   data-action="compress"
                   type="button"
@@ -303,15 +293,25 @@
                   ><span>Compress</span>
                 </button>
                 <button
-                  class="wheel-action action-metadata"
-                  data-action="metadata"
+                  class="wheel-action action-pdf"
+                  data-action="pdf"
                   type="button"
-                  aria-label="Create a PNG copy without EXIF or XMP metadata"
+                  aria-label="Make a one-page A4 PDF from the sample"
                 >
                   <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <path d="M5 3h9l5 5v13H5V3Z" />
-                    <path d="M14 3v5h5M8 12h7M8 16h4m3-1 4 4m0-4-4 4" /></svg
-                  ><span>Metadata</span>
+                    <path d="M14 3v5h5M8 12h8M8 15h8M8 18h5" /></svg
+                  ><span>Make PDF</span>
+                </button>
+                <button
+                  class="wheel-action action-more"
+                  data-action="more"
+                  type="button"
+                  aria-label="More tools: opens Filewirl Studio in the app"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm10 0h6v6h-6v-6Z" /></svg
+                  ><span>More tools</span>
                 </button>
                 <button
                   class="wheel-hub"
