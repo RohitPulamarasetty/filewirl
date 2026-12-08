@@ -33,8 +33,9 @@ Quick actions come from the inspected selection. Eligibility rules decide what
 is safe (formats, alpha, colour profiles, count, PDF or image); a separate
 ranking orders the eligible actions by relevance for that selection, pinned
 favourites and how often each action was chosen, all stored only in local
-preferences. The wheel shows at most six slots. When the bundle includes
-Studio, the last slot is always **More tools…**: it hands the selection to
+preferences. The wheel always has six positions: up to five actions, then
+**File details** and empty, inert positions where a selection has fewer. The
+sixth is **More tools…** (disabled when the bundle has no Studio): it hands the selection to
 Studio as an open-documents event, the same route as Finder’s Open With, so
 Studio admits the files like a drop and suggests every compatible tool. HEIC
 and AVIF photos rank JPEG first; several images rank Make PDF and Compress;

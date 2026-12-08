@@ -237,18 +237,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           infos, pdfs: pdfs, files: others, studio: studioURL != nil, preferences: preferences,
           mediaEngine: Engine.hasMediaEngine,
           openEngine: Engine.hasMediaEngine && Engine.mediaEngineIsOpen)
-        if actions.isEmpty, studioURL != nil {
-          // Mixed kinds of file: Studio groups them by type.
-          actions = WirlAction.forSelection([], pdfs: [], studio: false) + [
-            WirlAction(
-              id: "studio", title: "Open in Studio", detail: "Studio sorts mixed files by type",
-              symbol: "square.grid.3x3.square", kind: .studio)
-          ]
-        }
-        guard !actions.isEmpty else {
+        // Mixed kinds of file have no quick action; Studio sorts them by type.
+        guard !actions.isEmpty || studioURL != nil else {
           if !dragging { showError("Filewirl has no quick actions for this mix of files. Open them in Filewirl Studio.") }
           return
         }
+        actions = WirlAction.wheel(actions, studio: studioURL != nil)
         wheel = WirlPanel(
           files: files, actions: actions, dragging: dragging,
           requireShift: dragging && monitor.mode == .shift, favourites: preferences.favourites,
@@ -431,6 +425,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
       options["crop"] = crop
     case .metadata: break
+    case .unavailable: return
+    case .details:
+      showDetails(files)
+      return
     case .studio:
       openInStudio(files)
       return
@@ -836,6 +834,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           at: studioURL, configuration: NSWorkspace.OpenConfiguration())
       } catch { showError(error.localizedDescription) }
     }
+  }
+  private func showDetails(_ files: [URL]) {
+    let lines = files.prefix(12).map { file in
+      let values = try? file.resourceValues(forKeys: [.fileSizeKey, .localizedTypeDescriptionKey])
+      let size = ByteCountFormatter.string(fromByteCount: Int64(values?.fileSize ?? 0), countStyle: .file)
+      return "\(file.lastPathComponent)\n\(values?.localizedTypeDescription ?? "File") · \(size)"
+    }
+    let alert = NSAlert()
+    alert.messageText = files.count == 1 ? "File details" : "\(files.count) files"
+    alert.informativeText =
+      lines.joined(separator: "\n\n") + (files.count > 12 ? "\n\nAnd \(files.count - 12) more." : "")
+    NSApp.activate(ignoringOtherApps: true)
+    alert.runModal()
   }
   /// Hands files to Studio as an open-documents event, the same path as
   /// Finder's Open With; Studio admits them like a drop and suggests tools.
