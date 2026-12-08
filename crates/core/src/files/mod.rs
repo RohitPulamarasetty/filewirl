@@ -168,6 +168,8 @@ pub struct FileToolOptions {
     pub size: Option<u32>,
     /// QR error correction: `low`, `medium`, `quartile` or `high`.
     pub error_correction: Option<String>,
+    /// Files and folders to take out of an archive; everything when omitted.
+    pub entries: Option<Vec<String>>,
     /// PDF pages to use, such as `1-3, 5`; every page when empty.
     pub pages: Option<String>,
     /// Millimetres to trim from a PDF page: top, right, bottom, left.
@@ -457,6 +459,7 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         "base64" => (&["any_regular_file"], &[]),
         "archive-create" => (&["any_regular_file"], archive::WRITES),
         "archive-extract" => (archive::READS, &[]),
+        "archive-test" => (archive::READS, &["txt"]),
         "archive-convert" => (archive::REPACKS, archive::WRITES),
         "document-convert" => (
             &["docx", "docm", "odt", "rtf", "md", "txt", "html", "pdf"],
@@ -581,6 +584,7 @@ pub fn run_file_tool(
         "archive-create" => archive::create(&ctx, &mut done)?,
         "archive-extract" => archive::extract(&ctx, &mut done)?,
         "archive-convert" => archive::convert(&ctx, &mut done)?,
+        "archive-test" => archive::test(&ctx, &mut done)?,
         "document-convert" | "slides-convert" | "ebook-convert" => {
             document::convert(&ctx, &mut done)?
         }

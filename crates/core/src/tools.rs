@@ -421,10 +421,18 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
         (
             "archive-extract",
             "Extract an archive",
-            "Unpack ZIP, 7Z, TAR, GZ, BZ2 and XZ files into a new folder, safely.",
+            "Browse ZIP, 7Z and TAR contents, then unpack everything or only what you pick.",
             "Archives",
             "folder",
-            "unzip extract unpack decompress zip tar gz tgz open archive",
+            "unzip extract unpack decompress zip tar gz tgz open archive list contents browse select files",
+        ),
+        (
+            "archive-test",
+            "Check an archive",
+            "Read a ZIP, 7Z or TAR archive end to end and report any damage.",
+            "Archives",
+            "checksum",
+            "test check verify integrity damaged corrupt broken zip 7z tar archive crc",
         ),
         (
             "archive-convert",
