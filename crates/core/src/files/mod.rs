@@ -456,7 +456,7 @@ pub const OPEN_EXTENSIONS: &[&str] = &[
     "epub", "xlsx", "xlsm", "xlsb", "xls", "ods", "pptx", "pptm", "odp", "csv", "tsv", "json",
     "jsonl", "ndjson", "yaml", "yml", "toml", "xml", "zip", "tar", "gz", "tgz", "mp3", "m4a",
     "aac", "wav", "flac", "ogg", "aiff", "aif", "caf", "mp4", "mov", "m4v", "mkv", "webm", "3gp",
-    "avi", "b64", "base64",
+    "avi", "b64", "base64", "opus",
 ];
 
 /// What each file tool reads and can save, for discovery. The engines check

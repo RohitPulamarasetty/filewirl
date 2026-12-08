@@ -57,7 +57,7 @@ export const fileFamilies: FileFamily[] = [
     title: "Archives",
     icon: "archive",
     category: "archives",
-    description: "Create ZIP, TAR and TAR.GZ archives, extract them safely, or repack one as another.",
+    description: "Create archives, browse and extract them safely, check them for damage, or repack one as another.",
     extensions: ["*"],
   },
   {
@@ -66,8 +66,8 @@ export const fileFamilies: FileFamily[] = [
     title: "Audio",
     icon: "audio",
     category: "audio",
-    description: "Convert, trim, join, normalise and fade audio. Save as WAV, FLAC, MP3, Opus, AAC and more, depending on this computer.",
-    extensions: ["mp3", "m4a", "aac", "wav", "flac", "ogg", "aiff", "aif", "caf", "mp4", "mov", "m4v", "mkv", "webm"],
+    description: "Convert, trim, split, join, tag and fade audio. Save as WAV, FLAC, MP3, Opus, AAC and more, depending on this computer.",
+    extensions: ["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "aiff", "aif", "caf", "mp4", "mov", "m4v", "mkv", "webm"],
   },
   {
     id: "video",
@@ -75,7 +75,7 @@ export const fileFamilies: FileFamily[] = [
     title: "Video",
     icon: "video",
     category: "video",
-    description: "Convert, compress, resize, crop, rotate and trim video, make GIFs, save frames or the soundtrack.",
+    description: "Convert, compress, crop, trim, split and join video, make and edit GIFs, save frames or the soundtrack.",
     extensions: ["mp4", "mov", "m4v", "3gp", "mkv", "webm", "avi"],
   },
 ];

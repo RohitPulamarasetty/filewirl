@@ -259,9 +259,11 @@ pub(super) async fn choose_documents(
     // Only extensions Filewirl knows are offered, whatever the renderer asks.
     let filter: Vec<&'static str> = match &extensions {
         Some(list) if list.iter().any(|e| e == "*") => Vec::new(),
+        // GIFs belong to Images when dropped; here only Edit a GIF asks for them.
         Some(list) => OPEN_EXTENSIONS
             .iter()
             .copied()
+            .chain(["gif"])
             .filter(|e| list.iter().any(|l| l.eq_ignore_ascii_case(e)))
             .collect(),
         None => OPEN_EXTENSIONS.to_vec(),

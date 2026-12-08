@@ -39,8 +39,8 @@ try {
         if (command === "selection") return { files: [], smoke: false, checksum: false, host_settings: true };
         if (command === "choose_documents") {
           const format = window.__format;
-          const file = (id, name) => ({ id, name: `${name}.${format}`, report: { family: ["mp4", "mkv"].includes(format) ? "video" : format === "wav" ? "audio" : "data", format, bytes: 100, details: [], items: [] } });
-          return { files: [file("a", "one"), file("b", "two")], rejected: [] };
+          const file = (id, name) => ({ id, name: `${name}.${format}`, report: { family: ["mp4", "mkv"].includes(format) ? "video" : ["wav", "mp3"].includes(format) ? "audio" : format === "zip" ? "archive" : format === "gif" ? "image" : "data", format, bytes: 100, details: [], items: [] } });
+          return { files: [file("a", "one"), file("b", "two")].slice(0, window.__count ?? 2), rejected: [] };
         }
         if (command === "file_selection" || command === "pdf_selection" || command === "utility_selection") return [];
         if (command === "preview_text") return { text: `contents of ${args.id}`, truncated: false };
@@ -50,6 +50,14 @@ try {
         // Fewer than the registry lists, as an engine without some encoders would.
         if (command === "video_outputs") return ["webm", "mkv", "mp4", "gif"];
         if (command === "media_preview") return { seconds: 90, details: [["Duration", "01:30"]], frame: null, peaks: [10, 200, 90] };
+        if (command === "clear_documents") return null;
+        // Previews list contents or tags without writing, as the engine does.
+        if (command === "run_file_tool" && args.options.preview) {
+          const preview = args.tool === "archive-extract"
+            ? [["docs/", "0"], ["docs/a.txt", "5"], ["docs/b.txt", "4"], ["top.txt", "3"]]
+            : [["title", "Old"], ["artist", "Ana"], ["album", ""]];
+          return { outputs: [], source_bytes: 1, notices: [], preview };
+        }
         if (command === "run_file_tool") {
           window.__run = { tool: args.tool, options: args.options };
           return { outputs: [{ id: "o", name: "out", bytes: 1, directory: false }], source_bytes: 1, notices: [] };
@@ -173,6 +181,70 @@ try {
   await frame.focus();
   await page.keyboard.press("ArrowRight");
   assert.equal((await run()).start, 0.1);
+
+  // Aspect ratio is sent with how to reach it, and only when chosen.
+  await open("Convert video", "mkv");
+  assert.equal("aspect" in (await run()), false);
+  await advanced();
+  await settings.getByLabel("Aspect ratio").selectOption("1:1");
+  await settings.getByLabel("Fit by").selectOption("pad");
+  sent = await run();
+  assert.deepEqual([sent.aspect, sent.fit], ["1:1", "pad"]);
+
+  await open("Split video", "mp4", "split video into parts");
+  sent = await run();
+  assert.equal(sent.segment, 60);
+  assert.equal("aspect" in sent, false);
+  await settings.getByLabel("Length of each part").fill("1:30");
+  assert.equal((await run()).segment, 90);
+
+  await open("Join videos", "mp4", "join videos");
+  assert.equal("segment" in (await run()), false);
+
+  await open("Convert audio", "wav");
+  await advanced();
+  await settings.getByLabel("Speed").selectOption("1.5");
+  await settings.getByLabel("Shorten silences").check();
+  sent = await run();
+  assert.deepEqual([sent.speed, sent.remove_silence, sent.silence_db, sent.silence_seconds], [1.5, true, -45, 0.7]);
+
+  await open("Split audio", "wav", "split mp3");
+  sent = await run();
+  assert.equal(sent.segment, 600);
+  assert.equal("speed" in sent || "remove_silence" in sent, false);
+
+  await open("Edit a GIF", "gif", "resize gif");
+  assert.deepEqual(await run(), {});
+  await settings.getByLabel("Width").selectOption("480");
+  await settings.getByLabel("Speed").selectOption("2");
+  await advanced();
+  await settings.getByLabel("Colours").selectOption("64");
+  assert.deepEqual(await run(), { size: 480, speed: 2, colors: 64 });
+
+  // One file shows its tags; only what changed is written, "" removes.
+  await page.getByRole("button", { name: "Clear", exact: true }).click().catch(() => {});
+  await page.evaluate(() => (window.__count = 1));
+  await open("Edit audio tags", "mp3", "id3 tags");
+  await page.waitForFunction(() => [...document.querySelectorAll("input")].some((i) => i.value === "Old"));
+  assert.equal(await settings.locator("button.run").isDisabled(), true);
+  await settings.getByLabel("Title").fill("New");
+  await settings.getByLabel("Artist", { exact: true }).fill("");
+  assert.deepEqual((await run()).tags, { title: "New", artist: "" });
+
+  // Ticking a folder extracts it; nothing ticked extracts everything.
+  await open("Extract an archive", "zip", "unzip");
+  const contents = page.getByRole("list", { name: "Contents of the archive" });
+  await contents.waitFor();
+  assert.equal("entries" in (await run()), false);
+  await contents.getByRole("button", { name: "Open folder docs" }).click();
+  await contents.getByRole("checkbox", { name: "a.txt" }).check();
+  assert.deepEqual((await run()).entries, ["docs/a.txt"]);
+  await contents.getByRole("checkbox", { name: "docs/" }).check();
+  assert.equal(await contents.getByRole("checkbox", { name: "a.txt" }).isDisabled(), true);
+  assert.deepEqual((await run()).entries, ["docs"]);
+
+  await open("Check an archive", "zip", "check zip for damage");
+  assert.deepEqual(await run(), {});
 
   assert.deepEqual(errors, []);
   console.log("File tool settings contracts passed.");
