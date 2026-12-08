@@ -521,7 +521,7 @@ try {
         .waitFor();
       await selectWorkspace("Animation frames");
       await page
-        .getByRole("heading", { name: "Inspect a GIF", exact: true })
+        .getByRole("heading", { name: "Extract GIF frames", exact: true, level: 1 })
         .waitFor();
       await page.keyboard.press("Control+2");
       await page.getByRole('button',{name:'Full image editor',exact:true}).click();
@@ -1973,7 +1973,7 @@ try {
       );
       await selectWorkspace("Animation frames");
       await page
-        .getByRole("button", { name: "+ Choose GIF", exact: true })
+        .getByRole("button", { name: "Choose GIF", exact: true })
         .click();
       await page
         .getByRole("heading", { name: "motion.gif", exact: true })
