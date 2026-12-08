@@ -11,6 +11,13 @@ import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/in
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const engine = resolve(process.env.FILEWIRL_ENGINE ?? resolve(root, "target/debug/filewirl"));
+// Without the engine every layout call fails inside the page and the run only
+// reports a missing element 30 seconds later, so stop here and say why.
+try {
+  execFileSync(engine, ["combine-layout", "--help"], { stdio: "pipe" });
+} catch (cause) {
+  throw Error(`This check needs the Filewirl CLI at ${engine}. Build it with "cargo build -p filewirl-cli" or set FILEWIRL_ENGINE.`, { cause });
+}
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
 const server = createServer(async (req, res) => {
   try {
