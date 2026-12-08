@@ -5,6 +5,13 @@ Working list, newest findings first. Verification levels: **implemented**,
 (installed app), **cross-platform verified**, **production-ready**. Nothing below
 is production-ready yet.
 
+## Checkpoint 8 December 2026 (version 0.2.0)
+
+Current state is in [release readiness](release-readiness.md) and the
+[tool matrix](verification-matrix.md). Next: hand testing of the internal
+builds, native screenshots, document and watermark previews, then fixes from
+that testing.
+
 ## Since the 6 December baseline (to 8 December 2026)
 
 | Area | State | Verification |
