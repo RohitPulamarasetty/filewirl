@@ -211,6 +211,12 @@ const SYNONYMS: Record<string, string[]> = {
   "pdf-compress": ["large", "big", "too large", "too big", "email", "heavy", "upload", "smaller pdf", "reduce pdf", "compress pdf", "shrink pdf", "smaller", "shrink", "reduce"],
   "pdf-properties": ["title", "author", "properties", "pdf metadata", "creator", "producer"],
   "pdf-protect": ["password", "encrypt", "lock", "secure", "protect", "restrict"],
+  "video-split": ["cut video into parts", "split video", "shorter clips", "status clips"],
+  "video-merge": ["join videos", "combine videos", "merge clips", "stitch videos", "one video"],
+  "video-gif-edit": ["resize gif", "speed up gif", "slow down gif", "smaller gif", "optimise gif"],
+  "audio-split": ["cut audio into parts", "split podcast", "split mp3", "chapters"],
+  "audio-tags": ["id3", "song title", "artist name", "album name", "music info", "rename artist"],
+  "archive-test": ["check zip", "corrupt zip", "damaged archive", "verify archive", "test archive"],
   "video-mute": ["mute video", "remove sound", "remove audio from video", "silent video", "strip audio", "no sound"],
   "pdf-crop": ["crop pdf", "trim pdf", "pdf margins", "remove margins", "cut pdf edges", "pdf whitespace"],
   "pdf-text": ["pdf text", "text from pdf", "pdf to text", "pdf to txt", "text out of pdf", "words in pdf"],
@@ -581,6 +587,14 @@ function understand(text: string) {
     if (/\b(join|merge|combine|together|concatenate|one after another|back to back)\b/.test(text)) found.push({ id: "audio-merge", boost: 9 });
     else found.push({ id: "audio-convert", boost: 8 });
   }
+  // Splitting, joining, tags, GIF edits and archive checks.
+  const cutting = !lead && /\b(split|cut|divide|chop|break)\b.*\b(parts?|pieces|segments?|chunks?|every|minutes?|seconds?)\b|\bsplit\b/.test(text);
+  if (video && cutting && !/\b(audio|sound)\b/.test(text)) found.push({ id: "video-split", boost: 12 });
+  if (media && !video && cutting) found.push({ id: "audio-split", boost: 12 });
+  if (video && /\b(join|merge|combine|concatenate|stitch)\b/.test(text)) found.push({ id: "video-merge", boost: 12 });
+  if (/\bgifs?\b/.test(text) && !video && /\b(resize|smaller|shrink|compress|optimi[sz]e|speed|faster|slower|slow)\b/.test(text)) found.push({ id: "video-gif-edit", boost: 12 });
+  if (/\bid3\b|\b(mp3|song|music|audio|track)\b.*\b(tags?|artist|album)\b|\b(tags?|artist|album)\b.*\b(mp3|song|music|audio|track)\b/.test(text)) found.push({ id: "audio-tags", boost: 11 });
+  if (/\b(zip|archive|7z|tar|tgz|rar)\b.*\b(damaged|corrupt(ed)?|broken|intact|integrity)\b|\b(damaged|corrupt(ed)?|broken|test|verify)\b.*\b(zip|archive|7z|tarball)\b/.test(text)) found.push({ id: "archive-test", boost: 11 });
   if (/\b(unzip|unpack|decompress|extract)\b.*\b(zip|archives?|tar|tgz|gz|zipped|7z|7zip|bz2|xz)\b|\b(open|extract|unpack)\b.*\bzip\b|\bunzip\b/.test(text)) found.push({ id: "archive-extract", boost: 9 });
   else if (/\b(zip|archive|tar|tarball)\b/.test(text) && /\b(make|create|pack|compress|put|bundle|into|together|these|files|folder)\b/.test(text)) found.push({ id: "archive-create", boost: 9 });
   if (/\brar\b/.test(text)) notice = "RAR isn't supported: its licence doesn't fit Filewirl's. Filewirl opens ZIP, 7Z, TAR, GZ, BZ2 and XZ.";

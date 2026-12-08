@@ -4,6 +4,7 @@
   import OperationIcon from "./OperationIcon.svelte";
   import MediaPreview from "./MediaPreview.svelte";
   import TextPreview from "./TextPreview.svelte";
+  import ArchiveTree from "./ArchiveTree.svelte";
   import registry from "./toolRegistry.json";
   import { formatBytes } from "./pdfPages";
   import { type FileFamily, familyForReport, formatLabel, parseTime } from "./files";
@@ -165,6 +166,31 @@
   /** Old and new names, refreshed as the rename settings change. */
   let renamePreview = $state<[string, string][]>([]);
   let renameProblem = $state("");
+  // Splitting, tags, GIFs and archive contents.
+  let segment = $state("");
+  let speed = $state("1");
+  let removeSilence = $state(false);
+  let silenceDb = $state(-45);
+  let silenceSeconds = $state(0.7);
+  let aspect = $state("keep");
+  let aspectFit = $state<"crop" | "pad">("crop");
+  let gifWidth = $state("keep");
+  let gifSpeed = $state("1");
+  let gifFps = $state("keep");
+  let gifColors = $state(256);
+  const tagNames = { title: "Title", artist: "Artist", album: "Album", date: "Year", track: "Track number", genre: "Genre", album_artist: "Album artist", composer: "Composer", comment: "Comment" };
+  const mainTags = ["title", "artist", "album", "date", "track", "genre"] as const;
+  const moreTags = ["album_artist", "composer", "comment"] as const;
+  let tags = $state<Record<string, string>>({});
+  /** What the one chosen file carries now; only differences are saved. */
+  let savedTags = $state<Record<string, string>>({});
+  let entries = $state<[string, string][]>([]);
+  let picked = $state<string[]>([]);
+  let listing = $state(false);
+  let listProblem = $state("");
+  let listNotices = $state<string[]>([]);
+  const segmentDefault = $derived(tool === "audio-split" ? "10:00" : "1:00");
+  const segmentSeconds = $derived(parseTime(segment || segmentDefault));
   let destination = $state<"originals" | "folder">("originals");
   let directory = $state<{ id: string; name: string } | null>(null);
 
@@ -176,7 +202,8 @@
   let videoOutputs = $state<string[] | null>(null);
   void invoke<string[]>("video_outputs").then((list) => { if (Array.isArray(list) && list.length) videoOutputs = list; }).catch(() => {});
 
-  const mediaTools = ["audio-convert", "audio-merge", "video-convert", "video-audio"];
+  const mediaTools = ["audio-convert", "audio-merge", "audio-split", "video-convert", "video-split", "video-merge", "video-audio"];
+  const videoWriters = ["video-convert", "video-split", "video-merge"];
   /** The media engine is what writes MP3, so its presence means full video tools. */
   const engineReady = $derived(audioOutputs.includes("mp3"));
   /** Formats offered for the current tool, without those this computer can't encode. */
@@ -184,7 +211,7 @@
     (current?.output_formats ?? []).filter(
       (f) =>
         !mediaTools.includes(tool) ||
-        (tool === "video-convert"
+        (videoWriters.includes(tool)
           ? videoOutputs
             ? videoOutputs.includes(f)
             : engineReady || ["mp4", "mov", "m4v"].includes(f)
@@ -207,6 +234,9 @@
     "pdf-text": "txt",
     "audio-merge": "m4a",
     "video-convert": "mp4",
+    "video-split": "mp4",
+    "video-merge": "mp4",
+    "audio-split": "m4a",
     "video-frames": "jpg",
     "video-audio": "m4a",
     "file-report": "csv",
@@ -306,7 +336,7 @@
   });
   // A result belongs to the settings that made it; changing them clears it.
   $effect(() => {
-    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace];
+    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace, segment, speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, gifWidth, gifSpeed, gifFps, gifColors, JSON.stringify(tags), picked];
     saved = null;
   });
   // Settings belong to the task they were set for. This runs before a search's
@@ -343,13 +373,13 @@
   const endSeconds = $derived(parseTime(end));
   const multi = $derived(files.length > 1);
   const manyIntoOne = $derived(
-    ["document-merge", "sheet-merge", "csv-merge", "audio-merge", "archive-create"].includes(tool) ||
+    ["document-merge", "sheet-merge", "csv-merge", "audio-merge", "video-merge", "archive-create"].includes(tool) ||
       (combine && multi && ["document-convert", "slides-convert", "ebook-convert", "audio-convert"].includes(tool)),
   );
   const problem = $derived.by(() => {
     if (!current) return "Choose a tool.";
     if (!files.length && !(tool === "qr-create" && qrText.trim())) return "Choose files to start.";
-    if (["csv-merge", "sheet-merge", "document-merge", "audio-merge", "file-join"].includes(tool) && files.length < 2)
+    if (["csv-merge", "sheet-merge", "document-merge", "audio-merge", "video-merge", "file-join"].includes(tool) && files.length < 2)
       return "Add at least two files to combine.";
     if (tool === "duplicates" && files.length < 2) return "Add at least two files, or a folder, to look for duplicates.";
     if (tool === "file-compare" && files.length !== 2) return "Choose exactly two files to compare.";
@@ -371,6 +401,12 @@
     }
     if (tool === "csv-split" && (!Number.isFinite(rowsPerFile) || rowsPerFile < 1)) return "Choose how many rows each part holds.";
     if (destination === "folder" && !directory) return "Choose an output folder.";
+    if (["video-split", "video-merge", "audio-tags"].includes(tool) && !engineReady)
+      return "This needs Filewirl's media engine, which this build doesn't include.";
+    if ((tool === "audio-split" || tool === "video-split") && (typeof segmentSeconds !== "number" || segmentSeconds < 1 || segmentSeconds > 36000))
+      return "Write the length of each part, such as 90 or 1:30.";
+    if (tool === "audio-tags" && !Object.keys(tagChanges()).length) return "Change at least one tag.";
+    if (tool === "archive-extract" && listing) return "Reading the archive…";
     if (tool === "video-convert" && engineReady && to !== "gif" && videoQuality === "custom") {
       const rate = Number(videoBitrate);
       if (!Number.isFinite(rate) || rate < 100 || rate > 100000) return "Enter a bitrate from 100 to 100,000 kbps under Advanced.";
@@ -475,6 +511,33 @@
         break;
       case "archive-extract":
         if (password) o.password = password;
+        if (picked.length) o.entries = [...picked];
+        break;
+      case "archive-test":
+        delete o.to;
+        if (password) o.password = password;
+        break;
+      case "audio-split":
+        o.segment = segmentSeconds;
+        if (["m4a", "aac", "mp3", "opus"].includes(to)) o.bitrate = audioQuality === "custom" ? bitrate : audioBitrates[audioQuality];
+        break;
+      case "audio-tags":
+        o.tags = tagChanges();
+        break;
+      case "video-split":
+      case "video-merge":
+        if (tool === "video-split") o.segment = segmentSeconds;
+        o.preset = videoSize;
+        o.quality = videoQuality === "custom" ? "balanced" : videoQuality;
+        if (videoMute) o.mute = true;
+        if (tool === "video-merge" && videoFps !== "keep") o.fps = Number(videoFps);
+        break;
+      case "video-gif-edit":
+        delete o.to;
+        if (gifWidth !== "keep") o.size = Number(gifWidth);
+        if (gifSpeed !== "1") o.speed = Number(gifSpeed);
+        if (gifFps !== "keep") o.fps = Number(gifFps);
+        if (gifColors !== 256) o.colors = gifColors;
         break;
       case "pdf-text":
         if (pageList.trim()) o.pages = pageList.trim();
@@ -497,6 +560,14 @@
         if (fadeOut) o.fade_out = fadeOut;
         if (["m4a", "aac", "mp3", "opus"].includes(to)) o.bitrate = audioQuality === "custom" ? bitrate : audioBitrates[audioQuality];
         if (tool === "audio-convert" && multi && combine) o.combine = true;
+        if (!manyIntoOne) {
+          if (engineReady && speed !== "1") o.speed = Number(speed);
+          if (removeSilence) {
+            o.remove_silence = true;
+            o.silence_db = silenceDb;
+            o.silence_seconds = silenceSeconds;
+          }
+        }
         if (tool === "audio-merge") {
           delete o.start;
           delete o.end;
@@ -540,6 +611,7 @@
           if (videoFps !== "keep") o.fps = Number(videoFps);
           if (videoRotate !== "0") o.rotate = Number(videoRotate);
           if (videoFlip !== "none") o.flip = videoFlip;
+          if (aspect !== "keep") { o.aspect = aspect; o.fit = aspectFit; }
           const c = [videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left].map((v) => Math.max(0, Math.floor(v || 0)));
           if (c.some((v) => v > 0)) o.crop = c;
         } else o.preset = preset;
@@ -549,6 +621,55 @@
     }
     return o;
   }
+
+  /** Tags to write: edits to one file, or the filled fields for several. */
+  function tagChanges() {
+    return Object.fromEntries(
+      Object.keys(tagNames)
+        .map((k) => [k, (tags[k] ?? "").trim()] as const)
+        .filter(([k, v]) => (files.length === 1 ? v !== (savedTags[k] ?? "") : v !== "")),
+    );
+  }
+  /** Ask the engine about the one chosen file without writing anything. */
+  const inspectWith = (id: string, options: Record<string, unknown>) =>
+    invoke<FileSaved>("run_file_tool", { tool, ids: [id], options: { ...options, preview: true }, outputDirectoryId: null, progress: new Channel() });
+  let tagTicket = 0;
+  $effect(() => {
+    const only = tool === "audio-tags" && files.length === 1 ? files[0].id : "";
+    const ticket = ++tagTicket;
+    savedTags = {};
+    tags = {};
+    if (!only) return;
+    void untrack(() => inspectWith(only, {}))
+      .then((r) => {
+        if (ticket !== tagTicket) return;
+        savedTags = Object.fromEntries(r.preview ?? []);
+        tags = { ...savedTags };
+      })
+      .catch((e) => { if (ticket === tagTicket) error = String(e); });
+  });
+  // The contents of one archive, listed so a few files can be taken out.
+  const browsable = $derived(tool === "archive-extract" && files.length === 1 && ["zip", "7z", "tar", "tar.gz", "tar.bz2", "tar.xz"].includes(files[0].report.format) ? files[0].id : "");
+  let listTicket = 0;
+  $effect(() => {
+    const id = browsable;
+    const secret = password;
+    const ticket = ++listTicket;
+    listProblem = "";
+    listNotices = [];
+    entries = [];
+    picked = [];
+    listing = false;
+    // Running forgets the password, which must not read the archive again.
+    if (!id || untrack(() => busy)) return;
+    listing = true;
+    const timer = setTimeout(() => {
+      void inspectWith(id, secret ? { password: secret } : {})
+        .then((r) => { if (ticket === listTicket) { entries = r.preview ?? []; listNotices = r.notices; listing = false; } })
+        .catch((e) => { if (ticket === listTicket) { listProblem = String(e); listing = false; } });
+    }, 350);
+    return () => clearTimeout(timer);
+  });
 
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   function renameOptions() {
@@ -600,7 +721,7 @@
     notices = [];
     status = "Reading your files…";
     try {
-      accept(await invoke<Choice>("choose_documents", { append, extensions: family.extensions }));
+      accept(await invoke<Choice>("choose_documents", { append, extensions: tool === "video-gif-edit" ? ["gif"] : family.extensions }));
     } catch (e) {
       error = String(e);
       status = "";
@@ -738,6 +859,19 @@
     hiddenCols = [];
     renames = {};
     cropMm = { top: 0, right: 0, bottom: 0, left: 0 };
+    segment = "";
+    speed = "1";
+    removeSilence = false;
+    silenceDb = -45;
+    silenceSeconds = 0.7;
+    aspect = "keep";
+    aspectFit = "crop";
+    gifWidth = "keep";
+    gifSpeed = "1";
+    gifFps = "keep";
+    gifColors = 256;
+    tags = { ...savedTags };
+    picked = [];
     destination = "originals";
     previewSheet = "";
     toTouched = false;
@@ -855,7 +989,12 @@
   }
   const runLabel = $derived(
     !current ? "Run"
-    : tool === "archive-extract" ? (multi ? `Extract ${files.length} archives` : "Extract")
+    : tool === "archive-extract" ? (multi ? `Extract ${files.length} archives` : picked.length ? `Extract ${plural(picked.length, "chosen item")}` : "Extract everything")
+    : tool === "archive-test" ? "Check for damage"
+    : tool === "audio-split" || tool === "video-split" ? "Split into parts"
+    : tool === "video-merge" ? "Join videos"
+    : tool === "video-gif-edit" ? "Save new GIF"
+    : tool === "audio-tags" ? "Save tagged copies"
     : tool === "archive-create" ? `Create ${formatLabel(to)}`
     : tool === "office-media" ? "Extract media"
     : tool === "pdf-text" ? `Save text as ${formatLabel(to)}`
@@ -882,7 +1021,7 @@
     : "Run",
   );
   // Media preview ---------------------------------------------------------------
-  const previewKinds = ["audio-convert", "audio-merge", "video-audio", "video-convert", "video-frames", "video-mute"];
+  const previewKinds = ["audio-convert", "audio-merge", "audio-split", "audio-tags", "video-audio", "video-convert", "video-split", "video-merge", "video-gif-edit", "video-frames", "video-mute"];
   let mediaId = $state("");
   const mediaFile = $derived(
     previewKinds.includes(tool)
@@ -907,18 +1046,21 @@
   });
   /** Measured against the originals, never estimated. */
   const sizeChange = $derived.by(() => {
-    if (!saved?.source_bytes || !["audio-convert", "audio-merge", "video-convert", "video-mute"].includes(tool)) return "";
+    if (!saved?.source_bytes || !["audio-convert", "audio-merge", "video-convert", "video-mute", "video-merge", "video-gif-edit"].includes(tool)) return "";
     const after = saved.outputs.reduce((s, o) => s + o.bytes, 0);
     const percent = Math.round((after / saved.source_bytes - 1) * 100);
     return `${percent === 0 ? "about the same as" : `${Math.abs(percent)}% ${percent < 0 ? "smaller" : "larger"} than`} the original ${formatBytes(saved.source_bytes)}`;
   });
+  /** Tools whose outputs are named after their sources. */
+  const namesItself = $derived(["audio-split", "video-split", "archive-extract"].includes(tool));
   const hasAdvanced = $derived(
-    manyIntoOne || files.length === 1 ||
+    manyIntoOne || (files.length === 1 && !namesItself) ||
       (readsSettings.includes(tool) && csvLike) ||
       (tool === "sheet-edit" && (to === "csv" || to === "tsv")) ||
       tool === "text-encoding" || (textTarget && writesText.includes(tool)) ||
       (tool === "video-convert" && engineReady) ||
-      ["audio-convert", "audio-merge", "video-audio", "qr-create", "batch-rename"].includes(tool),
+      ["audio-convert", "audio-merge", "video-audio", "qr-create", "batch-rename", "audio-tags", "video-merge", "video-gif-edit"].includes(tool) ||
+      (tool === "audio-split" && audioQuality === "custom"),
   );
   // Text preview ------------------------------------------------------------------
   const textInputs = ["json", "xml", "yaml", "yml", "toml", "txt", "md", "markdown", "html", "csv", "tsv", "rtf", "srt", "vtt", "log"];
@@ -935,7 +1077,7 @@
       ? saved.outputs[0]
       : null,
   );
-  const ordered = $derived(["document-merge", "sheet-merge", "csv-merge", "audio-merge"].includes(tool) || (combine && multi));
+  const ordered = $derived(["document-merge", "sheet-merge", "csv-merge", "audio-merge", "video-merge"].includes(tool) || (combine && multi));
   const takesFolders = $derived(family.id === "utilities" || tool === "archive-create");
 </script>
 
@@ -1021,6 +1163,15 @@
             </li>
           {/each}
         </ul>
+        {#if browsable}
+          <div class="table-preview">
+            <div class="section-title">Contents</div>
+            {#if listing}<p class="help" role="status">Reading the archive…</p>
+            {:else if listProblem}<p class="help" role="status">{listProblem}</p>
+            {:else if entries.length}<ArchiveTree {entries} bind:picked disabled={busy} />{/if}
+            {#each listNotices as n}<p class="help">{n}</p>{/each}
+          </div>
+        {/if}
         {#if mediaFile}
           <div class="table-preview">
             <div class="section-title">Preview</div>
@@ -1088,7 +1239,7 @@
           <button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button>
         </div>
         <fieldset disabled={busy}>
-          {#if targets.length && tool !== "base64" && tool !== "csv-split"}
+          {#if targets.length && !["base64", "csv-split", "video-gif-edit", "archive-test"].includes(tool)}
             <label class="input-row">{tool === "file-hashes" ? "Checksum" : "Save as"}<select bind:value={to} onchange={() => (toTouched = true)}>{#each targets as f}<option value={f}>{formatLabel(f)}</option>{/each}</select></label>
           {/if}
           {#if (tool === "sheet-convert" || tool === "sheet-edit") && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1}
@@ -1213,7 +1364,7 @@
               <p class="help">AES-256. File contents are encrypted{to === "7z" ? ", and so are file names" : "; ZIP keeps file names readable"}. Filewirl doesn’t store the password, and it can’t be recovered.</p>
             {/if}
           {/if}
-          {#if tool === "archive-extract" || tool === "archive-convert"}
+          {#if tool === "archive-extract" || tool === "archive-convert" || tool === "archive-test"}
             <label class="input-row">Password<input type="password" autocomplete="off" placeholder="Only for protected archives" bind:value={password} /></label>
           {/if}
           {#if tool === "archive-extract"}
@@ -1221,6 +1372,39 @@
           {/if}
           {#if tool === "archive-convert"}
             <p class="help">The new archive isn’t password-protected.</p>
+          {/if}
+          {#if tool === "archive-test"}
+            <p class="help">Reads every file without unpacking it, and saves a short text report. The archive isn’t changed or repaired.</p>
+          {/if}
+          {#if tool === "audio-split" || tool === "video-split"}
+            <label class="input-row">Length of each part<input bind:value={segment} placeholder={segmentDefault} inputmode="decimal" /></label>
+            <p class="help">Seconds or minutes:seconds. The last part holds what remains, and all parts go in a new folder.{tool === "video-split" ? " The video is re-encoded so cuts fall exactly on time." : ""}</p>
+          {/if}
+          {#if tool === "video-split" || tool === "video-merge"}
+            <label class="input-row">Quality<select bind:value={videoQuality}>
+              <option value="smaller">Smaller file</option>
+              <option value="balanced">Balanced</option>
+              <option value="high">High quality</option>
+            </select></label>
+            <label class="check-row"><input type="checkbox" bind:checked={videoMute} /> Remove sound</label>
+            <label class="input-row">Resolution<select bind:value={videoSize}>
+              <option value="best">{tool === "video-merge" ? "Same as the first video" : "Keep original"}</option>
+              {#each ["2160p", "1080p", "720p", "480p"] as size}<option value={size}>Up to {size === "2160p" ? "4K" : size}</option>{/each}
+            </select></label>
+            {#if tool === "video-merge"}<p class="help">Videos are fitted into the first one’s shape, with black bars where they differ.</p>{/if}
+          {/if}
+          {#if tool === "video-gif-edit"}
+            <label class="input-row">Width<select bind:value={gifWidth}>
+              <option value="keep">Keep original</option>
+              {#each [800, 640, 480, 320, 240] as w}<option value={String(w)}>Up to {w} px</option>{/each}
+            </select></label>
+            <label class="input-row">Speed<select bind:value={gifSpeed}>
+              {#each ["0.5", "0.75", "1", "1.5", "2", "3"] as x}<option value={x}>{x === "1" ? "Unchanged" : `${x}×`}</option>{/each}
+            </select></label>
+          {/if}
+          {#if tool === "audio-tags"}
+            {#each mainTags as key}<label class="input-row">{tagNames[key]}<input bind:value={tags[key]} placeholder={multi ? "Keep" : ""} /></label>{/each}
+            <p class="help">{multi ? "Filled fields are set on every file; empty ones are left as they are." : "Empty a field to remove that tag."} Copies are saved and the sound isn’t re-encoded.</p>
           {/if}
           {#if tool === "audio-convert" || tool === "video-audio" || tool === "video-convert"}
             <div class="files-times">
@@ -1278,7 +1462,7 @@
             </select></label>
             <p class="help">Sizes are limits: a video is never enlarged.</p>
           {/if}
-          {#if tool === "audio-convert" || tool === "audio-merge" || tool === "video-audio"}
+          {#if tool === "audio-convert" || tool === "audio-merge" || tool === "audio-split" || tool === "video-audio"}
             {#if ["m4a", "aac", "mp3", "opus"].includes(to)}
               <label class="input-row">Quality<select bind:value={audioQuality} onchange={() => { if (audioQuality === "custom") advancedOpen = true; }}>
                 <option value="smaller">Smaller file (128 kbps)</option>
@@ -1392,14 +1576,23 @@
           {#if tool === "text-encoding" || (textTarget && writesText.includes(tool))}
             <label class="input-row">Line endings<select bind:value={lineEndings}><option value="lf">macOS and Linux (LF)</option><option value="crlf">Windows (CRLF)</option>{#if tool === "text-encoding"}<option value="keep">Keep</option>{/if}</select></label>
           {/if}
-          {#if tool === "video-convert" && engineReady}
+          {#if (tool === "video-convert" && engineReady) || tool === "video-merge"}
               <label class="input-row">Frame rate<select bind:value={videoFps}>
-                <option value="keep">{to === "gif" ? "12 per second" : "Keep original"}</option>
+                <option value="keep">{to === "gif" ? "12 per second" : tool === "video-merge" ? "Same as the first video" : "Keep original"}</option>
                 {#each [10, 15, 24, 30, 60] as rate}<option value={String(rate)}>{rate} per second</option>{/each}
               </select></label>
+          {/if}
+          {#if tool === "video-convert" && engineReady}
               {#if to !== "gif"}
                 {#if videoQuality === "custom"}<label class="input-row">Bitrate (kbps)<input bind:value={videoBitrate} inputmode="numeric" placeholder="Such as 4000" /></label>{/if}
                 <p class="help">The codec follows the format you save as. The result lists the codecs that were written.</p>
+              {/if}
+              <label class="input-row">Aspect ratio<select bind:value={aspect}>
+                <option value="keep">Keep original</option>
+                {#each ["16:9", "9:16", "1:1", "4:3", "4:5", "21:9"] as shape}<option value={shape}>{shape}</option>{/each}
+              </select></label>
+              {#if aspect !== "keep"}
+                <label class="input-row">Fit by<select bind:value={aspectFit}><option value="crop">Cropping the edges</option><option value="pad">Adding black bars</option></select></label>
               {/if}
               <label class="input-row">Rotate<select bind:value={videoRotate}>
                 <option value="0">No</option><option value="90">90° right</option><option value="180">180°</option><option value="270">90° left</option>
@@ -1414,6 +1607,31 @@
                 <label class="input-row">Left<input type="number" min="0" bind:value={videoCrop.left} /></label>
                 <label class="input-row">Right<input type="number" min="0" bind:value={videoCrop.right} /></label>
               </div>
+          {/if}
+          {#if tool === "video-gif-edit"}
+            <label class="input-row">Frame rate<select bind:value={gifFps}>
+              <option value="keep">Keep original</option>
+              {#each [5, 10, 15, 24] as rate}<option value={String(rate)}>At most {rate} per second</option>{/each}
+            </select></label>
+            <label class="input-row">Colours<select bind:value={gifColors}>{#each [256, 128, 64, 32] as n}<option value={n}>{n}</option>{/each}</select></label>
+          {/if}
+          {#if tool === "audio-tags"}
+            {#each moreTags as key}<label class="input-row">{tagNames[key]}<input bind:value={tags[key]} placeholder={multi ? "Keep" : ""} /></label>{/each}
+          {/if}
+          {#if tool === "audio-split" && audioQuality === "custom" && ["m4a", "aac", "mp3", "opus"].includes(to)}
+            <label class="input-row">Bitrate<select bind:value={bitrate}>{#each [64, 96, 128, 160, 192, 256, 320] as b}<option value={b}>{b} kbps</option>{/each}</select></label>
+          {/if}
+          {#if (tool === "audio-convert" || tool === "video-audio") && !manyIntoOne}
+            {#if engineReady}
+              <label class="input-row">Speed<select bind:value={speed}>
+                {#each ["0.5", "0.75", "1", "1.25", "1.5", "2", "3"] as x}<option value={x}>{x === "1" ? "Unchanged" : `${x}×, same pitch`}</option>{/each}
+              </select></label>
+            {/if}
+            <label class="check"><input type="checkbox" bind:checked={removeSilence} /> Shorten silences</label>
+            {#if removeSilence}
+              <label class="input-row">Silence is below<select bind:value={silenceDb}><option value={-60}>-60 dB (near silent)</option><option value={-45}>-45 dB (quiet room)</option><option value={-30}>-30 dB (noisy room)</option></select></label>
+              <label class="input-row">Pauses longer than<select bind:value={silenceSeconds}>{#each [0.3, 0.7, 1.5, 3] as n}<option value={n}>{n} s</option>{/each}</select></label>
+            {/if}
           {/if}
           {#if tool === "audio-convert" || tool === "audio-merge" || tool === "video-audio"}
             {#if ["m4a", "aac", "mp3", "opus"].includes(to)}
@@ -1440,7 +1658,7 @@
               <label class="input-row">Digits<select bind:value={digits}>{#each [0, 2, 3, 4] as d}<option value={d}>{d === 0 ? "As needed" : `${d} (${"0".repeat(d - 1)}1)`}</option>{/each}</select></label>
               <label class="input-row">Letter case<select bind:value={letterCase}><option value="keep">Keep</option><option value="lower">lower case</option><option value="upper">UPPER CASE</option><option value="title">Title Case</option></select></label>
           {/if}
-          {#if manyIntoOne || files.length === 1}
+          {#if manyIntoOne || (files.length === 1 && !namesItself)}
               <label class="input-row">File name<input bind:value={name} placeholder="Automatic" maxlength="200" /></label>
           {/if}
             </details>
@@ -1463,7 +1681,7 @@
             {/if}
             {#if resultText}<TextPreview id={resultText.id} name={resultText.name} />{/if}
             {#each saved.notices as notice}<p class="help">{notice}</p>{/each}
-            {#if saved.preview?.length && tool === "duplicates"}
+            {#if saved.preview?.length && (tool === "duplicates" || tool === "archive-test")}
               <ul class="files-results duplicates-list">{#each saved.preview.slice(0, 100) as [file, note]}<li><span>{file}</span><small>{note}</small></li>{/each}</ul>
             {/if}
             {#if saved.outputs.length === 1}

@@ -34,15 +34,15 @@ document; the capability matrix states how each was verified.
 | 8 | Remove background | iLoveIMG, remove.bg, Canva | Missing | XL | `tract-onnx` 0.23 (MIT/Apache-2.0, pure Rust) or `ort` (MIT/Apache-2.0, ships a native ONNX Runtime library, tens of MB). Model: U²-Net-P (Apache-2.0, ~4.7 MB) or IS-Net general (Apache-2.0, ~170 MB). RMBG-1.4 is non-commercial and rejected | Full after optional model download. Quality is below paid services; state it |
 | 9 | Upscale / enhance resolution | iLoveIMG Upscale, Upscayl, Let's Enhance | Partial: Lanczos resize and Enhance (sharpen, denoise, auto levels). No learned super-resolution | XL | Real-ESRGAN `realesr-general-x4v3` (BSD-3-Clause, ~5 MB) via `tract-onnx`; same runtime as row 8 | Full after optional model download. CPU time is high on large images, so tile and cap size |
 | 10 | Legacy `.doc` / `.ppt` / `.xls` | CloudConvert, Zamzar, Smallpdf | Partial: `.xls` reads through `calamine`. `.doc`/`.ppt` Missing; search tells users to save as DOCX/PPTX | L | `cfb` 0.17 (MIT) plus our own Word 97 piece-table and PowerPoint record readers: text only. Full-fidelity conversion needs LibreOffice (MPL-2.0, 300 MB+), only as an optional external adapter, never bundled | Text extraction full. Layout-faithful conversion would depend on an installed LibreOffice |
-| 11 | Audio: silence removal, speed/tempo, waveform, tag editing | Audacity-like web tools, CloudConvert | Partial: convert, trim, join, gain, normalise, fades, channels, sample rate. Missing the rest | M | `symphonia` (MPL-2.0 file-level, already used). Tag writing needs `lofty` (MIT/Apache-2.0) | Full |
-| 12 | Video convert / compress / trim | CloudConvert, Clideo, HandBrake | Partial: every desktop platform through the media engine; no split, join or speed change; H.264/HEVC only in the internal extended build | L | Same engine | Full for the codecs in the build |
+| 11 | Audio: silence removal, speed/tempo, waveform, tag editing | Audacity-like web tools, CloudConvert | Done: silence removal, speed, split, waveform preview, tag editing (tags and speed need the media engine) | M | `symphonia` (MPL-2.0 file-level, already used). Tag writing needs `lofty` (MIT/Apache-2.0) | Full |
+| 12 | Video convert / compress / trim | CloudConvert, Clideo, HandBrake | Partial: every desktop platform through the media engine; split, join and aspect ratio done; no speed change; H.264/HEVC only in the internal extended build | L | Same engine | Full for the codecs in the build |
 | 13 | RAR extract | Zamzar, CloudConvert | Missing, deliberately refused | — | `unrar` bindings link UnRAR source whose licence forbids building a competing RAR compressor. Not compatible | Not offered; ZIP/7Z/TAR/GZ/BZ2/XZ cover the rest |
 | 14 | Camera RAW | CloudConvert, Convertio | Missing | L | `rawler`/`rawloader` are LGPL-2.1: rejected for static linking. macOS ImageIO decodes RAW (platform route like HEIC) | macOS full; others need a permissive decoder |
 | 15 | HTML to image / PDF | iLoveIMG, iLovePDF HTML to PDF | Missing | L | Needs a browser engine: not bundled. Studio's webview could print locally; unverified | Partial, deferred |
 | 16 | PDF: OCR, repair, redact (content removing), PDF/A, compare, sign, fill forms, PDF to Word/Excel/PPT, flatten, grayscale | iLovePDF, Smallpdf | Missing (page numbers, watermark, protect/unlock, compress, split, merge, organise, rotate, properties and PDF to images already Done) | M to XL each | `lopdf`; PDF/A and redaction need semantics verification, signing needs `rsa`/`x509` crates (MIT/Apache-2.0) and a key-handling design | Full |
 | 17 | Meme maker, photo editor canvas, collage templates | iLoveIMG | Partial: watermark text, canvas, combine, split. No template editor | L | None required; UI work | Full |
 | 18 | Batch folders, watch folders, saved recipes | CloudConvert API, Zapier | Partial: every Studio tool takes many files; macOS Wirl runs actions on drop. No saved multi-step recipes or watch folder | L | None; needs design for no-clobber output planning | Full |
-| 19 | Animated image editing (resize/compress GIF, WebP, APNG) | iLoveIMG, Ezgif | Partial: GIF frame extraction only | M | `gif` (already), `libwebp-sys` anim encoder (BSD-3-Clause, already linked) | Full |
+| 19 | Animated image editing (resize/compress GIF, WebP, APNG) | iLoveIMG, Ezgif | Partial: GIF frame extraction, resize, speed, frame rate and colours. Animated WebP and APNG are not edited | M | `gif` (already), `libwebp-sys` anim encoder (BSD-3-Clause, already linked) | Full |
 
 ## Per-area notes
 
@@ -84,7 +84,8 @@ and legal question. Removing audio from MP4/MOV stays pure Rust with no re-encod
 
 ### Audio
 Pure-Rust decode and the existing streaming renderer cover conversion and
-editing. Tag editing (row 11) is the main practical gap; MP3 encoding is still
+editing, including silence removal and splitting. Tag editing and speed use the
+media engine; MP3 encoding is still
 available only when the media engine is bundled.
 
 ### Documents, presentations, archives, data
@@ -111,6 +112,6 @@ and should reuse its `file_tool` protocol.
 2. Next: `rxing` barcodes (row 6). Video thumbnail and GIF are done.
 3. Then the shared model-download design, with OCR first (row 7), background
    removal (row 8) and upscaling (row 9) on top of it.
-4. Legacy `.doc`/`.ppt` text extraction (row 10) and audio tag editing (row 11).
+4. Legacy `.doc`/`.ppt` text extraction (row 10).
 
 Update this file and the capability matrix together when a row changes.

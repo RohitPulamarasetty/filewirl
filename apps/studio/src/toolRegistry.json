@@ -1161,14 +1161,14 @@
   {
     "id": "archive-extract",
     "title": "Extract an archive",
-    "description": "Unpack ZIP, 7Z, TAR, GZ, BZ2 and XZ files into a new folder, safely.",
+    "description": "Browse ZIP, 7Z and TAR contents, then unpack everything or only what you pick.",
     "group": "Archives",
     "category": "archives",
     "categories": [
       "archives"
     ],
     "icon": "folder",
-    "keywords": "unzip extract unpack decompress zip tar gz tgz open archive",
+    "keywords": "unzip extract unpack decompress zip tar gz tgz open archive list contents browse select files",
     "input_formats": [
       "zip",
       "7z",
@@ -1181,6 +1181,33 @@
       "xz"
     ],
     "output_formats": [],
+    "animation": "any"
+  },
+  {
+    "id": "archive-test",
+    "title": "Check an archive",
+    "description": "Read a ZIP, 7Z or TAR archive end to end and report any damage.",
+    "group": "Archives",
+    "category": "archives",
+    "categories": [
+      "archives"
+    ],
+    "icon": "checksum",
+    "keywords": "test check verify integrity damaged corrupt broken zip 7z tar archive crc",
+    "input_formats": [
+      "zip",
+      "7z",
+      "tar",
+      "tar.gz",
+      "tar.bz2",
+      "tar.xz",
+      "gz",
+      "bz2",
+      "xz"
+    ],
+    "output_formats": [
+      "txt"
+    ],
     "animation": "any"
   },
   {
@@ -1215,14 +1242,14 @@
   {
     "id": "audio-convert",
     "title": "Convert audio",
-    "description": "Convert, trim, change volume, normalise, fade and resample audio.",
+    "description": "Convert, trim, change speed or volume, remove silence, fade and resample audio.",
     "group": "Audio",
     "category": "audio",
     "categories": [
       "audio"
     ],
     "icon": "audio",
-    "keywords": "mp3 wav flac m4a aac alac aiff ogg convert audio music sound trim cut normalize volume fade sample rate mono stereo",
+    "keywords": "mp3 wav flac m4a aac alac aiff ogg convert audio music sound trim cut normalize volume fade sample rate mono stereo speed faster slower tempo remove silence pauses",
     "input_formats": [
       "mp3",
       "m4a",
@@ -1291,16 +1318,76 @@
     "animation": "any"
   },
   {
+    "id": "audio-split",
+    "title": "Split audio",
+    "description": "Cut a recording into parts of equal length, in a new folder.",
+    "group": "Audio",
+    "category": "audio",
+    "categories": [
+      "audio"
+    ],
+    "icon": "split",
+    "keywords": "split cut divide audio mp3 podcast recording into parts chunks segments minutes",
+    "input_formats": [
+      "mp3",
+      "m4a",
+      "aac",
+      "wav",
+      "flac",
+      "ogg",
+      "aiff",
+      "caf",
+      "mp4",
+      "mov",
+      "m4v",
+      "mkv",
+      "webm"
+    ],
+    "output_formats": [
+      "wav",
+      "flac",
+      "mp3",
+      "opus",
+      "m4a",
+      "alac",
+      "aac",
+      "aiff",
+      "caf"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "audio-tags",
+    "title": "Edit audio tags",
+    "description": "Change the title, artist, album and other tags in copies, without re-encoding.",
+    "group": "Audio",
+    "category": "audio",
+    "categories": [
+      "audio"
+    ],
+    "icon": "metadata",
+    "keywords": "audio tags id3 metadata title artist album genre year track composer mp3 m4a flac edit music info",
+    "input_formats": [
+      "mp3",
+      "m4a",
+      "flac",
+      "ogg",
+      "opus"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
     "id": "video-convert",
     "title": "Convert video",
-    "description": "Convert, compress, resize, crop, rotate or trim video, or make a GIF.",
+    "description": "Convert, compress, resize, crop, reshape, rotate or trim video, or make a GIF.",
     "group": "Video",
     "category": "video",
     "categories": [
       "video"
     ],
     "icon": "video",
-    "keywords": "mp4 mov m4v webm mkv avi gif video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut crop rotate flip frame rate",
+    "keywords": "mp4 mov m4v webm mkv avi gif video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut crop rotate flip frame rate bitrate aspect ratio square vertical widescreen",
     "input_formats": [
       "mp4",
       "mov",
@@ -1316,6 +1403,83 @@
       "m4v",
       "webm",
       "mkv",
+      "gif"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "video-split",
+    "title": "Split video",
+    "description": "Cut a video into parts of equal length, in a new folder.",
+    "group": "Video",
+    "category": "video",
+    "categories": [
+      "video"
+    ],
+    "icon": "split",
+    "keywords": "split cut divide video into parts clips segments minutes story status",
+    "input_formats": [
+      "mp4",
+      "mov",
+      "m4v",
+      "3gp",
+      "mkv",
+      "webm",
+      "avi"
+    ],
+    "output_formats": [
+      "mp4",
+      "mov",
+      "m4v",
+      "webm",
+      "mkv"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "video-merge",
+    "title": "Join videos",
+    "description": "Put videos one after another in a single file.",
+    "group": "Video",
+    "category": "video",
+    "categories": [
+      "video"
+    ],
+    "icon": "pdf-merge",
+    "keywords": "join merge combine concatenate append videos clips together",
+    "input_formats": [
+      "mp4",
+      "mov",
+      "m4v",
+      "3gp",
+      "mkv",
+      "webm",
+      "avi"
+    ],
+    "output_formats": [
+      "mp4",
+      "mov",
+      "m4v",
+      "webm",
+      "mkv"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "video-gif-edit",
+    "title": "Edit a GIF",
+    "description": "Resize an animated GIF, change its speed, or use fewer frames and colours.",
+    "group": "Video",
+    "category": "video",
+    "categories": [
+      "video"
+    ],
+    "icon": "frames",
+    "keywords": "animated gif resize optimise optimize compress smaller speed faster slower frame rate colours colors",
+    "input_formats": [
+      "gif"
+    ],
+    "output_formats": [
       "gif"
     ],
     "animation": "any"

@@ -18,6 +18,7 @@ use std::{
 
 pub(crate) const ENGINE_READS: &[&str] = &["mp4", "mov", "m4v", "3gp", "mkv", "webm", "avi"];
 pub(crate) const ENGINE_WRITES: &[&str] = &["mp4", "mov", "m4v", "webm", "mkv", "gif"];
+pub(crate) const JOIN_WRITES: &[&str] = &["mp4", "mov", "m4v", "webm", "mkv"];
 pub(crate) const FRAME_WRITES: &[&str] = &["jpg", "png"];
 /// The most pictures one "every frame" run writes.
 const MAX_FRAMES: u32 = 3000;
@@ -104,6 +105,36 @@ fn filters(ctx: &Context, height: Option<u32>) -> Result<Vec<String>, Error> {
         Some(_) => {
             return Err(Error::InvalidOptions("Flip horizontal or vertical.".into()));
         }
+    }
+    if let Some(aspect) = o.aspect.as_deref() {
+        let (w, h): (u32, u32) = match aspect {
+            "16:9" => (16, 9),
+            "9:16" => (9, 16),
+            "1:1" => (1, 1),
+            "4:3" => (4, 3),
+            "4:5" => (4, 5),
+            "21:9" => (21, 9),
+            _ => {
+                return Err(Error::InvalidOptions(
+                    "Choose 16:9, 9:16, 1:1, 4:3, 4:5 or 21:9.".into(),
+                ));
+            }
+        };
+        // Square the pixels first so the ratio is the one that is seen.
+        chain.push("scale=trunc(iw*sar/2)*2:ih,setsar=1".into());
+        chain.push(match o.fit.as_deref() {
+            None | Some("crop") => {
+                format!("crop=trunc(min(iw\\,ih*{w}/{h})/2)*2:trunc(min(ih\\,iw*{h}/{w})/2)*2")
+            }
+            Some("pad") => format!(
+                "pad=ceil(max(iw\\,ih*{w}/{h})/2)*2:ceil(max(ih\\,iw*{h}/{w})/2)*2:(ow-iw)/2:(oh-ih)/2"
+            ),
+            Some(_) => {
+                return Err(Error::InvalidOptions(
+                    "Fit the shape by cropping or by adding bars.".into(),
+                ));
+            }
+        });
     }
     if let Some(fps) = o.fps {
         if !(1.0..=120.0).contains(&fps) {
@@ -253,7 +284,7 @@ fn trim_args(ctx: &Context) -> Vec<String> {
 /// Run an encode, reporting how far through the source it is.
 fn encode(
     ctx: &Context,
-    input: &Path,
+    inputs: &[(Vec<String>, &Path)],
     options: &[String],
     output: &Path,
     seconds: f64,
@@ -268,15 +299,15 @@ fn encode(
     };
     command
         .args(["-hide_banner", "-nostdin", "-v", "error", "-y"])
-        .args([
-            "-nostats",
-            "-progress",
-            "pipe:1",
-            "-protocol_whitelist",
-            "file,pipe",
-            "-i",
-        ])
-        .arg(local(input))
+        .args(["-nostats", "-progress", "pipe:1"]);
+    for (before, path) in inputs {
+        command
+            .args(before)
+            .args(["-protocol_whitelist", "file,pipe", "-i"])
+            .arg(local(path));
+    }
+    let input = inputs[0].1;
+    command
         .args(options)
         .arg(local(output))
         .stdin(Stdio::null())
@@ -408,33 +439,230 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
                 "gif".into(),
             ]);
         } else {
-            let mut chain = filters(ctx, plan.height)?;
-            chain.push("format=yuv420p".into());
-            options.extend(["-map".into(), "0:v:0".into()]);
-            if o.mute != Some(true) {
-                options.extend(["-map".into(), "0:a:0?".into()]);
-            }
-            options.extend([
-                "-sn".into(),
-                "-dn".into(),
-                "-map_metadata".into(),
-                "-1".into(),
-            ]);
-            options.extend(["-vf".into(), chain.join(",")]);
-            options.extend(encoder_args(ctx, to, &plan, lines)?);
-            let container = match to {
-                "mkv" => "matroska",
-                "webm" => "webm",
-                "mov" => "mov",
-                _ => "mp4",
-            };
-            options.extend(["-f".into(), container.into()]);
+            options.extend(video_args(ctx, to, &plan, lines)?);
         }
-        encode(ctx, input, &options, staged.path(), seconds)?;
+        encode(
+            ctx,
+            &[(Vec::new(), input)],
+            &options,
+            staged.path(),
+            seconds,
+        )?;
         verify(ctx, staged.path(), to)?;
         let name = if total == 1 { o.name.clone() } else { None };
         ctx.publish_stage(done, staged, input, to, name.as_deref())?;
     }
+    Ok(())
+}
+
+/// Everything after the input for one converted video.
+fn video_args(ctx: &Context, to: &str, plan: &Plan, lines: u32) -> Result<Vec<String>, Error> {
+    let o = ctx.options();
+    let mut chain = filters(ctx, plan.height)?;
+    chain.push("format=yuv420p".into());
+    let mut options: Vec<String> = vec!["-map".into(), "0:v:0".into()];
+    if o.mute != Some(true) {
+        options.extend(["-map".into(), "0:a:0?".into()]);
+    }
+    options.extend(["-sn", "-dn", "-map_metadata", "-1"].map(String::from));
+    options.extend(["-vf".into(), chain.join(",")]);
+    options.extend(encoder_args(ctx, to, plan, lines)?);
+    options.extend(["-f".into(), container(to).into()]);
+    Ok(options)
+}
+
+fn container(to: &str) -> &'static str {
+    match to {
+        "mkv" => "matroska",
+        "webm" => "webm",
+        "mov" => "mov",
+        _ => "mp4",
+    }
+}
+
+fn require_engine() -> Result<(), Error> {
+    media_engine().map(|_| ()).ok_or_else(|| {
+        Error::CodecUnavailable("This needs Filewirl's media engine, which isn't installed.".into())
+    })
+}
+
+fn join_target(ctx: &Context) -> Result<String, Error> {
+    require_engine()?;
+    let to = ctx.target().unwrap_or_else(|| "mp4".into());
+    let writes = media_engine()
+        .map(|e| engine_video_outputs(&e))
+        .unwrap_or_default();
+    if !JOIN_WRITES.contains(&to.as_str()) || !writes.contains(&to.as_str()) {
+        return Err(Error::InvalidOptions(
+            "Choose a video format this computer can write.".into(),
+        ));
+    }
+    Ok(to)
+}
+
+/// Cut each video into parts of a chosen length. Every part is re-encoded, so
+/// the cuts fall exactly on time.
+pub(crate) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
+    let to = join_target(ctx)?;
+    let length = super::media::segment(ctx)?;
+    let o = ctx.options();
+    if o.start.is_some() || o.end.is_some() {
+        return Err(Error::InvalidOptions(
+            "Splitting uses the whole video.".into(),
+        ));
+    }
+    let plan = plan(o.preset.as_deref(), o.quality.as_deref())?;
+    for input in ctx.inputs() {
+        ctx.cancel.check()?;
+        let (seconds, lines) = source(input);
+        if seconds <= 0.0 {
+            return Err(Error::InvalidInput(format!(
+                "{} doesn't say how long it is, so it can't be split.",
+                display_name(input)
+            )));
+        }
+        // A last sliver under a tenth of a second isn't worth a file.
+        let parts = ((seconds - 0.1) / length).ceil().max(1.0) as u32;
+        if parts > 500 {
+            return Err(Error::InvalidOptions(
+                "That would make more than 500 parts. Choose longer parts.".into(),
+            ));
+        }
+        let folder = ctx.stage_directory(input)?;
+        for n in 0..parts {
+            ctx.cancel.check()?;
+            let path = folder
+                .path()
+                .join(format!("{} part {:03}.{to}", stem(input), n + 1));
+            let seek = vec!["-ss".to_string(), format!("{:.3}", f64::from(n) * length)];
+            let mut options = vec!["-t".to_string(), format!("{length:.3}")];
+            options.extend(video_args(ctx, &to, &plan, lines)?);
+            encode(ctx, &[(seek, input)], &options, &path, 0.0)?;
+            verify(ctx, &path, &to)?;
+            ctx.step("encoding", (n + 1) as usize, parts as usize);
+        }
+        ctx.publish_directory(done, folder, input, &format!("{} parts", stem(input)))?;
+    }
+    Ok(())
+}
+
+struct Clip {
+    seconds: f64,
+    width: u32,
+    height: u32,
+    fps: Option<f64>,
+    sound: bool,
+}
+
+fn clip(input: &Path) -> Result<Clip, Error> {
+    let text = header(input).unwrap_or_default();
+    let found = summary(&text);
+    let value = |name: &str| found.iter().find(|(n, _)| n == name).map(|(_, v)| v);
+    let size = value("Video")
+        .and_then(|v| v.split_once(" × "))
+        .and_then(|(w, rest)| {
+            Some((
+                w.parse::<u32>().ok()?,
+                rest.split(' ').next()?.parse::<u32>().ok()?,
+            ))
+        });
+    let Some((mut width, mut height)) = size else {
+        return Err(Error::InvalidInput(format!(
+            "{} has no picture Filewirl can read.",
+            display_name(input)
+        )));
+    };
+    // Phones store sideways video with a turn to apply when playing.
+    let turned = text.lines().any(|l| {
+        let l = l.trim_start();
+        l.starts_with("displaymatrix:") && l.contains("90.00 degrees")
+    });
+    if turned {
+        std::mem::swap(&mut width, &mut height);
+    }
+    Ok(Clip {
+        seconds: duration(&text).unwrap_or(0.0),
+        width,
+        height,
+        fps: value("Frame rate").and_then(|v| v.split(' ').next()?.parse().ok()),
+        sound: value("Audio").is_some(),
+    })
+}
+
+/// Join videos end to end. Each is fitted into the first one's frame, with
+/// bars where the shape differs, and everything is re-encoded.
+pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
+    let to = join_target(ctx)?;
+    let inputs = ctx.inputs();
+    if !(2..=50).contains(&inputs.len()) {
+        return Err(Error::InvalidInput("Choose 2 to 50 videos to join.".into()));
+    }
+    let o = ctx.options();
+    if o.start.is_some() || o.end.is_some() {
+        return Err(Error::InvalidOptions("Joining uses whole videos.".into()));
+    }
+    let plan = plan(o.preset.as_deref(), o.quality.as_deref())?;
+    let clips = inputs
+        .iter()
+        .map(|i| clip(i))
+        .collect::<Result<Vec<_>, _>>()?;
+    let sound = o.mute != Some(true) && clips.iter().any(|c| c.sound);
+    if sound && let Some(i) = clips.iter().position(|c| !c.sound) {
+        return Err(Error::InvalidOptions(format!(
+            "{} has no sound but other videos do. Turn on Remove sound to join them.",
+            display_name(&inputs[i])
+        )));
+    }
+    let first = &clips[0];
+    let lines = plan.height.map_or(first.height, |h| h.min(first.height));
+    let even = |v: f64| ((v / 2.0).round() as u32 * 2).max(2);
+    let height = even(f64::from(lines));
+    let width = even(f64::from(first.width) * f64::from(height) / f64::from(first.height.max(1)));
+    let fps = o.fps.or(first.fps).unwrap_or(30.0);
+    if !(1.0..=120.0).contains(&fps) {
+        return Err(Error::InvalidOptions(
+            "Choose 1 to 120 frames per second.".into(),
+        ));
+    }
+    let mut graph = String::new();
+    let mut pads = String::new();
+    for i in 0..inputs.len() {
+        graph.push_str(&format!(
+            "[{i}:v:0]scale=trunc(iw*sar/2)*2:ih,scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format=yuv420p[v{i}];"
+        ));
+        pads.push_str(&format!("[v{i}]"));
+        if sound {
+            graph.push_str(&format!(
+                "[{i}:a:0]aresample=48000,aformat=channel_layouts=stereo[a{i}];"
+            ));
+            pads.push_str(&format!("[a{i}]"));
+        }
+    }
+    graph.push_str(&format!(
+        "{pads}concat=n={}:v=1:a={}[v]{}",
+        inputs.len(),
+        u8::from(sound),
+        if sound { "[a]" } else { "" }
+    ));
+    let mut options: Vec<String> =
+        vec!["-filter_complex".into(), graph, "-map".into(), "[v]".into()];
+    if sound {
+        options.extend(["-map".into(), "[a]".into()]);
+    }
+    options.extend(["-map_metadata", "-1"].map(String::from));
+    options.extend(encoder_args(ctx, &to, &plan, height)?);
+    options.extend(["-f".into(), container(&to).into()]);
+    let sources: Vec<(Vec<String>, &Path)> =
+        inputs.iter().map(|i| (Vec::new(), i.as_path())).collect();
+    let staged = ctx.stage(&inputs[0])?;
+    let seconds = clips.iter().map(|c| c.seconds).sum();
+    encode(ctx, &sources, &options, staged.path(), seconds)?;
+    verify(ctx, staged.path(), &to)?;
+    let name = o
+        .name
+        .clone()
+        .unwrap_or_else(|| format!("{} combined", stem(&inputs[0])));
+    ctx.publish_stage(done, staged, &inputs[0], &to, Some(&name))?;
     Ok(())
 }
 
@@ -503,7 +731,7 @@ pub(crate) fn frames(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
             options.extend(["-frames:v", "1", "-update", "1", "-f", "image2"].map(String::from));
             options.extend(codec.iter().map(|s| s.to_string()));
             let staged = ctx.stage(input)?;
-            encode(ctx, input, &options, staged.path(), 0.0)?;
+            encode(ctx, &[(Vec::new(), input)], &options, staged.path(), 0.0)?;
             verify(ctx, staged.path(), &to)?;
             ctx.publish_stage(done, staged, input, &to, None)?;
             continue;
@@ -522,7 +750,7 @@ pub(crate) fn frames(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         let folder = staged.path().to_string_lossy().replace('%', "%%");
         let pattern = Path::new(&folder).join(format!("frame-%05d.{to}"));
         let (seconds, _) = source(input);
-        encode(ctx, input, &options, &pattern, seconds)?;
+        encode(ctx, &[(Vec::new(), input)], &options, &pattern, seconds)?;
         let count = std::fs::read_dir(staged.path())?.count();
         if count == 0 {
             return Err(Error::InvalidOutput);
@@ -625,6 +853,115 @@ fn summary(text: &str) -> Vec<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::files::FileToolOptions;
+    use crate::files::tests_support::{request, run};
+    use image::{Rgba, RgbaImage};
+    use std::path::PathBuf;
+
+    /// Two seconds of numbered pictures at the 25 per second they're read at.
+    fn pictures(dir: &Path) -> PathBuf {
+        for n in 0..50u32 {
+            RgbaImage::from_fn(120, 80, |x, y| {
+                Rgba([(x * 2) as u8, (y * 3) as u8, (n * 5) as u8, 255])
+            })
+            .save(dir.join(format!("p{n:02}.png")))
+            .unwrap();
+        }
+        dir.join("p%02d.png")
+    }
+
+    #[test]
+    fn videos_split_join_and_change_shape_when_the_engine_is_available() {
+        let Some(engine) = media_engine() else {
+            return;
+        };
+        let to = if engine_video_outputs(&engine).contains(&"mp4") {
+            "mp4"
+        } else {
+            "webm"
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let source = pictures(dir.path());
+        let options = || FileToolOptions {
+            to: Some(to.into()),
+            ..Default::default()
+        };
+        // A silent two-second clip.
+        let video = dir.path().join(format!("clip.{to}"));
+        let mut args = encoder_args_for_test(to);
+        args.extend(["-an".into(), "-f".into(), container(to).into()]);
+        run_engine(&source, &args, Some(&video), &Default::default()).unwrap();
+
+        let done = run(&request(
+            "video-split",
+            vec![video.clone()],
+            FileToolOptions {
+                segment: Some(1.0),
+                ..options()
+            },
+        ))
+        .unwrap();
+        let folder = &done.outputs[0].path;
+        let mut parts: Vec<PathBuf> = std::fs::read_dir(folder)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        parts.sort();
+        assert_eq!(parts.len(), 2, "{parts:?}");
+        for part in &parts {
+            let seconds = clip(part).unwrap().seconds;
+            assert!((seconds - 1.0).abs() < 0.15, "{seconds}");
+        }
+
+        let done = run(&request(
+            "video-merge",
+            vec![video.clone(), parts[0].clone()],
+            options(),
+        ))
+        .unwrap();
+        let joined = clip(&done.outputs[0].path).unwrap();
+        assert_eq!((joined.width, joined.height), (120, 80));
+        assert!((joined.seconds - 3.0).abs() < 0.2, "{}", joined.seconds);
+
+        for (fit, size) in [("crop", (80, 80)), ("pad", (120, 120))] {
+            let done = run(&request(
+                "video-convert",
+                vec![video.clone()],
+                FileToolOptions {
+                    aspect: Some("1:1".into()),
+                    fit: Some(fit.into()),
+                    name: Some(format!("square {fit}")),
+                    ..options()
+                },
+            ))
+            .unwrap();
+            let shaped = clip(&done.outputs[0].path).unwrap();
+            assert_eq!((shaped.width, shaped.height), size, "{fit}");
+        }
+        assert!(
+            run(&request(
+                "video-split",
+                vec![video],
+                FileToolOptions {
+                    segment: Some(0.0),
+                    ..options()
+                },
+            ))
+            .is_err()
+        );
+    }
+
+    fn encoder_args_for_test(to: &str) -> Vec<String> {
+        let encoders = engine_encoders(&media_engine().unwrap());
+        let video = if to == "webm" {
+            "libvpx-vp9"
+        } else {
+            h264(&encoders).unwrap_or("mpeg4")
+        };
+        ["-c:v", video, "-pix_fmt", "yuv420p", "-b:v", "400k"]
+            .map(String::from)
+            .to_vec()
+    }
 
     #[test]
     fn reads_the_engine_summary_and_ignores_tag_text() {

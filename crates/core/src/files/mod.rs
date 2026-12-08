@@ -15,6 +15,7 @@ mod archive;
 mod data;
 mod doc;
 mod document;
+mod gif_edit;
 mod media;
 mod media_preview;
 pub use media_preview::{MediaPreview, media_preview};
@@ -168,6 +169,26 @@ pub struct FileToolOptions {
     pub size: Option<u32>,
     /// QR error correction: `low`, `medium`, `quartile` or `high`.
     pub error_correction: Option<String>,
+    /// Files and folders to take out of an archive; everything when omitted.
+    pub entries: Option<Vec<String>>,
+    /// Audio playback speed, 0.5 to 3, keeping the pitch.
+    pub speed: Option<f64>,
+    /// Shorten silent stretches of audio.
+    pub remove_silence: Option<bool>,
+    /// Level counted as silence in decibels, -80 to -20.
+    pub silence_db: Option<f64>,
+    /// Silences at least this long, in seconds, are shortened.
+    pub silence_seconds: Option<f64>,
+    /// Length in seconds of each part when splitting audio or video.
+    pub segment: Option<f64>,
+    /// Audio tags to set; an empty value removes the tag.
+    pub tags: Option<std::collections::BTreeMap<String, String>>,
+    /// Video aspect ratio, such as `16:9` or `1:1`.
+    pub aspect: Option<String>,
+    /// How to reach the aspect ratio: `crop` (default) or `pad`.
+    pub fit: Option<String>,
+    /// Colours in an edited GIF, 2 to 256.
+    pub colors: Option<u16>,
     /// PDF pages to use, such as `1-3, 5`; every page when empty.
     pub pages: Option<String>,
     /// Millimetres to trim from a PDF page: top, right, bottom, left.
@@ -435,7 +456,7 @@ pub const OPEN_EXTENSIONS: &[&str] = &[
     "epub", "xlsx", "xlsm", "xlsb", "xls", "ods", "pptx", "pptm", "odp", "csv", "tsv", "json",
     "jsonl", "ndjson", "yaml", "yml", "toml", "xml", "zip", "tar", "gz", "tgz", "mp3", "m4a",
     "aac", "wav", "flac", "ogg", "aiff", "aif", "caf", "mp4", "mov", "m4v", "mkv", "webm", "3gp",
-    "avi", "b64", "base64",
+    "avi", "b64", "base64", "opus",
 ];
 
 /// What each file tool reads and can save, for discovery. The engines check
@@ -457,6 +478,7 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         "base64" => (&["any_regular_file"], &[]),
         "archive-create" => (&["any_regular_file"], archive::WRITES),
         "archive-extract" => (archive::READS, &[]),
+        "archive-test" => (archive::READS, &["txt"]),
         "archive-convert" => (archive::REPACKS, archive::WRITES),
         "document-convert" => (
             &["docx", "docm", "odt", "rtf", "md", "txt", "html", "pdf"],
@@ -475,7 +497,11 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         "sheet-merge" => (SHEETS, &["xlsx"]),
         "sheet-edit" => (SHEETS, table_edit::WRITES),
         "audio-convert" | "audio-merge" => (media::AUDIO_READS, media::AUDIO_WRITES),
+        "audio-split" => (media::AUDIO_READS, media::AUDIO_WRITES),
+        "audio-tags" => (&["mp3", "m4a", "flac", "ogg", "opus"], &[]),
         "video-convert" => (video::ENGINE_READS, video::ENGINE_WRITES),
+        "video-split" | "video-merge" => (video::ENGINE_READS, video::JOIN_WRITES),
+        "video-gif-edit" => (&["gif"], &["gif"]),
         "video-frames" => (video::ENGINE_READS, video::FRAME_WRITES),
         "video-audio" => (&["mp4", "mov", "m4v", "mkv", "webm"], media::AUDIO_WRITES),
         "file-report" => (&["any_regular_file"], &["csv", "txt", "json"]),
@@ -581,6 +607,7 @@ pub fn run_file_tool(
         "archive-create" => archive::create(&ctx, &mut done)?,
         "archive-extract" => archive::extract(&ctx, &mut done)?,
         "archive-convert" => archive::convert(&ctx, &mut done)?,
+        "archive-test" => archive::test(&ctx, &mut done)?,
         "document-convert" | "slides-convert" | "ebook-convert" => {
             document::convert(&ctx, &mut done)?
         }
@@ -591,7 +618,12 @@ pub fn run_file_tool(
         "sheet-edit" => table_edit::edit_table(&ctx, &mut done)?,
         "audio-convert" => media::audio_convert(&ctx, &mut done)?,
         "audio-merge" => media::audio_merge(&ctx, &mut done)?,
+        "audio-split" => media::audio_split(&ctx, &mut done)?,
+        "audio-tags" => media::audio_tags(&ctx, &mut done)?,
         "video-convert" => media::video_convert(&ctx, &mut done)?,
+        "video-split" => video::split(&ctx, &mut done)?,
+        "video-merge" => video::merge(&ctx, &mut done)?,
+        "video-gif-edit" => gif_edit::run(&ctx, &mut done)?,
         "video-frames" => video::frames(&ctx, &mut done)?,
         "video-audio" => media::video_audio(&ctx, &mut done)?,
         "file-report" => utilities::report(&ctx, &mut done)?,

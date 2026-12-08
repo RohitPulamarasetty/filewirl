@@ -215,10 +215,75 @@ fn create_entry(
     Ok((options.open(&target)?, target))
 }
 
+/// The entries a person picked from an archive. A folder includes everything
+/// below it; names are compared after the same cleaning extraction uses.
+struct Selection {
+    wanted: Option<Vec<String>>,
+    matched: HashSet<usize>,
+}
+impl Selection {
+    fn of(entries: Option<&[String]>) -> Result<Self, Error> {
+        let Some(entries) = entries else {
+            return Ok(Selection {
+                wanted: None,
+                matched: HashSet::new(),
+            });
+        };
+        if entries.is_empty() || entries.len() > 10_000 {
+            return Err(Error::InvalidOptions(
+                "Choose from 1 to 10,000 files or folders in the archive.".into(),
+            ));
+        }
+        let wanted = entries
+            .iter()
+            .map(|e| safe_path(e).map(|p| slashed(&p)))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| Error::InvalidOptions("That isn't a path inside the archive.".into()))?;
+        Ok(Selection {
+            wanted: Some(wanted),
+            matched: HashSet::new(),
+        })
+    }
+    fn takes(&mut self, relative: &Path) -> bool {
+        let Some(wanted) = &self.wanted else {
+            return true;
+        };
+        let name = slashed(relative);
+        let mut taken = false;
+        for (i, w) in wanted.iter().enumerate() {
+            if name == *w
+                || name
+                    .strip_prefix(w.as_str())
+                    .is_some_and(|rest| rest.starts_with('/'))
+            {
+                self.matched.insert(i);
+                taken = true;
+            }
+        }
+        taken
+    }
+    fn check(&self) -> Result<(), Error> {
+        match &self.wanted {
+            Some(w) if self.matched.len() != w.len() => Err(Error::InvalidInput(
+                "Some of the chosen items aren't in this archive.".into(),
+            )),
+            _ => Ok(()),
+        }
+    }
+}
+
+fn slashed(path: &Path) -> String {
+    path.components()
+        .map(|c| c.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 fn extract_zip(
     input: &Path,
     root: &Path,
     password: Option<&str>,
+    select: &mut Selection,
     cancel: &Cancellation,
     notices: &mut Vec<String>,
 ) -> Result<usize, Error> {
@@ -233,10 +298,15 @@ fn extract_zip(
     for i in 0..zip.len() {
         cancel.check()?;
         budget.entry()?;
-        let encrypted = zip
-            .by_index_raw(i)
-            .map_err(super::office::zip_error)?
-            .encrypted();
+        let encrypted = {
+            let raw = zip.by_index_raw(i).map_err(super::office::zip_error)?;
+            // Entries left out need no password and are never decompressed.
+            let name = raw.name().map_err(super::office::zip_error)?;
+            if safe_path(&name).is_some_and(|p| !select.takes(&p)) {
+                continue;
+            }
+            raw.encrypted()
+        };
         let mut entry = match (encrypted, password) {
             (false, _) => zip.by_index(i).map_err(super::office::zip_error)?,
             (true, Some(p)) => zip
@@ -300,6 +370,7 @@ fn extract_tar(
     reader: impl Read,
     input: &Path,
     root: &Path,
+    select: &mut Selection,
     cancel: &Cancellation,
     notices: &mut Vec<String>,
 ) -> Result<usize, Error> {
@@ -324,6 +395,9 @@ fn extract_tar(
             skipped += 1;
             continue;
         };
+        if !select.takes(&relative) {
+            continue;
+        }
         if kind.is_dir() {
             fs::create_dir_all(root.join(&relative))?;
             continue;
@@ -381,6 +455,7 @@ fn extract_7z(
     input: &Path,
     root: &Path,
     password: Option<&str>,
+    select: &mut Selection,
     cancel: &Cancellation,
     notices: &mut Vec<String>,
 ) -> Result<usize, Error> {
@@ -401,8 +476,14 @@ fn extract_7z(
             }
             let Some(relative) = safe_path(entry.name()) else {
                 skipped += 1;
+                io::copy(data, &mut io::sink())?;
                 return Ok(());
             };
+            if !select.takes(&relative) {
+                // Solid blocks are read in order, so pass over its bytes.
+                io::copy(data, &mut io::sink())?;
+                return Ok(());
+            }
             if entry.is_directory() {
                 fs::create_dir_all(root.join(&relative))?;
                 return Ok(());
@@ -454,10 +535,26 @@ fn password<'a>(ctx: &'a Context<'_>) -> Option<&'a str> {
 
 pub(crate) fn extract(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     let total = ctx.inputs().len();
+    let chosen = ctx.options().entries.as_deref();
+    let listing = ctx.options().preview.unwrap_or(false);
+    if (listing || chosen.is_some()) && total != 1 {
+        return Err(Error::InvalidOptions(
+            "Choose one archive to browse or to pick files from.".into(),
+        ));
+    }
+    if listing {
+        return contents(ctx, done);
+    }
     for (i, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
         ctx.step("extracting", i, total);
         let format = detect_format(input)?;
+        let mut select = Selection::of(chosen)?;
+        if chosen.is_some() && SINGLE.contains(&format.as_str()) {
+            return Err(Error::InvalidOptions(
+                "This is one compressed file, so there is nothing to pick from.".into(),
+            ));
+        }
         if SINGLE.contains(&format.as_str()) {
             // One compressed file: write it beside the archive without its extension.
             let mut decoder = decoder(&format, crate::open_regular(input)?);
@@ -481,6 +578,7 @@ pub(crate) fn extract(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                 input,
                 stage.path(),
                 password(ctx),
+                &mut select,
                 ctx.cancel,
                 &mut done.notices,
             )?,
@@ -488,6 +586,7 @@ pub(crate) fn extract(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                 input,
                 stage.path(),
                 password(ctx),
+                &mut select,
                 ctx.cancel,
                 &mut done.notices,
             )?,
@@ -495,6 +594,7 @@ pub(crate) fn extract(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                 decoder(&format, crate::open_regular(input)?),
                 input,
                 stage.path(),
+                &mut select,
                 ctx.cancel,
                 &mut done.notices,
             )?,
@@ -511,6 +611,7 @@ pub(crate) fn extract(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                 )));
             }
         };
+        select.check()?;
         if files == 0 {
             done.notices
                 .push(format!("{} contains no files.", display_name(input)));
@@ -967,6 +1068,262 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
     Ok(())
 }
 
+/// Names shown when browsing an archive.
+const MAX_LISTED: usize = 5000;
+/// Studio reads at most 256 KiB from its worker, so long names list fewer.
+const MAX_LISTED_BYTES: usize = 200_000;
+
+/// List an archive's contents for browsing, without writing anything. Each pair
+/// is a path (folders end in `/`) and its unpacked size in bytes.
+fn contents(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
+    let input = &ctx.inputs()[0];
+    let format = detect_format(input)?;
+    let secret = password(ctx);
+    let mut found: Vec<(String, u64)> = Vec::new();
+    let (mut seen, mut bytes, mut more) = (0usize, 0usize, false);
+    let mut add = |name: &str, size: u64, dir: bool| -> Result<(), Error> {
+        seen += 1;
+        if seen > MAX_ENTRIES {
+            return Err(Error::InvalidInput(
+                "This archive has more than a million entries.".into(),
+            ));
+        }
+        let Some(path) = safe_path(name) else {
+            return Ok(());
+        };
+        let mut path = slashed(&path);
+        if dir {
+            path.push('/');
+        }
+        // The name as it is sent, plus its size and punctuation.
+        let cost = serde_json::to_string(&path).map_or(path.len(), |sent| sent.len()) + 32;
+        if more || found.len() >= MAX_LISTED || bytes + cost > MAX_LISTED_BYTES {
+            more = true;
+            return Ok(());
+        }
+        bytes += cost;
+        found.push((path, size));
+        Ok(())
+    };
+    match format.as_str() {
+        "zip" => {
+            let mut zip = ZipArchive::new(BufReader::new(crate::open_regular(input)?))
+                .map_err(super::office::zip_error)?;
+            for i in 0..zip.len() {
+                ctx.cancel.check()?;
+                let entry = zip.by_index_raw(i).map_err(super::office::zip_error)?;
+                if entry.is_dir() || (entry.is_file() && !entry.is_symlink()) {
+                    let name = entry.name().map_err(super::office::zip_error)?;
+                    add(&name, entry.size(), entry.is_dir())?;
+                }
+            }
+        }
+        "7z" => {
+            let reader = sevenz_reader(input, secret)?;
+            for entry in &reader.archive().files {
+                ctx.cancel.check()?;
+                if !entry.is_anti_item() && !sevenz_special(entry) {
+                    add(entry.name(), entry.size(), entry.is_directory())?;
+                }
+            }
+        }
+        "tar" | "tar.gz" | "tar.bz2" | "tar.xz" => {
+            let mut archive =
+                tar::Archive::new(decoder(&format, crate::open_regular(input)?).take(MAX_TOTAL));
+            for entry in archive.entries()? {
+                ctx.cancel.check()?;
+                let entry = entry
+                    .map_err(|e| Error::InvalidInput(format!("The archive is damaged: {e}")))?;
+                let kind = entry.header().entry_type();
+                if kind.is_file() || kind.is_dir() {
+                    let name = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
+                    add(&name, entry.size(), kind.is_dir())?;
+                }
+            }
+        }
+        _ => {
+            return Err(Error::InvalidInput(
+                "Only ZIP, 7Z and TAR archives hold files that can be browsed.".into(),
+            ));
+        }
+    }
+    if found.is_empty() {
+        return Err(Error::InvalidInput(
+            "This archive contains no files.".into(),
+        ));
+    }
+    if more {
+        done.notices.push(format!(
+            "Only the first {} entries are listed. Extract everything to get the rest.",
+            found.len()
+        ));
+    }
+    done.preview = found
+        .into_iter()
+        .map(|(path, size)| (path, size.to_string()))
+        .collect();
+    Ok(())
+}
+
+/// Read every byte of an archive, so its checksums are verified, writing
+/// nothing. Returns the number of files read.
+fn read_everything(
+    input: &Path,
+    format: &str,
+    secret: Option<&str>,
+    cancel: &Cancellation,
+) -> Result<usize, Error> {
+    let mut budget = Budget {
+        total: 0,
+        entries: 0,
+    };
+    let damaged = |e: io::Error| Error::InvalidInput(format!("The archive is damaged: {e}"));
+    let short =
+        || Error::InvalidInput("The archive is damaged: an entry's size doesn't match.".into());
+    let mut files = 0;
+    match format {
+        "zip" => {
+            let mut zip = ZipArchive::new(BufReader::new(crate::open_regular(input)?))
+                .map_err(super::office::zip_error)?;
+            for i in 0..zip.len() {
+                cancel.check()?;
+                budget.entry()?;
+                let encrypted = zip
+                    .by_index_raw(i)
+                    .map_err(super::office::zip_error)?
+                    .encrypted();
+                let mut entry = match (encrypted, secret) {
+                    (false, _) => zip.by_index(i).map_err(super::office::zip_error)?,
+                    (true, Some(p)) => zip
+                        .by_index_decrypt(i, p.as_bytes())
+                        .map_err(|e| password_error(e, true))?,
+                    (true, None) => {
+                        return Err(password_error(
+                            zip::result::ZipError::InvalidPassword,
+                            false,
+                        ));
+                    }
+                };
+                if entry.is_dir() {
+                    continue;
+                }
+                let size = entry.size();
+                if copy_bounded(&mut entry, &mut io::sink(), &mut budget, cancel)? != size {
+                    return Err(short());
+                }
+                files += 1;
+            }
+        }
+        "7z" => {
+            let mut reader = sevenz_reader(input, secret)?;
+            let mut failure = None;
+            let result = reader.for_each_entries(|entry, data| {
+                let step = budget.entry().and_then(|()| {
+                    let n = copy_bounded(data, &mut io::sink(), &mut budget, cancel)?;
+                    if entry.is_directory() || entry.is_anti_item() {
+                        return Ok(());
+                    }
+                    files += 1;
+                    if n == entry.size() {
+                        Ok(())
+                    } else {
+                        Err(short())
+                    }
+                });
+                match step {
+                    Ok(()) => Ok(true),
+                    Err(e) => {
+                        failure = Some(e);
+                        Ok(false)
+                    }
+                }
+            });
+            if let Some(e) = failure {
+                return Err(e);
+            }
+            result.map_err(|e| sevenz_error(e, secret.is_some()))?;
+        }
+        "tar" | "tar.gz" | "tar.bz2" | "tar.xz" => {
+            let mut archive = tar::Archive::new(decoder(format, crate::open_regular(input)?));
+            for entry in archive.entries().map_err(damaged)? {
+                cancel.check()?;
+                budget.entry()?;
+                let mut entry = entry.map_err(damaged)?;
+                let size = entry.size();
+                let kind = entry.header().entry_type();
+                let n = copy_bounded(&mut entry, &mut io::sink(), &mut budget, cancel)?;
+                if kind.is_file() {
+                    if n != size {
+                        return Err(short());
+                    }
+                    files += 1;
+                }
+            }
+            // The compressed stream's own check sits after the last entry.
+            let mut rest = archive.into_inner();
+            copy_bounded(&mut rest, &mut io::sink(), &mut budget, cancel)?;
+        }
+        "gz" | "bz2" | "xz" => {
+            let mut d = decoder(format, crate::open_regular(input)?);
+            copy_bounded(&mut *d, &mut io::sink(), &mut budget, cancel)?;
+            files = 1;
+        }
+        _ => {
+            return Err(Error::InvalidInput(
+                "That isn't an archive Filewirl can open.".into(),
+            ));
+        }
+    }
+    Ok(files)
+}
+
+/// Check archives for damage and save what was found as a short text report.
+pub(crate) fn test(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
+    let total = ctx.inputs().len();
+    let mut report = String::new();
+    for (i, input) in ctx.inputs().iter().enumerate() {
+        ctx.cancel.check()?;
+        ctx.step("checking", i, total);
+        let format = detect_format(input)?;
+        let name = display_name(input);
+        let result = match read_everything(input, &format, password(ctx), ctx.cancel) {
+            Ok(files) => format!(
+                "No damage found: {files} {} read.{}",
+                if files == 1 { "file" } else { "files" },
+                if format == "tar" {
+                    " Plain TAR stores no checksums for file contents, so only its structure was checked."
+                } else {
+                    ""
+                }
+            ),
+            Err(Error::InvalidInput(why)) => format!("Damaged or unreadable. {why}"),
+            Err(Error::Io(e))
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::InvalidData
+                        | io::ErrorKind::InvalidInput
+                        | io::ErrorKind::UnexpectedEof
+                        | io::ErrorKind::Other
+                ) =>
+            {
+                format!("Damaged or unreadable. {e}")
+            }
+            Err(e) => return Err(e),
+        };
+        report.push_str(&format!("{name}: {result}\n"));
+        done.preview.push((name, result));
+    }
+    ctx.step("checking", total, total);
+    let first = &ctx.inputs()[0];
+    let name = ctx
+        .options()
+        .name
+        .clone()
+        .unwrap_or_else(|| format!("{} check", stem(first)));
+    ctx.publish(done, report.as_bytes(), first, "txt", Some(&name))?;
+    Ok(())
+}
+
 /// Count entries and collect up to 1,000 descriptions.
 fn list(
     path: &Path,
@@ -1351,5 +1708,122 @@ mod tests {
         .unwrap();
         assert!(out.outputs[0].path.ends_with("notes.txt"));
         assert_eq!(fs::read(&out.outputs[0].path).unwrap(), b"hello");
+    }
+    #[test]
+    fn browses_extracts_chosen_entries_and_finds_damage() {
+        let dir = tempfile::tempdir().unwrap();
+        let none = Cancellation::default();
+        for to in WRITES {
+            let archive = dir.path().join(format!("tree.{to}"));
+            let mut sink = Sink::new(to, File::create(&archive).unwrap(), 6, None).unwrap();
+            for (name, body) in [
+                ("docs/a.txt", &b"alpha"[..]),
+                ("docs/deep/b.txt", b"beta"),
+                ("docs-old.txt", b"old"),
+            ] {
+                sink.add(name, body.len() as u64, 0, &mut &body[..], &none)
+                    .unwrap();
+            }
+            sink.finish().unwrap();
+
+            let listed = run(&request(
+                "archive-extract",
+                vec![archive.clone()],
+                FileToolOptions {
+                    preview: Some(true),
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
+            assert!(listed.outputs.is_empty(), "{to}");
+            assert!(
+                listed
+                    .preview
+                    .contains(&("docs/deep/b.txt".into(), "4".into())),
+                "{to}"
+            );
+
+            let picked = |entries: &[&str]| {
+                run(&request(
+                    "archive-extract",
+                    vec![archive.clone()],
+                    FileToolOptions {
+                        entries: Some(entries.iter().map(|e| e.to_string()).collect()),
+                        ..Default::default()
+                    },
+                ))
+            };
+            let out = picked(&["docs/deep/"]).unwrap().outputs[0].path.clone();
+            assert_eq!(fs::read(out.join("docs/deep/b.txt")).unwrap(), b"beta");
+            assert!(!out.join("docs/a.txt").exists(), "{to}");
+            let out = picked(&["docs"]).unwrap().outputs[0].path.clone();
+            assert!(out.join("docs/a.txt").exists() && !out.join("docs-old.txt").exists());
+            assert!(picked(&["missing.txt"]).is_err(), "{to}");
+            assert!(picked(&["../x"]).is_err(), "{to}");
+
+            let checked = |path: PathBuf| {
+                let done = run(&request(
+                    "archive-test",
+                    vec![path],
+                    FileToolOptions::default(),
+                ))
+                .unwrap();
+                done.preview[0].1.clone()
+            };
+            let good = checked(archive.clone());
+            assert!(good.starts_with("No damage found: 3 files"), "{to}: {good}");
+            if *to != "tar" {
+                let bytes = fs::read(&archive).unwrap();
+                let cut = write(dir.path(), &format!("cut.{to}"), &bytes[..bytes.len() / 2]);
+                let bad = checked(cut);
+                assert!(bad.starts_with("Damaged"), "{to}: {bad}");
+            }
+        }
+        // A flipped byte in stored data fails the entry's checksum.
+        for to in ["zip", "7z"] {
+            let archive = dir.path().join(format!("flip.{to}"));
+            let mut sink = Sink::new(to, File::create(&archive).unwrap(), 0, None).unwrap();
+            let body = [b'Q'; 4000];
+            sink.add("q.bin", 4000, 0, &mut &body[..], &none).unwrap();
+            sink.finish().unwrap();
+            let mut bytes = fs::read(&archive).unwrap();
+            let at = bytes.windows(100).position(|w| w == [b'Q'; 100]).unwrap() + 50;
+            bytes[at] ^= 1;
+            fs::write(&archive, bytes).unwrap();
+            let done = run(&request(
+                "archive-test",
+                vec![archive],
+                FileToolOptions::default(),
+            ))
+            .unwrap();
+            let result = &done.preview[0].1;
+            assert!(result.starts_with("Damaged"), "{to}: {result}");
+        }
+
+        // A long listing still fits what Studio reads from its worker.
+        let long = dir.path().join("long.zip");
+        let mut sink = Sink::new("zip", File::create(&long).unwrap(), 0, None).unwrap();
+        for i in 0..2000 {
+            let name = format!("{}/{i}.txt", "n".repeat(200));
+            sink.add(&name, 0, 0, &mut &b""[..], &none).unwrap();
+        }
+        sink.finish().unwrap();
+        let listed = run(&request(
+            "archive-extract",
+            vec![long],
+            FileToolOptions {
+                preview: Some(true),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        assert!(!listed.preview.is_empty() && listed.preview.len() < 2000);
+        assert!(serde_json::to_vec(&listed).unwrap().len() < 262_144);
+        assert!(
+            listed
+                .notices
+                .iter()
+                .any(|n| n.starts_with("Only the first"))
+        );
     }
 }
