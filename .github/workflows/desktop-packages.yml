@@ -5,6 +5,12 @@ name: Desktop packages
 # which is not full acceptance testing. See docs/cross-platform.md.
 on:
   workflow_dispatch:
+    inputs:
+      profile:
+        description: Media engine profile. "open" is the intended public configuration; "extended" is for internal testing.
+        type: choice
+        options: [extended, open]
+        default: extended
   pull_request:
     paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/build.rs", "apps/studio/src-tauri/windows/**", "apps/studio/src-tauri/linux/**", "scripts/check-update-upgrade.py", "scripts/test-installed-app.py", "scripts/sweep-all-tools.py"]
 permissions:
@@ -24,6 +30,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
+      FILEWIRL_MEDIA_PROFILE: ${{ inputs.profile || 'extended' }}
       # Used only to check outputs in CI; never shipped.
       VERIFY_LIBRARIES: pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography
     defaults:
@@ -51,22 +58,29 @@ jobs:
           path: |
             media-engine
             media-sources
-          key: media-${{ matrix.os }}-${{ hashFiles('scripts/build-media-engine.sh') }}
+          key: media-${{ matrix.os }}-${{ env.FILEWIRL_MEDIA_PROFILE }}-${{ hashFiles('scripts/build-media-engine.sh') }}
       - name: Build the media engine (Linux)
         if: runner.os == 'Linux' && steps.media.outputs.cache-hit != 'true'
-        run: FILEWIRL_MEDIA_PROFILE=extended scripts/build-media-engine.sh media-engine media-sources
+        run: scripts/build-media-engine.sh media-engine media-sources
       - name: Set up MSYS2 (Windows)
         if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
         uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
         with:
           msystem: MINGW64
+          path-type: inherit
           install: >-
             make diffutils tar xz curl perl
             mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm mingw-w64-x86_64-pkgconf mingw-w64-x86_64-zlib mingw-w64-x86_64-python
       - name: Build the media engine (Windows)
         if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
         shell: msys2 {0}
-        run: FILEWIRL_MEDIA_PROFILE=extended scripts/build-media-engine.sh media-engine media-sources
+        env:
+          MSYS2_ENV_CONV_EXCL: FILEWIRL_MEDIA_PROFILE
+        run: FILEWIRL_MEDIA_PROFILE="${{ env.FILEWIRL_MEDIA_PROFILE }}" scripts/build-media-engine.sh media-engine media-sources
+      - name: The engine matches the chosen profile
+        run: |
+          EXT=""; [[ "$RUNNER_OS" == Windows ]] && EXT=".exe"
+          python3 scripts/check-media-engine.py "media-engine/filewirl-media$EXT" "$FILEWIRL_MEDIA_PROFILE"
       - name: Build frontend and engine
         run: |
           npm ci --prefix apps/studio --ignore-scripts --no-audit --no-fund
@@ -203,17 +217,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { $code = $LASTEXITCODE }
           Start-Process -FilePath "$dir/uninstall.exe" -ArgumentList '/S' -Wait
           exit $code
-      # The repository is public, so workflow artifacts are too. Installers carry
-      # the internal "extended" media engine, so they go only to a draft release,
-      # which collaborators alone can see. Runs started by hand only.
-      - name: Add the installers to the internal draft release
+      # The repository is public, so workflow artifacts are too. Installers go
+      # only to a draft release, which collaborators alone can see: "extended"
+      # ones are internal, and "open" ones await the redistribution review.
+      # Runs started by hand only.
+      - name: Add the installers to a draft release
         if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="internal-${GITHUB_SHA::7}"
+          if [[ "$FILEWIRL_MEDIA_PROFILE" == open ]]; then kind=candidate; else kind=internal; fi
+          tag="$kind-${GITHUB_SHA::7}"
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --prerelease --target "$GITHUB_SHA" \
-            --title "Internal build ${GITHUB_SHA::7}" --notes "Unsigned internal test build of commit $GITHUB_SHA. Do not publish." || true
+            --title "${kind^} build ${GITHUB_SHA::7}" --notes "Unsigned $FILEWIRL_MEDIA_PROFILE-profile test build of commit $GITHUB_SHA. Do not publish." || true
           mv out/SHA256SUMS.txt "out/SHA256SUMS-${{ matrix.triple }}.txt"
           files=(out/*)
           if [[ "$RUNNER_OS" == Linux ]]; then

@@ -183,14 +183,22 @@ def tone(path, seconds=2.0, rate=44100):
     return original(path)
 
 
+# The open-formats engine reads and writes neither MPEG-4 nor AAC, so its
+# fixtures and targets are WebM. Set to match the packaged engine.
+OPEN_PROFILE = os.environ.get("FILEWIRL_MEDIA_PROFILE") == "open"
+MOVIE = "webm" if OPEN_PROFILE else "mp4"
+SOUND = "opus" if OPEN_PROFILE else "m4a"
+
+
 def video(path, seconds=3, size=(640, 360), fps=24):
-    """MPEG-4 and AAC in MP4, made by PyAV rather than by Filewirl."""
-    with av.open(extended(path), "w", format="mp4") as container:
-        picture_stream = container.add_stream("mpeg4", rate=fps)
+    """A short clip made by PyAV rather than by Filewirl."""
+    path = path.with_suffix("." + MOVIE)
+    with av.open(extended(path), "w", format=MOVIE) as container:
+        picture_stream = container.add_stream("libvpx" if OPEN_PROFILE else "mpeg4", rate=fps)
         picture_stream.width, picture_stream.height = size
         picture_stream.pix_fmt = "yuv420p"
         picture_stream.bit_rate = 4_000_000
-        sound = container.add_stream("aac", rate=48000, layout="mono")
+        sound = container.add_stream("libopus" if OPEN_PROFILE else "aac", rate=48000, layout="mono")
         # Soft blotches drifting sideways: detail and motion an encoder can
         # trade for size, as in camera footage. Per-pixel noise stays large at
         # any quality.
@@ -376,14 +384,14 @@ def audio(src, out):
 
 def videos(src, out):
     source = video(src / f"{ODD}.mp4")
-    for target in ["mp4", "mkv", "webm", "mov"]:
+    for target in ["webm", "mkv"] if OPEN_PROFILE else ["mp4", "mkv", "webm", "mov"]:
         result = tool(out, "video-convert", [source], target)
         info = probe(result)
         assert info["size"] == (640, 360) and abs(info["frames"] - 72) <= 2, (target, info)
         assert info["audio"] and abs(info["seconds"] - 3) < 0.2, (target, info)
     # Rate control needs a few seconds to settle, so compress a longer clip.
     longer = video(src / f"{ODD} longer.mp4", 12)
-    smaller = tool(out, "video-convert", [longer], "mp4",
+    smaller = tool(out, "video-convert", [longer], MOVIE,
                    {"preset": "480p", "quality": "smaller", "video_bitrate": 400})
     info = probe(smaller)
     bytes_out = smaller.stat().st_size

@@ -1,5 +1,6 @@
 name: Release (draft)
-# Builds the macOS app, signs the update archive and uploads everything to a
+# Builds the macOS app and its disk image, signs an update archive when the
+# owner has configured the update key, and uploads everything to a
 # DRAFT, PRE-RELEASE GitHub release. It never publishes: the owner reviews the
 # draft and presses Publish. Run it manually; there is deliberately no tag or
 # push trigger. See docs/updates.md for the secrets this needs.
@@ -10,6 +11,10 @@ on:
         description: Version to build, without v (for example 0.1.0-preview.3). Its core must equal VERSION.
         required: true
         type: string
+      media_engine:
+        description: Bundle the open-formats media engine. Tick only once its redistribution review is done.
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -20,12 +25,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Version is consistent and the update key exists
+      - name: Version is consistent
         env:
           RELEASE: ${{ inputs.release }}
         run: |
           python3 scripts/version.py check --release "$RELEASE"
-          python3 scripts/check-update-key.py
 
   macos:
     needs: verify
@@ -41,6 +45,16 @@ jobs:
           node-version: 22
       - name: Install build and signing tools
         run: brew install nasm minisign
+      # Never the extended profile: the build scripts check the finished program.
+      - name: Build the open-formats media engine for both architectures
+        if: inputs.media_engine
+        run: |
+          scripts/build-media-engine.sh "$RUNNER_TEMP/media-arm64" "$RUNNER_TEMP/media-sources"
+          FILEWIRL_MEDIA_ARCH=x86_64 scripts/build-media-engine.sh "$RUNNER_TEMP/media-x86_64" "$RUNNER_TEMP/media-sources"
+          {
+            echo "FILEWIRL_MEDIA_ENGINE_DIR=$RUNNER_TEMP/media-arm64"
+            echo "FILEWIRL_MEDIA_ENGINE_OTHER_DIR=$RUNNER_TEMP/media-x86_64"
+          } >> "$GITHUB_ENV"
       - name: Build the desktop bundle
         env:
           FILEWIRL_RELEASE: ${{ inputs.release }}
@@ -94,6 +108,8 @@ jobs:
           APP="$RUNNER_TEMP/filewirl-desktop/Filewirl.app"
           STUDIO="$APP/Contents/Resources/Filewirl Studio.app"
           # Inside out: notarization rejects any executable left ad-hoc signed.
+          MEDIA="$APP/Contents/MacOS/filewirl-media"
+          [[ -f "$MEDIA" ]] && codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$MEDIA"
           for bundle in "$APP/Contents/MacOS/filewirl-engine" "$STUDIO" "$APP"; do
             codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$bundle"
           done
@@ -102,13 +118,35 @@ jobs:
           xcrun stapler staple "$APP"
           echo "notarized=true" >> "$GITHUB_OUTPUT"
 
+      - name: Package the disk image
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          python3 scripts/package-macos.py --development "$RUNNER_TEMP/filewirl-desktop/Filewirl.app" \
+            "$RUNNER_TEMP/release/Filewirl-$RELEASE-macos-universal.dmg"
+
+      - name: Is an update key configured?
+        id: update
+        env:
+          MINISIGN_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.UPDATE_SIGNING_PASSWORD }}
+        run: |
+          if [[ -n "$MINISIGN_KEY" && -n "$MINISIGN_PASSWORD" ]]; then
+            python3 scripts/check-update-key.py
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No update key: this release is a manual download only."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Sign the update archive
+        if: steps.update.outputs.enabled == 'true'
         env:
           RELEASE: ${{ inputs.release }}
           MINISIGN_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
           MINISIGN_PASSWORD: ${{ secrets.UPDATE_SIGNING_PASSWORD }}
         run: |
-          [[ -n "$MINISIGN_KEY" && -n "$MINISIGN_PASSWORD" ]] || { echo "UPDATE_SIGNING_KEY and UPDATE_SIGNING_PASSWORD secrets are required." >&2; exit 1; }
           umask 077
           printf '%s\n' "$MINISIGN_KEY" > "$RUNNER_TEMP/update.key"
           export MINISIGN_SECRET_KEY_FILE="$RUNNER_TEMP/update.key"
@@ -118,6 +156,7 @@ jobs:
         run: rm -f "$RUNNER_TEMP/update.key" "$RUNNER_TEMP/certificate.p12"
 
       - name: Verify the archive against the committed public key
+        if: steps.update.outputs.enabled == 'true'
         env:
           RELEASE: ${{ inputs.release }}
         run: |
@@ -128,10 +167,12 @@ jobs:
             minisign -V -P "$KEY" -m "$ARCHIVE" -x "$ARCHIVE.$platform.minisig"
           done
 
-      - name: Write the update feed
+      - name: Write the notes, checksums and update feed
         env:
           RELEASE: ${{ inputs.release }}
           NOTARIZED: ${{ steps.apple.outputs.notarized }}
+          UPDATES: ${{ steps.update.outputs.enabled }}
+          MEDIA: ${{ inputs.media_engine }}
         run: |
           DIR="$RUNNER_TEMP/release"
           ARCHIVE="$DIR/Filewirl-$RELEASE-macos.app.tar.gz"
@@ -141,23 +182,30 @@ jobs:
               echo
               echo "This build is NOT notarized: macOS will warn on first open."
             fi
-          } > "$DIR/notes.md"
-          python3 scripts/make-update-feed.py --tag "v$RELEASE" --notes "$DIR/notes.md" --output "$DIR/latest.json" \
-            --entry darwin-aarch64 "$ARCHIVE" "$ARCHIVE.darwin-aarch64.minisig" \
-            --entry darwin-x86_64 "$ARCHIVE" "$ARCHIVE.darwin-x86_64.minisig"
+            if [[ "$UPDATES" != "true" ]]; then
+              echo
+              echo "This build cannot install updates itself; download new versions by hand."
+            fi
+          } > "$RUNNER_TEMP/notes.md"
+          if [[ "$UPDATES" == "true" ]]; then
+            python3 scripts/make-update-feed.py --tag "v$RELEASE" --notes "$RUNNER_TEMP/notes.md" --output "$DIR/latest.json" \
+              --entry darwin-aarch64 "$ARCHIVE" "$ARCHIVE.darwin-aarch64.minisig" \
+              --entry darwin-x86_64 "$ARCHIVE" "$ARCHIVE.darwin-x86_64.minisig"
+          fi
+          # The LGPL source offer travels with any build that holds the engine.
+          if [[ "$MEDIA" == "true" ]]; then
+            tar -czf "$DIR/media-engine-sources.tar.gz" -C "$RUNNER_TEMP" media-sources -C "$GITHUB_WORKSPACE" scripts/build-media-engine.sh
+          fi
+          (cd "$DIR" && shasum -a 256 -- * > "$RUNNER_TEMP/SHA256SUMS-macos.txt" && cp "$RUNNER_TEMP/SHA256SUMS-macos.txt" .)
 
       - name: Create the draft pre-release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE: ${{ inputs.release }}
         run: |
-          DIR="$RUNNER_TEMP/release"
           # --draft keeps it private and --prerelease keeps it out of "latest".
-          # Publishing is a deliberate manual step in the GitHub UI.
+          # Publishing is a deliberate step after review.
           gh release create "v$RELEASE" \
             --draft --prerelease --target "$GITHUB_SHA" \
-            --title "Filewirl $RELEASE" --notes-file "$DIR/notes.md" \
-            "$DIR/Filewirl-$RELEASE-macos.app.tar.gz" \
-            "$DIR/Filewirl-$RELEASE-macos.app.tar.gz.darwin-aarch64.minisig" \
-            "$DIR/Filewirl-$RELEASE-macos.app.tar.gz.darwin-x86_64.minisig" \
-            "$DIR/latest.json"
+            --title "Filewirl $RELEASE" --notes-file "$RUNNER_TEMP/notes.md" \
+            "$RUNNER_TEMP"/release/*
