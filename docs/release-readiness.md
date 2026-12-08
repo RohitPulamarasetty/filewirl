@@ -14,7 +14,7 @@ counted as functional verification. Details: [signing](signing.md),
 | Wirl, macOS | Six fixed positions, hand-off to a named tool | Finder drag, multiple displays, permissions and hand-off by hand |
 | Wirl, Windows and Linux | Implemented; unit and browser tested | Never run on either system: window, placement, file-manager menus, single instance |
 | Notifications | Windows and Linux, with preferences | Not observed on a desktop; macOS has Wirl feedback only |
-| macOS | Universal DMG built locally; engine tested; idle 132 MB, cold start 2.3 s | Studio window and Wirl by hand; Intel hardware |
+| macOS | Universal DMG built locally; engine tested; idle 132 MB, cold start 2.3 s; two-image conversion run in the Studio window | The other tools in the Studio window; Wirl by hand; Intel hardware |
 | Windows x64 | CI install, processing, uninstall and update upgrade passed | Anything in a real window |
 | Linux x64 | CI deb, AppImage, rpm processing and AppImage upgrade passed | GNOME, KDE, X11, Wayland by hand |
 | Updates | Upgrade between packaged builds passed on CI with throwaway keys | macOS upgrade between packaged builds; real signing key |
