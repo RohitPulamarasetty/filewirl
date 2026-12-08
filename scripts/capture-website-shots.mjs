@@ -20,6 +20,10 @@ const web = resolve(studio, "dist");
 const shotsDir = resolve(root, "website/assets/shots");
 const args = process.argv.slice(2);
 const only = args.includes("--only") ? args[args.indexOf("--only") + 1].split(",") : null;
+// Never replace screenshots of the real app with simulated ones by accident.
+const manifest = JSON.parse(await readFile(resolve(shotsDir, "manifest.json"), "utf8").catch(() => "{}"));
+if (manifest.native && !args.includes("--replace-native"))
+  throw new Error("The website holds native screenshots. Pass --replace-native to overwrite them.");
 if (args.includes("--build") || !(await stat(web).catch(() => null))) {
   const npm = process.platform === "win32" ? "npm.cmd" : "npm";
   if (!(await stat(resolve(studio, "node_modules")).catch(() => null)))

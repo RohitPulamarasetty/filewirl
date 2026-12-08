@@ -66,7 +66,7 @@ assert((await stat(resolve(web, "palette.css"))).isFile());
 assert(html.includes("demo-window") && html.includes("preview-info"));
 const shots = JSON.parse(await readFile(resolve(web, "assets/shots/manifest.json"), "utf8"));
 assert.equal(shots.schema, 1);
-assert(/real Filewirl Studio/i.test(shots.what) && /simulated/.test(shots.what), "Screenshots must be labelled honestly");
+assert(/real Filewirl Studio/i.test(shots.what) && (shots.native === true || /simulated/.test(shots.what)), "Screenshots must be labelled honestly");
 for (const shot of shots.shots)
   for (const theme of ["light", "dark"])
     for (const size of ["", "-1600"])
