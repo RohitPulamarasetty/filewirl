@@ -21,7 +21,8 @@ Static, buildless site in `website/` (HTML, CSS, vanilla JS), deployed on Vercel
 
 - **GitHub stars**: the hero tag reads `github-stats.json` (same origin; visitors never call GitHub). `.github/workflows/website-stats.yml` refreshes it at 05:17 and 17:17 UTC (or on manual dispatch) and commits only when the count changes, so it needs `main` to accept that bot push. If the file is missing or invalid the tag simply shows "Open source".
 - **Wirl autoplay**: the home-page demo plays by itself once 60% of it is on screen, and each play picks a different demo (never the same twice in a row; the last one is remembered in `localStorage`). It does not autoplay under reduced motion or for automated browsers (`navigator.webdriver`); the Play control always works.
-- **Download buttons**: `data-download` buttons choose the visitor's system from `downloads.json`.
+- **Download buttons**: `data-download` buttons link to the visitor's system on `/download`; they name the system only when `downloads.json` has a verified installer for it.
+- **Wirl wheel**: six equal positions, as in the app: five actions for the sample PNG in default ranking order (Resize, WebP, JPEG, Compress, Make PDF) and More tools last, which makes no file in the demo.
 
 ## Design system
 

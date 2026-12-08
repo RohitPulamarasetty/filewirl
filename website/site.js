@@ -104,8 +104,10 @@ if (downloadButtons.length)
     const artifact = platform?.artifacts.find((a) => release.verifiedInstaller(platform, a));
     const meta = document.querySelector("[data-download-meta]");
     for (const button of downloadButtons) {
+      // Only name a system in the button when it has a published installer.
       if (platform) {
-        button.querySelector("[data-download-label]").textContent = `Download for ${platform.name}`;
+        if (artifact)
+          button.querySelector("[data-download-label]").textContent = `Download for ${platform.name}`;
         button.href = `/download#${platform.id}`;
       }
     }
@@ -119,7 +121,7 @@ if (downloadButtons.length)
             className: "brand-icon", src: `assets/icons/${icons[p.id]}.svg`, alt: "", width: 15, height: 15, draggable: false,
           });
           const text = document.createElement("span");
-          text.append(a ? `${p.name} · ${a.architecture}` : `${p.name} planned`);
+          text.append(a ? `${p.name} · ${a.architecture}` : `${p.name} in testing`);
           span.append(img, text);
           return span;
         }),

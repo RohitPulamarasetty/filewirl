@@ -463,7 +463,7 @@
         {
           "id": "audio-convert",
           "name": "Convert audio",
-          "description": "Read MP3, M4A, AAC, WAV, FLAC, OGG Vorbis, AIFF and CAF. Save WAV everywhere; FLAC, M4A (AAC), Apple Lossless, AIFF and CAF use the encoders built into macOS. MP3 and Opus output are not offered.",
+          "description": "Read MP3, M4A, AAC, WAV, FLAC, OGG Vorbis, AIFF and CAF. Save WAV everywhere; FLAC, M4A (AAC), Apple Lossless, AIFF and CAF use the encoders built into macOS. MP3 and Opus output need Filewirl’s media engine, which released builds do not include yet.",
           "status": "source",
           "icon": "audio",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-audio-convert\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0d9488\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-audio-convert)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5.4 10.6v2.8M8.4 8.2v7.6M11.4 5.6v12.8M14.4 8.8v6.4M17.4 7.4v9.2M20 10.8v2.4\" stroke-width=\"2\" /></g></svg>",
@@ -957,7 +957,7 @@
         {
           "id": "flow-tray",
           "name": "System tray and menu bar",
-          "description": "Native macOS menu-bar entry point; other platform hosts are planned.",
+          "description": "Native macOS menu-bar entry point; Wirl for Windows and Linux is in development.",
           "status": "development",
           "icon": "menubar",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-flow-tray\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#64748b\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-flow-tray)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.6\" y=\"5.4\" width=\"14.8\" height=\"13.2\" rx=\"2\" stroke-opacity=\".55\" /> <path d=\"M4.8 8.8h14.4\" /> <rect x=\"11.6\" y=\"10.6\" width=\"6.4\" height=\"6\" rx=\"1.2\" fill=\"#fff\" stroke=\"none\" /></g></svg>",

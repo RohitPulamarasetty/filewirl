@@ -109,6 +109,15 @@
   }
   function pick(index) {
     if (!manifest || index < 0) return;
+    // The last position never makes a file: in the app it opens Studio.
+    if (keys[index] === "more") {
+      reset();
+      actions[index].classList.add("chosen");
+      paths[index].classList.add("chosen");
+      status.textContent =
+        "In the app, More tools opens every compatible tool in Filewirl Studio.";
+      return;
+    }
     stop();
     highlight(-1);
     const result = manifest.actions[keys[index]];
@@ -122,12 +131,14 @@
     document.querySelector("#output-type").textContent =
       result.format.toUpperCase();
     document.querySelector("#output-size").textContent =
-      `${result.width} × ${result.height} · ${size(result.bytes)}`;
+      `${result.pages ? `${result.pages} page` : `${result.width} × ${result.height}`} · ${size(result.bytes)}`;
     save.href = result.path;
     save.download = result.filename;
     save.hidden = false;
-    document.querySelector("#output-thumbnail").src = result.path;
-    document.querySelector("#output-thumbnail").hidden = false;
+    // A PDF has no picture to show in the file icon.
+    document.querySelector("#output-thumbnail").hidden = !!result.pages;
+    if (!result.pages)
+      document.querySelector("#output-thumbnail").src = result.path;
     status.textContent = `${result.title} ${result.detail}`;
     if (!motion.matches)
       output.animate(
@@ -420,8 +431,8 @@
       last = Number(localStorage.getItem("wirl-last-demo") ?? -1);
     } catch {}
     let next;
-    do next = Math.floor(Math.random() * actions.length);
-    while (next === last && actions.length > 1);
+    do next = Math.floor(Math.random() * (actions.length - 1));
+    while (next === last);
     try {
       localStorage.setItem("wirl-last-demo", String(next));
     } catch {}

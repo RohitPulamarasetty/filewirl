@@ -428,9 +428,10 @@ try {
   await page.keyboard.press("Enter");
   assert(
     await page
-      .locator('[data-action="webp"]')
+      .locator('[data-action="resize"]')
       .evaluate((e) => e === document.activeElement),
   );
+  await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await page.locator("#output-name").filter({ hasText: "earth.jpg" }).waitFor();
@@ -439,6 +440,14 @@ try {
     await page.locator("#demo-scene").getAttribute("data-state"),
     "ready",
   );
+  // Six positions; the last opens Studio in the app and makes no file here.
+  assert.equal(await page.locator(".wheel-action").count(), 6);
+  await page.locator('[data-action="more"]').click();
+  await page.locator("#demo-status").filter({ hasText: "Filewirl Studio" }).waitFor();
+  assert(await page.locator("#save-sample").isHidden());
+  await page.locator('[data-action="pdf"]').click();
+  await page.locator("#output-name").filter({ hasText: "earth.pdf" }).waitFor();
+  await page.keyboard.press("Escape");
   await page.locator("#play-demo").click();
   await page.waitForTimeout(90);
   await page.locator("#reset-demo").click();
@@ -620,7 +629,9 @@ try {
       const sys = await ctx.newPage();
       await sys.goto(base);
       await ready(sys);
-      await sys.getByRole("link", { name: `Download for ${label}` }).first().waitFor();
+      // Systems without a published installer are never offered a download by name.
+      const name = label === "macOS" ? "Download for macOS" : "Download Filewirl";
+      await sys.locator(`a[data-download][href="/download#${label.toLowerCase()}"]`).first().filter({ hasText: name }).waitFor();
       await ctx.close();
     }
     const gh = await browser.newContext({ viewport: { width: 1280, height: 800 } });

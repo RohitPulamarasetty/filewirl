@@ -44,19 +44,27 @@
 | 📝 **Documents** | Word, OpenDocument, RTF, Markdown, HTML, EPUB and PowerPoint to PDF, DOCX, Markdown and more |
 | 📊 **Sheets & data** | Excel, ODS, CSV and TSV conversion with sheet, encoding and delimiter choices and a table preview; edit tables (columns, filter, sort, find and replace); clean and split CSVs; JSON, YAML, TOML and XML |
 | 🗜️ **Archives** | Create and extract ZIP, 7Z and TAR, with AES-256 passwords |
-| 🎵 **Audio & video** | Convert, trim, normalise and join audio; re-encode and resize video (macOS) |
+| 🎵 **Audio & video** | Convert, trim, normalise and join audio; re-encode and resize video (macOS in published builds) |
 | 🧰 **Utilities** | Checksums, duplicate finder, file compare, batch rename, split and join large files, make and read QR codes |
 
-Press <kbd>⌘K</kbd> and just type what you want, like “heic to jpg” or “under 100 KB”. On macOS, the **Wirl** menu brings quick actions right to your files.
+Press <kbd>⌘K</kbd> and just type what you want, like “heic to jpg” or “under 100 KB”. On macOS, **Wirl** brings quick actions right to your files: a six-position wheel with up to five actions for the selection, and **More tools** to continue in Studio.
 
 See the [full feature list](docs/features.md) and the [capability matrix](docs/capability-matrix.md) for what is verified and what is not.
 
 ## Download
 
+| Platform | Status |
+|---|---|
+| macOS 13+ (Apple silicon and Intel) | Developer preview, available to download |
+| Windows x64 | In testing; no public download yet |
+| Linux x64 | In testing; no public download yet |
+
+Wirl currently ships on macOS; Wirl for Windows and Linux is in development.
+
 Get the latest macOS build from [Releases](https://github.com/RohitPulamarasetty/filewirl/releases) (Apple silicon and Intel, macOS 13+).
 
 > [!NOTE]
-> Filewirl is a developer preview. The app isn't notarized yet, so the first time you open it macOS may ask you to allow it in **System Settings › Privacy & Security**. Windows and Linux are on the way.
+> Filewirl is a developer preview. The app isn't notarized yet, so the first time you open it macOS may ask you to allow it in **System Settings › Privacy & Security**.
 
 ## Build from source
 
