@@ -172,6 +172,16 @@ try {
       const details = page.getByRole("list", { name: "Selected images" });
       assert.equal(await details.getByRole("listitem").count(), 2);
       await axe(page);
+      // The editor's Files panel lists the same files, so no second list follows there.
+      await page.getByRole("button", { name: "Full image editor", exact: true }).click();
+      await page.getByText("2 images selected", { exact: true }).waitFor();
+      assert.equal(await summary.count(), 0);
+      assert.equal(await page.locator(".selection-details").count(), 0);
+      // Leaving closed the list; it opens again only when asked.
+      await page.keyboard.press("Control+2");
+      await summary.waitFor();
+      assert.equal(await summary.getAttribute("aria-expanded"), "false");
+      await summary.click();
       await details.getByRole("button", { name: "Remove tower.png from the selection", exact: true }).click();
       await page.getByRole("button", { name: "1 image selected", exact: true }).waitFor();
       await page.getByRole("heading", { name: "Suggested for this image", exact: true }).waitFor();

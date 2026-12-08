@@ -209,7 +209,7 @@
         the checksum tool.
       </p>
       <button class="choose" onclick={choose} disabled={choosing}>
-        Choose files ↗
+        Choose files
       </button>
     </div>
   {/if}
@@ -228,7 +228,7 @@
         onclick={run}
         disabled={!files.length || choosing}
       >
-        Calculate SHA-256 <span aria-hidden="true">↗</span>
+        Calculate SHA-256
       </button>{/if}
   </div>
   {#each failures as failure}<p class="error" role="alert">
