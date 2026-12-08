@@ -161,6 +161,11 @@ Processing completed, batch completed, failed and update available, each
 switchable in Settings, shown only while no Filewirl window is in front and
 never containing file names. One per run; each release is announced once.
 
+On macOS these come from Studio through UserNotifications. macOS asks for
+permission the first time one would be shown, or when a switch is turned on, and
+Settings says when they are refused in System Settings. They need the packaged
+app. The menu-bar Wirl keeps its own status panel and posts no notification.
+
 ### Not verified
 
 None of this has been run on Windows or Linux. Unit tests (action rules,
