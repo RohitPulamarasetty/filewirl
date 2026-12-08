@@ -1,6 +1,7 @@
 use filewirl_core::{Cancellation, Format, Options};
 use serde::Deserialize;
 use std::{
+    collections::HashMap,
     io::{Read, Write},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
@@ -13,11 +14,17 @@ use std::{
 #[derive(Default)]
 pub struct ActiveJob {
     cancelled: Cancellation,
-    child: Mutex<Option<Child>>,
+    /// The running workers by process id. A batch runs several at once, and
+    /// each removes only its own.
+    workers: Mutex<HashMap<u32, Worker>>,
     /// How many worker processes the job may run at once (0 means one).
     slots: AtomicUsize,
-    /// Windows only: the running worker cancels when this file appears.
-    cancel_file: Mutex<Option<PathBuf>>,
+}
+struct Worker {
+    child: Child,
+    /// Windows only: the worker cancels when this file appears.
+    #[cfg_attr(unix, allow(dead_code))]
+    cancel_file: Option<PathBuf>,
 }
 
 /// A name nothing else uses, for one worker's cancellation request.
@@ -49,35 +56,37 @@ impl ActiveJob {
     }
     pub fn cancel(&self) {
         self.cancelled.cancel();
-        let mut child = self.child.lock().unwrap();
-        if let Some(child) = child.as_mut() {
+        for worker in self.workers.lock().unwrap().values_mut() {
             #[cfg(unix)]
             // Our unreaped child owns this PID, so it cannot have been reused.
             unsafe {
-                libc::kill(child.id() as libc::pid_t, libc::SIGINT);
+                libc::kill(worker.child.id() as libc::pid_t, libc::SIGINT);
             }
             // Killing the worker would leave its media engine running and
             // its staging files behind, so ask it to stop instead.
             #[cfg(not(unix))]
             {
-                let asked = self
+                let asked = worker
                     .cancel_file
-                    .lock()
-                    .unwrap()
                     .as_ref()
                     .is_some_and(|path| std::fs::File::create(path).is_ok());
                 if !asked {
-                    let _ = child.kill();
+                    let _ = worker.child.kill();
                 }
             }
         }
     }
+    /// Takes one worker out before it is reaped, so `cancel` never signals it
+    /// afterwards.
+    fn take(&self, id: u32) -> Option<Worker> {
+        self.workers.lock().unwrap().remove(&id)
+    }
 }
 impl Drop for ActiveJob {
     fn drop(&mut self) {
-        if let Some(mut child) = self.child.get_mut().unwrap().take() {
-            let _ = child.kill();
-            let _ = child.wait();
+        for (_, mut worker) in self.workers.get_mut().unwrap().drain() {
+            let _ = worker.child.kill();
+            let _ = worker.child.wait();
         }
     }
 }
@@ -507,12 +516,25 @@ fn execute_coded<T: serde::de::DeserializeOwned>(
         .into_iter()
         .find(|path| path.is_file())
         .ok_or_else(|| plain("The bundled processing engine is missing.".into()))?;
-    let mut command = worker_command(&executable, &std::env::temp_dir());
+    run_worker(&executable, request, job, progress)
+}
+fn run_worker<T: serde::de::DeserializeOwned>(
+    executable: &Path,
+    request: &impl serde::Serialize,
+    job: &ActiveJob,
+    progress: impl Fn(String, Option<u64>, Option<u64>, Option<u16>, Option<u16>),
+) -> Result<T, WorkerError> {
+    let plain = |message: String| WorkerError {
+        code: None,
+        message,
+    };
+    let mut command = worker_command(executable, &std::env::temp_dir());
     #[cfg(windows)]
-    {
-        let flag = new_cancel_file(&std::env::temp_dir());
-        command.env("FILEWIRL_CANCEL_FILE", &flag);
-        *job.cancel_file.lock().unwrap() = Some(flag);
+    let cancel_file = Some(new_cancel_file(&std::env::temp_dir()));
+    #[cfg(not(windows))]
+    let cancel_file: Option<PathBuf> = None;
+    if let Some(flag) = &cancel_file {
+        command.env("FILEWIRL_CANCEL_FILE", flag);
     }
     let mut child = command
         .env("FILEWIRL_WORKER_SLOTS", job.slots().to_string())
@@ -523,7 +545,12 @@ fn execute_coded<T: serde::de::DeserializeOwned>(
         .map_err(|_| plain("The bundled processing engine could not start.".into()))?;
     let mut stdout = child.stdout.take().unwrap();
     let mut stdin = child.stdin.take().unwrap();
-    *job.child.lock().unwrap() = Some(child);
+    let id = child.id();
+    let flag = cancel_file.clone();
+    job.workers
+        .lock()
+        .unwrap()
+        .insert(id, Worker { child, cancel_file });
     if job.cancelled() {
         job.cancel();
     }
@@ -567,8 +594,10 @@ fn execute_coded<T: serde::de::DeserializeOwned>(
                 }
             }
         }
-        let mut child = job.child.lock().unwrap().take().unwrap();
-        let status = child.wait().map_err(|e| plain(e.to_string()))?;
+        let mut worker = job
+            .take(id)
+            .ok_or_else(|| plain("The processing engine stopped unexpectedly.".into()))?;
+        let status = worker.child.wait().map_err(|e| plain(e.to_string()))?;
         if status.success() {
             completed.ok_or_else(|| plain("The engine returned no validated result.".into()))
         } else {
@@ -584,11 +613,11 @@ fn execute_coded<T: serde::de::DeserializeOwned>(
         }
     })();
     // Protocol/I/O failures must not orphan a worker or retain its processing lease.
-    if let Some(mut child) = job.child.lock().unwrap().take() {
-        let _ = child.kill();
-        let _ = child.wait();
+    if let Some(mut worker) = job.take(id) {
+        let _ = worker.child.kill();
+        let _ = worker.child.wait();
     }
-    if let Some(flag) = job.cancel_file.lock().unwrap().take() {
+    if let Some(flag) = flag {
         let _ = std::fs::remove_file(flag);
     }
     operation
@@ -597,6 +626,55 @@ fn execute_coded<T: serde::de::DeserializeOwned>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A batch runs several workers under one job; each must reap its own.
+    #[cfg(unix)]
+    #[test]
+    fn cancelling_stops_every_running_worker() {
+        let folder = tempfile::tempdir().unwrap();
+        let engine = fake_engine(folder.path(), "exec sleep 30");
+        let job = ActiveJob::default();
+        let started = std::time::Instant::now();
+        std::thread::scope(|scope| {
+            for _ in 0..3 {
+                scope.spawn(|| run_worker::<u8>(&engine, &1, &job, |_, _, _, _, _| {}));
+            }
+            while job.workers.lock().unwrap().len() < 3 {
+                std::thread::yield_now();
+            }
+            job.cancel();
+        });
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    }
+    #[cfg(unix)]
+    fn fake_engine(folder: &Path, body: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let engine = folder.join("engine");
+        std::fs::write(&engine, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&engine, std::fs::Permissions::from_mode(0o700)).unwrap();
+        engine
+    }
+    #[cfg(unix)]
+    #[test]
+    fn parallel_workers_each_finish_their_own_process() {
+        let folder = tempfile::tempdir().unwrap();
+        let engine = fake_engine(
+            folder.path(),
+            "cat >/dev/null\nsleep 0.3\necho '{\"event\":\"completed\",\"result\":1}'",
+        );
+        let job = ActiveJob::default();
+        let results: Vec<_> = std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..4)
+                .map(|_| scope.spawn(|| run_worker::<u8>(&engine, &1, &job, |_, _, _, _, _| {})))
+                .collect();
+            workers.into_iter().map(|w| w.join()).collect()
+        });
+        for result in results {
+            assert_eq!(
+                result.expect("worker panicked").map_err(String::from),
+                Ok(1)
+            );
+        }
+    }
     #[test]
     fn worker_keeps_the_parent_temporary_directory_for_shared_admission() {
         let command = worker_command(Path::new("filewirl-engine"), Path::new("job-temp"));
@@ -658,6 +736,6 @@ mod tests {
             )
             .is_err()
         );
-        assert!(job.child.lock().unwrap().is_none());
+        assert!(job.workers.lock().unwrap().is_empty());
     }
 }
