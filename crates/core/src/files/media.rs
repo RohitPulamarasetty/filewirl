@@ -921,7 +921,24 @@ fn finish_audio(
     args.push(target.path().as_os_str().to_owned());
     let refs: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_os_str()).collect();
     ctx.step("encoding", 999, 1000);
-    run_tool("/usr/bin/afconvert", &refs, ctx.cancel)?;
+    if let Err(error) = run_tool("/usr/bin/afconvert", &refs, ctx.cancel) {
+        // Apple's AAC encoder refuses bitrates too high for the sample rate
+        // and channel count (256 kbps for 8 kHz mono, for example).
+        if !matches!(to, "m4a" | "aac") {
+            return Err(error);
+        }
+        ctx.cancel.check()?;
+        if ctx.options().bitrate.is_some() {
+            return Err(Error::InvalidOptions(
+                "That bitrate is too high for this recording. Choose a lower one, or leave it on automatic.".into(),
+            ));
+        }
+        let mut automatic = refs.clone();
+        if let Some(at) = automatic.iter().position(|a| *a == "-b") {
+            automatic.drain(at..at + 2);
+        }
+        run_tool("/usr/bin/afconvert", &automatic, ctx.cancel)?;
+    }
     drop(wav);
     verify_audio(target.path())?;
     ctx.publish_stage(done, target, input, ext, name)?;
@@ -1559,6 +1576,20 @@ mod tests {
         assert!((seconds - 2.0).abs() < 0.01, "{seconds}");
         assert!((peak - 0.891).abs() < 0.02, "{peak}");
         assert!(done.outputs[0].path.ends_with("tone converted.wav"));
+    }
+    #[test]
+    fn saves_m4a_from_a_low_rate_recording() {
+        if !system_media_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let src = tone(dir.path(), "low.wav", 8_000, 1, 1.0);
+        let options = FileToolOptions {
+            to: Some("m4a".into()),
+            ..Default::default()
+        };
+        let done = run(&request("audio-convert", vec![src], options)).unwrap();
+        assert!(done.outputs[0].path.extension().is_some_and(|e| e == "m4a"));
     }
     #[test]
     fn merges_files_of_different_rates() {
