@@ -2328,7 +2328,7 @@
           </section>
         {/if}
         <section class="home-hero" aria-labelledby="home-title">
-          <div class="home-glow" aria-hidden="true"></div>
+          <div class="home-glow-clip" aria-hidden="true"><div class="home-glow"></div></div>
           <p class="home-eyebrow"><span class="home-dot" aria-hidden="true"></span>Offline · Private · Free</p>
           <h1 id="home-title" tabindex="-1" class="home-title">What would you like to do?</h1>
           <p class="home-lede">Describe a task, drop your files or pick a tool. Everything runs on this computer, and your originals stay untouched.</p>
