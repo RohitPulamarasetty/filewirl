@@ -366,6 +366,12 @@ for format in ["mkv", "webm", "avi"] {
 check(!engineTitles("webm").contains("To WebM") && engineTitles("mp4").contains("To WebM"), "No same-format WebM conversion")
 check(!engineTitles("avi").contains("Audio only"), "AVI soundtracks aren't offered")
 check(!fileTitles([file("video", "mov")]).contains("Thumbnail"), "Frames need the media engine")
+func openTitles(_ format: String) -> [String] {
+  WirlAction.forSelection([], files: [file("video", format)], mediaEngine: true, openEngine: true).map(\.title)
+}
+check(!openTitles("mkv").contains("To MP4") && openTitles("mkv").contains("Thumbnail"), "An open engine reads MKV but can't write MP4")
+check(openTitles("mov").contains("To MP4"), "Apple's converter still writes MP4 beside an open engine")
+check(!openTitles("mp4").contains("Thumbnail") && !openTitles("mp4").contains("To GIF"), "An open engine can't read H.264 MP4")
 check(fileTitles([file("document", "docx"), file("audio", "mp3")]) == ["ZIP"], "Mixed kinds can still be zipped")
 check(fileTitles([file("other", "bin")]) == ["ZIP"], "Unknown files can only be archived")
 check(WirlAction.forSelection([info("png")], files: [file("document", "docx")]).isEmpty, "Pictures mixed with documents go to Studio")

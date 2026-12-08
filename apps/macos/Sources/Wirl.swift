@@ -206,10 +206,12 @@ struct WirlAction: Sendable {
   /// "More tools…", so every other compatible tool is one step away.
   static func forSelection(
     _ infos: [ImageInfo], pdfs: [PdfInfo] = [], files: [FileInfo] = [], studio: Bool = false,
-    preferences: WirlPreferences = .init(), formats: Set<String> = [], mediaEngine: Bool = false
+    preferences: WirlPreferences = .init(), formats: Set<String> = [], mediaEngine: Bool = false,
+    openEngine: Bool = false
   ) -> [WirlAction] {
     let candidates = eligible(
-      infos, pdfs: pdfs, files: files, preferences: preferences, formats: formats, mediaEngine: mediaEngine)
+      infos, pdfs: pdfs, files: files, preferences: preferences, formats: formats, mediaEngine: mediaEngine,
+      openEngine: openEngine)
     guard studio, !(infos.isEmpty && pdfs.isEmpty && files.isEmpty), !candidates.isEmpty else {
       return Array(rank(candidates, preferences).prefix(wheelSlots))
     }
@@ -233,12 +235,13 @@ struct WirlAction: Sendable {
   /// change eligibility.
   static func eligible(
     _ infos: [ImageInfo], pdfs: [PdfInfo] = [], files: [FileInfo] = [],
-    preferences: WirlPreferences = .init(), formats: Set<String> = [], mediaEngine: Bool = false
+    preferences: WirlPreferences = .init(), formats: Set<String> = [], mediaEngine: Bool = false,
+    openEngine: Bool = false
   ) -> [WirlAction] {
     if !files.isEmpty {
       // Pictures or PDFs mixed with other files go to Studio, which groups them.
       guard infos.isEmpty, pdfs.isEmpty else { return [] }
-      return fileActions(files, mediaEngine: mediaEngine)
+      return fileActions(files, mediaEngine: mediaEngine, openEngine: openEngine)
     }
     if !pdfs.isEmpty {
       // Mixed images and PDFs go to Studio, which groups them by type.
@@ -322,7 +325,9 @@ extension WirlAction {
 
   /// Quick actions for documents, sheets, data, archives and media. Every
   /// action is one the engine accepts for every file in the selection.
-  static func fileActions(_ files: [FileInfo], mediaEngine: Bool = false) -> [WirlAction] {
+  static func fileActions(
+    _ files: [FileInfo], mediaEngine: Bool = false, openEngine: Bool = false
+  ) -> [WirlAction] {
     let formats = Set(files.map(\.format))
     let many = files.count >= 2
     func accepts(_ tool: String) -> Bool { formats.isSubset(of: reads[tool] ?? []) }
@@ -401,9 +406,13 @@ extension WirlAction {
       if accepts("video-audio") {
         values.append(action("video.audio", "Audio only", "Soundtrack as M4A", "music.note", "video-audio", to: "m4a", 90))
       }
-      let converts = mediaEngine ? formats.isSubset(of: engineVideo) : accepts("video-convert")
-      if converts && formats != ["mp4"] {
-        values.append(action("video.mp4", "To MP4", mediaEngine ? "For sharing" : "H.264 for sharing", "film", "video-convert", to: "mp4", 70))
+      let converts =
+        mediaEngine
+        ? formats.isSubset(of: openEngine ? ["webm", "mkv"] : engineVideo) : accepts("video-convert")
+      // Only Apple's converter writes MP4 beside an open engine.
+      let apple = !mediaEngine || openEngine
+      if (apple ? accepts("video-convert") : converts) && formats != ["mp4"] {
+        values.append(action("video.mp4", "To MP4", apple ? "H.264 for sharing" : "For sharing", "film", "video-convert", to: "mp4", 70))
       }
       if mediaEngine && converts {
         values.append(action("video.frame", "Thumbnail", "First frame as JPG", "photo", "video-frames", to: "jpg", 60))
