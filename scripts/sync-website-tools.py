@@ -37,6 +37,7 @@ def output_for(tool):
     if tool.get('output_formats'):
         return ', '.join(FORMAT_LABELS.get(f,f.upper()) for f in tool['output_formats'])
     if tool['id'] in ('archive-extract','office-media'): return 'A new folder'
+    if tool['id']=='audio-tags': return 'A tagged copy in the same format'
     if tool['id'] in ('data-format','text-encoding','base64'): return 'A new text file in the same format' if tool['id']!='base64' else 'Base64 text, or the decoded file'
     if tool['id'].startswith('pdf-'):
         if tool['id']=='pdf-images': return 'PNG or JPEG images (a folder for several pages)'
