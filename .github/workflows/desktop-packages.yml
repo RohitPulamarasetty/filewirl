@@ -6,7 +6,7 @@ name: Desktop packages
 on:
   workflow_dispatch:
   pull_request:
-    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/build.rs", "scripts/check-update-upgrade.py"]
+    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/build.rs", "scripts/check-update-upgrade.py", "scripts/test-installed-app.py"]
 permissions:
   contents: read
 concurrency:
@@ -22,7 +22,10 @@ jobs:
           - { name: Windows x64, os: windows-latest, triple: x86_64-pc-windows-msvc, bundles: nsis }
           - { name: Linux x64, os: ubuntu-22.04, triple: x86_64-unknown-linux-gnu, bundles: "appimage,deb,rpm" }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
+    env:
+      # Used only to check outputs in CI; never shipped.
+      VERIFY_LIBRARIES: pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2
     defaults:
       run:
         shell: bash
@@ -150,6 +153,44 @@ jobs:
           Start-Process -FilePath "$dir/uninstall.exe" -ArgumentList '/S' -Wait
           Start-Sleep 5
           if (Test-Path "$dir/filewirl-studio.exe") { throw 'Uninstall left the application behind' }
+      # Real processing through the installed packages, checked by independent
+      # libraries that exist only on this runner. These steps install and remove
+      # the package themselves.
+      - name: Install the verification libraries
+        run: python3 -m venv "$RUNNER_TEMP/verify" && "$RUNNER_TEMP/verify/${{ runner.os == 'Windows' && 'Scripts/python' || 'bin/python' }}" -m pip install -q $VERIFY_LIBRARIES
+      - name: Process files through the installed deb and AppImage
+        if: runner.os == 'Linux'
+        timeout-minutes: 20
+        run: |
+          sudo apt-get install -y ./out/*.deb
+          "$RUNNER_TEMP/verify/bin/python" scripts/test-installed-app.py --engine /usr/bin/filewirl-engine
+          sudo apt-get remove -y filewirl-studio
+          mkdir "$RUNNER_TEMP/appimage" && cp out/*.AppImage "$RUNNER_TEMP/appimage/app" && chmod +x "$RUNNER_TEMP/appimage/app"
+          (cd "$RUNNER_TEMP/appimage" && ./app --appimage-extract >/dev/null)
+          "$RUNNER_TEMP/verify/bin/python" scripts/test-installed-app.py --engine "$RUNNER_TEMP/appimage/squashfs-root/usr/bin/filewirl-engine"
+      - name: Process files through the installed rpm (Fedora)
+        if: runner.os == 'Linux'
+        timeout-minutes: 20
+        run: |
+          docker run --rm -e VERIFY_LIBRARIES -v "$PWD:/src:ro" fedora:42 bash -ec '
+            dnf install -y -q /src/out/*.rpm python3-pip >/dev/null
+            python3 -m venv /tmp/verify
+            /tmp/verify/bin/python -m pip install -q $VERIFY_LIBRARIES
+            /tmp/verify/bin/python /src/scripts/test-installed-app.py --engine /usr/bin/filewirl-engine
+          '
+      - name: Process files through the installed Windows app
+        if: runner.os == 'Windows'
+        timeout-minutes: 20
+        shell: pwsh
+        run: |
+          $installer = (Get-ChildItem out/*-setup.exe | Select-Object -First 1).FullName
+          Start-Process -FilePath $installer -ArgumentList '/S' -Wait
+          $dir = Join-Path $env:LOCALAPPDATA 'Filewirl Studio'
+          Get-Process filewirl-studio -ErrorAction SilentlyContinue | Stop-Process -Force
+          & "$env:RUNNER_TEMP/verify/Scripts/python" scripts/test-installed-app.py --engine "$dir/filewirl-engine.exe" --studio "$dir/filewirl-studio.exe"
+          $code = $LASTEXITCODE
+          Start-Process -FilePath "$dir/uninstall.exe" -ArgumentList '/S' -Wait
+          exit $code
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: filewirl-studio-${{ matrix.triple }}

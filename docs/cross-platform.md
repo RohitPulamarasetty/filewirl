@@ -77,4 +77,21 @@ website catalogue only after it passes on that platform.
 | Windows x64 | NSIS per-user installer, embedded WebView2 bootstrapper | 16 MB | Silent install, engine `--version`, Studio stays running 15 s, silent uninstall removes it |
 | Linux x64 (Ubuntu 22.04 build) | AppImage, deb, rpm | deb 21.5 MB, rpm 21.5 MB, AppImage 98 MB (it bundles WebKitGTK). The first artifact also held 36 MB of packaging tools by mistake | deb install, engine `--version`, Studio stays running 20 s under Xvfb, remove |
 
-Not verified: any real workflow (adding files, processing, drag-and-drop), Wayland, GNOME/KDE, ARM64, Windows 10, high-DPI, long and Unicode paths, notifications. In-app updates are exercised on CI with test keys only ([updates](updates.md)); no Windows or Linux update is published yet. Video and lossy audio output still depend on macOS tools.
+### Processing through the installed binaries
+
+`scripts/test-installed-app.py` runs the installed `filewirl-engine` and its media engine from the command line and through the worker protocol Studio uses. Outputs are checked with Pillow, pypdf, openpyxl, PyAV, py7zr, `zipfile` and `tarfile`, which are installed for the test only.
+
+It covers image conversion and compression; PDF merge, split, rotate and creation from images; spreadsheet and document conversion; ZIP, 7Z and TAR.GZ creation and extraction, including a path-escaping entry; MP3 and lossless FLAC; video conversion, compression, GIF, thumbnail, frames, sound and mute; batches with a bad file; Unicode names, spaces and punctuation; paths over 300 characters; existing files and folders that must not be replaced; cancellation (no output, staging file or media process left); and unchanged originals by SHA-256.
+
+| Platform | Binaries tested | Result on 7 December 2026 |
+| --- | --- | --- |
+| Windows (GitHub `windows-latest`) | NSIS installation | 14 of 14 checks, including that Studio is built as a windowed program |
+| Linux x64 (Ubuntu 22.04) | deb installation; engine from the extracted AppImage | 13 of 13 checks each |
+| Linux x64 (Fedora 42 container) | rpm installation | 13 of 13 checks |
+| macOS (local, Apple silicon) | Debug engine beside a locally built media engine, not an installed app | 13 of 13 checks |
+
+Problems it found, now fixed: converting to XLSX failed for long file names containing emoji; on Linux, a short video encoded at a chosen bitrate could run at several times that rate.
+
+Fixed after reading the Windows code paths: Studio's Cancel killed the worker, which would leave the media engine running and staging files behind; Studio and each job would open console windows; and "show in folder" passed Explorer a `\\?\` path. The script exercises the new cancellation mechanism the way Studio calls it. Clicking Cancel, the absence of console windows and the Explorer behaviour have not been observed on a Windows desktop.
+
+Not verified: anything done in Studio's window. **Native file choosers and drag and drop are not exercised** on any platform: the system dialogs and an OS drag cannot be driven by this script, and the launch smoke test does not interact with the window. These need a person on each platform. Also unverified: Wayland, GNOME/KDE, ARM64, Windows 10, high-DPI, network drives and notifications. In-app updates are exercised on CI with test keys only ([updates](updates.md)); no Windows or Linux update is published yet.

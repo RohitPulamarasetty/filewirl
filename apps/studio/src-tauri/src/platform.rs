@@ -12,6 +12,18 @@ fn spawn(command: &mut Command) -> Result<(), String> {
         .map_err(|e| format!("The file manager could not be opened: {e}"))
 }
 
+/// Explorer doesn't understand the `\\?\` form that saved paths take.
+#[cfg(any(windows, test))]
+fn for_explorer(path: &Path) -> std::path::PathBuf {
+    let Some(text) = path.to_str() else {
+        return path.into();
+    };
+    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{share}").into();
+    }
+    text.strip_prefix(r"\\?\").unwrap_or(text).into()
+}
+
 pub fn open(path: &Path) -> Result<(), String> {
     if !path.exists() {
         return Err("This file was moved or deleted.".into());
@@ -22,7 +34,7 @@ pub fn open(path: &Path) -> Result<(), String> {
     }
     #[cfg(target_os = "windows")]
     {
-        spawn(Command::new("explorer.exe").arg(path))
+        spawn(Command::new("explorer.exe").arg(for_explorer(path)))
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
@@ -45,7 +57,7 @@ pub fn reveal(path: &Path) -> Result<(), String> {
     {
         use std::os::windows::process::CommandExt;
         let mut select = std::ffi::OsString::from("/select,\"");
-        select.push(path.as_os_str());
+        select.push(for_explorer(path).as_os_str());
         select.push("\"");
         spawn(Command::new("explorer.exe").raw_arg(select))
     }
@@ -55,5 +67,18 @@ pub fn reveal(path: &Path) -> Result<(), String> {
         // every desktop provides; the containing folder always works.
         let parent = path.parent().unwrap_or(path);
         spawn(Command::new("xdg-open").arg(parent))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explorer_gets_ordinary_paths() {
+        let plain = |p: &str| for_explorer(Path::new(p)).to_string_lossy().into_owned();
+        assert_eq!(plain(r"\\?\C:\Users\a b\out.pdf"), r"C:\Users\a b\out.pdf");
+        assert_eq!(plain(r"\\?\UNC\server\share\x"), r"\\server\share\x");
+        assert_eq!(plain(r"C:\x"), r"C:\x");
     }
 }
