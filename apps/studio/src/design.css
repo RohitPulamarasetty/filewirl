@@ -2059,6 +2059,12 @@ dialog.about::backdrop {
 .tool-empty .empty-drop {
   width: min(520px, 100%);
 }
+/* Very narrow windows at larger interface sizes keep the card inside. */
+@media (max-width: 320px) {
+  .studio .tool-empty { padding-inline: var(--s-3); }
+  .tool-empty .empty-drop { padding-inline: 20px; }
+  .tool-empty .empty-drop .choose { min-width: 0; }
+}
 
 /* Breadcrumb tool switcher: the current tool doubles as a searchable menu. */
 .breadcrumb .crumb-switch {
