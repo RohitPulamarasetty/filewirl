@@ -95,11 +95,14 @@ pub fn merge(launches: Vec<Launch>) -> Vec<Launch> {
     merged
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 /// The macOS Wirl host opens files with an open-documents event, which cannot
 /// name a tool. It writes this note into Studio's data folder just before.
 pub const NOTE: &str = "handoff.json";
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const NOTE_LIFETIME: std::time::Duration = std::time::Duration::from_secs(30);
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 /// Reads and removes the note. Stale, unreadable or unknown requests are
 /// ignored; it never names files.
 pub fn take_note(folder: &Path, now: std::time::SystemTime) -> Option<String> {
