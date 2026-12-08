@@ -446,7 +446,7 @@ pub(super) fn verify(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         report.as_bytes(),
         manifest,
         "txt",
-        Some(&format!("{} verification", stem(manifest))),
+        Some(&ctx.name_or(format!("{} verification", stem(manifest)))),
     )?;
     Ok(())
 }
@@ -1017,7 +1017,8 @@ pub(super) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
         "{parts} parts of up to {}. Join them with Join files, or check them with the .sha256 manifest.",
         human_bytes(part)
     ));
-    ctx.publish_directory(done, stage, input, &format!("{} parts", stem(input)))?;
+    let folder = ctx.name_or(format!("{} parts", stem(input)));
+    ctx.publish_directory(done, stage, input, &folder)?;
     Ok(())
 }
 
@@ -1096,6 +1097,7 @@ pub(super) fn join(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Er
         Some((s, e)) if !s.is_empty() => (s.to_owned(), e.to_owned()),
         _ => (joined.clone(), "bin".to_owned()),
     };
+    let stem_name = ctx.name_or(stem_name);
     ctx.publish_stage(done, stage, parts[0], &ext, Some(&stem_name))?;
     Ok(())
 }

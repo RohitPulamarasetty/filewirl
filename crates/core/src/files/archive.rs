@@ -863,7 +863,12 @@ fn dir_tar<W: Write>(b: &mut tar::Builder<W>, name: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn level(ctx: &Context) -> Result<u8, Error> {
+fn level(ctx: &Context, to: &str) -> Result<u8, Error> {
+    if ctx.options().level == Some(0) && matches!(to, "tar.bz2" | "tar.xz") {
+        return Err(Error::InvalidOptions(
+            "TAR.BZ2 and TAR.XZ always compress. Choose Fast, or save a TAR.".into(),
+        ));
+    }
     let level = ctx.options().level.unwrap_or(6);
     if level > 9 {
         return Err(Error::InvalidOptions(
@@ -888,7 +893,7 @@ pub(crate) fn create(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
     }
     let first = &ctx.inputs()[0];
     let stage = ctx.stage(first)?;
-    let mut sink = Sink::new(&to, stage.reopen()?, level(ctx)?, password(ctx))?;
+    let mut sink = Sink::new(&to, stage.reopen()?, level(ctx, &to)?, password(ctx))?;
     let mut used = HashSet::new();
     let total = ctx.inputs().len();
     for (i, input) in ctx.inputs().iter().enumerate() {
@@ -931,7 +936,7 @@ pub(crate) fn create(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
 /// Repack an archive in another format without unpacking it to disk.
 pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     let to = ctx.require_target(WRITES)?;
-    let level = level(ctx)?;
+    let level = level(ctx, &to)?;
     // The password opens a protected source; the new archive is not protected.
     let secret = password(ctx);
     for input in ctx.inputs() {
@@ -1063,7 +1068,8 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                 "{skipped} links or unsafe paths were left out of the new archive."
             ));
         }
-        ctx.publish_stage(done, stage, input, &to, None)?;
+        let name = ctx.name_or(stem(input));
+        ctx.publish_stage(done, stage, input, &to, Some(&name))?;
     }
     Ok(())
 }

@@ -30,7 +30,7 @@ pub struct TableEdit {
     pub find_column: Option<String>,
     /// Replace only cells that are exactly the search text.
     pub whole_cell: bool,
-    /// Match letter case exactly.
+    /// Match letter case exactly when finding; the row filter ignores case.
     pub case_sensitive: bool,
     /// Keep only rows that satisfy this condition.
     pub filter: Option<Filter>,
@@ -339,7 +339,7 @@ pub(crate) fn apply(
         let before = rows.len();
         let mut kept = Vec::with_capacity(rows.len());
         for (n, row) in rows.into_iter().enumerate() {
-            if n < body_start || passes(&row[i], f, edit.case_sensitive)? {
+            if n < body_start || passes(&row[i], f, false)? {
                 kept.push(row);
             }
         }
@@ -514,7 +514,7 @@ pub(crate) fn edit_table(ctx: &Context, done: &mut FileToolCompleted) -> Result<
             opts.dedupe.unwrap_or(false),
             opts.drop_empty.unwrap_or(false),
         )?;
-        let name = format!("{} edited", stem(input));
+        let name = ctx.name_or(format!("{} edited", stem(input)));
         match to.as_str() {
             "csv" | "tsv" => {
                 if edit.protect_formulas.unwrap_or(true) {

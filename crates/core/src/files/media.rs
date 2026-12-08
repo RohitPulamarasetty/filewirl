@@ -671,6 +671,24 @@ fn extension_for(to: &str) -> &str {
     }
 }
 
+/// The sample rates an encoder writes as asked. Others are silently resampled.
+fn check_sample_rate(rate: Option<u32>, to: &str) -> Result<(), Error> {
+    let allowed: &[u32] = match to {
+        "mp3" => &[
+            8_000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000,
+        ],
+        "opus" => &[8_000, 12_000, 16_000, 24_000, 48_000],
+        _ => return Ok(()),
+    };
+    match rate {
+        Some(r) if !allowed.contains(&r) => Err(Error::InvalidOptions(format!(
+            "{} can't be saved at {r} Hz. Keep the sample rate or choose 48 kHz.",
+            to.to_uppercase()
+        ))),
+        _ => Ok(()),
+    }
+}
+
 /// Run a system tool, cancellable, with no inherited input or output.
 fn run_tool(
     program: impl AsRef<std::ffi::OsStr>,
@@ -880,6 +898,24 @@ fn finish_audio(
             to.to_uppercase()
         )));
     }
+    if to == "mp3"
+        && let Some(asked) = ctx.options().bitrate
+    {
+        let rate = open_audio(wav.path())?.rate;
+        let most = if rate <= 12_000 {
+            64
+        } else if rate <= 24_000 {
+            160
+        } else {
+            320
+        };
+        if asked > most {
+            done.notices.push(format!(
+                "{}: MP3 at {rate} Hz holds at most {most} kbps, so it was saved at {most}.",
+                display_name(input)
+            ));
+        }
+    }
     // macOS keeps using its own encoders; the engine fills the gaps.
     if !system_media_available() || matches!(to, "mp3" | "opus") {
         let mut staged = ctx.stage(input)?;
@@ -928,16 +964,17 @@ fn finish_audio(
             return Err(error);
         }
         ctx.cancel.check()?;
-        if ctx.options().bitrate.is_some() {
-            return Err(Error::InvalidOptions(
-                "That bitrate is too high for this recording. Choose a lower one, or leave it on automatic.".into(),
-            ));
-        }
         let mut automatic = refs.clone();
         if let Some(at) = automatic.iter().position(|a| *a == "-b") {
             automatic.drain(at..at + 2);
         }
         run_tool("/usr/bin/afconvert", &automatic, ctx.cancel)?;
+        if let Some(asked) = ctx.options().bitrate {
+            done.notices.push(format!(
+                "{}: {asked} kbps is more than AAC allows for this recording, so the encoder chose a lower bitrate.",
+                display_name(input)
+            ));
+        }
     }
     drop(wav);
     verify_audio(target.path())?;
@@ -957,6 +994,7 @@ pub(crate) fn audio_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
             format!("Audio can be saved as {}.", AUDIO_WRITES.join(", "))
         }));
     }
+    check_sample_rate(ctx.options().sample_rate, &to)?;
     if ctx.options().combine.unwrap_or(false) && ctx.inputs().len() > 1 {
         return audio_merge(ctx, done);
     }
@@ -1070,6 +1108,19 @@ pub(crate) fn audio_merge(ctx: &Context, done: &mut FileToolCompleted) -> Result
             "Audio can be saved as {}.",
             AUDIO_WRITES.join(", ")
         )));
+    }
+    check_sample_rate(ctx.options().sample_rate, &to)?;
+    let o = ctx.options();
+    if o.start.is_some()
+        || o.end.is_some()
+        || o.normalize == Some(true)
+        || o.fade_in.is_some_and(|f| f > 0.0)
+        || o.fade_out.is_some_and(|f| f > 0.0)
+    {
+        return Err(Error::InvalidOptions(
+            "Trimming, fades and normalising work on one recording at a time, not on a join."
+                .into(),
+        ));
     }
     let first = &ctx.inputs()[0];
     let mut sources = Vec::new();
@@ -1247,6 +1298,19 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
     Ok(())
 }
 
+/// Whether macOS's own M4A export can do what was asked: it trims, and
+/// changes nothing else about the sound.
+fn system_export_honours(o: &super::FileToolOptions) -> bool {
+    o.speed.is_none()
+        && o.remove_silence != Some(true)
+        && o.normalize != Some(true)
+        && o.gain_db.is_none_or(|g| g == 0.0)
+        && o.channels.is_none()
+        && o.sample_rate.is_none()
+        && o.fade_in.is_none_or(|f| f == 0.0)
+        && o.fade_out.is_none_or(|f| f == 0.0)
+}
+
 /// Save a video's soundtrack as audio.
 pub(crate) fn video_audio(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     let to = ctx.target().unwrap_or_else(|| "m4a".into());
@@ -1256,7 +1320,7 @@ pub(crate) fn video_audio(ctx: &Context, done: &mut FileToolCompleted) -> Result
     let engine = media_engine().is_some();
     for input in ctx.inputs() {
         ctx.cancel.check()?;
-        let plain = ctx.options().speed.is_none() && ctx.options().remove_silence != Some(true);
+        let plain = system_export_honours(ctx.options());
         if engine || open_audio(input).is_ok() || (plain && to == "m4a" && system_media_available())
         {
             continue;
@@ -1274,7 +1338,16 @@ pub(crate) fn video_audio(ctx: &Context, done: &mut FileToolCompleted) -> Result
         }
         let target = avconvert(ctx, input, "PresetAppleM4A", "m4a")?;
         verify_audio(target.path())?;
-        ctx.publish_stage(done, target, input, "m4a", None)?;
+        let name = (ctx.inputs().len() == 1)
+            .then(|| ctx.options().name.clone())
+            .flatten();
+        ctx.publish_stage(done, target, input, "m4a", name.as_deref())?;
+        if ctx.options().bitrate.is_some() {
+            done.notices.push(format!(
+                "{}: macOS exported this soundtrack at its own quality.",
+                display_name(input)
+            ));
+        }
     }
     if sub.is_empty() {
         return Ok(());
@@ -2045,6 +2118,42 @@ mod tests {
                 0.01
             };
             assert!((seconds - 1.0).abs() < slack, "{to} {seconds}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod system_export_tests {
+    use super::system_export_honours;
+    use crate::files::FileToolOptions;
+
+    #[test]
+    fn the_system_export_is_used_only_when_it_can_do_what_was_asked() {
+        let ok = FileToolOptions {
+            start: Some(1.0),
+            bitrate: Some(256),
+            ..Default::default()
+        };
+        assert!(system_export_honours(&ok));
+        for asked in [
+            FileToolOptions {
+                gain_db: Some(3.0),
+                ..ok.clone()
+            },
+            FileToolOptions {
+                channels: Some(1),
+                ..ok.clone()
+            },
+            FileToolOptions {
+                normalize: Some(true),
+                ..ok.clone()
+            },
+            FileToolOptions {
+                fade_out: Some(1.0),
+                ..ok.clone()
+            },
+        ] {
+            assert!(!system_export_honours(&asked));
         }
     }
 }

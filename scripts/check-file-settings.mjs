@@ -96,15 +96,15 @@ try {
 
   const advanced = () => settings.locator("summary", { hasText: "Advanced" }).click();
 
-  // Merge and clean choose their output by delimiter, which the engine reads.
+  // Merge and clean send the chosen format; the engine picks each delimiter.
   await open("Clean CSV", "csv");
-  assert.equal("delimiter" in (await run()), false, "CSV keeps its own delimiter");
+  assert.equal((await run()).to, "csv");
   await chooseOption(saveAs, "tsv");
-  assert.deepEqual(await run(), { delimiter: "tab", trim: true, dedupe: true, drop_empty: true });
+  assert.deepEqual(await run(), { to: "tsv", trim: true, dedupe: true, drop_empty: true });
   await open("Merge CSV files", "tsv");
   assert.equal(await chosenOption(saveAs), "tsv", "TSV input stays TSV");
   await chooseOption(saveAs, "csv");
-  assert.equal((await run()).delimiter, ",");
+  assert.equal((await run()).to, "csv");
   await open("Split CSV", "csv");
   assert.equal(await saveAs.count(), 0, "parts keep their format");
 
@@ -134,6 +134,12 @@ try {
   await settings.getByRole("button", { name: "Reset", exact: true }).click();
   assert.equal(await chosenOption(saveAs), "zip");
   assert.equal(await chosenOption(settings.getByLabel("Compression")), "6");
+
+  // A format with no stored mode drops "None".
+  await chooseOption(settings.getByLabel("Compression"), "0");
+  await chooseOption(saveAs, "tar.xz");
+  assert.deepEqual(await offeredOptions(settings.getByLabel("Compression")), ["3", "6", "9"]);
+  assert.equal((await run()).level, 3);
 
   // A long settings panel keeps its action on screen.
   await open("Edit a table", "csv");
@@ -169,6 +175,26 @@ try {
   await chooseOption(settings.getByLabel("Quality"), "smaller");
   assert.equal((await run()).bitrate, 128);
 
+  // Sample rates the encoder can't write are not offered or kept.
+  await advanced();
+  await chooseOption(saveAs, "wav");
+  await chooseOption(settings.getByLabel("Sample rate"), "96000");
+  await chooseOption(saveAs, "opus");
+  assert.deepEqual(await offeredOptions(settings.getByLabel("Sample rate")), ["keep", "48000"]);
+  assert.equal("sample_rate" in (await run()), false);
+
+  // Joining has no single recording to trim, fade or normalise, and a hidden
+  // setting is not sent.
+  await settings.getByLabel("Start").fill("1");
+  await settings.getByLabel("Fade in").fill("1");
+  await settings.getByLabel("Normalise loudest peak to -1 dB").check();
+  await settings.getByLabel("Combine into one file").check();
+  assert.equal(await settings.getByLabel("Start").count(), 0);
+  assert.equal(await settings.getByLabel("Fade in").count(), 0);
+  const joined = await run();
+  assert.equal("start" in joined || "fade_in" in joined || "normalize" in joined, false);
+  await settings.getByRole("button", { name: "Reset", exact: true }).click();
+
   // Settings made for one tool do not follow into another.
   await advanced();
   await chooseOption(settings.getByLabel("Channels"), "1");
@@ -182,6 +208,9 @@ try {
   await frame.focus();
   await page.keyboard.press("ArrowRight");
   assert.equal((await run()).start, 0.1);
+  await chooseOption(settings.getByLabel("Save", { exact: true }), "many");
+  await settings.getByLabel("Pictures per second").fill("60");
+  assert.equal(await settings.locator("button.run").isDisabled(), true, "not silently lowered to 30");
 
   // Aspect ratio is sent with how to reach it, and only when chosen.
   await open("Convert video", "mkv");

@@ -372,6 +372,18 @@
   const hasIndent = $derived(layoutFormats.includes("json"));
   /** TAR is a plain container with nothing to compress. */
   const compresses = $derived(to !== "tar");
+  /** TAR.BZ2 and TAR.XZ have no stored mode. */
+  const canStore = $derived(to !== "tar.bz2" && to !== "tar.xz");
+  /** Sample rates the chosen audio format writes as asked. */
+  const sampleRates = $derived(
+    to === "opus" ? ["48000"] : to === "mp3" ? ["22050", "44100", "48000"] : ["22050", "44100", "48000", "96000"],
+  );
+  // A choice the new format can't honour goes back to one it can.
+  $effect(() => {
+    if (!canStore && level === 0) level = 3;
+    if (sampleRate !== "keep" && !sampleRates.includes(sampleRate)) sampleRate = "keep";
+    if (to && to !== "mov" && preset === "prores") preset = "1080p";
+  });
   const startSeconds = $derived(parseTime(start));
   const endSeconds = $derived(parseTime(end));
   const multi = $derived(files.length > 1);
@@ -403,6 +415,10 @@
       if (m.every((v) => v === 0)) return "Enter a margin to trim from at least one side.";
     }
     if (tool === "csv-split" && (!Number.isFinite(rowsPerFile) || rowsPerFile < 1)) return "Choose how many rows each part holds.";
+    if (tool === "video-frames" && frameMode === "many" && !(framesPerSecond >= 1 && framesPerSecond <= 30))
+      return "Choose 1 to 30 pictures per second.";
+    if (tool === "batch-rename" && !(Number.isInteger(startNumber) && startNumber >= 0))
+      return "Start numbering at 0 or a higher whole number.";
     if (destination === "folder" && !directory) return "Choose an output folder.";
     if (["video-split", "video-merge", "audio-tags"].includes(tool) && !engineReady)
       return "This needs Filewirl's media engine, which this build doesn't include.";
@@ -421,16 +437,6 @@
     return "";
   });
 
-  /**
-   * Merge and clean choose their output by delimiter, not by `to`. A CSV saved
-   * as CSV keeps its own delimiter, such as a semicolon.
-   */
-  function tableTarget(o: Record<string, unknown>) {
-    if (to === "tsv") o.delimiter = "tab";
-    else if (files[0]?.report.format === "tsv") o.delimiter = ",";
-    delete o.to;
-  }
-
   function options() {
     const o: Record<string, unknown> = {};
     if (tool === "qr-create") {
@@ -439,7 +445,7 @@
       if (!files.length) o.text = qrText.trim();
     }
     if (to && tool !== "base64") o.to = to;
-    if (name.trim()) o.name = name.trim();
+    if (nameShown && name.trim()) o.name = name.trim();
     switch (tool) {
       case "document-convert":
       case "slides-convert":
@@ -483,7 +489,6 @@
         break;
       case "csv-merge":
         o.header = header;
-        tableTarget(o);
         break;
       case "csv-split":
         o.header = header;
@@ -495,7 +500,6 @@
         o.trim = trim;
         o.dedupe = dedupe;
         o.drop_empty = dropEmpty;
-        tableTarget(o);
         break;
       case "text-encoding":
         if (encoding !== "auto") o.encoding = encoding;
@@ -571,7 +575,8 @@
             o.silence_seconds = silenceSeconds;
           }
         }
-        if (tool === "audio-merge") {
+        // A join has no single recording to trim, fade or normalise.
+        if (manyIntoOne) {
           delete o.start;
           delete o.end;
           delete o.fade_in;
@@ -598,7 +603,7 @@
         o.preset = videoSize;
         if (typeof startSeconds === "number") o.start = startSeconds;
         if (frameMode === "many") {
-          o.fps = Math.min(30, Math.max(1, Math.floor(framesPerSecond || 1)));
+          o.fps = framesPerSecond;
           if (typeof endSeconds === "number") o.end = endSeconds;
         }
         break;
@@ -1034,7 +1039,7 @@
   );
   const mediaMode = $derived(
     tool === "video-frames" && frameMode === "one" ? "frame"
-    : ["audio-convert", "video-audio", "video-convert", "video-frames"].includes(tool) ? "trim"
+    : !manyIntoOne && ["audio-convert", "video-audio", "video-convert", "video-frames"].includes(tool) ? "trim"
     : "play",
   );
   const pictureOutput = /\.(gif|png|jpe?g)$/i;
@@ -1056,8 +1061,9 @@
   });
   /** Tools whose outputs are named after their sources. */
   const namesItself = $derived(["audio-split", "video-split", "archive-extract"].includes(tool));
+  const nameShown = $derived(manyIntoOne || (files.length === 1 && !namesItself && !(tool === "batch-rename" && inPlace)));
   const hasAdvanced = $derived(
-    manyIntoOne || (files.length === 1 && !namesItself) ||
+    nameShown ||
       (readsSettings.includes(tool) && csvLike) ||
       (tool === "sheet-edit" && (to === "csv" || to === "tsv")) ||
       tool === "text-encoding" || (textTarget && writesText.includes(tool)) ||
@@ -1337,7 +1343,7 @@
             <p class="help">{base64Mode === "encode" ? "Saves each file as Base64 text." : "Turns Base64 text back into a file; its type is detected."}</p>
           {/if}
           {#if (tool === "archive-create" || tool === "archive-convert") && compresses}
-            <div class="input-row"><span aria-hidden="true">Compression</span><ChoiceSelect label="Compression" bind:value={level} options={[{ value: 0, label: "None (fastest)" }, { value: 3, label: "Fast" }, { value: 6, label: "Balanced" }, { value: 9, label: "Smallest" }]} /></div>
+            <div class="input-row"><span aria-hidden="true">Compression</span><ChoiceSelect label="Compression" bind:value={level} options={[...(canStore ? [{ value: 0, label: "None (fastest)" }] : []), { value: 3, label: "Fast" }, { value: 6, label: "Balanced" }, { value: 9, label: "Smallest" }]} /></div>
           {/if}
           {#if lockable}
             <label class="check"><input type="checkbox" bind:checked={protect} />Protect with a password</label>
@@ -1377,7 +1383,7 @@
             {#each mainTags as key}<label class="input-row">{tagNames[key]}<input bind:value={tags[key]} placeholder={multi ? "Keep" : ""} /></label>{/each}
             <p class="help">{multi ? "Filled fields are set on every file; empty ones are left as they are." : "Empty a field to remove that tag."} Copies are saved and the sound isn’t re-encoded.</p>
           {/if}
-          {#if tool === "audio-convert" || tool === "video-audio" || tool === "video-convert"}
+          {#if (tool === "audio-convert" && !manyIntoOne) || tool === "video-audio" || tool === "video-convert"}
             <div class="files-times">
               <label class="input-row">Start<input placeholder="0:00" bind:value={start} inputmode="decimal" /></label>
               <label class="input-row">End<input placeholder="End" bind:value={end} inputmode="decimal" /></label>
@@ -1549,13 +1555,13 @@
                                   <div class="input-row"><span aria-hidden="true">Bitrate</span><ChoiceSelect label="Bitrate" bind:value={bitrate} options={[...([64, 96, 128, 160, 192, 256, 320]).map((b) => ({ value: b, label: `${b} kbps` }))]} /></div>
               {/if}
             {/if}
-              {#if tool !== "audio-merge"}
+              {#if !manyIntoOne}
                 <label class="check"><input type="checkbox" bind:checked={normalize} /> Normalise loudest peak to -1 dB</label>
               {/if}
-              <label class="input-row">Volume<input type="range" min="-30" max="20" step="1" bind:value={gain} disabled={normalize} /><span class="value">{gain > 0 ? "+" : ""}{gain} dB</span></label>
+              <label class="input-row">Volume<input type="range" min="-30" max="20" step="1" bind:value={gain} disabled={normalize && !manyIntoOne} /><span class="value">{gain > 0 ? "+" : ""}{gain} dB</span></label>
               <div class="input-row"><span aria-hidden="true">Channels</span><ChoiceSelect label="Channels" bind:value={channels} options={[{ value: "keep", label: "Keep" }, { value: "1", label: "Mono" }, { value: "2", label: "Stereo" }]} /></div>
-              <div class="input-row"><span aria-hidden="true">Sample rate</span><ChoiceSelect label="Sample rate" bind:value={sampleRate} options={[{ value: "keep", label: "Keep" }, { value: "22050", label: "22.05 kHz" }, { value: "44100", label: "44.1 kHz" }, { value: "48000", label: "48 kHz" }, { value: "96000", label: "96 kHz" }]} /></div>
-              {#if tool !== "audio-merge"}
+              <div class="input-row"><span aria-hidden="true">Sample rate</span><ChoiceSelect label="Sample rate" bind:value={sampleRate} options={[{ value: "keep", label: "Keep" }, ...sampleRates.map((r) => ({ value: r, label: `${Number(r) / 1000} kHz` }))]} /></div>
+              {#if !manyIntoOne}
                 <label class="input-row">Fade in<input type="number" min="0" max="600" step="0.5" bind:value={fadeIn} /><span class="value">s</span></label>
                 <label class="input-row">Fade out<input type="number" min="0" max="600" step="0.5" bind:value={fadeOut} /><span class="value">s</span></label>
               {/if}
@@ -1568,7 +1574,7 @@
               <div class="input-row"><span aria-hidden="true">Digits</span><ChoiceSelect label="Digits" bind:value={digits} options={[...([0, 2, 3, 4]).map((d) => ({ value: d, label: d === 0 ? "As needed" : `${d} (${"0".repeat(d - 1)}1)` }))]} /></div>
               <div class="input-row"><span aria-hidden="true">Letter case</span><ChoiceSelect label="Letter case" bind:value={letterCase} options={[{ value: "keep", label: "Keep" }, { value: "lower", label: "lower case" }, { value: "upper", label: "UPPER CASE" }, { value: "title", label: "Title Case" }]} /></div>
           {/if}
-          {#if manyIntoOne || (files.length === 1 && !namesItself)}
+          {#if nameShown}
               <label class="input-row">File name<input bind:value={name} placeholder="Automatic" maxlength="200" /></label>
           {/if}
             </details>

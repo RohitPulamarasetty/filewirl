@@ -58,12 +58,17 @@ fn modules(code: &QrCode) -> (usize, Vec<bool>) {
 
 fn png(code: &QrCode, size: u32) -> Result<Vec<u8>, Error> {
     let (full, dark) = modules(code);
-    // Whole pixels per module keep edges sharp for scanners.
+    // Whole pixels per module keep edges sharp for scanners; the white border
+    // takes up the remainder, so the picture is exactly the chosen size.
     let scale = (size as usize / full).max(1);
-    let side = (full * scale) as u32;
-    let image = GrayImage::from_fn(side, side, |x, y| {
-        let (mx, my) = (x as usize / scale, y as usize / scale);
-        Luma([if dark[my * full + mx] { 0 } else { 255 }])
+    let drawn = full * scale;
+    let side = drawn.max(size as usize);
+    let margin = (side - drawn) / 2;
+    let image = GrayImage::from_fn(side as u32, side as u32, |x, y| {
+        let (x, y) = (x as usize, y as usize);
+        let inside = (margin..margin + drawn).contains(&x) && (margin..margin + drawn).contains(&y);
+        let black = inside && dark[(y - margin) / scale * full + (x - margin) / scale];
+        Luma([if black { 0 } else { 255 }])
     });
     let mut bytes = Vec::new();
     image::DynamicImage::ImageLuma8(image).write_to(
@@ -197,7 +202,7 @@ pub(crate) fn create(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         if lines.len() == 1 {
             let code = encode(lines[0], ec)?;
             let bytes = render(&code, &to, size)?;
-            let name = format!("{} QR", stem(input));
+            let name = ctx.name_or(format!("{} QR", stem(input)));
             ctx.publish(done, &bytes, input, &to, Some(&name))?;
             continue;
         }
@@ -214,7 +219,8 @@ pub(crate) fn create(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
             let file = format!("{:0width$} {}.{to}", i + 1, label(line));
             std::fs::write(stage.path().join(file), bytes)?;
         }
-        ctx.publish_directory(done, stage, input, &format!("{} QR codes", stem(input)))?;
+        let folder = ctx.name_or(format!("{} QR codes", stem(input)));
+        ctx.publish_directory(done, stage, input, &folder)?;
     }
     Ok(())
 }
