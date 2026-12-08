@@ -44,7 +44,7 @@ jobs:
         with:
           node-version: 22
       - name: Install build and signing tools
-        run: brew install nasm minisign
+        run: brew install nasm minisign pkg-config
       # Never the extended profile: the build scripts check the finished program.
       - name: Build the open-formats media engine for both architectures
         if: inputs.media_engine

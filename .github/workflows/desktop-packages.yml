@@ -67,15 +67,12 @@ jobs:
         uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
         with:
           msystem: MINGW64
-          path-type: inherit
           install: >-
             make diffutils tar xz curl perl
             mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm mingw-w64-x86_64-pkgconf mingw-w64-x86_64-zlib mingw-w64-x86_64-python
       - name: Build the media engine (Windows)
         if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
         shell: msys2 {0}
-        env:
-          MSYS2_ENV_CONV_EXCL: FILEWIRL_MEDIA_PROFILE
         run: FILEWIRL_MEDIA_PROFILE="${{ env.FILEWIRL_MEDIA_PROFILE }}" scripts/build-media-engine.sh media-engine media-sources
       - name: The engine matches the chosen profile
         run: |
