@@ -12,7 +12,8 @@ user's machine, with no upload, and any optional model must be downloaded once
 on request, verified against a pinned SHA-256 and then used offline. Licences
 must be compatible with the repository's MIT/Apache distribution and listed in
 `THIRD_PARTY_NOTICES.md`; GPL/AGPL/LGPL or "non-commercial" code and weights are
-rejected rather than linked.
+rejected rather than linked. The one LGPL exception is the media engine, which
+runs as a separate, replaceable program.
 
 Effort: **S** under a day, **M** a few days, **L** a week or more, **XL**
 needs a model/engine integration project. Status values: **Done**, **Partial**,
@@ -26,15 +27,15 @@ document; the capability matrix states how each was verified.
 | 1 | PDF text extraction (TXT, Markdown, JSON by page) | iLovePDF (PDF to text via OCR), Smallpdf, CloudConvert | **Shipped by this work** (`pdf-text`). Was Missing; Convert documents could only save a PDF's text inside a document | S | `lopdf` text decoding already in the tree (MIT); no new crate | Full. Text-layer PDFs only; scans need OCR (row 9) |
 | 2 | Crop PDF (margins, per page range) | iLovePDF Crop PDF, Smallpdf | **Shipped by this work** (`pdf-crop`) | S | `lopdf` (MIT), existing | Full. Sets CropBox, content stays recoverable: documented, not a redaction |
 | 3 | Remove audio from video (mute) | CloudConvert, Clideo, FreeConvert | **Shipped by this work** (`video-mute`) | M | None. Pure-Rust MP4/MOV box rewrite, no re-encode, so every platform | Full. MP4, MOV, M4V, 3GP; MKV/WebM later |
-| 4 | Video frame / thumbnail | CloudConvert, Convertio, Clideo | Missing. See Video below for the platform decoder decision | M | macOS AVFoundation via `objc2` (MIT); Windows Media Foundation; Linux GStreamer. No bundled H.264 decoder | Full where the OS decodes the codec; reports it otherwise |
-| 5 | Video to GIF | CloudConvert, Ezgif, Convertio | Missing | M | Frames from row 4 plus `gif` (MIT/Apache, already used) and the in-tree palette code. `gifski` is AGPL and rejected | Full, same platform limits as row 4 |
+| 4 | Video frame / thumbnail | CloudConvert, Convertio, Ezgif | Done through the bundled LGPL media engine; the open-formats build cannot read H.264/HEVC | — | FFmpeg (LGPL, separate program, see `assets/licenses/MEDIA-ENGINE.md`) | Full for the codecs in the build |
+| 5 | Video to GIF | CloudConvert, Convertio, Ezgif | Done through the bundled LGPL media engine; the open-formats build cannot read H.264/HEVC | — | FFmpeg (LGPL, separate program, see `assets/licenses/MEDIA-ENGINE.md`) | Full for the codecs in the build |
 | 6 | Barcode read/write beyond QR (Code 128, EAN, Data Matrix, PDF417) | Barcode generators, ZXing web | Partial: QR create/read (`qr-create`, `qr-read`) only | M | Read: `rxing` 0.9 (Apache-2.0, ~0.9 MB crate, pure Rust ZXing port). Write 1D: `barcoders` 2.0 (MIT/Apache-2.0) or `rxing` writers | Full |
 | 7 | OCR: image to text, searchable PDF | iLovePDF OCR, Smallpdf, CloudConvert | Missing | XL | `ocrs` 0.14 + `rten` 0.28 (MIT/Apache-2.0, pure Rust, no system library); models `text-detection.rten` and `text-recognition.rten` (~10 MB, MIT/Apache upstream). Alternative: Tesseract (Apache-2.0, C++ build, per-language `traineddata` 4–15 MB) | Full after a one-time, user-confirmed model download, checksummed, kept in the app data directory. Latin script first |
 | 8 | Remove background | iLoveIMG, remove.bg, Canva | Missing | XL | `tract-onnx` 0.23 (MIT/Apache-2.0, pure Rust) or `ort` (MIT/Apache-2.0, ships a native ONNX Runtime library, tens of MB). Model: U²-Net-P (Apache-2.0, ~4.7 MB) or IS-Net general (Apache-2.0, ~170 MB). RMBG-1.4 is non-commercial and rejected | Full after optional model download. Quality is below paid services; state it |
 | 9 | Upscale / enhance resolution | iLoveIMG Upscale, Upscayl, Let's Enhance | Partial: Lanczos resize and Enhance (sharpen, denoise, auto levels). No learned super-resolution | XL | Real-ESRGAN `realesr-general-x4v3` (BSD-3-Clause, ~5 MB) via `tract-onnx`; same runtime as row 8 | Full after optional model download. CPU time is high on large images, so tile and cap size |
 | 10 | Legacy `.doc` / `.ppt` / `.xls` | CloudConvert, Zamzar, Smallpdf | Partial: `.xls` reads through `calamine`. `.doc`/`.ppt` Missing; search tells users to save as DOCX/PPTX | L | `cfb` 0.17 (MIT) plus our own Word 97 piece-table and PowerPoint record readers: text only. Full-fidelity conversion needs LibreOffice (MPL-2.0, 300 MB+), only as an optional external adapter, never bundled | Text extraction full. Layout-faithful conversion would depend on an installed LibreOffice |
 | 11 | Audio: silence removal, speed/tempo, waveform, tag editing | Audacity-like web tools, CloudConvert | Partial: convert, trim, join, gain, normalise, fades, channels, sample rate. Missing the rest | M | `symphonia` (MPL-2.0 file-level, already used). Tag writing needs `lofty` (MIT/Apache-2.0) | Full |
-| 12 | Video convert / compress / trim | CloudConvert, Clideo, HandBrake | Partial: macOS only through `avconvert` presets. No Windows or Linux route | XL | OS encoders (Media Foundation, GStreamer) or an optional FFmpeg the user installs. Bundling FFmpeg with x264/x265 is GPL; an LGPL-only build lacks H.264 encode. `openh264` (BSD-2-Clause) encodes Baseline H.264 but only licenses patents for Cisco's own binary; building it ourselves forfeits that | Full where an OS encoder exists |
+| 12 | Video convert / compress / trim | CloudConvert, Clideo, HandBrake | Partial: every desktop platform through the media engine; no split, join or speed change; H.264/HEVC only in the internal extended build | L | Same engine | Full for the codecs in the build |
 | 13 | RAR extract | Zamzar, CloudConvert | Missing, deliberately refused | — | `unrar` bindings link UnRAR source whose licence forbids building a competing RAR compressor. Not compatible | Not offered; ZIP/7Z/TAR/GZ/BZ2/XZ cover the rest |
 | 14 | Camera RAW | CloudConvert, Convertio | Missing | L | `rawler`/`rawloader` are LGPL-2.1: rejected for static linking. macOS ImageIO decodes RAW (platform route like HEIC) | macOS full; others need a permissive decoder |
 | 15 | HTML to image / PDF | iLoveIMG, iLovePDF HTML to PDF | Missing | L | Needs a browser engine: not bundled. Studio's webview could print locally; unverified | Partial, deferred |
@@ -76,20 +77,15 @@ the existing `pdf_writer`, validated by re-extracting the text (row 1 supplies
 the checker).
 
 ### Video
-Filewirl has no software H.264/HEVC decoder or encoder and should not bundle
-one: x264/x265 are GPL, FFmpeg's useful builds are GPL or LGPL with patent
-exposure, and openh264's patent grant covers only Cisco's binary. Therefore:
-
-* Container-level work is pure Rust and cross-platform: remove audio (row 3,
-  shipped), later trim at keyframes, extract the soundtrack (done).
-* Anything that decodes pictures (thumbnail, GIF, compress) uses the operating
-  system's decoder, as HEIC already does, and says so when the platform or the
-  codec is unsupported.
+Pictures are decoded and encoded by `filewirl-media`, a minimal LGPL FFmpeg run
+as a separate program. Releases accept only the open-formats build, which cannot
+read H.264, HEVC or AAC; whether those may be distributed is an undecided owner
+and legal question. Removing audio from MP4/MOV stays pure Rust with no re-encode.
 
 ### Audio
 Pure-Rust decode and the existing streaming renderer cover conversion and
 editing. Tag editing (row 11) is the main practical gap; MP3 encoding is still
-absent for licence reasons stated in the matrix (M4A/AAC is offered instead).
+available only when the media engine is bundled.
 
 ### Documents, presentations, archives, data
 Modern Office, ODF, RTF, Markdown, HTML and EPUB are handled; legacy `.doc` and
@@ -112,8 +108,7 @@ and should reuse its `file_tool` protocol.
 
 1. Done with this audit: rows 1, 2 and 3, because they need no new dependency,
    run on every platform and can be verified with real files.
-2. Next: video thumbnail and GIF through platform decoders (rows 4, 5), then
-   `rxing` barcodes (row 6).
+2. Next: `rxing` barcodes (row 6). Video thumbnail and GIF are done.
 3. Then the shared model-download design, with OCR first (row 7), background
    removal (row 8) and upscaling (row 9) on top of it.
 4. Legacy `.doc`/`.ppt` text extraction (row 10) and audio tag editing (row 11).
