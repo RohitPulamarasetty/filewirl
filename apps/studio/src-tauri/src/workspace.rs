@@ -3013,6 +3013,7 @@ pub fn start() {
             files::clear_documents,
             files::run_file_tool,
             files::preview_table,
+            files::preview_text,
             files::media_preview,
             files::subscribe_file_drop,
             files::enable_file_drop,

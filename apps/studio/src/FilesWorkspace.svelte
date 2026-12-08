@@ -3,6 +3,7 @@
   import { onMount, tick, untrack } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
   import MediaPreview from "./MediaPreview.svelte";
+  import TextPreview from "./TextPreview.svelte";
   import registry from "./toolRegistry.json";
   import { formatBytes } from "./pdfPages";
   import { type FileFamily, familyForReport, formatLabel, parseTime } from "./files";
@@ -919,6 +920,21 @@
       (tool === "video-convert" && engineReady) ||
       ["audio-convert", "audio-merge", "video-audio", "qr-create", "batch-rename"].includes(tool),
   );
+  // Text preview ------------------------------------------------------------------
+  const textInputs = ["json", "xml", "yaml", "yml", "toml", "txt", "md", "markdown", "html", "csv", "tsv", "rtf", "srt", "vtt", "log"];
+  const textOutput = /\.(json|xml|ya?ml|toml|txt|md|html|csv|tsv|sha1|sha256|sha512|md5)$/i;
+  let textId = $state("");
+  const readable = $derived(
+    previewTools.includes(tool) || previewKinds.includes(tool)
+      ? []
+      : files.filter((f) => textInputs.includes(f.report.format)),
+  );
+  const textFile = $derived(readable.find((f) => f.id === textId) ?? readable[0]);
+  const resultText = $derived(
+    saved?.outputs.length === 1 && !saved.outputs[0].directory && textOutput.test(saved.outputs[0].name)
+      ? saved.outputs[0]
+      : null,
+  );
   const ordered = $derived(["document-merge", "sheet-merge", "csv-merge", "audio-merge"].includes(tool) || (combine && multi));
   const takesFolders = $derived(family.id === "utilities" || tool === "archive-create");
 </script>
@@ -1015,6 +1031,15 @@
             {#key mediaFile.id}
               <MediaPreview id={mediaFile.id} name={mediaFile.name} video={mediaFile.report.family === "video"} mode={mediaMode} bind:start bind:end {active} disabled={busy} />
             {/key}
+          </div>
+        {/if}
+        {#if textFile}
+          <div class="table-preview">
+            <div class="section-title">Preview</div>
+            {#if readable.length > 1}
+              <label class="input-row">File<select value={textFile.id} onchange={(e) => (textId = e.currentTarget.value)}>{#each readable as f}<option value={f.id}>{f.name}</option>{/each}</select></label>
+            {/if}
+            <TextPreview id={textFile.id} name={textFile.name} />
           </div>
         {/if}
         {#if previewTools.includes(tool)}
@@ -1436,6 +1461,7 @@
                 <MediaPreview id={resultMedia.id} name={resultMedia.name} video={resultMedia.video} picture={resultMedia.picture} mode="result" {active} />
               {/key}
             {/if}
+            {#if resultText}<TextPreview id={resultText.id} name={resultText.name} />{/if}
             {#each saved.notices as notice}<p class="help">{notice}</p>{/each}
             {#if saved.preview?.length && tool === "duplicates"}
               <ul class="files-results duplicates-list">{#each saved.preview.slice(0, 100) as [file, note]}<li><span>{file}</span><small>{note}</small></li>{/each}</ul>

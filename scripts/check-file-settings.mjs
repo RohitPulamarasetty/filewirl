@@ -43,6 +43,7 @@ try {
           return { files: [file("a", "one"), file("b", "two")], rejected: [] };
         }
         if (command === "file_selection" || command === "pdf_selection" || command === "utility_selection") return [];
+        if (command === "preview_text") return { text: `contents of ${args.id}`, truncated: false };
         if (command === "preview_table") return { sheets: ["one"], sheet: "one", rows: [["a"]], total_rows: 1, total_columns: 1, delimiter: ",", notices: [] };
         if (command === "history_list") return { enabled: false, retention_days: 30, available: true, entries: [] };
         if (command === "audio_outputs") return ["wav", "flac", "mp3", "opus", "m4a"];
@@ -112,6 +113,8 @@ try {
   assert.equal(await settings.getByRole("radiogroup", { name: "Layout" }).count(), 0);
   assert.equal("pretty" in (await run()), false);
   await saveAs.selectOption("xml");
+  // A text input can be read before converting.
+  await page.getByRole("region", { name: "Contents of one.json" }).getByText("contents of a").waitFor();
   await settings.getByRole("radiogroup", { name: "Layout" }).waitFor();
   assert.equal(await settings.getByLabel("Indent").count(), 0);
 

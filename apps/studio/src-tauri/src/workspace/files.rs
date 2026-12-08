@@ -339,6 +339,70 @@ pub(super) async fn preview_table(
     .map_err(|_| "The preview ended unexpectedly.".to_owned())?
 }
 
+/// Enough to recognise a file without loading it.
+const TEXT_PREVIEW_BYTES: usize = 64 * 1024;
+
+#[derive(Serialize)]
+pub(super) struct TextPreview {
+    text: String,
+    /// Only the start of the file is shown.
+    truncated: bool,
+}
+
+fn read_text_head(path: &std::path::Path) -> Result<TextPreview, String> {
+    use std::io::Read;
+    let unreadable = |_| "This file can't be read any more.".to_owned();
+    // Checked before opening: opening a pipe would wait forever.
+    if !std::fs::metadata(path).map_err(unreadable)?.is_file() {
+        return Err("Only files can be previewed.".into());
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .map_err(unreadable)?
+        .take(TEXT_PREVIEW_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(unreadable)?;
+    let truncated = bytes.len() > TEXT_PREVIEW_BYTES;
+    bytes.truncate(TEXT_PREVIEW_BYTES);
+    let not_text = || "This file isn't UTF-8 text, so there is nothing to show.".to_owned();
+    let text = match std::str::from_utf8(&bytes) {
+        Ok(text) => text,
+        // The cut can land inside a character.
+        Err(e) if truncated && e.error_len().is_none() => {
+            std::str::from_utf8(&bytes[..e.valid_up_to()]).map_err(|_| not_text())?
+        }
+        Err(_) => return Err(not_text()),
+    };
+    if text.contains('\0') {
+        return Err(not_text());
+    }
+    Ok(TextPreview {
+        text: text.trim_start_matches('\u{feff}').to_owned(),
+        truncated,
+    })
+}
+
+/// The start of a chosen text file or of a result, to check before and after.
+#[tauri::command]
+pub(super) async fn preview_text(
+    state: State<'_, Workspace>,
+    id: String,
+) -> Result<TextPreview, String> {
+    let path = {
+        let inner = state.inner.lock().unwrap();
+        inner
+            .documents
+            .iter()
+            .find(|d| d.id == id)
+            .map(|d| d.path.clone())
+            .or_else(|| inner.outputs.get(&id).cloned())
+            .ok_or("This file selection expired. Choose the files again.")?
+    };
+    tauri::async_runtime::spawn_blocking(move || read_text_head(&path))
+        .await
+        .map_err(|_| "The preview ended unexpectedly.".to_owned())?
+}
+
 /// The path behind an id the page may preview: a chosen file or a result of
 /// this session. The page never names a path.
 pub(super) fn previewable(state: &Workspace, id: &str) -> Option<PathBuf> {
@@ -708,5 +772,39 @@ mod tests {
         };
         let json = serde_json::to_string(&saved).unwrap();
         assert!(!json.contains('/'));
+    }
+}
+
+#[cfg(test)]
+mod text_preview_tests {
+    use super::{TEXT_PREVIEW_BYTES, read_text_head};
+
+    fn head(name: &str, bytes: &[u8]) -> Result<(String, bool), String> {
+        let path =
+            std::env::temp_dir().join(format!("filewirl-text-{}-{name}", std::process::id()));
+        std::fs::write(&path, bytes).unwrap();
+        let out = read_text_head(&path).map(|p| (p.text, p.truncated));
+        std::fs::remove_file(&path).unwrap();
+        out
+    }
+
+    #[test]
+    fn reads_only_a_bounded_head_of_utf8_text() {
+        assert_eq!(
+            head("a", "\u{feff}héllo".as_bytes()).unwrap(),
+            ("héllo".into(), false)
+        );
+        // A two-byte character straddling the limit is left out whole.
+        let long = format!("{}é tail", "a".repeat(TEXT_PREVIEW_BYTES - 1));
+        let (text, truncated) = head("b", long.as_bytes()).unwrap();
+        assert!(truncated);
+        assert_eq!(text.len(), TEXT_PREVIEW_BYTES - 1);
+    }
+
+    #[test]
+    fn refuses_binary_and_folders() {
+        assert!(head("c", b"PK\x03\x04\0\0").is_err());
+        assert!(head("d", &[0xff, 0xfe, 0x41]).is_err());
+        assert!(read_text_head(&std::env::temp_dir()).is_err());
     }
 }
