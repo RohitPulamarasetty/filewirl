@@ -445,6 +445,7 @@ fn worker_request(
 
 #[tauri::command]
 pub(super) async fn save_pdf(
+    app: tauri::AppHandle,
     state: State<'_, Workspace>,
     request: PdfSaveRequest,
     progress: Channel<PdfProgress>,
@@ -480,6 +481,8 @@ pub(super) async fn save_pdf(
         })
     })
     .await;
+    let ok = matches!(&result, Ok(Ok(_)));
+    crate::notify::finished(&app, ok.into(), (!ok).into(), job.cancelled());
     let mut inner = state.inner.lock().unwrap();
     inner.active = None;
     let done = result.map_err(|_| "The PDF task ended unexpectedly.".to_owned())??;
