@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { explain } from "./errors";
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import PresetChoice from "./PresetChoice.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
@@ -380,7 +381,7 @@
     try {
       accept(await invoke<Choice>("choose_pdfs", { append }));
     } catch (e) {
-      error = String(e);
+      error = explain(e);
       status = "";
     } finally {
       choosing = false;
@@ -399,7 +400,7 @@
       locked = locked.filter((l) => l.id !== entry.id);
       status = `${entry.name} is open.`;
     } catch (e) {
-      entry.error = String(e);
+      entry.error = explain(e);
       entry.password = "";
     } finally {
       entry.opening = false;
@@ -425,7 +426,7 @@
       error = "";
       status = "Selection cleared. Your files are unchanged.";
     } catch (e) {
-      error = String(e);
+      error = explain(e);
     }
   }
   async function remove(id: string) {
@@ -433,14 +434,14 @@
       sync(await invoke<PdfDocument[]>("remove_pdf", { id }));
       saved = null;
     } catch (e) {
-      error = String(e);
+      error = explain(e);
     }
   }
   async function folder() {
     try {
       directory = await invoke("choose_output_directory");
     } catch (e) {
-      error = String(e);
+      error = explain(e);
     }
   }
 
@@ -829,7 +830,7 @@
       await tick();
       savedCard?.scrollIntoView({ block: "nearest" });
     } catch (e) {
-      error = String(e);
+      error = explain(e);
       status = "Nothing was saved. Your originals are unchanged.";
     } finally {
       busy = false;
@@ -845,7 +846,7 @@
     try {
       await invoke(action, { id: saved.id });
     } catch (e) {
-      error = String(e);
+      error = explain(e);
     }
   }
   const change = $derived(saved && saved.source_bytes ? 1 - saved.bytes / saved.source_bytes : null);

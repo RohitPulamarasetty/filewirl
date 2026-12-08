@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { explain } from "./errors";
   import { invoke } from "@tauri-apps/api/core";
 
   /** The start of a text file, read locally and never changed. */
@@ -12,7 +13,7 @@
     problem = "";
     void invoke<{ text: string; truncated: boolean }>("preview_text", { id: wanted })
       .then((r) => { if (wanted === id) shown = r; })
-      .catch((e) => { if (wanted === id) problem = String(e); });
+      .catch((e) => { if (wanted === id) problem = explain(e); });
   });
 </script>
 

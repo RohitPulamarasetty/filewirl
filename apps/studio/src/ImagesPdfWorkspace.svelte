@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { explain } from "./errors";
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import ImageThumbnail from "./ImageThumbnail.svelte";
@@ -29,7 +30,7 @@
   $effect(()=>{const input=items,settings=options,sig=signature;const run=++ticket;planning=true;layoutError="";pageIndex=0;
     if(!input.length||!formValid){pages=[];planning=false;plannedSignature=sig;return;}
     // Debounce numeric editing; stale geometry can never enable Save.
-    const timer=setTimeout(()=>{void invoke<Page[]>("image_pdf_layout",{items:input,options:settings}).then(result=>{if(run===ticket){pages=result;plannedSignature=sig;}}).catch(e=>{if(run===ticket){layoutError=String(e);pages=[];}}).finally(()=>{if(run===ticket)planning=false;});},120);
+    const timer=setTimeout(()=>{void invoke<Page[]>("image_pdf_layout",{items:input,options:settings}).then(result=>{if(run===ticket){pages=result;plannedSignature=sig;}}).catch(e=>{if(run===ticket){layoutError=explain(e);pages=[];}}).finally(()=>{if(run===ticket)planning=false;});},120);
     return()=>clearTimeout(timer);
   });
   $effect(()=>{const current=page;const selected=ordered;if(!current){previews={};return;}const controller=new AbortController();
@@ -43,10 +44,10 @@
   $effect(()=>{if(smoke&&valid&&!smokeStarted){smokeStarted=true;void tick().then(()=>makeButton?.click());}});
   function move(id:string,offset:number){if(busy)return;const list=[...order],index=list.indexOf(id),next=index+offset;if(next<0||next>=list.length)return;[list[index],list[next]]=[list[next],list[index]];order=list;status="Image order updated.";}
   function drop(id:string){if(!dragged||busy)return;const list=order.filter(x=>x!==dragged),target=list.indexOf(id);list.splice(target,0,dragged);order=list;dragged=null;status="Image order updated.";}
-  async function folder(){try{directory=await invoke("choose_output_directory");}catch(e){error=String(e);}}
-  async function make(){if(!valid||busy)return;const exportingSignature=signature;busy=true;error="";status="Preparing your PDF…";stage="waiting";completed=0;total=ordered.length;const progress=new Channel<{stage:string;completed?:number;total?:number}>();progress.onmessage=p=>{stage=p.stage;completed=p.completed??completed;total=p.total??total;status=stage==="validating"?"Checking the PDF and its images…":stage==="committing"?"Saving the verified result…":stage==="waiting"?"Waiting for another job…":`Preparing images · ${completed} of ${total}`;};try{saved=await invoke<Saved>("create_image_pdf",{items,options,outputDirectoryId:mode==="folder"?directory?.id:null,progress});savedSignature=exportingSignature;onsaved?.(saved);status=`${saved.pages} page${saved.pages===1?"":"s"} ready. Originals unchanged.`;}catch(e){error=String(e);status="No new result was published. Your originals are unchanged.";}finally{busy=false;stage="";}}
+  async function folder(){try{directory=await invoke("choose_output_directory");}catch(e){error=explain(e);}}
+  async function make(){if(!valid||busy)return;const exportingSignature=signature;busy=true;error="";status="Preparing your PDF…";stage="waiting";completed=0;total=ordered.length;const progress=new Channel<{stage:string;completed?:number;total?:number}>();progress.onmessage=p=>{stage=p.stage;completed=p.completed??completed;total=p.total??total;status=stage==="validating"?"Checking the PDF and its images…":stage==="committing"?"Saving the verified result…":stage==="waiting"?"Waiting for another job…":`Preparing images · ${completed} of ${total}`;};try{saved=await invoke<Saved>("create_image_pdf",{items,options,outputDirectoryId:mode==="folder"?directory?.id:null,progress});savedSignature=exportingSignature;onsaved?.(saved);status=`${saved.pages} page${saved.pages===1?"":"s"} ready. Originals unchanged.`;}catch(e){error=explain(e);status="No new result was published. Your originals are unchanged.";}finally{busy=false;stage="";}}
   async function cancel(){status="Stopping at a safe checkpoint…";await invoke("cancel_job");}
-  async function access(action:string){if(!saved)return;try{await invoke(action,{id:saved.id});}catch(e){error=String(e);}}
+  async function access(action:string){if(!saved)return;try{await invoke(action,{id:saved.id});}catch(e){error=explain(e);}}
 </script>
 <section class="heading"><div><p class="eyebrow">CREATE</p><h1 tabindex="-1">Images to PDF</h1><p>Arrange your images. Choose a page style. Save a new document.</p></div>{#if files.length}<div class="selection-bar"><span class="selection-count">{files.length} {files.length===1?"image":"images"} selected</span>{#if onclear}<button class="text-link" onclick={onclear} disabled={busy}>Clear</button>{/if}<button class="choose" onclick={()=>onchoose(true)} disabled={busy}>+ Add images</button></div>{/if}</section>
 {#if !files.length}

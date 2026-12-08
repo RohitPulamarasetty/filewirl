@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { explain } from "./errors";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { untrack, tick } from "svelte";
   import ImageThumbnail from "./ImageThumbnail.svelte";
@@ -172,7 +173,7 @@
     const timer = setTimeout(() => {
       invoke<Sheet>("combine_layout", { ids: input, options: settings })
         .then((result) => { if (run === ticket) { sheet = result; planned = sig; } })
-        .catch((e) => { if (run === ticket) { layoutError = String(e); sheet = null; } })
+        .catch((e) => { if (run === ticket) { layoutError = explain(e); sheet = null; } })
         .finally(() => { if (run === ticket) planning = false; });
     }, 120);
     return () => clearTimeout(timer);
@@ -267,7 +268,7 @@
   // Export ----------------------------------------------------------------------
   let saved = $state<Saved | null>(null), savedSignature = $state(""), stage = $state(""), completed = $state(0), total = $state(0);
   async function folder() {
-    try { directory = await invoke("choose_output_directory"); if (directory) saveTo = "folder"; } catch (e) { error = String(e); }
+    try { directory = await invoke("choose_output_directory"); if (directory) saveTo = "folder"; } catch (e) { error = explain(e); }
   }
   async function combine() {
     if (!ready || busy) return;
@@ -285,14 +286,14 @@
       onsaved?.(saved, settings);
       status = `${saved.name} is ready. Your originals are unchanged.`;
     } catch (e) {
-      error = String(e);
+      error = explain(e);
       status = "No new image was saved. Your originals are unchanged.";
     } finally {
       busy = false; stage = "";
     }
   }
-  async function cancel() { status = "Stopping at a safe checkpoint…"; try { await invoke("cancel_job"); } catch (e) { error = String(e); } }
-  async function access(action: string) { if (saved) try { await invoke(action, { id: saved.id }); } catch (e) { error = String(e); } }
+  async function cancel() { status = "Stopping at a safe checkpoint…"; try { await invoke("cancel_job"); } catch (e) { error = explain(e); } }
+  async function access(action: string) { if (saved) try { await invoke(action, { id: saved.id }); } catch (e) { error = explain(e); } }
   const sizeLabel = $derived(layout === "row" ? "Height" : layout === "column" ? "Width" : "Cell size");
   const alignOptions = $derived(arrangeLabel(layout).map(([value, label]) => ({ value, label })));
   const bytes = (n: number) => n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`;

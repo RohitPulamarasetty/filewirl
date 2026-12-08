@@ -41,6 +41,8 @@
   import { version as appVersion } from "../package.json";
   import { updates, loadUpdates, dismissRelease, openPage, pendingRelease } from "./updates.svelte";
   import UpdatePanel from "./UpdatePanel.svelte";
+  import ConfirmDialog from "./ConfirmDialog.svelte";
+  import { ask } from "./dialog.svelte";
   import DesktopSettings from "./DesktopSettings.svelte";
   import PerformancePanel from "./PerformancePanel.svelte";
   import Onboarding from "./Onboarding.svelte";
@@ -2418,7 +2420,7 @@
             <div class="pref-row"><div><strong>Find any tool</strong><p>Search understands everyday requests, such as “make this photo smaller” or “word to pdf”.</p></div>
               <button class="secondary" onclick={()=>{searchOpen=true;}}><kbd>{modKey}</kbd> <kbd>K</kbd> Search</button></div>
             <div class="pref-row"><div><strong>Favourite and recent tools</strong><p>{toolPrefs.favourites.length} favourite{toolPrefs.favourites.length===1?"":"s"} and {toolPrefs.recent.length} recently used, shown on Home.</p></div>
-              <button class="secondary" disabled={!toolPrefs.favourites.length&&!toolPrefs.recent.length} onclick={()=>{if(confirm("Forget your favourite and recently used tools? Your files and History are not affected."))resetToolPrefs();}}>Reset</button></div>
+              <button class="secondary" disabled={!toolPrefs.favourites.length&&!toolPrefs.recent.length} onclick={async()=>{if(await ask({title:"Forget favourites and recent tools?",body:"Your files and History are not affected.",action:"Forget",danger:true}))resetToolPrefs();}}>Reset</button></div>
           </section>
           <section class="pref-group" aria-labelledby="pref-appearance"><h2 id="pref-appearance">Appearance</h2>
             <div class="pref-row"><div><strong id="pref-theme">Theme</strong><p>{appearance === "system" ? "Following your computer’s appearance." : `Always ${appearance}.`}</p></div>
@@ -3679,6 +3681,7 @@
         readonly
         value={licenses}></textarea>{/if}
   </dialog>
+    <ConfirmDialog />
 </div>
 
 {#if dropState !== "idle"}

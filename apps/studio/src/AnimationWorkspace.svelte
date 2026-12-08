@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { explain } from "./errors";
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   let {
@@ -86,7 +87,7 @@
         ? `${selected.info.frames.length} frames. Original stays untouched.`
         : "No animation selected.";
     } catch (e) {
-      error = String(e);
+      error = explain(e);
     } finally {
       busy = false;
     }
@@ -105,7 +106,7 @@
       previewIndex = index;
       status = `Frame ${index + 1} preview ready. Nothing saved.`;
     } catch (e) {
-      error = String(e);
+      error = explain(e);
       status = "Frame preview stopped.";
     } finally {
       busy = false;
@@ -132,7 +133,7 @@
       saved = [result, ...saved].slice(0, 100);
       status = `Saved ${result.name} beside the original.`;
     } catch (e) {
-      error = String(e);
+      error = explain(e);
       status = "Frame extraction stopped.";
     } finally {
       busy = false;
@@ -166,7 +167,7 @@
       saved = [result, ...saved].slice(0, 100);
       status = `Saved ${result.frames} frames and timing manifest in ${result.name}.`;
     } catch (e) {
-      error = String(e);
+      error = explain(e);
       status = "Frame folder extraction stopped.";
     } finally {
       listening = false;
@@ -178,14 +179,14 @@
     try {
       await invoke("cancel_job");
     } catch (e) {
-      error = String(e);
+      error = explain(e);
     }
   }
   async function reveal(id: string) {
     try {
       await invoke("reveal_result", { id });
     } catch (e) {
-      error = String(e);
+      error = explain(e);
     }
   }
   onMount(() => {
@@ -205,7 +206,7 @@
           }
         }
       } catch (e) {
-        error = String(e);
+        error = explain(e);
       }
     })();
   });

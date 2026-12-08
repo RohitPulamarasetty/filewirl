@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { explain } from "./errors";
+  import { ask } from "./dialog.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { onMount, tick, untrack } from "svelte";
@@ -331,7 +333,7 @@
     const timer = setTimeout(() => {
       void invoke<TablePreview>("preview_table", { id, options: o })
         .then((r) => { if (ticket === tableTicket) { tablePreview = r; tablePreviewError = ""; } })
-        .catch((e) => { if (ticket === tableTicket) { tablePreview = null; tablePreviewError = String(e); } });
+        .catch((e) => { if (ticket === tableTicket) { tablePreview = null; tablePreviewError = explain(e); } });
     }, 150);
     return () => clearTimeout(timer);
   });
@@ -647,7 +649,7 @@
         savedTags = Object.fromEntries(r.preview ?? []);
         tags = { ...savedTags };
       })
-      .catch((e) => { if (ticket === tagTicket) error = String(e); });
+      .catch((e) => { if (ticket === tagTicket) error = explain(e); });
   });
   // The contents of one archive, listed so a few files can be taken out.
   const browsable = $derived(tool === "archive-extract" && files.length === 1 && ["zip", "7z", "tar", "tar.gz", "tar.bz2", "tar.xz"].includes(files[0].report.format) ? files[0].id : "");
@@ -667,7 +669,7 @@
     const timer = setTimeout(() => {
       void inspectWith(id, secret ? { password: secret } : {})
         .then((r) => { if (ticket === listTicket) { entries = r.preview ?? []; listNotices = r.notices; listing = false; } })
-        .catch((e) => { if (ticket === listTicket) { listProblem = String(e); listing = false; } });
+        .catch((e) => { if (ticket === listTicket) { listProblem = explain(e); listing = false; } });
     }, 350);
     return () => clearTimeout(timer);
   });
@@ -689,13 +691,13 @@
     const timer = setTimeout(() => {
       void invoke<FileSaved>("run_file_tool", { tool, ids, options: opts, outputDirectoryId: null, progress: new Channel() })
         .then((r) => { if (ticket === previewTicket) { renamePreview = r.preview ?? []; renameProblem = ""; } })
-        .catch((e) => { if (ticket === previewTicket) { renamePreview = []; renameProblem = String(e); } });
+        .catch((e) => { if (ticket === previewTicket) { renamePreview = []; renameProblem = explain(e); } });
     }, 180);
     return () => clearTimeout(timer);
   });
   async function confirmRun() {
     if (tool === "batch-rename" && inPlace) {
-      const ok = window.confirm(`Rename ${plural(files.length, "file")} in place? Their contents stay the same; only the names change.`);
+      const ok = await ask({ title: `Rename ${plural(files.length, "file")} in place?`, body: "Their contents stay the same. Only the names change.", action: "Rename files", danger: true });
       if (!ok) return;
     }
     await run();
@@ -724,7 +726,7 @@
     try {
       accept(await invoke<Choice>("choose_documents", { append, extensions: tool === "video-gif-edit" ? ["gif"] : family.extensions }));
     } catch (e) {
-      error = String(e);
+      error = explain(e);
       status = "";
     } finally {
       choosing = false;
@@ -739,7 +741,7 @@
     try {
       accept(await invoke<Choice>("choose_document_folder", { append }));
     } catch (e) {
-      error = String(e);
+      error = explain(e);
       status = "";
     } finally {
       choosing = false;
@@ -752,7 +754,7 @@
       sheetName = "";
       previewSheet = "";
     } catch (e) {
-      error = String(e);
+      error = explain(e);
     }
   }
   async function clearAll() {
@@ -766,7 +768,7 @@
       notices = [];
       status = "Selection cleared. Your files are unchanged.";
     } catch (e) {
-      error = String(e);
+      error = explain(e);
     }
   }
   function move(id: string, by: number) {
@@ -891,7 +893,7 @@
     try {
       directory = await invoke("choose_output_directory");
     } catch (e) {
-      error = String(e);
+      error = explain(e);
     }
   }
 
@@ -970,7 +972,7 @@
       await tick();
       savedCard?.scrollIntoView({ block: "nearest" });
     } catch (e) {
-      error = String(e);
+      error = explain(e);
       status = "Nothing was saved. Your originals are unchanged.";
     } finally {
       busy = false;
@@ -985,7 +987,7 @@
     try {
       await invoke(action, { id });
     } catch (e) {
-      error = String(e);
+      error = explain(e);
     }
   }
   const runLabel = $derived(

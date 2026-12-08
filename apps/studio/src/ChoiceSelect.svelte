@@ -19,6 +19,7 @@
     disabled = false,
     searchable = false,
     quiet = false,
+    shown,
     onchange,
   }: {
     value?: any;
@@ -28,6 +29,8 @@
     searchable?: boolean;
     /** Borderless trigger that sizes to its label, for inline places such as breadcrumbs. */
     quiet?: boolean;
+    /** Closed-trigger text, when the choice is already shown nearby. */
+    shown?: string;
     onchange?: (value: any) => void;
   } = $props();
   const id = $props.id();
@@ -195,7 +198,7 @@
     onclick={() => (open ? close() : show())}
     onkeydown={keys}
   >
-    <span>{selected?.label ?? "Choose…"}</span><svg
+    <span>{shown ?? selected?.label ?? "Choose…"}</span><svg
       width="12"
       height="12"
       viewBox="0 0 12 12"
