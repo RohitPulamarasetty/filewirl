@@ -553,23 +553,34 @@ fn unique_sheet_name(name: &str, used: &mut std::collections::HashSet<String>) -
             }
         })
         .collect();
-    let clean = clean.trim_matches('\'').trim();
-    let base: String = if clean.is_empty() {
-        "Sheet".into()
-    } else {
-        clean.chars().take(31).collect()
-    };
+    let mut base = fit_sheet_name(&clean, 31);
+    if base.is_empty() {
+        base = "Sheet".into();
+    }
     let mut candidate = base.clone();
     let mut n = 1;
     while !used.insert(candidate.to_lowercase()) {
         n += 1;
         let suffix = format!(" ({n})");
-        candidate = format!(
-            "{}{suffix}",
-            base.chars().take(31 - suffix.len()).collect::<String>()
-        );
+        candidate = format!("{}{suffix}", fit_sheet_name(&base, 31 - suffix.len()));
     }
     candidate
+}
+
+/// Excel counts a sheet name in UTF-16 units, so an emoji takes two, and
+/// refuses an apostrophe at either end, including one left there by cutting.
+fn fit_sheet_name(name: &str, limit: usize) -> String {
+    let edge = |c: char| c == '\'' || c.is_whitespace();
+    let mut units = 0;
+    name.trim_matches(edge)
+        .chars()
+        .take_while(|c| {
+            units += c.len_utf16();
+            units <= limit
+        })
+        .collect::<String>()
+        .trim_end_matches(edge)
+        .to_string()
 }
 
 fn delimited(sheet: &Sheet, delimiter: u8) -> Result<Vec<u8>, Error> {
@@ -896,6 +907,24 @@ mod tests {
     use super::*;
     use crate::files::FileToolOptions;
     use crate::files::tests_support::*;
+    #[test]
+    fn sheet_names_fit_excels_utf16_limit() {
+        let mut used = std::collections::HashSet::new();
+        let long = format!("{}😀 tail", "a".repeat(30));
+        assert_eq!(unique_sheet_name(&long, &mut used), "a".repeat(30));
+        let emoji = "😀".repeat(20);
+        assert_eq!(unique_sheet_name(&emoji, &mut used), "😀".repeat(15));
+        assert_eq!(
+            unique_sheet_name(&emoji, &mut used),
+            format!("{} (2)", "😀".repeat(13))
+        );
+        let quoted = format!("{}'s", "b".repeat(30));
+        assert_eq!(unique_sheet_name(&quoted, &mut used), "b".repeat(30));
+        let mut book = rust_xlsxwriter::Workbook::new();
+        for name in &used {
+            book.add_worksheet().set_name(name).unwrap();
+        }
+    }
     #[test]
     fn inference_keeps_ids_and_dates() {
         assert_eq!(Cell::infer("42"), Cell::Number(42.0));

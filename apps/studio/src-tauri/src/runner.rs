@@ -16,7 +16,24 @@ pub struct ActiveJob {
     child: Mutex<Option<Child>>,
     /// How many worker processes the job may run at once (0 means one).
     slots: AtomicUsize,
+    /// Windows only: the running worker cancels when this file appears.
+    cancel_file: Mutex<Option<PathBuf>>,
 }
+
+/// A name nothing else uses, for one worker's cancellation request.
+#[cfg(any(windows, test))]
+fn new_cancel_file(temporary: &Path) -> PathBuf {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    temporary.join(format!(
+        "filewirl-cancel-{}-{}-{since}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ))
+}
+
 impl ActiveJob {
     pub fn set_slots(&self, slots: usize) {
         self.slots.store(slots, Ordering::Release);
@@ -39,9 +56,19 @@ impl ActiveJob {
             unsafe {
                 libc::kill(child.id() as libc::pid_t, libc::SIGINT);
             }
+            // Killing the worker would leave its media engine running and
+            // its staging files behind, so ask it to stop instead.
             #[cfg(not(unix))]
             {
-                let _ = child.kill();
+                let asked = self
+                    .cancel_file
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .is_some_and(|path| std::fs::File::create(path).is_ok());
+                if !asked {
+                    let _ = child.kill();
+                }
             }
         }
     }
@@ -172,6 +199,13 @@ fn worker_command(executable: &Path, temporary: &Path) -> Command {
         command
             .env("PATH", PathBuf::from(&root).join("System32"))
             .env("SystemRoot", root);
+    }
+    // The worker is a console program; without this each job flashes a window.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
     }
     command
 }
@@ -473,7 +507,14 @@ fn execute_coded<T: serde::de::DeserializeOwned>(
         .into_iter()
         .find(|path| path.is_file())
         .ok_or_else(|| plain("The bundled processing engine is missing.".into()))?;
-    let mut child = worker_command(&executable, &std::env::temp_dir())
+    let mut command = worker_command(&executable, &std::env::temp_dir());
+    #[cfg(windows)]
+    {
+        let flag = new_cancel_file(&std::env::temp_dir());
+        command.env("FILEWIRL_CANCEL_FILE", &flag);
+        *job.cancel_file.lock().unwrap() = Some(flag);
+    }
+    let mut child = command
         .env("FILEWIRL_WORKER_SLOTS", job.slots().to_string())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -547,6 +588,9 @@ fn execute_coded<T: serde::de::DeserializeOwned>(
         let _ = child.kill();
         let _ = child.wait();
     }
+    if let Some(flag) = job.cancel_file.lock().unwrap().take() {
+        let _ = std::fs::remove_file(flag);
+    }
     operation
 }
 
@@ -591,6 +635,12 @@ mod tests {
             engine_candidates(Path::new("/tmp/unrelated/filewirl-studio")).len(),
             1
         );
+    }
+    #[test]
+    fn every_worker_gets_its_own_cancellation_file() {
+        let first = new_cancel_file(Path::new("job-temp"));
+        assert_ne!(first, new_cancel_file(Path::new("job-temp")));
+        assert_eq!(first.parent(), Some(Path::new("job-temp")));
     }
     #[test]
     fn cancellation_prevents_spawn() {

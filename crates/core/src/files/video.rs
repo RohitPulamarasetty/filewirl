@@ -223,7 +223,9 @@ fn encoder_args(
             None => {
                 add(&["-c:v", "mpeg4"]);
                 match bitrate {
-                    Some(b) => add(&["-b:v", &format!("{b}k")]),
+                    // The default tolerance (4,000 kbit) lets a short clip
+                    // run at several times the chosen rate; allow one second.
+                    Some(b) => add(&["-b:v", &format!("{b}k"), "-bt", &format!("{b}k")]),
                     None => add(&["-q:v", pick("8", "5", "3")]),
                 }
             }
