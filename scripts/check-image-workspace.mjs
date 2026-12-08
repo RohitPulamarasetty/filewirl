@@ -23,6 +23,7 @@ async function chooseFormat(page, name) {
     .click();
 }
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+import { chooseOption, chosenOption, offeredOptions } from "./choose-option.mjs";
 const root = resolve(import.meta.dirname, "..");
 const registry = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"));
 const web = resolve(
@@ -567,14 +568,14 @@ try {
         name: "WebP compression",
         exact: true,
       });
-      await webpMode.selectOption("lossy");
+      await chooseOption(webpMode, "lossy");
       await page.getByRole("radiogroup", { name: "WebP quality" }).getByRole("radio", { name: "Custom" }).check();
       const webpQuality = page.getByRole("slider", { name: /WebP quality/ });
       await webpQuality.evaluate((el) => {
         el.value = "35";
         el.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      await webpMode.selectOption("lossless");
+      await chooseOption(webpMode, "lossless");
       assert.equal(await webpQuality.count(), 0);
       const zoom = page.getByRole("spinbutton", { name: "Zoom percentage" });
       await zoom.fill("400");await zoom.press("Tab");
@@ -676,9 +677,8 @@ try {
             `edit-preview-${width}-${theme}.png`,
           ),
         });
-      await page
-        .getByRole("combobox", { name: "Rotation", exact: true })
-        .selectOption("90");
+      await chooseOption(page
+        .getByRole("combobox", { name: "Rotation", exact: true }), "90");
       assert.match(
         await page.locator(".edit-preview-note").innerText(),
         /Settings changed/,
@@ -721,9 +721,8 @@ try {
       await page.evaluate(() => {
         window.__holdEditPreview = false;
       });
-      await page
-        .getByRole("combobox", { name: "Rotation", exact: true })
-        .selectOption("0");
+      await chooseOption(page
+        .getByRole("combobox", { name: "Rotation", exact: true }), "0");
       await page.getByRole("button", { name: "Before", exact: true }).click();
       await page.locator(".file-item").nth(1).click();
       await page
@@ -750,7 +749,7 @@ try {
         exact: true,
       });
       await openAdvanced(page);
-      await pngEffort.selectOption("high");
+      await chooseOption(pngEffort, "high");
       await page
         .getByRole("button", { name: "Preview selected image", exact: true })
         .click();
@@ -897,7 +896,7 @@ try {
         cutoff: 144,
       });
       assert.deepEqual(gifTrial.options.icon_sizes, []);
-      await gifAlpha.selectOption("matte");
+      await chooseOption(gifAlpha, "matte");
       assert.equal(await gifCutoff.count(), 0);
       assert.equal(
         (await page.locator('input[type="color"]').count()) > 0,
@@ -913,7 +912,7 @@ try {
             `gif-${width}-${theme}.png`,
           ),
         });
-      await gifAlpha.selectOption("preserve");
+      await chooseOption(gifAlpha, "preserve");
       await page
         .getByRole("button", { name: "Update edit preview", exact: true })
         .click();
@@ -1006,13 +1005,13 @@ try {
       await page.mouse.down();
       await page.mouse.move(points[1].x, points[1].y, { steps: 8 });
       await page.mouse.up();
-      assert.equal(await field("X").inputValue(), String(pointerCrop.x));
-      assert.equal(await field("Y").inputValue(), String(pointerCrop.y));
-      assert.equal(await field("Crop width").inputValue(), String(pointerCrop.width));
-      assert.equal(await field("Crop height").inputValue(), String(pointerCrop.height));
+      assert.equal(await chosenOption(field("X")), String(pointerCrop.x));
+      assert.equal(await chosenOption(field("Y")), String(pointerCrop.y));
+      assert.equal(await chosenOption(field("Crop width")), String(pointerCrop.width));
+      assert.equal(await chosenOption(field("Crop height")), String(pointerCrop.height));
       await field("Crop width").focus();
       await page.keyboard.press("ArrowUp");
-      assert.equal(await field("Crop width").inputValue(), String(pointerCrop.width+1));
+      assert.equal(await chosenOption(field("Crop width")), String(pointerCrop.width+1));
       await run.click();
       assert.deepEqual(
         await page.evaluate(() => window.__cropRequests.at(-1).options.crop),
@@ -1034,8 +1033,8 @@ try {
         type: "touchEnd",
         touchPoints: [],
       });
-      assert.equal(await field("Crop width").inputValue(), "180");
-      assert.equal(await field("Crop height").inputValue(), "140");
+      assert.equal(await chosenOption(field("Crop width")), "180");
+      assert.equal(await chosenOption(field("Crop height")), "140");
       await touch.send("Input.dispatchTouchEvent", {
         type: "touchStart",
         touchPoints: [{ x: points[0].x, y: points[0].y }],
@@ -1049,38 +1048,38 @@ try {
         touchPoints: [],
       });
       assert.equal(
-        await field("Crop width").inputValue(),
+        await chosenOption(field("Crop width")),
         "180",
         "Cancelled touch restores the prior crop",
       );
-      assert.equal(await field("Crop height").inputValue(), "140");
+      assert.equal(await chosenOption(field("Crop height")), "140");
       await touch.detach();
       }
       const aspect = page.getByRole("combobox", {
         name: "Crop aspect",
         exact: true,
       });
-      await aspect.selectOption("16:9");
-      assert.equal(await field("Crop width").inputValue(), "320");
-      assert.equal(await field("Crop height").inputValue(), "180");
+      await chooseOption(aspect, "16:9");
+      assert.equal(await chosenOption(field("Crop width")), "320");
+      assert.equal(await chosenOption(field("Crop height")), "180");
       await field("Crop width").fill("144");
       await field("Crop width").press("Tab");
-      assert.equal(await field("Crop height").inputValue(), "81");
+      assert.equal(await chosenOption(field("Crop height")), "81");
       await field("Crop width").focus();
       await page.keyboard.press("ArrowUp");
       await page.keyboard.press("Tab");
-      assert.equal(await field("Crop width").inputValue(), "160");
-      assert.equal(await field("Crop height").inputValue(), "90");
+      assert.equal(await chosenOption(field("Crop width")), "160");
+      assert.equal(await chosenOption(field("Crop height")), "90");
 
-      await aspect.selectOption("1:1");
+      await chooseOption(aspect, "1:1");
       points = await cropPoints();
       await page.mouse.move(points[0].x, points[0].y);
       await page.mouse.down();
       await page.mouse.move(points[1].x, points[1].y, { steps: 8 });
       await page.mouse.up();
       assert.equal(
-        await field("Crop width").inputValue(),
-        await field("Crop height").inputValue(),
+        await chosenOption(field("Crop width")),
+        await chosenOption(field("Crop height")),
       );
       await run.click();
       const locked = await page.evaluate(
@@ -1090,7 +1089,7 @@ try {
       await page
         .getByRole("button", { name: "Reset crop", exact: true })
         .click();
-      assert.equal(await aspect.inputValue(), "free");
+      assert.equal(await chosenOption(aspect), "free");
 
       await page
         .getByRole("checkbox", { name: "Crop image", exact: true })
@@ -1102,7 +1101,7 @@ try {
         name: "Resize method",
         exact: true,
       });
-      await method.selectOption("percent");
+      await chooseOption(method, "percent");
       await field("Scale (%)").fill("50");
       await run.click();
       let options = await page.evaluate(
@@ -1128,7 +1127,7 @@ try {
         ),
         true,
       );
-      await method.selectOption("exact");
+      await chooseOption(method, "exact");
       await page
         .getByRole("checkbox", { name: "Allow enlargement", exact: true })
         .uncheck();
@@ -1146,7 +1145,7 @@ try {
       assert.equal(options.height, 80);
       assert.equal(options.keep_aspect, false);
       assert.equal(options.resize_percent, null);
-      await method.selectOption("fit");
+      await chooseOption(method, "fit");
       await run.click();
       assert.equal(
         await page.evaluate(
@@ -1219,9 +1218,8 @@ try {
         .check();
       await field("Canvas width").fill("640");
       await field("Canvas height").fill("480");
-      await page
-        .getByRole("combobox", { name: "Image position", exact: true })
-        .selectOption("bottom_right");
+      await chooseOption(page
+        .getByRole("combobox", { name: "Image position", exact: true }), "bottom_right");
       await page
         .getByRole("checkbox", { name: "Add border", exact: true })
         .check();
@@ -1267,9 +1265,8 @@ try {
       await field("Text size (px)").fill("24");
       await field("Text opacity (%)").fill("50");
       await field("Text margin (px)").fill("4");
-      await page
-        .getByRole("combobox", { name: "Text position", exact: true })
-        .selectOption("center");
+      await chooseOption(page
+        .getByRole("combobox", { name: "Text position", exact: true }), "center");
       await run.click();
       assert.deepEqual(
         await page.evaluate(
@@ -1316,9 +1313,8 @@ try {
       await field("Image width (%)").fill("30");
       await field("Image opacity (%)").fill("60");
       await field("Image margin (px)").fill("8");
-      await page
-        .getByRole("combobox", { name: "Watermark position", exact: true })
-        .selectOption("top_left");
+      await chooseOption(page
+        .getByRole("combobox", { name: "Watermark position", exact: true }), "top_left");
       await page
         .getByRole("checkbox", {
           name: "Enlarge watermark if needed",
@@ -1361,9 +1357,8 @@ try {
         .getByRole("checkbox", { name: "Image watermark", exact: true })
         .uncheck();
       await page.getByText("Export options", { exact: true }).click();
-      await page
-        .getByRole("combobox", { name: "Save new files", exact: true })
-        .selectOption("folder");
+      await chooseOption(page
+        .getByRole("combobox", { name: "Save new files", exact: true }), "folder");
       assert.equal(
         await page
           .getByRole("button", {
@@ -1425,13 +1420,11 @@ try {
       await page
         .getByRole("checkbox", { name: "Custom filenames", exact: true })
         .uncheck();
-      await page
-        .getByRole("combobox", { name: "Save new files", exact: true })
-        .selectOption("originals");
+      await chooseOption(page
+        .getByRole("combobox", { name: "Save new files", exact: true }), "originals");
       await page.getByText("Colour palette", { exact: true }).click();
-      await page
-        .getByRole("combobox", { name: "Palette size", exact: true })
-        .selectOption("8");
+      await chooseOption(page
+        .getByRole("combobox", { name: "Palette size", exact: true }), "8");
       await page
         .getByRole("button", { name: "Extract palette", exact: true })
         .click();
@@ -1523,9 +1516,8 @@ try {
           .getByText("1 EXIF field retained", { exact: false })
           .isVisible(),
       );
-      await page
-        .getByRole("combobox", { name: "Inspect version", exact: true })
-        .selectOption("saved");
+      await chooseOption(page
+        .getByRole("combobox", { name: "Inspect version", exact: true }), "saved");
       await page
         .getByRole("button", { name: "Inspect metadata", exact: true })
         .click();
@@ -1706,9 +1698,8 @@ try {
       });
       assert(await singleRun.isDisabled());
       await openAdvanced(page);
-      await page
-        .getByRole("combobox", { name: "Colour profile", exact: true })
-        .selectOption("srgb");
+      await chooseOption(page
+        .getByRole("combobox", { name: "Colour profile", exact: true }), "srgb");
       assert(await singleRun.isEnabled());
       await singleRun.click();
       assert.equal(
@@ -1725,9 +1716,8 @@ try {
       );
       await chooseFormat(page, "WebP");
       await openAdvanced(page);
-      await page
-        .getByRole("combobox", { name: "Colour profile", exact: true })
-        .selectOption("preserve");
+      await chooseOption(page
+        .getByRole("combobox", { name: "Colour profile", exact: true }), "preserve");
 
       await drop({
         state: "accepted",
@@ -2127,9 +2117,8 @@ try {
       await page
         .getByRole("button", { name: "Choose images", exact: true })
         .click();
-      await page
-        .getByRole("combobox", { name: "WebP compression", exact: true })
-        .selectOption("lossy");
+      await chooseOption(page
+        .getByRole("combobox", { name: "WebP compression", exact: true }), "lossy");
       await page
         .getByRole("checkbox", { name: "Set a size limit", exact: true })
         .check();
@@ -2286,7 +2275,7 @@ try {
       await catalog.getByRole('button',{name:'Compress images',exact:true}).click();
       await page.getByRole('heading',{name:'Compress images',exact:true,level:1}).waitFor();
       await page.getByRole('button',{name:'Go back',exact:true}).click();
-      assert.equal(await intent.inputValue(),'Make image smaller');
+      assert.equal(await chosenOption(intent),'Make image smaller');
       await page.getByRole('button',{name:'Go forward',exact:true}).click();
       await page.getByRole('heading',{name:'Compress images',exact:true,level:1}).waitFor();
       await page.getByRole('navigation',{name:'Location'}).getByRole('button',{name:'Images',exact:true}).click();
@@ -2543,7 +2532,7 @@ try {
         await page.getByRole("button", { name: "Protect PDF", exact: true }).click();
         await page.getByText("Password protected", { exact: false }).waitFor();
         assert.equal((await lastSave()).options.protect.password, "open sesame");
-        assert.equal(await page.getByLabel("Password", { exact: true }).inputValue(), "");
+        assert.equal(await chosenOption(page.getByLabel("Password", { exact: true })), "");
         // Unlock opens a protected file with the password the user enters.
         await switchTool("Unlock PDF");
         await page.getByText("This PDF has no password to remove.", { exact: true }).waitFor();

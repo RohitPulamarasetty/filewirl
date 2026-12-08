@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  type Value = string | number | boolean;
   type Option = {
-    value: string;
+    value: Value;
     label: string;
     disabled?: boolean;
     /** A short line under the label. */
@@ -12,7 +13,7 @@
     keywords?: string;
   };
   let {
-    value = $bindable(""),
+    value = $bindable<any>(""),
     options,
     label,
     disabled = false,
@@ -20,14 +21,14 @@
     quiet = false,
     onchange,
   }: {
-    value?: string;
+    value?: any;
     options: Option[];
     label: string;
     disabled?: boolean;
     searchable?: boolean;
     /** Borderless trigger that sizes to its label, for inline places such as breadcrumbs. */
     quiet?: boolean;
-    onchange?: (value: string) => void;
+    onchange?: (value: any) => void;
   } = $props();
   const id = $props.id();
   let root: HTMLDivElement, trigger: HTMLButtonElement;
@@ -182,6 +183,7 @@
     bind:this={trigger}
     type="button"
     role="combobox"
+    data-value={value}
     aria-label={label}
     aria-haspopup="listbox"
     aria-expanded={open}
@@ -231,6 +233,7 @@
                 onkeydown={keys}
                 onclick={() => choose(option)}
                 onpointerdown={(e) => e.preventDefault()}
+                data-value={option.value}
                 aria-selected={value === option.value}
                 aria-disabled={option.disabled ?? false}
                 class:highlighted={index === active}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSelect from "./ChoiceSelect.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { onMount, tick, untrack } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
@@ -1106,9 +1107,9 @@
         <p>Type a link or any text. Phones scan it offline; nothing is sent anywhere.</p>
         <label class="qr-text">Text or link<textarea bind:value={qrText} rows="3" maxlength="2900" placeholder="https://example.com" disabled={busy}></textarea></label>
         <div class="qr-options">
-          <label class="input-row">Save as<select bind:value={to} disabled={busy}>{#each targets as f}<option value={f}>{formatLabel(f)}</option>{/each}</select></label>
-          <label class="input-row">Size<select bind:value={qrSize} disabled={busy}><option value={512}>512 px</option><option value={1024}>1024 px</option><option value={2048}>2048 px (print)</option></select></label>
-          <label class="input-row">Error correction<select bind:value={qrLevel} disabled={busy}><option value="low">Low (most text)</option><option value="medium">Medium</option><option value="quartile">Quartile</option><option value="high">High (survives damage or a logo)</option></select></label>
+          <div class="input-row"><span aria-hidden="true">Save as</span><ChoiceSelect label="Save as" bind:value={to} disabled={busy} options={[...(targets).map((f) => ({ value: f, label: formatLabel(f) }))]} /></div>
+          <div class="input-row"><span aria-hidden="true">Size</span><ChoiceSelect label="Size" bind:value={qrSize} disabled={busy} options={[{ value: 512, label: "512 px" }, { value: 1024, label: "1024 px" }, { value: 2048, label: "2048 px (print)" }]} /></div>
+          <div class="input-row"><span aria-hidden="true">Error correction</span><ChoiceSelect label="Error correction" bind:value={qrLevel} disabled={busy} options={[{ value: "low", label: "Low (most text)" }, { value: "medium", label: "Medium" }, { value: "quartile", label: "Quartile" }, { value: "high", label: "High (survives damage or a logo)" }]} /></div>
         </div>
         <div class="empty-actions">
           <button class="choose" onclick={saveTypedQr} disabled={!qrText.trim() || busy}>{busy ? "Saving…" : "Choose a folder and save"}</button>
@@ -1176,7 +1177,7 @@
           <div class="table-preview">
             <div class="section-title">Preview</div>
             {#if files.length > 1}
-              <label class="input-row">File<select value={mediaFile.id} onchange={(e) => (mediaId = e.currentTarget.value)}>{#each files as f}<option value={f.id}>{f.name}</option>{/each}</select></label>
+              <div class="input-row"><span aria-hidden="true">File</span><ChoiceSelect label="File" value={mediaFile.id} onchange={(v) => (mediaId = String(v))} options={[...(files).map((f) => ({ value: f.id, label: f.name }))]} /></div>
               {#if mediaMode !== "play"}<p class="help">The times you set apply to every chosen file.</p>{/if}
             {/if}
             {#key mediaFile.id}
@@ -1188,7 +1189,7 @@
           <div class="table-preview">
             <div class="section-title">Preview</div>
             {#if readable.length > 1}
-              <label class="input-row">File<select value={textFile.id} onchange={(e) => (textId = e.currentTarget.value)}>{#each readable as f}<option value={f.id}>{f.name}</option>{/each}</select></label>
+              <div class="input-row"><span aria-hidden="true">File</span><ChoiceSelect label="File" value={textFile.id} onchange={(v) => (textId = String(v))} options={[...(readable).map((f) => ({ value: f.id, label: f.name }))]} /></div>
             {/if}
             <TextPreview id={textFile.id} name={textFile.name} />
           </div>
@@ -1197,7 +1198,7 @@
           <div class="table-preview">
             <div class="section-title">Preview</div>
             {#if files.length > 1}
-              <label class="input-row">File<select bind:value={previewFileId} onchange={() => (previewSheet = "")}>{#each files as f}<option value={f.id}>{f.name}</option>{/each}</select></label>
+              <div class="input-row"><span aria-hidden="true">File</span><ChoiceSelect label="File" bind:value={previewFileId} onchange={() => (previewSheet = "")} options={[...(files).map((f) => ({ value: f.id, label: f.name }))]} /></div>
             {/if}
             {#if tablePreviewError}
               <p class="help" role="status">{tablePreviewError}</p>
@@ -1240,13 +1241,10 @@
         </div>
         <fieldset disabled={busy}>
           {#if targets.length && !["base64", "csv-split", "video-gif-edit", "archive-test"].includes(tool)}
-            <label class="input-row">{tool === "file-hashes" ? "Checksum" : "Save as"}<select bind:value={to} onchange={() => (toTouched = true)}>{#each targets as f}<option value={f}>{formatLabel(f)}</option>{/each}</select></label>
+            <div class="input-row"><span aria-hidden="true">{tool === "file-hashes" ? "Checksum" : "Save as"}</span><ChoiceSelect label={tool === "file-hashes" ? "Checksum" : "Save as"} bind:value={to} onchange={() => (toTouched = true)} options={[...(targets).map((f) => ({ value: f, label: formatLabel(f) }))]} /></div>
           {/if}
           {#if (tool === "sheet-convert" || tool === "sheet-edit") && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1}
-            <label class="input-row">Sheets<select bind:value={sheetName} onchange={() => (previewSheet = sheetName)}>
-              <option value="">{tool === "sheet-edit" ? "Choose a sheet…" : `All sheets (${tablePreview?.sheets.length})`}</option>
-              {#each tablePreview?.sheets ?? [] as s}<option value={s}>{s}</option>{/each}
-            </select></label>
+            <div class="input-row"><span aria-hidden="true">Sheets</span><ChoiceSelect label="Sheets" bind:value={sheetName} onchange={() => (previewSheet = sheetName)} options={[{ value: "", label: tool === "sheet-edit" ? "Choose a sheet…" : `All sheets (${tablePreview?.sheets.length})` }, ...(tablePreview?.sheets ?? []).map((s) => ({ value: s, label: s }))]} /></div>
             {#if tool === "sheet-convert" && !sheetName && (to === "csv" || to === "tsv")}<p class="help">Each sheet is saved as its own file in a new folder.</p>{/if}
           {/if}
           {#if tool === "sheet-edit"}
@@ -1266,7 +1264,7 @@
               <label class="input-row">Find<input bind:value={edFind} /></label>
               <label class="input-row">Replace with<input bind:value={edReplace} placeholder="Nothing" /></label>
               {#if edFind}
-                <label class="input-row">In<select bind:value={edFindCol}><option value="">Every column</option>{#each editColumns as c, i}<option value={`#${i + 1}`}>{c}</option>{/each}</select></label>
+                <div class="input-row"><span aria-hidden="true">In</span><ChoiceSelect label="In" bind:value={edFindCol} options={[{ value: "", label: "Every column" }, ...(editColumns).map((c, i) => ({ value: `#${i + 1}`, label: c }))]} /></div>
                 <label class="check"><input type="checkbox" bind:checked={edWhole} /> Whole cell only</label>
                 <label class="check"><input type="checkbox" bind:checked={edCase} /> Match capitals</label>
               {/if}
@@ -1274,20 +1272,13 @@
             <fieldset class="edit-group"><legend>Rows</legend>
               <label class="check"><input type="checkbox" bind:checked={edFilterOn} /> Keep only rows where…</label>
               {#if edFilterOn}
-                <label class="input-row">Column<select bind:value={edFilterCol}>{#each editColumns as c, i}<option value={`#${i + 1}`}>{c}</option>{/each}</select></label>
-                <label class="input-row">Condition<select bind:value={edFilterOp}>
-                  <option value="equals">is</option><option value="not_equals">is not</option>
-                  <option value="contains">contains</option><option value="not_contains">doesn’t contain</option>
-                  <option value="starts_with">starts with</option><option value="ends_with">ends with</option>
-                  <option value="greater">is greater than</option><option value="greater_or_equal">is at least</option>
-                  <option value="less">is less than</option><option value="less_or_equal">is at most</option>
-                  <option value="is_empty">is empty</option><option value="is_not_empty">isn’t empty</option>
-                </select></label>
+                <div class="input-row"><span aria-hidden="true">Column</span><ChoiceSelect label="Column" bind:value={edFilterCol} options={[...(editColumns).map((c, i) => ({ value: `#${i + 1}`, label: c }))]} /></div>
+                <div class="input-row"><span aria-hidden="true">Condition</span><ChoiceSelect label="Condition" bind:value={edFilterOp} options={[{ value: "equals", label: "is" }, { value: "not_equals", label: "is not" }, { value: "contains", label: "contains" }, { value: "not_contains", label: "doesn’t contain" }, { value: "starts_with", label: "starts with" }, { value: "ends_with", label: "ends with" }, { value: "greater", label: "is greater than" }, { value: "greater_or_equal", label: "is at least" }, { value: "less", label: "is less than" }, { value: "less_or_equal", label: "is at most" }, { value: "is_empty", label: "is empty" }, { value: "is_not_empty", label: "isn’t empty" }]} /></div>
                 {#if edFilterOp !== "is_empty" && edFilterOp !== "is_not_empty"}<label class="input-row">Value<input bind:value={edFilterValue} /></label>{/if}
               {/if}
               <label class="check"><input type="checkbox" bind:checked={edSortOn} /> Sort rows</label>
               {#if edSortOn}
-                <label class="input-row">By<select bind:value={edSortCol}>{#each editColumns as c, i}<option value={`#${i + 1}`}>{c}</option>{/each}</select></label>
+                <div class="input-row"><span aria-hidden="true">By</span><ChoiceSelect label="By" bind:value={edSortCol} options={[...(editColumns).map((c, i) => ({ value: `#${i + 1}`, label: c }))]} /></div>
                 <label class="check"><input type="checkbox" bind:checked={edSortDesc} /> Largest or last first</label>
               {/if}
             </fieldset>
@@ -1314,7 +1305,7 @@
             <label class="check"><input type="checkbox" bind:checked={notes} /> Include speaker notes</label>
           {/if}
           {#if to === "pdf"}
-            <label class="input-row">Page size<select bind:value={page}><option value="a4">A4</option><option value="letter">US Letter</option></select></label>
+            <div class="input-row"><span aria-hidden="true">Page size</span><ChoiceSelect label="Page size" bind:value={page} options={[{ value: "a4", label: "A4" }, { value: "letter", label: "US Letter" }]} /></div>
           {/if}
           {#if (tool === "data-convert" || tool === "data-format") && hasLayout}
             <div class="segmented" role="radiogroup" aria-label="Layout">
@@ -1334,17 +1325,7 @@
             <label class="check"><input type="checkbox" bind:checked={dedupe} /> Remove duplicate rows</label>
           {/if}
           {#if tool === "text-encoding"}
-            <label class="input-row">Original encoding<select bind:value={encoding}>
-              <option value="auto">Detect automatically</option>
-              <option value="windows-1252">Windows (Western)</option>
-              <option value="iso-8859-1">Latin-1</option>
-              <option value="utf-16le">UTF-16</option>
-              <option value="shift_jis">Shift JIS</option>
-              <option value="gbk">GBK</option>
-              <option value="big5">Big5</option>
-              <option value="euc-kr">EUC-KR</option>
-              <option value="windows-1251">Windows (Cyrillic)</option>
-            </select></label>
+            <div class="input-row"><span aria-hidden="true">Original encoding</span><ChoiceSelect label="Original encoding" bind:value={encoding} options={[{ value: "auto", label: "Detect automatically" }, { value: "windows-1252", label: "Windows (Western)" }, { value: "iso-8859-1", label: "Latin-1" }, { value: "utf-16le", label: "UTF-16" }, { value: "shift_jis", label: "Shift JIS" }, { value: "gbk", label: "GBK" }, { value: "big5", label: "Big5" }, { value: "euc-kr", label: "EUC-KR" }, { value: "windows-1251", label: "Windows (Cyrillic)" }]} /></div>
           {/if}
           {#if tool === "base64"}
             <div class="segmented" role="radiogroup" aria-label="Direction">
@@ -1354,7 +1335,7 @@
             <p class="help">{base64Mode === "encode" ? "Saves each file as Base64 text." : "Turns Base64 text back into a file; its type is detected."}</p>
           {/if}
           {#if (tool === "archive-create" || tool === "archive-convert") && compresses}
-            <label class="input-row">Compression<select bind:value={level}><option value={0}>None (fastest)</option><option value={3}>Fast</option><option value={6}>Balanced</option><option value={9}>Smallest</option></select></label>
+            <div class="input-row"><span aria-hidden="true">Compression</span><ChoiceSelect label="Compression" bind:value={level} options={[{ value: 0, label: "None (fastest)" }, { value: 3, label: "Fast" }, { value: 6, label: "Balanced" }, { value: 9, label: "Smallest" }]} /></div>
           {/if}
           {#if lockable}
             <label class="check"><input type="checkbox" bind:checked={protect} />Protect with a password</label>
@@ -1381,26 +1362,14 @@
             <p class="help">Seconds or minutes:seconds. The last part holds what remains, and all parts go in a new folder.{tool === "video-split" ? " The video is re-encoded so cuts fall exactly on time." : ""}</p>
           {/if}
           {#if tool === "video-split" || tool === "video-merge"}
-            <label class="input-row">Quality<select bind:value={videoQuality}>
-              <option value="smaller">Smaller file</option>
-              <option value="balanced">Balanced</option>
-              <option value="high">High quality</option>
-            </select></label>
+            <div class="input-row"><span aria-hidden="true">Quality</span><ChoiceSelect label="Quality" bind:value={videoQuality} options={[{ value: "smaller", label: "Smaller file" }, { value: "balanced", label: "Balanced" }, { value: "high", label: "High quality" }]} /></div>
             <label class="check-row"><input type="checkbox" bind:checked={videoMute} /> Remove sound</label>
-            <label class="input-row">Resolution<select bind:value={videoSize}>
-              <option value="best">{tool === "video-merge" ? "Same as the first video" : "Keep original"}</option>
-              {#each ["2160p", "1080p", "720p", "480p"] as size}<option value={size}>Up to {size === "2160p" ? "4K" : size}</option>{/each}
-            </select></label>
+            <div class="input-row"><span aria-hidden="true">Resolution</span><ChoiceSelect label="Resolution" bind:value={videoSize} options={[{ value: "best", label: tool === "video-merge" ? "Same as the first video" : "Keep original" }, ...(["2160p", "1080p", "720p", "480p"]).map((size) => ({ value: size, label: `Up to ${size === "2160p" ? "4K" : size}` }))]} /></div>
             {#if tool === "video-merge"}<p class="help">Videos are fitted into the first one’s shape, with black bars where they differ.</p>{/if}
           {/if}
           {#if tool === "video-gif-edit"}
-            <label class="input-row">Width<select bind:value={gifWidth}>
-              <option value="keep">Keep original</option>
-              {#each [800, 640, 480, 320, 240] as w}<option value={String(w)}>Up to {w} px</option>{/each}
-            </select></label>
-            <label class="input-row">Speed<select bind:value={gifSpeed}>
-              {#each ["0.5", "0.75", "1", "1.5", "2", "3"] as x}<option value={x}>{x === "1" ? "Unchanged" : `${x}×`}</option>{/each}
-            </select></label>
+            <div class="input-row"><span aria-hidden="true">Width</span><ChoiceSelect label="Width" bind:value={gifWidth} options={[{ value: "keep", label: "Keep original" }, ...([800, 640, 480, 320, 240]).map((w) => ({ value: String(w), label: `Up to ${w} px` }))]} /></div>
+            <div class="input-row"><span aria-hidden="true">Speed</span><ChoiceSelect label="Speed" bind:value={gifSpeed} options={[...(["0.5", "0.75", "1", "1.5", "2", "3"]).map((x) => ({ value: x, label: x === "1" ? "Unchanged" : `${x}×` }))]} /></div>
           {/if}
           {#if tool === "audio-tags"}
             {#each mainTags as key}<label class="input-row">{tagNames[key]}<input bind:value={tags[key]} placeholder={multi ? "Keep" : ""} /></label>{/each}
@@ -1414,62 +1383,30 @@
           {/if}
           {#if tool === "video-convert" && engineReady}
             {#if to !== "gif"}
-              <label class="input-row">Quality<select bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") advancedOpen = true; }}>
-                <option value="smaller">Smaller file</option>
-                <option value="balanced">Balanced</option>
-                <option value="high">High quality</option>
-                <option value="custom">Custom bitrate</option>
-              </select></label>
+              <div class="input-row"><span aria-hidden="true">Quality</span><ChoiceSelect label="Quality" bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") advancedOpen = true; }} options={[{ value: "smaller", label: "Smaller file" }, { value: "balanced", label: "Balanced" }, { value: "high", label: "High quality" }, { value: "custom", label: "Custom bitrate" }]} /></div>
               <label class="check-row"><input type="checkbox" bind:checked={videoMute} /> Remove sound</label>
             {:else}
               <p class="help">GIFs are saved up to 480p at 12 frames per second unless you change it under Advanced.</p>
             {/if}
-            <label class="input-row">Resolution<select bind:value={videoSize}>
-              <option value="best">{to === "gif" ? "Up to 480p" : "Keep original"}</option>
-              {#each ["2160p", "1080p", "720p", "480p"] as size}<option value={size}>Up to {size === "2160p" ? "4K" : size}</option>{/each}
-            </select></label>
+            <div class="input-row"><span aria-hidden="true">Resolution</span><ChoiceSelect label="Resolution" bind:value={videoSize} options={[{ value: "best", label: to === "gif" ? "Up to 480p" : "Keep original" }, ...(["2160p", "1080p", "720p", "480p"]).map((size) => ({ value: size, label: `Up to ${size === "2160p" ? "4K" : size}` }))]} /></div>
             <p class="help">Sizes are limits: a video is never enlarged.</p>
           {/if}
           {#if tool === "video-frames"}
-            <label class="input-row">Save<select bind:value={frameMode}>
-              <option value="one">One picture</option>
-              <option value="many">A series of pictures</option>
-            </select></label>
+            <div class="input-row"><span aria-hidden="true">Save</span><ChoiceSelect label="Save" bind:value={frameMode} options={[{ value: "one", label: "One picture" }, { value: "many", label: "A series of pictures" }]} /></div>
             <div class="files-times">
               <label class="input-row">{frameMode === "one" ? "At" : "From"}<input placeholder="0:00" bind:value={start} inputmode="decimal" /></label>
               {#if frameMode === "many"}<label class="input-row">To<input placeholder="End" bind:value={end} inputmode="decimal" /></label>{/if}
             </div>
             {#if frameMode === "many"}<label class="input-row">Pictures per second<input type="number" min="1" max="30" bind:value={framesPerSecond} /></label>{/if}
-            <label class="input-row">Size<select bind:value={videoSize}>
-              <option value="best">Keep original</option>
-              {#each ["1080p", "720p", "480p"] as size}<option value={size}>Up to {size}</option>{/each}
-            </select></label>
+            <div class="input-row"><span aria-hidden="true">Size</span><ChoiceSelect label="Size" bind:value={videoSize} options={[{ value: "best", label: "Keep original" }, ...(["1080p", "720p", "480p"]).map((size) => ({ value: size, label: `Up to ${size}` }))]} /></div>
           {/if}
           {#if tool === "video-convert" && !engineReady}
-            <label class="input-row">Quality<select bind:value={preset}>
-              <option value="2160p">4K (H.264)</option>
-              <option value="1080p">1080p (H.264)</option>
-              <option value="720p">720p (H.264)</option>
-              <option value="540p">540p (H.264)</option>
-              <option value="480p">480p (H.264)</option>
-              <option value="hevc-1080p">1080p HEVC (smaller)</option>
-              <option value="hevc-2160p">4K HEVC (smaller)</option>
-              <option value="hevc-best">Best HEVC</option>
-              <option value="best">Best quality</option>
-              <option value="medium">Medium quality</option>
-              <option value="small">Smallest file</option>
-              {#if to === "mov"}<option value="prores">ProRes 422</option>{/if}
-            </select></label>
+            <div class="input-row"><span aria-hidden="true">Quality</span><ChoiceSelect label="Quality" bind:value={preset} options={[{ value: "2160p", label: "4K (H.264)" }, { value: "1080p", label: "1080p (H.264)" }, { value: "720p", label: "720p (H.264)" }, { value: "540p", label: "540p (H.264)" }, { value: "480p", label: "480p (H.264)" }, { value: "hevc-1080p", label: "1080p HEVC (smaller)" }, { value: "hevc-2160p", label: "4K HEVC (smaller)" }, { value: "hevc-best", label: "Best HEVC" }, { value: "best", label: "Best quality" }, { value: "medium", label: "Medium quality" }, { value: "small", label: "Smallest file" }, ...(to === "mov" ? [{ value: "prores", label: "ProRes 422" }] : [])]} /></div>
             <p class="help">Sizes are limits: a video is never enlarged.</p>
           {/if}
           {#if tool === "audio-convert" || tool === "audio-merge" || tool === "audio-split" || tool === "video-audio"}
             {#if ["m4a", "aac", "mp3", "opus"].includes(to)}
-              <label class="input-row">Quality<select bind:value={audioQuality} onchange={() => { if (audioQuality === "custom") advancedOpen = true; }}>
-                <option value="smaller">Smaller file (128 kbps)</option>
-                <option value="balanced">Balanced (192 kbps)</option>
-                <option value="high">High quality (256 kbps)</option>
-                <option value="custom">Custom</option>
-              </select></label>
+              <div class="input-row"><span aria-hidden="true">Quality</span><ChoiceSelect label="Quality" bind:value={audioQuality} onchange={() => { if (audioQuality === "custom") advancedOpen = true; }} options={[{ value: "smaller", label: "Smaller file (128 kbps)" }, { value: "balanced", label: "Balanced (192 kbps)" }, { value: "high", label: "High quality (256 kbps)" }, { value: "custom", label: "Custom" }]} /></div>
             {/if}
             {#if !audioOutputs.includes("mp3")}<p class="help">MP3 and Opus need Filewirl’s media engine, which this build doesn’t include.</p>{/if}
           {/if}
@@ -1478,17 +1415,17 @@
           {/if}
           {#if tool === "duplicates"}
             <label class="check"><input type="checkbox" bind:checked={similar} /> Also find pictures that look alike</label>
-            {#if similar}<label class="input-row">Likeness<select bind:value={threshold}><option value={2}>Nearly identical</option><option value={6}>Very similar</option><option value={10}>Similar</option></select></label>{/if}
+            {#if similar}<div class="input-row"><span aria-hidden="true">Likeness</span><ChoiceSelect label="Likeness" bind:value={threshold} options={[{ value: 2, label: "Nearly identical" }, { value: 6, label: "Very similar" }, { value: 10, label: "Similar" }]} /></div>{/if}
             <p class="help">Saves a list of duplicate groups. Nothing is deleted or moved.</p>
           {/if}
           {#if tool === "file-compare"}
             <p class="help">Checks every byte. Text files also get a line-by-line list of changes.</p>
           {/if}
           {#if tool === "file-split"}
-            <label class="input-row">Part size<select bind:value={partMb}><option value={10}>10 MB</option><option value={25}>25 MB (email)</option><option value={100}>100 MB</option><option value={650}>650 MB (CD)</option><option value={2000}>2 GB</option><option value={4000}>4 GB (FAT32)</option></select></label>
+            <div class="input-row"><span aria-hidden="true">Part size</span><ChoiceSelect label="Part size" bind:value={partMb} options={[{ value: 10, label: "10 MB" }, { value: 25, label: "25 MB (email)" }, { value: 100, label: "100 MB" }, { value: 650, label: "650 MB (CD)" }, { value: 2000, label: "2 GB" }, { value: 4000, label: "4 GB (FAT32)" }]} /></div>
           {/if}
           {#if tool === "qr-create"}
-            <label class="input-row">Size<select bind:value={qrSize}><option value={512}>512 px</option><option value={1024}>1024 px</option><option value={2048}>2048 px (print)</option></select></label>
+            <div class="input-row"><span aria-hidden="true">Size</span><ChoiceSelect label="Size" bind:value={qrSize} options={[{ value: 512, label: "512 px" }, { value: 1024, label: "1024 px" }, { value: 2048, label: "2048 px (print)" }]} /></div>
             <p class="help">Each non-empty line becomes its own QR code. Wi-Fi codes are named after the network, never the password.</p>
           {/if}
           {#if tool === "pdf-text"}
@@ -1540,66 +1477,42 @@
             {/if}
           {/if}
           {#if !(tool === "batch-rename" && inPlace)}
-          <label class="input-row">Save to<select bind:value={destination}><option value="originals">Beside the original</option><option value="folder">A folder you choose</option></select></label>
+          <div class="input-row"><span aria-hidden="true">Save to</span><ChoiceSelect label="Save to" bind:value={destination} options={[{ value: "originals", label: "Beside the original" }, { value: "folder", label: "A folder you choose" }]} /></div>
           {#if destination === "folder"}<button class="crop-reset" onclick={folder}>{directory ? `Change ${directory.name}` : "Choose output folder"}</button>{/if}
           {/if}
           {#if hasAdvanced}
             <details class="edit-disclosure" bind:open={advancedOpen}>
               <summary>Advanced</summary>
           {#if readsSettings.includes(tool) && csvLike}
-            <label class="input-row">Columns split by<select bind:value={inputDelim}>
-              <option value="auto">Automatic{tablePreview?.delimiter ? ` (${tablePreview.delimiter === "tab" ? "tab" : tablePreview.delimiter})` : ""}</option>
-              <option value=",">Comma ,</option><option value=";">Semicolon ;</option><option value="tab">Tab</option><option value="|">Pipe |</option>
-            </select></label>
-            <label class="input-row">Text encoding<select bind:value={readEncoding}>
-              <option value="auto">Automatic</option>
-              <option value="utf-8">UTF-8</option>
-              <option value="windows-1252">Windows (Western)</option>
-              <option value="iso-8859-1">Latin-1</option>
-              <option value="utf-16le">UTF-16</option>
-              <option value="shift_jis">Shift JIS</option>
-              <option value="gbk">GBK</option>
-              <option value="big5">Big5</option>
-              <option value="euc-kr">EUC-KR</option>
-              <option value="windows-1251">Windows (Cyrillic)</option>
-            </select></label>
+            <div class="input-row"><span aria-hidden="true">Columns split by</span><ChoiceSelect label="Columns split by" bind:value={inputDelim} options={[{ value: "auto", label: `Automatic${tablePreview?.delimiter ? ` (${tablePreview.delimiter === "tab" ? "tab" : tablePreview.delimiter})` : ""}` }, { value: ",", label: "Comma ," }, { value: ";", label: "Semicolon ;" }, { value: "tab", label: "Tab" }, { value: "|", label: "Pipe |" }]} /></div>
+            <div class="input-row"><span aria-hidden="true">Text encoding</span><ChoiceSelect label="Text encoding" bind:value={readEncoding} options={[{ value: "auto", label: "Automatic" }, { value: "utf-8", label: "UTF-8" }, { value: "windows-1252", label: "Windows (Western)" }, { value: "iso-8859-1", label: "Latin-1" }, { value: "utf-16le", label: "UTF-16" }, { value: "shift_jis", label: "Shift JIS" }, { value: "gbk", label: "GBK" }, { value: "big5", label: "Big5" }, { value: "euc-kr", label: "EUC-KR" }, { value: "windows-1251", label: "Windows (Cyrillic)" }]} /></div>
           {/if}
             {#if tool === "sheet-edit" && (to === "csv" || to === "tsv")}
-              <label class="input-row">Separate with<select bind:value={editDelim}><option value="keep">Same as the original</option><option value=",">Comma ,</option><option value=";">Semicolon ;</option><option value="tab">Tab</option><option value="|">Pipe |</option></select></label>
+              <div class="input-row"><span aria-hidden="true">Separate with</span><ChoiceSelect label="Separate with" bind:value={editDelim} options={[{ value: "keep", label: "Same as the original" }, { value: ",", label: "Comma ," }, { value: ";", label: "Semicolon ;" }, { value: "tab", label: "Tab" }, { value: "|", label: "Pipe |" }]} /></div>
             {/if}
           {#if tool === "sheet-convert" && to === "csv"}
-            <label class="input-row">Separate with<select bind:value={outDelim}><option value=",">Comma ,</option><option value=";">Semicolon ;</option><option value="|">Pipe |</option></select></label>
+            <div class="input-row"><span aria-hidden="true">Separate with</span><ChoiceSelect label="Separate with" bind:value={outDelim} options={[{ value: ",", label: "Comma ," }, { value: ";", label: "Semicolon ;" }, { value: "|", label: "Pipe |" }]} /></div>
           {/if}
           {#if (tool === "data-convert" || tool === "data-format") && hasLayout}
-            {#if pretty && hasIndent}<label class="input-row">Indent<select bind:value={indent}>{#each [2, 4, 8] as n}<option value={n}>{n} spaces</option>{/each}</select></label>{/if}
+            {#if pretty && hasIndent}<div class="input-row"><span aria-hidden="true">Indent</span><ChoiceSelect label="Indent" bind:value={indent} options={[...([2, 4, 8]).map((n) => ({ value: n, label: `${n} spaces` }))]} /></div>{/if}
           {/if}
           {#if tool === "text-encoding" || (textTarget && writesText.includes(tool))}
-            <label class="input-row">Line endings<select bind:value={lineEndings}><option value="lf">macOS and Linux (LF)</option><option value="crlf">Windows (CRLF)</option>{#if tool === "text-encoding"}<option value="keep">Keep</option>{/if}</select></label>
+            <div class="input-row"><span aria-hidden="true">Line endings</span><ChoiceSelect label="Line endings" bind:value={lineEndings} options={[{ value: "lf", label: "macOS and Linux (LF)" }, { value: "crlf", label: "Windows (CRLF)" }, ...(tool === "text-encoding" ? [{ value: "keep", label: "Keep" }] : [])]} /></div>
           {/if}
           {#if (tool === "video-convert" && engineReady) || tool === "video-merge"}
-              <label class="input-row">Frame rate<select bind:value={videoFps}>
-                <option value="keep">{to === "gif" ? "12 per second" : tool === "video-merge" ? "Same as the first video" : "Keep original"}</option>
-                {#each [10, 15, 24, 30, 60] as rate}<option value={String(rate)}>{rate} per second</option>{/each}
-              </select></label>
+              <div class="input-row"><span aria-hidden="true">Frame rate</span><ChoiceSelect label="Frame rate" bind:value={videoFps} options={[{ value: "keep", label: to === "gif" ? "12 per second" : tool === "video-merge" ? "Same as the first video" : "Keep original" }, ...([10, 15, 24, 30, 60]).map((rate) => ({ value: String(rate), label: `${rate} per second` }))]} /></div>
           {/if}
           {#if tool === "video-convert" && engineReady}
               {#if to !== "gif"}
                 {#if videoQuality === "custom"}<label class="input-row">Bitrate (kbps)<input bind:value={videoBitrate} inputmode="numeric" placeholder="Such as 4000" /></label>{/if}
                 <p class="help">The codec follows the format you save as. The result lists the codecs that were written.</p>
               {/if}
-              <label class="input-row">Aspect ratio<select bind:value={aspect}>
-                <option value="keep">Keep original</option>
-                {#each ["16:9", "9:16", "1:1", "4:3", "4:5", "21:9"] as shape}<option value={shape}>{shape}</option>{/each}
-              </select></label>
+              <div class="input-row"><span aria-hidden="true">Aspect ratio</span><ChoiceSelect label="Aspect ratio" bind:value={aspect} options={[{ value: "keep", label: "Keep original" }, ...(["16:9", "9:16", "1:1", "4:3", "4:5", "21:9"]).map((shape) => ({ value: shape, label: shape }))]} /></div>
               {#if aspect !== "keep"}
-                <label class="input-row">Fit by<select bind:value={aspectFit}><option value="crop">Cropping the edges</option><option value="pad">Adding black bars</option></select></label>
+                <div class="input-row"><span aria-hidden="true">Fit by</span><ChoiceSelect label="Fit by" bind:value={aspectFit} options={[{ value: "crop", label: "Cropping the edges" }, { value: "pad", label: "Adding black bars" }]} /></div>
               {/if}
-              <label class="input-row">Rotate<select bind:value={videoRotate}>
-                <option value="0">No</option><option value="90">90° right</option><option value="180">180°</option><option value="270">90° left</option>
-              </select></label>
-              <label class="input-row">Flip<select bind:value={videoFlip}>
-                <option value="none">No</option><option value="horizontal">Left to right</option><option value="vertical">Top to bottom</option>
-              </select></label>
+              <div class="input-row"><span aria-hidden="true">Rotate</span><ChoiceSelect label="Rotate" bind:value={videoRotate} options={[{ value: "0", label: "No" }, { value: "90", label: "90° right" }, { value: "180", label: "180°" }, { value: "270", label: "90° left" }]} /></div>
+              <div class="input-row"><span aria-hidden="true">Flip</span><ChoiceSelect label="Flip" bind:value={videoFlip} options={[{ value: "none", label: "No" }, { value: "horizontal", label: "Left to right" }, { value: "vertical", label: "Top to bottom" }]} /></div>
               <p class="help">Crop, in pixels from each edge</p>
               <div class="files-times">
                 <label class="input-row">Top<input type="number" min="0" bind:value={videoCrop.top} /></label>
@@ -1609,54 +1522,49 @@
               </div>
           {/if}
           {#if tool === "video-gif-edit"}
-            <label class="input-row">Frame rate<select bind:value={gifFps}>
-              <option value="keep">Keep original</option>
-              {#each [5, 10, 15, 24] as rate}<option value={String(rate)}>At most {rate} per second</option>{/each}
-            </select></label>
-            <label class="input-row">Colours<select bind:value={gifColors}>{#each [256, 128, 64, 32] as n}<option value={n}>{n}</option>{/each}</select></label>
+            <div class="input-row"><span aria-hidden="true">Frame rate</span><ChoiceSelect label="Frame rate" bind:value={gifFps} options={[{ value: "keep", label: "Keep original" }, ...([5, 10, 15, 24]).map((rate) => ({ value: String(rate), label: `At most ${rate} per second` }))]} /></div>
+            <div class="input-row"><span aria-hidden="true">Colours</span><ChoiceSelect label="Colours" bind:value={gifColors} options={[...([256, 128, 64, 32]).map((n) => ({ value: n, label: String(n) }))]} /></div>
           {/if}
           {#if tool === "audio-tags"}
             {#each moreTags as key}<label class="input-row">{tagNames[key]}<input bind:value={tags[key]} placeholder={multi ? "Keep" : ""} /></label>{/each}
           {/if}
           {#if tool === "audio-split" && audioQuality === "custom" && ["m4a", "aac", "mp3", "opus"].includes(to)}
-            <label class="input-row">Bitrate<select bind:value={bitrate}>{#each [64, 96, 128, 160, 192, 256, 320] as b}<option value={b}>{b} kbps</option>{/each}</select></label>
+            <div class="input-row"><span aria-hidden="true">Bitrate</span><ChoiceSelect label="Bitrate" bind:value={bitrate} options={[...([64, 96, 128, 160, 192, 256, 320]).map((b) => ({ value: b, label: `${b} kbps` }))]} /></div>
           {/if}
           {#if (tool === "audio-convert" || tool === "video-audio") && !manyIntoOne}
             {#if engineReady}
-              <label class="input-row">Speed<select bind:value={speed}>
-                {#each ["0.5", "0.75", "1", "1.25", "1.5", "2", "3"] as x}<option value={x}>{x === "1" ? "Unchanged" : `${x}×, same pitch`}</option>{/each}
-              </select></label>
+              <div class="input-row"><span aria-hidden="true">Speed</span><ChoiceSelect label="Speed" bind:value={speed} options={[...(["0.5", "0.75", "1", "1.25", "1.5", "2", "3"]).map((x) => ({ value: x, label: x === "1" ? "Unchanged" : `${x}×, same pitch` }))]} /></div>
             {/if}
             <label class="check"><input type="checkbox" bind:checked={removeSilence} /> Shorten silences</label>
             {#if removeSilence}
-              <label class="input-row">Silence is below<select bind:value={silenceDb}><option value={-60}>-60 dB (near silent)</option><option value={-45}>-45 dB (quiet room)</option><option value={-30}>-30 dB (noisy room)</option></select></label>
-              <label class="input-row">Pauses longer than<select bind:value={silenceSeconds}>{#each [0.3, 0.7, 1.5, 3] as n}<option value={n}>{n} s</option>{/each}</select></label>
+              <div class="input-row"><span aria-hidden="true">Silence is below</span><ChoiceSelect label="Silence is below" bind:value={silenceDb} options={[{ value: -60, label: "-60 dB (near silent)" }, { value: -45, label: "-45 dB (quiet room)" }, { value: -30, label: "-30 dB (noisy room)" }]} /></div>
+              <div class="input-row"><span aria-hidden="true">Pauses longer than</span><ChoiceSelect label="Pauses longer than" bind:value={silenceSeconds} options={[...([0.3, 0.7, 1.5, 3]).map((n) => ({ value: n, label: `${n} s` }))]} /></div>
             {/if}
           {/if}
           {#if tool === "audio-convert" || tool === "audio-merge" || tool === "video-audio"}
             {#if ["m4a", "aac", "mp3", "opus"].includes(to)}
               {#if audioQuality === "custom"}
-                                  <label class="input-row">Bitrate<select bind:value={bitrate}>{#each [64, 96, 128, 160, 192, 256, 320] as b}<option value={b}>{b} kbps</option>{/each}</select></label>
+                                  <div class="input-row"><span aria-hidden="true">Bitrate</span><ChoiceSelect label="Bitrate" bind:value={bitrate} options={[...([64, 96, 128, 160, 192, 256, 320]).map((b) => ({ value: b, label: `${b} kbps` }))]} /></div>
               {/if}
             {/if}
               {#if tool !== "audio-merge"}
                 <label class="check"><input type="checkbox" bind:checked={normalize} /> Normalise loudest peak to -1 dB</label>
               {/if}
               <label class="input-row">Volume<input type="range" min="-30" max="20" step="1" bind:value={gain} disabled={normalize} /><span class="value">{gain > 0 ? "+" : ""}{gain} dB</span></label>
-              <label class="input-row">Channels<select bind:value={channels}><option value="keep">Keep</option><option value="1">Mono</option><option value="2">Stereo</option></select></label>
-              <label class="input-row">Sample rate<select bind:value={sampleRate}><option value="keep">Keep</option><option value="22050">22.05 kHz</option><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option><option value="96000">96 kHz</option></select></label>
+              <div class="input-row"><span aria-hidden="true">Channels</span><ChoiceSelect label="Channels" bind:value={channels} options={[{ value: "keep", label: "Keep" }, { value: "1", label: "Mono" }, { value: "2", label: "Stereo" }]} /></div>
+              <div class="input-row"><span aria-hidden="true">Sample rate</span><ChoiceSelect label="Sample rate" bind:value={sampleRate} options={[{ value: "keep", label: "Keep" }, { value: "22050", label: "22.05 kHz" }, { value: "44100", label: "44.1 kHz" }, { value: "48000", label: "48 kHz" }, { value: "96000", label: "96 kHz" }]} /></div>
               {#if tool !== "audio-merge"}
                 <label class="input-row">Fade in<input type="number" min="0" max="600" step="0.5" bind:value={fadeIn} /><span class="value">s</span></label>
                 <label class="input-row">Fade out<input type="number" min="0" max="600" step="0.5" bind:value={fadeOut} /><span class="value">s</span></label>
               {/if}
           {/if}
           {#if tool === "qr-create"}
-            <label class="input-row">Error correction<select bind:value={qrLevel}><option value="low">Low (most text)</option><option value="medium">Medium</option><option value="quartile">Quartile</option><option value="high">High</option></select></label>
+            <div class="input-row"><span aria-hidden="true">Error correction</span><ChoiceSelect label="Error correction" bind:value={qrLevel} options={[{ value: "low", label: "Low (most text)" }, { value: "medium", label: "Medium" }, { value: "quartile", label: "Quartile" }, { value: "high", label: "High" }]} /></div>
           {/if}
           {#if tool === "batch-rename"}
               <label class="input-row">Start at<input type="number" min="0" max="999999" step="1" bind:value={startNumber} /></label>
-              <label class="input-row">Digits<select bind:value={digits}>{#each [0, 2, 3, 4] as d}<option value={d}>{d === 0 ? "As needed" : `${d} (${"0".repeat(d - 1)}1)`}</option>{/each}</select></label>
-              <label class="input-row">Letter case<select bind:value={letterCase}><option value="keep">Keep</option><option value="lower">lower case</option><option value="upper">UPPER CASE</option><option value="title">Title Case</option></select></label>
+              <div class="input-row"><span aria-hidden="true">Digits</span><ChoiceSelect label="Digits" bind:value={digits} options={[...([0, 2, 3, 4]).map((d) => ({ value: d, label: d === 0 ? "As needed" : `${d} (${"0".repeat(d - 1)}1)` }))]} /></div>
+              <div class="input-row"><span aria-hidden="true">Letter case</span><ChoiceSelect label="Letter case" bind:value={letterCase} options={[{ value: "keep", label: "Keep" }, { value: "lower", label: "lower case" }, { value: "upper", label: "UPPER CASE" }, { value: "title", label: "Title Case" }]} /></div>
           {/if}
           {#if manyIntoOne || (files.length === 1 && !namesItself)}
               <label class="input-row">File name<input bind:value={name} placeholder="Automatic" maxlength="200" /></label>
