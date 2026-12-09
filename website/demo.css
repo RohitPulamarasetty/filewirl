@@ -332,9 +332,9 @@
     top: 16px;
     width: 34px;
     height: 32px; }
-  .file-extension { font-size: 8px;
+  .file-extension { font-size: 9px;
     bottom: 4px; }
-  .output-type { font-size: 8px;
+  .output-type { font-size: 9px;
     bottom: 6px; }
   .output-thumbnail { left: 10px;
     top: 16px;
@@ -386,7 +386,7 @@
     height: 21px; }
   .wheel-hub img { width: 77px;
     height: 77px; }
-  .wheel-hub > span { font-size: 8px;
+  .wheel-hub > span { font-size: 9px;
     letter-spacing: 2px; }
   .sample-source { left: 0; }
   .sample-output { right: 0; }
@@ -605,12 +605,12 @@ html.file-dragging, html.file-dragging * { cursor: grabbing !important; }
     justify-content: space-between; }
   .demo-step { flex-direction: column;
     gap: 5px;
-    font-size: 9px;
+    font-size: 10px;
     line-height: 1.4;
     text-align: center; }
   .demo-step b { width: 21px;
     height: 21px;
-    font-size: 9px; }
+    font-size: 10px; }
 }
 .demo-section { background: var(--raised); }
 .tool-operation-icon .op-icon { width:36px;height:36px;border-radius:28%;box-shadow:0 1px 1px #00000024,0 6px 14px -8px #0008 }
