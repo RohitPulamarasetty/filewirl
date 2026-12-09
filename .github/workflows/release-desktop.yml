@@ -1,0 +1,122 @@
+name: Release (add Windows and Linux)
+# Second half of a release. "Release (draft)" builds the macOS DMG and creates the
+# draft v<release>. "Desktop packages" (open profile) builds the Windows and Linux
+# installers into a draft candidate-<sha>. This workflow joins them: it refuses
+# unless both were built from the same commit, signs the Windows installer and
+# the Linux AppImage with the update key (when configured), writes ONE update
+# feed and ONE checksum list covering every platform, and uploads everything to
+# the macOS draft. It never publishes; the owner presses Publish after review.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Version without v (for example 0.3.0). The draft v<release> must already exist.
+        required: true
+        type: string
+      candidate:
+        description: Tag of the Desktop packages draft to add (for example candidate-1234567).
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  join:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Both drafts exist and come from the same commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+          CANDIDATE: ${{ inputs.candidate }}
+        run: |
+          python3 scripts/version.py check --release "$RELEASE"
+          [[ "$CANDIDATE" =~ ^candidate-[0-9a-f]{7}$ ]] || { echo "Candidate must look like candidate-1234567." >&2; exit 1; }
+          mac=$(gh release view "v$RELEASE" --json isDraft,targetCommitish --jq 'select(.isDraft) | .targetCommitish')
+          win=$(gh release view "$CANDIDATE" --json isDraft,targetCommitish --jq 'select(.isDraft) | .targetCommitish')
+          [[ -n "$mac" && -n "$win" ]] || { echo "Both releases must exist and still be drafts." >&2; exit 1; }
+          [[ "$mac" == "$win" ]] || { echo "Mismatched builds: macOS is $mac, Windows and Linux are $win." >&2; exit 1; }
+          [[ "$GITHUB_SHA" == "$mac" ]] || { echo "Run this workflow from the commit that was built ($mac)." >&2; exit 1; }
+          echo "Joining builds of $mac."
+      - name: Fetch both drafts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+          CANDIDATE: ${{ inputs.candidate }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/mac" "$RUNNER_TEMP/desktop" "$RUNNER_TEMP/out"
+          gh release download "v$RELEASE" --dir "$RUNNER_TEMP/mac"
+          gh release download "$CANDIDATE" --dir "$RUNNER_TEMP/desktop"
+          ls -l "$RUNNER_TEMP/mac" "$RUNNER_TEMP/desktop"
+      - name: Is an update key configured?
+        id: update
+        env:
+          MINISIGN_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.UPDATE_SIGNING_PASSWORD }}
+        run: |
+          if [[ -n "$MINISIGN_KEY" && -n "$MINISIGN_PASSWORD" ]]; then
+            python3 scripts/check-update-key.py
+            sudo apt-get install -y --no-install-recommends minisign
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No update key: this release is a manual download only."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Sign the Windows installer and the Linux AppImage
+        if: steps.update.outputs.enabled == 'true'
+        env:
+          RELEASE: ${{ inputs.release }}
+          MINISIGN_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.UPDATE_SIGNING_PASSWORD }}
+        run: |
+          umask 077
+          KEYFILE="$RUNNER_TEMP/update.key"
+          printf '%s\n' "$MINISIGN_KEY" > "$KEYFILE"
+          D="$RUNNER_TEMP/desktop"
+          sign() { # file platform
+            printf '%s\n' "$MINISIGN_PASSWORD" | minisign -S -s "$KEYFILE" -m "$1" -x "$1.$2.minisig" \
+              -t "filewirl-update version=$RELEASE platform=$2"
+            minisign -V -P "$(grep -v '^#' apps/studio/src-tauri/updater/filewirl-update.pub | sed -n 2p)" -m "$1" -x "$1.$2.minisig"
+          }
+          sign "$D/Filewirl.Studio_${RELEASE}_x64-setup.exe" windows-x86_64
+          sign "$D/Filewirl.Studio_${RELEASE}_amd64.AppImage" linux-x86_64
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/update.key"
+      - name: Write the combined feed and checksums
+        env:
+          RELEASE: ${{ inputs.release }}
+          UPDATES: ${{ steps.update.outputs.enabled }}
+        run: |
+          M="$RUNNER_TEMP/mac"; D="$RUNNER_TEMP/desktop"; O="$RUNNER_TEMP/out"
+          cp "$D/Filewirl.Studio_${RELEASE}_x64-setup.exe" "$D/Filewirl.Studio_${RELEASE}_amd64.AppImage" \
+             "$D/Filewirl.Studio_${RELEASE}_amd64.deb" "$D/Filewirl.Studio-${RELEASE}-1.x86_64.rpm" "$O/"
+          # The macOS draft already carries its DMG, update archive, signatures and the source offer.
+          cp "$M"/Filewirl-"$RELEASE"-macos* "$O/"
+          [[ -f "$M/media-engine-sources.tar.gz" ]] && cp "$M/media-engine-sources.tar.gz" "$O/"
+          if [[ "$UPDATES" == "true" ]]; then
+            cp "$D"/*.minisig "$O/"
+            ARCHIVE="$O/Filewirl-$RELEASE-macos.app.tar.gz"
+            cp docs/release-notes-0.3.0.md "$RUNNER_TEMP/notes.md"
+            python3 scripts/make-update-feed.py --tag "v$RELEASE" --notes "$RUNNER_TEMP/notes.md" --output "$O/latest.json" \
+              --entry darwin-aarch64 "$ARCHIVE" "$ARCHIVE.darwin-aarch64.minisig" \
+              --entry darwin-x86_64 "$ARCHIVE" "$ARCHIVE.darwin-x86_64.minisig" \
+              --entry windows-x86_64 "$O/Filewirl.Studio_${RELEASE}_x64-setup.exe" "$O/Filewirl.Studio_${RELEASE}_x64-setup.exe.windows-x86_64.minisig" \
+              --entry linux-x86_64 "$O/Filewirl.Studio_${RELEASE}_amd64.AppImage" "$O/Filewirl.Studio_${RELEASE}_amd64.AppImage.linux-x86_64.minisig"
+          fi
+          (cd "$O" && sha256sum -- * | grep -v ' latest.json$' | grep -v 'SHA256SUMS' > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - name: Replace the draft's files with the combined set
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          for stale in SHA256SUMS-macos.txt SHA256SUMS-x86_64-pc-windows-msvc.txt SHA256SUMS-x86_64-unknown-linux-gnu.txt; do
+            gh release delete-asset "v$RELEASE" "$stale" --yes || true
+          done
+          gh release upload "v$RELEASE" "$RUNNER_TEMP"/out/* --clobber
+          gh release edit "v$RELEASE" --notes-file docs/release-notes-0.3.0.md
+          gh release view "v$RELEASE" --json assets --jq '.assets[] | "\(.name)  \(.size)"'
