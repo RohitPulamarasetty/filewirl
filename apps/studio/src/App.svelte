@@ -1236,7 +1236,7 @@
     { to: "utilities" as Destination, title: "File utilities", icon: "utilities", sample: "Rename, find duplicates, compare, verify", count: toolsIn("utilities").length },
   ]);
   /** Example requests on Home; each fills the search so the result shows first. */
-  const tryRequests = ["png to jpg", "compress under 200 KB", "merge pdfs", "word to pdf", "unzip a file", "mov to mp4"];
+  const tryRequests = ["png to jpg", "compress under 200 KB", "merge pdfs", "word to pdf", "unzip a file", "wav to mp3"];
   function tryRequest(request: string) {
     homeQuery = request;
     homeSearch?.focus();

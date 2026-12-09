@@ -115,12 +115,12 @@ const FILE_LABEL: Record<string, string> = { md: "Markdown", txt: "text", html: 
 const fileLabel = (ext: string) => FILE_LABEL[ext] ?? ext.toUpperCase();
 /** What each file tool can save, mirroring the engine registry. */
 const SAVES: Record<string, string[]> = {
-  "audio-convert": ["wav", "flac", "m4a", "alac", "aac", "aiff", "caf"],
+  "audio-convert": ["wav", "flac", "mp3", "opus", "m4a", "alac", "aac", "aiff", "caf"],
   "video-convert": ["mp4", "mov", "m4v", "webm", "mkv", "gif"],
   "document-convert": ["pdf", "docx", "odt", "html", "md", "txt", "rtf"],
   "slides-convert": ["pdf", "docx", "odt", "html", "md", "txt", "rtf"],
   "ebook-convert": ["pdf", "docx", "odt", "html", "md", "txt", "rtf"],
-  "video-audio": ["wav", "flac", "m4a", "alac", "aac", "aiff", "caf"],
+  "video-audio": ["wav", "flac", "mp3", "opus", "m4a", "alac", "aac", "aiff", "caf"],
   "sheet-convert": ["xlsx", "csv", "tsv", "json", "html", "md", "pdf", "docx", "odt", "txt"],
   "data-convert": ["json", "jsonl", "yaml", "toml", "xml", "csv", "tsv", "xlsx", "html", "md"],
   "archive-convert": ["zip", "7z", "tar", "tar.gz", "tar.bz2", "tar.xz"],
@@ -137,16 +137,16 @@ function fileRoute(from: string | undefined, to: string | undefined, text: strin
   if (fx === "rar" || tx === "rar") return { notice: "RAR isn't supported: its licence doesn't fit Filewirl's. Filewirl opens ZIP, 7Z, TAR, GZ, BZ2 and XZ." };
   if (fx === "doc" || fx === "ppt") return { notice: `Older .${fx} files can't be read yet. Save them as ${fx === "doc" ? "DOCX" : "PPTX"} first, then convert.` };
   if ((fx === "key" || fx === "numbers") && !/\bpage numbers\b/.test(text)) return { notice: "Keynote and Numbers files can't be read yet. Export them as PowerPoint or Excel first." };
-  const noMp3 = (tool: string) => ({ intent: { id: tool, boost: 9 }, notice: `Saving ${tx!.toUpperCase()} isn't available yet. M4A (AAC) is small and plays everywhere.` });
+  const noMp3 = (tool: string) => ({ intent: { id: tool, boost: 9 }, notice: `Saving ${tx!.toUpperCase()} isn't available. MP3 and Opus are small and play almost everywhere.` });
   if (fk === "video") {
-    if (tk === "audio") return ["mp3", "ogg", "opus", "wma"].includes(tx!) ? noMp3("video-audio") : { intent: target("video-audio", tx === "aac" ? "m4a" : tx) };
+    if (tk === "audio") return ["ogg", "wma"].includes(tx!) ? noMp3("video-audio") : { intent: target("video-audio", tx === "aac" ? "m4a" : tx) };
     if (to === "gif") return { intent: { id: "video-convert", summary: "To GIF", boost: 10, params: { format: "gif" } } };
     if (tk === "image") return { intent: { id: "video-frames", boost: 10 } };
     if (tk === "video" || !to) return SAVES["video-convert"].includes(tx ?? "mp4") || !to ? { intent: target("video-convert", tx) } : { intent: { id: "video-convert", boost: 9 }, notice: `Saving ${tx!.toUpperCase()} video isn't available yet. Filewirl saves MP4, MOV, M4V, WebM, MKV and GIF.` };
   }
   if (tk === "video") return { intent: target("video-convert", tx) };
   if (fk === "audio" || tk === "audio") {
-    if (tk === "audio" && ["mp3", "ogg", "opus", "wma"].includes(tx!)) return noMp3("audio-convert");
+    if (tk === "audio" && ["ogg", "wma"].includes(tx!)) return noMp3("audio-convert");
     return { intent: target("audio-convert", tk === "audio" ? tx : undefined) };
   }
   if (fk === "archive" || tk === "archive") {
