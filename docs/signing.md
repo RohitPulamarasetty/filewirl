@@ -5,35 +5,26 @@ What the owner has to apply for, buy or configure. Facts were checked on
 **Unconfirmed** marks anything not established. Never commit a private key,
 certificate, password or token.
 
-## Your steps for in-app updates
+## In-app update key
 
-About five minutes, free. Nothing here needs to be shared with anyone.
+Done: the Ed25519 key pair exists, `apps/studio/src-tauri/updater/filewirl-update.pub` is committed, and `UPDATE_SIGNING_KEY` and `UPDATE_SIGNING_PASSWORD` are Actions secrets. Keep an offline backup of the key and password. A build without the public key can never update itself. `scripts/setup-update-key.sh` documents how a key is made; never regenerate it, because installed apps trust this one.
 
-1. `brew install minisign`
-2. In your checkout: `scripts/setup-update-key.sh`. Choose a password when asked.
-3. Run the two `gh secret set` commands it prints.
-4. Commit the `.pub` file it wrote, and back up `~/filewirl-update.key`.
+## Release sequence
 
-v0.3.0 can ship without this as a manual download. A build without the public
-key can never update itself, so people on it move to the next version by hand.
-The script has not been run against a real minisign yet.
-
-## Release sequence for 0.3.0
-
-1. Owner: generate the key and set the two secrets (above); commit the `.pub`.
+1. Owner (done): generate the key and set the two secrets (above); commit the `.pub`.
 2. Merge to main. Run **Desktop packages** on main with `profile=open` (Windows, Linux; creates draft `candidate-<sha>`).
-3. Run **Release (draft)** on the same commit with `release=0.3.0` and `media_engine` ticked (macOS DMG and update archive; creates draft `v0.3.0`).
-4. Run **Release (add Windows and Linux)** with `release=0.3.0` and `candidate=candidate-<sha>`. It refuses mismatched commits, signs the Windows installer and Linux AppImage, writes one `latest.json` and one `SHA256SUMS.txt`, and uploads them to the draft.
-5. Install each platform from the draft, then publish it as a pre-release and run `scripts/make-downloads-json.py v0.3.0` for the website.
+3. Run **Release (draft)** on the same commit with `release=<version>` and `media_engine` ticked (macOS DMG and update archive; creates draft `v<version>`).
+4. Run **Release (add Windows and Linux)** with `release=<version>` and `candidate=candidate-<sha>`. It refuses mismatched commits, signs the Windows installer and Linux AppImage, writes one `latest.json` and one `SHA256SUMS.txt`, and uploads them to the draft.
+Run the joining workflow from the commit that was built: if main has moved (bot commits update the website counters), dispatch it from a temporary branch at that commit. Write `docs/release-notes-<version>.md` first; it becomes the release notes and the update feed notes.
+5. Install each platform from the draft, then publish it as a pre-release and run `scripts/make-downloads-json.py v<version>` for the website.
 
 Without the key, steps 3 and 4 still work: no feed is written and the notes say updates are by hand.
 
 ## Where things stand
 
-- Published releases are two macOS previews, ad-hoc signed and not notarized.
-- The repository has no Actions secrets, `release.yml` has never run, and
-  `apps/studio/src-tauri/updater/filewirl-update.pub` is still a placeholder.
-- Windows and Linux packages are unsigned internal CI artifacts.
+- Releases 0.3.0 and 0.3.1 are public pre-releases for macOS (universal DMG, ad-hoc signed, not notarized), Windows (unsigned NSIS installer) and Linux (unsigned AppImage, DEB, RPM).
+- The update signing key exists; its public half is committed and the private key and password are Actions secrets. Feeds are signed with it and checked against the committed key before publishing.
+- No Apple, SignPath or Linux GPG credentials exist yet.
 
 ## Order of work
 

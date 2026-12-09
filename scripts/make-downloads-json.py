@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rewrite website/downloads.json from a published GitHub release.
 
-    scripts/make-downloads-json.py v0.3.0
+    scripts/make-downloads-json.py v0.3.1
 
 Sizes and SHA-256 values come from the release's own asset records (GitHub
 computes the digest at upload), so the download page cannot drift from what is

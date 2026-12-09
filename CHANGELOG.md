@@ -4,7 +4,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
-Version 0.3.0 preview, not yet released.
+Version 0.3.1 preview.
+
+- The macOS About box shows the real version; one `VERSION` file drives every manifest.
+- Styled macOS disk image; simplified install guide ([installation](docs/installation.md)); install script no longer touches quarantine attributes.
+- Menu-bar icon is a solid mark; "WebP compression" setting row wraps in narrow panels.
+- Release workflow takes its notes from `docs/release-notes-<version>.md`; superseded development notes removed.
+
+Version 0.3.0 preview.
 
 ### Added
 - PDF watermarks and page numbers are previewed on the page before saving.

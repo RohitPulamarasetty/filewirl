@@ -86,15 +86,15 @@ Audio and video formats depend on the build and the operating system. The [featu
 
 ## Download
 
-Filewirl 0.3.0 is a preview for all three systems: [download it from the website](https://filewirl.vercel.app/download), which picks the right file for your computer, or take a file straight from the [release](https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.3.0). Checksums are in `SHA256SUMS.txt` beside the files.
+Filewirl 0.3.1 is a preview for all three systems: [download it from the website](https://filewirl.vercel.app/download), which picks the right file for your computer, or take a file straight from the [release](https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.3.1). Checksums are in `SHA256SUMS.txt` beside the files.
 
 | System | Needs | File |
 | --- | --- | --- |
-| macOS | macOS 13 or later, Apple silicon or Intel | [Universal DMG](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.3.0/Filewirl-0.3.0-macos-universal.dmg) |
-| Windows | 64-bit Windows 11 | [Installer](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.3.0/Filewirl.Studio_0.3.0_x64-setup.exe) |
-| Linux | 64-bit x86 | [AppImage](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.3.0/Filewirl.Studio_0.3.0_amd64.AppImage), [DEB](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.3.0/Filewirl.Studio_0.3.0_amd64.deb), [RPM](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.3.0/Filewirl.Studio-0.3.0-1.x86_64.rpm) |
+| macOS | macOS 13 or later, Apple silicon or Intel | [Universal DMG](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.3.1/Filewirl-0.3.1-macos-universal.dmg) |
+| Windows | 64-bit Windows 11 | [Installer](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.3.1/Filewirl.Studio_0.3.1_x64-setup.exe) |
+| Linux | 64-bit x86 | [AppImage](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.3.1/Filewirl.Studio_0.3.1_amd64.AppImage), [DEB](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.3.1/Filewirl.Studio_0.3.1_amd64.deb), [RPM](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.3.1/Filewirl.Studio-0.3.1-1.x86_64.rpm) |
 
-On a Mac, the easiest way is one command in Terminal, which installs Filewirl with no warning: `curl -fsSL https://filewirl.vercel.app/install.sh | sh` (it checks the download against the published checksum; [read the script](website/install.sh) first if you like). The installers are not signed with a paid Apple or Microsoft certificate, so a DMG or installer downloaded in a browser asks for approval on first launch: on macOS the first launch says it cannot verify the app, so choose Done, then open System Settings, Privacy & Security and choose Open Anyway (macOS 14 or earlier: Control-click the app and choose Open); on Windows choose More info, then Run anyway. Updates inside the app are verified against Filewirl's own signing key. Want to help test? See the [testing guide](docs/testing-guide.md).
+macOS: open the DMG and drag Filewirl into Applications. Windows: run the installer. Linux: choose the package for your distribution. Preview builds are not notarized or signed with a paid certificate, so your system may ask for approval the first time; [installation](docs/installation.md) explains why and how. Updates inside the app are verified against Filewirl's own signing key. Want to help test? See the [testing guide](docs/testing-guide.md).
 
 ## Getting started
 

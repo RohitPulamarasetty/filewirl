@@ -1,0 +1,42 @@
+## Filewirl 0.3.1 preview
+
+A stabilization release for **macOS, Windows and Linux**. Filewirl is a free, offline set of everyday file tools (images, PDFs, documents, spreadsheets, archives, audio and video) with two ways in: **Studio**, the full app, and **Wirl**, a six-position quick-action wheel for the files you have picked. Nothing is uploaded and there is no account or tracking.
+
+This is a preview. The installers are not notarized by Apple or signed with a Microsoft certificate, so your system may ask for approval on first launch (see the [install guide](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/installation.md)).
+
+### Download
+
+| System | File | Needs |
+| --- | --- | --- |
+| macOS | `Filewirl-0.3.1-macos-universal.dmg` | macOS 13 or later, Apple silicon or Intel |
+| Windows | `Filewirl.Studio_0.3.1_x64-setup.exe` | 64-bit Windows 11 (Windows 10 is untested) |
+| Linux | `Filewirl.Studio_0.3.1_amd64.AppImage`, `.deb` or `.rpm` | 64-bit x86; WebKitGTK 4.1 for the DEB and RPM (the AppImage bundles it) |
+
+Check a download against `SHA256SUMS.txt`.
+
+- **macOS:** open the DMG and drag Filewirl into Applications.
+- **Windows:** run the installer and follow the steps.
+- **Linux:** choose the package for your distribution and install it.
+
+### What changed since 0.3.0
+
+- The menu-bar About box now shows the real version (it said 0.1.0) and describes the app as it is; the version is stamped from one place across the project.
+- The macOS disk image has a styled window: where to drag the app, and the first-launch steps.
+- The menu-bar icon is a solid mark that is easy to see.
+- The "WebP compression" setting row no longer collides with its dropdown in narrow panels.
+- A one-command install script for macOS, and a simplified install description.
+- Repository and documentation cleanup; superseded development notes removed.
+
+### Known limitations
+
+- Not notarized or signed with a paid certificate. In-app updates are verified against Filewirl's own signing key: macOS, the Windows installer and the Linux AppImage can update themselves; DEB and RPM installs are told about new versions and update through your package manager.
+- The media engine is the open-formats build: it cannot read or write H.264, HEVC or AAC video and sound. On macOS, Apple's own converter still handles MP4, MOV, M4V and M4A. On Windows and Linux, convert such files first.
+- Windows and Linux were installed, run, processed, upgraded and uninstalled by automated tests on clean machines, but not by hand on every desktop. Wirl's file-manager menus, drag and drop, notifications and multi-monitor placement need real-world reports (see the [testing guide](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/testing-guide.md)).
+- Linux: Ubuntu 22.04 and Fedora 42 images; Wayland and ARM are untested.
+- No AI or OCR features.
+
+### Licences and source
+
+Filewirl is Apache-2.0. The media engine is a separate program built from FFmpeg 8.1.4 (LGPL 2.1 or later), LAME 3.100 (LGPL), Opus 1.5.2 (BSD) and libvpx 1.15.2 (BSD with patent grant). The exact sources, checksums and build script are attached as `media-engine-sources.tar.gz`; you may replace `filewirl-media` with your own build of the same sources. All notices are under Settings, About, and in `THIRD_PARTY_NOTICES.md`.
+
+Found a problem? Use [Tester feedback](https://github.com/RohitPulamarasetty/filewirl/issues/new?template=tester_feedback.yml) or [Bug report](https://github.com/RohitPulamarasetty/filewirl/issues/new?template=bug_report.yml). Please do not attach private files.
