@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "availability": "Every tool listed here works in the latest Filewirl code. The Mac download currently available is older and includes fewer of them; the next release adds the rest.",
+  "availability": "Every tool listed here is in Filewirl 0.3.0 for macOS, Windows and Linux, unless its badge says Planned. Tools that depend on the system, such as HEIC and MP4 on macOS, say so.",
   "statuses": {
-    "source": "Working in source",
+    "source": "In 0.3.0",
     "development": "In development",
     "planned": "Planned"
   },
@@ -25,7 +25,7 @@
         {
           "id": "image-svg-rasterize",
           "name": "SVG to images",
-          "description": "Current source builds rasterize self-contained static SVG to PNG, WebP and other raster outputs at natural dimensions. External resources, embedded images, scripts and animation are rejected. Text uses the bundled font; outline lettering for exact fidelity. Not included in preview.2.",
+          "description": "Rasterize self-contained static SVG to PNG, WebP and other raster outputs at natural dimensions. External resources, embedded images, scripts and animation are rejected. Text uses the bundled font; outline lettering for exact fidelity.",
           "status": "source",
           "icon": "image",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-image-svg-rasterize\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0284c7\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-image-svg-rasterize)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"5.6\" width=\"14.4\" height=\"12.8\" rx=\"2.2\" fill=\"#fff\" fill-opacity=\".3\" stroke=\"none\" /> <path d=\"m5.4 16.6 4.2-4.4 3 3 2.2-2.2 3.8 3.8\" /> <circle cx=\"15.2\" cy=\"9.4\" r=\"1.6\" fill=\"#fff\" stroke=\"none\" /></g></svg>",
@@ -288,7 +288,7 @@
         {
           "id": "pdf-from-images",
           "name": "Images to PDF",
-          "description": "Current source builds combine supported static JPEG, PNG, WebP, TIFF, BMP, ICO, GIF and self-contained SVG into a PDF, or individual PDFs. Reorder/rotate images, choose paper, margins and fit, grids and page numbers. Lossless sRGB pixels/alpha by default; optional JPEG quality. Source EXIF/GPS omitted. Newer than preview.2; existing PDF input is not supported here.",
+          "description": "Combine supported static JPEG, PNG, WebP, TIFF, BMP, ICO, GIF and self-contained SVG into a PDF, or individual PDFs. Reorder/rotate images, choose paper, margins and fit, grids and page numbers. Lossless sRGB pixels/alpha by default; optional JPEG quality. Source EXIF/GPS omitted.",
           "status": "source",
           "icon": "pdf",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-pdf-from-images\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#d92d20\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-pdf-from-images)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8.5 4.8h5.2l3.8 3.8v10.1a.9.9 0 0 1-.9.9H8.5a.9.9 0 0 1-.9-.9V5.7a.9.9 0 0 1 .9-.9Z\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M13.5 4.9v3.9h3.9\" stroke=\"#d92d20\" stroke-width=\"1.2\" /> <rect x=\"4.4\" y=\"11.6\" width=\"10.6\" height=\"5.6\" rx=\"1.4\" fill=\"#d92d20\" stroke=\"#fff\" stroke-width=\"1.2\" /> <path d=\"M6.4 15.8v-2.8h1a.9.9 0 0 1 0 1.8h-1M9.6 15.8V13h.6a1.4 1.4 0 0 1 0 2.8ZM13.6 13h-1.4v2.8M12.2 14.4h1.1\" stroke-width=\"1\" /></g></svg>",
@@ -297,7 +297,7 @@
         {
           "id": "pdf-to-images",
           "name": "PDF to images",
-          "description": "Current source builds save chosen pages as PNG or JPEG at 72, 150 or 300 ppi, drawn offline with the bundled renderer. Several pages go into a new folder; the PDF and existing files are never replaced.",
+          "description": "Save chosen pages as PNG or JPEG at 72, 150 or 300 ppi, drawn offline with the bundled renderer. Several pages go into a new folder; the PDF and existing files are never replaced.",
           "status": "source",
           "icon": "pdf-images",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-pdf-to-images\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#9f1239\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-pdf-to-images)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.6\" y=\"4.8\" width=\"7.4\" height=\"9.4\" rx=\"1.1\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M6.4 8h3.8M6.4 10.4h2.6\" stroke=\"#9f1239\" stroke-width=\"1.3\" /> <rect x=\"10.6\" y=\"10.4\" width=\"8.8\" height=\"8.8\" rx=\"1.6\" stroke-opacity=\".85\" /> <path d=\"m11.4 17.8 2.6-2.8 1.8 1.8 1.2-1.2 1.8 1.8\" /> <circle cx=\"16.8\" cy=\"13\" r=\".9\" fill=\"#fff\" stroke=\"none\" /></g></svg>",
@@ -966,7 +966,7 @@
         {
           "id": "flow-palette",
           "name": "Search and command palette",
-          "description": "Current source builds: describe a task on Home or press ⌘K / Ctrl K anywhere (“png to jpg”, “under 200 KB”, “delete pages 2 to 5”). Search runs offline with fixed rules, no AI service, and opens the matching tool with those settings for review. Not in preview.2.",
+          "description": "Describe a task on Home or press ⌘K / Ctrl K anywhere (“png to jpg”, “under 200 KB”, “delete pages 2 to 5”). Search runs offline with fixed rules, no AI service, and opens the matching tool with those settings for review.",
           "status": "source",
           "icon": "keyboard",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-flow-palette\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#334155\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-flow-palette)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.4\" y=\"7\" width=\"15.2\" height=\"10\" rx=\"2\" fill=\"#fff\" fill-opacity=\".3\" /> <path d=\"M7.4 10h.2M10.4 10h.2M13.4 10h.2M16.4 10h.2M7.4 12.6h.2M16.4 12.6h.2M10 14.4h4\" stroke-width=\"1.8\" /></g></svg>",
@@ -975,8 +975,8 @@
         {
           "id": "flow-context",
           "name": "Contextual Wirl",
-          "description": "Native macOS image actions. Preview.2 offers experimental Shift-drag; current source builds also offer experimental Automatic mode. Global gestures remain opt-in and need physical file-manager acceptance.",
-          "status": "development",
+          "description": "A six-position wheel: five actions chosen for your files, plus More tools, which opens Studio with the same files loaded. On macOS it opens from the menu bar, optionally while you drag; on Windows and Linux it opens from file-manager menus and the launcher. Finder dragging and the Windows and Linux menus are new in this preview and still being tested on real desktops.",
+          "status": "source",
           "icon": "drop",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-flow-context\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#6366f1\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-flow-context)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"11\" width=\"14.4\" height=\"8\" rx=\"2\" stroke-opacity=\".6\" stroke-dasharray=\"2 2\" /> <path d=\"M12 4.6v8.6m-3.2-3.2 3.2 3.2 3.2-3.2\" stroke-width=\"1.9\" /></g></svg>",
           "short": "Quick actions right beside your files."
@@ -984,8 +984,8 @@
         {
           "id": "flow-drop",
           "name": "Native drag and drop",
-          "description": "File chooser and registered file-URL drop handling. Current source builds accept images and PDFs together on Home and group them by type; unsupported files are named, not silently dropped. Finder acceptance testing pending.",
-          "status": "development",
+          "description": "File chooser and drag and drop into Studio. Images and PDFs together on Home are grouped by type, and unsupported files are named, not silently dropped.",
+          "status": "source",
           "icon": "drop",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-flow-drop\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#6366f1\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-flow-drop)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"11\" width=\"14.4\" height=\"8\" rx=\"2\" stroke-opacity=\".6\" stroke-dasharray=\"2 2\" /> <path d=\"M12 4.6v8.6m-3.2-3.2 3.2 3.2 3.2-3.2\" stroke-width=\"1.9\" /></g></svg>",
           "short": "Drop files anywhere to start."
@@ -993,8 +993,8 @@
         {
           "id": "flow-shortcuts",
           "name": "Keyboard controls",
-          "description": "Native Wirl keyboard selection and cancellation. Global shortcuts are planned.",
-          "status": "development",
+          "description": "Keyboard selection in Wirl (arrow keys, 1 to 6, Enter, Esc) and cancellation. Global shortcuts are planned.",
+          "status": "source",
           "icon": "keyboard",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-flow-shortcuts\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#334155\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-flow-shortcuts)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.4\" y=\"7\" width=\"15.2\" height=\"10\" rx=\"2\" fill=\"#fff\" fill-opacity=\".3\" /> <path d=\"M7.4 10h.2M10.4 10h.2M13.4 10h.2M16.4 10h.2M7.4 12.6h.2M16.4 12.6h.2M10 14.4h4\" stroke-width=\"1.8\" /></g></svg>",
           "short": "Drive everything from the keyboard."
@@ -1002,8 +1002,8 @@
         {
           "id": "flow-manager",
           "name": "File-manager integration",
-          "description": "macOS Finder Service is implemented; interactive acceptance testing pending.",
-          "status": "development",
+          "description": "macOS Finder Quick Action, Windows Explorer context menu and Send to, and Nautilus and Dolphin menus on Linux. Being tested on real desktops.",
+          "status": "source",
           "icon": "folder",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-flow-manager\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#d97706\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-flow-manager)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.8 7.4a1.6 1.6 0 0 1 1.6-1.6h3.4l1.8 2h6a1.6 1.6 0 0 1 1.6 1.6v7.8a1.6 1.6 0 0 1-1.6 1.6H6.4a1.6 1.6 0 0 1-1.6-1.6Z\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M9.4 13.2h5.2\" stroke=\"#d97706\" stroke-width=\"1.5\" /></g></svg>",
           "short": "Filewirl actions in Finder."
@@ -1011,8 +1011,8 @@
         {
           "id": "flow-tray",
           "name": "System tray and menu bar",
-          "description": "Native macOS menu-bar entry point; Wirl for Windows and Linux is in development.",
-          "status": "development",
+          "description": "Native macOS menu-bar entry point. Windows and Linux open Wirl from file-manager menus instead; there is no tray icon.",
+          "status": "source",
           "icon": "menubar",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-flow-tray\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#64748b\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-flow-tray)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.6\" y=\"5.4\" width=\"14.8\" height=\"13.2\" rx=\"2\" stroke-opacity=\".55\" /> <path d=\"M4.8 8.8h14.4\" /> <rect x=\"11.6\" y=\"10.6\" width=\"6.4\" height=\"6\" rx=\"1.2\" fill=\"#fff\" stroke=\"none\" /></g></svg>",
           "short": "Always one click away in the menu bar."
@@ -1020,7 +1020,7 @@
         {
           "id": "flow-studio",
           "name": "Studio workspace",
-          "description": "Current source builds: a Home that starts from search or a drop, All tools, favourites, recent tools and local History, with previews, settings and batches in each workspace.",
+          "description": "A Home that starts from search or a drop, All tools, favourites, recent tools and local History, with previews, settings and batches in each workspace.",
           "status": "source",
           "icon": "studio",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-flow-studio\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#5b5bf0\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-flow-studio)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.4\" y=\"5.6\" width=\"15.2\" height=\"12.8\" rx=\"2\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M4.8 9h14.4M9 9.2v8.8\" stroke=\"#5b5bf0\" stroke-width=\"1.3\" /> <circle cx=\"6.6\" cy=\"7.3\" r=\".6\" fill=\"#5b5bf0\" stroke=\"none\" /></g></svg>",

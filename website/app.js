@@ -115,7 +115,12 @@
       actions[index].classList.add("chosen");
       paths[index].classList.add("chosen");
       status.textContent =
-        "In the app, More tools opens every compatible tool in Filewirl Studio.";
+        "In the app, More tools opens Filewirl Studio with your files already loaded, so you never choose them again.";
+      scene.dataset.state = "ready";
+      document.querySelector("#output-name").textContent = "Opens in Studio";
+      document.querySelector("#output-type").textContent = "STUDIO";
+      document.querySelector("#output-size").textContent =
+        "Same files, same order.";
       return;
     }
     stop();

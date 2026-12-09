@@ -13,7 +13,9 @@
   <picture><img src="assets/badges/license.svg" height="24" alt="Apache 2.0"></picture>
   <picture><img src="assets/badges/offline.svg" height="24" alt="Offline first"></picture>
   <picture><img src="assets/badges/macos.svg" height="24" alt="macOS 13 or later"></picture>
-  <picture><img src="assets/badges/release.svg" height="24" alt="Latest release: 0.1.0 preview 2"></picture>
+  <picture><img src="assets/badges/windows.svg" height="24" alt="Windows 11"></picture>
+  <picture><img src="assets/badges/linux.svg" height="24" alt="Linux x64"></picture>
+  <picture><img src="assets/badges/release.svg" height="24" alt="Preview release 0.3.0"></picture>
 </p>
 
 <p align="center">
@@ -74,7 +76,7 @@ Audio and video formats depend on the build and the operating system. The [featu
 
 **Studio** is the full workspace: choose files, preview, adjust settings, run batches and check the results.
 
-**Wirl** is a six-position wheel of quick actions for the files you picked. Five positions depend on what they are, and the sixth, More tools, opens Studio with the same files loaded. On macOS it lives in the menu bar and can open while you drag; on Windows and Linux it opens from file-manager menus and is still being tested.
+**Wirl** is a six-position wheel of quick actions for the files you picked. Five positions depend on what they are, and the sixth, More tools, opens Studio with the same files loaded. On macOS it lives in the menu bar and can open while you drag; on Windows and Linux it opens from file-manager menus and the launcher. Simple conversions run straight away, and anything that needs settings opens the right Studio tool with your files already loaded.
 
 <p align="center">
   <picture>
@@ -86,13 +88,15 @@ Audio and video formats depend on the build and the operating system. The [featu
 
 ## Download
 
-| Platform | Architecture | Installer | Download |
-| --- | --- | --- | --- |
-| macOS 13+ | Apple silicon and Intel | DMG | [0.1.0 preview 2](https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.1.0-preview.2) |
-| Windows | x64 | NSIS installer | Not published yet |
-| Linux | x64 | AppImage, DEB, RPM | Not published yet |
+Filewirl 0.3.0 is a preview for all three systems: [download it from the website](https://filewirl.vercel.app/download), which picks the right file for your computer, or take a file straight from the [release](https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.3.0). Checksums are in `SHA256SUMS.txt` beside the files.
 
-On macOS, open the DMG and drag Filewirl into Applications. The preview is not notarized, so the first launch may need approval in **System Settings › Privacy & Security**. Requirements and checksums are on the [download page](https://filewirl.vercel.app/download).
+| System | Needs | File |
+| --- | --- | --- |
+| macOS | macOS 13 or later, Apple silicon or Intel | [Universal DMG](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.3.0/Filewirl-0.3.0-macos-universal.dmg) |
+| Windows | 64-bit Windows 11 | [Installer](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.3.0/Filewirl.Studio_0.3.0_x64-setup.exe) |
+| Linux | 64-bit x86 | [AppImage](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.3.0/Filewirl.Studio_0.3.0_amd64.AppImage), [DEB](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.3.0/Filewirl.Studio_0.3.0_amd64.deb), [RPM](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.3.0/Filewirl.Studio-0.3.0-1.x86_64.rpm) |
+
+The installers are not signed with a paid Apple or Microsoft certificate, so the first launch asks for approval: on macOS Control-click the app and choose Open; on Windows choose More info, then Run anyway. Updates inside the app are verified against Filewirl's own signing key. Want to help test? See the [testing guide](docs/testing-guide.md).
 
 ## Getting started
 

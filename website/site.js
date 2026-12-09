@@ -121,7 +121,7 @@ if (downloadButtons.length)
             className: "brand-icon", src: `assets/icons/${icons[p.id]}.svg`, alt: "", width: 15, height: 15, draggable: false,
           });
           const text = document.createElement("span");
-          text.append(a ? `${p.name} · ${a.architecture}` : `${p.name} in testing`);
+          text.append(a ? `${p.name} · ${a.architecture}` : `${p.name} not published yet`);
           span.append(img, text);
           return span;
         }),
