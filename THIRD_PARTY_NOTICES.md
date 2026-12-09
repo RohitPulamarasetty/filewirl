@@ -61,6 +61,17 @@ are in the inventories). ryu is used under its Apache-2.0 option. Their exact
 transitive notices are retained in both Rust inventories. PDF text uses the
 standard PDF fonts, so no font files are embedded.
 
-FLAC, AAC, Apple Lossless, AIFF and CAF encoding and video re-encoding use
-macOS's own `afconvert` and `avconvert`. No audio or video encoder is bundled
-or distributed with Filewirl.
+On macOS, AAC, Apple Lossless, AIFF and CAF encoding and MP4 re-encoding use
+the system's own `afconvert` and `avconvert`.
+
+Video and some audio formats (MP3, Opus, WebM/VP9) are written by
+`filewirl-media`, a separate program installed beside Filewirl. It is a minimal
+build of FFmpeg 8.1.4 (LGPL 2.1 or later) with LAME 3.100 (LGPL 2 or later),
+Opus 1.5.2 (BSD) and libvpx 1.15.2 (BSD with the WebM patent grant). It is
+built without GPL or non-free parts, network support, H.264, HEVC and AAC.
+The program is an ordinary file next to the application and can be replaced by
+your own build of the same sources. The exact versions, checksums and build
+recipe are in `scripts/build-media-engine.sh`; licence texts and the exact
+configure line ship in the `licenses` folder beside the engine. See
+`assets/licenses/MEDIA-ENGINE.md`. Corresponding source is published with every
+release that contains the engine.
