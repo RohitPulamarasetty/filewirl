@@ -8,6 +8,11 @@
       "description": "A preview for Apple silicon and Intel Macs. It isn’t notarized by Apple yet, so macOS asks you to approve it once.",
       "unavailable": "The macOS installer is not listed yet.",
       "requirements": "Requires macOS 13 Ventura or later.",
+      "quick": {
+        "heading": "Skip the warning with one command",
+        "text": "Open Terminal and paste this. It downloads the same disk image, checks it against the published checksum, installs Filewirl into Applications and opens it, so macOS has nothing to ask.",
+        "command": "curl -fsSL https://filewirl.vercel.app/install.sh | sh"
+      },
       "install": [
         [
           "Open the disk image.",
@@ -15,7 +20,7 @@
         ],
         [
           "Approve the first launch.",
-          "macOS will say it can’t verify Filewirl: that is because the preview isn’t notarized yet, not because anything is wrong. Choose Done, open System Settings, Privacy & Security, scroll to Security and choose Open Anyway next to Filewirl, then confirm. (On macOS 14 or earlier, Control-click the app and choose Open works too.)"
+          "If you used the one-command install above, there is nothing to approve: just open it. If you used the disk image, macOS will say it can’t verify Filewirl: that is because the preview isn’t notarized yet, not because anything is wrong. Choose Done, open System Settings, Privacy & Security, scroll to Security and choose Open Anyway next to Filewirl, then confirm. (On macOS 14 or earlier, Control-click the app and choose Open works too.)"
         ],
         [
           "Choose your files.",

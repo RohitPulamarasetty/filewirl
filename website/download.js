@@ -72,6 +72,32 @@
       row.append(info, link);
       builds.append(row);
     });
+    if (ordered.length && platform.quick) {
+      const quick = el("div", "quick-install");
+      const code = el("code", "", platform.quick.command);
+      const copy = el("button", "button button-secondary button-small", "Copy");
+      copy.type = "button";
+      copy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(platform.quick.command);
+          copy.textContent = "Copied";
+        } catch {
+          const range = document.createRange();
+          range.selectNodeContents(code);
+          getSelection().removeAllRanges();
+          getSelection().addRange(range);
+          copy.textContent = "Press Cmd+C";
+        }
+        setTimeout(() => (copy.textContent = "Copy"), 2000);
+      });
+      quick.append(
+        el("b", "", platform.quick.heading),
+        el("p", "", platform.quick.text),
+        Object.assign(el("div", "quick-command"), {}),
+      );
+      quick.lastChild.append(code, copy);
+      builds.append(quick);
+    }
     const guide = ordered.length ? (platform.install ?? []) : [];
     install.hidden = !guide.length;
     document.querySelector("#install-heading").textContent = `Install on ${platform.name}`;

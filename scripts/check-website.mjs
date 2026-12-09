@@ -130,6 +130,13 @@ for (const platform of downloads.platforms) {
     );
   }
 }
+// The one-command macOS installer must fetch the release the download page lists.
+const installer = await readFile(resolve(web, "install.sh"), "utf8");
+const mac = JSON.parse(await readFile(resolve(web, "downloads.json"), "utf8")).platforms.find((p) => p.id === "macos");
+const macVersion = mac.artifacts[0].version.replace(/^v/, "");
+assert.match(installer, new RegExp(`^VERSION="${macVersion.replaceAll(".", "\\.")}"$`, "m"), "install.sh version must match the macOS download");
+assert(installer.includes("shasum -a 256") && installer.includes("SHA256SUMS.txt"), "install.sh must verify the checksum");
+assert(mac.quick.command.includes("https://filewirl.vercel.app/install.sh"));
 const samples = JSON.parse(
   await readFile(resolve(web, "samples/manifest.json"), "utf8"),
 );
