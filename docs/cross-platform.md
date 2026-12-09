@@ -30,7 +30,9 @@ use no system codec:
 The Studio app is Tauri 2 with a Svelte front end, so its interface runs on
 WebView2 (Windows) and WebKitGTK (Linux) without changes to the UI code.
 
-## macOS-only today
+## How each system differs
+
+The open-formats media engine (`filewirl-media`) ships in every public build and adds MP3, Opus and WebM (VP9) on all three systems; the routes below are what each system adds or falls back to.
 
 | Capability | macOS implementation | Windows route | Linux route |
 | --- | --- | --- | --- |

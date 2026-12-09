@@ -5,8 +5,8 @@
       "id": "macos",
       "name": "macOS",
       "icon": "assets/icons/apple.svg",
-      "description": "A developer preview for Apple silicon and Intel Macs. It isn’t notarized yet, so macOS may ask you to approve it the first time.",
-      "unavailable": "The macOS installer isn’t published yet.",
+      "description": "A preview for Apple silicon and Intel Macs. It isn’t notarized, so macOS may ask you to approve it the first time.",
+      "unavailable": "The macOS installer is not listed yet.",
       "requirements": "Requires macOS 13 Ventura or later.",
       "install": [
         [
@@ -44,17 +44,21 @@
       "id": "windows",
       "name": "Windows",
       "icon": "assets/icons/windows11.svg",
-      "description": "The Windows installer for Filewirl.",
-      "unavailable": "Filewirl for Windows x64 is in testing. There is no public installer yet; this page will list one once it is published.",
-      "requirements": "",
+      "description": "A preview for 64-bit Windows. The installer isn’t signed with a paid certificate, so SmartScreen may ask you to approve it the first time.",
+      "unavailable": "The Windows installer is not listed yet.",
+      "requirements": "Requires 64-bit Windows 11 (Windows 10 is untested). It installs for your account only and needs no administrator rights.",
       "install": [
         [
           "Run the installer.",
-          "Open the downloaded file and follow the prompts."
+          "Open the downloaded file. If SmartScreen says it protected your PC, choose More info, then Run anyway."
         ],
         [
           "Start Filewirl.",
-          "Open it from the Start menu, then drop files or search for a task."
+          "Open Filewirl Studio from the Start menu, or right-click files in File Explorer to use Wirl."
+        ],
+        [
+          "Choose your files.",
+          "Drop files or search for a task. Results are saved as new files beside the originals."
         ]
       ],
       "artifacts": [
@@ -78,17 +82,25 @@
       "id": "linux",
       "name": "Linux",
       "icon": "assets/icons/linux.svg",
-      "description": "The Linux download for Filewirl.",
-      "unavailable": "Filewirl for Linux x64 is in testing. There is no public download yet; this page will list one once it is published.",
-      "requirements": "",
+      "description": "A preview for 64-bit x86 Linux, as an AppImage, DEB or RPM. Choose the AppImage if you are unsure.",
+      "unavailable": "The Linux downloads are not listed yet.",
+      "requirements": "Requires 64-bit x86 Linux with a desktop. The AppImage carries its own web view; the DEB and RPM use your system’s WebKitGTK 4.1 (Ubuntu 22.04, Debian 12 and Fedora 38 or newer). ARM is not supported yet.",
       "install": [
         [
-          "Allow it to run.",
-          "Right-click the downloaded file, open Properties and allow it to run as a program."
+          "AppImage.",
+          "Right-click the file, open Properties and allow it to run as a program (or run chmod +x on it), then double-click it."
         ],
         [
-          "Start Filewirl.",
-          "Double-click the file, then drop files or search for a task."
+          "DEB (Debian, Ubuntu).",
+          "Run sudo apt install ./Filewirl.Studio_*_amd64.deb from the folder you downloaded it to."
+        ],
+        [
+          "RPM (Fedora, openSUSE).",
+          "Run sudo dnf install ./Filewirl.Studio-*.x86_64.rpm from that folder."
+        ],
+        [
+          "Choose your files.",
+          "Open Filewirl Studio, drop files or search for a task. Results are saved as new files beside the originals."
         ]
       ],
       "artifacts": [

@@ -47,8 +47,6 @@ I wanted one lightweight app that brings everyday file tools together, works ent
 
 ## What it does
 
-This describes the current source. The published download is an older macOS preview with fewer tools.
-
 | | Everyday jobs |
 | --- | --- |
 | Images | Convert, compress to a size, resize, crop, watermark, redact, adjust colours, combine and split |
@@ -143,7 +141,7 @@ Bug reports, ideas, code, documentation, accessibility, performance and testing 
 
 ## Where it's going
 
-The next step is a tested preview for macOS, Windows and Linux, then a stable 1.0. See the [roadmap](docs/roadmap.md) and [known gaps](docs/feature-gaps.md).
+0.3.0 is the first preview for macOS, Windows and Linux. The next release, 0.3.1, will fix what testers find and exercise the signed in-app updater against a real earlier release; a stable 1.0 follows once Windows and Linux have had real-world testing. See the [roadmap](docs/roadmap.md) and [known gaps](docs/feature-gaps.md).
 
 ## License
 
