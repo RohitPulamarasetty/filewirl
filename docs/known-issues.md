@@ -9,6 +9,7 @@ number says so; the 0.3.1 branch collects fixes until tester feedback is in.
 | Issue | Found in | Fix |
 | --- | --- | --- |
 | macOS menu-bar About box said "Development build 0.1.0" and "distribution signing are in progress" | 0.3.0 | The version is read from the app bundle (stamped from `VERSION`), and the text describes the app as it is. |
+| Menu-bar icon was faint and hard to see | 0.3.0 | The silver mark's shading made most of it translucent. The template is now a solid white mark (`scripts/build-menubar-glyph.py`). |
 | "WebP compression" label touched its dropdown in a narrow settings panel | 0.3.0 | Label and dropdown rows now wrap, so the dropdown moves under the label when both do not fit. |
 
 ## Open in 0.3.0, waiting for real-world reports
