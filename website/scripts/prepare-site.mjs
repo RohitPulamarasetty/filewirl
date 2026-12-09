@@ -57,7 +57,7 @@ const pages = [
   ["download.html", "/download", "WebPage", "Download"],
   ["about.html", "/about", "AboutPage", "About"],
 ];
-const social = `${origin}/assets/social-preview.jpg`;
+const social = `${origin}/assets/og-image.jpg`;
 const socialAlt =
   "Filewirl: all your file tools, 100% offline. Free and open source.";
 const creator = {

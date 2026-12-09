@@ -35,7 +35,7 @@ Refinements on top of that design are deliberately small: type is about 7% small
 ## Assets
 
 - **Font**: `assets/fonts/mona-sans.woff2`, the full variable Mona Sans (SIL OFL 1.1). The licence is in `assets/fonts/MonaSans-OFL.txt`.
-- **Social preview**: `assets/social-preview.jpg`, 1200×630, metadata stripped, made from the supplied PNG without modifying it.
+- **Social preview**: `assets/og-image.jpg`, 1200×630, metadata stripped, resized from the supplied 1731×909 PNG, progressive JPEG at quality 84 (about 86 KB), with the same image on every page.
 - **Screenshots**: `assets/shots/studio-{home,editor,search}-{light,dark}` in 960/1600/2560 widths, delivered with theme-aware `<picture>` elements and explicit dimensions. Only the first is high priority.
 
 ## Verified limits
