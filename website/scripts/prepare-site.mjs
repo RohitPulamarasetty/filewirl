@@ -221,7 +221,7 @@ for (const [file, path, pageType, crumb] of pages) {
     meta("name", "twitter:description", description),
     meta("name", "twitter:image", social),
     meta("name", "twitter:image:alt", socialAlt),
-    '    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />',
+    '    <link rel="apple-touch-icon" href="assets/filewirl-192.png" />',
     `    <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": graph })}</script>`,
     "    <!-- discovery:end -->",
     "",
