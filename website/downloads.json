@@ -5,7 +5,7 @@
       "id": "macos",
       "name": "macOS",
       "icon": "assets/icons/apple.svg",
-      "description": "A preview for Apple silicon and Intel Macs. It isn’t notarized, so macOS may ask you to approve it the first time.",
+      "description": "A preview for Apple silicon and Intel Macs. It isn’t notarized by Apple yet, so macOS asks you to approve it once.",
       "unavailable": "The macOS installer is not listed yet.",
       "requirements": "Requires macOS 13 Ventura or later.",
       "install": [
@@ -15,7 +15,7 @@
         ],
         [
           "Approve the first launch.",
-          "If macOS says it can’t verify Filewirl, Control-click it in Applications, choose Open, then confirm."
+          "macOS will say it can’t verify Filewirl: that is because the preview isn’t notarized yet, not because anything is wrong. Choose Done, open System Settings, Privacy & Security, scroll to Security and choose Open Anyway next to Filewirl, then confirm. (On macOS 14 or earlier, Control-click the app and choose Open works too.)"
         ],
         [
           "Choose your files.",
