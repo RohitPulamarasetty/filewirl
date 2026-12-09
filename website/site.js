@@ -268,15 +268,30 @@ for (const info of document.querySelectorAll(".preview-info")) {
   select(0, true);
 })();
 
-// ── GitHub stars: a same-origin file refreshed twice a day by a scheduled workflow
+// ── GitHub stars and downloads: a same-origin file refreshed by a scheduled workflow
+// (twice a day and on every release). Visitors never contact GitHub. A missing,
+// malformed or implausible number simply leaves that counter out.
 (() => {
-  const label = document.querySelector("[data-star-label]");
-  if (!label) return;
+  const stars = document.querySelector("[data-star-label]");
+  const downloads = document.querySelector("[data-count-downloads]");
+  if (!stars && !downloads) return;
+  const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+  const valid = (n) => Number.isSafeInteger(n) && n >= 1 && n <= 1e9;
+  const count = (n, one, many) => `${compact.format(n)} ${n === 1 ? one : many}`;
   fetch("github-stats.json")
     .then((r) => (r.ok ? r.json() : Promise.reject()))
-    .then(({ stars }) => {
-      if (!Number.isSafeInteger(stars) || stars < 1 || stars > 1e7) return;
-      label.textContent = `${new Intl.NumberFormat("en").format(stars)} ${stars === 1 ? "star" : "stars"} on GitHub`;
+    .then((data) => {
+      if (stars && valid(data.stars)) {
+        const more = document.createElement("span");
+        more.className = "pill-more";
+        more.textContent = " on GitHub";
+        stars.replaceChildren(count(data.stars, "star", "stars"), more);
+      }
+      if (downloads && valid(data.downloads)) {
+        downloads.textContent = count(data.downloads, "download", "downloads");
+        downloads.title = `${new Intl.NumberFormat("en").format(data.downloads)} installer downloads from GitHub releases, all versions`;
+        for (const el of document.querySelectorAll("[data-count-sep], [data-count-icon], [data-count-downloads]")) el.removeAttribute("hidden");
+      }
     })
     .catch(() => {});
 })();

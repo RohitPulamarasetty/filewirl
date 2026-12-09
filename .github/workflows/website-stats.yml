@@ -1,10 +1,13 @@
 name: Website stats
-# Refreshes the GitHub star count shown on the website twice a day. The site
-# reads website/github-stats.json from its own origin, so visitors never
-# contact GitHub. A commit is made only when the count changes.
+# Refreshes the GitHub star count and the all-time installer download count shown
+# on the website, twice a day and whenever a release is published. The site reads
+# website/github-stats.json from its own origin, so visitors never contact GitHub
+# and no token reaches the browser. A commit is made only when a number changes.
 on:
   schedule:
     - cron: "17 5,17 * * *"
+  release:
+    types: [published]
   workflow_dispatch:
 permissions:
   contents: write
@@ -12,27 +15,24 @@ concurrency:
   group: website-stats
   cancel-in-progress: false
 jobs:
-  stars:
+  counts:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: main
-      - name: Read the star count
+      - name: Read the star and download counts
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          stars=$(gh api "repos/${GITHUB_REPOSITORY}" --jq .stargazers_count)
-          case "$stars" in ''|*[!0-9]*) echo "Unexpected star count: $stars"; exit 1 ;; esac
-          printf '{\n  "repository": "%s",\n  "stars": %s\n}\n' "$GITHUB_REPOSITORY" "$stars" > website/github-stats.json
+        run: python3 scripts/make-website-stats.py
       - name: Commit when it changed
         run: |
           if git diff --quiet -- website/github-stats.json; then
-            echo "Star count unchanged."
+            echo "Counts unchanged."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add website/github-stats.json
-          git commit -m "Update the website star count"
+          git commit -m "Update the website star and download counts"
           git push origin HEAD:main

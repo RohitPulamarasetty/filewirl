@@ -641,6 +641,16 @@ try {
     await ghPage.goto(base);
     await ready(ghPage);
     await ghPage.locator("[data-star-label]").filter({ hasText: /star/ }).waitFor();
+    const downloadsText = await ghPage.locator("[data-count-downloads]").filter({ hasText: /download/ }).textContent();
+    assert.match(downloadsText, /^\d[\d.,]*[KM]? downloads?$/, "Download counter reads like 32 downloads or 1.2K downloads");
+    assert.equal(await ghPage.locator("[data-count-icon]").isVisible(), true);
+    // Both counters share one pill, one line height and one text style.
+    const sameLine = await ghPage.evaluate(() => {
+      const a = document.querySelector("[data-star-label]").getBoundingClientRect();
+      const b = document.querySelector("[data-count-downloads]").getBoundingClientRect();
+      return Math.abs(a.top + a.height / 2 - (b.top + b.height / 2)) < 2;
+    });
+    assert.ok(sameLine, "Stars and downloads sit on one line");
     assert.equal(await ghPage.locator(".nav-releases").getAttribute("target"), "_blank");
     assert.equal(await ghPage.locator(".nav-releases").textContent(), "Releases");
     assert.equal(await ghPage.locator("[data-status-pill]").getAttribute("href"), "https://github.com/RohitPulamarasetty/filewirl");
@@ -651,6 +661,29 @@ try {
     assert.deepEqual(unsafe, [], "External links open in a new tab with noopener");
     assert.deepEqual(outside, [], "Star count comes from this site, not GitHub");
     await gh.close();
+    // Large numbers are shortened, a failed or malformed file leaves the counters out, and nothing breaks.
+    for (const [label, body, want] of [
+      ["large", JSON.stringify({ stars: 1234, downloads: 10500 }), ["1.2K stars on GitHub", "10.5K downloads"]],
+      ["one", JSON.stringify({ stars: 1, downloads: 1 }), ["1 star on GitHub", "1 download"]],
+      ["zero downloads", JSON.stringify({ stars: 5, downloads: 0 }), ["5 stars on GitHub", null]],
+      ["malformed", "not json", ["Star on GitHub", null]],
+      ["fail", null, ["Star on GitHub", null]],
+    ]) {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, colorScheme: "dark" });
+      const page = await ctx.newPage();
+      await page.route("**/github-stats.json", (route) => (body === null ? route.abort() : route.fulfill({ body, contentType: "application/json" })));
+      await page.goto(base);
+      await ready(page);
+      await page.waitForTimeout(400);
+      assert.equal((await page.locator("[data-star-label]").textContent()).trim(), want[0], `stars: ${label}`);
+      const dl = page.locator("[data-count-downloads]");
+      if (want[1]) assert.equal((await dl.textContent()).trim(), want[1], `downloads: ${label}`);
+      else assert.equal(await dl.isVisible(), false, `downloads hidden: ${label}`);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.ok(overflow <= 0, `no sideways scroll on a phone: ${label}`);
+      await ctx.close();
+    }
+    checks.push("Stars and downloads counters share one pill, shorten large numbers and fail quietly");
     // The demonstration shows a different action on every run.
     const demo = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
     const demoPage = await demo.newPage();
