@@ -284,6 +284,24 @@ fn trim_args(ctx: &Context) -> Vec<String> {
     args
 }
 
+/// Copy a WebM or MKV without its sound; the picture is not re-encoded.
+pub(crate) fn drop_sound(ctx: &Context, input: &Path, output: &Path) -> Result<(), Error> {
+    // The staged file has no extension, so the container is named.
+    let container = match super::detect_format(input)?.as_str() {
+        "webm" => "webm",
+        _ => "matroska",
+    };
+    let options = ["-map", "0", "-map", "-0:a", "-c", "copy", "-f", container].map(String::from);
+    let (seconds, _) = source(input);
+    encode(ctx, &[(Vec::new(), input)], &options, output, seconds)?;
+    let facts = describe(output).ok_or(Error::InvalidOutput)?;
+    let has = |what: &str| facts.iter().any(|(label, _)| label.starts_with(what));
+    if !has("Video") || has("Audio") {
+        return Err(Error::InvalidOutput);
+    }
+    Ok(())
+}
+
 /// Run an encode, reporting how far through the source it is.
 fn encode(
     ctx: &Context,
@@ -972,6 +990,45 @@ mod tests {
         ["-c:v", video, "-pix_fmt", "yuv420p", "-b:v", "400k"]
             .map(String::from)
             .to_vec()
+    }
+
+    #[test]
+    fn webm_loses_its_sound_without_re_encoding() {
+        let Some(engine) = media_engine() else {
+            return;
+        };
+        if !engine_encoders(&engine).iter().any(|e| e == "libvpx-vp9") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("clip.webm");
+        let sound = dir.path().join("tone.wav");
+        // One second of silence: 8 kHz, mono, 16-bit.
+        let mut wav = b"RIFF\xa4\x3e\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data\x80\x3e\0\0".to_vec();
+        wav.resize(wav.len() + 16_000, 0);
+        std::fs::write(&sound, wav).unwrap();
+        let frame = dir.path().join("frame.png");
+        image::RgbImage::new(64, 64).save(&frame).unwrap();
+        assert!(
+            std::process::Command::new(&engine)
+                .args(["-v", "error", "-loop", "1", "-t", "1", "-i"])
+                .arg(&frame)
+                .arg("-i")
+                .arg(&sound)
+                .args(["-c:v", "libvpx-vp9", "-c:a", "libopus", "-shortest"])
+                .arg(&source)
+                .status()
+                .unwrap()
+                .success()
+        );
+        use crate::files::tests_support::{request, run};
+        let mut job = request("video-mute", vec![source.clone()], Default::default());
+        job.output_dir = Some(dir.path().to_path_buf());
+        let done = run(&job).unwrap();
+        assert!(done.outputs[0].path != source);
+        let facts = describe(&done.outputs[0].path).unwrap();
+        assert!(facts.iter().any(|(n, _)| n == "Video"));
+        assert!(!facts.iter().any(|(n, _)| n.starts_with("Audio")));
     }
 
     #[test]

@@ -1457,7 +1457,7 @@
             <p class="help">Margins are measured on the page as you see it. Cropping hides the trimmed edges but doesn’t delete what’s in them, so don’t use it to remove private content. Protected PDFs need unlocking first.</p>
           {/if}
           {#if tool === "video-mute"}
-            <p class="help">Saves a silent copy beside the original. The picture isn’t re-encoded, so quality is unchanged and it’s quick. Works on MP4, MOV, M4V and 3GP on every computer; the sound is removed from the file, not just switched off.</p>
+            <p class="help">Saves a silent copy beside the original. The picture isn’t re-encoded, so quality is unchanged and it’s quick. Works on MP4, MOV, M4V, 3GP, WebM and MKV; the sound is removed from the file, not just switched off.</p>
           {/if}
           {#if tool === "qr-read"}
             <p class="help">Finds every QR code in each picture and saves the text. Works best with sharp, straight shots.</p>

@@ -52,7 +52,7 @@ admission rules; extensions alone do not establish a capability.
 | Same video | Trim, crop, rotate, flip | Implemented with limits | Media engine, same codec limits | Core tests |
 | Same video | Split into equal parts, join, aspect ratio | Implemented with limits | Media engine; parts and joins are re-encoded; joins fit the first video's frame and need sound in all or none | Core tests with an engine |
 | Same video | Change speed | Missing | No route | None |
-| Audio/video | Extract or remove the soundtrack | Implemented with limits | `video-audio`, `video-mute` (mute: MP4, MOV, M4V, 3GP). Replacing a soundtrack is missing | Core tests; installed engine on Windows and Linux CI |
+| Audio/video | Extract or remove the soundtrack | Implemented with limits | `video-audio`, `video-mute` (mute: MP4, MOV, M4V, 3GP; WebM and MKV with the media engine). Replacing a soundtrack is missing | Core tests; installed engine on Windows and Linux CI |
 | Video/GIF | Video to GIF, thumbnail, frames | Implemented with limits | Media engine, same codec limits | Core tests; installed engine on Windows and Linux CI |
 | Same video | Subtitle embedding/extraction, metadata removal | Missing | No bundled route | None |
 | Same video | Hardware acceleration | Missing | Requires platform/codec-specific reliability evidence | None |

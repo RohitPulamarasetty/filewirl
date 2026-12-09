@@ -15,7 +15,9 @@ use std::{
     path::Path,
 };
 
-pub(crate) const READS: &[&str] = &["mp4", "mov", "m4v", "3gp"];
+pub(crate) const READS: &[&str] = &["mp4", "mov", "m4v", "3gp", "webm", "mkv"];
+/// Containers the media engine copies; the rest are rewritten here.
+const BY_ENGINE: &[&str] = &["webm", "mkv"];
 
 /// The index of one movie may not exceed this size.
 const MAX_MOOV: u64 = 256 * 1024 * 1024;
@@ -470,16 +472,23 @@ pub(crate) fn mute(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Er
         let format = super::detect_format(input)?;
         if !READS.contains(&format.as_str()) {
             return Err(Error::CodecUnavailable(format!(
-                "{} is {}; sound can be removed from MP4, MOV, M4V and 3GP movies.",
+                "{} is {}; sound can be removed from MP4, MOV, M4V, 3GP, WebM and MKV movies.",
                 display_name(input),
                 format.to_uppercase()
             )));
         }
-        let mut stage = ctx.stage(input)?;
-        let removed = mute_file(input, stage.as_file_mut(), ctx.cancel)?;
-        let info = super::media::mp4_info(stage.path())?;
-        if !info.codec.is_empty() || info.width == 0 || info.seconds <= 0.0 {
-            return Err(Error::InvalidOutput);
+        let mut stage;
+        let mut removed = 0;
+        if BY_ENGINE.contains(&format.as_str()) {
+            stage = ctx.stage(input)?;
+            super::video::drop_sound(ctx, input, stage.path())?;
+        } else {
+            stage = ctx.stage(input)?;
+            removed = mute_file(input, stage.as_file_mut(), ctx.cancel)?;
+            let info = super::media::mp4_info(stage.path())?;
+            if !info.codec.is_empty() || info.width == 0 || info.seconds <= 0.0 {
+                return Err(Error::InvalidOutput);
+            }
         }
         if removed > 1 {
             done.notices.push(format!(

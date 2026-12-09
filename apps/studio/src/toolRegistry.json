@@ -1557,7 +1557,9 @@
       "mp4",
       "mov",
       "m4v",
-      "3gp"
+      "3gp",
+      "webm",
+      "mkv"
     ],
     "output_formats": [],
     "animation": "any"
