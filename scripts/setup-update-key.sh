@@ -15,10 +15,11 @@ if python3 "$ROOT/scripts/check-update-key.py" >/dev/null 2>&1; then
   echo 'A public key is already committed. Rotating it needs a release signed with the old key.' >&2
   exit 2
 fi
-# Newer minisign versions need -E for the Ed25519 keys Studio verifies.
-if minisign -h 2>&1 | grep -qE '(^|[[:space:]])-E([[:space:]]|$)'; then
-  minisign -G -E -f -p "$PUB" -s "$KEY"
-else
+# Ed25519 keys need -E on newer minisign (2.x). Try it first rather than guessing
+# from the help text, which differs between versions; older versions reject -E
+# before asking for anything, so falling back is safe.
+if ! minisign -G -E -f -p "$PUB" -s "$KEY"; then
+  rm -f "$KEY"
   minisign -G -f -p "$PUB" -s "$KEY"
 fi
 python3 "$ROOT/scripts/check-update-key.py"

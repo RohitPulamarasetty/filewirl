@@ -1,3 +1,2 @@
-# Filewirl update signing key: not generated yet.
-# Replace this file with the minisign public key (two lines: an "untrusted comment:" line and the base64 key).
-# Builds with this note cannot install updates; see docs/updates.md.
+untrusted comment: minisign public key A5113FD11FBD7A8B
+RWSLer0f0T8RpZ6agtCD+QdRlZ7GnAf6aV44GLNTWPx0Sx/6PEz9v871
