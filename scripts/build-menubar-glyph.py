@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Rohit Kumar Pulamarasetty
 # SPDX-License-Identifier: Apache-2.0
-"""Make the solid white menu-bar glyph (assets/brand/filewirl-template.png) and the
-website tab icons (website/assets/favicon.ico, favicon-192.png, apple-touch-icon.png).
+"""Make the solid white menu-bar glyph (assets/brand/filewirl-template.png).
 
 The silver mark has dark shading, so using its brightness as transparency made the
 menu-bar icon faint. This keeps the official logo's own shapes (the ring and the
@@ -66,35 +65,3 @@ out = Image.new("RGBA", (size, size), (255, 255, 255, 0))
 out.putalpha(final)
 out.save(ROOT / "assets/brand/filewirl-template.png", optimize=True)
 print("wrote assets/brand/filewirl-template.png")
-
-# Tab icons: the white mark on an indigo plate, so it stands out on light and dark
-# browser chrome alike instead of blending in as silver on silver or on dark.
-def plate(px, fill):
-    big = px * 4
-    top, bottom = np.array((92, 106, 244)), np.array((44, 55, 184))
-    column = (top + (bottom - top) * np.linspace(0, 1, big)[:, None]).astype("uint8")
-    base = Image.fromarray(np.repeat(column[:, None, :], big, axis=1), "RGB")
-    shape = Image.new("L", (big, big), 0)
-    ImageDraw.Draw(shape).rounded_rectangle((0, 0, big - 1, big - 1), radius=round(big * 0.22), fill=255)
-    mark = square.resize((round(big * fill),) * 2, Image.Resampling.LANCZOS)
-    layer = Image.new("L", (big, big), 0)
-    layer.paste(mark, ((big - mark.width) // 2, (big - mark.height) // 2))
-    base.paste(Image.new("RGB", (big, big), (255, 255, 255)), mask=layer)
-    result = base.convert("RGBA")
-    result.putalpha(shape)
-    return result.resize((px, px), Image.Resampling.LANCZOS)
-
-web = ROOT / "website/assets"
-fills = {16: 0.80, 24: 0.78, 32: 0.76, 48: 0.72, 64: 0.70, 128: 0.68, 256: 0.66}
-plate(256, fills[256]).save(
-    web / "favicon.ico",
-    sizes=[(n, n) for n in fills],
-    append_images=[plate(n, f) for n, f in fills.items() if n != 256],
-)
-plate(192, 0.68).save(web / "favicon-192.png", optimize=True)
-# Home-screen icons are not rounded by the page; the system rounds them.
-touch = plate(180, 0.68)
-flat = Image.new("RGB", touch.size, (44, 55, 184))
-flat.paste(touch, mask=touch.getchannel("A"))
-flat.save(web / "apple-touch-icon.png", optimize=True)
-print("wrote website tab icons")
