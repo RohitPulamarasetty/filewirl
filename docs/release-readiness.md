@@ -13,7 +13,7 @@ counted as functional verification. Details: [signing](signing.md),
 | Previews | Images, PDF pages, tables, text, data, audio, video, archive tree | No page preview for documents or slides; no watermark or page-number preview |
 | Wirl, macOS | Six fixed positions, hand-off to a named tool | Finder drag, multiple displays, permissions and hand-off by hand |
 | Wirl, Windows and Linux | Implemented; unit and browser tested | Never run on either system: window, placement, file-manager menus, single instance |
-| Notifications | Windows and Linux, with preferences | Not observed on a desktop; macOS has Wirl feedback only |
+| Notifications | Windows, Linux and macOS Studio, with preferences | Not observed on a desktop; the macOS menu-bar Wirl uses its own status panel |
 | macOS | Universal DMG built locally; engine tested; idle 132 MB, cold start 2.3 s; two-image conversion run in the Studio window | The other tools in the Studio window; Wirl by hand; Intel hardware |
 | Windows x64 | CI install, processing, uninstall and update upgrade passed | Anything in a real window |
 | Linux x64 | CI deb, AppImage, rpm processing and AppImage upgrade passed | GNOME, KDE, X11, Wayland by hand |

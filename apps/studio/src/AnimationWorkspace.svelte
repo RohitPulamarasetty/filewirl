@@ -2,6 +2,7 @@
   import { explain } from "./errors";
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
+  import OperationIcon, { operationHue } from "./OperationIcon.svelte";
   let {
     busy = $bindable(false),
     smoke = false,
@@ -54,9 +55,7 @@
   let previewIndex = $state(-1);
   let saved = $state<Saved[]>([]);
   let error = $state("");
-  let status = $state(
-    "Choose a GIF to inspect its frames and save a selected frame as PNG.",
-  );
+  let status = $state("");
   const valid = $derived(
     !!selected &&
       Number.isInteger(frame) &&
@@ -214,12 +213,24 @@
 
 <section class="heading">
   <div>
-    <p class="eyebrow">ANIMATION FRAMES</p>
-    <h1 tabindex="-1">Inspect a GIF</h1>
+    <span class="heading-icon"><OperationIcon kind="frames" size={36} /></span>
+    <h1 tabindex="-1">Extract GIF frames</h1>
     <p>Choose a frame. Keep its composited appearance in a new PNG.</p>
   </div>
-  <button class="choose" onclick={choose} disabled={busy}>+ Choose GIF</button>
+  {#if selected}<div class="selection-bar">
+      <button class="secondary" onclick={choose} disabled={busy}>Choose another GIF</button>
+    </div>{/if}
 </section>
+{#if !selected}<section class="empty tool-empty" style={`--op:${operationHue.frames}`}>
+    <div class="empty-drop">
+      <OperationIcon kind="frames" size={64} />
+      <h2>Choose a GIF</h2>
+      <p>Inspect its frames and timing. New PNGs are saved; the original stays as it is.</p>
+      <button class="choose" onclick={choose} disabled={busy}>Choose GIF</button>
+      <p class="empty-formats">GIF only · up to 200 frames, 12 million canvas pixels and 100 million composited pixels</p>
+      <p class="empty-formats">Unsupported visual extensions and colour profiles are rejected.</p>
+    </div>
+  </section>{/if}
 <div class="animation-workspace">
   {#if selected}
     <section class="animation-summary" aria-label="Animation information">
@@ -319,19 +330,6 @@
         </p>
       </section>
     </div>
-  {:else}
-    <section class="animation-empty">
-      <h2>One frame at a time</h2>
-      <p>
-        Inspect frame counts, offsets, timing and repeat settings. Extract the
-        appearance after transparency and disposal rules are applied.
-      </p>
-      <p class="help">
-        GIF only. Up to 200 frames, 12 million canvas pixels and 100 million
-        composited pixels. Unsupported visual extensions and colour profiles are
-        rejected.
-      </p>
-    </section>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <p role="status" aria-live="polite">{status}</p>
@@ -406,10 +404,6 @@
   }
   input {
     width: 90px;
-  }
-  .animation-empty {
-    max-width: 560px;
-    padding: 30px 0;
   }
   .animation-result {
     display: flex;

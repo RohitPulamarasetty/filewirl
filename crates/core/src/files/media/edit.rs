@@ -206,6 +206,7 @@ pub(crate) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
             "Choose a bitrate from 32 to 512 kbps.".into(),
         ));
     }
+    check_sample_rate(ctx.options().sample_rate, &to)?;
     for input in ctx.inputs() {
         ctx.cancel.check()?;
         let (from, _decoded) = decodable(input, ctx.cancel)?;
@@ -601,7 +602,7 @@ mod tests {
                 FileToolOptions {
                     to: Some(to.into()),
                     // Apple's AAC encoder refuses high bitrates at 8 kHz.
-                    sample_rate: Some(44_100),
+                    sample_rate: Some(if to == "opus" { 48_000 } else { 44_100 }),
                     ..Default::default()
                 },
             ))

@@ -521,7 +521,7 @@ try {
         .waitFor();
       await selectWorkspace("Animation frames");
       await page
-        .getByRole("heading", { name: "Inspect a GIF", exact: true })
+        .getByRole("heading", { name: "Extract GIF frames", exact: true, level: 1 })
         .waitFor();
       await page.keyboard.press("Control+2");
       await page.getByRole('button',{name:'Full image editor',exact:true}).click();
@@ -1973,7 +1973,7 @@ try {
       );
       await selectWorkspace("Animation frames");
       await page
-        .getByRole("button", { name: "+ Choose GIF", exact: true })
+        .getByRole("button", { name: "Choose GIF", exact: true })
         .click();
       await page
         .getByRole("heading", { name: "motion.gif", exact: true })
@@ -2523,6 +2523,55 @@ try {
         assert.deepEqual((await lastSave()).options.images, { quality: 50, max_edge: 1400 });
         assert.equal((await lastSave()).options.name, "report-compressed");
         await axe();
+        // The stamp preview places its mark with the engine's maths (pdf_stamp.rs).
+        const stamped = page.locator(".pdf-stamp-page svg text");
+        const mark = () => stamped.evaluate((t) => {
+          const [x, y, angle] = t.getAttribute("transform").match(/-?[\d.]+/g).map(Number);
+          const [, , w, h] = t.ownerSVGElement.getAttribute("viewBox").split(" ").map(Number);
+          return { x, y, angle, w, h, text: t.textContent, width: Number(t.getAttribute("textLength")), size: Number(t.getAttribute("font-size")), opacity: Number(t.getAttribute("fill-opacity")) };
+        });
+        const near = (a, b) => assert(Math.abs(a - b) < 0.01, `${a} != ${b}`);
+        await switchTool("Watermark PDF");
+        await stamped.waitFor();
+        let at = await mark();
+        const turn = (at.angle * Math.PI) / 180;
+        near(turn, -Math.atan2(at.h, at.w));
+        // The middle of the turned text sits on the middle of the page.
+        near(at.x + (Math.cos(turn) * at.width) / 2 + Math.sin(turn) * at.size * 0.35, at.w / 2);
+        near(at.y + (Math.sin(turn) * at.width) / 2 - Math.cos(turn) * at.size * 0.35, at.h / 2);
+        near(at.opacity, 0.25);
+        await chooseOption(page.getByRole("combobox", { name: "Position", exact: true }), "top_left");
+        assert(await page.getByRole("checkbox", { name: "Diagonal" }).isDisabled());
+        at = await mark();
+        assert.deepEqual([at.x, at.y, at.angle], [28, 28 + at.size * 0.75, 0]);
+        await page.getByRole("radio", { name: "Choose pages" }).check();
+        await page.getByRole("textbox", { name: "Pages", exact: true }).fill("3");
+        await page.getByText("Page 3 of 4", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "Preview previous page" }).click();
+        await page.getByText("This page isn't watermarked.", { exact: true }).waitFor();
+        assert.equal(await stamped.count(), 0);
+        await axe();
+        await noOverflow();
+        await switchTool("Add page numbers");
+        await chooseOption(page.getByRole("combobox", { name: "Style", exact: true }), "Page {n} of {total}");
+        await chooseOption(page.getByRole("combobox", { name: "Position", exact: true }), "bottom_right");
+        await page.getByRole("spinbutton", { name: "Start at" }).fill("5");
+        await page.getByRole("checkbox", { name: "Don’t number the first page" }).check();
+        // The watermark preview was left on page 2, the first one numbered here.
+        await page.getByText("Page 2 of 4", { exact: true }).waitFor();
+        at = await mark();
+        assert.equal(at.text, "Page 5 of 7");
+        near(at.x, at.w - 28 - at.width);
+        near(at.y, at.h - 28);
+        assert(at.w > at.h, "page 2 of the double is landscape");
+        await page.getByRole("spinbutton", { name: "Start at" }).fill("");
+        await page.getByText("Start numbering at a number from 0 to 1,000,000.", { exact: true }).waitFor();
+        await page.getByRole("spinbutton", { name: "Start at" }).fill("5");
+        await axe();
+        await noOverflow();
+        await page.getByRole("button", { name: "Add page numbers", exact: true }).click();
+        await page.getByRole("status").getByText("ready", { exact: false }).waitFor();
+        assert.deepEqual((await lastSave()).options.stamp, { page_numbers: { position: "bottom_right", format: "Page {n} of {total}", size: 11, start: 5, skip_first: true } });
         // Protect asks for a confirmed password and never echoes it back.
         await switchTool("Protect PDF");
         await page.getByLabel("Password", { exact: true }).fill("open sesame");

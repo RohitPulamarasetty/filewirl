@@ -1452,7 +1452,8 @@ pub(crate) fn extract_media(ctx: &Context, done: &mut FileToolCompleted) -> Resu
             }
             std::fs::write(stage.path().join(&candidate), &bytes)?;
         }
-        ctx.publish_directory(done, stage, input, &format!("{} media", stem(input)))?;
+        let folder = ctx.name_or(format!("{} media", stem(input)));
+        ctx.publish_directory(done, stage, input, &folder)?;
     }
     ctx.step("extracting", total, total);
     Ok(())
@@ -1488,7 +1489,8 @@ fn pdf_pictures(
         let name = format!("picture-{:0width$}.{}", i + 1, picture.ext);
         std::fs::write(stage.path().join(name), &picture.bytes)?;
     }
-    ctx.publish_directory(done, stage, input, &format!("{} pictures", stem(input)))?;
+    let folder = ctx.name_or(format!("{} pictures", stem(input)));
+    ctx.publish_directory(done, stage, input, &folder)?;
     Ok(())
 }
 

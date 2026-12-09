@@ -531,7 +531,7 @@ pub(crate) fn format(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         let bytes = serialize(&value, &format, pretty, indent, &mut done.notices)?;
         check(&bytes, &format)?;
         let suffix = if pretty { "formatted" } else { "minified" };
-        let name = format!("{} {suffix}", stem(input));
+        let name = ctx.name_or(format!("{} {suffix}", stem(input)));
         ctx.publish(done, &bytes, input, &format, Some(&name))?;
     }
     Ok(())
@@ -561,9 +561,15 @@ fn write_table(rows: &[Vec<String>], delim: u8) -> Result<Vec<u8>, Error> {
     w.into_inner().map_err(|_| Error::InvalidOutput)
 }
 
+/// The delimiter to write: the chosen one, else the one the chosen format
+/// calls for, keeping a CSV's own delimiter such as a semicolon.
 fn chosen_delimiter(ctx: &Context, fallback: u8) -> Result<u8, Error> {
     match ctx.options().delimiter.as_deref() {
-        None => Ok(fallback),
+        None => Ok(match ctx.target().as_deref() {
+            Some("tsv") => b'\t',
+            Some("csv") if fallback == b'\t' => b',',
+            _ => fallback,
+        }),
         Some("\\t" | "tab") => Ok(b'\t'),
         Some(d) if d.len() == 1 && d.is_ascii() && d != "\"" && d != "\n" => Ok(d.as_bytes()[0]),
         Some(_) => Err(Error::InvalidOptions(
@@ -679,7 +685,8 @@ pub(crate) fn csv_split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
                 write_table(&part, delim)?,
             )?;
         }
-        ctx.publish_directory(done, stage, input, &format!("{} parts", stem(input)))?;
+        let folder = ctx.name_or(format!("{} parts", stem(input)));
+        ctx.publish_directory(done, stage, input, &folder)?;
     }
     Ok(())
 }
@@ -718,7 +725,7 @@ pub(crate) fn csv_clean(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
             &bytes,
             input,
             ext,
-            Some(&format!("{} cleaned", stem(input))),
+            Some(&ctx.name_or(format!("{} cleaned", stem(input)))),
         )?;
         done.notices.push(format!(
             "{}: kept {} of {before} rows; removed {repeated} repeated and {empty} empty.",
@@ -765,7 +772,7 @@ pub(crate) fn text_encoding(ctx: &Context, done: &mut FileToolCompleted) -> Resu
             text.as_bytes(),
             input,
             &ext,
-            Some(&format!("{} UTF-8", stem(input))),
+            Some(&ctx.name_or(format!("{} UTF-8", stem(input)))),
         )?;
     }
     Ok(())
@@ -820,7 +827,7 @@ pub(crate) fn base64(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
                 &data,
                 input,
                 &out_ext,
-                Some(&format!("{name} decoded")),
+                Some(&ctx.name_or(format!("{name} decoded"))),
             )?;
         } else {
             let mut text = BASE64.encode(&bytes);
@@ -830,7 +837,7 @@ pub(crate) fn base64(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
                 text.as_bytes(),
                 input,
                 "txt",
-                Some(&format!("{}.base64", display_name(input))),
+                Some(&ctx.name_or(format!("{}.base64", display_name(input)))),
             )?;
         }
     }

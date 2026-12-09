@@ -68,7 +68,7 @@ def main():
             "This preview is ad-hoc signed, not Developer ID signed or notarized.\n"
             "macOS may require approval in Privacy & Security before opening it.\n"
             "Requires macOS 13 or later. Supports Apple silicon and Intel.\n"
-            "Experimental Shift-drag is opt-in. Windows/Linux installers are pending.\n\n"
+            "Experimental Shift-drag is opt-in.\n\n"
             "All processing is offline. Originals remain untouched.\n"
             "License and third-party notices are included inside the app.\n"
             "Source: https://github.com/RohitPulamarasetty/filewirl\n"

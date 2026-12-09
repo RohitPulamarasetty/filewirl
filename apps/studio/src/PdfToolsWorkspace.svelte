@@ -5,6 +5,18 @@
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { onMount, tick, untrack } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
+  import PdfStampPreview from "./PdfStampPreview.svelte";
+  import {
+    MAX_FORMAT,
+    MAX_START,
+    MAX_WATERMARK,
+    NUMBER_COLOUR,
+    WATERMARK_COLOUR,
+    pageNumberText,
+    placeMark,
+    textWidth,
+    watermarkMark,
+  } from "./pdfStamp";
   import registry from "./toolRegistry.json";
   import {
     type CompressionLevel,
@@ -707,12 +719,12 @@
     }
     if (mode === "pdf-number") {
       if (!numberFormat.includes("{n}")) return "Include {n} where the page number goes.";
-      if (numberFormat.length > 200) return "Use a shorter page number format.";
-      if (!(numberStart >= 0 && numberStart <= 1_000_000_000)) return "Start numbering at 0 or more.";
+      if ([...numberFormat].length > MAX_FORMAT) return `Use a page number format of at most ${MAX_FORMAT} characters.`;
+      if (!startValid) return "Start numbering at a number from 0 to 1,000,000.";
     }
     if (mode === "pdf-watermark") {
       if (!markText.trim()) return "Enter the watermark text.";
-      if (markText.length > 500) return "Use shorter watermark text.";
+      if ([...markText.trim()].length > MAX_WATERMARK) return `Use watermark text of at most ${MAX_WATERMARK} characters.`;
       if (markPages === "ranges" && typeof ranges === "string") return ranges;
     }
     if (mode !== "pdf-split" && mode !== "pdf-images" && !runs.length) return "Keep at least one page.";
@@ -722,6 +734,34 @@
     return "";
   });
   const numberFormat = $derived(numberStyle === "custom" ? numberCustom : numberStyle);
+  /** An emptied number field is not zero. */
+  const startValid = $derived(typeof numberStart === "number" && numberStart >= 0 && numberStart <= MAX_START);
+  /** The engine only turns a watermark that sits in the centre. */
+  const canTurn = $derived(markPosition === "center");
+  const stampsPage = $derived.by(() => {
+    if (mode === "pdf-number") {
+      const skip = skipFirst;
+      return (page: number) => !(skip && page === 1);
+    }
+    const chosen = markPages === "all" || typeof ranges === "string" ? null : ranges;
+    return (page: number) => !chosen || chosen.some(([a, b]) => page >= a && page <= b);
+  });
+  const previewMark = $derived.by(() => {
+    if (mode === "pdf-number") {
+      const [format, position, size, start, skip] = [numberFormat, numberPosition, numberSize, Math.floor(numberStart), skipFirst];
+      const count = current?.info.pages ?? 0;
+      const valid = startValid && format.includes("{n}") && [...format].length <= MAX_FORMAT;
+      return (page: number, w: number, h: number) => {
+        const text = valid ? pageNumberText(format, start, skip, page, count) : null;
+        return text === null ? null : placeMark(text, position, w, h, textWidth(text, size), size);
+      };
+    }
+    const [text, position, size, diagonal] = [markText.trim(), markPosition, markSize, markDiagonal];
+    return (_: number, w: number, h: number) =>
+      text && [...text].length <= MAX_WATERMARK
+        ? watermarkMark(text, position, diagonal, w, h, textWidth(text, size), size)
+        : null;
+  });
   const stamp = $derived(
     mode === "pdf-number"
       ? {
@@ -994,6 +1034,25 @@
           {/each}
         </ol>
         {#if parts.length > 60}<p class="help">…and {parts.length - 60} more files.</p>{/if}
+      {:else if mode === "pdf-number" || mode === "pdf-watermark"}
+        {#if current}
+          <PdfStampPreview
+            id={current.id}
+            sizes={current.info.sizes}
+            marked={stampsPage}
+            mark={previewMark}
+            colour={mode === "pdf-number" ? NUMBER_COLOUR : WATERMARK_COLOUR}
+            opacity={mode === "pdf-number" ? 1 : markOpacity / 100}
+            unmarked={mode === "pdf-number" ? "The cover isn't numbered." : "This page isn't watermarked."}
+          />
+          <p class="help">
+            {#if mode === "pdf-number"}
+              Numbers are drawn on every page of a copy{skipFirst ? ", leaving the cover unnumbered" : ""}. Text stays selectable and the original stays as it is.
+            {:else}
+              “{markText.trim() || "Your text"}” is stamped {markDiagonal && canTurn ? "diagonally " : ""}on top of {markPages === "all" ? "every page" : "the pages you choose"} of a copy. Fonts on your Mac cover most languages.
+            {/if}
+          </p>
+        {/if}
       {:else if !boardMode}
         {#if current}
           {@const [w, h, r] = current.info.sizes[0]}
@@ -1011,10 +1070,6 @@
                   Each page is drawn on your computer and saved as a {imageFormat === "png" ? "PNG" : "JPEG"} picture{outputPages > 1 ? "; several pages go into a new folder" : ""}. The PDF stays as it is.
                 </p>
                 {#if largestImage}<p class="pdf-estimate"><strong>{largestImage.w.toLocaleString()} × {largestImage.h.toLocaleString()} px</strong> {outputPages > 1 ? "largest page" : "picture"} at {dpi} ppi</p>{/if}
-              {:else if mode === "pdf-number"}
-                <p class="help">Numbers are drawn on every page of a copy{skipFirst ? ", leaving the cover unnumbered" : ""}. Text stays selectable and the original stays as it is.</p>
-              {:else if mode === "pdf-watermark"}
-                <p class="help">“{markText.trim() || "Your text"}” is stamped {markDiagonal ? "diagonally " : ""}on top of {markPages === "all" ? "every page" : "the pages you choose"} of a copy. Fonts on your Mac cover most languages.</p>
               {:else if mode === "pdf-unlock"}
                 <p class="help">{current.info.protected ? "The copy opens without a password. Your protected original stays as it is." : "This PDF isn't protected."}</p>
               {:else}
@@ -1164,20 +1219,21 @@
         {#if mode === "pdf-number"}
           <div class="input-row"><span aria-hidden="true">Style</span><ChoiceSelect label="Style" bind:value={numberStyle} options={[{ value: "{n}", label: "3" }, { value: "Page {n}", label: "Page 3" }, { value: "{n} / {total}", label: "3 / 12" }, { value: "Page {n} of {total}", label: "Page 3 of 12" }, { value: "- {n} -", label: "- 3 -" }, { value: "custom", label: "Custom…" }]} /></div>
           {#if numberStyle === "custom"}
-            <label class="input-row">Format<input bind:value={numberCustom} maxlength="200" placeholder={"Page {n} of {total}"} /></label>
-            <p class="help">{"{n}"} is the page number and {"{total}"} the number of pages.</p>
+            <label class="input-row">Format<input bind:value={numberCustom} maxlength={MAX_FORMAT} placeholder={"Page {n} of {total}"} /></label>
+            <p class="help">{"{n}"} is the page number and {"{total}"} the last number.</p>
           {/if}
           <div class="input-row"><span aria-hidden="true">Position</span><ChoiceSelect label="Position" bind:value={numberPosition} options={[...(stampPositions).map(([value, label]) => ({ value: value, label: label }))]} /></div>
           <label class="pdf-quality">Size<input type="range" min="6" max="48" bind:value={numberSize} /><output>{numberSize} pt</output></label>
-          <label class="input-row">Start at<input type="number" min="0" bind:value={numberStart} /></label>
+          <label class="input-row">Start at<input type="number" min="0" max={MAX_START} bind:value={numberStart} /></label>
           <label class="check"><input type="checkbox" bind:checked={skipFirst} /> Don’t number the first page</label>
         {/if}
         {#if mode === "pdf-watermark"}
-          <label class="input-row">Text<input bind:value={markText} maxlength="500" placeholder="DRAFT" /></label>
+          <label class="input-row">Text<input bind:value={markText} maxlength={MAX_WATERMARK} placeholder="DRAFT" /></label>
           <label class="pdf-quality">Size<input type="range" min="12" max="200" bind:value={markSize} /><output>{markSize} pt</output></label>
           <label class="pdf-quality">Opacity<input type="range" min="5" max="100" bind:value={markOpacity} /><output>{markOpacity}%</output></label>
-          <label class="check"><input type="checkbox" bind:checked={markDiagonal} /> Diagonal</label>
           <div class="input-row"><span aria-hidden="true">Position</span><ChoiceSelect label="Position" bind:value={markPosition} options={[...(stampPositions).map(([value, label]) => ({ value: value, label: label }))]} /></div>
+          <label class="check"><input type="checkbox" checked={markDiagonal && canTurn} disabled={!canTurn} onchange={(e) => (markDiagonal = e.currentTarget.checked)} /> Diagonal</label>
+          {#if !canTurn}<p class="help">Diagonal applies to the centre position only.</p>{/if}
           <div class="segmented" role="radiogroup" aria-label="Pages to watermark">
             {#each [["all", "All pages"], ["ranges", "Choose pages"]] as [value, label]}
               <label><input type="radio" name="mark-pages" {value} bind:group={markPages} />{label}</label>

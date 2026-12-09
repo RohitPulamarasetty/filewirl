@@ -2059,6 +2059,12 @@ dialog.about::backdrop {
 .tool-empty .empty-drop {
   width: min(520px, 100%);
 }
+/* Very narrow windows at larger interface sizes keep the card inside. */
+@media (max-width: 320px) {
+  .studio .tool-empty { padding-inline: var(--s-3); }
+  .tool-empty .empty-drop { padding-inline: 20px; }
+  .tool-empty .empty-drop .choose { min-width: 0; }
+}
 
 /* Breadcrumb tool switcher: the current tool doubles as a searchable menu. */
 .breadcrumb .crumb-switch {
@@ -2450,6 +2456,47 @@ h1[tabindex="-1"]:focus,
   margin: 4px 0 0;
   color: var(--muted);
   font-size: var(--t-sm);
+}
+.pdf-stamp-preview {
+  margin: 0 0 var(--s-3);
+}
+.pdf-stamp-page {
+  position: relative;
+  width: 100%;
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--hairline-strong);
+  background: #fff;
+  box-shadow: var(--elev-1);
+}
+.pdf-stamp-page img,
+.pdf-stamp-page svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.pdf-stamp-page text {
+  white-space: pre;
+}
+.pdf-stamp-preview figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+  font-size: var(--t-sm);
+  font-variant-numeric: tabular-nums;
+}
+.pdf-stamp-preview figcaption button {
+  min-width: 32px;
+  min-height: 32px;
+}
+.pdf-stamp-preview figcaption small {
+  flex-basis: 100%;
+  color: var(--muted);
+  text-align: center;
 }
 .pdf-settings fieldset {
   min-width: 0;

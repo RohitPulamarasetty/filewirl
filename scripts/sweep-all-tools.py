@@ -114,7 +114,7 @@ import math, struct, wave  # noqa: E402
 with wave.open(str(tone), "wb") as w:
     w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100)
     w.writeframes(b"".join(struct.pack("<h", int(8000 * math.sin(i / 16))) for i in range(88200)))
-clip = src / "clip.mp4"; base.video(clip, 2, (160, 90))
+clip = base.video(src / "clip.mp4", 2, (160, 90))
 gif = src / "anim.gif"
 Image.new("RGB", (80, 60), "red").save(gif, save_all=True, append_images=[Image.new("RGB", (80, 60), "blue")], duration=200, loop=0)
 originals = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in src.iterdir()}
@@ -235,11 +235,11 @@ def _():
 
 
 simple("video-convert", lambda: expect("video" in streams(tool("video-convert", [clip], "webm")[0])[1]))
-simple("video-split", lambda: expect(len([p for p in files(tool("video-split", [clip], "mp4", {"segment": 1})[0].parent) if p.suffix == ".mp4"]) >= 2))
-simple("video-merge", lambda: expect(abs(streams(tool("video-merge", [clip, clip], "mp4")[0])[0] - 4) < 0.3))
+simple("video-split", lambda: expect(len([p for p in files(tool("video-split", [clip], base.MOVIE, {"segment": 1})[0].parent) if p.suffix == "." + base.MOVIE]) >= 2))
+simple("video-merge", lambda: expect(abs(streams(tool("video-merge", [clip, clip], base.MOVIE)[0])[0] - 4) < 0.3))
 simple("video-gif-edit", lambda: expect(size(tool("video-gif-edit", [gif], "gif", {"size": 40})[0])[0] <= 80))
 simple("video-frames", lambda: expect(size(tool("video-frames", [clip], "png")[0]) == (160, 90)))
-simple("video-audio", lambda: expect(streams(tool("video-audio", [clip], "m4a")[0])[1] == ["audio"]))
+simple("video-audio", lambda: expect(streams(tool("video-audio", [clip], base.SOUND)[0])[1] == ["audio"]))
 simple("video-mute", lambda: expect(streams(tool("video-mute", [clip])[0])[1] == ["video"]))
 
 

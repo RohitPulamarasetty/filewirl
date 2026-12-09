@@ -280,8 +280,6 @@ h1 {
   margin-top: 14px;
   min-width: 180px;
   display: inline-flex;
-  justify-content: space-between;
-  gap: 20px;
 }
 .empty-foot {
   display: block;

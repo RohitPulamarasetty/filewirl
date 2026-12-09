@@ -5,6 +5,12 @@ name: Desktop packages
 # which is not full acceptance testing. See docs/cross-platform.md.
 on:
   workflow_dispatch:
+    inputs:
+      profile:
+        description: Media engine profile. "open" is the intended public configuration; "extended" is for internal testing.
+        type: choice
+        options: [extended, open]
+        default: extended
   pull_request:
     paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/build.rs", "apps/studio/src-tauri/windows/**", "apps/studio/src-tauri/linux/**", "scripts/check-update-upgrade.py", "scripts/test-installed-app.py", "scripts/sweep-all-tools.py"]
 permissions:
@@ -24,6 +30,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
+      FILEWIRL_MEDIA_PROFILE: ${{ inputs.profile || 'extended' }}
       # Used only to check outputs in CI; never shipped.
       VERIFY_LIBRARIES: pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography
     defaults:
@@ -38,7 +45,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y nasm yasm zlib1g-dev pkg-config libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev rpm xvfb xauth dbus-x11 file
+          sudo apt-get install --no-install-recommends -y nasm yasm zlib1g-dev pkg-config libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev rpm xvfb xauth dbus-x11 file imagemagick
       - name: Install NASM (Windows)
         if: runner.os == 'Windows'
         run: |
@@ -51,10 +58,10 @@ jobs:
           path: |
             media-engine
             media-sources
-          key: media-${{ matrix.os }}-${{ hashFiles('scripts/build-media-engine.sh') }}
+          key: media-${{ matrix.os }}-${{ env.FILEWIRL_MEDIA_PROFILE }}-${{ hashFiles('scripts/build-media-engine.sh') }}
       - name: Build the media engine (Linux)
         if: runner.os == 'Linux' && steps.media.outputs.cache-hit != 'true'
-        run: FILEWIRL_MEDIA_PROFILE=extended scripts/build-media-engine.sh media-engine media-sources
+        run: scripts/build-media-engine.sh media-engine media-sources
       - name: Set up MSYS2 (Windows)
         if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
         uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
@@ -66,7 +73,11 @@ jobs:
       - name: Build the media engine (Windows)
         if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
         shell: msys2 {0}
-        run: FILEWIRL_MEDIA_PROFILE=extended scripts/build-media-engine.sh media-engine media-sources
+        run: FILEWIRL_MEDIA_PROFILE="${{ env.FILEWIRL_MEDIA_PROFILE }}" scripts/build-media-engine.sh media-engine media-sources
+      - name: The engine matches the chosen profile
+        run: |
+          EXT=""; [[ "$RUNNER_OS" == Windows ]] && EXT=".exe"
+          python3 scripts/check-media-engine.py "media-engine/filewirl-media$EXT" "$FILEWIRL_MEDIA_PROFILE"
       - name: Build frontend and engine
         run: |
           npm ci --prefix apps/studio --ignore-scripts --no-audit --no-fund
@@ -161,6 +172,64 @@ jobs:
           if (Test-Path "$dir/filewirl-studio.exe") { throw 'Uninstall left the application behind' }
           if (Test-Path -LiteralPath $verb) { throw 'Uninstall left the Explorer menu entry' }
           if (Test-Path $sendTo) { throw 'Uninstall left the Send to entry' }
+      # Pictures of the installed app and Wirl in real windows, for review. They
+      # show only test files made here. A hosted runner is not a person's
+      # desktop: no compositor, file manager or second monitor is exercised.
+      - name: Picture the installed windows (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: |
+          sudo apt-get install -y ./out/*.deb
+          mkdir -p screens
+          python3 -c "from pathlib import Path; Path('notes.txt').write_text('sample\n')"
+          Xvfb :98 -screen 0 1280x900x24 >/dev/null 2>&1 &
+          export DISPLAY=:98
+          eval "$(dbus-launch --sh-syntax)"
+          shot() { # name, arguments for Studio
+            name=$1; shift
+            /usr/bin/filewirl-studio "$@" > "screens/$name.log" 2>&1 &
+            sleep 12
+            import -window root "screens/$name.png"
+            pkill -x filewirl-studio || true
+            sleep 2
+          }
+          shot studio
+          shot wirl-audio --wirl "$PWD/tone.wav"
+          shot wirl-text --wirl "$PWD/notes.txt"
+          sudo apt-get remove -y filewirl-studio
+      - name: Picture the installed windows (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $installer = (Get-ChildItem out/*-setup.exe | Select-Object -First 1).FullName
+          Start-Process -FilePath $installer -ArgumentList '/S' -Wait
+          $dir = Join-Path $env:LOCALAPPDATA 'Filewirl Studio'
+          Get-Process filewirl-studio -ErrorAction SilentlyContinue | Stop-Process -Force
+          New-Item -ItemType Directory screens -Force | Out-Null
+          'sample' | Set-Content notes.txt
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name, $arguments) {
+            $options = @{ FilePath = "$dir/filewirl-studio.exe" }
+            if ($arguments) { $options.ArgumentList = $arguments }
+            Start-Process @options
+            Start-Sleep 12
+            $area = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+            [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+            $image.Save("$PWD/screens/$name.png")
+            Get-Process filewirl-studio -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep 2
+          }
+          Shot 'studio' $null
+          Shot 'wirl-audio' @('--wirl', "`"$PWD\tone.wav`"")
+          Shot 'wirl-text' @('--wirl', "`"$PWD\notes.txt`"")
+          Start-Process -FilePath "$dir/uninstall.exe" -ArgumentList '/S' -Wait
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: screens-${{ matrix.triple }}
+          path: screens
+          retention-days: 7
       # Real processing through the installed packages, checked by independent
       # libraries that exist only on this runner. These steps install and remove
       # the package themselves.
@@ -203,17 +272,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { $code = $LASTEXITCODE }
           Start-Process -FilePath "$dir/uninstall.exe" -ArgumentList '/S' -Wait
           exit $code
-      # The repository is public, so workflow artifacts are too. Installers carry
-      # the internal "extended" media engine, so they go only to a draft release,
-      # which collaborators alone can see. Runs started by hand only.
-      - name: Add the installers to the internal draft release
+      # The repository is public, so workflow artifacts are too. Installers go
+      # only to a draft release, which collaborators alone can see: "extended"
+      # ones are internal, and "open" ones await the redistribution review.
+      # Runs started by hand only.
+      - name: Add the installers to a draft release
         if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="internal-${GITHUB_SHA::7}"
+          if [[ "$FILEWIRL_MEDIA_PROFILE" == open ]]; then kind=candidate; else kind=internal; fi
+          tag="$kind-${GITHUB_SHA::7}"
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --prerelease --target "$GITHUB_SHA" \
-            --title "Internal build ${GITHUB_SHA::7}" --notes "Unsigned internal test build of commit $GITHUB_SHA. Do not publish." || true
+            --title "${kind^} build ${GITHUB_SHA::7}" --notes "Unsigned $FILEWIRL_MEDIA_PROFILE-profile test build of commit $GITHUB_SHA. Do not publish." || true
           mv out/SHA256SUMS.txt "out/SHA256SUMS-${{ matrix.triple }}.txt"
           files=(out/*)
           if [[ "$RUNNER_OS" == Linux ]]; then

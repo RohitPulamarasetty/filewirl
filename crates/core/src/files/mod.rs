@@ -26,6 +26,8 @@ mod pdf_media;
 mod pdf_text;
 mod pdf_writer;
 mod qr;
+#[cfg(test)]
+mod settings_tests;
 mod sheet;
 mod table_edit;
 pub use sheet::{TablePreview, table_preview};
@@ -679,6 +681,13 @@ impl Context<'_> {
                 .parent()
                 .map(Path::to_path_buf)
                 .ok_or_else(|| Error::InvalidInput("The file needs a folder.".into())),
+        }
+    }
+    /// The typed file name for a single input, otherwise the tool's own.
+    pub fn name_or(&self, default: String) -> String {
+        match &self.request.options.name {
+            Some(name) if self.inputs().len() == 1 => name.clone(),
+            _ => default,
         }
     }
     /// The target extension, lower case and without a leading dot.

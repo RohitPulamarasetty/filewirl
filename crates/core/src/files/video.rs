@@ -733,7 +733,8 @@ pub(crate) fn frames(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
             let staged = ctx.stage(input)?;
             encode(ctx, &[(Vec::new(), input)], &options, staged.path(), 0.0)?;
             verify(ctx, staged.path(), &to)?;
-            ctx.publish_stage(done, staged, input, &to, None)?;
+            let name = (ctx.inputs().len() == 1).then(|| o.name.clone()).flatten();
+            ctx.publish_stage(done, staged, input, &to, name.as_deref())?;
             continue;
         }
         // `fps` is already in the chain.
@@ -755,7 +756,14 @@ pub(crate) fn frames(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         if count == 0 {
             return Err(Error::InvalidOutput);
         }
-        ctx.publish_directory(done, staged, input, &format!("{} frames", stem(input)))?;
+        if count >= MAX_FRAMES as usize {
+            done.notices.push(format!(
+                "{}: stopped at {MAX_FRAMES} pictures. Choose a shorter range or fewer per second for the rest.",
+                display_name(input)
+            ));
+        }
+        let folder = ctx.name_or(format!("{} frames", stem(input)));
+        ctx.publish_directory(done, staged, input, &folder)?;
     }
     Ok(())
 }

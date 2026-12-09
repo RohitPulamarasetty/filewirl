@@ -6,9 +6,10 @@
 <p align="center"><b>All your file tools. Entirely offline.</b><br>Convert, compress, edit and organise everyday files, offline and free.</p>
 
 <p align="center">
-  <a href="https://github.com/RohitPulamarasetty/filewirl/releases"><img src="https://img.shields.io/github/v/release/RohitPulamarasetty/filewirl?include_prereleases&amp;style=flat-square&amp;label=download&amp;color=5b6cff" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/RohitPulamarasetty/filewirl?style=flat-square&amp;color=75809a" alt="Apache-2.0"></a>
-  <a href="https://github.com/RohitPulamarasetty/filewirl/actions/workflows/core.yml"><img src="https://github.com/RohitPulamarasetty/filewirl/actions/workflows/core.yml/badge.svg?branch=main" alt="Core tests"></a>
+  <picture><img src="assets/badges/status.svg" height="22" alt="Status: preview"></picture>
+  <picture><img src="assets/badges/price.svg" height="22" alt="Price: free"></picture>
+  <picture><img src="assets/badges/processing.svg" height="22" alt="Processing: offline"></picture>
+  <picture><img src="assets/badges/license.svg" height="22" alt="License: Apache-2.0"></picture>
 </p>
 
 <p align="center">

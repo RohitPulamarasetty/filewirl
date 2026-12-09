@@ -83,3 +83,49 @@ clicked through on Windows or Linux. Windows and Linux run the same sweep in
 | `qr-create` | pass | n/a | not verified |
 | `qr-read` | pass | pass | not verified |
 | `file-join` | pass | n/a | not verified |
+
+## File tool settings
+
+Traced from `FilesWorkspace.svelte` through the Tauri bridge (which passes
+`FileToolOptions` through unchanged) to the engine, 8 December 2026, macOS.
+Media rows used the media engine from the internal preview.3 build. **Output**
+means a Rust test reads what was written. **UI contract** means
+`check-file-settings.mjs` checks what Studio offers and sends, with the engine
+faked. **Reading** means the code was read and nothing was run for that setting.
+None of this was clicked through in Studio's window, or run on Windows or Linux.
+
+| Tool | Setting | Status | Evidence |
+| --- | --- | --- | --- |
+| audio-convert (combine), audio-merge | start, end, fades, normalise | fixed: were ignored on a join; now hidden and refused | output, UI contract |
+| audio tools to M4A/AAC | quality above what AAC allows (default on 22 kHz mono) | fixed: failed; now saves lower and says so | output (m4a, macOS) |
+| audio tools to MP3 | bitrate above the sample rate's limit | fixed: lowered silently; now reported | output |
+| audio tools to MP3/Opus | sample rate the encoder lacks | fixed: not offered, refused | output, UI contract |
+| video-audio without a decoder or engine | volume, channels, rate, fades, normalise | fixed: macOS export ignored them; now refused | decision function only; export not run |
+| video-frames | pictures per second above 30 | fixed: clamped silently; now blocks the run | UI contract |
+| video-frames | 3000 picture limit | fixed: stopped silently; now reported | output |
+| archive-create, archive-convert | "None" for TAR.BZ2 and TAR.XZ | fixed: compressed anyway; not offered, refused | output, UI contract |
+| archive-create | compression level for ZIP, 7Z, TAR.GZ | honoured | output |
+| video-convert (system encoder only) | ProRes kept after leaving MOV | fixed: now returns to 1080p | reading |
+| sheet-edit, csv-clean, csv-split, data-format, text-encoding, base64, file-split, qr-create, archive-convert, video-frames | File name | fixed: ignored | output |
+| office-media, hash-verify, file-join | File name | fixed: ignored | reading |
+| all | File name hidden after adding files | fixed: still sent; now not sent | reading |
+| csv-clean, csv-merge | Save as CSV/TSV with mixed inputs | fixed: followed the first file only | output, UI contract |
+| sheet-edit | Match capitals also changed the row filter | fixed | output |
+| qr-create | PNG size | fixed: 512 px wrote 495 px | output |
+| batch-rename | negative Start at | fixed: became 0 silently | reading |
+| batch-rename | start number, digits | honoured | output (preview) |
+| data-convert | readable/compact, indent | honoured | output |
+| sheet-convert | line endings | honoured | output |
+| document-convert | page size | honoured | output |
+| audio-convert, audio-split | trim, volume, channels, silence, speed, part length, tags | honoured | output (existing tests) |
+| video-split, video-merge, video-convert | part length, join size, aspect and fit | honoured | output (existing tests) |
+| video-gif-edit | width, speed, frame rate, colours | honoured | output (existing tests) |
+| sheet-edit, spreadsheet readers | columns, sort, fill, formula protection, sheet, delimiter, encoding | honoured | output (existing tests) |
+| archive tools, pdf-text, pdf-crop | password, entries, pages, margins | honoured | output (existing tests) |
+| video-convert, video-merge | quality, bitrate, rotate, flip, crop, frame rate, mute | passed to the encoder | reading; existing tests cover only part |
+| documents and slides | speaker notes | passed to the reader | reading |
+| csv-merge, csv-split, sheet-convert | first row is a header | passed to the writer | reading |
+| csv-clean | trim, duplicates, empty rows toggled off | passed to the cleaner | reading |
+| duplicates, file-hashes | likeness, algorithm | passed to the engine | reading |
+| qr-create | error correction | passed to the encoder | reading |
+| all | Reset and switching tools | every setting is restored; typed QR text is kept as content | reading; UI contract for a few |

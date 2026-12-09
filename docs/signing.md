@@ -5,6 +5,19 @@ What the owner has to apply for, buy or configure. Facts were checked on
 **Unconfirmed** marks anything not established. Never commit a private key,
 certificate, password or token.
 
+## Your steps for in-app updates
+
+About five minutes, free. Nothing here needs to be shared with anyone.
+
+1. `brew install minisign`
+2. In your checkout: `scripts/setup-update-key.sh`. Choose a password when asked.
+3. Run the two `gh secret set` commands it prints.
+4. Commit the `.pub` file it wrote, and back up `~/filewirl-update.key`.
+
+v0.3.0 can ship without this as a manual download. A build without the public
+key can never update itself, so people on it move to the next version by hand.
+The script has not been run against a real minisign yet.
+
 ## Where things stand
 
 - Published releases are two macOS previews, ad-hoc signed and not notarized.
@@ -87,22 +100,17 @@ with its private key as a `.p12`, and create an app-specific password.
 If any of these except the certificate password is missing, `release.yml`
 silently keeps the ad-hoc signature and says so in the draft notes.
 
-## 3. Release workflow gaps to fix first
+## 3. Release workflow
 
-Found by reading the scripts; the workflow has never run.
+`release.yml` builds a universal app, signs its helpers inside out, packages a
+DMG, and writes an update archive and feed only when the update key is
+configured. It creates a draft and has never run. The open-formats media engine
+is included only when its box is ticked, after the redistribution review in
+[MEDIA-ENGINE.md](../assets/licenses/MEDIA-ENGINE.md). Windows and Linux
+candidates come from the Desktop packages workflow with the `open` profile.
 
-- [ ] It builds on an Apple silicon runner without
-  `build-universal-macos.sh`, yet signs the same archive for `darwin-x86_64`.
-  An Intel Mac would be offered an app it cannot run.
-- [ ] Developer ID signing covers the two app bundles only. The nested
-  `filewirl-engine` keeps its ad-hoc signature without hardened runtime or
-  timestamp, so notarization is expected to fail. Sign helpers first, inside out.
-- [ ] It produces an update archive but no DMG for first-time installs.
 - [ ] Bundle identifiers still end in `.dev`. Choose final ones before the
   first signed release: the updater refuses an identifier change.
-- [ ] The media engine is deliberately left out of release builds until the
-  redistribution and patent review in
-  [MEDIA-ENGINE.md](../assets/licenses/MEDIA-ENGINE.md) is done.
 
 ## 4. Windows: SignPath Foundation
 

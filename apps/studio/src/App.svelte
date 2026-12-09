@@ -579,6 +579,7 @@
     markedFiles = markedFiles.filter((m) => m !== id);
     if (selectedId === id) selectedId = files[0]?.id ?? "";
   }
+  /** The expanded list on the Images page. The editor's Files panel lists the same files. */
   let selectionOpen = $state(false);
   function reorderFile(id: string) {
     if (busy || choosing || !draggedFile || draggedFile === id) return;
@@ -686,6 +687,11 @@
   let animations = $state(false);
   let animationSmoke = $state(false);
   let allFramesSmoke = $state(false);
+  // Any change of page or tool closes the expanded selection.
+  $effect(() => {
+    void [home, allTools, settings, activity, utilities, animations, pdfTools, filesView, imagePdf, combineImages, splitImage, needsTool, imageToolId];
+    selectionOpen = false;
+  });
   let utilityOpened = $state(false);
   let animationOpened = $state(false);
   /** PDF page tools; an empty mode shows the PDF tool list. */
@@ -2504,17 +2510,17 @@
           </p>
         </div>
         {#if files.length&&!activity}<div class="selection-bar">
-          <button class="selection-summary" aria-expanded={selectionOpen} aria-controls="selection-details" onclick={()=>selectionOpen=!selectionOpen}>
+          {#if needsTool}<button class="selection-summary" aria-expanded={selectionOpen} aria-controls="selection-details" onclick={()=>selectionOpen=!selectionOpen}>
             <span class="selection-stack" aria-hidden="true">{#each files.slice(0,3) as file (file.id)}<ImageThumbnail id={file.id}/>{/each}</span>
             <span>{files.length} {files.length===1?"image":"images"} selected</span><span class="chevron" aria-hidden="true">{selectionOpen?"▴":"▾"}</span>
-          </button>
+          </button>{:else}<span class="selection-count">{files.length} {files.length===1?"image":"images"} selected</span>{/if}
           <button class="text-link" onclick={clear} disabled={busy || choosing}>Clear</button>
           <button class="choose" onclick={() => choose(true)} disabled={busy || choosing}>
             {choosing ? "Opening chooser…" : "+ Add images"}
           </button>
         </div>{/if}
       </section>
-      {#if files.length&&!activity&&selectionOpen}<ul id="selection-details" class="selection-details" aria-label="Selected images">
+      {#if files.length&&!activity&&needsTool&&selectionOpen}<ul id="selection-details" class="selection-details" aria-label="Selected images">
         {#each files as file (file.id)}<li>
           <ImageThumbnail id={file.id}/>
           <span class="selection-name" title={file.name}>{file.name}</span>
@@ -3611,7 +3617,6 @@
                   ? "Preparing preview…"
                   : "Creating new files…"
                 : imageToolId==='all'?`Create ${files.length === 1 ? "new copy" : `${files.length} new copies`}`:imageToolId==='compress'?'Compress images':imageToolId==='convert'?'Convert images':`Export ${files.length===1?'image':`${files.length} images`}`}
-              <span aria-hidden="true">↗</span>
             </button>{#if busy}<button class="cancel" onclick={cancel}>
                 Cancel operation
               </button>{/if}

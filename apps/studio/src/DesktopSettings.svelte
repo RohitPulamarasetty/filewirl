@@ -1,12 +1,13 @@
 <script lang="ts">
   import { explain } from "./errors";
-  // Windows and Linux settings: notifications and file-manager entries.
+  // Desktop settings: notifications, and file-manager entries on Linux.
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
 
   type Preferences = { completed: boolean; batch: boolean; failed: boolean; update: boolean };
   let preferences = $state<Preferences | null>(null);
   let menus = $state<{ supported: boolean; enabled: boolean } | null>(null);
+  let blocked = $state(false);
   let problem = $state("");
   const kinds: [keyof Preferences, string][] = [
     ["completed", "Processing completed"],
@@ -17,7 +18,8 @@
 
   onMount(async () => {
     try {
-      const found = await invoke<{ supported: boolean; preferences: Preferences } | null>("notification_get");
+      const found = await invoke<{ supported: boolean; blocked?: boolean; preferences: Preferences } | null>("notification_get");
+      blocked = found?.blocked ?? false;
       preferences = found?.supported ? found.preferences : null;
       menus = await invoke<{ supported: boolean; enabled: boolean } | null>("integration_status");
     } catch {}
@@ -51,7 +53,7 @@
 {/if}
 {#if preferences}
   <div class="pref-row">
-    <div><strong id="pref-notify">Notifications</strong><p>Shown only while Filewirl is not in front. They never include file names.</p></div>
+    <div><strong id="pref-notify">Notifications</strong><p>Shown only while Filewirl is not in front. They never include file names.</p>{#if blocked}<p class="pref-note">Turned off for Filewirl Studio in System Settings, Notifications.</p>{/if}</div>
     <div class="pref-actions" role="group" aria-labelledby="pref-notify">
       {#each kinds as [key, label]}
         <label class="pref-switch"><input type="checkbox" checked={preferences[key]} onchange={(e) => toggle(key, e.currentTarget.checked)} /> {label}</label>

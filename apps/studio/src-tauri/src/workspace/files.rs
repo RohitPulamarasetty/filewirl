@@ -595,6 +595,8 @@ pub(super) async fn run_file_tool(
         (request, directory)
     };
     let worker = job.clone();
+    // A preview writes nothing, so it is never announced.
+    let preview = request.options.preview == Some(true);
     let result = tauri::async_runtime::spawn_blocking(move || {
         runner::run_file_tool(&request, &worker, |stage, completed, total| {
             let _ = progress.send(PdfProgress {
@@ -607,6 +609,7 @@ pub(super) async fn run_file_tool(
     })
     .await;
     match &result {
+        _ if preview => {}
         Ok(Ok((done, _))) => crate::notify::finished(&app, done.outputs.len(), 0, job.cancelled()),
         _ => crate::notify::finished(&app, 0, 1, job.cancelled()),
     }
