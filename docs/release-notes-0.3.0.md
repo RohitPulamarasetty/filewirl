@@ -26,11 +26,11 @@ Check a download against `SHA256SUMS.txt`. The same values are on the [download 
 - Wirl: five actions chosen for the files you picked, plus **More tools**, which opens Studio with the same files in the same order. Simple conversions run directly; anything that needs settings opens the right Studio tool.
 - Task search (Ctrl or Cmd K), History, light and dark themes, interface scaling.
 - Audio and video through the bundled open-formats media engine: WebM (VP9), MKV, MP3, Opus, FLAC, WAV and more.
-- Optional completion and failure notifications, off by default for updates until you turn them on.
+- Optional notifications for finished and failed jobs and for new versions, each switchable in Settings.
 
 ### Known limitations
 
-- Not signed or notarized (see Install). In-app updates need a signing key that is configured per release; if this release does not offer in-app updating, new versions are announced on the releases page and installed by hand.
+- Not signed or notarized with a paid Apple or Microsoft certificate (see Install). In-app updates are verified against Filewirl's own signing key: macOS, the Windows installer and the Linux AppImage can update themselves; DEB and RPM installs are told about new versions and update through your package manager. A real update has not yet been tested from this release to a later one.
 - The media engine is the open-formats build: it cannot read or write H.264, HEVC or AAC video and sound. On macOS, Apple's own converter still handles MP4, MOV, M4V and M4A. On Windows and Linux, convert such files first.
 - Windows and Linux were installed, run, processed and uninstalled by automated tests on clean machines, but not by hand on every desktop. Wirl's file-manager menus, drag and drop, notifications and multi-monitor placement need real-world reports (see the [testing guide](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/testing-guide.md)).
 - Linux: tested on Ubuntu 22.04 and Fedora 42 images; Wayland and ARM are untested.
@@ -41,3 +41,4 @@ Check a download against `SHA256SUMS.txt`. The same values are on the [download 
 Filewirl is Apache-2.0. The media engine is a separate program built from FFmpeg 8.1.4 (LGPL 2.1 or later), LAME 3.100 (LGPL), Opus 1.5.2 (BSD) and libvpx 1.15.2 (BSD with patent grant). The exact sources, checksums and build script are attached as `media-engine-sources.tar.gz`; you may replace `filewirl-media` with your own build of the same sources. All notices are under Settings, About, and in `THIRD_PARTY_NOTICES.md`.
 
 Found a problem? Use [Tester feedback](https://github.com/RohitPulamarasetty/filewirl/issues/new?template=tester_feedback.yml) or [Bug report](https://github.com/RohitPulamarasetty/filewirl/issues/new?template=bug_report.yml). Please do not attach private files.
+

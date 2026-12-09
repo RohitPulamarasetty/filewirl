@@ -629,8 +629,8 @@ try {
       const sys = await ctx.newPage();
       await sys.goto(base);
       await ready(sys);
-      // Systems without a published installer are never offered a download by name.
-      const name = label === "macOS" ? "Download for macOS" : "Download Filewirl";
+      // Each system with a published installer is offered it by name.
+      const name = `Download for ${label}`;
       await sys.locator(`a[data-download][href="/download#${label.toLowerCase()}"]`).first().filter({ hasText: name }).waitFor();
       await ctx.close();
     }
