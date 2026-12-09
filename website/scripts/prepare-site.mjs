@@ -43,6 +43,7 @@ if (output !== source) {
     "assets",
     "samples",
     "llms.txt",
+    "install.sh",
   ])
     await cp(resolve(source, item), resolve(output, item), {
       recursive: true,
