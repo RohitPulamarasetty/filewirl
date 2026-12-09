@@ -287,8 +287,15 @@ fn picture_series_name_the_folder_and_say_when_they_stop() {
     for n in 1..3025 {
         fs::copy(&one, dir.path().join(format!("p{n:04}.png"))).unwrap();
     }
-    let video = dir.path().join("long.mp4");
-    let args = ["-c:v", "mpeg4", "-f", "mp4"].map(String::from);
+    // The open-formats engine writes WebM, not MP4.
+    let engine = media_engine().unwrap();
+    let (name, codec, container) = if super::video::engine_video_outputs(&engine).contains(&"mp4") {
+        ("long.mp4", "mpeg4", "mp4")
+    } else {
+        ("long.webm", "libvpx-vp9", "webm")
+    };
+    let video = dir.path().join(name);
+    let args = ["-c:v", codec, "-f", container].map(String::from);
     super::media::run_engine(
         &dir.path().join("p%04d.png"),
         &args,

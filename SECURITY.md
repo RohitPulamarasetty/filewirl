@@ -8,7 +8,7 @@ Filewirl is a developer preview. Only the latest release and `main` receive fixe
 
 ## Reporting a vulnerability
 
-Please do not open a public issue for a vulnerability. Use [GitHub's private vulnerability reporting](https://github.com/RohitPulamarasetty/filewirl/security/advisories/new) for this repository. If that form is unavailable, open an issue titled “Security contact request” with no technical details and a maintainer will arrange a private channel.
+Please do not describe a vulnerability in a public issue. Open an issue titled “Security contact request” with no technical details, and a maintainer will arrange a private channel.
 
 Include the version or commit, your operating system, the steps to reproduce and, if possible, a minimal sample file. Do not attach files that contain real personal data.
 

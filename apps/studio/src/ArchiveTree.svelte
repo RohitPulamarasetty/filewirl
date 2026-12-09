@@ -42,10 +42,23 @@
   });
 
   let open = $state<string[]>([]);
+  let query = $state("");
+  const needle = $derived(query.trim().toLowerCase());
   const LIMIT = 500;
-  /** Only open folders are drawn, and no more than the limit. */
+  /** Only open folders are drawn, and no more than the limit. A search lists matches from every folder. */
   const rows = $derived.by(() => {
     const out: { node: Node; depth: number }[] = [];
+    if (needle) {
+      const find = (n: Node) => {
+        for (const node of n.children) {
+          if (out.length > LIMIT) return;
+          if (node.name.toLowerCase().includes(needle)) out.push({ node, depth: 0 });
+          find(node);
+        }
+      };
+      find(tree);
+      return out;
+    }
     const walk = (n: Node, depth: number) => {
       for (const node of n.children) {
         if (out.length > LIMIT) return;
@@ -64,18 +77,24 @@
 </script>
 
 <p class="help">{tree.files} {tree.files === 1 ? "file" : "files"} · {formatBytes(tree.size)} unpacked. Tick items to extract only those.</p>
+{#if entries.length > 8}<input class="archive-find" type="search" aria-label="Find in the archive" placeholder="Find a file or folder…" bind:value={query} />{/if}
+{#if needle && !rows.length}<p class="help" role="status">Nothing in this archive has that name.</p>{/if}
 <ul class="archive-tree" aria-label="Contents of the archive">
   {#each rows.slice(0, LIMIT) as { node, depth } (node.path)}
     <li style={`padding-left: ${depth * 18}px`}>
-      {#if node.folder}
+      {#if node.folder && !needle}
         <button class="twist" aria-expanded={open.includes(node.path)} aria-label={`${open.includes(node.path) ? "Close" : "Open"} folder ${node.name}`} onclick={() => (open = open.includes(node.path) ? open.filter((p) => p !== node.path) : [...open, node.path])}>{open.includes(node.path) ? "▾" : "▸"}</button>
       {:else}<span class="twist" aria-hidden="true"></span>{/if}
       <label>
         <input type="checkbox" checked={picked.includes(node.path) || covered(node.path)} disabled={disabled || covered(node.path)} onchange={(e) => toggle(node.path, e.currentTarget.checked)} />
-        <span>{node.name}{node.folder ? "/" : ""}</span>
+        <span>{needle ? node.path : node.name}{node.folder ? "/" : ""}</span>
       </label>
       <small>{formatBytes(node.size)}</small>
     </li>
   {/each}
 </ul>
 {#if rows.length > LIMIT}<p class="help">Only the first {LIMIT} rows are shown. Tick a folder to take everything in it.</p>{/if}
+
+<style>
+  .archive-find { width: 100%; margin: 0 0 8px; }
+</style>

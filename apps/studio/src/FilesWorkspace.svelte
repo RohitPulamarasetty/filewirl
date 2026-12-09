@@ -1072,7 +1072,7 @@
       (tool === "audio-split" && audioQuality === "custom"),
   );
   // Text preview ------------------------------------------------------------------
-  const textInputs = ["json", "xml", "yaml", "yml", "toml", "txt", "md", "markdown", "html", "csv", "tsv", "rtf", "srt", "vtt", "log"];
+  const textInputs = ["json", "xml", "yaml", "yml", "toml", "txt", "md", "markdown", "html", "csv", "tsv", "rtf", "srt", "vtt", "log", "docx", "docm", "odt", "epub", "pptx", "pptm", "odp"];
   const textOutput = /\.(json|xml|ya?ml|toml|txt|md|html|csv|tsv|sha1|sha256|sha512|md5)$/i;
   let textId = $state("");
   const readable = $derived(
@@ -1199,7 +1199,10 @@
             {#if readable.length > 1}
               <div class="input-row"><span aria-hidden="true">File</span><ChoiceSelect label="File" value={textFile.id} onchange={(v) => (textId = String(v))} options={[...(readable).map((f) => ({ value: f.id, label: f.name }))]} /></div>
             {/if}
-            <TextPreview id={textFile.id} name={textFile.name} />
+            <TextPreview id={textFile.id} name={textFile.name} prose={["docx", "docm", "odt", "rtf", "epub", "pptx", "pptm", "odp"].includes(textFile.report.format)} />
+            {#if ["docx", "docm", "odt", "rtf", "epub", "pptx", "pptm", "odp"].includes(textFile.report.format)}
+              <p class="help">Words only. Layout, pictures and fonts are not shown.</p>
+            {/if}
           </div>
         {/if}
         {#if previewTools.includes(tool)}
@@ -1454,7 +1457,7 @@
             <p class="help">Margins are measured on the page as you see it. Cropping hides the trimmed edges but doesn’t delete what’s in them, so don’t use it to remove private content. Protected PDFs need unlocking first.</p>
           {/if}
           {#if tool === "video-mute"}
-            <p class="help">Saves a silent copy beside the original. The picture isn’t re-encoded, so quality is unchanged and it’s quick. Works on MP4, MOV, M4V and 3GP on every computer; the sound is removed from the file, not just switched off.</p>
+            <p class="help">Saves a silent copy beside the original. The picture isn’t re-encoded, so quality is unchanged and it’s quick. Works on MP4, MOV, M4V, 3GP, WebM and MKV; the sound is removed from the file, not just switched off.</p>
           {/if}
           {#if tool === "qr-read"}
             <p class="help">Finds every QR code in each picture and saves the text. Works best with sharp, straight shots.</p>

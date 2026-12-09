@@ -1,5 +1,6 @@
 <script lang="ts">
   import { explain } from "./errors";
+  import OperationIcon from "./OperationIcon.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import ImageThumbnail from "./ImageThumbnail.svelte";
@@ -49,7 +50,7 @@
   async function cancel(){status="Stopping at a safe checkpoint…";await invoke("cancel_job");}
   async function access(action:string){if(!saved)return;try{await invoke(action,{id:saved.id});}catch(e){error=explain(e);}}
 </script>
-<section class="heading"><div><p class="eyebrow">CREATE</p><h1 tabindex="-1">Images to PDF</h1><p>Arrange your images. Choose a page style. Save a new document.</p></div>{#if files.length}<div class="selection-bar"><span class="selection-count">{files.length} {files.length===1?"image":"images"} selected</span>{#if onclear}<button class="text-link" onclick={onclear} disabled={busy}>Clear</button>{/if}<button class="choose" onclick={()=>onchoose(true)} disabled={busy}>+ Add images</button></div>{/if}</section>
+<section class="heading"><div><span class="heading-icon"><OperationIcon kind="pdf" size={36} /></span><h1 tabindex="-1">Images to PDF</h1><p>Arrange your images. Choose a page style. Save a new document.</p></div>{#if files.length}<div class="selection-bar"><span class="selection-count">{files.length} {files.length===1?"image":"images"} selected</span>{#if onclear}<button class="text-link" onclick={onclear} disabled={busy}>Clear</button>{/if}<button class="choose" onclick={()=>onchoose(true)} disabled={busy}>+ Add images</button></div>{/if}</section>
 {#if !files.length}
   <section class="pdf-empty"><h2>One document. Any mix of supported images.</h2><p>Drop images here or choose them. Your originals stay untouched.</p><button class="choose" onclick={()=>onchoose(false)}>Choose images</button></section>
 {:else}

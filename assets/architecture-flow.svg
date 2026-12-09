@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="110" viewBox="0 0 760 110" role="img" aria-labelledby="t">
+  <title id="t">You use Studio or Wirl, which pass the work through a native bridge to the processing engine, which writes new files.</title>
+  <g font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif" text-anchor="middle">
+    <g fill="#252b3a" stroke="#4a5268">
+      <rect x="1" y="30" width="96" height="50" rx="10"/><rect x="139" y="30" width="132" height="50" rx="10"/>
+      <rect x="313" y="30" width="120" height="50" rx="10"/><rect x="475" y="30" width="140" height="50" rx="10"/>
+      <rect x="657" y="30" width="102" height="50" rx="10"/>
+    </g>
+    <g fill="#f4f5fa" font-size="13" font-weight="600">
+      <text x="49" y="60">You</text><text x="205" y="52">Studio or Wirl</text><text x="373" y="52">Native bridge</text>
+      <text x="545" y="52">Processing engine</text><text x="708" y="52">New files</text>
+    </g>
+    <g fill="#b9c0d4" font-size="11">
+      <text x="205" y="70">Svelte, Swift</text><text x="373" y="70">Tauri</text><text x="545" y="70">Rust, media engine</text><text x="708" y="70">originals kept</text>
+    </g>
+    <path d="M101 55h32m-6-4 6 4-6 4M275 55h32m-6-4 6 4-6 4M437 55h32m-6-4 6 4-6 4M619 55h32m-6-4 6 4-6 4" fill="none" stroke="#7d89d6" stroke-width="1.6"/>
+  </g>
+</svg>

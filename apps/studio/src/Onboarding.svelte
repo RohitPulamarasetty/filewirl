@@ -6,7 +6,7 @@
    */
   import { onboarding, welcomeFirstRun, finishWelcome } from "./welcome.svelte";
   import { updates, setUpdateMode } from "./updates.svelte";
-  import { modKey } from "./interfaceScale";
+  import { modKey, isMac } from "./interfaceScale";
   import { onMount } from "svelte";
   import logo from "../../../assets/brand/filewirl-192.png";
 
@@ -43,7 +43,7 @@
     <li><strong>What it does.</strong> Convert, resize, merge, split and tidy images, PDFs, documents, sheets, data, archives, audio and video. Describe a task, like “heic to jpg”, and Filewirl suggests the tool.</li>
     <li><strong>Private by design.</strong> Files are processed offline and never uploaded. No account, no tracking. The only network use is an update check, and only if you allow it.</li>
     <li><strong>Where results go.</strong> New files are saved beside your originals unless you pick a folder in a tool. Originals are never changed, and a taken name gets a number instead of being replaced.</li>
-    <li><strong>Opening files.</strong> Drop them on the window, choose them from Home, use Open With in Finder or File Explorer, or press <kbd>{modKey}</kbd><kbd>K</kbd> to search for a tool.</li>
+    <li><strong>Opening files.</strong> Drop them on the window, choose them from Home, use {isMac ? "Open With in Finder" : "Open With in your file manager"}, or press <kbd>{modKey}</kbd><kbd>K</kbd> to search for a tool.</li>
   </ol>
   <label class="option">
     <input type="checkbox" bind:checked={notify} />
