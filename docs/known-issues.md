@@ -9,6 +9,7 @@ number says so; the 0.3.1 branch collects fixes until tester feedback is in.
 | Issue | Found in | Fix |
 | --- | --- | --- |
 | macOS menu-bar About box said "Development build 0.1.0" and "distribution signing are in progress" | 0.3.0 | The version is read from the app bundle (stamped from `VERSION`), and the text describes the app as it is. |
+| The disk image gave no hint what to do when macOS says it cannot verify the app | 0.3.0 | The DMG window now shows where to drag the app and the Open Anyway steps (`scripts/make-dmg-background.py`, laid out with dmgbuild in `scripts/package-macos.py`; falls back to the plain image if dmgbuild is unavailable). |
 | Menu-bar icon was faint and hard to see | 0.3.0 | The silver mark's shading made most of it translucent. The template is now a solid white mark (`scripts/build-menubar-glyph.py`). |
 | "WebP compression" label touched its dropdown in a narrow settings panel | 0.3.0 | Label and dropdown rows now wrap, so the dropdown moves under the label when both do not fit. |
 
