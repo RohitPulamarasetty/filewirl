@@ -395,7 +395,9 @@ def videos(src, out):
                    {"preset": "480p", "quality": "smaller", "video_bitrate": 400})
     info = probe(smaller)
     bytes_out = smaller.stat().st_size
-    assert info["size"][1] <= 360 and bytes_out < longer.stat().st_size / 2, (bytes_out, info)
+    assert info["size"][1] <= 360, (bytes_out, info)
+    # The open build's source clip is already compact, so only the rate is held there.
+    assert OPEN_PROFILE or bytes_out < longer.stat().st_size / 2, (bytes_out, info)
     # Under twice the 400 kbps asked for, sound included.
     rate = bytes_out * 8 / 12
     assert rate < 800_000, f"asked for 400 kbps, got {rate:.0f} bit/s"
@@ -443,7 +445,7 @@ def conflicts(src, out):
     sound = tone(src / "photo.wav", 0.5)
     clip = video(src / "photo.mp4", 1, (160, 90))
     text = pdf(src / "photo.pdf", ["a", "b"])
-    taken = ["photo.jpg", "photo.png", "photo.mp3", "photo.mp4", "photo.gif",
+    taken = ["photo.jpg", "photo.png", "photo.mp3", f"photo.{MOVIE}", "photo.gif",
              "photo.zip", "photo.pdf", "photo-1.jpg"]
     for name in taken:
         (out / name).write_bytes(b"already here " + name.encode())
@@ -455,7 +457,7 @@ def conflicts(src, out):
     jpeg = made(out, "convert", source, "--to", "jpeg", "--output-dir", out)
     assert jpeg.name == "photo-2.jpg", jpeg.name
     assert tool(out, "audio-convert", [sound], "mp3").name == "photo-1.mp3"
-    assert tool(out, "video-convert", [clip], "mp4").name == "photo-1.mp4"
+    assert tool(out, "video-convert", [clip], MOVIE).name == f"photo-1.{MOVIE}"
     assert tool(out, "video-convert", [clip], "gif").name == "photo-1.gif"
     zipped = tool(out, "archive-create", [source], "zip")
     assert zipped.name != "photo.zip", zipped.name
@@ -468,7 +470,7 @@ def conflicts(src, out):
     # Writing beside the input in its own format makes a second file.
     again = made(src, "convert", source, "--to", "png")
     assert again.name == "photo-1.png"
-    made(src, "tool", "video-convert", clip, "--to", "mp4")
+    made(src, "tool", "video-convert", clip, "--to", MOVIE)
 
 
 def long_paths(src, out):
@@ -533,7 +535,7 @@ def media_processes():
 def worker(src, out):
     """The jobs Studio sends, in the environment Studio sends them."""
     clip = video(src / f"{ODD}.mp4", 1, (160, 90))
-    for tool_name, options in [("video-convert", {"to": "mp4"}), ("video-audio", {"to": "mp3"})]:
+    for tool_name, options in [("video-convert", {"to": MOVIE}), ("video-audio", {"to": "mp3"})]:
         done = subprocess.run(
             [str(ENGINE), "worker"], input=request(tool_name, [clip], out, **options),
             capture_output=True, env=studio_environment(), timeout=120,

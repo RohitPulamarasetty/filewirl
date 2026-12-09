@@ -220,6 +220,9 @@ fn encoder_args(
             "4",
             "-row-mt",
             "1",
+            // FFmpeg's default keyframe every 12 frames wastes much of the bitrate.
+            "-g",
+            "240",
         ]);
         match bitrate {
             Some(b) => add(&["-b:v", &format!("{b}k")]),
