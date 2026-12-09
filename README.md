@@ -77,8 +77,12 @@ Audio and video formats depend on the build and the operating system. The [featu
 **Wirl** is a six-position wheel of quick actions for the files you picked. Five positions depend on what they are, and the sixth, More tools, opens Studio with the same files loaded. On macOS it lives in the menu bar and can open while you drag; on Windows and Linux it opens from file-manager menus and is still being tested.
 
 <p align="center">
-  <img src="assets/screenshots/wirl.png" width="300" alt="Wirl on Linux offering M4A, MP3, trim, FLAC, ZIP and More tools for a sound file">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/wirl-dark.png">
+    <img src="assets/screenshots/wirl-light.png" width="340" alt="Wirl, the six-position quick-action wheel as it appears on Windows and Linux, offering WebP, Compress, PNG, Make PDF, Resize and More tools for a photo">
+  </picture>
 </p>
+<p align="center"><sub>The Windows and Linux wheel, shown with a sample photo. Simple conversions run straight away; options such as Compress or Resize open Studio with your files already loaded.</sub></p>
 
 ## Download
 

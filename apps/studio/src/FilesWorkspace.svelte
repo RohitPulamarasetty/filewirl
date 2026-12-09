@@ -253,7 +253,12 @@
       to = "";
       return;
     }
-    if (!list.includes(to)) to = list.includes(defaults[id]) ? defaults[id] : list[0];
+    if (!list.includes(to)) {
+      // Where the usual default cannot be written (the open-formats engine has no
+      // AAC or H.264), fall back to the most widely playable format that can.
+      const fallbacks = id.startsWith("audio") || id === "video-audio" ? ["mp3", "opus", "flac", "wav"] : id.startsWith("video") ? ["webm", "mkv"] : [];
+      to = [defaults[id], ...fallbacks].find((f) => f && list.includes(f)) ?? list[0];
+    }
   });
   const sheetFormats = ["xlsx", "xlsm", "xlsb", "xls", "ods"];
   const readsSettings = ["sheet-convert", "sheet-merge", "sheet-edit"];
