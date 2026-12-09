@@ -648,6 +648,11 @@
   /** Reset keeps the chosen files and output folder. */
   let initialSettings: ReturnType<typeof captureSettings> | undefined;
   onMount(() => { initialSettings = captureSettings(); });
+  // Keep the current page's sidebar entry in view on short windows.
+  $effect(() => {
+    void [home, allTools, settings, activity, utilities, filesIndex];
+    void tick().then(() => document.querySelector('.tool-navigation [aria-current="page"]')?.scrollIntoView({ block: "nearest" }));
+  });
   function resetImageSettings() {
     if (busy || !initialSettings) return;
     const folder = outputFolder, mode = outputMode;
@@ -1231,7 +1236,7 @@
     { to: "utilities" as Destination, title: "File utilities", icon: "utilities", sample: "Rename, find duplicates, compare, verify", count: toolsIn("utilities").length },
   ]);
   /** Example requests on Home; each fills the search so the result shows first. */
-  const tryRequests = ["png to jpg", "compress under 200 KB", "merge pdfs", "word to pdf", "unzip a file", "mov to mp4"];
+  const tryRequests = ["png to jpg", "compress under 200 KB", "merge pdfs", "word to pdf", "unzip a file", "wav to mp3"];
   function tryRequest(request: string) {
     homeQuery = request;
     homeSearch?.focus();
@@ -2937,9 +2942,9 @@
                 <div class="input-row"><span aria-hidden="true">WebP compression</span><ChoiceSelect label="WebP compression" bind:value={webpCompression} onchange={() => (webpChosen = true)} options={[{ value: "lossless", label: "Lossless" }, { value: "lossy", label: "Lossy (smaller)" }]} /></div>
                 {#if webpCompression === "lossy"}<PresetChoice label="WebP quality" bind:value={webpQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />
                   <p class="help">
-                    RGB values can change, even at quality 100. Alpha values
-                    stay exact. WebP allows up to 16,383 pixels on each side. Preview edits to compare the measured file
-                    size.
+                    Lossy WebP changes colours slightly to save space;
+                    transparency stays exact. Images can be up to 16,383 pixels
+                    on each side. Use Preview to compare the file size.
                   </p>
                 {:else}<p class="help">
                     Retains every decoded pixel value. Quality settings apply
@@ -3632,7 +3637,7 @@
       {#each failures as failure}<div role="alert" class="error">
           <strong>{failure.name}</strong> — {failure.message}
         </div>{/each}
-      <footer class="statusbar">
+      <footer class="statusbar" class:status-hidden={activity}>
         <span role="status" aria-live="polite">{status}</span>
       </footer>
     {/if}

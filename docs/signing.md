@@ -18,6 +18,16 @@ v0.3.0 can ship without this as a manual download. A build without the public
 key can never update itself, so people on it move to the next version by hand.
 The script has not been run against a real minisign yet.
 
+## Release sequence for 0.3.0
+
+1. Owner: generate the key and set the two secrets (above); commit the `.pub`.
+2. Merge to main. Run **Desktop packages** on main with `profile=open` (Windows, Linux; creates draft `candidate-<sha>`).
+3. Run **Release (draft)** on the same commit with `release=0.3.0` and `media_engine` ticked (macOS DMG and update archive; creates draft `v0.3.0`).
+4. Run **Release (add Windows and Linux)** with `release=0.3.0` and `candidate=candidate-<sha>`. It refuses mismatched commits, signs the Windows installer and Linux AppImage, writes one `latest.json` and one `SHA256SUMS.txt`, and uploads them to the draft.
+5. Install each platform from the draft, then publish it as a pre-release and run `scripts/make-downloads-json.py v0.3.0` for the website.
+
+Without the key, steps 3 and 4 still work: no feed is written and the notes say updates are by hand.
+
 ## Where things stand
 
 - Published releases are two macOS previews, ad-hoc signed and not notarized.

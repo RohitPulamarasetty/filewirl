@@ -3,6 +3,7 @@
   // positions and runs them; this page only names a position.
   import { Channel, invoke } from "@tauri-apps/api/core";
   import { onMount, tick } from "svelte";
+  import logo from "../../../assets/brand/filewirl-192.png";
 
   type Slot = { id: string; title: string; detail: string; operation: { kind: string } | null };
   type Done = { names: string[]; made: number; failures: { name: string; message: string }[]; cancelled: boolean };
@@ -19,10 +20,83 @@
   let outcome = $state<Done | null>(null);
   let problem = $state("");
   let running = $state("");
-  let buttons: HTMLButtonElement[] = [];
+  let buttons: SVGGElement[] = [];
   let panel = $state<HTMLDivElement>();
 
   const enabled = (i: number) => !!slots[i].operation;
+
+  // Stroke icons (24-unit grid) and a hue per kind of action. Static markup only.
+  const glyphs: Record<string, string> = {
+    convert: '<path d="M4 8h13m0 0-3-3m3 3-3 3M20 16H7m0 0 3-3m-3 3 3 3"/>',
+    compress: '<path d="M4 14h6v6m10-10h-6V4M14 10l7-7M3 21l7-7"/>',
+    resize: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
+    crop: '<path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/>',
+    rotate: '<path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/>',
+    pdf: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 14h6M9 17h4"/>',
+    merge: '<path d="M6 4v6a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4v2M18 4v6a4 4 0 0 1-4 4M12 14v6"/>',
+    split: '<path d="M12 3v18M5 8l-2 4 2 4M19 8l2 4-2 4"/>',
+    zip: '<path d="M4 7h16v13H4zM4 7l2-3h12l2 3M10 11h4M12 11v5"/>',
+    extract: '<path d="M4 7h16v13H4zM4 7l2-3h12l2 3M12 17v-6m0 0-2.5 2.5M12 11l2.5 2.5"/>',
+    audio: '<path d="M9 18V6l10-2v12M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3zm10-2a3 3 0 1 1-3-3 3 3 0 0 1 3 3z"/>',
+    video: '<path d="M3 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3zM17 10l4-2v8l-4-2"/>',
+    trim: '<path d="M6 6a3 3 0 1 0 0 .01zm0 12a3 3 0 1 0 0 .01zM8 8l12 10M8 16 20 6"/>',
+    text: '<path d="M5 6h14M5 11h14M5 16h9"/>',
+    table: '<path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14"/>',
+    info: '<path d="M12 11v6M12 7.5v.01M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0"/>',
+    more: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>',
+    image: '<path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 9.5v.01"/>',
+    file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/>',
+  };
+  const looks: [RegExp, string, number][] = [
+    [/more/i, "more", 255],
+    [/detail/i, "info", 215],
+    [/zip|archive|7z|tar|repack/i, "zip", 38],
+    [/extract|unzip/i, "extract", 38],
+    [/trim|cut/i, "trim", 15],
+    [/split/i, "split", 15],
+    [/merge|join|combine/i, "merge", 285],
+    [/compress|smaller|shrink/i, "compress", 160],
+    [/resize|scale/i, "resize", 190],
+    [/crop/i, "crop", 190],
+    [/rotate|turn/i, "rotate", 190],
+    [/pdf/i, "pdf", 8],
+    [/m4a|mp3|wav|flac|opus|audio|sound/i, "audio", 172],
+    [/mp4|webm|mkv|video|gif/i, "video", 300],
+    [/csv|excel|xlsx|sheet/i, "table", 145],
+    [/text|word|doc|json|yaml|xml|outline|toml/i, "text", 225],
+    [/png|jpe?g|webp|heic|avif|image|photo|tiff|bmp/i, "image", 205],
+    [/convert|format|other/i, "convert", 235],
+  ];
+  const look = (slot: Slot) => {
+    const text = `${slot.id} ${slot.title}`;
+    const [, glyph] = looks.find(([re]) => re.test(text)) ?? [0, "file"];
+    return { glyph: glyphs[glyph as string] };
+  };
+
+  // Six wedges, clockwise from the top. Angles are degrees from twelve o'clock.
+  const C = 210, OUTER = 192, INNER = 90, LABEL = 143;
+  const polar = (r: number, deg: number) => {
+    const a = (deg * Math.PI) / 180;
+    return [C + r * Math.sin(a), C - r * Math.cos(a)];
+  };
+  const wedge = (i: number) => {
+    const a0 = i * 60 - 30, a1 = i * 60 + 30;
+    const [x0, y0] = polar(INNER, a0), [x1, y1] = polar(OUTER, a0), [x2, y2] = polar(OUTER, a1), [x3, y3] = polar(INNER, a1);
+    return `M${x0} ${y0}L${x1} ${y1}A${OUTER} ${OUTER} 0 0 1 ${x2} ${y2}L${x3} ${y3}A${INNER} ${INNER} 0 0 0 ${x0} ${y0}Z`;
+  };
+  const anchor = (i: number) => polar(LABEL, i * 60);
+  const ticks = Array.from({ length: 72 }, (_, n) => {
+    const major = n % 6 === 0;
+    const [x0, y0] = polar(major ? 199 : 201, n * 5), [x1, y1] = polar(206, n * 5);
+    return { x0, y0, x1, y1, major };
+  });
+  function activate(event: KeyboardEvent, i: number) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      event.stopPropagation();
+      void choose(i);
+    }
+  }
   const described = $derived(slots[hovered ?? focused]);
   const message = (e: unknown) => (typeof e === "string" && e ? e : "Something went wrong.");
 
@@ -105,36 +179,52 @@
 
 <main>
   <h1 class="sr">Filewirl quick actions</h1>
-  <div class="disc">
-    {#if view === "loading" || view === "ready"}
-      <div role="menu" aria-label="Quick actions" aria-busy={view === "loading"}>
-        {#each slots as slot, i}
-          <button
-            bind:this={buttons[i]}
-            role="menuitem"
-            class="slot"
-            class:empty={!slot.operation}
-            style={`--angle:${i * 60}deg`}
-            tabindex={focused === i ? 0 : -1}
-            aria-disabled={!slot.operation}
-            aria-label={slot.operation ? slot.title : `Position ${i + 1}, no action`}
-            aria-describedby={focused === i ? "wirl-detail" : undefined}
-            onclick={() => choose(i)}
-            onfocus={() => (focused = i)}
-            onpointerenter={() => (hovered = slot.operation ? i : null)}
-            onpointerleave={() => (hovered = null)}
-          >
-            {#if slot.operation}<span>{slot.title}</span><kbd aria-hidden="true">{i + 1}</kbd>{/if}
-          </button>
-        {/each}
-      </div>
-    {/if}
+  <div class="disc" class:wide={view === "running" || view === "done"}>
+    <svg class="ring" viewBox="0 0 420 420" aria-hidden={view === "running" || view === "done" ? "true" : undefined}>
+      <circle class="panel" cx="210" cy="210" r="205" />
+      <circle class="rim" cx="210" cy="210" r="197" />
+      {#each ticks as t}<line class:major={t.major} class="tk" x1={t.x0} y1={t.y0} x2={t.x1} y2={t.y1} />{/each}
+      {#if view === "loading" || view === "ready"}
+        <g role="menu" aria-label="Quick actions" aria-busy={view === "loading"}>
+          {#each slots as slot, i}
+            {@const [x, y] = anchor(i)}
+            <g
+              bind:this={buttons[i]}
+              role="menuitem"
+              class="seg"
+              class:empty={!slot.operation}
+              style={`--i:${i}`}
+              tabindex={focused === i ? 0 : -1}
+              aria-disabled={!slot.operation}
+              aria-label={slot.operation ? slot.title : `Position ${i + 1}, no action`}
+              aria-describedby={focused === i ? "wirl-detail" : undefined}
+              onclick={() => choose(i)}
+              onkeydown={(e) => activate(e, i)}
+              onfocus={() => (focused = i)}
+              onpointerenter={() => { hovered = slot.operation ? i : null; if (slot.operation && view === "ready") void focus(i); }}
+              onpointerleave={() => (hovered = null)}
+            >
+              <path class="shape" d={wedge(i)} />
+              {#if slot.operation}
+                <g class="glyph" transform={`translate(${x - 13} ${y - 36}) scale(1.0833)`} fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html look(slot).glyph}</g>
+                <text class="label" x={x} y={y + 10} text-anchor="middle">{slot.title}</text>
+                <text class="key" x={x} y={y + 28} text-anchor="middle" aria-hidden="true">{i + 1}</text>
+              {/if}
+            </g>
+          {/each}
+        </g>
+      {/if}
+    </svg>
     <div class="hub" bind:this={panel}>
       {#if view === "running"}
+        <span class="spin" aria-hidden="true"></span>
         <p role="status">{running}{progress && progress.total > 1 ? ` · ${progress.completed + 1} of ${progress.total}` : "…"}</p>
         <button class="small" onclick={() => invoke("wirl_cancel")}>Cancel</button>
         <button class="quiet" onclick={close}>Hide</button>
       {:else if view === "done" && outcome}
+        {#if !outcome.cancelled && !outcome.failures.length}
+          <svg class="tick" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+        {/if}
         <p role="status">
           {#if outcome.cancelled}Stopped.{outcome.made ? ` ${outcome.made} ready.` : ""}
           {:else if outcome.failures.length}{outcome.made} ready, {outcome.failures.length} failed
@@ -145,6 +235,7 @@
         {#if outcome.failures.length}<button class="small" onclick={() => invoke("wirl_open_studio", { slot: 5 })}>Open in Studio</button>{/if}
         <button class="quiet" onclick={close}>Close</button>
       {:else}
+        <img class="mark" src={logo} alt="" width="40" height="40" draggable="false" />
         <p class="name" title={selection}>{selection}</p>
         {#if problem}
           <p class="problem" role="alert">{problem}</p>
@@ -159,39 +250,63 @@
 
 <style>
   :global(html), :global(body) { margin: 0; overflow: hidden; background: transparent !important; }
-  :global(html) { --bg: #f6f7fa; --raised: #fff; --ink: #202838; --muted: #536078; --accent: #355885; --on: #fff; --line: #c9cfdb; }
-  :global(html[data-theme="dark"]) { --bg: #10141b; --raised: #202938; --ink: #edf1f7; --muted: #a8b5c9; --accent: #b9cdf4; --on: #182030; --line: #3a465a; }
+  :global(html) { --panel: #f3f5fa; --hubbg: #ffffff; --seg: #e9ecf5; --ink: #1c2434; --muted: #56627a; --accent: #4a5ae8; --on: #ffffff; --line: #c9d0e0; --ok: #1f8a5b; --tickc: #9aa5bd; }
+  :global(html[data-theme="dark"]) { --panel: #131419; --hubbg: #15161b; --seg: #1b1d23; --ink: #d6dae4; --muted: #9ea7ba; --accent: #a8b4fb; --on: #11142a; --line: #34363f; --ok: #5fd3a0; --tickc: #565a66; }
   /* One unit is 1/420 of the window, whatever the monitor allows it to be. */
-  main { --u: calc(100vmin / 420); width: 100vmin; height: 100vmin; color: var(--ink); font: 13px/1.35 system-ui, "Segoe UI", sans-serif; user-select: none; }
+  main { --u: calc(100vmin / 420); width: 100vmin; height: 100vmin; color: var(--ink); font: 13px/1.35 system-ui, "Segoe UI", "Noto Sans", sans-serif; user-select: none; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .disc { position: relative; width: 100%; height: 100%; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); animation: appear 0.14s ease-out; }
-  @keyframes appear { from { opacity: 0; transform: scale(0.96); } }
+  .disc { position: relative; width: 100%; height: 100%; animation: appear 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.15); }
+  @keyframes appear { from { opacity: 0; transform: scale(0.92); } }
+  .ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .panel { fill: var(--panel); filter: drop-shadow(0 6px 18px rgb(0 0 0 / 0.28)); }
+  .rim { fill: none; stroke: var(--line); stroke-width: 1.2; }
+  .tk { stroke: var(--tickc); stroke-width: 0.8; opacity: 0.55; }
+  .tk.major { stroke-width: 1.2; opacity: 0.9; }
+  .seg { outline: none; cursor: pointer; transform-origin: 210px 210px; animation: seg-in 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; animation-delay: calc(var(--i) * 30ms); }
+  @keyframes seg-in { from { opacity: 0; transform: scale(0.82); } }
+  .shape { fill: var(--seg); stroke: var(--panel); stroke-width: 7; stroke-linejoin: round; transition: fill 0.14s; }
+  .glyph { stroke: var(--ink); transition: stroke 0.14s; }
+  .label { fill: var(--ink); font-size: 13.5px; font-weight: 500; transition: fill 0.14s; }
+  .key { fill: var(--muted); font: 10.5px ui-monospace, "Cascadia Mono", monospace; transition: fill 0.14s; }
+  .seg:not(.empty):hover .shape, .seg:not(.empty):focus-visible .shape { fill: var(--accent); }
+  .seg:not(.empty):hover .label, .seg:not(.empty):focus-visible .label, .seg:not(.empty):hover .key, .seg:not(.empty):focus-visible .key { fill: var(--on); }
+  .seg:not(.empty):hover .glyph, .seg:not(.empty):focus-visible .glyph { stroke: var(--on); }
+  .seg:focus-visible .shape { stroke: var(--panel); }
+  .seg.empty { cursor: default; }
+  .seg.empty .shape { fill: none; stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 5; opacity: 0.6; }
   button { font: inherit; color: inherit; cursor: pointer; }
-  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .slot {
-    position: absolute; left: calc(50% - 54 * var(--u)); top: calc(50% - 54 * var(--u));
-    width: calc(108 * var(--u)); height: calc(108 * var(--u)); border-radius: 50%;
-    transform: rotate(var(--angle)) translateY(calc(-148 * var(--u))) rotate(calc(-1 * var(--angle)));
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px;
-    border: 1px solid var(--line); background: var(--raised); font-weight: 600; text-align: center;
-    transition: background-color 0.12s, color 0.12s;
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+  .hub {
+    position: absolute; inset: calc(124 * var(--u)); border-radius: 50%; background: var(--hubbg); box-shadow: inset 0 0 0 1px var(--line), 0 0 0 calc(5 * var(--u)) var(--panel);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: calc(14 * var(--u)); text-align: center; overflow: hidden;
+    transition: inset 0.2s ease;
   }
-  .slot:not(.empty):hover, .slot:not(.empty):focus-visible { background: var(--accent); color: var(--on); }
-  .slot:not(.empty):hover kbd, .slot:not(.empty):focus-visible kbd { color: var(--on); }
-  .slot.empty { background: transparent; border-style: dashed; cursor: default; }
-  kbd { font: 11px ui-monospace, monospace; color: var(--muted); }
-  .hub { position: absolute; inset: calc(126 * var(--u)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; overflow: hidden; }
+  .disc.wide .hub { inset: calc(60 * var(--u)); padding: calc(30 * var(--u)); gap: 6px; }
+  .hub :global(*) { animation: fade 0.18s ease-out both; }
+  @keyframes fade { from { opacity: 0; } }
+  .mark { width: calc(40 * var(--u)); height: calc(40 * var(--u)); object-fit: contain; filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.3)); }
   p { margin: 0; max-width: 100%; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
-  .name { font-weight: 600; -webkit-line-clamp: 2; line-clamp: 2; }
-  .detail, .problem { color: var(--muted); font-size: 12px; }
+  .name { font-weight: 650; font-size: 12.5px; -webkit-line-clamp: 1; line-clamp: 1; }
+  .detail, .problem { color: var(--muted); font-size: 11.5px; line-height: 1.3; -webkit-line-clamp: 2; line-clamp: 2; }
   .problem { color: var(--ink); }
-  .small { padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); }
-  .quiet { border: 0; background: none; color: var(--muted); padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+  .small { padding: 5px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--seg); }
+  .small:hover { border-color: var(--accent); }
+  .quiet { border: 0; background: none; color: var(--muted); padding: 1px 8px; border-radius: 6px; font-size: 11.5px; }
+  .quiet:hover { color: var(--ink); }
+  kbd { font: 10.5px ui-monospace, "Cascadia Mono", monospace; color: var(--muted); }
+  .spin { width: 24px; height: 24px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); animation: turn 0.8s linear infinite !important; }
+  @keyframes turn { to { rotate: 360deg; } }
+  .hub :global(.tick) { width: 28px; height: 28px; color: var(--ok); }
+  .hub :global(.tick path) { stroke-dasharray: 24; animation: draw 0.4s 0.05s ease-out both; }
+  @keyframes draw { from { stroke-dashoffset: 24; } }
   @media (prefers-reduced-motion: reduce) {
-    .disc { animation: none; }
-    .slot { transition: none; }
+    .disc, .seg, .hub :global(*), .hub :global(.tick path) { animation: none !important; }
+    .shape, .glyph, .label, .key, .hub { transition: none; }
+    .spin { animation-duration: 2.4s !important; }
   }
   @media (forced-colors: active) {
-    .slot:not(.empty):focus-visible, .slot:not(.empty):hover { outline: 3px solid Highlight; }
+    .shape { stroke: CanvasText; fill: Canvas; }
+    .seg:not(.empty):focus-visible .shape, .seg:not(.empty):hover .shape { fill: Highlight; }
+    .label, .glyph { fill: CanvasText; stroke: CanvasText; }
   }
 </style>

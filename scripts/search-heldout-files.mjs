@@ -28,6 +28,8 @@ export const heldoutFiles = [
   { q: "zip a folder with a password on it", top: "archive-create" },
   { q: "turn a 7z into a zip", top: "archive-convert", params: { format: "zip" } },
   { q: "can't open this .rar", notice: /RAR/ },
+  { q: "save this recording as ogg", top: "audio-convert", notice: /OGG/ },
+  { q: "convert this song to wma", top: "audio-convert", notice: /WMA/ },
   // Audio and video
   { q: "change flac songs to m4a", top: "audio-convert", params: { format: "m4a" } },
   { q: "make the recording louder", top: "audio-convert" },
@@ -36,7 +38,7 @@ export const heldoutFiles = [
   { q: "shrink a 4k video down to 1080p", top: "video-convert" },
   { q: "convert mov to mp4", top: "video-convert", params: { format: "mp4" } },
   { q: "skip the first 30 seconds of this song", top: "audio-convert", params: { start: 30 } },
-  { q: "save my podcast as mp3", top: "audio-convert", notice: /MP3/ },
+  { q: "save my podcast as mp3", top: "audio-convert", params: { format: "mp3" } },
   // File utilities
   { q: "which files in this folder are the same", top: "duplicates" },
   { q: "number my files 001 002 003", top: "batch-rename" },

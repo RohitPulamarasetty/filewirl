@@ -988,7 +988,7 @@ pub(crate) fn audio_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
     let to = ctx.target().unwrap_or_else(|| "wav".into());
     if !AUDIO_WRITES.contains(&to.as_str()) {
         return Err(Error::InvalidOptions(if to == "mp3" {
-            "Filewirl can't encode MP3 yet; choose M4A (AAC) for small files that play everywhere."
+            "MP3 saving needs Filewirl's media engine, which this copy doesn't have. Choose WAV or FLAC instead."
                 .into()
         } else {
             format!("Audio can be saved as {}.", AUDIO_WRITES.join(", "))

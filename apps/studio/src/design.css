@@ -4189,3 +4189,14 @@ h1[tabindex="-1"]:focus,
 .studio .choice-select > button:disabled {
   opacity: 0.48;
 }
+
+/* History has its own list; keep the live region for screen readers, not the stale text. */
+.statusbar.status-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  padding: 0;
+  border: 0;
+}
