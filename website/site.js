@@ -295,3 +295,24 @@ for (const info of document.querySelectorAll(".preview-info")) {
     })
     .catch(() => {});
 })();
+
+// ── Hero screenshot grows into its full width over the first screenful of scrolling.
+(() => {
+  const showcase = document.querySelector("[data-showcase]");
+  if (!showcase || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  let queued = false;
+  const update = () => {
+    queued = false;
+    const progress = Math.min(1, Math.max(0, scrollY / (innerHeight * 0.55)));
+    showcase.style.setProperty("--expand", progress.toFixed(3));
+  };
+  const queue = () => {
+    if (!queued) {
+      queued = true;
+      requestAnimationFrame(update);
+    }
+  };
+  addEventListener("scroll", queue, { passive: true });
+  addEventListener("resize", queue, { passive: true });
+  update();
+})();

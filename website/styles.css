@@ -668,6 +668,11 @@ h3 {
 .screen {
   position: relative;
   margin: 0;
+  /* --expand runs 0 to 1 with the first screenful of scrolling (site.js). Without
+     it the screenshot is simply at full size. */
+  scale: calc(var(--screen-from, 0.8) + (1 - var(--screen-from, 0.8)) * var(--expand, 1));
+  transform-origin: 50% 0;
+  will-change: scale;
   border: 1px solid var(--strong);
   border-radius: clamp(14px, 1.6vw, 24px);
   background: var(--surface);
@@ -997,8 +1002,9 @@ h3 {
   color: var(--bg);
 }
 .showcase-panels {
-  /* A little wider than the headline, never full width. */
-  max-width: min(1040px, 100%);
+  /* Large enough to read the app, and never wider than the page. It starts a
+     little smaller and grows into this width as the page is scrolled. */
+  max-width: min(1360px, 100%);
   width: 100%;
   margin-inline: auto;
 }
@@ -1651,23 +1657,6 @@ pre.command {
       transform: translateX(-50%);
     }
   }
-  @supports (animation-timeline: view()) {
-    .hero-stage .screen {
-      animation:
-        rise 1.2s var(--ease) 0.5s both,
-        settle linear both;
-      animation-timeline: auto, view();
-      animation-range: normal, entry 0% cover 45%;
-    }
-    @keyframes settle {
-      from {
-        transform: rotateX(5deg) scale(0.97);
-      }
-      to {
-        transform: none;
-      }
-    }
-  }
 }
 
 /* The interactive demo fades in but never moves, so pickup targets stay put. */
@@ -2259,7 +2248,7 @@ pre.command {
   }
   .status-pill b {
     padding: 3px 8px;
-    font-size: 0.68rem;
+    font-size: 0.7rem;
   }
   .pill-sep {
     display: none;
@@ -2429,4 +2418,16 @@ h1 .scribble::after,
 h2 .scribble::after {
   bottom: 0.02em;
   height: 0.36em;
+}
+
+@media (max-width: 700px) {
+  .screen {
+    --screen-from: 0.94;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen {
+    scale: none;
+    will-change: auto;
+  }
 }
