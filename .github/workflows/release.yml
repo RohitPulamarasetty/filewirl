@@ -123,7 +123,11 @@ jobs:
           RELEASE: ${{ inputs.release }}
         run: |
           mkdir -p "$RUNNER_TEMP/release"
-          python3 scripts/package-macos.py --development "$RUNNER_TEMP/filewirl-desktop/Filewirl.app" \
+          # dmgbuild and Pillow lay out the disk image window (best effort; the
+          # packager falls back to a plain image if they cannot run).
+          python3 -m venv "$RUNNER_TEMP/dmgvenv"
+          "$RUNNER_TEMP/dmgvenv/bin/pip" install --quiet dmgbuild==2.0.0 pillow || true
+          "$RUNNER_TEMP/dmgvenv/bin/python" scripts/package-macos.py --development "$RUNNER_TEMP/filewirl-desktop/Filewirl.app" \
             "$RUNNER_TEMP/release/Filewirl-$RELEASE-macos-universal.dmg"
 
       - name: Is an update key configured?

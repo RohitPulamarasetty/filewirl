@@ -1024,4 +1024,63 @@ mod tests {
             Err(UpdateError::UntrustedUrl)
         );
     }
+
+    /// Run by hand against a published release before trusting its feed:
+    ///
+    ///   FILEWIRL_RELEASE_DIR=/folder/with/the/downloaded/assets FILEWIRL_RELEASE_VERSION=0.3.0 \
+    ///     cargo test production_release -- --ignored
+    ///
+    /// The folder holds latest.json and the archives it names. With the shipped
+    /// key, this app code must accept every platform entry of the feed, verify
+    /// each archive, and refuse a tampered copy, a wrong version and a wrong
+    /// platform. An older build must be offered the release; the same version
+    /// must not.
+    #[test]
+    #[ignore = "needs the downloaded assets of a published release"]
+    fn production_release_verifies_with_the_shipped_key() {
+        let dir = PathBuf::from(std::env::var("FILEWIRL_RELEASE_DIR").expect("FILEWIRL_RELEASE_DIR"));
+        let version = std::env::var("FILEWIRL_RELEASE_VERSION").expect("FILEWIRL_RELEASE_VERSION");
+        let text = fs::read_to_string(dir.join("latest.json")).unwrap();
+        let tag = format!("v{version}");
+        let shipped = signing_key().expect("the shipped key must decode");
+        let platforms: Vec<String> = serde_json::from_str::<serde_json::Value>(&text).unwrap()["platforms"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect();
+        assert!(platforms.len() >= 4, "macOS x2, Windows and Linux: {platforms:?}");
+        let older = "0.0.1";
+        for platform in &platforms {
+            let offer = parse_feed(&text, older, platform, Some(&tag)).unwrap_or_else(|e| panic!("{platform}: {e}"));
+            assert_eq!(offer.version, version);
+            assert_eq!(
+                parse_feed(&text, &version, platform, Some(&tag)),
+                Err(UpdateError::NotNewer),
+                "{platform}: the same version is not an update"
+            );
+            let name = offer.url.rsplit('/').next().unwrap();
+            let file = dir.join(name);
+            verify_archive(&shipped, &offer.signature, &file, &version, platform)
+                .unwrap_or_else(|e| panic!("{platform}: {e}"));
+            assert!(
+                verify_archive(&shipped, &offer.signature, &file, "9.9.9", platform).is_err(),
+                "{platform}: a signature for another version must fail"
+            );
+            let other = platforms.iter().find(|p| p.split('-').next() != platform.split('-').next()).unwrap();
+            assert!(
+                verify_archive(&shipped, &offer.signature, &file, &version, other).is_err(),
+                "{platform}: a signature for another platform must fail"
+            );
+            let mut bytes = fs::read(&file).unwrap();
+            let middle = bytes.len() / 2;
+            bytes[middle] ^= 1;
+            let (_d, copy) = archive(&bytes);
+            assert!(
+                verify_archive(&shipped, &offer.signature, &copy, &version, platform).is_err(),
+                "{platform}: a changed archive must fail"
+            );
+            println!("{platform}: offered {} and verified {name}", offer.version);
+        }
+    }
 }

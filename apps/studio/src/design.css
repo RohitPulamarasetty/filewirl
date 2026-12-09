@@ -4200,3 +4200,17 @@ h1[tabindex="-1"]:focus,
   padding: 0;
   border: 0;
 }
+
+/* A label and its dropdown share a row only when both fit; otherwise the
+   dropdown moves under the label instead of touching it. */
+.studio .input-row {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--s-3, 12px);
+  row-gap: 6px;
+}
+.studio .input-row > span:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}

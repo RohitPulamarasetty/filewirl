@@ -1,6 +1,6 @@
-# v1.0.0 release readiness
+# Release readiness
 
-State on 8 December 2026, version 0.2.0. Nothing here authorises a release, tag or public
+State at version 0.3.1 (public preview). Nothing here authorises a release, tag or public
 installer. "Open" means not done or not verified; passing CI or launching is not
 counted as functional verification. Details: [signing](signing.md),
 [updates](updates.md), [cross-platform](cross-platform.md),
@@ -27,10 +27,11 @@ counted as functional verification. Details: [signing](signing.md),
 
 ## Owner actions
 
-1. Install the internal builds and check Studio and Wirl by hand, on all three systems.
+1. Install the preview builds and check Studio and Wirl by hand, on all three systems.
 2. Decide whether release builds include the media engine, and which profile.
 3. Decide on Apple Developer Program enrolment (USD 99 a year) and final bundle identifiers.
 4. Generate and keep the update signing key ([signing](signing.md)).
 5. Delete older workflow artifacts that contain the extended media engine, if they should not stay public.
 
 v1.0.0 is not ready: items 1 to 4 and the unverified rows above block it.
+

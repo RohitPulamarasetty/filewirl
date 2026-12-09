@@ -797,7 +797,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let alert = NSAlert()
     alert.messageText = "Filewirl"
     alert.informativeText =
-      "Development build 0.1.0\n\nOffline desktop file tools.\n\nCopyright © 2026 Rohit Kumar Pulamarasetty.\nApache License 2.0. Branding has separate terms.\n\nStatic JPEG, PNG, WebP, TIFF, BMP, ICO and GIF tools. Native acceptance testing and distribution signing are in progress."
+      "Filewirl \(AppVersion.display)\n\nOffline desktop file tools.\n\nCopyright © 2026 Rohit Kumar Pulamarasetty.\nApache License 2.0. Branding has separate terms.\n\nImages, PDFs, documents, spreadsheets, archives, audio and video tools that run entirely on this computer. Open Filewirl Studio for everything, or use Wirl for quick actions on the files you pick."
     alert.icon = NSImage(
       contentsOf: Bundle.main.url(forResource: "filewirl", withExtension: "png")!)
     alert.addButton(withTitle: "Done")
@@ -948,5 +948,19 @@ private final class ImageResizeSettingsView: NSView {
     percentLabel.isHidden = !percentage
     percent.isHidden = !percentage
     height.placeholderString = method.indexOfSelectedItem == 1 ? "Required" : "Optional for fit"
+  }
+}
+
+/// The version shown to people. It comes from the app bundle, which the build
+/// stamps from the VERSION file (see scripts/version.py), so no number is typed
+/// into the source. Release builds carry the full release name (for example
+/// 0.3.1-preview.1) in FilewirlRelease; macOS itself wants a numeric-only
+/// CFBundleShortVersionString.
+enum AppVersion {
+  static var display: String {
+    let info = Bundle.main.infoDictionary
+    return (info?["FilewirlRelease"] as? String)
+      ?? (info?["CFBundleShortVersionString"] as? String)
+      ?? "unknown version"
   }
 }

@@ -19,6 +19,42 @@ def run(*args):
     return subprocess.run(list(map(str, args)), check=True, capture_output=True)
 
 
+def styled_image(payload, stage, image):
+    """Lay the window out with a picture saying where to drag the app and how to
+    approve the first launch, using dmgbuild (pip install dmgbuild), which writes the
+    Finder layout itself instead of scripting Finder. Best effort: if dmgbuild is
+    missing or fails, the plain image is used and works the same way."""
+    try:
+        import dmgbuild
+
+        background = stage / "background.png"
+        run(sys.executable, Path(__file__).with_name("make-dmg-background.py"), background)
+        dmgbuild.build_dmg(
+            str(image),
+            "Filewirl",
+            settings={
+                "format": "UDZO",
+                "files": [str(payload / "Filewirl.app"), str(payload / "Read me.txt")],
+                "symlinks": {"Applications": "/Applications"},
+                "background": str(background),
+                "window_rect": ((200, 120), (660, 420)),
+                "default_view": "icon-view",
+                "show_toolbar": False,
+                "show_status_bar": False,
+                "show_pathbar": False,
+                "show_sidebar": False,
+                "icon_size": 96,
+                "text_size": 12,
+                "icon_locations": {"Filewirl.app": (170, 180), "Applications": (490, 180), "Read me.txt": (590, 70)},
+            },
+        )
+        return True
+    except Exception as error:  # noqa: BLE001 - any failure falls back to the plain image
+        print(f"Note: the disk image window was not styled ({error}); using the plain layout.", file=sys.stderr)
+        image.unlink(missing_ok=True)
+        return False
+
+
 def verify(app):
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
     if info.get("CFBundleIdentifier") != "io.github.rohitpulamarasetty.filewirl.dev":
@@ -66,7 +102,8 @@ def main():
             "Filewirl stays in the menu bar; choose Open Studio for the workspace.\n"
             "Enable Start Filewirl when I log in in Settings if desired.\n\n"
             "This preview is ad-hoc signed, not Developer ID signed or notarized.\n"
-            "macOS may require approval in Privacy & Security before opening it.\n"
+            "macOS will say it cannot verify the app. Choose Done, then open System Settings,\n"
+            "Privacy & Security, scroll to Security and choose Open Anyway. Once only.\n"
             "Requires macOS 13 or later. Supports Apple silicon and Intel.\n"
             "Experimental Shift-drag is opt-in.\n\n"
             "All processing is offline. Originals remain untouched.\n"
@@ -74,7 +111,8 @@ def main():
             "Source: https://github.com/RohitPulamarasetty/filewirl\n"
         )
         image = stage / "Filewirl.dmg"
-        run("hdiutil", "create", "-volname", "Filewirl", "-srcfolder", payload, "-format", "UDZO", image)
+        if not styled_image(payload, stage, image):
+            run("hdiutil", "create", "-volname", "Filewirl", "-srcfolder", payload, "-format", "UDZO", image)
         run("hdiutil", "verify", image)
         mount = stage / "mounted"
         mount.mkdir()
