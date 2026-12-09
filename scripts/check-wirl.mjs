@@ -80,13 +80,17 @@ try {
     assert.equal(await focused(), "More tools");
     await page.keyboard.press("ArrowLeft");
     assert.equal(await focused(), "JPEG", "disabled positions are skipped");
-    // Every position stays inside the window and none overlap.
+    // Six wedges around the ring: all inside the window, centres well apart, first at the top.
     const boxes = await items.evaluateAll((list) => list.map((b) => b.getBoundingClientRect().toJSON()));
+    const centres = boxes.map((a) => [a.x + a.width / 2, a.y + a.height / 2]);
     for (const [i, a] of boxes.entries()) {
       assert.ok(a.left >= 0 && a.top >= 0 && a.right <= 420 && a.bottom <= 420, `position ${i} outside`);
-      for (const b of boxes.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= a.width, "positions overlap");
+      for (const c of centres.slice(i + 1)) assert.ok(Math.hypot(centres[i][0] - c[0], centres[i][1] - c[1]) > 60, "positions too close");
     }
-    assert.ok(boxes[0].top < boxes[3].top && Math.abs(boxes[0].x - boxes[3].x) < 1, "first position is at the top");
+    assert.ok(centres[0][1] < centres[3][1] && Math.abs(centres[0][0] - centres[3][0]) < 1, "first position is at the top");
+    // Labels fit inside their wedge.
+    const labels = await page.locator(".seg .label").evaluateAll((list) => list.map((t) => t.getBBox().width));
+    assert.ok(labels.every((w) => w < 118), `a label is too wide: ${labels}`);
     assert.equal(await page.locator(".disc").evaluate((e) => getComputedStyle(e).animationName), "none", "reduced motion");
     await axe(page, `wirl ${theme}`);
     await page.keyboard.press("4");
