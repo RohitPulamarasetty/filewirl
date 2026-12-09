@@ -1,0 +1,66 @@
+name: Tester feedback
+description: Tell us how installing and using Filewirl went
+labels: [feedback]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing. Answer what you can; short answers are fine.
+        Do not attach files with personal data. Filewirl collects nothing, so this form is the only way we hear from you.
+  - type: input
+    id: version
+    attributes:
+      label: Filewirl version
+      placeholder: 0.3.0 (see About Filewirl)
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and processor
+      placeholder: Windows 11 x64, Ubuntu 24.04 x64, or macOS 15 Apple silicon
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Was installation easy?
+      options: [Very easy, Fine, Confusing in places, I could not install it]
+    validations:
+      required: true
+  - type: dropdown
+    id: opens
+    attributes:
+      label: Did Filewirl open and stay open?
+      options: [Yes, Yes but slowly, It crashed or closed, It did not open]
+    validations:
+      required: true
+  - type: dropdown
+    id: files
+    attributes:
+      label: Did your files process correctly?
+      options: [Yes, Mostly, No, I did not try]
+    validations:
+      required: true
+  - type: dropdown
+    id: wirl
+    attributes:
+      label: Did the Wirl quick-action menu work smoothly?
+      options: [Yes, Partly, No, I did not try]
+  - type: dropdown
+    id: speed
+    attributes:
+      label: Was it fast enough?
+      options: [Yes, Slow for some files, Too slow to use]
+  - type: textarea
+    id: understood
+    attributes:
+      label: Was anything confusing, hard to read or badly laid out?
+  - type: textarea
+    id: used
+    attributes:
+      label: What did you try (tools, file types, sizes) and what happened?
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or error text (optional)
