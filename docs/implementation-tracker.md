@@ -85,10 +85,12 @@ These are single-machine measurements, not guarantees for older hardware.
    it; builds without it say so.
 7. **Tool-by-tool settings audit not done (high).** Use the spreadsheet workspace
    as the reference and record each tool's decisions here as they are done.
-8. **Updates are tested with throwaway keys only (high).** No production key or
-   Apple credentials yet (owner actions, [updates](updates.md)); the release
-   workflow publishes macOS only; a new version that fails to start is not
-   rolled back.
+8. **Updater not yet tried against a real earlier release (high).** The 0.3.0
+   feed is signed with the production key and verified, and tampered or
+   wrong-version packages are rejected in CI with throwaway keys, but no
+   installed copy has updated from one published release to the next (planned
+   for 0.3.1). Apple notarization and Windows signing certificates are not
+   held. A new version that fails to start is not rolled back.
 9. **Website tool count counts source-available tools.** The Features page lists
    only working tools (85) with no availability filter; the published macOS preview
    includes only the image tools, and the Download page shows each system's

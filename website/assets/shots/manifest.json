@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "what": "Screenshots of the real Filewirl Studio window, captured from the packaged macOS development build with generated sample images. The window title bar is cropped.",
-  "studioVersion": "0.2.0",
-  "sourceCommit": "aff079c",
-  "captured": "2026-12-08",
+  "what": "Screenshots of the real Filewirl Studio window, captured from the packaged macOS universal build of the v0.3.0 release (Filewirl-0.3.0-macos-universal.dmg) at 100% interface scaling, with generated sample images. The window title bar is cropped.",
+  "studioVersion": "0.3.0",
+  "sourceCommit": "68c0ecb",
+  "captured": "2026-12-09",
   "viewport": {
     "width": 1540,
     "height": 836,
