@@ -997,7 +997,7 @@ h3 {
   color: var(--bg);
 }
 .showcase-panels {
-  max-width: 1120px;
+  max-width: min(1280px, 100%);
   width: 100%;
   margin-inline: auto;
 }
@@ -1660,7 +1660,7 @@ pre.command {
     }
     @keyframes settle {
       from {
-        transform: rotateX(9deg) scale(0.94);
+        transform: rotateX(5deg) scale(0.97);
       }
       to {
         transform: none;
