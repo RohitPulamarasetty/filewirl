@@ -35,23 +35,8 @@ for size in (96, 192):
     if size == 192:
         logo(size).save(brand / f"filewirl-{size}.png", optimize=True)
     logo(size).save(web / f"filewirl-{size}.png", optimize=True)
-# A dark, quiet plate keeps the silver mark legible against every desktop.
-icon = Image.new("RGBA", (1024, 1024))
-draw = ImageDraw.Draw(icon)
-draw.rounded_rectangle((14, 14, 1010, 1010), radius=222, fill="#1b1e24", outline="#555b65", width=3)
-icon.alpha_composite(logo(1024, .86))
-icon.resize((512, 512), Image.Resampling.LANCZOS).save(brand / "filewirl-512.png", optimize=True)
-icon.save(brand / "filewirl.ico", sizes=[(s,s) for s in (16,24,32,48,64,128,256)])
-# The macOS menu-bar template (assets/brand/filewirl-template.png) is made by
-# scripts/build-menubar-glyph.py: a solid white mark, not the silver shading.
-with tempfile.TemporaryDirectory() as temporary:
-    iconset = Path(temporary) / "filewirl.iconset"
-    iconset.mkdir()
-    for size in (16,32,128,256,512):
-        for scale in (1,2):
-            name = f"icon_{size}x{size}" + ("@2x" if scale == 2 else "") + ".png"
-            icon.resize((size*scale,size*scale), Image.Resampling.LANCZOS).save(iconset/name)
-    subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(brand/"filewirl.icns")], check=True)
+# App icons (filewirl-512.png, .ico, .icns) and the menu-bar mark come from
+# scripts/build-menubar-glyph.py: a white mark on an indigo plate.
 header = brand / "readme-header.svg"
 header.write_text(re.sub(r'data:image/png;base64,[A-Za-z0-9+/=]+', "data:image/png;base64," + base64.b64encode((brand/"filewirl-192.png").read_bytes()).decode(), header.read_text()))
 # The social preview (website/assets/social-preview.jpg) is a curated 1200x630 image,

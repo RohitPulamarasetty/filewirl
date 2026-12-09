@@ -27,30 +27,27 @@ pixels = np.array(Image.open(MASTER).convert("RGBA")).astype(float)
 alpha = pixels[..., 3] / 255 > 0.5
 lum = pixels[..., :3].mean(axis=2)
 
-# The page is the large dark region; the two lines are bright holes inside it.
-dark = alpha & (lum < 85)
-labels, count = ndi.label(dark)
-sizes = ndi.sum(dark, labels, range(1, count + 1))
-core = labels == (1 + int(np.argmax(sizes)))
-page = ndi.binary_fill_holes(core)
-holes = page & ~core & (lum >= 110)
-hole_labels, hole_count = ndi.label(holes)
-hole_sizes = ndi.sum(holes, hole_labels, range(1, hole_count + 1))
-lines = np.isin(hole_labels, [i + 1 for i, s in enumerate(hole_sizes) if s > 1500])
-
-# Redraw the lines as clean rounded bars.
-bars = Image.new("L", lines.shape[::-1], 0)
-draw = ImageDraw.Draw(bars)
-for box in ndi.find_objects(ndi.label(lines)[0]):
-    y0, y1, x0, x1 = box[0].start, box[0].stop, box[1].start, box[1].stop
-    draw.rounded_rectangle((x0, y0, x1, y1), radius=(y1 - y0) // 2, fill=255)
-lines = np.array(bars) > 0
-
-page = ndi.binary_closing(page, structure=np.ones((3, 3)), iterations=10)
-edge = ndi.binary_dilation(page, iterations=11) & ~ndi.binary_dilation(page, iterations=2)
-glyph = alpha & ~edge & ~ndi.binary_dilation(lines, iterations=1)
-glyph = ndi.binary_opening(glyph, iterations=3)
-coverage = np.clip(ndi.gaussian_filter(glyph.astype(float), 1.3) * 1.7 - 0.35, 0, 1)
+# The mark is a ring orbiting a page. The ring's shape comes from the official logo
+# itself; the page is redrawn as a clean rounded sheet with a folded corner (its
+# position measured from the logo), with two bars cut out of it and a clear gap round
+# it, so the ring reads as passing behind the page.
+height, width = alpha.shape
+left, top, right, bottom, fold, radius, scale = 392, 367, 833, 894, 135, 44, 4
+sheet = Image.new("L", (width * scale, height * scale), 0)
+pen = ImageDraw.Draw(sheet)
+corners = [(left + radius, top), (right - fold, top), (right, top + fold), (right, bottom - radius),
+           (right - radius, bottom), (left + radius, bottom), (left, bottom - radius), (left, top + radius)]
+pen.polygon([(x * scale, y * scale) for x, y in corners], fill=255)
+for cx, cy in ((left + radius, top + radius), (right - radius, bottom - radius), (left + radius, bottom - radius)):
+    pen.ellipse(((cx - radius) * scale, (cy - radius) * scale, (cx + radius) * scale, (cy + radius) * scale), fill=255)
+page = np.array(sheet.resize((width, height), Image.Resampling.LANCZOS)) > 128
+bars = Image.new("L", (width, height), 0)
+pen = ImageDraw.Draw(bars)
+for box in ((475, 553, 738, 599), (474, 629, 711, 674)):
+    pen.rounded_rectangle(box, radius=(box[3] - box[1]) // 2, fill=255)
+ring = alpha & ~ndi.binary_dilation(page, iterations=16)
+glyph = ring | (page & ~(np.array(bars) > 0))
+coverage = np.clip(ndi.gaussian_filter(glyph.astype(float), 1.2) * 1.7 - 0.35, 0, 1)
 
 ys, xs = np.where(coverage > 0.05)
 box = (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1)
@@ -98,3 +95,23 @@ flat = Image.new("RGB", touch.size, (44, 55, 184))
 flat.paste(touch, mask=touch.getchannel("A"))
 flat.save(web / "apple-touch-icon.png", optimize=True)
 print("wrote website tab icons")
+
+# App icons for every desktop (macOS, Windows, Linux): the same plate and white mark,
+# so the Dock, taskbar and launcher icon is as clear as the tab icon.
+import subprocess, tempfile
+brand = ROOT / "assets/brand"
+plate(512, 0.66).save(brand / "filewirl-512.png", optimize=True)
+plate(256, 0.66).save(
+    brand / "filewirl.ico",
+    sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)],
+    append_images=[plate(n, f) for n, f in fills.items() if n != 256],
+)
+with tempfile.TemporaryDirectory() as temporary:
+    iconset = Path(temporary) / "filewirl.iconset"
+    iconset.mkdir()
+    for edge in (16, 32, 128, 256, 512):
+        for scale in (1, 2):
+            name = f"icon_{edge}x{edge}" + ("@2x" if scale == 2 else "") + ".png"
+            plate(edge * scale, 0.66 if edge * scale >= 64 else 0.78).save(iconset / name)
+    subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(brand / "filewirl.icns")], check=True)
+print("wrote app icons")
