@@ -2215,6 +2215,70 @@ pre.command {
   align-items: center;
   gap: 7px;
 }
+.pill-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--line);
+  margin-inline: 3px;
+}
+.pill-download {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.8;
+}
+.pill-text [hidden] {
+  display: none;
+}
+.status-pill,
+.pill-text,
+.pill-text > * {
+  white-space: nowrap;
+}
+.pill-star,
+.pill-download {
+  flex: none;
+}
+@media (max-width: 480px) {
+  .pill-more {
+    display: none;
+  }
+  .pill-text {
+    gap: 6px;
+  }
+}
+@media (max-width: 420px) {
+  .status-pill {
+    gap: 7px;
+    padding: 6px 12px 6px 6px;
+    font-size: 0.82rem;
+  }
+  .status-pill b {
+    padding: 3px 8px;
+    font-size: 0.68rem;
+  }
+  .pill-sep {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  .status-pill {
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 4px;
+    border-radius: 22px;
+  }
+  .pill-text {
+    flex-wrap: wrap;
+    justify-content: center;
+    column-gap: 10px;
+  }
+}
 .pill-star {
   width: 15px;
   height: 15px;
