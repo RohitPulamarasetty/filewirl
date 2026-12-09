@@ -1,82 +1,144 @@
 <p align="center">
-  <img src="assets/brand/filewirl-192.png" width="96" height="96" alt="Filewirl">
+  <img src="assets/brand/filewirl-192.png" width="96" height="96" alt="Filewirl logo">
 </p>
 
 <h1 align="center">Filewirl</h1>
-<p align="center"><b>All your file tools. Entirely offline.</b><br>Convert, compress, edit and organise everyday files, offline and free.</p>
+
+<p align="center"><b>All your file tools. Entirely offline.</b></p>
+
+<p align="center">A free, open-source desktop app for converting, compressing, editing and organising everyday files<br>directly on your computer. No uploads, no accounts, no subscriptions, no usage limits.</p>
 
 <p align="center">
-  <picture><img src="assets/badges/status.svg" height="22" alt="Status: preview"></picture>
-  <picture><img src="assets/badges/price.svg" height="22" alt="Price: free"></picture>
-  <picture><img src="assets/badges/processing.svg" height="22" alt="Processing: offline"></picture>
-  <picture><img src="assets/badges/license.svg" height="22" alt="License: Apache-2.0"></picture>
+  <picture><img src="assets/badges/open-source.svg" height="24" alt="Open source"></picture>
+  <picture><img src="assets/badges/license.svg" height="24" alt="Apache 2.0"></picture>
+  <picture><img src="assets/badges/offline.svg" height="24" alt="Offline first"></picture>
+  <picture><img src="assets/badges/macos.svg" height="24" alt="macOS 13 or later"></picture>
+  <picture><img src="assets/badges/release.svg" height="24" alt="Latest release: 0.1.0 preview 2"></picture>
 </p>
 
 <p align="center">
   <a href="https://filewirl.vercel.app/">Website</a> ·
-  <a href="https://filewirl.vercel.app/features">Every tool</a> ·
-  <a href="https://github.com/RohitPulamarasetty/filewirl/releases">Download</a>
+  <a href="https://filewirl.vercel.app/download">Download</a> ·
+  <a href="https://filewirl.vercel.app/features">Features</a> ·
+  <a href="docs/development.md">Documentation</a> ·
+  <a href="https://github.com/RohitPulamarasetty/filewirl/issues/new/choose">Report an issue</a>
 </p>
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="website/assets/shots/studio-home-dark.webp">
-  <img src="website/assets/shots/studio-home-light.webp" alt="Filewirl Studio Home with tool search and file categories" width="49%">
+  <source media="(prefers-color-scheme: dark)" srcset="website/assets/shots/studio-home-dark-1600.webp">
+  <img src="website/assets/shots/studio-home-light-1600.webp" alt="Filewirl Studio Home with tool search and file categories" width="49%">
 </picture>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="website/assets/shots/studio-editor-dark.webp">
-  <img src="website/assets/shots/studio-editor-light.webp" alt="Filewirl Studio editing an image with live preview" width="49%">
+  <source media="(prefers-color-scheme: dark)" srcset="website/assets/shots/studio-editor-dark-1600.webp">
+  <img src="website/assets/shots/studio-editor-light-1600.webp" alt="Filewirl Studio editing an image with a live preview and settings" width="49%">
 </picture>
 </p>
 
-## Why Filewirl
+## Why I built it
 
-- **Private by design.** Files never leave your computer. No uploads, accounts or tracking.
-- **Free, for real.** No daily caps, no watermarks, no paywall.
-- **Safe by default.** Originals are never changed and existing files are never overwritten.
-- **One place for everything.** Images, PDFs, documents, spreadsheets, data, archives, audio, video and file utilities.
+Working with your own files shouldn't require uploading them to a website, creating an account, paying a subscription or switching between a dozen applications.
 
-## What's inside
+I wanted one lightweight app that brings everyday file tools together, works entirely offline and leaves you in control. Filewirl is my attempt to make that simpler, more private and open to everyone.
 
-| | |
-|---|---|
-| 🖼️ **Images** | Convert (JPEG, PNG, WebP, AVIF, HEIC, JPEG XL, TIFF, GIF, ICO), compress to a target size, resize, crop, watermark, redact, adjust colours |
-| 📄 **PDFs** | Merge, split, organise pages, compress, protect, unlock, page numbers, watermarks, images to PDF, PDF to images and pictures out of PDFs |
-| 📝 **Documents** | Word, OpenDocument, RTF, Markdown, HTML, EPUB and PowerPoint to PDF, DOCX, Markdown and more |
-| 📊 **Sheets & data** | Excel, ODS, CSV and TSV conversion with sheet, encoding and delimiter choices and a table preview; edit tables (columns, filter, sort, find and replace); clean and split CSVs; JSON, YAML, TOML and XML |
-| 🗜️ **Archives** | Create and extract ZIP, 7Z and TAR, with AES-256 passwords |
-| 🎵 **Audio & video** | Convert, trim, normalise and join audio; re-encode and resize video (macOS in published builds) |
-| 🧰 **Utilities** | Checksums, duplicate finder, file compare, batch rename, split and join large files, make and read QR codes |
+**You shouldn't have to pay to work with your own files.**
 
-Press <kbd>⌘K</kbd> and just type what you want, like “heic to jpg” or “under 100 KB”. On macOS, **Wirl** brings quick actions right to your files: a six-position wheel with up to five actions for the selection, and **More tools** to continue in Studio.
+## What it does
 
-See the [full feature list](docs/features.md) and the [capability matrix](docs/capability-matrix.md) for what is verified and what is not.
+This describes the current source. The published download is an older macOS preview with fewer tools.
+
+| | Everyday jobs |
+| --- | --- |
+| Images | Convert, compress to a size, resize, crop, watermark, redact, adjust colours, combine and split |
+| PDFs | Merge, split, reorder, compress, protect and unlock, page numbers, watermarks, images and text in or out |
+| Documents | Word, OpenDocument, RTF, Markdown, HTML and EPUB conversion and merging |
+| Presentations | PowerPoint and OpenDocument slides to PDF or text |
+| Spreadsheets | Excel, ODS, CSV and TSV conversion, column edits, filtering, sorting, cleaning and splitting |
+| Audio | Convert, trim, join, split, change speed or volume, edit tags |
+| Video | Convert, trim, resize, join, extract sound or frames, make GIFs |
+| Archives | Create, browse, extract and test ZIP, 7Z and TAR |
+| Data and text | JSON, YAML, TOML and XML conversion and formatting, text encodings |
+| File utilities | Checksums, duplicates, compare, batch rename, split and join, QR codes |
+
+Audio and video formats depend on the build and the operating system. The [feature catalogue](https://filewirl.vercel.app/features) lists the tools, and the [capability matrix](docs/capability-matrix.md) says what has been verified.
+
+## Why it's different
+
+- Your files are processed on your computer and never uploaded.
+- Originals are not changed and existing files are not overwritten; results are new copies.
+- Simple settings first, with technical controls under Advanced.
+- Previews before you commit, and batches where they make sense.
+- Built to stay modest on older computers, with a resource-saver mode.
+
+## Two ways to use it
+
+**Studio** is the full workspace: choose files, preview, adjust settings, run batches and check the results.
+
+**Wirl** is a six-position wheel of quick actions for the files you picked. Five positions depend on what they are, and the sixth, More tools, opens Studio with the same files loaded. On macOS it lives in the menu bar and can open while you drag; on Windows and Linux it opens from file-manager menus and is still being tested.
+
+<p align="center">
+  <img src="assets/screenshots/wirl.png" width="300" alt="Wirl on Linux offering M4A, MP3, trim, FLAC, ZIP and More tools for a sound file">
+</p>
 
 ## Download
 
-| Platform | Status |
-|---|---|
-| macOS 13+ (Apple silicon and Intel) | Developer preview, available to download |
-| Windows x64 | In testing; no public download yet |
-| Linux x64 | In testing; no public download yet |
+| Platform | Architecture | Installer | Download |
+| --- | --- | --- | --- |
+| macOS 13+ | Apple silicon and Intel | DMG | [0.1.0 preview 2](https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.1.0-preview.2) |
+| Windows | x64 | NSIS installer | Not published yet |
+| Linux | x64 | AppImage, DEB, RPM | Not published yet |
 
-Wirl currently ships on macOS; Wirl for Windows and Linux is in development.
+On macOS, open the DMG and drag Filewirl into Applications. The preview is not notarized, so the first launch may need approval in **System Settings › Privacy & Security**. Requirements and checksums are on the [download page](https://filewirl.vercel.app/download).
 
-Get the latest macOS build from [Releases](https://github.com/RohitPulamarasetty/filewirl/releases) (Apple silicon and Intel, macOS 13+).
+## Getting started
 
-> [!NOTE]
-> Filewirl is a developer preview. The app isn't notarized yet, so the first time you open it macOS may ask you to allow it in **System Settings › Privacy & Security**.
+1. Install Filewirl and open Studio, or use Wirl.
+2. Choose or drop your files.
+3. Pick a tool, or describe the job in search, such as "heic to jpg".
+4. Adjust settings if you need to.
+5. Run it. The results are saved as new files.
+
+## Privacy
+
+Processing happens locally. There is no account, telemetry or tracking, and History stays on your computer. The one network request Filewirl can make is an update check to GitHub, which is off until you turn it on or ask for it. See [updates](docs/updates.md) and the [security policy](SECURITY.md).
+
+## Under the hood
+
+<p align="center"><img src="assets/architecture-flow.svg" width="760" alt="You use Studio or Wirl, then a native bridge passes the work to the processing engine, which writes new files"></p>
+
+Rust for the engine and command line, Svelte and TypeScript in Tauri for Studio, Swift for the macOS menu-bar app, and a minimal LGPL build of FFmpeg as a separate program for some media formats. More in [architecture](docs/architecture.md) and [media engine](assets/licenses/MEDIA-ENGINE.md).
 
 ## Build from source
 
+You need the Rust toolchain in `rust-toolchain.toml`. Studio also needs Node.js 22.12 or newer and, on Windows and Linux, the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+
 ```sh
-cargo run -p filewirl-cli -- tool --list
+git clone https://github.com/RohitPulamarasetty/filewirl.git
+cd filewirl
+cargo build --release -p filewirl-cli
+cargo test --workspace --locked
 ```
 
-Full setup, tests and packaging are in the [development guide](docs/development.md). See [CONTRIBUTING.md](CONTRIBUTING.md), the [changelog](CHANGELOG.md) and the [security policy](SECURITY.md).
+On macOS, build the whole app into a new folder outside the checkout:
+
+```sh
+scripts/build-desktop-macos.sh ../filewirl-build
+```
+
+The [development guide](docs/development.md) covers the rest.
+
+## Contributing
+
+Bug reports, ideas, code, documentation, accessibility, performance and testing on real Windows and Linux machines are all welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).
+
+## Where it's going
+
+The next step is a tested preview for macOS, Windows and Linux, then a stable 1.0. See the [roadmap](docs/roadmap.md) and [known gaps](docs/feature-gaps.md).
 
 ## License
 
-[Apache-2.0](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Branding policy](assets/BRANDING.md)
+Filewirl's own code is [Apache-2.0](LICENSE). Bundled projects, including FFmpeg and its codec libraries, keep their own licences: see the [third-party notices](THIRD_PARTY_NOTICES.md) and the [branding policy](assets/BRANDING.md).
 
-Made by [Rohit Kumar Pulamarasetty](https://linktr.ee/rohitpulamarasetty). Copyright © 2026.
+## Creator
+
+Created by [Rohit Kumar Pulamarasetty](https://github.com/RohitPulamarasetty) ([about](https://filewirl.vercel.app/about#creator)). If something breaks or feels awkward, please say so.
