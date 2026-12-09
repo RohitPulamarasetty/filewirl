@@ -997,7 +997,8 @@ h3 {
   color: var(--bg);
 }
 .showcase-panels {
-  max-width: min(1280px, 100%);
+  /* A little wider than the headline, never full width. */
+  max-width: min(1040px, 100%);
   width: 100%;
   margin-inline: auto;
 }
