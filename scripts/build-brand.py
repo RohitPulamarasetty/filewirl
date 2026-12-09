@@ -42,6 +42,7 @@ draw.rounded_rectangle((14, 14, 1010, 1010), radius=222, fill="#1b1e24", outline
 icon.alpha_composite(logo(1024, .86))
 icon.resize((512, 512), Image.Resampling.LANCZOS).save(brand / "filewirl-512.png", optimize=True)
 icon.save(brand / "filewirl.ico", sizes=[(s,s) for s in (16,24,32,48,64,128,256)])
+(web / "filewirl.ico").write_bytes((brand / "filewirl.ico").read_bytes())
 # The macOS menu-bar template (assets/brand/filewirl-template.png) is made by
 # scripts/build-menubar-glyph.py: a solid white mark, not the silver shading.
 with tempfile.TemporaryDirectory() as temporary:
