@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: Version without v (for example 0.3.0). The draft v<release> must already exist.
+        description: Version without v (for example 0.3.1). The draft v<release> must already exist.
         required: true
         type: string
       candidate:
@@ -101,7 +101,7 @@ jobs:
           if [[ "$UPDATES" == "true" ]]; then
             cp "$D"/*.minisig "$O/"
             ARCHIVE="$O/Filewirl-$RELEASE-macos.app.tar.gz"
-            cp docs/release-notes-0.3.0.md "$RUNNER_TEMP/notes.md"
+            cp docs/release-notes-$RELEASE.md "$RUNNER_TEMP/notes.md"
             python3 scripts/make-update-feed.py --tag "v$RELEASE" --notes "$RUNNER_TEMP/notes.md" --output "$O/latest.json" \
               --entry darwin-aarch64 "$ARCHIVE" "$ARCHIVE.darwin-aarch64.minisig" \
               --entry darwin-x86_64 "$ARCHIVE" "$ARCHIVE.darwin-x86_64.minisig" \
@@ -118,5 +118,5 @@ jobs:
             gh release delete-asset "v$RELEASE" "$stale" --yes || true
           done
           gh release upload "v$RELEASE" "$RUNNER_TEMP"/out/* --clobber
-          gh release edit "v$RELEASE" --notes-file docs/release-notes-0.3.0.md
+          gh release edit "v$RELEASE" --notes-file docs/release-notes-$RELEASE.md
           gh release view "v$RELEASE" --json assets --jq '.assets[] | "\(.name)  \(.size)"'

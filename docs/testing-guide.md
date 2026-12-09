@@ -1,4 +1,4 @@
-# Testing Filewirl 0.3.0
+# Testing Filewirl 0.3.1
 
 Thank you for helping. You do not need technical knowledge. It takes about
 15 minutes. Filewirl works offline and sends nothing anywhere, so the only way
@@ -7,11 +7,7 @@ we learn how it went is the short form at the end.
 ## Install
 
 1. Open <https://filewirl.vercel.app/download>. It suggests the right file for your computer.
-2. Download and open it.
-   - **Mac, easiest:** open Terminal and run `curl -fsSL https://filewirl.vercel.app/install.sh | sh`. It installs Filewirl into Applications and opens it, with no warning.
-   - **Mac, from the DMG:** open the DMG and drag Filewirl into Applications. The first time, macOS says it cannot verify the app (the preview is not notarized yet). Choose **Done**, open **System Settings > Privacy & Security**, scroll to **Security** and choose **Open Anyway** next to Filewirl. If that button is missing, open Terminal and run `xattr -dr com.apple.quarantine /Applications/Filewirl.app`, then open it again.
-   - **Windows:** run the installer. SmartScreen may warn about an unrecognised app. Choose **More info > Run anyway**.
-   - **Linux:** AppImage: right-click the file, allow it to run as a program, then open it. DEB or RPM: open it with your software installer.
+2. Download and open it. Steps for each system, and why the system may ask for approval the first time, are in [installation](installation.md).
 3. These previews are not yet signed with a paid certificate, so those warnings are expected. They are why this is a preview.
 
 ## Try this

@@ -3,18 +3,16 @@
 #
 # Run:  curl -fsSL https://filewirl.vercel.app/install.sh | sh
 #
-# Why this exists: the preview is not notarized by Apple (that needs a paid
-# developer account), so a DMG downloaded in a browser opens with a warning. A file
-# fetched by curl is not flagged by the browser, so macOS opens the app straight
-# away. This script only does what you would do by hand: it downloads the release
-# DMG from GitHub, checks it against the published SHA256SUMS.txt, copies
-# Filewirl.app into Applications and opens it. Nothing else is installed, and nothing
-# is sent anywhere. Read it before running it; it is short.
+# What it does: downloads the release DMG from GitHub, checks it against the
+# published SHA256SUMS.txt, copies Filewirl.app into Applications and opens it.
+# The preview is not notarized by Apple, so macOS may still ask for approval on
+# first launch (see docs/installation.md). Nothing else is installed, and
+# nothing is sent anywhere. Read it before running it; it is short.
 #
 # Options (environment): FILEWIRL_INSTALL_DIR=/some/folder   FILEWIRL_NO_OPEN=1
 set -eu
 
-VERSION="0.3.0"
+VERSION="0.3.1"
 REPO="RohitPulamarasetty/filewirl"
 DMG="Filewirl-${VERSION}-macos-universal.dmg"
 BASE="https://github.com/${REPO}/releases/download/v${VERSION}"
@@ -47,7 +45,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-say "Downloading Filewirl ${VERSION} (about 62 MB)..."
+say "Downloading Filewirl ${VERSION} (about 58 MB)..."
 curl -fL --proto '=https' --tlsv1.2 --progress-bar -o "$work/$DMG" "$BASE/$DMG" || die "the download failed. Check your connection and try again."
 curl -fsSL --proto '=https' --tlsv1.2 -o "$work/SHA256SUMS.txt" "$BASE/SHA256SUMS.txt" || die "could not fetch the checksums."
 
@@ -68,7 +66,6 @@ say "Installing into $dest..."
 ditto "$mounted/Filewirl.app" "$dest/.Filewirl.app.new"
 rm -rf "$dest/Filewirl.app"
 mv "$dest/.Filewirl.app.new" "$dest/Filewirl.app"
-xattr -dr com.apple.quarantine "$dest/Filewirl.app" >/dev/null 2>&1 || true
 
 say "Filewirl ${VERSION} is installed in $dest."
 if [ -z "${FILEWIRL_NO_OPEN:-}" ]; then

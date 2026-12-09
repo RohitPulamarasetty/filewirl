@@ -1,10 +1,9 @@
 # Known issues and fixes
 
 A short running record. Each line says what was wrong, where it was found, and
-what happened to it. Newest first. Nothing here is released until a version
-number says so; the 0.3.1 branch collects fixes until tester feedback is in.
+what happened to it. Newest first. the next version collects fixes until tester feedback is in.
 
-## Fixed on the 0.3.1 branch (not released)
+## Fixed in 0.3.1
 
 | Issue | Found in | Fix |
 | --- | --- | --- |
@@ -13,15 +12,15 @@ number says so; the 0.3.1 branch collects fixes until tester feedback is in.
 | Menu-bar icon was faint and hard to see | 0.3.0 | The silver mark's shading made most of it translucent. The template is now a solid white mark (`scripts/build-menubar-glyph.py`). |
 | "WebP compression" label touched its dropdown in a narrow settings panel | 0.3.0 | Label and dropdown rows now wrap, so the dropdown moves under the label when both do not fit. |
 
-## Open in 0.3.0, waiting for real-world reports
+## Open in 0.3.1, waiting for real-world reports
 
 | Area | What is not yet known |
 | --- | --- |
 | Wirl on Windows and Linux | Opening from the Explorer menu, Send to, Dolphin and Nautilus; multi-monitor placement; drag and drop. Browser and packaged-worker checks pass; no hand testing on real desktops yet. |
 | Notifications | Preferences are saved and tested; whether they appear on screen on each system is untested. |
-| In-app updates | The 0.3.0 feed and signatures verify with the shipped key (see below). A real update from an installed 0.3.0 to a later release has not been run; 0.3.1 is the first chance. |
+| In-app updates | The 0.3.1 feed and signatures verify with the shipped key, and tampered archives are refused (see below). The in-app update dialog itself, 0.3.0 to 0.3.1 on a real desktop, has not been clicked through; CI upgrade tests passed for Windows and Linux with throwaway keys. |
 | Windows 10, Linux ARM, Wayland | Untested. |
-| Version label | Studio shows "Development build · 0.3.0" in the sidebar for preview builds; this is intended until a stable release. |
+| Version label | Studio shows "Development build · 0.3.1" in the sidebar for preview builds; this is intended until a stable release. |
 
 ## Checking an update feed before release
 
