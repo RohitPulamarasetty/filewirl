@@ -42,13 +42,8 @@ draw.rounded_rectangle((14, 14, 1010, 1010), radius=222, fill="#1b1e24", outline
 icon.alpha_composite(logo(1024, .86))
 icon.resize((512, 512), Image.Resampling.LANCZOS).save(brand / "filewirl-512.png", optimize=True)
 icon.save(brand / "filewirl.ico", sizes=[(s,s) for s in (16,24,32,48,64,128,256)])
-(web / "filewirl.ico").write_bytes((brand / "filewirl.ico").read_bytes())
-# macOS template images use only alpha, never the source's silver shading.
-template = logo(44)
-alpha = ImageChops.multiply(template.getchannel("A"), ImageOps.grayscale(template))
-template = Image.new("RGBA", template.size, (0, 0, 0, 0))
-template.putalpha(alpha)
-template.save(brand / "filewirl-template.png", optimize=True)
+# The macOS menu-bar template (assets/brand/filewirl-template.png) is made by
+# scripts/build-menubar-glyph.py: a solid white mark, not the silver shading.
 with tempfile.TemporaryDirectory() as temporary:
     iconset = Path(temporary) / "filewirl.iconset"
     iconset.mkdir()
@@ -59,5 +54,5 @@ with tempfile.TemporaryDirectory() as temporary:
     subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(brand/"filewirl.icns")], check=True)
 header = brand / "readme-header.svg"
 header.write_text(re.sub(r'data:image/png;base64,[A-Za-z0-9+/=]+', "data:image/png;base64," + base64.b64encode((brand/"filewirl-192.png").read_bytes()).decode(), header.read_text()))
-# The social preview (website/assets/og-image.jpg) is a curated 1200x630 image,
+# The social preview (website/assets/social-preview.jpg) is a curated 1200x630 image,
 # not generated here; see docs/website.md for how it was prepared.

@@ -512,11 +512,20 @@
     })
     .then((data) => {
       manifest = data;
-      // Fetch every result's picture now, so none is late when an action is chosen.
-      Object.values(data.actions).forEach((a) => {
-        const warm = new Image();
-        warm.src = a.preview || a.path;
-      });
+      // Fetch each result's picture once the demo is about to be reached, so none is
+      // late when an action is chosen (and the first screen stays light).
+      const near = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((e) => e.isIntersecting)) return;
+          near.disconnect();
+          Object.values(data.actions).forEach((a) => {
+            const warm = new Image();
+            warm.src = a.preview || a.path;
+          });
+        },
+        { rootMargin: "700px 0px" },
+      );
+      near.observe(scene);
       source.setAttribute(
         "aria-label",
         `PNG ${data.source.filename}, ${size(data.source.bytes)} · sample. Drag the complete sample onto an action, or press Enter to choose.`,
