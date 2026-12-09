@@ -2431,3 +2431,54 @@ h2 .scribble::after {
     will-change: auto;
   }
 }
+
+/* One-command install block on the download page. */
+.quick-install {
+  margin-top: 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.quick-install b {
+  display: block;
+  margin-bottom: 4px;
+}
+.quick-install p {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.quick-command {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sunken);
+}
+.quick-command code {
+  min-width: 0;
+  flex: 1;
+  overflow-x: auto;
+  white-space: nowrap;
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.86rem;
+  user-select: all;
+}
+.quick-command .button {
+  flex: none;
+}
+@media (max-width: 560px) {
+  .quick-command {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px;
+  }
+  .quick-command code {
+    overflow-x: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
