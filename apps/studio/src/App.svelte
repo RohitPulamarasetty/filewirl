@@ -2861,6 +2861,23 @@
             </p>{/if}
             <fieldset disabled={busy}>
               <legend class="sr-only">Image settings</legend>
+              {#snippet metadataSection()}
+              <div hidden={!["all","metadata"].includes(imageToolId)}>
+              <MetadataPanel
+                bind:open={metadataOpen}
+                bind:source={metadataSource}
+                bind:policy={metadataPolicy}
+                bind:inspectButton={metadataButton}
+                result={metadataResult}
+                disabled={busy || choosing}
+                loading={metadataLoading}
+                savedAvailable={!!output}
+                oninspect={inspectMetadata}
+              />
+              </div>
+              {/snippet}
+              <!-- The metadata tool shows what it is named for before the output format. -->
+              {#if imageToolId === "metadata"}{@render metadataSection()}<hr />{/if}
               <div hidden={!["all","convert","compress","icons","metadata"].includes(imageToolId)}>
               <FormatPicker bind:value={format} formats={outputChoices} describe={false} />
               <p class="help">{formatHelp[format]}</p>
@@ -2917,7 +2934,7 @@
                   </p>{/if}
               {/if}
               {#if format === "webp"}
-                <div class="input-row"><span aria-hidden="true">WebP compression</span><ChoiceSelect label="WebP compression" bind:value={webpCompression} onchange={() => (webpChosen = true)} options={[{ value: "lossless", label: "Lossless · exact pixels" }, { value: "lossy", label: "Lossy · smaller, best for photos" }]} /></div>
+                <div class="input-row"><span aria-hidden="true">WebP compression</span><ChoiceSelect label="WebP compression" bind:value={webpCompression} onchange={() => (webpChosen = true)} options={[{ value: "lossless", label: "Lossless" }, { value: "lossy", label: "Lossy (smaller)" }]} /></div>
                 {#if webpCompression === "lossy"}<PresetChoice label="WebP quality" bind:value={webpQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />
                   <p class="help">
                     RGB values can change, even at quality 100. Alpha values
@@ -3473,19 +3490,7 @@
               </div>
               </details>
               <hr />
-              <div hidden={!["all","metadata"].includes(imageToolId)}>
-              <MetadataPanel
-                bind:open={metadataOpen}
-                bind:source={metadataSource}
-                bind:policy={metadataPolicy}
-                bind:inspectButton={metadataButton}
-                result={metadataResult}
-                disabled={busy || choosing}
-                loading={metadataLoading}
-                savedAvailable={!!output}
-                oninspect={inspectMetadata}
-              />
-              </div>
+              {#if imageToolId !== "metadata"}{@render metadataSection()}{/if}
               <div hidden={!["all","palette"].includes(imageToolId)}>
               <PalettePanel
                 bind:open={paletteOpen}
