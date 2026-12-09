@@ -140,10 +140,25 @@
     save.href = result.path;
     save.download = result.filename;
     save.hidden = false;
-    // A PDF has no picture to show in the file icon.
-    document.querySelector("#output-thumbnail").hidden = !!result.pages;
-    if (!result.pages)
-      document.querySelector("#output-thumbnail").src = result.path;
+    // The file icon shows the result itself: the image, or the PDF's page.
+    const thumb = document.querySelector("#output-thumbnail");
+    const wanted = result.preview || result.path;
+    thumb.classList.toggle("is-page", !!result.pages);
+    if (thumb.dataset.src !== wanted || thumb.hidden) {
+      thumb.hidden = true;
+      thumb.dataset.src = wanted;
+      const next = new Image();
+      next.src = wanted;
+      // Shown once decoded, and only if this is still the result on screen.
+      next
+        .decode()
+        .catch(() => {})
+        .then(() => {
+          if (thumb.dataset.src !== wanted) return;
+          thumb.src = wanted;
+          thumb.hidden = false;
+        });
+    }
     status.textContent = `${result.title} ${result.detail}`;
     if (!motion.matches)
       output.animate(
@@ -497,6 +512,11 @@
     })
     .then((data) => {
       manifest = data;
+      // Fetch every result's picture now, so none is late when an action is chosen.
+      Object.values(data.actions).forEach((a) => {
+        const warm = new Image();
+        warm.src = a.preview || a.path;
+      });
       source.setAttribute(
         "aria-label",
         `PNG ${data.source.filename}, ${size(data.source.bytes)} · sample. Drag the complete sample onto an action, or press Enter to choose.`,

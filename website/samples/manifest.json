@@ -63,7 +63,8 @@
       "format": "pdf",
       "title": "Made a PDF.",
       "detail": "One A4 page, fitted. Original PNG preserved.",
-      "sha256": "39a1cdd00375b31c0d6d672287dc72d3987d1b856316dc80b88911d34106e130"
+      "sha256": "39a1cdd00375b31c0d6d672287dc72d3987d1b856316dc80b88911d34106e130",
+      "preview": "samples/sample-pdf-page.png"
     }
   }
 }

@@ -147,6 +147,9 @@
   height: 50px;
   object-fit: cover;
   border-radius: 2px; }
+.output-thumbnail.is-page { object-fit: contain;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.12); }
 .demo-scene[data-state="done"] .output-check { opacity: 1;
   scale: 1; }
 .demo-scene[data-state="done"] .output-mark > svg { stroke: var(--positive);
