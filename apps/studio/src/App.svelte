@@ -126,6 +126,12 @@
   let waitingPdfs = $state(0);
   /** Documents, sheets, audio and other files chosen alongside images or PDFs. */
   let waitingFiles = $state(0);
+  let filesArriving = $state(false);
+  /** Opens the file tools for files that came from Home or the file manager. */
+  function openFiles() {
+    navigateTool(fileFamilies[0].index);
+    filesArriving = true;
+  }
   /** Files in the last selection that Filewirl cannot open yet. */
   let skippedNote = $state("");
   function noteSkipped(names: string[]) {
@@ -1101,7 +1107,7 @@
       noteSkipped(update.skipped ?? []);
       waitingFiles = 0;
       // The Files workspace collects the dropped files once it opens.
-      navigateTool(fileFamilies[0].index);
+      openFiles();
       return;
     }
     if (update.state === "pdfs") {
@@ -1185,7 +1191,7 @@
     // The PDF workspace collects the chosen documents once it opens.
     if (pdfs) activateImageTool("pdf-organize");
     // The Files workspace collects the chosen files once it opens.
-    if (others) { waitingFiles = 0; navigateTool(fileFamilies[0].index); }
+    if (others) { waitingFiles = 0; openFiles(); }
   }
   /** Files and a tool handed over by Wirl, a file manager or a second launch. */
   let handoffWaiting = $state(false), handoffRetry = $state(0);
@@ -1214,7 +1220,7 @@
     waitingFiles = handed.files || handed.pdfs ? handed.others : 0;
     if (handed.tool) activateImageTool(handed.tool);
     else if (!handed.files && handed.pdfs) activateImageTool("pdf-organize");
-    else if (!handed.files && handed.others) navigateTool(fileFamilies[0].index);
+    else if (!handed.files && handed.others) openFiles();
   }
   /** Search and palette destinations. */
   function go(to: Destination, query = "") {
@@ -2501,7 +2507,7 @@
     {#if filesView || filesOpened}<div hidden={!filesView}>
       {#if !filesTool}<section class="heading"><div><span class="heading-icon"><OperationIcon kind={filesFamily.icon} size={36} /></span><h1 tabindex="-1">{filesFamily.title}</h1><p>{filesFamily.description}</p></div></section>
         <ToolCatalog category={filesFamily.category} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
-      <div hidden={!filesTool}><FilesWorkspace family={filesFamily} bind:tool={filesTool} preset={filesPreset} active={filesView} bind:busy={utilityBusy} systemMedia={onMac} onsaved={recordFiles} onfamily={(f)=>{filesIndex=f.index;}}/></div>
+      <div hidden={!filesTool}><FilesWorkspace family={filesFamily} bind:tool={filesTool} preset={filesPreset} active={filesView} bind:busy={utilityBusy} systemMedia={onMac} bind:arriving={filesArriving} onsaved={recordFiles} onfamily={(f)=>{filesIndex=f.index;}}/></div>
     </div>{/if}
     {#if !imagePdf && !combineImages && !splitImage && !home && !allTools && !settings && !utilities && !animations && !pdfTools && !filesView}
       <section class="heading">
@@ -2535,7 +2541,7 @@
       </ul>{/if}
       {#if error}<div role="alert" class="error">{error}</div>{/if}
       {#if !activity&&(waitingPdfs||waitingFiles||skippedNote)&&!home}<div class="selection-groups" role="status">
-          {#if waitingFiles}<p><OperationIcon kind="document" size={22}/><span>{waitingFiles === 1 ? "1 other file" : `${waitingFiles} other files`} from the same selection {waitingFiles === 1 ? "is" : "are"} ready in the file tools.</span><button class="secondary" onclick={()=>navigateTool(fileFamilies[0].index)} disabled={busy||utilityBusy||choosing}>Open {waitingFiles === 1 ? "file" : "files"}</button></p>{/if}
+          {#if waitingFiles}<p><OperationIcon kind="document" size={22}/><span>{waitingFiles === 1 ? "1 other file" : `${waitingFiles} other files`} from the same selection {waitingFiles === 1 ? "is" : "are"} ready in the file tools.</span><button class="secondary" onclick={openFiles} disabled={busy||utilityBusy||choosing}>Open {waitingFiles === 1 ? "file" : "files"}</button></p>{/if}
           {#if waitingPdfs}<p><OperationIcon kind="pdf" size={22}/><span>{waitingPdfs === 1 ? "1 PDF" : `${waitingPdfs} PDFs`} from the same selection {waitingPdfs === 1 ? "is" : "are"} ready in PDF tools.</span><button class="secondary" onclick={()=>activateImageTool("pdf-organize")} disabled={busy||utilityBusy||choosing}>Open {waitingPdfs === 1 ? "PDF" : "PDFs"}</button></p>{/if}
           {#if skippedNote}<p><span>{skippedNote}</span><button class="text-link" onclick={()=>(skippedNote="")}>Dismiss</button></p>{/if}
         </div>{/if}

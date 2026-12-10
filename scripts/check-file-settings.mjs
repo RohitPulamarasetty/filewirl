@@ -50,6 +50,8 @@ try {
         if (command === "audio_outputs") return ["wav", "flac", "mp3", "opus", "m4a"];
         // Fewer than the registry lists, as an engine without some encoders would.
         if (command === "video_outputs") return ["webm", "mkv", "mp4", "gif"];
+        // As on macOS, where the system rather than the engine writes MP4.
+        if (command === "system_video_outputs") return ["mp4"];
         if (command === "media_preview") return { seconds: 90, details: [["Duration", "01:30"]], frame: null, peaks: [10, 200, 90] };
         if (command === "clear_documents") return null;
         // Previews list contents or tags without writing, as the engine does.
@@ -148,8 +150,12 @@ try {
   assert.ok(action.y + action.height <= 720, `action below the window at ${action.y}`);
 
   // Video: only writable formats, a keyboard trim bar and honest quality.
-  await open("Convert video", "mkv");
+  await open("Convert video", "mp4");
   assert.deepEqual(await offeredOptions(saveAs), ["mp4", "webm", "mkv", "gif"]);
+  // macOS reads only its own formats, so MP4 is not offered for an MKV.
+  await open("Convert video", "mkv");
+  assert.deepEqual(await offeredOptions(saveAs), ["webm", "mkv", "gif"]);
+  await settings.getByText("can be saved only from MP4, MOV or M4V").waitFor();
   const preview = page.getByRole("group", { name: "Preview of one.mkv" });
   await preview.getByText("no still frame could be made").waitFor();
   const trimStart = preview.getByRole("slider", { name: "Trim start" });
