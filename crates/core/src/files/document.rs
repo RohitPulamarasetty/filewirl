@@ -398,7 +398,9 @@ pub(crate) fn read_rtf(bytes: &[u8]) -> Doc {
                 }
                 if state.pict && !stack.last().unwrap().pict && !state.skip {
                     let data = if raw.is_empty() {
-                        hex.chunks_exact(2)
+                        hex.as_chunks::<2>()
+                            .0
+                            .iter()
                             .filter_map(|p| {
                                 u8::from_str_radix(std::str::from_utf8(p).ok()?, 16).ok()
                             })
