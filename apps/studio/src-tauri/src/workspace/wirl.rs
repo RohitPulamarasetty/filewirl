@@ -467,6 +467,7 @@ fn perform(
                     to: to.map(str::to_owned),
                     ..Default::default()
                 },
+                roots: Vec::new(),
             },
             job,
             |_, completed, total| {

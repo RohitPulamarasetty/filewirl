@@ -318,7 +318,8 @@
   function editOptions() {
     const e: Record<string, unknown> = {};
     const kept = editColumns.map((_, i) => i).filter((i) => !hiddenCols.includes(i));
-    if (hiddenCols.length) e.columns = kept.map((i) => `#${i + 1}`);
+    // Named by what to leave out: the editor lists only the first columns.
+    if (hiddenCols.length) e.drop_columns = hiddenCols.map((i) => `#${i + 1}`);
     const rn = kept.flatMap((i, n) => (renames[i]?.trim() && renames[i].trim() !== editColumns[i] ? [{ from: `#${n + 1}`, to: renames[i].trim() }] : []));
     if (rn.length) e.rename = rn;
     if (edFind) {
@@ -428,7 +429,7 @@
     if (tool === "batch-rename" && renameProblem) return renameProblem;
     if (tool === "sheet-edit" && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1 && !sheetName)
       return "Choose the sheet to edit.";
-    if (tool === "sheet-edit" && editColumns.length && hiddenCols.length >= editColumns.length) return "Keep at least one column.";
+    if (tool === "sheet-edit" && editColumns.length && hiddenCols.length >= (tablePreview?.total_columns ?? editColumns.length)) return "Keep at least one column.";
     if (lockable && protect && !password) return "Enter a password, or turn protection off.";
     if (lockable && protect && password !== confirmPassword) return "The passwords don’t match.";
     if (startSeconds === "invalid" || endSeconds === "invalid") return "Write times as seconds or minutes:seconds, such as 1:30.";

@@ -1135,6 +1135,7 @@ fn run_tool(
         inputs,
         output_dir,
         options,
+        roots: Vec::new(),
     };
     let _lease = match worker_gate::acquire(cancel) {
         Ok(v) => v,
