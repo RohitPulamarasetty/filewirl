@@ -515,7 +515,7 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         "video-split" | "video-merge" => (video::ENGINE_READS, video::JOIN_WRITES),
         "video-gif-edit" => (&["gif"], &["gif"]),
         "video-frames" => (video::ENGINE_READS, video::FRAME_WRITES),
-        "video-audio" => (&["mp4", "mov", "m4v", "mkv", "webm"], media::AUDIO_WRITES),
+        "video-audio" => (video::ENGINE_READS, media::AUDIO_WRITES),
         "file-report" => (&["any_regular_file"], &["csv", "txt", "json"]),
         "file-hashes" => (&["any_regular_file"], utilities::ALGORITHMS),
         "hash-verify" => (&["sha256", "sha512", "sha1", "md5", "txt"], &["txt"]),

@@ -1096,7 +1096,7 @@
     return `${percent === 0 ? "about the same as" : `${Math.abs(percent)}% ${percent < 0 ? "smaller" : "larger"} than`} the original ${formatBytes(saved.source_bytes)}`;
   });
   /** Tools whose outputs are named after their sources. */
-  const namesItself = $derived(["audio-split", "video-split", "archive-extract"].includes(tool));
+  const namesItself = $derived(["audio-split", "video-split", "archive-extract", "hash-verify", "file-join"].includes(tool));
   const nameShown = $derived(manyIntoOne || (files.length === 1 && !namesItself && !(tool === "batch-rename" && inPlace)));
   const hasAdvanced = $derived(
     nameShown ||

@@ -125,6 +125,12 @@ fn nt_time(unix: u64) -> sevenz_rust2::NtTime {
 }
 
 /// A safe relative path from an archive entry name, or None to skip it.
+/// The `__MACOSX` folder macOS adds to ZIPs holds its own notes about files,
+/// not files anyone packed.
+fn packing_notes(path: &Path) -> bool {
+    path.starts_with("__MACOSX")
+}
+
 fn safe_path(name: &str) -> Option<PathBuf> {
     let name = name.replace('\\', "/");
     let mut out = PathBuf::new();
@@ -377,7 +383,7 @@ fn extract_zip(
             let raw = zip.by_index_raw(i).map_err(super::office::zip_error)?;
             // Entries left out need no password and are never decompressed.
             let name = raw.name().map_err(super::office::zip_error)?;
-            if safe_path(&name).is_some_and(|p| !select.takes(&p)) {
+            if safe_path(&name).is_some_and(|p| packing_notes(&p) || !select.takes(&p)) {
                 continue;
             }
             raw.encrypted()
@@ -783,6 +789,27 @@ pub(crate) fn expand_folders(
     Ok(expanded)
 }
 
+/// Hidden files and folders below `root`, not counting the notes the system
+/// leaves behind by itself.
+fn hidden_entries(root: &Path, cancel: &Cancellation) -> Result<usize, Error> {
+    let mut found = 0;
+    let mut pending = vec![(root.to_path_buf(), 0)];
+    while let Some((folder, depth)) = pending.pop() {
+        cancel.check()?;
+        for entry in std::fs::read_dir(&folder)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with('.') {
+                found += usize::from(name != ".DS_Store" && !name.starts_with("._"));
+            } else if entry.file_type()?.is_dir() && depth < 32 {
+                pending.push((entry.path(), depth + 1));
+            }
+        }
+    }
+    Ok(found)
+}
+
 /// Visible folders below `root` that hold no visible files or folders.
 fn empty_folders(root: &Path, cancel: &Cancellation) -> Result<Vec<PathBuf>, Error> {
     let mut empty = Vec::new();
@@ -1103,6 +1130,15 @@ pub(crate) fn create(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         }
     }
     sink.finish()?;
+    let mut hidden = 0;
+    for root in roots {
+        hidden += hidden_entries(root, ctx.cancel)?;
+    }
+    if hidden > 0 {
+        done.notices.push(format!(
+            "Hidden items, whose names start with a dot, were left out: {hidden}."
+        ));
+    }
     // Read the new archive back, with its password, before publishing it.
     let count = list(
         stage.path(),
@@ -1299,7 +1335,7 @@ fn contents(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
                 "This archive has more than a million entries.".into(),
             ));
         }
-        let Some(path) = safe_path(name) else {
+        let Some(path) = safe_path(name).filter(|p| !packing_notes(p)) else {
             return Ok(());
         };
         let mut path = slashed(&path);
