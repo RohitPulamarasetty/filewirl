@@ -74,9 +74,9 @@ const FORMATS: Record<string, string> = {
   // Other families carry their family: “video:mp4”, “sheet:xlsx”.
   mp4: "video:mp4", mov: "video:mov", m4v: "video:m4v", mkv: "video:mkv", webm: "video:webm", avi: "video:avi", wmv: "video:wmv", mpeg: "video:mpeg", mpg: "video:mpeg", "3gp": "video:3gp",
   mp3: "audio:mp3", wav: "audio:wav", wave: "audio:wav", flac: "audio:flac", aac: "audio:aac", m4a: "audio:m4a", alac: "audio:alac", ogg: "audio:ogg", opus: "audio:opus", aiff: "audio:aiff", aif: "audio:aiff", caf: "audio:caf", wma: "audio:wma",
-  docx: "doc:docx", doc: "doc:doc", word: "doc:docx", odt: "doc:odt", rtf: "doc:rtf", txt: "doc:txt", markdown: "doc:md", md: "doc:md", html: "doc:html", htm: "doc:html", webpage: "doc:html", epub: "doc:epub", ebook: "doc:epub",
-  pptx: "slides:pptx", ppt: "slides:ppt", odp: "slides:odp", powerpoint: "slides:pptx", keynote: "slides:key", slides: "slides:pptx",
-  xlsx: "sheet:xlsx", xls: "sheet:xls", xlsb: "sheet:xlsb", ods: "sheet:ods", excel: "sheet:xlsx", spreadsheet: "sheet:xlsx", numbers: "sheet:numbers",
+  docx: "doc:docx", docm: "doc:docm", doc: "doc:doc", word: "doc:docx", odt: "doc:odt", rtf: "doc:rtf", txt: "doc:txt", markdown: "doc:md", md: "doc:md", html: "doc:html", htm: "doc:html", webpage: "doc:html", epub: "doc:epub", ebook: "doc:epub",
+  pptx: "slides:pptx", pptm: "slides:pptm", ppt: "slides:ppt", odp: "slides:odp", powerpoint: "slides:pptx", keynote: "slides:key", slides: "slides:pptx",
+  xlsx: "sheet:xlsx", xlsm: "sheet:xlsm", xls: "sheet:xls", xlsb: "sheet:xlsb", ods: "sheet:ods", excel: "sheet:xlsx", spreadsheet: "sheet:xlsx", numbers: "sheet:numbers",
   zip: "archive:zip", rar: "archive:rar", "7z": "archive:7z", "7zip": "archive:7z", tar: "archive:tar", tgz: "archive:tar.gz", gz: "archive:tar.gz", gzip: "archive:tar.gz",
   bz2: "archive:tar.bz2", bzip2: "archive:tar.bz2", tbz2: "archive:tar.bz2", xz: "archive:tar.xz", txz: "archive:tar.xz",
   json: "data:json", jsonl: "data:jsonl", csv: "data:csv", tsv: "data:tsv", xml: "data:xml", yaml: "data:yaml", yml: "data:yaml", toml: "data:toml",
@@ -141,7 +141,7 @@ function fileRoute(from: string | undefined, to: string | undefined, text: strin
   if (fk === "video") {
     if (tk === "audio") return ["ogg", "wma"].includes(tx!) ? noMp3("video-audio") : { intent: target("video-audio", tx === "aac" ? "m4a" : tx) };
     if (to === "gif") return { intent: { id: "video-convert", summary: "To GIF", boost: 10, params: { format: "gif" } } };
-    if (tk === "image") return { intent: { id: "video-frames", boost: 10 } };
+    if (to && OUTPUTS.has(to)) return { intent: { id: "video-frames", boost: 10 } };
     if (tk === "video" || !to) return SAVES["video-convert"].includes(tx ?? "mp4") || !to ? { intent: target("video-convert", tx) } : { intent: { id: "video-convert", boost: 9 }, notice: `Saving ${tx!.toUpperCase()} video isn't available yet. Filewirl saves MP4, MOV, M4V, WebM, MKV and GIF.` };
   }
   if (tk === "video") return { intent: target("video-convert", tx) };
@@ -162,7 +162,9 @@ function fileRoute(from: string | undefined, to: string | undefined, text: strin
   if (fx === "epub") return { intent: target("ebook-convert", to === "pdf" ? "pdf" : tx) };
   if (fk === "sheet") return { intent: target("sheet-convert", to === "pdf" ? "pdf" : tx) };
   if (fk === "data") {
-    if (fx === "csv" || fx === "tsv") return tk === "sheet" ? { intent: target("sheet-convert", "xlsx") } : { intent: target("data-convert", to === "pdf" ? undefined : tx) };
+    // A table saved as a document (“csv to pdf”) is the spreadsheet converter's work.
+    if (to === "pdf" || tx === "docx" || tx === "odt" || tx === "txt") return { intent: target("sheet-convert", tx) };
+    if (fx === "csv" || fx === "tsv") return tk === "sheet" ? { intent: target("sheet-convert", "xlsx") } : { intent: target("data-convert", tx) };
     return { intent: target("data-convert", tk === "sheet" ? "xlsx" : tx) };
   }
   if (from === "pdf" && (tx === "txt" || tx === "json")) return { intent: { id: "pdf-text", summary: `As ${fileLabel(tx)}`, boost: 10, params: { format: tx } } };
@@ -173,14 +175,14 @@ function fileRoute(from: string | undefined, to: string | undefined, text: strin
 }
 /** Requests for capabilities that are planned, with the closest tool today. */
 const PLANNED_TASKS: { test: RegExp; notice: string; fallback?: string[]; unless?: RegExp }[] = [
-  { test: /\b(ocr|extract (the )?(text|words)|read (the )?(text|words)|(text|words) from|copy text|searchable|recogni[sz]e text)\b/, notice: "Reading text from images and scans (OCR) is planned." , unless: /^(?=.*\bpdfs?\b)(?!.*\b(scan\w*|searchable|ocr|images?|photos?|screenshots?|pictures?)\b)/ },
+  { test: /\b(ocr|extract (the )?(text|words)|read (the )?(text|words)|(text|words) from|copy text|searchable|recogni[sz]e text)\b/, notice: "Reading text from images and scans (OCR) is planned." , unless: /^(?=.*\b(pdfs?|word|docx?|documents?|slides?|decks?|presentations?|powerpoint|pptx|e-?books?|epub)\b)(?!.*\b(scan\w*|searchable|ocr|images?|photos?|screenshots?|pictures?)\b)/ },
   { test: /\bbarcodes?\b/, notice: "Barcode tools are planned. Make QR codes and Read QR codes work today.", fallback: ["qr-create", "qr-read"], unless: /\bqr\b/ },
   { test: /\b(upscale|upscaling|super resolution|increase\b.*\bresolution|(higher|more|better) resolution|unblur|deblur|restore)\b/, notice: "AI upscaling and restoration are planned. Enhance images can sharpen, and Resize can enlarge, today.", fallback: ["resize", "enhance"] },
   { test: /transparent|remove (the )?(white )?background|background remov|cut ?out (the )?(person|subject|background)|erase background|no background/, notice: "Background removal is planned. Canvas and borders can add a transparent canvas today.", fallback: ["canvas"], unless: /canvas|border/ },
   { test: /\bmemes?\b/, notice: "Meme captions are planned. Watermark images can add text today.", fallback: ["watermark"] },
   { test: /\b(sign|signature|e ?sign)\b.*\b(pdf|document|contract|form)s?\b|\b(pdf|document)s?\b.*\b(sign|signature)\b/, notice: "Signing PDFs is planned." },
   { test: /\bpdfs?\b.*\b(to|into|as)\s+(excel|xlsx|powerpoint|pptx)\b/, notice: "Converting PDFs to spreadsheets and slides is planned. Convert documents can save a PDF's text as Word, Markdown or text." },
-  { test: /\b(annotate|fill (in )?form|edit|change (the )?(text|words|wording))\b.*\bpdfs?\b|\bpdfs?\b.*\b(annotate|fill (in )?form|edit)\b/, notice: "Editing PDF content is planned. Filewirl can arrange, compress, protect, number and watermark PDFs today.", fallback: ["pdf-watermark", "pdf-number"], unless: /\b(watermark|stamp|page numbers?|number (the )?pages)\b/ },
+  { test: /\b(annotate|fill (in )?form|edit|change (the )?(text|words|wording))\b.*\bpdfs?\b|\bpdfs?\b.*\b(annotate|fill (in )?form|edit)\b/, notice: "Editing PDF content is planned. Filewirl can arrange, compress, protect, number and watermark PDFs today.", fallback: ["pdf-watermark", "pdf-number"], unless: /\b(watermark|stamp|page numbers?|number (the )?pages|title|author|subject|keywords?|metadata|properties)\b/ },
   { test: /\b(redact|black out|blackout|censor)\b.*\bpdfs?\b|\bpdfs?\b.*\b(redact|black out|blackout)\b/, notice: "Permanent PDF redaction is planned." },
 ];
 
@@ -265,6 +267,9 @@ function rewrite(text: string) {
     .replace(/\bjpe?g\s*xl\b/g, "jpegxl")
     .replace(/\bjpe?g\s*2000\b/g, "jpeg2000")
     .replace(/\btar\.gz\b/g, "tgz")
+    .replace(/\btar ?balls?\b/g, "tgz")
+    // “excel sheet to csv” names the same pair as “excel to csv”.
+    .replace(/\b(excel|word|powerpoint|pdf|json|csv) (sheet|spreadsheet|workbook|document|doc|file|deck|presentation)s? (to|into|as) /g, "$1 $3 ")
     .replace(/\be-books?\b/g, "ebook")
     .replace(/\b(kilo ?bytes?|kbs)\b/g, "kb")
     .replace(/\b(mega ?bytes?|mbs|megs?)\b/g, "mb")
@@ -646,7 +651,7 @@ function understand(text: string) {
 /** Words that only name a file family; matching one says little about the task. */
 const FAMILY_WORD = /^(pdfs?|pages?|documents?|docs?|images?|photos?)$/;
 /** Words that name documents, sheets, data, archives, audio or video. */
-const OTHER_FILES = /\b(docx?|word|odt|rtf|markdown|md|html?|txt|text files?|data files?|epub|e-?books?|pptx?|powerpoint|slides?|presentations?|decks?|odp|keynote|xlsx?|xlsb|ods|excel|spreadsheets?|workbooks?|sheets?|csvs?|tsvs?|json|jsonl|yaml|yml|toml|xml|config|base ?64|encoding|utf ?8|zip|zipped|unzip|archives?|tar|tgz|gz|gzip|rar|7z|audio|sounds?|songs?|music|podcasts?|voice|recordings?|tracks?|mp3s?|wavs?|flacs?|m4as?|aac|aiff|ogg|opus|alac|videos?|movies?|clips?|footage|films?|mp4s?|movs?|m4v|mkv|webm|hevc|720p|1080p|4k|rows?|columns?|documents?)\b/;
+const OTHER_FILES = /\b(docx?|docm|pptm|xlsm|word|odt|rtf|markdown|md|html?|txt|text files?|data files?|epub|e-?books?|pptx?|powerpoint|slides?|presentations?|decks?|odp|keynote|xlsx?|xlsb|ods|excel|spreadsheets?|workbooks?|sheets?|csvs?|tsvs?|json|jsonl|yaml|yml|toml|xml|config|base ?64|encoding|utf ?8|zip|zipped|unzip|archives?|tar|tgz|gz|gzip|rar|7z|audio|sounds?|songs?|music|podcasts?|voice|recordings?|tracks?|mp3s?|wavs?|flacs?|m4as?|aac|aiff|ogg|opus|alac|videos?|movies?|clips?|footage|films?|mp4s?|movs?|m4v|mkv|webm|hevc|720p|1080p|4k|rows?|columns?|documents?)\b/;
 /** Words that make a request about files as files rather than their content. */
 const UTILITY_WORDS = /\b(duplicates?|dupes?|identical|same files?|copies|rename[ds]?|renaming|file ?names?|compare|comparing|diff|differences?|checksums?|hash(es)?|sha-?\d*|md5|manifest|parts?|chunks?|pieces|reassemble|file info(rmation)?|extension)\b/;
 const OTHER_FAMILIES = new Set<Family>(["documents", "presentations", "spreadsheets", "data", "archives", "audio", "video"]);
@@ -705,6 +710,8 @@ export function searchTools<T extends SearchTool>(query: string, tools: T[], rec
     const intents = found.filter((f) => f.id === entry.tool.id);
     const intent = intents.sort((a, b) => b.boost - a.boost || Number(!!b.params) - Number(!!a.params))[0];
     if (intent) score += intent.boost;
+    // A tool's own name, typed in full, always finds that tool first.
+    if (normalise(query) === normalise(entry.tool.title)) { score += 30; titleHit = true; }
     if (fallback.includes(entry.tool.id)) score += 5 - fallback.indexOf(entry.tool.id) * 0.5;
     if (recent.includes(entry.tool.id)) score += 0.4 * (1 - recent.indexOf(entry.tool.id) / Math.max(10, recent.length));
     if (favourites.includes(entry.tool.id)) score += 0.3;
