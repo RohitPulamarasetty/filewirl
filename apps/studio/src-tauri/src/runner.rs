@@ -19,6 +19,8 @@ pub struct ActiveJob {
     workers: Mutex<HashMap<u32, Worker>>,
     /// How many worker processes the job may run at once (0 means one).
     slots: AtomicUsize,
+    /// The job is writing files the person asked for.
+    saving: bool,
 }
 struct Worker {
     child: Child,
@@ -42,6 +44,16 @@ fn new_cancel_file(temporary: &Path) -> PathBuf {
 }
 
 impl ActiveJob {
+    /// A job that writes files, as opposed to a preview or an inspection.
+    /// Closing the window lets it finish.
+    pub fn saving() -> Self {
+        let mut job = Self::default();
+        job.saving = true;
+        job
+    }
+    pub fn is_saving(&self) -> bool {
+        self.saving
+    }
     pub fn set_slots(&self, slots: usize) {
         self.slots.store(slots, Ordering::Release);
     }

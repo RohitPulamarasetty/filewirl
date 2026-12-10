@@ -10,6 +10,7 @@ mod notify;
 mod performance;
 mod platform;
 mod runner;
+mod tray;
 #[cfg(feature = "update-testing")]
 mod update_testing;
 mod updater;

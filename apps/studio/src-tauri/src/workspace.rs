@@ -26,6 +26,8 @@ use crate::updater::{self, Updater};
 use crate::updates::*;
 mod pdf;
 mod wirl;
+#[cfg(not(target_os = "macos"))]
+pub(crate) use wirl::show_studio;
 
 #[derive(Clone, Serialize)]
 struct Selected {
@@ -1196,7 +1198,7 @@ async fn save_animation_frame(
     index: u16,
     progress: Channel<Progress>,
 ) -> Result<AnimationSaved, String> {
-    let job = Arc::new(ActiveJob::default());
+    let job = Arc::new(ActiveJob::saving());
     let path = {
         let mut inner = state.inner.lock().unwrap();
         if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
@@ -1245,7 +1247,7 @@ async fn save_animation_frames(
     id: String,
     progress: Channel<FrameExportProgress>,
 ) -> Result<AnimationGroupSaved, String> {
-    let job = Arc::new(ActiveJob::default());
+    let job = Arc::new(ActiveJob::saving());
     let path = {
         let mut inner = state.inner.lock().unwrap();
         if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
@@ -1880,7 +1882,7 @@ async fn create_image_pdf(
     progress: Channel<PdfProgress>,
 ) -> Result<PdfSaved, String> {
     options.validate().map_err(|e| e.to_string())?;
-    let job = Arc::new(ActiveJob::default());
+    let job = Arc::new(ActiveJob::saving());
     let (request, directory) = {
         let mut inner = state.inner.lock().unwrap();
         if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
@@ -2020,7 +2022,7 @@ async fn combine_images(
     progress: Channel<PdfProgress>,
 ) -> Result<CombineSaved, String> {
     options.validate().map_err(|e| e.to_string())?;
-    let job = Arc::new(ActiveJob::default());
+    let job = Arc::new(ActiveJob::saving());
     let (request, directory) = {
         let mut inner = state.inner.lock().unwrap();
         if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
@@ -2118,7 +2120,7 @@ async fn split_image(
     progress: Channel<PdfProgress>,
 ) -> Result<SplitSaved, String> {
     options.validate().map_err(|e| e.to_string())?;
-    let job = Arc::new(ActiveJob::default());
+    let job = Arc::new(ActiveJob::saving());
     let (request, directory) = {
         let mut inner = state.inner.lock().unwrap();
         if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
@@ -2257,7 +2259,7 @@ async fn run_job(
     options.validate(format).map_err(|e| e.to_string())?;
     let mut attachments = attachments.unwrap_or_default();
     let redactions = std::mem::take(&mut attachments.redactions);
-    let job = Arc::new(ActiveJob::default());
+    let job = Arc::new(ActiveJob::saving());
     let (files, watermark, directory) = {
         let mut inner = state.inner.lock().unwrap();
         if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
@@ -2691,6 +2693,29 @@ impl Workspace {
     }
 }
 
+/// Closes a hidden Studio once its work is done, unless it was brought back.
+fn close_when_idle(window: tauri::Window) {
+    std::thread::spawn(move || {
+        // The page may start the next job of a batch a moment later.
+        let mut quiet = 0;
+        while quiet < 25 {
+            std::thread::sleep(Duration::from_millis(100));
+            if window.is_visible().unwrap_or(true) {
+                return;
+            }
+            let busy = window
+                .state::<Workspace>()
+                .inner
+                .lock()
+                .unwrap()
+                .active
+                .is_some();
+            quiet = if busy { 0 } else { quiet + 1 };
+        }
+        let _ = window.close();
+    });
+}
+
 pub fn start() {
     let mut workspace = Workspace::default();
     let args = unicode_arguments(std::env::args_os()).unwrap_or_else(|message| {
@@ -2987,6 +3012,9 @@ pub fn start() {
                 }
                 _ => crate::notify::Notifications::default(),
             });
+            if !smoke {
+                crate::tray::setup(app.handle());
+            }
             if let Some(launch) = launch.clone() {
                 wirl::receive(app.handle(), launch);
             }
@@ -3120,9 +3148,26 @@ pub fn start() {
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<Workspace>();
-                if wirl::wirl_is_working(&state) {
+                if wirl::wirl_is_working(&state) || crate::tray::close_to_tray(window.app_handle())
+                {
                     api.prevent_close();
                     let _ = window.hide();
+                    return;
+                }
+                // Closing is not cancelling: a job that is writing files
+                // finishes unseen, then Studio closes. Quit still cancels.
+                // Automated runs check the cancelling path instead.
+                let saving = state
+                    .inner
+                    .lock()
+                    .unwrap()
+                    .active
+                    .as_ref()
+                    .is_some_and(|job| job.is_saving());
+                if saving && state.smoke_receipt.is_none() {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    close_when_idle(window.clone());
                     return;
                 }
                 if let Some(cancel) = &*state.drop_cancel.lock().unwrap() {
@@ -3179,6 +3224,11 @@ pub fn start() {
                         None => open_paths(app, paths),
                     }
                 }
+            }
+            // Open Studio or the Dock icon while it finishes work unseen.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                wirl::show_studio(app);
             }
             if let tauri::RunEvent::Exit = event {
                 updater::apply_on_exit(app);

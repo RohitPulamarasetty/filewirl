@@ -722,7 +722,7 @@ pub(super) async fn run_file_tool(
     if filewirl_core::files::file_tool_formats(&tool).is_none() {
         return Err("This tool isn't available.".into());
     }
-    let job = Arc::new(ActiveJob::default());
+    let job = Arc::new(ActiveJob::saving());
     let (request, directory) = {
         let mut inner = state.inner.lock().unwrap();
         if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
