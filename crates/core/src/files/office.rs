@@ -1455,6 +1455,10 @@ pub(crate) fn extract_media(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         let folder = ctx.name_or(format!("{} media", stem(input)));
         ctx.publish_directory(done, stage, input, &folder)?;
     }
+    // With nothing to save, say why instead of reporting a failed result.
+    if done.outputs.is_empty() {
+        return Err(Error::InvalidInput(done.notices.join(" ")));
+    }
     ctx.step("extracting", total, total);
     Ok(())
 }

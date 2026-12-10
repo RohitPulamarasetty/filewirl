@@ -2141,7 +2141,9 @@ input[type="checkbox"],input[type="radio"] { accent-color:var(--accent);width:15
   text-align: left;
 }
 .about .about-update p { margin: 0; font-size: 13px; line-height: 1.5; }
-.about-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.about-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+.about-update, .about-update p { text-align: center; }
+.about-creator a { color: var(--fw-accent); font-weight: 700; }
 .about-notes { margin-top: 10px; font-size: 13px; }
 .about-notes summary { cursor: pointer; font-weight: 600; }
 .about-notes pre { max-height: 180px; overflow: auto; margin: 8px 0 0; white-space: pre-wrap; font-family: inherit; font-size: 12px; line-height: 1.5; color: var(--muted); }

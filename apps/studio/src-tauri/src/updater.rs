@@ -1038,21 +1038,27 @@ mod tests {
     #[test]
     #[ignore = "needs the downloaded assets of a published release"]
     fn production_release_verifies_with_the_shipped_key() {
-        let dir = PathBuf::from(std::env::var("FILEWIRL_RELEASE_DIR").expect("FILEWIRL_RELEASE_DIR"));
+        let dir =
+            PathBuf::from(std::env::var("FILEWIRL_RELEASE_DIR").expect("FILEWIRL_RELEASE_DIR"));
         let version = std::env::var("FILEWIRL_RELEASE_VERSION").expect("FILEWIRL_RELEASE_VERSION");
         let text = fs::read_to_string(dir.join("latest.json")).unwrap();
         let tag = format!("v{version}");
         let shipped = signing_key().expect("the shipped key must decode");
-        let platforms: Vec<String> = serde_json::from_str::<serde_json::Value>(&text).unwrap()["platforms"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .cloned()
-            .collect();
-        assert!(platforms.len() >= 4, "macOS x2, Windows and Linux: {platforms:?}");
+        let platforms: Vec<String> =
+            serde_json::from_str::<serde_json::Value>(&text).unwrap()["platforms"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .cloned()
+                .collect();
+        assert!(
+            platforms.len() >= 4,
+            "macOS x2, Windows and Linux: {platforms:?}"
+        );
         let older = "0.0.1";
         for platform in &platforms {
-            let offer = parse_feed(&text, older, platform, Some(&tag)).unwrap_or_else(|e| panic!("{platform}: {e}"));
+            let offer = parse_feed(&text, older, platform, Some(&tag))
+                .unwrap_or_else(|e| panic!("{platform}: {e}"));
             assert_eq!(offer.version, version);
             assert_eq!(
                 parse_feed(&text, &version, platform, Some(&tag)),
@@ -1067,7 +1073,10 @@ mod tests {
                 verify_archive(&shipped, &offer.signature, &file, "9.9.9", platform).is_err(),
                 "{platform}: a signature for another version must fail"
             );
-            let other = platforms.iter().find(|p| p.split('-').next() != platform.split('-').next()).unwrap();
+            let other = platforms
+                .iter()
+                .find(|p| p.split('-').next() != platform.split('-').next())
+                .unwrap();
             assert!(
                 verify_archive(&shipped, &offer.signature, &file, &version, other).is_err(),
                 "{platform}: a signature for another platform must fail"

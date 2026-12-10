@@ -22,7 +22,7 @@ export const fileFamilies: FileFamily[] = [
     icon: "document",
     category: "documents",
     description: "Convert and combine Word, OpenDocument, RTF, Markdown, HTML and e-books. Every tool works on copies, offline.",
-    extensions: ["docx", "docm", "doc", "odt", "rtf", "md", "markdown", "txt", "text", "html", "htm", "epub", "pdf", "pptx", "pptm", "odp", "xlsx", "xlsm", "ods", "csv", "tsv"],
+    extensions: ["docx", "docm", "odt", "rtf", "md", "markdown", "txt", "text", "html", "htm", "epub", "pdf", "pptx", "pptm", "odp", "xlsx", "xlsm", "ods", "csv", "tsv"],
   },
   {
     id: "presentations",
@@ -31,7 +31,7 @@ export const fileFamilies: FileFamily[] = [
     icon: "slides",
     category: "presentations",
     description: "Turn PowerPoint and OpenDocument slides into PDF, Word, Markdown or text, and save the pictures and media inside them.",
-    extensions: ["pptx", "pptm", "ppt", "odp"],
+    extensions: ["pptx", "pptm", "odp"],
   },
   {
     id: "spreadsheets",
@@ -90,6 +90,18 @@ fileFamilies.push({
   description: "Rename, compare, de-duplicate, split, join and fingerprint any files. Nothing is deleted.",
   extensions: ["*"],
 });
+
+/** File extensions for a tool's input formats; "*" means any file. */
+export function extensionsFor(formats: string[]): string[] {
+  if (formats.includes("any_regular_file")) return ["*"];
+  const names: Record<string, string[]> = {
+    jpeg: ["jpg", "jpeg"], tiff: ["tif", "tiff"], heic: ["heic", "heif"], aiff: ["aiff", "aif"],
+    "tar.gz": ["gz", "tgz"], "tar.bz2": ["bz2"], "tar.xz": ["xz"],
+    yaml: ["yaml", "yml"], jsonl: ["jsonl", "ndjson"], html: ["html", "htm"],
+    md: ["md", "markdown"], txt: ["txt", "text", "log"],
+  };
+  return [...new Set(formats.flatMap((f) => names[f] ?? [f]))];
+}
 
 export const familyForIndex = (index: number) => fileFamilies.find((f) => f.index === index);
 /** The Files workspace family that owns a category, if it is one of them. */

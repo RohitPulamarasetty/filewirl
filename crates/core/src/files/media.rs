@@ -1454,7 +1454,11 @@ pub(crate) fn mp4_info(path: &Path) -> Result<MediaInfo, Error> {
                             );
                         }
                     }
-                    b"hdlr" if b.len() >= 12 => handler.copy_from_slice(&b[8..12]),
+                    // QuickTime adds a second "data handler" box inside `minf`, which
+                    // says nothing about what the track holds.
+                    b"hdlr" if b.len() >= 12 && &b[4..8] != b"dhlr" => {
+                        handler.copy_from_slice(&b[8..12])
+                    }
                     b"stsd" if b.len() >= 16 => {
                         codec = String::from_utf8_lossy(&b[12..16]).trim().to_string()
                     }
@@ -1595,6 +1599,36 @@ pub(crate) fn waveform(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// iPhone and other QuickTime movies name their data handler after the
+    /// track's own, which once hid the picture.
+    #[test]
+    fn quicktime_data_handler_does_not_hide_the_picture() {
+        let boxed = |kind: &[u8; 4], body: &[u8]| {
+            let mut out = ((body.len() + 8) as u32).to_be_bytes().to_vec();
+            out.extend_from_slice(kind);
+            out.extend_from_slice(body);
+            out
+        };
+        let hdlr = |component: &[u8; 4], kind: &[u8; 4]| {
+            let mut body = vec![0u8; 4];
+            body.extend_from_slice(component);
+            body.extend_from_slice(kind);
+            body.extend_from_slice(&[0; 12]);
+            boxed(b"hdlr", &body)
+        };
+        let mut tkhd = vec![0u8; 84];
+        tkhd[76..80].copy_from_slice(&(640u32 << 16).to_be_bytes());
+        tkhd[80..84].copy_from_slice(&(360u32 << 16).to_be_bytes());
+        let minf = boxed(b"minf", &hdlr(b"dhlr", b"url "));
+        let mdia = boxed(b"mdia", &[hdlr(b"mhlr", b"vide"), minf].concat());
+        let trak = boxed(b"trak", &[boxed(b"tkhd", &tkhd), mdia].concat());
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a.mov");
+        std::fs::write(&path, boxed(b"moov", &trak)).unwrap();
+        let info = mp4_info(&path).unwrap();
+        assert_eq!((info.width, info.height), (640, 360));
+    }
     use crate::files::FileToolOptions;
     use crate::files::tests_support::*;
 

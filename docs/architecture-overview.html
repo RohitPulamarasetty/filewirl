@@ -261,7 +261,7 @@
     <div class="box ui"><b>Install</b>macOS swaps the app</div>
   </div>
   <ul>
-    <li>Checks are off by default. This is the app's network path, using the system <code>curl</code>.</li>
+    <li>Checks run at most once a day and can be turned off. This is the app's network path, using the system <code>curl</code>.</li>
     <li>macOS and AppImage replace the app; the Windows installer runs the update; deb and rpm stay with the package manager. Exercised in CI with throwaway keys.</li>
     <li><b>Not operational yet:</b> the public key is a placeholder, no secrets are set, the workflow has never run, and neither published preview contains this release flow. Known workflow gaps are in <code>docs/signing.md</code>.</li>
   </ul>

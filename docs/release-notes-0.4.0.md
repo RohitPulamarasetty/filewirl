@@ -1,6 +1,6 @@
-## Filewirl 0.3.1 preview
+## Filewirl 0.4.0 preview
 
-A stabilization release for **macOS, Windows and Linux**. Filewirl is a free, offline set of everyday file tools (images, PDFs, documents, spreadsheets, archives, audio and video) with two ways in: **Studio**, the full app, and **Wirl**, a six-position quick-action wheel for the files you have picked. Nothing is uploaded and there is no account or tracking.
+A feature and fix release for **macOS, Windows and Linux**. Filewirl is a free, offline set of everyday file tools (images, PDFs, documents, spreadsheets, archives, audio and video) with two ways in: **Studio**, the full app, and **Wirl**, a six-position quick-action wheel for the files you have picked. Nothing is uploaded and there is no account or tracking.
 
 This is a preview. The installers are not notarized by Apple or signed with a Microsoft certificate, so your system may ask for approval on first launch (see the [install guide](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/installation.md)).
 
@@ -8,9 +8,9 @@ This is a preview. The installers are not notarized by Apple or signed with a Mi
 
 | System | File | Needs |
 | --- | --- | --- |
-| macOS | `Filewirl-0.3.1-macos-universal.dmg` | macOS 13 or later, Apple silicon or Intel |
-| Windows | `Filewirl.Studio_0.3.1_x64-setup.exe` | 64-bit Windows 11 (Windows 10 is untested) |
-| Linux | `Filewirl.Studio_0.3.1_amd64.AppImage`, `.deb` or `.rpm` | 64-bit x86; WebKitGTK 4.1 for the DEB and RPM (the AppImage bundles it) |
+| macOS | `Filewirl-0.4.0-macos-universal.dmg` | macOS 13 or later, Apple silicon or Intel |
+| Windows | `Filewirl.Studio_0.4.0_x64-setup.exe` | 64-bit Windows 11 (Windows 10 is untested) |
+| Linux | `Filewirl.Studio_0.4.0_amd64.AppImage`, `.deb` or `.rpm` | 64-bit x86; WebKitGTK 4.1 for the DEB and RPM (the AppImage bundles it) |
 
 Check a download against `SHA256SUMS.txt`.
 
@@ -18,14 +18,15 @@ Check a download against `SHA256SUMS.txt`.
 - **Windows:** run the installer and follow the steps.
 - **Linux:** choose the package for your distribution and install it.
 
-### What changed since 0.3.0
+### What changed since 0.3.1
 
-- The menu-bar About box now shows the real version (it said 0.1.0) and describes the app as it is; the version is stamped from one place across the project.
-- The macOS disk image has a styled window: where to drag the app, and the first-launch steps.
-- The menu-bar icon is a solid mark that is easy to see.
-- The "WebP compression" setting row no longer collides with its dropdown in narrow panels.
-- A one-command install script for macOS, and a simplified install description.
-- Repository and documentation cleanup; superseded development notes removed.
+- **See your files before you process them:** PDF pages, Word pages and PowerPoint slides are previewed visually.
+- **PDF tools accept PDFs again:** Extract PDF text, Crop PDF, Convert and Combine documents and Extract media could not choose them.
+- Each tool now offers only the formats it reads.
+- **macOS:** converting MP4, MOV and M4V works from the app, and iPhone (QuickTime) movies are read correctly.
+- Fixed tag editing for `.ogg` files holding Opus.
+- **macOS setup:** if folder access stays refused after updating, **Ask Again** brings back the system prompt. Start at login recovers from an older entry.
+- New installs say when a newer version is out. You can turn this off on the welcome screen or in Settings.
 
 ### Known limitations
 
@@ -33,6 +34,8 @@ Check a download against `SHA256SUMS.txt`.
 - The media engine is the open-formats build: it cannot read or write H.264, HEVC or AAC video and sound. On macOS, Apple's own converter still handles MP4, MOV, M4V and M4A. On Windows and Linux, convert such files first.
 - Windows and Linux were installed, run, processed, upgraded and uninstalled by automated tests on clean machines, but not by hand on every desktop. Wirl's file-manager menus, drag and drop, notifications and multi-monitor placement need real-world reports (see the [testing guide](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/testing-guide.md)).
 - Linux: Ubuntu 22.04 and Fedora 42 images; Wayland and ARM are untested.
+- Word and PowerPoint previews are approximate: charts, effects and some fonts differ.
+- Legacy `.doc` and `.ppt` files are not read.
 - No AI or OCR features.
 
 ### Licences and source

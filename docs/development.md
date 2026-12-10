@@ -144,7 +144,7 @@ precise selection when a fitted preview shows several source pixels per screen p
 
 ## Releases and update checks
 
-Studio can tell people about a newer release. The check is off until they turn it on in Settings › Updates or press **Check for updates** in About. It sends one anonymous request to the GitHub Releases API for this repository, compares versions the way SemVer does (`0.1.0-preview.3` is newer than `0.1.0-preview.2`, and `0.1.0` is newer than both), and opens the release page in the browser. Filewirl never downloads or installs anything by itself.
+Studio can tell people about a newer release. It runs at most once a day at launch, is on by default and can be turned off on the welcome screen or in Settings › Updates; **Check for updates** in About checks at once. It sends one anonymous request to the GitHub Releases API for this repository, compares versions the way SemVer does (`0.1.0-preview.3` is newer than `0.1.0-preview.2`, and `0.1.0` is newer than both), and opens the release page in the browser. Filewirl never downloads or installs anything by itself.
 
 Build a release with `FILEWIRL_RELEASE` set to the tag without the `v`, so the app knows which release it is:
 

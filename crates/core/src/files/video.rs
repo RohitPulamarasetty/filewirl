@@ -186,6 +186,16 @@ pub fn video_outputs_with(engine: Option<&Path>) -> Vec<&'static str> {
         .collect()
 }
 
+/// The formats macOS converts itself, because the engine can't write them.
+/// Only size presets apply to these.
+pub fn system_video_outputs_with(engine: Option<&Path>) -> Vec<&'static str> {
+    let own = engine.map(engine_video_outputs).unwrap_or_default();
+    video_outputs_with(engine)
+        .into_iter()
+        .filter(|to| !own.contains(to))
+        .collect()
+}
+
 fn encoder_args(
     ctx: &Context,
     to: &str,
@@ -379,13 +389,15 @@ fn encode(
     if status.success() {
         return Ok(());
     }
-    if first
-        .as_deref()
-        .is_some_and(|l| l.contains("Decoder") && l.contains("not found"))
-    {
+    if first.as_deref().is_some_and(missing_decoder) {
         return Err(Error::CodecUnavailable(format!(
-            "This copy of Filewirl can't read the codec inside {}.",
-            display_name(input)
+            "{} uses a video format this tool can't read (usually H.264 or HEVC, which Filewirl's open media engine leaves out). {}",
+            display_name(input),
+            if cfg!(target_os = "macos") {
+                "On this Mac, Convert video to MP4 or MOV works with it."
+            } else {
+                "WebM and MKV videos with VP8 or VP9 work."
+            }
         )));
     }
     Err(Error::InvalidInput(format!(
@@ -393,6 +405,11 @@ fn encode(
         display_name(input),
         first.unwrap_or_else(|| "the encoder stopped unexpectedly".into())
     )))
+}
+
+/// The engine's two ways of saying it has no decoder for a stream.
+fn missing_decoder(line: &str) -> bool {
+    line.contains("no decoder found") || (line.contains("Decoder") && line.contains("not found"))
 }
 
 /// Length and picture height of the source: from the MP4 boxes, or from the

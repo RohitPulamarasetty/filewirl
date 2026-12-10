@@ -2170,7 +2170,7 @@ async fn split_image(
 }
 /// The author's page. A fixed address, so the page can never ask Studio to open
 /// an arbitrary link.
-const AUTHOR_PAGE: &str = "https://linktr.ee/rohitpulamarasetty";
+const AUTHOR_PAGE: &str = "https://filewirl.vercel.app/about#creator";
 #[tauri::command]
 async fn open_author_page() -> Result<(), String> {
     #[cfg(target_os = "macos")]
@@ -2623,6 +2623,10 @@ fn video_outputs() -> Vec<&'static str> {
     filewirl_core::files::video_outputs_with(runner::media_engine().as_deref())
 }
 #[tauri::command]
+fn system_video_outputs() -> Vec<&'static str> {
+    filewirl_core::files::system_video_outputs_with(runner::media_engine().as_deref())
+}
+#[tauri::command]
 fn license_text(app: tauri::AppHandle, third_party: Option<bool>) -> Result<String, String> {
     if third_party.unwrap_or(false) {
         let root = app.path().resource_dir().map_err(|e| e.to_string())?;
@@ -3022,6 +3026,7 @@ pub fn start() {
             app_version,
             audio_outputs,
             video_outputs,
+            system_video_outputs,
             check_for_updates,
             open_filewirl_page,
             preview_edits,
@@ -3054,6 +3059,8 @@ pub fn start() {
             files::run_file_tool,
             files::preview_table,
             files::preview_text,
+            files::preview_bytes,
+            files::document_pages,
             files::media_preview,
             files::subscribe_file_drop,
             files::enable_file_drop,

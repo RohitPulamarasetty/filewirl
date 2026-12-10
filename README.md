@@ -106,7 +106,7 @@ macOS: open the DMG and drag Filewirl into Applications. Windows: run the instal
 
 ## Privacy
 
-Processing happens locally. There is no account, telemetry or tracking, and History stays on your computer. The one network request Filewirl can make is an update check to GitHub, which is off until you turn it on or ask for it. See [updates](docs/updates.md) and the [security policy](SECURITY.md).
+Processing happens locally. There is no account, telemetry or tracking, and History stays on your computer. The one network request Filewirl can make is an update check to GitHub, which tells you when a new version is out; the welcome screen and Settings can turn it off. See [updates](docs/updates.md) and the [security policy](SECURITY.md).
 
 ## Under the hood
 
