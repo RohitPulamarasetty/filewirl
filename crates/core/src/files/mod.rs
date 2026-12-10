@@ -27,6 +27,7 @@ mod pdf_media;
 mod pdf_text;
 mod pdf_writer;
 mod picture;
+mod provenance;
 mod qr;
 #[cfg(test)]
 mod settings_tests;

@@ -302,11 +302,16 @@ fn apply_feed(picked: &mut Picked, offer: &mut Option<Offer>, kind: &Kind) {
 pub fn curl_command() -> std::process::Command {
     let program = if cfg!(target_os = "macos") {
         "/usr/bin/curl"
-    } else if cfg!(target_os = "windows") {
-        "curl.exe"
     } else {
         "curl"
     };
+    // Windows ships curl in System32; naming it keeps a stray copy elsewhere
+    // on the search path from being run.
+    #[cfg(target_os = "windows")]
+    let program = std::path::PathBuf::from(
+        std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()),
+    )
+    .join("System32\\curl.exe");
     #[allow(unused_mut)]
     let mut command = std::process::Command::new(program);
     #[cfg(target_os = "windows")]

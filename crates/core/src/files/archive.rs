@@ -119,7 +119,11 @@ fn safe_path(name: &str) -> Option<PathBuf> {
                     .chars()
                     .map(|c| if c.is_control() { '_' } else { c })
                     .collect();
-                out.push(clean);
+                if cfg!(windows) {
+                    out.push(windows_name(&clean));
+                } else {
+                    out.push(clean);
+                }
             }
         }
     }
@@ -127,6 +131,58 @@ fn safe_path(name: &str) -> Option<PathBuf> {
         return None;
     }
     Some(out)
+}
+
+/// A name Windows will store as written. `a:b` would write a hidden stream,
+/// `NUL` or `CON.txt` would open a device, trailing dots and spaces are dropped,
+/// and the rest are refused outright, which would fail the whole extraction.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn windows_name(part: &str) -> String {
+    // `C:` on its own is left for the caller's component check to refuse.
+    if part.len() == 2 && part.ends_with(':') {
+        return part.into();
+    }
+    let mut name: String = part
+        .chars()
+        .map(|c| if "<>:\"|?*".contains(c) { '_' } else { c })
+        .collect();
+    let kept = name.trim_end_matches([' ', '.']).len();
+    if kept < name.len() {
+        name = format!("{}_", &name[..kept]);
+    }
+    let base = name.split('.').next().unwrap_or_default().trim_end();
+    let numbered = |prefix: &str| {
+        base.len() == 4
+            && base.is_char_boundary(3)
+            && base[..3].eq_ignore_ascii_case(prefix)
+            && base.ends_with(|c: char| c.is_ascii_digit())
+    };
+    if ["CON", "PRN", "AUX", "NUL"]
+        .iter()
+        .any(|d| base.eq_ignore_ascii_case(d))
+        || numbered("COM")
+        || numbered("LPT")
+    {
+        name.insert(0, '_');
+    }
+    name
+}
+
+#[test]
+fn windows_names_cannot_reach_devices_or_streams() {
+    for (given, stored) in [
+        ("photo.png", "photo.png"),
+        ("a:b.txt", "a_b.txt"),
+        ("NUL", "_NUL"),
+        ("con.txt", "_con.txt"),
+        ("lpt1.log", "_lpt1.log"),
+        ("COM", "COM"),
+        ("trail. ", "trail_"),
+        ("why?.md", "why_.md"),
+        ("é€ü", "é€ü"),
+    ] {
+        assert_eq!(windows_name(given), stored, "{given}");
+    }
 }
 
 struct Budget {
@@ -569,6 +625,7 @@ pub(crate) fn extract(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                 Some((b, e)) if !b.is_empty() => (b.to_string(), e.to_string()),
                 _ => (name.clone(), "bin".to_string()),
             };
+            super::provenance::carry(input, stage.path());
             ctx.publish_stage(done, stage, input, &ext, Some(&base))?;
             continue;
         }
@@ -616,6 +673,7 @@ pub(crate) fn extract(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
             done.notices
                 .push(format!("{} contains no files.", display_name(input)));
         }
+        super::provenance::carry(input, stage.path());
         ctx.publish_directory(done, stage, input, &stem(input))?;
     }
     ctx.step("extracting", total, total);
