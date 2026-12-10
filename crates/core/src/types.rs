@@ -976,12 +976,22 @@ pub enum Error {
 /// A reader that ran out of data or met nonsense reports it as a file error,
 /// but the system didn't refuse anything: the file itself is broken.
 fn io_message(error: &std::io::Error) -> String {
-    use std::io::ErrorKind::{InvalidData, UnexpectedEof};
-    if error.raw_os_error().is_none() && matches!(error.kind(), InvalidData | UnexpectedEof) {
-        "This file is damaged or incomplete and can't be read.".into()
-    } else {
-        format!("File access failed: {error}")
+    use std::io::ErrorKind as Kind;
+    match error.kind() {
+        Kind::InvalidData | Kind::UnexpectedEof if error.raw_os_error().is_none() => {
+            "This file is damaged or incomplete and can't be read."
+        }
+        Kind::PermissionDenied => {
+            "Access was refused. Check that you may open the file and save in that folder."
+        }
+        Kind::NotFound => "A file or folder is no longer there. It may have been moved.",
+        Kind::StorageFull | Kind::QuotaExceeded => {
+            "There isn't enough space on the drive. Free some space or save elsewhere."
+        }
+        Kind::ReadOnlyFilesystem => "That drive can only be read. Save in another folder.",
+        _ => return format!("File access failed: {error}"),
     }
+    .into()
 }
 /// Decoder internals ("failed to fill whole buffer") mean nothing to someone
 /// holding a broken picture.
