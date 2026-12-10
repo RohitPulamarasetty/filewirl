@@ -1,8 +1,8 @@
 /**
  * Update checks and installs, remembered on this computer only.
  *
- * The preference has three settings: "off" (the default, nothing is ever
- * requested), "notify" (look for a new version at most once a day and say so)
+ * The preference has three settings: "off" (nothing is requested unless asked),
+ * "notify" (the default: look for a new version at most once a day and say so)
  * and "auto" (also download and verify it, then install it when Filewirl is
  * next quit). A check is one anonymous request to GitHub Releases made by the
  * native side. Nothing is installed unless its signature verifies; see

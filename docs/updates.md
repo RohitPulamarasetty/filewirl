@@ -121,8 +121,10 @@ status and actions.
 ## First launch
 
 A skippable welcome (what Filewirl does, the privacy promise, where results
-are saved, how to open files) appears once, with an optional "tell me when a
-new version is out" box that is off unless ticked. *Settings → Advanced →
+are saved, how to open files) appears once, with a "tell me when a new version
+is out" box. It starts ticked unless checks were turned off before; unticking it
+and choosing *Get started* turns them off, and *Skip* leaves the setting as it
+was. No check is made until the welcome is closed. *Settings → Advanced →
 Show welcome* reopens it. It reuses the old welcome flag, so people who
 already dismissed the earlier card are not welcomed again.
 
