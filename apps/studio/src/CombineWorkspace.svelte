@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { untrack, tick } from "svelte";
@@ -12,7 +13,8 @@
   type Cell = { x: number; y: number; width: number; height: number; scaled_width: number; scaled_height: number; offset_x: number; offset_y: number };
   type Sheet = { width: number; height: number; cells: Cell[]; label_height: number; font_px: number; size: number; reduced: boolean; columns: number; rows: number };
   type Saved = { id: string; name: string; width: number; height: number; images: number; bytes: number };
-  let { files, onchoose, onclear, onsaved, active = true, busy = $bindable(false), request } = $props<{
+  let { files, onchoose, onclear, onsaved, active = true, busy = $bindable(false), request, hovering = false } = $props<{
+    hovering?: boolean;
     files: FileItem[];
     /** Empties the selection; files on disk are untouched. */
     onclear?: () => void;
@@ -311,12 +313,9 @@
 </section>
 
 {#if !files.length}
-  <section class="combine-empty">
-    <div class="combine-empty-art" aria-hidden="true"><span></span><span></span><span></span></div>
-    <h2>Drop two or more images</h2>
-    <p>Any mix of JPEG, PNG, WebP, TIFF, BMP, ICO, GIF and SVG. Your originals stay untouched.</p>
-    <button class="choose" onclick={() => onchoose(false)}>Choose images</button>
-  </section>
+  <DropStart icon="combine" title="Drop two or more images" label="Choose images" {hovering} note="JPEG · PNG · WebP · TIFF · BMP · ICO · GIF · SVG">
+    {#snippet actions()}<button class="choose" onclick={() => onchoose(false)}>Choose images</button>{/snippet}
+  </DropStart>
 {:else}
   <div class="combine-workspace">
     <section class="combine-images" aria-labelledby="combine-images-title">

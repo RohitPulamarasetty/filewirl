@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DropStart from "./DropStart.svelte";
   import PresetChoice from "./PresetChoice.svelte";
   import { tools } from "./tools";
   import ToolCatalog from "./ToolCatalog.svelte";
@@ -2496,9 +2497,9 @@
         </section>
       </div>
     {/if}
-    {#if pdfOpened || imagePdf}<div hidden={!imagePdf}><ImagesPdfWorkspace {files} onchoose={(append=false)=>choose(append)} onclear={clear} onsaved={(saved)=>recordHistory({operation:"images-pdf",title:"Images to PDF",files:files.length,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy} smoke={pdfSmoke}/></div>{/if}
-    {#if combineOpened || combineImages}<div hidden={!combineImages}><CombineWorkspace {files} active={combineImages} request={combinePreset} onchoose={(append=false)=>choose(append)} onclear={clear} onsaved={(saved)=>recordHistory({operation:"combine",title:"Combine images",files:saved.images,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:saved.width,height:saved.height}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
-    {#if splitOpened || splitImage}<div hidden={!splitImage}><SplitWorkspace {files} active={splitImage} preset={splitPreset} onchoose={()=>choose(false)} onclear={clear} onsaved={(saved,file)=>recordHistory({operation:"split",title:"Split image",files:1,failed:0,cancelled:false,input_formats:[file.info.format],input_bytes:file.info.bytes??0,outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
+    {#if pdfOpened || imagePdf}<div hidden={!imagePdf}><ImagesPdfWorkspace {files} hovering={dropState === "hover"} onchoose={(append=false)=>choose(append)} onclear={clear} onsaved={(saved)=>recordHistory({operation:"images-pdf",title:"Images to PDF",files:files.length,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy} smoke={pdfSmoke}/></div>{/if}
+    {#if combineOpened || combineImages}<div hidden={!combineImages}><CombineWorkspace {files} hovering={dropState === "hover"} active={combineImages} request={combinePreset} onchoose={(append=false)=>choose(append)} onclear={clear} onsaved={(saved)=>recordHistory({operation:"combine",title:"Combine images",files:saved.images,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:saved.width,height:saved.height}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
+    {#if splitOpened || splitImage}<div hidden={!splitImage}><SplitWorkspace {files} hovering={dropState === "hover"} active={splitImage} preset={splitPreset} onchoose={()=>choose(false)} onclear={clear} onsaved={(saved,file)=>recordHistory({operation:"split",title:"Split image",files:1,failed:0,cancelled:false,input_formats:[file.info.format],input_bytes:file.info.bytes??0,outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
     {#if pdfTools || pdfToolsOpened}<div hidden={!pdfTools}>
       {#if !pdfMode}<section class="heading"><div><h1 tabindex="-1">PDF tools</h1><p>Arrange, compress and protect documents. Every tool works on copies, offline.</p></div></section>
         <ToolCatalog category="pdf" disabled={utilityBusy} onselect={activateImageTool}/>{/if}
@@ -2569,15 +2570,9 @@
         </section>{/if}
         <HistoryWorkspace version={historyVersion} onrepeat={repeatFromHistory} disabled={busy || utilityBusy || choosing} />
       {:else if !files.length}
-        <section class="empty tool-empty" style={`--op:${operationHue[selectedTool?.icon??"convert"]}`}>
-          <div class="empty-drop" class:ready={dropReady}>
-            <OperationIcon kind={selectedTool?.icon ?? "convert"} size={64} />
-            <h2>{dropReady ? "Release to add your images" : "Drop images here"}</h2>
-            <p>or choose them from your computer. New copies are saved; originals stay as they are.</p>
-            <button class="choose" onclick={() => choose()} disabled={choosing}>Choose images</button>
-            <p class="empty-formats">JPEG · PNG · WebP · TIFF · BMP · ICO · GIF · SVG</p>
-          </div>
-        </section>
+        <DropStart icon={selectedTool?.icon ?? "convert"} title="Drop images here" label="Choose images" hovering={dropState === "hover"} note="JPEG · PNG · WebP · TIFF · BMP · ICO · GIF · SVG">
+          {#snippet actions()}<button class="choose" onclick={() => choose()} disabled={choosing}>{choosing ? "Reading…" : "Choose images"}</button>{/snippet}
+        </DropStart>
       {:else}
         <div class="workbench">
           <section class="file-list" aria-label="Selected images">

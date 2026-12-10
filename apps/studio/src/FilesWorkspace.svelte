@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import { ask } from "./dialog.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
@@ -1171,18 +1172,12 @@
       </div>
     </section>
   {:else if !files.length}
-    <section class="tool-empty pdf-start" class:hovering={dropHover} aria-label="Choose files">
-      <div class="empty-drop">
-        <OperationIcon kind={current.icon} size={64} />
-        <h2>{dropHover ? "Drop to add" : "Drop files here"}</h2>
-        <p>or choose from your computer. Everything happens offline, and originals are never changed.</p>
-        <div class="empty-actions">
-          <button class="choose" onclick={() => choose(false)} disabled={choosing}>{choosing ? "Reading…" : "Choose files"}</button>
-          {#if takesFolders}<button class="choose secondary" onclick={() => chooseFolder(false)} disabled={choosing}>Choose a folder</button>{/if}
-        </div>
-        <small>Opens {current.input_formats.includes("any_regular_file") ? "any file" : current.input_formats.map((f) => f.toUpperCase()).join(", ")}</small>
-      </div>
-    </section>
+    <DropStart icon={current.icon} title="Drop files here" label="Choose files" hovering={!!dropHover} note={`Opens ${current.input_formats.includes("any_regular_file") ? "any file" : current.input_formats.map((f) => f.toUpperCase()).join(", ")}`}>
+      {#snippet actions()}
+        <button class="choose" onclick={() => choose(false)} disabled={choosing}>{choosing ? "Reading…" : "Choose files"}</button>
+        {#if takesFolders}<button class="choose secondary" onclick={() => chooseFolder(false)} disabled={choosing}>Choose a folder</button>{/if}
+      {/snippet}
+    </DropStart>
   {:else}
     <div class="pdf-tools files-tools" class:hovering={dropHover}>
       {#if dropHover}<div class="pdf-drop-veil" aria-hidden="true"><span>Drop to add {dropHover > 1 ? `${dropHover} files` : "the file"}</span></div>{/if}

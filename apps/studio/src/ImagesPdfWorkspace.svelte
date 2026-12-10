@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import OperationIcon from "./OperationIcon.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
@@ -10,7 +11,7 @@
   type Placement={input_index:number;x:number;y:number;width:number;height:number;clip:number[]};
   type Page={width:number;height:number;placements:Placement[]};
   type Saved={id:string;name:string;pages:number;images:number;bytes:number;files:number;directory:boolean};
-  let {files,onchoose,onclear,onsaved,busy=$bindable(false),smoke=false}=$props<{files:FileItem[];onchoose:(append?:boolean)=>void;onclear?:()=>void;onsaved?:(saved:Saved)=>void;busy?:boolean;smoke?:boolean}>();
+  let {files,onchoose,onclear,onsaved,busy=$bindable(false),smoke=false,hovering=false}=$props<{hovering?:boolean;files:FileItem[];onchoose:(append?:boolean)=>void;onclear?:()=>void;onsaved?:(saved:Saved)=>void;busy?:boolean;smoke?:boolean}>();
   let order=$state<string[]>([]), rotations=$state<Record<string,number>>({}), removed=$state<string[]>([]);
   let paper=$state("a4"),orientation=$state("auto"),margin=$state(10),fit=$state("fit"),columns=$state(1),rows=$state(1),gap=$state(5);
   let customWidth=$state(210),customHeight=$state(297),dpi=$state(96),alignment=$state("center"),background=$state("#ffffff");
@@ -52,7 +53,9 @@
 </script>
 <section class="heading"><div><span class="heading-icon"><OperationIcon kind="pdf" size={36} /></span><h1 tabindex="-1">Images to PDF</h1><p>Arrange your images. Choose a page style. Save a new document.</p></div>{#if files.length}<div class="selection-bar"><span class="selection-count">{files.length} {files.length===1?"image":"images"} selected</span>{#if onclear}<button class="text-link" onclick={onclear} disabled={busy}>Clear</button>{/if}<button class="choose" onclick={()=>onchoose(true)} disabled={busy}>+ Add images</button></div>{/if}</section>
 {#if !files.length}
-  <section class="pdf-empty"><h2>One document. Any mix of supported images.</h2><p>Drop images here or choose them. Your originals stay untouched.</p><button class="choose" onclick={()=>onchoose(false)}>Choose images</button></section>
+  <DropStart icon="pdf" title="Drop images here" label="Choose images" {hovering} note="One document from any mix of JPEG, PNG, WebP, TIFF, BMP, ICO, GIF and SVG.">
+    {#snippet actions()}<button class="choose" onclick={()=>onchoose(false)}>Choose images</button>{/snippet}
+  </DropStart>
 {:else}
   <div class="pdf-workspace">
     <section class="pdf-order" aria-label="PDF image order"><div class="section-title">IMAGES · {ordered.length}</div><p class="help">Drag to reorder, or use the arrow buttons.</p>

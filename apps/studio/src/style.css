@@ -1948,9 +1948,6 @@ select {
 .pdf-page-controls { display:flex; justify-content:center; align-items:center; gap:14px; font-size:12px; }
 .pdf-status { padding:0 30px 20px; color:var(--muted); font-size:13px; }
 .pdf-progress { margin:0 30px 20px; width:calc(100% - 60px); }
-.pdf-empty { padding:40px 30px; text-align:center; }
-.pdf-empty h2 { font-size:22px; font-weight:550; }
-.pdf-empty p,.pdf-saved p { color:var(--muted); line-height:1.7; }
 .pdf-saved { border-top:1px solid var(--line); padding-top:18px; margin-top:18px; overflow-wrap:anywhere; }
 .pdf-settings .input-row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-block:14px; }
 .pdf-settings .input-row input:not([type="color"]),.pdf-settings select { max-width:165px; width:100%; padding:8px; border:1px solid var(--line); border-radius:6px; color:var(--ink); background:var(--surface); }

@@ -1,8 +1,9 @@
 <script lang="ts">
+  import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
-  import OperationIcon, { operationHue } from "./OperationIcon.svelte";
+  import OperationIcon from "./OperationIcon.svelte";
   let {
     busy = $bindable(false),
     smoke = false,
@@ -221,16 +222,9 @@
       <button class="secondary" onclick={choose} disabled={busy}>Choose another GIF</button>
     </div>{/if}
 </section>
-{#if !selected}<section class="empty tool-empty" style={`--op:${operationHue.frames}`}>
-    <div class="empty-drop">
-      <OperationIcon kind="frames" size={64} />
-      <h2>Choose a GIF</h2>
-      <p>Inspect its frames and timing. New PNGs are saved; the original stays as it is.</p>
-      <button class="choose" onclick={choose} disabled={busy}>Choose GIF</button>
-      <p class="empty-formats">GIF only · up to 200 frames, 12 million canvas pixels and 100 million composited pixels</p>
-      <p class="empty-formats">Unsupported visual extensions and colour profiles are rejected.</p>
-    </div>
-  </section>{/if}
+{#if !selected}<DropStart icon="frames" title="Choose a GIF" label="Choose a GIF" text="Inspect its frames and timing. New PNGs are saved; the original stays as it is." note="GIF only · up to 200 frames, 12 million canvas pixels and 100 million composited pixels. Unsupported visual extensions and colour profiles are rejected.">
+    {#snippet actions()}<button class="choose" onclick={choose} disabled={busy}>Choose GIF</button>{/snippet}
+  </DropStart>{/if}
 <div class="animation-workspace">
   {#if selected}
     <section class="animation-summary" aria-label="Animation information">
