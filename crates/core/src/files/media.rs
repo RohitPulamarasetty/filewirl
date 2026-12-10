@@ -486,14 +486,17 @@ fn decodable(
         "caf",
     ]
     .map(String::from);
-    let decoded = if media_engine().is_some() {
-        run_engine(input, &options, Some(&temp), cancel)
-    } else {
+    let mut decoded = match media_engine() {
+        Some(_) => run_engine(input, &options, Some(&temp), cancel),
+        None => Err(Error::InvalidOutput),
+    };
+    // The open-formats engine has no AAC decoder; macOS does.
+    if !matches!(decoded, Ok(()) | Err(Error::Cancelled)) && system_media_available() {
         let args = ["-f", "caff", "-d", "LEI16"].map(std::ffi::OsStr::new);
         let mut args = args.to_vec();
         args.extend([input.as_os_str(), temp.as_os_str()]);
-        run_tool("/usr/bin/afconvert", &args, cancel)
-    };
+        decoded = run_tool("/usr/bin/afconvert", &args, cancel);
+    }
     match decoded {
         Ok(()) => Ok((temp.to_path_buf(), Some(temp))),
         Err(Error::Cancelled) => Err(Error::Cancelled),

@@ -4,6 +4,23 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+Version 0.4.1 preview.
+
+### Added
+- Pictures in Word, PowerPoint, OpenDocument, e-book and self-contained HTML files are kept when converting to PDF, DOCX, ODT, RTF or HTML.
+
+### Changed
+- PDF documents are read with the same text reader as Extract PDF text.
+- Wide tables in PDF output are split into parts that repeat the first column.
+- Video conversion offers only the formats it can make from the chosen files; opened slides go to Presentations.
+
+### Fixed
+- Word lists defined by styles, text boxes and inline form fields were lost; OpenDocument list kinds were guessed from names; merged cells shifted columns.
+- PDF to Word or text put each word on its own line; right-to-left text came out reversed; rotated pages reported no text.
+- Files opened from Finder were ignored while a tool or category screen was showing.
+- 5.1 audio could not be saved as AAC or M4A; YAML merge keys were not applied.
+- The "not a format this tool reads" notice is aligned with the page.
+
 Version 0.4.0 preview.
 
 ### Added
