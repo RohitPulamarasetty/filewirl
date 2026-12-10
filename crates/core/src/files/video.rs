@@ -305,6 +305,12 @@ pub(crate) fn drop_sound(ctx: &Context, input: &Path, output: &Path) -> Result<(
         _ => "matroska",
     };
     let options = ["-map", "0", "-map", "-0:a", "-c", "copy", "-f", container].map(String::from);
+    if describe(input).is_some_and(|f| f.iter().all(|(label, _)| label != "Audio")) {
+        return Err(Error::InvalidInput(format!(
+            "{} has no sound to remove.",
+            display_name(input)
+        )));
+    }
     let (seconds, _) = source(input);
     encode(ctx, &[(Vec::new(), input)], &options, output, seconds)?;
     let facts = describe(output).ok_or(Error::InvalidOutput)?;
