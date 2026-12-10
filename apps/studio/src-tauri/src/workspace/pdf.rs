@@ -460,7 +460,7 @@ pub(super) async fn save_pdf(
         if serde_json::to_vec(&request)
             .map_err(|e| e.to_string())?
             .len()
-            > 65536
+            > filewirl_core::MAX_WORKER_REQUEST
         {
             return Err(
                 "This page order is too long to save at once. Save it in smaller parts.".into(),
