@@ -790,7 +790,7 @@ pub(crate) fn frames(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         let pattern = Path::new(&folder).join(format!("frame-%05d.{to}"));
         let (seconds, _) = source(input);
         encode(ctx, &[(Vec::new(), input)], &options, &pattern, seconds)?;
-        let count = std::fs::read_dir(staged.path())?.count();
+        let count = crate::output::staged_count(staged.path())?;
         if count == 0 {
             return Err(Error::InvalidOutput);
         }

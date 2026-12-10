@@ -1377,7 +1377,7 @@ fn split(
         completed: total,
         total,
     });
-    if fs::read_dir(stage.path())?.count() != total {
+    if output::staged_count(stage.path())? != total {
         return Err(Error::InvalidOutput);
     }
     unchanged(&sources)?;
