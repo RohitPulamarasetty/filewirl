@@ -1,5 +1,6 @@
 //! Document, e-book and slide conversion through the shared document model.
 use super::doc::{self, Block, Doc, Span, tidy};
+use super::pdf_text;
 use super::{
     Context, FileReport, FileToolCompleted, detect_format, office, pdf_writer, read_bounded, stem,
 };
@@ -80,6 +81,18 @@ pub(crate) fn render_doc(
     notices: &mut Vec<String>,
 ) -> Result<Vec<u8>, Error> {
     let bytes = render_unchecked(doc, to, ctx, notices)?;
+    if matches!(to, "txt" | "md") && doc.blocks.iter().any(|b| matches!(b, Block::Image(_))) {
+        notices.push(format!(
+            "Pictures aren't kept in {}. Save as PDF, DOCX, ODT, RTF or HTML to keep them.",
+            if to == "md" { "Markdown" } else { "plain text" }
+        ));
+    }
+    if doc.lost_pictures > 0 {
+        notices.push(format!(
+            "{} pictures were left out: they are linked from elsewhere or in a form Filewirl can't draw, such as EMF or SVG.",
+            doc.lost_pictures
+        ));
+    }
     verify(&bytes, to)?;
     Ok(bytes)
 }
@@ -164,6 +177,12 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
         let mut notices = Vec::new();
         let bytes = render_doc(&doc, &to, ctx, &mut notices)?;
         done.notices.extend(notices);
+        if detect_format(input)? == "pdf" && !doc.blocks.is_empty() {
+            done.notices.push(format!(
+                "{}: only the text of a PDF is carried over, not its pictures or layout.",
+                super::display_name(input)
+            ));
+        }
         let name = if total == 1 {
             ctx.options().name.as_deref()
         } else {
@@ -237,23 +256,19 @@ pub(crate) fn inspect(path: &Path, format: &str, report: &mut FileReport) -> Res
 /// The text layer of a PDF, one page after another. Scanned pages without
 /// text need OCR and come out empty.
 fn read_pdf(bytes: &[u8]) -> Result<Doc, Error> {
-    let pdf = lopdf::Document::load_mem(bytes).map_err(|_| {
-        Error::InvalidInput("This PDF can't be read; unlock protected PDFs first.".into())
+    let pdf = pdf_text::open(bytes.to_vec(), None).map_err(|e| match e {
+        Error::PasswordRequired(_) => {
+            Error::PasswordRequired("Unlock this PDF first, then convert it.".into())
+        }
+        other => other,
     })?;
-    if pdf.is_encrypted() {
-        return Err(Error::PasswordRequired(
-            "Unlock this PDF first, then convert it.".into(),
-        ));
-    }
     let mut doc = Doc::default();
-    let pages: Vec<u32> = pdf.get_pages().keys().copied().collect();
-    for (i, page) in pages.iter().enumerate() {
-        let text = pdf.extract_text(&[*page]).unwrap_or_default();
-        if i > 0 {
+    for page in 1..=pdf.pages().len() as u32 {
+        if page > 1 {
             doc.blocks.push(Block::PageBreak);
         }
-        let page_doc = doc::from_text(&text);
-        doc.blocks.extend(page_doc.blocks);
+        let text = pdf_text::page_text(&pdf, page);
+        doc.blocks.extend(doc::from_text(&text).blocks);
     }
     while matches!(doc.blocks.last(), Some(Block::PageBreak)) {
         doc.blocks.pop();
@@ -504,6 +519,24 @@ pub(crate) fn write_rtf(doc: &Doc) -> String {
                     720 * (l + 1),
                     spans(s)
                 ));
+            }
+            Block::Image(p) => {
+                let (w, h) = p.fit(451.0, 680.0);
+                out.push_str(&format!(
+                    "{{\\pard\\sa160{{\\pict\\{}\\picw{}\\pich{}\\picwgoal{:.0}\\pichgoal{:.0}\n",
+                    if p.jpeg { "jpegblip" } else { "pngblip" },
+                    p.pixels.0,
+                    p.pixels.1,
+                    w * 20.0,
+                    h * 20.0,
+                ));
+                for line in p.data.chunks(64) {
+                    for byte in line {
+                        out.push_str(&format!("{byte:02x}"));
+                    }
+                    out.push('\n');
+                }
+                out.push_str("}\\par}\n");
             }
             Block::Quote(s) => out.push_str(&format!(
                 "{{\\pard\\li720\\sa160\\i\\fs22 {}\\par}}\n",

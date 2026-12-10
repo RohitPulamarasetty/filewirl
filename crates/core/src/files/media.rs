@@ -455,8 +455,8 @@ struct Source {
 }
 
 /// Where to decode `input` from. The pure-Rust decoder reads most soundtracks;
-/// for the rest, such as Opus, the media engine first writes the first audio
-/// track to a private temporary file that lives as long as the returned guard.
+/// for the rest, such as Opus or surround AAC, the media engine (or macOS)
+/// first writes the first audio track to a private temporary file that lives as long as the returned guard.
 fn decodable(
     input: &Path,
     cancel: &Cancellation,
@@ -465,7 +465,7 @@ fn decodable(
         Ok(_) => return Ok((input.to_owned(), None)),
         Err(e) => e,
     };
-    if media_engine().is_none() {
+    if media_engine().is_none() && !system_media_available() {
         return Err(original);
     }
     // CAF has 64-bit sizes, so long recordings fit.
@@ -486,7 +486,18 @@ fn decodable(
         "caf",
     ]
     .map(String::from);
-    match run_engine(input, &options, Some(&temp), cancel) {
+    let mut decoded = match media_engine() {
+        Some(_) => run_engine(input, &options, Some(&temp), cancel),
+        None => Err(Error::InvalidOutput),
+    };
+    // The open-formats engine has no AAC decoder; macOS does.
+    if !matches!(decoded, Ok(()) | Err(Error::Cancelled)) && system_media_available() {
+        let args = ["-f", "caff", "-d", "LEI16"].map(std::ffi::OsStr::new);
+        let mut args = args.to_vec();
+        args.extend([input.as_os_str(), temp.as_os_str()]);
+        decoded = run_tool("/usr/bin/afconvert", &args, cancel);
+    }
+    match decoded {
         Ok(()) => Ok((temp.to_path_buf(), Some(temp))),
         Err(Error::Cancelled) => Err(Error::Cancelled),
         Err(_) => Err(original),
@@ -861,8 +872,12 @@ fn write_flac(wav: &Path, out: &mut File, cancel: &Cancellation) -> Result<(), E
 }
 
 /// Check a written audio file decodes.
-fn verify_audio(path: &Path) -> Result<(), Error> {
-    let mut d = open_audio(path).map_err(|_| Error::InvalidOutput)?;
+fn verify_audio(path: &Path, cancel: &Cancellation) -> Result<(), Error> {
+    let (from, _decoded) = decodable(path, cancel).map_err(|e| match e {
+        Error::Cancelled => Error::Cancelled,
+        _ => Error::InvalidOutput,
+    })?;
+    let mut d = open_audio(&from).map_err(|_| Error::InvalidOutput)?;
     match d.next() {
         Ok(Some(_)) => Ok(()),
         _ => Err(Error::InvalidOutput),
@@ -880,7 +895,7 @@ fn finish_audio(
     name: Option<&str>,
 ) -> Result<(), Error> {
     if to == "wav" {
-        verify_audio(wav.path())?;
+        verify_audio(wav.path(), ctx.cancel)?;
         ctx.publish_stage(done, wav, input, "wav", name)?;
         return Ok(());
     }
@@ -888,7 +903,7 @@ fn finish_audio(
         // Pure Rust, so FLAC is the same on every platform.
         let mut staged = ctx.stage(input)?;
         write_flac(wav.path(), staged.as_file_mut(), ctx.cancel)?;
-        verify_audio(staged.path())?;
+        verify_audio(staged.path(), ctx.cancel)?;
         ctx.publish_stage(done, staged, input, "flac", name)?;
         return Ok(());
     }
@@ -977,7 +992,7 @@ fn finish_audio(
         }
     }
     drop(wav);
-    verify_audio(target.path())?;
+    verify_audio(target.path(), ctx.cancel)?;
     ctx.publish_stage(done, target, input, ext, name)?;
     Ok(())
 }
@@ -1337,7 +1352,7 @@ pub(crate) fn video_audio(ctx: &Context, done: &mut FileToolCompleted) -> Result
             continue;
         }
         let target = avconvert(ctx, input, "PresetAppleM4A", "m4a")?;
-        verify_audio(target.path())?;
+        verify_audio(target.path(), ctx.cancel)?;
         let name = (ctx.inputs().len() == 1)
             .then(|| ctx.options().name.clone())
             .flatten();

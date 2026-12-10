@@ -855,7 +855,8 @@ fn summary(text: &str) -> Vec<(String, String)> {
             if let Some(time) = fields.next().and_then(|t| t.split('.').next())
                 && time != "N/A"
             {
-                add("Duration", time.trim_start_matches("00:").into());
+                // Hours are dropped only when there are none: 00:02, 01:02:03.
+                add("Duration", time.strip_prefix("00:").unwrap_or(time).into());
             }
             if let Some(rate) = fields.find_map(|f| f.strip_prefix("bitrate: "))
                 && rate != "N/A"
@@ -1061,6 +1062,13 @@ mod tests {
 ";
         assert_eq!(duration(text), Some(62.5));
         assert_eq!(duration("  Duration: N/A, bitrate: N/A"), None);
+        // Seconds alone would not read as a length.
+        for (given, shown) in [("00:00:02.00", "00:02"), ("01:02:03.00", "01:02:03")] {
+            assert_eq!(
+                summary(&format!("  Duration: {given}, bitrate: N/A"))[0].1,
+                shown
+            );
+        }
         let found = summary(text);
         let pairs: Vec<(&str, &str)> = found
             .iter()

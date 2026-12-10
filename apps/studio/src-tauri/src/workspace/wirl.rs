@@ -32,6 +32,16 @@ struct Session {
     made: Vec<PathBuf>,
 }
 
+/// Whether Studio's page is ready to be handed files.
+pub(super) fn listening(app: &AppHandle) -> bool {
+    app.state::<Workspace>()
+        .wirl
+        .updates
+        .lock()
+        .unwrap()
+        .is_some()
+}
+
 /// Queues a launch; launches that arrive together are handled as one.
 pub(super) fn receive(app: &AppHandle, launch: Launch) {
     let state = app.state::<Workspace>();

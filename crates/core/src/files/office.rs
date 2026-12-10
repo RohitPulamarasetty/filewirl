@@ -3,6 +3,7 @@
 //! pictures and media. Packages are ZIP files read in memory with bounded
 //! entry sizes; XML is parsed without external entities or DTDs.
 use super::doc::{Block, Doc, Span, escape_xml, tidy};
+use super::picture::Picture;
 use super::{Context, FileToolCompleted, display_name, read_bounded, stem};
 use crate::Error;
 use roxmltree::{Document, Node, ParsingOptions};
@@ -141,6 +142,7 @@ pub(crate) fn read_docx(bytes: Vec<u8>) -> Result<Doc, Error> {
     let rels = relationships(&mut pkg, &main)?;
     let bullets = docx_bullets(&mut pkg)?;
     let styles = docx_heading_styles(&mut pkg)?;
+    let lists = docx_style_lists(&mut pkg)?;
     let doc_xml = parse(&xml)?;
     let mut doc = Doc {
         title: core_title(&mut pkg)?,
@@ -153,9 +155,45 @@ pub(crate) fn read_docx(bytes: Vec<u8>) -> Result<Doc, Error> {
         return Ok(doc);
     };
     for node in body.children().filter(Node::is_element) {
-        docx_block(node, &rels, &bullets, &styles, &mut doc);
+        docx_block(node, &rels, &bullets, &styles, &lists, &mut doc);
     }
+    super::picture::resolve(&mut doc, |part| pkg.read(part).ok().flatten());
     Ok(doc)
+}
+
+/// Whether a node sits in the old-format copy Word keeps beside newer drawing.
+fn is_fallback(node: Node) -> bool {
+    node.ancestors().any(|a| a.tag_name().name() == "Fallback")
+}
+
+/// The pictures inside a Word or PowerPoint element, in order.
+fn ooxml_pictures(node: Node, rels: &HashMap<String, (String, bool)>) -> Vec<Block> {
+    node.descendants()
+        .filter(|n| matches!(n.tag_name().name(), "blip" | "imagedata") && !is_fallback(*n))
+        .map(|n| {
+            // Linked pictures live outside the file and stay there.
+            let part = attr(n, "embed")
+                .or_else(|| attr(n, "id"))
+                .and_then(|id| rels.get(id))
+                .filter(|(_, external)| !external)
+                .map(|(target, _)| target.clone())
+                .unwrap_or_default();
+            // Word keeps the shown size beside the drawing, PowerPoint on the shape.
+            let size = n.ancestors().find_map(|a| match a.tag_name().name() {
+                "inline" | "anchor" => child(a, "extent"),
+                "pic" | "sp" => child(a, "spPr")
+                    .and_then(|s| child(s, "xfrm"))
+                    .and_then(|x| child(x, "ext")),
+                _ => None,
+            });
+            let points = |name: &str| {
+                size.and_then(|s| attr(s, name))
+                    .and_then(|v| v.parse::<f32>().ok())
+                    .map(|emu| emu / 12_700.0)
+            };
+            Block::Image(Picture::placeholder(part, points("cx").zip(points("cy"))))
+        })
+        .collect()
 }
 
 fn main_part(pkg: &mut Package, fallback: &str) -> Result<String, Error> {
@@ -261,11 +299,59 @@ fn docx_heading_styles(pkg: &mut Package) -> Result<HashMap<String, u8>, Error> 
     Ok(out)
 }
 
+/// styleId → (numId, level) for styles that make their paragraphs list items,
+/// such as "List Bullet", including what a style takes from the one it is based on.
+fn docx_style_lists(pkg: &mut Package) -> Result<HashMap<String, (String, u8)>, Error> {
+    let mut out = HashMap::new();
+    let Some(xml) = pkg.text("word/styles.xml")? else {
+        return Ok(out);
+    };
+    let doc = parse(&xml)?;
+    let styles: HashMap<&str, Node> = doc
+        .descendants()
+        .filter(|n| n.tag_name().name() == "style")
+        .filter_map(|n| attr(n, "styleId").map(|id| (id, n)))
+        .collect();
+    for (id, style) in &styles {
+        let (mut node, mut number, mut level) = (Some(*style), None, None);
+        // A bounded walk, so styles based on each other cannot loop.
+        for _ in 0..16 {
+            let Some(current) = node else { break };
+            if let Some(num) = child(current, "pPr").and_then(|p| child(p, "numPr")) {
+                number = number.or_else(|| child(num, "numId").and_then(|n| attr(n, "val")));
+                level = level.or_else(|| {
+                    child(num, "ilvl")
+                        .and_then(|n| attr(n, "val"))
+                        .and_then(|v| v.parse::<u8>().ok())
+                });
+            }
+            node = child(current, "basedOn")
+                .and_then(|b| attr(b, "val"))
+                .and_then(|b| styles.get(b).copied());
+        }
+        // "List Bullet 2" is the second level even with a numbering of its own.
+        let named = child(*style, "name")
+            .and_then(|n| attr(n, "val"))
+            .filter(|n| n.to_ascii_lowercase().starts_with("list "))
+            .and_then(|n| n.rsplit(' ').next())
+            .and_then(|n| n.parse::<u8>().ok())
+            .map(|n| n.saturating_sub(1));
+        if let Some(number) = number {
+            out.insert(
+                (*id).to_owned(),
+                (number.to_owned(), level.or(named).unwrap_or(0)),
+            );
+        }
+    }
+    Ok(out)
+}
+
 fn docx_block(
     node: Node,
     rels: &HashMap<String, (String, bool)>,
     bullets: &HashMap<String, Vec<bool>>,
     styles: &HashMap<String, u8>,
+    lists: &HashMap<String, (String, u8)>,
     doc: &mut Doc,
 ) {
     match node.tag_name().name() {
@@ -287,21 +373,38 @@ fn docx_block(
                     .and_then(|n| n.parse::<u8>().ok())
             }) {
                 Block::Heading(level.clamp(1, 6), spans)
-            } else if let Some(num) = numbering {
-                let level: u8 = child(num, "ilvl")
-                    .and_then(|n| attr(n, "val"))
+            } else if numbering.is_some() || lists.contains_key(style) {
+                // The paragraph's own numbering wins over its style's.
+                let own = |name: &str| {
+                    numbering
+                        .and_then(|n| child(n, name))
+                        .and_then(|n| attr(n, "val"))
+                };
+                let styled = lists.get(style);
+                let level: u8 = own("ilvl")
                     .and_then(|v| v.parse().ok())
+                    .or_else(|| styled.map(|(_, level)| *level))
                     .unwrap_or(0);
-                let id = child(num, "numId")
-                    .and_then(|n| attr(n, "val"))
+                let id = own("numId")
+                    .or_else(|| styled.map(|(id, _)| id.as_str()))
                     .unwrap_or("");
-                if id == "0" {
+                if id.is_empty() || id == "0" {
                     Block::Paragraph(spans)
                 } else {
                     let bullet = bullets
                         .get(id)
-                        .and_then(|l| l.get(level as usize).copied())
+                        .and_then(|l| l.get(usize::from(level)).copied())
                         .unwrap_or(true);
+                    // A style such as "List Number 2" counts from its numbering's
+                    // first level, and shows at its own.
+                    let bullet = if own("ilvl").is_none() && styled.is_some() {
+                        bullets
+                            .get(id)
+                            .and_then(|l| l.first().copied())
+                            .unwrap_or(bullet)
+                    } else {
+                        bullet
+                    };
                     Block::Item(!bullet, level.min(8), spans)
                 }
             } else if style.to_ascii_lowercase().contains("quote") {
@@ -312,6 +415,16 @@ fn docx_block(
             let empty = matches!(&block, Block::Paragraph(s) | Block::Heading(_, s) | Block::Item(_, _, s) | Block::Quote(s) if s.is_empty());
             if !empty {
                 doc.blocks.push(block);
+            }
+            doc.blocks.extend(ooxml_pictures(node, rels));
+            // Text boxes follow the paragraph they are anchored to.
+            for text_box in node
+                .descendants()
+                .filter(|n| n.tag_name().name() == "txbxContent" && !is_fallback(*n))
+            {
+                for c in text_box.children().filter(Node::is_element) {
+                    docx_block(c, rels, bullets, styles, lists, doc);
+                }
             }
             if page_break {
                 doc.blocks.push(Block::PageBreak);
@@ -324,9 +437,10 @@ fn docx_block(
                 .map(|tr| {
                     tr.children()
                         .filter(|n| n.tag_name().name() == "tc")
-                        .map(|tc| {
-                            tc.descendants()
-                                .filter(|n| n.tag_name().name() == "p")
+                        .flat_map(|tc| {
+                            let text = tc
+                                .descendants()
+                                .filter(|n| n.tag_name().name() == "p" && !is_fallback(*n))
                                 .map(|p| {
                                     p.descendants()
                                         .filter(|t| t.tag_name().name() == "t")
@@ -334,7 +448,16 @@ fn docx_block(
                                         .collect::<String>()
                                 })
                                 .collect::<Vec<_>>()
-                                .join("\n")
+                                .join("\n");
+                            // A merged cell keeps the columns after it in place.
+                            let span = child(tc, "tcPr")
+                                .and_then(|p| child(p, "gridSpan"))
+                                .and_then(|g| attr(g, "val"))
+                                .and_then(|v| v.parse::<usize>().ok())
+                                .unwrap_or(1)
+                                .clamp(1, 64);
+                            std::iter::once(text)
+                                .chain(std::iter::repeat_n(String::new(), span - 1))
                         })
                         .collect::<Vec<_>>()
                 })
@@ -343,11 +466,13 @@ fn docx_block(
             if !rows.is_empty() {
                 doc.blocks.push(Block::Table(rows));
             }
+            // Cells hold text only here, so their pictures follow the table.
+            doc.blocks.extend(ooxml_pictures(node, rels));
         }
         "sdt" => {
             if let Some(content) = child(node, "sdtContent") {
                 for c in content.children().filter(Node::is_element) {
-                    docx_block(c, rels, bullets, styles, doc);
+                    docx_block(c, rels, bullets, styles, lists, doc);
                 }
             }
         }
@@ -408,7 +533,7 @@ fn docx_runs(
                     .or_else(|| attr(c, "anchor"));
                 docx_runs(c, rels, spans, url, page_break);
             }
-            "smartTag" | "ins" | "fldSimple" | "customXml" => {
+            "smartTag" | "ins" | "fldSimple" | "customXml" | "sdt" | "sdtContent" => {
                 docx_runs(c, rels, spans, link, page_break)
             }
             _ => {}
@@ -448,6 +573,29 @@ fn odf_styles(doc: &Document) -> HashMap<String, OdfStyle> {
     out
 }
 
+/// List style name → whether each of its levels is numbered.
+fn odf_lists(doc: &Document, out: &mut HashMap<String, [bool; 10]>) {
+    for style in doc
+        .descendants()
+        .filter(|n| n.tag_name().name() == "list-style")
+    {
+        let Some(name) = attr(style, "name") else {
+            continue;
+        };
+        let mut numbered = [false; 10];
+        for level in style.children().filter(Node::is_element) {
+            let index = attr(level, "level")
+                .and_then(|l| l.parse::<usize>().ok())
+                .unwrap_or(1);
+            if (1..=10).contains(&index) {
+                numbered[index - 1] = level.tag_name().name() == "list-level-style-number"
+                    && attr(level, "num-format").is_some_and(|f| !f.is_empty());
+            }
+        }
+        out.entry(name.into()).or_insert(numbered);
+    }
+}
+
 pub(crate) fn read_odt(bytes: Vec<u8>) -> Result<Doc, Error> {
     let mut pkg = Package::open(bytes)?;
     let xml = pkg
@@ -456,7 +604,10 @@ pub(crate) fn read_odt(bytes: Vec<u8>) -> Result<Doc, Error> {
     let styles_xml = pkg.text("styles.xml")?.unwrap_or_default();
     let doc_xml = parse(&xml)?;
     let mut styles = odf_styles(&doc_xml);
+    let mut lists = HashMap::new();
+    odf_lists(&doc_xml, &mut lists);
     if let Ok(s) = parse(&styles_xml) {
+        odf_lists(&s, &mut lists);
         for (k, v) in odf_styles(&s) {
             styles.entry(k).or_insert(v);
         }
@@ -468,7 +619,8 @@ pub(crate) fn read_odt(bytes: Vec<u8>) -> Result<Doc, Error> {
     if let Some(text) = doc_xml.descendants().find(|n| {
         n.tag_name().name() == "text" && n.parent().is_some_and(|p| p.tag_name().name() == "body")
     }) {
-        odf_blocks(text, &styles, &mut doc, 0, false);
+        odf_blocks(text, &styles, &lists, &mut doc, 0, None);
+        super::picture::resolve(&mut doc, |part| pkg.read(part).ok().flatten());
     }
     Ok(doc)
 }
@@ -487,12 +639,60 @@ fn odf_title(pkg: &mut Package) -> Result<Option<String>, Error> {
         .map(str::to_owned))
 }
 
+/// The pictures inside an OpenDocument element; a frame may offer several
+/// forms of one picture, and the first that is not a vector drawing is used.
+fn odf_pictures(node: Node) -> Vec<Block> {
+    node.descendants()
+        .filter(|n| n.tag_name().name() == "frame")
+        .filter_map(|frame| {
+            let hrefs: Vec<&str> = frame
+                .children()
+                .filter(|n| n.tag_name().name() == "image")
+                .filter_map(|n| attr(n, "href"))
+                .collect();
+            let href = hrefs
+                .iter()
+                .find(|h| !h.ends_with(".svg"))
+                .or_else(|| hrefs.first())?;
+            // A table or chart drawn as a replacement picture is not a picture.
+            if frame
+                .children()
+                .any(|n| matches!(n.tag_name().name(), "table" | "object"))
+            {
+                return None;
+            }
+            let points = |name: &str| attr(frame, name).and_then(odf_length);
+            Some(Block::Image(Picture::placeholder(
+                href.trim_start_matches("./"),
+                points("width").zip(points("height")),
+            )))
+        })
+        .collect()
+}
+
+/// A length such as "2.5cm" in points.
+fn odf_length(value: &str) -> Option<f32> {
+    let split = value.find(|c: char| c.is_ascii_alphabetic())?;
+    let number: f32 = value[..split].parse().ok()?;
+    let unit = match &value[split..] {
+        "cm" => 28.3465,
+        "mm" => 2.83465,
+        "in" => 72.0,
+        "pt" => 1.0,
+        "pc" => 12.0,
+        "px" => 0.75,
+        _ => return None,
+    };
+    Some(number * unit)
+}
+
 fn odf_blocks(
     node: Node,
     styles: &HashMap<String, OdfStyle>,
+    lists: &HashMap<String, [bool; 10]>,
     doc: &mut Doc,
     depth: u8,
-    ordered: bool,
+    list: Option<&str>,
 ) {
     for c in node.children().filter(Node::is_element) {
         match c.tag_name().name() {
@@ -512,22 +712,29 @@ fn odf_blocks(
                 let spans = odf_spans(c, styles, base, None);
                 if !spans.is_empty() {
                     if depth > 0 {
+                        let ordered = list
+                            .and_then(|name| lists.get(name))
+                            .is_some_and(|l| l[usize::from(depth - 1).min(9)]);
                         doc.blocks
                             .push(Block::Item(ordered, (depth - 1).min(8), spans));
                     } else {
                         doc.blocks.push(Block::Paragraph(spans));
                     }
                 }
+                doc.blocks.extend(odf_pictures(c));
             }
-            "list" => {
-                let numbered = attr(c, "style-name").is_some_and(|s| {
-                    let s = s.to_ascii_lowercase();
-                    s.contains("num") || s.starts_with('l') && s.ends_with("ord")
-                });
-                odf_blocks(c, styles, doc, depth + 1, numbered)
-            }
+            "frame" => doc.blocks.extend(odf_pictures(c)),
+            // A nested list without a style of its own continues its parent's.
+            "list" => odf_blocks(
+                c,
+                styles,
+                lists,
+                doc,
+                depth.saturating_add(1),
+                attr(c, "style-name").or(list),
+            ),
             "list-item" | "list-header" | "section" | "deletion" => {
-                odf_blocks(c, styles, doc, depth, ordered)
+                odf_blocks(c, styles, lists, doc, depth, list)
             }
             "table" => {
                 let rows: Vec<Vec<String>> = c
@@ -535,7 +742,9 @@ fn odf_blocks(
                     .filter(|n| n.tag_name().name() == "table-row")
                     .map(|row| {
                         row.children()
-                            .filter(|n| n.tag_name().name() == "table-cell")
+                            .filter(|n| {
+                                matches!(n.tag_name().name(), "table-cell" | "covered-table-cell")
+                            })
                             .map(|cell| {
                                 cell.children()
                                     .filter(Node::is_element)
@@ -556,6 +765,7 @@ fn odf_blocks(
                 if !rows.is_empty() {
                     doc.blocks.push(Block::Table(rows));
                 }
+                doc.blocks.extend(odf_pictures(c));
             }
             "soft-page-break" => {}
             _ => {}
@@ -608,7 +818,9 @@ fn odf_spans(
                 out.extend(odf_spans(c, styles, base, href));
                 continue;
             }
-            "note" | "annotation" | "bookmark" | "bookmark-start" | "bookmark-end" => continue,
+            // A picture's title and description are not part of the text.
+            "note" | "annotation" | "bookmark" | "bookmark-start" | "bookmark-end" | "title"
+            | "desc" | "binary-data" => continue,
             _ => {
                 out.extend(odf_spans(c, styles, base, link));
                 continue;
@@ -657,10 +869,16 @@ pub(crate) fn read_pptx(bytes: Vec<u8>, notes: bool) -> Result<Doc, Error> {
         let slide_rels = relationships(&mut pkg, slide)?;
         let mut title = String::new();
         let mut body = Vec::new();
-        for shape in sx
-            .descendants()
-            .filter(|n| matches!(n.tag_name().name(), "sp" | "graphicFrame"))
-        {
+        for shape in sx.descendants().filter(|n| {
+            matches!(n.tag_name().name(), "sp" | "graphicFrame" | "pic") && !is_fallback(*n)
+        }) {
+            if shape.tag_name().name() != "graphicFrame" {
+                // Picture shapes and shapes filled with a picture.
+                body.extend(ooxml_pictures(shape, &slide_rels));
+            }
+            if shape.tag_name().name() == "pic" {
+                continue;
+            }
             let ph = shape
                 .descendants()
                 .find(|n| n.tag_name().name() == "ph")
@@ -758,6 +976,7 @@ pub(crate) fn read_pptx(bytes: Vec<u8>, notes: bool) -> Result<Doc, Error> {
             "This presentation has no readable slides.".into(),
         ));
     }
+    super::picture::resolve(&mut doc, |part| pkg.read(part).ok().flatten());
     Ok(doc)
 }
 
@@ -820,6 +1039,8 @@ pub(crate) fn read_odp(bytes: Vec<u8>, notes: bool) -> Result<Doc, Error> {
         .ok_or_else(|| Error::InvalidInput("This presentation has no content.".into()))?;
     let x = parse(&xml)?;
     let styles = odf_styles(&x);
+    let mut lists = HashMap::new();
+    odf_lists(&x, &mut lists);
     let mut doc = Doc {
         title: odf_title(&mut pkg)?,
         ..Doc::default()
@@ -831,7 +1052,10 @@ pub(crate) fn read_odp(bytes: Vec<u8>, notes: bool) -> Result<Doc, Error> {
     {
         let mut title = String::new();
         let mut body = Doc::default();
-        for frame in page.children().filter(|n| n.tag_name().name() == "frame") {
+        // Frames inside groups count too; those of the notes page do not.
+        for frame in page.descendants().filter(|n| {
+            n.tag_name().name() == "frame" && !n.ancestors().any(|a| a.tag_name().name() == "notes")
+        }) {
             let class = frame
                 .attributes()
                 .find(|a| a.name() == "class")
@@ -840,17 +1064,19 @@ pub(crate) fn read_odp(bytes: Vec<u8>, notes: bool) -> Result<Doc, Error> {
             let Some(text_box) = child(frame, "text-box") else {
                 if let Some(table) = child(frame, "table") {
                     let wrapper = table.parent().unwrap_or(frame);
-                    odf_blocks(wrapper, &styles, &mut body, 0, false);
+                    odf_blocks(wrapper, &styles, &lists, &mut body, 0, None);
+                } else {
+                    body.blocks.extend(odf_pictures(frame));
                 }
                 continue;
             };
             if class == "title" {
                 let mut t = Doc::default();
-                odf_blocks(text_box, &styles, &mut t, 0, false);
+                odf_blocks(text_box, &styles, &lists, &mut t, 0, None);
                 title = super::doc::to_text(&t).trim().replace('\n', " ");
                 continue;
             }
-            odf_blocks(text_box, &styles, &mut body, 0, false);
+            odf_blocks(text_box, &styles, &lists, &mut body, 0, None);
         }
         let heading = if title.is_empty() {
             format!("Slide {}", index + 1)
@@ -864,7 +1090,7 @@ pub(crate) fn read_odp(bytes: Vec<u8>, notes: bool) -> Result<Doc, Error> {
             let mut nd = Doc::default();
             for frame in n.children().filter(|n| n.tag_name().name() == "frame") {
                 if let Some(tb) = child(frame, "text-box") {
-                    odf_blocks(tb, &styles, &mut nd, 0, false);
+                    odf_blocks(tb, &styles, &lists, &mut nd, 0, None);
                 }
             }
             let text = super::doc::to_text(&nd);
@@ -882,6 +1108,7 @@ pub(crate) fn read_odp(bytes: Vec<u8>, notes: bool) -> Result<Doc, Error> {
             "This presentation has no readable slides.".into(),
         ));
     }
+    super::picture::resolve(&mut doc, |part| pkg.read(part).ok().flatten());
     Ok(doc)
 }
 
@@ -944,13 +1171,36 @@ pub(crate) fn read_epub(bytes: Vec<u8>) -> Result<Doc, Error> {
         let Some(html) = pkg.text(part)? else {
             continue;
         };
-        let chapter = super::doc::from_html(&html);
+        let (html, pictures) = mark_epub_pictures(&html, part);
+        let chapter = super::doc::from_html_marked(&html, pictures);
         if i > 0 && !chapter.blocks.is_empty() {
             doc.blocks.push(Block::PageBreak);
         }
         doc.blocks.extend(chapter.blocks);
     }
+    super::picture::resolve(&mut doc, |part| {
+        if part.starts_with("data:") {
+            super::doc::data_uri(part)
+        } else {
+            pkg.read(part).ok().flatten()
+        }
+    });
     Ok(doc)
+}
+
+/// Replace each picture in a chapter with a mark that survives the reading of
+/// its text, and say which part of the book every mark stands for.
+fn mark_epub_pictures(html: &str, chapter: &str) -> (String, Vec<String>) {
+    super::doc::mark_pictures(html, |source| {
+        if source.starts_with("data:") {
+            Some(source.to_string())
+        } else if source.contains(':') {
+            None
+        } else {
+            let source = source.split(['#', '?']).next().unwrap_or(source);
+            Some(resolve(chapter, &percent_decode(source)))
+        }
+    })
 }
 
 fn percent_decode(text: &str) -> String {
@@ -1019,6 +1269,7 @@ fn run_xml(span: &Span) -> String {
 
 pub(crate) fn write_docx(doc: &Doc) -> Result<Vec<u8>, Error> {
     let mut links: Vec<String> = Vec::new();
+    let mut media = Media::default();
     let mut body = String::new();
     let spans_xml = |spans: &[Span], links: &mut Vec<String>| {
         let mut out = String::new();
@@ -1085,12 +1336,20 @@ pub(crate) fn write_docx(doc: &Doc) -> Result<Vec<u8>, Error> {
                 }
                 body.push_str("</w:tbl><w:p/>");
             }
+            Block::Image(p) => {
+                // The page's text width and most of its height.
+                let (w, h) = p.fit(451.0, 680.0);
+                let (cx, cy) = ((w * 12_700.0) as u64, (h * 12_700.0) as u64);
+                let file = media.add(p) + 1;
+                let id = body.len() + 1;
+                body.push_str(&format!("<w:p><w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:docPr id=\"{id}\" name=\"Picture {id}\" descr=\"{}\"/><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic><pic:nvPicPr><pic:cNvPr id=\"{id}\" name=\"Picture {id}\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"rImage{file}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>", escape_xml(&p.alt)));
+            }
             Block::Rule => body.push_str("<w:p><w:pPr><w:pBdr><w:bottom w:val=\"single\" w:sz=\"6\" w:space=\"1\" w:color=\"999999\"/></w:pBdr></w:pPr></w:p>"),
             Block::PageBreak => body.push_str("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>"),
         }
     }
     let document = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><w:body>{body}<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"708\" w:footer=\"708\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><w:body>{body}<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"708\" w:footer=\"708\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>"
     );
     let mut doc_rels = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rStyles\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/><Relationship Id=\"rNumbering\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering\" Target=\"numbering.xml\"/>",
@@ -1100,6 +1359,13 @@ pub(crate) fn write_docx(doc: &Doc) -> Result<Vec<u8>, Error> {
             "<Relationship Id=\"rLink{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"{}\" TargetMode=\"External\"/>",
             i + 1,
             escape_xml(url)
+        ));
+    }
+    for (i, p) in media.0.iter().enumerate() {
+        doc_rels.push_str(&format!(
+            "<Relationship Id=\"rImage{0}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/image{0}.{1}\"/>",
+            i + 1,
+            p.extension()
         ));
     }
     doc_rels.push_str("</Relationships>");
@@ -1133,7 +1399,7 @@ pub(crate) fn write_docx(doc: &Doc) -> Result<Vec<u8>, Error> {
     let parts: [(&str, &str); 7] = [
         (
             "[Content_Types].xml",
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/><Override PartName=\"/word/numbering.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/></Types>",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"jpg\" ContentType=\"image/jpeg\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/><Override PartName=\"/word/numbering.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/></Types>",
         ),
         (
             "_rels/.rels",
@@ -1150,7 +1416,36 @@ pub(crate) fn write_docx(doc: &Doc) -> Result<Vec<u8>, Error> {
         zip.start_file(name, zip_options(6)).map_err(zip_error)?;
         zip.write_all(xml.as_bytes())?;
     }
+    media.write(&mut zip, "word/media/image")?;
     Ok(zip.finish().map_err(zip_error)?.into_inner())
+}
+
+/// The pictures of a document being written, each stored once.
+#[derive(Default)]
+struct Media(Vec<Picture>);
+
+impl Media {
+    fn add(&mut self, picture: &Picture) -> usize {
+        self.0
+            .iter()
+            .position(|p| p.data == picture.data)
+            .unwrap_or_else(|| {
+                self.0.push(picture.clone());
+                self.0.len() - 1
+            })
+    }
+    fn write(&self, zip: &mut ZipWriter<Cursor<Vec<u8>>>, prefix: &str) -> Result<(), Error> {
+        for (i, p) in self.0.iter().enumerate() {
+            // Pictures are already compressed.
+            let stored = SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored)
+                .last_modified_time(zip::DateTime::default());
+            zip.start_file(format!("{prefix}{}.{}", i + 1, p.extension()), stored)
+                .map_err(zip_error)?;
+            zip.write_all(&p.data)?;
+        }
+        Ok(())
+    }
 }
 
 pub(crate) fn write_odt(doc: &Doc) -> Result<Vec<u8>, Error> {
@@ -1186,6 +1481,7 @@ pub(crate) fn write_odt(doc: &Doc) -> Result<Vec<u8>, Error> {
         text
     };
     let spans_xml = |spans: &[Span]| spans.iter().map(span_xml).collect::<String>();
+    let mut media = Media::default();
     let mut body = String::new();
     let mut open: Vec<bool> = Vec::new();
     for block in &doc.blocks {
@@ -1263,6 +1559,15 @@ pub(crate) fn write_odt(doc: &Doc) -> Result<Vec<u8>, Error> {
                 }
                 body.push_str("</table:table>");
             }
+            Block::Image(p) => {
+                let (w, h) = p.fit(453.0, 680.0);
+                let file = media.add(p) + 1;
+                body.push_str(&format!(
+                    "<text:p text:style-name=\"PBody\"><draw:frame draw:name=\"Picture{}\" text:anchor-type=\"as-char\" svg:width=\"{w:.1}pt\" svg:height=\"{h:.1}pt\"><draw:image xlink:href=\"Pictures/image{file}.{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame></text:p>",
+                    body.len(),
+                    p.extension()
+                ));
+            }
             Block::Rule => body.push_str("<text:p text:style-name=\"PRule\"/>"),
             Block::PageBreak => body.push_str("<text:p text:style-name=\"PBreak\"/>"),
             Block::Item(..) => {}
@@ -1275,7 +1580,7 @@ pub(crate) fn write_odt(doc: &Doc) -> Result<Vec<u8>, Error> {
             "</text:list></text:list-item>"
         });
     }
-    let ns = "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:style-ns=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\"";
+    let ns = "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:style-ns=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\"";
     let mut auto = String::new();
     for (name, props) in [
         ("TBold", "fo:font-weight=\"bold\""),
@@ -1326,7 +1631,17 @@ pub(crate) fn write_odt(doc: &Doc) -> Result<Vec<u8>, Error> {
     let styles = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-styles {ns} office:version=\"1.3\"><office:styles><style:default-style style:family=\"paragraph\"><style:text-properties fo:font-size=\"11pt\"/></style:default-style></office:styles><office:automatic-styles><style:page-layout style:name=\"PM1\"><style:page-layout-properties fo:page-width=\"21cm\" fo:page-height=\"29.7cm\" fo:margin-top=\"2.5cm\" fo:margin-bottom=\"2.5cm\" fo:margin-left=\"2.5cm\" fo:margin-right=\"2.5cm\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"PM1\"/></office:master-styles></office:document-styles>"
     );
-    let manifest = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"meta.xml\" manifest:media-type=\"text/xml\"/></manifest:manifest>";
+    let manifest = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"meta.xml\" manifest:media-type=\"text/xml\"/>";
+    let mut manifest = manifest.to_string();
+    for (i, p) in media.0.iter().enumerate() {
+        manifest.push_str(&format!(
+            "<manifest:file-entry manifest:full-path=\"Pictures/image{}.{}\" manifest:media-type=\"{}\"/>",
+            i + 1,
+            p.extension(),
+            p.mime()
+        ));
+    }
+    manifest.push_str("</manifest:manifest>");
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     // The mimetype entry comes first and uncompressed, as the format requires.
     zip.start_file(
@@ -1341,11 +1656,12 @@ pub(crate) fn write_odt(doc: &Doc) -> Result<Vec<u8>, Error> {
         ("content.xml", content.as_str()),
         ("styles.xml", styles.as_str()),
         ("meta.xml", meta.as_str()),
-        ("META-INF/manifest.xml", manifest),
+        ("META-INF/manifest.xml", manifest.as_str()),
     ] {
         zip.start_file(name, zip_options(6)).map_err(zip_error)?;
         zip.write_all(xml.as_bytes())?;
     }
+    media.write(&mut zip, "Pictures/image")?;
     Ok(zip.finish().map_err(zip_error)?.into_inner())
 }
 
@@ -1565,6 +1881,105 @@ mod tests {
         }
         zip.finish().unwrap().into_inner()
     }
+    fn package(parts: &[(&str, &str)]) -> Vec<u8> {
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, text) in parts {
+            zip.start_file(*name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(text.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn word_style_lists_merged_cells_and_text_boxes_are_read() {
+        let w = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
+        let paragraph = |style: &str, text: &str| {
+            format!(
+                "<w:p><w:pPr><w:pStyle w:val=\"{style}\"/></w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>"
+            )
+        };
+        let body = format!(
+            "<w:document {w}><w:body>{}{}<w:p><w:sdt><w:sdtContent><w:r><w:t>filled in</w:t></w:r></w:sdtContent></w:sdt></w:p><w:p><w:r><w:drawing><w:txbxContent>{}</w:txbxContent></w:drawing></w:r></w:p><w:tbl><w:tr><w:tc><w:tcPr><w:gridSpan w:val=\"2\"/></w:tcPr><w:p><w:r><w:t>wide</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>end</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>",
+            paragraph("Dots", "dot"),
+            paragraph("Count2", "count"),
+            paragraph("Normal", "boxed"),
+        );
+        let styles = format!(
+            "<w:styles {w}><w:style w:styleId=\"Dots\"><w:name w:val=\"List Bullet\"/><w:pPr><w:numPr><w:numId w:val=\"1\"/></w:numPr></w:pPr></w:style><w:style w:styleId=\"Count\"><w:name w:val=\"List Number\"/><w:pPr><w:numPr><w:numId w:val=\"2\"/></w:numPr></w:pPr></w:style><w:style w:styleId=\"Count2\"><w:name w:val=\"List Number 2\"/><w:basedOn w:val=\"Count\"/></w:style></w:styles>"
+        );
+        let numbering = format!(
+            "<w:numbering {w}><w:abstractNum w:abstractNumId=\"0\"><w:lvl w:ilvl=\"0\"><w:numFmt w:val=\"bullet\"/></w:lvl></w:abstractNum><w:abstractNum w:abstractNumId=\"1\"><w:lvl w:ilvl=\"0\"><w:numFmt w:val=\"decimal\"/></w:lvl></w:abstractNum><w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num><w:num w:numId=\"2\"><w:abstractNumId w:val=\"1\"/></w:num></w:numbering>"
+        );
+        let doc = read_docx(package(&[
+            ("word/document.xml", &body),
+            ("word/styles.xml", &styles),
+            ("word/numbering.xml", &numbering),
+        ]))
+        .unwrap();
+        let item =
+            |ordered, level, text: &str| Block::Item(ordered, level, vec![Span::plain(text)]);
+        assert_eq!(
+            doc.blocks,
+            vec![
+                item(false, 0, "dot"),
+                item(true, 1, "count"),
+                Block::Paragraph(vec![Span::plain("filled in")]),
+                Block::Paragraph(vec![Span::plain("boxed")]),
+                Block::Table(vec![vec!["wide".into(), String::new(), "end".into()]]),
+            ]
+        );
+    }
+
+    #[test]
+    fn opendocument_list_kinds_come_from_the_list_style() {
+        let ns = "xmlns:office=\"o\" xmlns:text=\"t\" xmlns:style=\"s\" xmlns:table=\"b\"";
+        // Names as LibreOffice writes them, which say nothing about the kind.
+        let content = format!(
+            "<office:document-content {ns}><office:automatic-styles><text:list-style style:name=\"L1\"><text:list-level-style-number text:level=\"1\" style:num-format=\"1\"/></text:list-style><text:list-style style:name=\"WWNum1\"><text:list-level-style-bullet text:level=\"1\"/></text:list-style></office:automatic-styles><office:body><office:text><text:list text:style-name=\"L1\"><text:list-item><text:p>first</text:p></text:list-item></text:list><text:list text:style-name=\"WWNum1\"><text:list-item><text:p>point</text:p></text:list-item></text:list><table:table><table:table-row><table:table-cell><text:p>wide</text:p></table:table-cell><table:covered-table-cell/><table:table-cell><text:p>end</text:p></table:table-cell></table:table-row></table:table></office:text></office:body></office:document-content>"
+        );
+        let doc = read_odt(package(&[("content.xml", &content)])).unwrap();
+        assert_eq!(
+            doc.blocks,
+            vec![
+                Block::Item(true, 0, vec![Span::plain("first")]),
+                Block::Item(false, 0, vec![Span::plain("point")]),
+                Block::Table(vec![vec!["wide".into(), String::new(), "end".into()]]),
+            ]
+        );
+    }
+
+    #[test]
+    fn pictures_survive_word_opendocument_and_html() {
+        let mut png = Vec::new();
+        image::DynamicImage::new_rgba8(12, 8)
+            .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let mut doc = Doc::default();
+        doc.blocks
+            .push(Block::Paragraph(vec![Span::plain("before")]));
+        for _ in 0..2 {
+            doc.blocks
+                .push(Block::Image(Picture::placeholder("a", Some((72.0, 48.0)))));
+        }
+        crate::files::picture::resolve(&mut doc, |_| Some(png.clone()));
+        let word = read_docx(write_docx(&doc).unwrap()).unwrap();
+        let open = read_odt(write_odt(&doc).unwrap()).unwrap();
+        let web = crate::files::doc::from_html(&crate::files::doc::to_html(&doc));
+        for back in [word, open, web] {
+            let pictures: Vec<&Picture> = back
+                .blocks
+                .iter()
+                .filter_map(|b| match b {
+                    Block::Image(p) => Some(p),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!((pictures.len(), back.lost_pictures), (2, 0));
+            assert_eq!(pictures[0].pixels, (12, 8));
+            assert_eq!(*pictures[0].data, png);
+        }
+    }
+
     #[test]
     fn epub_reads_spine_and_refuses_drm_chapters_only() {
         let doc = read_epub(epub(&[])).unwrap();

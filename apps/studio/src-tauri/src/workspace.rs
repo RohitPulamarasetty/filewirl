@@ -707,8 +707,9 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
         _ => {}
     }
 }
-/// Files handed to Studio by the operating system. They wait until the
-/// renderer accepts drops, then follow exactly the same admission.
+/// Files handed to Studio by the operating system. While another screen is
+/// open they take the same route as a second launch, which leaves it; before
+/// the page is listening they wait until it accepts drops.
 #[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
 fn open_paths(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
     let state = app.state::<Workspace>();
@@ -725,6 +726,15 @@ fn open_paths(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
             &tauri::DragDropEvent::Drop {
                 paths,
                 position: tauri::PhysicalPosition::new(0., 0.),
+            },
+        );
+    } else if wirl::listening(app) {
+        wirl::dispatch(
+            app,
+            handoff::Launch {
+                mode: handoff::Mode::Studio,
+                tool: None,
+                files: paths,
             },
         );
     } else {

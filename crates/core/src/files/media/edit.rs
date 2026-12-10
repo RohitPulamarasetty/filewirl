@@ -449,7 +449,7 @@ pub(crate) fn tags(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Er
         if format == "ogg" {
             run_engine(staged.path(), &[], None, ctx.cancel).map_err(|_| Error::InvalidOutput)?;
         } else if format != "opus" {
-            verify_audio(staged.path())?;
+            verify_audio(staged.path(), ctx.cancel)?;
         }
         let name = if total == 1 {
             ctx.options().name.clone()

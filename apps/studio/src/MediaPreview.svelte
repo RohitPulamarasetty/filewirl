@@ -88,6 +88,8 @@
     playerSeconds = Number.isFinite(player.duration) ? player.duration : 0;
     // Some containers open with sound but no picture the window can decode.
     if (video && (player as HTMLVideoElement).videoWidth === 0) unplayable = true;
+    // The macOS window paints no picture until the player has moved.
+    else if (video && player.currentTime === 0) player.currentTime = 0.001;
   }
 
   const startAt = $derived.by(() => {

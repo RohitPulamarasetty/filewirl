@@ -39,6 +39,7 @@
     preset: request,
     onsaved,
     onfamily,
+    arriving = $bindable(false),
   }: {
     family: FileFamily;
     tool?: string;
@@ -51,6 +52,8 @@
     onsaved?: (record: FileSaveRecord) => void;
     /** Files handed over from Home belong in another family. */
     onfamily?: (family: FileFamily) => void;
+    /** The next files come from outside this workspace. */
+    arriving?: boolean;
   } = $props();
 
   type Tool = (typeof registry)[number] & { output_formats?: string[] };
@@ -222,15 +225,20 @@
   /** Whether the engine does this conversion, with all its settings. */
   const fullVideo = $derived(engineReady && !systemVideo.includes(to));
   /** Formats offered for the current tool, without those this computer can't encode. */
+  /** macOS converts only MP4, MOV and M4V itself, so other videos can't use its formats. */
+  const systemCannotRead = $derived(
+    tool === "video-convert" && systemVideo.length > 0 && files.some((f) => !["mp4", "mov", "m4v"].includes(f.report.format)),
+  );
   const targets = $derived(
     (current?.output_formats ?? []).filter(
       (f) =>
-        !mediaTools.includes(tool) ||
-        (videoWriters.includes(tool)
-          ? videoOutputs
-            ? videoOutputs.includes(f)
-            : engineReady || ["mp4", "mov", "m4v"].includes(f)
-          : audioOutputs.includes(f)),
+        !(systemCannotRead && systemVideo.includes(f)) &&
+        (!mediaTools.includes(tool) ||
+          (videoWriters.includes(tool)
+            ? videoOutputs
+              ? videoOutputs.includes(f)
+              : engineReady || ["mp4", "mov", "m4v"].includes(f)
+            : audioOutputs.includes(f))),
     ),
   );
   const defaults: Record<string, string> = {
@@ -734,8 +742,11 @@
     previewFileId = "";
     notices = choice.rejected.map((r) => `${r.name}: ${r.message}`);
     status = files.length ? `${files.length} ${files.length === 1 ? "file" : "files"} ready.` : "";
-    // Files from Home pick their own family when none is open yet.
-    if (family.id !== "utilities" && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id || current?.input_formats.includes(f.report.format))) {
+    // Files from Home or the file manager pick their own family. Slides open
+    // in Presentations even though the document tools read them too.
+    const slides = arriving && family.id === "documents" && files.length > 0 && files.every((f) => familyForReport(f.report.family).id === "presentations");
+    arriving = false;
+    if (slides || (family.id !== "utilities" && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id || current?.input_formats.includes(f.report.format)))) {
       onfamily?.(familyForReport(files[0].report.family));
     }
   }
@@ -1445,6 +1456,9 @@
             {#if frameMode === "many"}<label class="input-row">Pictures per second<input type="number" min="1" max="30" bind:value={framesPerSecond} /></label>{/if}
             <div class="input-row"><span aria-hidden="true">Size</span><ChoiceSelect label="Size" bind:value={videoSize} options={[{ value: "best", label: "Keep original" }, ...(["1080p", "720p", "480p"]).map((size) => ({ value: size, label: `Up to ${size}` }))]} /></div>
           {/if}
+          {#if systemCannotRead}
+            <p class="help">{systemVideo.map(formatLabel).join(", ")} can be saved only from MP4, MOV or M4V videos on this computer.</p>
+          {/if}
           {#if tool === "video-convert" && !fullVideo}
             <div class="input-row"><span aria-hidden="true">Quality</span><ChoiceSelect label="Quality" bind:value={preset} options={[{ value: "2160p", label: "4K (H.264)" }, { value: "1080p", label: "1080p (H.264)" }, { value: "720p", label: "720p (H.264)" }, { value: "540p", label: "540p (H.264)" }, { value: "480p", label: "480p (H.264)" }, { value: "hevc-1080p", label: "1080p HEVC (smaller)" }, { value: "hevc-2160p", label: "4K HEVC (smaller)" }, { value: "hevc-best", label: "Best HEVC" }, { value: "best", label: "Best quality" }, { value: "medium", label: "Medium quality" }, { value: "small", label: "Smallest file" }, ...(to === "mov" ? [{ value: "prores", label: "ProRes 422" }] : [])]} /></div>
             <p class="help">Sizes are limits: a video is never enlarged.</p>
@@ -1658,5 +1672,5 @@
 <p class="pdf-status" role="status" aria-live="polite">{status}</p>
 
 <style>
-  .set-aside { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; color: var(--muted); }
+  .set-aside { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 0 30px 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; color: var(--muted); }
 </style>

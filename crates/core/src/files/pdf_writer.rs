@@ -5,6 +5,7 @@
 //! installed font can draw becomes “?” and the caller is told how many.
 use super::doc::{Block, Doc, Span};
 use super::pdf_fonts;
+use super::picture::Picture;
 use crate::Error;
 use lopdf::{
     Document, Object, Stream, StringFormat, content::Content, content::Operation, dictionary,
@@ -209,6 +210,66 @@ struct Word {
     level: u8,
     /// The paragraph reads right to left.
     rtl: bool,
+}
+
+/// Columns narrower than this break words into single letters.
+const MIN_COLUMN: f32 = 60.0;
+/// The height of a line of table text.
+const CELL_LINE: f32 = 13.8;
+
+/// Break words into lines no wider than `max`.
+fn wrap(words: Vec<Word>, max: f32) -> Vec<Vec<Word>> {
+    let mut lines: Vec<Vec<Word>> = vec![Vec::new()];
+    let mut used = 0.0;
+    for mut word in words {
+        // A word wider than the line is broken into pieces that fit.
+        while word.width > max && word.glyphs.len() > 1 {
+            let mut take = 0;
+            let mut w = 0.0;
+            for (i, g) in word.glyphs.iter().enumerate() {
+                if w + g.width > max - used && i > 0 {
+                    break;
+                }
+                w += g.width;
+                take = i + 1;
+            }
+            if take == 0 || used > 0.0 && take < 2 {
+                lines.push(Vec::new());
+                used = 0.0;
+                continue;
+            }
+            let rest = word.glyphs.split_off(take);
+            let piece = Word {
+                glyphs: std::mem::replace(&mut word.glyphs, rest),
+                font: word.font,
+                size: word.size,
+                width: w,
+                link: word.link.clone(),
+                space: false,
+                newline: false,
+                text: String::new(),
+                level: word.level,
+                rtl: word.rtl,
+            };
+            lines.last_mut().unwrap().push(piece);
+            lines.push(Vec::new());
+            used = 0.0;
+            word.width = word.glyphs.iter().map(|g| g.width).sum();
+        }
+        let space = word.font.width(b' ') * word.size / 1000.0;
+        if used > 0.0 && used + word.width > max {
+            lines.push(Vec::new());
+            used = 0.0;
+        }
+        used += word.width + if word.space { space } else { 0.0 };
+        let newline = word.newline;
+        lines.last_mut().unwrap().push(word);
+        if newline {
+            lines.push(Vec::new());
+            used = 0.0;
+        }
+    }
+    lines
 }
 
 pub(crate) struct Layout {
@@ -422,56 +483,18 @@ impl Writer<'_> {
         grey: bool,
     ) {
         let max = self.width() - indent;
-        let mut lines: Vec<Vec<Word>> = vec![Vec::new()];
-        let mut used = 0.0;
-        for mut word in words {
-            // A word wider than the line is broken into pieces that fit.
-            while word.width > max && word.glyphs.len() > 1 {
-                let mut take = 0;
-                let mut w = 0.0;
-                for (i, g) in word.glyphs.iter().enumerate() {
-                    if w + g.width > max - used && i > 0 {
-                        break;
-                    }
-                    w += g.width;
-                    take = i + 1;
-                }
-                if take == 0 || used > 0.0 && take < 2 {
-                    lines.push(Vec::new());
-                    used = 0.0;
-                    continue;
-                }
-                let rest = word.glyphs.split_off(take);
-                let piece = Word {
-                    glyphs: std::mem::replace(&mut word.glyphs, rest),
-                    font: word.font,
-                    size: word.size,
-                    width: w,
-                    link: word.link.clone(),
-                    space: false,
-                    newline: false,
-                    text: String::new(),
-                    level: word.level,
-                    rtl: word.rtl,
-                };
-                lines.last_mut().unwrap().push(piece);
-                lines.push(Vec::new());
-                used = 0.0;
-                word.width = word.glyphs.iter().map(|g| g.width).sum();
-            }
-            let space = word.font.width(b' ') * word.size / 1000.0;
-            if used > 0.0 && used + word.width > max {
-                lines.push(Vec::new());
-                used = 0.0;
-            }
-            used += word.width + if word.space { space } else { 0.0 };
-            let newline = word.newline;
-            lines.last_mut().unwrap().push(word);
-            if newline {
-                lines.push(Vec::new());
-                used = 0.0;
-            }
-        }
+        self.place(wrap(words, max), max, indent, leading, prefix, grey);
+    }
+    /// Draw lines already wrapped to `max`, moving to new pages as needed.
+    fn place(
+        &mut self,
+        lines: Vec<Vec<Word>>,
+        max: f32,
+        indent: f32,
+        leading: f32,
+        prefix: Option<Word>,
+        grey: bool,
+    ) {
         let mut first = true;
         let grey_colour = grey.then_some([0.33, 0.33, 0.33]);
         for line in lines {
@@ -547,6 +570,73 @@ impl Writer<'_> {
                 };
                 self.text_at_colour(&word.glyphs, word.size, x, baseline, colour);
                 x += word.width + if before { 0.0 } else { gap };
+            }
+        }
+    }
+
+    /// A grid of equal columns. A table too wide to stay readable is drawn in
+    /// parts, each starting with the first column again.
+    fn table(&mut self, rows: &[Vec<String>]) {
+        let cols = rows.iter().map(Vec::len).max().unwrap_or(0);
+        if cols == 0 {
+            return;
+        }
+        let fits = ((self.width() / MIN_COLUMN) as usize).max(2);
+        let parts: Vec<Vec<usize>> = if cols <= fits {
+            vec![(0..cols).collect()]
+        } else {
+            (1..cols)
+                .collect::<Vec<_>>()
+                .chunks(fits - 1)
+                .map(|chunk| std::iter::once(0).chain(chunk.iter().copied()).collect())
+                .collect()
+        };
+        for (i, part) in parts.iter().enumerate() {
+            if i > 0 {
+                self.y -= 10.0;
+            }
+            for (r, row) in rows.iter().enumerate() {
+                self.row(row, part, r == 0);
+            }
+        }
+    }
+    /// One row, continued on the next page only when it is taller than a page.
+    fn row(&mut self, row: &[String], columns: &[usize], header: bool) {
+        let col_w = self.width() / columns.len() as f32;
+        let inner = col_w - 8.0;
+        let mut cells: Vec<Vec<Vec<Word>>> = columns
+            .iter()
+            .map(|c| {
+                let span = Span {
+                    text: row.get(*c).cloned().unwrap_or_default(),
+                    bold: header,
+                    ..Span::default()
+                };
+                let words = self.words(std::slice::from_ref(&span), 9.5, false, false);
+                wrap(words, inner)
+            })
+            .collect();
+        let page_lines = ((self.top() - self.layout.margin - 6.0) / CELL_LINE) as usize;
+        loop {
+            let longest = cells.iter().map(Vec::len).max().unwrap_or(0).max(1);
+            let take = longest.min(page_lines.max(1));
+            let height = take as f32 * CELL_LINE + 6.0;
+            self.ensure(height);
+            let top = self.y;
+            for (c, lines) in cells.iter_mut().enumerate() {
+                let x = self.layout.margin + c as f32 * col_w;
+                if header {
+                    self.rect(x, top - height, col_w, height, Some(0.93), false);
+                }
+                self.rect(x, top - height, col_w, height, None, true);
+                let now: Vec<Vec<Word>> = lines.drain(..take.min(lines.len())).collect();
+                self.y = top - 3.0;
+                let indent = x - self.layout.margin + 4.0;
+                self.place(now, inner, indent, CELL_LINE, None, false);
+            }
+            self.y = top - height;
+            if cells.iter().all(Vec::is_empty) {
+                break;
             }
         }
     }
@@ -635,6 +725,7 @@ pub(crate) fn write_pdf(doc: &Doc, layout: &mut Layout) -> Result<Vec<u8>, Error
         fonts: pdf_fonts::Fonts::default(),
     };
     w.new_page();
+    let mut images: Vec<Picture> = Vec::new();
     let mut numbers = [0u32; 9];
     for block in &doc.blocks {
         if !matches!(block, Block::Item(..)) {
@@ -726,49 +817,41 @@ pub(crate) fn write_pdf(doc: &Doc, layout: &mut Layout) -> Result<Vec<u8>, Error
                 w.y -= 8.0;
             }
             Block::Table(rows) => {
-                let cols = rows.iter().map(Vec::len).max().unwrap_or(0);
-                if cols == 0 {
-                    continue;
-                }
-                let col_w = w.width() / cols as f32;
-                for (r, row) in rows.iter().enumerate() {
-                    // Measure each cell, then draw the row on one page.
-                    let mut cells = Vec::new();
-                    let mut height: f32 = 0.0;
-                    for c in 0..cols {
-                        let text = row.get(c).cloned().unwrap_or_default();
-                        let span = Span {
-                            text,
-                            bold: r == 0,
-                            ..Span::default()
-                        };
-                        let words = w.words(std::slice::from_ref(&span), 9.5, false, false);
-                        let lines = wrap_count(&words, col_w - 8.0);
-                        height = height.max(lines as f32 * 13.0 + 6.0);
-                        cells.push(words);
-                    }
-                    let height = height.min(w.layout.page.1 - 2.0 * w.layout.margin);
-                    w.ensure(height);
-                    let top = w.y;
-                    for (c, words) in cells.into_iter().enumerate() {
-                        let x = w.layout.margin + c as f32 * col_w;
-                        if r == 0 {
-                            w.rect(x, top - height, col_w, height, Some(0.93), false);
-                        }
-                        w.rect(x, top - height, col_w, height, None, true);
-                        let saved_margin = w.layout.margin;
-                        // Lay the cell out as a narrow paragraph.
-                        w.y = top - 3.0;
-                        let indent = x - saved_margin + 4.0;
-                        let right = w.width() - (indent + col_w - 8.0);
-                        let original = w.layout.page.0;
-                        w.layout.page.0 -= right;
-                        w.paragraph(words, indent, 13.0, None, false);
-                        w.layout.page.0 = original;
-                    }
-                    w.y = top - height;
-                }
+                w.table(rows);
                 w.y -= 10.0;
+            }
+            Block::Image(picture) => {
+                let height = w.top() - w.layout.margin;
+                let (width, height) = picture.fit(w.width(), height);
+                w.ensure(height);
+                w.y -= height;
+                let index = images
+                    .iter()
+                    .position(|p| p.data == picture.data)
+                    .unwrap_or_else(|| {
+                        images.push(picture.clone());
+                        images.len() - 1
+                    });
+                let (x, y) = (w.layout.margin, w.y);
+                let ops = w.ops();
+                ops.push(Operation::new("q", vec![]));
+                ops.push(Operation::new(
+                    "cm",
+                    vec![
+                        width.into(),
+                        0.into(),
+                        0.into(),
+                        height.into(),
+                        x.into(),
+                        y.into(),
+                    ],
+                ));
+                ops.push(Operation::new(
+                    "Do",
+                    vec![Object::Name(format!("Im{index}").into_bytes())],
+                ));
+                ops.push(Operation::new("Q", vec![]));
+                w.y -= 8.0;
             }
             Block::Rule => {
                 w.ensure(14.0);
@@ -799,7 +882,11 @@ pub(crate) fn write_pdf(doc: &Doc, layout: &mut Layout) -> Result<Vec<u8>, Error
     for (name, id) in embedded.write(&mut pdf) {
         fonts.set(name, id);
     }
-    let resources = pdf.add_object(dictionary! {"Font"=>fonts});
+    let mut objects = lopdf::Dictionary::new();
+    for (index, picture) in images.iter().enumerate() {
+        objects.set(format!("Im{index}"), image_object(&mut pdf, picture)?);
+    }
+    let resources = pdf.add_object(dictionary! {"Font"=>fonts,"XObject"=>objects});
     let mut kids = Vec::new();
     for page in pages {
         let content = Content {
@@ -849,28 +936,42 @@ pub(crate) fn write_pdf(doc: &Doc, layout: &mut Layout) -> Result<Vec<u8>, Error
     Ok(out)
 }
 
-fn wrap_count(words: &[Word], max: f32) -> usize {
-    let mut lines = 1;
-    let mut used = 0.0;
-    for word in words {
-        let space = word.font.width(b' ') * word.size / 1000.0;
-        let parts = (word.width / max).ceil().max(1.0) as usize;
-        if parts > 1 {
-            lines += parts;
-            used = 0.0;
-            continue;
-        }
-        if used > 0.0 && used + word.width > max {
-            lines += 1;
-            used = 0.0;
-        }
-        used += word.width + if word.space { space } else { 0.0 };
-        if word.newline {
-            lines += 1;
-            used = 0.0;
-        }
+/// A picture as a PDF image: a JPEG goes in as it is, anything else as pixels,
+/// with transparency kept in a mask.
+fn image_object(pdf: &mut Document, picture: &Picture) -> Result<lopdf::ObjectId, Error> {
+    let (w, h) = (i64::from(picture.pixels.0), i64::from(picture.pixels.1));
+    let space = |grey: bool| if grey { "DeviceGray" } else { "DeviceRGB" };
+    let mut dict = dictionary! {
+        "Type"=>"XObject","Subtype"=>"Image","Width"=>w,"Height"=>h,"BitsPerComponent"=>8,
+        "ColorSpace"=>space(picture.grey)
+    };
+    if picture.jpeg {
+        dict.set("Filter", "DCTDecode");
+        return Ok(pdf.add_object(Stream::new(dict, picture.data.to_vec())));
     }
-    lines
+    let rgba = image::load_from_memory(&picture.data)
+        .map_err(|_| Error::InvalidInput("A picture in this document is damaged.".into()))?
+        .to_rgba8();
+    let mut colour = Vec::with_capacity(rgba.len() / 4 * 3);
+    let mut alpha = Vec::with_capacity(rgba.len() / 4);
+    for pixel in rgba.pixels() {
+        colour.extend_from_slice(&pixel.0[..3]);
+        alpha.push(pixel.0[3]);
+    }
+    if alpha.iter().any(|a| *a != 255) {
+        let mut mask = Stream::new(
+            dictionary! {
+                "Type"=>"XObject","Subtype"=>"Image","Width"=>w,"Height"=>h,
+                "BitsPerComponent"=>8,"ColorSpace"=>"DeviceGray"
+            },
+            alpha,
+        );
+        let _ = mask.compress();
+        dict.set("SMask", pdf.add_object(mask));
+    }
+    let mut stream = Stream::new(dict, colour);
+    let _ = stream.compress();
+    Ok(pdf.add_object(stream))
 }
 
 #[cfg(test)]

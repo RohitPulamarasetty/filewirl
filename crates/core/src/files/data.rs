@@ -36,7 +36,16 @@ pub(crate) fn parse(bytes: &[u8], format: &str) -> Result<Value, Error> {
         ),
         "yaml" => {
             let docs: Vec<Value> = serde_yaml_ng::Deserializer::from_str(&text)
-                .map(|d| serde::Deserialize::deserialize(d).map_err(|e| invalid("YAML", e)))
+                .map(|d| {
+                    if !text.contains("<<") {
+                        return serde::Deserialize::deserialize(d).map_err(|e| invalid("YAML", e));
+                    }
+                    // `<<: *name` copies a block in; apply it before converting.
+                    let mut value: serde_yaml_ng::Value =
+                        serde::Deserialize::deserialize(d).map_err(|e| invalid("YAML", e))?;
+                    value.apply_merge().map_err(|e| invalid("YAML", e))?;
+                    serde_json::to_value(value).map_err(|e| invalid("YAML", e))
+                })
                 .collect::<Result<_, _>>()?;
             match docs.len() {
                 0 => Value::Null,
@@ -505,6 +514,7 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                                 .map(|r| r.iter().map(Cell::text).collect())
                                 .collect(),
                         )],
+                        ..Default::default()
                     };
                     super::document::render_doc(&doc, &to, ctx, &mut done.notices)?
                 }
