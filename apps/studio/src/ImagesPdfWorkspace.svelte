@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { imageInputs } from "./files";
+  import { isMac } from "./interfaceScale";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import OperationIcon from "./OperationIcon.svelte";
@@ -53,7 +55,7 @@
 </script>
 <section class="heading"><div><span class="heading-icon"><OperationIcon kind="pdf" size={36} /></span><h1 tabindex="-1">Images to PDF</h1><p>Arrange your images. Choose a page style. Save a new document.</p></div>{#if files.length}<div class="selection-bar"><span class="selection-count">{files.length} {files.length===1?"image":"images"} selected</span>{#if onclear}<button class="text-link" onclick={onclear} disabled={busy}>Clear</button>{/if}<button class="choose" onclick={()=>onchoose(true)} disabled={busy}>+ Add images</button></div>{/if}</section>
 {#if !files.length}
-  <DropStart icon="pdf" title="Drop images here" label="Choose images" {hovering} note="One document from any mix of JPEG, PNG, WebP, TIFF, BMP, ICO, GIF and SVG.">
+  <DropStart icon="pdf" title="Drop images here" label="Choose images" {hovering} note={`One document from any mix of ${imageInputs(isMac).join(", ")}.`}>
     {#snippet actions()}<button class="choose" onclick={()=>onchoose(false)}>Choose images</button>{/snippet}
   </DropStart>
 {:else}

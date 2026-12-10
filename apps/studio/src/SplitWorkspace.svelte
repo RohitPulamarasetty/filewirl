@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { imageInputs } from "./files";
+  import { isMac } from "./interfaceScale";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import { invoke, Channel } from "@tauri-apps/api/core";
@@ -162,7 +164,7 @@
 </section>
 
 {#if !file}
-  <DropStart icon="split" title="Drop an image to split" label="Choose an image" {hovering} note="JPEG · PNG · WebP · TIFF · BMP · ICO · GIF · SVG">
+  <DropStart icon="split" title="Drop an image to split" label="Choose an image" {hovering} note={imageInputs(isMac).join(" · ")}>
     {#snippet actions()}<button class="choose" onclick={() => onchoose(false)}>Choose image</button>{/snippet}
   </DropStart>
 {:else}
