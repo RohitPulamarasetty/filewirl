@@ -243,7 +243,8 @@ pub(super) fn report(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
             text.into_bytes()
         }
         _ => {
-            let mut text = csv_line(&columns.map(String::from));
+            let mut text = String::from('\u{feff}');
+            text.push_str(&csv_line(&columns.map(String::from)));
             for r in &rows {
                 text.push_str(&csv_line(r));
             }
@@ -554,8 +555,10 @@ pub(super) fn duplicates(ctx: &Context, done: &mut FileToolCompleted) -> Result<
         similar.retain(|g| g.len() > 1 && !g.iter().all(|(p, _)| in_exact.contains(p)));
     }
     let reclaim: u64 = exact.iter().map(|(s, v)| s * (v.len() as u64 - 1)).sum();
-    let mut csv =
-        csv_line(&["Group", "Match", "Name", "Folder", "Bytes", "Note"].map(String::from));
+    let mut csv = String::from('\u{feff}');
+    csv.push_str(&csv_line(
+        &["Group", "Match", "Name", "Folder", "Bytes", "Note"].map(String::from),
+    ));
     for (i, (size, paths)) in exact.iter().enumerate() {
         for (k, p) in paths.iter().enumerate() {
             csv.push_str(&csv_line(&[

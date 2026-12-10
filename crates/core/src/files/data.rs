@@ -1,6 +1,7 @@
 //! Structured data and plain text: JSON, JSON Lines, YAML, TOML, XML, CSV and
 //! TSV conversion and formatting; CSV merge, split and clean-up; text encoding
 //! repair; Base64. Key order is preserved throughout.
+use super::reformat;
 use super::sheet::{Cell, Sheet, delimiter_for, read_delimited};
 use super::{
     Context, FileReport, FileToolCompleted, decode_text, detect_format, display_name, read_bounded,
@@ -55,7 +56,7 @@ pub(crate) fn parse(bytes: &[u8], format: &str) -> Result<Value, Error> {
         }
         "toml" => {
             let table: toml::Table = text.parse().map_err(|e| invalid("TOML", e))?;
-            serde_json::to_value(table).map_err(|e| invalid("TOML", e))?
+            from_toml(toml::Value::Table(table))
         }
         "xml" => xml_to_value(&text)?,
         "csv" | "tsv" => {
@@ -70,21 +71,52 @@ pub(crate) fn parse(bytes: &[u8], format: &str) -> Result<Value, Error> {
     })
 }
 
+/// TOML as plain values. Dates become their text; serde would otherwise
+/// expose the parser's private wrapper for them.
+fn from_toml(value: toml::Value) -> Value {
+    match value {
+        toml::Value::String(s) => Value::String(s),
+        toml::Value::Integer(n) => n.into(),
+        // JSON has no infinity or NaN, so those stay as written.
+        toml::Value::Float(f) => {
+            serde_json::Number::from_f64(f).map_or_else(|| f.to_string().into(), Value::Number)
+        }
+        toml::Value::Boolean(b) => Value::Bool(b),
+        toml::Value::Datetime(d) => Value::String(d.to_string()),
+        toml::Value::Array(a) => Value::Array(a.into_iter().map(from_toml).collect()),
+        toml::Value::Table(t) => {
+            Value::Object(t.into_iter().map(|(k, v)| (k, from_toml(v))).collect())
+        }
+    }
+}
+
+/// One name per column, so that no column is lost: blank headers and cells
+/// past the header are numbered, and repeated names get a suffix.
+fn column_names(head: &[String], width: usize) -> Vec<String> {
+    let mut used = std::collections::HashSet::new();
+    (0..width.max(head.len()))
+        .map(|i| {
+            let base = match head.get(i) {
+                Some(h) if !h.trim().is_empty() => h.clone(),
+                _ => format!("column{}", i + 1),
+            };
+            let mut name = base.clone();
+            let mut n = 1;
+            while !used.insert(name.clone()) {
+                n += 1;
+                name = format!("{base}_{n}");
+            }
+            name
+        })
+        .collect()
+}
+
 fn rows_to_objects(rows: &[Vec<String>]) -> Value {
     let Some((head, body)) = rows.split_first() else {
         return Value::Array(Vec::new());
     };
-    let names: Vec<String> = head
-        .iter()
-        .enumerate()
-        .map(|(i, h)| {
-            if h.trim().is_empty() {
-                format!("column{}", i + 1)
-            } else {
-                h.clone()
-            }
-        })
-        .collect();
+    let width = body.iter().map(Vec::len).max().unwrap_or(0);
+    let names = column_names(head, width);
     Value::Array(
         body.iter()
             .map(|row| {
@@ -475,7 +507,15 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
     for (i, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
         ctx.step("converting", i, total);
-        let (value, _) = read_value(input)?;
+        let (value, from) = read_value(input)?;
+        if matches!(from.as_str(), "json" | "jsonl")
+            && reformat::has_long_numbers(&decode_text(&read_bounded(input)?, None)?)
+        {
+            done.notices.push(format!(
+                "{}: very long numbers were rounded to about 17 digits.",
+                display_name(input)
+            ));
+        }
         let name = if total == 1 {
             ctx.options().name.clone()
         } else {
@@ -534,20 +574,74 @@ pub(crate) fn format(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
     let indent = ctx.options().indent.unwrap_or(2).clamp(1, 8) as usize;
     for input in ctx.inputs() {
         ctx.cancel.check()?;
-        let (value, format) = read_value(input)?;
-        if matches!(format.as_str(), "csv" | "tsv") {
-            return Err(Error::InvalidInput("Use Clean up CSV for tables.".into()));
-        }
-        let bytes = serialize(&value, &format, pretty, indent, &mut done.notices)?;
-        check(&bytes, &format)?;
+        let format = detect_format(input)?;
+        let text = match format.as_str() {
+            "json" | "jsonl" | "yaml" | "toml" | "xml" => decode_text(&read_bounded(input)?, None)?,
+            "csv" | "tsv" => {
+                return Err(Error::InvalidInput("Use Clean up CSV for tables.".into()));
+            }
+            _ => {
+                return Err(Error::InvalidInput(format!(
+                    "{} isn't JSON, YAML, TOML or XML.",
+                    display_name(input)
+                )));
+            }
+        };
+        let result = match format.as_str() {
+            "json" => reformat::json(&text, pretty, indent)?,
+            // One value per line is the format, so each line is only tightened.
+            "jsonl" => {
+                let mut out = String::new();
+                for line in text.lines().filter(|l| !l.trim().is_empty()) {
+                    out.push_str(&reformat::json(line, false, indent)?);
+                    out.push('\n');
+                }
+                out
+            }
+            "xml" => reformat::xml(&text, pretty, indent)?,
+            _ => {
+                if text.lines().any(|l| l.trim_start().starts_with('#')) {
+                    done.notices.push(format!(
+                        "{}: comments aren't kept when {} is reformatted.",
+                        display_name(input),
+                        format.to_uppercase()
+                    ));
+                }
+                if format == "yaml" {
+                    reformat_yaml(&text)?
+                } else {
+                    let table: toml::Table = text.parse().map_err(|e| invalid("TOML", e))?;
+                    if pretty {
+                        toml::to_string_pretty(&table)
+                    } else {
+                        toml::to_string(&table)
+                    }
+                    .map_err(|e| invalid("TOML", e))?
+                }
+            }
+        };
         let suffix = if pretty { "formatted" } else { "minified" };
         let name = ctx.name_or(format!("{} {suffix}", stem(input)));
-        ctx.publish(done, &bytes, input, &format, Some(&name))?;
+        ctx.publish(done, result.as_bytes(), input, &format, Some(&name))?;
     }
     Ok(())
 }
 
-fn read_table(path: &Path) -> Result<(Vec<Vec<String>>, u8), Error> {
+/// Each document of a YAML stream stays its own document.
+fn reformat_yaml(text: &str) -> Result<String, Error> {
+    let documents = serde_yaml_ng::Deserializer::from_str(text)
+        .map(|d| {
+            let value: serde_yaml_ng::Value =
+                serde::Deserialize::deserialize(d).map_err(|e| invalid("YAML", e))?;
+            serde_yaml_ng::to_string(&value).map_err(|e| invalid("YAML", e))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    Ok(documents.join("---\n"))
+}
+
+/// Rows, the delimiter, and whether the file began with the UTF-8 mark that
+/// Excel needs to show non-English text correctly.
+fn read_table(path: &Path) -> Result<(Vec<Vec<String>>, u8, bool), Error> {
     let format = detect_format(path)?;
     if !matches!(format.as_str(), "csv" | "tsv" | "txt") {
         return Err(Error::InvalidInput(format!(
@@ -555,16 +649,21 @@ fn read_table(path: &Path) -> Result<(Vec<Vec<String>>, u8), Error> {
             display_name(path)
         )));
     }
-    let text = decode_text(&read_bounded(path)?, None)?;
+    let bytes = read_bounded(path)?;
+    let marked = bytes.starts_with(BOM);
+    let text = decode_text(&bytes, None)?;
     let delim = delimiter_for(&format, &text);
-    Ok((read_delimited(&text, delim)?, delim))
+    Ok((read_delimited(&text, delim)?, delim, marked))
 }
 
-fn write_table(rows: &[Vec<String>], delim: u8) -> Result<Vec<u8>, Error> {
+const BOM: &[u8] = b"\xEF\xBB\xBF";
+
+fn write_table(rows: &[Vec<String>], delim: u8, marked: bool) -> Result<Vec<u8>, Error> {
+    let start = if marked { BOM.to_vec() } else { Vec::new() };
     let mut w = csv::WriterBuilder::new()
         .delimiter(delim)
         .flexible(true)
-        .from_writer(Vec::new());
+        .from_writer(start);
     for row in rows {
         w.write_record(row).map_err(|_| Error::InvalidOutput)?;
     }
@@ -591,41 +690,48 @@ fn chosen_delimiter(ctx: &Context, fallback: u8) -> Result<u8, Error> {
 /// Append tables; columns are matched by header name when the first row names them.
 pub(crate) fn csv_merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     let header = ctx.options().header.unwrap_or(true);
-    let mut columns: Vec<String> = Vec::new();
+    // A column is its name and which of the same-named columns it is.
+    let mut columns: Vec<(String, usize)> = Vec::new();
     let mut tables = Vec::new();
-    let mut delim = b',';
+    let (mut delim, mut marked) = (b',', false);
     for (i, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
-        let (rows, d) = read_table(input)?;
+        let (rows, d, bom) = read_table(input)?;
         if i == 0 {
             delim = d;
         }
-        if header && let Some(head) = rows.first() {
-            for name in head {
-                if !columns.contains(name) {
-                    columns.push(name.clone());
-                }
-            }
-        }
+        marked |= bom;
         tables.push(rows);
     }
     let mut out: Vec<Vec<String>> = Vec::new();
     if header {
-        out.push(columns.clone());
-        for rows in tables {
+        let mut bodies = Vec::new();
+        for rows in &tables {
             let Some((head, body)) = rows.split_first() else {
                 continue;
             };
-            let index: Vec<usize> = head
-                .iter()
-                .map(|h| columns.iter().position(|c| c == h).unwrap())
+            let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+            let mut seen = std::collections::HashMap::new();
+            let index: Vec<usize> = (0..width)
+                .map(|j| {
+                    let name = head.get(j).cloned().unwrap_or_default();
+                    let nth = seen.entry(name.clone()).or_insert(0usize);
+                    let key = (name, *nth);
+                    *nth += 1;
+                    columns.iter().position(|c| *c == key).unwrap_or_else(|| {
+                        columns.push(key);
+                        columns.len() - 1
+                    })
+                })
                 .collect();
+            bodies.push((index, body));
+        }
+        out.push(columns.iter().map(|(name, _)| name.clone()).collect());
+        for (index, body) in bodies {
             for row in body {
                 let mut aligned = vec![String::new(); columns.len()];
-                for (j, value) in row.iter().enumerate() {
-                    if let Some(&col) = index.get(j) {
-                        aligned[col] = value.clone();
-                    }
+                for (value, &col) in row.iter().zip(&index) {
+                    aligned[col] = value.clone();
                 }
                 out.push(aligned);
             }
@@ -634,7 +740,7 @@ pub(crate) fn csv_merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
         out = tables.into_iter().flatten().collect();
     }
     let delim = chosen_delimiter(ctx, delim)?;
-    let bytes = write_table(&out, delim)?;
+    let bytes = write_table(&out, delim, marked)?;
     let name = ctx
         .options()
         .name
@@ -644,7 +750,7 @@ pub(crate) fn csv_merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
     ctx.publish(done, &bytes, &ctx.inputs()[0], ext, Some(&name))?;
     done.notices.push(format!(
         "{} rows from {} files.",
-        out.len() - usize::from(header),
+        out.len().saturating_sub(usize::from(header)),
         ctx.inputs().len()
     ));
     Ok(())
@@ -661,13 +767,19 @@ pub(crate) fn csv_split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
     let header = ctx.options().header.unwrap_or(true);
     for input in ctx.inputs() {
         ctx.cancel.check()?;
-        let (rows, delim) = read_table(input)?;
+        let (rows, delim, marked) = read_table(input)?;
         let (head, body) = if header && !rows.is_empty() {
             (Some(&rows[0]), &rows[1..])
         } else {
             (None, &rows[..])
         };
-        let parts = body.len().div_ceil(per as usize).max(1);
+        if body.is_empty() {
+            return Err(Error::InvalidInput(format!(
+                "{} has no rows to split.",
+                display_name(input)
+            )));
+        }
+        let parts = body.len().div_ceil(per as usize);
         if parts > 10_000 {
             return Err(Error::InvalidOptions(
                 "That would make more than 10,000 files. Choose more rows per file.".into(),
@@ -692,7 +804,7 @@ pub(crate) fn csv_split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
                 stage
                     .path()
                     .join(format!("{} {:0width$}.{ext}", stem(input), n + 1)),
-                write_table(&part, delim)?,
+                write_table(&part, delim, marked)?,
             )?;
         }
         let folder = ctx.name_or(format!("{} parts", stem(input)));
@@ -708,7 +820,7 @@ pub(crate) fn csv_clean(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
     let drop_empty = ctx.options().drop_empty.unwrap_or(true);
     for input in ctx.inputs() {
         ctx.cancel.check()?;
-        let (rows, delim) = read_table(input)?;
+        let (rows, delim, marked) = read_table(input)?;
         let before = rows.len();
         let mut seen = std::collections::HashSet::new();
         let (mut empty, mut repeated) = (0, 0);
@@ -728,7 +840,7 @@ pub(crate) fn csv_clean(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
             out.push(row);
         }
         let delim = chosen_delimiter(ctx, delim)?;
-        let bytes = write_table(&out, delim)?;
+        let bytes = write_table(&out, delim, marked)?;
         let ext = if delim == b'\t' { "tsv" } else { "csv" };
         ctx.publish(
             done,
@@ -1032,6 +1144,66 @@ mod tests {
         assert_eq!(
             std::fs::read(&dec.outputs[0].path).unwrap(),
             std::fs::read(&png).unwrap()
+        );
+    }
+    #[test]
+    fn toml_dates_and_order_survive() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = "zeta = 1\nwhen = 1979-05-27T07:32:00Z\nalpha = 2\n";
+        let file = write(dir.path(), "a.toml", source.as_bytes());
+        let done = run(&request(
+            "data-format",
+            vec![file.clone()],
+            Default::default(),
+        ))
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&done.outputs[0].path).unwrap(),
+            source
+        );
+        let json = run(&request(
+            "data-convert",
+            vec![file],
+            FileToolOptions {
+                to: Some("json".into()),
+                pretty: Some(false),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&json.outputs[0].path).unwrap(),
+            r#"{"zeta":1,"when":"1979-05-27T07:32:00Z","alpha":2}"#
+        );
+    }
+
+    #[test]
+    fn repeated_and_unnamed_columns_are_all_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(
+            dir.path(),
+            "a.csv",
+            b"\xef\xbb\xbfname,name\nfirst,second,extra\n",
+        );
+        let b = write(dir.path(), "b.csv", b"name,name\nthird,fourth\n");
+        let json = run(&request(
+            "data-convert",
+            vec![a.clone()],
+            FileToolOptions {
+                to: Some("json".into()),
+                pretty: Some(false),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&json.outputs[0].path).unwrap(),
+            r#"[{"name":"first","name_2":"second","column3":"extra"}]"#
+        );
+        let merged = run(&request("csv-merge", vec![a, b], Default::default())).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&merged.outputs[0].path).unwrap(),
+            "\u{feff}name,name,\nfirst,second,extra\nthird,fourth,\n"
         );
     }
 }

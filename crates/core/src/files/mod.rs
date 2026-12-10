@@ -30,6 +30,7 @@ mod pdf_writer;
 mod picture;
 mod provenance;
 mod qr;
+mod reformat;
 #[cfg(test)]
 mod settings_tests;
 mod sheet;
