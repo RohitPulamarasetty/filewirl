@@ -373,10 +373,18 @@ fn mix(block: &[f32], channels: usize, out_channels: usize, out: &mut Vec<f32>) 
             (_, 1) => out.push(frame.iter().sum::<f32>() / channels as f32),
             (1, n) => out.extend(std::iter::repeat_n(frame[0], n)),
             (_, 2) => {
-                // Front left and right, with the centre folded in when present.
-                let centre = if channels >= 3 { frame[2] * 0.707 } else { 0.0 };
-                out.push(frame[0] + centre);
-                out.push(frame[1] + centre);
+                // Front left and right, with centre and surrounds folded in.
+                let at = |c: usize| frame.get(c).copied().unwrap_or(0.0) * 0.707;
+                let (centre, left, right) = match channels {
+                    3 => (at(2), 0.0, 0.0),
+                    // Four channels are front and rear pairs.
+                    4 => (0.0, at(2), at(3)),
+                    5 => (at(2), at(3), at(4)),
+                    // The fourth of six or more is the subwoofer.
+                    _ => (at(2), at(4), at(5)),
+                };
+                out.push(frame[0] + centre + left);
+                out.push(frame[1] + centre + right);
             }
             (_, n) => out.extend((0..n).map(|c| frame.get(c).copied().unwrap_or(0.0))),
         }
@@ -504,17 +512,41 @@ fn decodable(
     }
 }
 
-/// Measure a source for normalisation and fades: (frames, peak, rate, channels).
-fn measure(path: &Path, cancel: &Cancellation) -> Result<(u64, f32, u32, usize), Error> {
+/// Measure a source for normalisation and fades: its length in frames, and
+/// the peak of the part and channel layout that will be saved.
+fn measure(
+    path: &Path,
+    start: Option<f64>,
+    end: Option<f64>,
+    out_channels: Option<usize>,
+    cancel: &Cancellation,
+) -> Result<(u64, f32), Error> {
     let mut d = open_audio(path)?;
     let mut frames = 0u64;
     let mut peak = 0.0f32;
-    while let Some(block) = d.next()? {
+    let mut mixed = Vec::new();
+    loop {
         cancel.check()?;
-        peak = block.iter().fold(peak, |p, s| p.max(s.abs()));
-        frames += (block.len() / d.channels) as u64;
+        let (rate, channels) = (d.rate, d.channels);
+        let Some(block) = d.next()? else { break };
+        let count = (block.len() / channels) as u64;
+        let first = seconds_to_frames(start, rate)?.unwrap_or(0);
+        let last = seconds_to_frames(end, rate)?.unwrap_or(u64::MAX);
+        let from = first.saturating_sub(frames).min(count) as usize;
+        let to = last.saturating_sub(frames).min(count) as usize;
+        if from < to {
+            mixed.clear();
+            mix(
+                &block[from * channels..to * channels],
+                channels,
+                out_channels.unwrap_or(channels.min(8)),
+                &mut mixed,
+            );
+            peak = mixed.iter().fold(peak, |p, s| p.max(s.abs()));
+        }
+        frames += count;
     }
-    Ok((frames, peak, d.rate, d.channels))
+    Ok((frames, peak))
 }
 
 /// Decode, process and write sources one after another into one WAV.
@@ -884,6 +916,82 @@ fn verify_audio(path: &Path, cancel: &Cancellation) -> Result<(), Error> {
     }
 }
 
+/// Media engine settings that carry a recording's tags, and its cover art
+/// where the target holds one, into a new copy. None when there is nothing to
+/// carry them from or with.
+fn carried(source: Option<&Path>, to: &str) -> Option<Vec<String>> {
+    let source = source?;
+    let format = detect_format(source).ok()?;
+    if !matches!(format.as_str(), "mp3" | "m4a" | "flac" | "ogg" | "opus")
+        || !matches!(to, "mp3" | "m4a" | "alac" | "flac" | "opus")
+        || media_engine().is_none()
+    {
+        return None;
+    }
+    let mut options: Vec<String> = [
+        "-protocol_whitelist",
+        "file",
+        "-i",
+        &format!("file:{}", source.to_str()?),
+        "-map",
+        "0:a",
+    ]
+    .map(String::from)
+    .to_vec();
+    // Ogg keeps tags on the audio stream, and has no place for a cover here.
+    let ogg = matches!(format.as_str(), "ogg" | "opus");
+    if !ogg && to != "opus" {
+        options.extend(
+            [
+                "-map",
+                "1:v?",
+                "-c:v",
+                "copy",
+                "-disposition:v:0",
+                "attached_pic",
+            ]
+            .map(String::from),
+        );
+    }
+    options.extend([
+        "-map_metadata".into(),
+        if ogg { "1:s:a:0" } else { "1" }.into(),
+    ]);
+    Some(options)
+}
+
+fn container_for(to: &str) -> &str {
+    match to {
+        "m4a" | "alac" => "ipod",
+        "aac" => "adts",
+        "mp3" | "opus" | "flac" => to,
+        _ => "aiff",
+    }
+}
+
+/// Copy a finished audio file with the source's tags added, without
+/// re-encoding. The untagged file is kept if that can't be done.
+fn with_tags(
+    ctx: &Context,
+    input: &Path,
+    encoded: tempfile::NamedTempFile,
+    source: Option<&Path>,
+    to: &str,
+) -> Result<tempfile::NamedTempFile, Error> {
+    let Some(mut options) = carried(source, to) else {
+        return Ok(encoded);
+    };
+    options.extend(["-c:a", "copy", "-f", container_for(to)].map(String::from));
+    let tagged = ctx.stage(input)?;
+    match run_engine(encoded.path(), &options, Some(tagged.path()), ctx.cancel)
+        .and_then(|()| verify_audio(tagged.path(), ctx.cancel))
+    {
+        Ok(()) => Ok(tagged),
+        Err(Error::Cancelled) => Err(Error::Cancelled),
+        Err(_) => Ok(encoded),
+    }
+}
+
 /// Encode a staged WAV into the target and publish it.
 fn finish_audio(
     ctx: &Context,
@@ -894,6 +1002,9 @@ fn finish_audio(
     bits: u16,
     name: Option<&str>,
 ) -> Result<(), Error> {
+    // A join has several sources, so none of their tags describes it.
+    let tags_from = (ctx.request.tool != "audio-merge" && !ctx.options().combine.unwrap_or(false))
+        .then_some(input);
     if to == "wav" {
         verify_audio(wav.path(), ctx.cancel)?;
         ctx.publish_stage(done, wav, input, "wav", name)?;
@@ -904,6 +1015,7 @@ fn finish_audio(
         let mut staged = ctx.stage(input)?;
         write_flac(wav.path(), staged.as_file_mut(), ctx.cancel)?;
         verify_audio(staged.path(), ctx.cancel)?;
+        let staged = with_tags(ctx, input, staged, tags_from, "flac")?;
         ctx.publish_stage(done, staged, input, "flac", name)?;
         return Ok(());
     }
@@ -936,25 +1048,30 @@ fn finish_audio(
         let mut staged = ctx.stage(input)?;
         let extension = extension_for(to);
         // The staged name has no extension, so name the container explicitly.
-        let container = match to {
-            "mp3" => "mp3",
-            "opus" => "opus",
-            "m4a" | "alac" => "ipod",
-            "aac" => "adts",
-            _ => "aiff",
-        };
-        let mut options = engine_args(to, bits, ctx.options().bitrate);
-        options.extend([
-            "-map_metadata".into(),
-            "-1".into(),
-            "-f".into(),
-            container.into(),
-        ]);
-        run_engine(wav.path(), &options, Some(staged.path()), ctx.cancel)?;
+        let container = container_for(to);
+        let codec = engine_args(to, bits, ctx.options().bitrate);
+        let plain = ["-map_metadata", "-1", "-f", container].map(String::from);
+        let mut tagged = false;
+        if let Some(mut options) = carried(tags_from, to) {
+            options.extend(codec.iter().cloned());
+            options.extend(["-f".into(), container.into()]);
+            match run_engine(wav.path(), &options, Some(staged.path()), ctx.cancel) {
+                Ok(()) => tagged = true,
+                Err(Error::Cancelled) => return Err(Error::Cancelled),
+                // An unusual tag or cover must not stop the conversion.
+                Err(_) => {}
+            }
+        }
+        if !tagged {
+            let mut options = codec;
+            options.extend(plain);
+            run_engine(wav.path(), &options, Some(staged.path()), ctx.cancel)?;
+        }
         if staged.as_file_mut().metadata()?.len() == 0 {
             return Err(Error::InvalidOutput);
         }
-        run_engine(staged.path(), &[], None, ctx.cancel).map_err(|_| Error::InvalidOutput)?;
+        let check = ["-map", "0:a"].map(String::from);
+        run_engine(staged.path(), &check, None, ctx.cancel).map_err(|_| Error::InvalidOutput)?;
         ctx.publish_stage(done, staged, input, extension, name)?;
         return Ok(());
     }
@@ -993,6 +1110,7 @@ fn finish_audio(
     }
     drop(wav);
     verify_audio(target.path(), ctx.cancel)?;
+    let target = with_tags(ctx, input, target, tags_from, to)?;
     ctx.publish_stage(done, target, input, ext, name)?;
     Ok(())
 }
@@ -1021,7 +1139,13 @@ pub(crate) fn audio_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         let (from, _decoded) = decodable(input, ctx.cancel)?;
         let needs_measure = o.normalize.unwrap_or(false) || o.fade_out.is_some();
         let (frames, peak) = if needs_measure {
-            let (f, p, _, _) = measure(&from, ctx.cancel)?;
+            let (f, p) = measure(
+                &from,
+                o.start,
+                o.end,
+                o.channels.map(usize::from),
+                ctx.cancel,
+            )?;
             (Some(f), p)
         } else {
             (None, 1.0)
@@ -1072,11 +1196,23 @@ pub(crate) fn audio_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
             &plan_for,
             &[known.unwrap_or(0)],
         )?;
+        if wav.data == 0 && o.start.is_some() {
+            return Err(Error::InvalidOptions(format!(
+                "{}: the start time is past the end of the recording.",
+                display_name(input)
+            )));
+        }
         let (writer, out_peak) = wav.finish()?;
         drop(writer);
+        if o.normalize == Some(true) && o.gain_db.is_some_and(|g| g != 0.0) {
+            done.notices.push(
+                "Normalising sets the loudness, so the volume change wasn't applied as well."
+                    .into(),
+            );
+        }
         if out_peak == 0.0 && o.start.is_some() {
             done.notices.push(format!(
-                "{}: the chosen part is silent or past the end.",
+                "{}: the chosen part is silent.",
                 display_name(input)
             ));
         }
@@ -1152,13 +1288,21 @@ pub(crate) fn audio_merge(ctx: &Context, done: &mut FileToolCompleted) -> Result
         .channels
         .map_or(probe.channels.min(8), usize::from);
     drop(probe);
+    let mut bits = 16;
+    if to != "m4a" && to != "aac" {
+        for source in &sources {
+            if open_audio(&source.path)?.bits > 16 {
+                bits = 24;
+            }
+        }
+    }
     let gain = 10f32.powf(ctx.options().gain_db.unwrap_or(0.0) as f32 / 20.0);
     let stage = ctx.stage(first)?;
     let mut wav = WavWriter::new(
         BufWriter::new(stage.reopen()?),
         out_rate,
         out_channels as u16,
-        16,
+        bits,
     )?;
     let plan_for = |_: &Decoder, _: u64| Plan {
         start: 0,
@@ -1177,7 +1321,7 @@ pub(crate) fn audio_merge(ctx: &Context, done: &mut FileToolCompleted) -> Result
         .name
         .clone()
         .unwrap_or_else(|| format!("{} combined", stem(first)));
-    finish_audio(ctx, done, stage, first, &to, 16, Some(&name))?;
+    finish_audio(ctx, done, stage, first, &to, bits, Some(&name))?;
     Ok(())
 }
 
@@ -2204,5 +2348,23 @@ mod system_export_tests {
         ] {
             assert!(!system_export_honours(&asked));
         }
+    }
+    #[test]
+    fn loudness_is_measured_on_the_saved_part_and_surrounds_are_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.wav");
+        let file = std::io::BufWriter::new(std::fs::File::create(&path).unwrap());
+        let mut wav = super::WavWriter::new(file, 8000, 1, 16).unwrap();
+        wav.write(&vec![0.9; 8000]).unwrap();
+        wav.write(&vec![0.25; 8000]).unwrap();
+        wav.finish().unwrap();
+        let cancel = crate::Cancellation::default();
+        let (frames, peak) = super::measure(&path, Some(1.0), None, None, &cancel).unwrap();
+        assert_eq!(frames, 16000);
+        assert!((peak - 0.25).abs() < 0.001, "{peak}");
+
+        let mut out = Vec::new();
+        super::mix(&[0.0, 0.0, 0.0, 0.0, 1.0, 0.0], 6, 2, &mut out);
+        assert!((out[0] - 0.707).abs() < 0.001 && out[1] == 0.0);
     }
 }
