@@ -435,18 +435,35 @@ impl Writer<'_> {
                 {
                     last.newline = true;
                 }
+                // One space separates words; any further ones are layout, such
+                // as indentation or columns, and travel with the next word.
                 let mut current = String::new();
+                let mut has_text = false;
                 for c in line.chars() {
-                    if c == ' ' || c == '\t' {
-                        if !current.is_empty() || font == Font::Mono {
-                            let word = self.word(&current, font, size, span.link.clone(), true);
-                            words.push(word);
-                            current.clear();
-                        } else if let Some(last) = words.last_mut() {
+                    if c != ' ' && c != '\t' {
+                        current.push(c);
+                        has_text = true;
+                        continue;
+                    }
+                    let spaces = if c == '\t' { 4 } else { 1 };
+                    if font == Font::Mono || has_text {
+                        words.push(self.word(&current, font, size, span.link.clone(), true));
+                        current.clear();
+                        has_text = false;
+                        // A tab is wider than the space that ends a word.
+                        if font != Font::Mono {
+                            current.extend(std::iter::repeat_n('\u{a0}', spaces - 1));
+                        }
+                        continue;
+                    }
+                    // A space opening a new span belongs to the word before.
+                    match words.last_mut() {
+                        Some(last)
+                            if current.is_empty() && li == 0 && !last.space && !last.newline =>
+                        {
                             last.space = true;
                         }
-                    } else {
-                        current.push(c);
+                        _ => current.extend(std::iter::repeat_n('\u{a0}', spaces)),
                     }
                 }
                 if !current.is_empty() {
@@ -536,20 +553,8 @@ impl Writer<'_> {
             } else {
                 (0..line.len()).collect()
             };
-            let rtl = line.first().is_some_and(|w| w.rtl);
-            let last = line.len().saturating_sub(1);
-            for i in order {
+            for (position, &i) in order.iter().enumerate() {
                 let word = &line[i];
-                // Right to left, the space that follows a word sits on its left.
-                let gap = if word.space && i != last {
-                    spacing(word)
-                } else {
-                    0.0
-                };
-                let before = rtl || word.level % 2 == 1;
-                if before {
-                    x += gap;
-                }
                 if let Some(url) = &word.link {
                     let rect = [
                         x,
@@ -569,7 +574,15 @@ impl Writer<'_> {
                     grey_colour
                 };
                 self.text_at_colour(&word.glyphs, word.size, x, baseline, colour);
-                x += word.width + if before { 0.0 } else { gap };
+                x += word.width;
+                // Neighbours on the page are separated if either end of the
+                // stretch of text between them had a space.
+                if let Some(&next) = order.get(position + 1) {
+                    let (low, high) = (i.min(next), i.max(next));
+                    if line[low].space || line[high - 1].space {
+                        x += spacing(&line[low]);
+                    }
+                }
             }
         }
     }
@@ -786,7 +799,7 @@ pub(crate) fn write_pdf(doc: &Doc, layout: &mut Layout) -> Result<Vec<u8>, Error
                         text: if line.is_empty() {
                             " ".into()
                         } else {
-                            line.into()
+                            line.replace('\t', "    ")
                         },
                         code: true,
                         ..Span::default()
@@ -863,6 +876,13 @@ pub(crate) fn write_pdf(doc: &Doc, layout: &mut Layout) -> Result<Vec<u8>, Error
             Block::PageBreak => w.new_page(),
         }
     }
+    // A break at the very end would leave a blank last page.
+    if matches!(doc.blocks.last(), Some(Block::PageBreak))
+        && w.pages.len() > 1
+        && w.pages.last().is_some_and(|p| p.ops.is_empty())
+    {
+        w.pages.pop();
+    }
     let page_size = w.layout.page;
     let pages = w.pages;
     let embedded = w.fonts;
@@ -903,7 +923,7 @@ pub(crate) fn write_pdf(doc: &Doc, layout: &mut Layout) -> Result<Vec<u8>, Error
                 "Type"=>"Annot","Subtype"=>"Link",
                 "Rect"=>rect.iter().map(|v| Object::Real(f64::from(*v))).collect::<Vec<_>>(),
                 "Border"=>vec![0.into(),0.into(),0.into()],
-                "A"=>dictionary!{"S"=>"URI","URI"=>Object::string_literal(url)}
+                "A"=>dictionary!{"S"=>"URI","URI"=>Object::string_literal(ascii_url(&url))}
             });
             annots.push(id.into());
         }
@@ -934,6 +954,19 @@ pub(crate) fn write_pdf(doc: &Doc, layout: &mut Layout) -> Result<Vec<u8>, Error
     pdf.save_to(&mut out)
         .map_err(|e| Error::Pdf(e.to_string()))?;
     Ok(out)
+}
+
+/// A link address in PDF must be ASCII; other bytes are percent-encoded.
+fn ascii_url(url: &str) -> String {
+    url.bytes()
+        .map(|b| {
+            if b.is_ascii_graphic() {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
 }
 
 /// A picture as a PDF image: a JPEG goes in as it is, anything else as pixels,

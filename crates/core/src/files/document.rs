@@ -89,9 +89,12 @@ pub(crate) fn render_doc(
         ));
     }
     if doc.lost_pictures > 0 {
+        let (count, were) = match doc.lost_pictures {
+            1 => ("1 picture".to_string(), "was left out: it is"),
+            n => (format!("{n} pictures"), "were left out: they are"),
+        };
         notices.push(format!(
-            "{} pictures were left out: they are linked from elsewhere or in a form Filewirl can't draw, such as EMF or SVG.",
-            doc.lost_pictures
+            "{count} {were} linked from elsewhere or in a form Filewirl can't draw, such as EMF or SVG."
         ));
     }
     verify(&bytes, to)?;
@@ -131,9 +134,20 @@ fn render_unchecked(
             };
             let bytes = pdf_writer::write_pdf(doc, &mut layout)?;
             if layout.replaced > 0 {
+                let (count, them) = match layout.replaced {
+                    1 => (
+                        "1 character has no installed font that can draw it and was".into(),
+                        "it",
+                    ),
+                    n => (
+                        format!(
+                            "{n} characters have no installed font that can draw them and were"
+                        ),
+                        "them",
+                    ),
+                };
                 notices.push(format!(
-                    "{} characters have no installed font that can draw them and were shown as “?” in the PDF. Save as DOCX or HTML to keep them.",
-                    layout.replaced
+                    "{count} shown as “?” in the PDF. Save as DOCX or HTML to keep {them}."
                 ));
             }
             bytes

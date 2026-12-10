@@ -111,6 +111,11 @@ fn usable(face: &ttf_parser::Face) -> bool {
         face.permissions(),
         Some(ttf_parser::Permissions::Restricted)
     ) && face.is_subsetting_allowed()
+        // Colour emoji keep their pictures in tables a PDF can't carry, so
+        // their glyphs would print as nothing.
+        && [b"sbix", b"CBDT"]
+            .iter()
+            .all(|t| face.raw_face().table(ttf_parser::Tag::from_bytes(t)).is_none())
         && (tables.glyf.is_some() || tables.cff.is_some())
 }
 
@@ -161,10 +166,13 @@ impl Fonts {
         db.with_face_data(id, |data, index| {
             ttf_parser::Face::parse(data, index).is_ok_and(|face| {
                 usable(&face)
-                    && text
-                        .chars()
-                        .filter(|c| !ignorable(*c))
-                        .all(|c| face.glyph_index(c).is_some())
+                    && text.chars().filter(|c| !ignorable(*c)).all(|c| {
+                        // Colour emoji fonts list a glyph with no outline,
+                        // which would print as nothing.
+                        face.glyph_index(c).is_some_and(|glyph| {
+                            c.is_whitespace() || face.glyph_bounding_box(glyph).is_some()
+                        })
+                    })
             })
         })
         .unwrap_or(false)
