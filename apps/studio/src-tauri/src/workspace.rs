@@ -419,8 +419,10 @@ fn selected(path: PathBuf) -> Result<Selected, String> {
     selected_with_cancel(path, &Cancellation::default())
 }
 fn selected_with_cancel(path: PathBuf, cancel: &Cancellation) -> Result<Selected, String> {
-    let info = filewirl_core::inspect(&path, cancel).map_err(|e| e.to_string())?;
-    let path = path.canonicalize().map_err(|e| e.to_string())?;
+    // One unreadable file refuses a selection, so say which one it is.
+    let named = |message: String| format!("{}: {message}", display_name(&path));
+    let info = filewirl_core::inspect(&path, cancel).map_err(|e| named(e.to_string()))?;
+    let path = path.canonicalize().map_err(|e| named(e.to_string()))?;
     Ok(Selected {
         id: Uuid::new_v4().to_string(),
         name: path
@@ -3696,7 +3698,11 @@ mod tests {
                 .parse::<Uuid>()
                 .is_ok()
         );
-        assert_eq!(std::fs::read(path).unwrap(), before);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        let damaged = fixture.0.join("broken.png");
+        std::fs::write(&damaged, b"not a picture").unwrap();
+        let refused = inspect_dropped_images(vec![path, damaged], &Cancellation::default());
+        assert!(refused.err().unwrap().starts_with("broken.png: "));
         // Appending keeps the existing order and skips files already chosen.
         let appended = append_selection(&files, files.clone());
         assert_eq!(appended.len(), 1);
