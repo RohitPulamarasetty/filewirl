@@ -300,6 +300,7 @@ fn apply_feed(picked: &mut Picked, offer: &mut Option<Offer>, kind: &Kind) {
 
 /// The system's curl, started so it behaves the same from inside an AppImage.
 pub fn curl_command() -> std::process::Command {
+    #[cfg(not(target_os = "windows"))]
     let program = if cfg!(target_os = "macos") {
         "/usr/bin/curl"
     } else {
