@@ -272,7 +272,7 @@ struct ConvertArgs {
     flip_vertical: bool,
     #[arg(long)]
     output_dir: Option<PathBuf>,
-    /// Filename stem using {name}, {width}, {height}, {format}, {n}; extension is added.
+    /// Filename stem using {name}, {width}, {height}, {format} and n in braces for the file number; extension is added.
     #[arg(long)]
     name_template: Option<String>,
     #[arg(long)]

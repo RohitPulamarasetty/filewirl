@@ -12,7 +12,7 @@ on:
         options: [extended, open]
         default: extended
   pull_request:
-    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/build.rs", "apps/studio/src-tauri/windows/**", "apps/studio/src-tauri/linux/**", "scripts/check-update-upgrade.py", "scripts/test-installed-app.py", "scripts/sweep-all-tools.py"]
+    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/build.rs", "apps/studio/src-tauri/windows/**", "apps/studio/src-tauri/linux/**", "scripts/check-update-upgrade.py", "scripts/test-installed-app.py", "scripts/sweep-all-tools.py", "scripts/test-settings.py", "VERSION"]
 permissions:
   contents: write # draft releases for internal installers
 concurrency:
@@ -247,6 +247,7 @@ jobs:
           sudo apt-get install -y ./out/*.deb
           "$RUNNER_TEMP/verify/bin/python" scripts/test-installed-app.py --engine /usr/bin/filewirl-engine
           "$RUNNER_TEMP/verify/bin/python" scripts/sweep-all-tools.py --engine /usr/bin/filewirl-engine
+          "$RUNNER_TEMP/verify/bin/python" scripts/test-settings.py --engine /usr/bin/filewirl-engine
           sudo apt-get remove -y filewirl-studio
           mkdir "$RUNNER_TEMP/appimage" && cp out/*.AppImage "$RUNNER_TEMP/appimage/app" && chmod +x "$RUNNER_TEMP/appimage/app"
           (cd "$RUNNER_TEMP/appimage" && ./app --appimage-extract >/dev/null)
@@ -274,6 +275,8 @@ jobs:
           $code = $LASTEXITCODE
           $env:PYTHONUTF8 = '1'
           & "$env:RUNNER_TEMP/verify/Scripts/python" scripts/sweep-all-tools.py --engine "$dir/filewirl-engine.exe"
+          if ($LASTEXITCODE -ne 0) { $code = $LASTEXITCODE }
+          & "$env:RUNNER_TEMP/verify/Scripts/python" scripts/test-settings.py --engine "$dir/filewirl-engine.exe"
           if ($LASTEXITCODE -ne 0) { $code = $LASTEXITCODE }
           Start-Process -FilePath "$dir/uninstall.exe" -ArgumentList '/S' -Wait
           exit $code
