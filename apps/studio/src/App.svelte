@@ -2879,7 +2879,7 @@
                       ? "field"
                       : "fields"} retained{/if}
                 </span><button onclick={() => reveal(output.id)}>
-                  Reveal ↗
+                  Show in folder
                 </button>
               </div>{/if}
           </section>
