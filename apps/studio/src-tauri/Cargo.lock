@@ -1622,6 +1622,7 @@ dependencies = [
  "ab_glyph",
  "avif-decode",
  "avif-parse",
+ "avif-serialize",
  "base64 0.22.1",
  "bzip2",
  "calamine",

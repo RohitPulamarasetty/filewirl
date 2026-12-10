@@ -971,3 +971,43 @@ fn padded_gifs_and_linked_svgs_open() {
         filewirl_core::inspect(&path, &filewirl_core::Cancellation::default()).unwrap();
     }
 }
+
+#[test]
+fn tiled_avif_pictures_open_whole() {
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let folder = tempfile::tempdir().unwrap();
+    for (name, alpha) in [("tiled.avif", false), ("tiled-alpha.avif", true)] {
+        let input = folder.path().join(name);
+        std::fs::copy(fixtures.join(name), &input).unwrap();
+        let info = filewirl_core::inspect(&input, &Default::default()).unwrap();
+        assert_eq!(
+            (info.width, info.height, info.has_alpha),
+            (1100, 800, alpha)
+        );
+        let png = folder.path().join(format!("{name}.preview.png"));
+        let preview = filewirl_core::make_preview(&input, 1100, 800, &Default::default()).unwrap();
+        std::fs::write(&png, preview.png).unwrap();
+        let picture = image::open(&png).unwrap().into_rgba8();
+        // Four quadrants cross the tile edges; each keeps its own colour.
+        for (x, y, red, green) in [
+            (200, 200, 255, 255),
+            (900, 200, 0, 255),
+            (200, 600, 255, 0),
+            (900, 600, 0, 0),
+        ] {
+            let [r, g, b, a] = picture.get_pixel(x, y).0;
+            assert!(
+                r.abs_diff(red) < 12 && g.abs_diff(green) < 12 && b.abs_diff(128) < 12,
+                "{name} at {x},{y}: {r} {g} {b}"
+            );
+            assert!(alpha || a == 255);
+        }
+        if alpha {
+            let (left, right) = (
+                picture.get_pixel(20, 400).0[3],
+                picture.get_pixel(1080, 400).0[3],
+            );
+            assert!(left.abs_diff(right) > 150, "{left} {right}");
+        }
+    }
+}
