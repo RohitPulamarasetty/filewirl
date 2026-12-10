@@ -4,11 +4,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
-Not yet released.
+## [0.5.0] - 2026-12-10
+
+Version 0.5.0 preview.
 
 ### Added
 - Windows and Linux: closing the window keeps Filewirl in the tray.
 - A component inventory (`assets/licenses/sbom.cdx.json`) and an automated licence check.
+- Category pages show the files you opened and list the tools that read them first.
 
 ### Changed
 - Closing Studio no longer cancels a job that is writing files; quitting still does. Quit Filewirl on macOS also quits Studio.
@@ -21,6 +24,7 @@ Not yet released.
 - Unpacked files lost the system's downloaded-file mark; names Windows cannot store are now made safe.
 - Windows and Linux installers were missing three third-party notice files.
 - Image tools said "Release to add your images" when nothing was being dragged.
+- Search said that making GIFs and saving stills from videos were not built yet.
 - macOS: the menu bar app kept running the old version after an in-app update.
 
 Version 0.4.1 preview.

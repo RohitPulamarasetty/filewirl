@@ -1,6 +1,6 @@
-## Filewirl 0.4.1 preview
+## Filewirl 0.5.0 preview
 
-A fix release for **macOS, Windows and Linux**. Filewirl is a free, offline set of everyday file tools (images, PDFs, documents, spreadsheets, archives, audio and video) with two ways in: **Studio**, the full app, and **Wirl**, a six-position quick-action wheel for the files you have picked. Nothing is uploaded and there is no account or tracking.
+A reliability release for **macOS, Windows and Linux**. Filewirl is a free, offline set of everyday file tools (images, PDFs, documents, spreadsheets, archives, audio and video) with two ways in: **Studio**, the full app, and **Wirl**, a six-position quick-action wheel for the files you have picked. Nothing is uploaded and there is no account or tracking.
 
 This is a preview. The installers are not notarized by Apple or signed with a Microsoft certificate, so your system may ask for approval on first launch (see the [install guide](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/installation.md)).
 
@@ -8,9 +8,9 @@ This is a preview. The installers are not notarized by Apple or signed with a Mi
 
 | System | File | Needs |
 | --- | --- | --- |
-| macOS | `Filewirl-0.4.1-macos-universal.dmg` | macOS 13 or later, Apple silicon or Intel |
-| Windows | `Filewirl.Studio_0.4.1_x64-setup.exe` | 64-bit Windows 11 (Windows 10 is untested) |
-| Linux | `Filewirl.Studio_0.4.1_amd64.AppImage`, `.deb` or `.rpm` | 64-bit x86; WebKitGTK 4.1 for the DEB and RPM (the AppImage bundles it) |
+| macOS | `Filewirl-0.5.0-macos-universal.dmg` | macOS 13 or later, Apple silicon or Intel |
+| Windows | `Filewirl.Studio_0.5.0_x64-setup.exe` | 64-bit Windows 11 (Windows 10 is untested) |
+| Linux | `Filewirl.Studio_0.5.0_amd64.AppImage`, `.deb` or `.rpm` | 64-bit x86; WebKitGTK 4.1 for the DEB and RPM (the AppImage bundles it) |
 
 Check a download against `SHA256SUMS.txt`.
 
@@ -18,24 +18,28 @@ Check a download against `SHA256SUMS.txt`.
 - **Windows:** run the installer and follow the steps.
 - **Linux:** choose the package for your distribution and install it.
 
-### What changed since 0.4.0
+### What changed since 0.4.1
 
-**Document conversion keeps much more of your file**
+**Your files**
 
-- Pictures in Word, PowerPoint, OpenDocument and e-book files are carried into PDF, Word, ODT, RTF and HTML. They used to disappear without a word.
-- Lists made with Word styles stay lists, and OpenDocument numbered and bulleted lists are no longer swapped.
-- Merged table cells no longer shift the columns, and wide tables in PDF stay readable.
-- Text boxes and filled-in form fields in Word files are no longer skipped.
-- Converting a PDF to Word or text keeps whole lines instead of one word per line. Right-to-left text reads in order, and rotated pages give their text.
+- Creating an archive from a folder keeps its folders. They used to be flattened.
+- The table editor keeps every column you did not remove, including ones beyond the preview.
+- Unpacked files keep the system's "downloaded from the internet" mark, and names Windows cannot store are made safe.
 
-**Other fixes**
+**The app**
 
-- Files opened from Finder arrive whichever screen Studio is showing, and slides open under Presentations.
-- 5.1 surround audio can be saved as AAC and M4A.
-- Video conversion offers only formats it can make from the chosen file.
-- YAML `<<` merge keys are applied.
-- A clearer message for 16-bit images.
-- macOS: video previews show the first frame instead of a black box, and short clips show their length as 00:02.
+- Opening a file shows it on its category page, with the tools that read it listed first.
+- One upload screen for every tool.
+- Windows and Linux: closing the window keeps Filewirl in the tray. Quit from the tray menu; "Install when I quit" now installs at that point.
+- Closing the window never cancels a job that is saving files.
+- macOS: opening Filewirl again shows Studio, Quit Filewirl quits Studio too, and updates restart the menu bar app.
+- Search finds video to GIF and frames from video instead of calling them unfinished.
+
+**Updates and speed**
+
+- Update downloads resume after a dropped connection.
+- AVIF saving is about a quarter faster.
+- The Windows and Linux installers now include all third-party notices.
 
 ### Known limitations
 
@@ -48,6 +52,7 @@ Check a download against `SHA256SUMS.txt`.
 - Copying Hindi and some other Indic text out of a PDF that Filewirl made can repeat letters, though the page reads correctly.
 - Word and PowerPoint previews are approximate: charts, effects and some fonts differ.
 - Legacy `.doc` and `.ppt` files are not read.
+- Windows and Linux tray: new in this version and not yet tried by hand on a desktop.
 - No AI or OCR features.
 
 ### Licences and source

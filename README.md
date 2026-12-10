@@ -2,7 +2,7 @@
   <img src="assets/brand/filewirl-192.png" width="96" height="96" alt="Filewirl logo">
 </p>
 
-<h1 align="center">Filewirl</h1>
+<h1 align="center">Filewirl: free offline file converter for macOS, Windows and Linux</h1>
 
 <p align="center"><b>All your file tools. Entirely offline.</b></p>
 
@@ -15,7 +15,7 @@
   <picture><img src="assets/badges/macos.svg" height="24" alt="macOS 13 or later"></picture>
   <picture><img src="assets/badges/windows.svg" height="24" alt="Windows 11"></picture>
   <picture><img src="assets/badges/linux.svg" height="24" alt="Linux x64"></picture>
-  <picture><img src="assets/badges/release.svg" height="24" alt="Preview release 0.3.0"></picture>
+  <picture><img src="assets/badges/release.svg" height="24" alt="Preview release 0.5.0"></picture>
 </p>
 
 <p align="center">
@@ -36,6 +36,8 @@
   <img src="website/assets/shots/studio-editor-light-1600.webp" alt="Filewirl Studio editing an image with a live preview and settings" width="49%">
 </picture>
 </p>
+
+Filewirl is a desktop app with 72 tools for images, PDFs, Word and Excel files, slides, data, archives, audio and video. It converts HEIC to JPG on a Mac, merges and compresses PDFs, turns Word into PDF, CSV into Excel, video into GIF or MP3, and more, without sending a file anywhere. It is an offline alternative to online converters for anyone who would rather not upload private documents.
 
 ## Why I built it
 
@@ -116,6 +118,36 @@ Rust for the engine and command line, Svelte and TypeScript in Tauri for Studio,
 
 Public builds ship the open-formats engine: it reads and writes WebM (VP9), MP3, Opus, FLAC and similar open formats and cannot read H.264 or AAC video. That engine is a plain file, `filewirl-media`, next to the app; you may replace it with your own build of the same [sources](scripts/build-media-engine.sh). The [redistribution review](docs/media-redistribution-review.md) lists the licence duties and open patent questions.
 
+## Questions and answers
+
+### Is Filewirl free?
+
+Yes. It is free and open source under the Apache-2.0 licence, with no paid tier, account, watermark or daily limit.
+
+### Does Filewirl upload my files?
+
+No. Every file is processed on your own computer, and the tools work with the network switched off. The only request the app can make is an optional update check to GitHub.
+
+### How do I convert HEIC to JPG?
+
+On macOS, open the photo in Filewirl, choose Convert images and pick JPEG. Windows and Linux cannot read HEIC yet.
+
+### Can it merge, compress or password-protect PDFs offline?
+
+Yes. Filewirl merges, splits, reorders, rotates, compresses, protects, unlocks, numbers and watermarks PDFs. It does not edit the text of a PDF or sign it.
+
+### Which video formats work?
+
+WebM, MKV and GIF work on all three systems with open codecs. On macOS, Apple's converter also handles MP4, MOV and M4V. Windows and Linux builds cannot read H.264 or HEVC video.
+
+### Does it have OCR or AI background removal?
+
+No. Neither is built yet.
+
+### Is it safe to install if my system warns me?
+
+Preview builds are not notarized by Apple or signed with a Microsoft certificate, which is why the warning appears. Download from this repository's releases, compare the file with `SHA256SUMS.txt`, and follow [installation](docs/installation.md).
+
 ## Build from source
 
 You need the Rust toolchain in `rust-toolchain.toml`. Studio also needs Node.js 22.12 or newer and, on Windows and Linux, the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
@@ -141,7 +173,7 @@ Bug reports, ideas, code, documentation, accessibility, performance and testing 
 
 ## Where it's going
 
-0.4.1 keeps pictures, lists and tables when documents are converted, reads text out of PDFs in whole lines, and fixes opening files from Finder. A stable 1.0 follows once Windows and Linux have had real-world testing. See the [roadmap](docs/roadmap.md) and [known gaps](docs/feature-gaps.md).
+0.5.0 keeps folder layouts in archives and every column in edited tables, resumes interrupted updates, and stays in the tray on Windows and Linux. A stable 1.0 follows once Windows and Linux have had real-world testing. See the [roadmap](docs/roadmap.md), which also lists what is not built yet.
 
 ## License
 
