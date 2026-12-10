@@ -578,12 +578,14 @@ function understand(text: string) {
   }
   else if (video && /\b(sound|audio|soundtrack|music|voice|mp3|m4a|wav)\b/.test(text))
     found.push({ id: "video-audio", boost: 9 });
-  else if (video && /\bgifs?\b/.test(text)) notice = "Turning videos into GIFs or pictures is planned.";
-  else if (video && /\b(thumbnails?|stills?|frames?|screenshots?)\b/.test(text)) notice = "Saving stills from videos is planned.";
+  else if (video && /\bgifs?\b/.test(text)) found.push({ id: "video-convert", params: { format: "gif" }, summary: "To GIF", boost: 10 });
+  else if (video && /\b(thumbnails?|stills?|frames?|screenshots?)\b/.test(text)) found.push({ id: "video-frames", boost: 10 });
   else if (video) {
     const preset = /\b(4k|2160p?)\b/.test(text) ? "2160p" : /\b1080p?\b/.test(text) ? "1080p" : /\b720p?\b/.test(text) ? "720p" : /\b(540p?)\b/.test(text) ? "540p" : /\b480p?\b/.test(text) ? "480p" : /\b(hevc|h\.?265)\b/.test(text) ? "hevc-1080p" : undefined;
     found.push({ id: "video-convert", params: preset ? { preset } : undefined, summary: preset ? `Up to ${preset}` : undefined, boost: 8 });
   }
+  // A GIF is made from a video; “gif frames” goes the other way, above.
+  if (!video && /^(make|create)( (a|an|animated))? gifs?$/.test(text.trim())) found.push({ id: "video-convert", params: { format: "gif" }, summary: "To GIF", boost: 12 });
   if (media && !video) {
     if (/\b(join|merge|combine|together|concatenate|one after another|back to back)\b/.test(text)) found.push({ id: "audio-merge", boost: 9 });
     else found.push({ id: "audio-convert", boost: 8 });
