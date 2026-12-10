@@ -8,6 +8,7 @@
  * native side. Nothing is installed unless its signature verifies; see
  * docs/updates.md.
  */
+import { onboarding } from "./welcome.svelte";
 import { invoke } from "@tauri-apps/api/core";
 
 export type Release = {
@@ -60,7 +61,8 @@ function write(key: string, value: string) {
 export function savedMode(): UpdateMode {
   const mode = read(MODE);
   if (mode === "off" || mode === "notify" || mode === "auto") return mode;
-  return read(LEGACY_AUTO) === "on" ? "notify" : "off";
+  // A new install says when a newer version exists. Turning checks off before is kept.
+  return read(LEGACY_AUTO) === "off" ? "off" : "notify";
 }
 
 export const updates = $state({
@@ -188,7 +190,8 @@ export async function loadUpdates() {
   } catch {
     updates.staged = null;
   }
-  if (updates.mode !== "off" && Date.now() - updates.checkedAt > DAY) await checkForUpdates();
+  // On first launch nothing is checked until the welcome has offered the choice.
+  if (onboarding.seen && updates.mode !== "off" && Date.now() - updates.checkedAt > DAY) await checkForUpdates();
 }
 
 export function setUpdateMode(mode: UpdateMode) {

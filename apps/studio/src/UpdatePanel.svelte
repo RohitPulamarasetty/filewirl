@@ -28,7 +28,7 @@
     : updates.staged ? `Version ${updates.staged.version} is downloaded and verified.`
     : latest ? `${latest.name} is available${latest.published ? ` (released ${latest.published})` : ""}.`
     : updates.result ? "You have the latest version."
-    : "Nothing is checked until you ask" + (updates.mode === "off" ? "." : ", or once a day."),
+    : updates.mode === "off" ? "Updates are checked only when you ask." : "Filewirl checks for a new version once a day.",
   );
 
   async function openRelease() {

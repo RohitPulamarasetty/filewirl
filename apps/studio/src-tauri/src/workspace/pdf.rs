@@ -327,9 +327,9 @@ pub(super) fn clear_pdfs(state: State<'_, Workspace>) -> Result<(), String> {
 }
 
 static DRAWING: AtomicUsize = AtomicUsize::new(0);
-struct DrawPermit;
+pub(super) struct DrawPermit;
 impl DrawPermit {
-    fn acquire() -> Option<Self> {
+    pub(super) fn acquire() -> Option<Self> {
         DRAWING
             .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
                 (n < 2).then_some(n + 1)

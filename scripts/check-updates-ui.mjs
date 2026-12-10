@@ -102,7 +102,7 @@ try {
     await noOverflow(page, `Welcome ${width}`);
     await axe(page, `Welcome ${width}`);
     if (width === 1280) {
-      assert.equal(await page.evaluate(() => localStorage.getItem("filewirl-update-mode")), null, "update checks stay off by default");
+      assert.equal(await page.evaluate(() => localStorage.getItem("filewirl-update-mode")), null, "no preference is stored before a choice");
       await page.keyboard.press("Escape");
       await welcome.waitFor({ state: "hidden" });
       await page.reload();
@@ -122,9 +122,19 @@ try {
   {
     const { page, context } = await open(browser, { welcomed: false });
     const welcome = page.getByRole("dialog", { name: "Welcome to Filewirl" });
-    await welcome.getByRole("checkbox", { name: /Tell me when a new version is out/ }).check();
+    const box = welcome.getByRole("checkbox", { name: /Tell me when a new version is out/ });
+    assert.equal(await box.isChecked(), true, "update notices are on by default");
     await welcome.getByRole("button", { name: "Get started", exact: true }).click();
     assert.equal(await page.evaluate(() => localStorage.getItem("filewirl-update-mode")), "notify");
+    await context.close();
+  }
+
+  {
+    const { page, context } = await open(browser, { welcomed: false });
+    const welcome = page.getByRole("dialog", { name: "Welcome to Filewirl" });
+    await welcome.getByRole("checkbox", { name: /Tell me when a new version is out/ }).uncheck();
+    await welcome.getByRole("button", { name: "Get started", exact: true }).click();
+    assert.equal(await page.evaluate(() => localStorage.getItem("filewirl-update-mode")), "off", "unticking turns checks off");
     await context.close();
   }
 
@@ -133,7 +143,7 @@ try {
     const { page, context, errors } = await open(browser, { welcomed: true });
     await settings(page);
     const group = pane(page).getByRole("group", { name: "Automatic updates" });
-    assert.equal(await group.getByRole("radio", { name: /^Off/ }).isChecked(), true, "off by default");
+    assert.equal(await group.getByRole("radio", { name: /^Tell me/ }).isChecked(), true, "on by default");
     await group.getByRole("radio", { name: /^Download automatically/ }).check();
     assert.equal(await page.evaluate(() => localStorage.getItem("filewirl-update-mode")), "auto");
     await page.reload();
@@ -148,7 +158,7 @@ try {
 
   // ── Installable update: check, download, verify, restart ─────────────────
   {
-    const { page, context } = await open(browser, { welcomed: true, scenario: { installable: true } });
+    const { page, context } = await open(browser, { welcomed: true, mode: "off", scenario: { installable: true } });
     await settings(page);
     assert.equal((await calls(page, "check_for_updates")).length, 0, "nothing is requested while updates are off");
     await pane(page).getByRole("button", { name: "Check for updates", exact: true }).click();

@@ -240,6 +240,29 @@ pub(super) async fn choose_document_folder(
     add_files(&state, vec![folder], append).await
 }
 
+/// Extensions a file tool can read beyond `OPEN_EXTENSIONS`. Images, PDFs and
+/// these archives have their own handling when dropped, but a tool that reads
+/// them must still be able to choose them.
+const TOOL_EXTENSIONS: &[&str] = &[
+    "pdf", "gif", "png", "jpg", "jpeg", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp", "7z",
+    "rar", "bz2", "xz", "sha256", "sha512", "sha1", "md5",
+];
+
+/// The chooser filter for what the page asks for; empty means any file. Only
+/// extensions Filewirl knows are offered, whatever the renderer asks.
+fn chooser_filter(extensions: Option<&[String]>) -> Vec<&'static str> {
+    match extensions {
+        Some(list) if list.iter().any(|e| e == "*") => Vec::new(),
+        Some(list) => OPEN_EXTENSIONS
+            .iter()
+            .chain(TOOL_EXTENSIONS)
+            .copied()
+            .filter(|e| list.iter().any(|l| l.eq_ignore_ascii_case(e)))
+            .collect(),
+        None => OPEN_EXTENSIONS.to_vec(),
+    }
+}
+
 /// Opens the system chooser for the file tools. `kinds` narrows the filter to
 /// one family's extensions, such as the audio formats.
 #[tauri::command]
@@ -256,18 +279,7 @@ pub(super) async fn choose_documents(
     if state.inner.lock().unwrap().active.is_some() {
         return Err("Finish or cancel the current operation first.".into());
     }
-    // Only extensions Filewirl knows are offered, whatever the renderer asks.
-    let filter: Vec<&'static str> = match &extensions {
-        Some(list) if list.iter().any(|e| e == "*") => Vec::new(),
-        // GIFs belong to Images when dropped; here only Edit a GIF asks for them.
-        Some(list) => OPEN_EXTENSIONS
-            .iter()
-            .copied()
-            .chain(["gif"])
-            .filter(|e| list.iter().any(|l| l.eq_ignore_ascii_case(e)))
-            .collect(),
-        None => OPEN_EXTENSIONS.to_vec(),
-    };
+    let filter = chooser_filter(extensions.as_deref());
     let picker = app.clone();
     let paths = tauri::async_runtime::spawn_blocking(move || {
         let dialog = studio_picker(&picker);
@@ -401,6 +413,140 @@ fn read_text_head(path: &std::path::Path) -> Result<TextPreview, String> {
         text: text.trim_start_matches('\u{feff}').to_owned(),
         truncated,
     })
+}
+
+/// Word and PowerPoint packages the window lays out itself.
+const LAYOUT_PREVIEWS: &[&str] = &["docx", "docm", "pptx", "pptm"];
+/// Beyond this, laying a package out would stall the window.
+const LAYOUT_PREVIEW_BYTES: u64 = 40 * 1024 * 1024;
+/// Pages drawn for one request.
+const PAGE_BATCH: u32 = 6;
+
+fn extension_of(path: &std::path::Path) -> String {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+}
+
+/// A chosen file or a result of this session; the page never names a path.
+fn chosen_or_result(state: &Workspace, id: &str) -> Result<PathBuf, String> {
+    let inner = state.inner.lock().unwrap();
+    inner
+        .documents
+        .iter()
+        .find(|d| d.id == id)
+        .map(|d| d.path.clone())
+        .or_else(|| inner.outputs.get(id).cloned())
+        .ok_or_else(|| "This file selection expired. Choose the files again.".into())
+}
+
+fn read_package(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    if !LAYOUT_PREVIEWS.contains(&extension_of(path).as_str()) {
+        return Err("This kind of file has no layout preview.".into());
+    }
+    let unreadable = |_| "This file can't be read any more.".to_owned();
+    let meta = std::fs::metadata(path).map_err(unreadable)?;
+    if !meta.is_file() || meta.len() > LAYOUT_PREVIEW_BYTES {
+        return Err("This file is too large to preview. It is still processed in full.".into());
+    }
+    std::fs::read(path).map_err(unreadable)
+}
+
+/// The bytes of one Word or PowerPoint file, to lay out in the window.
+#[tauri::command]
+pub(super) async fn preview_bytes(
+    state: State<'_, Workspace>,
+    id: String,
+) -> Result<tauri::ipc::Response, String> {
+    let path = chosen_or_result(&state, &id)?;
+    tauri::async_runtime::spawn_blocking(move || read_package(&path))
+        .await
+        .map_err(|_| "The preview ended unexpectedly.".to_owned())?
+        .map(tauri::ipc::Response::new)
+}
+
+#[derive(Serialize)]
+pub(super) struct DocumentPages {
+    pages: Vec<filewirl_core::PdfPagePicture>,
+    total: u32,
+}
+
+/// Pictures of a few pages. A PDF is drawn as it is; other documents are first
+/// laid out as a PDF in a private temporary folder that is removed again.
+fn draw_pages(
+    path: &std::path::Path,
+    password: Option<&str>,
+    from: u32,
+    max_edge: u32,
+    job: &ActiveJob,
+) -> Result<DocumentPages, String> {
+    let scratch = tempfile::tempdir().map_err(|_| "The preview could not start.".to_owned())?;
+    let pdf = match extension_of(path).as_str() {
+        "pdf" => path.to_owned(),
+        extension => {
+            let tool = match extension {
+                "odp" => "slides-convert",
+                "epub" => "ebook-convert",
+                "odt" | "rtf" | "md" | "markdown" | "txt" | "text" | "html" | "htm" => {
+                    "document-convert"
+                }
+                _ => return Err("This kind of file has no page preview.".into()),
+            };
+            let request = FileToolRequest {
+                protocol: 1,
+                operation: "file_tool".into(),
+                tool: tool.into(),
+                inputs: vec![path.to_owned()],
+                output_dir: Some(scratch.path().to_owned()),
+                options: serde_json::from_value(serde_json::json!({ "to": "pdf" }))
+                    .map_err(|e| e.to_string())?,
+            };
+            runner::run_file_tool(&request, job, |_, _, _| {})?
+                .outputs
+                .pop()
+                .ok_or("There is nothing to preview in this file.")?
+                .path
+        }
+    };
+    let total = runner::inspect_pdf(&pdf, password, job)
+        .map_err(|_| {
+            "This file can't be previewed. A protected PDF needs its password.".to_owned()
+        })?
+        .pages;
+    if from == 0 || from > total {
+        return Err("That page isn't in this file.".into());
+    }
+    let wanted: Vec<u32> = (from..=total.min(from + PAGE_BATCH - 1)).collect();
+    let pages = runner::render_pdf(&pdf, password, wanted, max_edge, job)?.pages;
+    Ok(DocumentPages { pages, total })
+}
+
+#[tauri::command]
+pub(super) async fn document_pages(
+    state: State<'_, Workspace>,
+    id: String,
+    from: u32,
+    max_edge: u32,
+    password: Option<String>,
+) -> Result<DocumentPages, String> {
+    if !(200..=1600).contains(&max_edge) {
+        return Err("Page pictures must be 200 to 1600 pixels.".into());
+    }
+    let path = chosen_or_result(&state, &id)?;
+    let permit = super::pdf::DrawPermit::acquire().ok_or("Pages are still drawing.")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _permit = permit;
+        draw_pages(
+            &path,
+            password.as_deref().filter(|p| !p.is_empty()),
+            from,
+            max_edge,
+            &ActiveJob::default(),
+        )
+    })
+    .await
+    .map_err(|_| "The preview ended unexpectedly.".to_owned())?
 }
 
 /// The start of a chosen text file or of a result, to check before and after.
@@ -835,5 +981,45 @@ mod text_preview_tests {
         assert!(head("c", b"PK\x03\x04\0\0").is_err());
         assert!(head("d", &[0xff, 0xfe, 0x41]).is_err());
         assert!(read_text_head(&std::env::temp_dir()).is_err());
+    }
+}
+
+#[cfg(test)]
+mod chooser_tests {
+    use super::*;
+
+    #[test]
+    fn every_format_a_tool_reads_can_be_chosen() {
+        let registry: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../../../src/toolRegistry.json")).unwrap();
+        let mut blocked = Vec::new();
+        for tool in &registry {
+            let id = tool["id"].as_str().unwrap();
+            let Some((reads, _)) = filewirl_core::files::file_tool_formats(id) else {
+                continue;
+            };
+            for format in reads.into_iter().filter(|f| *f != "any_regular_file") {
+                let extension = if format.starts_with("tar.") {
+                    format.rsplit('.').next().unwrap()
+                } else {
+                    format
+                };
+                if chooser_filter(Some(&[extension.to_owned()])).is_empty() {
+                    blocked.push(format!("{id}: {format}"));
+                }
+            }
+        }
+        assert!(blocked.is_empty(), "the chooser refuses {blocked:?}");
+    }
+
+    #[test]
+    fn layout_previews_open_only_word_and_powerpoint_files() {
+        let folder = tempfile::tempdir().unwrap();
+        let secret = folder.path().join("secret.txt");
+        std::fs::write(&secret, "private").unwrap();
+        assert!(read_package(&secret).is_err());
+        let doc = folder.path().join("a.docx");
+        std::fs::write(&doc, b"PK").unwrap();
+        assert_eq!(read_package(&doc).unwrap(), b"PK");
     }
 }

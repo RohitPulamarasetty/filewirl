@@ -6,7 +6,7 @@
 <key>CFBundleDisplayName</key><string>Filewirl</string>
 <key>CFBundleExecutable</key><string>Filewirl</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.3.1</string>
+<key>CFBundleShortVersionString</key><string>0.4.0</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleIconFile</key><string>filewirl.icns</string>
 <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Rohit Kumar Pulamarasetty.</string>
@@ -23,4 +23,10 @@
 <key>NSPortName</key><string>Filewirl</string>
 <key>NSSendTypes</key><array><string>public.file-url</string></array>
 </dict></array>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>Filewirl reads the files you choose in your Desktop folder and saves the results beside them. Originals are never changed.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>Filewirl reads the files you choose in your Documents folder and saves the results beside them. Originals are never changed.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>Filewirl reads the files you choose in your Downloads folder and saves the results beside them. Originals are never changed.</string>
 </dict></plist>

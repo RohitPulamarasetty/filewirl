@@ -39,6 +39,22 @@ enum ProtectedFolder: String, CaseIterable, Sendable {
     return FileManager.default.urls(for: directory, in: .userDomainMask).first
   }
   private var askedKey: String { "setupAsked." + rawValue }
+  /// The macOS privacy service that guards this folder.
+  var privacyService: String { "SystemPolicy\(title)Folder" }
+
+  /// Forgets macOS's earlier answer for this app only, so the next read shows
+  /// the system prompt again. These builds are not signed with a paid
+  /// certificate, so after an update macOS can keep showing Filewirl as allowed
+  /// in System Settings while it refuses the new copy.
+  static func askAgain(_ folder: ProtectedFolder, bundleID: String) {
+    let reset = Process()
+    reset.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+    reset.arguments = ["reset", folder.privacyService, bundleID]
+    reset.standardOutput = FileHandle.nullDevice
+    reset.standardError = FileHandle.nullDevice
+    guard (try? reset.run()) != nil else { return }
+    reset.waitUntilExit()
+  }
   func wasAsked(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: askedKey) }
   func markAsked(_ defaults: UserDefaults = .standard) { defaults.set(true, forKey: askedKey) }
 
@@ -247,9 +263,10 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate {
     rows["folders"]?.set(
       folderStatus,
       note: names.isEmpty
-        ? nil : "Not allowed: \(names.joined(separator: ", ")). Turn Filewirl on under Files & Folders in System Settings.")
+        ? nil
+        : "Not allowed: \(names.joined(separator: ", ")). Choose Ask Again to see the macOS prompt, or turn Filewirl off and on under Files & Folders in System Settings.")
     rows["folders"]?.primary.isHidden = folderStatus == .allowed
-    rows["folders"]?.primary.title = folderStatus == .denied ? "Retry" : "Grant Access"
+    rows["folders"]?.primary.title = folderStatus == .denied ? "Ask Again" : "Grant Access"
 
     let login: SetupStatus =
       switch LoginItem.state {
@@ -276,8 +293,16 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate {
     Task.detached {
       // One folder at a time, so each macOS prompt names its folder.
       for (folder, url) in folders {
-        await MainActor.run { folder.markAsked() }
-        _ = ProtectedFolder.probe(url)
+        let askedBefore = await MainActor.run { () -> Bool in
+          let asked = folder.wasAsked()
+          folder.markAsked()
+          return asked
+        }
+        // A folder refused earlier gets a fresh prompt instead of a silent no.
+        if ProtectedFolder.probe(url) == .denied, askedBefore, let id = Bundle.main.bundleIdentifier {
+          ProtectedFolder.askAgain(folder, bundleID: id)
+          _ = ProtectedFolder.probe(url)
+        }
       }
       await MainActor.run { [weak self] in
         self?.rows["folders"]?.primary.isEnabled = true
@@ -296,8 +321,13 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate {
         if LoginItem.state == .requiresApproval { LoginItem.openSettings() }
       }
     } catch {
-      rows["login"]?.set(.off, note: "macOS did not allow this: \(error.localizedDescription) Install Filewirl in Applications and try again.")
-      return
+      // A registration left by an earlier version blocks the new one.
+      try? LoginItem.unregister()
+      if (try? LoginItem.register()) == nil {
+        rows["login"]?.set(.off, note: LoginItem.failureNote(error, appPath: Bundle.main.bundlePath))
+        LoginItem.openSettings()
+        return
+      }
     }
     refresh()
   }

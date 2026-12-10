@@ -4,6 +4,26 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+Version 0.4.0 preview.
+
+### Added
+- Visual previews: PDF pages, Word pages, PowerPoint slides, and other documents as the pages they become.
+- `scripts/test-tool-matrix.py` runs every file tool against every format it reads.
+
+### Changed
+- Each tool offers only the formats it reads and sets other selected files aside.
+- New installs check for a new version once a day; the welcome screen or Settings turns this off.
+- The creator's name in About is highlighted and opens the website's creator section.
+
+### Fixed
+- Extract PDF text, Crop PDF, Convert and Combine documents and Extract media could not choose PDF files.
+- macOS: converting MP4, MOV or M4V from Studio always failed.
+- QuickTime (MOV) movies, including iPhone video, were read as having no picture.
+- Editing tags in an `.ogg` file holding Opus audio was rejected as invalid.
+- macOS setup: folder access that stayed refused after an update can be asked again; start at login recovers from an older registration.
+- Clearer messages when a file has no pictures to extract or uses a video codec the engine can't read.
+- 7Z, BZ2 and XZ files can be dropped on the window.
+
 Version 0.3.1 preview.
 
 - The macOS About box shows the real version; one `VERSION` file drives every manifest.

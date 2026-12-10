@@ -3670,9 +3670,9 @@
         <button class="link" onclick={async()=>{try{await openPage(page as "website");}catch(e){error=message(e);}}}>{label}</button>
       {/each}
     </nav>
-    <p>
+    <p class="about-creator">
       Created by <a
-        href="https://linktr.ee/rohitpulamarasetty"
+        href="https://filewirl.vercel.app/about#creator"
         onclick={async (event) => {
           event.preventDefault();
           try {

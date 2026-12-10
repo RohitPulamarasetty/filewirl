@@ -7,10 +7,11 @@
   import OperationIcon from "./OperationIcon.svelte";
   import MediaPreview from "./MediaPreview.svelte";
   import TextPreview from "./TextPreview.svelte";
+  import DocumentPreview from "./DocumentPreview.svelte";
   import ArchiveTree from "./ArchiveTree.svelte";
   import registry from "./toolRegistry.json";
   import { formatBytes } from "./pdfPages";
-  import { type FileFamily, familyForReport, formatLabel, parseTime } from "./files";
+  import { type FileFamily, extensionsFor, familyForReport, formatLabel, parseTime } from "./files";
 
   type Report = { family: string; format: string; bytes: number; details: [string, string][]; items: string[] };
   export type OpenFile = { id: string; name: string; report: Report };
@@ -55,7 +56,13 @@
   type Tool = (typeof registry)[number] & { output_formats?: string[] };
   const current = $derived((registry as Tool[]).find((t) => t.id === tool));
 
-  let files = $state<OpenFile[]>([]);
+  /** Everything chosen; each tool works only on what it can read. */
+  let opened = $state<OpenFile[]>([]);
+  const readsAll = $derived(!current || current.input_formats.includes("any_regular_file"));
+  const files = $derived(opened.filter((f) => readsAll || current!.input_formats.includes(f.report.format)));
+  const setAside = $derived(opened.filter((f) => !files.includes(f)));
+  /** "PDF" or "DOCX, ODT, RTF": what the open tool reads. */
+  const readsLabel = $derived(readsAll ? "" : current!.input_formats.map((f) => f.toUpperCase()).join(", "));
   let choosing = $state(false);
   let dropHover = $state(0);
   let error = $state("");
@@ -209,6 +216,11 @@
   const videoWriters = ["video-convert", "video-split", "video-merge"];
   /** The media engine is what writes MP3, so its presence means full video tools. */
   const engineReady = $derived(audioOutputs.includes("mp3"));
+  /** Formats macOS's own converter writes because the engine can't. */
+  let systemVideo = $state<string[]>([]);
+  void invoke<string[]>("system_video_outputs").then((list) => { if (Array.isArray(list)) systemVideo = list; }).catch(() => {});
+  /** Whether the engine does this conversion, with all its settings. */
+  const fullVideo = $derived(engineReady && !systemVideo.includes(to));
   /** Formats offered for the current tool, without those this computer can't encode. */
   const targets = $derived(
     (current?.output_formats ?? []).filter(
@@ -431,7 +443,7 @@
       return "Write the length of each part, such as 90 or 1:30.";
     if (tool === "audio-tags" && !Object.keys(tagChanges()).length) return "Change at least one tag.";
     if (tool === "archive-extract" && listing) return "Reading the archive…";
-    if (tool === "video-convert" && engineReady && to !== "gif" && videoQuality === "custom") {
+    if (tool === "video-convert" && fullVideo && to !== "gif" && videoQuality === "custom") {
       const rate = Number(videoBitrate);
       if (!Number.isFinite(rate) || rate < 100 || rate > 100000) return "Enter a bitrate from 100 to 100,000 kbps under Advanced.";
     }
@@ -613,7 +625,7 @@
         }
         break;
       case "video-convert":
-        if (engineReady) {
+        if (fullVideo) {
           o.preset = videoSize;
           if (to !== "gif") {
             // A custom bitrate sets the picture; the sound stays at high quality.
@@ -715,7 +727,7 @@
 
   // Files ---------------------------------------------------------------------------
   function accept(choice: Choice) {
-    files = choice.files;
+    opened = choice.files;
     saved = null;
     sheetName = "";
     previewSheet = "";
@@ -734,7 +746,7 @@
     notices = [];
     status = "Reading your files…";
     try {
-      accept(await invoke<Choice>("choose_documents", { append, extensions: tool === "video-gif-edit" ? ["gif"] : family.extensions }));
+      accept(await invoke<Choice>("choose_documents", { append, extensions: current ? extensionsFor(current.input_formats) : family.extensions }));
     } catch (e) {
       error = explain(e);
       status = "";
@@ -759,7 +771,7 @@
   }
   async function remove(id: string) {
     try {
-      files = await invoke<OpenFile[]>("remove_document", { id });
+      opened = await invoke<OpenFile[]>("remove_document", { id });
       saved = null;
       sheetName = "";
       previewSheet = "";
@@ -770,7 +782,7 @@
   async function clearAll() {
     try {
       await invoke("clear_documents");
-      files = [];
+      opened = [];
       saved = null;
       sheetName = "";
       previewSheet = "";
@@ -787,7 +799,7 @@
     if (from < 0 || to_ < 0 || to_ >= files.length) return;
     const next = [...files];
     next.splice(to_, 0, ...next.splice(from, 1));
-    files = next;
+    opened = [...next, ...setAside];
   }
   /** Every setting back to how the tool opens; the chosen files stay. */
   function resetSettings() {
@@ -908,7 +920,7 @@
   }
 
   onMount(() => {
-    void invoke<OpenFile[]>("file_selection").then((list) => (files = list)).catch(() => {});
+    void invoke<OpenFile[]>("file_selection").then((list) => (opened = list)).catch(() => {});
     drops = new Channel<DropUpdate>();
     drops.onmessage = (update) => {
       if (update.state === "hover") dropHover = Math.max(1, update.count);
@@ -977,7 +989,7 @@
         // The chosen files now have new names; choose them again to continue.
         status = `Renamed ${plural(n, "file")}. Their contents are unchanged.`;
         await invoke("clear_documents").catch(() => {});
-        files = [];
+        opened = [];
       } else status = `${n === 1 ? saved.outputs[0].name : `${n} results`} ready. Originals unchanged.`;
       await tick();
       savedCard?.scrollIntoView({ block: "nearest" });
@@ -1072,12 +1084,17 @@
       (readsSettings.includes(tool) && csvLike) ||
       (tool === "sheet-edit" && (to === "csv" || to === "tsv")) ||
       tool === "text-encoding" || (textTarget && writesText.includes(tool)) ||
-      (tool === "video-convert" && engineReady) ||
+      (tool === "video-convert" && fullVideo) ||
       ["audio-convert", "audio-merge", "video-audio", "qr-create", "batch-rename", "audio-tags", "video-merge", "video-gif-edit"].includes(tool) ||
       (tool === "audio-split" && audioQuality === "custom"),
   );
   // Text preview ------------------------------------------------------------------
-  const textInputs = ["json", "xml", "yaml", "yml", "toml", "txt", "md", "markdown", "html", "csv", "tsv", "rtf", "srt", "vtt", "log", "docx", "docm", "odt", "epub", "pptx", "pptm", "odp"];
+  const textInputs = ["json", "xml", "yaml", "yml", "toml", "txt", "md", "markdown", "html", "csv", "tsv", "rtf", "srt", "vtt", "log", "docx", "docm", "odt", "epub", "pptx", "pptm", "odp", "pdf"];
+  /** Shown as pages or slides rather than as their words. */
+  const layoutInputs = ["pdf", "docx", "docm", "pptx", "pptm", "odt", "odp", "rtf", "epub"];
+  const drawn = (format: string) =>
+    layoutInputs.includes(format) ||
+    (["md", "markdown", "html", "txt"].includes(format) && ["documents", "presentations"].includes(family.id));
   const textOutput = /\.(json|xml|ya?ml|toml|txt|md|html|csv|tsv|sha1|sha256|sha512|md5)$/i;
   let textId = $state("");
   const readable = $derived(
@@ -1090,6 +1107,9 @@
     saved?.outputs.length === 1 && !saved.outputs[0].directory && textOutput.test(saved.outputs[0].name)
       ? saved.outputs[0]
       : null,
+  );
+  const resultDocument = $derived(
+    saved?.outputs.length === 1 && !saved.outputs[0].directory ? saved.outputs.map((o) => ({ ...o, format: /\.(pdf|docx|pptx|odt|rtf)$/i.exec(o.name)?.[1].toLowerCase() ?? "" }))[0] : null,
   );
   const ordered = $derived(["document-merge", "sheet-merge", "csv-merge", "audio-merge", "video-merge"].includes(tool) || (combine && multi));
   const takesFolders = $derived(family.id === "utilities" || tool === "archive-create");
@@ -1111,6 +1131,12 @@
   </section>
   {#if error}<div class="error" role="alert">{error}</div>{/if}
   {#each notices as notice}<div class="error" role="alert">{notice}</div>{/each}
+  {#if setAside.length}
+    <div class="set-aside" role="status">
+      <span>{setAside.length === 1 ? `${setAside[0].name} isn’t` : `${setAside.length} files aren’t`} a format this tool reads ({readsLabel}).</span>
+      {#each setAside.slice(0, 5) as file (file.id)}<button class="text-link" onclick={() => remove(file.id)} disabled={busy || choosing} title="Remove from the list; the file stays on your computer">Remove {file.name}</button>{/each}
+    </div>
+  {/if}
 
   {#if !files.length && tool === "qr-create"}
     <section class="tool-empty pdf-start qr-start" aria-label="Make a QR code">
@@ -1204,9 +1230,12 @@
             {#if readable.length > 1}
               <div class="input-row"><span aria-hidden="true">File</span><ChoiceSelect label="File" value={textFile.id} onchange={(v) => (textId = String(v))} options={[...(readable).map((f) => ({ value: f.id, label: f.name }))]} /></div>
             {/if}
-            <TextPreview id={textFile.id} name={textFile.name} prose={["docx", "docm", "odt", "rtf", "epub", "pptx", "pptm", "odp"].includes(textFile.report.format)} />
-            {#if ["docx", "docm", "odt", "rtf", "epub", "pptx", "pptm", "odp"].includes(textFile.report.format)}
-              <p class="help">Words only. Layout, pictures and fonts are not shown.</p>
+            {#if drawn(textFile.report.format)}
+              {#key textFile.id}
+                <DocumentPreview id={textFile.id} name={textFile.name} format={textFile.report.format} password={textFile.report.format === "pdf" ? password : ""} />
+              {/key}
+            {:else}
+              <TextPreview id={textFile.id} name={textFile.name} />
             {/if}
           </div>
         {/if}
@@ -1397,7 +1426,7 @@
               <label class="input-row">End<input placeholder="End" bind:value={end} inputmode="decimal" /></label>
             </div>
           {/if}
-          {#if tool === "video-convert" && engineReady}
+          {#if tool === "video-convert" && fullVideo}
             {#if to !== "gif"}
               <div class="input-row"><span aria-hidden="true">Quality</span><ChoiceSelect label="Quality" bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") advancedOpen = true; }} options={[{ value: "smaller", label: "Smaller file" }, { value: "balanced", label: "Balanced" }, { value: "high", label: "High quality" }, { value: "custom", label: "Custom bitrate" }]} /></div>
               <label class="check-row"><input type="checkbox" bind:checked={videoMute} /> Remove sound</label>
@@ -1416,7 +1445,7 @@
             {#if frameMode === "many"}<label class="input-row">Pictures per second<input type="number" min="1" max="30" bind:value={framesPerSecond} /></label>{/if}
             <div class="input-row"><span aria-hidden="true">Size</span><ChoiceSelect label="Size" bind:value={videoSize} options={[{ value: "best", label: "Keep original" }, ...(["1080p", "720p", "480p"]).map((size) => ({ value: size, label: `Up to ${size}` }))]} /></div>
           {/if}
-          {#if tool === "video-convert" && !engineReady}
+          {#if tool === "video-convert" && !fullVideo}
             <div class="input-row"><span aria-hidden="true">Quality</span><ChoiceSelect label="Quality" bind:value={preset} options={[{ value: "2160p", label: "4K (H.264)" }, { value: "1080p", label: "1080p (H.264)" }, { value: "720p", label: "720p (H.264)" }, { value: "540p", label: "540p (H.264)" }, { value: "480p", label: "480p (H.264)" }, { value: "hevc-1080p", label: "1080p HEVC (smaller)" }, { value: "hevc-2160p", label: "4K HEVC (smaller)" }, { value: "hevc-best", label: "Best HEVC" }, { value: "best", label: "Best quality" }, { value: "medium", label: "Medium quality" }, { value: "small", label: "Smallest file" }, ...(to === "mov" ? [{ value: "prores", label: "ProRes 422" }] : [])]} /></div>
             <p class="help">Sizes are limits: a video is never enlarged.</p>
           {/if}
@@ -1515,10 +1544,10 @@
           {#if tool === "text-encoding" || (textTarget && writesText.includes(tool))}
             <div class="input-row"><span aria-hidden="true">Line endings</span><ChoiceSelect label="Line endings" bind:value={lineEndings} options={[{ value: "lf", label: "macOS and Linux (LF)" }, { value: "crlf", label: "Windows (CRLF)" }, ...(tool === "text-encoding" ? [{ value: "keep", label: "Keep" }] : [])]} /></div>
           {/if}
-          {#if (tool === "video-convert" && engineReady) || tool === "video-merge"}
+          {#if (tool === "video-convert" && fullVideo) || tool === "video-merge"}
               <div class="input-row"><span aria-hidden="true">Frame rate</span><ChoiceSelect label="Frame rate" bind:value={videoFps} options={[{ value: "keep", label: to === "gif" ? "12 per second" : tool === "video-merge" ? "Same as the first video" : "Keep original" }, ...([10, 15, 24, 30, 60]).map((rate) => ({ value: String(rate), label: `${rate} per second` }))]} /></div>
           {/if}
-          {#if tool === "video-convert" && engineReady}
+          {#if tool === "video-convert" && fullVideo}
               {#if to !== "gif"}
                 {#if videoQuality === "custom"}<label class="input-row">Bitrate (kbps)<input bind:value={videoBitrate} inputmode="numeric" placeholder="Such as 4000" /></label>{/if}
                 <p class="help">The codec follows the format you save as. The result lists the codecs that were written.</p>
@@ -1603,7 +1632,9 @@
                 <MediaPreview id={resultMedia.id} name={resultMedia.name} video={resultMedia.video} picture={resultMedia.picture} mode="result" {active} />
               {/key}
             {/if}
-            {#if resultText}<TextPreview id={resultText.id} name={resultText.name} />{/if}
+            {#if resultDocument?.format}
+              {#key resultDocument.id}<DocumentPreview id={resultDocument.id} name={resultDocument.name} format={resultDocument.format} />{/key}
+            {:else if resultText}<TextPreview id={resultText.id} name={resultText.name} />{/if}
             {#each saved.notices as notice}<p class="help">{notice}</p>{/each}
             {#if saved.preview?.length && (tool === "duplicates" || tool === "archive-test")}
               <ul class="files-results duplicates-list">{#each saved.preview.slice(0, 100) as [file, note]}<li><span>{file}</span><small>{note}</small></li>{/each}</ul>
@@ -1625,3 +1656,7 @@
   {/if}
 {/if}
 <p class="pdf-status" role="status" aria-live="polite">{status}</p>
+
+<style>
+  .set-aside { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; color: var(--muted); }
+</style>

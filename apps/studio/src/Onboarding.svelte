@@ -24,9 +24,9 @@
   });
 
   function done(start: boolean) {
-    // Turning the box on never turns off a choice made in Settings.
-    if (start && notify && updates.mode === "off") setUpdateMode("notify");
     finishWelcome();
+    // The box decides only on or off; downloading automatically stays as chosen.
+    if (start) setUpdateMode(!notify ? "off" : updates.mode === "off" ? "notify" : updates.mode);
   }
 </script>
 
@@ -41,7 +41,7 @@
   <p class="lede">All your file tools in one app, working on this computer.</p>
   <ol class="points">
     <li><strong>What it does.</strong> Convert, resize, merge, split and tidy images, PDFs, documents, sheets, data, archives, audio and video. Describe a task, like “heic to jpg”, and Filewirl suggests the tool.</li>
-    <li><strong>Private by design.</strong> Files are processed offline and never uploaded. No account, no tracking. The only network use is an update check, and only if you allow it.</li>
+    <li><strong>Private by design.</strong> Files are processed offline and never uploaded. No account, no tracking. The only network use is an update check, which you can turn off below.</li>
     <li><strong>Where results go.</strong> New files are saved beside your originals unless you pick a folder in a tool. Originals are never changed, and a taken name gets a number instead of being replaced.</li>
     <li><strong>Opening files.</strong> Drop them on the window, choose them from Home, use {isMac ? "Open With in Finder" : "Open With in your file manager"}, or press <kbd>{modKey}</kbd><kbd>K</kbd> to search for a tool.</li>
   </ol>

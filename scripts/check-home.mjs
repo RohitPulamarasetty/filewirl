@@ -208,7 +208,7 @@ try {
       if (width >= 900) {
         await page.getByRole("button", { name: "About Filewirl", exact: true }).first().click();
         const author = page.getByRole("dialog").getByRole("link", { name: "Rohit Kumar Pulamarasetty", exact: true });
-        assert.equal(await author.getAttribute("href"), "https://linktr.ee/rohitpulamarasetty");
+        assert.equal(await author.getAttribute("href"), "https://filewirl.vercel.app/about#creator");
         const url = page.url();
         await author.click();
         assert.equal(page.url(), url);

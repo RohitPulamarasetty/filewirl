@@ -35,7 +35,7 @@ pub use sheet::{TablePreview, table_preview};
 pub use table_edit::{Filter as TableFilter, Rename as TableRename, Sort as TableSort, TableEdit};
 mod utilities;
 mod video;
-pub use video::video_outputs_with;
+pub use video::{system_video_outputs_with, video_outputs_with};
 mod video_mute;
 
 pub use media::{
@@ -457,9 +457,9 @@ pub fn family(format: &str) -> FileFamily {
 pub const OPEN_EXTENSIONS: &[&str] = &[
     "docx", "docm", "odt", "rtf", "md", "markdown", "txt", "text", "log", "srt", "html", "htm",
     "epub", "xlsx", "xlsm", "xlsb", "xls", "ods", "pptx", "pptm", "odp", "csv", "tsv", "json",
-    "jsonl", "ndjson", "yaml", "yml", "toml", "xml", "zip", "tar", "gz", "tgz", "mp3", "m4a",
-    "aac", "wav", "flac", "ogg", "aiff", "aif", "caf", "mp4", "mov", "m4v", "mkv", "webm", "3gp",
-    "avi", "b64", "base64", "opus",
+    "jsonl", "ndjson", "yaml", "yml", "toml", "xml", "zip", "tar", "gz", "tgz", "7z", "bz2", "xz",
+    "mp3", "m4a", "aac", "wav", "flac", "ogg", "aiff", "aif", "caf", "mp4", "mov", "m4v", "mkv",
+    "webm", "3gp", "avi", "b64", "base64", "opus",
 ];
 
 /// What each file tool reads and can save, for discovery. The engines check

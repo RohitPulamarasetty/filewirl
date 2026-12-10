@@ -445,7 +445,10 @@ pub(crate) fn tags(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Er
                 lost.join(", ")
             )));
         }
-        if format != "opus" {
+        // An .ogg file may hold Opus, which only the engine decodes.
+        if format == "ogg" {
+            run_engine(staged.path(), &[], None, ctx.cancel).map_err(|_| Error::InvalidOutput)?;
+        } else if format != "opus" {
             verify_audio(staged.path())?;
         }
         let name = if total == 1 {

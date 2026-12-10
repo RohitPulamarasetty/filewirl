@@ -103,9 +103,9 @@ by the build configuration elsewhere). Updating never edits those stores.
 Settings → Updates has three choices, saved in the same local settings store
 as the rest of Studio's preferences (`filewirl-update-mode`):
 
-- **Off** (default): Filewirl never contacts GitHub unless *Check for updates*
-  is pressed. The earlier "check automatically" switch maps to *Tell me*.
-- **Tell me**: at most one check a day, and a notice on Home when a version is
+- **Off**: Filewirl never contacts GitHub unless *Check for updates* is
+  pressed. A choice of Off made in an earlier version is kept.
+- **Tell me** (default for new installs, offered on the welcome screen): at most one check a day, and a notice on Home when a version is
   out. Nothing is downloaded.
 - **Download automatically**: also downloads and verifies the update and
   installs it at the next quit.

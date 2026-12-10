@@ -26,7 +26,7 @@ one. It does not touch macOS (that needs Apple's program) or Linux (no warning).
 | Built from source in a verifiable way, by CI | `.github/workflows/desktop-packages.yml` builds the NSIS installer on a GitHub-hosted runner |
 | Installer provides uninstall | NSIS installer registers an uninstaller (current-user install) |
 | Product name and version consistent | Product name "Filewirl Studio"; version from the single `VERSION` file |
-| Privacy: no data sent to unspecified systems | Update checks are off by default and only contact GitHub's public releases API when the person presses *Check for updates* or turns a notification option on. No analytics |
+| Privacy: no data sent to unspecified systems | Update checks only contact GitHub's public releases API, at most once a day; the welcome screen and Settings turn them off. No analytics |
 | Sign only own code | Yes |
 
 ## Gaps to decide before applying
