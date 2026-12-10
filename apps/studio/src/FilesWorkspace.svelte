@@ -1421,7 +1421,7 @@
           {/if}
           {#if tool === "video-split" || tool === "video-merge"}
             <div class="input-row"><span aria-hidden="true">Quality</span><ChoiceSelect label="Quality" bind:value={videoQuality} options={[{ value: "smaller", label: "Smaller file" }, { value: "balanced", label: "Balanced" }, { value: "high", label: "High quality" }]} /></div>
-            <label class="check-row"><input type="checkbox" bind:checked={videoMute} /> Remove sound</label>
+            <label class="check"><input type="checkbox" bind:checked={videoMute} /> Remove sound</label>
             <div class="input-row"><span aria-hidden="true">Resolution</span><ChoiceSelect label="Resolution" bind:value={videoSize} options={[{ value: "best", label: tool === "video-merge" ? "Same as the first video" : "Keep original" }, ...(["2160p", "1080p", "720p", "480p"]).map((size) => ({ value: size, label: `Up to ${size === "2160p" ? "4K" : size}` }))]} /></div>
             {#if tool === "video-merge"}<p class="help">Videos are fitted into the first one’s shape, with black bars where they differ.</p>{/if}
           {/if}
@@ -1442,7 +1442,7 @@
           {#if tool === "video-convert" && fullVideo}
             {#if to !== "gif"}
               <div class="input-row"><span aria-hidden="true">Quality</span><ChoiceSelect label="Quality" bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") advancedOpen = true; }} options={[{ value: "smaller", label: "Smaller file" }, { value: "balanced", label: "Balanced" }, { value: "high", label: "High quality" }, { value: "custom", label: "Custom bitrate" }]} /></div>
-              <label class="check-row"><input type="checkbox" bind:checked={videoMute} /> Remove sound</label>
+              <label class="check"><input type="checkbox" bind:checked={videoMute} /> Remove sound</label>
             {:else}
               <p class="help">GIFs are saved up to 480p at 12 frames per second unless you change it under Advanced.</p>
             {/if}
@@ -1664,6 +1664,7 @@
                   <li><span>{output.name}</span><button onclick={() => access("open_result", output.id)}>Open</button><button onclick={() => access("reveal_result", output.id)}>Show</button></li>
                 {/each}
               </ul>
+              {#if saved.outputs.length > 50}<p class="help">And {saved.outputs.length - 50} more, saved in the same place.</p>{/if}
             {/if}
           </div>
         {/if}
