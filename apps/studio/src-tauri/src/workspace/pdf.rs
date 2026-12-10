@@ -494,7 +494,7 @@ pub(super) async fn save_pdf(
     }
     let id = Uuid::new_v4().to_string();
     let name = file_name(&done.output);
-    inner.outputs.insert(id.clone(), done.output);
+    inner.remember_output(id.clone(), done.output);
     Ok(PdfToolSaved {
         id,
         name,
