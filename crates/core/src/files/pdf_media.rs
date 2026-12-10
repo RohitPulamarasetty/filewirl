@@ -160,6 +160,10 @@ fn picture(doc: &Document, stream: &Stream) -> Option<Picture> {
             *v = if (*v == 0) != flipped { 0 } else { 255 };
         }
     }
+    // /Decode can remap each channel, most often to store a negative.
+    if !image_mask && !matches!(space, Space::Indexed { .. }) {
+        decode(doc, stream, space.components() as usize, &mut pixels);
+    }
     let rgb_or_gray = space.expand(&pixels)?;
     let alpha = stream
         .dict
@@ -197,6 +201,30 @@ fn picture(doc: &Document, stream: &Stream) -> Option<Picture> {
         )
         .ok()?;
     Some(Picture { ext: "png", bytes })
+}
+
+fn decode(doc: &Document, stream: &Stream, components: usize, pixels: &mut [u8]) {
+    let Some(ranges) = stream
+        .dict
+        .get_deref(b"Decode", doc)
+        .ok()
+        .and_then(|o| o.as_array().ok())
+        .and_then(|a| {
+            a.iter()
+                .map(|v| v.as_float().ok())
+                .collect::<Option<Vec<f32>>>()
+        })
+        .filter(|a| a.len() == components * 2)
+    else {
+        return;
+    };
+    for (i, v) in pixels.iter_mut().enumerate() {
+        let c = i % components;
+        let (low, high) = (ranges[c * 2], ranges[c * 2 + 1]);
+        *v = ((low + f32::from(*v) / 255.0 * (high - low)) * 255.0)
+            .round()
+            .clamp(0.0, 255.0) as u8;
+    }
 }
 
 fn soft_mask(doc: &Document, mask: &Stream, width: u64, height: u64) -> Option<Vec<u8>> {
