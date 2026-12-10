@@ -156,6 +156,14 @@ try {
   await open("Convert video", "mkv");
   assert.deepEqual(await offeredOptions(saveAs), ["webm", "mkv", "gif"]);
   await settings.getByText("can be saved only from MP4, MOV or M4V").waitFor();
+  // A file the tool can't read is named in a notice inside the page's margins.
+  await page.evaluate(() => (window.__format = "csv"));
+  await page.getByRole("button", { name: "+ Add files" }).click();
+  const notice = page.locator(".set-aside");
+  await notice.waitFor();
+  const [box, title] = [await notice.boundingBox(), await page.locator("section.heading:visible .heading-icon").boundingBox()];
+  assert.ok(Math.abs(box.x - title.x) <= 4, `notice starts at ${box.x}, the page at ${title.x}`);
+  await open("Convert video", "mkv");
   const preview = page.getByRole("group", { name: "Preview of one.mkv" });
   await preview.getByText("no still frame could be made").waitFor();
   const trimStart = preview.getByRole("slider", { name: "Trim start" });
