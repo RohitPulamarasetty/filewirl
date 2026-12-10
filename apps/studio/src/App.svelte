@@ -642,7 +642,7 @@
   /** How a tool opens: other tools' edits are switched off. */
   function applyToolDefaults(id: string) {
     resize=false;cropping=false;redacting=false;redactSelected=null;rotate=0;flipH=false;flipV=false;
-    adjusting=false;canvasEnabled=false;borderEnabled=false;textWatermarkEnabled=false;imageWatermarkEnabled=false;
+    adjusting=false;canvasEnabled=false;borderEnabled=false;textWatermarkEnabled=false;imageWatermarkEnabled=false;dpiEnabled=false;dpi=300;
     metadataPolicy={authorship:false,camera:false,capture_time:false,location:false};metadataOpen=false;paletteOpen=false;
     format="webp";webpChosen=false;webpCompression=photoSelection?"lossy":"lossless";if(photoSelection)webpQuality=80;targetEnabled=false;allowDownscale=false;colourPolicy="preserve";
     moreEditsOpen=false;
@@ -675,8 +675,6 @@
     restoreSettings(initialSettings);
     outputFolder = folder;
     outputMode = mode;
-    dpiEnabled = false;
-    dpi = 300;
     redactStyle = "pixelate";
     redactStrength = 50;
     applyToolDefaults(imageToolId);
@@ -1656,6 +1654,8 @@
       webpCompression,
       webpQuality,
       pngCompression,
+      dpiEnabled,
+      dpi,
       gifAlpha,
       gifCutoff,
       iconSizes,
@@ -1733,6 +1733,8 @@
     webpChosen = true;
     webpQuality = v.webpQuality;
     pngCompression = v.pngCompression;
+    dpiEnabled = v.dpiEnabled ?? false;
+    dpi = v.dpi ?? 300;
     gifAlpha = v.gifAlpha;
     gifCutoff = v.gifCutoff;
     iconSizes = v.iconSizes;
