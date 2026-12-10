@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
@@ -11,7 +12,8 @@
   type Tile = { row: number; column: number; x: number; y: number; width: number; height: number };
   type Plan = { width: number; height: number; columns: number; rows: number; tiles: Tile[] };
   type Saved = { id: string; name: string; tiles: number; columns: number; rows: number; bytes: number };
-  let { files, onchoose, onclear, onsaved, active = true, busy = $bindable(false), preset } = $props<{
+  let { files, onchoose, onclear, onsaved, active = true, busy = $bindable(false), preset, hovering = false } = $props<{
+    hovering?: boolean;
     files: FileItem[];
     /** Empties the selection; files on disk are untouched. */
     onclear?: () => void;
@@ -160,12 +162,9 @@
 </section>
 
 {#if !file}
-  <section class="combine-empty">
-    <div class="combine-empty-art split-art" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-    <h2>Drop an image to split</h2>
-    <p>JPEG, PNG, WebP, TIFF, BMP, ICO, GIF or SVG. Your original stays untouched.</p>
-    <button class="choose" onclick={() => onchoose(false)}>Choose image</button>
-  </section>
+  <DropStart icon="split" title="Drop an image to split" label="Choose an image" {hovering} note="JPEG · PNG · WebP · TIFF · BMP · ICO · GIF · SVG">
+    {#snippet actions()}<button class="choose" onclick={() => onchoose(false)}>Choose image</button>{/snippet}
+  </DropStart>
 {:else}
   <div class="combine-workspace split-workspace">
     <section class="combine-preview" aria-label="Tile preview">

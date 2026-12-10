@@ -67,7 +67,9 @@ pub(crate) fn parse(xml: &str) -> Result<Document<'_>, Error> {
         xml,
         ParsingOptions {
             allow_dtd: false,
-            nodes_limit: 50_000_000,
+            // Far above real documents; a repeated-tag bomb stops here instead
+            // of taking gigabytes.
+            nodes_limit: 8_000_000,
             ..ParsingOptions::default()
         },
     )

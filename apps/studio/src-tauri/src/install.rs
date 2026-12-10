@@ -135,10 +135,14 @@ pub fn check_package(path: &Path, name: &str, platform: &str) -> Result<(), &'st
 #[cfg(unix)]
 pub const SWAP_SCRIPT: &str = r#"#!/bin/sh
 pid=$1; cur=$2; new=$3; bak=$4; relaunch=$5
+opener=${FILEWIRL_OPEN:-open}
+studio="$cur/Contents/Resources/Filewirl Studio.app"
 reopen() {
   [ "$relaunch" = 1 ] || return 0
   if [ -d "$cur" ]; then
-    command -v open >/dev/null 2>&1 && open "$cur"
+    command -v "$opener" >/dev/null 2>&1 || return 0
+    "$opener" "$cur"
+    [ -d "$studio" ] && "$opener" "$studio"
   else
     nohup "$cur" >/dev/null 2>&1 &
   fi
@@ -153,8 +157,30 @@ tmp="$cur.update"
 [ -e "$bak" ] || [ -e "$tmp" ] && fail 4
 if command -v ditto >/dev/null 2>&1; then ditto "$new" "$tmp"; else cp -Rp "$new" "$tmp"; fi || { rm -rf "$tmp"; fail 5; }
 mv "$cur" "$bak" || { rm -rf "$tmp"; fail 6; }
+# The macOS menu bar app keeps running the old version until it is restarted.
+# It is left to finish a conversion first, and not reopened if it was quit.
+restart_host() {
+  host="$cur/Contents/MacOS/Filewirl"
+  [ -f "$host" ] || return 0
+  old=$(ps -axo pid=,comm= | want="$host" awk '{p=$1; sub(/^ *[0-9]+ +/, ""); if ($0 == ENVIRON["want"]) {print p; exit}}')
+  [ -n "$old" ] || return 0
+  sleep 2
+  n=0
+  while pgrep -P "$old" >/dev/null 2>&1; do
+    n=$((n+1)); [ "$n" -gt 600 ] && return 0
+    sleep 1
+  done
+  kill "$old" 2>/dev/null || return 0
+  n=0
+  while kill -0 "$old" 2>/dev/null; do
+    n=$((n+1)); [ "$n" -gt 100 ] && return 0
+    sleep 0.1
+  done
+  [ "$relaunch" = 1 ] || "$opener" -g "$cur"
+}
 if mv "$tmp" "$cur"; then
   rm -rf "$bak"
+  restart_host
   reopen
   exit 0
 fi
@@ -507,6 +533,56 @@ mod tests {
             assert_eq!(fs::read_to_string(&cur).unwrap(), "new");
             assert_ne!(cur.metadata().unwrap().permissions().mode() & 0o111, 0);
             assert!(!bak.exists());
+        }
+
+        #[cfg(target_os = "macos")]
+        #[test]
+        fn swap_restarts_a_running_menu_bar_app_and_reopens_studio() {
+            use std::os::unix::fs::PermissionsExt;
+            let temp = tempfile::tempdir().unwrap();
+            let root = temp.path().canonicalize().unwrap();
+            let cur = bundle(&root, "Filewirl.app", "old");
+            let new = bundle(&root.join("s"), "Filewirl.app", "new");
+            fs::create_dir_all(new.join("Contents/Resources/Filewirl Studio.app")).unwrap();
+            for app in [&cur, &new] {
+                fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
+                std::os::unix::fs::symlink("/bin/sleep", app.join("Contents/MacOS/Filewirl"))
+                    .unwrap();
+            }
+            let mut host = Command::new(cur.join("Contents/MacOS/Filewirl"))
+                .arg("60")
+                .spawn()
+                .unwrap();
+            let opened = root.join("opened");
+            let opener = root.join("opener.sh");
+            fs::write(
+                &opener,
+                "#!/bin/sh\necho \"$*\" >> \"$(dirname \"$0\")/opened\"\n",
+            )
+            .unwrap();
+            fs::set_permissions(&opener, fs::Permissions::from_mode(0o755)).unwrap();
+            let script = root.join("swap.sh");
+            fs::write(&script, SWAP_SCRIPT).unwrap();
+            // Reaps the stand-in as soon as it is stopped, as launchd would.
+            let stopped = std::thread::spawn(move || host.wait().unwrap());
+            let status = Command::new("/bin/sh")
+                .arg(&script)
+                .arg(dead_pid())
+                .args([&cur, &new, &root.join(".bak")])
+                .arg("1")
+                .env("FILEWIRL_OPEN", &opener)
+                .status()
+                .unwrap();
+            assert!(status.success());
+            assert!(
+                !stopped.join().unwrap().success(),
+                "the old app was stopped"
+            );
+            let cur = cur.display();
+            assert_eq!(
+                fs::read_to_string(opened).unwrap(),
+                format!("{cur}\n{cur}/Contents/Resources/Filewirl Studio.app\n")
+            );
         }
 
         #[test]

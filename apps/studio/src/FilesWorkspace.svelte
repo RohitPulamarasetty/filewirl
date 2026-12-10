@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import { ask } from "./dialog.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
@@ -318,7 +319,8 @@
   function editOptions() {
     const e: Record<string, unknown> = {};
     const kept = editColumns.map((_, i) => i).filter((i) => !hiddenCols.includes(i));
-    if (hiddenCols.length) e.columns = kept.map((i) => `#${i + 1}`);
+    // Named by what to leave out: the editor lists only the first columns.
+    if (hiddenCols.length) e.drop_columns = hiddenCols.map((i) => `#${i + 1}`);
     const rn = kept.flatMap((i, n) => (renames[i]?.trim() && renames[i].trim() !== editColumns[i] ? [{ from: `#${n + 1}`, to: renames[i].trim() }] : []));
     if (rn.length) e.rename = rn;
     if (edFind) {
@@ -428,7 +430,7 @@
     if (tool === "batch-rename" && renameProblem) return renameProblem;
     if (tool === "sheet-edit" && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1 && !sheetName)
       return "Choose the sheet to edit.";
-    if (tool === "sheet-edit" && editColumns.length && hiddenCols.length >= editColumns.length) return "Keep at least one column.";
+    if (tool === "sheet-edit" && editColumns.length && hiddenCols.length >= (tablePreview?.total_columns ?? editColumns.length)) return "Keep at least one column.";
     if (lockable && protect && !password) return "Enter a password, or turn protection off.";
     if (lockable && protect && password !== confirmPassword) return "The passwords don’t match.";
     if (startSeconds === "invalid" || endSeconds === "invalid") return "Write times as seconds or minutes:seconds, such as 1:30.";
@@ -1170,18 +1172,12 @@
       </div>
     </section>
   {:else if !files.length}
-    <section class="tool-empty pdf-start" class:hovering={dropHover} aria-label="Choose files">
-      <div class="empty-drop">
-        <OperationIcon kind={current.icon} size={64} />
-        <h2>{dropHover ? "Drop to add" : "Drop files here"}</h2>
-        <p>or choose from your computer. Everything happens offline, and originals are never changed.</p>
-        <div class="empty-actions">
-          <button class="choose" onclick={() => choose(false)} disabled={choosing}>{choosing ? "Reading…" : "Choose files"}</button>
-          {#if takesFolders}<button class="choose secondary" onclick={() => chooseFolder(false)} disabled={choosing}>Choose a folder</button>{/if}
-        </div>
-        <small>Opens {current.input_formats.includes("any_regular_file") ? "any file" : current.input_formats.map((f) => f.toUpperCase()).join(", ")}</small>
-      </div>
-    </section>
+    <DropStart icon={current.icon} title="Drop files here" label="Choose files" hovering={!!dropHover} note={`Opens ${current.input_formats.includes("any_regular_file") ? "any file" : current.input_formats.map((f) => f.toUpperCase()).join(", ")}`}>
+      {#snippet actions()}
+        <button class="choose" onclick={() => choose(false)} disabled={choosing}>{choosing ? "Reading…" : "Choose files"}</button>
+        {#if takesFolders}<button class="choose secondary" onclick={() => chooseFolder(false)} disabled={choosing}>Choose a folder</button>{/if}
+      {/snippet}
+    </DropStart>
   {:else}
     <div class="pdf-tools files-tools" class:hovering={dropHover}>
       {#if dropHover}<div class="pdf-drop-veil" aria-hidden="true"><span>Drop to add {dropHover > 1 ? `${dropHover} files` : "the file"}</span></div>{/if}

@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var setup: SetupWindowController?
   private var ready = false
   private var pendingSettings = false
+  private var settingsLinkAt = Date.distantPast
   private var smokeResults: [ConvertedFile] = []
 
   func applicationWillFinishLaunching(_ notification: Notification) {
@@ -33,6 +34,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   @objc private func handleSettingsURL(_ event: NSAppleEventDescriptor, withReplyEvent reply: NSAppleEventDescriptor) {
     guard let value = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
       let url = URL(string: value), isWirlSettingsLink(url) else { return }
+    openSettingsLink()
+  }
+  private func openSettingsLink() {
+    settingsLinkAt = Date()
     requestSettings()
   }
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -104,10 +109,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
   }
   func application(_ application: NSApplication, open urls: [URL]) {
-    if urls.contains(where: isWirlSettingsLink) { requestSettings() }
+    if urls.contains(where: isWirlSettingsLink) { openSettingsLink() }
   }
+  /// Opening Filewirl again brings up Studio. Setup comes first, and a Wirl
+  /// settings link (which may arrive with the reopen) still shows Settings.
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-    requestSettings()
+    guard ready, studioURL != nil, setup == nil,
+      UserDefaults.standard.bool(forKey: SetupWindowController.completedKey)
+    else {
+      requestSettings()
+      return true
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+      if Date().timeIntervalSince(self.settingsLinkAt) > 1 { self.openStudio() }
+    }
     return true
   }
   private func requestSettings() {
@@ -122,15 +137,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
   private func buildMenu() {
     let menu = NSMenu()
+    if studioURL != nil {
+      let value = NSMenuItem(title: "Open Studio", action: #selector(openStudio), keyEquivalent: "")
+      value.target = self
+      menu.addItem(value)
+    }
     for (title, selector, key) in [
       ("Choose images…", #selector(chooseFiles), "o"), ("About Filewirl", #selector(about), ""),
     ] {
       let value = NSMenuItem(title: title, action: selector, keyEquivalent: key)
-      value.target = self
-      menu.addItem(value)
-    }
-    if studioURL != nil {
-      let value = NSMenuItem(title: "Open Studio", action: #selector(openStudio), keyEquivalent: "")
       value.target = self
       menu.addItem(value)
     }
@@ -879,7 +894,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
   }
   @objc private func quit() { NSApp.terminate(nil) }
+  /// Filewirl is one app to the person, so quitting it quits Studio too.
+  /// Studio stops its own running job cleanly. Automated runs leave it alone.
+  private func quitStudio() {
+    guard let studioURL, let identifier = Bundle(url: studioURL)?.bundleIdentifier,
+      !CommandLine.arguments.contains("--smoke"), argument("--studio-smoke") == nil
+    else { return }
+    let mine = studioURL.resolvingSymlinksInPath().path
+    for studio in NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
+    where studio.bundleURL?.resolvingSymlinksInPath().path == mine {
+      studio.terminate()
+    }
+  }
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    quitStudio()
     if busy {
       quitAfterJob = true
       cancel()

@@ -65,7 +65,7 @@ fn outcome(from: usize) {
 }
 
 /// The old build turns on automatic updates and lets the real interface do the
-/// rest; the new build reports what survived. Both then close or restart.
+/// rest; the new build reports what survived. Both then quit or restart.
 pub fn start(app: AppHandle, failed_before: bool) {
     trace("start");
     std::thread::spawn(move || {
@@ -101,8 +101,8 @@ pub fn start(app: AppHandle, failed_before: bool) {
             );
             trace(&format!("settings {}", kept.unwrap_or_default()));
         }
-        if let Some(window) = app.get_webview_window("studio") {
-            let _ = window.close();
-        }
+        // Quit, as the tray menu does: closing the window would only hide it
+        // where there is a tray.
+        app.exit(0);
     });
 }

@@ -4,6 +4,25 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+Not yet released.
+
+### Added
+- Windows and Linux: closing the window keeps Filewirl in the tray.
+- A component inventory (`assets/licenses/sbom.cdx.json`) and an automated licence check.
+
+### Changed
+- Closing Studio no longer cancels a job that is writing files; quitting still does. Quit Filewirl on macOS also quits Studio.
+- Every tool shows the same upload screen.
+- AVIF saving is about a quarter faster.
+- Update downloads resume after a dropped connection and no longer have a 15-minute limit.
+
+### Fixed
+- Creating an archive from a folder flattened it; the table editor could drop columns it had not shown.
+- Unpacked files lost the system's downloaded-file mark; names Windows cannot store are now made safe.
+- Windows and Linux installers were missing three third-party notice files.
+- Image tools said "Release to add your images" when nothing was being dragged.
+- macOS: the menu bar app kept running the old version after an in-app update.
+
 Version 0.4.1 preview.
 
 ### Added

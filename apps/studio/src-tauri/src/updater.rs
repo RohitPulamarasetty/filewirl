@@ -399,38 +399,73 @@ fn wait_unless_cancelled(
     }
 }
 
+/// Downloads into `to`, resuming after a dropped connection. A slow link is
+/// fine; only a stalled one is given up. The signature check afterwards covers
+/// every byte, however many attempts it took.
 fn run_curl_download(url: &str, to: &Path, cancel: &AtomicBool) -> Result<(), UpdateError> {
-    let mut child = curl_command()
-        .args([
-            "--silent",
-            "--show-error",
-            "--fail",
-            "--location",
-            "--proto",
-            PROTOCOLS,
-            "--proto-redir",
-            PROTOCOLS,
-            "--max-time",
-            "900",
-            "--max-filesize",
-            &MAX_ARCHIVE_BYTES.to_string(),
-            "--user-agent",
-            "Filewirl-update",
-            "--output",
-        ])
-        .arg(to)
-        .arg(url)
-        .spawn()
-        .map_err(|e| UpdateError::Staging(e.to_string()))?;
-    let status = wait_unless_cancelled(&mut child, cancel)?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(UpdateError::Staging(
-            "the download did not finish. Check your internet connection and try again.".into(),
-        ))
-    }
+    download_over(PROTOCOLS, url, to, cancel)
 }
+
+fn download_over(
+    protocols: &str,
+    url: &str,
+    to: &Path,
+    cancel: &AtomicBool,
+) -> Result<(), UpdateError> {
+    for attempt in 1..=DOWNLOAD_ATTEMPTS {
+        let mut child = curl_command()
+            .args([
+                "--silent",
+                "--show-error",
+                "--fail",
+                "--location",
+                "--proto",
+                protocols,
+                "--proto-redir",
+                protocols,
+                "--connect-timeout",
+                "30",
+                "--speed-limit",
+                "1000",
+                "--speed-time",
+                "60",
+                "--max-time",
+                "3600",
+                "--max-filesize",
+                &MAX_ARCHIVE_BYTES.to_string(),
+                "--user-agent",
+                "Filewirl-update",
+                "--continue-at",
+                "-",
+                "--output",
+            ])
+            .arg(to)
+            .arg(url)
+            .spawn()
+            .map_err(|e| UpdateError::Staging(e.to_string()))?;
+        let status = wait_unless_cancelled(&mut child, cancel)?;
+        if status.success() {
+            return Ok(());
+        }
+        // 33 and 36: the server would not continue, so start over.
+        if matches!(status.code(), Some(33 | 36)) {
+            let _ = fs::remove_file(to);
+        }
+        if attempt < DOWNLOAD_ATTEMPTS {
+            for _ in 0..20 * attempt {
+                if cancel.load(Ordering::Acquire) {
+                    return Err(UpdateError::Cancelled);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        }
+    }
+    Err(UpdateError::Staging(
+        "the download did not finish. Check your internet connection and try again.".into(),
+    ))
+}
+
+const DOWNLOAD_ATTEMPTS: u32 = 4;
 
 #[cfg(target_os = "macos")]
 fn plist_value(plist: &Path, key: &str) -> Option<String> {
@@ -748,6 +783,78 @@ pub fn discard_update(state: State<'_, Updater>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Serves one canned reply per connection, then stops. Returns the URL and
+    /// the Range header each request carried.
+    fn serve(replies: Vec<Vec<u8>>) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/update.bin", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            replies
+                .into_iter()
+                .map(|reply| {
+                    let (mut socket, _) = listener.accept().unwrap();
+                    let mut range = String::new();
+                    for line in BufReader::new(&socket).lines() {
+                        let line = line.unwrap();
+                        if line.is_empty() {
+                            break;
+                        }
+                        if line.to_ascii_lowercase().starts_with("range:") {
+                            range = line[6..].trim().to_owned();
+                        }
+                    }
+                    socket.write_all(&reply).unwrap();
+                    range
+                })
+                .collect()
+        });
+        (url, server)
+    }
+
+    fn reply(status: &str, extra: &str, length: usize, body: &[u8]) -> Vec<u8> {
+        let mut out = format!(
+            "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n{extra}\r\n"
+        )
+        .into_bytes();
+        out.extend_from_slice(body);
+        out
+    }
+
+    #[test]
+    fn a_dropped_download_continues_where_it_stopped() {
+        let whole: Vec<u8> = (0..100).collect();
+        let (url, server) = serve(vec![
+            reply("200 OK", "", 100, &whole[..40]),
+            reply(
+                "206 Partial Content",
+                "Content-Range: bytes 40-99/100\r\n",
+                60,
+                &whole[40..],
+            ),
+        ]);
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("update.bin");
+        download_over("=http", &url, &to, &AtomicBool::new(false)).unwrap();
+        assert_eq!(fs::read(&to).unwrap(), whole);
+        assert_eq!(server.join().unwrap(), ["", "bytes=40-"]);
+    }
+
+    #[test]
+    fn a_server_that_will_not_continue_is_asked_for_the_whole_file_again() {
+        let whole: Vec<u8> = (0..100).collect();
+        let (url, server) = serve(vec![
+            reply("200 OK", "", 100, &whole[..40]),
+            reply("200 OK", "", 100, &whole),
+            reply("200 OK", "", 100, &whole),
+        ]);
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("update.bin");
+        download_over("=http", &url, &to, &AtomicBool::new(false)).unwrap();
+        assert_eq!(fs::read(&to).unwrap(), whole);
+        assert_eq!(server.join().unwrap(), ["", "bytes=40-", ""]);
+    }
 
     #[cfg(unix)]
     #[test]

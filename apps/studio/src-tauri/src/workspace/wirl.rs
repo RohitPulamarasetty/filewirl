@@ -87,7 +87,7 @@ pub(super) fn second_instance(app: &AppHandle, args: Vec<String>, cwd: String) {
 
 /// Brings Studio forward, opening it again if it was closed while the wheel
 /// kept the app running. macOS creates its own window at launch.
-fn show_studio(app: &AppHandle) {
+pub(crate) fn show_studio(app: &AppHandle) {
     let window = app.get_webview_window("studio").or_else(|| {
         let config = app.config().app.windows.first()?;
         (!cfg!(target_os = "macos")).then(|| {
@@ -226,7 +226,7 @@ pub(super) fn dismiss(app: &AppHandle) {
         .get_webview_window("studio")
         .is_some_and(|w| w.is_visible().unwrap_or(true));
     let waiting = state.wirl.waiting.lock().unwrap().is_some();
-    if studio || waiting {
+    if studio || waiting || crate::tray::holds_studio(app) {
         let _ = window.destroy();
     } else {
         app.exit(0);
@@ -467,6 +467,7 @@ fn perform(
                     to: to.map(str::to_owned),
                     ..Default::default()
                 },
+                roots: Vec::new(),
             },
             job,
             |_, completed, total| {

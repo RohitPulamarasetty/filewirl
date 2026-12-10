@@ -29,7 +29,7 @@ scripts/build-desktop-macos.sh ../filewirl-desktop-build
 open ../filewirl-desktop-build/Filewirl.app
 ```
 
-Choose **Open Studio** from the menu bar. Studio uses a native image chooser and a separate workspace for previews, batch results and image settings. Closing Studio ends its process; closing during processing requests cancellation first. Its native integration has been exercised on Apple silicon macOS; Windows/Linux GUI builds and distribution signing remain unverified. `scripts/build-studio-macos.sh` builds a standalone development Studio instead.
+Choose **Open Studio** from the menu bar. Studio uses a native image chooser and a separate workspace for previews, batch results and image settings. Closing the Studio window ends its process while the menu bar app stays. A job that is writing files finishes first (Studio is hidden meanwhile and Open Studio brings it back); previews are simply cancelled. Quit Filewirl in the menu bar also quits Studio, which cancels a running job cleanly, and opening Filewirl again shows Studio. Its native integration has been exercised on Apple silicon macOS; Windows/Linux GUI builds and distribution signing remain unverified. `scripts/build-studio-macos.sh` builds a standalone development Studio instead.
 
 With Pillow installed and a GUI session available, `python3 scripts/check-studio.py ../filewirl-desktop-build/Filewirl.app` checks real menu-to-Studio IPC, PNG/JPEG batch outputs, cancellation and close during encoding. PNG pixels must match independently; JPEG-derived WebP must match a PNG reference from the same decoder. Fixtures and receipts use a temporary directory. Native chooser permissions and assistive technology still require interactive acceptance.
 

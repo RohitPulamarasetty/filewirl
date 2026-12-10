@@ -16,6 +16,9 @@ pub(super) struct OpenFile {
     report: FileReport,
     #[serde(skip)]
     path: PathBuf,
+    /// The chosen folder this file came with, so an archive keeps its layout.
+    #[serde(skip)]
+    root: Option<PathBuf>,
 }
 #[derive(Clone, Serialize)]
 pub(super) struct FileRejected {
@@ -88,6 +91,7 @@ async fn add_files(
     let mut files = if append { current } else { Vec::new() };
     let mut rejected = Vec::new();
     let mut pending = Vec::new();
+    let mut roots = std::collections::HashMap::new();
     for path in paths {
         let Ok(path) = path.canonicalize() else {
             rejected.push(FileRejected {
@@ -112,6 +116,7 @@ async fn add_files(
             }
             for file in found {
                 if !files.iter().any(|d| d.path == file) && !pending.contains(&file) {
+                    roots.insert(file.clone(), path.clone());
                     pending.push(file);
                 }
             }
@@ -163,6 +168,7 @@ async fn add_files(
                 id: Uuid::new_v4().to_string(),
                 name: file_name(&path),
                 report,
+                root: roots.remove(&path),
                 path,
             }),
             Err(message) => rejected.push(FileRejected {
@@ -501,6 +507,7 @@ fn draw_pages(
                 output_dir: Some(scratch.path().to_owned()),
                 options: serde_json::from_value(serde_json::json!({ "to": "pdf" }))
                     .map_err(|e| e.to_string())?,
+                roots: Vec::new(),
             };
             runner::run_file_tool(&request, job, |_, _, _| {})?
                 .outputs
@@ -715,7 +722,7 @@ pub(super) async fn run_file_tool(
     if filewirl_core::files::file_tool_formats(&tool).is_none() {
         return Err("This tool isn't available.".into());
     }
-    let job = Arc::new(ActiveJob::default());
+    let job = Arc::new(ActiveJob::saving());
     let (request, directory) = {
         let mut inner = state.inner.lock().unwrap();
         if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
@@ -727,6 +734,7 @@ pub(super) async fn run_file_tool(
             return Err("Choose at least one file.".into());
         }
         let mut inputs = Vec::with_capacity(ids.len());
+        let mut roots: Vec<PathBuf> = Vec::new();
         for id in &ids {
             let file = inner
                 .documents
@@ -734,11 +742,23 @@ pub(super) async fn run_file_tool(
                 .find(|d| &d.id == id)
                 .ok_or("This file selection expired. Choose the files again.")?;
             inputs.push(file.path.clone());
+            if tool == "archive-create"
+                && let Some(root) = &file.root
+                && !roots.contains(root)
+            {
+                roots.push(root.clone());
+            }
         }
         let chosen = inner.output_directory(output_directory_id.as_deref())?;
         let directory = match (&chosen, inputs.first()) {
             (Some(dir), _) => dir.clone(),
-            (None, Some(first)) => first.parent().unwrap().into(),
+            (None, Some(first)) => roots
+                .first()
+                .filter(|root| first.starts_with(root))
+                .unwrap_or(first)
+                .parent()
+                .unwrap()
+                .into(),
             (None, None) => return Err("Choose a folder for the QR code.".into()),
         };
         let request = FileToolRequest {
@@ -748,6 +768,7 @@ pub(super) async fn run_file_tool(
             inputs,
             output_dir: chosen,
             options,
+            roots,
         };
         if serde_json::to_vec(&request)
             .map_err(|e| e.to_string())?

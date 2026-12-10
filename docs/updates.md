@@ -98,6 +98,11 @@ webview profile and the app data directory, outside the app. Replacing the app
 keeps them as long as the identifier is unchanged (checked on macOS, and fixed
 by the build configuration elsewhere). Updating never edits those stores.
 
+On macOS the swap also restarts the menu bar app if it is running, after any
+conversion it is doing, and reopens Studio after Restart to update. On Windows
+and Linux *Install when I quit* means quitting from the tray, since closing the
+window leaves Filewirl running there.
+
 ## Preference
 
 Settings → Updates has three choices, saved in the same local settings store

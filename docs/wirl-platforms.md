@@ -115,8 +115,15 @@ an OS keyboard shortcut for the Finder Service provides a keyboard alternative.
 ## Windows and Linux
 
 Wirl is a small frameless window in the Studio app. It opens only when asked:
-there are no global input hooks, drag observers or tray process. Studio works
-without it.
+there are no global input hooks or drag observers. Studio works without it.
+
+Closing the Studio window leaves Filewirl in the tray, from the same process:
+click the icon (Windows) or choose Open Filewirl to return, and Quit Filewirl
+to end it. Opening the app again shows the running window. Quitting while a job
+runs cancels it cleanly. On Linux the tray is used only when the desktop runs a
+status notifier host and the indicator library loads; otherwise closing the
+window quits, after any job that is writing files has finished. The Linux and
+Windows tray has not yet been exercised on a real desktop.
 
 ### Positions
 

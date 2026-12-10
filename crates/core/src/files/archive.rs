@@ -119,7 +119,11 @@ fn safe_path(name: &str) -> Option<PathBuf> {
                     .chars()
                     .map(|c| if c.is_control() { '_' } else { c })
                     .collect();
-                out.push(clean);
+                if cfg!(windows) {
+                    out.push(windows_name(&clean));
+                } else {
+                    out.push(clean);
+                }
             }
         }
     }
@@ -127,6 +131,58 @@ fn safe_path(name: &str) -> Option<PathBuf> {
         return None;
     }
     Some(out)
+}
+
+/// A name Windows will store as written. `a:b` would write a hidden stream,
+/// `NUL` or `CON.txt` would open a device, trailing dots and spaces are dropped,
+/// and the rest are refused outright, which would fail the whole extraction.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn windows_name(part: &str) -> String {
+    // `C:` on its own is left for the caller's component check to refuse.
+    if part.len() == 2 && part.ends_with(':') {
+        return part.into();
+    }
+    let mut name: String = part
+        .chars()
+        .map(|c| if "<>:\"|?*".contains(c) { '_' } else { c })
+        .collect();
+    let kept = name.trim_end_matches([' ', '.']).len();
+    if kept < name.len() {
+        name = format!("{}_", &name[..kept]);
+    }
+    let base = name.split('.').next().unwrap_or_default().trim_end();
+    let numbered = |prefix: &str| {
+        base.len() == 4
+            && base.is_char_boundary(3)
+            && base[..3].eq_ignore_ascii_case(prefix)
+            && base.ends_with(|c: char| c.is_ascii_digit())
+    };
+    if ["CON", "PRN", "AUX", "NUL"]
+        .iter()
+        .any(|d| base.eq_ignore_ascii_case(d))
+        || numbered("COM")
+        || numbered("LPT")
+    {
+        name.insert(0, '_');
+    }
+    name
+}
+
+#[test]
+fn windows_names_cannot_reach_devices_or_streams() {
+    for (given, stored) in [
+        ("photo.png", "photo.png"),
+        ("a:b.txt", "a_b.txt"),
+        ("NUL", "_NUL"),
+        ("con.txt", "_con.txt"),
+        ("lpt1.log", "_lpt1.log"),
+        ("COM", "COM"),
+        ("trail. ", "trail_"),
+        ("why?.md", "why_.md"),
+        ("é€ü", "é€ü"),
+    ] {
+        assert_eq!(windows_name(given), stored, "{given}");
+    }
 }
 
 struct Budget {
@@ -569,6 +625,7 @@ pub(crate) fn extract(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                 Some((b, e)) if !b.is_empty() => (b.to_string(), e.to_string()),
                 _ => (name.clone(), "bin".to_string()),
             };
+            super::provenance::carry(input, stage.path());
             ctx.publish_stage(done, stage, input, &ext, Some(&base))?;
             continue;
         }
@@ -616,6 +673,7 @@ pub(crate) fn extract(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
             done.notices
                 .push(format!("{} contains no files.", display_name(input)));
         }
+        super::provenance::carry(input, stage.path());
         ctx.publish_directory(done, stage, input, &stem(input))?;
     }
     ctx.step("extracting", total, total);
@@ -633,6 +691,75 @@ fn unique_name(name: &str, used: &mut HashSet<String>) -> String {
         };
     }
     candidate
+}
+
+/// `folder/sub/file.txt` for a file inside a chosen folder, otherwise its name.
+fn entry_name(input: &Path, root: Option<&PathBuf>) -> String {
+    let below = root
+        .and_then(|root| root.parent())
+        .and_then(|above| input.strip_prefix(above).ok());
+    let parts: Option<Vec<_>> = below.map(|path| {
+        path.components()
+            .filter_map(|c| match c {
+                std::path::Component::Normal(part) => Some(part.to_string_lossy().into_owned()),
+                _ => None,
+            })
+            .collect()
+    });
+    match parts {
+        Some(parts) if !parts.is_empty() => parts.join("/"),
+        _ => display_name(input),
+    }
+}
+
+/// Replace folder inputs with the visible regular files inside them, in name
+/// order. Hidden files and links are left out.
+pub(crate) fn expand_folders(
+    request: &super::FileToolRequest,
+    cancel: &Cancellation,
+) -> Result<super::FileToolRequest, Error> {
+    fn walk(
+        folder: &Path,
+        found: &mut Vec<PathBuf>,
+        depth: usize,
+        cancel: &Cancellation,
+    ) -> Result<(), Error> {
+        cancel.check()?;
+        let mut entries = std::fs::read_dir(folder)?.collect::<Result<Vec<_>, _>>()?;
+        entries.sort_by_key(std::fs::DirEntry::file_name);
+        for entry in entries {
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            let kind = entry.file_type()?;
+            if kind.is_dir() && depth < 32 {
+                walk(&entry.path(), found, depth + 1, cancel)?;
+            } else if kind.is_file() {
+                found.push(entry.path());
+            }
+            if found.len() > 10_000 {
+                return Err(Error::InvalidInput(
+                    "Choose at most 10,000 files at a time.".into(),
+                ));
+            }
+        }
+        Ok(())
+    }
+    let mut expanded = request.clone();
+    expanded.inputs.clear();
+    for input in &request.inputs {
+        if input.is_dir() {
+            let folder = std::fs::canonicalize(input)?;
+            walk(&folder, &mut expanded.inputs, 0, cancel)?;
+            expanded.roots.push(folder);
+        } else {
+            expanded.inputs.push(input.clone());
+        }
+    }
+    if expanded.inputs.is_empty() {
+        return Err(Error::InvalidInput("That folder has no files.".into()));
+    }
+    Ok(expanded)
 }
 
 /// A compressed stream that must be finished to be complete.
@@ -891,8 +1018,13 @@ pub(crate) fn create(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
             "Choose ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2 or TAR.XZ.".into(),
         ));
     }
+    let roots = &ctx.request.roots;
+    // Folders chosen as a whole name their entries, and the archive goes
+    // beside the first of them instead of inside it.
+    let root_of = |input: &Path| roots.iter().find(|root| input.starts_with(root));
     let first = &ctx.inputs()[0];
-    let stage = ctx.stage(first)?;
+    let anchor = root_of(first).unwrap_or(first);
+    let stage = ctx.stage(anchor)?;
     let mut sink = Sink::new(&to, stage.reopen()?, level(ctx, &to)?, password(ctx))?;
     let mut used = HashSet::new();
     let total = ctx.inputs().len();
@@ -906,7 +1038,7 @@ pub(crate) fn create(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
             .ok()
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_secs());
-        let name = unique_name(&display_name(input), &mut used);
+        let name = unique_name(&entry_name(input, root_of(input)), &mut used);
         sink.add(&name, meta.len(), mtime, &mut file, ctx.cancel)?;
     }
     sink.finish()?;
@@ -922,13 +1054,15 @@ pub(crate) fn create(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         return Err(Error::InvalidOutput);
     }
     let name = ctx.options().name.clone().unwrap_or_else(|| {
-        if total == 1 {
+        if ctx.inputs().iter().all(|i| i.starts_with(anchor)) && anchor != first {
+            display_name(anchor)
+        } else if total == 1 {
             stem(first)
         } else {
             "Archive".into()
         }
     });
-    ctx.publish_stage(done, stage, first, &to, Some(&name))?;
+    ctx.publish_stage(done, stage, anchor, &to, Some(&name))?;
     ctx.step("compressing", total, total);
     Ok(())
 }

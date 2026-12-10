@@ -450,7 +450,7 @@ pub(super) async fn save_pdf(
     request: PdfSaveRequest,
     progress: Channel<PdfProgress>,
 ) -> Result<PdfToolSaved, String> {
-    let job = Arc::new(ActiveJob::default());
+    let job = Arc::new(ActiveJob::saving());
     let (request, directory) = {
         let mut inner = state.inner.lock().unwrap();
         if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {

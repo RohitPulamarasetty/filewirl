@@ -759,8 +759,7 @@ pub(crate) fn encode(
         }
         Format::Avif => {
             use image::codecs::avif::{AvifEncoder, ColorSpace};
-            // Speed 6 balances encode time and size; rav1e runs without
-            // hand-written assembly, so it builds everywhere without NASM.
+            // Speed 6 balances encode time and size.
             AvifEncoder::new_with_speed_quality(&mut bytes, AVIF_SPEED, quality)
                 .with_colorspace(ColorSpace::Srgb)
                 .write_image(

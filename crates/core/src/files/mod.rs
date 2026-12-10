@@ -27,6 +27,7 @@ mod pdf_media;
 mod pdf_text;
 mod pdf_writer;
 mod picture;
+mod provenance;
 mod qr;
 #[cfg(test)]
 mod settings_tests;
@@ -212,6 +213,10 @@ pub struct FileToolRequest {
     pub output_dir: Option<PathBuf>,
     #[serde(default)]
     pub options: FileToolOptions,
+    /// Folders the inputs were chosen as part of. A new archive keeps their
+    /// structure and is saved beside them.
+    #[serde(default)]
+    pub roots: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -587,6 +592,14 @@ pub fn run_file_tool(
         ));
     }
     validate_name(request.options.name.as_deref())?;
+    // A folder given to a new archive stands for the visible files inside it.
+    let expanded;
+    let request = if request.tool == "archive-create" && request.inputs.iter().any(|i| i.is_dir()) {
+        expanded = archive::expand_folders(request, cancel)?;
+        &expanded
+    } else {
+        request
+    };
     let mut done = FileToolCompleted::default();
     for input in &request.inputs {
         let meta = fs::metadata(input)?;
@@ -904,6 +917,7 @@ pub(crate) mod tests_support {
             inputs,
             output_dir: None,
             options,
+            roots: Vec::new(),
         }
     }
     pub fn run(request: &FileToolRequest) -> Result<FileToolCompleted, Error> {

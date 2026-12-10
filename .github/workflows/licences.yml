@@ -1,0 +1,33 @@
+name: Licences
+# One short Linux job, only when a dependency or a notice changes.
+on:
+  pull_request:
+    paths:
+      - "Cargo.lock"
+      - "apps/studio/src-tauri/Cargo.lock"
+      - "apps/studio/package-lock.json"
+      - "assets/licenses/**"
+      - "scripts/make-sbom.py"
+      - "scripts/collect-web-notices.py"
+      - ".github/workflows/licences.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Cargo.lock"
+      - "apps/studio/src-tauri/Cargo.lock"
+      - "apps/studio/package-lock.json"
+      - "assets/licenses/**"
+      - "scripts/make-sbom.py"
+      - "scripts/collect-web-notices.py"
+      - ".github/workflows/licences.yml"
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: python3 scripts/make-sbom.py --check
+      - run: npm ci --ignore-scripts --no-audit --no-fund --prefix apps/studio
+      - run: python3 scripts/collect-web-notices.py --check

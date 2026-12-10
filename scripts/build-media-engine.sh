@@ -103,6 +103,17 @@ cp "$WORK/lame-3.100/COPYING" "$OUT/licenses/LAME-LGPL-2.txt"
 cp "$WORK/opus-1.5.2/COPYING" "$OUT/licenses/Opus-BSD.txt"
 cp "$WORK/libvpx-1.15.2/LICENSE" "$OUT/licenses/libvpx-BSD.txt"
 cp "$WORK/libvpx-1.15.2/PATENTS" "$OUT/licenses/libvpx-PATENTS.txt"
+# Windows links the MinGW runtime and zlib into the program, so their notices
+# travel with it. MSYS2 installs each package's texts under share/licenses.
+if [[ "$(uname -s)" == MINGW* || "$(uname -s)" == MSYS* ]]; then
+  for package in crt winpthreads libwinpthread gcc-libs zlib; do
+    texts="${MINGW_PREFIX:?}/share/licenses/$package"
+    if [[ -d "$texts" ]]; then
+      for text in "$texts"/*; do cp "$text" "$OUT/licenses/$package-$(basename "$text")"; done
+    fi
+  done
+  compgen -G "$OUT/licenses/crt-*" >/dev/null || { echo 'MinGW runtime licence texts are missing' >&2; exit 1; }
+fi
 printf '%s\n' "${CONFIGURE[@]/$PREFIX/PREFIX}" ${PLATFORM[@]+"${PLATFORM[@]}"} > "$OUT/licenses/FFmpeg-configuration.txt"
 echo "$PROFILE" > "$OUT/licenses/PROFILE.txt"
 # A cross-built program may not run here; the caller checks it where it can.

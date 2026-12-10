@@ -20,6 +20,8 @@ use std::path::Path;
 pub struct TableEdit {
     /// Columns to keep, in this order, by header name or `#3` for the third column.
     pub columns: Option<Vec<String>>,
+    /// Columns to leave out; every other column is kept.
+    pub drop_columns: Vec<String>,
     /// New names for columns (needs a header row).
     pub rename: Vec<Rename>,
     /// Text to look for in cells.
@@ -372,11 +374,18 @@ pub(crate) fn apply(
             if sort.descending { ord.reverse() } else { ord }
         });
     }
-    if let Some(columns) = &edit.columns {
-        let picked: Vec<usize> = columns
+    if edit.columns.is_some() || !edit.drop_columns.is_empty() {
+        let find = |c: &String| col(c).and_then(|i| in_range(i, c));
+        let mut picked: Vec<usize> = match &edit.columns {
+            Some(columns) => columns.iter().map(find).collect::<Result<_, _>>()?,
+            None => (0..rows.first().map_or(0, Vec::len)).collect(),
+        };
+        let dropped: Vec<usize> = edit
+            .drop_columns
             .iter()
-            .map(|c| col(c).and_then(|i| in_range(i, c)))
+            .map(find)
             .collect::<Result<_, _>>()?;
+        picked.retain(|i| !dropped.contains(i));
         if picked.is_empty() {
             return Err(Error::InvalidOptions("Choose at least one column.".into()));
         }

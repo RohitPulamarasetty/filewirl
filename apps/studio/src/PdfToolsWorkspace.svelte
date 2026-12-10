@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import PresetChoice from "./PresetChoice.svelte";
@@ -957,17 +958,9 @@
 {/each}
 
 {#if !documents.length}
-  <section class="tool-empty pdf-start" class:hovering={dropHover} aria-label="Choose PDFs">
-    <div class="empty-drop">
-      <OperationIcon kind={tool?.icon ?? "pdf"} size={64} />
-      <h2>{dropHover ? "Drop to add" : single ? "Drop a PDF here" : "Drop PDFs here"}</h2>
-      <p>or choose from your computer. Everything happens offline, and originals are never changed.</p>
-      <button class="choose" onclick={() => choose(false)} disabled={choosing}>
-        {choosing ? "Reading…" : single ? "Choose PDF" : "Choose PDFs"}
-      </button>
-      <small>Up to 1 GB and 50,000 pages per PDF · Protected PDFs open with their password</small>
-    </div>
-  </section>
+  <DropStart icon={tool?.icon ?? "pdf"} title={single ? "Drop a PDF here" : "Drop PDFs here"} label="Choose PDFs" hovering={!!dropHover} note="Up to 1 GB and 50,000 pages per PDF · Protected PDFs open with their password">
+    {#snippet actions()}<button class="choose" onclick={() => choose(false)} disabled={choosing}>{choosing ? "Reading…" : single ? "Choose PDF" : "Choose PDFs"}</button>{/snippet}
+  </DropStart>
 {:else}
   <div class="pdf-tools" class:single class:hovering={dropHover}>
     {#if dropHover}<div class="pdf-drop-veil" aria-hidden="true"><span>Drop to add {dropHover > 1 ? `${dropHover} files` : "the file"}</span></div>{/if}
