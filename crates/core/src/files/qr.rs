@@ -265,7 +265,8 @@ pub(crate) fn read(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Er
         )
         .map_err(|_| Error::InvalidOutput)?,
         "csv" => {
-            let mut writer = csv::Writer::from_writer(Vec::new());
+            // The mark lets Excel show non-English text correctly.
+            let mut writer = csv::Writer::from_writer("\u{feff}".as_bytes().to_vec());
             writer
                 .write_record(["file", "text"])
                 .map_err(|_| Error::InvalidOutput)?;
@@ -301,7 +302,14 @@ pub(crate) fn read(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Er
 
 fn scan(path: &Path, cancel: &crate::Cancellation) -> Result<Vec<String>, Error> {
     let source = crate::codec::read_srgb(path, cancel)?;
-    let mut luma = source.image.to_luma8();
+    // See-through areas count as white, as they look on a page.
+    let rgba = source.image.to_rgba8();
+    let mut luma = GrayImage::from_fn(rgba.width(), rgba.height(), |x, y| {
+        let [r, g, b, a] = rgba.get_pixel(x, y).0;
+        let grey = (u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114) / 1000;
+        let a = u32::from(a);
+        Luma([((grey * a + 255 * (255 - a)) / 255) as u8])
+    });
     // Very large photos are scanned at a size the detector handles well.
     let longest = luma.width().max(luma.height());
     if longest > 3000 {
@@ -313,14 +321,23 @@ fn scan(path: &Path, cancel: &crate::Cancellation) -> Result<Vec<String>, Error>
             image::imageops::FilterType::Triangle,
         );
     }
-    let mut prepared = rqrr::PreparedImage::prepare(luma);
     let mut out = Vec::new();
-    for grid in prepared.detect_grids() {
-        cancel.check()?;
-        if let Ok((_, text)) = grid.decode()
-            && !out.contains(&text)
-        {
-            out.push(text);
+    // Light codes on a dark background are found in the negative.
+    for negative in [false, true] {
+        if negative {
+            image::imageops::invert(&mut luma);
+        }
+        let mut prepared = rqrr::PreparedImage::prepare(luma.clone());
+        for grid in prepared.detect_grids() {
+            cancel.check()?;
+            if let Ok((_, text)) = grid.decode()
+                && !out.contains(&text)
+            {
+                out.push(text);
+            }
+        }
+        if !out.is_empty() {
+            break;
         }
     }
     Ok(out)
@@ -348,5 +365,24 @@ mod tests {
         assert!(level(Some("extreme")).is_err());
         assert_eq!(label("https://example.com/a b"), "https-example-com-a-b");
         assert_eq!(label("WIFI:T:WPA;S:Home Net;P:secret;;"), "wifi-Home-Net");
+    }
+    #[test]
+    fn see_through_and_light_on_dark_codes_are_read() {
+        let code = encode("hello", EcLevel::M).unwrap();
+        let plain = image::load_from_memory(&png(&code, 256).unwrap())
+            .unwrap()
+            .to_luma8();
+        let dir = tempfile::tempdir().unwrap();
+        let clear = image::RgbaImage::from_fn(256, 256, |x, y| {
+            image::Rgba([0, 0, 0, 255 - plain.get_pixel(x, y).0[0]])
+        });
+        let negative =
+            image::GrayImage::from_fn(256, 256, |x, y| Luma([255 - plain.get_pixel(x, y).0[0]]));
+        clear.save(dir.path().join("clear.png")).unwrap();
+        negative.save(dir.path().join("negative.png")).unwrap();
+        for name in ["clear.png", "negative.png"] {
+            let found = scan(&dir.path().join(name), &Default::default()).unwrap();
+            assert_eq!(found, ["hello"], "{name}");
+        }
     }
 }
