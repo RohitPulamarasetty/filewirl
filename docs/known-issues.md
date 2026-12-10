@@ -1,7 +1,20 @@
 # Known issues and fixes
 
 A short running record. Each line says what was wrong, where it was found, and
-what happened to it. Newest first. the next version collects fixes until tester feedback is in.
+what happened to it. Newest first. The next version collects fixes until tester feedback is in.
+
+## Fixed in 0.4.1
+
+| Issue | Found in | Fix |
+| --- | --- | --- |
+| Converting documents dropped their pictures without saying so | 0.4.0 | Pictures are carried into PDF, Word, ODT, RTF and HTML; the ones that can't be drawn are counted in a notice. |
+| Word style lists, text boxes and form fields were lost; OpenDocument list kinds were swapped; merged cells shifted columns | 0.4.0 | All are read from the document's own definitions. |
+| PDF to Word or text gave one word per line, and nothing usable from rotated pages | 0.4.0 | Text is rebuilt in lines, in reading order. |
+| 5.1 surround audio could not be saved as AAC or M4A | 0.4.0 | The result is checked correctly. |
+| YAML `<<` merge keys were written out as they were | 0.4.0 | They are applied. |
+| Files opened from Finder were ignored on some screens | 0.4.0 | They are taken to the matching tools. |
+| Video conversion offered formats it could not make from the chosen file | 0.4.0 | Only possible formats are offered. |
+| macOS: video previews were black until played | 0.4.0 | The first frame is shown. |
 
 ## Fixed in 0.4.0
 
@@ -23,16 +36,16 @@ what happened to it. Newest first. the next version collects fixes until tester 
 | Menu-bar icon was faint and hard to see | 0.3.0 | The silver mark's shading made most of it translucent. The template is now a solid white mark (`scripts/build-menubar-glyph.py`). |
 | "WebP compression" label touched its dropdown in a narrow settings panel | 0.3.0 | Label and dropdown rows now wrap, so the dropdown moves under the label when both do not fit. |
 
-## Open in 0.4.0, waiting for real-world reports
+## Open in 0.4.1, waiting for real-world reports
 
 | Area | What is not yet known |
 | --- | --- |
 | Wirl on Windows and Linux | Opening from the Explorer menu, Send to, Dolphin and Nautilus; multi-monitor placement; drag and drop. Browser and packaged-worker checks pass; no hand testing on real desktops yet. |
 | Notifications | Preferences are saved and tested; whether they appear on screen on each system is untested. |
 | In-app updates | CI upgrade tests pass for Windows and Linux with throwaway keys. The update dialog has not been clicked through on a real desktop. |
-| New previews and setup fixes | Tested in a browser harness and by automated tests; not yet seen in the packaged app window. |
+| macOS setup fixes | **Ask Again** for folders and start at login are not yet confirmed on an installed app. |
 | Windows 10, Linux ARM, Wayland | Untested. |
-| Version label | Studio shows "Development build · 0.4.0" in the sidebar for preview builds; this is intended until a stable release. |
+| Version label | Studio shows "Development build · 0.4.1" in the sidebar for preview builds; this is intended until a stable release. |
 
 ## Checking an update feed before release
 

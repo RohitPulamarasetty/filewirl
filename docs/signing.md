@@ -22,7 +22,7 @@ Without the key, steps 3 and 4 still work: no feed is written and the notes say 
 
 ## Where things stand
 
-- Releases 0.3.0, 0.3.1 and 0.4.0 are public pre-releases for macOS (universal DMG, ad-hoc signed, not notarized), Windows (unsigned NSIS installer) and Linux (unsigned AppImage, DEB, RPM).
+- Releases 0.3.0, 0.3.1, 0.4.0 and 0.4.1 are public pre-releases for macOS (universal DMG, ad-hoc signed, not notarized), Windows (unsigned NSIS installer) and Linux (unsigned AppImage, DEB, RPM).
 - The update signing key exists; its public half is committed and the private key and password are Actions secrets. Feeds are signed with it and checked against the committed key before publishing.
 - No Apple, SignPath or Linux GPG credentials exist yet.
 
