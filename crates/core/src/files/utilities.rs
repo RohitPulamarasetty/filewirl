@@ -145,6 +145,61 @@ fn date(time: SystemTime) -> String {
     )
 }
 
+/// The calendar date where the person is, as their file manager shows it.
+#[cfg(unix)]
+fn local_date(time: SystemTime) -> Option<String> {
+    let secs = time.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_secs();
+    let secs = libc::time_t::try_from(secs).ok()?;
+    // SAFETY: both pointers are valid for the call; `tm` is plain data.
+    let tm = unsafe {
+        let mut tm: libc::tm = std::mem::zeroed();
+        if libc::localtime_r(&secs, &mut tm).is_null() {
+            return None;
+        }
+        tm
+    };
+    Some(format!(
+        "{:04}-{:02}-{:02}",
+        tm.tm_year + 1900,
+        tm.tm_mon + 1,
+        tm.tm_mday
+    ))
+}
+
+#[cfg(windows)]
+fn local_date(time: SystemTime) -> Option<String> {
+    use windows_sys::Win32::{
+        Foundation::{FILETIME, SYSTEMTIME},
+        System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime},
+    };
+    // FILETIME counts 100 ns steps from 1601.
+    let since = time.duration_since(SystemTime::UNIX_EPOCH).ok()?;
+    let ticks = u64::try_from(since.as_nanos() / 100).ok()? + 116_444_736_000_000_000;
+    let file = FILETIME {
+        dwLowDateTime: ticks as u32,
+        dwHighDateTime: (ticks >> 32) as u32,
+    };
+    // SAFETY: plain data in and out; a null zone means the system's own.
+    unsafe {
+        let mut utc: SYSTEMTIME = std::mem::zeroed();
+        let mut local: SYSTEMTIME = std::mem::zeroed();
+        if FileTimeToSystemTime(&file, &mut utc) == 0
+            || SystemTimeToTzSpecificLocalTime(std::ptr::null(), &utc, &mut local) == 0
+        {
+            return None;
+        }
+        Some(format!(
+            "{:04}-{:02}-{:02}",
+            local.wYear, local.wMonth, local.wDay
+        ))
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+fn local_date(time: SystemTime) -> Option<String> {
+    date(time).get(..10).map(str::to_owned)
+}
+
 fn csv_line(fields: &[String]) -> String {
     let mut line = fields
         .iter()
@@ -351,17 +406,23 @@ pub(super) fn verify(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
     {
-        let parsed = if let Some(rest) = line.split_once(" (") {
-            // BSD style.
-            let alg = rest.0.to_ascii_lowercase().replace('-', "");
-            rest.1
-                .rsplit_once(") = ")
+        // BSD style starts with the algorithm; names such as `photo (1).jpg`
+        // have brackets too.
+        let bsd = line.split_once(" (").and_then(|(tag, rest)| {
+            let alg = tag.to_ascii_lowercase().replace('-', "");
+            ALGORITHMS.contains(&alg.as_str()).then_some((alg, rest))
+        });
+        let parsed = if let Some((alg, rest)) = bsd {
+            rest.rsplit_once(") = ")
                 .map(|(name, hash)| (hash.trim().to_ascii_lowercase(), name.to_owned(), Some(alg)))
         } else {
             line.split_once(char::is_whitespace).map(|(hash, name)| {
                 (
                     hash.to_ascii_lowercase(),
-                    name.trim_start().trim_start_matches('*').to_owned(),
+                    name.trim_start()
+                        .trim_start_matches('*')
+                        .trim_start_matches("./")
+                        .to_owned(),
                     None,
                 )
             })
@@ -797,7 +858,11 @@ pub(super) fn rename_plan(ctx: &Context) -> Result<Vec<(PathBuf, String)>, Error
             .and_then(Path::file_name)
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let date = modified(input).get(..10).unwrap_or_default().to_owned();
+        let date = fs::metadata(input)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(local_date)
+            .unwrap_or_default();
         let mut new = pattern
             .replace("{name}", &base)
             .replace("{n}", &number)
@@ -880,6 +945,10 @@ pub(super) fn rename(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
                 .create_new(true)
                 .open(stage.path().join(name))?;
             std::io::copy(&mut source, &mut out)?;
+            // A renamed copy keeps the original's date, so photos stay in order.
+            if let Ok(time) = source.metadata().and_then(|m| m.modified()) {
+                let _ = out.set_modified(time);
+            }
             out.sync_all()?;
         }
         ctx.step("Copying", total, total);
@@ -1027,7 +1096,11 @@ pub(super) fn join(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Er
     let mut parts: Vec<&PathBuf> = ctx
         .inputs()
         .iter()
-        .filter(|p| super::extension(p).chars().all(|c| c.is_ascii_digit()))
+        // `._name.001` is the companion macOS keeps on exFAT and FAT drives.
+        .filter(|p| {
+            super::extension(p).chars().all(|c| c.is_ascii_digit())
+                && !display_name(p).starts_with("._")
+        })
         .collect();
     if parts.len() < 2 {
         return Err(Error::InvalidInput(
@@ -1166,6 +1239,21 @@ mod tests {
         ))
         .unwrap();
         assert!(refused.notices[0].contains("1 not found"));
+    }
+    #[test]
+    fn manifests_accept_brackets_and_dot_slash_names() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "photo (1).jpg", b"hello");
+        let hash = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+        for line in [
+            format!("{hash}  photo (1).jpg\n"),
+            format!("{hash} *./photo (1).jpg\r\n"),
+            format!("SHA256 (photo (1).jpg) = {hash}\n"),
+        ] {
+            let list = write(dir.path(), "list.sha256", line.as_bytes());
+            let done = run(&request("hash-verify", vec![list], Default::default())).unwrap();
+            assert_eq!(done.notices[0], "1 of 1 file matched.", "{line}");
+        }
     }
     #[test]
     fn duplicates_are_reported_never_removed() {
