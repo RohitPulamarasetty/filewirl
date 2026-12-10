@@ -1913,9 +1913,9 @@ async fn create_image_pdf(
         if serde_json::to_vec(&request)
             .map_err(|e| e.to_string())?
             .len()
-            > 65536
+            > filewirl_core::MAX_WORKER_REQUEST
         {
-            return Err("This document's file paths exceed the worker request budget. Choose a smaller group or shorter paths.".into());
+            return Err("These file paths exceed the worker request budget of 4 MiB. Choose fewer images or shorter paths.".into());
         }
         inner.active = Some(job.clone());
         (request, directory)
