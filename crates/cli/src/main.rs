@@ -627,7 +627,7 @@ fn main() -> ExitCode {
             worker_mib,
         } => {
             let system = SystemResources::detect();
-            let chosen = plan(performance, system, worker_mib * 1024 * 1024);
+            let chosen = plan(performance, system, worker_mib.saturating_mul(1024 * 1024));
             emit(&json!({
                 "performance": performance,
                 "workers": chosen.workers,
@@ -930,7 +930,7 @@ fn main() -> ExitCode {
                         ok: true,
                         line: Some(format!(
                             "Saved {} ({} bytes)",
-                            result.output.to_string_lossy().escape_default(),
+                            safe_message(result.output.display()),
                             result.output_bytes
                         )),
                         json: json!({"ok":true,"result":result}),
@@ -939,7 +939,7 @@ fn main() -> ExitCode {
                         ok: false,
                         line: Some(format!(
                             "{}: {}",
-                            source.to_string_lossy().escape_default(),
+                            safe_message(source.display()),
                             safe_message(&error)
                         )),
                         json: json!({"ok":false,"input":source,"error":error.code(),"message":safe_message(&error)}),
@@ -983,7 +983,8 @@ fn main() -> ExitCode {
             if as_json {
                 emit(&json!({"protocol":1,"results":outcomes}))
             }
-            if failed {
+            // Files not reached before a cancellation were not converted.
+            if failed || cancel.check().is_err() {
                 ExitCode::FAILURE
             } else {
                 ExitCode::SUCCESS
