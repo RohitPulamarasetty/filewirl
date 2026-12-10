@@ -24,6 +24,7 @@
     "allow-choose-watermark",
     "allow-choose-output-directory",
     "allow-clear-selection",
+    "allow-keep-images",
     "allow-run-job",
     "allow-image-pdf-layout",
     "allow-create-image-pdf",

@@ -1509,6 +1509,26 @@ fn clear_selection(state: State<'_, Workspace>) -> Result<(), String> {
     inner.clear_image_outputs();
     Ok(())
 }
+/// The page removed or reordered images; later additions start from this list.
+#[tauri::command]
+fn keep_images(state: State<'_, Workspace>, ids: Vec<String>) -> Result<(), String> {
+    let mut inner = state.inner.lock().unwrap();
+    if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
+        return Err("Finish the current operation first.".into());
+    }
+    keep(&mut inner.files, &ids);
+    Ok(())
+}
+fn keep(files: &mut Vec<Selected>, ids: &[String]) {
+    let mut old = std::mem::take(files);
+    *files = ids
+        .iter()
+        .filter_map(|id| {
+            let at = old.iter().position(|file| &file.id == id)?;
+            Some(old.remove(at))
+        })
+        .collect();
+}
 #[tauri::command]
 fn cancel_job(state: State<'_, Workspace>) {
     if let Some(active) = &state.inner.lock().unwrap().active {
@@ -3052,6 +3072,7 @@ pub fn start() {
             choose_watermark,
             choose_output_directory,
             clear_selection,
+            keep_images,
             run_job,
             image_pdf_layout,
             create_image_pdf,
@@ -3703,6 +3724,20 @@ mod tests {
         std::fs::write(&damaged, b"not a picture").unwrap();
         let refused = inspect_dropped_images(vec![path, damaged], &Cancellation::default());
         assert!(refused.err().unwrap().starts_with("broken.png: "));
+        // Removing and reordering stick, so a later addition cannot undo them.
+        let other = Selected {
+            id: "second".into(),
+            ..files[0].clone()
+        };
+        let mut list = vec![files[0].clone(), other];
+        keep(
+            &mut list,
+            &["second".into(), "gone".into(), files[0].id.clone()],
+        );
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].id, "second");
+        keep(&mut list, &["second".into()]);
+        assert_eq!(list.len(), 1);
         // Appending keeps the existing order and skips files already chosen.
         let appended = append_selection(&files, files.clone());
         assert_eq!(appended.len(), 1);

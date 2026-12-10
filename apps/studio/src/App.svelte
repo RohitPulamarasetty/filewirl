@@ -189,7 +189,7 @@
     tiff: "Single-page, lossless 8-bit TIFF with supported colour profiles.",
     bmp: "Lossless sRGB bitmap. Profiled images need explicit sRGB conversion.",
     ico: "PNG-compressed icon images, up to 256 pixels. Profiled sources need explicit sRGB conversion.",
-    gif: "Single-frame GIF: up to 256 colours and binary transparency. Colours may change. Animated GIF tools are still in development.",
+    gif: "Single-frame GIF: up to 256 colours and binary transparency. Colours may change.",
   };
   const exportBlocked = $derived(
     ((format === "bmp" || format === "ico" || format === "gif" || format === "avif" || format === "jxl" || format === "heic") &&
@@ -569,12 +569,17 @@
   let catalogGroup=$state("All"),catalogFilter=$state("All tools"),imageQuery=$state("");
   let markedFiles = $state<string[]>([]),
     draggedFile = "";
+  /** Tells the app about removals and reordering, so adding images keeps them. */
+  function keepSelection() {
+    void invoke("keep_images", { ids: files.map((f) => f.id) }).catch(() => {});
+  }
   function removeMarked() {
     if (busy || choosing) return;
     const ids = markedFiles.length ? markedFiles : [selectedId];
     files = files.filter((f) => !ids.includes(f.id));
     markedFiles = [];
     if (!files.some((f) => f.id === selectedId)) selectedId = files[0]?.id ?? "";
+    keepSelection();
   }
   /** Removes one file from the selection; files on disk are never touched. */
   function removeFile(id: string) {
@@ -587,6 +592,7 @@
     files = rest;
     markedFiles = markedFiles.filter((m) => m !== id);
     if (selectedId === id) selectedId = files[0]?.id ?? "";
+    keepSelection();
   }
   /** The expanded list on the Images page. The editor's Files panel lists the same files. */
   let selectionOpen = $state(false);
@@ -599,6 +605,7 @@
     reordered.splice(to, 0, ...reordered.splice(from, 1));
     files = reordered;
     draggedFile = "";
+    keepSelection();
   }
   let allowedTools = $state<string[] | undefined>();
   let checkingTools = $state(false);
@@ -1063,14 +1070,15 @@
     files = picked;
     cropping = imageToolId==="crop";
     if(cropping&&files.length)resetCrop();
-    redactAreas = {};
+    // Areas already marked stay with their images when more are added.
+    redactAreas = Object.fromEntries(Object.entries(redactAreas).filter(([id]) => files.some((f) => f.id === id)));
     redactSelected = null;
     if (redacting && files.length) {
       const f = files[0].info.format;
       format = f === "jpeg" || f === "webp" ? f : "png";
     }
     if(fromHome)needsTool=true;
-    selectedId = files[0]?.id ?? "";
+    if (!files.some((f) => f.id === selectedId)) selectedId = files[0]?.id ?? "";
     results = [];
     failures = [];
     after = false;

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-keep-images"
+description = "Enables the keep_images command without any pre-configured scope."
+commands.allow = ["keep_images"]
+
+[[permission]]
+identifier = "deny-keep-images"
+description = "Denies the keep_images command without any pre-configured scope."
+commands.deny = ["keep_images"]
