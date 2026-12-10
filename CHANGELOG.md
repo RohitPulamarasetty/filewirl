@@ -20,6 +20,7 @@ Version 0.4.1 preview.
 - Files opened from Finder were ignored while a tool or category screen was showing.
 - 5.1 audio could not be saved as AAC or M4A; YAML merge keys were not applied.
 - The "not a format this tool reads" notice is aligned with the page.
+- macOS video previews were black until played; lengths under a minute showed seconds only.
 
 Version 0.4.0 preview.
 

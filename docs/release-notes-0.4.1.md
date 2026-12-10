@@ -35,6 +35,7 @@ Check a download against `SHA256SUMS.txt`.
 - Video conversion offers only formats it can make from the chosen file.
 - YAML `<<` merge keys are applied.
 - A clearer message for 16-bit images.
+- macOS: video previews show the first frame instead of a black box, and short clips show their length as 00:02.
 
 ### Known limitations
 
