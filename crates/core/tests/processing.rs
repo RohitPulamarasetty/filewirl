@@ -950,3 +950,24 @@ fn phone_photos_and_deep_pictures_open() {
         .is_err()
     );
 }
+
+#[test]
+fn padded_gifs_and_linked_svgs_open() {
+    let root = tempfile::tempdir().unwrap();
+    let gif = root.path().join("padded.gif");
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([10, 20, 30, 255]))
+        .save(&gif)
+        .unwrap();
+    let mut bytes = std::fs::read(&gif).unwrap();
+    bytes.extend_from_slice(&[0; 16]);
+    std::fs::write(&gif, bytes).unwrap();
+    let svg = root.path().join("linked.svg");
+    std::fs::write(
+        &svg,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><a href="https://example.com/"><rect width="4" height="4"/></a></svg>"##,
+    )
+    .unwrap();
+    for path in [gif, svg] {
+        filewirl_core::inspect(&path, &filewirl_core::Cancellation::default()).unwrap();
+    }
+}

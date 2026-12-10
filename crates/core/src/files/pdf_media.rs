@@ -117,10 +117,16 @@ fn picture(doc: &Document, stream: &Stream) -> Option<Picture> {
     let last = filters(stream).pop().unwrap_or_default();
     match last.as_slice() {
         b"DCTDecode" | b"DCT" => {
-            return Some(Picture {
-                ext: "jpg",
-                bytes: undo_outer(stream, true)?,
-            });
+            let bytes = undo_outer(stream, true)?;
+            // A JPEG has no transparency of its own, so a masked one is
+            // combined with its mask; otherwise the JPEG is kept as it is.
+            if let Some(png) = with_mask(doc, stream, &bytes) {
+                return Some(Picture {
+                    ext: "png",
+                    bytes: png,
+                });
+            }
+            return Some(Picture { ext: "jpg", bytes });
         }
         b"JPXDecode" => {
             return Some(Picture {
@@ -152,7 +158,8 @@ fn picture(doc: &Document, stream: &Stream) -> Option<Picture> {
     } else {
         space(doc, stream.dict.get(b"ColorSpace").ok()?)?
     };
-    let mut pixels = samples(&data, width, height, bits, space.components())?;
+    let indexed = matches!(space, Space::Indexed { .. });
+    let mut pixels = samples(&data, width, height, bits, space.components(), !indexed)?;
     if image_mask {
         // Painted where the sample is 0 unless /Decode flips it.
         let flipped = matches!(stream.dict.get(b"Decode"), Ok(Object::Array(a)) if a.first().and_then(|v| v.as_float().ok()) == Some(1.0));
@@ -161,18 +168,11 @@ fn picture(doc: &Document, stream: &Stream) -> Option<Picture> {
         }
     }
     // /Decode can remap each channel, most often to store a negative.
-    if !image_mask && !matches!(space, Space::Indexed { .. }) {
+    if !image_mask && !indexed {
         decode(doc, stream, space.components() as usize, &mut pixels);
     }
     let rgb_or_gray = space.expand(&pixels)?;
-    let alpha = stream
-        .dict
-        .get(b"SMask")
-        .ok()
-        .and_then(|o| o.as_reference().ok())
-        .and_then(|id| doc.get_object(id).ok())
-        .and_then(|o| o.as_stream().ok())
-        .and_then(|mask| soft_mask(doc, mask, width, height));
+    let alpha = soft_mask(doc, stream, width, height);
     let (w, h) = (width as u32, height as u32);
     let image = match (rgb_or_gray, alpha) {
         (Expanded::Gray(g), None) => DynamicImage::ImageLuma8(GrayImage::from_raw(w, h, g)?),
@@ -227,17 +227,80 @@ fn decode(doc: &Document, stream: &Stream, components: usize, pixels: &mut [u8])
     }
 }
 
-fn soft_mask(doc: &Document, mask: &Stream, width: u64, height: u64) -> Option<Vec<u8>> {
-    if int(doc, mask, b"Width")? != width || int(doc, mask, b"Height")? != height {
+/// The picture's transparency, resized to the picture when its mask is stored
+/// at another size.
+fn soft_mask(doc: &Document, stream: &Stream, width: u64, height: u64) -> Option<Vec<u8>> {
+    let id = stream.dict.get(b"SMask").ok()?.as_reference().ok()?;
+    let mask = doc.get_object(id).ok()?.as_stream().ok()?;
+    let (w, h) = (int(doc, mask, b"Width")?, int(doc, mask, b"Height")?);
+    if w == 0 || h == 0 || w.checked_mul(h)? > MAX_PIXELS {
         return None;
     }
-    let bits = int(doc, mask, b"BitsPerComponent")?;
-    let data = undo_outer(mask, false)?;
-    samples(&data, width, height, bits, 1)
+    let values = if matches!(filters(mask).last().map(Vec::as_slice), Some(b"DCTDecode")) {
+        let jpeg =
+            image::load_from_memory_with_format(&undo_outer(mask, true)?, image::ImageFormat::Jpeg)
+                .ok()?;
+        if (u64::from(jpeg.width()), u64::from(jpeg.height())) != (w, h) {
+            return None;
+        }
+        jpeg.into_luma8().into_raw()
+    } else {
+        let bits = int(doc, mask, b"BitsPerComponent")?;
+        samples(&undo_outer(mask, false)?, w, h, bits, 1, true)?
+    };
+    if (w, h) == (width, height) {
+        return Some(values);
+    }
+    let values = GrayImage::from_raw(w as u32, h as u32, values)?;
+    Some(
+        image::imageops::resize(
+            &values,
+            width as u32,
+            height as u32,
+            image::imageops::FilterType::Triangle,
+        )
+        .into_raw(),
+    )
 }
 
-/// Unpacks rows of `bits`-per-sample data into one byte per sample, scaled to 0–255.
-fn samples(data: &[u8], width: u64, height: u64, bits: u64, components: u64) -> Option<Vec<u8>> {
+/// A PNG of a JPEG picture combined with its transparency mask. `None` when it
+/// has no mask or uses colours the JPEG reader can't show faithfully.
+fn with_mask(doc: &Document, stream: &Stream, jpeg: &[u8]) -> Option<Vec<u8>> {
+    stream.dict.get(b"SMask").ok()?;
+    let width = int(doc, stream, b"Width")?;
+    let height = int(doc, stream, b"Height")?;
+    if width.checked_mul(height)? > MAX_PIXELS {
+        return None;
+    }
+    let colour = image::load_from_memory_with_format(jpeg, image::ImageFormat::Jpeg).ok()?;
+    if (u64::from(colour.width()), u64::from(colour.height())) != (width, height) {
+        return None;
+    }
+    let alpha = soft_mask(doc, stream, width, height)?;
+    let mut image = colour.into_rgba8();
+    for (pixel, a) in image.pixels_mut().zip(alpha) {
+        pixel[3] = a;
+    }
+    let mut bytes = Vec::new();
+    image
+        .write_to(
+            &mut std::io::Cursor::new(&mut bytes),
+            image::ImageFormat::Png,
+        )
+        .ok()?;
+    Some(bytes)
+}
+
+/// Unpacks rows of `bits`-per-sample data into one byte per sample. `scale`
+/// stretches low depths to 0–255; palette positions are left as they are.
+fn samples(
+    data: &[u8],
+    width: u64,
+    height: u64,
+    bits: u64,
+    components: u64,
+    scale: bool,
+) -> Option<Vec<u8>> {
     if !matches!(bits, 1 | 2 | 4 | 8 | 16) {
         return None;
     }
@@ -258,7 +321,7 @@ fn samples(data: &[u8], width: u64, height: u64, bits: u64, components: u64) -> 
                     let byte = row[(bit / 8) as usize];
                     let shift = 8 - bits - (bit % 8);
                     let v = (u16::from(byte) >> shift) & max;
-                    out.push((v * 255 / max) as u8);
+                    out.push(if scale { v * 255 / max } else { v } as u8);
                 }
             }
         }
@@ -417,9 +480,33 @@ mod tests {
     #[test]
     fn unpacks_low_bit_depths() {
         assert_eq!(
-            samples(&[0b1010_0000], 4, 1, 1, 1).unwrap(),
+            samples(&[0b1010_0000], 4, 1, 1, 1, true).unwrap(),
             [255, 0, 255, 0]
         );
-        assert_eq!(samples(&[0b1100_0000], 2, 1, 2, 1).unwrap(), [255, 0]);
+        assert_eq!(samples(&[0b1100_0000], 2, 1, 2, 1, true).unwrap(), [255, 0]);
+    }
+
+    #[test]
+    fn keeps_palette_positions_and_resizes_masks() {
+        let mut doc = Document::with_version("1.7");
+        let mask = doc.add_object(Stream::new(
+            dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => 1, "Height" => 1,
+            "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8 },
+            vec![128],
+        ));
+        let palette = Object::string_literal(vec![10u8, 20, 30, 200, 100, 50]);
+        doc.add_object(Stream::new(
+            dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => 2, "Height" => 1,
+            "ColorSpace" => vec!["Indexed".into(), "DeviceRGB".into(), 1.into(), palette],
+            "BitsPerComponent" => 4, "SMask" => mask },
+            vec![0x10],
+        ));
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        let (found, skipped) = pictures(&bytes).unwrap();
+        assert_eq!(skipped, 0);
+        let png = image::load_from_memory(&found[0].bytes).unwrap().to_rgba8();
+        assert_eq!(png.get_pixel(0, 0).0, [200, 100, 50, 128]);
+        assert_eq!(png.get_pixel(1, 0).0, [10, 20, 30, 128]);
     }
 }
