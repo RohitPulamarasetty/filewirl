@@ -48,10 +48,11 @@ pub(crate) fn commit_staged(
     let stem = custom_stem
         .or_else(|| input.file_stem())
         .ok_or_else(|| Error::InvalidInput("The file needs a name.".into()))?;
+    let stem = fitting(stem);
     publishable(stage.path(), 0o644)?;
     for attempt in 0..10_000 {
         cancel.check()?;
-        let mut name = OsString::from(stem);
+        let mut name = stem.clone();
         if attempt > 0 {
             name.push(format!("-{attempt}"))
         }
@@ -99,9 +100,10 @@ pub(crate) fn commit_directory(
         ));
     }
     publishable(stage.path(), 0o755)?;
+    let stem = fitting(stem);
     for attempt in 0..10_000 {
         cancel.check()?;
-        let mut name = OsString::from(stem);
+        let mut name = stem.clone();
         if attempt > 0 {
             name.push(format!("-{attempt}"));
         }
@@ -118,6 +120,21 @@ pub(crate) fn commit_directory(
         }
     }
     Err(Error::CollisionLimit)
+}
+
+/// File systems stop at 255 bytes (or characters) for a name, so a very long
+/// one is shortened, leaving room for a number and an extension.
+fn fitting(stem: &std::ffi::OsStr) -> OsString {
+    match stem.to_str() {
+        Some(text) if text.len() > 230 => {
+            let mut end = 230;
+            while !text.is_char_boundary(end) {
+                end -= 1;
+            }
+            text[..end].trim_end_matches([' ', '.']).into()
+        }
+        _ => stem.to_owned(),
+    }
 }
 
 /// Stages are private while they are written. A published output gets the
@@ -292,6 +309,17 @@ mod tests {
             0o755
         );
         assert_eq!(fs::read(&input).unwrap(), b"source");
+    }
+
+    #[test]
+    fn very_long_names_are_shortened() {
+        let folder = tempfile::tempdir().unwrap();
+        let input = folder.path().join(format!("{}.png", "é".repeat(120)));
+        let cancel = Cancellation::default();
+        let name = std::ffi::OsString::from(format!("{} converted", "é".repeat(120)));
+        let first = commit(b"a", &input, folder.path(), "webp", Some(&name), &cancel).unwrap();
+        let second = commit(b"b", &input, folder.path(), "webp", Some(&name), &cancel).unwrap();
+        assert!(second.file_name().unwrap().len() <= 255 && first != second);
     }
 
     #[test]
