@@ -43,7 +43,7 @@
     presentations: { name: "Presentations", note: "PowerPoint and OpenDocument slides", icon: "slides" },
     spreadsheets: { name: "Spreadsheets", note: "Excel, OpenDocument and CSV", icon: "sheet" },
     data: { name: "Data and text", note: "JSON, YAML, TOML, XML, encodings and Base64", icon: "data" },
-    archives: { name: "Archives", note: "ZIP, TAR and TAR.GZ", icon: "archive" },
+    archives: { name: "Archives", note: "ZIP, 7Z and TAR, including GZ, BZ2 and XZ", icon: "archive" },
     audio: { name: "Audio", note: "Convert, trim, join and normalise sound", icon: "audio" },
     video: { name: "Video", note: "Re-encode, resize and trim video", icon: "video" },
     utilities: { name: "File utilities", note: "Check, compare and organise any file", icon: "utilities" },
