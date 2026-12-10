@@ -12,7 +12,7 @@
 # Options (environment): FILEWIRL_INSTALL_DIR=/some/folder   FILEWIRL_NO_OPEN=1
 set -eu
 
-VERSION="0.3.1"
+VERSION="0.4.0"
 REPO="RohitPulamarasetty/filewirl"
 DMG="Filewirl-${VERSION}-macos-universal.dmg"
 BASE="https://github.com/${REPO}/releases/download/v${VERSION}"
