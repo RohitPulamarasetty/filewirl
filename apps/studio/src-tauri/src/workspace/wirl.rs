@@ -391,6 +391,8 @@ fn perform(
                 let options = rules::image_options(*format, &fact.format, *rotate);
                 match runner::convert(file, *format, &options, None, None, job, |_| {}) {
                     Ok(done) => run.made.push(done.output),
+                    // Stopping on request is not a failure of the file.
+                    Err(_) if job.cancelled() => break,
                     Err(message) => run.failures.push(Failure {
                         name: display_name(file),
                         message,
@@ -483,6 +485,7 @@ fn perform(
     };
     match result {
         Ok(made) => run.made = made,
+        Err(_) if job.cancelled() => {}
         Err(message) => run.failures.push(Failure {
             name: display_name(first),
             message,
