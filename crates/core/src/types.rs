@@ -944,7 +944,9 @@ pub enum Error {
     Unsupported,
     #[error("Animated or multi-image inputs require an animation-aware engine.")]
     Animation,
-    #[error("The file extension does not match the detected image format.")]
+    #[error(
+        "The file name ends in a different format from what the file holds. Rename it with the right extension."
+    )]
     ExtensionMismatch,
     #[error(
         "This colour profile, bit depth or colour-managed transformation is not supported yet."

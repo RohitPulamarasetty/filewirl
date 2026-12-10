@@ -904,3 +904,49 @@ fn contradictory_resize_options_and_unsafe_exact_enlargement_write_nothing() {
         assert_eq!(outputs(dir.path()).len(), 1);
     }
 }
+
+#[test]
+fn phone_photos_and_deep_pictures_open() {
+    let d = tempfile::tempdir().unwrap();
+    // A second picture and a video appended after the photo.
+    let photo = fixture(d.path(), "p.png", 40, 30);
+    let jpg = d.path().join("phone.jpg");
+    image::open(&photo).unwrap().to_rgb8().save(&jpg).unwrap();
+    let mut bytes = fs::read(&jpg).unwrap();
+    let mpf = [0xff, 0xe2, 0x00, 0x0a, b'M', b'P', b'F', 0, 1, 2, 3, 4];
+    bytes.splice(2..2, mpf);
+    bytes.extend_from_slice(b"trailing motion photo data");
+    fs::write(&jpg, &bytes).unwrap();
+    let out = run(&request(&jpg, Format::Png));
+    assert_eq!((out.width, out.height), (40, 30));
+    // Cut short, it is still refused.
+    let cut = d.path().join("cut.jpg");
+    fs::write(&cut, &bytes[..bytes.len() / 2]).unwrap();
+    assert!(
+        convert(
+            &request(&cut, Format::Png),
+            &Cancellation::default(),
+            &|_| {}
+        )
+        .is_err()
+    );
+
+    let deep = d.path().join("deep.png");
+    image::ImageBuffer::<image::Rgb<u16>, _>::from_pixel(8, 8, image::Rgb([65535, 32896, 0]))
+        .save(&deep)
+        .unwrap();
+    let out = run(&request(&deep, Format::Webp));
+    assert_eq!(
+        image::open(out.output).unwrap().to_rgb8().get_pixel(0, 0).0,
+        [255, 128, 0]
+    );
+    assert!(inspect(&deep, &Cancellation::default()).is_ok());
+    assert!(
+        convert(
+            &request(&deep, Format::Tiff),
+            &Cancellation::default(),
+            &|_| {}
+        )
+        .is_err()
+    );
+}
