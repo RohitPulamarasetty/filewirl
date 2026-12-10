@@ -62,7 +62,8 @@ Copyright licences do not grant patent rights beyond what each says.
 | --- | --- | --- |
 | VP8/VP9 patent pools (Sisvel) claim rights Google's grant does not cover | Accepted by the owner for previews | Any commercial distribution or a large launch |
 | MP3, Opus, FLAC, Vorbis | Patents expired or royalty-free grants | Not needed in the ordinary course |
-| H.264, HEVC, AAC | Not distributed; macOS and HEIC use the operating system's codecs | Ever shipping the `extended` engine |
+| H.264, HEVC; AAC encoding | Not distributed; macOS and HEIC use the operating system's codecs | Ever shipping the `extended` engine |
+| AAC-LC decoding | **Distributed on every platform**: the engine compiles in Symphonia's decoder (this table used to say otherwise). The media engine itself has none | A large public launch |
 | AV1 (AVIF) | AOMedia Patent License 1.0 retained in notices | Commercial distribution |
 | QR Code | Open standard; "QR Code" is a DENSO WAVE trademark | Using the term in a product name |
 | "Filewirl" name and logo | No trademark search or registration is recorded | A large public launch |

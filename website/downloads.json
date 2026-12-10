@@ -49,7 +49,7 @@
       "id": "windows",
       "name": "Windows",
       "icon": "assets/icons/windows11.svg",
-      "description": "A preview for 64-bit Windows. The installer isn’t signed with a paid certificate, so SmartScreen may ask you to approve it the first time.",
+      "description": "A preview for 64-bit Windows. The installer isn’t signed with a paid certificate, so SmartScreen may ask you to approve it the first time. Video tools here open WebM and MKV, not the H.264 or HEVC video most phones record.",
       "unavailable": "The Windows installer is not listed yet.",
       "requirements": "Requires 64-bit Windows 11 (Windows 10 is untested). It installs for your account only and needs no administrator rights.",
       "install": [
@@ -87,7 +87,7 @@
       "id": "linux",
       "name": "Linux",
       "icon": "assets/icons/linux.svg",
-      "description": "A preview for 64-bit x86 Linux, as an AppImage, DEB or RPM. Choose the AppImage if you are unsure.",
+      "description": "A preview for 64-bit x86 Linux, as an AppImage, DEB or RPM. Choose the AppImage if you are unsure. Video tools here open WebM and MKV, not the H.264 or HEVC video most phones record.",
       "unavailable": "The Linux downloads are not listed yet.",
       "requirements": "Requires 64-bit x86 Linux with a desktop. The AppImage carries its own web view; the DEB and RPM use your system’s WebKitGTK 4.1 (Ubuntu 22.04, Debian 12 and Fedora 38 or newer). ARM is not supported yet.",
       "install": [
