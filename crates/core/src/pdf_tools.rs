@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     ffi::OsString,
-    fs::{self, Metadata, OpenOptions},
+    fs::{Metadata, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
 };
@@ -1407,6 +1407,7 @@ fn part_suffix((first, last): (usize, usize), width: usize) -> String {
 mod tests {
     use super::*;
     use lopdf::{Stream, content::Content, content::Operation};
+    use std::fs;
 
     /// A document whose pages inherit their media box and resources from an
     /// intermediate page-tree node, as many real PDFs do.
