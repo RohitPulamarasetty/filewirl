@@ -19,6 +19,7 @@
     watermarkMark,
   } from "./pdfStamp";
   import registry from "./toolRegistry.json";
+  import { modKey } from "./interfaceScale";
   import {
     type CompressionLevel,
     type PdfDocument,
@@ -1016,6 +1017,7 @@
           {/each}
         </ol>
         <p class="help">The merged PDF has {outputPages} pages. To arrange single pages, use Organise PDF pages.</p>
+        {#if documents.some((d) => d.info.outlines || d.info.forms || d.info.tagged)}<p class="help">Bookmarks, form fields and accessibility tags aren’t carried into a merged PDF.</p>{/if}
       {:else if mode === "pdf-split"}
         <ol class="pdf-parts" aria-label="Files that will be created">
           {#each parts.slice(0, 60) as [first, last], i}
@@ -1042,7 +1044,7 @@
             {#if mode === "pdf-number"}
               Numbers are drawn on every page of a copy{skipFirst ? ", leaving the cover unnumbered" : ""}. Text stays selectable and the original stays as it is.
             {:else}
-              “{markText.trim() || "Your text"}” is stamped {markDiagonal && canTurn ? "diagonally " : ""}on top of {markPages === "all" ? "every page" : "the pages you choose"} of a copy. Fonts on your Mac cover most languages.
+              “{markText.trim() || "Your text"}” is stamped {markDiagonal && canTurn ? "diagonally " : ""}on top of {markPages === "all" ? "every page" : "the pages you choose"} of a copy. Fonts installed on this computer cover other languages.
             {/if}
           </p>
         {/if}
@@ -1079,8 +1081,8 @@
       {:else}
         <div class="pdf-board-toolbar" role="toolbar" aria-label="Page tools">
           <span>{plural(view.length, "page")}{selected.length ? ` · ${selected.length} selected` : ""}</span>
-          <button onclick={undo} disabled={busy || !past.length} title="Undo (⌘Z)" aria-label="Undo">↶</button>
-          <button onclick={redo} disabled={busy || !future.length} title="Redo (⇧⌘Z)" aria-label="Redo">↷</button>
+          <button onclick={undo} disabled={busy || !past.length} title={`Undo (${modKey} Z)`} aria-label="Undo">↶</button>
+          <button onclick={redo} disabled={busy || !future.length} title={`Redo (Shift ${modKey} Z)`} aria-label="Redo">↷</button>
           {#if selected.length}
             {#if mode !== "pdf-extract"}
               <button onclick={() => turn(targets(), -90)} disabled={busy}>Rotate left</button>
