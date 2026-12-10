@@ -55,6 +55,18 @@ fn password_error(e: zip::result::ZipError, given: bool) -> Error {
     }
 }
 
+fn damaged() -> Error {
+    Error::InvalidInput("This archive is damaged or incomplete and can't be read.".into())
+}
+
+/// Readers report broken data as file errors the system never raised.
+pub(crate) fn explain(error: Error) -> Error {
+    match error {
+        Error::Io(io) if io.raw_os_error().is_none() => damaged(),
+        other => other,
+    }
+}
+
 fn sevenz_error(e: sevenz_rust2::Error, given: bool) -> Error {
     match e {
         sevenz_rust2::Error::PasswordRequired => Error::PasswordRequired(
@@ -68,7 +80,7 @@ fn sevenz_error(e: sevenz_rust2::Error, given: bool) -> Error {
         sevenz_rust2::Error::UnsupportedCompressionMethod(m) => Error::CodecUnavailable(format!(
             "This 7z archive uses a compression method Filewirl can't read ({m})."
         )),
-        e => Error::InvalidInput(format!("This 7z archive can't be read: {e}")),
+        _ => damaged(),
     }
 }
 
@@ -237,9 +249,7 @@ fn copy_bounded(
     let mut written = 0u64;
     loop {
         cancel.check()?;
-        let n = reader
-            .read(&mut buffer)
-            .map_err(|e| Error::InvalidInput(format!("The archive is damaged: {e}")))?;
+        let n = reader.read(&mut buffer).map_err(|_| damaged())?;
         if n == 0 {
             return Ok(written);
         }
@@ -469,8 +479,7 @@ fn extract_tar(
     {
         cancel.check()?;
         budget.entry()?;
-        let mut entry =
-            entry.map_err(|e| Error::InvalidInput(format!("The archive is damaged: {e}")))?;
+        let mut entry = entry.map_err(|_| damaged())?;
         let kind = entry.header().entry_type();
         let name = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
         let Some(relative) = safe_path(&name) else {
@@ -1261,8 +1270,7 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                 let mut archive = tar::Archive::new(decoder(&format, crate::open_regular(input)?));
                 for entry in archive.entries()? {
                     ctx.cancel.check()?;
-                    let mut entry = entry
-                        .map_err(|e| Error::InvalidInput(format!("The archive is damaged: {e}")))?;
+                    let mut entry = entry.map_err(|_| damaged())?;
                     let kind = entry.header().entry_type();
                     let raw = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
                     let Some(path) = safe_path(&raw) else {
@@ -1379,8 +1387,7 @@ fn contents(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
                 tar::Archive::new(decoder(&format, crate::open_regular(input)?).take(MAX_TOTAL));
             for entry in archive.entries()? {
                 ctx.cancel.check()?;
-                let entry = entry
-                    .map_err(|e| Error::InvalidInput(format!("The archive is damaged: {e}")))?;
+                let entry = entry.map_err(|_| damaged())?;
                 let kind = entry.header().entry_type();
                 if kind.is_file() || kind.is_dir() {
                     let name = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
@@ -1424,7 +1431,6 @@ fn read_everything(
         total: 0,
         entries: 0,
     };
-    let damaged = |e: io::Error| Error::InvalidInput(format!("The archive is damaged: {e}"));
     let short =
         || Error::InvalidInput("The archive is damaged: an entry's size doesn't match.".into());
     let mut files = 0;
@@ -1492,10 +1498,10 @@ fn read_everything(
         }
         "tar" | "tar.gz" | "tar.bz2" | "tar.xz" => {
             let mut archive = tar::Archive::new(decoder(format, crate::open_regular(input)?));
-            for entry in archive.entries().map_err(damaged)? {
+            for entry in archive.entries().map_err(|_| damaged())? {
                 cancel.check()?;
                 budget.entry()?;
-                let mut entry = entry.map_err(damaged)?;
+                let mut entry = entry.map_err(|_| damaged())?;
                 let size = entry.size();
                 let kind = entry.header().entry_type();
                 let n = copy_bounded(&mut entry, &mut io::sink(), &mut budget, cancel)?;
@@ -1625,8 +1631,7 @@ fn list(
             let mut archive = tar::Archive::new(decoder(format, File::open(path)?));
             for entry in archive.entries()? {
                 cancel.check()?;
-                let entry = entry
-                    .map_err(|e| Error::InvalidInput(format!("The archive is damaged: {e}")))?;
+                let entry = entry.map_err(|_| damaged())?;
                 let kind = entry.header().entry_type();
                 if kind.is_file() {
                     count += 1;

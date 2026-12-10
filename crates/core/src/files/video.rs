@@ -410,9 +410,12 @@ fn encode(
         )));
     }
     Err(Error::InvalidInput(format!(
-        "{} couldn't be processed: {}",
+        "{} couldn't be processed. It may be damaged. ({})",
         display_name(input),
-        first.unwrap_or_else(|| "the encoder stopped unexpectedly".into())
+        first.as_deref().map_or(
+            "the encoder stopped unexpectedly",
+            super::media::plain_reason
+        )
     )))
 }
 
@@ -575,10 +578,16 @@ fn require_engine() -> Result<(), Error> {
 
 fn join_target(ctx: &Context) -> Result<String, Error> {
     require_engine()?;
-    let to = ctx.target().unwrap_or_else(|| "mp4".into());
     let writes = media_engine()
         .map(|e| engine_video_outputs(&e))
         .unwrap_or_default();
+    let to = ctx.target().unwrap_or_else(|| {
+        if writes.contains(&"mp4") {
+            "mp4".into()
+        } else {
+            "webm".into()
+        }
+    });
     if !JOIN_WRITES.contains(&to.as_str()) || !writes.contains(&to.as_str()) {
         return Err(Error::InvalidOptions(
             "Choose a video format this computer can write.".into(),

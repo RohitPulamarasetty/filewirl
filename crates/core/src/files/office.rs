@@ -1859,8 +1859,15 @@ pub(crate) fn write_odt(doc: &Doc) -> Result<Vec<u8>, Error> {
 }
 
 pub(crate) fn zip_error(e: zip::result::ZipError) -> Error {
+    use std::io::ErrorKind::{InvalidData, UnexpectedEof};
+    let damaged =
+        || Error::InvalidInput("This file is damaged or incomplete and can't be opened.".into());
     match e {
+        zip::result::ZipError::Io(io) if matches!(io.kind(), UnexpectedEof | InvalidData) => {
+            damaged()
+        }
         zip::result::ZipError::Io(io) => Error::Io(io),
+        zip::result::ZipError::InvalidArchive(_) => damaged(),
         other => Error::InvalidInput(format!("The archive could not be processed: {other}")),
     }
 }

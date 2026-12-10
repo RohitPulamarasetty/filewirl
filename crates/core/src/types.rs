@@ -939,10 +939,12 @@ pub enum Error {
     #[error("This file is too large for the current image limits.")]
     TooLarge,
     #[error(
-        "This engine supports static JPEG, PNG, WebP, AVIF, HEIC, JPEG XL, JPEG 2000, single-page 8-bit TIFF, sRGB BMP, ICO, single-frame GIF and self-contained static SVG images."
+        "This isn't a picture Filewirl can open. It reads still JPEG, PNG, WebP, AVIF, HEIC, JPEG XL, JPEG 2000, single-page TIFF, sRGB BMP, ICO, GIF and self-contained SVG images."
     )]
     Unsupported,
-    #[error("Animated or multi-image inputs require an animation-aware engine.")]
+    #[error(
+        "This picture is animated or holds several images, which this tool can't edit. For an animated GIF, use Edit a GIF or Extract GIF frames."
+    )]
     Animation,
     #[error(
         "The file name ends in a different format from what the file holds. Rename it with the right extension."
@@ -966,10 +968,31 @@ pub enum Error {
     InvalidOutput,
     #[error("No safe output name is available.")]
     CollisionLimit,
-    #[error("File access failed: {0}")]
+    #[error("{}", io_message(.0))]
     Io(#[from] std::io::Error),
-    #[error("The image could not be read or encoded: {0}")]
+    #[error("{}", codec_message(.0))]
     Codec(image::ImageError),
+}
+/// A reader that ran out of data or met nonsense reports it as a file error,
+/// but the system didn't refuse anything: the file itself is broken.
+fn io_message(error: &std::io::Error) -> String {
+    use std::io::ErrorKind::{InvalidData, UnexpectedEof};
+    if error.raw_os_error().is_none() && matches!(error.kind(), InvalidData | UnexpectedEof) {
+        "This file is damaged or incomplete and can't be read.".into()
+    } else {
+        format!("File access failed: {error}")
+    }
+}
+/// Decoder internals ("failed to fill whole buffer") mean nothing to someone
+/// holding a broken picture.
+fn codec_message(error: &image::ImageError) -> String {
+    match error {
+        image::ImageError::Decoding(_) => "This image is damaged and can't be read.".into(),
+        image::ImageError::IoError(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+            "This image is incomplete and can't be read.".into()
+        }
+        other => format!("The image could not be read or encoded: {other}"),
+    }
 }
 impl Error {
     pub fn code(&self) -> &'static str {

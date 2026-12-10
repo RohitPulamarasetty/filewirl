@@ -764,11 +764,9 @@ fn run_tool(
             let line = err
                 .lines()
                 .find(|l| !l.trim().is_empty())
-                .unwrap_or("it stopped unexpectedly")
-                .trim()
-                .to_string();
+                .map_or("it stopped unexpectedly", plain_reason);
             return Err(Error::InvalidInput(format!(
-                "The encoder couldn't convert this file: {line}"
+                "This file couldn't be processed. It may be damaged. ({line})"
             )));
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -1471,6 +1469,17 @@ fn system_export_honours(o: &super::FileToolOptions) -> bool {
 }
 
 /// Save a video's soundtrack as audio.
+/// An engine message without its `[reader @ 0x…]` prefix.
+pub(crate) fn plain_reason(line: &str) -> &str {
+    let mut rest = line.trim();
+    while rest.starts_with('[')
+        && let Some(end) = rest.find(']')
+    {
+        rest = rest[end + 1..].trim_start();
+    }
+    rest.trim_end_matches('.')
+}
+
 pub(crate) fn video_audio(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     let to = ctx.target().unwrap_or_else(|| "m4a".into());
     // Pure-Rust decoding handles AAC, ALAC, MP3, FLAC and Vorbis tracks; the

@@ -625,9 +625,9 @@ pub fn run_file_tool(
         "text-encoding" => data::text_encoding(&ctx, &mut done)?,
         "base64" => data::base64(&ctx, &mut done)?,
         "archive-create" => archive::create(&ctx, &mut done)?,
-        "archive-extract" => archive::extract(&ctx, &mut done)?,
-        "archive-convert" => archive::convert(&ctx, &mut done)?,
-        "archive-test" => archive::test(&ctx, &mut done)?,
+        "archive-extract" => archive::extract(&ctx, &mut done).map_err(archive::explain)?,
+        "archive-convert" => archive::convert(&ctx, &mut done).map_err(archive::explain)?,
+        "archive-test" => archive::test(&ctx, &mut done).map_err(archive::explain)?,
         "document-convert" | "slides-convert" | "ebook-convert" => {
             document::convert(&ctx, &mut done)?
         }
