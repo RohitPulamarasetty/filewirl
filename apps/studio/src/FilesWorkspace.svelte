@@ -41,6 +41,7 @@
     onsaved,
     onfamily,
     arriving = $bindable(false),
+    selection = $bindable([]),
   }: {
     family: FileFamily;
     tool?: string;
@@ -55,6 +56,8 @@
     onfamily?: (family: FileFamily) => void;
     /** The next files come from outside this workspace. */
     arriving?: boolean;
+    /** The chosen files, so a category page can show them before a tool is picked. */
+    selection?: { name: string; format: string }[];
   } = $props();
 
   type Tool = (typeof registry)[number] & { output_formats?: string[] };
@@ -62,6 +65,9 @@
 
   /** Everything chosen; each tool works only on what it can read. */
   let opened = $state<OpenFile[]>([]);
+  $effect(() => {
+    selection = opened.map((f) => ({ name: f.name, format: f.report.format }));
+  });
   const readsAll = $derived(!current || current.input_formats.includes("any_regular_file"));
   const files = $derived(opened.filter((f) => readsAll || current!.input_formats.includes(f.report.format)));
   const setAside = $derived(opened.filter((f) => !files.includes(f)));
@@ -792,7 +798,7 @@
       error = explain(e);
     }
   }
-  async function clearAll() {
+  export async function clearAll() {
     try {
       await invoke("clear_documents");
       opened = [];

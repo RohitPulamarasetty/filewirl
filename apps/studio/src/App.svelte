@@ -128,6 +128,8 @@
   /** Documents, sheets, audio and other files chosen alongside images or PDFs. */
   let waitingFiles = $state(0);
   let filesArriving = $state(false);
+  let filesSelection = $state<{ name: string; format: string }[]>([]);
+  let filesWorkspace = $state<ReturnType<typeof FilesWorkspace>>();
   /** Opens the file tools for files that came from Home or the file manager. */
   function openFiles() {
     navigateTool(fileFamilies[0].index);
@@ -2506,9 +2508,10 @@
       <div hidden={!pdfMode}><PdfToolsWorkspace mode={pdfWorkspaceMode} pages={pdfPagesPreset} format={pdfFormatPreset} active={pdfTools && !!pdfMode} bind:busy={utilityBusy} onsaved={recordPdf}/></div>
     </div>{/if}
     {#if filesView || filesOpened}<div hidden={!filesView}>
-      {#if !filesTool}<section class="heading"><div><span class="heading-icon"><OperationIcon kind={filesFamily.icon} size={36} /></span><h1 tabindex="-1">{filesFamily.title}</h1><p>{filesFamily.description}</p></div></section>
-        <ToolCatalog category={filesFamily.category} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
-      <div hidden={!filesTool}><FilesWorkspace family={filesFamily} bind:tool={filesTool} preset={filesPreset} active={filesView} bind:busy={utilityBusy} systemMedia={onMac} bind:arriving={filesArriving} onsaved={recordFiles} onfamily={(f)=>{filesIndex=f.index;}}/></div>
+      {#if !filesTool}<section class="heading"><div><span class="heading-icon"><OperationIcon kind={filesFamily.icon} size={36} /></span><h1 tabindex="-1">{filesFamily.title}</h1><p>{filesSelection.length ? "Choose what to do with your selection." : filesFamily.description}</p></div>
+          {#if filesSelection.length}<div class="selection-bar"><span class="selection-count" title={filesSelection.map((f) => f.name).join(", ")}>{filesSelection.length === 1 ? filesSelection[0].name : `${filesSelection.length} files`} selected</span><button class="text-link" onclick={() => filesWorkspace?.clearAll()} disabled={utilityBusy}>Clear</button></div>{/if}</section>
+        <ToolCatalog category={filesFamily.category} formats={filesSelection.map((f) => f.format)} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
+      <div hidden={!filesTool}><FilesWorkspace bind:this={filesWorkspace} bind:selection={filesSelection} family={filesFamily} bind:tool={filesTool} preset={filesPreset} active={filesView} bind:busy={utilityBusy} systemMedia={onMac} bind:arriving={filesArriving} onsaved={recordFiles} onfamily={(f)=>{filesIndex=f.index;}}/></div>
     </div>{/if}
     {#if !imagePdf && !combineImages && !splitImage && !home && !allTools && !settings && !utilities && !animations && !pdfTools && !filesView}
       <section class="heading">
