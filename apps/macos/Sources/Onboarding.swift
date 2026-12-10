@@ -191,7 +191,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate {
     let service = SetupRow(
       title: "Finder Quick Action (optional)",
       detail:
-        "Right-click files in Finder and choose Services → Open in Filewirl Wirl. Add a keyboard shortcut in Keyboard Settings if you like.",
+        "Right-click files in Finder and choose Services → Quick actions with Filewirl. Add a keyboard shortcut in Keyboard Settings if you like.",
       symbol: "contextualmenu.and.cursorarrow")
     service.primary.title = "Keyboard Settings"
     service.primary.target = self

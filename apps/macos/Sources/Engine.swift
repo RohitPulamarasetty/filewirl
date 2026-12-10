@@ -296,18 +296,22 @@ struct Engine {
           var bytes = Data()
           var pending = Data()
           while let chunk = try output.fileHandleForReading.read(upToCount: 4096), !chunk.isEmpty {
-            if bytes.count + chunk.count > 262_144 {
+            pending.append(chunk)
+            while let newline = pending.firstIndex(of: 10) {
+              let line = pending.prefix(through: newline)
+              let value = try? decoder().decode(WorkerEvent.self, from: line.dropLast())
+              if let value { onEvent(value) }
+              // Progress is handled as it arrives and never counts against the
+              // limit, so a very long job is not cut off for reporting it.
+              if value?.event != "stage" { bytes.append(line) }
+              pending.removeSubrange(...newline)
+            }
+            if bytes.count + pending.count > 262_144 {
               process.interrupt()
               throw EngineFailure.message("The processing response exceeded its limit.")
             }
-            bytes.append(chunk)
-            pending.append(chunk)
-            while let newline = pending.firstIndex(of: 10) {
-              let line = pending.prefix(upTo: newline)
-              if let value = try? decoder().decode(WorkerEvent.self, from: line) { onEvent(value) }
-              pending.removeSubrange(...newline)
-            }
           }
+          bytes.append(pending)
           process.waitUntilExit()
           _ = errorDone.wait(timeout: .now() + 3)
           errors.fileHandleForReading.readabilityHandler = nil
