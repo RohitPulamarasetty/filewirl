@@ -17,6 +17,8 @@
 <key>NSHighResolutionCapable</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Filewirl preferences</string><key>CFBundleURLSchemes</key><array><string>filewirl</string></array><key>CFBundleTypeRole</key><string>Viewer</string></dict></array>
+<!-- Offered under Open With for files Filewirl reads; never the default app. -->
+<key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>File</string><key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Alternate</string><key>LSItemContentTypes</key><array><string>public.image</string><string>com.adobe.pdf</string><string>public.audio</string><string>public.movie</string><string>public.archive</string><string>public.text</string><string>org.openxmlformats.wordprocessingml.document</string><string>org.openxmlformats.spreadsheetml.sheet</string><string>org.openxmlformats.presentationml.presentation</string><string>com.microsoft.excel.xls</string><string>org.oasis-open.opendocument.text</string><string>org.oasis-open.opendocument.spreadsheet</string><string>org.oasis-open.opendocument.presentation</string><string>org.idpf.epub-container</string></array></dict></array>
 <key>NSServices</key><array><dict>
 <key>NSMenuItem</key><dict><key>default</key><string>Quick actions with Filewirl</string></dict>
 <key>NSMessage</key><string>transformImages</string>

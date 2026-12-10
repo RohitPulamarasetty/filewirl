@@ -137,6 +137,7 @@ jobs:
           /usr/bin/filewirl-engine --version
           test -f /usr/share/kio/servicemenus/filewirl-wirl.desktop
           grep -q -- '--wirl' /usr/share/applications/*ilewirl*.desktop
+          grep -q '^MimeType=.*application/pdf;' /usr/share/applications/*ilewirl*.desktop
           python3 -c "import wave; w=wave.open('tone.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes(bytes(88200)); w.close()"
           mkdir -p made && /usr/bin/filewirl-engine tool audio-convert tone.wav --to mp3 --output-dir made
           test -s made/*.mp3
@@ -163,6 +164,8 @@ jobs:
           $sendTo = Join-Path $env:APPDATA 'Microsoft\Windows\SendTo\Filewirl quick actions.lnk'
           if (-not (Test-Path -LiteralPath $verb)) { throw 'The Explorer menu entry is missing' }
           if (-not (Test-Path $sendTo)) { throw 'The Send to entry is missing' }
+          $openWith = 'Registry::HKEY_CURRENT_USER\Software\Classes\Applications\filewirl-studio.exe'
+          if (-not (Test-Path -LiteralPath $openWith)) { throw 'The Open with entry is missing' }
           python -c "import wave; w=wave.open('tone.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes(bytes(88200)); w.close()"
           New-Item -ItemType Directory made | Out-Null
           & "$dir/filewirl-engine.exe" tool audio-convert tone.wav --to mp3 --output-dir made
@@ -177,6 +180,7 @@ jobs:
           if (Test-Path "$dir/filewirl-studio.exe") { throw 'Uninstall left the application behind' }
           if (Test-Path -LiteralPath $verb) { throw 'Uninstall left the Explorer menu entry' }
           if (Test-Path $sendTo) { throw 'Uninstall left the Send to entry' }
+          if (Test-Path -LiteralPath $openWith) { throw 'Uninstall left the Open with entry' }
       # Pictures of the installed app and Wirl in real windows, for review. They
       # show only test files made here. A hosted runner is not a person's
       # desktop: no compositor, file manager or second monitor is exercised.

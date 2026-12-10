@@ -110,6 +110,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
   func application(_ application: NSApplication, open urls: [URL]) {
     if urls.contains(where: isWirlSettingsLink) { openSettingsLink() }
+    // Files from Finder's Open With go to Studio, like a drop on its window.
+    let files = urls.filter(\.isFileURL)
+    if !files.isEmpty {
+      if studioURL != nil { openInStudio(files) } else { present(files, dragging: false) }
+    }
   }
   /// Opening Filewirl again brings up Studio. Setup comes first, and a Wirl
   /// settings link (which may arrive with the reopen) still shows Settings.
