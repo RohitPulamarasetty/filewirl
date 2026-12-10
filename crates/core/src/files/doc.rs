@@ -139,6 +139,7 @@ pub(crate) fn from_markdown(text: &str) -> Doc {
     let mut options = Options::empty();
     options.insert(Options::ENABLE_TABLES);
     options.insert(Options::ENABLE_STRIKETHROUGH);
+    options.insert(Options::ENABLE_YAML_STYLE_METADATA_BLOCKS);
     let mut doc = Doc::default();
     let mut spans: Vec<Span> = Vec::new();
     let (mut bold, mut italic) = (0u32, 0u32);
@@ -147,6 +148,7 @@ pub(crate) fn from_markdown(text: &str) -> Doc {
     let mut heading: Option<u8> = None;
     let mut quote = 0u32;
     let mut code: Option<String> = None;
+    let mut html: Option<String> = None;
     let mut table: Option<Vec<Vec<String>>> = None;
     let mut cell = String::new();
     let mut in_item = false;
@@ -199,10 +201,21 @@ pub(crate) fn from_markdown(text: &str) -> Doc {
         if let Some(buffer) = code.as_mut() {
             match event {
                 Event::Text(t) => buffer.push_str(&t),
-                Event::End(TagEnd::CodeBlock) => {
+                Event::End(TagEnd::CodeBlock | TagEnd::MetadataBlock(_)) => {
                     let text = code.take().unwrap_or_default();
                     doc.blocks
                         .push(Block::Code(text.trim_end_matches('\n').to_string()));
+                }
+                _ => {}
+            }
+            continue;
+        }
+        if let Some(buffer) = html.as_mut() {
+            match event {
+                Event::Html(t) | Event::Text(t) => buffer.push_str(&t),
+                Event::End(TagEnd::HtmlBlock) => {
+                    let inner = from_html(&html.take().unwrap_or_default());
+                    doc.blocks.extend(inner.blocks);
                 }
                 _ => {}
             }
@@ -259,6 +272,12 @@ pub(crate) fn from_markdown(text: &str) -> Doc {
                 flush(&mut doc, &mut spans, None, &lists, quote, in_item);
                 quote = quote.saturating_sub(1);
             }
+            Event::Start(Tag::HtmlBlock) => {
+                flush(&mut doc, &mut spans, None, &lists, quote, in_item);
+                html = Some(String::new());
+            }
+            // The settings block at the top of a note is shown as written.
+            Event::Start(Tag::MetadataBlock(_)) => code = Some(String::new()),
             Event::Start(Tag::CodeBlock(_)) => {
                 flush(&mut doc, &mut spans, None, &lists, quote, in_item);
                 code = Some(String::new());
@@ -291,11 +310,14 @@ pub(crate) fn from_markdown(text: &str) -> Doc {
                 flush(&mut doc, &mut spans, None, &lists, quote, in_item);
                 doc.blocks.push(Block::Rule);
             }
-            Event::Html(h) | Event::InlineHtml(h)
-                if h.to_ascii_lowercase().contains("page-break") =>
-            {
-                flush(&mut doc, &mut spans, None, &lists, quote, in_item);
-                doc.blocks.push(Block::PageBreak);
+            Event::InlineHtml(h) => {
+                let tag = h.to_ascii_lowercase();
+                if tag.starts_with("<br") {
+                    spans.push(style("\n", bold, italic, &link));
+                } else if tag.contains("page-break") {
+                    flush(&mut doc, &mut spans, None, &lists, quote, in_item);
+                    doc.blocks.push(Block::PageBreak);
+                }
             }
             _ => {}
         }
@@ -304,8 +326,7 @@ pub(crate) fn from_markdown(text: &str) -> Doc {
     doc
 }
 
-/// HTML through a Markdown-style rendering that keeps headings, lists,
-/// emphasis, links and tables.
+/// A web page: its headings, lists, emphasis, links, tables and pictures.
 pub(crate) fn from_html(html: &str) -> Doc {
     // Only pictures written into the page itself; nothing else is opened.
     let (html, pictures) = mark_pictures(html, |source| {
@@ -391,7 +412,7 @@ pub(crate) fn data_uri(source: &str) -> Option<Vec<u8>> {
 
 /// Read marked HTML, putting a picture placeholder wherever a mark was.
 pub(crate) fn from_html_marked(html: &str, pictures: Vec<String>) -> Doc {
-    let mut doc = read_html(html);
+    let mut doc = super::html::read(html);
     if pictures.is_empty() {
         return doc;
     }
@@ -432,49 +453,13 @@ pub(crate) fn from_html_marked(html: &str, pictures: Vec<String>) -> Doc {
     doc
 }
 
-fn read_html(html: &str) -> Doc {
-    let title = html_title(html);
-    let markdown = html2text::config::plain()
-        .raw_mode(false)
-        .no_table_borders()
-        .link_footnotes(false)
-        .string_from_read(html.as_bytes(), 100_000)
-        .unwrap_or_else(|_| strip_tags(html));
-    let mut doc = from_markdown(&markdown);
-    doc.title = title;
-    doc
-}
-
-fn html_title(html: &str) -> Option<String> {
-    let lower = html.to_ascii_lowercase();
-    let start = lower.find("<title")?;
-    let open = lower[start..].find('>')? + start + 1;
-    let end = lower[open..].find("</title")? + open;
-    let title = decode_entities(html[open..end].trim());
-    (!title.is_empty()).then_some(title)
-}
-
-fn strip_tags(html: &str) -> String {
-    let mut out = String::new();
-    let mut inside = false;
-    for c in html.chars() {
-        match c {
-            '<' => inside = true,
-            '>' => inside = false,
-            c if !inside => out.push(c),
-            _ => {}
-        }
-    }
-    decode_entities(&out)
-}
-
-pub(crate) fn decode_entities(text: &str) -> String {
+/// The few character references that appear in picture addresses.
+fn decode_entities(text: &str) -> String {
     text.replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&#39;", "'")
         .replace("&apos;", "'")
-        .replace("&nbsp;", "\u{a0}")
         .replace("&amp;", "&")
 }
 
@@ -494,7 +479,7 @@ pub(crate) fn to_text(doc: &Doc) -> String {
             }
             Block::Item(ordered, level, s) => {
                 let level = *level as usize;
-                numbers[level] += 1;
+                numbers[level] = if *ordered { numbers[level] + 1 } else { 0 };
                 numbers[level + 1..].iter_mut().for_each(|n| *n = 0);
                 out.push_str(&"  ".repeat(level));
                 if *ordered {
@@ -557,6 +542,17 @@ fn md_escape(text: &str) -> String {
     out
 }
 
+/// Keep a paragraph such as "1999. A year" from reading as a numbered list.
+fn md_paragraph(text: String) -> String {
+    let digits = text.len() - text.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let rest = &text[digits..];
+    if digits > 0 && (rest.starts_with(". ") || rest.starts_with(") ")) {
+        format!("{}\\{rest}", &text[..digits])
+    } else {
+        text
+    }
+}
+
 fn md_spans(spans: &[Span]) -> String {
     let mut out = String::new();
     for span in spans {
@@ -610,12 +606,12 @@ pub(crate) fn to_markdown(doc: &Doc) -> String {
                 out.push_str("\n\n");
             }
             Block::Paragraph(s) => {
-                out.push_str(&md_spans(s));
+                out.push_str(&md_paragraph(md_spans(s)));
                 out.push_str("\n\n");
             }
             Block::Item(ordered, level, s) => {
                 let level = *level as usize;
-                numbers[level] += 1;
+                numbers[level] = if *ordered { numbers[level] + 1 } else { 0 };
                 numbers[level + 1..].iter_mut().for_each(|n| *n = 0);
                 out.push_str(&"    ".repeat(level));
                 if *ordered {
@@ -855,5 +851,15 @@ mod tests {
             ..Span::default()
         }]));
         assert!(!to_html(&doc).contains("javascript"));
+    }
+    #[test]
+    fn markdown_with_embedded_html_loses_nothing() {
+        let doc = from_markdown(
+            "<div align=\"center\">\n  <h2>Centred</h2>\n  <p>inside html</p>\n</div>\n\nText<br>next\n",
+        );
+        let text = to_text(&doc);
+        for kept in ["Centred", "inside html", "Text\nnext"] {
+            assert!(text.contains(kept), "{kept} in {text:?}");
+        }
     }
 }

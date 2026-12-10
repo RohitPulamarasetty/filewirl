@@ -18,6 +18,7 @@ mod doc;
 mod document;
 pub use document::document_preview;
 mod gif_edit;
+mod html;
 mod media;
 mod media_preview;
 pub use media_preview::{MediaPreview, media_preview};

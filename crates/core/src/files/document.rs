@@ -507,7 +507,7 @@ pub(crate) fn write_rtf(doc: &Doc) -> String {
             }
             Block::Item(ordered, level, s) => {
                 let l = *level as usize;
-                numbers[l] += 1;
+                numbers[l] = if *ordered { numbers[l] + 1 } else { 0 };
                 numbers[l + 1..].iter_mut().for_each(|n| *n = 0);
                 let marker = if *ordered {
                     format!("{}.", numbers[l])

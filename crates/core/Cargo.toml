@@ -55,7 +55,7 @@ rust_xlsxwriter = "=0.105.0"
 serde_yaml_ng = "=0.10.0"
 toml = { version = "=1.2.3", features = ["preserve_order"] }
 encoding_rs = "=0.8.44"
-html2text = "=0.17.4"
+html5ever = "=0.40.1"
 pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["html"] }
 symphonia = { version = "=0.6.1", default-features = false, features = ["mp3", "aac", "isomp4", "flac", "vorbis", "ogg", "wav", "pcm", "alac", "adpcm", "aiff", "mkv", "caf", "id3v2"] }
 qrcode = { version = "=0.15.0", default-features = false }

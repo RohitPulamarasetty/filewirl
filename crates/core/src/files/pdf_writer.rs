@@ -748,7 +748,7 @@ pub(crate) fn write_pdf(doc: &Doc, layout: &mut Layout) -> Result<Vec<u8>, Error
             }
             Block::Item(ordered, level, spans) => {
                 let level = *level as usize;
-                numbers[level] += 1;
+                numbers[level] = if *ordered { numbers[level] + 1 } else { 0 };
                 numbers[level + 1..].iter_mut().for_each(|n| *n = 0);
                 let marker = if *ordered {
                     format!("{}.", numbers[level])
