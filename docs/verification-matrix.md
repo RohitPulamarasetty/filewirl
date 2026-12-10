@@ -1,12 +1,13 @@
 # Tool verification matrix
 
-Version 0.2.0, 8 December 2026. "Engine" is the packaged `filewirl-engine`
-run by `scripts/sweep-all-tools.py`: one representative setting per tool, with
-outputs checked by independent libraries. It does not cover every setting or
-format. **Only `convert` has been clicked through in Studio's real
-window**: two PNG images to lossless WebP on macOS (preview.2). That run found
-a batch hang, since fixed, which the engine sweep cannot see. Nothing has been
-clicked through on Windows or Linux. Windows and Linux run the same sweep in
+Version 0.4.1 with the unreleased audit changes, 10 December 2026. "Engine" is
+a release build of `filewirl-engine` run by `scripts/sweep-all-tools.py`: all
+72 tools passed on valid input and 61 of 61 damaged inputs were handled, with
+originals unchanged. `scripts/test-settings.py` adds 36 checks that a setting
+changes the output; it does not cover every setting or format. **Only
+`convert` has been clicked through in Studio's real window** (two PNG images to
+lossless WebP on macOS, version 0.2.0 preview). Nothing has been clicked through
+on Windows or Linux. Windows and Linux run the same sweep in
 `desktop-packages.yml`; read the latest run for their result.
 
 | Tool | macOS engine, valid input | macOS engine, damaged input | Studio window |

@@ -3,6 +3,17 @@
 A short running record. Each line says what was wrong, where it was found, and
 what happened to it. Newest first. The next version collects fixes until tester feedback is in.
 
+## Fixed, not yet released
+
+| Issue | Found in | Fix |
+| --- | --- | --- |
+| Windows and Linux installers omitted three third-party notice files | 0.3.0 to 0.4.1 | Added to both installers, with a test. |
+| Creating an archive from a folder flattened its layout | 0.4.1 | Folders keep their structure. |
+| The table editor could drop columns beyond those in the preview | 0.4.1 | Only columns that were removed are dropped. |
+| Unpacked files lost the "downloaded from the internet" mark | 0.4.1 | The archive's mark is carried to what comes out of it. |
+| Image tools asked to "release" files when nothing was being dragged | 0.4.1 | One upload screen for every tool. |
+| macOS menu bar app stayed on the old version after an update | 0.4.1 | It is restarted by the update. |
+
 ## Fixed in 0.4.1
 
 | Issue | Found in | Fix |
