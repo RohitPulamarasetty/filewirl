@@ -110,5 +110,18 @@ class UpdateTestingStaysOutOfReleases(unittest.TestCase):
         self.assertNotIn("default = [", manifest)
 
 
+class PackagedNoticeTests(unittest.TestCase):
+    def test_every_installer_ships_the_notices_studio_reads(self):
+        source = (ROOT / "apps/studio/src-tauri/src/workspace.rs").read_text()
+        names = source.split("fn license_text", 1)[1].split("return Ok(text)", 1)[0]
+        wanted = [n for n in ("RUST-NOTICES.txt", "STUDIO-RUST-NOTICES.txt", "STUDIO-WEB-NOTICES.txt") if f'"{n}"' in names]
+        self.assertEqual(len(wanted), 3)
+        windows_linux = (ROOT / ".github/workflows/desktop-packages.yml").read_text()
+        macos = (ROOT / "scripts/build-studio-macos.sh").read_text()
+        for name in wanted:
+            self.assertIn(f'"{name}"', windows_linux, f"Windows and Linux installers omit {name}")
+            self.assertIn(name, macos, f"The macOS app omits {name}")
+
+
 if __name__ == "__main__":
     unittest.main()

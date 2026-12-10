@@ -84,7 +84,8 @@ Facts I could not establish from here and which no engineer can settle:
    source offer. Asking an open-source legal clinic (for example the Software
    Freedom Law Center, or your university if it offers one) is free for some
    projects.
-3. Windows static link: `--extra-ldflags=-static` links the C runtime
+3. Windows static link (the build now copies the MinGW runtime and zlib texts
+   into `licenses/`; installers up to 0.4.1 lack them): `--extra-ldflags=-static` links the C runtime
    statically. That is normal for MinGW builds and not a licence problem, but
    record the compiler runtime licence in the notices when the first Windows
    installer is published.
