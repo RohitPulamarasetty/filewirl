@@ -1,6 +1,7 @@
 //! Document, e-book and slide conversion through the shared document model.
 use super::doc::{self, Block, Doc, Span, tidy};
 use super::pdf_text;
+use super::picture::Picture;
 use super::{
     Context, FileReport, FileToolCompleted, detect_format, office, pdf_writer, read_bounded, stem,
 };
@@ -278,8 +279,52 @@ fn read_pdf(bytes: &[u8]) -> Result<Doc, Error> {
 
 // RTF -------------------------------------------------------------------------
 
-/// Text, paragraphs, bold and italic from RTF. Pictures, fields and embedded
-/// objects are skipped.
+/// The code page behind an RTF `\ansicpg` number or `\fcharset` value.
+fn rtf_code_page(page: i32) -> Option<&'static encoding_rs::Encoding> {
+    use encoding_rs::*;
+    Some(match page {
+        874 => WINDOWS_874,
+        932 => SHIFT_JIS,
+        936 => GBK,
+        949 => EUC_KR,
+        950 => BIG5,
+        1250 => WINDOWS_1250,
+        1251 => WINDOWS_1251,
+        1252 => WINDOWS_1252,
+        1253 => WINDOWS_1253,
+        1254 => WINDOWS_1254,
+        1255 => WINDOWS_1255,
+        1256 => WINDOWS_1256,
+        1257 => WINDOWS_1257,
+        1258 => WINDOWS_1258,
+        10000 => MACINTOSH,
+        65001 => UTF_8,
+        _ => return None,
+    })
+}
+
+fn rtf_charset(charset: i32) -> Option<&'static encoding_rs::Encoding> {
+    rtf_code_page(match charset {
+        77 => 10000,
+        128 => 932,
+        129 => 949,
+        134 => 936,
+        136 => 950,
+        161 => 1253,
+        162 => 1254,
+        163 => 1258,
+        177 => 1255,
+        178 => 1256,
+        186 => 1257,
+        204 => 1251,
+        222 => 874,
+        238 => 1250,
+        _ => return None,
+    })
+}
+
+/// Text, paragraphs, bold, italic and PNG or JPEG pictures from RTF. Fields
+/// keep their shown result; embedded objects are skipped.
 pub(crate) fn read_rtf(bytes: &[u8]) -> Doc {
     #[derive(Clone, Copy, Default)]
     struct State {
@@ -287,6 +332,10 @@ pub(crate) fn read_rtf(bytes: &[u8]) -> Doc {
         italic: bool,
         skip: bool,
         uc: usize,
+        /// Inside the font table, and the font being described or used.
+        fonts: bool,
+        font: i32,
+        pict: bool,
     }
     let mut doc = Doc::default();
     let mut stack = vec![State {
@@ -295,9 +344,17 @@ pub(crate) fn read_rtf(bytes: &[u8]) -> Doc {
     }];
     let mut spans: Vec<Span> = Vec::new();
     let mut pending_skip = 0usize;
+    let mut page = encoding_rs::WINDOWS_1252;
+    let mut fonts = std::collections::HashMap::new();
+    // Bytes waiting to be decoded together: some code pages use two per letter.
+    let mut waiting: Vec<u8> = Vec::new();
+    let mut high_surrogate: Option<u32> = None;
+    // The picture being read, as hexadecimal digits or raw bytes.
+    let (mut hex, mut raw): (Vec<u8>, Vec<u8>) = (Vec::new(), Vec::new());
+    let mut pictures: Vec<Vec<u8>> = Vec::new();
     let mut i = 0;
     let push = |spans: &mut Vec<Span>, s: &State, text: &str| {
-        if s.skip || text.is_empty() {
+        if s.skip || s.pict || s.fonts || text.is_empty() {
             return;
         }
         spans.push(Span {
@@ -315,6 +372,17 @@ pub(crate) fn read_rtf(bytes: &[u8]) -> Doc {
     };
     while i < bytes.len() {
         let state = *stack.last().unwrap();
+        let more_bytes = match bytes[i] {
+            b'\\' => bytes.get(i + 1) == Some(&b'\''),
+            b'{' | b'}' => false,
+            _ => true,
+        };
+        if !more_bytes && !waiting.is_empty() {
+            let encoding = fonts.get(&state.font).copied().unwrap_or(page);
+            let (text, _) = encoding.decode_without_bom_handling(&waiting);
+            push(&mut spans, &state, &text);
+            waiting.clear();
+        }
         match bytes[i] {
             b'{' => {
                 stack.push(state);
@@ -327,6 +395,24 @@ pub(crate) fn read_rtf(bytes: &[u8]) -> Doc {
             b'}' => {
                 if stack.len() > 1 {
                     stack.pop();
+                }
+                if state.pict && !stack.last().unwrap().pict && !state.skip {
+                    let data = if raw.is_empty() {
+                        hex.chunks_exact(2)
+                            .filter_map(|p| {
+                                u8::from_str_radix(std::str::from_utf8(p).ok()?, 16).ok()
+                            })
+                            .collect()
+                    } else {
+                        std::mem::take(&mut raw)
+                    };
+                    hex.clear();
+                    flush(&mut doc, &mut spans);
+                    doc.blocks.push(Block::Image(Picture::placeholder(
+                        pictures.len().to_string(),
+                        None,
+                    )));
+                    pictures.push(data);
                 }
                 i += 1;
             }
@@ -352,6 +438,8 @@ pub(crate) fn read_rtf(bytes: &[u8]) -> Doc {
                     if i < bytes.len() && bytes[i] == b' ' {
                         i += 1;
                     }
+                    // Word keeps a modern copy of a picture beside an old one.
+                    let parent_skip = stack.len() > 1 && stack[stack.len() - 2].skip;
                     let top = stack.last_mut().unwrap();
                     match word {
                         "b" => top.bold = param != Some(0),
@@ -360,11 +448,31 @@ pub(crate) fn read_rtf(bytes: &[u8]) -> Doc {
                             top.bold = false;
                             top.italic = false;
                         }
-                        "fonttbl" | "colortbl" | "stylesheet" | "info" | "pict" | "object"
-                        | "header" | "footer" | "headerl" | "headerr" | "footerl" | "footerr"
-                        | "fldinst" | "themedata" | "colorschememapping" | "datastore"
-                        | "latentstyles" | "listtable" | "listoverridetable" | "rsidtbl"
-                        | "generator" | "xmlnstbl" | "mmathPr" => top.skip = true,
+                        "ansicpg" => page = param.and_then(rtf_code_page).unwrap_or(page),
+                        "mac" => page = encoding_rs::MACINTOSH,
+                        "f" => top.font = param.unwrap_or(0),
+                        "fcharset" if top.fonts => {
+                            if let Some(encoding) = param.and_then(rtf_charset) {
+                                fonts.insert(top.font, encoding);
+                            }
+                        }
+                        "fonttbl" => top.fonts = true,
+                        "shppict" => top.skip = parent_skip,
+                        "pict" => top.pict = true,
+                        "bin" => {
+                            let length = param.unwrap_or(0).max(0) as usize;
+                            let end = i.saturating_add(length).min(bytes.len());
+                            if top.pict && !top.skip {
+                                raw.extend_from_slice(&bytes[i..end]);
+                            }
+                            i = end;
+                        }
+                        "colortbl" | "stylesheet" | "info" | "object" | "nonshppict" | "header"
+                        | "footer" | "headerl" | "headerr" | "headerf" | "footerl" | "footerr"
+                        | "footerf" | "fldinst" | "themedata" | "colorschememapping"
+                        | "datastore" | "latentstyles" | "listtable" | "listoverridetable"
+                        | "rsidtbl" | "generator" | "xmlnstbl" | "filetbl" | "revtbl"
+                        | "template" | "mmathPr" => top.skip = true,
                         "par" | "sect" => {
                             let s = *stack.last().unwrap();
                             if !s.skip {
@@ -390,6 +498,17 @@ pub(crate) fn read_rtf(bytes: &[u8]) -> Doc {
                         "u" => {
                             if let Some(p) = param {
                                 let code = if p < 0 { (p + 65536) as u32 } else { p as u32 };
+                                // Emoji arrive as two halves.
+                                let code = match (high_surrogate.take(), code) {
+                                    (Some(high), 0xDC00..=0xDFFF) => {
+                                        0x10000 + ((high - 0xD800) << 10) + (code - 0xDC00)
+                                    }
+                                    (_, 0xD800..=0xDBFF) => {
+                                        high_surrogate = Some(code);
+                                        code
+                                    }
+                                    _ => code,
+                                };
                                 if let Some(ch) = char::from_u32(code) {
                                     push(&mut spans, &state, &ch.to_string());
                                 }
@@ -399,16 +518,14 @@ pub(crate) fn read_rtf(bytes: &[u8]) -> Doc {
                         _ => {}
                     }
                 } else if c == b'\'' {
-                    if let Some(hex) = bytes.get(i + 1..i + 3)
+                    if let Some(digits) = bytes.get(i + 1..i + 3)
                         && let Ok(v) =
-                            u8::from_str_radix(std::str::from_utf8(hex).unwrap_or(""), 16)
+                            u8::from_str_radix(std::str::from_utf8(digits).unwrap_or(""), 16)
                     {
                         if pending_skip > 0 {
                             pending_skip -= 1;
                         } else {
-                            let byte = [v];
-                            let (t, _, _) = encoding_rs::WINDOWS_1252.decode(&byte);
-                            push(&mut spans, &state, &t);
+                            waiting.push(v);
                         }
                     }
                     i += 3;
@@ -434,16 +551,27 @@ pub(crate) fn read_rtf(bytes: &[u8]) -> Doc {
                     i += 1;
                 }
                 let mut chunk = &bytes[start..i];
+                if state.pict {
+                    if !state.skip {
+                        hex.extend(chunk.iter().filter(|b| b.is_ascii_hexdigit()));
+                    }
+                    continue;
+                }
                 while pending_skip > 0 && !chunk.is_empty() {
                     chunk = &chunk[1..];
                     pending_skip -= 1;
                 }
-                let (t, _, _) = encoding_rs::WINDOWS_1252.decode(chunk);
-                push(&mut spans, &state, &t);
+                waiting.extend_from_slice(chunk);
             }
         }
     }
+    let state = *stack.last().unwrap();
+    let (text, _) = page.decode_without_bom_handling(&waiting);
+    push(&mut spans, &state, &text);
     flush(&mut doc, &mut spans);
+    super::picture::resolve(&mut doc, |key| {
+        pictures.get(key.parse::<usize>().ok()?).cloned()
+    });
     doc
 }
 
@@ -481,6 +609,12 @@ pub(crate) fn write_rtf(doc: &Doc) -> String {
                 }
                 if span.bold {
                     t = format!("{{\\b {t}}}");
+                }
+                if let Some(url) = &span.link {
+                    t = format!(
+                        "{{\\field{{\\*\\fldinst{{HYPERLINK \"{}\"}}}}{{\\fldrslt{{{t}}}}}}}",
+                        rtf_escape(&url.replace('"', "%22"))
+                    );
                 }
                 t
             })
@@ -548,12 +682,28 @@ pub(crate) fn write_rtf(doc: &Doc) -> String {
                 }
             }
             Block::Table(rows) => {
+                // Columns share the width of the text, in twentieths of a point.
+                let width = rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
+                let edge = "\\brdrs\\brdrw10";
                 for row in rows {
-                    out.push_str(&format!(
-                        "{{\\pard\\fs20 {}\\par}}\n",
-                        rtf_escape(&row.join("\t"))
-                    ));
+                    out.push_str("\\trowd\\trgaph80");
+                    for column in 1..=width {
+                        out.push_str(&format!(
+                            "\\clbrdrt{edge}\\clbrdrl{edge}\\clbrdrb{edge}\\clbrdrr{edge}\\cellx{}",
+                            9020 * column / width
+                        ));
+                    }
+                    out.push('\n');
+                    for column in 0..width {
+                        let cell = row.get(column).map(String::as_str).unwrap_or("");
+                        out.push_str(&format!(
+                            "{{\\pard\\intbl\\fs20 {}\\cell}}\n",
+                            rtf_escape(cell)
+                        ));
+                    }
+                    out.push_str("\\row\n");
                 }
+                out.push_str("\\pard\n");
             }
             Block::Rule => out.push_str("{\\pard\\brdrb\\brdrs\\brdrw10\\par}\n"),
             Block::PageBreak => out.push_str("\\page\n"),
@@ -651,5 +801,36 @@ mod tests {
         ))
         .unwrap();
         assert!(again.outputs[0].path.ends_with("a-2.md"));
+    }
+    #[test]
+    fn rtf_reads_other_alphabets_emoji_and_its_own_pictures() {
+        let russian = br"{\rtf1\ansi\ansicpg1252{\fonttbl{\f0\fcharset0 A;}{\f1\fcharset204 B;}}\f1\'cf\'f0\'e8\f0  caf\'e9\par}";
+        assert_eq!(crate::files::doc::to_text(&read_rtf(russian)), "При café\n");
+        let japanese = br"{\rtf1\ansi\ansicpg932 \'93\'fa\'96\'7b\par}";
+        assert_eq!(crate::files::doc::to_text(&read_rtf(japanese)), "日本\n");
+        let written = write_rtf(&Doc {
+            blocks: vec![
+                Block::Paragraph(vec![Span::plain("ok 😀")]),
+                Block::Table(vec![vec!["a".into(), "b".into()]]),
+            ],
+            ..Doc::default()
+        });
+        let back = crate::files::doc::to_text(&read_rtf(written.as_bytes()));
+        assert!(back.contains("ok 😀"), "{back:?}");
+        assert!(back.contains("a\tb"), "{back:?}");
+        let mut png = Vec::new();
+        image::DynamicImage::new_rgb8(4, 2)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let digits: String = png.iter().map(|b| format!("{b:02x}")).collect();
+        let rtf = format!(
+            "{{\\rtf1{{\\*\\shppict{{\\pict\\pngblip {digits}}}}}{{\\nonshppict{{\\pict\\wmetafile8 0102}}}}}}"
+        );
+        let doc = read_rtf(rtf.as_bytes());
+        assert!(
+            matches!(doc.blocks.as_slice(), [Block::Image(_)]),
+            "{doc:?}"
+        );
+        assert_eq!(doc.lost_pictures, 0);
     }
 }
