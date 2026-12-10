@@ -133,7 +133,7 @@ fn parse_iso_date(t: &str) -> Option<Cell> {
     let y: u16 = t.get(0..4)?.parse().ok()?;
     let m: u8 = t.get(5..7)?.parse().ok()?;
     let d: u8 = t.get(8..10)?.parse().ok()?;
-    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let leap = y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400));
     let days = match m {
         2 => 28 + u8::from(leap),
         4 | 6 | 9 | 11 => 30,
