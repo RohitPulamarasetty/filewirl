@@ -533,9 +533,7 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                                 .map(|v| match v {
                                     Value::Null => Cell::Empty,
                                     Value::Bool(b) => Cell::Bool(*b),
-                                    Value::Number(n) => {
-                                        n.as_f64().map_or(Cell::Text(n.to_string()), Cell::Number)
-                                    }
+                                    Value::Number(n) => super::sheet::number_cell(n),
                                     other => Cell::Text(text_of(other)),
                                 })
                                 .collect()

@@ -113,14 +113,15 @@ fn parse_plain_number(t: &str) -> Option<f64> {
 
 fn format_number(n: f64) -> String {
     if n.fract() == 0.0 && n.abs() < 1e15 {
-        format!("{}", n as i64)
+        return format!("{}", n as i64);
+    }
+    // Fifteen significant digits, as spreadsheets show, so that 0.1 + 0.2
+    // reads 0.3 and tiny values keep their digits.
+    let rounded: f64 = format!("{n:.14e}").parse().unwrap_or(n);
+    if rounded != 0.0 && !(1e-9..1e21).contains(&rounded.abs()) {
+        format!("{rounded:e}")
     } else {
-        let s = format!("{n}");
-        if s.len() > 17 {
-            format!("{n:.10}").trim_end_matches('0').to_string()
-        } else {
-            s
-        }
+        format!("{rounded}")
     }
 }
 
@@ -132,24 +133,30 @@ fn parse_iso_date(t: &str) -> Option<Cell> {
     let y: u16 = t.get(0..4)?.parse().ok()?;
     let m: u8 = t.get(5..7)?.parse().ok()?;
     let d: u8 = t.get(8..10)?.parse().ok()?;
-    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || y < 1900 {
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let days = match m {
+        2 => 28 + u8::from(leap),
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    if !(1..=12).contains(&m) || !(1..=days).contains(&d) || y < 1900 {
         return None;
     }
     let (mut h, mut mi, mut s) = (0, 0, 0);
     if b.len() > 10 {
-        if !(b[10] == b' ' || b[10] == b'T') || b.len() < 16 {
+        if !(b[10] == b' ' || b[10] == b'T') || !(b.len() == 16 || b.len() >= 19) || b[13] != b':' {
             return None;
         }
         h = t.get(11..13)?.parse().ok()?;
         mi = t.get(14..16)?.parse().ok()?;
         if b.len() >= 19 {
+            if b[16] != b':' {
+                return None;
+            }
             s = t.get(17..19)?.parse().ok()?;
         }
-        if b.len() > 19
-            && !t[19..]
-                .trim_start_matches(|c: char| c == '.' || c.is_ascii_digit())
-                .is_empty()
-        {
+        // A fraction of a second is only dropped when it is zero.
+        if b.len() > 19 && !(b[19] == b'.' && t[20..].bytes().all(|b| b == b'0')) {
             return None;
         }
         if h > 23 || mi > 59 || s > 59 {
@@ -188,7 +195,18 @@ fn from_data(d: &Data) -> Cell {
         Data::Bool(b) => Cell::Bool(*b),
         Data::DateTime(dt) => {
             let (y, mo, d, h, mi, s, _) = dt.to_ymd_hms_milli();
-            if dt.is_duration() || dt.as_f64() < 1.0 {
+            if dt.is_duration() && dt.as_f64().abs() >= 1.0 {
+                // Elapsed time past a day, such as 30:00:00.
+                let total = (dt.as_f64() * 86_400.0).round() as i64;
+                let sign = if total < 0 { "-" } else { "" };
+                let t = total.unsigned_abs();
+                Cell::Text(format!(
+                    "{sign}{}:{:02}:{:02}",
+                    t / 3600,
+                    t / 60 % 60,
+                    t % 60
+                ))
+            } else if dt.is_duration() || dt.as_f64() < 1.0 {
                 Cell::Date(0, 0, 0, h, mi, s)
             } else {
                 Cell::Date(y, mo, d, h, mi, s)
@@ -204,16 +222,39 @@ pub(crate) fn delimiter_for(format: &str, sample: &str) -> u8 {
     if format == "tsv" {
         return b'\t';
     }
-    // Count candidate separators on the first lines outside quotes.
-    let lines: Vec<&str> = sample.lines().take(5).collect();
+    // Count candidate separators in the first records, outside quotes.
+    let candidates = *b",;\t|";
+    let mut records: Vec<[usize; 4]> = Vec::new();
+    let mut current = [0usize; 4];
+    let (mut quoted, mut empty) = (false, true);
+    for b in sample.bytes() {
+        if b == b'"' {
+            quoted = !quoted;
+            empty = false;
+        } else if !quoted && b == b'\n' {
+            if !empty {
+                records.push(current);
+                if records.len() == 5 {
+                    break;
+                }
+            }
+            current = [0; 4];
+            empty = true;
+        } else if b != b'\r' {
+            empty = false;
+            if !quoted && let Some(i) = candidates.iter().position(|c| *c == b) {
+                current[i] += 1;
+            }
+        }
+    }
+    if !empty && records.len() < 5 {
+        records.push(current);
+    }
     let mut best = (b',', 0usize);
-    for d in *b",;\t|" {
-        let counts: Vec<usize> = lines
-            .iter()
-            .map(|l| l.bytes().filter(|b| *b == d).count())
-            .collect();
-        let consistent = counts.iter().all(|c| *c == counts[0]);
-        let score = counts.first().copied().unwrap_or(0) * if consistent { 2 } else { 1 };
+    for (i, d) in candidates.into_iter().enumerate() {
+        let first = records.first().map_or(0, |r| r[i]);
+        let consistent = records.iter().all(|r| r[i] == first);
+        let score = first * if consistent { 2 } else { 1 };
         if score > best.1 {
             best = (d, score);
         }
@@ -410,11 +451,24 @@ pub(crate) fn read_table(path: &Path, settings: &ReadSettings) -> Result<Table, 
     })
 }
 
+/// A JSON number as a cell; whole numbers past what a spreadsheet can hold
+/// exactly (identifiers, mostly) stay as text.
+pub(crate) fn number_cell(n: &serde_json::Number) -> Cell {
+    let exact = 1i64 << 53;
+    let too_big = n
+        .as_i64()
+        .map_or(n.as_u64().is_some(), |i| !(-exact..=exact).contains(&i));
+    match n.as_f64() {
+        Some(f) if !too_big => Cell::Number(f),
+        _ => Cell::Text(n.to_string()),
+    }
+}
+
 fn json_cell(v: &serde_json::Value) -> Cell {
     match v {
         serde_json::Value::Null => Cell::Empty,
         serde_json::Value::Bool(b) => Cell::Bool(*b),
-        serde_json::Value::Number(n) => n.as_f64().map_or(Cell::Text(n.to_string()), Cell::Number),
+        serde_json::Value::Number(n) => number_cell(n),
         serde_json::Value::String(s) => parse_iso_date(s).unwrap_or_else(|| Cell::Text(s.clone())),
         other => Cell::Text(other.to_string()),
     }
@@ -460,7 +514,18 @@ pub(crate) fn as_doc(path: &Path) -> Result<Doc, Error> {
     Ok(doc)
 }
 
+/// Excel's limit on one cell; longer text can't be kept.
+const CELL_LIMIT: usize = 32_767;
+
 pub(crate) fn write_xlsx(sheets: &[Sheet]) -> Result<Vec<u8>, Error> {
+    if sheets.iter().flat_map(|s| s.rows.iter().flatten()).any(
+        |c| matches!(c, Cell::Text(t) if t.len() > CELL_LIMIT && t.chars().count() > CELL_LIMIT),
+    ) {
+        return Err(Error::InvalidInput(
+            "A cell holds more than 32,767 characters, which is more than Excel allows. Choose CSV or JSON instead."
+                .into(),
+        ));
+    }
     let xerr = |e: rust_xlsxwriter::XlsxError| {
         Error::InvalidOptions(format!("The workbook can't be written: {e}"))
     };
@@ -493,7 +558,6 @@ pub(crate) fn write_xlsx(sheets: &[Sheet]) -> Result<Vec<u8>, Error> {
                 match cell {
                     Cell::Empty => {}
                     Cell::Text(t) => {
-                        let t: String = t.chars().take(32_767).collect();
                         if header {
                             ws.write_string_with_format(r, c, t, &bold).map_err(xerr)?;
                         } else {
@@ -708,7 +772,7 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                     let bytes =
                         if matches!(super::detect_format(input)?.as_str(), "csv" | "tsv" | "txt") {
                             let raw = super::table_edit::read_text_table(input, &settings, None)?;
-                            delimited_text(&raw.rows, delim)?
+                            raw.marked(delimited_text(&raw.rows, delim)?)
                         } else {
                             delimited(&sheets[0], delim)?
                         };
@@ -717,7 +781,10 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                     let stage = ctx.stage_directory(input)?;
                     let mut used = std::collections::HashSet::new();
                     for sheet in &sheets {
-                        let file = unique_sheet_name(&sheet.name, &mut used);
+                        let file = crate::naming::portable_stem(&unique_sheet_name(
+                            &sheet.name,
+                            &mut used,
+                        ));
                         std::fs::write(
                             stage.path().join(format!("{file}.{to}")),
                             delimited(sheet, delim)?,
@@ -1235,5 +1302,30 @@ mod tests {
         let p = table_preview(&csv, &FileToolOptions::default(), 5, 10).unwrap();
         assert_eq!(p.rows[1], vec!["1.50", "007"]);
         assert_eq!(p.rows[2], vec!["2.00", "=1+1"]);
+    }
+    #[test]
+    fn values_are_never_lost_to_formatting() {
+        assert_eq!(
+            Cell::Number(1.2345678901234e-12).text(),
+            "1.2345678901234e-12"
+        );
+        assert_eq!(Cell::Number(0.000_012_5).text(), "0.0000125");
+        assert_eq!(Cell::Number(0.1 + 0.2).text(), "0.3");
+        assert_eq!(Cell::Number(-2.5).text(), "-2.5");
+        for kept in [
+            "2023-02-30",
+            "2024-01-01 10:00ab",
+            "2024-01-01 10:00:00.250",
+        ] {
+            assert_eq!(Cell::infer(kept), Cell::Text(kept.into()), "{kept}");
+        }
+        assert_eq!(Cell::infer("2024-02-29"), Cell::Date(2024, 2, 29, 0, 0, 0));
+        let id = serde_json::Number::from(12_345_678_901_234_567_890u64);
+        assert_eq!(number_cell(&id), Cell::Text("12345678901234567890".into()));
+    }
+    #[test]
+    fn separators_inside_quotes_do_not_choose_the_delimiter() {
+        assert_eq!(delimiter_for("csv", "\"a;b;c\",x\n1,2\n"), b',');
+        assert_eq!(delimiter_for("csv", "a;b\n\"1,5,\nmore,\";2\n"), b';');
     }
 }
