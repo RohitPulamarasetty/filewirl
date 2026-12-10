@@ -1036,8 +1036,12 @@ fn save(
     options: &PdfWriteOptions,
     cancel: &Cancellation,
 ) -> Result<(Vec<u8>, u32), Error> {
-    if let Some(stamp) = &options.stamp {
-        crate::pdf_stamp::apply(&mut doc, stamp)?;
+    if let Some(stamp) = &options.stamp
+        && crate::pdf_stamp::apply(&mut doc, stamp)? > 0
+    {
+        return Err(options_error(
+            "No font on this computer can draw some of the characters in the watermark or page number. Change the text.",
+        ));
     }
     let images = match &options.images {
         Some(quality) => {

@@ -158,13 +158,29 @@ pub(crate) fn recompress(
     settings: &PdfImageQuality,
     cancel: &Cancellation,
 ) -> Result<u32, Error> {
+    // Transparency masks stay lossless; JPEG edges would show as halos.
+    let masks: std::collections::HashSet<ObjectId> = doc
+        .objects
+        .values()
+        .filter_map(|o| {
+            o.as_stream()
+                .ok()?
+                .dict
+                .get(b"SMask")
+                .ok()?
+                .as_reference()
+                .ok()
+        })
+        .collect();
     let ids: Vec<ObjectId> = doc
         .objects
         .iter()
-        .filter(|(_, o)| {
-            o.as_stream().is_ok_and(|s| {
-                s.dict.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Image")
-            })
+        .filter(|(id, o)| {
+            !masks.contains(id) && {
+                o.as_stream().is_ok_and(|s| {
+                    s.dict.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Image")
+                })
+            }
         })
         .map(|(id, _)| *id)
         .collect();

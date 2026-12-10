@@ -332,6 +332,22 @@ fn in_ranges(ranges: &[[u32; 2]], page: u32) -> bool {
     ranges.is_empty() || ranges.iter().any(|[a, b]| (*a..=*b).contains(&page))
 }
 
+/// The page's content streams in order, whether `Contents` names one stream,
+/// lists several, or points at a list stored on its own.
+fn content_list(doc: &Document, page: ObjectId) -> Vec<Object> {
+    let Some(contents) = doc
+        .get_dictionary(page)
+        .ok()
+        .and_then(|d| d.get(b"Contents").ok())
+    else {
+        return Vec::new();
+    };
+    match doc.dereference(contents) {
+        Ok((_, Object::Array(items))) => items.clone(),
+        _ => vec![contents.clone()],
+    }
+}
+
 /// Draws the stamp on every page. Returns how many characters no installed
 /// font could draw.
 pub(crate) fn apply(doc: &mut Document, stamp: &PdfStamp) -> Result<usize, Error> {
@@ -469,15 +485,7 @@ pub(crate) fn apply(doc: &mut Document, stamp: &PdfStamp) -> Result<usize, Error
             .unwrap_or_default();
         states.set(state_name.clone(), state);
         resources.set("ExtGState", states);
-        let contents = match doc
-            .get_dictionary(page)
-            .ok()
-            .and_then(|d| d.get(b"Contents").ok())
-        {
-            Some(Object::Array(items)) => items.clone(),
-            Some(other @ Object::Reference(_)) => vec![other.clone()],
-            _ => Vec::new(),
-        };
+        let contents = content_list(doc, page);
         let mut all = Vec::with_capacity(contents.len() + 2);
         all.push(Object::Reference(save));
         all.extend(contents);
@@ -635,5 +643,14 @@ mod tests {
             page_numbers: Some(numbers),
             watermark: None
         }));
+    }
+    #[test]
+    fn content_listed_indirectly_is_all_kept() {
+        let mut doc = lopdf::Document::with_version("1.7");
+        let a = doc.add_object(lopdf::Stream::new(lopdf::Dictionary::new(), b"a".to_vec()));
+        let b = doc.add_object(lopdf::Stream::new(lopdf::Dictionary::new(), b"b".to_vec()));
+        let list = doc.add_object(lopdf::Object::Array(vec![a.into(), b.into()]));
+        let page = doc.add_object(lopdf::dictionary! { "Contents" => list });
+        assert_eq!(super::content_list(&doc, page), vec![a.into(), b.into()]);
     }
 }
