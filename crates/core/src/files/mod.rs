@@ -12,6 +12,7 @@ use std::{
 };
 
 mod archive;
+mod clock;
 mod data;
 mod doc;
 mod document;

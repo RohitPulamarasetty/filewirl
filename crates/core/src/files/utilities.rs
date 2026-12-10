@@ -145,61 +145,6 @@ fn date(time: SystemTime) -> String {
     )
 }
 
-/// The calendar date where the person is, as their file manager shows it.
-#[cfg(unix)]
-fn local_date(time: SystemTime) -> Option<String> {
-    let secs = time.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_secs();
-    let secs = libc::time_t::try_from(secs).ok()?;
-    // SAFETY: both pointers are valid for the call; `tm` is plain data.
-    let tm = unsafe {
-        let mut tm: libc::tm = std::mem::zeroed();
-        if libc::localtime_r(&secs, &mut tm).is_null() {
-            return None;
-        }
-        tm
-    };
-    Some(format!(
-        "{:04}-{:02}-{:02}",
-        tm.tm_year + 1900,
-        tm.tm_mon + 1,
-        tm.tm_mday
-    ))
-}
-
-#[cfg(windows)]
-fn local_date(time: SystemTime) -> Option<String> {
-    use windows_sys::Win32::{
-        Foundation::{FILETIME, SYSTEMTIME},
-        System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime},
-    };
-    // FILETIME counts 100 ns steps from 1601.
-    let since = time.duration_since(SystemTime::UNIX_EPOCH).ok()?;
-    let ticks = u64::try_from(since.as_nanos() / 100).ok()? + 116_444_736_000_000_000;
-    let file = FILETIME {
-        dwLowDateTime: ticks as u32,
-        dwHighDateTime: (ticks >> 32) as u32,
-    };
-    // SAFETY: plain data in and out; a null zone means the system's own.
-    unsafe {
-        let mut utc: SYSTEMTIME = std::mem::zeroed();
-        let mut local: SYSTEMTIME = std::mem::zeroed();
-        if FileTimeToSystemTime(&file, &mut utc) == 0
-            || SystemTimeToTzSpecificLocalTime(std::ptr::null(), &utc, &mut local) == 0
-        {
-            return None;
-        }
-        Some(format!(
-            "{:04}-{:02}-{:02}",
-            local.wYear, local.wMonth, local.wDay
-        ))
-    }
-}
-
-#[cfg(not(any(unix, windows)))]
-fn local_date(time: SystemTime) -> Option<String> {
-    date(time).get(..10).map(str::to_owned)
-}
-
 fn csv_line(fields: &[String]) -> String {
     let mut line = fields
         .iter()
@@ -861,7 +806,8 @@ pub(super) fn rename_plan(ctx: &Context) -> Result<Vec<(PathBuf, String)>, Error
         let date = fs::metadata(input)
             .and_then(|m| m.modified())
             .ok()
-            .and_then(local_date)
+            .and_then(super::clock::local)
+            .map(|d| format!("{:04}-{:02}-{:02}", d.year, d.month, d.day))
             .unwrap_or_default();
         let mut new = pattern
             .replace("{name}", &base)

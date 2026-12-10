@@ -8,7 +8,7 @@
 //! the new folder; links and device entries are skipped; total size, entry
 //! count and compression ratio are bounded against archive bombs. Everything
 //! is written into a private staging folder and published as a whole.
-use super::{Context, FileReport, FileToolCompleted, detect_format, display_name, stem};
+use super::{Context, FileReport, FileToolCompleted, clock, detect_format, display_name, stem};
 use crate::{Cancellation, Error};
 use flate2::{Compression, read::GzDecoder, write::GzEncoder};
 use std::{
@@ -16,6 +16,7 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{self, BufReader, BufWriter, Read, Seek, Write},
     path::{Component, Path, PathBuf},
+    time::SystemTime,
 };
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
@@ -71,33 +72,51 @@ fn sevenz_error(e: sevenz_rust2::Error, given: bool) -> Error {
     }
 }
 
-/// Seconds since 1970 as a ZIP date (local fields, stored as UTC), if ZIP can
-/// represent it (1980 to 2107).
+/// Seconds since 1970 as a ZIP date. ZIP stores wall-clock time (1980 to 2107).
 fn zip_time(unix: u64) -> Option<zip::DateTime> {
     if unix == 0 {
         return None;
     }
-    let days = (unix / 86_400) as i64;
-    let secs = unix % 86_400;
-    // Civil date from days since 1970 (Howard Hinnant's algorithm).
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = (doy - (153 * mp + 2) / 5 + 1) as u8;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u8;
-    let year = (yoe + era * 400 + i64::from(month <= 2)) as u16;
-    zip::DateTime::from_date_and_time(
-        year,
-        month,
-        day,
-        (secs / 3600) as u8,
-        (secs / 60 % 60) as u8,
-        (secs % 60) as u8,
-    )
-    .ok()
+    let at = clock::local(seconds(unix))?;
+    zip::DateTime::from_date_and_time(at.year, at.month, at.day, at.hour, at.minute, at.second).ok()
+}
+
+fn seconds(unix: u64) -> SystemTime {
+    SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(unix)
+}
+
+fn unix_seconds(time: SystemTime) -> u64 {
+    time.duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// When a ZIP entry says it was last changed.
+fn zip_modified(time: Option<zip::DateTime>) -> Option<SystemTime> {
+    let at = time?;
+    clock::from_local(clock::Local {
+        year: at.year(),
+        month: at.month(),
+        day: at.day(),
+        hour: at.hour(),
+        minute: at.minute(),
+        second: at.second(),
+    })
+}
+
+fn sevenz_modified(entry: &sevenz_rust2::ArchiveEntry) -> Option<SystemTime> {
+    let ticks = u64::from(entry.last_modified_date);
+    (entry.has_last_modified_date && ticks > 116_444_736_000_000_000)
+        .then(|| seconds(ticks / 10_000_000 - 11_644_473_600))
+}
+
+/// Finish an extracted file, giving it the date the archive recorded.
+fn seal(mut out: BufWriter<File>, modified: Option<SystemTime>) -> Result<(), Error> {
+    out.flush()?;
+    if let Some(time) = modified {
+        // Some network and removable drives refuse; the data is what matters.
+        let _ = out.get_ref().set_modified(time);
+    }
+    Ok(())
 }
 
 /// Seconds since 1970 as a Windows file time, which 7z stores.
@@ -395,6 +414,7 @@ fn extract_zip(
             ));
         }
         let executable = entry.unix_mode().is_some_and(|m| m & 0o111 != 0);
+        let modified = zip_modified(entry.last_modified());
         let (out, _) = create_entry(root, &relative, executable, &mut used)?;
         let mut out = BufWriter::new(out);
         let written = copy_bounded(&mut entry, &mut out, &mut budget, cancel).map_err(|e| {
@@ -405,7 +425,7 @@ fn extract_zip(
                 e
             }
         })?;
-        out.flush()?;
+        seal(out, modified)?;
         if written != size {
             return Err(Error::InvalidInput(
                 "The archive is damaged: an entry's size doesn't match.".into(),
@@ -471,10 +491,11 @@ fn extract_tar(
             continue;
         }
         let executable = entry.header().mode().is_ok_and(|m| m & 0o111 != 0);
+        let modified = entry.header().mtime().ok().filter(|&t| t > 0).map(seconds);
         let (out, _) = create_entry(root, &relative, executable, &mut used)?;
         let mut out = BufWriter::new(out);
         copy_bounded(&mut entry, &mut out, &mut budget, cancel)?;
-        out.flush()?;
+        seal(out, modified)?;
         files += 1;
     }
     if skipped > 0 {
@@ -555,7 +576,7 @@ fn extract_7z(
             let (out, _) = create_entry(root, &relative, executable, &mut used)?;
             let mut out = BufWriter::new(out);
             let written = copy_bounded(data, &mut out, &mut budget, cancel)?;
-            out.flush()?;
+            seal(out, sevenz_modified(entry))?;
             if written != entry.size() {
                 return Err(Error::InvalidInput(
                     "The archive is damaged: an entry's size doesn't match.".into(),
@@ -762,6 +783,31 @@ pub(crate) fn expand_folders(
     Ok(expanded)
 }
 
+/// Visible folders below `root` that hold no visible files or folders.
+fn empty_folders(root: &Path, cancel: &Cancellation) -> Result<Vec<PathBuf>, Error> {
+    let mut empty = Vec::new();
+    let mut pending = vec![(root.to_path_buf(), 0)];
+    while let Some((folder, depth)) = pending.pop() {
+        cancel.check()?;
+        let mut holds_something = false;
+        for entry in std::fs::read_dir(&folder)? {
+            let entry = entry?;
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            holds_something = true;
+            if entry.file_type()?.is_dir() && depth < 32 {
+                pending.push((entry.path(), depth + 1));
+            }
+        }
+        if !holds_something && depth > 0 && empty.len() < 10_000 {
+            empty.push(folder);
+        }
+    }
+    empty.sort();
+    Ok(empty)
+}
+
 /// A compressed stream that must be finished to be complete.
 trait Finish: Write {
     fn finish_stream(self: Box<Self>) -> io::Result<()>;
@@ -866,6 +912,7 @@ impl<'a> Sink<'a> {
         name: &str,
         size: u64,
         mtime: u64,
+        executable: bool,
         reader: &mut dyn Read,
         cancel: &Cancellation,
     ) -> Result<(), Error> {
@@ -880,6 +927,9 @@ impl<'a> Sink<'a> {
                 } else {
                     *options
                 };
+                if executable {
+                    opts = opts.unix_permissions(0o755);
+                }
                 if let Some(time) = zip_time(mtime) {
                     opts = opts.last_modified_time(time);
                 }
@@ -907,7 +957,7 @@ impl<'a> Sink<'a> {
                         }
                     })?;
             }
-            Sink::Tar(b) => append_tar(b, name, size, mtime, reader)?,
+            Sink::Tar(b) => append_tar(b, name, size, mtime, executable, reader)?,
         }
         Ok(())
     }
@@ -970,11 +1020,12 @@ fn append_tar<W: Write>(
     name: &str,
     size: u64,
     mtime: u64,
+    executable: bool,
     reader: &mut dyn Read,
 ) -> Result<(), Error> {
     let mut header = tar::Header::new_gnu();
     header.set_size(size);
-    header.set_mode(0o644);
+    header.set_mode(if executable { 0o755 } else { 0o644 });
     header.set_mtime(mtime);
     header.set_entry_type(tar::EntryType::Regular);
     b.append_data(&mut header, name, reader.take(size))?;
@@ -1033,13 +1084,23 @@ pub(crate) fn create(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         ctx.step("compressing", i, total);
         let mut file = crate::open_regular(input)?;
         let meta = file.metadata()?;
-        let mtime = meta
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map_or(0, |d| d.as_secs());
+        let mtime = meta.modified().map_or(0, unix_seconds);
+        #[cfg(unix)]
+        let executable = {
+            use std::os::unix::fs::PermissionsExt;
+            meta.permissions().mode() & 0o111 != 0
+        };
+        #[cfg(not(unix))]
+        let executable = false;
         let name = unique_name(&entry_name(input, root_of(input)), &mut used);
-        sink.add(&name, meta.len(), mtime, &mut file, ctx.cancel)?;
+        sink.add(&name, meta.len(), mtime, executable, &mut file, ctx.cancel)?;
+    }
+    // Folders with nothing in them are part of a chosen folder's layout too.
+    for root in roots {
+        for folder in empty_folders(root, ctx.cancel)? {
+            let name = entry_name(&folder, Some(root));
+            sink.add_dir(&format!("{name}/"))?;
+        }
     }
     sink.finish()?;
     // Read the new archive back, with its password, before publishing it.
@@ -1113,7 +1174,9 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                     } else if entry.is_file() && !entry.is_symlink() {
                         let size = entry.size();
                         let name = unique_name(&name, &mut used);
-                        sink.add(&name, size, 0, &mut entry, ctx.cancel)?;
+                        let mtime = zip_modified(entry.last_modified()).map_or(0, unix_seconds);
+                        let executable = entry.unix_mode().is_some_and(|m| m & 0o111 != 0);
+                        sink.add(&name, size, mtime, executable, &mut entry, ctx.cancel)?;
                     } else {
                         skipped += 1;
                     }
@@ -1141,7 +1204,8 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                             Ok(())
                         } else {
                             let name = unique_name(&name, &mut used);
-                            sink.add(&name, entry.size(), 0, data, ctx.cancel)
+                            let mtime = sevenz_modified(entry).map_or(0, unix_seconds);
+                            sink.add(&name, entry.size(), mtime, false, data, ctx.cancel)
                         }
                     };
                     match step() {
@@ -1176,7 +1240,8 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                         let size = entry.size();
                         let mtime = entry.header().mtime().unwrap_or(0);
                         let name = unique_name(&name, &mut used);
-                        sink.add(&name, size, mtime, &mut entry, ctx.cancel)?;
+                        let executable = entry.header().mode().is_ok_and(|m| m & 0o111 != 0);
+                        sink.add(&name, size, mtime, executable, &mut entry, ctx.cancel)?;
                     } else if !matches!(
                         kind,
                         tar::EntryType::XGlobalHeader
@@ -1200,6 +1265,12 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
         if skipped > 0 {
             done.notices.push(format!(
                 "{skipped} links or unsafe paths were left out of the new archive."
+            ));
+        }
+        if secret.is_some() {
+            done.notices.push(format!(
+                "The new {} archive is not password-protected.",
+                to.to_uppercase()
             ));
         }
         let name = ctx.name_or(stem(input));
@@ -1784,8 +1855,15 @@ mod tests {
     }
     #[test]
     fn zip_dates_follow_the_calendar() {
+        // ZIP records wall-clock time, so the expectation follows this
+        // computer's zone, and reading it back gives the same instant.
         let t = zip_time(1_733_400_000).unwrap(); // 2024-12-05 12:00:00 UTC
-        assert_eq!((t.year(), t.month(), t.day(), t.hour()), (2024, 12, 5, 12));
+        let here = clock::local(seconds(1_733_400_000)).unwrap();
+        assert_eq!(
+            (t.year(), t.month(), t.day(), t.hour()),
+            (here.year, here.month, here.day, here.hour)
+        );
+        assert_eq!(zip_modified(Some(t)), Some(seconds(1_733_400_000)));
         assert!(zip_time(0).is_none());
     }
     #[test]
@@ -1861,7 +1939,7 @@ mod tests {
                 ("docs/deep/b.txt", b"beta"),
                 ("docs-old.txt", b"old"),
             ] {
-                sink.add(name, body.len() as u64, 0, &mut &body[..], &none)
+                sink.add(name, body.len() as u64, 0, false, &mut &body[..], &none)
                     .unwrap();
             }
             sink.finish().unwrap();
@@ -1924,7 +2002,8 @@ mod tests {
             let archive = dir.path().join(format!("flip.{to}"));
             let mut sink = Sink::new(to, File::create(&archive).unwrap(), 0, None).unwrap();
             let body = [b'Q'; 4000];
-            sink.add("q.bin", 4000, 0, &mut &body[..], &none).unwrap();
+            sink.add("q.bin", 4000, 0, false, &mut &body[..], &none)
+                .unwrap();
             sink.finish().unwrap();
             let mut bytes = fs::read(&archive).unwrap();
             let at = bytes.windows(100).position(|w| w == [b'Q'; 100]).unwrap() + 50;
@@ -1945,7 +2024,7 @@ mod tests {
         let mut sink = Sink::new("zip", File::create(&long).unwrap(), 0, None).unwrap();
         for i in 0..2000 {
             let name = format!("{}/{i}.txt", "n".repeat(200));
-            sink.add(&name, 0, 0, &mut &b""[..], &none).unwrap();
+            sink.add(&name, 0, 0, false, &mut &b""[..], &none).unwrap();
         }
         sink.finish().unwrap();
         let listed = run(&request(
@@ -1965,5 +2044,56 @@ mod tests {
                 .iter()
                 .any(|n| n.starts_with("Only the first"))
         );
+    }
+    #[test]
+    fn folders_dates_and_executables_survive_a_round_trip() {
+        use super::super::{FileToolOptions, tests_support::*};
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("project");
+        std::fs::create_dir_all(project.join("empty")).unwrap();
+        let script = write(&project, "run.sh", b"#!/bin/sh\n");
+        let then = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+        std::fs::File::options()
+            .write(true)
+            .open(&script)
+            .unwrap()
+            .set_modified(then)
+            .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        for to in ["zip", "7z", "tar.gz"] {
+            let out = tempfile::tempdir().unwrap();
+            let mut made = request(
+                "archive-create",
+                vec![project.clone()],
+                FileToolOptions {
+                    to: Some(to.into()),
+                    ..Default::default()
+                },
+            );
+            made.output_dir = Some(out.path().into());
+            let archive = run(&made).unwrap().outputs.remove(0).path;
+            let opened = run(&request(
+                "archive-extract",
+                vec![archive],
+                Default::default(),
+            ))
+            .unwrap()
+            .outputs
+            .remove(0)
+            .path;
+            let copy = opened.join("project/run.sh");
+            assert!(opened.join("project/empty").is_dir(), "{to}");
+            assert_eq!(copy.metadata().unwrap().modified().unwrap(), then, "{to}");
+            #[cfg(unix)]
+            if to != "7z" {
+                use std::os::unix::fs::PermissionsExt;
+                let mode = copy.metadata().unwrap().permissions().mode();
+                assert_ne!(mode & 0o111, 0, "{to}");
+            }
+        }
     }
 }
