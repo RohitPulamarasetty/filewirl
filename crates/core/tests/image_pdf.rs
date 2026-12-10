@@ -212,3 +212,47 @@ fn invalid_settings_and_source_changes_never_publish_a_pdf() {
     assert!(matches!(result, Err(Error::InputChanged)));
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
 }
+
+#[test]
+fn photos_are_embedded_as_they_are_upright_and_without_their_details() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("photo.jpg");
+    image::RgbImage::from_fn(80, 40, |x, _| {
+        image::Rgb(if x < 40 { [220, 0, 0] } else { [0, 0, 220] })
+    })
+    .save(&path)
+    .unwrap();
+    // A camera note saying "turn me a quarter clockwise".
+    let mut bytes = fs::read(&path).unwrap();
+    let mut exif = b"\xff\xe1\x00\x22Exif\0\0II*\0\x08\0\0\0\x01\0".to_vec();
+    exif.extend_from_slice(b"\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0");
+    bytes.splice(2..2, exif);
+    bytes.extend_from_slice(b"SECRET-TRAILER");
+    fs::write(&path, &bytes).unwrap();
+    let mut req = request(std::slice::from_ref(&path));
+    req.options.paper = PdfPaper::Image;
+    req.options.margin_mm = 0.;
+    let done = images_to_pdf(&req, &Cancellation::default(), &|_| {}).unwrap();
+    let pdf = fs::read(&done.output).unwrap();
+    assert!(!pdf.windows(4).any(|w| w == b"Exif"));
+    assert!(!pdf.windows(14).any(|w| w == b"SECRET-TRAILER"));
+    assert!((pdf.len() as u64) < bytes.len() as u64 + 4096);
+
+    let mut export = filewirl_core::PdfToolRequest::new(
+        filewirl_core::PdfToolOperation::PdfToImages,
+        vec![done.output],
+    );
+    export.export = Some(filewirl_core::PdfImageExport {
+        format: "png".into(),
+        dpi: 96,
+        quality: 90,
+        pages: vec![],
+    });
+    let page = filewirl_core::edit_pdfs(&export, &Cancellation::default(), &|_| {}).unwrap();
+    let page = image::open(page.output).unwrap().to_rgb8();
+    assert!(page.height() > page.width());
+    let top = page.get_pixel(page.width() / 2, page.height() / 4).0;
+    let bottom = page.get_pixel(page.width() / 2, page.height() * 3 / 4).0;
+    assert!(top[0] > 150 && top[2] < 80, "{top:?}");
+    assert!(bottom[2] > 150 && bottom[0] < 80, "{bottom:?}");
+}

@@ -1,7 +1,7 @@
 //! Image documents share the normal image admission, colour and output transaction.
 use crate::{Anchor, Cancellation, Error, MAX_DECODE_BYTES, MAX_INPUT_BYTES, codec, output};
 use flate2::{Compression, write::ZlibEncoder};
-use image::{GenericImageView, ImageEncoder};
+use image::{GenericImageView, ImageDecoder, ImageEncoder, metadata::Orientation};
 use lopdf::{
     Document, Object, Stream,
     content::{Content, Operation},
@@ -285,6 +285,154 @@ struct Proof {
     alpha: Option<(lopdf::ObjectId, [u8; 32])>,
     jpeg: bool,
     encoded: [u8; 32],
+    /// Clockwise degrees the page applies to the stored picture.
+    turn: u16,
+}
+impl Proof {
+    fn stored(&self) -> (u32, u32) {
+        if self.turn.is_multiple_of(180) {
+            (self.width, self.height)
+        } else {
+            (self.height, self.width)
+        }
+    }
+}
+
+/// The picture data of an ordinary 8-bit colour JPEG, with its stored size and
+/// nothing else: camera details, location and appended data are left out.
+/// `None` for any other kind of file, which is decoded and re-stored instead.
+fn plain_jpeg(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
+    if !bytes.starts_with(&[0xff, 0xd8]) {
+        return None;
+    }
+    let mut out = vec![0xff, 0xd8];
+    let mut size = None;
+    let mut at = 2usize;
+    loop {
+        if *bytes.get(at)? != 0xff {
+            return None;
+        }
+        let marker = *bytes.get(at + 1)?;
+        match marker {
+            0xff => {
+                at += 1;
+                continue;
+            }
+            0xd9 => {
+                out.extend_from_slice(&[0xff, 0xd9]);
+                let (width, height) = size?;
+                return Some((out, width, height));
+            }
+            _ => {}
+        }
+        let length = usize::from(u16::from_be_bytes([
+            *bytes.get(at + 2)?,
+            *bytes.get(at + 3)?,
+        ]));
+        let end = at.checked_add(2 + length).filter(|_| length >= 2)?;
+        let segment = bytes.get(at..end)?;
+        // Baseline, extended or progressive with three 8-bit channels.
+        if matches!(marker, 0xc0..=0xc2) {
+            let body = segment.get(4..10)?;
+            if body[0] != 8 || body[5] != 3 {
+                return None;
+            }
+            size = Some((
+                u32::from(u16::from_be_bytes([body[3], body[4]])),
+                u32::from(u16::from_be_bytes([body[1], body[2]])),
+            ));
+        } else if matches!(marker, 0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf) {
+            return None;
+        }
+        // Application data and comments, except the JFIF and Adobe notes
+        // that say how the colours are stored.
+        if !matches!(marker, 0xe1..=0xed | 0xef | 0xfe) {
+            out.extend_from_slice(segment);
+        }
+        at = end;
+        if marker == 0xda {
+            // Compressed data runs to the next real marker.
+            let mut next = at;
+            loop {
+                let pair = bytes.get(next..next + 2)?;
+                if pair[0] == 0xff && !matches!(pair[1], 0 | 0xff | 0xd0..=0xd7) {
+                    break;
+                }
+                next += 1;
+            }
+            out.extend_from_slice(&bytes[at..next]);
+            at = next;
+        }
+    }
+}
+
+/// A JPEG photo placed in the PDF as it is, which keeps every pixel and stays
+/// about the size of the photo.
+fn photo_object(
+    doc: &mut Document,
+    colour: lopdf::ObjectId,
+    input: &PdfImageInput,
+    cancel: &Cancellation,
+) -> Result<Option<(Proof, FileGuard, usize)>, Error> {
+    cancel.check()?;
+    let path = input.input.canonicalize()?;
+    let file = crate::open_regular(&path)?;
+    let before = file.metadata()?;
+    let mut head = [0u8; 2];
+    if before.len() > MAX_INPUT_BYTES
+        || (&file).read_exact(&mut head).is_err()
+        || head != [0xff, 0xd8]
+    {
+        return Ok(None);
+    }
+    let mut bytes = head.to_vec();
+    file.take(MAX_INPUT_BYTES).read_to_end(&mut bytes)?;
+    let Some((data, w, h)) = plain_jpeg(&bytes) else {
+        return Ok(None);
+    };
+    let mut decoder = image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(&bytes))?;
+    let turn = match decoder.orientation()? {
+        Orientation::NoTransforms => 0,
+        Orientation::Rotate90 => 90,
+        Orientation::Rotate180 => 180,
+        Orientation::Rotate270 => 270,
+        _ => return Ok(None),
+    };
+    let turn = (turn + input.rotate) % 360;
+    let space = match decoder.icc_profile()? {
+        None => colour,
+        Some(icc) if icc.get(16..20) == Some(b"RGB ") => doc.add_object(Stream::new(
+            dictionary! {"N"=>3,"Alternate"=>"DeviceRGB"},
+            icc,
+        )),
+        Some(_) => return Ok(None),
+    };
+    let size = data.len();
+    let encoded = Sha256::digest(&data).into();
+    let dict = dictionary! {"Type"=>"XObject","Subtype"=>"Image","Width"=>w,"Height"=>h,"ColorSpace"=>vec![Object::Name(b"ICCBased".to_vec()),space.into()],"BitsPerComponent"=>8,"Filter"=>"DCTDecode"};
+    let mut stream = Stream::new(dict, data);
+    stream.allows_compression = false;
+    let id = doc.add_object(stream);
+    codec::unchanged(&path, &before)?;
+    let (width, height) = if turn.is_multiple_of(180) {
+        (w, h)
+    } else {
+        (h, w)
+    };
+    Ok(Some((
+        Proof {
+            id,
+            width,
+            height,
+            rgb: [0; 32],
+            alpha: None,
+            jpeg: true,
+            encoded,
+            turn,
+        },
+        FileGuard { path, before },
+        size,
+    )))
 }
 struct FileGuard {
     path: PathBuf,
@@ -309,6 +457,12 @@ fn image_object(
     options: &ImagePdfOptions,
     cancel: &Cancellation,
 ) -> Result<(Proof, FileGuard, usize), Error> {
+    if options.jpeg_quality.is_none()
+        && [0, 90, 180, 270].contains(&input.rotate)
+        && let Some(photo) = photo_object(doc, colour, input, cancel)?
+    {
+        return Ok(photo);
+    }
     let source = codec::read_srgb(&input.input, cancel)?;
     let img = match input.rotate {
         0 => source.image,
@@ -386,6 +540,7 @@ fn image_object(
             alpha,
             jpeg: options.jpeg_quality.is_some(),
             encoded,
+            turn: 0,
         },
         FileGuard {
             path: source.path,
@@ -420,6 +575,17 @@ impl Write for BoundedFile<'_> {
     }
     fn flush(&mut self) -> std::io::Result<()> {
         self.file.flush()
+    }
+}
+
+/// The matrix that draws a stored picture into its place, turned clockwise.
+fn turned(turn: u16, p: &PdfPlacement) -> [f32; 6] {
+    let (x, y, w, h) = (p.x, p.y, p.width, p.height);
+    match turn {
+        90 => [0., -h, w, 0., x, y + h],
+        180 => [-w, 0., 0., -h, x + w, y + h],
+        270 => [0., h, -w, 0., x + w, y],
+        _ => [w, 0., 0., h, x, y],
     }
 }
 
@@ -511,10 +677,7 @@ fn create_one(
                 Operation::new("re", p.clip.map(n).to_vec()),
                 Operation::new("W", vec![]),
                 Operation::new("n", vec![]),
-                Operation::new(
-                    "cm",
-                    vec![n(p.width), n(0.), n(0.), n(p.height), n(p.x), n(p.y)],
-                ),
+                Operation::new("cm", turned(proofs[p.input_index].turn, p).map(n).to_vec()),
                 Operation::new("Do", vec![Object::Name(name.into_bytes())]),
                 Operation::new("Q", vec![]),
             ]);
@@ -683,20 +846,20 @@ fn validate(
             .get(b"Width")
             .and_then(Object::as_i64)
             .map_err(pdf_error)?
-            != i64::from(proof.width)
+            != i64::from(proof.stored().0)
             || stream
                 .dict
                 .get(b"Height")
                 .and_then(Object::as_i64)
                 .map_err(pdf_error)?
-                != i64::from(proof.height)
+                != i64::from(proof.stored().1)
         {
             return Err(Error::InvalidOutput);
         }
         if proof.jpeg {
             let raster =
                 image::load_from_memory_with_format(&stream.content, image::ImageFormat::Jpeg)?;
-            if raster.dimensions() != (proof.width, proof.height) {
+            if raster.dimensions() != proof.stored() {
                 return Err(Error::InvalidOutput);
             }
         } else {
