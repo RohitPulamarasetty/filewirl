@@ -26,6 +26,7 @@ pub(crate) mod pdf_fonts;
 mod pdf_media;
 mod pdf_text;
 mod pdf_writer;
+mod picture;
 mod qr;
 #[cfg(test)]
 mod settings_tests;

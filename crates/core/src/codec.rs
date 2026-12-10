@@ -101,7 +101,10 @@ fn decoder(bytes: &[u8], format: Format) -> Result<Decoder<'_>, Error> {
         decoder.color_type(),
         ColorType::L8 | ColorType::La8 | ColorType::Rgb8 | ColorType::Rgba8
     ) {
-        return Err(Error::Colour);
+        return Err(Error::InvalidInput(
+            "This image stores more than 8 bits per colour, which Filewirl can't edit without losing detail. Save an 8-bit copy first."
+                .into(),
+        ));
     }
     Ok(decoder)
 }

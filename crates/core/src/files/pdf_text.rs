@@ -87,9 +87,25 @@ struct Placed {
     size: f64,
 }
 
+/// Glyphs by the way their line runs on the displayed page: left to right,
+/// downwards, upside down and upwards. Each group is turned upright.
 #[derive(Default)]
 struct Collector {
-    glyphs: Vec<Placed>,
+    glyphs: [Vec<Placed>; 4],
+}
+
+impl Collector {
+    /// The direction most of the page's text runs in; upright wins a tie.
+    fn main(self) -> Vec<Placed> {
+        self.glyphs
+            .into_iter()
+            .reduce(
+                |best, next| {
+                    if next.len() > best.len() { next } else { best }
+                },
+            )
+            .unwrap_or_default()
+    }
 }
 
 impl<'a> Device<'a> for Collector {
@@ -117,12 +133,25 @@ impl<'a> Device<'a> for Collector {
             let end = to_page * Point::new(advance, 0.0);
             let em = to_page * Point::new(1000.0, 0.0);
             let size = ((em.x - origin.x).powi(2) + (em.y - origin.y).powi(2)).sqrt();
-            // Text running sideways or upside down is left out rather than
-            // scrambled into the horizontal lines.
-            if size < 0.1 || (em.y - origin.y).abs() > size * 0.5 || em.x < origin.x {
+            let (dx, dy) = (em.x - origin.x, em.y - origin.y);
+            // Slanted text is left out rather than scrambled into the lines.
+            if size < 0.1 || dx.abs().min(dy.abs()) > size * 0.5 {
                 continue;
             }
-            self.glyphs.push(Placed {
+            let direction = match (dx.abs() >= dy.abs(), dx >= 0.0, dy >= 0.0) {
+                (true, true, _) => 0,
+                (false, _, true) => 1,
+                (true, false, _) => 2,
+                (false, _, false) => 3,
+            };
+            let turn = |p: Point| match direction {
+                0 => p,
+                1 => Point::new(p.y, -p.x),
+                2 => Point::new(-p.x, -p.y),
+                _ => Point::new(-p.y, p.x),
+            };
+            let (origin, end) = (turn(origin), turn(end));
+            self.glyphs[direction].push(Placed {
                 text,
                 x: origin.x,
                 y: origin.y,
@@ -133,11 +162,60 @@ impl<'a> Device<'a> for Collector {
     }
 }
 
+/// Hebrew, Arabic and the other scripts written right to left.
+fn right_to_left(c: char) -> bool {
+    matches!(c, '\u{0590}'..='\u{08FF}' | '\u{FB1D}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFF}')
+}
+
+/// PDFs place right-to-left text as it looks, left to right across the line.
+/// Put the pieces of a line back into reading order.
+fn reading_order(mut pieces: Vec<String>) -> String {
+    let kind = |p: &str| {
+        if p.chars().any(right_to_left) {
+            Some(true)
+        } else if p.chars().any(char::is_alphanumeric) {
+            Some(false)
+        } else {
+            None
+        }
+    };
+    let count = |rtl| pieces.iter().filter(|p| kind(p) == Some(rtl)).count();
+    let (right, left) = (count(true), count(false));
+    if right == 0 {
+        return pieces.concat();
+    }
+    // A mostly right-to-left line reads from its right end, with any
+    // left-to-right words in it turned back; otherwise only the others turn.
+    let whole = right > left;
+    if whole {
+        pieces.reverse();
+    }
+    let turn = !whole;
+    let mut i = 0;
+    while i < pieces.len() {
+        if kind(&pieces[i]) != Some(turn) {
+            i += 1;
+            continue;
+        }
+        let mut end = i + 1;
+        for (j, piece) in pieces.iter().enumerate().skip(i + 1) {
+            match kind(piece) {
+                Some(k) if k == turn => end = j + 1,
+                None => {}
+                Some(_) => break,
+            }
+        }
+        pieces[i..end].reverse();
+        i = end;
+    }
+    pieces.concat()
+}
+
 /// Lines of (text, baseline, em size) in the order the producer drew them: a new line starts when
 /// the baseline moves or the pen jumps back, and a space is added when the
 /// gap between glyphs is wide enough to be one.
 fn lines(glyphs: &[Placed]) -> Vec<(String, f64, f64)> {
-    let mut out: Vec<(String, f64, f64)> = Vec::new();
+    let mut out: Vec<(Vec<String>, f64, f64)> = Vec::new();
     let mut previous: Option<&Placed> = None;
     for g in glyphs {
         let same_line = previous.is_some_and(|p| {
@@ -146,22 +224,24 @@ fn lines(glyphs: &[Placed]) -> Vec<(String, f64, f64)> {
         if same_line {
             let p = previous.unwrap();
             let line = &mut out.last_mut().unwrap().0;
-            let spaced = g.text.starts_with(' ') || line.ends_with(' ');
+            let spaced = g.text.starts_with(' ') || line.last().is_some_and(|t| t.ends_with(' '));
             if !spaced && g.x - p.end > 0.2 * p.size.max(g.size) {
-                line.push(' ');
+                line.push(" ".into());
             }
-            line.push_str(&g.text);
+            line.push(g.text.clone());
         } else {
-            out.push((g.text.clone(), g.y, g.size));
+            out.push((vec![g.text.clone()], g.y, g.size));
         }
         previous = Some(g);
     }
-    out
+    out.into_iter()
+        .map(|(pieces, y, size)| (reading_order(pieces), y, size))
+        .collect()
 }
 
 /// One page's text, a line per row; a clearly larger gap between lines leaves
 /// a blank row.
-fn page_text(pdf: &Pdf, page_number: u32) -> String {
+pub(crate) fn page_text(pdf: &Pdf, page_number: u32) -> String {
     let pages = pdf.pages();
     let Some(page) = pages.get(page_number as usize - 1) else {
         return String::new();
@@ -179,7 +259,7 @@ fn page_text(pdf: &Pdf, page_number: u32) -> String {
     interpret_page(page, &mut interpreter, &mut collector);
     let mut text = String::new();
     let mut last: Option<(f64, f64)> = None;
-    for (line, y, size) in lines(&collector.glyphs) {
+    for (line, y, size) in lines(&collector.main()) {
         let line = line.trim_end();
         if line.is_empty() {
             continue;
@@ -299,6 +379,34 @@ mod tests {
         };
         let bytes = crate::files::pdf_writer::write_pdf(&doc, &mut layout).unwrap();
         write(dir, "report.pdf", &bytes)
+    }
+
+    #[test]
+    fn turned_pages_still_give_their_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let original = std::fs::read(sample(dir.path())).unwrap();
+        for angle in [90, 180, 270] {
+            let mut doc = lopdf::Document::load_mem(&original).unwrap();
+            let page = *doc.get_pages().get(&1).unwrap();
+            doc.get_dictionary_mut(page).unwrap().set("Rotate", angle);
+            let mut bytes = Vec::new();
+            doc.save_to(&mut bytes).unwrap();
+            let text = page_text(&open(bytes, None).unwrap(), 1);
+            assert!(
+                text.contains("Revenue grew in Zürich and Oslo."),
+                "{angle}: {text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn right_to_left_lines_read_in_order() {
+        let line = |s: &str| reading_order(s.chars().map(String::from).collect());
+        // Drawn as they look, mirrored; read back in order.
+        assert_eq!(line("םולש"), "שלום");
+        assert_eq!(line("Say םולש now"), "Say שלום now");
+        assert_eq!(line("12 םלוע PDF םולש"), "שלום PDF עולם 12");
+        assert_eq!(line("plain text."), "plain text.");
     }
 
     #[test]

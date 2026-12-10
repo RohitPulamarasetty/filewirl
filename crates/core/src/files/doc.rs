@@ -1,6 +1,7 @@
 //! A small structured document model shared by every document, e-book and
 //! slide conversion: headings, paragraphs, lists, quotes, code, tables and
-//! page breaks with bold, italic, code and link spans.
+//! pictures and page breaks with bold, italic, code and link spans.
+use super::picture::Picture;
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -29,6 +30,7 @@ pub(crate) enum Block {
     Quote(Vec<Span>),
     Code(String),
     Table(Vec<Vec<String>>),
+    Image(Picture),
     Rule,
     PageBreak,
 }
@@ -37,6 +39,8 @@ pub(crate) enum Block {
 pub(crate) struct Doc {
     pub title: Option<String>,
     pub blocks: Vec<Block>,
+    /// Pictures the source holds in a form that can't be carried over.
+    pub lost_pictures: usize,
 }
 
 pub(crate) fn spans_text(spans: &[Span]) -> String {
@@ -79,6 +83,7 @@ impl Doc {
             self.title = other.title;
         }
         self.blocks.extend(other.blocks);
+        self.lost_pictures += other.lost_pictures;
     }
 }
 
@@ -302,6 +307,132 @@ pub(crate) fn from_markdown(text: &str) -> Doc {
 /// HTML through a Markdown-style rendering that keeps headings, lists,
 /// emphasis, links and tables.
 pub(crate) fn from_html(html: &str) -> Doc {
+    // Only pictures written into the page itself; nothing else is opened.
+    let (html, pictures) = mark_pictures(html, |source| {
+        source.starts_with("data:").then(|| source.to_string())
+    });
+    let mut doc = from_html_marked(&html, pictures);
+    super::picture::resolve(&mut doc, data_uri);
+    doc
+}
+
+const MARK: char = '\u{E000}';
+
+/// Swap each `<img>` that `take` accepts for a numbered mark.
+pub(crate) fn mark_pictures(
+    html: &str,
+    take: impl Fn(&str) -> Option<String>,
+) -> (String, Vec<String>) {
+    let lower = html.to_ascii_lowercase();
+    let mut out = String::with_capacity(html.len());
+    let mut sources = Vec::new();
+    let mut done = 0;
+    while let Some(found) = lower[done..].find("<im") {
+        let start = done + found;
+        // `<img>` in HTML, `<image>` inside the SVG that wraps book covers.
+        let named = ["<img", "<image"].iter().any(|tag| {
+            lower[start..].starts_with(tag)
+                && lower[start + tag.len()..].starts_with(|c: char| c.is_whitespace() || c == '/')
+        });
+        let end = lower[start..].find('>').map(|i| start + i + 1);
+        let Some(end) = end else { break };
+        let tag = &html[start..end];
+        let source = named
+            .then(|| {
+                ["src", "xlink:href", "href"]
+                    .iter()
+                    .find_map(|name| attribute(tag, name))
+            })
+            .flatten()
+            .and_then(|s| take(&decode_entities(s)));
+        out.push_str(&html[done..start]);
+        match source {
+            Some(source) => {
+                out.push_str(&format!("<p>{MARK}{}{MARK}</p>", sources.len()));
+                sources.push(source);
+            }
+            None => out.push_str(tag),
+        }
+        done = end;
+    }
+    out.push_str(&html[done..]);
+    (out, sources)
+}
+
+/// The quoted value of one attribute of a tag.
+fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let lower = tag.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(found) = lower[from..].find(name) {
+        let at = from + found;
+        from = at + name.len();
+        if !lower[..at].ends_with(char::is_whitespace) {
+            continue;
+        }
+        let rest = tag[from..].trim_start();
+        let Some(rest) = rest.strip_prefix('=').map(str::trim_start) else {
+            continue;
+        };
+        let quote = rest.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+        return rest[1..].split(quote).next();
+    }
+    None
+}
+
+pub(crate) fn data_uri(source: &str) -> Option<Vec<u8>> {
+    use base64::Engine;
+    let (head, body) = source.strip_prefix("data:")?.split_once(',')?;
+    if !head.ends_with(";base64") {
+        return None;
+    }
+    let body: String = body.chars().filter(|c| !c.is_whitespace()).collect();
+    base64::engine::general_purpose::STANDARD.decode(body).ok()
+}
+
+/// Read marked HTML, putting a picture placeholder wherever a mark was.
+pub(crate) fn from_html_marked(html: &str, pictures: Vec<String>) -> Doc {
+    let mut doc = read_html(html);
+    if pictures.is_empty() {
+        return doc;
+    }
+    let mut blocks = Vec::with_capacity(doc.blocks.len());
+    for mut block in doc.blocks {
+        let mut found = Vec::new();
+        let mut take = |text: &mut String| {
+            while let Some(start) = text.find(MARK) {
+                let rest = &text[start + MARK.len_utf8()..];
+                let Some(length) = rest.find(MARK) else { break };
+                if let Ok(index) = rest[..length].parse::<usize>() {
+                    found.push(index);
+                }
+                text.replace_range(start..start + length + 2 * MARK.len_utf8(), "");
+            }
+        };
+        match &mut block {
+            Block::Heading(_, spans)
+            | Block::Paragraph(spans)
+            | Block::Item(_, _, spans)
+            | Block::Quote(spans) => spans.iter_mut().for_each(|s| take(&mut s.text)),
+            Block::Table(rows) => rows.iter_mut().flatten().for_each(&mut take),
+            Block::Code(code) => take(code),
+            _ => {}
+        }
+        let empty = matches!(&block, Block::Heading(_, s) | Block::Paragraph(s) | Block::Item(_, _, s) | Block::Quote(s) if spans_text(s).trim().is_empty());
+        if !empty {
+            blocks.push(block);
+        }
+        blocks.extend(
+            found
+                .into_iter()
+                .filter_map(|i| pictures.get(i))
+                .map(|source| Block::Image(Picture::placeholder(source.clone(), None))),
+        );
+    }
+    doc.blocks = blocks;
+    doc
+}
+
+fn read_html(html: &str) -> Doc {
     let title = html_title(html);
     let markdown = html2text::config::plain()
         .raw_mode(false)
@@ -393,6 +524,7 @@ pub(crate) fn to_text(doc: &Doc) -> String {
                 }
                 out.push('\n');
             }
+            Block::Image(_) => {}
             Block::Rule => out.push_str("----------------------------------------\n\n"),
             Block::PageBreak => out.push('\u{c}'),
         }
@@ -527,6 +659,7 @@ pub(crate) fn to_markdown(doc: &Doc) -> String {
                     out.push('\n');
                 }
             }
+            Block::Image(_) => {}
             Block::Rule => out.push_str("---\n\n"),
             Block::PageBreak => out.push_str("<div style=\"page-break-after: always\"></div>\n\n"),
         }
@@ -639,6 +772,17 @@ pub(crate) fn to_html(doc: &Doc) -> String {
                     body.push_str("</tr>\n");
                 }
                 body.push_str("</table>\n");
+            }
+            Block::Image(p) => {
+                use base64::Engine;
+                let (w, _) = p.fit(552.0, 900.0);
+                body.push_str(&format!(
+                    "<p><img src=\"data:{};base64,{}\" alt=\"{}\" style=\"width:{:.0}px;max-width:100%;height:auto\"></p>\n",
+                    p.mime(),
+                    base64::engine::general_purpose::STANDARD.encode(p.data.as_slice()),
+                    escape_xml(&p.alt),
+                    w / 0.75,
+                ));
             }
             Block::Rule => body.push_str("<hr>\n"),
             Block::PageBreak => body.push_str("<div class=\"page-break\"></div>\n"),
