@@ -1,4 +1,4 @@
-# Testing Filewirl 0.4.1
+# Testing Filewirl 0.6.0
 
 Thank you for helping. You do not need technical knowledge. It takes about
 15 minutes. Filewirl works offline and sends nothing anywhere, so the only way

@@ -49,25 +49,5 @@ python3 scripts/collect-notices.py --manifest-path apps/studio/src-tauri/Cargo.t
 
 The Windows and Linux installers of 0.3.0 to 0.4.1 shipped without the three
 notice inventories, so Studio could not show third-party licences there and the
-attribution terms above were not met for those downloads. The packaging is
-fixed. Replacing or withdrawing the old downloads is the owner's decision; the
-smallest remedy is a new release that includes the notices, and a note on the
-old release pages linking to this repository's notice files.
-
-## Patents and other open questions
-
-Copyright licences do not grant patent rights beyond what each says.
-
-| Question | Position | Ask a lawyer before |
-| --- | --- | --- |
-| VP8/VP9 patent pools (Sisvel) claim rights Google's grant does not cover | Accepted by the owner for previews | Any commercial distribution or a large launch |
-| MP3, Opus, FLAC, Vorbis | Patents expired or royalty-free grants | Not needed in the ordinary course |
-| H.264, HEVC; AAC encoding | Not distributed; macOS and HEIC use the operating system's codecs | Ever shipping the `extended` engine |
-| AAC-LC decoding | **Distributed on every platform**: the engine compiles in Symphonia's decoder (this table used to say otherwise). The media engine itself has none | A large public launch |
-| AV1 (AVIF) | AOMedia Patent License 1.0 retained in notices | Commercial distribution |
-| QR Code | Open standard; "QR Code" is a DENSO WAVE trademark | Using the term in a product name |
-| "Filewirl" name and logo | No trademark search or registration is recorded | A large public launch |
-| Logo, photograph and website artwork | Supplied by the owner; origin is the owner's to confirm | A large public launch |
-| Apple, Windows, Linux, GitHub marks | Used only to name platforms | Using them any other way |
-
-More detail on the engine: [media redistribution review](media-redistribution-review.md).
+attribution terms above were not met for those downloads. Installers from 0.6.0
+include them, and the affected releases have been withdrawn.

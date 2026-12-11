@@ -12,7 +12,7 @@
 # Options (environment): FILEWIRL_INSTALL_DIR=/some/folder   FILEWIRL_NO_OPEN=1
 set -eu
 
-VERSION="0.4.1"
+VERSION="0.6.0"
 REPO="RohitPulamarasetty/filewirl"
 DMG="Filewirl-${VERSION}-macos-universal.dmg"
 BASE="https://github.com/${REPO}/releases/download/v${VERSION}"
@@ -45,7 +45,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-say "Downloading Filewirl ${VERSION} (about 58 MB)..."
+say "Downloading Filewirl ${VERSION} (about 62 MB)..."
 curl -fL --proto '=https' --tlsv1.2 --progress-bar -o "$work/$DMG" "$BASE/$DMG" || die "the download failed. Check your connection and try again."
 curl -fsSL --proto '=https' --tlsv1.2 -o "$work/SHA256SUMS.txt" "$BASE/SHA256SUMS.txt" || die "could not fetch the checksums."
 
