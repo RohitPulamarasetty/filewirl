@@ -3,8 +3,8 @@
 This is the implementation inventory, not a promise of release availability.
 “Core tested” means repository tests cover the implemented route and its stated
 limits; it does not mean every requested edge case or platform has passed.
-macOS is a developer preview. Windows/Linux GUI, installers, signing and
-notarization remain unverified. Format combinations inherit every input's
+Packages are not notarized or code-signed. Windows and Linux are checked by
+automated tests, not by hand on physical desktops. Format combinations inherit every input's
 admission rules; extensions alone do not establish a capability.
 
 | Family / input formats | Operation | Implementation | Processing evidence / limits | Native acceptance |

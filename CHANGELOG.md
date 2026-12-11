@@ -4,6 +4,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-11
+
 ### Fixed
 - Cancel now stops an AVIF export at once instead of after the whole encode.
 - Cancel now stops while a large file is being written into, or checked in, a TAR archive.
