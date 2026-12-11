@@ -12,7 +12,7 @@ on:
         options: [extended, open]
         default: extended
   pull_request:
-    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/build.rs", "apps/studio/src-tauri/windows/**", "apps/studio/src-tauri/linux/**", "scripts/check-update-upgrade.py", "scripts/test-installed-app.py", "scripts/sweep-all-tools.py", "scripts/test-settings.py", "VERSION"]
+    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/build.rs", "apps/studio/src-tauri/windows/**", "apps/studio/src-tauri/linux/**", "scripts/check-update-upgrade.py", "scripts/test-installed-app.py", "scripts/test-desktop-ui.py", "scripts/sweep-all-tools.py", "scripts/test-settings.py", "VERSION"]
 permissions:
   contents: write # draft releases for internal installers
 concurrency:
@@ -238,6 +238,38 @@ jobs:
         with:
           name: screens-${{ matrix.triple }}
           path: screens
+          retention-days: 7
+      # The installed window itself, clicked through WebDriver: first launch,
+      # every tool's screen, real jobs and the Wirl menu.
+      - name: Install the window driver
+        run: cargo install tauri-driver --version 2.0.6 --locked
+      - name: Click through the installed app (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 15
+        run: |
+          sudo apt-get install -y ./out/*.deb webkit2gtk-driver
+          xvfb-run -a -s "-screen 0 1280x900x24" dbus-run-session -- python3 scripts/test-desktop-ui.py --app /usr/bin/filewirl-studio --shots screens-ui
+          sudo apt-get remove -y filewirl-studio
+      - name: Click through the installed app (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          $installer = (Get-ChildItem out/*-setup.exe | Select-Object -First 1).FullName
+          Start-Process -FilePath $installer -ArgumentList '/S' -Wait
+          $dir = Join-Path $env:LOCALAPPDATA 'Filewirl Studio'
+          Get-Process filewirl-studio -ErrorAction SilentlyContinue | Stop-Process -Force
+          $env:PYTHONUTF8 = '1'
+          python scripts/test-desktop-ui.py --app "$dir\filewirl-studio.exe" --shots screens-ui --native-driver "$env:EdgeWebDriver\msedgedriver.exe"
+          $code = $LASTEXITCODE
+          Get-Process filewirl-studio -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Process -FilePath "$dir/uninstall.exe" -ArgumentList '/S' -Wait
+          exit $code
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: screens-ui-${{ matrix.triple }}
+          path: screens-ui
           retention-days: 7
       # Real processing through the installed packages, checked by independent
       # libraries that exist only on this runner. These steps install and remove

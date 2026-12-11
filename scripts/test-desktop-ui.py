@@ -1,0 +1,319 @@
+#!/usr/bin/env python3
+"""Drive the installed Studio window through WebDriver (Windows and Linux).
+
+    test-desktop-ui.py --app STUDIO --shots DIR [--native-driver msedgedriver]
+
+Needs `tauri-driver` on PATH, plus WebKitWebDriver (Linux) or msedgedriver
+(Windows). It clicks the real window the way a person would: first launch,
+every tool's screen, real jobs from a file hand-off to a saved file, a damaged
+picture, and the Wirl menu. It uses the account's own settings folder, so run
+it only on a disposable machine.
+"""
+import argparse
+import base64
+import json
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+import wave
+from pathlib import Path
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--app", required=True)
+parser.add_argument("--shots", required=True)
+parser.add_argument("--native-driver")
+args = parser.parse_args()
+
+ROOT = Path(__file__).resolve().parent.parent
+REGISTRY = json.loads((ROOT / "apps/studio/src/toolRegistry.json").read_text("utf-8"))
+SHOTS = Path(args.shots)
+SHOTS.mkdir(parents=True, exist_ok=True)
+URL = "http://127.0.0.1:4444"
+CONTROL, ENTER = "", ""
+ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
+problems = []
+
+
+def call(method, path, body=None, timeout=90):
+    data = None if body is None else json.dumps(body).encode()
+    request = urllib.request.Request(URL + path, data=data, method=method, headers={"content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.load(response)["value"]
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(f"{method} {path}: {error.read()[:300]!r}") from None
+
+
+class Window:
+    """One launch of the app."""
+
+    def __init__(self, *arguments):
+        options = {"application": args.app, "args": [str(a) for a in arguments]}
+        value = call("POST", "/session", {"capabilities": {"alwaysMatch": {"tauri:options": options}}})
+        self.base = f"/session/{value['sessionId']}"
+
+    def close(self):
+        try:
+            call("DELETE", self.base)
+        except RuntimeError:
+            pass
+        time.sleep(2)
+
+    def js(self, script, *values):
+        return call("POST", self.base + "/execute/sync", {"script": script, "args": list(values)})
+
+    def until(self, what, script, seconds=45):
+        end = time.time() + seconds
+        while time.time() < end:
+            try:
+                found = self.js(script)
+            except RuntimeError:
+                found = None
+            if found:
+                return found
+            time.sleep(0.4)
+        raise RuntimeError(f"timed out waiting for {what}")
+
+    def find(self, css):
+        return call("POST", self.base + "/element", {"using": "css selector", "value": css})[ELEMENT]
+
+    def click(self, css):
+        call("POST", f"{self.base}/element/{self.find(css)}/click", {})
+
+    def keys(self, *sequence):
+        down = [{"type": "keyDown", "value": k} for k in sequence]
+        up = [{"type": "keyUp", "value": k} for k in reversed(sequence)]
+        call("POST", self.base + "/actions", {"actions": [{"type": "key", "id": "k", "actions": down + up}]})
+
+    def type_into(self, css, text):
+        element = self.find(css)
+        call("POST", f"{self.base}/element/{element}/clear", {})
+        call("POST", f"{self.base}/element/{element}/value", {"text": text})
+
+    def shot(self, name):
+        try:
+            (SHOTS / f"{name}.png").write_bytes(base64.b64decode(call("GET", self.base + "/screenshot")))
+        except RuntimeError as error:
+            print("no screenshot:", error)
+
+    def watch_errors(self):
+        self.js("""window.__errors = window.__errors || [];
+            addEventListener('error', e => __errors.push(String(e.message)));
+            addEventListener('unhandledrejection', e => __errors.push(String(e.reason)));""")
+
+    def errors(self):
+        return self.js("const e = window.__errors || []; window.__errors = []; return e;")
+
+    def text(self):
+        return self.js("return document.body.innerText")
+
+
+def check(name, work, window_args=()):
+    """Runs one scenario, keeping a picture and going on after a failure."""
+    window = None
+    try:
+        window = Window(*window_args)
+        work(window)
+        window.shot(name)
+        print("pass", name)
+    except Exception as error:  # every failure is a finding, not the end of the run
+        problems.append(f"{name}: {error}")
+        print("FAIL", name, error)
+        if window:
+            window.shot(f"{name}-failed")
+            try:
+                print(window.text()[:1500])
+            except RuntimeError:
+                pass
+    finally:
+        if window:
+            window.close()
+
+
+VISIBLE_H1 = "return [...document.querySelectorAll('h1')].find(h => h.offsetParent)?.textContent.trim()"
+
+
+def ready(window):
+    window.until("the page", "return !!document.querySelector('h1, dialog')")
+    window.watch_errors()
+
+
+def welcome(window):
+    ready(window)
+    window.until("the welcome", "return !!document.querySelector('dialog[open] #welcome-title')")
+    window.shot("first-launch-welcome")
+    window.click("dialog[open] button.primary")
+    window.until("the welcome to close", "return !document.querySelector('dialog[open]')")
+
+
+def every_tool(window):
+    ready(window)
+    wrong = []
+    for tool in REGISTRY:
+        window.keys(CONTROL, "k")
+        window.until("the search box", "return !!document.querySelector('dialog[open] [role=combobox]')", 10)
+        window.type_into("dialog[open] [role=combobox]", tool["title"])
+        window.keys(ENTER)
+        time.sleep(0.3)
+        heading = window.js(VISIBLE_H1)
+        if heading != tool["title"]:
+            wrong.append(f"{tool['id']} opened under {heading!r}")
+        wrong += [f"{tool['id']}: {e}" for e in window.errors()]
+    if wrong:
+        raise RuntimeError("; ".join(wrong[:12]))
+
+
+def listing(folder):
+    return {p.name for p in folder.iterdir()}
+
+
+def job(tool, names, expect_suffix, name=None):
+    """Hand files to a tool, press its button and wait for a new file."""
+    folder = Path(tempfile.mkdtemp(prefix="filewirl-ui-"))
+    for name in names:
+        FIXTURES[name](folder / name)
+    before = listing(folder)
+    originals = {n: (folder / n).read_bytes() for n in before}
+
+    def work(window):
+        ready(window)
+        button = "[...document.querySelectorAll('button.run')].find(b => b.offsetParent && !b.disabled)"
+        window.until("an enabled run button", f"return !!({button})", 60)
+        window.js(f"({button}).setAttribute('data-ui-test', '1')")
+        window.click("button[data-ui-test]")
+        end = time.time() + 90
+        while time.time() < end:
+            made = [n for n in listing(folder) - before if n.lower().endswith(expect_suffix) and not n.startswith(".")
+                    and ((folder / n).is_dir() or (folder / n).stat().st_size > 0)]
+            if made:
+                break
+            time.sleep(0.5)
+        else:
+            raise RuntimeError(f"no new {expect_suffix} file; folder holds {sorted(listing(folder))}")
+        time.sleep(1.5)
+        for name, data in originals.items():
+            if (folder / name).read_bytes() != data:
+                raise RuntimeError(f"{name} was changed")
+        if any(n.startswith(".filewirl") for n in listing(folder)):
+            raise RuntimeError("a temporary file was left behind")
+        if window.errors():
+            raise RuntimeError("script errors during the job")
+
+    check(name or f"job-{tool}", work, ["--open", tool, *(folder / n for n in names)])
+
+
+def png(path):
+    import struct
+    import zlib
+
+    width, height = 320, 240
+    rows = b"".join(b"\0" + bytes(v % 256 for x in range(width) for v in (x, y, x + y)) for y in range(height))
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def pdf(path):
+    objects = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+               b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>"]
+    out, offsets = bytearray(b"%PDF-1.5\n"), []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    start = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, start)
+    path.write_bytes(bytes(out))
+
+
+def tone(path):
+    with wave.open(str(path), "wb") as sound:
+        sound.setnchannels(1)
+        sound.setsampwidth(2)
+        sound.setframerate(44100)
+        sound.writeframes(bytes(88200))
+
+
+def damaged_avif(path):
+    data = bytearray((ROOT / "crates/core/tests/fixtures/modern/apple-alpha.avif").read_bytes())
+    start = data.find(b"mdat") + 4
+    data[start + 8 : start + 72] = b"\xff" * len(data[start + 8 : start + 72])
+    path.write_bytes(bytes(data))
+
+
+FIXTURES = {
+    "photo one.png": png, "ünïcode photo.png": png, "a.pdf": pdf, "b.pdf": pdf, "tone.wav": tone,
+    "damaged.avif": damaged_avif,
+    "table.csv": lambda p: p.write_text("name,n\nAda,1\n", "utf-8"),
+    "data.json": lambda p: p.write_text('{"a": 1}', "utf-8"),
+    "notes.md": lambda p: p.write_text("# Notes\n\nText.\n", "utf-8"),
+}
+
+
+def wirl():
+    folder = Path(tempfile.mkdtemp(prefix="filewirl-ui-"))
+    png(folder / "photo.png")
+    before = listing(folder)
+
+    def work(window):
+        # The Wirl menu is its own window; pick whichever one holds it.
+        end = time.time() + 45
+        while True:
+            for handle in call("GET", window.base + "/window/handles"):
+                call("POST", window.base + "/window", {"handle": handle})
+                if "More tools" in (window.js("return document.body.innerText") or ""):
+                    break
+            else:
+                if time.time() < end:
+                    time.sleep(1)
+                    continue
+                raise RuntimeError("the Wirl menu never appeared")
+            break
+        window.watch_errors()
+        window.shot("wirl-menu")
+        action = ("[...document.querySelectorAll('button, [role=button], [role=menuitem]')].find("
+                  "b => /jpe?g|compress|webp/i.test(b.getAttribute('aria-label') || b.textContent) && !b.disabled)")
+        window.until("a picture action", f"return !!({action})", 20)
+        window.js(f"({action}).setAttribute('data-ui-test', '1')")
+        window.click("[data-ui-test]")
+        end = time.time() + 60
+        while time.time() < end and listing(folder) == before:
+            time.sleep(0.5)
+        if listing(folder) == before:
+            raise RuntimeError("the chosen action wrote no file")
+
+    check("wirl", work, ["--wirl", folder / "photo.png"])
+
+
+driver_command = ["tauri-driver", "--port", "4444"]
+if args.native_driver:
+    driver_command += ["--native-driver", args.native_driver]
+driver = subprocess.Popen(driver_command)
+try:
+    time.sleep(3)
+    check("first-launch", welcome)
+    check("every-tool", every_tool)
+    job("convert", ["photo one.png", "ünïcode photo.png"], "")
+    job("pdf-merge", ["a.pdf", "b.pdf"], ".pdf")
+    job("sheet-convert", ["table.csv"], ".xlsx")
+    job("data-convert", ["data.json"], "")
+    job("document-convert", ["notes.md"], "")
+    job("audio-convert", ["tone.wav"], "")
+    job("archive-create", ["notes.md", "table.csv"], ".zip")
+    # A damaged picture in a batch must not stop the healthy one.
+    job("convert", ["damaged.avif", "photo one.png"], "", name="job-damaged-picture")
+    wirl()
+finally:
+    driver.terminate()
+
+print(f"\n{len(problems)} problems")
+for problem in problems:
+    print("  " + problem)
+sys.exit(1 if problems else 0)
