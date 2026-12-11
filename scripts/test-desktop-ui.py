@@ -229,6 +229,15 @@ def welcome(window):
     window.shot("first-launch-welcome")
     window.click("dialog[open] button.primary")
     window.until("the welcome to close", "return !document.querySelector('dialog[open]')")
+    # This harness ends the process by force; give the web view time to save.
+    time.sleep(10)
+
+
+def welcome_stays_dismissed(window):
+    ready(window)
+    time.sleep(2)
+    if window.js("return !!document.querySelector('dialog[open]')"):
+        raise RuntimeError("the welcome opened again")
 
 
 def every_tool(window):
@@ -399,6 +408,7 @@ try:
     check("first-launch", welcome)
     if any("session not created" in p or "could not attach" in p for p in problems):
         sys.exit("The app window cannot be driven; stopping before more time is spent.")
+    check("welcome-once", welcome_stays_dismissed)
     check("every-tool", every_tool)
     job("convert", ["photo one.png", "ünïcode photo.png"], "")
     job("pdf-merge", ["a.pdf", "b.pdf"], ".pdf")
