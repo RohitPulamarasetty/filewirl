@@ -4,7 +4,8 @@
     test-desktop-ui.py --app STUDIO --shots DIR
 
 Linux needs `tauri-driver` and WebKitWebDriver. Windows needs the Playwright
-Python package: it attaches to the app's WebView2 debugging port. It clicks the real window the way a person would: first launch,
+Python package and administrator rights: it attaches to the app's WebView2
+debugging port, set machine-wide while it runs. It clicks the real window the way a person would: first launch,
 every tool's screen, real jobs from a file hand-off to a saved file, a damaged
 picture, and the Wirl menu. It uses the account's own settings folder, so run
 it only on a disposable machine.
@@ -140,8 +141,7 @@ class WebView2Window(Window):
 
         if WebView2Window.playwright is None:
             WebView2Window.playwright = sync_playwright().start()
-        env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-port={self.PORT}")
-        self.process = subprocess.Popen([args.app, *(str(a) for a in arguments)], env=env)
+        self.process = subprocess.Popen([args.app, *(str(a) for a in arguments)])
         end = time.time() + 45
         while True:
             try:
@@ -150,6 +150,10 @@ class WebView2Window(Window):
                 break
             except Exception as error:
                 if time.time() > end:
+                    print("app exit code:", self.process.poll())
+                    subprocess.run(["powershell", "-NoProfile", "-Command",
+                                    "Get-CimInstance Win32_Process -Filter \"Name like '%filewirl%' or Name='msedgewebview2.exe'\""
+                                    " | ForEach-Object { $_.CommandLine }"])
                     self.close()
                     raise RuntimeError(f"could not attach to the app window: {error}") from None
                 time.sleep(1)
@@ -375,6 +379,20 @@ def wirl():
     check("wirl", work, ["--wirl", folder / "photo.png"])
 
 
+def webview_debugging(on):
+    """WebView2 ignores per-user overrides in elevated processes, as CI's are."""
+    import winreg
+
+    key_path = r"SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+    with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, key_path, 0, winreg.KEY_SET_VALUE) as key:
+        if on:
+            winreg.SetValueEx(key, Path(args.app).name, 0, winreg.REG_SZ, f"--remote-debugging-port={WebView2Window.PORT}")
+        else:
+            winreg.DeleteValue(key, Path(args.app).name)
+
+
+if WINDOWS:
+    webview_debugging(True)
 driver = None if WINDOWS else subprocess.Popen(["tauri-driver", "--port", "4444"])
 try:
     time.sleep(3)
@@ -395,6 +413,8 @@ try:
 finally:
     if driver:
         driver.terminate()
+    if WINDOWS:
+        webview_debugging(False)
 
 print(f"\n{len(problems)} problems")
 for problem in problems:
