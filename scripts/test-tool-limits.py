@@ -65,7 +65,8 @@ def execute(command, interrupt_after=None):
         if interrupt_after is not None:
             time.sleep(interrupt_after)
             interrupted = time.monotonic()
-            process.send_signal(signal.SIGINT)
+            # Not send_signal: it collects a finished child, and wait4 needs it.
+            os.kill(process.pid, signal.SIGINT)
         _, status, usage = os.wait4(process.pid, 0)
         process.returncode = os.waitstatus_to_exitcode(status)
         guard.cancel()
@@ -412,7 +413,7 @@ print(f"\n{len(rows)} large-input cases, {len(failures)} problems")
 for failure in failures:
     print("  " + failure)
 if args.markdown:
-    table_rows = "\n".join(f"| {n} | {s:.1f} | {m:.0f} | {p} | {c} | {v} |" for n, s, m, c, v in rows)
+    table_rows = "\n".join(f"| {n} | {s:.1f} | {m:.0f} | {c} | {v} |" for n, s, m, c, v in rows)
     Path(args.markdown).write_text(
         f"{platform.platform()}\n\n| Case | Seconds | Peak MB | Cancel | Result |\n| --- | --- | --- | --- | --- |\n{table_rows}\n", encoding="utf-8")
 shutil.rmtree(work, ignore_errors=True)
