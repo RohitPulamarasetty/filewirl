@@ -7,6 +7,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ### Fixed
 - Cancel now stops an AVIF export at once instead of after the whole encode.
 - Cancel now stops while a large file is being written into, or checked in, a TAR archive.
+- A damaged AVIF picture is now refused with a message. It could end the whole job, losing the files still waiting. AVIF pictures are decoded in a separate process.
 
 ### Added
 - Website guides for 16 everyday tasks, each stating what works on which system.

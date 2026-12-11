@@ -459,8 +459,13 @@ pub(crate) fn avif(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
     })
 }
 
-/// Decodes a single-image AVIF to 8-bit RGB or RGBA.
+/// Decodes a single-image AVIF to 8-bit RGB or RGBA, in a child process when
+/// the running program offers one.
 fn av1_pixels(data: &[u8]) -> Result<DynamicImage, Error> {
+    crate::isolate::av1(data).unwrap_or_else(|| av1_in_process(data))
+}
+
+pub(crate) fn av1_in_process(data: &[u8]) -> Result<DynamicImage, Error> {
     let failed = || invalid("The AVIF image could not be decoded.");
     let decoder = avif_decode::Decoder::from_avif(data).map_err(|_| failed())?;
     let image = match decoder.to_image().map_err(|_| failed())? {

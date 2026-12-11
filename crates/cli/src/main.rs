@@ -386,6 +386,8 @@ fn emit(value: &Value) {
     let _ = out.flush();
 }
 fn main() -> ExitCode {
+    // Before anything else: this process may be a picture decoder child.
+    filewirl_core::isolate_decoders();
     let cli = Cli::parse();
     let cancel = Arc::new(Cancellation::default());
     let c = cancel.clone();
