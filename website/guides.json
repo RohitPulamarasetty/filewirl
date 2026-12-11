@@ -1,0 +1,454 @@
+{
+  "groups": ["Images", "PDF", "Documents and data", "Audio, video and archives"],
+  "guides": [
+    {
+      "slug": "compress-images",
+      "group": "Images",
+      "link": "Compress images",
+      "title": "Compress Images Offline — Free JPEG, PNG & WebP Compressor",
+      "description": "Make photos smaller on your own computer. Choose a quality or a file-size limit, run a whole folder at once and keep every original.",
+      "heading": "Compress images without uploading them",
+      "lede": "Shrink a photo to fit an email, a form or a website, without sending it anywhere.",
+      "facts": [
+        ["Opens", "JPEG, PNG, WebP, TIFF, BMP, GIF, ICO, SVG, AVIF, JPEG XL, JPEG 2000, and HEIC on macOS"],
+        ["Controls", "Quality for JPEG, WebP and AVIF; a size limit for JPEG and lossy WebP; compression level for PNG"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Drop one photo or many into Filewirl and choose Compress.",
+        "Pick a quality, or type the largest size each file may be.",
+        "Save. The smaller copies appear beside the originals."
+      ],
+      "details": [
+        ["Hitting an upload limit", "Forms often reject anything over a few hundred kilobytes. With a size limit, Filewirl looks for the best quality that fits under the number you type, and measures the finished file rather than estimating it."],
+        ["Which format to pick", "JPEG is accepted almost everywhere. WebP is usually smaller at similar quality and keeps transparency. AVIF can be smaller still but takes longer to make. PNG is lossless, so photographs saved as PNG stay large."]
+      ],
+      "questions": [
+        ["Does compressing lower the quality?", "Lossy formats discard detail to save space. At higher quality settings the difference is hard to see. Your original is never changed, so you can try again."],
+        ["Can I compress a whole folder?", "Yes. Add many files and they are processed with the same settings."]
+      ],
+      "related": ["resize-images", "convert-images", "compress-pdf"]
+    },
+    {
+      "slug": "convert-images",
+      "group": "Images",
+      "link": "Convert images",
+      "title": "Offline Image Converter — JPG, PNG, WebP, AVIF, TIFF",
+      "description": "Convert images between JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP, GIF and ICO on your computer. Batch convert, no upload and no account.",
+      "heading": "Convert images on your own computer",
+      "lede": "Turn one picture, or a folder of them, into the format you were asked for.",
+      "facts": [
+        ["Opens", "JPEG, PNG, WebP, TIFF, BMP, GIF, ICO, SVG, AVIF, JPEG XL, JPEG 2000, and HEIC on macOS"],
+        ["Saves", "JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP, GIF, ICO, and HEIC on macOS"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Drop your images into Filewirl and choose Convert.",
+        "Pick the new format and any quality setting it offers.",
+        "Save. Converted copies appear beside the originals."
+      ],
+      "details": [
+        ["Transparency", "PNG, WebP and several other formats keep transparent areas. JPEG cannot, so Filewirl fills them with the background colour you choose."],
+        ["What changes", "These operations work on still pictures. Animated files are declined rather than silently reduced to one frame; GIF frames can be saved separately."]
+      ],
+      "questions": [
+        ["Are my photos uploaded to convert them?", "No. The conversion runs inside the app on your computer and works with the network switched off."],
+        ["Can SVG be turned into PNG?", "Yes, for self-contained static SVG files. Files that load outside resources or run scripts are declined."]
+      ],
+      "related": ["heic-to-jpg", "compress-images", "images-to-pdf"]
+    },
+    {
+      "slug": "heic-to-jpg",
+      "group": "Images",
+      "link": "HEIC to JPG on Mac",
+      "title": "HEIC to JPG on Mac — Free Offline Converter",
+      "description": "Convert iPhone HEIC photos to JPG or PNG on your Mac, in batches and without uploading them. Free and open source.",
+      "heading": "Convert HEIC photos to JPG on a Mac",
+      "lede": "For the site, program or person that will not open an iPhone photo.",
+      "facts": [
+        ["Opens", "HEIC and HEIF photos"],
+        ["Saves", "JPEG, PNG, WebP, TIFF and other image formats"],
+        ["Runs on", "macOS 13 or later only. Filewirl does not open HEIC on Windows or Linux."]
+      ],
+      "steps": [
+        "Drop your HEIC photos into Filewirl and choose Convert.",
+        "Choose JPG and, if you like, a quality.",
+        "Save. The JPG files appear beside your photos."
+      ],
+      "details": [
+        ["Why only on a Mac", "HEIC relies on patented video technology. Filewirl uses the support built into macOS and does not ship its own copy of that technology."],
+        ["Location in photos", "iPhone photos can record where they were taken. Check a picture's details in Filewirl, and remove them from a copy before sharing it."]
+      ],
+      "questions": [
+        ["Is there a limit on how many photos?", "There is no daily or per-batch fee. Very large batches simply take longer."],
+        ["What about Windows or Linux?", "Filewirl cannot open HEIC there. Export JPEG from the phone, or convert on a Mac."]
+      ],
+      "related": ["convert-images", "remove-photo-metadata", "images-to-pdf"]
+    },
+    {
+      "slug": "resize-images",
+      "group": "Images",
+      "link": "Resize images",
+      "title": "Batch Image Resizer — Resize Photos Offline for Free",
+      "description": "Resize one photo or hundreds by percentage or exact dimensions while keeping proportions. Works offline on macOS, Windows and Linux.",
+      "heading": "Resize photos in one go",
+      "lede": "Fit pictures to a profile slot, a web page or a print order without opening an editor.",
+      "facts": [
+        ["Opens", "The same image formats as Convert"],
+        ["Controls", "A percentage, or width and height, with proportions kept"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Drop your pictures into Filewirl and choose Resize.",
+        "Enter a percentage or the dimensions you need.",
+        "Save. Resized copies appear beside the originals."
+      ],
+      "details": [
+        ["Exact shapes", "When a site demands a fixed shape, crop first so the subject is where you want it, or add padding with Canvas so nothing is cut off."],
+        ["Smaller files", "Fewer pixels is often the most effective way to shrink a photo. Resize, then compress if the file is still too large."]
+      ],
+      "questions": [
+        ["Will resizing stretch my picture?", "Not when proportions are kept, which is the default."],
+        ["How large an image can it handle?", "Up to 150 million pixels and 30,000 pixels on a side."]
+      ],
+      "related": ["compress-images", "convert-images"]
+    },
+    {
+      "slug": "remove-photo-metadata",
+      "group": "Images",
+      "link": "Remove photo location data",
+      "title": "Remove EXIF and GPS Data from Photos — Offline",
+      "description": "See what a photo records about you, including GPS location, and save a clean copy without it. Nothing is uploaded.",
+      "heading": "Remove location and camera data from photos",
+      "lede": "A picture can say where you live. Check before you share it.",
+      "facts": [
+        ["Shows", "EXIF details such as camera, date and GPS position"],
+        ["Does", "Saves new copies without that information"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Drop a photo into Filewirl and choose Metadata.",
+        "Read what it contains.",
+        "Save a copy with the metadata removed, and share that one."
+      ],
+      "details": [
+        ["Doing it offline matters", "Uploading a photo to a website to remove its location hands that website the location first. Filewirl reads and rewrites the file on your computer."],
+        ["Hiding what is visible", "Metadata is only half of it. Use Redact to black out or pixelate faces, number plates and text in the picture itself."]
+      ],
+      "questions": [
+        ["Is the original changed?", "No. You get a new file and keep the original with its details."],
+        ["Can it clean PDFs too?", "Yes. The PDF properties tool edits or removes a document's title, author and other details."]
+      ],
+      "related": ["convert-images", "heic-to-jpg", "protect-pdf"]
+    },
+    {
+      "slug": "images-to-pdf",
+      "group": "PDF",
+      "link": "JPG to PDF",
+      "title": "JPG to PDF Offline — Combine Images into One PDF",
+      "description": "Turn photos and scans into a PDF on your computer. Order pages, choose paper size and margins, and put several pictures on a page.",
+      "heading": "Turn pictures into a PDF",
+      "lede": "Receipts, forms and scanned pages, put in order and saved as one document.",
+      "facts": [
+        ["Opens", "JPEG, PNG and the other image formats Filewirl reads"],
+        ["Paper", "A3, A4, A5, Letter, Legal, the picture's own size or a custom size"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add your pictures and choose Images to PDF.",
+        "Drag them into order and pick paper, orientation and margins.",
+        "Save one PDF, or a separate PDF for each picture."
+      ],
+      "details": [
+        ["Layout", "Fit keeps the whole picture, fill covers the page, and stretch uses the exact box. Grids put several pictures on each page, with optional page numbers."],
+        ["Private documents", "Identity papers and bank letters are the files people most often convert online. Here they never leave your computer."]
+      ],
+      "questions": [
+        ["Can I mix formats?", "Yes. Photos, screenshots and scans can go into the same document."],
+        ["Is the text searchable?", "No. A picture of a page stays a picture; Filewirl does not do text recognition."]
+      ],
+      "related": ["merge-pdf", "compress-pdf", "pdf-to-jpg"]
+    },
+    {
+      "slug": "merge-pdf",
+      "group": "PDF",
+      "link": "Merge PDF",
+      "title": "Merge PDF Files Offline — Free, No Upload",
+      "description": "Combine PDF files into one on your computer, in the order you choose. Free, open source, with no page limit sold back to you.",
+      "heading": "Merge PDF files on your computer",
+      "lede": "Join statements, chapters or signed pages into a single document.",
+      "facts": [
+        ["Opens", "PDF, including password-protected files when you know the password"],
+        ["Saves", "A new PDF; your originals are unchanged"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add your PDFs and choose Merge.",
+        "Drag them into the order you want.",
+        "Save the combined document."
+      ],
+      "details": [
+        ["What does not carry over", "Merging keeps the pages and their content. Bookmarks, fillable form fields and accessibility tags from the sources are not carried into the new file."],
+        ["Other kinds of files", "To join Word documents, slides and spreadsheets with PDFs, use Merge documents. It lays their content out again, so complex layouts can change."]
+      ],
+      "questions": [
+        ["Is there a page or file limit?", "There is no paid tier. Each input can be up to 1 GB."],
+        ["Can I reorder single pages?", "Yes. Use Organize pages to move, rotate, repeat or delete them."]
+      ],
+      "related": ["split-pdf", "compress-pdf", "images-to-pdf"]
+    },
+    {
+      "slug": "split-pdf",
+      "group": "PDF",
+      "link": "Split PDF",
+      "title": "Split PDF Offline — Extract Pages Without Uploading",
+      "description": "Split a PDF into single pages, fixed-size parts or chosen ranges, or pull out just the pages you need. Runs on your computer.",
+      "heading": "Split a PDF or take pages out of it",
+      "lede": "Send only the pages someone needs, not the whole file.",
+      "facts": [
+        ["Opens", "PDF, including protected files when you know the password"],
+        ["Saves", "Every page, every few pages, or one file per range"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add a PDF and choose Split or Extract pages.",
+        "Choose how to cut it, or click the pages you want.",
+        "Save. The new files appear in a folder beside the original."
+      ],
+      "details": [
+        ["Ranges", "Type ranges such as 1-3, 4, 5-9 to get one file for each."],
+        ["Rearranging", "Organize pages shows thumbnails so you can drag, rotate, repeat or remove pages and save the result."]
+      ],
+      "questions": [
+        ["Does splitting reduce quality?", "No. Pages are copied, not re-rendered."],
+        ["Can I turn pages into pictures instead?", "Yes, with PDF to images."]
+      ],
+      "related": ["merge-pdf", "pdf-to-jpg", "compress-pdf"]
+    },
+    {
+      "slug": "compress-pdf",
+      "group": "PDF",
+      "link": "Compress PDF",
+      "title": "Compress PDF Offline — Reduce PDF Size for Free",
+      "description": "Reduce a PDF's size on your computer by repacking it or re-saving its pictures at the level you choose. No upload and no watermark.",
+      "heading": "Make a PDF smaller",
+      "lede": "Get a scanned document under an email or portal limit.",
+      "facts": [
+        ["Lossless", "Repacks the file without touching pictures"],
+        ["Picture levels", "High (up to 3000 px), balanced (2000 px) or small (1400 px)"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add a PDF and choose Compress.",
+        "Pick lossless, or a picture level.",
+        "Save, and compare the size shown with the original."
+      ],
+      "details": [
+        ["What to expect", "Scans and photo-heavy files can shrink a great deal. A PDF that is mostly text may barely change, because text is already small."],
+        ["Text stays text", "Only pictures are re-saved. Words remain selectable."]
+      ],
+      "questions": [
+        ["Which level should I use?", "Try balanced first. Use small only when the limit is strict, and check that fine print is still readable."],
+        ["Is a watermark added?", "No."]
+      ],
+      "related": ["merge-pdf", "compress-images", "split-pdf"]
+    },
+    {
+      "slug": "pdf-to-jpg",
+      "group": "PDF",
+      "link": "PDF to JPG",
+      "title": "PDF to JPG or PNG Offline — Free Converter",
+      "description": "Save PDF pages as JPG or PNG pictures at 36 to 600 DPI on your own computer. Choose all pages or just some.",
+      "heading": "Save PDF pages as pictures",
+      "lede": "For slides, posts and anywhere a PDF will not go.",
+      "facts": [
+        ["Saves", "PNG or JPEG"],
+        ["Resolution", "36 to 600 DPI; 150 DPI unless you change it"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add a PDF and choose PDF to images.",
+        "Pick PNG or JPG, a resolution and the pages.",
+        "Save. One picture per page appears in a new folder."
+      ],
+      "details": [
+        ["Resolution", "150 DPI reads well on screen. Use 300 for printing. Higher values make much larger files."],
+        ["Pictures already inside", "To pull out the photos embedded in a document at their original quality, use Extract media instead."]
+      ],
+      "questions": [
+        ["How many pages at once?", "Up to 1,000 in one run."],
+        ["PNG or JPG?", "PNG keeps sharp edges in text and diagrams. JPG is smaller for photographs."]
+      ],
+      "related": ["images-to-pdf", "split-pdf", "compress-images"]
+    },
+    {
+      "slug": "protect-pdf",
+      "group": "PDF",
+      "link": "Password-protect PDF",
+      "title": "Password Protect a PDF Offline — AES-256",
+      "description": "Add or remove a PDF password on your computer. New passwords use AES-256 and are never sent or stored.",
+      "heading": "Add a password to a PDF",
+      "lede": "Protect a document before it goes into email.",
+      "facts": [
+        ["Encryption", "AES-256"],
+        ["Unlock", "Saves an open copy when you type the password you know"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add a PDF and choose Protect.",
+        "Type the new password, twice.",
+        "Save, then send the password by a different route from the file."
+      ],
+      "details": [
+        ["Printing and copying", "You can ask viewers to disallow printing or copying. Well-behaved viewers respect this, but it is not a guarantee; the password to open is the real protection."],
+        ["No password recovery", "Filewirl does not crack or guess passwords. Keep yours somewhere safe."]
+      ],
+      "questions": [
+        ["Where is my password kept?", "It is used for that one job and not saved."],
+        ["Can I remove a password I forgot?", "No. Unlock needs the current password."]
+      ],
+      "related": ["merge-pdf", "remove-photo-metadata", "zip-and-7z"]
+    },
+    {
+      "slug": "convert-documents",
+      "group": "Documents and data",
+      "link": "Convert documents",
+      "title": "Offline Document Converter — Word, ODT, Markdown, PDF",
+      "description": "Convert Word, OpenDocument, RTF, Markdown, HTML and text files, or save them as PDF, without uploading or installing an office suite.",
+      "heading": "Convert documents without an office suite",
+      "lede": "Open what you were sent and save what they asked for.",
+      "facts": [
+        ["Opens", "DOCX, DOCM, ODT, RTF, Markdown, HTML, text and PDF"],
+        ["Saves", "PDF, DOCX, ODT, HTML, Markdown, text and RTF"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add a document and choose Convert document.",
+        "Pick the new format.",
+        "Save. The converted file appears beside the original."
+      ],
+      "details": [
+        ["Layout", "Filewirl rebuilds the content, keeping headings, lists, tables and pictures. It is not a copy of how Word would draw the page. Headers, footers, charts and SmartArt text are not converted."],
+        ["From PDF", "Converting from PDF recovers its text, not the original design. Scanned pages contain no text to recover."]
+      ],
+      "questions": [
+        ["Do I need Microsoft Word?", "No."],
+        ["Are confidential documents safe here?", "They are processed on your computer and are not uploaded."]
+      ],
+      "related": ["excel-and-csv", "merge-pdf", "compress-pdf"]
+    },
+    {
+      "slug": "excel-and-csv",
+      "group": "Documents and data",
+      "link": "Excel and CSV converter",
+      "title": "Excel to CSV and CSV to Excel — Offline Converter",
+      "description": "Convert XLSX, XLS, ODS, CSV, TSV, JSON and XML tables on your computer, and clean, merge or split large CSV files.",
+      "heading": "Convert and tidy spreadsheets",
+      "lede": "Move tables between Excel, CSV and JSON, and fix the messy ones.",
+      "facts": [
+        ["Opens", "XLSX, XLSM, XLSB, XLS, ODS, CSV, TSV, JSON, YAML, TOML and XML"],
+        ["Saves", "XLSX, CSV, TSV, JSON, HTML, Markdown, PDF, DOCX, ODT and text"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add your file and choose Convert sheet, Edit table or one of the CSV tools.",
+        "Pick the format and any columns, filters or clean-up you want.",
+        "Save a new file; the source stays as it was."
+      ],
+      "details": [
+        ["Large CSV files", "Split a big export into parts that each keep the header, or stack monthly files into one by matching column names."],
+        ["Cleaning", "Trim spaces, drop empty rows and remove duplicates. Edit table also renames, filters, sorts and finds and replaces."]
+      ],
+      "questions": [
+        ["Are formulas kept?", "Formulas are saved as their last calculated values, and Filewirl tells you when that happens. Charts and styling are not carried over."],
+        ["Does company data leave my computer?", "No. Everything is processed locally."]
+      ],
+      "related": ["convert-documents", "zip-and-7z"]
+    },
+    {
+      "slug": "video-converter",
+      "group": "Audio, video and archives",
+      "link": "Video converter",
+      "title": "Offline Video Converter, Compressor and Trimmer",
+      "description": "Convert, compress, trim, crop and rotate video on your computer, or make a GIF. See which formats work on macOS, Windows and Linux.",
+      "heading": "Convert and compress video offline",
+      "lede": "Cut the part you need and make it small enough to send.",
+      "facts": [
+        ["On macOS", "Converts MP4, MOV and M4V, including phone video, using Apple's converter; also reads WebM and MKV with open codecs"],
+        ["On Windows and Linux", "Reads WebM and MKV with open codecs (VP8, VP9). It cannot open the H.264 or HEVC video most phones record"],
+        ["Controls", "Size, trim, crop, shape, rotation and GIF output"]
+      ],
+      "steps": [
+        "Add a video and choose Convert video.",
+        "Pick a format, a size and the part to keep.",
+        "Save, and watch the progress or cancel."
+      ],
+      "details": [
+        ["Why formats differ by system", "H.264, HEVC and AAC are covered by patent licences. Filewirl ships only royalty-free video technology, and on a Mac hands those formats to Apple's own converter."],
+        ["Other video tools", "Split, join and save frames use the open engine on every system, so they need WebM or MKV with open codecs, even on a Mac. Silent copies and saving the soundtrack are also available."]
+      ],
+      "questions": [
+        ["Will it open my iPhone video?", "On a Mac, Convert video does, to MP4 or MOV. On Windows and Linux it does not."],
+        ["Is HDR video supported?", "HDR is not tone-mapped, so converted HDR clips can look flat."]
+      ],
+      "related": ["audio-converter", "compress-images"]
+    },
+    {
+      "slug": "audio-converter",
+      "group": "Audio, video and archives",
+      "link": "Audio converter",
+      "title": "Offline Audio Converter — MP3, WAV, FLAC, Opus",
+      "description": "Convert, trim, join and tag audio files on your computer. Save MP3, WAV, FLAC or Opus on any system, and M4A on a Mac.",
+      "heading": "Convert and trim audio files",
+      "lede": "Change a recording's format, cut it, or join several into one.",
+      "facts": [
+        ["Opens", "MP3, M4A, AAC, WAV, FLAC, Ogg, AIFF, CAF and the sound in video files"],
+        ["Saves", "MP3, WAV, FLAC, Opus, ALAC and AIFF everywhere; M4A, AAC and CAF on macOS"],
+        ["Also", "Trim, change speed or volume, fade, remove silence, join, split and edit tags"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add your audio and choose Convert audio.",
+        "Pick a format and any trimming or volume changes.",
+        "Save a new file beside the original."
+      ],
+      "details": [
+        ["Lossless or lossy", "WAV and FLAC keep every sample. MP3 and Opus are far smaller. Converting a lossy file to FLAC does not restore lost detail."],
+        ["Tags", "Title, artist and album can be edited in copies without re-encoding. WAV, AIFF, CAF and AAC files hold no tags here."]
+      ],
+      "questions": [
+        ["Can I get the sound out of a video?", "Yes, with Save audio from video, subject to the video formats your system supports."],
+        ["Can I join recordings?", "Yes. Add them in order and choose Join audio."]
+      ],
+      "related": ["video-converter", "zip-and-7z"]
+    },
+    {
+      "slug": "zip-and-7z",
+      "group": "Audio, video and archives",
+      "link": "ZIP and 7Z",
+      "title": "Create and Open ZIP and 7Z Files — Free & Offline",
+      "description": "Make password-protected ZIP or 7Z archives, open ZIP, 7Z and TAR files, test them and convert between formats.",
+      "heading": "Create, open and convert archives",
+      "lede": "Pack files to send, or look inside one before unpacking it.",
+      "facts": [
+        ["Creates", "ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2 and TAR.XZ"],
+        ["Passwords", "AES-256 for ZIP and 7Z"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add files or an archive.",
+        "Choose Create, Extract, Test or Convert.",
+        "Save. Nothing already on disk is overwritten."
+      ],
+      "details": [
+        ["Looking first", "Browse an archive's contents and unpack only what you pick."],
+        ["Unsafe entries", "Paths that try to escape the destination folder are not written."]
+      ],
+      "questions": [
+        ["ZIP or 7Z?", "ZIP opens everywhere. 7Z is often smaller but needs a program that reads it, and takes longer to make."],
+        ["Can it open RAR?", "No."]
+      ],
+      "related": ["protect-pdf", "convert-documents"]
+    }
+  ]
+}

@@ -4,7 +4,8 @@ import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 const root = resolve(import.meta.dirname, ".."),
   web = resolve(root, "website");
-const pages = ["index.html", "features.html", "download.html", "about.html"];
+const guides = JSON.parse(await readFile(resolve(web, "guides.json"), "utf8")).guides;
+const pages = ["index.html", "features.html", "download.html", "about.html", ...guides.map((g) => `${g.slug}.html`)];
 const contents = new Map(
   await Promise.all(
     pages.map(async (page) => [
@@ -130,13 +131,27 @@ for (const platform of downloads.platforms) {
     );
   }
 }
-// The one-command macOS installer must fetch the release the download page lists.
+// One command per system, each tied by checksum to what the download page lists.
 const installer = await readFile(resolve(web, "install.sh"), "utf8");
-const mac = JSON.parse(await readFile(resolve(web, "downloads.json"), "utf8")).platforms.find((p) => p.id === "macos");
-const macVersion = mac.artifacts[0].version.replace(/^v/, "");
-assert.match(installer, new RegExp(`^VERSION="${macVersion.replaceAll(".", "\\.")}"$`, "m"), "install.sh version must match the macOS download");
-assert(installer.includes("shasum -a 256") && installer.includes("SHA256SUMS.txt"), "install.sh must verify the checksum");
-assert(mac.quick.command.includes("https://filewirl.vercel.app/install.sh"));
+const scriptDigest = createHash("sha256").update(installer).digest("hex");
+const listed = JSON.parse(await readFile(resolve(web, "downloads.json"), "utf8")).platforms;
+for (const platform of listed) {
+  const { heading, command } = platform.quick;
+  assert.equal(heading, "Install Filewirl");
+  assert(!/\|\s*(ba)?sh\b|\biex\b|Invoke-Expression|--no-quarantine|xattr|Unblock-File|ExecutionPolicy/i.test(command), `${platform.id}: unsafe install command`);
+  for (const guide of ["../README.md", "../docs/installation.md"]) {
+    assert((await readFile(resolve(web, guide), "utf8")).includes(command), `${guide} is missing the ${platform.id} command`);
+  }
+  if (platform.id === "windows") {
+    const [artifact] = platform.artifacts;
+    assert(command.includes(artifact.url) && command.includes(artifact.sha256), "windows command is out of date");
+    continue;
+  }
+  assert(command.includes("https://filewirl.vercel.app/install.sh") && command.includes(scriptDigest), `${platform.id}: command does not match install.sh; run scripts/make-downloads-json.py --sync`);
+  for (const artifact of platform.artifacts) {
+    assert(installer.includes(artifact.url.split("/").pop()) && installer.includes(artifact.sha256), `install.sh is missing ${artifact.format}`);
+  }
+}
 const samples = JSON.parse(
   await readFile(resolve(web, "samples/manifest.json"), "utf8"),
 );

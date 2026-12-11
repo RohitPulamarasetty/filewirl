@@ -2482,3 +2482,48 @@ h2 .scribble::after {
     overflow-wrap: anywhere;
   }
 }
+
+/* Task guides */
+.breadcrumb {
+  margin-bottom: 18px;
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+.breadcrumb a {
+  color: var(--accent);
+  text-underline-offset: 4px;
+}
+.guide-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 28px;
+}
+.guide-details,
+.guide-index {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 36px clamp(24px, 5vw, 64px);
+}
+.guide-details h2 {
+  font-size: 1.5rem;
+}
+.guide-index ul,
+.guide-links {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.guide-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+}
+.guide-index a,
+.guide-links a {
+  color: var(--accent);
+  text-underline-offset: 4px;
+}

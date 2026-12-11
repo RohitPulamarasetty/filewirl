@@ -993,7 +993,19 @@ impl<'a> Sink<'a> {
                         }
                     })?;
             }
-            Sink::Tar(b) => append_tar(b, name, size, mtime, executable, reader)?,
+            Sink::Tar(b) => {
+                let mut counted = Counted {
+                    inner: reader,
+                    cancel,
+                };
+                append_tar(b, name, size, mtime, executable, &mut counted).map_err(|e| {
+                    if cancel.check().is_err() {
+                        Error::Cancelled
+                    } else {
+                        e
+                    }
+                })?;
+            }
         }
         Ok(())
     }
@@ -1628,10 +1640,14 @@ fn list(
             }
         }
         "tar" | "tar.gz" | "tar.bz2" | "tar.xz" => {
-            let mut archive = tar::Archive::new(decoder(format, File::open(path)?));
+            let mut archive = tar::Archive::new(Counted {
+                inner: decoder(format, File::open(path)?),
+                cancel,
+            });
             for entry in archive.entries()? {
                 cancel.check()?;
-                let entry = entry.map_err(|_| damaged())?;
+                // Skipping over a large entry reads it, so cancel can land here.
+                let entry = entry.map_err(|_| cancel.check().err().unwrap_or_else(damaged))?;
                 let kind = entry.header().entry_type();
                 if kind.is_file() {
                     count += 1;
@@ -1646,8 +1662,12 @@ fn list(
             }
         }
         "gz" | "bz2" | "xz" => {
-            let mut d = decoder(format, File::open(path)?);
-            let n = io::copy(&mut d.by_ref().take(MAX_TOTAL), &mut io::sink())?;
+            let d = Counted {
+                inner: decoder(format, File::open(path)?),
+                cancel,
+            };
+            let n = io::copy(&mut d.take(MAX_TOTAL), &mut io::sink())
+                .map_err(|e| cancel.check().err().unwrap_or_else(|| e.into()))?;
             items.push(format!("1 file · {}", human(n)));
             count = 1;
         }
@@ -2136,5 +2156,33 @@ mod tests {
                 assert_ne!(mode & 0o111, 0, "{to}");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tar_cancel_tests {
+    use super::*;
+
+    /// Cancels the run as soon as the writer starts reading it.
+    struct CancelOnRead<'c>(&'c Cancellation, u64);
+    impl Read for CancelOnRead<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.0.cancel();
+            self.1 += buf.len() as u64;
+            buf.fill(0);
+            Ok(buf.len())
+        }
+    }
+
+    #[test]
+    fn cancelling_stops_partway_through_a_large_tar_entry() {
+        let file = tempfile::tempfile().unwrap();
+        let mut sink = Sink::new("tar", file, 6, None).unwrap();
+        let cancel = Cancellation::default();
+        let size = 8 * 1024 * 1024;
+        let mut data = CancelOnRead(&cancel, 0);
+        let result = sink.add("big.bin", size, 0, false, &mut data, &cancel);
+        assert!(matches!(result, Err(Error::Cancelled)));
+        assert!(data.1 < size, "read {} of {size} bytes", data.1);
     }
 }

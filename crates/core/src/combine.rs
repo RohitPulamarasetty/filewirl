@@ -545,18 +545,19 @@ pub fn combine_images(
         total,
     });
     cancel.check()?;
-    let image = if opaque {
+    let mut image = if opaque {
         DynamicImage::ImageRgb8(DynamicImage::ImageRgba8(canvas).into_rgb8())
     } else {
         DynamicImage::ImageRgba8(canvas)
     };
-    let bytes = codec::encode(
-        &image,
+    let bytes = codec::encode_interruptible(
+        &mut image,
         options.format,
         options.quality,
         None,
         None,
         PngCompression::Balanced,
+        cancel,
     )?;
     let first = request.inputs[0].canonicalize()?;
     let directory = match &request.output_dir {

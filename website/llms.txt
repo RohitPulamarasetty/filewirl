@@ -31,3 +31,24 @@ RAR archives, legacy .doc and .ppt files, OCR, camera RAW, lossy JPEG XL, HEIC o
 ## Privacy
 
 No accounts, file uploads or telemetry. History is stored only on the user's computer. Exports use new paths beside originals or a chosen folder; existing files are never overwritten.
+
+## Guides
+
+<!-- guides:start -->
+- [Compress images](https://filewirl.vercel.app/compress-images): Make photos smaller on your own computer. Choose a quality or a file-size limit, run a whole folder at once and keep every original.
+- [Convert images](https://filewirl.vercel.app/convert-images): Convert images between JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP, GIF and ICO on your computer. Batch convert, no upload and no account.
+- [HEIC to JPG on Mac](https://filewirl.vercel.app/heic-to-jpg): Convert iPhone HEIC photos to JPG or PNG on your Mac, in batches and without uploading them. Free and open source.
+- [Resize images](https://filewirl.vercel.app/resize-images): Resize one photo or hundreds by percentage or exact dimensions while keeping proportions. Works offline on macOS, Windows and Linux.
+- [Remove photo location data](https://filewirl.vercel.app/remove-photo-metadata): See what a photo records about you, including GPS location, and save a clean copy without it. Nothing is uploaded.
+- [JPG to PDF](https://filewirl.vercel.app/images-to-pdf): Turn photos and scans into a PDF on your computer. Order pages, choose paper size and margins, and put several pictures on a page.
+- [Merge PDF](https://filewirl.vercel.app/merge-pdf): Combine PDF files into one on your computer, in the order you choose. Free, open source, with no page limit sold back to you.
+- [Split PDF](https://filewirl.vercel.app/split-pdf): Split a PDF into single pages, fixed-size parts or chosen ranges, or pull out just the pages you need. Runs on your computer.
+- [Compress PDF](https://filewirl.vercel.app/compress-pdf): Reduce a PDF's size on your computer by repacking it or re-saving its pictures at the level you choose. No upload and no watermark.
+- [PDF to JPG](https://filewirl.vercel.app/pdf-to-jpg): Save PDF pages as JPG or PNG pictures at 36 to 600 DPI on your own computer. Choose all pages or just some.
+- [Password-protect PDF](https://filewirl.vercel.app/protect-pdf): Add or remove a PDF password on your computer. New passwords use AES-256 and are never sent or stored.
+- [Convert documents](https://filewirl.vercel.app/convert-documents): Convert Word, OpenDocument, RTF, Markdown, HTML and text files, or save them as PDF, without uploading or installing an office suite.
+- [Excel and CSV converter](https://filewirl.vercel.app/excel-and-csv): Convert XLSX, XLS, ODS, CSV, TSV, JSON and XML tables on your computer, and clean, merge or split large CSV files.
+- [Video converter](https://filewirl.vercel.app/video-converter): Convert, compress, trim, crop and rotate video on your computer, or make a GIF. See which formats work on macOS, Windows and Linux.
+- [Audio converter](https://filewirl.vercel.app/audio-converter): Convert, trim, join and tag audio files on your computer. Save MP3, WAV, FLAC or Opus on any system, and M4A on a Mac.
+- [ZIP and 7Z](https://filewirl.vercel.app/zip-and-7z): Make password-protected ZIP or 7Z archives, open ZIP, 7Z and TAR files, test them and convert between formats.
+<!-- guides:end -->

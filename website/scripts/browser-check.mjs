@@ -95,7 +95,7 @@ try {
       });
       const page = await context.newPage();
       page.on("pageerror", (error) => errors.push(error.message));
-      for (const document of ["index.html", "features.html", "download.html", "about.html"]) {
+      for (const document of ["index.html", "features.html", "download.html", "about.html", "merge-pdf.html", "video-converter.html"]) {
         await page.goto(`${base}${document === "index.html" ? "/" : "/" + document.replace(".html", "")}`);
         await ready(page);
         assert.equal(

@@ -7,6 +7,7 @@
 //   node scripts/prepare-site.mjs .output    # build a fresh output directory
 import { readFile, writeFile, cp, mkdir, stat } from "node:fs/promises";
 import { resolve } from "node:path";
+import { writeGuides } from "./guides.mjs";
 const source = resolve(import.meta.dirname, "..");
 const read = async (name) => JSON.parse(await readFile(resolve(source, name), "utf8"));
 const config = await read("site-config.json");
@@ -52,11 +53,13 @@ if (output !== source) {
     });
 }
 
+const guides = await writeGuides(source, output, origin);
 const pages = [
   ["index.html", "/", "WebPage", null],
   ["features.html", "/features", "CollectionPage", "Features"],
   ["download.html", "/download", "WebPage", "Download"],
   ["about.html", "/about", "AboutPage", "About"],
+  ...guides.map((g) => [`${g.slug}.html`, `/${g.slug}`, "WebPage", g.link, ["Guides", "/features#guides"]]),
 ];
 const social = `${origin}/assets/og-image.jpg`;
 const socialAlt =
@@ -90,7 +93,7 @@ const plain = (t) =>
     .replace(/\s+/g, " ")
     .trim();
 
-for (const [file, path, pageType, crumb] of pages) {
+for (const [file, path, pageType, crumb, parent] of pages) {
   let html = await readFile(resolve(output, file), "utf8");
   html = html.replace(/\s*<!-- discovery:start -->[\s\S]*?<!-- discovery:end -->/, "");
   const title = plain(html.match(/<title>([^<]*)<\/title>/)[1]);
@@ -98,12 +101,6 @@ for (const [file, path, pageType, crumb] of pages) {
     html.match(/<meta\s+name="description"\s+content="([^"]*)"/)[1],
   );
   const url = origin + path;
-  const faqBlock = html.match(/<div class="faq-list[^"]*" id="faq">([\s\S]*?)<\/div>/);
-  const faq = faqBlock
-    ? [...faqBlock[1].matchAll(/<details[^>]*><summary>([\s\S]*?)<\/summary><p>([\s\S]*?)<\/p><\/details>/g)].map(
-        (m) => [plain(m[1]), plain(m[2])],
-      )
-    : [];
   const person = { "@type": "Person", "@id": `${origin}/about#creator`, name: creator.name, url: `${origin}/about#creator`, sameAs: creator.sameAs, ...(path === "/about" ? { mainEntityOfPage: { "@id": `${url}#webpage` } } : {}) };
   const graph = [
     {
@@ -178,21 +175,9 @@ for (const [file, path, pageType, crumb] of pages) {
             "@id": `${url}#breadcrumb`,
             itemListElement: [
               { "@type": "ListItem", position: 1, name: "Filewirl", item: origin + "/" },
-              { "@type": "ListItem", position: 2, name: crumb, item: url },
+              ...(parent ? [{ "@type": "ListItem", position: 2, name: parent[0], item: origin + parent[1] }] : []),
+              { "@type": "ListItem", position: parent ? 3 : 2, name: crumb, item: url },
             ],
-          },
-        ]
-      : []),
-    ...(faq.length
-      ? [
-          {
-            "@type": "FAQPage",
-            "@id": `${url}#faq`,
-            mainEntity: faq.map(([name, text]) => ({
-              "@type": "Question",
-              name,
-              acceptedAnswer: { "@type": "Answer", text },
-            })),
           },
         ]
       : []),

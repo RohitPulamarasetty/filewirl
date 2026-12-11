@@ -289,18 +289,19 @@ pub fn split_image(
         });
         let cut =
             image::imageops::crop_imm(&rgba, tile.x, tile.y, tile.width, tile.height).to_image();
-        let image = if opaque {
+        let mut image = if opaque {
             DynamicImage::ImageRgb8(flatten(&cut, Rgba([r, g, b, 255])))
         } else {
             DynamicImage::ImageRgba8(cut)
         };
-        let bytes = codec::encode(
-            &image,
+        let bytes = codec::encode_interruptible(
+            &mut image,
             options.format,
             options.quality,
             None,
             None,
             PngCompression::Balanced,
+            cancel,
         )?;
         let decoded = image::load_from_memory(&bytes)?;
         if decoded.dimensions() != (tile.width, tile.height)

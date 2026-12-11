@@ -567,8 +567,8 @@ pub fn convert(
         )
     } else {
         (
-            encode(
-                &img,
+            encode_interruptible(
+                &mut img,
                 request.to,
                 options.quality.unwrap_or(match request.to {
                     Format::Avif => AVIF_QUALITY,
@@ -578,6 +578,7 @@ pub fn convert(
                 icc.as_deref(),
                 exif,
                 options.png_compression.unwrap_or(PngCompression::Fast),
+                cancel,
             )?,
             img.width(),
             img.height(),
@@ -757,6 +758,42 @@ pub const AVIF_SPEED: u8 = 6;
 pub const AVIF_QUALITY: u8 = 70;
 /// Default HEIC quality when none is chosen.
 pub const HEIC_QUALITY: u8 = 80;
+
+/// [`encode`], giving up as soon as the job is cancelled.
+pub(crate) fn encode_interruptible(
+    image: &mut DynamicImage,
+    to: Format,
+    quality: u8,
+    icc: Option<&[u8]>,
+    exif: Option<&[u8]>,
+    png_compression: PngCompression,
+    cancel: &Cancellation,
+) -> Result<Vec<u8>, Error> {
+    if to != Format::Avif {
+        return encode(image, to, quality, icc, exif, png_compression);
+    }
+    // The AVIF encoder is one long call, so it runs aside while this thread
+    // watches for cancellation. The image is lent to it rather than copied; a
+    // cancelled encode is abandoned and ends with the worker process.
+    let owned = std::mem::replace(image, DynamicImage::new_rgb8(1, 1));
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::Builder::new().spawn(move || {
+        let bytes = encode(&owned, to, quality, None, None, png_compression);
+        let _ = send.send((owned, bytes));
+    })?;
+    loop {
+        use std::sync::mpsc::RecvTimeoutError;
+        match receive.recv_timeout(std::time::Duration::from_millis(100)) {
+            Ok((owned, bytes)) => {
+                *image = owned;
+                cancel.check()?;
+                return bytes;
+            }
+            Err(RecvTimeoutError::Timeout) => cancel.check()?,
+            Err(RecvTimeoutError::Disconnected) => return Err(Error::InvalidOutput),
+        }
+    }
+}
 
 pub(crate) fn encode(
     img: &DynamicImage,
@@ -1384,5 +1421,40 @@ mod writer_tests {
         assert_eq!(icc.unwrap(), profile_bytes);
         let decoded = DynamicImage::from_decoder(output).unwrap();
         assert_eq!(decoded.dimensions(), (1, 1));
+    }
+}
+
+#[cfg(test)]
+mod interruptible_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn cancelling_does_not_wait_for_an_avif_encode_to_finish() {
+        let mut seed = 1u32;
+        let noise = image::RgbImage::from_fn(1600, 1200, |_, _| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            image::Rgb(seed.to_le_bytes()[1..4].try_into().unwrap())
+        });
+        let mut picture = DynamicImage::ImageRgb8(noise);
+        let cancel = Cancellation::default();
+        let started = Instant::now();
+        let result = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(200));
+                cancel.cancel();
+            });
+            encode_interruptible(
+                &mut picture,
+                Format::Avif,
+                AVIF_QUALITY,
+                None,
+                None,
+                PngCompression::Fast,
+                &cancel,
+            )
+        });
+        assert!(matches!(result, Err(Error::Cancelled)));
+        assert!(started.elapsed() < Duration::from_secs(2));
     }
 }

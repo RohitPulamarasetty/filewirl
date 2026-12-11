@@ -1,0 +1,100 @@
+name: Install commands
+# Runs the published install paths on clean machines, against the release the
+# download page lists.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [".github/workflows/install-commands.yml", "website/install.sh", "website/downloads.json"]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: "ubuntu:22.04", package: deb }
+          - { image: "ubuntu:24.04", package: deb }
+          - { image: "debian:12", package: deb }
+          - { image: "fedora:latest", package: rpm }
+          - { image: "opensuse/tumbleweed", package: rpm }
+          - { image: "ubuntu:24.04", package: appimage }
+    container: ${{ matrix.image }}
+    steps:
+      - name: Prepare a clean system
+        run: |
+          if command -v apt-get >/dev/null; then
+            apt-get update && apt-get install -y --no-install-recommends curl ca-certificates git
+          elif command -v dnf >/dev/null; then
+            dnf install -y curl git
+          else
+            zypper --non-interactive install curl git gawk
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install, then install again over it
+        env:
+          FILEWIRL_YES: "1"
+          FILEWIRL_PACKAGE: ${{ matrix.package == 'appimage' && 'appimage' || '' }}
+        run: |
+          for round in first second; do
+            sh website/install.sh
+            if [ "${{ matrix.package }}" = appimage ]; then
+              test -x "$HOME/Applications/Filewirl.AppImage"
+            else
+              test -x /usr/bin/filewirl-studio
+              /usr/bin/filewirl-engine --version
+              /usr/bin/filewirl-media -hide_banner -version | head -1
+            fi
+          done
+      - name: A changed package is refused
+        run: |
+          sed 's/_SHA256="......../_SHA256="00000000/' website/install.sh > /tmp/tampered.sh
+          if FILEWIRL_YES=1 FILEWIRL_PACKAGE=appimage FILEWIRL_INSTALL_DIR=/tmp/refused sh /tmp/tampered.sh 2> /tmp/error.txt; then
+            echo "A package with the wrong checksum was installed"; exit 1
+          fi
+          grep "does not match its published checksum" /tmp/error.txt
+          test ! -e /tmp/refused/Filewirl.AppImage
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install, then install again over it
+        env:
+          FILEWIRL_NO_OPEN: "1"
+        run: |
+          export FILEWIRL_INSTALL_DIR="$RUNNER_TEMP/Applications"
+          sh website/install.sh
+          sh website/install.sh
+          codesign --verify --deep --strict "$FILEWIRL_INSTALL_DIR/Filewirl.app"
+          "$FILEWIRL_INSTALL_DIR/Filewirl.app/Contents/MacOS/filewirl-engine" --version
+          test "$(ls -A "$FILEWIRL_INSTALL_DIR")" = Filewirl.app
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Run the command from the download page
+        # Windows PowerShell 5.1 is what a person opens by default.
+        shell: powershell
+        run: |
+          $data = Get-Content website/downloads.json -Raw -Encoding UTF8 | ConvertFrom-Json
+          $command = ($data.platforms | Where-Object id -eq windows).quick.command
+          # The one change for a machine with no one at it: install silently.
+          $silent = $command.Replace('Start-Process $f }', 'Start-Process $f -ArgumentList /S -Wait }')
+          if ($silent -eq $command) { throw 'The command no longer starts the installer as expected' }
+          $dir = "$env:LOCALAPPDATA\Filewirl Studio"
+          foreach ($round in 1, 2) {
+            Invoke-Expression $silent
+            if (-not (Test-Path "$dir\filewirl-studio.exe")) { throw "Round ${round}: not installed" }
+            & "$dir\filewirl-engine.exe" --version
+          }
+          & "$dir\uninstall.exe" /S | Out-Null
+          Start-Sleep -Seconds 15
+          if (Test-Path "$dir\filewirl-studio.exe") { throw 'Uninstall left the application behind' }
+          # A wrong checksum must install nothing.
+          $bad = $silent -replace '-eq "[0-9a-f]{4}', '-eq "0000'
+          # The runner stops on errors, so the refusal arrives as an exception.
+          $why = ''
+          try { Invoke-Expression $bad } catch { $why = "$_" }
+          if ($why -notlike '*did not match its checksum*') { throw "The wrong checksum was not refused: $why" }
+          if (Test-Path "$dir\filewirl-studio.exe") { throw 'A package with the wrong checksum was installed' }
