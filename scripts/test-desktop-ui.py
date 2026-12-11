@@ -153,9 +153,12 @@ def every_tool(window):
     ready(window)
     wrong = []
     for tool in REGISTRY:
+        # Home has its own search box; elsewhere the shortcut opens a dialog.
         window.keys(CONTROL, "k")
-        window.until("the search box", "return !!document.querySelector('dialog[open] [role=combobox]')", 10)
-        window.type_into("dialog[open] [role=combobox]", tool["title"])
+        window.until("the search box", "return document.activeElement?.getAttribute('role') === 'combobox'", 10)
+        window.js("document.querySelectorAll('[data-ui-search]').forEach(e => e.removeAttribute('data-ui-search'));"
+                  "document.activeElement.setAttribute('data-ui-search', '1')")
+        window.type_into("[data-ui-search]", tool["title"])
         window.keys(ENTER)
         time.sleep(0.3)
         heading = window.js(VISIBLE_H1)
@@ -166,6 +169,13 @@ def every_tool(window):
         raise RuntimeError("; ".join(wrong[:12]))
 
 
+DIAGNOSE = """return JSON.stringify({
+    run: [...document.querySelectorAll('button.run')].map(b => [b.textContent.trim(), !!b.offsetParent, b.disabled]),
+    headings: [...document.querySelectorAll('h1')].filter(h => h.offsetParent).map(h => h.textContent.trim()),
+    visibility: document.visibilityState, errors: window.__errors,
+    problem: [...document.querySelectorAll('.pdf-problem, [role=status], [role=alert]')].map(e => e.textContent.trim()).filter(Boolean)})"""
+
+
 def listing(folder):
     return {p.name for p in folder.iterdir()}
 
@@ -173,15 +183,19 @@ def listing(folder):
 def job(tool, names, expect_suffix, name=None):
     """Hand files to a tool, press its button and wait for a new file."""
     folder = Path(tempfile.mkdtemp(prefix="filewirl-ui-"))
-    for name in names:
-        FIXTURES[name](folder / name)
+    for file in names:
+        FIXTURES[file](folder / file)
     before = listing(folder)
     originals = {n: (folder / n).read_bytes() for n in before}
 
     def work(window):
         ready(window)
         button = "[...document.querySelectorAll('button.run')].find(b => b.offsetParent && !b.disabled)"
-        window.until("an enabled run button", f"return !!({button})", 60)
+        try:
+            window.until("an enabled run button", f"return !!({button})", 60)
+        except RuntimeError:
+            print(window.js(DIAGNOSE))
+            raise
         window.js(f"({button}).setAttribute('data-ui-test', '1')")
         window.click("button[data-ui-test]")
         end = time.time() + 90

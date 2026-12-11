@@ -146,7 +146,7 @@ try {
       await page.getByRole("button", { name: "Choose files", exact: true }).click();
       await page.getByRole("heading", { name: "Suggested for these 2 images", exact: true }).waitFor();
       await page.getByText("2 PDFs from the same selection are ready in PDF tools.").waitFor();
-      await page.getByText("notes.txt isn’t supported yet and was left out.").waitFor();
+      await page.getByText("notes.txt was left out: it’s damaged or not a supported type.").waitFor();
       await noOverflow(page, `Mixed selection ${width} ${theme}`);
       await axe(page);
       await page.getByRole("button", { name: "Open PDFs", exact: true }).click();
