@@ -15,7 +15,7 @@
   <picture><img src="assets/badges/macos.svg" height="24" alt="macOS 13 or later"></picture>
   <picture><img src="assets/badges/windows.svg" height="24" alt="Windows 11"></picture>
   <picture><img src="assets/badges/linux.svg" height="24" alt="Linux x64"></picture>
-  <picture><img src="assets/badges/release.svg" height="24" alt="Preview release 0.5.0"></picture>
+  <picture><img src="assets/badges/release.svg" height="24" alt="Preview release 0.6.0"></picture>
 </p>
 
 <p align="center">
@@ -173,7 +173,7 @@ Bug reports, ideas, code, documentation, accessibility, performance and testing 
 
 ## Where it's going
 
-0.5.0 keeps folder layouts in archives and every column in edited tables, resumes interrupted updates, and stays in the tray on Windows and Linux. A stable 1.0 follows once Windows and Linux have had real-world testing. See the [roadmap](docs/roadmap.md), which also lists what is not built yet.
+0.6.0 is a full review of every tool: your data, documents, photos and audio keep what they held, and Filewirl appears under Open With. A stable 1.0 follows once Windows and Linux have had real-world testing. See the [roadmap](docs/roadmap.md), which also lists what is not built yet.
 
 ## License
 
