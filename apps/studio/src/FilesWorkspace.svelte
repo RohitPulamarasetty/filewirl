@@ -939,7 +939,8 @@
   }
 
   onMount(() => {
-    void invoke<OpenFile[]>("file_selection").then((list) => (opened = list)).catch(() => {});
+    // A handed or dropped file can arrive first; this older list must not wipe it.
+    void invoke<OpenFile[]>("file_selection").then((list) => { if (!opened.length) opened = list; }).catch(() => {});
     drops = new Channel<DropUpdate>();
     drops.onmessage = (update) => {
       if (update.state === "hover") dropHover = Math.max(1, update.count);

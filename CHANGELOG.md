@@ -11,6 +11,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Cancel now stops while a large file is being written into, or checked in, a TAR archive.
 - A damaged AVIF picture is now refused with a message. It could end the whole job, losing the files still waiting. AVIF pictures are decoded in a separate process.
 - Icons whose pictures are stored without a transparency channel now open instead of being refused.
+- A small file opened straight into a tool, such as a CSV or JSON from the file manager, could vanish and leave an empty screen. It now stays.
+- A file that cannot be read is described as damaged or unsupported, not as "not supported yet", and the app no longer calls itself a developer preview.
 
 ### Added
 - Website guides for 16 everyday tasks, each stating what works on which system.

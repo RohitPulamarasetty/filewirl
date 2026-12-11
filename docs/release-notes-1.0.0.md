@@ -23,6 +23,7 @@ Check a download against `SHA256SUMS.txt`.
 - A damaged AVIF picture is refused with a message instead of ending the whole job.
 - Cancel stops AVIF exports and large TAR archives straight away.
 - Icons whose pictures are stored without a transparency channel now open.
+- A small file opened straight into a tool no longer vanishes, leaving an empty screen.
 - One checksum-verified install command each for macOS, Windows and Linux.
 
 ### Known limitations

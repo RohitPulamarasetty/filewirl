@@ -11,6 +11,7 @@ it only on a disposable machine.
 """
 import argparse
 import base64
+import http.client
 import json
 import subprocess
 import sys
@@ -40,11 +41,18 @@ problems = []
 def call(method, path, body=None, timeout=90):
     data = None if body is None else json.dumps(body).encode()
     request = urllib.request.Request(URL + path, data=data, method=method, headers={"content-type": "application/json"})
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return json.load(response)["value"]
-    except urllib.error.HTTPError as error:
-        raise RuntimeError(f"{method} {path}: {error.read()[:300]!r}") from None
+    for attempt in (1, 2, 3):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return json.load(response)["value"]
+        except urllib.error.HTTPError as error:
+            raise RuntimeError(f"{method} {path}: {error.read()[:300]!r}") from None
+        except (ConnectionError, urllib.error.URLError, http.client.HTTPException) as error:
+            # tauri-driver can reuse a connection its browser driver has closed;
+            # the request never arrives, so sending it again is safe.
+            if attempt == 3:
+                raise RuntimeError(f"{method} {path}: {error}") from None
+            time.sleep(0.5)
 
 
 class Window:
@@ -94,6 +102,7 @@ class Window:
         call("POST", f"{self.base}/element/{element}/value", {"text": text})
 
     def shot(self, name):
+        time.sleep(1)  # a virtual display paints behind the page
         try:
             (SHOTS / f"{name}.png").write_bytes(base64.b64decode(call("GET", self.base + "/screenshot")))
         except RuntimeError as error:
@@ -292,11 +301,9 @@ def wirl():
             break
         window.watch_errors()
         window.shot("wirl-menu")
-        action = ("[...document.querySelectorAll('button, [role=button], [role=menuitem]')].find("
-                  "b => /jpe?g|compress|webp/i.test(b.getAttribute('aria-label') || b.textContent) && !b.disabled)")
-        window.until("a picture action", f"return !!({action})", 20)
-        window.js(f"({action}).setAttribute('data-ui-test', '1')")
-        window.click("[data-ui-test]")
+        # The wheel's six actions carry the numbers 1 to 6; 3 saves a JPEG.
+        window.until("the actions", "return document.body.innerText.includes('JPEG')", 20)
+        window.keys("3")
         end = time.time() + 60
         while time.time() < end and listing(folder) == before:
             time.sleep(0.5)
