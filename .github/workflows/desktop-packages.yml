@@ -28,7 +28,8 @@ jobs:
           - { name: Windows x64, os: windows-latest, triple: x86_64-pc-windows-msvc, bundles: nsis }
           - { name: Linux x64, os: ubuntu-22.04, triple: x86_64-unknown-linux-gnu, bundles: "appimage,deb,rpm" }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # A cold media-engine build alone takes 12 minutes on Windows.
+    timeout-minutes: 90
     env:
       FILEWIRL_MEDIA_PROFILE: ${{ inputs.profile || 'extended' }}
       # Used only to check outputs in CI; never shipped.
@@ -242,6 +243,7 @@ jobs:
       # The installed window itself, clicked through WebDriver: first launch,
       # every tool's screen, real jobs and the Wirl menu.
       - name: Install the window driver
+        if: runner.os == 'Linux'
         run: cargo install tauri-driver --version 2.0.6 --locked
       - name: Click through the installed app (Linux)
         if: runner.os == 'Linux'
@@ -260,7 +262,9 @@ jobs:
           $dir = Join-Path $env:LOCALAPPDATA 'Filewirl Studio'
           Get-Process filewirl-studio -ErrorAction SilentlyContinue | Stop-Process -Force
           $env:PYTHONUTF8 = '1'
-          python scripts/test-desktop-ui.py --app "$dir\filewirl-studio.exe" --shots screens-ui --native-driver "$env:EdgeWebDriver\msedgedriver.exe"
+          python -m venv "$env:RUNNER_TEMP/ui"
+          & "$env:RUNNER_TEMP/ui/Scripts/python" -m pip install -q playwright==1.55.0
+          & "$env:RUNNER_TEMP/ui/Scripts/python" scripts/test-desktop-ui.py --app "$dir\filewirl-studio.exe" --shots screens-ui
           $code = $LASTEXITCODE
           Get-Process filewirl-studio -ErrorAction SilentlyContinue | Stop-Process -Force
           Start-Process -FilePath "$dir/uninstall.exe" -ArgumentList '/S' -Wait

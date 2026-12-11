@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Drive the installed Studio window through WebDriver (Windows and Linux).
 
-    test-desktop-ui.py --app STUDIO --shots DIR [--native-driver msedgedriver]
+    test-desktop-ui.py --app STUDIO --shots DIR
 
-Needs `tauri-driver` on PATH, plus WebKitWebDriver (Linux) or msedgedriver
-(Windows). It clicks the real window the way a person would: first launch,
+Linux needs `tauri-driver` and WebKitWebDriver. Windows needs the Playwright
+Python package: it attaches to the app's WebView2 debugging port. It clicks the real window the way a person would: first launch,
 every tool's screen, real jobs from a file hand-off to a saved file, a damaged
 picture, and the Wirl menu. It uses the account's own settings folder, so run
 it only on a disposable machine.
@@ -13,6 +13,7 @@ import argparse
 import base64
 import http.client
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -25,7 +26,6 @@ from pathlib import Path
 parser = argparse.ArgumentParser()
 parser.add_argument("--app", required=True)
 parser.add_argument("--shots", required=True)
-parser.add_argument("--native-driver")
 args = parser.parse_args()
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,6 +33,7 @@ REGISTRY = json.loads((ROOT / "apps/studio/src/toolRegistry.json").read_text("ut
 SHOTS = Path(args.shots)
 SHOTS.mkdir(parents=True, exist_ok=True)
 URL = "http://127.0.0.1:4444"
+WINDOWS = sys.platform == "win32"
 CONTROL, ENTER = "", ""
 ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
 problems = []
@@ -101,6 +102,13 @@ class Window:
         call("POST", f"{self.base}/element/{element}/clear", {})
         call("POST", f"{self.base}/element/{element}/value", {"text": text})
 
+    def switch_to_window_with(self, text):
+        for handle in call("GET", self.base + "/window/handles"):
+            call("POST", self.base + "/window", {"handle": handle})
+            if text in (self.js("return document.body.innerText") or ""):
+                return True
+        return False
+
     def shot(self, name):
         time.sleep(1)  # a virtual display paints behind the page
         try:
@@ -120,11 +128,72 @@ class Window:
         return self.js("return document.body.innerText")
 
 
+class WebView2Window(Window):
+    """The same window, driven over WebView2's DevTools port (Windows)."""
+
+    PORT = 9333
+    NAMES = {CONTROL: "Control", ENTER: "Enter"}
+    playwright = None
+
+    def __init__(self, *arguments):
+        from playwright.sync_api import sync_playwright
+
+        if WebView2Window.playwright is None:
+            WebView2Window.playwright = sync_playwright().start()
+        env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-port={self.PORT}")
+        self.process = subprocess.Popen([args.app, *(str(a) for a in arguments)], env=env)
+        end = time.time() + 45
+        while True:
+            try:
+                self.browser = self.playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{self.PORT}", timeout=5000)
+                self.page = self.browser.contexts[0].pages[0]
+                break
+            except Exception as error:
+                if time.time() > end:
+                    self.close()
+                    raise RuntimeError(f"could not attach to the app window: {error}") from None
+                time.sleep(1)
+
+    def close(self):
+        # Closing the window only hides it to the tray, so end the process tree.
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.process.pid)], capture_output=True)
+        subprocess.run(["taskkill", "/F", "/T", "/IM", Path(args.app).name], capture_output=True)
+        time.sleep(3)
+
+    def js(self, script, *values):
+        try:
+            return self.page.evaluate("() => { " + script + " }")
+        except Exception as error:
+            raise RuntimeError(str(error)) from None
+
+    def click(self, css):
+        self.page.click(css, timeout=15000)
+
+    def type_into(self, css, text):
+        self.page.fill(css, text, timeout=15000)
+
+    def keys(self, *sequence):
+        self.page.keyboard.press("+".join(self.NAMES.get(k, k) for k in sequence))
+
+    def switch_to_window_with(self, text):
+        for page in self.browser.contexts[0].pages:
+            self.page = page
+            if text in (self.js("return document.body.innerText") or ""):
+                return True
+        return False
+
+    def shot(self, name):
+        try:
+            self.page.screenshot(path=str(SHOTS / f"{name}.png"), timeout=15000)
+        except Exception as error:
+            print("no screenshot:", error)
+
+
 def check(name, work, window_args=()):
     """Runs one scenario, keeping a picture and going on after a failure."""
     window = None
     try:
-        window = Window(*window_args)
+        window = (WebView2Window if WINDOWS else Window)(*window_args)
         work(window)
         window.shot(name)
         print("pass", name)
@@ -288,17 +357,10 @@ def wirl():
     def work(window):
         # The Wirl menu is its own window; pick whichever one holds it.
         end = time.time() + 45
-        while True:
-            for handle in call("GET", window.base + "/window/handles"):
-                call("POST", window.base + "/window", {"handle": handle})
-                if "More tools" in (window.js("return document.body.innerText") or ""):
-                    break
-            else:
-                if time.time() < end:
-                    time.sleep(1)
-                    continue
+        while not window.switch_to_window_with("More tools"):
+            if time.time() > end:
                 raise RuntimeError("the Wirl menu never appeared")
-            break
+            time.sleep(1)
         window.watch_errors()
         window.shot("wirl-menu")
         # The wheel's six actions carry the numbers 1 to 6; 3 saves a JPEG.
@@ -313,13 +375,12 @@ def wirl():
     check("wirl", work, ["--wirl", folder / "photo.png"])
 
 
-driver_command = ["tauri-driver", "--port", "4444"]
-if args.native_driver:
-    driver_command += ["--native-driver", args.native_driver]
-driver = subprocess.Popen(driver_command)
+driver = None if WINDOWS else subprocess.Popen(["tauri-driver", "--port", "4444"])
 try:
     time.sleep(3)
     check("first-launch", welcome)
+    if any("session not created" in p or "could not attach" in p for p in problems):
+        sys.exit("The app window cannot be driven; stopping before more time is spent.")
     check("every-tool", every_tool)
     job("convert", ["photo one.png", "ünïcode photo.png"], "")
     job("pdf-merge", ["a.pdf", "b.pdf"], ".pdf")
@@ -332,7 +393,8 @@ try:
     job("convert", ["damaged.avif", "photo one.png"], "", name="job-damaged-picture")
     wirl()
 finally:
-    driver.terminate()
+    if driver:
+        driver.terminate()
 
 print(f"\n{len(problems)} problems")
 for problem in problems:
