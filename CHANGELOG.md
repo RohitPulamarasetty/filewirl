@@ -9,6 +9,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Cancel now stops while a large file is being written into, or checked in, a TAR archive.
 
 ### Changed
+- One checksum-verified install command each for macOS, Windows and Linux. The installer script is verified before it runs instead of being piped into a shell, and it upgrades an existing copy without removing it first.
 - Updated `serde` and `pin-project-lite` past releases withdrawn from crates.io.
 
 ## [0.6.0] - 2026-12-11

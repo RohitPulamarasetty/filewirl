@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Rewrite website/downloads.json from a published GitHub release.
 
-    scripts/make-downloads-json.py v0.3.1
+    scripts/make-downloads-json.py v1.0.0
+    scripts/make-downloads-json.py --sync    # only rewrite the install commands
 
 Sizes and SHA-256 values come from the release's own asset records (GitHub
 computes the digest at upload), so the download page cannot drift from what is
-actually published. The release must be public: drafts have no stable URLs.
+actually published. install.sh and the commands in the README and install guide
+are rewritten from the same values. The release must be public: drafts have no
+stable URLs.
 """
+import hashlib
 import json
 import re
 import subprocess
@@ -24,6 +28,68 @@ INSTALLERS = [
     ("linux", r"_amd64\.deb$", "DEB (Debian, Ubuntu)", "x86-64", ["x64"]),
     ("linux", r"\.x86_64\.rpm$", "RPM (Fedora, openSUSE)", "x86-64", ["x64"]),
 ]
+
+
+SITE = "https://filewirl.vercel.app"
+# Pages that repeat the commands, between <!-- install:ID --> markers.
+GUIDES = ["README.md", "docs/installation.md"]
+# Variable in website/install.sh for each package it can install.
+SCRIPT_PACKAGES = {".dmg": "DMG", ".deb": "DEB", ".rpm": "RPM", ".AppImage": "APPIMAGE"}
+
+
+def commands(data, script):
+    """The one command per system, with checksums written into it."""
+    digest = hashlib.sha256(script.encode()).hexdigest()
+    fetch = f"curl -fsSL -o filewirl-install.sh {SITE}/install.sh"
+    run = "sh filewirl-install.sh"
+    windows = next(p for p in data["platforms"] if p["id"] == "windows")["artifacts"][0]
+    return {
+        "macos": f'{fetch} && echo "{digest}  filewirl-install.sh" | shasum -a 256 -c - && {run}',
+        "windows": (
+            f'$f="$env:TEMP\\Filewirl-{windows["version"]}-setup.exe"; curl.exe -fsSL -o $f {windows["url"]}; '
+            f'if ((Get-FileHash $f).Hash -eq "{windows["sha256"]}") {{ Start-Process $f }} '
+            'else { Write-Error "The download did not match its checksum. Nothing was installed." }'
+        ),
+        "linux": f'{fetch} && echo "{digest}  filewirl-install.sh" | sha256sum -c - && {run}',
+    }
+
+
+def sync(root=ROOT):
+    """Bring install.sh, the page's commands and the guides in line with downloads.json."""
+    path = root / "website/downloads.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    script_path = root / "website/install.sh"
+    script = script_path.read_text(encoding="utf-8")
+    values = {}
+    for platform in data["platforms"]:
+        for artifact in platform["artifacts"]:
+            name = artifact["url"].rsplit("/", 1)[1]
+            for suffix, key in SCRIPT_PACKAGES.items():
+                if name.endswith(suffix):
+                    values["VERSION"] = artifact["version"]
+                    values[key] = name
+                    values[f"{key}_SHA256"] = artifact["sha256"]
+    for key, value in values.items():
+        script, count = re.subn(rf'^{key}="[^"]*"$', f'{key}="{value}"', script, flags=re.M)
+        if count != 1:
+            sys.exit(f"website/install.sh has no single {key} line.")
+    script_path.write_text(script, encoding="utf-8", newline="\n")
+    command = commands(data, script)
+    for platform in data["platforms"]:
+        platform["quick"]["command"] = command[platform["id"]]
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    fences = {"macos": "bash", "windows": "powershell", "linux": "bash"}
+    for guide in GUIDES:
+        file = root / guide
+        text = file.read_text(encoding="utf-8")
+        for system, language in fences.items():
+            block = f"<!-- install:{system} -->\n```{language}\n{command[system]}\n```\n<!-- /install -->"
+            text, count = re.subn(
+                rf"<!-- install:{system} -->.*?<!-- /install -->", lambda _: block, text, flags=re.S
+            )
+            if count != 1:
+                sys.exit(f"{guide} needs one install:{system} block.")
+        file.write_text(text, encoding="utf-8")
 
 
 def main(tag):
@@ -62,7 +128,8 @@ def main(tag):
     missing = [p["id"] for p in data["platforms"] if not p["artifacts"]]
     if missing:
         sys.exit(f"No installer found for: {', '.join(missing)}")
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    sync()
     for p in data["platforms"]:
         for a in p["artifacts"]:
             print(f"{p['id']:8} {a['format']:24} {a['bytes']:>11,} {a['sha256'][:12]}… {a['url']}")
@@ -71,4 +138,7 @@ def main(tag):
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    main(sys.argv[1])
+    if sys.argv[1] == "--sync":
+        sync()
+    else:
+        main(sys.argv[1])

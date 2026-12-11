@@ -9,9 +9,9 @@
       "unavailable": "The macOS installer is not listed yet.",
       "requirements": "Requires macOS 13 Ventura or later.",
       "quick": {
-        "heading": "Skip the warning with one command",
-        "text": "Open Terminal and paste this. It downloads the same disk image, checks it against the published checksum, installs Filewirl into Applications and opens it, so macOS has nothing to ask.",
-        "command": "curl -fsSL https://filewirl.vercel.app/install.sh | sh"
+        "heading": "Install Filewirl",
+        "text": "Paste this into Terminal. It checks the installer script against its published checksum, downloads Filewirl, checks that too, and puts it in Applications. Filewirl isn’t notarized by Apple, and a Terminal download isn’t screened by macOS the way a browser download is.",
+        "command": "curl -fsSL -o filewirl-install.sh https://filewirl.vercel.app/install.sh && echo \"ae2d018a045cf380d55e03e548a228448648273ec03153454e25344f32de67ab  filewirl-install.sh\" | shasum -a 256 -c - && sh filewirl-install.sh"
       },
       "install": [
         [
@@ -20,7 +20,7 @@
         ],
         [
           "Approve the first launch.",
-          "If you used the one-command install above, there is nothing to approve: just open it. If you used the disk image, macOS will say it can’t verify Filewirl: that is because the preview isn’t notarized yet, not because anything is wrong. Choose Done, open System Settings, Privacy & Security, scroll to Security and choose Open Anyway next to Filewirl, then confirm. (On macOS 14 or earlier, Control-click the app and choose Open works too.)"
+          "If you used the disk image, macOS will say it can’t verify Filewirl: that is because the preview isn’t notarized yet, not because anything is wrong. Choose Done, open System Settings, Privacy & Security, scroll to Security and choose Open Anyway next to Filewirl, then confirm. (On macOS 14 or earlier, Control-click the app and choose Open works too.)"
         ],
         [
           "Choose your files.",
@@ -52,6 +52,11 @@
       "description": "A preview for 64-bit Windows. The installer isn’t signed with a paid certificate, so SmartScreen may ask you to approve it the first time. Video tools here open WebM and MKV, not the H.264 or HEVC video most phones record.",
       "unavailable": "The Windows installer is not listed yet.",
       "requirements": "Requires 64-bit Windows 11 (Windows 10 is untested). It installs for your account only and needs no administrator rights.",
+      "quick": {
+        "heading": "Install Filewirl",
+        "text": "Paste this into PowerShell. It downloads the installer and starts it only if it matches the published checksum. The installer isn’t signed with a paid certificate, and SmartScreen doesn’t screen a file downloaded this way.",
+        "command": "$f=\"$env:TEMP\\Filewirl-0.6.0-setup.exe\"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.6.0/Filewirl.Studio_0.6.0_x64-setup.exe; if ((Get-FileHash $f).Hash -eq \"4f0e2b9bfa6af3ecaf4adf8c9ad4df1c6f862f431d91d60ed833d6bb514b50dc\") { Start-Process $f } else { Write-Error \"The download did not match its checksum. Nothing was installed.\" }"
+      },
       "install": [
         [
           "Run the installer.",
@@ -90,6 +95,11 @@
       "description": "A preview for 64-bit x86 Linux, as an AppImage, DEB or RPM. Choose the AppImage if you are unsure. Video tools here open WebM and MKV, not the H.264 or HEVC video most phones record.",
       "unavailable": "The Linux downloads are not listed yet.",
       "requirements": "Requires 64-bit x86 Linux with a desktop. The AppImage carries its own web view; the DEB and RPM use your system’s WebKitGTK 4.1 (Ubuntu 22.04, Debian 12 and Fedora 38 or newer). ARM is not supported yet.",
+      "quick": {
+        "heading": "Install Filewirl",
+        "text": "Paste this into a terminal. It checks the installer script, then installs the DEB or RPM for your distribution, or the AppImage if you have neither, after checking its checksum. Installing a DEB or RPM asks for your password.",
+        "command": "curl -fsSL -o filewirl-install.sh https://filewirl.vercel.app/install.sh && echo \"ae2d018a045cf380d55e03e548a228448648273ec03153454e25344f32de67ab  filewirl-install.sh\" | sha256sum -c - && sh filewirl-install.sh"
+      },
       "install": [
         [
           "AppImage.",

@@ -75,6 +75,8 @@
     if (ordered.length && platform.quick) {
       const quick = el("div", "quick-install");
       const code = el("code", "", platform.quick.command);
+      // Long commands scroll, so the keyboard must be able to reach them.
+      code.tabIndex = 0;
       const copy = el("button", "button button-secondary button-small", "Copy");
       copy.type = "button";
       copy.addEventListener("click", async () => {
@@ -86,7 +88,7 @@
           range.selectNodeContents(code);
           getSelection().removeAllRanges();
           getSelection().addRange(range);
-          copy.textContent = "Press Cmd+C";
+          copy.textContent = platform.id === "macos" ? "Press Cmd+C" : "Press Ctrl+C";
         }
         setTimeout(() => (copy.textContent = "Copy"), 2000);
       });

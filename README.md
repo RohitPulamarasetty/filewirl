@@ -96,6 +96,32 @@ Filewirl 0.6.0 is a preview for all three systems: [download it from the website
 | Windows | 64-bit Windows 11 | [Installer](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.6.0/Filewirl.Studio_0.6.0_x64-setup.exe) |
 | Linux | 64-bit x86 | [AppImage](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.6.0/Filewirl.Studio_0.6.0_amd64.AppImage), [DEB](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.6.0/Filewirl.Studio_0.6.0_amd64.deb), [RPM](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.6.0/Filewirl.Studio-0.6.0-1.x86_64.rpm) |
 
+Or install from a terminal. Each command takes the same package and refuses it unless it matches the published checksum.
+
+macOS (Terminal):
+
+<!-- install:macos -->
+```bash
+curl -fsSL -o filewirl-install.sh https://filewirl.vercel.app/install.sh && echo "ae2d018a045cf380d55e03e548a228448648273ec03153454e25344f32de67ab  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
+```
+<!-- /install -->
+
+Windows (PowerShell):
+
+<!-- install:windows -->
+```powershell
+$f="$env:TEMP\Filewirl-0.6.0-setup.exe"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.6.0/Filewirl.Studio_0.6.0_x64-setup.exe; if ((Get-FileHash $f).Hash -eq "4f0e2b9bfa6af3ecaf4adf8c9ad4df1c6f862f431d91d60ed833d6bb514b50dc") { Start-Process $f } else { Write-Error "The download did not match its checksum. Nothing was installed." }
+```
+<!-- /install -->
+
+Linux (x86-64):
+
+<!-- install:linux -->
+```bash
+curl -fsSL -o filewirl-install.sh https://filewirl.vercel.app/install.sh && echo "ae2d018a045cf380d55e03e548a228448648273ec03153454e25344f32de67ab  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
+```
+<!-- /install -->
+
 macOS: open the DMG and drag Filewirl into Applications. Windows: run the installer. Linux: choose the package for your distribution. Preview builds are not notarized or signed with a paid certificate, so your system may ask for approval the first time; [installation](docs/installation.md) explains why and how. Updates inside the app are verified against Filewirl's own signing key. Want to help test? See the [testing guide](docs/testing-guide.md).
 
 ## Getting started
