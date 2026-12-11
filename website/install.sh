@@ -63,6 +63,8 @@ hdiutil attach "$work/$DMG" -nobrowse -readonly -mountpoint "$mounted" -quiet >/
 # Quit a running copy, then replace the old one without touching anything else.
 osascript -e 'tell application id "io.github.rohitpulamarasetty.filewirl.dev" to quit' >/dev/null 2>&1 || true
 say "Installing into $dest..."
+# A copy left by an interrupted install must not be merged into this one.
+rm -rf "$dest/.Filewirl.app.new"
 ditto "$mounted/Filewirl.app" "$dest/.Filewirl.app.new"
 rm -rf "$dest/Filewirl.app"
 mv "$dest/.Filewirl.app.new" "$dest/Filewirl.app"
