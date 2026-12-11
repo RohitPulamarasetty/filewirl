@@ -93,5 +93,8 @@ jobs:
           if (Test-Path "$dir\filewirl-studio.exe") { throw 'Uninstall left the application behind' }
           # A wrong checksum must install nothing.
           $bad = $silent -replace '-eq "[0-9a-f]{4}', '-eq "0000'
-          Invoke-Expression $bad -ErrorAction SilentlyContinue -ErrorVariable refused 2>$null
+          # The runner stops on errors, so the refusal arrives as an exception.
+          $why = ''
+          try { Invoke-Expression $bad } catch { $why = "$_" }
+          if ($why -notlike '*did not match its checksum*') { throw "The wrong checksum was not refused: $why" }
           if (Test-Path "$dir\filewirl-studio.exe") { throw 'A package with the wrong checksum was installed' }
