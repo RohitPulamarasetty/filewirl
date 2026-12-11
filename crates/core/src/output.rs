@@ -179,23 +179,17 @@ pub(crate) fn rename_exclusive(source: &Path, destination: &Path) -> std::io::Re
 /// exFAT and FAT drives (most memory cards and USB sticks) and some network
 /// shares cannot rename "only if the name is free" in one step.
 fn no_exclusive_rename(error: &std::io::Error) -> bool {
-    if error.kind() == std::io::ErrorKind::Unsupported {
-        return true;
-    }
     #[cfg(unix)]
-    {
-        matches!(
-            error.raw_os_error(),
-            Some(code) if code == libc::ENOTSUP
-                || code == libc::EOPNOTSUPP
-                || code == libc::ENOSYS
-                || code == libc::EINVAL
-        )
-    }
+    let refused = matches!(
+        error.raw_os_error(),
+        Some(code) if code == libc::ENOTSUP
+            || code == libc::EOPNOTSUPP
+            || code == libc::ENOSYS
+            || code == libc::EINVAL
+    );
     #[cfg(not(unix))]
-    {
-        false
-    }
+    let refused = false;
+    refused || error.kind() == std::io::ErrorKind::Unsupported
 }
 
 /// On those drives: take the name with an exclusive create, which every file
