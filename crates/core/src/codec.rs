@@ -100,13 +100,35 @@ fn decoder(bytes: &[u8], format: Format) -> Result<Decoder<'_>, Error> {
     if !matches!(
         decoder.color_type(),
         ColorType::L8 | ColorType::La8 | ColorType::Rgb8 | ColorType::Rgba8
-    ) {
-        return Err(Error::InvalidInput(
-            "This image stores more than 8 bits per colour, which Filewirl can't edit without losing detail. Save an 8-bit copy first."
-                .into(),
-        ));
+    ) && !is_deep(decoder.color_type())
+    {
+        return Err(too_deep());
     }
     Ok(decoder)
+}
+/// 16-bit pictures are read, and saved only to formats that are 8-bit anyway.
+fn is_deep(colour: ColorType) -> bool {
+    matches!(
+        colour,
+        ColorType::L16 | ColorType::La16 | ColorType::Rgb16 | ColorType::Rgba16
+    )
+}
+fn too_deep() -> Error {
+    Error::InvalidInput(
+        "This image stores more than 8 bits per colour, which Filewirl can't keep. Save it as JPG, WebP, AVIF or HEIC, which hold 8 bits."
+            .into(),
+    )
+}
+/// Decode to 8 bits per colour, keeping the channels.
+fn raster(source: Decoder<'_>) -> Result<DynamicImage, Error> {
+    let image = DynamicImage::from_decoder(source)?;
+    Ok(match image.color() {
+        ColorType::L16 => DynamicImage::ImageLuma8(image.to_luma8()),
+        ColorType::La16 => DynamicImage::ImageLumaA8(image.to_luma_alpha8()),
+        ColorType::Rgb16 => DynamicImage::ImageRgb8(image.to_rgb8()),
+        ColorType::Rgba16 => DynamicImage::ImageRgba8(image.to_rgba8()),
+        _ => image,
+    })
 }
 fn profile(
     decoder: &mut Decoder<'_>,
@@ -185,7 +207,7 @@ pub fn make_preview(
     let orientation = source.orientation()?;
     let icc = profile(&mut source, &input.bytes, input.format)?;
     let colour = icc.as_deref().map(RgbTransfer::new).transpose()?;
-    let mut image = DynamicImage::from_decoder(source)?;
+    let mut image = raster(source)?;
     drop(input.bytes);
     cancel.check()?;
     // Filtering commutes with right-angle orientation. Rotate only the bounded
@@ -277,7 +299,7 @@ pub fn palette(path: &Path, colours: u8, cancel: &Cancellation) -> Result<crate:
     let input = load(path, cancel)?;
     let mut source = decoder(&input.bytes, input.format)?;
     let icc = profile(&mut source, &input.bytes, input.format)?;
-    let mut image = DynamicImage::from_decoder(source)?;
+    let mut image = raster(source)?;
     drop(input.bytes);
     if let Some(icc) = icc {
         image = crate::colour::to_srgb(image, &icc, cancel)?;
@@ -304,7 +326,7 @@ pub(crate) fn read_srgb(path: &Path, cancel: &Cancellation) -> Result<RasterSour
     let mut source = decoder(&input.bytes, input.format)?;
     let orientation = source.orientation()?;
     let icc = profile(&mut source, &input.bytes, input.format)?;
-    let mut image = DynamicImage::from_decoder(source)?;
+    let mut image = raster(source)?;
     drop(input.bytes);
     image.apply_orientation(orientation);
     cancel.check()?;
@@ -365,7 +387,12 @@ pub fn convert(
     let source_icc = profile(&mut source, &input.bytes, input.format)?;
     let mut icc = source_icc.clone();
     let has_alpha = source.color_type().has_alpha();
-    let mut img = DynamicImage::from_decoder(source)?;
+    if is_deep(source.color_type())
+        && matches!(request.to, Format::Png | Format::Tiff | Format::Jxl)
+    {
+        return Err(too_deep());
+    }
+    let mut img = raster(source)?;
     let input_bytes = input.bytes.len() as u64;
     drop(input.bytes);
     img.apply_orientation(orientation);
@@ -492,7 +519,7 @@ pub fn convert(
         }
         let orientation = source.orientation()?;
         let profile = profile(&mut source, &attachment.bytes, attachment.format)?;
-        let mut overlay = DynamicImage::from_decoder(source)?;
+        let mut overlay = raster(source)?;
         drop(attachment.bytes);
         overlay.apply_orientation(orientation);
         if let Some(profile) = profile {
@@ -1097,7 +1124,13 @@ fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
             if bytes.len() < 14usize.saturating_add(size) {
                 return Err(Error::InvalidInput("Truncated BMP colour header.".into()));
             }
-            if size >= 108 && u32::from_le_bytes(bytes[70..74].try_into().unwrap()) != 0x73524742 {
+            // "sRGB" or "Win ", the two names for ordinary screen colour.
+            if size >= 108
+                && !matches!(
+                    u32::from_le_bytes(bytes[70..74].try_into().unwrap()),
+                    0x7352_4742 | 0x5769_6E20
+                )
+            {
                 return Err(Error::Colour);
             }
             if size >= 124 && bytes[126..134].iter().any(|v| *v != 0) {
@@ -1107,6 +1140,9 @@ fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
 
         Format::Png => {
             let mut at = 8usize;
+            // An embedded profile or sRGB tag overrides gamma and primaries.
+            let mut tagged = false;
+            let mut unusual = false;
             while at + 12 <= bytes.len() {
                 let length = u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
                 let end = at
@@ -1122,10 +1158,11 @@ fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
                 if kind == b"cICP" {
                     return Err(Error::Colour);
                 }
+                tagged |= kind == b"iCCP" || kind == b"sRGB";
                 if kind == b"gAMA"
                     && (data.len() != 4 || u32::from_be_bytes(data.try_into().unwrap()) != 45455)
                 {
-                    return Err(Error::Colour);
+                    unusual = true;
                 }
                 if kind == b"cHRM"
                     && data
@@ -1134,11 +1171,15 @@ fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
                             48, 0, 0, 234, 96, 0, 0, 58, 152, 0, 0, 23, 112,
                         ]
                 {
-                    return Err(Error::Colour);
+                    unusual = true;
                 }
                 at = end;
                 if kind == b"IEND" {
-                    return Ok(());
+                    return if unusual && !tagged {
+                        Err(Error::Colour)
+                    } else {
+                        Ok(())
+                    };
                 }
             }
             return Err(Error::InvalidInput(
@@ -1174,13 +1215,10 @@ fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
                 at = end;
             }
         }
+        // Phones append data after the picture, and HDR photos carry a second
+        // gain-map picture; the first picture is the photo. It only has to be
+        // complete: an end marker somewhere after its compressed data begins.
         Format::Jpeg => {
-            if !bytes.ends_with(&[0xff, 0xd9]) {
-                return Err(Error::InvalidInput(
-                    "The JPEG end marker is missing.".into(),
-                ));
-            }
-            // Multi-picture JPEG is not flattened into its first image silently.
             let mut at = 2usize;
             while at + 4 <= bytes.len() && bytes[at] == 0xff {
                 let marker = bytes[at + 1];
@@ -1192,14 +1230,18 @@ fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
                     continue;
                 }
                 let len = u16::from_be_bytes([bytes[at + 2], bytes[at + 3]]) as usize;
-                let end = at
+                at = at
                     .checked_add(2 + len)
                     .filter(|&n| len >= 2 && n <= bytes.len())
                     .ok_or_else(|| Error::InvalidInput("Truncated JPEG marker.".into()))?;
-                if marker == 0xe2 && bytes.get(at + 4..at + 8) == Some(b"MPF\0") {
-                    return Err(Error::Animation);
-                }
-                at = end;
+            }
+            if !bytes
+                .get(at..)
+                .is_some_and(|rest| rest.windows(2).any(|w| w == [0xff, 0xd9]))
+            {
+                return Err(Error::InvalidInput(
+                    "The JPEG end marker is missing.".into(),
+                ));
             }
         }
     }

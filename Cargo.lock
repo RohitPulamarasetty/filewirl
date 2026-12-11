@@ -923,7 +923,7 @@ dependencies = [
 
 [[package]]
 name = "filewirl-cli"
-version = "0.4.1"
+version = "0.6.0"
 dependencies = [
  "base64 0.22.1",
  "clap",
@@ -938,11 +938,12 @@ dependencies = [
 
 [[package]]
 name = "filewirl-core"
-version = "0.4.1"
+version = "0.6.0"
 dependencies = [
  "ab_glyph",
  "avif-decode",
  "avif-parse",
+ "avif-serialize",
  "base64 0.22.1",
  "bzip2",
  "calamine",
@@ -956,7 +957,7 @@ dependencies = [
  "gif",
  "hayro",
  "hayro-jpeg2000",
- "html2text",
+ "html5ever",
  "image",
  "jxl-oxide",
  "kamadak-exif",
@@ -1372,18 +1373,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
 dependencies = [
  "digest 0.11.3",
-]
-
-[[package]]
-name = "html2text"
-version = "0.17.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "31e981cc9b710410461bf2e474b54da9ccb2fa3212936295bc5c02cb09f3d3f2"
-dependencies = [
- "html5ever",
- "tendril",
- "thiserror",
- "unicode-width",
 ]
 
 [[package]]
@@ -3499,12 +3488,6 @@ name = "unicode-vo"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b1d386ff53b415b7fe27b50bb44679e2cc4660272694b7b6f3326d8480823a94"
-
-[[package]]
-name = "unicode-width"
-version = "0.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
 
 [[package]]
 name = "unsafe-libyaml"

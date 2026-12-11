@@ -144,9 +144,12 @@ fn filters(ctx: &Context, height: Option<u32>) -> Result<Vec<String>, Error> {
         }
         chain.push(format!("fps={fps}"));
     }
-    // Never enlarge, and keep both sides even as the encoders require.
+    // Never enlarge, and keep both sides even as the encoders require. The
+    // size names the shorter side, so "1080p" suits upright video too.
     chain.push(match height {
-        Some(h) => format!("scale=trunc(iw*min(1\\,{h}/ih)/2)*2:trunc(min({h}\\,ih)/2)*2"),
+        Some(h) => format!(
+            "scale=trunc(iw*min(1\\,{h}/min(iw\\,ih))/2)*2:trunc(ih*min(1\\,{h}/min(iw\\,ih))/2)*2"
+        ),
         None => "scale=trunc(iw/2)*2:trunc(ih/2)*2".into(),
     });
     Ok(chain)
@@ -302,6 +305,12 @@ pub(crate) fn drop_sound(ctx: &Context, input: &Path, output: &Path) -> Result<(
         _ => "matroska",
     };
     let options = ["-map", "0", "-map", "-0:a", "-c", "copy", "-f", container].map(String::from);
+    if describe(input).is_some_and(|f| f.iter().all(|(label, _)| label != "Audio")) {
+        return Err(Error::InvalidInput(format!(
+            "{} has no sound to remove.",
+            display_name(input)
+        )));
+    }
     let (seconds, _) = source(input);
     encode(ctx, &[(Vec::new(), input)], &options, output, seconds)?;
     let facts = describe(output).ok_or(Error::InvalidOutput)?;
@@ -401,9 +410,12 @@ fn encode(
         )));
     }
     Err(Error::InvalidInput(format!(
-        "{} couldn't be processed: {}",
+        "{} couldn't be processed. It may be damaged. ({})",
         display_name(input),
-        first.unwrap_or_else(|| "the encoder stopped unexpectedly".into())
+        first.as_deref().map_or(
+            "the encoder stopped unexpectedly",
+            super::media::plain_reason
+        )
     )))
 }
 
@@ -444,6 +456,43 @@ pub(crate) fn duration(text: &str) -> Option<f64> {
     Some(total).filter(|t| t.is_finite() && *t > 0.0)
 }
 
+/// Say plainly when the chosen start is beyond the end of the video.
+fn check_start(ctx: &Context, input: &Path, seconds: f64) -> Result<(), Error> {
+    match ctx.options().start {
+        Some(start) if seconds > 0.0 && start >= seconds => Err(Error::InvalidOptions(format!(
+            "{}: the start time is past the end of the video.",
+            display_name(input)
+        ))),
+        _ => Ok(()),
+    }
+}
+
+/// Tell the person when a source has more than the one picture and sound
+/// track a converted copy carries.
+fn note_dropped_tracks(done: &mut FileToolCompleted, input: &Path, to: &str) {
+    let text = header(input).unwrap_or_default();
+    let streams = |kind: &str| {
+        text.lines()
+            .map(str::trim_start)
+            .filter(|l| l.starts_with("Stream #") && l.contains(kind))
+            .count()
+    };
+    let mut lost = Vec::new();
+    if to != "gif" && streams("Audio: ") > 1 {
+        lost.push("only the first sound track was kept");
+    }
+    if streams("Subtitle: ") > 0 {
+        lost.push("subtitles weren't carried over");
+    }
+    if !lost.is_empty() {
+        done.notices
+            .push(format!("{}: {}.", display_name(input), lost.join(" and ")));
+    }
+}
+
+/// Pictures have square pixels, so stretch the video's own shape into them.
+const SQUARE_PIXELS: &str = "scale=trunc(iw*sar/2)*2:ih,setsar=1";
+
 pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> Result<(), Error> {
     if !ENGINE_WRITES.contains(&to) {
         return Err(Error::InvalidOptions(
@@ -456,11 +505,13 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
     for input in ctx.inputs() {
         ctx.cancel.check()?;
         let (seconds, lines) = source(input);
+        check_start(ctx, input, seconds)?;
         let seconds = o.end.unwrap_or(seconds) - o.start.unwrap_or(0.0);
         let mut options = trim_args(ctx);
         let staged = ctx.stage(input)?;
         if to == "gif" {
             let mut chain = filters(ctx, Some(plan.height.unwrap_or(480)))?;
+            chain.insert(0, SQUARE_PIXELS.into());
             if o.fps.is_none() {
                 chain.insert(0, "fps=12".into());
             }
@@ -487,6 +538,7 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
             seconds,
         )?;
         verify(ctx, staged.path(), to)?;
+        note_dropped_tracks(done, input, to);
         let name = if total == 1 { o.name.clone() } else { None };
         ctx.publish_stage(done, staged, input, to, name.as_deref())?;
     }
@@ -526,10 +578,16 @@ fn require_engine() -> Result<(), Error> {
 
 fn join_target(ctx: &Context) -> Result<String, Error> {
     require_engine()?;
-    let to = ctx.target().unwrap_or_else(|| "mp4".into());
     let writes = media_engine()
         .map(|e| engine_video_outputs(&e))
         .unwrap_or_default();
+    let to = ctx.target().unwrap_or_else(|| {
+        if writes.contains(&"mp4") {
+            "mp4".into()
+        } else {
+            "webm".into()
+        }
+    });
     if !JOIN_WRITES.contains(&to.as_str()) || !writes.contains(&to.as_str()) {
         return Err(Error::InvalidOptions(
             "Choose a video format this computer can write.".into(),
@@ -652,10 +710,13 @@ pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
         )));
     }
     let first = &clips[0];
-    let lines = plan.height.map_or(first.height, |h| h.min(first.height));
+    let short = first.width.min(first.height).max(1);
+    let factor = plan
+        .height
+        .map_or(1.0, |h| (f64::from(h) / f64::from(short)).min(1.0));
     let even = |v: f64| ((v / 2.0).round() as u32 * 2).max(2);
-    let height = even(f64::from(lines));
-    let width = even(f64::from(first.width) * f64::from(height) / f64::from(first.height.max(1)));
+    let height = even(f64::from(first.height) * factor);
+    let width = even(f64::from(first.width) * factor);
     let fps = o.fps.or(first.fps).unwrap_or(30.0);
     if !(1.0..=120.0).contains(&fps) {
         return Err(Error::InvalidOptions(
@@ -762,6 +823,9 @@ pub(crate) fn frames(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
     for input in ctx.inputs() {
         ctx.cancel.check()?;
         let mut chain = filters(ctx, height)?;
+        chain.insert(0, SQUARE_PIXELS.into());
+        let (seconds, _) = source(input);
+        check_start(ctx, input, seconds)?;
         let mut options = trim_args(ctx);
         if o.fps.is_none() {
             // A single picture, taken at the start time.
@@ -788,9 +852,8 @@ pub(crate) fn frames(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         // `%` in a folder name would be read as part of the numbering pattern.
         let folder = staged.path().to_string_lossy().replace('%', "%%");
         let pattern = Path::new(&folder).join(format!("frame-%05d.{to}"));
-        let (seconds, _) = source(input);
         encode(ctx, &[(Vec::new(), input)], &options, &pattern, seconds)?;
-        let count = std::fs::read_dir(staged.path())?.count();
+        let count = crate::output::staged_count(staged.path())?;
         if count == 0 {
             return Err(Error::InvalidOutput);
         }

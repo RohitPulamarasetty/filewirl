@@ -15,7 +15,10 @@
     layout = "category",
     category,
     onopen,
+    formats = [],
   } = $props<{
+    /** Formats of the chosen files; tools that read them are listed first. */
+    formats?: string[];
     /** A category page lists the tools whose registry `categories` include it. */
     category?: string;
     /** Opens a tool, with settings understood from the search when there are any. */
@@ -40,7 +43,7 @@
     presentations: { name: "Presentations", note: "PowerPoint and OpenDocument slides", icon: "slides" },
     spreadsheets: { name: "Spreadsheets", note: "Excel, OpenDocument and CSV", icon: "sheet" },
     data: { name: "Data and text", note: "JSON, YAML, TOML, XML, encodings and Base64", icon: "data" },
-    archives: { name: "Archives", note: "ZIP, TAR and TAR.GZ", icon: "archive" },
+    archives: { name: "Archives", note: "ZIP, 7Z and TAR, including GZ, BZ2 and XZ", icon: "archive" },
     audio: { name: "Audio", note: "Convert, trim, join and normalise sound", icon: "audio" },
     video: { name: "Video", note: "Re-encode, resize and trim video", icon: "video" },
     utilities: { name: "File utilities", note: "Check, compare and organise any file", icon: "utilities" },
@@ -117,10 +120,16 @@
   /** Offline search: synonyms, typos, format pairs and understood settings. */
   const outcome = $derived(searchTools(query, pool, recent));
   const hints = $derived(new Map(outcome.results.filter((r) => r.summary).map((r) => [r.tool.id, r])));
+  /** Side tools follow a page's main ones: they read only some of its files. */
+  const sideTools = ["pdf-text", "pdf-crop", "office-media"];
+  /** 0 when the tool is made for a chosen format, 1 when it takes any file. */
+  const fit = (t: CatalogTool) =>
+    !formats.length || t.input_formats.some((f) => formats.includes(f)) ? 0 : t.input_formats.includes("any_regular_file") ? 1 : 4;
+  const rank = (t: CatalogTool) => fit(t) + (category && category !== "pdf" && sideTools.includes(t.id) ? 2 : 0);
   const visible = $derived(
     words.length
       ? outcome.results.map((r) => r.tool)
-      : [...pool].sort((a, b) => (filter === "Recent" ? recent.indexOf(a.id) - recent.indexOf(b.id) : 0)),
+      : [...pool].sort((a, b) => (filter === "Recent" ? recent.indexOf(a.id) - recent.indexOf(b.id) : rank(a) - rank(b))),
   );
   type Section = { key: string; name: string; note: string; family?: Family; tools: CatalogTool[] };
   const browsing = $derived(!words.length && filter === "All tools");

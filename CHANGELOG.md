@@ -4,24 +4,46 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
-Not yet released.
+## [0.6.0] - 2026-12-11
+
+Version 0.6.0 preview. A review of every tool, screen and platform package.
 
 ### Added
+- Filewirl appears under Open With on macOS, Windows and Linux, without taking over any default app.
+- Tiled AVIF pictures, as Apple devices save large photos, now open.
 - Windows and Linux: closing the window keeps Filewirl in the tray.
 - A component inventory (`assets/licenses/sbom.cdx.json`) and an automated licence check.
+- Category pages show the files you opened and list the tools that read them first.
 
 ### Changed
 - Closing Studio no longer cancels a job that is writing files; quitting still does. Quit Filewirl on macOS also quits Studio.
 - Every tool shows the same upload screen.
+- JPEG photos go into PDFs as they are, so the PDF stays close to the size of the photos.
+- Video size presets follow the shorter side, so upright video keeps its detail.
 - AVIF saving is about a quarter faster.
 - Update downloads resume after a dropped connection and no longer have a 15-minute limit.
+- Error messages name the file and say what happened, without internal codes.
+- The Finder Service and file-manager entries are all called "Quick actions with Filewirl".
 
 ### Fixed
-- Creating an archive from a folder flattened it; the table editor could drop columns it had not shown.
+- macOS: no tool could save to an exFAT or FAT drive.
+- HEIC and AVIF photos were identified as videos.
+- Opening pictures: JPEGs with extra data or an HDR gain map, 16-bit PNG and TIFF, some PNG, BMP, GIF and SVG files were refused.
+- Formatting or converting data could change it: XML order and comments, TOML dates, long JSON numbers, multi-document YAML, duplicate CSV headers.
+- Spreadsheets: very small numbers, long durations, large ID numbers and impossible dates came out wrong or stopped the job.
+- Documents: footnotes, equations, some table rows and shape text were dropped; web pages and RTF lost links, tables, spacing or non-Latin text.
+- PDF: page numbers and watermarks could remove page content; some extracted pictures came out wrong; merging now warns about bookmarks and forms.
+- Audio and video: titles and cover art were lost; peak levelling, 24-bit joins and surround downmixing were wrong.
+- Archives: dates, executable files and empty folders were lost; creating an archive from a folder flattened it.
+- The table editor could drop columns it had not shown.
+- Large previews and long jobs could fail with a reply-size error.
+- Images: removed pictures came back after adding more, "+ Add images" replaced the selection, and saved results stopped opening after choosing other files.
+- Search opened the wrong tool for several requests.
 - Unpacked files lost the system's downloaded-file mark; names Windows cannot store are now made safe.
 - Windows and Linux installers were missing three third-party notice files.
-- Image tools said "Release to add your images" when nothing was being dragged.
 - macOS: the menu bar app kept running the old version after an in-app update.
+
+## [0.4.1] - 2026-12-10
 
 Version 0.4.1 preview.
 
@@ -40,6 +62,8 @@ Version 0.4.1 preview.
 - 5.1 audio could not be saved as AAC or M4A; YAML merge keys were not applied.
 - The "not a format this tool reads" notice is aligned with the page.
 - macOS video previews were black until played; lengths under a minute showed seconds only.
+
+## [0.4.0] - 2026-12-10
 
 Version 0.4.0 preview.
 
@@ -61,12 +85,16 @@ Version 0.4.0 preview.
 - Clearer messages when a file has no pictures to extract or uses a video codec the engine can't read.
 - 7Z, BZ2 and XZ files can be dropped on the window.
 
+## [0.3.1] - 2026-12-09
+
 Version 0.3.1 preview.
 
 - The macOS About box shows the real version; one `VERSION` file drives every manifest.
 - Styled macOS disk image; simplified install guide ([installation](docs/installation.md)); install script no longer touches quarantine attributes.
 - Menu-bar icon is a solid mark; "WebP compression" setting row wraps in narrow panels.
 - Release workflow takes its notes from `docs/release-notes-<version>.md`; superseded development notes removed.
+
+## [0.3.0] - 2026-12-09
 
 Version 0.3.0 preview.
 

@@ -243,7 +243,8 @@ pub(super) fn report(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
             text.into_bytes()
         }
         _ => {
-            let mut text = csv_line(&columns.map(String::from));
+            let mut text = String::from('\u{feff}');
+            text.push_str(&csv_line(&columns.map(String::from)));
             for r in &rows {
                 text.push_str(&csv_line(r));
             }
@@ -351,17 +352,23 @@ pub(super) fn verify(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
     {
-        let parsed = if let Some(rest) = line.split_once(" (") {
-            // BSD style.
-            let alg = rest.0.to_ascii_lowercase().replace('-', "");
-            rest.1
-                .rsplit_once(") = ")
+        // BSD style starts with the algorithm; names such as `photo (1).jpg`
+        // have brackets too.
+        let bsd = line.split_once(" (").and_then(|(tag, rest)| {
+            let alg = tag.to_ascii_lowercase().replace('-', "");
+            ALGORITHMS.contains(&alg.as_str()).then_some((alg, rest))
+        });
+        let parsed = if let Some((alg, rest)) = bsd {
+            rest.rsplit_once(") = ")
                 .map(|(name, hash)| (hash.trim().to_ascii_lowercase(), name.to_owned(), Some(alg)))
         } else {
             line.split_once(char::is_whitespace).map(|(hash, name)| {
                 (
                     hash.to_ascii_lowercase(),
-                    name.trim_start().trim_start_matches('*').to_owned(),
+                    name.trim_start()
+                        .trim_start_matches('*')
+                        .trim_start_matches("./")
+                        .to_owned(),
                     None,
                 )
             })
@@ -548,8 +555,10 @@ pub(super) fn duplicates(ctx: &Context, done: &mut FileToolCompleted) -> Result<
         similar.retain(|g| g.len() > 1 && !g.iter().all(|(p, _)| in_exact.contains(p)));
     }
     let reclaim: u64 = exact.iter().map(|(s, v)| s * (v.len() as u64 - 1)).sum();
-    let mut csv =
-        csv_line(&["Group", "Match", "Name", "Folder", "Bytes", "Note"].map(String::from));
+    let mut csv = String::from('\u{feff}');
+    csv.push_str(&csv_line(
+        &["Group", "Match", "Name", "Folder", "Bytes", "Note"].map(String::from),
+    ));
     for (i, (size, paths)) in exact.iter().enumerate() {
         for (k, p) in paths.iter().enumerate() {
             csv.push_str(&csv_line(&[
@@ -797,7 +806,12 @@ pub(super) fn rename_plan(ctx: &Context) -> Result<Vec<(PathBuf, String)>, Error
             .and_then(Path::file_name)
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let date = modified(input).get(..10).unwrap_or_default().to_owned();
+        let date = fs::metadata(input)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(super::clock::local)
+            .map(|d| format!("{:04}-{:02}-{:02}", d.year, d.month, d.day))
+            .unwrap_or_default();
         let mut new = pattern
             .replace("{name}", &base)
             .replace("{n}", &number)
@@ -880,6 +894,10 @@ pub(super) fn rename(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
                 .create_new(true)
                 .open(stage.path().join(name))?;
             std::io::copy(&mut source, &mut out)?;
+            // A renamed copy keeps the original's date, so photos stay in order.
+            if let Ok(time) = source.metadata().and_then(|m| m.modified()) {
+                let _ = out.set_modified(time);
+            }
             out.sync_all()?;
         }
         ctx.step("Copying", total, total);
@@ -1027,7 +1045,11 @@ pub(super) fn join(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Er
     let mut parts: Vec<&PathBuf> = ctx
         .inputs()
         .iter()
-        .filter(|p| super::extension(p).chars().all(|c| c.is_ascii_digit()))
+        // `._name.001` is the companion macOS keeps on exFAT and FAT drives.
+        .filter(|p| {
+            super::extension(p).chars().all(|c| c.is_ascii_digit())
+                && !display_name(p).starts_with("._")
+        })
         .collect();
     if parts.len() < 2 {
         return Err(Error::InvalidInput(
@@ -1166,6 +1188,21 @@ mod tests {
         ))
         .unwrap();
         assert!(refused.notices[0].contains("1 not found"));
+    }
+    #[test]
+    fn manifests_accept_brackets_and_dot_slash_names() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "photo (1).jpg", b"hello");
+        let hash = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+        for line in [
+            format!("{hash}  photo (1).jpg\n"),
+            format!("{hash} *./photo (1).jpg\r\n"),
+            format!("SHA256 (photo (1).jpg) = {hash}\n"),
+        ] {
+            let list = write(dir.path(), "list.sha256", line.as_bytes());
+            let done = run(&request("hash-verify", vec![list], Default::default())).unwrap();
+            assert_eq!(done.notices[0], "1 of 1 file matched.", "{line}");
+        }
     }
     #[test]
     fn duplicates_are_reported_never_removed() {

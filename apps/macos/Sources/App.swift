@@ -110,6 +110,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
   func application(_ application: NSApplication, open urls: [URL]) {
     if urls.contains(where: isWirlSettingsLink) { openSettingsLink() }
+    // Files from Finder's Open With go to Studio, like a drop on its window.
+    let files = urls.filter(\.isFileURL)
+    if !files.isEmpty {
+      if studioURL != nil { openInStudio(files) } else { present(files, dragging: false) }
+    }
   }
   /// Opening Filewirl again brings up Studio. Setup comes first, and a Wirl
   /// settings link (which may arrive with the reopen) still shows Settings.
@@ -143,7 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       menu.addItem(value)
     }
     for (title, selector, key) in [
-      ("Choose images…", #selector(chooseFiles), "o"), ("About Filewirl", #selector(about), ""),
+      ("Choose files…", #selector(chooseFiles), "o"), ("About Filewirl", #selector(about), ""),
     ] {
       let value = NSMenuItem(title: title, action: selector, keyEquivalent: key)
       value.target = self
@@ -189,7 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
       as? [URL] ?? []
     if files.isEmpty {
-      error.pointee = "Choose supported image files to use Filewirl."
+      error.pointee = "Choose one or more files to use Filewirl."
       return
     }
     present(files, dragging: false)
@@ -612,7 +617,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
   private func showError(_ message: String) {
     let alert = NSAlert()
-    alert.messageText = "Could not process this file."
+    alert.messageText = "Filewirl couldn’t finish that."
     alert.informativeText = message
     alert.addButton(withTitle: "OK")
     NSApp.activate(ignoringOtherApps: true)
@@ -665,7 +670,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     guard monitor.setMode(enabled ? .shift : .off) else {
       gestureItem.state = .off
       showError(
-        "Mouse observation could not start. Use Choose images or the Finder Service instead.")
+        "Mouse observation could not start. Use Choose files or the Finder Service instead.")
       return
     }
     UserDefaults.standard.set(monitor.mode.rawValue, forKey: "wirlDragMode")
@@ -732,7 +737,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     defer { settings = nil }
     alert.messageText = "Filewirl settings"
     alert.informativeText =
-      "Filewirl stays in the menu bar when Studio closes. Use the Finder Service or enable experimental drag Wirl. Automatic mode watches for a new file drag; Hold Shift requires the modifier too. File managers may not expose their drag data, and gestures need runtime testing on your Mac. All processing stays on this Mac."
+      "Filewirl stays in the menu bar when Studio closes. Use the Finder Service or enable experimental drag Wirl. Automatic mode watches for a new file drag; Hold Shift requires the modifier too. Some file managers don’t share what is being dragged, so Wirl may not open from them. All processing stays on this Mac."
     let view = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 214))
     let qualityLabel = NSTextField(labelWithString: "Wirl conversion quality")
     qualityLabel.frame = NSRect(x: 0, y: 186, width: 340, height: 20)
@@ -789,7 +794,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UserDefaults.standard.set(requested.rawValue, forKey: "wirlDragMode")
         gestureItem.state = monitor.enabled ? .on : .off
       } else {
-        showError("macOS could not start the drag observer. Use the Finder Quick Action or image chooser.")
+        showError("macOS could not start the drag observer. Use the Finder Service or Choose files.")
       }
       do {
         if loginSupported { try setLoginEnabled(login.state == .on) }

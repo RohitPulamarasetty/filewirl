@@ -13,11 +13,7 @@ use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::{PixmapSettings, RenderCache, RenderSettings, render};
 use image::{ImageEncoder, RgbImage, codecs::jpeg::JpegEncoder};
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::BTreeSet,
-    fs::{self, OpenOptions},
-    io::Write,
-};
+use std::{collections::BTreeSet, fs::OpenOptions, io::Write};
 
 /// Most pages drawn in one request.
 pub const MAX_RENDER_PAGES: usize = 64;
@@ -336,7 +332,7 @@ pub(crate) fn export_images(
         completed: total,
         total,
     });
-    if fs::read_dir(stage.path())?.count() != total {
+    if output::staged_count(stage.path())? != total {
         return Err(Error::InvalidOutput);
     }
     crate::codec::unchanged(&path, &before)?;

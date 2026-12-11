@@ -147,7 +147,9 @@ fn document(bytes: &[u8]) -> Result<roxmltree::Document<'_>, Error> {
             if (attribute.name() == "base"
                 && attribute.namespace() == Some("http://www.w3.org/XML/1998/namespace"))
                 || attribute.name().starts_with("on")
-                || (attribute.name() == "href" && !value.starts_with('#'))
+                // A clickable link loads nothing; other references must stay
+                // inside the file.
+                || (attribute.name() == "href" && name != "a" && !value.starts_with('#'))
             {
                 return Err(invalid(
                     "SVG events and external links are unsupported. Use a self-contained static vector SVG.",

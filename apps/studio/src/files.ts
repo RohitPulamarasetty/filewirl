@@ -177,3 +177,7 @@ export function parseTime(text: string): number | null | "invalid" {
   if (parts.length > 3 || parts.some((p) => !/^\d+(\.\d+)?$/.test(p))) return "invalid";
   return parts.reduce((total, p) => total * 60 + Number(p), 0);
 }
+
+/** Image types the image tools open, for their empty screens. HEIC needs macOS's decoder. */
+export const imageInputs = (mac: boolean) =>
+  ["JPEG", "PNG", "WebP", "AVIF", ...(mac ? ["HEIC"] : []), "JPEG XL", "JPEG 2000", "TIFF", "BMP", "ICO", "GIF", "SVG"];

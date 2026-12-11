@@ -108,13 +108,16 @@ jobs:
               --entry windows-x86_64 "$O/Filewirl.Studio_${RELEASE}_x64-setup.exe" "$O/Filewirl.Studio_${RELEASE}_x64-setup.exe.windows-x86_64.minisig" \
               --entry linux-x86_64 "$O/Filewirl.Studio_${RELEASE}_amd64.AppImage" "$O/Filewirl.Studio_${RELEASE}_amd64.AppImage.linux-x86_64.minisig"
           fi
+          # The feed carries every signature, so people see only downloads.
+          rm -f "$O"/*.minisig
           (cd "$O" && sha256sum -- * | grep -v ' latest.json$' | grep -v 'SHA256SUMS' > SHA256SUMS.txt && cat SHA256SUMS.txt)
       - name: Replace the draft's files with the combined set
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE: ${{ inputs.release }}
         run: |
-          for stale in SHA256SUMS-macos.txt SHA256SUMS-x86_64-pc-windows-msvc.txt SHA256SUMS-x86_64-unknown-linux-gnu.txt; do
+          for stale in SHA256SUMS-macos.txt SHA256SUMS-x86_64-pc-windows-msvc.txt SHA256SUMS-x86_64-unknown-linux-gnu.txt \
+            "Filewirl-$RELEASE-macos.app.tar.gz.darwin-aarch64.minisig" "Filewirl-$RELEASE-macos.app.tar.gz.darwin-x86_64.minisig"; do
             gh release delete-asset "v$RELEASE" "$stale" --yes || true
           done
           gh release upload "v$RELEASE" "$RUNNER_TEMP"/out/* --clobber

@@ -33,7 +33,7 @@
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
   import PdfToolsWorkspace, { type PdfSaveRecord } from "./PdfToolsWorkspace.svelte";
   import FilesWorkspace, { type FileSaveRecord } from "./FilesWorkspace.svelte";
-  import { fileFamilies, familyForCategory, familyForIndex } from "./files";
+  import { fileFamilies, familyForCategory, familyForIndex, formatLabel, imageInputs } from "./files";
   import HistoryWorkspace, { type HistoryEntry, type HistoryView } from "./HistoryWorkspace.svelte";
   import ToolSearch, { type Destination } from "./ToolSearch.svelte";
   import CommandPalette from "./CommandPalette.svelte";
@@ -128,6 +128,8 @@
   /** Documents, sheets, audio and other files chosen alongside images or PDFs. */
   let waitingFiles = $state(0);
   let filesArriving = $state(false);
+  let filesSelection = $state<{ name: string; format: string }[]>([]);
+  let filesWorkspace = $state<ReturnType<typeof FilesWorkspace>>();
   /** Opens the file tools for files that came from Home or the file manager. */
   function openFiles() {
     navigateTool(fileFamilies[0].index);
@@ -187,7 +189,7 @@
     tiff: "Single-page, lossless 8-bit TIFF with supported colour profiles.",
     bmp: "Lossless sRGB bitmap. Profiled images need explicit sRGB conversion.",
     ico: "PNG-compressed icon images, up to 256 pixels. Profiled sources need explicit sRGB conversion.",
-    gif: "Single-frame GIF: up to 256 colours and binary transparency. Colours may change. Animated GIF tools are still in development.",
+    gif: "Single-frame GIF: up to 256 colours and binary transparency. Colours may change.",
   };
   const exportBlocked = $derived(
     ((format === "bmp" || format === "ico" || format === "gif" || format === "avif" || format === "jxl" || format === "heic") &&
@@ -567,12 +569,21 @@
   let catalogGroup=$state("All"),catalogFilter=$state("All tools"),imageQuery=$state("");
   let markedFiles = $state<string[]>([]),
     draggedFile = "";
+  /** Tells the app about removals and reordering, so adding images keeps them. */
+  function keepSelection() {
+    void invoke("keep_images", { ids: files.map((f) => f.id) }).catch(() => {});
+  }
   function removeMarked() {
     if (busy || choosing) return;
     const ids = markedFiles.length ? markedFiles : [selectedId];
-    files = files.filter((f) => !ids.includes(f.id));
     markedFiles = [];
+    if (files.every((f) => ids.includes(f.id))) {
+      void clear();
+      return;
+    }
+    files = files.filter((f) => !ids.includes(f.id));
     if (!files.some((f) => f.id === selectedId)) selectedId = files[0]?.id ?? "";
+    keepSelection();
   }
   /** Removes one file from the selection; files on disk are never touched. */
   function removeFile(id: string) {
@@ -585,6 +596,7 @@
     files = rest;
     markedFiles = markedFiles.filter((m) => m !== id);
     if (selectedId === id) selectedId = files[0]?.id ?? "";
+    keepSelection();
   }
   /** The expanded list on the Images page. The editor's Files panel lists the same files. */
   let selectionOpen = $state(false);
@@ -597,6 +609,7 @@
     reordered.splice(to, 0, ...reordered.splice(from, 1));
     files = reordered;
     draggedFile = "";
+    keepSelection();
   }
   let allowedTools = $state<string[] | undefined>();
   let checkingTools = $state(false);
@@ -633,7 +646,7 @@
   /** How a tool opens: other tools' edits are switched off. */
   function applyToolDefaults(id: string) {
     resize=false;cropping=false;redacting=false;redactSelected=null;rotate=0;flipH=false;flipV=false;
-    adjusting=false;canvasEnabled=false;borderEnabled=false;textWatermarkEnabled=false;imageWatermarkEnabled=false;
+    adjusting=false;canvasEnabled=false;borderEnabled=false;textWatermarkEnabled=false;imageWatermarkEnabled=false;dpiEnabled=false;dpi=300;
     metadataPolicy={authorship:false,camera:false,capture_time:false,location:false};metadataOpen=false;paletteOpen=false;
     format="webp";webpChosen=false;webpCompression=photoSelection?"lossy":"lossless";if(photoSelection)webpQuality=80;targetEnabled=false;allowDownscale=false;colourPolicy="preserve";
     moreEditsOpen=false;
@@ -666,8 +679,6 @@
     restoreSettings(initialSettings);
     outputFolder = folder;
     outputMode = mode;
-    dpiEnabled = false;
-    dpi = 300;
     redactStyle = "pixelate";
     redactStrength = 50;
     applyToolDefaults(imageToolId);
@@ -765,7 +776,16 @@
   async function loadSettingsHistory() {
     try { settingsHistory = await invoke<HistoryView>("history_list"); } catch { settingsHistory = null; }
   }
-  $effect(() => { if (settings) void loadSettingsHistory(); });
+  /** What this installation can write, as the app itself reports it. */
+  let writable = $state("");
+  async function loadWritable() {
+    try {
+      const [audio, video] = await Promise.all([invoke<string[]>("audio_outputs"), invoke<string[]>("video_outputs")]);
+      const names = (list: string[]) => list.map(formatLabel).join(", ");
+      writable = `This installation saves audio as ${names(audio)}${video.length ? ` and video as ${names(video)}` : ""}.`;
+    } catch { writable = ""; }
+  }
+  $effect(() => { if (settings) { void loadSettingsHistory(); void loadWritable(); } });
   let licenses = $state("");
   let licenseTitle = $state("Apache License 2.0");
   let runButton = $state<HTMLButtonElement>();
@@ -1061,14 +1081,15 @@
     files = picked;
     cropping = imageToolId==="crop";
     if(cropping&&files.length)resetCrop();
-    redactAreas = {};
+    // Areas already marked stay with their images when more are added.
+    redactAreas = Object.fromEntries(Object.entries(redactAreas).filter(([id]) => files.some((f) => f.id === id)));
     redactSelected = null;
     if (redacting && files.length) {
       const f = files[0].info.format;
       format = f === "jpeg" || f === "webp" ? f : "png";
     }
     if(fromHome)needsTool=true;
-    selectedId = files[0]?.id ?? "";
+    if (!files.some((f) => f.id === selectedId)) selectedId = files[0]?.id ?? "";
     results = [];
     failures = [];
     after = false;
@@ -1646,6 +1667,8 @@
       webpCompression,
       webpQuality,
       pngCompression,
+      dpiEnabled,
+      dpi,
       gifAlpha,
       gifCutoff,
       iconSizes,
@@ -1723,6 +1746,8 @@
     webpChosen = true;
     webpQuality = v.webpQuality;
     pngCompression = v.pngCompression;
+    dpiEnabled = v.dpiEnabled ?? false;
+    dpi = v.dpi ?? 300;
     gifAlpha = v.gifAlpha;
     gifCutoff = v.gifCutoff;
     iconSizes = v.iconSizes;
@@ -1865,7 +1890,8 @@
         : matchMedia("(max-width: 850px)").matches;
     } catch {}
     const shortcuts = (event: KeyboardEvent) => {
-      if(event.altKey && ['ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();travel(event.key==='ArrowRight');return;}
+      // Option+arrow moves by word in macOS text fields, so Alt is only for other systems.
+      if(!isMac && event.altKey && ['ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();travel(event.key==='ArrowRight');return;}
       if ((event.metaKey||event.ctrlKey)&&['[',']'].includes(event.key)){event.preventDefault();travel(event.key===']');return;}
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
       if (event.key.toLowerCase() === "k") {
@@ -2284,7 +2310,7 @@
         onclick={() => aboutDialog?.showModal()}
       >
         <NavIcon kind="info" /><span class="nav-label">About Filewirl</span>
-      </button><span class="development">Development build · {appVersion}</span>
+      </button><span class="development">Developer preview · {appVersion}</span>
     </div>
   </aside>
   <CommandPalette bind:open={searchOpen} disabled={busy || utilityBusy || choosing} selected={selectedFormats} onselect={activateImageTool} onnavigate={go} />
@@ -2477,7 +2503,7 @@
             <div class="pref-row"><div><strong>Offline by design</strong><p>Files are processed on this computer. Nothing is uploaded and there is no usage tracking.</p></div></div>
             <div class="pref-row"><div><strong>History</strong><p>{settingsHistory ? (settingsHistory.enabled ? `On, kept for ${settingsHistory.retention_days ? `${settingsHistory.retention_days} days` : "until cleared"} · ${settingsHistory.entries.length} ${settingsHistory.entries.length === 1 ? "entry" : "entries"}` : "Off. Nothing new is recorded.") : "A private list of what you made, on this computer."}</p></div>
               <div class="pref-actions">
-                {#if settingsHistory}<label class="pref-switch"><input type="checkbox" checked={settingsHistory.enabled} onchange={async(e)=>{await invoke("history_configure",{enabled:e.currentTarget.checked,retentionDays:settingsHistory!.retention_days});await loadSettingsHistory();historyVersion++;}}/> Keep</label>{/if}
+                {#if settingsHistory}<label class="pref-switch"><input type="checkbox" checked={settingsHistory.enabled} onchange={async(e)=>{try{await invoke("history_configure",{enabled:e.currentTarget.checked,retentionDays:settingsHistory!.retention_days});}finally{await loadSettingsHistory();historyVersion++;}}}/> Keep</label>{/if}
                 <button class="secondary" onclick={()=>navigateTool(1)}>Open History</button>
               </div></div>
           </section>
@@ -2488,7 +2514,7 @@
             <dl class="pref-shortcuts"><dt>Find a tool</dt><dd><kbd>{modKey}</kbd><kbd>K</kbd></dd><dt>Home · Images · PDF · File utilities · History</dt><dd><kbd>{modKey}</kbd><kbd>1–5</kbd></dd><dt>Show or hide the sidebar</dt><dd><kbd>{modKey}</kbd><kbd>\</kbd></dd><dt>Back · Forward</dt><dd><kbd>{modKey}</kbd><kbd>[</kbd> · <kbd>{modKey}</kbd><kbd>]</kbd></dd><dt>Interface size</dt><dd><kbd>{modKey}</kbd><kbd>+</kbd> · <kbd>{modKey}</kbd><kbd>−</kbd> · <kbd>{modKey}</kbd><kbd>0</kbd></dd></dl>
           </section>
           <section class="pref-group" aria-labelledby="pref-advanced"><h2 id="pref-advanced">Advanced</h2>
-            <div class="pref-row"><div><strong>Audio and video encoders</strong><p>{onMac ? "This Mac’s built-in encoders save AAC, Apple Lossless, AIFF, CAF and MP4/MOV video. WAV and FLAC are built into Filewirl." : "WAV and FLAC are built into Filewirl. Other encoders are not available on this system yet."}</p></div></div>
+            <div class="pref-row"><div><strong>Audio and video encoders</strong><p>{writable || "WAV and FLAC are always built in. Other formats depend on this installation."}</p></div></div>
             <div class="pref-row"><div><strong>Welcome tour</strong><p>What Filewirl does, how it keeps your files private, where results go and how to open files.</p></div>
               <button class="secondary" onclick={showWelcome}>Show welcome</button></div>
             <div class="pref-row"><div><strong>About and licences</strong><p>Version, author and the open-source software Filewirl uses.</p></div>
@@ -2506,9 +2532,10 @@
       <div hidden={!pdfMode}><PdfToolsWorkspace mode={pdfWorkspaceMode} pages={pdfPagesPreset} format={pdfFormatPreset} active={pdfTools && !!pdfMode} bind:busy={utilityBusy} onsaved={recordPdf}/></div>
     </div>{/if}
     {#if filesView || filesOpened}<div hidden={!filesView}>
-      {#if !filesTool}<section class="heading"><div><span class="heading-icon"><OperationIcon kind={filesFamily.icon} size={36} /></span><h1 tabindex="-1">{filesFamily.title}</h1><p>{filesFamily.description}</p></div></section>
-        <ToolCatalog category={filesFamily.category} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
-      <div hidden={!filesTool}><FilesWorkspace family={filesFamily} bind:tool={filesTool} preset={filesPreset} active={filesView} bind:busy={utilityBusy} systemMedia={onMac} bind:arriving={filesArriving} onsaved={recordFiles} onfamily={(f)=>{filesIndex=f.index;}}/></div>
+      {#if !filesTool}<section class="heading"><div><span class="heading-icon"><OperationIcon kind={filesFamily.icon} size={36} /></span><h1 tabindex="-1">{filesFamily.title}</h1><p>{filesSelection.length ? "Choose what to do with your selection." : filesFamily.description}</p></div>
+          {#if filesSelection.length}<div class="selection-bar"><span class="selection-count" title={filesSelection.map((f) => f.name).join(", ")}>{filesSelection.length === 1 ? filesSelection[0].name : `${filesSelection.length} files`} selected</span><button class="text-link" onclick={() => filesWorkspace?.clearAll()} disabled={utilityBusy}>Clear</button></div>{/if}</section>
+        <ToolCatalog category={filesFamily.category} formats={filesSelection.map((f) => f.format)} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
+      <div hidden={!filesTool}><FilesWorkspace bind:this={filesWorkspace} bind:selection={filesSelection} family={filesFamily} bind:tool={filesTool} preset={filesPreset} active={filesView} bind:busy={utilityBusy} systemMedia={onMac} bind:arriving={filesArriving} onsaved={recordFiles} onfamily={(f)=>{filesIndex=f.index;}}/></div>
     </div>{/if}
     {#if !imagePdf && !combineImages && !splitImage && !home && !allTools && !settings && !utilities && !animations && !pdfTools && !filesView}
       <section class="heading">
@@ -2570,14 +2597,14 @@
         </section>{/if}
         <HistoryWorkspace version={historyVersion} onrepeat={repeatFromHistory} disabled={busy || utilityBusy || choosing} />
       {:else if !files.length}
-        <DropStart icon={selectedTool?.icon ?? "convert"} title="Drop images here" label="Choose images" hovering={dropState === "hover"} note="JPEG · PNG · WebP · TIFF · BMP · ICO · GIF · SVG">
+        <DropStart icon={selectedTool?.icon ?? "convert"} title="Drop images here" label="Choose images" hovering={dropState === "hover"} note={imageInputs(isMac).join(" · ")}>
           {#snippet actions()}<button class="choose" onclick={() => choose()} disabled={choosing}>{choosing ? "Reading…" : "Choose images"}</button>{/snippet}
         </DropStart>
       {:else}
         <div class="workbench">
           <section class="file-list" aria-label="Selected images">
             <div class="section-title">
-              <span>Files · {files.length}</span><button aria-label="Add images" title="Add images" onclick={()=>choose()} disabled={busy||choosing}>＋</button><button aria-label="Collapse files" title="Collapse files" onclick={()=>filesCollapsed=true}>‹</button><button
+              <span>Files · {files.length}</span><button aria-label="Add images" title="Add images" onclick={()=>choose(true)} disabled={busy||choosing}>＋</button><button aria-label="Collapse files" title="Collapse files" onclick={()=>filesCollapsed=true}>‹</button><button
                 onclick={clear}
                 disabled={busy || choosing}
               >
@@ -2852,7 +2879,7 @@
                       ? "field"
                       : "fields"} retained{/if}
                 </span><button onclick={() => reveal(output.id)}>
-                  Reveal ↗
+                  Show in folder
                 </button>
               </div>{/if}
           </section>

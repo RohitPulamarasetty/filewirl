@@ -12,7 +12,7 @@ on:
         options: [extended, open]
         default: extended
   pull_request:
-    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/build.rs", "apps/studio/src-tauri/windows/**", "apps/studio/src-tauri/linux/**", "scripts/check-update-upgrade.py", "scripts/test-installed-app.py", "scripts/sweep-all-tools.py"]
+    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/build.rs", "apps/studio/src-tauri/windows/**", "apps/studio/src-tauri/linux/**", "scripts/check-update-upgrade.py", "scripts/test-installed-app.py", "scripts/sweep-all-tools.py", "scripts/test-settings.py", "VERSION"]
 permissions:
   contents: write # draft releases for internal installers
 concurrency:
@@ -137,6 +137,7 @@ jobs:
           /usr/bin/filewirl-engine --version
           test -f /usr/share/kio/servicemenus/filewirl-wirl.desktop
           grep -q -- '--wirl' /usr/share/applications/*ilewirl*.desktop
+          grep -q '^MimeType=.*application/pdf;' /usr/share/applications/*ilewirl*.desktop
           python3 -c "import wave; w=wave.open('tone.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes(bytes(88200)); w.close()"
           mkdir -p made && /usr/bin/filewirl-engine tool audio-convert tone.wav --to mp3 --output-dir made
           test -s made/*.mp3
@@ -163,6 +164,8 @@ jobs:
           $sendTo = Join-Path $env:APPDATA 'Microsoft\Windows\SendTo\Filewirl quick actions.lnk'
           if (-not (Test-Path -LiteralPath $verb)) { throw 'The Explorer menu entry is missing' }
           if (-not (Test-Path $sendTo)) { throw 'The Send to entry is missing' }
+          $openWith = 'Registry::HKEY_CURRENT_USER\Software\Classes\Applications\filewirl-studio.exe'
+          if (-not (Test-Path -LiteralPath $openWith)) { throw 'The Open with entry is missing' }
           python -c "import wave; w=wave.open('tone.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes(bytes(88200)); w.close()"
           New-Item -ItemType Directory made | Out-Null
           & "$dir/filewirl-engine.exe" tool audio-convert tone.wav --to mp3 --output-dir made
@@ -177,6 +180,7 @@ jobs:
           if (Test-Path "$dir/filewirl-studio.exe") { throw 'Uninstall left the application behind' }
           if (Test-Path -LiteralPath $verb) { throw 'Uninstall left the Explorer menu entry' }
           if (Test-Path $sendTo) { throw 'Uninstall left the Send to entry' }
+          if (Test-Path -LiteralPath $openWith) { throw 'Uninstall left the Open with entry' }
       # Pictures of the installed app and Wirl in real windows, for review. They
       # show only test files made here. A hosted runner is not a person's
       # desktop: no compositor, file manager or second monitor is exercised.
@@ -247,6 +251,7 @@ jobs:
           sudo apt-get install -y ./out/*.deb
           "$RUNNER_TEMP/verify/bin/python" scripts/test-installed-app.py --engine /usr/bin/filewirl-engine
           "$RUNNER_TEMP/verify/bin/python" scripts/sweep-all-tools.py --engine /usr/bin/filewirl-engine
+          "$RUNNER_TEMP/verify/bin/python" scripts/test-settings.py --engine /usr/bin/filewirl-engine
           sudo apt-get remove -y filewirl-studio
           mkdir "$RUNNER_TEMP/appimage" && cp out/*.AppImage "$RUNNER_TEMP/appimage/app" && chmod +x "$RUNNER_TEMP/appimage/app"
           (cd "$RUNNER_TEMP/appimage" && ./app --appimage-extract >/dev/null)
@@ -274,6 +279,8 @@ jobs:
           $code = $LASTEXITCODE
           $env:PYTHONUTF8 = '1'
           & "$env:RUNNER_TEMP/verify/Scripts/python" scripts/sweep-all-tools.py --engine "$dir/filewirl-engine.exe"
+          if ($LASTEXITCODE -ne 0) { $code = $LASTEXITCODE }
+          & "$env:RUNNER_TEMP/verify/Scripts/python" scripts/test-settings.py --engine "$dir/filewirl-engine.exe"
           if ($LASTEXITCODE -ne 0) { $code = $LASTEXITCODE }
           Start-Process -FilePath "$dir/uninstall.exe" -ArgumentList '/S' -Wait
           exit $code

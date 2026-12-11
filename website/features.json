@@ -2687,8 +2687,10 @@
         "mp4",
         "mov",
         "m4v",
+        "3gp",
         "mkv",
-        "webm"
+        "webm",
+        "avi"
       ],
       "output_formats": [
         "wav",

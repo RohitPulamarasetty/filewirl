@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     ffi::OsString,
-    fs::{self, Metadata, OpenOptions},
+    fs::{Metadata, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
 };
@@ -1036,8 +1036,12 @@ fn save(
     options: &PdfWriteOptions,
     cancel: &Cancellation,
 ) -> Result<(Vec<u8>, u32), Error> {
-    if let Some(stamp) = &options.stamp {
-        crate::pdf_stamp::apply(&mut doc, stamp)?;
+    if let Some(stamp) = &options.stamp
+        && crate::pdf_stamp::apply(&mut doc, stamp)? > 0
+    {
+        return Err(options_error(
+            "No font on this computer can draw some of the characters in the watermark or page number. Change the text.",
+        ));
     }
     let images = match &options.images {
         Some(quality) => {
@@ -1377,7 +1381,7 @@ fn split(
         completed: total,
         total,
     });
-    if fs::read_dir(stage.path())?.count() != total {
+    if output::staged_count(stage.path())? != total {
         return Err(Error::InvalidOutput);
     }
     unchanged(&sources)?;
@@ -1407,6 +1411,7 @@ fn part_suffix((first, last): (usize, usize), width: usize) -> String {
 mod tests {
     use super::*;
     use lopdf::{Stream, content::Content, content::Operation};
+    use std::fs;
 
     /// A document whose pages inherit their media box and resources from an
     /// intermediate page-tree node, as many real PDFs do.

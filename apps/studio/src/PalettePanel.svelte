@@ -62,7 +62,7 @@
   {/if}
   <p class="help">
     Approximate dominant sRGB colours, weighted by opacity. Fully transparent
-    pixels are ignored. Select a hex value to copy it.
+    pixels are ignored. Click a hex value to select it for copying.
   </p>
   {#if !supported}<p class="help">
       This image's colour profile is unavailable for palette extraction.

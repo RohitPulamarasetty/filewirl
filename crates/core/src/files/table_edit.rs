@@ -80,6 +80,18 @@ pub(crate) struct Source {
     pub rows: Vec<Vec<String>>,
     pub delimiter: Option<u8>,
     pub notices: Vec<String>,
+    /// The text began with the UTF-8 mark Excel needs.
+    bom: bool,
+}
+impl Source {
+    /// Delimited output made from this table, marked the way the source was.
+    pub fn marked(&self, bytes: Vec<u8>) -> Vec<u8> {
+        if self.bom {
+            [b"\xEF\xBB\xBF".as_slice(), &bytes].concat()
+        } else {
+            bytes
+        }
+    }
 }
 
 pub(crate) fn read_text_table(
@@ -105,6 +117,7 @@ pub(crate) fn read_text_table(
             rows: super::sheet::read_delimited(&text, used)?,
             delimiter: Some(used),
             notices,
+            bom: bytes.starts_with(b"\xEF\xBB\xBF"),
         });
     }
     // Workbooks and structured data: edit one sheet, never guess which.
@@ -134,6 +147,7 @@ pub(crate) fn read_text_table(
         rows,
         delimiter: None,
         notices: table.notices,
+        bom: false,
     })
 }
 
@@ -172,9 +186,19 @@ fn column_index(header: Option<&[String]>, reference: &str) -> Result<usize, Err
 }
 
 fn number(s: &str) -> Option<f64> {
-    let t = s.trim().replace(',', "");
-    if t.is_empty() {
-        return None;
+    let mut t = s.trim().to_string();
+    if t.contains(',') {
+        let whole = t.split('.').next().unwrap_or_default();
+        let mut groups = whole.trim_start_matches(['-', '+']).split(',');
+        let digits = |g: &str| g.bytes().all(|b| b.is_ascii_digit());
+        let first = groups.next().unwrap_or_default();
+        let grouped = (1..=3).contains(&first.len())
+            && digits(first)
+            && groups.all(|g| g.len() == 3 && digits(g));
+        if !grouped {
+            return None;
+        }
+        t = t.replace(',', "");
     }
     t.parse::<f64>().ok().filter(|n| n.is_finite())
 }
@@ -403,7 +427,14 @@ pub(crate) fn apply(
         let current: Vec<String> = head.clone();
         for r in &edit.rename {
             let i = column_index(Some(&current), &r.from)?;
-            head[i] = r.to.clone();
+            let Some(name) = head.get_mut(i) else {
+                return Err(Error::InvalidOptions(format!(
+                    "There's no column {}; the table has {}.",
+                    r.from,
+                    current.len()
+                )));
+            };
+            *name = r.to.clone();
         }
     }
     if edit.drop_empty_columns && !rows.is_empty() {
@@ -513,10 +544,10 @@ pub(crate) fn edit_table(ctx: &Context, done: &mut FileToolCompleted) -> Result<
     for (i, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
         ctx.step("editing", i, total);
-        let source = read_text_table(input, &settings, opts.sheet.as_deref())?;
-        done.notices.extend(source.notices);
+        let mut source = read_text_table(input, &settings, opts.sheet.as_deref())?;
+        done.notices.append(&mut source.notices);
         let (mut rows, s) = apply(
-            source.rows,
+            std::mem::take(&mut source.rows),
             &edit,
             header,
             opts.trim.unwrap_or(false),
@@ -538,7 +569,7 @@ pub(crate) fn edit_table(ctx: &Context, done: &mut FileToolCompleted) -> Result<
                     }
                 }
                 let delim = pick_delimiter(ctx, &to, source.delimiter)?;
-                let bytes = super::sheet::delimited_text(&rows, delim)?;
+                let bytes = source.marked(super::sheet::delimited_text(&rows, delim)?);
                 ctx.publish(done, &bytes, input, &to, Some(&name))?;
             }
             _ => {
@@ -902,5 +933,19 @@ mod tests {
             std::fs::read_to_string(&done.outputs[0].path).unwrap(),
             "y\n"
         );
+    }
+    #[test]
+    fn a_missing_column_number_is_explained_and_decimal_commas_are_not_thousands() {
+        let edit = TableEdit {
+            rename: vec![Rename {
+                from: "#9".into(),
+                to: "x".into(),
+            }],
+            ..Default::default()
+        };
+        assert!(run_edit(people(), edit).is_err());
+        assert_eq!(number("1,234,567.5"), Some(1_234_567.5));
+        assert_eq!(number("1,5"), None);
+        assert_eq!(number("12,34"), None);
     }
 }

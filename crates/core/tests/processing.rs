@@ -904,3 +904,110 @@ fn contradictory_resize_options_and_unsafe_exact_enlargement_write_nothing() {
         assert_eq!(outputs(dir.path()).len(), 1);
     }
 }
+
+#[test]
+fn phone_photos_and_deep_pictures_open() {
+    let d = tempfile::tempdir().unwrap();
+    // A second picture and a video appended after the photo.
+    let photo = fixture(d.path(), "p.png", 40, 30);
+    let jpg = d.path().join("phone.jpg");
+    image::open(&photo).unwrap().to_rgb8().save(&jpg).unwrap();
+    let mut bytes = fs::read(&jpg).unwrap();
+    let mpf = [0xff, 0xe2, 0x00, 0x0a, b'M', b'P', b'F', 0, 1, 2, 3, 4];
+    bytes.splice(2..2, mpf);
+    bytes.extend_from_slice(b"trailing motion photo data");
+    fs::write(&jpg, &bytes).unwrap();
+    let out = run(&request(&jpg, Format::Png));
+    assert_eq!((out.width, out.height), (40, 30));
+    // Cut short, it is still refused.
+    let cut = d.path().join("cut.jpg");
+    fs::write(&cut, &bytes[..bytes.len() / 2]).unwrap();
+    assert!(
+        convert(
+            &request(&cut, Format::Png),
+            &Cancellation::default(),
+            &|_| {}
+        )
+        .is_err()
+    );
+
+    let deep = d.path().join("deep.png");
+    image::ImageBuffer::<image::Rgb<u16>, _>::from_pixel(8, 8, image::Rgb([65535, 32896, 0]))
+        .save(&deep)
+        .unwrap();
+    let out = run(&request(&deep, Format::Webp));
+    assert_eq!(
+        image::open(out.output).unwrap().to_rgb8().get_pixel(0, 0).0,
+        [255, 128, 0]
+    );
+    assert!(inspect(&deep, &Cancellation::default()).is_ok());
+    assert!(
+        convert(
+            &request(&deep, Format::Tiff),
+            &Cancellation::default(),
+            &|_| {}
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn padded_gifs_and_linked_svgs_open() {
+    let root = tempfile::tempdir().unwrap();
+    let gif = root.path().join("padded.gif");
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([10, 20, 30, 255]))
+        .save(&gif)
+        .unwrap();
+    let mut bytes = std::fs::read(&gif).unwrap();
+    bytes.extend_from_slice(&[0; 16]);
+    std::fs::write(&gif, bytes).unwrap();
+    let svg = root.path().join("linked.svg");
+    std::fs::write(
+        &svg,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><a href="https://example.com/"><rect width="4" height="4"/></a></svg>"##,
+    )
+    .unwrap();
+    for path in [gif, svg] {
+        filewirl_core::inspect(&path, &filewirl_core::Cancellation::default()).unwrap();
+    }
+}
+
+#[test]
+fn tiled_avif_pictures_open_whole() {
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let folder = tempfile::tempdir().unwrap();
+    for (name, alpha) in [("tiled.avif", false), ("tiled-alpha.avif", true)] {
+        let input = folder.path().join(name);
+        std::fs::copy(fixtures.join(name), &input).unwrap();
+        let info = filewirl_core::inspect(&input, &Default::default()).unwrap();
+        assert_eq!(
+            (info.width, info.height, info.has_alpha),
+            (1100, 800, alpha)
+        );
+        let png = folder.path().join(format!("{name}.preview.png"));
+        let preview = filewirl_core::make_preview(&input, 1100, 800, &Default::default()).unwrap();
+        std::fs::write(&png, preview.png).unwrap();
+        let picture = image::open(&png).unwrap().into_rgba8();
+        // Four quadrants cross the tile edges; each keeps its own colour.
+        for (x, y, red, green) in [
+            (200, 200, 255, 255),
+            (900, 200, 0, 255),
+            (200, 600, 255, 0),
+            (900, 600, 0, 0),
+        ] {
+            let [r, g, b, a] = picture.get_pixel(x, y).0;
+            assert!(
+                r.abs_diff(red) < 12 && g.abs_diff(green) < 12 && b.abs_diff(128) < 12,
+                "{name} at {x},{y}: {r} {g} {b}"
+            );
+            assert!(alpha || a == 255);
+        }
+        if alpha {
+            let (left, right) = (
+                picture.get_pixel(20, 400).0[3],
+                picture.get_pixel(1080, 400).0[3],
+            );
+            assert!(left.abs_diff(right) > 150, "{left} {right}");
+        }
+    }
+}

@@ -178,7 +178,7 @@ struct FrameExportProgress {
 #[derive(Default)]
 struct Inner {
     animation: Option<AnimationSelection>,
-    animation_outputs: VecDeque<String>,
+    output_order: VecDeque<String>,
     files: Vec<Selected>,
     watermark: Option<Selected>,
     destination: Option<Destination>,
@@ -189,16 +189,15 @@ struct Inner {
     outputs: HashMap<String, PathBuf>,
     active: Option<Arc<ActiveJob>>,
 }
+const MAX_REMEMBERED_OUTPUTS: usize = 20_000;
 impl Inner {
-    fn clear_image_outputs(&mut self) {
-        self.outputs
-            .retain(|id, _| self.animation_outputs.contains(id));
-    }
-    fn remember_animation_output(&mut self, id: String, path: PathBuf) {
+    /// Saved results stay openable for the whole session, whatever is chosen
+    /// afterwards. Only the oldest are forgotten, to bound memory.
+    fn remember_output(&mut self, id: String, path: PathBuf) {
         self.outputs.insert(id.clone(), path);
-        self.animation_outputs.push_back(id);
-        while self.animation_outputs.len() > 100 {
-            if let Some(expired) = self.animation_outputs.pop_front() {
+        self.output_order.push_back(id);
+        while self.output_order.len() > MAX_REMEMBERED_OUTPUTS {
+            if let Some(expired) = self.output_order.pop_front() {
                 self.outputs.remove(&expired);
             }
         }
@@ -419,8 +418,10 @@ fn selected(path: PathBuf) -> Result<Selected, String> {
     selected_with_cancel(path, &Cancellation::default())
 }
 fn selected_with_cancel(path: PathBuf, cancel: &Cancellation) -> Result<Selected, String> {
-    let info = filewirl_core::inspect(&path, cancel).map_err(|e| e.to_string())?;
-    let path = path.canonicalize().map_err(|e| e.to_string())?;
+    // One unreadable file refuses a selection, so say which one it is.
+    let named = |message: String| format!("{}: {message}", display_name(&path));
+    let info = filewirl_core::inspect(&path, cancel).map_err(|e| named(e.to_string()))?;
+    let path = path.canonicalize().map_err(|e| named(e.to_string()))?;
     Ok(Selected {
         id: Uuid::new_v4().to_string(),
         name: path
@@ -575,7 +576,6 @@ fn finish_image_drop(
     match result {
         Ok(files) => {
             inner.files = files.clone();
-            inner.clear_image_outputs();
             ImageDropUpdate::Accepted {
                 files,
                 pdfs: 0,
@@ -930,7 +930,6 @@ fn store_images(
         }
     } else {
         inner.files = files;
-        inner.clear_image_outputs();
     }
     Ok(inner.files.clone())
 }
@@ -1227,7 +1226,7 @@ async fn save_animation_frame(
             if done.output.parent()!=path.parent()||done.output==path||!done.output.is_file()||done.index!=index {return Err("The extracted frame could not be validated.".into());}
             let token=Uuid::new_v4().to_string();
             let name=done.output.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            app.state::<Workspace>().inner.lock().unwrap().remember_animation_output(token.clone(),done.output);
+            app.state::<Workspace>().inner.lock().unwrap().remember_output(token.clone(),done.output);
             Ok(AnimationSaved{id:token,name,index,width:done.width,height:done.height,bytes:done.bytes,delay_ms:done.delay_ms})
         });
         app.state::<Workspace>().inner.lock().unwrap().active=None;
@@ -1275,7 +1274,7 @@ async fn save_animation_frames(
         let saved=result.and_then(|done| {
             if done.output.parent()!=path.parent()||done.output==path||!done.output.is_dir()||done.frames==0||done.frames>200 {return Err("The extracted folder could not be validated.".into());}
             let token=Uuid::new_v4().to_string();let name=done.output.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            app.state::<Workspace>().inner.lock().unwrap().remember_animation_output(token.clone(),done.output);
+            app.state::<Workspace>().inner.lock().unwrap().remember_output(token.clone(),done.output);
             Ok(AnimationGroupSaved{id:token,name,frames:done.frames,width:done.width,height:done.height,bytes:done.bytes})
         });
         app.state::<Workspace>().inner.lock().unwrap().active=None;
@@ -1504,8 +1503,27 @@ fn clear_selection(state: State<'_, Workspace>) -> Result<(), String> {
         return Err("Finish the current operation first.".into());
     }
     inner.files.clear();
-    inner.clear_image_outputs();
     Ok(())
+}
+/// The page removed or reordered images; later additions start from this list.
+#[tauri::command]
+fn keep_images(state: State<'_, Workspace>, ids: Vec<String>) -> Result<(), String> {
+    let mut inner = state.inner.lock().unwrap();
+    if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
+        return Err("Finish the current operation first.".into());
+    }
+    keep(&mut inner.files, &ids);
+    Ok(())
+}
+fn keep(files: &mut Vec<Selected>, ids: &[String]) {
+    let mut old = std::mem::take(files);
+    *files = ids
+        .iter()
+        .filter_map(|id| {
+            let at = old.iter().position(|file| &file.id == id)?;
+            Some(old.remove(at))
+        })
+        .collect();
 }
 #[tauri::command]
 fn cancel_job(state: State<'_, Workspace>) {
@@ -1911,9 +1929,9 @@ async fn create_image_pdf(
         if serde_json::to_vec(&request)
             .map_err(|e| e.to_string())?
             .len()
-            > 65536
+            > filewirl_core::MAX_WORKER_REQUEST
         {
-            return Err("This document's file paths exceed the worker request budget. Choose a smaller group or shorter paths.".into());
+            return Err("These file paths exceed the worker request budget of 4 MiB. Choose fewer images or shorter paths.".into());
         }
         inner.active = Some(job.clone());
         (request, directory)
@@ -1977,7 +1995,7 @@ async fn create_image_pdf(
         .unwrap_or_default()
         .to_string_lossy()
         .into();
-    inner.outputs.insert(id.clone(), done.output);
+    inner.remember_output(id.clone(), done.output);
     Ok(PdfSaved {
         id,
         name,
@@ -2080,7 +2098,7 @@ async fn combine_images(
         .unwrap_or_default()
         .to_string_lossy()
         .into();
-    inner.outputs.insert(id.clone(), done.output);
+    inner.remember_output(id.clone(), done.output);
     Ok(CombineSaved {
         id,
         name,
@@ -2170,7 +2188,7 @@ async fn split_image(
         .unwrap_or_default()
         .to_string_lossy()
         .into();
-    inner.outputs.insert(id.clone(), done.output);
+    inner.remember_output(id.clone(), done.output);
     Ok(SplitSaved {
         id,
         name,
@@ -2278,7 +2296,6 @@ async fn run_job(
         {
             return Err("Filename sequence exceeds its supported range.".into());
         }
-        inner.clear_image_outputs();
         inner.active = Some(job.clone());
         (files, watermark, directory)
     };
@@ -2449,7 +2466,9 @@ async fn run_job(
     inner.active = None;
     let (result, outputs) =
         computation.map_err(|_| "The processing task ended unexpectedly.".to_owned())?;
-    inner.outputs.extend(outputs);
+    for (id, path) in outputs {
+        inner.remember_output(id, path);
+    }
     if let Some(path) = &state.smoke_receipt {
         let receipt = serde_json::json!({"result": &result, "outputs": inner.outputs.values().collect::<Vec<_>>(), "stages": smoke_stages.map(|stages| stages.lock().unwrap().clone())});
         let mut receipt_file = OpenOptions::new()
@@ -3050,6 +3069,7 @@ pub fn start() {
             choose_watermark,
             choose_output_directory,
             clear_selection,
+            keep_images,
             run_job,
             image_pdf_layout,
             create_image_pdf,
@@ -3301,23 +3321,14 @@ mod tests {
         }
     }
     #[test]
-    fn animation_output_tokens_are_bounded_and_survive_static_selection_changes() {
+    fn saved_results_stay_openable_until_the_oldest_are_dropped() {
         let mut inner = Inner::default();
-        inner
-            .outputs
-            .insert("static".into(), PathBuf::from("static.png"));
-        for n in 0..101 {
-            inner.remember_animation_output(
-                format!("frame-{n}"),
-                PathBuf::from(format!("frame-{n}.png")),
-            );
+        for n in 0..=MAX_REMEMBERED_OUTPUTS {
+            inner.remember_output(format!("r{n}"), PathBuf::from("result.png"));
         }
-        assert_eq!(inner.animation_outputs.len(), 100);
-        assert!(!inner.outputs.contains_key("frame-0"));
-        inner.clear_image_outputs();
-        assert_eq!(inner.outputs.len(), 100);
-        assert!(!inner.outputs.contains_key("static"));
-        assert!(inner.outputs.contains_key("frame-100"));
+        assert_eq!(inner.outputs.len(), MAX_REMEMBERED_OUTPUTS);
+        assert!(!inner.outputs.contains_key("r0"));
+        assert!(inner.outputs.contains_key("r1"));
     }
     #[test]
     fn animation_tokens_are_isolated_and_serialization_omits_paths() {
@@ -3434,8 +3445,6 @@ mod tests {
             PathBuf::from("result.webp")
         );
         assert!(inner.input_selection(std::slice::from_ref(&id)).is_err());
-        inner.clear_image_outputs();
-        assert!(inner.preview_path(&id).is_err());
     }
     #[test]
     fn output_directory_tokens_hide_paths_and_reject_files_and_expired_selections() {
@@ -3696,7 +3705,25 @@ mod tests {
                 .parse::<Uuid>()
                 .is_ok()
         );
-        assert_eq!(std::fs::read(path).unwrap(), before);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        let damaged = fixture.0.join("broken.png");
+        std::fs::write(&damaged, b"not a picture").unwrap();
+        let refused = inspect_dropped_images(vec![path, damaged], &Cancellation::default());
+        assert!(refused.err().unwrap().starts_with("broken.png: "));
+        // Removing and reordering stick, so a later addition cannot undo them.
+        let other = Selected {
+            id: "second".into(),
+            ..files[0].clone()
+        };
+        let mut list = vec![files[0].clone(), other];
+        keep(
+            &mut list,
+            &["second".into(), "gone".into(), files[0].id.clone()],
+        );
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].id, "second");
+        keep(&mut list, &["second".into()]);
+        assert_eq!(list.len(), 1);
         // Appending keeps the existing order and skips files already chosen.
         let appended = append_selection(&files, files.clone());
         assert_eq!(appended.len(), 1);

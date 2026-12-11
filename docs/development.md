@@ -20,7 +20,7 @@ scripts/build-macos.sh ../filewirl-build
 open ../filewirl-build/Filewirl.app
 ```
 
-Choose a fresh build directory outside the checkout. The bundle is ad-hoc signed for local development, not notarized or ready for redistribution. Use **Choose images…** in the menu bar, or the Finder **Transform with Filewirl** Service when registered by macOS. Drag Wirl is experimental and off by default; Settings offers Hold Shift and Automatic. It it still needs native gesture acceptance testing. macOS may ask for access to protected folders. Grant access through the normal OS dialog or choose files through the file chooser.
+Choose a fresh build directory outside the checkout. The bundle is ad-hoc signed for local development, not notarized or ready for redistribution. Use **Choose files…** in the menu bar, or the Finder **Quick actions with Filewirl** Service when registered by macOS. Drag Wirl is experimental and off by default; Settings offers Hold Shift and Automatic. It it still needs native gesture acceptance testing. macOS may ask for access to protected folders. Grant access through the normal OS dialog or choose files through the file chooser.
 
 To include the on-demand Studio workspace, also install Node.js 22.12 or newer:
 
@@ -29,7 +29,7 @@ scripts/build-desktop-macos.sh ../filewirl-desktop-build
 open ../filewirl-desktop-build/Filewirl.app
 ```
 
-Choose **Open Studio** from the menu bar. Studio uses a native image chooser and a separate workspace for previews, batch results and image settings. Closing the Studio window ends its process while the menu bar app stays. A job that is writing files finishes first (Studio is hidden meanwhile and Open Studio brings it back); previews are simply cancelled. Quit Filewirl in the menu bar also quits Studio, which cancels a running job cleanly, and opening Filewirl again shows Studio. Its native integration has been exercised on Apple silicon macOS; Windows/Linux GUI builds and distribution signing remain unverified. `scripts/build-studio-macos.sh` builds a standalone development Studio instead.
+Choose **Open Studio** from the menu bar. Studio has every tool, with native file choosers, previews, batch results and settings. Closing the Studio window ends its process while the menu bar app stays. A job that is writing files finishes first (Studio is hidden meanwhile and Open Studio brings it back); previews are simply cancelled. Quit Filewirl in the menu bar also quits Studio, which cancels a running job cleanly, and opening Filewirl again shows Studio. Its native integration has been exercised on Apple silicon macOS. Windows and Linux packages are built and smoke-tested in CI but not verified on real desktops, and no build is signed with a paid distribution certificate. `scripts/build-studio-macos.sh` builds a standalone development Studio instead.
 
 With Pillow installed and a GUI session available, `python3 scripts/check-studio.py ../filewirl-desktop-build/Filewirl.app` checks real menu-to-Studio IPC, PNG/JPEG batch outputs, cancellation and close during encoding. PNG pixels must match independently; JPEG-derived WebP must match a PNG reference from the same decoder. Fixtures and receipts use a temporary directory. Native chooser permissions and assistive technology still require interactive acceptance.
 

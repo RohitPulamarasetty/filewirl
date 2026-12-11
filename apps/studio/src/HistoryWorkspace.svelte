@@ -261,7 +261,7 @@
                   <span class="history-main">
                     <strong>{entry.title}{#if entry.failed || entry.cancelled}<span class="history-flag">{entry.cancelled ? "Stopped" : `${entry.failed} failed`}</span>{/if}</strong>
                     <span class="history-meta">
-                      {summary(entry)}{#if entry.input_formats.length}{" · "}{entry.input_formats.join(", ").toUpperCase()} → {entry.output_formats.join(", ").toUpperCase()}{/if}
+                      {summary(entry)}{#if entry.input_formats.length}{" · "}{entry.input_formats.join(", ").toUpperCase()}{#if entry.output_formats.length}{" → "}{entry.output_formats.join(", ").toUpperCase()}{/if}{/if}
                       · {size(entry.output_bytes)}{#if saving(entry)}{" · "}<em>{saving(entry)}</em>{/if}
                     </span>
                     {#if first}<span class="history-file" class:missing={!first.available}>

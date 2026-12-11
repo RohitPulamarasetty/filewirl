@@ -41,6 +41,7 @@
     onsaved,
     onfamily,
     arriving = $bindable(false),
+    selection = $bindable([]),
   }: {
     family: FileFamily;
     tool?: string;
@@ -55,6 +56,8 @@
     onfamily?: (family: FileFamily) => void;
     /** The next files come from outside this workspace. */
     arriving?: boolean;
+    /** The chosen files, so a category page can show them before a tool is picked. */
+    selection?: { name: string; format: string }[];
   } = $props();
 
   type Tool = (typeof registry)[number] & { output_formats?: string[] };
@@ -62,6 +65,9 @@
 
   /** Everything chosen; each tool works only on what it can read. */
   let opened = $state<OpenFile[]>([]);
+  $effect(() => {
+    selection = opened.map((f) => ({ name: f.name, format: f.report.format }));
+  });
   const readsAll = $derived(!current || current.input_formats.includes("any_regular_file"));
   const files = $derived(opened.filter((f) => readsAll || current!.input_formats.includes(f.report.format)));
   const setAside = $derived(opened.filter((f) => !files.includes(f)));
@@ -792,7 +798,7 @@
       error = explain(e);
     }
   }
-  async function clearAll() {
+  export async function clearAll() {
     try {
       await invoke("clear_documents");
       opened = [];
@@ -1090,7 +1096,7 @@
     return `${percent === 0 ? "about the same as" : `${Math.abs(percent)}% ${percent < 0 ? "smaller" : "larger"} than`} the original ${formatBytes(saved.source_bytes)}`;
   });
   /** Tools whose outputs are named after their sources. */
-  const namesItself = $derived(["audio-split", "video-split", "archive-extract"].includes(tool));
+  const namesItself = $derived(["audio-split", "video-split", "archive-extract", "hash-verify", "file-join"].includes(tool));
   const nameShown = $derived(manyIntoOne || (files.length === 1 && !namesItself && !(tool === "batch-rename" && inPlace)));
   const hasAdvanced = $derived(
     nameShown ||
@@ -1415,7 +1421,7 @@
           {/if}
           {#if tool === "video-split" || tool === "video-merge"}
             <div class="input-row"><span aria-hidden="true">Quality</span><ChoiceSelect label="Quality" bind:value={videoQuality} options={[{ value: "smaller", label: "Smaller file" }, { value: "balanced", label: "Balanced" }, { value: "high", label: "High quality" }]} /></div>
-            <label class="check-row"><input type="checkbox" bind:checked={videoMute} /> Remove sound</label>
+            <label class="check"><input type="checkbox" bind:checked={videoMute} /> Remove sound</label>
             <div class="input-row"><span aria-hidden="true">Resolution</span><ChoiceSelect label="Resolution" bind:value={videoSize} options={[{ value: "best", label: tool === "video-merge" ? "Same as the first video" : "Keep original" }, ...(["2160p", "1080p", "720p", "480p"]).map((size) => ({ value: size, label: `Up to ${size === "2160p" ? "4K" : size}` }))]} /></div>
             {#if tool === "video-merge"}<p class="help">Videos are fitted into the first one’s shape, with black bars where they differ.</p>{/if}
           {/if}
@@ -1436,7 +1442,7 @@
           {#if tool === "video-convert" && fullVideo}
             {#if to !== "gif"}
               <div class="input-row"><span aria-hidden="true">Quality</span><ChoiceSelect label="Quality" bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") advancedOpen = true; }} options={[{ value: "smaller", label: "Smaller file" }, { value: "balanced", label: "Balanced" }, { value: "high", label: "High quality" }, { value: "custom", label: "Custom bitrate" }]} /></div>
-              <label class="check-row"><input type="checkbox" bind:checked={videoMute} /> Remove sound</label>
+              <label class="check"><input type="checkbox" bind:checked={videoMute} /> Remove sound</label>
             {:else}
               <p class="help">GIFs are saved up to 480p at 12 frames per second unless you change it under Advanced.</p>
             {/if}
@@ -1658,6 +1664,7 @@
                   <li><span>{output.name}</span><button onclick={() => access("open_result", output.id)}>Open</button><button onclick={() => access("reveal_result", output.id)}>Show</button></li>
                 {/each}
               </ul>
+              {#if saved.outputs.length > 50}<p class="help">And {saved.outputs.length - 50} more, saved in the same place.</p>{/if}
             {/if}
           </div>
         {/if}

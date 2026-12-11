@@ -41,6 +41,7 @@ jxl-oxide = { version = "=0.12.6", default-features = false }
 avif-decode = { version = "=3.0.0", default-features = false }
 hayro-jpeg2000 = "=0.5.0"
 avif-parse = "=2.1.0"
+avif-serialize = "=0.8.9"
 ravif = { version = "=0.13.0", default-features = false, features = ["asm", "threading"] }
 zune-jpegxl = "=0.5.3"
 zune-core = "0.5.4"
@@ -53,9 +54,9 @@ csv = "=1.4.0"
 calamine = "=0.39.0"
 rust_xlsxwriter = "=0.105.0"
 serde_yaml_ng = "=0.10.0"
-toml = "=1.2.3"
+toml = { version = "=1.2.3", features = ["preserve_order"] }
 encoding_rs = "=0.8.44"
-html2text = "=0.17.4"
+html5ever = "=0.40.1"
 pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["html"] }
 symphonia = { version = "=0.6.1", default-features = false, features = ["mp3", "aac", "isomp4", "flac", "vorbis", "ogg", "wav", "pcm", "alac", "adpcm", "aiff", "mkv", "caf", "id3v2"] }
 qrcode = { version = "=0.15.0", default-features = false }
@@ -66,4 +67,4 @@ flacenc = { version = "=0.5.1", default-features = false }
 libc = "=0.2.191"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.61.2", default-features = false, features = ["Win32_Storage_FileSystem", "Win32_System_SystemInformation"] }
+windows-sys = { version = "=0.61.2", default-features = false, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_SystemInformation", "Win32_System_Time"] }

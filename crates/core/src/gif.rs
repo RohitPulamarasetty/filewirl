@@ -74,8 +74,9 @@ pub(crate) fn scan(bytes: &[u8], animated: bool) -> Result<crate::AnimationInfo,
     loop {
         let marker = take(bytes, &mut at, 1)?[0];
         match marker {
+            // Anything after the end marker is padding no viewer reads.
             0x3b => {
-                return if !frames.is_empty() && at == bytes.len() {
+                return if !frames.is_empty() {
                     Ok(crate::AnimationInfo {
                         width,
                         height,

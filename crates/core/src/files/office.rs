@@ -159,8 +159,66 @@ pub(crate) fn read_docx(bytes: Vec<u8>) -> Result<Doc, Error> {
     for node in body.children().filter(Node::is_element) {
         docx_block(node, &rels, &bullets, &styles, &lists, &mut doc);
     }
+    docx_notes(&mut pkg, &mut doc)?;
     super::picture::resolve(&mut doc, |part| pkg.read(part).ok().flatten());
     Ok(doc)
+}
+
+/// Footnotes and endnotes, listed after the text under the marks used in it.
+fn docx_notes(pkg: &mut Package, doc: &mut Doc) -> Result<(), Error> {
+    let mut first = true;
+    for (part, tag, prefix) in [
+        ("word/footnotes.xml", "footnote", ""),
+        ("word/endnotes.xml", "endnote", "end "),
+    ] {
+        let Some(xml) = pkg.text(part)? else { continue };
+        let rels = relationships(pkg, part)?;
+        let parsed = parse(&xml)?;
+        for note in parsed.descendants().filter(|n| n.tag_name().name() == tag) {
+            // The separator lines are stored as notes of a special type.
+            if attr(note, "type").is_some_and(|t| t != "normal") {
+                continue;
+            }
+            let Some(id) = attr(note, "id") else { continue };
+            let text = note
+                .descendants()
+                .filter(|n| n.tag_name().name() == "p" && !is_fallback(*n))
+                .map(|p| docx_text(p, &rels))
+                .collect::<Vec<_>>()
+                .join(" ");
+            if text.trim().is_empty() {
+                continue;
+            }
+            if std::mem::take(&mut first) {
+                doc.blocks.push(Block::Rule);
+            }
+            doc.blocks.push(Block::Paragraph(vec![Span::plain(format!(
+                "[{prefix}{id}] {}",
+                text.trim()
+            ))]));
+        }
+    }
+    Ok(())
+}
+
+fn docx_text(paragraph: Node, rels: &HashMap<String, (String, bool)>) -> String {
+    let mut spans = Vec::new();
+    docx_runs(paragraph, rels, &mut spans, None, &mut false);
+    super::doc::spans_text(&tidy(spans))
+}
+
+/// Children called `name`, looking through the wrappers Word puts around rows
+/// and cells (content controls, custom XML, tracked insertions).
+fn wrapped<'a, 'i>(node: Node<'a, 'i>, name: &'static str, out: &mut Vec<Node<'a, 'i>>) {
+    for c in node.children().filter(Node::is_element) {
+        match c.tag_name().name() {
+            n if n == name => out.push(c),
+            "sdt" | "sdtContent" | "customXml" | "ins" | "moveTo" | "smartTag" => {
+                wrapped(c, name, out)
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Whether a node sits in the old-format copy Word keeps beside newer drawing.
@@ -433,22 +491,20 @@ fn docx_block(
             }
         }
         "tbl" => {
-            let rows = node
-                .children()
-                .filter(|n| n.tag_name().name() == "tr")
+            let mut table_rows = Vec::new();
+            wrapped(node, "tr", &mut table_rows);
+            let rows = table_rows
+                .into_iter()
                 .map(|tr| {
-                    tr.children()
-                        .filter(|n| n.tag_name().name() == "tc")
+                    let mut cells = Vec::new();
+                    wrapped(tr, "tc", &mut cells);
+                    cells
+                        .into_iter()
                         .flat_map(|tc| {
                             let text = tc
                                 .descendants()
                                 .filter(|n| n.tag_name().name() == "p" && !is_fallback(*n))
-                                .map(|p| {
-                                    p.descendants()
-                                        .filter(|t| t.tag_name().name() == "t")
-                                        .filter_map(|t| t.text())
-                                        .collect::<String>()
-                                })
+                                .map(|p| docx_text(p, rels))
                                 .collect::<Vec<_>>()
                                 .join("\n");
                             // A merged cell keeps the columns after it in place.
@@ -471,11 +527,9 @@ fn docx_block(
             // Cells hold text only here, so their pictures follow the table.
             doc.blocks.extend(ooxml_pictures(node, rels));
         }
-        "sdt" => {
-            if let Some(content) = child(node, "sdtContent") {
-                for c in content.children().filter(Node::is_element) {
-                    docx_block(c, rels, bullets, styles, lists, doc);
-                }
+        "sdt" | "sdtContent" | "customXml" | "ins" | "moveTo" | "smartTag" => {
+            for c in node.children().filter(Node::is_element) {
+                docx_block(c, rels, bullets, styles, lists, doc);
             }
         }
         _ => {}
@@ -517,6 +571,12 @@ fn docx_runs(
                             "\n".into()
                         }
                         "noBreakHyphen" => "-".into(),
+                        "footnoteReference" => {
+                            format!("[{}]", attr(part, "id").unwrap_or("*"))
+                        }
+                        "endnoteReference" => {
+                            format!("[end {}]", attr(part, "id").unwrap_or("*"))
+                        }
                         _ => continue,
                     };
                     spans.push(Span {
@@ -529,15 +589,22 @@ fn docx_runs(
                 }
             }
             "hyperlink" => {
+                // A link to a bookmark inside the file has nowhere to point
+                // once converted, so only its words are kept.
                 let url = attr(c, "id")
                     .and_then(|id| rels.get(id))
-                    .map(|(t, _)| t.as_str())
-                    .or_else(|| attr(c, "anchor"));
+                    .map(|(t, _)| t.as_str());
                 docx_runs(c, rels, spans, url, page_break);
             }
-            "smartTag" | "ins" | "fldSimple" | "customXml" | "sdt" | "sdtContent" => {
-                docx_runs(c, rels, spans, link, page_break)
-            }
+            "smartTag" | "ins" | "moveTo" | "fldSimple" | "customXml" | "sdt" | "sdtContent"
+            | "dir" | "bdo" => docx_runs(c, rels, spans, link, page_break),
+            // Equations keep their letters and symbols, on one line.
+            "oMath" | "oMathPara" => spans.push(Span::plain(
+                c.descendants()
+                    .filter(|n| n.tag_name().name() == "t")
+                    .filter_map(|n| n.text())
+                    .collect::<String>(),
+            )),
             _ => {}
         }
     }
@@ -622,9 +689,44 @@ pub(crate) fn read_odt(bytes: Vec<u8>) -> Result<Doc, Error> {
         n.tag_name().name() == "text" && n.parent().is_some_and(|p| p.tag_name().name() == "body")
     }) {
         odf_blocks(text, &styles, &lists, &mut doc, 0, None);
+        odf_notes(text, &styles, &mut doc);
         super::picture::resolve(&mut doc, |part| pkg.read(part).ok().flatten());
     }
     Ok(doc)
+}
+
+/// Footnotes and endnotes, listed after the text under their own marks.
+fn odf_notes(body: Node, styles: &HashMap<String, OdfStyle>, doc: &mut Doc) {
+    let mut first = true;
+    for note in body.descendants().filter(|n| {
+        n.tag_name().name() == "note"
+            && !n
+                .ancestors()
+                .any(|a| a.tag_name().name() == "tracked-changes")
+    }) {
+        let mark = child(note, "note-citation")
+            .and_then(|c| c.text())
+            .unwrap_or("*");
+        let Some(content) = child(note, "note-body") else {
+            continue;
+        };
+        let text = content
+            .descendants()
+            .filter(|n| matches!(n.tag_name().name(), "p" | "h"))
+            .map(|p| super::doc::spans_text(&odf_spans(p, styles, OdfStyle::default(), None)))
+            .collect::<Vec<_>>()
+            .join(" ");
+        if text.trim().is_empty() {
+            continue;
+        }
+        if std::mem::take(&mut first) {
+            doc.blocks.push(Block::Rule);
+        }
+        doc.blocks.push(Block::Paragraph(vec![Span::plain(format!(
+            "[{mark}] {}",
+            text.trim()
+        ))]));
+    }
 }
 
 fn odf_title(pkg: &mut Package) -> Result<Option<String>, Error> {
@@ -735,7 +837,9 @@ fn odf_blocks(
                 depth.saturating_add(1),
                 attr(c, "style-name").or(list),
             ),
-            "list-item" | "list-header" | "section" | "deletion" => {
+            "list-item" | "list-header" | "section" | "numbered-paragraph" | "index-body"
+            | "index-title" | "table-of-content" | "illustration-index" | "table-index"
+            | "alphabetical-index" | "user-index" | "object-index" | "bibliography" => {
                 odf_blocks(c, styles, lists, doc, depth, list)
             }
             "table" => {
@@ -747,8 +851,14 @@ fn odf_blocks(
                             .filter(|n| {
                                 matches!(n.tag_name().name(), "table-cell" | "covered-table-cell")
                             })
-                            .map(|cell| {
-                                cell.children()
+                            .flat_map(|cell| {
+                                // Neighbouring equal cells are stored once.
+                                let repeat = attr(cell, "number-columns-repeated")
+                                    .and_then(|n| n.parse::<usize>().ok())
+                                    .unwrap_or(1)
+                                    .clamp(1, 64);
+                                let text = cell
+                                    .children()
                                     .filter(Node::is_element)
                                     .map(|p| {
                                         super::doc::spans_text(&odf_spans(
@@ -759,7 +869,8 @@ fn odf_blocks(
                                         ))
                                     })
                                     .collect::<Vec<_>>()
-                                    .join("\n")
+                                    .join("\n");
+                                std::iter::repeat_n(text, repeat)
                             })
                             .collect()
                     })
@@ -820,9 +931,16 @@ fn odf_spans(
                 out.extend(odf_spans(c, styles, base, href));
                 continue;
             }
+            // The note itself is listed after the text.
+            "note" => format!(
+                "[{}]",
+                child(c, "note-citation")
+                    .and_then(|n| n.text())
+                    .unwrap_or("*")
+            ),
             // A picture's title and description are not part of the text.
-            "note" | "annotation" | "bookmark" | "bookmark-start" | "bookmark-end" | "title"
-            | "desc" | "binary-data" => continue,
+            "annotation" | "bookmark" | "bookmark-start" | "bookmark-end" | "title" | "desc"
+            | "binary-data" => continue,
             _ => {
                 out.extend(odf_spans(c, styles, base, link));
                 continue;
@@ -886,6 +1004,10 @@ pub(crate) fn read_pptx(bytes: Vec<u8>, notes: bool) -> Result<Doc, Error> {
                 .find(|n| n.tag_name().name() == "ph")
                 .and_then(|p| attr(p, "type"))
                 .unwrap_or("");
+            // Slide numbers, dates and footers repeat on every slide.
+            if matches!(ph, "sldNum" | "dt" | "ftr") {
+                continue;
+            }
             if shape.tag_name().name() == "graphicFrame" {
                 if let Some(tbl) = shape.descendants().find(|n| n.tag_name().name() == "tbl") {
                     let rows: Vec<Vec<String>> = tbl
@@ -1055,9 +1177,26 @@ pub(crate) fn read_odp(bytes: Vec<u8>, notes: bool) -> Result<Doc, Error> {
         let mut title = String::new();
         let mut body = Doc::default();
         // Frames inside groups count too; those of the notes page do not.
+        // Words typed into drawn shapes count as well as those in text boxes.
         for frame in page.descendants().filter(|n| {
-            n.tag_name().name() == "frame" && !n.ancestors().any(|a| a.tag_name().name() == "notes")
+            matches!(
+                n.tag_name().name(),
+                "frame"
+                    | "custom-shape"
+                    | "rect"
+                    | "ellipse"
+                    | "circle"
+                    | "polygon"
+                    | "regular-polygon"
+                    | "path"
+                    | "caption"
+                    | "connector"
+            ) && !n.ancestors().any(|a| a.tag_name().name() == "notes")
         }) {
+            if frame.tag_name().name() != "frame" {
+                odf_blocks(frame, &styles, &lists, &mut body, 0, None);
+                continue;
+            }
             let class = frame
                 .attributes()
                 .find(|a| a.name() == "class")
@@ -1273,6 +1412,9 @@ pub(crate) fn write_docx(doc: &Doc) -> Result<Vec<u8>, Error> {
     let mut links: Vec<String> = Vec::new();
     let mut media = Media::default();
     let mut body = String::new();
+    // Numbered lists seen so far; each separate one counts from the start.
+    let mut numbered_lists = 0usize;
+    let mut in_numbered = false;
     let spans_xml = |spans: &[Span], links: &mut Vec<String>| {
         let mut out = String::new();
         for span in spans {
@@ -1292,6 +1434,16 @@ pub(crate) fn write_docx(doc: &Doc) -> Result<Vec<u8>, Error> {
     };
     for block in &doc.blocks {
         match block {
+            Block::Item(true, ..) if !in_numbered => {
+                in_numbered = true;
+                numbered_lists += 1;
+            }
+            // Bullets nested in a numbered list don't end it.
+            Block::Item(false, level, _) if *level > 0 => {}
+            Block::Item(true, ..) => {}
+            _ => in_numbered = false,
+        }
+        match block {
             Block::Heading(level, s) => body.push_str(&format!(
                 "<w:p><w:pPr><w:pStyle w:val=\"Heading{}\"/></w:pPr>{}</w:p>",
                 level.clamp(&1, &6),
@@ -1302,7 +1454,7 @@ pub(crate) fn write_docx(doc: &Doc) -> Result<Vec<u8>, Error> {
             }
             Block::Item(ordered, level, s) => body.push_str(&format!(
                 "<w:p><w:pPr><w:pStyle w:val=\"ListParagraph\"/><w:numPr><w:ilvl w:val=\"{level}\"/><w:numId w:val=\"{}\"/></w:numPr></w:pPr>{}</w:p>",
-                if *ordered { 2 } else { 1 },
+                if *ordered { numbered_lists + 1 } else { 1 },
                 spans_xml(s, &mut links)
             )),
             Block::Quote(s) => body.push_str(&format!(
@@ -1393,7 +1545,14 @@ pub(crate) fn write_docx(doc: &Doc) -> Result<Vec<u8>, Error> {
         }
         numbering.push_str("</w:abstractNum>");
     }
-    numbering.push_str("<w:num w:numId=\"1\"><w:abstractNumId w:val=\"1\"/></w:num><w:num w:numId=\"2\"><w:abstractNumId w:val=\"2\"/></w:num></w:numbering>");
+    numbering.push_str("<w:num w:numId=\"1\"><w:abstractNumId w:val=\"1\"/></w:num>");
+    for list in 0..numbered_lists.max(1) {
+        numbering.push_str(&format!(
+            "<w:num w:numId=\"{}\"><w:abstractNumId w:val=\"2\"/><w:lvlOverride w:ilvl=\"0\"><w:startOverride w:val=\"1\"/></w:lvlOverride></w:num>",
+            list + 2
+        ));
+    }
+    numbering.push_str("</w:numbering>");
     let title = escape_xml(&doc.inferred_title().unwrap_or_default());
     let core = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>{title}</dc:title></cp:coreProperties>"
@@ -1450,6 +1609,32 @@ impl Media {
     }
 }
 
+/// OpenDocument collapses runs of spaces, so all but a single space between
+/// words are written as space elements.
+fn odf_escape(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while !rest.is_empty() {
+        let words = rest.find(' ').unwrap_or(rest.len());
+        out.push_str(&escape_xml(&rest[..words]));
+        rest = &rest[words..];
+        let spaces = rest.len() - rest.trim_start_matches(' ').len();
+        if spaces == 0 {
+            continue;
+        }
+        let mut count = spaces;
+        if words > 0 && spaces < rest.len() {
+            out.push(' ');
+            count -= 1;
+        }
+        if count > 0 {
+            out.push_str(&format!("<text:s text:c=\"{count}\"/>"));
+        }
+        rest = &rest[spaces..];
+    }
+    out
+}
+
 pub(crate) fn write_odt(doc: &Doc) -> Result<Vec<u8>, Error> {
     let span_xml = |s: &Span| {
         let mut text = String::new();
@@ -1461,7 +1646,7 @@ pub(crate) fn write_odt(doc: &Doc) -> Result<Vec<u8>, Error> {
                 if j > 0 {
                     text.push_str("<text:tab/>");
                 }
-                text.push_str(&escape_xml(piece));
+                text.push_str(&odf_escape(piece));
             }
         }
         let style = match (s.bold, s.italic, s.code) {
@@ -1493,8 +1678,14 @@ pub(crate) fn write_odt(doc: &Doc) -> Result<Vec<u8>, Error> {
                 open.pop();
                 body.push_str("</text:list></text:list-item>");
             }
-            if open.len() == depth {
-                // Sibling item at the same depth.
+            // Bullets turning into numbers at one depth start a new list.
+            if open.len() == depth && open.last() != Some(ordered) {
+                open.pop();
+                body.push_str(if open.is_empty() {
+                    "</text:list>"
+                } else {
+                    "</text:list></text:list-item>"
+                });
             }
             while open.len() < depth {
                 // Every level names its style, so a numbered list nested in
@@ -1668,8 +1859,15 @@ pub(crate) fn write_odt(doc: &Doc) -> Result<Vec<u8>, Error> {
 }
 
 pub(crate) fn zip_error(e: zip::result::ZipError) -> Error {
+    use std::io::ErrorKind::{InvalidData, UnexpectedEof};
+    let damaged =
+        || Error::InvalidInput("This file is damaged or incomplete and can't be opened.".into());
     match e {
+        zip::result::ZipError::Io(io) if matches!(io.kind(), UnexpectedEof | InvalidData) => {
+            damaged()
+        }
         zip::result::ZipError::Io(io) => Error::Io(io),
+        zip::result::ZipError::InvalidArchive(_) => damaged(),
         other => Error::InvalidInput(format!("The archive could not be processed: {other}")),
     }
 }
@@ -1726,7 +1924,10 @@ pub(crate) fn extract_media(ctx: &Context, done: &mut FileToolCompleted) -> Resu
                         | "ogg"
                         | "webm"
                 );
+                // The preview picture of the document itself is not part of it.
                 (folder || lower.ends_with(".jpeg") || lower.ends_with(".png"))
+                    && !lower.starts_with("docprops/")
+                    && !lower.starts_with("thumbnails/")
                     && media_ext
                     && !n.ends_with('/')
             })
@@ -1746,20 +1947,11 @@ pub(crate) fn extract_media(ctx: &Context, done: &mut FileToolCompleted) -> Resu
                 continue;
             };
             let base = name.rsplit('/').next().unwrap_or(name);
-            let safe: String = base
-                .chars()
-                .map(|c| {
-                    if c.is_control() || matches!(c, '/' | '\\' | ':') {
-                        '_'
-                    } else {
-                        c
-                    }
-                })
-                .collect();
-            let safe = if safe.starts_with('.') || safe.is_empty() {
-                format!("media{safe}")
-            } else {
-                safe
+            let safe = match base.rsplit_once('.') {
+                Some((name, ext)) if !name.is_empty() => {
+                    format!("{}.{ext}", crate::naming::portable_stem(name))
+                }
+                _ => format!("media{base}"),
             };
             let mut candidate = safe.clone();
             let mut n = 1;
@@ -2052,5 +2244,55 @@ mod tests {
         assert!(matches!(&doc.blocks[2], Block::Item(false, 1, s) if s[0].text == "Hire"));
         assert!(matches!(&doc.blocks[3], Block::Quote(s) if s[0].text == "Notes: Say hello"));
         assert_eq!(read_pptx(bytes, false).unwrap().blocks.len(), 3);
+    }
+    #[test]
+    fn written_documents_keep_spaces_and_restart_numbering() {
+        let item = |text: &str| Block::Item(true, 0, vec![Span::plain(text)]);
+        let doc = Doc {
+            blocks: vec![
+                Block::Code("fn a() {\n    b();\n}".into()),
+                item("one"),
+                Block::Paragraph(vec![Span::plain("between")]),
+                item("again"),
+            ],
+            ..Doc::default()
+        };
+        let odt = read_odt(write_odt(&doc).unwrap()).unwrap();
+        assert!(
+            super::super::doc::to_text(&odt).contains("    b();"),
+            "{odt:?}"
+        );
+        let mut pkg = Package::open(write_docx(&doc).unwrap()).unwrap();
+        let body = pkg.text("word/document.xml").unwrap().unwrap();
+        assert!(body.contains("<w:numId w:val=\"2\"/>"));
+        assert!(body.contains("<w:numId w:val=\"3\"/>"));
+    }
+
+    #[test]
+    fn footnotes_equations_and_wrapped_rows_are_read() {
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, xml) in [
+            (
+                "word/document.xml",
+                "<document xmlns=\"urn:w\"><body><p><r><t>Claim</t><footnoteReference id=\"1\"/></r><oMath><r><t>x=1</t></r></oMath></p><tbl><sdt><sdtContent><tr><tc><p><r><t>a</t><br/><t>b</t></r></p></tc></tr></sdtContent></sdt></tbl></body></document>",
+            ),
+            (
+                "word/footnotes.xml",
+                "<footnotes xmlns=\"urn:w\"><footnote type=\"separator\" id=\"-1\"><p><r><t>-</t></r></p></footnote><footnote id=\"1\"><p><r><t>Source.</t></r></p></footnote></footnotes>",
+            ),
+        ] {
+            zip.start_file(name, zip_options(6)).unwrap();
+            zip.write_all(xml.as_bytes()).unwrap();
+        }
+        let doc = read_docx(zip.finish().unwrap().into_inner()).unwrap();
+        let text = super::super::doc::to_text(&doc);
+        for kept in ["Claim[1]x=1", "[1] Source."] {
+            assert!(text.contains(kept), "{kept} in {text}");
+        }
+        assert!(
+            doc.blocks
+                .contains(&Block::Table(vec![vec!["a\nb".into()]])),
+            "{doc:?}"
+        );
     }
 }

@@ -212,24 +212,25 @@ fn be32(data: &[u8], at: usize) -> Result<u32, Error> {
         .ok_or_else(|| invalid("Truncated image property."))
 }
 
-/// Read the primary item's properties from an AVIF or HEIF file.
-pub(crate) fn item_properties(file: &[u8]) -> Result<ItemProperties, Error> {
-    let meta = child(file, b"meta")?.ok_or_else(|| invalid("The image has no metadata box."))?;
-    let meta = meta
-        .get(4..)
-        .ok_or_else(|| invalid("Truncated metadata box."))?;
+/// A property box's type and body.
+type Property<'a> = ([u8; 4], &'a [u8]);
+fn primary_item(meta: &[u8]) -> Result<u32, Error> {
     let pitm = child(meta, b"pitm")?.ok_or_else(|| invalid("The image has no primary item."))?;
-    let primary = match pitm.first() {
-        Some(0) => u32::from(be16(pitm, 4)?),
-        Some(_) => be32(pitm, 4)?,
-        None => return Err(invalid("Truncated primary item.")),
-    };
+    match pitm.first() {
+        Some(0) => Ok(u32::from(be16(pitm, 4)?)),
+        Some(_) => be32(pitm, 4),
+        None => Err(invalid("Truncated primary item.")),
+    }
+}
+
+/// The properties an item is associated with, in the order listed.
+fn associated(meta: &[u8], item: u32) -> Result<Vec<Property<'_>>, Error> {
     let iprp = child(meta, b"iprp")?.ok_or_else(|| invalid("The image has no properties."))?;
     let ipco = child(iprp, b"ipco")?.ok_or_else(|| invalid("The image has no properties."))?;
     let properties: Vec<([u8; 4], &[u8])> = Boxes(ipco).collect::<Result<_, _>>()?;
-    let mut indices = Vec::new();
-    for item in Boxes(iprp) {
-        let (kind, body) = item?;
+    let mut found = Vec::new();
+    for entry in Boxes(iprp) {
+        let (kind, body) = entry?;
         if &kind != b"ipma" {
             continue;
         }
@@ -268,19 +269,30 @@ pub(crate) fn item_properties(file: &[u8]) -> Result<ItemProperties, Error> {
                     at += 1;
                     v
                 };
-                if id == primary && index > 0 {
-                    indices.push(usize::from(index) - 1);
+                if id == item && index > 0 {
+                    found.push(
+                        *properties
+                            .get(usize::from(index) - 1)
+                            .ok_or_else(|| invalid("The image refers to a missing property."))?,
+                    );
                 }
             }
         }
     }
+    Ok(found)
+}
+
+/// Read the primary item's properties from an AVIF or HEIF file.
+pub(crate) fn item_properties(file: &[u8]) -> Result<ItemProperties, Error> {
+    let meta = child(file, b"meta")?.ok_or_else(|| invalid("The image has no metadata box."))?;
+    let meta = meta
+        .get(4..)
+        .ok_or_else(|| invalid("Truncated metadata box."))?;
+    let primary = primary_item(meta)?;
     let mut result = ItemProperties::default();
     let mut aperture = None;
-    for index in indices {
-        let Some((kind, body)) = properties.get(index) else {
-            return Err(invalid("The image refers to a missing property."));
-        };
-        match kind {
+    for (kind, body) in associated(meta, primary)? {
+        match &kind {
             b"ispe" => {
                 result.width = be32(body, 4)?;
                 result.height = be32(body, 8)?;
@@ -293,7 +305,7 @@ pub(crate) fn item_properties(file: &[u8]) -> Result<ItemProperties, Error> {
                 _ => {}
             },
             // Read once the size is known; HEIF lists `clap` before `irot` and `imir`.
-            b"clap" if result.transforms.is_empty() => aperture = Some(*body),
+            b"clap" if result.transforms.is_empty() => aperture = Some(body),
             b"clap" => return Err(Error::Unsupported),
             b"irot" => result
                 .transforms
@@ -401,6 +413,16 @@ pub(crate) fn avif(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
     admit(properties.width, properties.height)?;
     items_within(bytes)?;
     let icc = properties.profile()?;
+    if let Some(tiles) = grid(bytes)? {
+        let (width, height) = properties.display_size();
+        return Ok(LazyDecoder {
+            width,
+            height,
+            alpha: tiles.alpha.is_some(),
+            icc,
+            decode: Box::new(move || Ok(properties.apply(tiles.assemble(&properties)?))),
+        });
+    }
     // Apple encoders label the alpha plane with the HEVC auxiliary URN,
     // which AV1 readers ignore; relabel it rather than drop transparency.
     let relabelled = standard_alpha(bytes)?;
@@ -428,79 +450,327 @@ pub(crate) fn avif(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
         alpha,
         icc,
         decode: Box::new(move || {
-            let decoder = avif_decode::Decoder::from_avif(&data)
-                .map_err(|_| invalid("The AVIF image could not be decoded."))?;
-            let image = match decoder
-                .to_image()
-                .map_err(|_| invalid("The AVIF image could not be decoded."))?
-            {
-                avif_decode::Image::Rgb8(i) => {
-                    let (w, h) = (i.width() as u32, i.height() as u32);
-                    let raw = i.pixels().flat_map(|p| [p.r, p.g, p.b]).collect();
-                    DynamicImage::ImageRgb8(
-                        RgbImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?,
-                    )
-                }
-                avif_decode::Image::Rgba8(i) => {
-                    let (w, h) = (i.width() as u32, i.height() as u32);
-                    let raw = i.pixels().flat_map(|p| [p.r, p.g, p.b, p.a]).collect();
-                    DynamicImage::ImageRgba8(
-                        RgbaImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?,
-                    )
-                }
-                avif_decode::Image::Rgb16(i) => {
-                    let (w, h) = (i.width() as u32, i.height() as u32);
-                    let raw = i
-                        .pixels()
-                        .flat_map(|p| [p.r, p.g, p.b].map(|v| eight(v, 16)))
-                        .collect();
-                    DynamicImage::ImageRgb8(
-                        RgbImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?,
-                    )
-                }
-                avif_decode::Image::Rgba16(i) => {
-                    let (w, h) = (i.width() as u32, i.height() as u32);
-                    let raw = i
-                        .pixels()
-                        .flat_map(|p| [p.r, p.g, p.b, p.a].map(|v| eight(v, 16)))
-                        .collect();
-                    DynamicImage::ImageRgba8(
-                        RgbaImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?,
-                    )
-                }
-                avif_decode::Image::Gray8(i) => {
-                    let (w, h) = (i.width() as u32, i.height() as u32);
-                    let raw = i
-                        .pixels()
-                        .flat_map(|p| {
-                            let v = p.value();
-                            [v, v, v]
-                        })
-                        .collect();
-                    DynamicImage::ImageRgb8(
-                        RgbImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?,
-                    )
-                }
-                avif_decode::Image::Gray16(i) => {
-                    let (w, h) = (i.width() as u32, i.height() as u32);
-                    let raw = i
-                        .pixels()
-                        .flat_map(|p| {
-                            let v = eight(p.value(), 16);
-                            [v, v, v]
-                        })
-                        .collect();
-                    DynamicImage::ImageRgb8(
-                        RgbImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?,
-                    )
-                }
-            };
+            let image = av1_pixels(&data)?;
             if (image.width(), image.height()) != (properties.width, properties.height) {
                 return Err(invalid("The AVIF image size differs from its header."));
             }
             Ok(properties.apply(image))
         }),
     })
+}
+
+/// Decodes a single-image AVIF to 8-bit RGB or RGBA.
+fn av1_pixels(data: &[u8]) -> Result<DynamicImage, Error> {
+    let failed = || invalid("The AVIF image could not be decoded.");
+    let decoder = avif_decode::Decoder::from_avif(data).map_err(|_| failed())?;
+    let image = match decoder.to_image().map_err(|_| failed())? {
+        avif_decode::Image::Rgb8(i) => {
+            let (w, h) = (i.width() as u32, i.height() as u32);
+            let raw = i.pixels().flat_map(|p| [p.r, p.g, p.b]).collect();
+            DynamicImage::ImageRgb8(RgbImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?)
+        }
+        avif_decode::Image::Rgba8(i) => {
+            let (w, h) = (i.width() as u32, i.height() as u32);
+            let raw = i.pixels().flat_map(|p| [p.r, p.g, p.b, p.a]).collect();
+            DynamicImage::ImageRgba8(RgbaImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?)
+        }
+        avif_decode::Image::Rgb16(i) => {
+            let (w, h) = (i.width() as u32, i.height() as u32);
+            let raw = i
+                .pixels()
+                .flat_map(|p| [p.r, p.g, p.b].map(|v| eight(v, 16)))
+                .collect();
+            DynamicImage::ImageRgb8(RgbImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?)
+        }
+        avif_decode::Image::Rgba16(i) => {
+            let (w, h) = (i.width() as u32, i.height() as u32);
+            let raw = i
+                .pixels()
+                .flat_map(|p| [p.r, p.g, p.b, p.a].map(|v| eight(v, 16)))
+                .collect();
+            DynamicImage::ImageRgba8(RgbaImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?)
+        }
+        avif_decode::Image::Gray8(i) => {
+            let (w, h) = (i.width() as u32, i.height() as u32);
+            let raw = i
+                .pixels()
+                .flat_map(|p| {
+                    let v = p.value();
+                    [v, v, v]
+                })
+                .collect();
+            DynamicImage::ImageRgb8(RgbImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?)
+        }
+        avif_decode::Image::Gray16(i) => {
+            let (w, h) = (i.width() as u32, i.height() as u32);
+            let raw = i
+                .pixels()
+                .flat_map(|p| {
+                    let v = eight(p.value(), 16);
+                    [v, v, v]
+                })
+                .collect();
+            DynamicImage::ImageRgb8(RgbImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?)
+        }
+    };
+    Ok(image)
+}
+
+// Tiled AVIF -------------------------------------------------------------------------
+
+/// A picture stored as a grid of separately coded tiles, as Apple devices
+/// store large AVIF images. Each tile is its AV1 stream.
+struct Grid {
+    columns: u32,
+    colour: Vec<Vec<u8>>,
+    alpha: Option<Vec<Vec<u8>>>,
+}
+impl Grid {
+    fn assemble(&self, properties: &ItemProperties) -> Result<DynamicImage, Error> {
+        let (width, height) = (properties.width, properties.height);
+        let colour = self.plane(&self.colour, width, height)?;
+        let Some(alpha) = &self.alpha else {
+            return Ok(DynamicImage::ImageRgb8(colour));
+        };
+        let alpha = self.plane(alpha, width, height)?;
+        Ok(DynamicImage::ImageRgba8(RgbaImage::from_fn(
+            width,
+            height,
+            |x, y| {
+                let [r, g, b] = colour.get_pixel(x, y).0;
+                image::Rgba([r, g, b, alpha.get_pixel(x, y).0[0]])
+            },
+        )))
+    }
+    fn plane(&self, tiles: &[Vec<u8>], width: u32, height: u32) -> Result<RgbImage, Error> {
+        let mut canvas = RgbImage::new(width, height);
+        let mut size = None;
+        for (index, stream) in tiles.iter().enumerate() {
+            // The container's size and depth are not read back; the decoder
+            // takes both, and the colour matrix, from the AV1 stream.
+            let tile =
+                av1_pixels(&avif_serialize::serialize_to_vec(stream, None, 1, 1, 8))?.into_rgb8();
+            let size = *size.get_or_insert(tile.dimensions());
+            let rows = tiles.len() as u32 / self.columns;
+            if tile.dimensions() != size
+                || u64::from(size.0) * u64::from(self.columns) < u64::from(width)
+                || u64::from(size.1) * u64::from(rows) < u64::from(height)
+            {
+                return Err(invalid("The image's tiles do not cover it."));
+            }
+            let index = index as u32;
+            image::imageops::replace(
+                &mut canvas,
+                &tile,
+                i64::from(index % self.columns) * i64::from(size.0),
+                i64::from(index / self.columns) * i64::from(size.1),
+            );
+        }
+        Ok(canvas)
+    }
+}
+
+/// An item's bytes, from the file or from the metadata box's own data.
+fn item_data(file: &[u8], meta: &[u8], item: u32) -> Result<Vec<u8>, Error> {
+    let incomplete = || invalid("The image is incomplete.");
+    let iloc = child(meta, b"iloc")?.ok_or_else(|| invalid("The image has no item locations."))?;
+    let version = *iloc.first().ok_or_else(incomplete)?;
+    let sizes = *iloc.get(4).ok_or_else(incomplete)?;
+    let more = *iloc.get(5).ok_or_else(incomplete)?;
+    let (offset_size, length_size, base_size) = (
+        usize::from(sizes >> 4),
+        usize::from(sizes & 15),
+        usize::from(more >> 4),
+    );
+    let index_size = if version >= 1 {
+        usize::from(more & 15)
+    } else {
+        0
+    };
+    let value = |at: usize, n: usize| -> Result<u64, Error> {
+        Ok(match n {
+            0 => 0,
+            4 => u64::from(be32(iloc, at)?),
+            8 => (u64::from(be32(iloc, at)?) << 32) | u64::from(be32(iloc, at + 4)?),
+            _ => return Err(invalid("Unsupported item location size.")),
+        })
+    };
+    let wide = version >= 2;
+    let count = if wide {
+        be32(iloc, 6)?
+    } else {
+        u32::from(be16(iloc, 6)?)
+    };
+    let mut at = if wide { 10 } else { 8 };
+    for _ in 0..count.min(100_000) {
+        let id = if wide {
+            be32(iloc, at)?
+        } else {
+            u32::from(be16(iloc, at)?)
+        };
+        at += if wide { 4 } else { 2 };
+        let method = if version >= 1 {
+            at += 2;
+            be16(iloc, at - 2)? & 15
+        } else {
+            0
+        };
+        at += 2;
+        let base = value(at, base_size)?;
+        at += base_size;
+        let extents = be16(iloc, at)?;
+        at += 2;
+        let source = match method {
+            0 => file,
+            1 => child(meta, b"idat")?.ok_or_else(incomplete)?,
+            _ => return Err(Error::Unsupported),
+        };
+        let mut data = Vec::new();
+        for _ in 0..extents {
+            at += index_size;
+            let offset = value(at, offset_size)?;
+            at += offset_size;
+            let length = value(at, length_size)?;
+            at += length_size;
+            if id != item {
+                continue;
+            }
+            let start = base.checked_add(offset).ok_or_else(incomplete)?;
+            let end = if length == 0 {
+                source.len() as u64
+            } else {
+                start.checked_add(length).ok_or_else(incomplete)?
+            };
+            data.extend_from_slice(
+                source
+                    .get(start as usize..end as usize)
+                    .ok_or_else(incomplete)?,
+            );
+            // Extents may repeat a range; the whole item still fits the file.
+            if data.len() > file.len() {
+                return Err(incomplete());
+            }
+        }
+        if id == item {
+            return Ok(data);
+        }
+    }
+    Err(incomplete())
+}
+
+/// The four-character type of every item.
+fn item_types(meta: &[u8]) -> Result<std::collections::HashMap<u32, [u8; 4]>, Error> {
+    let iinf = child(meta, b"iinf")?.ok_or_else(|| invalid("The image lists no items."))?;
+    let start = if iinf.first() == Some(&0) { 6 } else { 8 };
+    let mut types = std::collections::HashMap::new();
+    for entry in Boxes(iinf.get(start..).unwrap_or_default()) {
+        let (kind, body) = entry?;
+        let version = body.first().copied().unwrap_or(0);
+        if &kind != b"infe" || version < 2 {
+            continue;
+        }
+        let (id, at) = if version == 2 {
+            (u32::from(be16(body, 4)?), 8)
+        } else {
+            (be32(body, 4)?, 10)
+        };
+        if let Some(code) = body.get(at..at + 4) {
+            types.insert(id, code.try_into().unwrap());
+        }
+    }
+    Ok(types)
+}
+
+/// An item reference: its kind, the item it is from and those it points to.
+type Reference = ([u8; 4], u32, Vec<u32>);
+
+fn references(meta: &[u8]) -> Result<Vec<Reference>, Error> {
+    let Some(iref) = child(meta, b"iref")? else {
+        return Ok(Vec::new());
+    };
+    let wide = iref.first() != Some(&0);
+    let mut found = Vec::new();
+    for entry in Boxes(iref.get(4..).unwrap_or_default()) {
+        let (kind, body) = entry?;
+        let id = |at: usize| -> Result<u32, Error> {
+            if wide {
+                be32(body, at)
+            } else {
+                be16(body, at).map(u32::from)
+            }
+        };
+        let step = if wide { 4 } else { 2 };
+        let count = usize::from(be16(body, step)?);
+        let to = (0..count)
+            .map(|n| id(step + 2 + n * step))
+            .collect::<Result<Vec<_>, _>>()?;
+        found.push((kind, id(0)?, to));
+    }
+    Ok(found)
+}
+
+/// The tiles of a grid picture, or `None` when the picture is not tiled.
+fn grid(file: &[u8]) -> Result<Option<Grid>, Error> {
+    let Some(meta) = child(file, b"meta")? else {
+        return Ok(None);
+    };
+    let meta = meta.get(4..).unwrap_or_default();
+    let primary = primary_item(meta)?;
+    let types = item_types(meta)?;
+    if types.get(&primary) != Some(b"grid") {
+        return Ok(None);
+    }
+    let broken = || invalid("The image's tile layout could not be read.");
+    let layout = item_data(file, meta, primary)?;
+    let (rows, columns) = match layout.get(2..4) {
+        Some([r, c]) => (u32::from(*r) + 1, u32::from(*c) + 1),
+        _ => return Err(broken()),
+    };
+    let references = references(meta)?;
+    let mut total = 0usize;
+    let mut tiles = |of: u32| -> Result<Vec<Vec<u8>>, Error> {
+        let ids = references
+            .iter()
+            .find(|(kind, from, _)| kind == b"dimg" && *from == of)
+            .map(|(_, _, to)| to)
+            .filter(|to| to.len() == (rows * columns) as usize)
+            .ok_or_else(broken)?;
+        ids.iter()
+            .map(|id| {
+                if types.get(id) != Some(b"av01") {
+                    return Err(Error::Unsupported);
+                }
+                let data = item_data(file, meta, *id)?;
+                // Repeated tiles may not multiply the file's size.
+                total += data.len();
+                if total > file.len() {
+                    return Err(broken());
+                }
+                Ok(data)
+            })
+            .collect()
+    };
+    let colour = tiles(primary)?;
+    let mut alpha = None;
+    for (kind, from, to) in &references {
+        if kind != b"auxl" || !to.contains(&primary) {
+            continue;
+        }
+        let is_alpha = associated(meta, *from)?.iter().any(|(kind, body)| {
+            kind == b"auxC"
+                && body
+                    .get(4..)
+                    .is_some_and(|urn| urn.starts_with(HEVC_ALPHA) || urn.starts_with(AV1_ALPHA))
+        });
+        if is_alpha {
+            alpha = Some(tiles(*from)?);
+        }
+    }
+    Ok(Some(Grid {
+        columns,
+        colour,
+        alpha,
+    }))
 }
 
 // JPEG XL ----------------------------------------------------------------------------

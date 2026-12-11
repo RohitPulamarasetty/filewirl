@@ -28,6 +28,26 @@ pub(crate) fn safe_stem(value: &str) -> bool {
             .chars()
             .any(|c| c.is_control() || "/\\<>:\"|?*".contains(c))
 }
+/// A file name for a name that came from inside a document, such as a sheet
+/// name, usable on every system.
+pub(crate) fn portable_stem(value: &str) -> String {
+    let mut out = String::new();
+    for c in value.chars() {
+        if out.len() + c.len_utf8() > 200 {
+            break;
+        }
+        out.push(if c.is_control() || "/\\<>:\"|?*".contains(c) {
+            '_'
+        } else {
+            c
+        });
+    }
+    let mut out = out.trim_end_matches([' ', '.']).to_string();
+    if !safe_stem(&out) || out.starts_with('.') {
+        out.insert(0, '_');
+    }
+    out
+}
 fn expand(
     template: &str,
     mut token: impl FnMut(&str) -> Result<String, Error>,

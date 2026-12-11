@@ -12,11 +12,13 @@ use std::{
 };
 
 mod archive;
+mod clock;
 mod data;
 mod doc;
 mod document;
 pub use document::document_preview;
 mod gif_edit;
+mod html;
 mod media;
 mod media_preview;
 pub use media_preview::{MediaPreview, media_preview};
@@ -29,6 +31,7 @@ mod pdf_writer;
 mod picture;
 mod provenance;
 mod qr;
+mod reformat;
 #[cfg(test)]
 mod settings_tests;
 mod sheet;
@@ -400,6 +403,10 @@ fn sniff(head: &[u8], ext: &str) -> String {
             b"M4A " | b"M4B " => "m4a".into(),
             b"qt  " => "mov".into(),
             b"M4V " | b"M4VH" | b"M4VP" => "m4v".into(),
+            // Still pictures use the same container as MP4 video.
+            b"avif" | b"avis" => "avif".into(),
+            b"heic" | b"heix" | b"heim" | b"heis" | b"hevc" | b"hevx" => still(ext, "heic"),
+            b"mif1" | b"msf1" => still(ext, "heic"),
             _ if matches!(ext, "m4a" | "mov" | "m4v" | "3gp" | "mp4") => ext.into(),
             _ => "mp4".into(),
         };
@@ -421,19 +428,15 @@ fn sniff(head: &[u8], ext: &str) -> String {
             "mp3".into()
         };
     }
-    if starts(b"7z\xBC\xAF\x27\x1C") {
-        return "7z".into();
-    }
-    if starts(b"Rar!") {
-        return "rar".into();
-    }
-    if starts(b"BZh") {
-        return "bz2".into();
-    }
-    if starts(&[0xFD, b'7', b'z', b'X', b'Z', 0]) {
-        return "xz".into();
-    }
     ext.into()
+}
+
+/// The name a HEIF-family picture goes by, trusting its own extension.
+fn still(ext: &str, otherwise: &str) -> String {
+    match ext {
+        "heic" | "heif" | "avif" => ext.into(),
+        _ => otherwise.into(),
+    }
 }
 
 pub fn family(format: &str) -> FileFamily {
@@ -465,7 +468,7 @@ pub const OPEN_EXTENSIONS: &[&str] = &[
     "epub", "xlsx", "xlsm", "xlsb", "xls", "ods", "pptx", "pptm", "odp", "csv", "tsv", "json",
     "jsonl", "ndjson", "yaml", "yml", "toml", "xml", "zip", "tar", "gz", "tgz", "7z", "bz2", "xz",
     "mp3", "m4a", "aac", "wav", "flac", "ogg", "aiff", "aif", "caf", "mp4", "mov", "m4v", "mkv",
-    "webm", "3gp", "avi", "b64", "base64", "opus",
+    "webm", "3gp", "avi", "b64", "base64", "opus", "tbz2", "tbz", "txz", "xhtml",
 ];
 
 /// What each file tool reads and can save, for discovery. The engines check
@@ -512,7 +515,7 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         "video-split" | "video-merge" => (video::ENGINE_READS, video::JOIN_WRITES),
         "video-gif-edit" => (&["gif"], &["gif"]),
         "video-frames" => (video::ENGINE_READS, video::FRAME_WRITES),
-        "video-audio" => (&["mp4", "mov", "m4v", "mkv", "webm"], media::AUDIO_WRITES),
+        "video-audio" => (video::ENGINE_READS, media::AUDIO_WRITES),
         "file-report" => (&["any_regular_file"], &["csv", "txt", "json"]),
         "file-hashes" => (&["any_regular_file"], utilities::ALGORITHMS),
         "hash-verify" => (&["sha256", "sha512", "sha1", "md5", "txt"], &["txt"]),
@@ -622,9 +625,9 @@ pub fn run_file_tool(
         "text-encoding" => data::text_encoding(&ctx, &mut done)?,
         "base64" => data::base64(&ctx, &mut done)?,
         "archive-create" => archive::create(&ctx, &mut done)?,
-        "archive-extract" => archive::extract(&ctx, &mut done)?,
-        "archive-convert" => archive::convert(&ctx, &mut done)?,
-        "archive-test" => archive::test(&ctx, &mut done)?,
+        "archive-extract" => archive::extract(&ctx, &mut done).map_err(archive::explain)?,
+        "archive-convert" => archive::convert(&ctx, &mut done).map_err(archive::explain)?,
+        "archive-test" => archive::test(&ctx, &mut done).map_err(archive::explain)?,
         "document-convert" | "slides-convert" | "ebook-convert" => {
             document::convert(&ctx, &mut done)?
         }
@@ -890,13 +893,9 @@ pub(crate) fn stem(path: &Path) -> String {
 
 pub(crate) fn validate_name(name: Option<&str>) -> Result<(), Error> {
     let Some(name) = name else { return Ok(()) };
-    let bad = name.is_empty()
-        || name.len() > 240
-        || name.starts_with('.')
-        || name.chars().any(|c| {
-            c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
-        });
-    if bad {
+    // The same rules on every system, so a name made on a Mac also opens on
+    // Windows: no device names such as CON, no trailing dot or space.
+    if name.starts_with('.') || !crate::naming::safe_stem(name) {
         Err(Error::InvalidOptions(
             "Choose a file name without slashes, colons or other reserved characters.".into(),
         ))
@@ -943,6 +942,26 @@ mod tests {
         assert_eq!(sniff(b"%PDF-1.7", "txt"), "pdf");
         assert_eq!(sniff(b"fLaC", "wav"), "flac");
         assert_eq!(sniff(b"plain", "yml"), "yaml");
+        for (brand, ext, format) in [
+            (b"heic", "heic", "heic"),
+            (b"mif1", "heif", "heif"),
+            (b"mif1", "avif", "avif"),
+            (b"avif", "dat", "avif"),
+            (b"isom", "mp4", "mp4"),
+        ] {
+            let head = [b"\0\0\0\x18ftyp".as_slice(), brand].concat();
+            assert_eq!(sniff(&head, ext), format);
+            assert_eq!(
+                family(format),
+                if format == "mp4" {
+                    FileFamily::Video
+                } else {
+                    FileFamily::Image
+                }
+            );
+        }
+        assert!(validate_name(Some("CON")).is_err());
+        assert!(validate_name(Some("notes.")).is_err());
         assert_eq!(family("tar.gz"), FileFamily::Archive);
         assert_eq!(stem(Path::new("/a/b.tar.gz")), "b");
         assert!(validate_name(Some("a/b")).is_err());

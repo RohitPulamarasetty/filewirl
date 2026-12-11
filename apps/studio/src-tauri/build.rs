@@ -43,6 +43,7 @@ fn main() {
             "choose_watermark",
             "choose_output_directory",
             "clear_selection",
+            "keep_images",
             "run_job",
             "image_pdf_layout",
             "create_image_pdf",

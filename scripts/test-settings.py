@@ -689,6 +689,250 @@ def _():
     assert high <= fast, (high, fast)
 
 
+# ------------------------------------------------------- the remaining image settings
+def rgb(path):
+    return Image.open(path).convert("RGB")
+
+
+def mean(image):
+    from PIL import ImageStat
+
+    return sum(ImageStat.Stat(image).mean) / 3
+
+
+def spread(image):
+    from PIL import ImageStat
+
+    return sum(ImageStat.Stat(image).stddev) / 3
+
+
+def chroma(image):
+    from PIL import ImageStat
+
+    return ImageStat.Stat(image.convert("HSV")).mean[1]
+
+
+@check("images: exposure, contrast and saturation")
+def _():
+    base = src / "tones.png"
+    Image.merge("RGB", [Image.linear_gradient("L"), Image.new("L", (256, 256), 120), Image.new("L", (256, 256), 90)]).save(base)
+    plain = rgb(convert(base, "png"))
+    assert mean(rgb(convert(base, "png", "--exposure", "1"))) > mean(plain) + 20
+    assert mean(rgb(convert(base, "png", "--exposure=-1"))) < mean(plain) - 20
+    assert spread(rgb(convert(base, "png", "--contrast", "50"))) > spread(plain) + 3
+    assert spread(rgb(convert(base, "png", "--contrast=-50"))) < spread(plain) - 3
+    assert chroma(rgb(convert(base, "png", "--saturation", "50"))) > chroma(plain) + 5
+    assert chroma(rgb(convert(base, "png", "--saturation=-100"))) < 2
+
+
+@check("images: sharpen, noise reduction and auto levels")
+def _():
+    noise = src / "grain.png"
+    Image.effect_noise((200, 200), 25).convert("RGB").save(noise)
+    plain = spread(rgb(convert(noise, "png")))
+    assert spread(rgb(convert(noise, "png", "--denoise", "80"))) < plain * 0.9
+    assert spread(rgb(convert(noise, "png", "--sharpen", "80"))) > plain * 1.1
+    flat = src / "flat.png"
+    Image.linear_gradient("L").point(lambda v: 90 + v // 4).convert("RGB").save(flat)
+    low, high = rgb(convert(flat, "png", "--auto-levels")).convert("L").getextrema()
+    assert low < 15 and high > 240, (low, high)
+
+
+@check("images: flips, percentage, enlargement, exact size")
+def _():
+    p = picture("f.png")
+    assert blue(corner(rgb(convert(p, "png", "--flip-horizontal")), 0.75, 0.2))
+    assert blue(corner(rgb(convert(p, "png", "--flip-vertical")), 0.25, 0.8))
+    assert Image.open(convert(p, "png", "--resize-percent", "50")).size == (400, 300)
+    assert Image.open(convert(p, "png", "--width", "1600")).size == (800, 600), "enlarged without asking"
+    assert Image.open(convert(p, "png", "--width", "1600", "--allow-upscale")).size == (1600, 1200)
+    assert Image.open(convert(p, "png", "--width", "300", "--height", "300", "--exact-size")).size == (300, 300)
+
+
+@check("images: transparency, canvas placement, WebP and names")
+def _():
+    clear = src / "clear.png"
+    Image.new("RGBA", (40, 40), (0, 0, 0, 0)).save(clear)
+    assert rgb(convert(clear, "jpg", "--background", "00ff00")).getpixel((20, 20))[1] > 240
+    p = picture("n.png")
+    boxed = rgb(convert(p, "png", "--canvas", "1000x800", "--canvas-anchor", "top_left", "--canvas-background", "00ff00"))
+    assert boxed.getpixel((990, 790)) == (0, 255, 0) and blue(boxed.getpixel((5, 5)))
+    photo = src / "photo.png"
+    Image.effect_noise((600, 400), 70).convert("RGB").save(photo)
+    assert convert(photo, "webp", "--webp-lossy", "--quality", "20").stat().st_size < convert(photo, "webp", "--webp-lossy", "--quality", "95").stat().st_size
+    named = convert(p, "jpg", "--name-template", "{name}-{width}x{height}-{n}", "--start-number", "7")
+    assert named.name == "n-800x600-7.jpg", named.name
+    logo = src / "logo.png"
+    Image.new("RGB", (100, 100), (0, 255, 0)).save(logo)
+    stamped = rgb(convert(p, "png", "--watermark-image", logo, "--watermark-image-width", "100", "--watermark-image-opacity", "100", "--watermark-image-anchor", "bottom_right", "--watermark-image-margin", "0"))
+    assert stamped.getpixel((790, 590)) == (0, 255, 0), stamped.getpixel((790, 590))
+
+
+@check("images: kept metadata groups")
+def _():
+    exif = Image.Exif()
+    exif[0x010F] = "Maker"
+    exif[0x013B] = "Author"
+    exif[0x8825] = {1: "N", 2: (51.0, 30.0, 0.0)}
+    exif[0x8769] = {0x9003: "2020:01:02 03:04:05"}
+    j = src / "gps.jpg"
+    Image.new("RGB", (64, 64)).save(j, exif=exif)
+    def kept(*flags):
+        e = Image.open(convert(j, "jpg", *flags)).getexif()
+        return (bool(e.get(0x010F)), bool(e.get(0x013B)), bool(e.get_ifd(0x8825)), bool(e.get_ifd(0x8769).get(0x9003)))
+    assert kept() == (False, False, False, False), kept()
+    assert kept("--keep-camera") == (True, False, False, False)
+    assert kept("--keep-gps") == (False, False, True, False)
+    assert kept("--keep-capture-time") == (False, False, False, True)
+
+
+@check("palette: colour count and values")
+def _():
+    two = src / "two.png"
+    img = Image.new("RGB", (100, 100), (255, 0, 0))
+    ImageDraw.Draw(img).rectangle([0, 0, 99, 29], fill=(0, 0, 255))
+    img.save(two)
+    done = engine("palette", two, "--colours", "2")
+    assert done.returncode == 0, done.stderr
+    text = done.stdout.upper()
+    assert "FF0000" in text.replace("#", "") or "255" in text, text
+
+
+@check("combine: layout, spacing, background, columns, format, name")
+def _():
+    a, b, c = [picture(f"k{i}.png", (200, 100)) for i in range(3)]
+    def combine(**o):
+        return run("combine-images", a, b, c, "--options", json.dumps(o))[0]
+    assert Image.open(combine(layout="row", gap=0, padding=0)).size == (600, 100)
+    assert Image.open(combine(layout="column", gap=0, padding=0)).size == (200, 300)
+    spaced = rgb(combine(layout="row", gap=10, padding=5, background=[0, 255, 0, 255]))
+    assert spaced.size == (630, 110) and spaced.getpixel((2, 2)) == (0, 255, 0), spaced.size
+    grid = Image.open(combine(layout="grid", columns=2, gap=0, padding=0, size=100))
+    assert grid.size == (200, 200), grid.size
+    bare = Image.open(combine(layout="row", gap=0, padding=0))
+    labelled = Image.open(combine(layout="row", gap=0, padding=0, labels=True))
+    assert labelled.height > bare.height, "no room was made for labels"
+    named = combine(format="jpeg", name="sheet")
+    assert named.name == "sheet.jpg" and Image.open(named).format == "JPEG", named.name
+
+
+@check("split: grid, tile size, format and folder name")
+def _():
+    p = picture("sp.png", (500, 300))
+    def split(**o):
+        made = run("split-image", p, "--options", json.dumps(o))[0]
+        return made, tree(made)
+    _, tiles = split(mode="grid", columns=5, rows=3)
+    assert len(tiles) == 15 and all(Image.open(t).size == (100, 100) for t in tiles)
+    folder, tiles = split(mode="size", tile_width=200, tile_height=200, format="jpeg", name="cut")
+    sizes = sorted(Image.open(t).size for t in tiles)
+    assert folder.name == "cut" and len(tiles) == 6 and sizes[0] == (100, 100) and sizes[-1] == (200, 200), (folder.name, sizes)
+    assert all(Image.open(t).format == "JPEG" for t in tiles)
+
+
+# ------------------------------------------------- tools whose settings had no check
+@check("pdf-text: format, pages and password")
+def _():
+    d = text_pdf("words.pdf", 3)
+    plain = one("pdf-text", [d], "txt").read_text()
+    assert "Word1" in plain and "Word3" in plain
+    only = one("pdf-text", [d], "txt", pages="2").read_text()
+    assert "Word2" in only and "Word1" not in only, only[:200]
+    data = json.loads(one("pdf-text", [d], "json").read_text())
+    assert "Word3" in json.dumps(data)
+    assert one("pdf-text", [d], "md").suffix == ".md"
+    locked = pdf("protect", [d], "--new-password", "pw12345")
+    assert "Word1" in one("pdf-text", [locked], "txt", password="pw12345").read_text()
+
+
+def epub(name="b.epub"):
+    path = src / name
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("mimetype", "application/epub+zip")
+        z.writestr("META-INF/container.xml", '<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+        z.writestr("c.opf", '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Book</dc:title><dc:identifier id="i">x</dc:identifier></metadata><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>')
+        z.writestr("a.xhtml", '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>A</title></head><body><h1>Chapter</h1><p>Booktext</p></body></html>')
+    return path
+
+
+@check("ebook-convert: page size, line endings and combine")
+def _():
+    b = epub()
+    assert page_size(one("ebook-convert", [b], "pdf", page="letter")) == (612, 792)
+    assert b"\r\n" in one("ebook-convert", [b], "txt", line_endings="crlf").read_bytes()
+    joined = tool("ebook-convert", [b, epub("b2.epub")], "txt", combine=True)
+    assert len(joined) == 1 and joined[0].read_text().count("Booktext") == 2
+
+
+@check("office-media: pictures come out unchanged")
+def _():
+    shot = picture("inside.png", (64, 48))
+    doc = src / "with.docx"
+    with zipfile.ZipFile(doc, "w") as z:
+        z.writestr("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/></Types>')
+        z.writestr("word/document.xml", '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>hi</w:t></w:r></w:p></w:body></w:document>')
+        z.writestr("word/media/image1.png", shot.read_bytes())
+    got = tree(one("office-media", [doc]))
+    assert [p.read_bytes() for p in got] == [shot.read_bytes()], got
+
+
+@check("sheet-merge: every sheet and value")
+def _():
+    a = write("left.csv", "id,code\n007,1.50\n")
+    b = write("right.csv", "x\n12345678901234567890\n")
+    book = openpyxl.load_workbook(one("sheet-merge", [a, b], "xlsx"))
+    assert len(book.sheetnames) == 2, book.sheetnames
+    values = [str(c.value) for sheet in book for row in sheet.iter_rows() for c in row]
+    assert "007" in values and "12345678901234567890" in values, values
+
+
+@check("base64: round trip")
+def _():
+    blob = write("raw.bin", bytes(range(256)) * 100)
+    text = one("base64", [blob], "txt")
+    import base64 as b64
+
+    assert b64.b64decode(text.read_text()) == blob.read_bytes()
+    back = one("base64", [text], "decoded")
+    assert back.read_bytes() == blob.read_bytes(), back.name
+
+
+@check("archive-test: good and damaged")
+def _():
+    good = src / "good.zip"
+    with zipfile.ZipFile(good, "w", zipfile.ZIP_STORED) as z:
+        z.writestr("a.txt", "A" * 5000)
+    assert one("archive-test", [good]).exists()
+    broken = bytearray(good.read_bytes())
+    broken[200] ^= 0xFF
+    done = engine("tool", "archive-test", write("bad.zip", bytes(broken)), "--output-dir", Path(tempfile.mkdtemp(dir=work)))
+    report = done.stdout + done.stderr
+    assert done.returncode != 0 or "damag" in report.lower(), report[-300:]
+
+
+@check("checksum, hash-verify, file-compare and file-report")
+def _():
+    a = write("one.txt", "same\nline\n")
+    b = write("two.txt", "same\nother\n")
+    digest = hashlib.sha256(a.read_bytes()).hexdigest()
+    assert digest in engine("checksum", a).stdout.lower()
+    good = write("good.sha256", f"{digest}  one.txt\n")
+    report = one("hash-verify", [good, a]).read_text().lower()
+    assert "ok" in report or "match" in report, report
+    wrong = write("wrong.sha256", f"{'0' * 64}  one.txt\n")
+    done = engine("tool", "hash-verify", wrong, a, "--output-dir", Path(tempfile.mkdtemp(dir=work)))
+    out = (done.stdout + done.stderr).lower()
+    assert done.returncode != 0 or "0 of 1 file matched" in out, out
+    same = one("file-compare", [a, a]).read_text().lower()
+    differ = one("file-compare", [a, b]).read_text().lower()
+    assert "identical" in same and "other" in differ, (same, differ)
+    disguised = write("really-png.jpg", picture("src.png").read_bytes())
+    rows = json.loads(one("file-report", [a, disguised], "json").read_text())
+    flat = json.dumps(rows).lower()
+    assert digest in flat and "png" in flat, flat[:300]
+    assert one("file-report", [a], "csv").read_text().count("\n") >= 2
+
+
 def main():
     failed = []
     for name, function in CHECKS:

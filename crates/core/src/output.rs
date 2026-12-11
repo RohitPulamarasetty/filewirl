@@ -48,10 +48,11 @@ pub(crate) fn commit_staged(
     let stem = custom_stem
         .or_else(|| input.file_stem())
         .ok_or_else(|| Error::InvalidInput("The file needs a name.".into()))?;
+    let stem = fitting(stem);
     publishable(stage.path(), 0o644)?;
     for attempt in 0..10_000 {
         cancel.check()?;
-        let mut name = OsString::from(stem);
+        let mut name = stem.clone();
         if attempt > 0 {
             name.push(format!("-{attempt}"))
         }
@@ -64,6 +65,19 @@ pub(crate) fn commit_staged(
                     || fs::symlink_metadata(&candidate).is_ok() =>
             {
                 stage = error.file;
+            }
+            Err(error) if no_exclusive_rename(&error.error) => {
+                match claim_file(error.file.path(), &candidate) {
+                    Ok(()) => {
+                        // The staged name is gone; nothing is left to clean up.
+                        let _ = error.file.keep();
+                        return Ok(candidate);
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                        stage = error.file;
+                    }
+                    Err(e) => return Err(Error::Io(e)),
+                }
             }
             Err(error) => return Err(Error::Io(error.error)),
         }
@@ -86,14 +100,15 @@ pub(crate) fn commit_directory(
         ));
     }
     publishable(stage.path(), 0o755)?;
+    let stem = fitting(stem);
     for attempt in 0..10_000 {
         cancel.check()?;
-        let mut name = OsString::from(stem);
+        let mut name = stem.clone();
         if attempt > 0 {
             name.push(format!("-{attempt}"));
         }
         let candidate = directory.join(name);
-        match rename_directory_exclusive(stage.path(), &candidate) {
+        match rename_exclusive(stage.path(), &candidate) {
             Ok(()) => {
                 let _old_name = stage.keep();
                 return Ok(candidate);
@@ -107,6 +122,21 @@ pub(crate) fn commit_directory(
     Err(Error::CollisionLimit)
 }
 
+/// File systems stop at 255 bytes (or characters) for a name, so a very long
+/// one is shortened, leaving room for a number and an extension.
+fn fitting(stem: &std::ffi::OsStr) -> OsString {
+    match stem.to_str() {
+        Some(text) if text.len() > 230 => {
+            let mut end = 230;
+            while !text.is_char_boundary(end) {
+                end -= 1;
+            }
+            text[..end].trim_end_matches([' ', '.']).into()
+        }
+        _ => stem.to_owned(),
+    }
+}
+
 /// Stages are private while they are written. A published output gets the
 /// ordinary permissions of a document the person saved themselves.
 #[cfg(unix)]
@@ -118,6 +148,70 @@ fn publishable(path: &Path, mode: u32) -> Result<(), Error> {
 #[cfg(not(unix))]
 fn publishable(_path: &Path, _mode: u32) -> Result<(), Error> {
     Ok(())
+}
+
+/// How many files a staging folder holds. macOS keeps extra attributes in
+/// `._name` companions on exFAT and FAT drives; they are not results.
+pub(crate) fn staged_count(folder: &Path) -> std::io::Result<usize> {
+    let mut count = 0;
+    for entry in fs::read_dir(folder)? {
+        if !entry?.file_name().to_string_lossy().starts_with("._") {
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+/// Rename a file or folder without ever replacing what is at `destination`.
+pub(crate) fn rename_exclusive(source: &Path, destination: &Path) -> std::io::Result<()> {
+    match rename_directory_exclusive(source, destination) {
+        Err(error) if no_exclusive_rename(&error) => {
+            if fs::symlink_metadata(source)?.is_dir() {
+                claim_directory(source, destination)
+            } else {
+                claim_file(source, destination)
+            }
+        }
+        result => result,
+    }
+}
+
+/// exFAT and FAT drives (most memory cards and USB sticks) and some network
+/// shares cannot rename "only if the name is free" in one step.
+fn no_exclusive_rename(error: &std::io::Error) -> bool {
+    #[cfg(unix)]
+    let refused = matches!(
+        error.raw_os_error(),
+        Some(code) if code == libc::ENOTSUP
+            || code == libc::EOPNOTSUPP
+            || code == libc::ENOSYS
+            || code == libc::EINVAL
+    );
+    #[cfg(not(unix))]
+    let refused = false;
+    refused || error.kind() == std::io::ErrorKind::Unsupported
+}
+
+/// On those drives: take the name with an exclusive create, which every file
+/// system honours, then move the finished file onto our own empty placeholder.
+fn claim_file(source: &Path, destination: &Path) -> std::io::Result<()> {
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(destination)?;
+    fs::rename(source, destination).inspect_err(|_| {
+        let _ = fs::remove_file(destination);
+    })
+}
+
+fn claim_directory(source: &Path, destination: &Path) -> std::io::Result<()> {
+    fs::create_dir(destination)?;
+    // Windows cannot rename onto a folder, even an empty one.
+    #[cfg(windows)]
+    fs::remove_dir(destination)?;
+    fs::rename(source, destination).inspect_err(|_| {
+        let _ = fs::remove_dir(destination);
+    })
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -210,9 +304,42 @@ mod tests {
         );
         assert_eq!(fs::read(&input).unwrap(), b"source");
     }
-}
 
-/// Rename a file without ever replacing whatever is at `destination`.
-pub(crate) fn rename_exclusive(source: &Path, destination: &Path) -> std::io::Result<()> {
-    rename_directory_exclusive(source, destination)
+    #[test]
+    fn very_long_names_are_shortened() {
+        let folder = tempfile::tempdir().unwrap();
+        let input = folder.path().join(format!("{}.png", "é".repeat(120)));
+        let cancel = Cancellation::default();
+        let name = std::ffi::OsString::from(format!("{} converted", "é".repeat(120)));
+        let first = commit(b"a", &input, folder.path(), "webp", Some(&name), &cancel).unwrap();
+        let second = commit(b"b", &input, folder.path(), "webp", Some(&name), &cancel).unwrap();
+        assert!(second.file_name().unwrap().len() <= 255 && first != second);
+    }
+
+    #[test]
+    fn drives_without_exclusive_rename_still_never_replace() {
+        let folder = tempfile::tempdir().unwrap();
+        let [source, taken, free] = ["new", "taken", "free"].map(|n| folder.path().join(n));
+        fs::write(&source, b"new").unwrap();
+        fs::write(&taken, b"mine").unwrap();
+        let error = claim_file(&source, &taken).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&taken).unwrap(), b"mine");
+        claim_file(&source, &free).unwrap();
+        assert_eq!(fs::read(&free).unwrap(), b"new");
+        assert!(!source.exists());
+
+        let [staged, full, empty] = ["staged", "full", "empty"].map(|n| folder.path().join(n));
+        fs::create_dir(&staged).unwrap();
+        fs::write(staged.join("part"), b"part").unwrap();
+        fs::create_dir(&full).unwrap();
+        fs::create_dir(&empty).unwrap();
+        for existing in [&full, &empty] {
+            let error = claim_directory(&staged, existing).unwrap_err();
+            assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+        }
+        let published = folder.path().join("published");
+        claim_directory(&staged, &published).unwrap();
+        assert_eq!(fs::read(published.join("part")).unwrap(), b"part");
+    }
 }

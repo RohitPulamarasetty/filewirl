@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 
 const MARKER: &str = "Added by Filewirl Studio settings";
 const NAME: &str = "Quick actions with Filewirl";
+/// What Studio reads, for "Open With". Matches linux/filewirl.desktop.
+const MIME_TYPES: &str = "image/png;image/jpeg;image/webp;image/gif;image/bmp;image/tiff;image/vnd.microsoft.icon;image/avif;image/jp2;image/jxl;image/svg+xml;application/pdf;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;application/rtf;text/markdown;text/plain;text/html;application/epub+zip;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.oasis.opendocument.presentation;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.ms-excel;application/vnd.oasis.opendocument.spreadsheet;text/csv;text/tab-separated-values;application/json;application/yaml;application/toml;application/xml;application/zip;application/x-7z-compressed;application/x-tar;application/x-compressed-tar;application/x-bzip-compressed-tar;application/x-xz-compressed-tar;application/gzip;application/x-bzip2;application/x-xz;audio/mpeg;audio/mp4;audio/aac;audio/x-wav;audio/flac;audio/ogg;audio/x-aiff;audio/x-caf;video/mp4;video/quicktime;video/x-matroska;video/webm;video/x-msvideo;video/3gpp;";
 
 /// A single-quoted shell word.
 fn shell_quote(text: &str) -> String {
@@ -52,7 +54,7 @@ fn entries(program: &str, appimage: bool) -> Vec<(PathBuf, String)> {
         entries.push((
             PathBuf::from("applications/filewirl-user.desktop"),
             format!(
-                "# {MARKER}\n[Desktop Entry]\nType=Application\nName=Filewirl Studio\nExec={exec} %F\nTerminal=false\nCategories=Utility;\nActions=wirl;\n\n[Desktop Action wirl]\nName={NAME}\nExec={exec} --wirl -- %F\n"
+                "# {MARKER}\n[Desktop Entry]\nType=Application\nName=Filewirl Studio\nExec={exec} %F\nTerminal=false\nCategories=Utility;\nMimeType={MIME_TYPES}\nActions=wirl;\n\n[Desktop Action wirl]\nName={NAME}\nExec={exec} --wirl -- %F\n"
             ),
         ));
     }
@@ -148,6 +150,12 @@ pub fn integration_set(enabled: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_packaged_and_added_entries_open_the_same_types() {
+        let packaged = include_str!("../linux/filewirl.desktop");
+        assert!(packaged.contains(&format!("\nMimeType={MIME_TYPES}\n")));
+    }
+
     #[test]
     fn adds_and_removes_only_its_own_files() {
         let data = tempfile::tempdir().unwrap();

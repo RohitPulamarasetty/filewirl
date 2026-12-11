@@ -823,7 +823,7 @@ pub(super) async fn run_file_tool(
         }
         let id = Uuid::new_v4().to_string();
         let name = file_name(&output.path);
-        inner.outputs.insert(id.clone(), output.path);
+        inner.remember_output(id.clone(), output.path);
         outputs.push(SavedOutput {
             id,
             name,

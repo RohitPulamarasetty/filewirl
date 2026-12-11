@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { imageInputs } from "./files";
+  import { isMac } from "./interfaceScale";
+  import { formatBytes } from "./pdfPages";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import OperationIcon from "./OperationIcon.svelte";
@@ -53,7 +56,7 @@
 </script>
 <section class="heading"><div><span class="heading-icon"><OperationIcon kind="pdf" size={36} /></span><h1 tabindex="-1">Images to PDF</h1><p>Arrange your images. Choose a page style. Save a new document.</p></div>{#if files.length}<div class="selection-bar"><span class="selection-count">{files.length} {files.length===1?"image":"images"} selected</span>{#if onclear}<button class="text-link" onclick={onclear} disabled={busy}>Clear</button>{/if}<button class="choose" onclick={()=>onchoose(true)} disabled={busy}>+ Add images</button></div>{/if}</section>
 {#if !files.length}
-  <DropStart icon="pdf" title="Drop images here" label="Choose images" {hovering} note="One document from any mix of JPEG, PNG, WebP, TIFF, BMP, ICO, GIF and SVG.">
+  <DropStart icon="pdf" title="Drop images here" label="Choose images" {hovering} note={`One document from any mix of ${imageInputs(isMac).join(", ")}.`}>
     {#snippet actions()}<button class="choose" onclick={()=>onchoose(false)}>Choose images</button>{/snippet}
   </DropStart>
 {:else}
@@ -106,7 +109,7 @@
       {#if layoutError}<p class="error" role="alert">{layoutError}</p>{/if}
       <button class="run" bind:this={makeButton} disabled={!valid||busy} onclick={make}>{busy?"Creating PDF…":separate?"Create individual PDFs":"Create PDF"}</button>
       {#if busy}<button class="cancel" onclick={cancel}>Cancel operation</button>{/if}
-      {#if saved}<div class="pdf-saved"><strong>{saved.name}</strong>{#if savedSignature!==signature}<p>Saved with earlier settings. Create another PDF to apply your changes.</p>{/if}<p>{saved.pages} page{saved.pages===1?"":"s"} · {new Intl.NumberFormat().format(saved.bytes)} bytes · {saved.files} PDF{saved.files===1?"":"s"}</p><button onclick={()=>access("open_result")}>{saved.directory?"Open folder":"Open PDF"}</button><button onclick={()=>access("reveal_result")}>Reveal</button></div>{/if}
+      {#if saved}<div class="pdf-saved"><strong>{saved.name}</strong>{#if savedSignature!==signature}<p>Saved with earlier settings. Create another PDF to apply your changes.</p>{/if}<p>{saved.pages} page{saved.pages===1?"":"s"} · {formatBytes(saved.bytes)} · {saved.files} PDF{saved.files===1?"":"s"}</p><button onclick={()=>access("open_result")}>{saved.directory?"Open folder":"Open PDF"}</button><button onclick={()=>access("reveal_result")}>Show in folder</button></div>{/if}
     </section>
   </div>
 {/if}

@@ -2,7 +2,7 @@ use filewirl_core::{Cancellation, Format, Options};
 use serde::Deserialize;
 use std::{
     collections::HashMap,
-    io::{Read, Write},
+    io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
@@ -136,6 +136,10 @@ struct Event<T> {
     completed_frames: Option<u16>,
     total_frames: Option<u16>,
 }
+
+/// One reply line holds at most a 20 MiB preview as base64. Progress lines add
+/// up without limit on long jobs, so only the line is bounded.
+const MAX_REPLY_LINE: u64 = 32 * 1024 * 1024;
 
 fn engine_candidates(executable: &Path) -> Vec<PathBuf> {
     let paths = vec![executable.with_file_name(if cfg!(windows) {
@@ -555,7 +559,7 @@ fn run_worker<T: serde::de::DeserializeOwned>(
         .stderr(Stdio::null())
         .spawn()
         .map_err(|_| plain("The bundled processing engine could not start.".into()))?;
-    let mut stdout = child.stdout.take().unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
     let mut stdin = child.stdin.take().unwrap();
     let id = child.id();
     let flag = cancel_file.clone();
@@ -570,40 +574,41 @@ fn run_worker<T: serde::de::DeserializeOwned>(
         serde_json::to_writer(&mut stdin, &request).map_err(|e| plain(e.to_string()))?;
         stdin.flush().map_err(|e| plain(e.to_string()))?;
         drop(stdin);
-        let mut pending = Vec::new();
-        let mut total = 0;
+        let mut line = Vec::new();
         let mut completed = None;
         let mut failure = None;
-        let mut chunk = [0; 4096];
         loop {
-            let count = stdout.read(&mut chunk).map_err(|e| plain(e.to_string()))?;
+            line.clear();
+            let count = (&mut stdout)
+                .take(MAX_REPLY_LINE + 1)
+                .read_until(b'\n', &mut line)
+                .map_err(|e| plain(e.to_string()))?;
             if count == 0 {
                 break;
             }
-            total += count;
-            if total > 262_144 {
+            if count as u64 > MAX_REPLY_LINE {
                 return Err(plain("The engine response exceeded its limit.".into()));
             }
-            pending.extend_from_slice(&chunk[..count]);
-            while let Some(end) = pending.iter().position(|b| *b == b'\n') {
-                let event: Event<T> = serde_json::from_slice(&pending[..end])
-                    .map_err(|_| plain("The engine returned an invalid response.".into()))?;
-                pending.drain(..=end);
-                if let Some(stage) = event.stage {
-                    progress(
-                        stage,
-                        event.completed_bytes,
-                        event.total_bytes,
-                        event.completed_frames,
-                        event.total_frames,
-                    );
-                }
-                if event.event == "completed" {
-                    completed = event.result;
-                }
-                if event.event == "failed" {
-                    failure = Some((event.error, event.message));
-                }
+            // A line cut off by a dying worker is not a reply.
+            if line.pop() != Some(b'\n') {
+                break;
+            }
+            let event: Event<T> = serde_json::from_slice(&line)
+                .map_err(|_| plain("The engine returned an invalid response.".into()))?;
+            if let Some(stage) = event.stage {
+                progress(
+                    stage,
+                    event.completed_bytes,
+                    event.total_bytes,
+                    event.completed_frames,
+                    event.total_frames,
+                );
+            }
+            if event.event == "completed" {
+                completed = event.result;
+            }
+            if event.event == "failed" {
+                failure = Some((event.error, event.message));
             }
         }
         let mut worker = job
@@ -686,6 +691,18 @@ mod tests {
                 Ok(1)
             );
         }
+    }
+    #[cfg(unix)]
+    #[test]
+    fn large_previews_and_long_progress_are_not_refused() {
+        let folder = tempfile::tempdir().unwrap();
+        let engine = fake_engine(
+            folder.path(),
+            "cat >/dev/null\ni=0; while [ $i -lt 9000 ]; do echo '{\"event\":\"stage\",\"stage\":\"hashing\"}'; i=$((i+1)); done\nprintf '{\"event\":\"completed\",\"result\":\"'; head -c 3000000 /dev/zero | tr '\\0' a; echo '\"}'",
+        );
+        let job = ActiveJob::default();
+        let result = run_worker::<String>(&engine, &1, &job, |_, _, _, _, _| {});
+        assert_eq!(result.map(|s| s.len()).map_err(String::from), Ok(3_000_000));
     }
     #[test]
     fn worker_keeps_the_parent_temporary_directory_for_shared_admission() {

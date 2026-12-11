@@ -1,6 +1,6 @@
-## Filewirl 0.4.1 preview
+## Filewirl 0.6.0 preview
 
-A fix release for **macOS, Windows and Linux**. Filewirl is a free, offline set of everyday file tools (images, PDFs, documents, spreadsheets, archives, audio and video) with two ways in: **Studio**, the full app, and **Wirl**, a six-position quick-action wheel for the files you have picked. Nothing is uploaded and there is no account or tracking.
+A full review of every tool, screen and installer for **macOS, Windows and Linux**. Filewirl is a free, offline set of everyday file tools (images, PDFs, documents, spreadsheets, archives, audio and video) with two ways in: **Studio**, the full app, and **Wirl**, a six-position quick-action wheel for the files you have picked. Nothing is uploaded and there is no account or tracking.
 
 This is a preview. The installers are not notarized by Apple or signed with a Microsoft certificate, so your system may ask for approval on first launch (see the [install guide](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/installation.md)).
 
@@ -8,9 +8,9 @@ This is a preview. The installers are not notarized by Apple or signed with a Mi
 
 | System | File | Needs |
 | --- | --- | --- |
-| macOS | `Filewirl-0.4.1-macos-universal.dmg` | macOS 13 or later, Apple silicon or Intel |
-| Windows | `Filewirl.Studio_0.4.1_x64-setup.exe` | 64-bit Windows 11 (Windows 10 is untested) |
-| Linux | `Filewirl.Studio_0.4.1_amd64.AppImage`, `.deb` or `.rpm` | 64-bit x86; WebKitGTK 4.1 for the DEB and RPM (the AppImage bundles it) |
+| macOS | `Filewirl-0.6.0-macos-universal.dmg` | macOS 13 or later, Apple silicon or Intel |
+| Windows | `Filewirl.Studio_0.6.0_x64-setup.exe` | 64-bit Windows 11 (Windows 10 is untested) |
+| Linux | `Filewirl.Studio_0.6.0_amd64.AppImage`, `.deb` or `.rpm` | 64-bit x86; WebKitGTK 4.1 for the DEB and RPM (the AppImage bundles it) |
 
 Check a download against `SHA256SUMS.txt`.
 
@@ -18,24 +18,29 @@ Check a download against `SHA256SUMS.txt`.
 - **Windows:** run the installer and follow the steps.
 - **Linux:** choose the package for your distribution and install it.
 
-### What changed since 0.4.0
+### What changed since 0.4.1
 
-**Document conversion keeps much more of your file**
+**Your files come out right**
 
-- Pictures in Word, PowerPoint, OpenDocument and e-book files are carried into PDF, Word, ODT, RTF and HTML. They used to disappear without a word.
-- Lists made with Word styles stay lists, and OpenDocument numbered and bulleted lists are no longer swapped.
-- Merged table cells no longer shift the columns, and wide tables in PDF stay readable.
-- Text boxes and filled-in form fields in Word files are no longer skipped.
-- Converting a PDF to Word or text keeps whole lines instead of one word per line. Right-to-left text reads in order, and rotated pages give their text.
+- Data, spreadsheets and documents keep what they held: XML order and comments, TOML dates, long numbers and IDs, tiny values, footnotes, equations, links, tables and non-Latin text.
+- Photos from phones, 16-bit pictures and tiled AVIF now open.
+- Audio keeps its title, artist and cover art. Upright video keeps its detail at each size preset.
+- Archives keep folders, dates and empty folders, and unpacked files keep the "downloaded from the internet" mark.
+- PDF page numbers and watermarks no longer remove page content, and photos no longer make PDFs many times larger.
+- macOS: saving to exFAT and FAT drives works.
 
-**Other fixes**
+**The app**
 
-- Files opened from Finder arrive whichever screen Studio is showing, and slides open under Presentations.
-- 5.1 surround audio can be saved as AAC and M4A.
-- Video conversion offers only formats it can make from the chosen file.
-- YAML `<<` merge keys are applied.
-- A clearer message for 16-bit images.
-- macOS: video previews show the first frame instead of a black box, and short clips show their length as 00:02.
+- Filewirl appears under Open With, without taking over any default app.
+- Search opens the right tool for more requests.
+- Adding, removing and reordering pictures behaves as expected, and saved results stay openable.
+- Error messages say which file and why.
+- Windows and Linux: closing the window keeps Filewirl in the tray. Closing the window never cancels a job that is saving files.
+
+**Updates and speed**
+
+- Update downloads resume after a dropped connection.
+- AVIF saving is about a quarter faster.
 
 ### Known limitations
 
@@ -44,10 +49,15 @@ Check a download against `SHA256SUMS.txt`.
 - Windows and Linux were installed, run, processed, upgraded and uninstalled by automated tests on clean machines, but not by hand on every desktop. Wirl's file-manager menus, drag and drop, notifications and multi-monitor placement need real-world reports (see the [testing guide](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/testing-guide.md)).
 - Linux: Ubuntu 22.04 and Fedora 42 images; Wayland and ARM are untested.
 - Converting a PDF carries over its text only, not its pictures or layout.
+- Headers, footers, chart text and SmartArt in Word files are not converted.
+- HDR video is converted without tone mapping.
+- WAV, AIFF, CAF and AAC files hold no title or artist tags.
+- Open With on Windows and Linux is new and not yet tried by hand on a desktop.
 - EMF, WMF and SVG pictures inside documents can't be drawn; Filewirl says how many it left out. Markdown and plain text hold no pictures.
 - Copying Hindi and some other Indic text out of a PDF that Filewirl made can repeat letters, though the page reads correctly.
 - Word and PowerPoint previews are approximate: charts, effects and some fonts differ.
 - Legacy `.doc` and `.ppt` files are not read.
+- Windows and Linux tray: new in this version and not yet tried by hand on a desktop.
 - No AI or OCR features.
 
 ### Licences and source

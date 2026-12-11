@@ -460,7 +460,7 @@ pub(super) async fn save_pdf(
         if serde_json::to_vec(&request)
             .map_err(|e| e.to_string())?
             .len()
-            > 65536
+            > filewirl_core::MAX_WORKER_REQUEST
         {
             return Err(
                 "This page order is too long to save at once. Save it in smaller parts.".into(),
@@ -494,7 +494,7 @@ pub(super) async fn save_pdf(
     }
     let id = Uuid::new_v4().to_string();
     let name = file_name(&done.output);
-    inner.outputs.insert(id.clone(), done.output);
+    inner.remember_output(id.clone(), done.output);
     Ok(PdfToolSaved {
         id,
         name,

@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
 
 ROOT = Path(__file__).resolve().parents[1]
-MASTER = ROOT / "filewirl_logo_new.png"
+MASTER = ROOT / "assets/brand/filewirl-logo-source.png"
 EXPECTED = "a33c16e81f252f027c095b4e94c1ce6c4d911aaf514966c720da3af6335ce16a"
 if hashlib.sha256(MASTER.read_bytes()).hexdigest() != EXPECTED:
     raise SystemExit("Official logo checksum changed; review the source before rebuilding.")

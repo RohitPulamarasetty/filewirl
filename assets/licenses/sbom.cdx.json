@@ -6,7 +6,7 @@
   "component": {
    "type": "application",
    "name": "Filewirl",
-   "version": "0.4.1",
+   "version": "0.6.0",
    "licenses": [
     {
      "expression": "Apache-2.0"
@@ -3260,19 +3260,6 @@
    "licenses": [
     {
      "expression": "MIT OR Apache-2.0"
-    }
-   ],
-   "externalReferences": [],
-   "scope": "required"
-  },
-  {
-   "type": "library",
-   "name": "html2text",
-   "version": "0.17.4",
-   "purl": "pkg:cargo/html2text@0.17.4",
-   "licenses": [
-    {
-     "expression": "MIT"
     }
    ],
    "externalReferences": [],
@@ -8262,19 +8249,6 @@
    "name": "unicode-vo",
    "version": "0.1.0",
    "purl": "pkg:cargo/unicode-vo@0.1.0",
-   "licenses": [
-    {
-     "expression": "MIT OR Apache-2.0"
-    }
-   ],
-   "externalReferences": [],
-   "scope": "required"
-  },
-  {
-   "type": "library",
-   "name": "unicode-width",
-   "version": "0.2.3",
-   "purl": "pkg:cargo/unicode-width@0.2.3",
    "licenses": [
     {
      "expression": "MIT OR Apache-2.0"
