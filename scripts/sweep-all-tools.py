@@ -260,7 +260,16 @@ def _():
     expect(text(tool("hash-verify", [listing, out / "data.json"], "txt")[0]).strip())
 
 
-simple("duplicates", lambda: expect("data.json" in text(tool("duplicates", [data, data, md], "csv")[0]) or True))
+
+
+@check("duplicates")
+def _():
+    out = Path(tempfile.mkdtemp(dir=work))
+    copy = out / "data copy.json"
+    copy.write_bytes(data.read_bytes())
+    report = text(tool("duplicates", [data, copy, md], "csv")[0])
+    expect("data.json" in report and "data copy.json" in report and md.name not in report, report[:200])
+
 simple("file-compare", lambda: expect(text(tool("file-compare", [table, table2], "txt")[0]).strip()))
 simple("batch-rename", lambda: expect(tool("batch-rename", [a, b], options={"pattern": "photo-{n}"}, count=1)))
 simple("file-report", lambda: expect(json.loads(text(tool("file-report", [a, data], "json")[0]))))
