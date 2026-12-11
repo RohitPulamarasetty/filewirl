@@ -354,7 +354,8 @@
 
   let drops: Channel<DropUpdate> | null = null;
   onMount(() => {
-    void invoke<PdfDocument[]>("pdf_selection").then(sync).catch(() => {});
+    // A handed or dropped PDF can arrive first; this older list must not wipe it.
+    void invoke<PdfDocument[]>("pdf_selection").then((list) => { if (!documents.length) sync(list); }).catch(() => {});
     drops = new Channel<DropUpdate>();
     drops.onmessage = (update) => {
       if (update.state === "hover") dropHover = Math.max(1, update.count);

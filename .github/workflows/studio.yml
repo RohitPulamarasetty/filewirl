@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "scripts/build-media-engine.sh", "crates/**", "Cargo.*", "assets/licenses/**", "assets/fonts/**", "assets/brand/**", "website/appearance-reveal.js", "scripts/check-image-workspace.mjs", "scripts/check-home.mjs", "scripts/check-pdf-pages.mjs", "scripts/check-updates-ui.mjs", "scripts/check-performance-ui.mjs", "scripts/check-file-settings.mjs", "scripts/choose-option.mjs", "scripts/check-wirl.mjs", "scripts/check-combine-images.mjs", "scripts/check-split-image.mjs", "scripts/check-every-tool.mjs", "website/samples/thumbnail.png", "scripts/version.py", "scripts/make-update-feed.py", "scripts/test-release-scripts.py", "scripts/check-update-key.py", "scripts/package-update-macos.sh", "VERSION", ".github/workflows/studio.yml"]
+    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "scripts/build-media-engine.sh", "crates/**", "Cargo.*", "assets/licenses/**", "assets/fonts/**", "assets/brand/**", "website/appearance-reveal.js", "scripts/check-image-workspace.mjs", "scripts/check-home.mjs", "scripts/check-pdf-pages.mjs", "scripts/check-updates-ui.mjs", "scripts/check-performance-ui.mjs", "scripts/check-file-settings.mjs", "scripts/choose-option.mjs", "scripts/check-wirl.mjs", "scripts/check-combine-images.mjs", "scripts/check-split-image.mjs", "scripts/check-every-tool.mjs", "scripts/check-handed-files.mjs", "website/samples/thumbnail.png", "scripts/version.py", "scripts/make-update-feed.py", "scripts/test-release-scripts.py", "scripts/check-update-key.py", "scripts/package-update-macos.sh", "VERSION", ".github/workflows/studio.yml"]
   pull_request:
-    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "scripts/build-media-engine.sh", "crates/**", "Cargo.*", "assets/licenses/**", "assets/fonts/**", "assets/brand/**", "website/appearance-reveal.js", "scripts/check-image-workspace.mjs", "scripts/check-home.mjs", "scripts/check-pdf-pages.mjs", "scripts/check-updates-ui.mjs", "scripts/check-performance-ui.mjs", "scripts/check-file-settings.mjs", "scripts/choose-option.mjs", "scripts/check-wirl.mjs", "scripts/check-combine-images.mjs", "scripts/check-split-image.mjs", "scripts/check-every-tool.mjs", "website/samples/thumbnail.png", "scripts/version.py", "scripts/make-update-feed.py", "scripts/test-release-scripts.py", "scripts/check-update-key.py", "scripts/package-update-macos.sh", "VERSION", ".github/workflows/studio.yml"]
+    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "scripts/build-media-engine.sh", "crates/**", "Cargo.*", "assets/licenses/**", "assets/fonts/**", "assets/brand/**", "website/appearance-reveal.js", "scripts/check-image-workspace.mjs", "scripts/check-home.mjs", "scripts/check-pdf-pages.mjs", "scripts/check-updates-ui.mjs", "scripts/check-performance-ui.mjs", "scripts/check-file-settings.mjs", "scripts/choose-option.mjs", "scripts/check-wirl.mjs", "scripts/check-combine-images.mjs", "scripts/check-split-image.mjs", "scripts/check-every-tool.mjs", "scripts/check-handed-files.mjs", "website/samples/thumbnail.png", "scripts/version.py", "scripts/make-update-feed.py", "scripts/test-release-scripts.py", "scripts/check-update-key.py", "scripts/package-update-macos.sh", "VERSION", ".github/workflows/studio.yml"]
 permissions:
   contents: read
 concurrency:
@@ -84,6 +84,10 @@ jobs:
         env:
           FILEWIRL_STUDIO_WEB: ${{ runner.temp }}/filewirl-desktop/studio/web
         run: node scripts/check-every-tool.mjs
+      - name: Handed files stay on screen
+        env:
+          FILEWIRL_STUDIO_WEB: ${{ runner.temp }}/filewirl-desktop/studio/web
+        run: node scripts/check-handed-files.mjs
       - name: Combine and split image contracts
         env:
           FILEWIRL_STUDIO_WEB: ${{ runner.temp }}/filewirl-desktop/studio/web

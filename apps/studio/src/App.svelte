@@ -135,10 +135,10 @@
     navigateTool(fileFamilies[0].index);
     filesArriving = true;
   }
-  /** Files in the last selection that Filewirl cannot open yet. */
+  /** Files in the last selection that Filewirl cannot open. */
   let skippedNote = $state("");
   function noteSkipped(names: string[]) {
-    skippedNote = !names.length ? "" : `${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""} ${names.length === 1 ? "isn’t" : "aren’t"} supported yet and ${names.length === 1 ? "was" : "were"} left out.`;
+    skippedNote = !names.length ? "" : `${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""} ${names.length === 1 ? "was left out: it’s damaged" : "were left out: they’re damaged"} or not a supported type.`;
   }
   let dropSmoke = $state(false);
   let dropState = $state<"idle" | "hover" | "loading">("idle");
@@ -2310,7 +2310,7 @@
         onclick={() => aboutDialog?.showModal()}
       >
         <NavIcon kind="info" /><span class="nav-label">About Filewirl</span>
-      </button><span class="development">Developer preview · {appVersion}</span>
+      </button><span class="development">Version {appVersion}</span>
     </div>
   </aside>
   <CommandPalette bind:open={searchOpen} disabled={busy || utilityBusy || choosing} selected={selectedFormats} onselect={activateImageTool} onnavigate={go} />
@@ -3686,7 +3686,7 @@
     </button><img src={logo} width="72" height="72" alt="Filewirl" />
     <h2 id="about-title">Filewirl</h2>
     <p class="about-tagline">All your file tools. One app.</p>
-    <p class="about-version">Version {updates.version || appVersion} · Developer preview</p>
+    <p class="about-version">Version {updates.version || appVersion}</p>
     <UpdatePanel variant="about" />
     <ul class="about-points">
       <li>Works offline. Files never leave this computer.</li>

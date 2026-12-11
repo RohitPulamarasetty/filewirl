@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package and validate a universal macOS developer-preview disk image.
+"""Package and validate a universal macOS disk image.
 
 The input bundle is read-only. The final DMG is committed exclusively only after
 image verification and a read-only mount verify its app, architectures and notices.
@@ -97,11 +97,11 @@ def main():
         run("ditto", app, payload / "Filewirl.app")
         (payload / "Applications").symlink_to("/Applications", target_is_directory=True)
         (payload / "Read me.txt").write_text(
-            "Filewirl developer preview\n\n"
+            "Filewirl\n\n"
             "Drag Filewirl.app into Applications, then open it from there.\n"
             "Filewirl stays in the menu bar; choose Open Studio for the workspace.\n"
             "Enable Start Filewirl when I log in in Settings if desired.\n\n"
-            "This preview is ad-hoc signed, not Developer ID signed or notarized.\n"
+            "Filewirl is ad-hoc signed, not Developer ID signed or notarized.\n"
             "macOS will say it cannot verify the app. Choose Done, then open System Settings,\n"
             "Privacy & Security, scroll to Security and choose Open Anyway. Once only.\n"
             "Requires macOS 13 or later. Supports Apple silicon and Intel.\n"
@@ -124,7 +124,7 @@ def main():
             if os.readlink(mount / "Applications") != "/Applications":
                 raise ValueError("The installer Applications shortcut is invalid.")
             if not (mount / "Read me.txt").is_file():
-                raise ValueError("The developer-preview notice is missing.")
+                raise ValueError("The Read me file is missing.")
         finally:
             if attached:
                 run("hdiutil", "detach", mount)

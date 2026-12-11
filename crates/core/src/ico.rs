@@ -200,7 +200,7 @@ pub(crate) fn directory(bytes: &[u8]) -> Result<Directory<'_>, Error> {
                 || u32::from_be_bytes(data[16..20].try_into().unwrap()) != width
                 || u32::from_be_bytes(data[20..24].try_into().unwrap()) != height
                 || data[24] != 8
-                || data[25] != 6
+                || !matches!(data[25], 2 | 6)
                 || !matches!(u16_at(&header, 6)?, 0 | 32)
             {
                 return Err(invalid());

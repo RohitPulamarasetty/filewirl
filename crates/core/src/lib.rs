@@ -21,6 +21,8 @@ mod geometry;
 mod gif;
 mod ico;
 mod image_pdf;
+mod isolate;
+pub use isolate::isolate_decoders;
 mod metadata;
 mod naming;
 mod output;

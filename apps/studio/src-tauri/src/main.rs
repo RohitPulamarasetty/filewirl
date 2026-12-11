@@ -17,5 +17,7 @@ mod updater;
 mod updates;
 mod workspace;
 fn main() {
+    // Before anything else: this process may be a picture decoder child.
+    filewirl_core::isolate_decoders();
     workspace::start();
 }

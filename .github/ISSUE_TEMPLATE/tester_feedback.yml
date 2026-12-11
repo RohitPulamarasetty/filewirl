@@ -11,7 +11,7 @@ body:
     id: version
     attributes:
       label: Filewirl version
-      placeholder: 0.6.0 (see About Filewirl)
+      placeholder: 1.0.0 (see About Filewirl)
     validations:
       required: true
   - type: input

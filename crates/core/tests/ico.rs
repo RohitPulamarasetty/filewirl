@@ -272,3 +272,27 @@ fn dib_alpha_uses_windows_legacy_fallback_or_real_alpha_and_refuses_xor_inversio
     assert_eq!(fs::read(&input).unwrap(), bytes);
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), count);
 }
+/// Common libraries store opaque icon pictures as PNG without an alpha channel.
+#[test]
+fn png_icons_without_an_alpha_channel_are_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("opaque.ico");
+    let mut bytes = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut bytes)
+        .write_image(
+            RgbImage::from_pixel(16, 11, Rgb([200, 60, 30])).as_raw(),
+            16,
+            11,
+            image::ExtendedColorType::Rgb8,
+        )
+        .unwrap();
+    // The directory says 32 bits, as those writers do.
+    let mut original = ico(&[(bytes, 16, 11, image::ExtendedColorType::Rgba8)]);
+    original[12..14].copy_from_slice(&32u16.to_le_bytes());
+    fs::write(&source, &original).unwrap();
+    let output = run(&source, Format::Png, Options::default()).unwrap();
+    let image = image::open(output.output).unwrap().into_rgb8();
+    assert_eq!(image.dimensions(), (16, 11));
+    assert!(image.pixels().all(|p| p.0 == [200, 60, 30]));
+    assert_eq!(fs::read(source).unwrap(), original);
+}

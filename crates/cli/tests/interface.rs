@@ -1093,7 +1093,7 @@ fn image_pdf_worker_publishes_real_counts_and_rejects_invalid_requests() {
 }
 
 #[test]
-fn damaged_avif_files_end_the_worker_without_partial_output() {
+fn damaged_avif_files_are_refused_without_partial_output() {
     damaged_files_leave_no_partial_output("apple-alpha.avif");
 }
 #[cfg(target_os = "macos")]
@@ -1133,6 +1133,13 @@ fn damaged_files_leave_no_partial_output(name: &str) {
             .unwrap()
             .map(|e| e.unwrap().file_name())
             .collect();
+        // Refused, never crashed: an abort has no exit code on Unix and a
+        // large one on Windows.
+        assert!(
+            matches!(out.status.code(), Some(0..=2)),
+            "damage at {at} ended the engine: {:?}",
+            out.status
+        );
         // A cut file must never decode into a blank or partial image.
         assert!(
             at < bytes.len() || !out.status.success(),
@@ -1155,6 +1162,48 @@ fn damaged_files_leave_no_partial_output(name: &str) {
     }
     // Damage inside coded data can still decode; the codec decides.
     let _ = decoded;
+}
+
+/// Damage in the coded picture itself used to abort the whole engine.
+#[test]
+fn a_damaged_avif_does_not_stop_the_rest_of_a_job() {
+    let fixtures =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/modern");
+    let good = std::fs::read(fixtures.join("apple-alpha.avif")).unwrap();
+    let coded = good.windows(4).position(|w| w == b"mdat").unwrap() + 4;
+    let dir = tempfile::tempdir().unwrap();
+    let healthy = dir.path().join("healthy.avif");
+    std::fs::write(&healthy, &good).unwrap();
+    let damaged = dir.path().join("damaged.avif");
+    let mut refused = 0;
+    // Overwrite stretches of the coded data until the decoder rejects some.
+    for (step, at) in (coded..good.len()).step_by(7).enumerate() {
+        let mut bytes = good.clone();
+        let end = (at + 24).min(bytes.len());
+        bytes[at..end].fill(if step % 2 == 0 { 0xff } else { 0x00 });
+        std::fs::write(&damaged, &bytes).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+            .args(["convert", damaged.to_str().unwrap(), "--to", "png"])
+            .output()
+            .unwrap();
+        assert!(
+            matches!(out.status.code(), Some(0..=2)),
+            "damage at {at} ended the engine: {:?}",
+            out.status
+        );
+        refused += usize::from(!out.status.success());
+    }
+    assert!(refused > 0, "no variant was damaged enough to be refused");
+    let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .args(["convert", healthy.to_str().unwrap(), "--to", "png"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    image::open(dir.path().join("healthy.png")).unwrap();
 }
 
 #[test]
