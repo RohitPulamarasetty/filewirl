@@ -4,6 +4,13 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed
+- Cancel now stops an AVIF export at once instead of after the whole encode.
+- Cancel now stops while a large file is being written into, or checked in, a TAR archive.
+
+### Changed
+- Updated `serde` and `pin-project-lite` past releases withdrawn from crates.io.
+
 ## [0.6.0] - 2026-12-11
 
 Version 0.6.0 preview. A review of every tool, screen and platform package.
