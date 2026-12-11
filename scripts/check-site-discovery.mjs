@@ -20,11 +20,20 @@ assert.deepEqual(
   registry,
 );
 const sitemap = await readFile(join(web, "sitemap.xml"), "utf8");
+const { guides } = JSON.parse(await readFile(join(web, "guides.json"), "utf8"));
+const titles = new Set(), descriptions = new Set();
+const featureList = await readFile(join(web, "features.html"), "utf8");
+for (const guide of guides) {
+  assert(guide.title.length <= 65, `${guide.slug}: title is too long`);
+  assert(guide.description.length <= 160, `${guide.slug}: description is too long`);
+  assert(featureList.includes(`href="/${guide.slug}"`), `${guide.slug} is not linked from /features`);
+}
 for (const [name, path] of [
   ["index.html", "/"],
   ["features.html", "/features"],
   ["download.html", "/download"],
   ["about.html", "/about"],
+  ...guides.map((g) => [`${g.slug}.html`, `/${g.slug}`]),
 ]) {
   const html = await readFile(join(web, name), "utf8");
   assert(html.includes(`rel="canonical" href="${origin + path}"`));
@@ -44,6 +53,13 @@ for (const [name, path] of [
   assert(sitemap.includes(`<loc>${origin + path}</loc>`));
   assert(!html.includes("raw.githubusercontent.com"));
   assert.equal((html.match(/<h1[ >]/g) ?? []).length, 1);
+  const title = html.match(/<title>([^<]*)<\/title>/)[1];
+  const description = html.match(/<meta\s+name="description"\s+content="([^"]*)"/)[1];
+  assert(!titles.has(title) && !descriptions.has(description), `${name}: title and description must be unique`);
+  titles.add(title);
+  descriptions.add(description);
+  // No invented ratings or reviews, and no FAQ markup the site is not eligible for.
+  assert(!/AggregateRating|"Review"|FAQPage/.test(scripts[0][1]), name);
 }
 const features = await readFile(join(web, "features.html"), "utf8");
 for (const tool of registry)

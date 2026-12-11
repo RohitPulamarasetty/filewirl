@@ -8,7 +8,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Cancel now stops an AVIF export at once instead of after the whole encode.
 - Cancel now stops while a large file is being written into, or checked in, a TAR archive.
 
+### Added
+- Website guides for 16 everyday tasks, each stating what works on which system.
+
 ### Changed
+- The website lists only tools that exist; the "Planned" entries are gone. It no longer publishes FAQ rich-result markup, which it is not eligible for.
 - One checksum-verified install command each for macOS, Windows and Linux. The installer script is verified before it runs instead of being piped into a shell, and it upgrades an existing copy without removing it first.
 - Updated `serde` and `pin-project-lite` past releases withdrawn from crates.io.
 

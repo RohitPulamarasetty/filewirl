@@ -5,7 +5,7 @@
       "id": "macos",
       "name": "macOS",
       "icon": "assets/icons/apple.svg",
-      "description": "A preview for Apple silicon and Intel Macs. It isn’t notarized by Apple yet, so macOS asks you to approve it once.",
+      "description": "For Apple silicon and Intel Macs. Filewirl isn’t notarized by Apple, so macOS asks you to approve it once.",
       "unavailable": "The macOS installer is not listed yet.",
       "requirements": "Requires macOS 13 Ventura or later.",
       "quick": {
@@ -20,7 +20,7 @@
         ],
         [
           "Approve the first launch.",
-          "If you used the disk image, macOS will say it can’t verify Filewirl: that is because the preview isn’t notarized yet, not because anything is wrong. Choose Done, open System Settings, Privacy & Security, scroll to Security and choose Open Anyway next to Filewirl, then confirm. (On macOS 14 or earlier, Control-click the app and choose Open works too.)"
+          "If you used the disk image, macOS will say it can’t verify Filewirl: that is because Filewirl isn’t notarized by Apple, not because anything is wrong. Choose Done, open System Settings, Privacy & Security, scroll to Security and choose Open Anyway next to Filewirl, then confirm. (On macOS 14 or earlier, Control-click the app and choose Open works too.)"
         ],
         [
           "Choose your files.",
@@ -49,7 +49,7 @@
       "id": "windows",
       "name": "Windows",
       "icon": "assets/icons/windows11.svg",
-      "description": "A preview for 64-bit Windows. The installer isn’t signed with a paid certificate, so SmartScreen may ask you to approve it the first time. Video tools here open WebM and MKV, not the H.264 or HEVC video most phones record.",
+      "description": "For 64-bit Windows. The installer isn’t signed with a paid certificate, so SmartScreen may ask you to approve it the first time. Video tools here open WebM and MKV, not the H.264 or HEVC video most phones record.",
       "unavailable": "The Windows installer is not listed yet.",
       "requirements": "Requires 64-bit Windows 11 (Windows 10 is untested). It installs for your account only and needs no administrator rights.",
       "quick": {
@@ -92,7 +92,7 @@
       "id": "linux",
       "name": "Linux",
       "icon": "assets/icons/linux.svg",
-      "description": "A preview for 64-bit x86 Linux, as an AppImage, DEB or RPM. Choose the AppImage if you are unsure. Video tools here open WebM and MKV, not the H.264 or HEVC video most phones record.",
+      "description": "For 64-bit x86 Linux, as an AppImage, DEB or RPM. Choose the AppImage if you are unsure. Video tools here open WebM and MKV, not the H.264 or HEVC video most phones record.",
       "unavailable": "The Linux downloads are not listed yet.",
       "requirements": "Requires 64-bit x86 Linux with a desktop. The AppImage carries its own web view; the DEB and RPM use your system’s WebKitGTK 4.1 (Ubuntu 22.04, Debian 12 and Fedora 38 or newer). ARM is not supported yet.",
       "quick": {

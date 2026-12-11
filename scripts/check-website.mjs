@@ -4,7 +4,8 @@ import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 const root = resolve(import.meta.dirname, ".."),
   web = resolve(root, "website");
-const pages = ["index.html", "features.html", "download.html", "about.html"];
+const guides = JSON.parse(await readFile(resolve(web, "guides.json"), "utf8")).guides;
+const pages = ["index.html", "features.html", "download.html", "about.html", ...guides.map((g) => `${g.slug}.html`)];
 const contents = new Map(
   await Promise.all(
     pages.map(async (page) => [
