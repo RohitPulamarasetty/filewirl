@@ -310,7 +310,7 @@ export function distance(a: string, b: string, limit = 2): number {
   return rows[a.length][b.length];
 }
 
-type Entry<T> = { tool: T; title: Set<string>; words: Set<string>; phrases: string[]; sounds: [string, string][] };
+type Entry<T> = { tool: T; name: string; title: Set<string>; words: Set<string>; phrases: string[]; sounds: [string, string][] };
 /** Letters people confuse by sound, folded together before typo matching (“rezise”). */
 const fold = (word: string) => word.replace(/ph/g, "f").replace(/ck/g, "k").replace(/z/g, "s").replace(/c(?=[aou]|$)/g, "k");
 const cache = new WeakMap<object, Entry<SearchTool>[]>();
@@ -324,14 +324,15 @@ function index<T extends SearchTool>(tools: T[]): Entry<T>[] {
     const plain = [...tokens(`${tool.title} ${tool.description} ${tool.keywords} ${tool.id} ${tool.group} ${tool.input_formats.join(" ")}`), ...synonyms.filter((s) => !s.includes(" ")).flatMap(tokens)];
     const words = new Set(plain.flatMap((w) => [w, stem(w)]));
     const title = new Set(tokens(tool.title).flatMap((w) => [w, stem(w)]));
-    return { tool, title, words, phrases: synonyms.filter((s) => s.includes(" ")).map(normalise), sounds: [...words].map((w): [string, string] => [w, fold(w)]) };
+    return { tool, name: normalise(tool.title), title, words, phrases: synonyms.filter((s) => s.includes(" ")).map(normalise), sounds: [...words].map((w): [string, string] => [w, fold(w)]) };
   });
   cache.set(tools, entries);
   return entries;
 }
 
 /** How well one query word matches a tool: exact, prefix or a small typo. */
-function wordScore(word: string, entry: Entry<SearchTool>): number {
+/** `near` remembers typo distances for one word: tools share most of their words. */
+function wordScore(word: string, entry: Entry<SearchTool>, near: Map<string, number>): number {
   const base = stem(word);
   if (entry.title.has(word) || entry.title.has(base)) return 3;
   if (entry.words.has(word) || entry.words.has(base)) return 2;
@@ -345,7 +346,8 @@ function wordScore(word: string, entry: Entry<SearchTool>): number {
     let best = 0;
     for (const [known, folded] of entry.sounds) {
       if (Math.abs(folded.length - sound.length) > limit) continue;
-      const d = distance(sound, folded, limit);
+      let d = near.get(folded);
+      if (d === undefined) near.set(folded, (d = distance(sound, folded, limit)));
       if (d <= limit) best = Math.max(best, (entry.title.has(known) ? 2 : 1.2) - (Math.max(d, 1) - 1) * 0.3);
     }
     return best;
@@ -685,7 +687,9 @@ export function searchTools<T extends SearchTool>(query: string, tools: T[], rec
   const plannedFamily = notice && PLANNED_WORDS.some(([p]) => p.test(text)) && !pictures && !documents;
   // A word that matches few tools says more than one that matches many
   // (“thumbnail” versus “size”), so its matches weigh a little more.
-  const values = words.map((word) => entries.map((entry) => wordScore(word, entry)));
+  const near = new Map(all.map((word) => [word, new Map<string, number>()]));
+  const values = words.map((word) => entries.map((entry) => wordScore(word, entry, near.get(word)!)));
+  const typed = normalise(query);
   const weights = values.map((row) => 1.1 - (0.25 * row.filter((v) => v > 0).length) / entries.length);
   const scored = entries.map((entry, e) => {
     let matched = 0, score = 0, titleHit = false;
@@ -695,7 +699,7 @@ export function searchTools<T extends SearchTool>(query: string, tools: T[], rec
       if (value >= 3 && !FAMILY_WORD.test(word)) titleHit = true;
       score += value * weights[w];
     }
-    if (specific.length) for (const word of all) if (GENERIC.has(word)) score += wordScore(word, entry) * 0.2;
+    if (specific.length) for (const word of all) if (GENERIC.has(word)) score += wordScore(word, entry, near.get(word)!) * 0.2;
     for (const phrase of entry.phrases) if (text.includes(phrase)) { score += 3; matched = Math.max(matched, words.length); }
     const family = FAMILY_OF(entry.tool);
     // These are PDF tools; “text”, “trim” or “edges” alone mean other tools.
@@ -711,7 +715,7 @@ export function searchTools<T extends SearchTool>(query: string, tools: T[], rec
     const intent = intents.sort((a, b) => b.boost - a.boost || Number(!!b.params) - Number(!!a.params))[0];
     if (intent) score += intent.boost;
     // A tool's own name, typed in full, always finds that tool first.
-    if (normalise(query) === normalise(entry.tool.title)) { score += 30; titleHit = true; }
+    if (typed === entry.name) { score += 30; titleHit = true; }
     if (fallback.includes(entry.tool.id)) score += 5 - fallback.indexOf(entry.tool.id) * 0.5;
     if (recent.includes(entry.tool.id)) score += 0.4 * (1 - recent.indexOf(entry.tool.id) / Math.max(10, recent.length));
     if (favourites.includes(entry.tool.id)) score += 0.3;
