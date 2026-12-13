@@ -382,7 +382,6 @@ impl VideoReader {
     ) -> Result<u64, Stop> {
         let stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
         let row = self.width as usize * 2;
-        let need = self.stride * (self.height as usize - 1) + row;
         let fps = f64::from(self.rate.0) / f64::from(self.rate.1);
         let mut frame = Vec::with_capacity(row * self.height as usize);
         let mut previous: Vec<u8> = Vec::new();
@@ -409,10 +408,30 @@ impl VideoReader {
             };
             read.map_err(|e| Stop::Failed(format!("Windows stopped decoding: {e}")))?;
             if flags & 0x20 != 0 {
-                // CURRENTMEDIATYPECHANGED: the picture size or format changed.
-                return Err(Stop::Failed(
-                    "The video changes size partway through.".into(),
-                ));
+                // CURRENTMEDIATYPECHANGED: decoders report this once the stream
+                // is known (often before the first picture). The same size
+                // with a new stride is fine; another size cannot be piped.
+                // SAFETY: plain attribute calls on interfaces this reader owns.
+                let changed = unsafe {
+                    self.reader.GetCurrentMediaType(stream).ok().and_then(|t| {
+                        let size = t.GetUINT64(&MF_MT_FRAME_SIZE).ok().map(pair)?;
+                        let stride = t
+                            .GetUINT32(&MF_MT_DEFAULT_STRIDE)
+                            .map(|s| (s as i32).unsigned_abs() as usize)
+                            .unwrap_or(0);
+                        Some((size, stride))
+                    })
+                };
+                match changed {
+                    Some(((w, h), stride)) if w == self.width && h == self.height => {
+                        self.stride = stride.max(row);
+                    }
+                    _ => {
+                        return Err(Stop::Failed(
+                            "The video changes size partway through.".into(),
+                        ));
+                    }
+                }
             }
             if let Some(sample) = sample {
                 // SAFETY: the buffer is locked only while its bytes are copied.
@@ -425,7 +444,8 @@ impl VideoReader {
                     buffer
                         .Lock(&mut data, None, Some(&mut length))
                         .map_err(|e| Stop::Failed(e.to_string()))?;
-                    let ok = (length as usize) >= need && !data.is_null();
+                    let ok = (length as usize) >= self.stride * (self.height as usize - 1) + row
+                        && !data.is_null();
                     if ok {
                         let bytes = std::slice::from_raw_parts(data, length as usize);
                         frame.clear();
