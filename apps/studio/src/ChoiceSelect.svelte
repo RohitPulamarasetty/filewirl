@@ -290,10 +290,12 @@
     text-align: left;
   }
   .quiet {
-    min-width: 0;
+    /* Never squeezed below a usable pointer target in a crowded breadcrumb. */
+    min-width: 48px;
   }
   .quiet > button {
     gap: 6px;
+    min-width: 48px;
     min-height: 30px;
     padding: 4px 8px;
     border-color: transparent;
