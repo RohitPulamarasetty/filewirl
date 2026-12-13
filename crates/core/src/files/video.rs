@@ -242,7 +242,11 @@ fn encoder_args(
     let mut add = |list: &[&str]| args.extend(list.iter().map(|s| (*s).to_string()));
     let mpeg = h264(encoders).is_some() || encoders.iter().any(|e| e == "mpeg4");
     // MKV holds either family; without the MPEG one it is VP9 and Opus.
-    if to == "webm" || (to == "mkv" && !mpeg) {
+    // Where the only H.264 encoder is Windows' (whose output the bundled engine
+    // cannot read back to check), MKV stays on VP9 so it can be validated.
+    let vp9 = encoders.iter().any(|e| e == "libvpx-vp9");
+    let mkv_mpeg = mpeg && !(vp9 && h264(encoders) == Some("h264_mf"));
+    if to == "webm" || (to == "mkv" && !mkv_mpeg) {
         add(&[
             "-c:v",
             "libvpx-vp9",
