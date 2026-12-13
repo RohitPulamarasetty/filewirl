@@ -25,7 +25,7 @@ Each command downloads the same package as the download page and refuses it unle
 
 <!-- install:macos -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.vercel.app/install.sh && echo "f29e1011fc3cbd91e38a3d849c3715ebd17bc6242d69c1a0bde61366265b6df1  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.vercel.app/install.sh && echo "43c51cdfa4077181e1480c542a34ab6e1e88208ee95bd7ad13bf05f6a83ff580  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 
@@ -41,7 +41,7 @@ $f="$env:TEMP\Filewirl-0.7.0-setup.exe"; curl.exe -fsSL -o $f https://github.com
 
 <!-- install:linux -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.vercel.app/install.sh && echo "f29e1011fc3cbd91e38a3d849c3715ebd17bc6242d69c1a0bde61366265b6df1  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.vercel.app/install.sh && echo "43c51cdfa4077181e1480c542a34ab6e1e88208ee95bd7ad13bf05f6a83ff580  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 

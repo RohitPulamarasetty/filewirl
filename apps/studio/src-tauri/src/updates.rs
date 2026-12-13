@@ -298,14 +298,25 @@ fn apply_feed(picked: &mut Picked, offer: &mut Option<Offer>, kind: &Kind) {
     check.installable = offer.is_some();
 }
 
+/// The system's curl by its fixed location where there is one, so a copy
+/// earlier on the search path is not run. Linux falls back to the search path
+/// only on systems that keep curl elsewhere.
+#[cfg(not(target_os = "windows"))]
+fn linux_or_mac_curl() -> &'static str {
+    ["/usr/bin/curl", "/bin/curl"]
+        .into_iter()
+        .find(|p| std::path::Path::new(p).is_file())
+        .unwrap_or(if cfg!(target_os = "macos") {
+            "/usr/bin/curl"
+        } else {
+            "curl"
+        })
+}
+
 /// The system's curl, started so it behaves the same from inside an AppImage.
 pub fn curl_command() -> std::process::Command {
     #[cfg(not(target_os = "windows"))]
-    let program = if cfg!(target_os = "macos") {
-        "/usr/bin/curl"
-    } else {
-        "curl"
-    };
+    let program = linux_or_mac_curl();
     // Windows ships curl in System32; naming it keeps a stray copy elsewhere
     // on the search path from being run.
     #[cfg(target_os = "windows")]

@@ -1,5 +1,5 @@
 {
-  "groups": ["Images", "PDF", "Documents and data", "Audio, video and archives"],
+  "groups": ["Images", "PDF", "Documents and data", "Audio, video and archives", "Files and utilities"],
   "guides": [
     {
       "slug": "compress-images",
@@ -27,7 +27,7 @@
         ["Does compressing lower the quality?", "Lossy formats discard detail to save space. At higher quality settings the difference is hard to see. Your original is never changed, so you can try again."],
         ["Can I compress a whole folder?", "Yes. Add many files and they are processed with the same settings."]
       ],
-      "related": ["resize-images", "convert-images", "compress-pdf"]
+      "related": ["resize-images", "convert-images", "compress-pdf", "watermark-photos"]
     },
     {
       "slug": "convert-images",
@@ -55,7 +55,7 @@
         ["Are my photos uploaded to convert them?", "No. The conversion runs inside the app on your computer and works with the network switched off."],
         ["Can SVG be turned into PNG?", "Yes, for self-contained static SVG files. Files that load outside resources or run scripts are declined."]
       ],
-      "related": ["heic-to-jpg", "compress-images", "images-to-pdf"]
+      "related": ["heic-to-jpg", "compress-images", "images-to-pdf", "png-to-ico", "crop-images"]
     },
     {
       "slug": "heic-to-jpg",
@@ -83,7 +83,7 @@
         ["Is there a limit on how many photos?", "There is no daily or per-batch fee. Very large batches simply take longer."],
         ["What about Windows or Linux?", "Filewirl cannot open HEIC there. Export JPEG from the phone, or convert on a Mac."]
       ],
-      "related": ["convert-images", "remove-photo-metadata", "images-to-pdf"]
+      "related": ["convert-images", "remove-photo-metadata", "images-to-pdf", "crop-images"]
     },
     {
       "slug": "resize-images",
@@ -111,7 +111,7 @@
         ["Will resizing stretch my picture?", "Not when proportions are kept, which is the default."],
         ["How large an image can it handle?", "Up to 150 million pixels and 30,000 pixels on a side."]
       ],
-      "related": ["compress-images", "convert-images"]
+      "related": ["compress-images", "convert-images", "crop-images", "png-to-ico"]
     },
     {
       "slug": "remove-photo-metadata",
@@ -139,7 +139,7 @@
         ["Is the original changed?", "No. You get a new file and keep the original with its details."],
         ["Can it clean PDFs too?", "Yes. The PDF properties tool edits or removes a document's title, author and other details."]
       ],
-      "related": ["convert-images", "heic-to-jpg", "protect-pdf"]
+      "related": ["convert-images", "heic-to-jpg", "protect-pdf", "blur-and-redact-photos"]
     },
     {
       "slug": "images-to-pdf",
@@ -195,7 +195,7 @@
         ["Is there a page or file limit?", "There is no paid tier. Each input can be up to 1 GB."],
         ["Can I reorder single pages?", "Yes. Use Organize pages to move, rotate, repeat or delete them."]
       ],
-      "related": ["split-pdf", "compress-pdf", "images-to-pdf"]
+      "related": ["split-pdf", "compress-pdf", "images-to-pdf", "organize-pdf"]
     },
     {
       "slug": "split-pdf",
@@ -217,13 +217,15 @@
       ],
       "details": [
         ["Ranges", "Type ranges such as 1-3, 4, 5-9 to get one file for each."],
-        ["Rearranging", "Organize pages shows thumbnails so you can drag, rotate, repeat or remove pages and save the result."]
+        ["Rearranging", "Organize pages shows thumbnails so you can drag, rotate, repeat or remove pages and save the result."],
+        ["Limits", "You can split into up to 50,000 files in one run, and up to 5,000 pages in each group when you split every few pages. Several results are saved together in a new folder."]
       ],
       "questions": [
         ["Does splitting reduce quality?", "No. Pages are copied, not re-rendered."],
-        ["Can I turn pages into pictures instead?", "Yes, with PDF to images."]
+        ["Can I turn pages into pictures instead?", "Yes, with PDF to images."],
+        ["Do the parts keep the password?", "A protected PDF opens with its password, but the parts are saved without protection. Add a password to them with Protect PDF."]
       ],
-      "related": ["merge-pdf", "pdf-to-jpg", "compress-pdf"]
+      "related": ["merge-pdf", "pdf-to-jpg", "compress-pdf", "organize-pdf", "unlock-pdf"]
     },
     {
       "slug": "compress-pdf",
@@ -245,11 +247,14 @@
       ],
       "details": [
         ["What to expect", "Scans and photo-heavy files can shrink a great deal. A PDF that is mostly text may barely change, because text is already small."],
-        ["Text stays text", "Only pictures are re-saved. Words remain selectable."]
+        ["Text stays text", "Only pictures are re-saved. Words remain selectable."],
+        ["Why a file may not shrink", "A picture is re-saved only when the result is at least 10% smaller, and pictures with transparency masks are left as they are. A PDF of mostly text, or one whose pictures are already small, can come out almost the same size."]
       ],
       "questions": [
         ["Which level should I use?", "Try balanced first. Use small only when the limit is strict, and check that fine print is still readable."],
-        ["Is a watermark added?", "No."]
+        ["Is a watermark added?", "No."],
+        ["Can I compress a protected PDF?", "Yes, once you type its password. The compressed copy is saved without the password unless you add one afterwards with Protect PDF."],
+        ["Is the original replaced?", "No. The smaller copy is saved as a new file."]
       ],
       "related": ["merge-pdf", "compress-images", "split-pdf"]
     },
@@ -273,13 +278,16 @@
       ],
       "details": [
         ["Resolution", "150 DPI reads well on screen. Use 300 for printing. Higher values make much larger files."],
-        ["Pictures already inside", "To pull out the photos embedded in a document at their original quality, use Extract media instead."]
+        ["Pictures already inside", "To pull out the photos embedded in a document at their original quality, use Extract media instead."],
+        ["Very large pages", "If a page would come out wider or taller than 12,000 pixels, or larger than 100 million pixels in all, Filewirl asks you to choose a lower resolution instead of failing partway through."]
       ],
       "questions": [
         ["How many pages at once?", "Up to 1,000 in one run."],
-        ["PNG or JPG?", "PNG keeps sharp edges in text and diagrams. JPG is smaller for photographs."]
+        ["PNG or JPG?", "PNG keeps sharp edges in text and diagrams. JPG is smaller for photographs."],
+        ["What do Low, Standard and High mean?", "Low is 72 ppi for small files that suit a screen, Standard is 150 ppi and High is 300 ppi, sharp enough to print. You can also type any value from 36 to 600."],
+        ["Is the PDF changed?", "No. Pages are drawn on your computer and saved as new pictures."]
       ],
-      "related": ["images-to-pdf", "split-pdf", "compress-images"]
+      "related": ["images-to-pdf", "split-pdf", "compress-images", "pdf-to-text"]
     },
     {
       "slug": "protect-pdf",
@@ -307,7 +315,7 @@
         ["Where is my password kept?", "It is used for that one job and not saved."],
         ["Can I remove a password I forgot?", "No. Unlock needs the current password."]
       ],
-      "related": ["merge-pdf", "remove-photo-metadata", "zip-and-7z"]
+      "related": ["merge-pdf", "remove-photo-metadata", "zip-and-7z", "unlock-pdf"]
     },
     {
       "slug": "convert-documents",
@@ -335,7 +343,7 @@
         ["Do I need Microsoft Word?", "No."],
         ["Are confidential documents safe here?", "They are processed on your computer and are not uploaded."]
       ],
-      "related": ["excel-and-csv", "merge-pdf", "compress-pdf"]
+      "related": ["excel-and-csv", "merge-pdf", "compress-pdf", "epub-converter", "convert-presentations", "pdf-to-text", "json-yaml-converter"]
     },
     {
       "slug": "excel-and-csv",
@@ -363,7 +371,7 @@
         ["Are formulas kept?", "Formulas are saved as their last calculated values, and Filewirl tells you when that happens. Charts and styling are not carried over."],
         ["Does company data leave my computer?", "No. Everything is processed locally."]
       ],
-      "related": ["convert-documents", "zip-and-7z"]
+      "related": ["convert-documents", "zip-and-7z", "json-yaml-converter"]
     },
     {
       "slug": "video-converter",
@@ -391,7 +399,7 @@
         ["Will it open my iPhone video?", "On a Mac, Convert video does, to MP4 or MOV. On Windows and Linux it does not."],
         ["Is HDR video supported?", "HDR is not tone-mapped, so converted HDR clips can look flat."]
       ],
-      "related": ["audio-converter", "compress-images"]
+      "related": ["audio-converter", "compress-images", "extract-audio-from-video"]
     },
     {
       "slug": "audio-converter",
@@ -420,7 +428,7 @@
         ["Can I get the sound out of a video?", "Yes, with Save audio from video, subject to the video formats your system supports."],
         ["Can I join recordings?", "Yes. Add them in order and choose Join audio."]
       ],
-      "related": ["video-converter", "zip-and-7z"]
+      "related": ["video-converter", "zip-and-7z", "extract-audio-from-video"]
     },
     {
       "slug": "zip-and-7z",
@@ -442,13 +450,548 @@
       ],
       "details": [
         ["Looking first", "Browse an archive's contents and unpack only what you pick."],
-        ["Unsafe entries", "Paths that try to escape the destination folder are not written."]
+        ["Unsafe entries", "Paths that try to escape the destination folder are not written."],
+        ["Passwords and file names", "ZIP protects the contents with AES-256 but leaves file names readable. 7Z also encrypts the names. Filewirl does not store the password and cannot recover it, so keep it somewhere safe."],
+        ["Choosing compression", "When you create or convert an archive you can store files without compression, or pick fast, balanced or smallest. Smallest takes longest; storing is quickest and gives the largest archive."]
       ],
       "questions": [
         ["ZIP or 7Z?", "ZIP opens everywhere. 7Z is often smaller but needs a program that reads it, and takes longer to make."],
-        ["Can it open RAR?", "No."]
+        ["Can it open RAR?", "No."],
+        ["What does Test do?", "It reads every file in a ZIP, 7Z or TAR archive without unpacking it and saves a short text report of any damage. It does not repair the archive."],
+        ["Are untrusted archives safe to open?", "Links and devices are skipped, and archives that expand far beyond their size are refused. Files are written into a new folder beside the archive."]
       ],
-      "related": ["protect-pdf", "convert-documents"]
+      "related": ["protect-pdf", "convert-documents", "verify-file-checksum"]
+    },
+    {
+      "slug": "unlock-pdf",
+      "group": "PDF",
+      "link": "Remove PDF password",
+      "title": "Remove a PDF Password Offline — Unlock with Your Password",
+      "description": "Save a copy of a password-protected PDF that opens without a password, using the password you know. Done on your computer, never uploaded.",
+      "heading": "Remove the password from a PDF you can open",
+      "lede": "Stop typing the same password every time you open a statement, contract or report you are allowed to read.",
+      "facts": [
+        ["Needs", "The password that opens the file. Filewirl does not guess, crack or bypass passwords"],
+        ["Saves", "A new PDF with the word unlocked added to its name; the protected original is not touched"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add the protected PDF to Filewirl and type its password when asked.",
+        "Choose Unlock PDF.",
+        "Save the unlocked copy beside the original, or in a folder you choose."
+      ],
+      "details": [
+        ["Why it matters that this is offline", "A password-protected PDF usually holds something private. Removing the password on a website means handing over both the file and its password. Filewirl opens the file on your computer, uses the password for that one job and does not keep it."],
+        ["A PDF with no password", "If the file has no password to remove, Filewirl says so instead of re-saving it. Merge, split and the other PDF tools also open protected files once you give the password, but they save the result without protection unless you add it."],
+        ["Putting a password back", "Protect PDF adds a new password with AES-256, so you can unlock a copy for your own use and protect the version you send on."]
+      ],
+      "questions": [
+        ["Can Filewirl remove a password I forgot?", "No. It needs the password that opens the file and does not try to guess it."],
+        ["Is the original PDF changed?", "No. You get a new file and keep the protected one as it was."],
+        ["Does unlocking change the pages?", "The copy is rebuilt from the same pages and then reloaded and checked page by page before it is saved."]
+      ],
+      "related": ["protect-pdf", "merge-pdf", "compress-pdf"]
+    },
+    {
+      "slug": "organize-pdf",
+      "group": "PDF",
+      "link": "Rearrange PDF pages",
+      "title": "Rearrange, Rotate and Delete PDF Pages Offline",
+      "description": "Reorder, rotate, duplicate or delete pages in a PDF on your computer. Drag page thumbnails, undo mistakes and keep the original untouched.",
+      "heading": "Reorder, rotate and delete PDF pages",
+      "lede": "Fix a scan that came out sideways, drop a blank page, or move the signature page to the end.",
+      "facts": [
+        ["Edits", "Move, rotate left or right, duplicate and remove pages, with undo and redo"],
+        ["Shows", "Page thumbnails drawn on your computer, with a closer look on double-click"],
+        ["Saves", "A new PDF; the original is unchanged"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add one or more PDFs and choose Organise PDF pages.",
+        "Click pages to select them (Shift-click for a range, Command or Ctrl-click to add), or type numbers such as 1-3, 8 into Select.",
+        "Drag pages into place, or use the buttons to rotate, duplicate, move or remove them.",
+        "Save the new PDF."
+      ],
+      "details": [
+        ["Pages from several PDFs", "Add more than one PDF and their pages share a single board, colour-marked by source file, so you can interleave them. Merge PDF is quicker when you only need whole files in order."],
+        ["Turning pages", "Rotation is in 90 degree steps for the pages you select. Rotate PDF turns every page, or chosen ones, without reordering. Extract PDF pages keeps a selection and drops the rest."],
+        ["Limits", "The result needs at least one page and can have up to 50,000. Each PDF can be up to 1 GB, and password-protected files open once you type their password."]
+      ],
+      "questions": [
+        ["Can I undo a deleted page?", "Yes. Undo, redo and Reset work until you save, and nothing on disk changes before then."],
+        ["Does removing a page take its content out of the file?", "The saved copy is rebuilt from only the pages you keep. Your original keeps all of its pages."],
+        ["Can I split a PDF instead?", "Yes. Split PDF saves every page, every few pages or chosen ranges as separate files."]
+      ],
+      "related": ["merge-pdf", "split-pdf", "add-pdf-page-numbers"]
+    },
+    {
+      "slug": "pdf-to-text",
+      "group": "PDF",
+      "link": "PDF to text",
+      "title": "PDF to Text Offline — Extract Text as TXT, Markdown or JSON",
+      "description": "Save the text stored in a PDF as plain text, Markdown or JSON, page by page, on your computer. Scanned pages hold no text and are reported.",
+      "heading": "Extract the text from a PDF",
+      "lede": "Pull a report's words out for searching, quoting or editing without copying page by page.",
+      "facts": [
+        ["Reads", "The text layer of a PDF, including protected files when you type the password"],
+        ["Saves", "TXT, Markdown with a heading per page, or JSON with each page's number and text"],
+        ["Not included", "OCR. A scanned page is a picture, so there is no text to extract"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add a PDF and choose Extract PDF text.",
+        "Leave Pages empty for every page, or type a selection such as 1-3, 5.",
+        "Pick TXT, Markdown or JSON, and type the password if the file is protected.",
+        "Save. The text file appears beside the PDF."
+      ],
+      "details": [
+        ["What you get", "Text comes from the file's own text layer, one line for each line on the page, with spaces worked out from the gaps between letters. TXT separates pages with form feed characters, Markdown starts each page with a Page heading, and JSON lists the page numbers and their text."],
+        ["Where it falls short", "Pages with several columns follow the order the program that made the PDF drew them, text running sideways is skipped, and tables are not rebuilt. A PDF made from scans has no text layer: Filewirl says so rather than saving an empty file."],
+        ["Turning the text into a document", "Convert documents also reads a PDF's text and saves it as Word, OpenDocument, HTML, Markdown or RTF. Only the text carries over, not pictures or page layout."]
+      ],
+      "questions": [
+        ["Does it read scanned documents?", "No. There is no OCR in Filewirl yet, so text inside a picture of a page cannot be extracted."],
+        ["Can I extract only some pages?", "Yes. Type page numbers or ranges such as 1-3, 5, or leave the field empty for all pages."],
+        ["Is the PDF changed?", "No. The text is written to a new file and the PDF stays as it was."]
+      ],
+      "related": ["convert-documents", "pdf-to-jpg", "split-pdf", "unlock-pdf"]
+    },
+    {
+      "slug": "watermark-pdf",
+      "group": "PDF",
+      "link": "Watermark a PDF",
+      "title": "Add a Watermark to a PDF Offline — DRAFT, CONFIDENTIAL",
+      "description": "Stamp text such as DRAFT or CONFIDENTIAL across every page or chosen pages of a PDF, with size, opacity and position. Runs on your computer.",
+      "heading": "Stamp a text watermark on a PDF",
+      "lede": "Mark a file as a draft, a copy or confidential before it leaves your hands.",
+      "facts": [
+        ["Text", "Up to 200 characters, in any script an installed font can draw"],
+        ["Controls", "Size from 12 to 200 pt, opacity from 5% to 100%, nine positions, diagonal in the centre, all pages or chosen ranges"],
+        ["Saves", "A new PDF with the word watermarked added to its name"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add a PDF and choose Watermark PDF.",
+        "Type the watermark text and set its size, opacity and position.",
+        "Choose all pages or type ranges such as 1-3, 8, and check the page preview.",
+        "Save the watermarked copy."
+      ],
+      "details": [
+        ["A stamp, not protection", "The text is drawn on top of the pages in the saved copy. It labels a document but does not stop anyone copying or editing it. To require a password to open the file, use Protect PDF."],
+        ["Other languages", "Watermark text is drawn with fonts installed on your computer, so Cyrillic, Greek, Arabic, Hebrew or CJK text works when an installed font covers it. If no font can draw a character, Filewirl asks you to change the text instead of printing a gap."],
+        ["Text only", "This tool stamps text. To put a logo or text on photos, use Watermark photos."]
+      ],
+      "questions": [
+        ["Can I watermark only some pages?", "Yes. Choose Choose pages and type the pages or ranges."],
+        ["Is the original changed?", "No. The watermark goes on a new copy."],
+        ["Can I use an image as the watermark?", "Not on PDFs. Watermark photos adds a logo to images."]
+      ],
+      "related": ["add-pdf-page-numbers", "protect-pdf", "watermark-photos"]
+    },
+    {
+      "slug": "add-pdf-page-numbers",
+      "group": "PDF",
+      "link": "Add page numbers to PDF",
+      "title": "Add Page Numbers to a PDF Offline — Free, No Upload",
+      "description": "Number a PDF's pages as 3, Page 3 or Page 3 of 12 in any corner or edge. Choose the start number and skip a cover page. Runs on your computer.",
+      "heading": "Add page numbers to a PDF",
+      "lede": "Number a report, a scanned bundle or a printed pack so every sheet can be found.",
+      "facts": [
+        ["Styles", "3, Page 3, 3 / 12, Page 3 of 12, or your own format using {n} and {total}"],
+        ["Controls", "Nine positions, size from 6 to 48 pt, any start number from 0 to 1,000,000, and an option to leave the first page unnumbered"],
+        ["Saves", "A new PDF with the word numbered added to its name; numbers stay selectable text"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add a PDF and choose Add page numbers.",
+        "Pick a style and position, and a start number if the pages do not begin at 1.",
+        "Tick Don't number the first page to leave a cover bare, and check the preview.",
+        "Save the numbered copy."
+      ],
+      "details": [
+        ["Skipping a cover", "With the first page unnumbered, the second page gets the start number. {total} in a format such as Page {n} of {total} is the last number used, so it follows the start number and the skipped cover."],
+        ["Text, not a picture", "Numbers are drawn as text with an embedded subset of an installed font, so they stay selectable and sharp at any zoom."],
+        ["Not just one page", "Every page of a copy is numbered, except the first when you skip it. To number only part of a document, extract those pages first with Extract PDF pages."]
+      ],
+      "questions": [
+        ["Can I start numbering at a different number?", "Yes. Start at any number from 0 to 1,000,000."],
+        ["Does it change my PDF?", "No. The numbers are added to a new copy."],
+        ["Can I combine files first?", "Yes. Merge PDF joins files in the order you choose, and you can number the result afterwards."]
+      ],
+      "related": ["merge-pdf", "organize-pdf", "watermark-pdf"]
+    },
+    {
+      "slug": "blur-and-redact-photos",
+      "group": "Images",
+      "link": "Blur faces and plates in photos",
+      "title": "Blur or Pixelate Faces, Plates and Text in Photos Offline",
+      "description": "Draw over faces, number plates or text in a photo and blur, pixelate or black it out for good. Hidden pixels are replaced; nothing is uploaded.",
+      "heading": "Blur or hide parts of a photo",
+      "lede": "Hide a face, a number plate, an address or a name before a picture is shared.",
+      "facts": [
+        ["Styles", "Pixelate, blur or solid black"],
+        ["Controls", "Strength from 10 to 100 for pixelate and blur, up to 64 areas on each image"],
+        ["Saves", "A new copy; the original stays as it was"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add one photo or several and choose Blur and redact.",
+        "Draw an area over the part to hide, or choose Add area, and drag or nudge it into place.",
+        "Pick Pixelate, Blur or Fill and a strength.",
+        "Save. The copies appear beside the originals."
+      ],
+      "details": [
+        ["Hidden for good", "The pixels inside each area are replaced in the saved copy, so the detail is not covered by a layer that could be removed. Pixelate and blur are both built from blocks, so detail is gone rather than merely softened."],
+        ["You choose the areas", "Filewirl does not detect faces or text. You draw each area by hand, per image, which is slower for large batches but never misses what you can see. Images with no areas are saved unchanged apart from the format."],
+        ["Metadata is separate", "Location and camera details live outside the picture. Remove photo location data strips them from a copy."]
+      ],
+      "questions": [
+        ["Can the blur be undone?", "Not from the saved copy: the original pixels in the chosen areas are gone. Keep your original if you may need them."],
+        ["Does it find faces automatically?", "No. Automatic face detection is not implemented; you mark each area yourself."],
+        ["Which format is saved?", "PNG, or the original's format when it is JPEG or WebP. You can choose another image format before saving."]
+      ],
+      "related": ["remove-photo-metadata", "watermark-photos", "crop-images"]
+    },
+    {
+      "slug": "watermark-photos",
+      "group": "Images",
+      "link": "Watermark photos",
+      "title": "Batch Watermark Photos Offline — Add Text or a Logo",
+      "description": "Add a text or logo watermark to one photo or a whole batch on your computer. Choose position, size, opacity and margin. Free and offline.",
+      "heading": "Add a watermark to many photos at once",
+      "lede": "Put your name or logo on a set of pictures before you publish them.",
+      "facts": [
+        ["Text", "Up to 512 characters over up to 8 lines, size 8 to 512, any colour"],
+        ["Logo", "An image you choose, 1% to 100% of the photo's width"],
+        ["Controls", "Opacity 1% to 100%, nine positions, and a margin from the edge"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Drop your photos into Filewirl and choose Watermark.",
+        "Type text, or choose a logo image, and set size, opacity and position.",
+        "Check the preview, then save. Marked copies appear beside the originals."
+      ],
+      "details": [
+        ["Transparency and colour", "A logo with transparent areas keeps them, and supported RGB colour profiles are kept, so a marked photo looks like the original apart from the mark."],
+        ["Same mark on every photo", "Text and logo settings apply to the whole batch. A logo is sized as a percentage of each photo's width, so it scales with small and large pictures."],
+        ["Only a visible mark", "A watermark states who made the picture; it does not stop copying. Pair it with Resize images when you publish smaller versions."]
+      ],
+      "questions": [
+        ["Can I use my logo as the watermark?", "Yes. Choose an image file, such as a PNG with a transparent background."],
+        ["Does it change my originals?", "No. Marked copies are saved separately."],
+        ["Can I watermark a PDF?", "Yes, with text. See Watermark a PDF."]
+      ],
+      "related": ["resize-images", "blur-and-redact-photos", "watermark-pdf"]
+    },
+    {
+      "slug": "crop-images",
+      "group": "Images",
+      "link": "Crop images",
+      "title": "Crop Photos Offline — Free, Batch Image Cropper",
+      "description": "Crop photos with a visual selection, a fixed ratio such as 16:9 or exact pixel coordinates, and apply it to a batch on your computer.",
+      "heading": "Crop photos to the shape you need",
+      "lede": "Cut a photo to a square for a profile, a 16:9 banner or an exact pixel size.",
+      "facts": [
+        ["Ratios", "Freeform, 1:1, 4:3, 3:4, 3:2, 2:3, 16:9 and 9:16"],
+        ["Controls", "Drag over the original, or type X, Y, width and height in pixels"],
+        ["Opens", "JPEG, PNG, WebP, TIFF, BMP, GIF, ICO, SVG, AVIF, JPEG XL, JPEG 2000, and HEIC on macOS"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Drop a photo into Filewirl and choose Crop.",
+        "Pick a ratio and drag the frame, or enter the pixel values.",
+        "Save. The cropped copy appears beside the original."
+      ],
+      "details": [
+        ["Crop first, then resize", "Cropping happens before resizing and rotation, so you can crop to the part you want and then set the final dimensions in the same job."],
+        ["Several photos at once", "With a batch, the same area is applied to every photo. A ratio is only offered when every image is large enough for it, and the area must fit inside each picture, so photos of different sizes work best in similar groups."],
+        ["Cropping removes pixels", "The saved copy contains only the part you kept. If you need to blur something rather than remove it, use Blur and redact."]
+      ],
+      "questions": [
+        ["Can I crop to a fixed ratio?", "Yes. Choose 1:1, 4:3, 3:4, 3:2, 2:3, 16:9 or 9:16, or leave it freeform."],
+        ["Is the original photo changed?", "No. A new copy is saved."],
+        ["Does it work on iPhone photos?", "On a Mac, yes, including HEIC. On Windows and Linux, HEIC photos cannot be opened."]
+      ],
+      "related": ["resize-images", "convert-images", "blur-and-redact-photos"]
+    },
+    {
+      "slug": "png-to-ico",
+      "group": "Images",
+      "link": "PNG to ICO",
+      "title": "PNG to ICO Converter Offline — Make Icon and Favicon Files",
+      "description": "Turn a PNG or other image into an ICO file with several sizes from 16 to 256 pixels. Preview it first. Free and offline.",
+      "heading": "Make an ICO icon file from a picture",
+      "lede": "Build a Windows icon or a website favicon with every size packed into one file.",
+      "facts": [
+        ["Sizes", "Up to 16 square sizes between 1 and 256 pixels; the default set is 16, 32, 48, 64, 128 and 256"],
+        ["Padding", "Non-square pictures are centred on transparent padding"],
+        ["Opens", "JPEG, PNG, WebP, TIFF, BMP, GIF, SVG, AVIF and more"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Drop a picture into Filewirl and choose Create icons.",
+        "Keep the default sizes or type your own list, such as 16,32,48.",
+        "Check the preview of the largest size, then save the .ico file."
+      ],
+      "details": [
+        ["Source size matters", "An icon is only as sharp as the picture it comes from. Filewirl does not enlarge a small source unless you opt in, so start from an image at least as large as the biggest size you want."],
+        ["What is inside", "Each size is stored as a PNG inside the ICO, which keeps transparency. Browsers and Windows pick the size that fits."],
+        ["Going the other way", "Convert images opens an ICO and saves its largest picture as PNG, JPEG or WebP."]
+      ],
+      "questions": [
+        ["Can I make a favicon?", "Yes. Include 16, 32 and 48 pixel sizes in the file. Check how your site links it."],
+        ["Is a transparent background kept?", "Yes, for sources that have transparency, such as PNG."],
+        ["What is the largest icon size?", "256 by 256 pixels."]
+      ],
+      "related": ["convert-images", "resize-images", "crop-images"]
+    },
+    {
+      "slug": "epub-converter",
+      "group": "Documents and data",
+      "link": "EPUB converter",
+      "title": "EPUB to PDF, Word and Text Converter — Offline",
+      "description": "Convert an EPUB e-book to PDF, Word, OpenDocument, HTML, Markdown, RTF or text on your computer. No upload. DRM-protected books are refused.",
+      "heading": "Convert an EPUB e-book on your computer",
+      "lede": "Read, print or edit a book you own in a format your other programs open.",
+      "facts": [
+        ["Opens", "EPUB"],
+        ["Saves", "PDF, Word (DOCX), OpenDocument (ODT), HTML, Markdown, RTF and plain text"],
+        ["Not supported", "Books with DRM-encrypted chapters"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add an EPUB and choose Convert e-books.",
+        "Pick the format you want.",
+        "Save. The converted copy appears beside the book."
+      ],
+      "details": [
+        ["Text first", "Chapters are read in the book's own order and rebuilt with their headings, lists and tables. Pictures are kept in formats that hold them, such as PDF and Word. Markdown and plain text hold none. The look of the original, including its fonts and styling, is not reproduced."],
+        ["DRM", "A book whose chapters are encrypted cannot be read, and Filewirl will not try to remove that protection. A book that only obfuscates its embedded fonts opens normally."],
+        ["Other scripts", "PDFs written by Filewirl embed subsets of installed fonts, so most scripts, including right-to-left text, appear correctly."]
+      ],
+      "questions": [
+        ["Can it convert a Kindle book?", "No. It opens EPUB files only."],
+        ["Will the layout match my e-reader?", "No. Text and structure are kept, but fonts, spacing and styling are not."],
+        ["Is the book uploaded?", "No. It is converted on your computer."]
+      ],
+      "related": ["convert-documents", "pdf-to-text", "convert-presentations"]
+    },
+    {
+      "slug": "convert-presentations",
+      "group": "Documents and data",
+      "link": "PowerPoint to PDF or Word",
+      "title": "Convert PowerPoint Slides to PDF, Word or Text Offline",
+      "description": "Turn PPTX and ODP slides into PDF, Word, Markdown or text with speaker notes on your computer. A text export, not a visual slide render.",
+      "heading": "Convert PowerPoint slides to a document",
+      "lede": "Get the words of a deck, with its notes, into something you can read, search or edit.",
+      "facts": [
+        ["Opens", "PowerPoint (PPTX, PPTM) and OpenDocument presentations (ODP)"],
+        ["Saves", "PDF, Word (DOCX), OpenDocument (ODT), HTML, Markdown, RTF and plain text"],
+        ["Includes", "Each slide's title, text, lists and tables in reading order, and speaker notes if you keep them on"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add a presentation and choose Convert presentations.",
+        "Pick the output format and leave Include speaker notes on or off.",
+        "Save the document beside the deck."
+      ],
+      "details": [
+        ["A text export, not a slide picture", "Each slide becomes a section with its title and text. Layouts, charts, shapes, animations and slide design are not reproduced, so the PDF is a clean document, not a picture of each slide. Slide pictures are kept in formats that hold them."],
+        ["Speaker notes", "Notes are included by default and can be switched off. Slide numbers, dates and footers that repeat on every slide are left out."],
+        ["Old files", "Legacy .ppt files are not read. Save them as PPTX first."]
+      ],
+      "questions": [
+        ["Will my slides look the same in the PDF?", "No. This tool exports the text and structure, not the visual design. For a picture of each slide, export from the presentation program."],
+        ["Can it open an old PPT file?", "No. Only PPTX, PPTM and ODP."],
+        ["Does it need PowerPoint?", "No. Filewirl reads the file itself and works offline."]
+      ],
+      "related": ["convert-documents", "epub-converter", "images-to-pdf"]
+    },
+    {
+      "slug": "json-yaml-converter",
+      "group": "Documents and data",
+      "link": "JSON, YAML and XML converter",
+      "title": "JSON, YAML, TOML and XML Converter — Offline and Private",
+      "description": "Convert and pretty-print JSON, YAML, TOML, XML, CSV and JSON Lines on your computer. Output is parsed back to check it. Nothing is uploaded.",
+      "heading": "Convert and format data files offline",
+      "lede": "Move configuration or data between formats without pasting it into a website.",
+      "facts": [
+        ["Reads", "JSON, JSON Lines, YAML, TOML, XML, CSV and TSV"],
+        ["Saves", "JSON, JSON Lines, YAML, TOML, XML, CSV, TSV, Excel (XLSX), HTML and Markdown"],
+        ["Format", "Pretty-print or minify JSON, YAML, TOML and XML while checking they are valid"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add a data file and choose Convert data files, or Format or minify data.",
+        "Pick the output format.",
+        "Save. A new file appears beside the original."
+      ],
+      "details": [
+        ["Private by design", "Configuration files often contain keys, hostnames and internal names. Filewirl converts them on your computer instead of sending them to an online converter."],
+        ["Checked output", "Key order is kept, and every converted file is parsed back before it is saved. XML elements and attributes are mapped using a documented structure."],
+        ["Format limits", "TOML has no empty value, so empty values are left out with a notice, and a top-level list is placed under items. YAML files with several documents become a list, and YAML merge keys are applied."]
+      ],
+      "questions": [
+        ["Does it validate my file?", "Formatting checks that JSON, YAML, TOML and XML parse, and reports the problem if they do not."],
+        ["Can I get a spreadsheet?", "Yes. Save as XLSX, or use Excel and CSV for spreadsheet conversions."],
+        ["Are comments kept in YAML?", "Do not rely on it. Files are read into data and written back out, so comments are not guaranteed to survive."]
+      ],
+      "related": ["excel-and-csv", "convert-documents", "verify-file-checksum"]
+    },
+    {
+      "slug": "extract-audio-from-video",
+      "group": "Audio, video and archives",
+      "link": "Extract audio from video",
+      "title": "Extract Audio from Video Offline — MP4 to MP3, WAV, FLAC",
+      "description": "Save the soundtrack of a video as MP3, WAV, FLAC or Opus on your computer, trim it and set the quality. M4A on a Mac. Nothing is uploaded.",
+      "heading": "Save the sound from a video",
+      "lede": "Keep a lecture, a recording or a song without the picture.",
+      "facts": [
+        ["Opens", "MP4, MOV, M4V, 3GP, MKV, WebM and AVI"],
+        ["Saves", "MP3, WAV, FLAC, Opus, Apple Lossless and AIFF on every system; M4A, AAC and CAF on macOS"],
+        ["Controls", "Start and end time, quality for lossy formats, volume, peak normalising, channels, sample rate, fades and silence shortening"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Add a video and choose Video to audio.",
+        "Pick a format, and a start and end time if you only want part.",
+        "Set the quality for MP3 or Opus, then save the audio file beside the video."
+      ],
+      "details": [
+        ["What can be read", "AAC, MP3, Apple Lossless, FLAC and Vorbis soundtracks are decoded on every system, so the sound in most phone videos can be saved. Filewirl does not need to decode the picture. Opus soundtracks use the bundled media engine."],
+        ["Lossy or lossless", "MP3 and Opus are small and use a bitrate you choose, from 64 to 320 kbps. WAV and FLAC keep every sample but are larger. Saving a lossy soundtrack as FLAC does not bring back detail."],
+        ["Muting instead", "To keep the picture and remove the sound, use Remove sound from video, which saves a silent copy of an MP4, MOV, M4V, 3GP, WebM or MKV video without re-encoding the picture."]
+      ],
+      "questions": [
+        ["Can I convert MP4 to MP3?", "Yes, with Video to audio. MP3 is saved on macOS, Windows and Linux."],
+        ["Will it work with my iPhone video?", "Yes on a Mac. Phone videos carry AAC sound, which a built-in decoder reads on every system without decoding the picture, so Windows and Linux can read it too."],
+        ["Is anything uploaded?", "No. The video is read and the audio is written on your computer."]
+      ],
+      "related": ["audio-converter", "video-converter", "zip-and-7z"]
+    },
+    {
+      "slug": "qr-code-generator",
+      "group": "Files and utilities",
+      "link": "QR code generator",
+      "title": "Offline QR Code Generator and Reader — PNG and SVG",
+      "description": "Make QR codes from a link or text, or one per line of a list, as PNG or SVG. Read QR codes from photos. Runs on your computer; nothing is uploaded.",
+      "heading": "Make and read QR codes on your computer",
+      "lede": "Turn a link, a note or a list of them into codes ready to print.",
+      "facts": [
+        ["Makes", "PNG or SVG, 512, 1024 or 2048 px, with low, medium, quartile or high error correction"],
+        ["Capacity", "About 2,900 bytes of text per code, less at higher error correction; up to 10,000 codes from a list"],
+        ["Reads", "QR codes in PNG, JPEG, WebP, AVIF, TIFF, BMP and GIF pictures, and HEIC on macOS, saved as TXT, CSV or JSON"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Choose Make QR codes and type a link or text, or add a text file with one entry per line.",
+        "Pick PNG or SVG, the size and the error correction.",
+        "Save. A list becomes a folder with one numbered code per line."
+      ],
+      "details": [
+        ["Private codes", "A Wi-Fi password or an internal link belongs on your own computer, not on a free website that may log it. If your text starts with WIFI:, the file is named after the network and never the password."],
+        ["Which error correction", "Higher levels let a code survive smudges or a logo laid over it, but they hold less text and look denser. Medium is the default; low fits the most text."],
+        ["Reading codes", "Read QR codes finds every code in each picture and saves the text. It works best on sharp, straight shots with the whole code in view."]
+      ],
+      "questions": [
+        ["PNG or SVG?", "SVG stays sharp at any size and suits print. PNG suits web pages and documents."],
+        ["Are the codes black on white?", "Yes. They are saved as dark modules on a light background with the quiet border scanners expect."],
+        ["Can I make many codes at once?", "Yes. Add a text or CSV file; each non-empty line becomes its own code."]
+      ],
+      "related": ["verify-file-checksum", "find-duplicate-files", "batch-rename-files"]
+    },
+    {
+      "slug": "verify-file-checksum",
+      "group": "Files and utilities",
+      "link": "Verify a file checksum",
+      "title": "Verify a File Checksum Offline — SHA-256, SHA-512, MD5",
+      "description": "Calculate a file's SHA-256 and compare it with the published value, or check files against a .sha256, .md5 or SHA256SUMS list. Offline.",
+      "heading": "Check that a download is the one it should be",
+      "lede": "Confirm that a file arrived intact and matches the checksum its publisher gave you.",
+      "facts": [
+        ["Verify a file", "Calculates SHA-256 and compares it with the checksum you paste"],
+        ["Checksum lists", "Saves SHA-256, SHA-512, SHA-1 or MD5 for many files, and checks files against a .sha256, .md5 or SHA256SUMS list"],
+        ["Changes", "Nothing. The files are only read"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Choose Verify a file and add the file.",
+        "Paste the checksum the publisher gave you into Compare with an expected checksum.",
+        "Read the result: a match, or a prompt to check the file and the checksum."
+      ],
+      "details": [
+        ["Lists of many files", "Checksum manifest writes a list in the layout shasum and sha256sum read. Verify a checksum list checks files against a list, looking them up in the same folder, and reports files that differ or are missing."],
+        ["Which algorithm", "SHA-256 is the safest choice. MD5 and SHA-1 are offered only to match older lists that still use them."],
+        ["Large files", "Files are read in fixed-size pieces, so a file of any size can be checked without loading it into memory, and Cancel stops the job."]
+      ],
+      "questions": [
+        ["Does a matching checksum prove a file is safe?", "It proves the file is the same as the one the checksum was made from. It is only as trustworthy as where you got the checksum."],
+        ["Does Filewirl change the file?", "No. The tools only read it."],
+        ["Do I need to be online?", "No. Everything is calculated on your computer."]
+      ],
+      "related": ["find-duplicate-files", "batch-rename-files", "zip-and-7z", "qr-code-generator"]
+    },
+    {
+      "slug": "find-duplicate-files",
+      "group": "Files and utilities",
+      "link": "Find duplicate files",
+      "title": "Find Duplicate Files and Similar Photos Offline — Nothing Deleted",
+      "description": "Find identical files by their contents and photos that look alike, and save a CSV report. Filewirl never deletes or moves anything.",
+      "heading": "Find duplicate files without deleting anything",
+      "lede": "Spot the copies taking up space, then decide yourself what to remove.",
+      "facts": [
+        ["Exact copies", "Files of the same size whose SHA-256 contents match"],
+        ["Similar pictures", "Optional: images that look alike after resizing or re-saving, at Nearly identical, Very similar or Similar"],
+        ["Saves", "A CSV report of the groups and how much space the extra copies use"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Choose Find duplicates and add files or a whole folder.",
+        "Leave Also find pictures that look alike on, or turn it off for exact copies only.",
+        "Save the report and open it in a spreadsheet to decide what to delete."
+      ],
+      "details": [
+        ["Report only", "Nothing is deleted or moved. The CSV lists each group with its name, folder and size, so you can remove copies yourself."],
+        ["How copies are matched", "Files are grouped by size first, then compared by SHA-256, so two files only count as identical when their contents match. A name or date is never the test."],
+        ["Look-alike pictures", "Pictures are compared by a short fingerprint of their brightness pattern, which survives resizing and re-saving but changes if the content changes. Pictures that cannot be decoded are skipped in this check. It is a guide, so look before you delete."]
+      ],
+      "questions": [
+        ["Will it delete my duplicates?", "No. It writes a report and never changes your files."],
+        ["Can it find the same photo at different sizes?", "Yes, with Also find pictures that look alike turned on."],
+        ["How many files do I need?", "At least two."]
+      ],
+      "related": ["verify-file-checksum", "batch-rename-files", "compress-images", "qr-code-generator"]
+    },
+    {
+      "slug": "batch-rename-files",
+      "group": "Files and utilities",
+      "link": "Batch rename files",
+      "title": "Batch Rename Files Offline — Patterns, Numbers and Preview",
+      "description": "Rename many files with a pattern, numbers, a find-and-replace and a case change, with a preview first. Saves copies unless you choose otherwise.",
+      "heading": "Rename many files in one go",
+      "lede": "Give a folder of photos or documents tidy, numbered names with a preview before anything changes.",
+      "facts": [
+        ["Pattern", "{name} for the old name, {n} for a number, {date} for the modified date and {folder} for the folder name"],
+        ["Options", "Start number, digits (as needed, or 2 to 4 with leading zeros), find and replace, and lower, UPPER or Title Case"],
+        ["Result", "Renamed copies in a new folder, or the originals renamed if you choose"],
+        ["Runs on", "macOS, Windows and Linux"]
+      ],
+      "steps": [
+        "Choose Rename files and add the files or a folder.",
+        "Type a pattern such as holiday-{n}, and check the preview of every new name.",
+        "Choose Make renamed copies, or Rename originals, then save."
+      ],
+      "details": [
+        ["Copies are the default", "Renamed copies go into a new folder and keep the original's modified date, so photos stay in order and nothing you have changes."],
+        ["Renaming in place", "If you choose Rename originals, the whole plan is checked for clashes first and applied together, and it is undone if any step fails. Only the names change."],
+        ["No clashes", "If two files would get the same name, compared without regard to case, Filewirl refuses and suggests adding {n}. Renaming in place uses exclusive renames that never overwrite a file."]
+      ],
+      "questions": [
+        ["Can I see the new names first?", "Yes. A preview lists each old name with its new one before you save."],
+        ["Will it keep the file extension?", "Yes. The pattern is applied to the name, and the extension stays."],
+        ["Can I number files with leading zeros?", "Yes. Choose 2, 3 or 4 digits to get 01, 001 or 0001."]
+      ],
+      "related": ["find-duplicate-files", "verify-file-checksum", "convert-images"]
     }
   ]
 }

@@ -95,6 +95,8 @@ try {
       });
       const page = await context.newPage();
       page.on("pageerror", (error) => errors.push(error.message));
+      page.on("console", (message) => message.type() === "error" && errors.push(`console: ${message.text()}`));
+      page.on("requestfailed", (request) => errors.push(`failed request: ${request.url()}`));
       for (const document of ["index.html", "features.html", "download.html", "about.html", "merge-pdf.html", "video-converter.html"]) {
         await page.goto(`${base}${document === "index.html" ? "/" : "/" + document.replace(".html", "")}`);
         await ready(page);
@@ -132,6 +134,38 @@ try {
       }
       await context.close();
       checks.push(`${theme}: both pages at ${width}px`);
+    }
+  // Every task page, in both appearances on a phone and a desktop: no console
+  // errors or failed requests, no horizontal overflow, no axe violations, one
+  // h1, structured data that parses, and a working question disclosure.
+  const guideSlugs = JSON.parse(await readFile(resolve(web, "guides.json"), "utf8")).guides.map((g) => g.slug);
+  for (const theme of ["light", "dark"])
+    for (const [width, height] of [[375, 812], [1280, 900]]) {
+      const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, reducedMotion: "reduce" });
+      const page = await context.newPage();
+      page.on("pageerror", (error) => errors.push(`${error.message}`));
+      page.on("console", (message) => message.type() === "error" && errors.push(`console: ${message.text()}`));
+      page.on("requestfailed", (request) => errors.push(`failed request: ${request.url()}`));
+      for (const slug of guideSlugs) {
+        const response = await page.goto(`${base}/${slug}`);
+        assert.equal(response.status(), 200, slug);
+        await ready(page);
+        assert.equal(await page.locator("h1").count(), 1, `${slug}: one h1`);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${slug} overflows at ${width}px`);
+        const data = await page.evaluate(() => [...document.querySelectorAll('script[type="application/ld+json"]')].map((n) => JSON.parse(n.textContent)["@graph"].map((x) => x["@type"])));
+        assert.equal(data.length, 1);
+        assert(data[0].includes("FAQPage") && data[0].includes("HowTo") && data[0].includes("BreadcrumbList"), `${slug}: structured data`);
+        const audit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+        assert.deepEqual(audit.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) })), [], `${theme} ${slug} accessibility at ${width}px`);
+      }
+      // Question disclosure opens from the keyboard.
+      await page.goto(`${base}/${guideSlugs[0]}`);
+      const summary = page.locator(".faq-list summary").first();
+      await summary.focus();
+      await page.keyboard.press("Enter");
+      assert.equal(await page.locator(".faq-list details").first().evaluate((d) => d.open), true);
+      await context.close();
+      checks.push(`${theme}: ${guideSlugs.length} task pages at ${width}px, no console errors, no overflow, accessible, structured data`);
     }
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1100 },

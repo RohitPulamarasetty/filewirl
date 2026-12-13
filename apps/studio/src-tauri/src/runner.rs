@@ -668,6 +668,22 @@ mod tests {
         let engine = folder.join("engine");
         std::fs::write(&engine, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&engine, std::fs::Permissions::from_mode(0o700)).unwrap();
+        // Another test thread may fork while the file is still open for writing, and
+        // Linux then refuses to execute it (ETXTBSY) until that child has exec'd.
+        // Wait until the script can be started so the test never races on that.
+        for _ in 0..200 {
+            let probe = std::process::Command::new(&engine)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+            match probe {
+                Err(error) if error.raw_os_error() == Some(26) => {
+                    std::thread::sleep(std::time::Duration::from_millis(10))
+                }
+                _ => break,
+            }
+        }
         engine
     }
     #[cfg(unix)]

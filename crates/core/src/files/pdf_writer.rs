@@ -222,38 +222,46 @@ fn wrap(words: Vec<Word>, max: f32) -> Vec<Vec<Word>> {
     let mut lines: Vec<Vec<Word>> = vec![Vec::new()];
     let mut used = 0.0;
     for mut word in words {
-        // A word wider than the line is broken into pieces that fit.
-        while word.width > max && word.glyphs.len() > 1 {
-            let mut take = 0;
-            let mut w = 0.0;
-            for (i, g) in word.glyphs.iter().enumerate() {
-                if w + g.width > max - used && i > 0 {
-                    break;
+        // A word wider than the line is broken into pieces that fit. The rest
+        // is consumed from the front, so one enormous word costs time in
+        // proportion to its length, not its length squared.
+        if word.width > max && word.glyphs.len() > 1 {
+            let mut rest: std::collections::VecDeque<Glyph> =
+                std::mem::take(&mut word.glyphs).into();
+            let mut remaining = word.width;
+            while remaining > max && rest.len() > 1 {
+                let mut take = 0;
+                let mut w = 0.0;
+                for (i, g) in rest.iter().enumerate() {
+                    if w + g.width > max - used && i > 0 {
+                        break;
+                    }
+                    w += g.width;
+                    take = i + 1;
                 }
-                w += g.width;
-                take = i + 1;
-            }
-            if take == 0 || used > 0.0 && take < 2 {
+                if take == 0 || used > 0.0 && take < 2 {
+                    lines.push(Vec::new());
+                    used = 0.0;
+                    continue;
+                }
+                let piece = Word {
+                    glyphs: rest.drain(..take).collect(),
+                    font: word.font,
+                    size: word.size,
+                    width: w,
+                    link: word.link.clone(),
+                    space: false,
+                    newline: false,
+                    text: String::new(),
+                    level: word.level,
+                    rtl: word.rtl,
+                };
+                lines.last_mut().unwrap().push(piece);
                 lines.push(Vec::new());
                 used = 0.0;
-                continue;
+                remaining -= w;
             }
-            let rest = word.glyphs.split_off(take);
-            let piece = Word {
-                glyphs: std::mem::replace(&mut word.glyphs, rest),
-                font: word.font,
-                size: word.size,
-                width: w,
-                link: word.link.clone(),
-                space: false,
-                newline: false,
-                text: String::new(),
-                level: word.level,
-                rtl: word.rtl,
-            };
-            lines.last_mut().unwrap().push(piece);
-            lines.push(Vec::new());
-            used = 0.0;
+            word.glyphs = rest.into();
             word.width = word.glyphs.iter().map(|g| g.width).sum();
         }
         let space = word.font.width(b' ') * word.size / 1000.0;
@@ -1037,6 +1045,30 @@ mod tests {
         let text = pdf.extract_text(&[1]).unwrap();
         assert!(text.contains("Title"));
         assert!(String::from_utf8_lossy(&bytes).contains("/URI"));
+    }
+    #[test]
+    fn one_enormous_word_wraps_in_linear_time_and_keeps_every_letter() {
+        let wrapped = |letters: usize| {
+            let doc = from_markdown(&"x".repeat(letters));
+            let mut layout = Layout {
+                page: (595.28, 841.89),
+                margin: 56.0,
+                replaced: 0,
+            };
+            let started = std::time::Instant::now();
+            let bytes = write_pdf(&doc, &mut layout).unwrap();
+            (Document::load_mem(&bytes).unwrap(), started.elapsed())
+        };
+        let (small, _) = wrapped(5_000);
+        let pages: Vec<u32> = small.get_pages().keys().copied().collect();
+        let kept: usize = pages
+            .iter()
+            .map(|p| small.extract_text(&[*p]).unwrap().matches('x').count())
+            .sum();
+        assert_eq!(kept, 5_000);
+        // Quadratic wrapping took minutes at this size.
+        let (_, took) = wrapped(400_000);
+        assert!(took.as_secs() < 60, "{took:?}");
     }
     #[test]
     fn draws_other_scripts_with_embedded_subsets() {

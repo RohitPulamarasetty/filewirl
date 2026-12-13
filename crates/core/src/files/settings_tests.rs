@@ -370,3 +370,44 @@ fn layout_page_size_and_numbering_settings_show_in_the_output() {
     let done = run(&request("batch-rename", vec![text], numbered)).unwrap();
     assert_eq!(done.preview[0].1, "scan 007.txt");
 }
+
+#[test]
+fn a_sound_file_given_to_a_video_tool_is_not_called_damaged() {
+    if media_engine().is_none() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let sound = tone(dir.path(), "song.wav", 8_000, 1);
+    for (tool, format) in [("video-convert", "webm"), ("video-frames", "png")] {
+        let error = run(&request(tool, vec![sound.clone()], to(format)))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("has no picture"), "{tool}: {error}");
+        assert!(!error.contains("damaged"), "{tool}: {error}");
+    }
+}
+
+#[test]
+fn video_settings_the_mac_cannot_apply_to_mp4_are_not_blamed_on_a_missing_engine() {
+    let Some(engine) = media_engine() else {
+        return;
+    };
+    // Only where macOS writes MP4 itself because the engine has no encoder for it.
+    if !system_media_available() || super::video::engine_video_outputs(&engine).contains(&"mp4") {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let clip = write(dir.path(), "clip.mp4", b"not really a movie");
+    let error = run(&request(
+        "video-convert",
+        vec![clip],
+        FileToolOptions {
+            mute: Some(true),
+            ..to("mp4")
+        },
+    ))
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("its own video engine"), "{error}");
+    assert!(!error.contains("need Filewirl's media engine"), "{error}");
+}

@@ -22,3 +22,14 @@ Set them in the hosting dashboard (Production) and redeploy. None is a secret. S
 6. Search Console: add `filewirl.app` as a **Domain** property (DNS TXT record, covers every subdomain and protocol) or a URL-prefix property (HTML tag via `GOOGLE_SITE_VERIFICATION`). Submit `https://filewirl.app/sitemap.xml`. Use the Change of Address tool on the old property once the 308 redirects are live. A configured tag does not mean the property is verified; only Search Console says so.
 
 Until step 3 is done, nothing in the app or installers depends on the new domain.
+
+## Checking it without deploying
+
+`node scripts/check-site-domain.mjs` builds the site into temporary folders three ways and verifies the result. It runs in CI with the other website checks.
+
+- **Default** (no variables): every canonical, `og:url`, `og:image`, structured-data `@id`, sitemap entry, `robots.txt` sitemap line and `llms.txt` link uses the origin in `website/site-config.json`, and none of the optional tags appear.
+- **`SITE_URL=https://filewirl.app`** with `GOOGLE_SITE_VERIFICATION` and `GA_MEASUREMENT_ID`: the same files all use the new origin, the verification tag and the analytics tag appear on every page, and the only files that still name the old address are `downloads.json` and `install.sh`, which carry the install commands on purpose (step 4 above). A path or query on `SITE_URL` is ignored.
+- **Preview** (`VERCEL_ENV=preview`): `noindex`, `Disallow: /`, and neither optional tag, whatever domain is set.
+- **Mistakes** fail the build: a non-https `SITE_URL`, a malformed measurement ID, and a verification token that is not a plain token.
+
+What it cannot show: whether the domain is attached to the project, whether DNS and HTTPS are ready, or whether Search Console has verified the property. Those are the launch gates above.

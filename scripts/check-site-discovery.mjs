@@ -24,8 +24,9 @@ const { guides } = JSON.parse(await readFile(join(web, "guides.json"), "utf8"));
 const titles = new Set(), descriptions = new Set();
 const featureList = await readFile(join(web, "features.html"), "utf8");
 for (const guide of guides) {
-  assert(guide.title.length <= 65, `${guide.slug}: title is too long`);
-  assert(guide.description.length <= 160, `${guide.slug}: description is too long`);
+  assert(guide.title.length <= 65 && guide.title.length >= 25, `${guide.slug}: title length ${guide.title.length}`);
+  assert(guide.description.length <= 160 && guide.description.length >= 100, `${guide.slug}: description length ${guide.description.length}`);
+  assert(/^[a-z0-9]+(-[a-z0-9]+)*$/.test(guide.slug), `${guide.slug}: slug`);
   assert(featureList.includes(`href="/${guide.slug}"`), `${guide.slug} is not linked from /features`);
 }
 for (const [name, path] of [
@@ -58,8 +59,26 @@ for (const [name, path] of [
   assert(!titles.has(title) && !descriptions.has(description), `${name}: title and description must be unique`);
   titles.add(title);
   descriptions.add(description);
-  // No invented ratings or reviews, and no FAQ markup the site is not eligible for.
-  assert(!/AggregateRating|"Review"|FAQPage/.test(scripts[0][1]), name);
+  // No invented ratings or reviews. HowTo and FAQPage appear only on task pages,
+  // where the same steps and questions are visible in the page body.
+  assert(!/AggregateRating|"Review"/.test(scripts[0][1]), name);
+  const guide = guides.find((g) => `${g.slug}.html` === name);
+  const nodes = schema["@graph"];
+  assert.equal(nodes.some((x) => x["@type"] === "FAQPage"), Boolean(guide), `${name}: FAQPage only on task pages`);
+  assert.equal(nodes.some((x) => x["@type"] === "HowTo"), Boolean(guide), `${name}: HowTo only on task pages`);
+  if (guide) {
+    const faq = nodes.find((x) => x["@type"] === "FAQPage");
+    assert.equal(faq.mainEntity.length, guide.questions.length);
+    for (const [question, answer] of guide.questions) {
+      assert(html.includes(`<summary>${question.replace(/&/g, "&amp;")}</summary>`), `${name}: question is not visible on the page: ${question}`);
+      assert(faq.mainEntity.some((q) => q.name === question && q.acceptedAnswer.text === answer));
+    }
+    const howto = nodes.find((x) => x["@type"] === "HowTo");
+    assert.equal(howto.step.length, guide.steps.length);
+    assert(guide.questions.length >= 2 && guide.steps.length >= 3 && guide.facts.length >= 3, `${name}: task pages need substance`);
+  }
+  // Every page is in the sitemap and, for task pages, in llms.txt.
+  if (guide) assert((await readFile(join(web, "llms.txt"), "utf8")).includes(`](${origin}/${guide.slug})`), `${name} is missing from llms.txt`);
 }
 const features = await readFile(join(web, "features.html"), "utf8");
 for (const tool of registry)

@@ -13,9 +13,19 @@
   font-stretch: 75% 125%;
   font-display: swap;
 }
+/* Shown until Mona Sans arrives. Scaled to Mona Sans's proportions, so the
+   swap neither reflows the page nor changes the size of the largest text. */
+@font-face {
+  font-family: "Mona Sans Fallback";
+  src: local("Arial");
+  size-adjust: 104.5%;
+  ascent-override: 104.3%;
+  descent-override: 30.6%;
+  line-gap-override: 0%;
+}
 :root {
   color-scheme: dark;
-  --font: "Mona Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font: "Mona Sans", "Mona Sans Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --nav-height: 72px;
   --gutter: clamp(20px, 4.4vw, 72px);
@@ -1637,12 +1647,25 @@ pre.command {
     animation: rise 0.9s var(--ease) both;
     animation-delay: calc(var(--i, 0) * 90ms + 60ms);
   }
+  /* The headline, introduction and first screenshot are what the page is
+     measured on, so they slide into place without starting invisible: an
+     element that begins at opacity 0 is not counted as painted until its
+     fade has finished. */
+  .hero-copy > h1,
+  .hero-copy > .lede {
+    animation-name: rise-in;
+  }
   .hero-stage .screen {
-    animation: rise 1.2s var(--ease) 0.5s both;
+    animation: rise-in 1.2s var(--ease) 0.5s both;
   }
   @keyframes rise {
     from {
       opacity: 0;
+      transform: translateY(26px);
+    }
+  }
+  @keyframes rise-in {
+    from {
       transform: translateY(26px);
     }
   }
@@ -2398,9 +2421,10 @@ pre.command {
   }
   .page-hero .lede { animation-delay: 0.12s; }
   .page-hero h1 { animation-delay: 0.06s; }
+  /* Transform only, so the heading counts as painted as soon as it is drawn. */
   @keyframes hero-rise {
-    from { opacity: 0; transform: translateY(14px); }
-    to { opacity: 1; transform: none; }
+    from { transform: translateY(14px); }
+    to { transform: none; }
   }
   .button-primary {
     background-size: 200% 100%;

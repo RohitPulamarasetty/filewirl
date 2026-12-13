@@ -548,7 +548,7 @@ fn stage(
     validate_download_url(&offer.url)?;
     let key = signing_key()?;
     let platform = platform_key();
-    fs::create_dir_all(folder).map_err(|e| UpdateError::Staging(e.to_string()))?;
+    private_folder(folder).map_err(|e| UpdateError::Staging(e.to_string()))?;
     let scratch = tempfile::Builder::new()
         .prefix(".stage-")
         .tempdir_in(folder)
@@ -594,6 +594,19 @@ fn stage(
     let kept = scratch.keep();
     fs::rename(&kept, &final_dir).map_err(|e| UpdateError::Staging(e.to_string()))?;
     Ok((final_dir, staged))
+}
+
+/// Creates the folder that holds downloads and the install helper so that only
+/// this account can read or change it. The helper script runs after Studio
+/// quits, so nobody else may be able to replace it.
+fn private_folder(folder: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(folder)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
 }
 
 fn write_staged(dir: &Path, staged: &Staged) -> Result<(), UpdateError> {
@@ -820,6 +833,21 @@ mod tests {
         .into_bytes();
         out.extend_from_slice(body);
         out
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_update_folder_is_private_to_this_account() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        fs::set_permissions(root.path(), fs::Permissions::from_mode(0o755)).unwrap();
+        let folder = root.path().join("updates");
+        private_folder(&folder).unwrap();
+        // Also when an earlier version created it with the default mode.
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+        private_folder(&folder).unwrap();
+        let mode = fs::metadata(&folder).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700);
     }
 
     #[test]

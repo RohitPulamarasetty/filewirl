@@ -4,11 +4,19 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed
+- An XML file nested tens of thousands of levels deep could abort the whole job. XML nested more than 400 levels is now refused with a message.
+- Converting text with a very long unbroken line (a 2 MB line took five minutes and over a gigabyte) to PDF now takes a fraction of a second.
+- A sound file given to a video tool is now said to have no picture, not to be damaged.
+- On a Mac, video settings that macOS cannot apply when saving MP4, MOV or M4V now say so, rather than blaming a missing media engine.
+- Saving data as TOML with a whole number TOML cannot hold now says so, and a backwards PDF page range such as `3-1` now says what is wrong.
+
 ### Added
 - Phone video (H.264 or HEVC, usually with AAC sound) opens in Convert video, Split video, Join videos and Save frames on Windows and Linux, through what the computer has. On Windows that is Media Foundation, Windows' own decoders (HEVC needs Microsoft's HEVC Video Extensions). Anywhere, it is an FFmpeg you have installed, found at run time and never shipped or downloaded. Sideways phone video is turned upright.
 - Windows saves MP4, MOV and M4V with Windows' own H.264 and AAC encoders, and M4A and AAC sound the same way. With an installed FFmpeg that has an H.264 encoder, Linux saves them too.
 - Settings, under Advanced, lists for H.264, HEVC and AAC which route opens and saves each on this computer.
 - Test videos (H.264, HEVC, sideways H.264) and tests that run them through every video tool; CI runs them on Linux against an installed FFmpeg and on Windows against Media Foundation.
+- `docs/tool-verification.md`: what was verified for each of the 72 tools, on which system, and the known limits.
 
 ### Changed
 - When a codec cannot be opened on this computer, the message names the codec and what would add it, instead of a general refusal.

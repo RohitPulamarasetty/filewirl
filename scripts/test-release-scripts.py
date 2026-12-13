@@ -22,6 +22,7 @@ def load(name, file):
 
 version = load("version", "version.py")
 feed = load("make_update_feed", "make-update-feed.py")
+security = load("check_security_config", "check-security-config.py")
 
 
 class VersionTests(unittest.TestCase):
@@ -121,6 +122,53 @@ class PackagedNoticeTests(unittest.TestCase):
         for name in wanted:
             self.assertIn(f'"{name}"', windows_linux, f"Windows and Linux installers omit {name}")
             self.assertIn(name, macos, f"The macOS app omits {name}")
+
+
+PINNED = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
+
+
+class SecurityConfigTests(unittest.TestCase):
+    def problems(self, text, name="x.yml"):
+        return security.workflow_problems(name, text)
+
+    def test_the_repository_passes(self):
+        found = []
+        for path in sorted(security.WORKFLOWS.glob("*.yml")):
+            found += security.workflow_problems(path.name, path.read_text())
+        self.assertEqual(found, [])
+
+    def test_an_unpinned_action_is_reported(self):
+        text = "permissions:\n  contents: read\njobs:\n  a:\n    steps:\n      - uses: actions/checkout@v4\n"
+        self.assertTrue(any("not pinned" in p for p in self.problems(text)))
+        ok = f"permissions:\n  contents: read\njobs:\n  a:\n    steps:\n      - uses: {PINNED} # v4\n        with:\n          persist-credentials: false\n"
+        self.assertEqual(self.problems(ok), [])
+
+    def test_a_checkout_that_keeps_the_token_is_reported(self):
+        text = f"permissions:\n  contents: read\njobs:\n  a:\n    steps:\n      - uses: {PINNED}\n      - run: true\n"
+        self.assertTrue(any("keeps the token" in p for p in self.problems(text)))
+        self.assertEqual(self.problems(text, "website-stats.yml"), [])
+
+    def test_missing_permissions_and_privileged_triggers_are_reported(self):
+        self.assertTrue(any("permissions" in p for p in self.problems("on: push\njobs: {}\n")))
+        text = "permissions: {}\non:\n  pull_request_target:\n    branches: [main]\n"
+        self.assertTrue(any("privileged trigger" in p for p in self.problems(text)))
+
+    def test_outsider_values_must_not_reach_a_shell(self):
+        head = "permissions:\n  contents: read\njobs:\n  a:\n    steps:\n"
+        bad = head + "      - run: echo ${{ github.event.pull_request.title }}\n"
+        self.assertTrue(any("untrusted" in p for p in self.problems(bad)))
+        block = head + "      - run: |\n          echo ok\n          echo ${{ inputs.release }}\n"
+        self.assertTrue(any("inputs.release" in p for p in self.problems(block)))
+        good = head + "      - env:\n          RELEASE: ${{ inputs.release }}\n        run: |\n          echo \"$RELEASE\" ${{ matrix.triple }}\n"
+        self.assertEqual(self.problems(good), [])
+
+    def test_secrets_are_recognised(self):
+        self.assertTrue(security.secret_problems("f", "-----BEGIN " + "PRIVATE KEY-----"))
+        self.assertTrue(security.secret_problems("f", "token ghp_" + "a" * 36))
+        self.assertTrue(security.secret_problems("f", "AKIA" + "A" * 16))
+        self.assertTrue(security.secret_problems("f", "untrusted comment: minisign encrypted sec" + "ret key"))
+        self.assertEqual(security.secret_problems("f", "untrusted comment: Filewirl TEST key A (private half discarded)"), [])
+        self.assertEqual(security.secret_problems("f", "sha512-" + "A" * 80), [])
 
 
 if __name__ == "__main__":
