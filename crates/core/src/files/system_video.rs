@@ -514,25 +514,33 @@ pub(crate) fn verify_with_media_foundation(
     cancel: &Cancellation,
 ) -> Result<(), Error> {
     use crate::mf::{Stop, VideoReader, decode_audio};
-    let fail = |stop: Stop| match stop {
-        Stop::Stopped if cancel.check().is_err() => Error::Cancelled,
-        _ => Error::InvalidOutput,
+    let said = |what: &str, why: String| {
+        Error::InvalidInput(format!(
+            "The converted file could not be played back by Windows ({what}: {why})."
+        ))
     };
-    let mut reader = VideoReader::open(path).map_err(|_| Error::InvalidOutput)?;
+    let fail = |what: &'static str| {
+        move |stop: Stop| match stop {
+            Stop::Stopped if cancel.check().is_err() => Error::Cancelled,
+            Stop::Stopped => said(what, "stopped".into()),
+            Stop::Failed(why) => said(what, why),
+        }
+    };
+    let mut reader = VideoReader::open(path).map_err(|why| said("opening the picture", why))?;
     let frames = reader
         .pump(&mut std::io::sink(), &mut || cancel.check().is_ok())
-        .map_err(fail)?;
+        .map_err(fail("reading the picture"))?;
     if frames == 0 {
-        return Err(Error::InvalidOutput);
+        return Err(said("reading the picture", "no pictures".into()));
     }
     if streams(&super::video::header(path).unwrap_or_default())
         .audio
         .is_some()
     {
         let sound = decode_audio(path, &mut std::io::sink(), &mut || cancel.check().is_ok())
-            .map_err(fail)?;
+            .map_err(fail("reading the sound"))?;
         if sound.is_none() {
-            return Err(Error::InvalidOutput);
+            return Err(said("reading the sound", "no sound found".into()));
         }
     }
     Ok(())

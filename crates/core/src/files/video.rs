@@ -1004,6 +1004,8 @@ fn verify(ctx: &Context, path: &Path, to: &str) -> Result<(), Error> {
     let codecs: Vec<String> = [found.video, found.audio].into_iter().flatten().collect();
     let invalid = |e: Error| match e {
         Error::Cancelled => Error::Cancelled,
+        // A reason that already says what failed is more use than a bare refusal.
+        Error::InvalidInput(message) => Error::InvalidInput(message),
         _ => Error::InvalidOutput,
     };
     if let Some(engine) = media_engine()
