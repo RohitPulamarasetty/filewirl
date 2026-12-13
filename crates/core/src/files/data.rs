@@ -359,6 +359,17 @@ fn value_to_xml(value: &Value, pretty: bool) -> String {
 
 // Writers -----------------------------------------------------------------------
 
+/// TOML integers are 64-bit signed; a larger one would be written and then
+/// fail to read back.
+fn too_big_for_toml(value: &Value) -> bool {
+    match value {
+        Value::Number(n) => n.as_u64().is_some_and(|u| u > i64::MAX as u64),
+        Value::Array(items) => items.iter().any(too_big_for_toml),
+        Value::Object(map) => map.values().any(too_big_for_toml),
+        _ => false,
+    }
+}
+
 fn strip_nulls(v: &Value, removed: &mut usize) -> Value {
     match v {
         Value::Object(m) => {
@@ -434,6 +445,12 @@ pub(crate) fn serialize(
             if removed > 0 {
                 notices.push(format!(
                     "TOML has no empty value, so {removed} empty values were left out."
+                ));
+            }
+            if too_big_for_toml(&clean) {
+                return Err(Error::InvalidOptions(
+                    "TOML can't hold whole numbers beyond about ±9.2 quintillion, and this data has one. JSON, YAML and XML keep it exactly."
+                        .into(),
                 ));
             }
             let table = match clean {
@@ -1153,6 +1170,20 @@ mod tests {
             std::fs::read(&png).unwrap()
         );
     }
+    #[test]
+    fn a_whole_number_toml_cannot_hold_is_named_not_called_a_failed_validation() {
+        let mut notices = Vec::new();
+        let value: Value = serde_json::from_str(r#"{"big":12345678901234567890,"small":1}"#).unwrap();
+        let error = serialize(&value, "toml", true, 2, &mut notices)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("whole numbers"), "{error}");
+        let fits: Value = serde_json::from_str(r#"{"big":9223372036854775807}"#).unwrap();
+        assert!(serialize(&fits, "toml", true, 2, &mut notices).is_ok());
+        // JSON keeps it exactly.
+        assert!(serialize(&value, "json", true, 2, &mut notices).is_ok());
+    }
+
     #[test]
     fn toml_dates_and_order_survive() {
         let dir = tempfile::tempdir().unwrap();
