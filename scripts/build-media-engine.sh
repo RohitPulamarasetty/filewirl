@@ -64,9 +64,10 @@ PLATFORM=()
 # Windows: FFmpeg's thin wrappers around Windows' own Media Foundation H.264 and
 # AAC encoders, in both profiles. They contain no codec of their own: the
 # encoder is the one Windows provides, and without it they report an error.
+# FFmpeg's wrapper source needs its Direct3D 11 header support to compile.
 # macOS and Linux get no equivalent here; see docs/media-redistribution-review.md.
 case "$(uname -s)" in
-  MINGW*|MSYS*) PLATFORM+=(--enable-mediafoundation --enable-encoder=h264_mf,aac_mf) ;;
+  MINGW*|MSYS*) PLATFORM+=(--enable-mediafoundation --enable-d3d11va --enable-encoder=h264_mf,aac_mf) ;;
 esac
 if [[ "$PROFILE" == extended ]]; then
   DECODERS+=,h264,hevc,mpeg4,mpeg2video,prores,aac,ac3,mov_text
@@ -75,7 +76,6 @@ if [[ "$PROFILE" == extended ]]; then
   BSFS+=,aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb
   case "$(uname -s)" in
     Darwin) PLATFORM=(--enable-videotoolbox --enable-encoder=h264_videotoolbox,hevc_videotoolbox) ;;
-    MINGW*|MSYS*) PLATFORM+=(--enable-d3d11va) ;;
   esac
 fi
 [[ "$(uname -s)" == MINGW* || "$(uname -s)" == MSYS* ]] && PLATFORM+=(--extra-ldflags=-static)
