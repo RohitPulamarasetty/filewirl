@@ -483,8 +483,8 @@ pub(crate) fn bridge_with_media_foundation(
         }
         Ok(_) => {}
     }
-    flushed?;
-    if !status.success() || std::fs::metadata(&out)?.len() == 0 {
+    // A closed pipe only means the engine stopped reading: say why it did.
+    if flushed.is_err() || !status.success() || std::fs::metadata(&out)?.len() == 0 {
         return Err(Error::InvalidInput(format!(
             "{} couldn't be processed. ({reason})",
             display_name(input)

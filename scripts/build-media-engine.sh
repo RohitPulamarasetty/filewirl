@@ -55,8 +55,9 @@ fetch libvpx-1.15.2.tar.gz 26fcd3db88045dee380e581862a6ef106f49b74b6396ee95c2993
   --disable-examples --disable-tools --disable-docs --disable-unit-tests --enable-vp9-highbitdepth \
   >/dev/null && make -j"$JOBS" >/dev/null && make install >/dev/null)
 
-# Royalty-free or long-expired formats.
-DECODERS=vp8,vp9,mjpeg,png,gif,mp3,flac,vorbis,opus,alac,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_s16be,pcm_s24be,pcm_u8,subrip,webvtt,ass
+# Royalty-free or long-expired formats. rawvideo and s16le are uncompressed
+# containers: the Windows Media Foundation bridge pipes decoded frames and sound in.
+DECODERS=rawvideo,vp8,vp9,mjpeg,png,gif,mp3,flac,vorbis,opus,alac,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_s16be,pcm_s24be,pcm_u8,subrip,webvtt,ass
 ENCODERS=wrapped_avframe,libmp3lame,libopus,libvpx_vp9,alac,flac,mjpeg,png,gif,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be,subrip,webvtt
 PARSERS=vp8,vp9,mpegaudio,flac,opus,vorbis,gif
 BSFS=vp9_superframe
@@ -86,7 +87,7 @@ CONFIGURE=(
   --disable-ffplay --disable-ffprobe --disable-shared --enable-static --enable-zlib
   --enable-libmp3lame --enable-libopus --enable-libvpx
   --enable-protocol=file,pipe
-  --enable-demuxer=mov,matroska,avi,mp3,aac,wav,flac,ogg,aiff,caf,gif,image2,srt,webvtt,ass
+  --enable-demuxer=rawvideo,s16le,mov,matroska,avi,mp3,aac,wav,flac,ogg,aiff,caf,gif,image2,srt,webvtt,ass
   --enable-muxer=null,mp4,mov,ipod,matroska,webm,mp3,adts,ogg,opus,wav,flac,aiff,caf,gif,image2,srt,webvtt
   "--enable-decoder=$DECODERS"
   "--enable-encoder=$ENCODERS"
