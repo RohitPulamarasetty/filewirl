@@ -6,8 +6,9 @@ Usage: scripts/check-media-engine.py ENGINE open|extended
 import subprocess
 import sys
 
+# rawvideo is uncompressed pictures: the Windows bridge pipes decoded frames in.
 OPEN_DECODERS = set(
-    "vp8 vp9 mjpeg png gif mp3 flac vorbis opus alac pcm_s16le pcm_s24le "
+    "rawvideo vp8 vp9 mjpeg png gif mp3 flac vorbis opus alac pcm_s16le pcm_s24le "
     "pcm_s32le pcm_f32le pcm_s16be pcm_s24be pcm_u8 srt subrip webvtt ssa ass".split()
 )
 OPEN_ENCODERS = set(
