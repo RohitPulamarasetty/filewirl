@@ -1440,6 +1440,9 @@
               <label class="input-row">End<input placeholder="End" bind:value={end} inputmode="decimal" /></label>
             </div>
           {/if}
+          {#if videoWriters.includes(tool) || tool === "video-frames"}
+            <p class="help">Phone video (H.264 or HEVC) opens through your computer's own decoders, or through FFmpeg if you have installed it. Settings, under Advanced, lists what this computer can do.</p>
+          {/if}
           {#if tool === "video-convert" && fullVideo}
             {#if to !== "gif"}
               <div class="input-row"><span aria-hidden="true">Quality</span><ChoiceSelect label="Quality" bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") advancedOpen = true; }} options={[{ value: "smaller", label: "Smaller file" }, { value: "balanced", label: "Balanced" }, { value: "high", label: "High quality" }, { value: "custom", label: "Custom bitrate" }]} /></div>

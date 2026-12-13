@@ -298,6 +298,17 @@ PDF workspaces do; paths never reach the web view.
   (`afconvert`, `avconvert` on macOS) run as child processes with a cleared
   environment on a private staging path and can be cancelled; their output is
   decoded or parsed again (duration, tracks) before the exclusive commit.
+- **Phone video** (`files/system_video.rs`, `mf.rs`, the job choice in
+  `video.rs`): the bundled engine has no H.264, HEVC or AAC decoder. For each
+  video job `job()` picks, in order, the bundled engine (when it can open every
+  input and write the target); Windows' Media Foundation decoding to
+  uncompressed pictures piped into the bundled engine, which writes Windows'
+  own encoders' output through `h264_mf` and `aac_mf`; or an FFmpeg the person
+  installed, run for the whole job with the same arguments. When none can, the
+  error names the codec and what to install. Results are decoded again by
+  whichever program can read the codec back before they are published. AAC
+  sound is decoded in pure Rust. Media Foundation entry points are loaded at
+  run time so Windows N editions still start.
 
 Each module publishes through the same no-clobber commit as images, and a
 zero-byte or unreadable result is an error, not a saved file. The

@@ -3,7 +3,8 @@
 # from pinned official sources. No GPL or nonfree parts and no network support.
 # Usage: scripts/build-media-engine.sh OUTPUT_DIRECTORY [SOURCE_CACHE]
 # FILEWIRL_MEDIA_PROFILE picks the codecs: "open" (default) has no H.264, HEVC,
-# AAC, MPEG-2/4, AC-3 or ProRes; "extended" adds them, for internal builds only.
+# AAC, MPEG-2/4, AC-3 or ProRes of its own (on Windows it reaches Windows' own
+# H.264 and AAC encoders); "extended" adds them, for internal builds only.
 # FILEWIRL_MEDIA_ARCH=x86_64|arm64 builds for the other Mac architecture.
 # Runs on macOS, Linux and Windows (MSYS2 MinGW). See assets/licenses/MEDIA-ENGINE.md.
 set -euo pipefail
@@ -54,12 +55,21 @@ fetch libvpx-1.15.2.tar.gz 26fcd3db88045dee380e581862a6ef106f49b74b6396ee95c2993
   --disable-examples --disable-tools --disable-docs --disable-unit-tests --enable-vp9-highbitdepth \
   >/dev/null && make -j"$JOBS" >/dev/null && make install >/dev/null)
 
-# Royalty-free or long-expired formats.
-DECODERS=vp8,vp9,mjpeg,png,gif,mp3,flac,vorbis,opus,alac,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_s16be,pcm_s24be,pcm_u8,subrip,webvtt,ass
+# Royalty-free or long-expired formats. rawvideo and s16le are uncompressed
+# containers: the Windows Media Foundation bridge pipes decoded frames and sound in.
+DECODERS=rawvideo,vp8,vp9,mjpeg,png,gif,mp3,flac,vorbis,opus,alac,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_s16be,pcm_s24be,pcm_u8,subrip,webvtt,ass
 ENCODERS=wrapped_avframe,libmp3lame,libopus,libvpx_vp9,alac,flac,mjpeg,png,gif,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be,subrip,webvtt
 PARSERS=vp8,vp9,mpegaudio,flac,opus,vorbis,gif
 BSFS=vp9_superframe
 PLATFORM=()
+# Windows: FFmpeg's thin wrappers around Windows' own Media Foundation H.264 and
+# AAC encoders, in both profiles. They contain no codec of their own: the
+# encoder is the one Windows provides, and without it they report an error.
+# FFmpeg's wrapper source needs its Direct3D 11 header support to compile.
+# macOS and Linux get no equivalent here; see docs/media-redistribution-review.md.
+case "$(uname -s)" in
+  MINGW*|MSYS*) PLATFORM+=(--enable-mediafoundation --enable-d3d11va --enable-encoder=h264_mf,aac_mf) ;;
+esac
 if [[ "$PROFILE" == extended ]]; then
   DECODERS+=,h264,hevc,mpeg4,mpeg2video,prores,aac,ac3,mov_text
   ENCODERS+=,aac,mpeg4,mov_text
@@ -67,7 +77,6 @@ if [[ "$PROFILE" == extended ]]; then
   BSFS+=,aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb
   case "$(uname -s)" in
     Darwin) PLATFORM=(--enable-videotoolbox --enable-encoder=h264_videotoolbox,hevc_videotoolbox) ;;
-    MINGW*|MSYS*) PLATFORM=(--enable-mediafoundation --enable-d3d11va --enable-encoder=h264_mf) ;;
   esac
 fi
 [[ "$(uname -s)" == MINGW* || "$(uname -s)" == MSYS* ]] && PLATFORM+=(--extra-ldflags=-static)
@@ -78,7 +87,7 @@ CONFIGURE=(
   --disable-ffplay --disable-ffprobe --disable-shared --enable-static --enable-zlib
   --enable-libmp3lame --enable-libopus --enable-libvpx
   --enable-protocol=file,pipe
-  --enable-demuxer=mov,matroska,avi,mp3,aac,wav,flac,ogg,aiff,caf,gif,image2,srt,webvtt,ass
+  --enable-demuxer=rawvideo,pcm_s16le,mov,matroska,avi,mp3,aac,wav,flac,ogg,aiff,caf,gif,image2,srt,webvtt,ass
   --enable-muxer=null,mp4,mov,ipod,matroska,webm,mp3,adts,ogg,opus,wav,flac,aiff,caf,gif,image2,srt,webvtt
   "--enable-decoder=$DECODERS"
   "--enable-encoder=$ENCODERS"

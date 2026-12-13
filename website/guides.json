@@ -392,7 +392,7 @@
         "Save, and watch the progress or cancel."
       ],
       "details": [
-        ["Why formats differ by system", "H.264, HEVC and AAC are covered by patent licences. Filewirl ships only royalty-free video technology, and on a Mac hands those formats to Apple's own converter."],
+        ["Why formats differ by system", "H.264, HEVC and AAC are covered by patent licences. Filewirl's own video engine includes only royalty-free technology, so for those formats it uses what your computer already has: Apple's converter on a Mac. After 0.7.0, Windows' own decoders and encoders and an FFmpeg you have installed are used too. Filewirl's sound tools also read AAC with a decoder built into the app."],
         ["Other video tools", "Split, join and save frames use the open engine on every system, so they need WebM or MKV with open codecs, even on a Mac. Silent copies and saving the soundtrack are also available."]
       ],
       "questions": [

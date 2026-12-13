@@ -13,6 +13,8 @@ use std::{
 
 mod archive;
 mod clock;
+#[cfg(test)]
+mod codec_tests;
 mod data;
 mod doc;
 mod document;
@@ -38,7 +40,9 @@ mod sheet;
 mod table_edit;
 pub use sheet::{TablePreview, table_preview};
 pub use table_edit::{Filter as TableFilter, Rename as TableRename, Sort as TableSort, TableEdit};
+mod system_video;
 mod utilities;
+pub use system_video::{CodecSupport, media_codecs};
 mod video;
 pub use video::{system_video_outputs_with, video_outputs_with};
 mod video_mute;

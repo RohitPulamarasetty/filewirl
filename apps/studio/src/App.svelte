@@ -785,7 +785,17 @@
       writable = `This installation saves audio as ${names(audio)}${video.length ? ` and video as ${names(video)}` : ""}.`;
     } catch { writable = ""; }
   }
-  $effect(() => { if (settings) { void loadSettingsHistory(); void loadWritable(); } });
+  /** H.264, HEVC and AAC come from the computer, so Settings says which route each has. */
+  type CodecSupport = { codec: string; decode: string[]; encode: string[]; notes: string[] };
+  let codecs = $state<CodecSupport[]>([]);
+  async function loadCodecs() {
+    try {
+      const list = await invoke<CodecSupport[]>("media_codecs");
+      codecs = Array.isArray(list) ? list : [];
+    } catch { codecs = []; }
+  }
+  const routes = (list: string[]) => (list.length ? list.join("; ") : "nothing on this computer");
+  $effect(() => { if (settings) { void loadSettingsHistory(); void loadWritable(); void loadCodecs(); } });
   let licenses = $state("");
   let licenseTitle = $state("Apache License 2.0");
   let runButton = $state<HTMLButtonElement>();
@@ -2515,6 +2525,12 @@
           </section>
           <section class="pref-group" aria-labelledby="pref-advanced"><h2 id="pref-advanced">Advanced</h2>
             <div class="pref-row"><div><strong>Audio and video encoders</strong><p>{writable || "WAV and FLAC are always built in. Other formats depend on this installation."}</p></div></div>
+            {#if codecs.length}
+              <div class="pref-row"><div><strong>Phone video: H.264, HEVC and AAC</strong>
+                <p>Filewirl's bundled engine includes none of these. It uses what this computer has, and only when it is there.</p>
+                {#each codecs as c (c.codec)}<p><strong>{c.codec}</strong> opens with: {routes(c.decode)}. Saves with: {routes(c.encode)}.{#each c.notes as note} {note}{/each}</p>{/each}
+              </div></div>
+            {/if}
             <div class="pref-row"><div><strong>Welcome tour</strong><p>What Filewirl does, how it keeps your files private, where results go and how to open files.</p></div>
               <button class="secondary" onclick={showWelcome}>Show welcome</button></div>
             <div class="pref-row"><div><strong>About and licences</strong><p>Version, author and the open-source software Filewirl uses.</p></div>

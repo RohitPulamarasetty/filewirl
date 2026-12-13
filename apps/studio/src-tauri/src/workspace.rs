@@ -2657,6 +2657,16 @@ fn video_outputs() -> Vec<&'static str> {
 fn system_video_outputs() -> Vec<&'static str> {
     filewirl_core::files::system_video_outputs_with(runner::media_engine().as_deref())
 }
+/// What this computer can do with H.264, HEVC and AAC, and by which route.
+/// It asks other programs what they support, so it runs off the interface thread.
+#[tauri::command]
+async fn media_codecs() -> Result<Vec<filewirl_core::files::CodecSupport>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        filewirl_core::files::media_codecs(runner::media_engine().as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
 #[tauri::command]
 fn license_text(app: tauri::AppHandle, third_party: Option<bool>) -> Result<String, String> {
     if third_party.unwrap_or(false) {
@@ -3085,6 +3095,7 @@ pub fn start() {
             audio_outputs,
             video_outputs,
             system_video_outputs,
+            media_codecs,
             check_for_updates,
             open_filewirl_page,
             preview_edits,

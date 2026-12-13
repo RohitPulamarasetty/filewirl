@@ -1,0 +1,580 @@
+//! Windows Media Foundation, used only to decode H.264, HEVC and AAC with the
+//! decoders Windows itself provides.
+//!
+//! Nothing here is bundled: if Windows has no decoder for a stream (for
+//! example HEVC without Microsoft's "HEVC Video Extensions"), opening it fails
+//! and the caller says so. Frames and sound come out as plain uncompressed
+//! data, which the caller feeds to Filewirl's own media engine.
+//!
+//! The Media Foundation entry points are loaded by name at run time instead
+//! of being linked in. Windows N editions without the Media Feature Pack lack
+//! these DLLs, and a normal import would stop every Filewirl program from
+//! starting there. Without them, every function here reports "unavailable".
+//! The interface objects themselves are called through their method tables,
+//! so they need no further imports.
+use std::ffi::c_void;
+use std::io::Write;
+use std::path::Path;
+use std::sync::OnceLock;
+use windows::Win32::Media::MediaFoundation::{
+    IMFActivate, IMFAttributes, IMFByteStream, IMFMediaType, IMFSample, IMFSourceReader,
+    MF_ACCESSMODE_READ, MF_FILE_ACCESSMODE, MF_FILE_FLAGS, MF_FILE_OPENMODE, MF_FILEFLAGS_NONE,
+    MF_MT_AUDIO_BITS_PER_SAMPLE, MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND,
+    MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE,
+    MF_MT_PIXEL_ASPECT_RATIO, MF_MT_SUBTYPE, MF_OPENMODE_FAIL_IF_NOT_EXIST,
+    MF_SOURCE_READER_ALL_STREAMS, MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING,
+    MF_SOURCE_READER_FIRST_AUDIO_STREAM, MF_SOURCE_READER_FIRST_VIDEO_STREAM,
+    MF_SOURCE_READERF_ENDOFSTREAM, MF_VERSION, MFAudioFormat_AAC, MFAudioFormat_PCM,
+    MFMediaType_Audio, MFMediaType_Video, MFSTARTUP_FULL, MFT_CATEGORY_AUDIO_DECODER,
+    MFT_CATEGORY_VIDEO_DECODER, MFT_ENUM_FLAG, MFT_ENUM_FLAG_ASYNCMFT, MFT_ENUM_FLAG_FIELDOFUSE,
+    MFT_ENUM_FLAG_HARDWARE, MFT_ENUM_FLAG_LOCALMFT, MFT_ENUM_FLAG_SYNCMFT, MFT_REGISTER_TYPE_INFO,
+    MFVideoFormat_H264, MFVideoFormat_HEVC, MFVideoFormat_YUY2,
+};
+use windows::Win32::System::Com::{
+    COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+};
+use windows::Win32::System::LibraryLoader::{
+    GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
+};
+use windows::core::{GUID, HRESULT, Interface, PCSTR, PCWSTR, w};
+
+type Failure = String;
+
+/// Which stream type to ask Windows about.
+#[derive(Clone, Copy)]
+pub(crate) enum Kind {
+    H264,
+    Hevc,
+    Aac,
+}
+
+type Startup = unsafe extern "system" fn(u32, u32) -> HRESULT;
+type Shutdown = unsafe extern "system" fn() -> HRESULT;
+type Create = unsafe extern "system" fn(*mut *mut c_void, u32) -> HRESULT;
+type CreateType = unsafe extern "system" fn(*mut *mut c_void) -> HRESULT;
+type CreateFile = unsafe extern "system" fn(
+    MF_FILE_ACCESSMODE,
+    MF_FILE_OPENMODE,
+    MF_FILE_FLAGS,
+    PCWSTR,
+    *mut *mut c_void,
+) -> HRESULT;
+type CreateReader =
+    unsafe extern "system" fn(*mut c_void, *mut c_void, *mut *mut c_void) -> HRESULT;
+type Enumerate = unsafe extern "system" fn(
+    GUID,
+    u32,
+    *const MFT_REGISTER_TYPE_INFO,
+    *const MFT_REGISTER_TYPE_INFO,
+    *mut *mut *mut c_void,
+    *mut u32,
+) -> HRESULT;
+
+struct Api {
+    startup: Startup,
+    shutdown: Shutdown,
+    attributes: Create,
+    media_type: CreateType,
+    file: CreateFile,
+    reader: CreateReader,
+    enumerate: Enumerate,
+}
+
+fn api() -> Result<&'static Api, Failure> {
+    static API: OnceLock<Result<Api, Failure>> = OnceLock::new();
+    API.get_or_init(|| {
+        // SAFETY: the names and signatures below are Media Foundation's
+        // documented exports; the libraries come from the system folder only.
+        unsafe {
+            let load = |name: PCWSTR| {
+                LoadLibraryExW(name, None, LOAD_LIBRARY_SEARCH_SYSTEM32)
+                    .map_err(|_| "Media Foundation isn't installed on this Windows.".to_string())
+            };
+            let platform = load(w!("mfplat.dll"))?;
+            let readwrite = load(w!("mfreadwrite.dll"))?;
+            macro_rules! find {
+                ($module:expr, $name:literal, $kind:ty) => {
+                    std::mem::transmute::<unsafe extern "system" fn() -> isize, $kind>(
+                        GetProcAddress($module, PCSTR(concat!($name, "\0").as_ptr()))
+                            .ok_or_else(|| format!("Media Foundation lacks {}.", $name))?,
+                    )
+                };
+            }
+            Ok(Api {
+                startup: find!(platform, "MFStartup", Startup),
+                shutdown: find!(platform, "MFShutdown", Shutdown),
+                attributes: find!(platform, "MFCreateAttributes", Create),
+                media_type: find!(platform, "MFCreateMediaType", CreateType),
+                file: find!(platform, "MFCreateFile", CreateFile),
+                enumerate: find!(platform, "MFTEnumEx", Enumerate),
+                reader: find!(
+                    readwrite,
+                    "MFCreateSourceReaderFromByteStream",
+                    CreateReader
+                ),
+            })
+        }
+    })
+    .as_ref()
+    .map_err(Clone::clone)
+}
+
+fn check(result: HRESULT, what: &str) -> Result<(), Failure> {
+    if result.is_ok() {
+        Ok(())
+    } else {
+        Err(format!("{what} (Windows error {:#010x})", result.0 as u32))
+    }
+}
+
+/// Media Foundation and COM, started for as long as this value lives. Declare
+/// it after the objects that use it, so they are released first.
+struct Runtime {
+    com: bool,
+    api: &'static Api,
+}
+
+impl Runtime {
+    fn start() -> Result<Self, Failure> {
+        let api = api()?;
+        // SAFETY: paired with `Drop`. S_FALSE (already started) counts as success.
+        unsafe {
+            let com = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
+            if let Err(e) = check(
+                (api.startup)(MF_VERSION, MFSTARTUP_FULL),
+                "Media Foundation didn't start",
+            ) {
+                if com {
+                    CoUninitialize();
+                }
+                return Err(e);
+            }
+            Ok(Self { com, api })
+        }
+    }
+}
+
+impl Drop for Runtime {
+    fn drop(&mut self) {
+        // SAFETY: matches the calls made in `start`.
+        unsafe {
+            let _ = (self.api.shutdown)();
+            if self.com {
+                CoUninitialize();
+            }
+        }
+    }
+}
+
+/// Whether Windows lists a decoder for this kind of stream. A listed decoder
+/// can still refuse a particular file; opening it reports that.
+pub(crate) fn can_decode(kind: Kind) -> bool {
+    let Ok(runtime) = Runtime::start() else {
+        return false;
+    };
+    let (category, major, sub) = match kind {
+        Kind::H264 => (
+            MFT_CATEGORY_VIDEO_DECODER,
+            MFMediaType_Video,
+            MFVideoFormat_H264,
+        ),
+        Kind::Hevc => (
+            MFT_CATEGORY_VIDEO_DECODER,
+            MFMediaType_Video,
+            MFVideoFormat_HEVC,
+        ),
+        Kind::Aac => (
+            MFT_CATEGORY_AUDIO_DECODER,
+            MFMediaType_Audio,
+            MFAudioFormat_AAC,
+        ),
+    };
+    let info = MFT_REGISTER_TYPE_INFO {
+        guidMajorType: major,
+        guidSubtype: sub,
+    };
+    let flags = MFT_ENUM_FLAG(
+        MFT_ENUM_FLAG_SYNCMFT.0
+            | MFT_ENUM_FLAG_ASYNCMFT.0
+            | MFT_ENUM_FLAG_HARDWARE.0
+            | MFT_ENUM_FLAG_LOCALMFT.0
+            | MFT_ENUM_FLAG_FIELDOFUSE.0,
+    );
+    let mut list: *mut *mut c_void = std::ptr::null_mut();
+    let mut count = 0u32;
+    // SAFETY: `list` receives a CoTaskMem array of `count` activation objects
+    // that this function releases and frees.
+    // SAFETY: as above.
+    unsafe {
+        let listed = (runtime.api.enumerate)(
+            category,
+            flags.0 as u32,
+            &info,
+            std::ptr::null(),
+            &mut list,
+            &mut count,
+        );
+        if listed.is_err() {
+            return false;
+        }
+        if !list.is_null() {
+            for i in 0..count as usize {
+                let item = *list.add(i);
+                if !item.is_null() {
+                    drop(IMFActivate::from_raw(item));
+                }
+            }
+            CoTaskMemFree(Some(list as *const c_void));
+        }
+        count > 0
+    }
+}
+
+fn wide(path: &Path) -> Vec<u16> {
+    use std::os::windows::ffi::OsStrExt;
+    path.as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect()
+}
+
+fn open_reader(runtime: &Runtime, path: &Path) -> Result<IMFSourceReader, Failure> {
+    let api = runtime.api;
+    let name = wide(path);
+    // SAFETY: each out-pointer receives one owned interface, adopted at once.
+    unsafe {
+        let mut raw = std::ptr::null_mut();
+        check(
+            (api.file)(
+                MF_ACCESSMODE_READ,
+                MF_OPENMODE_FAIL_IF_NOT_EXIST,
+                MF_FILEFLAGS_NONE,
+                PCWSTR(name.as_ptr()),
+                &mut raw,
+            ),
+            "Windows couldn't open the file",
+        )?;
+        let stream = IMFByteStream::from_raw(raw);
+        let mut raw = std::ptr::null_mut();
+        check((api.attributes)(&mut raw, 1), "Media Foundation attributes")?;
+        let attributes = IMFAttributes::from_raw(raw);
+        attributes
+            .SetUINT32(&MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1)
+            .map_err(|e| e.to_string())?;
+        let mut raw = std::ptr::null_mut();
+        check(
+            (api.reader)(stream.as_raw(), attributes.as_raw(), &mut raw),
+            "Windows can't open this kind of file",
+        )?;
+        Ok(IMFSourceReader::from_raw(raw))
+    }
+}
+
+fn new_type(runtime: &Runtime) -> Result<IMFMediaType, Failure> {
+    // SAFETY: the out-pointer receives one owned interface.
+    unsafe {
+        let mut raw = std::ptr::null_mut();
+        check(
+            (runtime.api.media_type)(&mut raw),
+            "Media Foundation media type",
+        )?;
+        Ok(IMFMediaType::from_raw(raw))
+    }
+}
+
+fn pair(value: u64) -> (u32, u32) {
+    ((value >> 32) as u32, value as u32)
+}
+
+/// The first video track, opened for decoding to uncompressed frames.
+pub(crate) struct VideoReader {
+    reader: IMFSourceReader,
+    pub width: u32,
+    pub height: u32,
+    pub rate: (u32, u32),
+    pub aspect: (u32, u32),
+    stride: usize,
+    _runtime: Runtime,
+}
+
+/// The reason a video stopped being read.
+pub(crate) enum Stop {
+    /// The reader asked to stop (cancelled, or its consumer went away).
+    Stopped,
+    Failed(Failure),
+}
+
+impl VideoReader {
+    pub(crate) fn open(path: &Path) -> Result<Self, Failure> {
+        let runtime = Runtime::start()?;
+        let reader = open_reader(&runtime, path)?;
+        let stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
+        let out = new_type(&runtime)?;
+        // SAFETY: plain attribute calls on interfaces this function owns.
+        unsafe {
+            reader
+                .SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false)
+                .map_err(|e| e.to_string())?;
+            reader
+                .SetStreamSelection(stream, true)
+                .map_err(|_| "This file has no video track Windows can open.".to_string())?;
+            out.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)
+                .map_err(|e| e.to_string())?;
+            // Packed 4:2:2 rows are a plain width × 2 bytes plus a stride, with
+            // no separate planes to locate.
+            out.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_YUY2)
+                .map_err(|e| e.to_string())?;
+            reader
+                .SetCurrentMediaType(stream, None, &out)
+                .map_err(|_| {
+                    "Windows has no decoder for this video. For HEVC, Microsoft's \"HEVC Video Extensions\" provide one."
+                        .to_string()
+                })?;
+            let current = reader
+                .GetCurrentMediaType(stream)
+                .map_err(|e| e.to_string())?;
+            let (width, height) = pair(
+                current
+                    .GetUINT64(&MF_MT_FRAME_SIZE)
+                    .map_err(|_| "The video doesn't say how large it is.".to_string())?,
+            );
+            let rate = current
+                .GetUINT64(&MF_MT_FRAME_RATE)
+                .map(pair)
+                .ok()
+                .filter(|(n, d)| *n > 0 && *d > 0)
+                .unwrap_or((30, 1));
+            let aspect = current
+                .GetUINT64(&MF_MT_PIXEL_ASPECT_RATIO)
+                .map(pair)
+                .ok()
+                .filter(|(n, d)| *n > 0 && *d > 0)
+                .unwrap_or((1, 1));
+            if width == 0 || height == 0 || width > 16_384 || height > 16_384 {
+                return Err("The video's size isn't one Filewirl can handle.".into());
+            }
+            // The stride may be negative (bottom-up); packed YUY2 is top-down.
+            let stride = current
+                .GetUINT32(&MF_MT_DEFAULT_STRIDE)
+                .map(|s| (s as i32).unsigned_abs() as usize)
+                .unwrap_or(width as usize * 2)
+                .max(width as usize * 2);
+            Ok(Self {
+                reader,
+                width,
+                height,
+                rate,
+                aspect,
+                stride,
+                _runtime: runtime,
+            })
+        }
+    }
+
+    /// Writes every frame as packed YUY2 rows, holding a constant frame rate:
+    /// a frame missing from the timeline repeats the one before, and a frame
+    /// that arrives early is dropped. `go` is asked before each frame; return
+    /// `false` to stop. Returns how many frames were written.
+    pub(crate) fn pump(
+        &mut self,
+        sink: &mut dyn Write,
+        go: &mut dyn FnMut() -> bool,
+    ) -> Result<u64, Stop> {
+        let stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
+        let row = self.width as usize * 2;
+        let fps = f64::from(self.rate.0) / f64::from(self.rate.1);
+        let mut frame = Vec::with_capacity(row * self.height as usize);
+        let mut previous: Vec<u8> = Vec::new();
+        let mut written = 0u64;
+        let mut start: Option<i64> = None;
+        let mut have = false;
+        loop {
+            if !go() {
+                return Err(Stop::Stopped);
+            }
+            let mut flags = 0u32;
+            let mut time = 0i64;
+            let mut sample: Option<IMFSample> = None;
+            // SAFETY: out-pointers are locals that outlive the call.
+            let read = unsafe {
+                self.reader.ReadSample(
+                    stream,
+                    0,
+                    None,
+                    Some(&mut flags),
+                    Some(&mut time),
+                    Some(&mut sample),
+                )
+            };
+            read.map_err(|e| Stop::Failed(format!("Windows stopped decoding: {e}")))?;
+            if flags & 0x20 != 0 {
+                // CURRENTMEDIATYPECHANGED: decoders report this once the stream
+                // is known (often before the first picture). The same size
+                // with a new stride is fine; another size cannot be piped.
+                // SAFETY: plain attribute calls on interfaces this reader owns.
+                let changed = unsafe {
+                    self.reader.GetCurrentMediaType(stream).ok().and_then(|t| {
+                        let size = t.GetUINT64(&MF_MT_FRAME_SIZE).ok().map(pair)?;
+                        let stride = t
+                            .GetUINT32(&MF_MT_DEFAULT_STRIDE)
+                            .map(|s| (s as i32).unsigned_abs() as usize)
+                            .unwrap_or(0);
+                        Some((size, stride))
+                    })
+                };
+                match changed {
+                    // Decoders often report the coded size, padded up to a block
+                    // boundary (1088 for 1080). The picture sits at the top left,
+                    // so rows are read at the new stride and cropped to the
+                    // display size already known. Anything bigger is a real change.
+                    Some(((w, h), stride))
+                        if w >= self.width
+                            && h >= self.height
+                            && w - self.width < 64
+                            && h - self.height < 64 =>
+                    {
+                        self.stride = stride.max(row);
+                    }
+                    _ => {
+                        return Err(Stop::Failed(
+                            "The video changes size partway through.".into(),
+                        ));
+                    }
+                }
+            }
+            if let Some(sample) = sample {
+                // SAFETY: the buffer is locked only while its bytes are copied.
+                unsafe {
+                    let buffer = sample
+                        .ConvertToContiguousBuffer()
+                        .map_err(|e| Stop::Failed(e.to_string()))?;
+                    let mut data = std::ptr::null_mut();
+                    let mut length = 0u32;
+                    buffer
+                        .Lock(&mut data, None, Some(&mut length))
+                        .map_err(|e| Stop::Failed(e.to_string()))?;
+                    let ok = (length as usize) >= self.stride * (self.height as usize - 1) + row
+                        && !data.is_null();
+                    if ok {
+                        let bytes = std::slice::from_raw_parts(data, length as usize);
+                        frame.clear();
+                        for y in 0..self.height as usize {
+                            frame.extend_from_slice(&bytes[y * self.stride..y * self.stride + row]);
+                        }
+                    }
+                    let _ = buffer.Unlock();
+                    if !ok {
+                        return Err(Stop::Failed(
+                            "Windows returned a frame of an unexpected size.".into(),
+                        ));
+                    }
+                }
+                let origin = *start.get_or_insert(time);
+                let seconds = (time - origin).max(0) as f64 / 1e7;
+                let slot = (seconds * fps).round() as u64;
+                if have && slot < written {
+                    // Arrived early for its place on the timeline: drop it.
+                    continue;
+                }
+                // A gap on the timeline repeats the picture before it.
+                while have && written < slot {
+                    sink.write_all(&previous).map_err(|_| Stop::Stopped)?;
+                    written += 1;
+                }
+                sink.write_all(&frame).map_err(|_| Stop::Stopped)?;
+                written += 1;
+                std::mem::swap(&mut previous, &mut frame);
+                have = true;
+            }
+            if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
+                return Ok(written);
+            }
+        }
+    }
+}
+
+/// The first audio track, decoded to 16-bit PCM and written as raw
+/// little-endian samples. Returns the sample rate and channel count, or
+/// `None` when the file has no audio Windows can open.
+pub(crate) fn decode_audio(
+    path: &Path,
+    out: &mut dyn Write,
+    go: &mut dyn FnMut() -> bool,
+) -> Result<Option<(u32, u32)>, Stop> {
+    let runtime = Runtime::start().map_err(Stop::Failed)?;
+    let reader = open_reader(&runtime, path).map_err(Stop::Failed)?;
+    let stream = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
+    let wanted = new_type(&runtime).map_err(Stop::Failed)?;
+    // SAFETY: plain attribute calls on interfaces this function owns.
+    let (rate, channels) = unsafe {
+        reader
+            .SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false)
+            .map_err(|e| Stop::Failed(e.to_string()))?;
+        if reader.SetStreamSelection(stream, true).is_err() {
+            return Ok(None);
+        }
+        wanted
+            .SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)
+            .map_err(|e| Stop::Failed(e.to_string()))?;
+        wanted
+            .SetGUID(&MF_MT_SUBTYPE, &MFAudioFormat_PCM)
+            .map_err(|e| Stop::Failed(e.to_string()))?;
+        wanted
+            .SetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE, 16)
+            .map_err(|e| Stop::Failed(e.to_string()))?;
+        reader
+            .SetCurrentMediaType(stream, None, &wanted)
+            .map_err(|_| Stop::Failed("Windows has no decoder for this sound.".into()))?;
+        let current = reader
+            .GetCurrentMediaType(stream)
+            .map_err(|e| Stop::Failed(e.to_string()))?;
+        let rate = current
+            .GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND)
+            .map_err(|e| Stop::Failed(e.to_string()))?;
+        let channels = current
+            .GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS)
+            .map_err(|e| Stop::Failed(e.to_string()))?;
+        (rate, channels)
+    };
+    if rate == 0 || channels == 0 || channels > 8 {
+        return Err(Stop::Failed(
+            "The sound's format isn't one Filewirl can handle.".into(),
+        ));
+    }
+    loop {
+        if !go() {
+            return Err(Stop::Stopped);
+        }
+        let mut flags = 0u32;
+        let mut sample: Option<IMFSample> = None;
+        // SAFETY: out-pointers are locals that outlive the call.
+        unsafe {
+            reader
+                .ReadSample(stream, 0, None, Some(&mut flags), None, Some(&mut sample))
+                .map_err(|e| Stop::Failed(format!("Windows stopped decoding: {e}")))?;
+        }
+        if let Some(sample) = sample {
+            // SAFETY: the buffer is locked only while its bytes are copied out.
+            unsafe {
+                let buffer = sample
+                    .ConvertToContiguousBuffer()
+                    .map_err(|e| Stop::Failed(e.to_string()))?;
+                let mut data = std::ptr::null_mut();
+                let mut length = 0u32;
+                buffer
+                    .Lock(&mut data, None, Some(&mut length))
+                    .map_err(|e| Stop::Failed(e.to_string()))?;
+                let written = if data.is_null() {
+                    Ok(())
+                } else {
+                    out.write_all(std::slice::from_raw_parts(data, length as usize))
+                };
+                let _ = buffer.Unlock();
+                written.map_err(|_| Stop::Stopped)?;
+            }
+        }
+        if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
+            return Ok(Some((rate, channels)));
+        }
+    }
+}

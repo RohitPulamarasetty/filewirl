@@ -6,14 +6,20 @@ Usage: scripts/check-media-engine.py ENGINE open|extended
 import subprocess
 import sys
 
+# rawvideo is uncompressed pictures: the Windows bridge pipes decoded frames in.
 OPEN_DECODERS = set(
-    "vp8 vp9 mjpeg png gif mp3 flac vorbis opus alac pcm_s16le pcm_s24le "
+    "rawvideo vp8 vp9 mjpeg png gif mp3 flac vorbis opus alac pcm_s16le pcm_s24le "
     "pcm_s32le pcm_f32le pcm_s16be pcm_s24be pcm_u8 srt subrip webvtt ssa ass".split()
 )
 OPEN_ENCODERS = set(
     "wrapped_avframe libmp3lame libopus libvpx-vp9 alac flac mjpeg png gif "
     "pcm_s16le pcm_s24le pcm_s16be pcm_s24be srt subrip webvtt".split()
 )
+
+
+# Thin wrappers around the operating system's own encoders (Windows Media
+# Foundation). They carry no codec: the encoder is Windows'.
+SYSTEM_WRAPPER_ENCODERS = {"h264_mf", "aac_mf"}
 
 
 def ask(engine, option):
@@ -44,7 +50,10 @@ def main(engine, profile):
     if protocols - {"file", "pipe"}:
         problems.append(f"protocols: {sorted(protocols - {'file', 'pipe'})}")
     if profile == "open":
-        for option, allowed in (("-decoders", OPEN_DECODERS), ("-encoders", OPEN_ENCODERS)):
+        encoders = OPEN_ENCODERS
+        if "--enable-mediafoundation" in build:
+            encoders = encoders | SYSTEM_WRAPPER_ENCODERS
+        for option, allowed in (("-decoders", OPEN_DECODERS), ("-encoders", encoders)):
             extra = codecs(engine, option) - allowed
             if extra:
                 problems.append(f"{option[1:]} outside the open profile: {sorted(extra)}")

@@ -37,8 +37,12 @@ The open-formats media engine (`filewirl-media`) ships in every public build and
 | Capability | macOS implementation | Windows route | Linux route |
 | --- | --- | --- | --- |
 | FLAC output | `afconvert` | Pure-Rust FLAC encoder in the engine (preferred on every platform) | Same |
-| AAC / M4A / ALAC / AIFF / CAF output | `afconvert` | Media Foundation AAC encoder (built in) through the `windows` crate | GStreamer from the distribution when its AAC plugin is installed; otherwise only WAV and FLAC are offered |
-| Video re-encode, resize, compress, trim | `avconvert` presets | Media Foundation transcode (H.264/HEVC where the system codec is installed) | GStreamer from the distribution, detected at run time; the tool is reported unavailable when the plugins are missing |
+| AAC / M4A / AAC (ADTS) output | `afconvert` | Media Foundation AAC encoder, through the bundled engine's `aac_mf` wrapper | An FFmpeg the person installed; otherwise only WAV, FLAC, MP3, Opus, ALAC and AIFF |
+| ALAC / AIFF output | `afconvert` | Bundled engine | Bundled engine |
+| CAF output | `afconvert` | Not offered | Not offered |
+| H.264 / HEVC video: open (convert, split, join, frames) | `avconvert` for Convert video; an installed FFmpeg for the rest | Media Foundation decodes (HEVC needs Microsoft's HEVC Video Extensions); the bundled engine does the rest. An installed FFmpeg if Windows has no decoder | An installed FFmpeg. GStreamer and VA-API are not used |
+| H.264 video: save (MP4, MOV, M4V) | `avconvert` presets (VideoToolbox) | Media Foundation, through the bundled engine's `h264_mf` | An installed FFmpeg with `libx264` or `libopenh264`; the tool lists MP4 only when it is there |
+| HEVC video: save | `avconvert` presets | Not offered | Not offered |
 | HEIC/HEIF decode and encode | ImageIO | WIC with the HEIF/HEVC extensions | System libheif |
 | Wirl (quick actions) | Menu-bar app, Finder Service | Radial window from the Explorer menu and Send to ([unverified](wirl-platforms.md)) | Radial window from Dolphin and Nautilus ([unverified](wirl-platforms.md)) |
 | Installer and updates | Staged app installer; signed in-app updates ([updates](updates.md)) | Signed NSIS installer; in-app updates run it ([updates](updates.md)) | AppImage updates itself; deb and rpm are left to the package manager |
@@ -52,7 +56,10 @@ Rules that hold on every platform:
   `capabilities` output (`system_media`), never offered and then failed.
 - No telemetry. History and activity stay local.
 - No codec with unclear redistribution terms is bundled. Patent-encumbered
-  codecs (HEVC, AAC on Linux) come from the operating system or are left out.
+  codecs (H.264, HEVC, and AAC encoders) come from the operating system, or from
+  an FFmpeg the person installed, or are left out. Filewirl's own AAC-LC sound
+  decoder is the one exception, and its patent status is an open owner decision
+  ([media review](media-redistribution-review.md)).
 
 ## Order of work
 
@@ -63,7 +70,8 @@ Rules that hold on every platform:
    macOS. WAV and FLAC then cover every platform.
 3. Studio builds for Windows and Linux with the system webview; native file
    choosers and drag and drop are accepted by hand on each platform.
-4. Media Foundation audio and video on Windows; GStreamer detection on Linux.
+4. Media Foundation decoding and encoding on Windows (done for H.264, HEVC and
+   AAC); an installed FFmpeg on Linux (done); GStreamer detection (not done).
 5. HEIC through WIC and libheif.
 6. Wirl tray apps and file-manager integration, then signed installers.
 
