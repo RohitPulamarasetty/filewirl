@@ -5,6 +5,7 @@ The site address is a build setting, not text scattered through the pages.
 | Variable | Needed | Purpose |
 | --- | --- | --- |
 | `SITE_URL` | for the new domain | Public address, `https://filewirl.app`. Rewrites canonical links, Open Graph, structured data, sitemap, robots.txt and `llms.txt`. Must be https. Default: `origin` in `website/site-config.json`. |
+| `GA_MEASUREMENT_ID` | optional | GA4 ID (`G-XXXXXXXXXX`). Production builds only. Adds a consent banner and `analytics.js`; nothing loads from Google until the visitor accepts (Do Not Track and Global Privacy Control count as no). Events: page views, `download_click` and `install_command_copy`, each with an operating system only. Leave empty to keep analytics off. `website/vercel.json` already allows the Google hosts in its content policy. |
 | `GOOGLE_SITE_VERIFICATION` | optional | The `content` value of Search Console's HTML tag. Production builds only. Not needed with DNS verification. |
 
 Set them in the hosting dashboard (Production) and redeploy. None is a secret. See `website/.env.example`.

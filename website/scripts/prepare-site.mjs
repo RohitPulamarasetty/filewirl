@@ -20,6 +20,9 @@ if (siteUrl.protocol !== "https:" && siteUrl.hostname !== "localhost") {
 }
 const origin = siteUrl.origin;
 // Optional Search Console HTML-tag verification token (the content value only).
+// Optional GA4 measurement ID. Production only; the page script asks for consent.
+const gaId = process.env.GA_MEASUREMENT_ID || "";
+if (gaId && !/^G-[A-Z0-9]{6,12}$/.test(gaId)) throw Error("GA_MEASUREMENT_ID must look like G-XXXXXXXXXX.");
 const verification = process.env.GOOGLE_SITE_VERIFICATION || "";
 if (verification && !/^[A-Za-z0-9_-]{20,100}$/.test(verification)) {
   throw Error("GOOGLE_SITE_VERIFICATION must be the token from the Search Console meta tag, nothing else.");
@@ -40,6 +43,8 @@ if (output !== source) {
     "features.html",
     "download.html",
     "about.html",
+    "privacy.html",
+    "analytics.js",
     "palette.css",
     "styles.css",
     "demo.css",
@@ -70,6 +75,7 @@ const pages = [
   ["features.html", "/features", "CollectionPage", "Features"],
   ["download.html", "/download", "WebPage", "Download"],
   ["about.html", "/about", "AboutPage", "About"],
+  ["privacy.html", "/privacy", "WebPage", "Privacy"],
   ...guides.map((g) => [`${g.slug}.html`, `/${g.slug}`, "WebPage", g.link, ["Guides", "/features#guides"]]),
 ];
 const social = `${origin}/assets/og-image.jpg`;
@@ -219,6 +225,7 @@ for (const [file, path, pageType, crumb, parent] of pages) {
     meta("name", "twitter:description", description),
     meta("name", "twitter:image", social),
     meta("name", "twitter:image:alt", socialAlt),
+    ...(gaId && !preview ? [meta("name", "ga-measurement-id", gaId), '    <script src="/analytics.js" defer></script>'] : []),
     '    <link rel="apple-touch-icon" href="assets/filewirl-192.png" />',
     `    <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": graph })}</script>`,
     "    <!-- discovery:end -->",
