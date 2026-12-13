@@ -25,6 +25,7 @@ fn main() {
             "preview_bytes",
             "document_pages",
             "media_preview",
+            "media_codecs",
             "animation_selection",
             "choose_animation",
             "preview_animation",
