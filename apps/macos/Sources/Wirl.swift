@@ -233,21 +233,19 @@ struct WirlAction: Sendable {
       symbol: "square.grid.3x3.square", kind: .studio)
     return Array(rank(candidates, preferences).prefix(wheelSlots - 1)) + [more]
   }
-  /// The six positions Wirl draws: up to five of the ranked actions, then file
-  /// details and empty positions where there are fewer, and More tools last.
+  /// The positions Wirl draws: up to five ranked actions, file details when
+  /// there are fewer than five, and More tools last when Studio is bundled.
+  /// Only real actions are returned, so the wheel divides the whole ring
+  /// between them and never shows an empty position.
   static func wheel(_ actions: [WirlAction], studio: Bool) -> [WirlAction] {
-    func empty(_ index: Int, _ title: String = "", _ detail: String = "") -> WirlAction {
-      .init(id: "empty.\(index)", title: title, detail: detail, symbol: "square.grid.3x3.square", kind: .unavailable)
-    }
     var slots = Array(actions.filter { $0.id != "studio" }.prefix(wheelSlots - 1))
     if slots.count < wheelSlots - 1 {
       slots.append(.init(id: "details", title: "File details", detail: "Names, kinds and sizes", symbol: "info.circle", kind: .details))
     }
-    while slots.count < wheelSlots - 1 { slots.append(empty(slots.count)) }
-    slots.append(
-      studio
-        ? .init(id: "studio", title: "More tools…", detail: "Every compatible tool in Filewirl Studio", symbol: "square.grid.3x3.square", kind: .studio)
-        : empty(wheelSlots - 1, "More tools…", "Filewirl Studio isn’t installed"))
+    if studio {
+      slots.append(
+        .init(id: "studio", title: "More tools…", detail: "Every compatible tool in Filewirl Studio", symbol: "square.grid.3x3.square", kind: .studio))
+    }
     return slots
   }
   static func rank(_ actions: [WirlAction], _ preferences: WirlPreferences) -> [WirlAction] {

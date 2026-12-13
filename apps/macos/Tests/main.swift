@@ -392,8 +392,9 @@ let selections: [[WirlAction]] = [
 ]
 for actions in selections {
   let slots = WirlAction.wheel(actions, studio: true)
-  check(slots.count == 6, "Exactly six positions")
-  check(slots.last?.title == "More tools…" && slots.last?.isAvailable == true, "More tools is sixth")
+  check(slots.count >= 2 && slots.count <= 6, "Between two and six positions")
+  check(slots.allSatisfy(\.isAvailable), "No empty positions")
+  check(slots.last?.title == "More tools…" && slots.last?.isAvailable == true, "More tools is last")
   check(slots.filter { $0.id == "studio" }.count == 1, "Studio appears once")
   let real = actions.filter { $0.id != "studio" }
   check(slots.prefix(real.count).map(\.id) == real.map(\.id), "Ranked actions keep their order")
@@ -402,10 +403,10 @@ let sparse = WirlAction.wheel(selections[1], studio: true)
 check(sparse.map(\.title) == ["Compress", "To images", "Split…", "Organise…", "File details", "More tools…"], "Page tools open in Studio")
 let merge = WirlAction.wheel(
   WirlAction.forSelection([], pdfs: [PdfInfo(pages: 3, bytes: 10), PdfInfo(pages: 2, bytes: 10)], studio: true), studio: true)
-check(merge.map(\.title) == ["Merge", "File details", "", "", "", "More tools…"], "One detail view, then empty positions")
-check(merge.map(\.isAvailable) == [true, true, false, false, false, true], "Empty positions cannot run")
+check(merge.map(\.title) == ["Merge", "File details", "More tools…"], "One detail view, then More tools, no empty positions")
+check(merge.allSatisfy(\.isAvailable), "Every position can run")
 let alone = WirlAction.wheel(WirlAction.forSelection([], files: [file("archive", "gz")]), studio: false)
-check(alone.count == 6 && alone.last?.isAvailable == false, "Without Studio the sixth position is disabled")
+check(!alone.isEmpty && alone.allSatisfy(\.isAvailable) && !alone.contains { $0.id == "studio" }, "Without Studio there is no More tools position")
 
 // Encoding presets: photos never become lossless WebP by default.
 check(
