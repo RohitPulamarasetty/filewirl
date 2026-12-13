@@ -1,0 +1,41 @@
+name: Website release sync
+# When a release is published, rewrite the download page data (version, sizes,
+# SHA-256 values, install commands) from that release's own asset records and
+# commit it. The script refuses drafts and releases missing an installer for any
+# system, so an incomplete release never becomes the download. On failure
+# nothing is committed and the page keeps its last known-good data.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Published release tag, for example v1.0.0"
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: website-release-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+      - name: Rewrite downloads.json, install.sh and the install commands
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: python3 scripts/make-downloads-json.py "$TAG"
+      - name: Commit when it changed
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          git diff --quiet && { echo "Already up to date."; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add website/downloads.json website/install.sh README.md docs/installation.md
+          git commit -m "Download page and install commands for $TAG"
+          git push origin HEAD:main
