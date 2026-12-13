@@ -30,6 +30,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Select pinned Rust toolchain
         run: rustup show active-toolchain
       # The AVIF decoder (rav1d) assembles its x86 code with NASM.

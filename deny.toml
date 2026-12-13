@@ -1,0 +1,68 @@
+# cargo-deny policy for the Filewirl workspace (crates/core, crates/cli).
+# The Studio app has its own policy in apps/studio/src-tauri/deny.toml.
+# Run: cargo deny check          (CI: .github/workflows/security.yml)
+
+[graph]
+all-features = false
+
+[advisories]
+version = 2
+yanked = "deny"
+unmaintained = "workspace"
+# Reviewed findings are recorded in docs/security-audit.md. cargo-deny reports
+# only the direct unmaintained crate; cargo audit reports the rest, and its
+# ignore list is in .cargo/audit.toml.
+ignore = [
+  { id = "RUSTSEC-2026-0206", reason = "rustybuzz shapes watermark text with bundled fonts only" },
+]
+
+[licenses]
+version = 2
+# Permissive licences plus MPL-2.0 (file-level copyleft: symphonia and
+# avif-parse, used unmodified; see THIRD_PARTY_NOTICES.md). Anything else,
+# including GPL, LGPL and AGPL, fails the check and needs a decision.
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "MPL-2.0",
+  "NCSA",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+  "bzip2-1.0.6",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "allow"
+# Third-party versions are pinned with "=" in Cargo.toml. "allow" is needed
+# only because filewirl-cli names filewirl-core by path, without a version.
+wildcards = "allow"
+# Offline processing is a product promise: the engine and CLI must not link a
+# network client. Studio's only network use is the system curl in updates.rs.
+deny = [
+  { crate = "reqwest" },
+  { crate = "hyper" },
+  { crate = "ureq" },
+  { crate = "isahc" },
+  { crate = "curl" },
+  { crate = "attohttpc" },
+  { crate = "openssl" },
+  { crate = "native-tls" },
+  { crate = "rustls" },
+  { crate = "h2" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

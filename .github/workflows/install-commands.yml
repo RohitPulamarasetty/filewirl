@@ -32,6 +32,8 @@ jobs:
             zypper --non-interactive install curl git gawk
           fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Install, then install again over it
         env:
           FILEWIRL_YES: "1"
@@ -59,6 +61,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Install, then install again over it
         env:
           FILEWIRL_NO_OPEN: "1"
@@ -73,6 +77,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Run the command from the download page
         # Windows PowerShell 5.1 is what a person opens by default.
         shell: powershell

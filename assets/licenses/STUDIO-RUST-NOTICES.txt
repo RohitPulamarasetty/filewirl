@@ -6,7 +6,7 @@ License alternatives retain their upstream text. MIT is selected where offered; 
 
 
 ========================================================================
-ab_glyph 0.2.32
+ab_glyph 0.2.33
 Declared license: Apache-2.0
 Source: https://github.com/alexheretic/ab-glyph
 
@@ -62904,7 +62904,7 @@ DEALINGS IN THE SOFTWARE.
 
 
 ========================================================================
-owned_ttf_parser 0.25.1
+owned_ttf_parser 0.25.3
 Declared license: Apache-2.0
 Source: https://github.com/alexheretic/owned-ttf-parser
 
