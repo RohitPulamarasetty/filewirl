@@ -87,7 +87,7 @@ CONFIGURE=(
   --disable-ffplay --disable-ffprobe --disable-shared --enable-static --enable-zlib
   --enable-libmp3lame --enable-libopus --enable-libvpx
   --enable-protocol=file,pipe
-  --enable-demuxer=rawvideo,s16le,mov,matroska,avi,mp3,aac,wav,flac,ogg,aiff,caf,gif,image2,srt,webvtt,ass
+  --enable-demuxer=rawvideo,pcm_s16le,mov,matroska,avi,mp3,aac,wav,flac,ogg,aiff,caf,gif,image2,srt,webvtt,ass
   --enable-muxer=null,mp4,mov,ipod,matroska,webm,mp3,adts,ogg,opus,wav,flac,aiff,caf,gif,image2,srt,webvtt
   "--enable-decoder=$DECODERS"
   "--enable-encoder=$ENCODERS"
