@@ -1173,7 +1173,8 @@ mod tests {
     #[test]
     fn a_whole_number_toml_cannot_hold_is_named_not_called_a_failed_validation() {
         let mut notices = Vec::new();
-        let value: Value = serde_json::from_str(r#"{"big":12345678901234567890,"small":1}"#).unwrap();
+        let value: Value =
+            serde_json::from_str(r#"{"big":12345678901234567890,"small":1}"#).unwrap();
         let error = serialize(&value, "toml", true, 2, &mut notices)
             .unwrap_err()
             .to_string();
