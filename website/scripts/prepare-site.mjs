@@ -12,7 +12,18 @@ const source = resolve(import.meta.dirname, "..");
 const read = async (name) => JSON.parse(await readFile(resolve(source, name), "utf8"));
 const config = await read("site-config.json");
 const downloads = await read("downloads.json");
-const origin = new URL(config.origin).origin;
+// SITE_URL overrides the origin in site-config.json without a code change, so
+// the production domain can be switched in the hosting dashboard and redeployed.
+const siteUrl = new URL(process.env.SITE_URL || config.origin);
+if (siteUrl.protocol !== "https:" && siteUrl.hostname !== "localhost") {
+  throw Error(`SITE_URL must be an https address, not ${siteUrl.origin}`);
+}
+const origin = siteUrl.origin;
+// Optional Search Console HTML-tag verification token (the content value only).
+const verification = process.env.GOOGLE_SITE_VERIFICATION || "";
+if (verification && !/^[A-Za-z0-9_-]{20,100}$/.test(verification)) {
+  throw Error("GOOGLE_SITE_VERIFICATION must be the token from the Search Console meta tag, nothing else.");
+}
 const repository = config.repository;
 const output = process.argv[2] ? resolve(process.argv[2]) : source;
 const preview = process.env.VERCEL_ENV === "preview";
@@ -189,6 +200,7 @@ for (const [file, path, pageType, crumb, parent] of pages) {
     `    <link rel="canonical" href="${url}" />`,
     meta("name", "robots", preview ? "noindex, follow" : "index, follow, max-image-preview:large"),
     meta("name", "author", creator.name),
+    ...(verification && !preview ? [meta("name", "google-site-verification", verification)] : []),
     `    <link rel="author" href="${origin}/about#creator" />`,
     '    <link rel="license" href="https://www.apache.org/licenses/LICENSE-2.0" />',
     meta("property", "og:site_name", "Filewirl"),
@@ -214,6 +226,13 @@ for (const [file, path, pageType, crumb, parent] of pages) {
   ].join("\n");
   html = html.replace(/[ \t]*<\/head>/, block + "  </head>");
   await writeFile(resolve(output, file), html);
+}
+// llms.txt links follow the configured origin too (the source file is written
+// against site-config.json's origin).
+{
+  const llms = resolve(output, "llms.txt");
+  const text = await readFile(llms, "utf8");
+  await writeFile(llms, text.split(new URL(config.origin).origin).join(origin));
 }
 await writeFile(
   resolve(output, "sitemap.xml"),

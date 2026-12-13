@@ -1,0 +1,23 @@
+# Moving the website to filewirl.app
+
+The site address is a build setting, not text scattered through the pages.
+
+| Variable | Needed | Purpose |
+| --- | --- | --- |
+| `SITE_URL` | for the new domain | Public address, `https://filewirl.app`. Rewrites canonical links, Open Graph, structured data, sitemap, robots.txt and `llms.txt`. Must be https. Default: `origin` in `website/site-config.json`. |
+| `GOOGLE_SITE_VERIFICATION` | optional | The `content` value of Search Console's HTML tag. Production builds only. Not needed with DNS verification. |
+
+Set them in the hosting dashboard (Production) and redeploy. None is a secret. See `website/.env.example`.
+
+## Launch gates (do these in order)
+
+1. Add `filewirl.app` to the hosting project and set its DNS records. Wait for HTTPS to be issued.
+2. Check `https://filewirl.app/`, `/download`, `/install.sh` and `/downloads.json` load over HTTPS.
+3. Set `SITE_URL=https://filewirl.app`, redeploy, and check the canonical tag, sitemap and robots.txt name the new domain.
+4. Only then change the things that still name `filewirl.vercel.app` on purpose:
+   - the install commands in `website/downloads.json`, `README.md` and `docs/installation.md`. They contain the SHA-256 of `website/install.sh`, so editing the script changes the digest: regenerate with `scripts/make-downloads-json.py` and rerun the install-command workflow.
+   - the links compiled into the app (`updates.rs`, `workspace.rs`, `App.svelte`). Already installed copies keep the old address, so keep the old domain working.
+5. Redirect the old domain to the new one with a permanent redirect that keeps path and query (in Vercel: a domain redirect to `filewirl.app`, status 308). Do this last, after step 4 is released.
+6. Search Console: add `filewirl.app` as a **Domain** property (DNS TXT record, covers every subdomain and protocol) or a URL-prefix property (HTML tag via `GOOGLE_SITE_VERIFICATION`). Submit `https://filewirl.app/sitemap.xml`. Use the Change of Address tool on the old property once the 308 redirects are live. A configured tag does not mean the property is verified; only Search Console says so.
+
+Until step 3 is done, nothing in the app or installers depends on the new domain.
