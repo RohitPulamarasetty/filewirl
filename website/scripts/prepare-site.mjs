@@ -45,9 +45,7 @@ if (output !== source) {
     "about.html",
     "privacy.html",
     "analytics.js",
-    "palette.css",
     "styles.css",
-    "demo.css",
     "theme.js",
     "appearance-reveal.js",
     "app.js",
@@ -69,6 +67,22 @@ if (output !== source) {
     });
 }
 
+// styles.css pulls in palette.css (shared with Studio) and demo.css with @import.
+// A browser only discovers an import after it has downloaded and parsed the
+// stylesheet, which adds a round trip before anything can be drawn. The built
+// site therefore carries one flat stylesheet; the sources keep the imports.
+if (output !== source) {
+  const sheet = resolve(output, "styles.css");
+  let css = await readFile(sheet, "utf8");
+  for (const name of ["palette.css", "demo.css"]) {
+    const statement = `@import url("${name}");`;
+    if (!css.includes(statement)) throw Error(`styles.css no longer imports ${name}`);
+    css = css.replace(statement, `/* ${name} */\n${(await readFile(resolve(source, name), "utf8")).trim()}\n`);
+  }
+  if (/@import/.test(css)) throw Error("styles.css has an @import that the build does not inline.");
+  await writeFile(sheet, css);
+}
+
 const guides = await writeGuides(source, output, origin);
 const pages = [
   ["index.html", "/", "WebPage", null],
@@ -76,7 +90,7 @@ const pages = [
   ["download.html", "/download", "WebPage", "Download"],
   ["about.html", "/about", "AboutPage", "About"],
   ["privacy.html", "/privacy", "WebPage", "Privacy"],
-  ...guides.map((g) => [`${g.slug}.html`, `/${g.slug}`, "WebPage", g.link, ["Guides", "/features#guides"]]),
+  ...guides.map((g) => [`${g.slug}.html`, `/${g.slug}`, "WebPage", g.link, ["Guides", "/features#guides"], g]),
 ];
 const social = `${origin}/assets/og-image.jpg`;
 const socialAlt =
@@ -110,7 +124,7 @@ const plain = (t) =>
     .replace(/\s+/g, " ")
     .trim();
 
-for (const [file, path, pageType, crumb, parent] of pages) {
+for (const [file, path, pageType, crumb, parent, guide] of pages) {
   let html = await readFile(resolve(output, file), "utf8");
   html = html.replace(/\s*<!-- discovery:start -->[\s\S]*?<!-- discovery:end -->/, "");
   const title = plain(html.match(/<title>([^<]*)<\/title>/)[1]);
@@ -185,6 +199,32 @@ for (const [file, path, pageType, crumb, parent] of pages) {
       ...(crumb ? { breadcrumb: { "@id": `${url}#breadcrumb` } } : {}),
       ...(path === "/" ? { about: { "@id": `${origin}/#software` } } : {}),
     },
+    // Task pages: HowTo and FAQPage are generated from the same data as the
+    // visible steps and questions, so the markup never says more than the page.
+    ...(guide
+      ? [
+          {
+            "@type": "HowTo",
+            "@id": `${url}#howto`,
+            name: guide.heading,
+            description: guide.lede,
+            inLanguage: "en",
+            mainEntityOfPage: { "@id": `${url}#webpage` },
+            step: guide.steps.map((text, i) => ({ "@type": "HowToStep", position: i + 1, text })),
+          },
+          {
+            "@type": "FAQPage",
+            "@id": `${url}#faq`,
+            inLanguage: "en",
+            mainEntityOfPage: { "@id": `${url}#webpage` },
+            mainEntity: guide.questions.map(([name, text]) => ({
+              "@type": "Question",
+              name,
+              acceptedAnswer: { "@type": "Answer", text },
+            })),
+          },
+        ]
+      : []),
     ...(crumb
       ? [
           {

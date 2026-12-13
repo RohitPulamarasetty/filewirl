@@ -17,6 +17,36 @@ Static, buildless site in `website/` (HTML, CSS, vanilla JS), deployed on Vercel
 - `llms.txt` is a plain summary for automated readers, kept in step with the pages; it does not affect ranking.
 - No web app manifest: the site is not an installable app.
 
+## Task pages
+
+Each job people search for ("merge pdf offline", "heic to jpg", "extract audio from video") has a page generated from one entry in `website/guides.json`: slug, group, title, description, heading, a short answer, at-a-glance facts, steps, details and questions. `website/scripts/guides.mjs` writes the HTML, the list on `/features`, and the `llms.txt` entries; `prepare-site.mjs` adds the metadata and structured data (`HowTo` and `FAQPage` from the same steps and questions that are on the page). To add a page, add an entry, run `node website/scripts/prepare-site.mjs` (this rewrites the committed pages in place) and run the checks below. Every claim on a page must be checked against the engine or the Studio interface, not copied from marketing text. The search plan, with the intents behind each page and the tools that still have none, is in [seo-keywords.md](seo-keywords.md).
+
+Checks (all part of `.github/workflows/website.yml`):
+
+- `node scripts/check-website.mjs`: links, anchors, assets, release data.
+- `node scripts/check-site-discovery.mjs`: canonical, robots, JSON-LD, sitemap, `llms.txt`, preview builds, title and description limits.
+- `node scripts/check-seo.mjs`: page text and structure: heading order, image alt text and dimensions, internal links, orphan and copied-text detection, no hreflang, crawl rules.
+- `node scripts/check-site-domain.mjs`: builds the site for the default and the `filewirl.app` addresses (see [domain-migration.md](domain-migration.md)).
+- `npm test` in `website/`: Playwright and axe on every page, including every task page on a phone and a desktop, with no console errors or failed requests.
+
+## Performance
+
+Measured on the built site, served with Brotli, with Chromium throttled to a slow phone (412 px wide, 1.6 Mbit/s, 150 ms round trip, 4× slower CPU), median of five loads. The numbers are for comparison between builds, not a Lighthouse score.
+
+| Page | Before (FCP / LCP) | After (FCP / LCP) |
+| --- | --- | --- |
+| Home | 1.2 s / 2.9 s | 0.8 s / 0.8 s |
+| A task page | 0.8 s / 2.1 s | 0.5 s / 0.5 s |
+
+What changed and why:
+
+- **One stylesheet.** `styles.css` imports `palette.css` (shared with Studio) and `demo.css`. A browser finds an import only after downloading and parsing the first file, so the built site inlines both (the sources keep the imports; `palette.css` has not moved).
+- **No font preload.** The 308 KB Mona Sans file competed with the stylesheet and the first screenshot for a slow connection. Text now draws at once in a fallback face scaled to Mona Sans's proportions (`size-adjust` and the ascent and descent overrides in `styles.css`), then swaps; the measured layout shift is 0 to 0.06. The font file is unchanged and still `font-display: swap`.
+- **Headings are never invisible.** The headline, introduction and first screenshot used to fade in from opacity 0, and browsers do not count an element as painted until the fade ends, so the largest paint waited about two seconds. They now slide in without fading, and the largest paint is the first one.
+- Already in place: scripts are `defer`red (only `theme.js`, 3 KB, runs before styles to avoid a flash of the wrong appearance); screenshots have explicit sizes, `srcset` and one high-priority image; the others are lazy.
+
+Not done: critical CSS is not inlined (the whole sheet is about 13 KB compressed and arrives in one request), and the font is not subset because its licence reserves the name "Mona" for the unmodified font; a subset would have to be renamed.
+
 ## Dynamic bits
 
 - **GitHub stars**: the hero tag reads `github-stats.json` (same origin; visitors never call GitHub). `.github/workflows/website-stats.yml` refreshes it at 05:17 and 17:17 UTC (or on manual dispatch) and commits only when the count changes, so it needs `main` to accept that bot push. If the file is missing or invalid the tag simply shows "Open source".

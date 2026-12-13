@@ -51,4 +51,21 @@ No accounts, file uploads or telemetry. History is stored only on the user's com
 - [Video converter](https://filewirl.vercel.app/video-converter): Convert, compress, trim, crop and rotate video on your computer, or make a GIF. See which formats work on macOS, Windows and Linux.
 - [Audio converter](https://filewirl.vercel.app/audio-converter): Convert, trim, join and tag audio files on your computer. Save MP3, WAV, FLAC or Opus on any system, and M4A on a Mac.
 - [ZIP and 7Z](https://filewirl.vercel.app/zip-and-7z): Make password-protected ZIP or 7Z archives, open ZIP, 7Z and TAR files, test them and convert between formats.
+- [Remove PDF password](https://filewirl.vercel.app/unlock-pdf): Save a copy of a password-protected PDF that opens without a password, using the password you know. Done on your computer, never uploaded.
+- [Rearrange PDF pages](https://filewirl.vercel.app/organize-pdf): Reorder, rotate, duplicate or delete pages in a PDF on your computer. Drag page thumbnails, undo mistakes and keep the original untouched.
+- [PDF to text](https://filewirl.vercel.app/pdf-to-text): Save the text stored in a PDF as plain text, Markdown or JSON, page by page, on your computer. Scanned pages hold no text and are reported.
+- [Watermark a PDF](https://filewirl.vercel.app/watermark-pdf): Stamp text such as DRAFT or CONFIDENTIAL across every page or chosen pages of a PDF, with size, opacity and position. Runs on your computer.
+- [Add page numbers to PDF](https://filewirl.vercel.app/add-pdf-page-numbers): Number a PDF's pages as 3, Page 3 or Page 3 of 12 in any corner or edge. Choose the start number and skip a cover page. Runs on your computer.
+- [Blur faces and plates in photos](https://filewirl.vercel.app/blur-and-redact-photos): Draw over faces, number plates or text in a photo and blur, pixelate or black it out for good. Hidden pixels are replaced; nothing is uploaded.
+- [Watermark photos](https://filewirl.vercel.app/watermark-photos): Add a text or logo watermark to one photo or a whole batch on your computer. Choose position, size, opacity and margin. Free and offline.
+- [Crop images](https://filewirl.vercel.app/crop-images): Crop photos with a visual selection, a fixed ratio such as 16:9 or exact pixel coordinates, and apply it to a batch on your computer.
+- [PNG to ICO](https://filewirl.vercel.app/png-to-ico): Turn a PNG or other image into an ICO file with several sizes from 16 to 256 pixels. Preview it first. Free and offline.
+- [EPUB converter](https://filewirl.vercel.app/epub-converter): Convert an EPUB e-book to PDF, Word, OpenDocument, HTML, Markdown, RTF or text on your computer. No upload. DRM-protected books are refused.
+- [PowerPoint to PDF or Word](https://filewirl.vercel.app/convert-presentations): Turn PPTX and ODP slides into PDF, Word, Markdown or text with speaker notes on your computer. A text export, not a visual slide render.
+- [JSON, YAML and XML converter](https://filewirl.vercel.app/json-yaml-converter): Convert and pretty-print JSON, YAML, TOML, XML, CSV and JSON Lines on your computer. Output is parsed back to check it. Nothing is uploaded.
+- [Extract audio from video](https://filewirl.vercel.app/extract-audio-from-video): Save the soundtrack of a video as MP3, WAV, FLAC or Opus on your computer, trim it and set the quality. M4A on a Mac. Nothing is uploaded.
+- [QR code generator](https://filewirl.vercel.app/qr-code-generator): Make QR codes from a link or text, or one per line of a list, as PNG or SVG. Read QR codes from photos. Runs on your computer; nothing is uploaded.
+- [Verify a file checksum](https://filewirl.vercel.app/verify-file-checksum): Calculate a file's SHA-256 and compare it with the published value, or check files against a .sha256, .md5 or SHA256SUMS list. Offline.
+- [Find duplicate files](https://filewirl.vercel.app/find-duplicate-files): Find identical files by their contents and photos that look alike, and save a CSV report. Filewirl never deletes or moves anything.
+- [Batch rename files](https://filewirl.vercel.app/batch-rename-files): Rename many files with a pattern, numbers, a find-and-replace and a case change, with a preview first. Saves copies unless you choose otherwise.
 <!-- guides:end -->
