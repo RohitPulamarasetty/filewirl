@@ -73,18 +73,29 @@
     return { glyph: glyphs[glyph as string] };
   };
 
-  // Six wedges, clockwise from the top. Angles are degrees from twelve o'clock.
+  // The wheel shows only real actions (at most six), clockwise from the top, and
+  // divides the whole ring between them, so two actions get half a ring each.
+  // `slot` stays the position the worker knows the action by. Angles are
+  // degrees from twelve o'clock.
   const C = 210, OUTER = 192, INNER = 90, LABEL = 143;
   const polar = (r: number, deg: number) => {
     const a = (deg * Math.PI) / 180;
     return [C + r * Math.sin(a), C - r * Math.cos(a)];
   };
-  const wedge = (i: number) => {
-    const a0 = i * 60 - 30, a1 = i * 60 + 30;
+  const items = $derived(
+    view === "loading" ? [] : slots.map((slot, slotIndex) => ({ slot, slotIndex })).filter((item) => item.slot.operation),
+  );
+  const wedge = (j: number, n: number) => {
+    if (n === 1) {
+      const ring = (r: number) => `M${C} ${C - r}A${r} ${r} 0 1 1 ${C} ${C + r}A${r} ${r} 0 1 1 ${C} ${C - r}Z`;
+      return ring(OUTER) + ring(INNER);
+    }
+    const span = 360 / n;
+    const a0 = j * span - span / 2, a1 = j * span + span / 2;
     const [x0, y0] = polar(INNER, a0), [x1, y1] = polar(OUTER, a0), [x2, y2] = polar(OUTER, a1), [x3, y3] = polar(INNER, a1);
     return `M${x0} ${y0}L${x1} ${y1}A${OUTER} ${OUTER} 0 0 1 ${x2} ${y2}L${x3} ${y3}A${INNER} ${INNER} 0 0 0 ${x0} ${y0}Z`;
   };
-  const anchor = (i: number) => polar(LABEL, i * 60);
+  const anchor = (j: number, n: number) => polar(n === 1 ? 0 : LABEL, (j * 360) / n);
   const ticks = Array.from({ length: 72 }, (_, n) => {
     const major = n % 6 === 0;
     const [x0, y0] = polar(major ? 199 : 201, n * 5), [x1, y1] = polar(206, n * 5);
@@ -154,7 +165,8 @@
       void focus(step(focused, -1));
     } else if (/^[1-6]$/.test(event.key)) {
       event.preventDefault();
-      void choose(Number(event.key) - 1);
+      const item = items[Number(event.key) - 1];
+      if (item) void choose(item.slotIndex);
     }
   }
 
@@ -186,8 +198,8 @@
       {#each ticks as t}<line class:major={t.major} class="tk" x1={t.x0} y1={t.y0} x2={t.x1} y2={t.y1} />{/each}
       {#if view === "loading" || view === "ready"}
         <g role="menu" aria-label="Quick actions" aria-busy={view === "loading"}>
-          {#each slots as slot, i}
-            {@const [x, y] = anchor(i)}
+          {#each items as { slot, slotIndex: i }, j (i)}
+            {@const [x, y] = anchor(j, items.length)}
             <g
               bind:this={buttons[i]}
               role="menuitem"
@@ -195,8 +207,7 @@
               class:empty={!slot.operation}
               style={`--i:${i}`}
               tabindex={focused === i ? 0 : -1}
-              aria-disabled={!slot.operation}
-              aria-label={slot.operation ? slot.title : `Position ${i + 1}, no action`}
+                            aria-label={slot.title}
               aria-describedby={focused === i ? "wirl-detail" : undefined}
               onclick={() => choose(i)}
               onkeydown={(e) => activate(e, i)}
@@ -204,11 +215,11 @@
               onpointerenter={() => { hovered = slot.operation ? i : null; if (slot.operation && view === "ready") void focus(i); }}
               onpointerleave={() => (hovered = null)}
             >
-              <path class="shape" d={wedge(i)} />
+              <path class="shape" d={wedge(j, items.length)} />
               {#if slot.operation}
                 <g class="glyph" transform={`translate(${x - 13} ${y - 36}) scale(1.0833)`} fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html look(slot).glyph}</g>
                 <text class="label" x={x} y={y + 10} text-anchor="middle">{slot.title}</text>
-                <text class="key" x={x} y={y + 28} text-anchor="middle" aria-hidden="true">{i + 1}</text>
+                <text class="key" x={x} y={y + 28} text-anchor="middle" aria-hidden="true">{j + 1}</text>
               {/if}
             </g>
           {/each}
@@ -264,7 +275,7 @@
   .tk.major { stroke-width: 1.2; opacity: 0.9; }
   .seg { outline: none; cursor: pointer; transform-origin: 210px 210px; animation: seg-in 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; animation-delay: calc(var(--i) * 30ms); }
   @keyframes seg-in { from { opacity: 0; transform: scale(0.82); } }
-  .shape { fill: var(--seg); stroke: var(--panel); stroke-width: 7; stroke-linejoin: round; transition: fill 0.14s; }
+  .shape { fill-rule: evenodd; fill: var(--seg); stroke: var(--panel); stroke-width: 7; stroke-linejoin: round; transition: fill 0.14s; }
   .glyph { stroke: var(--ink); transition: stroke 0.14s; }
   .label { fill: var(--ink); font-size: 13.5px; font-weight: 500; transition: fill 0.14s; }
   .key { fill: var(--muted); font: 10.5px ui-monospace, "Cascadia Mono", monospace; transition: fill 0.14s; }
