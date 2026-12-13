@@ -609,6 +609,11 @@ fn expand_runs(runs: &[PdfPageRun], sources: &[Source]) -> Result<Vec<Pick>, Err
             .ok_or_else(|| options_error("A page refers to a PDF that isn't selected."))?
             .pages
             .len() as u32;
+        if first > last && first <= count && last > 0 {
+            return Err(options_error(
+                "A page range runs from the lower page to the higher one, such as 2-4. To reverse pages, list them in the order you want.",
+            ));
+        }
         if first == 0 || first > last || last > count {
             return Err(options_error("A page number is outside its PDF."));
         }
@@ -1694,6 +1699,10 @@ mod tests {
             req.pages = pages;
             assert!(edit_pdfs(&req, &Cancellation::default(), &quiet).is_err());
         }
+        // A backwards range says so rather than claiming the page is missing.
+        req.pages = vec![PdfPageRun(0, 2, 1, 0)];
+        let backwards = edit_pdfs(&req, &Cancellation::default(), &quiet).unwrap_err();
+        assert!(backwards.to_string().contains("lower page"), "{backwards}");
         req.pages = vec![PdfPageRun(0, 1, 1, 0)];
         req.options.name = Some("../escape".into());
         assert!(edit_pdfs(&req, &Cancellation::default(), &quiet).is_err());
