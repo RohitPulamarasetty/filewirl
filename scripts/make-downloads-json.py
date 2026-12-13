@@ -92,6 +92,25 @@ def sync(root=ROOT):
         file.write_text(text, encoding="utf-8")
 
 
+# Files that state the current version in prose, structured data or the badge.
+VERSION_FILES = ["README.md", "assets/badges/release.svg", "website/features.json", "website/llms.txt"]
+
+
+def stamp_version(root, version):
+    """Replace the previously published version everywhere the site and README name it."""
+    index = (root / "website/index.html").read_text(encoding="utf-8")
+    found = re.search(r'"softwareVersion":"(\d+\.\d+\.\d+)"', index)
+    if not found or found.group(1) == version:
+        return
+    old = found.group(1)
+    pattern = re.compile(rf"(?<![\d.]){re.escape(old)}(?![\d])")
+    for file in [root / f for f in VERSION_FILES] + sorted((root / "website").glob("*.html")):
+        text = file.read_text(encoding="utf-8")
+        updated = pattern.sub(version, text)
+        if updated != text:
+            file.write_text(updated, encoding="utf-8", newline="\n")
+
+
 def main(tag):
     release = json.loads(
         subprocess.run(
@@ -130,6 +149,7 @@ def main(tag):
         sys.exit(f"No installer found for: {', '.join(missing)}")
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     sync()
+    stamp_version(ROOT, version)
     for p in data["platforms"]:
         for a in p["artifacts"]:
             print(f"{p['id']:8} {a['format']:24} {a['bytes']:>11,} {a['sha256'][:12]}… {a['url']}")

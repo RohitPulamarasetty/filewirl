@@ -14,6 +14,7 @@ on:
         required: true
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: website-release-sync
   cancel-in-progress: false
@@ -30,12 +31,31 @@ jobs:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: python3 scripts/make-downloads-json.py "$TAG"
       - name: Commit when it changed
+        id: commit
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
-          git diff --quiet && { echo "Already up to date."; exit 0; }
+          git diff --quiet && { echo "Already up to date."; echo "changed=no" >> "$GITHUB_OUTPUT"; exit 0; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add website/downloads.json website/install.sh README.md docs/installation.md
           git commit -m "Download page and install commands for $TAG"
           git push origin HEAD:main
+          echo "changed=yes" >> "$GITHUB_OUTPUT"
+      # Commits pushed with the workflow token do not start other workflows, so the
+      # checks that should follow a release are started here, once the site is live.
+      - name: Check the install commands against the deployed site
+        if: steps.commit.outputs.changed == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          want="${TAG#v}"
+          for i in $(seq 1 40); do
+            live=$(curl -fsSL "https://filewirl.vercel.app/downloads.json?c=$i" | python3 -c 'import json,sys; print(json.load(sys.stdin)["platforms"][0]["artifacts"][0]["version"])' || true)
+            [ "$live" = "$want" ] && break
+            sleep 30
+          done
+          [ "$live" = "$want" ] || { echo "::error::The site still serves $live after 20 minutes; run Install commands by hand once it deploys."; exit 1; }
+          gh workflow run install-commands.yml --ref main
+          gh workflow run website.yml --ref main || true
