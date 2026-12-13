@@ -423,7 +423,16 @@ impl VideoReader {
                     })
                 };
                 match changed {
-                    Some(((w, h), stride)) if w == self.width && h == self.height => {
+                    // Decoders often report the coded size, padded up to a block
+                    // boundary (1088 for 1080). The picture sits at the top left,
+                    // so rows are read at the new stride and cropped to the
+                    // display size already known. Anything bigger is a real change.
+                    Some(((w, h), stride))
+                        if w >= self.width
+                            && h >= self.height
+                            && w - self.width < 64
+                            && h - self.height < 64 =>
+                    {
                         self.stride = stride.max(row);
                     }
                     _ => {
