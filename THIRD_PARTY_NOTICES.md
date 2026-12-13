@@ -48,7 +48,11 @@ Lossless JPEG XL output uses zune-jpegxl 0.5.3 (MIT OR Apache-2.0 OR Zlib).
 
 HEIC and HEIF decoding and encoding use the operating system's own codec
 (ImageIO on macOS). No HEVC decoder or encoder is bundled or distributed
-with Filewirl.
+with Filewirl. H.264 and HEVC video are likewise opened and written only
+through the operating system (Apple's converter on macOS; Windows Media
+Foundation, called through the `windows` crate 0.62.2, MIT OR Apache-2.0) or an
+FFmpeg program the person has installed themselves. Filewirl does not ship,
+download or modify that program.
 
 Image-to-PDF creation uses lopdf 0.48.0 under MIT, with default features disabled.
 Its pinned transitive dependencies, including encoding_rs's additional BSD terms,
@@ -71,7 +75,13 @@ Video and some audio formats (MP3, Opus, WebM/VP9) are written by
 `filewirl-media`, a separate program installed beside Filewirl. It is a minimal
 build of FFmpeg 8.1.4 (LGPL 2.1 or later) with LAME 3.100 (LGPL 2 or later),
 Opus 1.5.2 (BSD) and libvpx 1.15.2 (BSD with the WebM patent grant). It is
-built without GPL or non-free parts, network support, H.264, HEVC and AAC.
+built without GPL or non-free parts, network support, and without any H.264,
+HEVC or AAC decoder or any H.264 or AAC encoder of its own. On Windows it
+contains FFmpeg's `h264_mf` and `aac_mf` wrappers, which call Windows' own
+Media Foundation encoders. AAC sound is decoded by symphonia 0.6.1's AAC-LC
+decoder (MPL-2.0, ported from NihAV with its author's permission); the licence
+covers the code, not third-party patents, and no determination about AAC
+patents has been made (see `docs/media-redistribution-review.md`).
 The program is an ordinary file next to the application and can be replaced by
 your own build of the same sources. The exact versions, checksums and build
 recipe are in `scripts/build-media-engine.sh`; licence texts and the exact

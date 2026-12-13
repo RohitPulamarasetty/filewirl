@@ -9,6 +9,8 @@ pub use animation::{
 mod codec;
 mod combine;
 pub mod dpi;
+#[cfg(windows)]
+mod mf;
 mod modern;
 pub mod resources;
 mod split;

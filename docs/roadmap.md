@@ -8,8 +8,10 @@ Filewirl is an offline desktop toolkit. What works today is recorded in the
 - Hands-on testing on real Windows and Linux desktops: the tray, Wirl's
   file-manager menus, drag and drop, notifications and multiple monitors.
 - Signed and notarized installers (see [signing](signing.md)).
-- Reading and writing H.264 and HEVC video on Windows and Linux, which depends
-  on a patent and licensing review ([media review](media-redistribution-review.md)).
+- A patent and licensing decision on H.264, HEVC and AAC
+  ([media review](media-redistribution-review.md)). Windows and Linux now reach
+  them only through the system or an installed FFmpeg, and that decision covers
+  the AAC decoder in Filewirl's own sound pipeline.
 
 ## Not built yet
 
@@ -19,6 +21,10 @@ Filewirl is an offline desktop toolkit. What works today is recorded in the
 - Converting PDFs to spreadsheets or slides, and saving slides as pictures.
 - Reading legacy `.doc` and `.ppt`, Keynote, Numbers and camera RAW files.
 - HEIC and HEIF on Windows and Linux.
+- Opening H.264 and HEVC in the split, join and frame tools on a Mac without an
+  installed FFmpeg (through AVFoundation), and on Linux through GStreamer or
+  VA-API. Saving HEVC outside macOS. Tone mapping for HDR phone video, which is
+  converted to 8-bit as it is.
 - Burning subtitles into video, and editing animated WebP and APNG.
 - Barcodes other than QR codes.
 - ARM and Flatpak builds for Linux.

@@ -3,7 +3,8 @@
 # from pinned official sources. No GPL or nonfree parts and no network support.
 # Usage: scripts/build-media-engine.sh OUTPUT_DIRECTORY [SOURCE_CACHE]
 # FILEWIRL_MEDIA_PROFILE picks the codecs: "open" (default) has no H.264, HEVC,
-# AAC, MPEG-2/4, AC-3 or ProRes; "extended" adds them, for internal builds only.
+# AAC, MPEG-2/4, AC-3 or ProRes of its own (on Windows it reaches Windows' own
+# H.264 and AAC encoders); "extended" adds them, for internal builds only.
 # FILEWIRL_MEDIA_ARCH=x86_64|arm64 builds for the other Mac architecture.
 # Runs on macOS, Linux and Windows (MSYS2 MinGW). See assets/licenses/MEDIA-ENGINE.md.
 set -euo pipefail
@@ -60,6 +61,13 @@ ENCODERS=wrapped_avframe,libmp3lame,libopus,libvpx_vp9,alac,flac,mjpeg,png,gif,p
 PARSERS=vp8,vp9,mpegaudio,flac,opus,vorbis,gif
 BSFS=vp9_superframe
 PLATFORM=()
+# Windows: FFmpeg's thin wrappers around Windows' own Media Foundation H.264 and
+# AAC encoders, in both profiles. They contain no codec of their own: the
+# encoder is the one Windows provides, and without it they report an error.
+# macOS and Linux get no equivalent here; see docs/media-redistribution-review.md.
+case "$(uname -s)" in
+  MINGW*|MSYS*) PLATFORM+=(--enable-mediafoundation --enable-encoder=h264_mf,aac_mf) ;;
+esac
 if [[ "$PROFILE" == extended ]]; then
   DECODERS+=,h264,hevc,mpeg4,mpeg2video,prores,aac,ac3,mov_text
   ENCODERS+=,aac,mpeg4,mov_text
@@ -67,7 +75,7 @@ if [[ "$PROFILE" == extended ]]; then
   BSFS+=,aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb
   case "$(uname -s)" in
     Darwin) PLATFORM=(--enable-videotoolbox --enable-encoder=h264_videotoolbox,hevc_videotoolbox) ;;
-    MINGW*|MSYS*) PLATFORM=(--enable-mediafoundation --enable-d3d11va --enable-encoder=h264_mf) ;;
+    MINGW*|MSYS*) PLATFORM+=(--enable-d3d11va) ;;
   esac
 fi
 [[ "$(uname -s)" == MINGW* || "$(uname -s)" == MSYS* ]] && PLATFORM+=(--extra-ldflags=-static)

@@ -66,23 +66,36 @@ pub(crate) fn engine_command() -> Option<Command> {
     media_engine().map(Command::new)
 }
 
-/// The encoders an engine was built with. Builds differ, so ask it.
+/// The encoders an engine was built with. Builds differ, so ask it once.
 pub(crate) fn engine_encoders(engine: &Path) -> Vec<String> {
-    let Ok(output) = Command::new(engine)
-        .args(["-hide_banner", "-encoders"])
-        .stdin(std::process::Stdio::null())
-        .output()
-    else {
-        return Vec::new();
-    };
-    String::from_utf8_lossy(&output.stdout)
-        .split("------")
-        .nth(1)
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|line| line.split_whitespace().nth(1))
-        .map(str::to_string)
-        .collect()
+    engine_codecs(engine, "-encoders")
+}
+
+/// The decoders an engine was built with.
+pub(crate) fn engine_decoders(engine: &Path) -> Vec<String> {
+    engine_codecs(engine, "-decoders")
+}
+
+fn engine_codecs(engine: &Path, flag: &'static str) -> Vec<String> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    type Asked = Mutex<HashMap<(PathBuf, &'static str), Vec<String>>>;
+    static ASKED: OnceLock<Asked> = OnceLock::new();
+    let asked = ASKED.get_or_init(Mutex::default);
+    if let Some(found) = asked
+        .lock()
+        .ok()
+        .and_then(|a| a.get(&(engine.to_path_buf(), flag)).cloned())
+    {
+        return found;
+    }
+    let found = super::system_video::list_codecs(engine, flag);
+    if !found.is_empty()
+        && let Ok(mut asked) = asked.lock()
+    {
+        asked.insert((engine.to_path_buf(), flag), found.clone());
+    }
+    found
 }
 
 /// The audio formats this computer can actually write.
@@ -102,7 +115,12 @@ pub fn audio_outputs_with(engine: Option<&Path>) -> Vec<&'static str> {
             "wav" | "flac" => true,
             "mp3" => has("libmp3lame"),
             "opus" => has("libopus"),
-            "m4a" | "aac" => system || has("aac"),
+            "m4a" | "aac" => {
+                system
+                    || super::system_video::pick_aac(&encoders).is_some()
+                    || super::system_video::system_ffmpeg()
+                        .is_some_and(|f| super::system_video::pick_aac(&f.encoders()).is_some())
+            }
             "alac" => system || has("alac"),
             "aiff" => system || has("pcm_s16be"),
             _ => system,
@@ -110,12 +128,35 @@ pub fn audio_outputs_with(engine: Option<&Path>) -> Vec<&'static str> {
         .collect()
 }
 
-fn engine_args(to: &str, bits: u16, bitrate: Option<u32>) -> Vec<String> {
+/// The program that writes `to` where macOS's own tools don't: the bundled
+/// engine, or for AAC an FFmpeg the person installed when the engine has no
+/// AAC encoder. The second value names the AAC encoder to use.
+fn audio_encoder(to: &str) -> Result<(PathBuf, Option<&'static str>), Error> {
+    use super::system_video::{pick_aac, system_ffmpeg};
+    let engine = media_engine().ok_or_else(|| {
+        Error::CodecUnavailable("Filewirl's media engine isn't installed.".into())
+    })?;
+    if !matches!(to, "m4a" | "aac") {
+        return Ok((engine, None));
+    }
+    if let Some(name) = pick_aac(&engine_encoders(&engine)) {
+        return Ok((engine, Some(name)));
+    }
+    system_ffmpeg()
+        .and_then(|f| pick_aac(&f.encoders()).map(|name| (f.path.clone(), Some(name))))
+        .ok_or_else(|| {
+            Error::CodecUnavailable(
+                "Saving AAC needs an AAC encoder, and this computer has none Filewirl can use. macOS has one built in; elsewhere, installing FFmpeg adds it.".into(),
+            )
+        })
+}
+
+fn engine_args(to: &str, bits: u16, bitrate: Option<u32>, aac: &str) -> Vec<String> {
     let rate = |default: u32| format!("{}k", bitrate.unwrap_or(default));
     let codec: Vec<String> = match to {
         "mp3" => vec!["libmp3lame".into(), "-b:a".into(), rate(192)],
         "opus" => vec!["libopus".into(), "-b:a".into(), rate(128)],
-        "m4a" | "aac" => vec!["aac".into(), "-b:a".into(), rate(256)],
+        "m4a" | "aac" => vec![aac.into(), "-b:a".into(), rate(256)],
         "alac" => vec!["alac".into()],
         "aiff" => vec![if bits == 24 { "pcm_s24be" } else { "pcm_s16be" }.into()],
         _ => return Vec::new(),
@@ -134,6 +175,18 @@ pub(crate) fn run_engine(
     let engine = media_engine().ok_or_else(|| {
         Error::CodecUnavailable("Filewirl's media engine isn't installed.".into())
     })?;
+    run_program(&engine, input, options, output, cancel)
+}
+
+/// As `run_engine`, for any FFmpeg-compatible program: the bundled engine, or
+/// an FFmpeg installed on this computer.
+pub(crate) fn run_program(
+    engine: &Path,
+    input: &Path,
+    options: &[String],
+    output: Option<&Path>,
+    cancel: &Cancellation,
+) -> Result<(), Error> {
     let local = |path: &Path| {
         let mut value = std::ffi::OsString::from("file:");
         value.push(path);
@@ -151,7 +204,7 @@ pub(crate) fn run_engine(
         None => args.extend(["-f".into(), "null".into(), "-".into()]),
     }
     let refs: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_os_str()).collect();
-    run_tool(&engine, &refs, cancel)
+    run_tool(engine, &refs, cancel)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -473,9 +526,6 @@ fn decodable(
         Ok(_) => return Ok((input.to_owned(), None)),
         Err(e) => e,
     };
-    if media_engine().is_none() && !system_media_available() {
-        return Err(original);
-    }
     // CAF has 64-bit sizes, so long recordings fit.
     let temp = tempfile::Builder::new()
         .prefix("filewirl-audio-")
@@ -504,6 +554,20 @@ fn decodable(
         let mut args = args.to_vec();
         args.extend([input.as_os_str(), temp.as_os_str()]);
         decoded = run_tool("/usr/bin/afconvert", &args, cancel);
+    }
+    if !matches!(decoded, Ok(()) | Err(Error::Cancelled)) {
+        // Sound the others can't open (HE-AAC, for one): Windows' decoders or
+        // an FFmpeg the person installed.
+        let wav = tempfile::Builder::new()
+            .prefix("filewirl-audio-")
+            .suffix(".wav")
+            .tempfile()?
+            .into_temp_path();
+        match super::system_video::decode_sound_to_wav(input, &wav, cancel) {
+            Ok(true) => return Ok((wav.to_path_buf(), Some(wav))),
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            _ => {}
+        }
     }
     match decoded {
         Ok(()) => Ok((temp.to_path_buf(), Some(temp))),
@@ -1047,13 +1111,24 @@ fn finish_audio(
         let extension = extension_for(to);
         // The staged name has no extension, so name the container explicitly.
         let container = container_for(to);
-        let codec = engine_args(to, bits, ctx.options().bitrate);
+        let (program, aac) = audio_encoder(to)?;
+        let mut codec = engine_args(to, bits, ctx.options().bitrate, aac.unwrap_or("aac"));
+        if aac == Some("aac_mf") {
+            // Windows' AAC encoder takes 44.1 or 48 kHz in one or two channels.
+            codec.extend(["-ar", "48000", "-ac", "2"].map(String::from));
+        }
         let plain = ["-map_metadata", "-1", "-f", container].map(String::from);
         let mut tagged = false;
         if let Some(mut options) = carried(tags_from, to) {
             options.extend(codec.iter().cloned());
             options.extend(["-f".into(), container.into()]);
-            match run_engine(wav.path(), &options, Some(staged.path()), ctx.cancel) {
+            match run_program(
+                &program,
+                wav.path(),
+                &options,
+                Some(staged.path()),
+                ctx.cancel,
+            ) {
                 Ok(()) => tagged = true,
                 Err(Error::Cancelled) => return Err(Error::Cancelled),
                 // An unusual tag or cover must not stop the conversion.
@@ -1063,13 +1138,25 @@ fn finish_audio(
         if !tagged {
             let mut options = codec;
             options.extend(plain);
-            run_engine(wav.path(), &options, Some(staged.path()), ctx.cancel)?;
+            run_program(
+                &program,
+                wav.path(),
+                &options,
+                Some(staged.path()),
+                ctx.cancel,
+            )?;
         }
         if staged.as_file_mut().metadata()?.len() == 0 {
             return Err(Error::InvalidOutput);
         }
-        let check = ["-map", "0:a"].map(String::from);
-        run_engine(staged.path(), &check, None, ctx.cancel).map_err(|_| Error::InvalidOutput)?;
+        if aac.is_some() {
+            // The open engine has no AAC decoder; Filewirl's own decodes it.
+            verify_audio(staged.path(), ctx.cancel)?;
+        } else {
+            let check = ["-map", "0:a"].map(String::from);
+            run_engine(staged.path(), &check, None, ctx.cancel)
+                .map_err(|_| Error::InvalidOutput)?;
+        }
         ctx.publish_stage(done, staged, input, extension, name)?;
         return Ok(());
     }
@@ -1398,11 +1485,27 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         .is_some_and(|p| p.starts_with("hevc") || p == "prores");
     // An engine without that format leaves it to macOS, which has its own
     // encoder for the same codec; elsewhere the engine explains the refusal.
+    // Settings only the engine applies go to it (and to an FFmpeg installed
+    // on this computer, which writes MP4 where the open engine cannot).
     let engine = media_engine();
     let writes = engine
         .as_deref()
         .is_some_and(|e| super::video::engine_video_outputs(e).contains(&to.as_str()));
-    if engine.is_some() && !apple_only && (writes || !system_media_available()) {
+    let writes_with_ffmpeg = engine
+        .as_deref()
+        .is_some_and(|e| super::video::writes_with_engine_or_ffmpeg(e, &to));
+    let wants_settings = o.crop.is_some()
+        || o.rotate.is_some()
+        || o.flip.is_some()
+        || o.fps.is_some()
+        || o.video_bitrate.is_some()
+        || o.quality.is_some()
+        || o.mute == Some(true)
+        || o.aspect.is_some();
+    if engine.is_some()
+        && !apple_only
+        && (writes || !system_media_available() || (wants_settings && writes_with_ffmpeg))
+    {
         return super::video::convert(ctx, done, &to);
     }
     if o.crop.is_some()
@@ -1415,7 +1518,7 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         || o.aspect.is_some()
     {
         return Err(Error::CodecUnavailable(
-            "Those video settings need Filewirl's media engine.".into(),
+            "Those video settings need Filewirl's media engine and, for MP4, MOV or M4V on a Mac, an installed FFmpeg too.".into(),
         ));
     }
     if !VIDEO_WRITES.contains(&to.as_str()) {

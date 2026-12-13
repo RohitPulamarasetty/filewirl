@@ -1,21 +1,28 @@
 name: Media engine
 # Builds the open-formats engine, the only profile a release may carry, and
-# checks both what it contains and that the processing tests pass with it.
+# checks both what it contains and that the processing tests pass with it. It
+# also runs the H.264, HEVC and AAC routes: an FFmpeg installed from the
+# distribution on Linux, and Media Foundation on Windows. Nothing from those
+# installs is part of the engine or of Filewirl.
 on:
   push:
     branches: [main]
     paths:
       - "scripts/build-media-engine.sh"
       - "scripts/check-media-engine.py"
-      - "crates/core/src/files/media.rs"
-      - "crates/core/src/files/video.rs"
+      - "crates/core/src/files/**"
+      - "crates/core/src/mf.rs"
+      - "crates/core/tests/fixtures/codecs/**"
+      - "crates/core/Cargo.toml"
       - ".github/workflows/media-engine.yml"
   pull_request:
     paths:
       - "scripts/build-media-engine.sh"
       - "scripts/check-media-engine.py"
-      - "crates/core/src/files/media.rs"
-      - "crates/core/src/files/video.rs"
+      - "crates/core/src/files/**"
+      - "crates/core/src/mf.rs"
+      - "crates/core/tests/fixtures/codecs/**"
+      - "crates/core/Cargo.toml"
       - ".github/workflows/media-engine.yml"
 permissions:
   contents: read
@@ -31,3 +38,65 @@ jobs:
         run: scripts/build-media-engine.sh "$RUNNER_TEMP/media-engine"
       - name: Processing tests with this engine
         run: FILEWIRL_MEDIA_ENGINE="$RUNNER_TEMP/media-engine/filewirl-media" cargo test --locked -p filewirl-core --lib media
+      # With no FFmpeg on the machine, phone video must be refused in plain words.
+      - name: Phone video without a system decoder
+        run: FILEWIRL_SYSTEM_FFMPEG=off FILEWIRL_MEDIA_ENGINE="$RUNNER_TEMP/media-engine/filewirl-media" cargo test --locked -p filewirl-core --lib codec_tests -- --nocapture
+      # The distribution's own FFmpeg stands in for what a person would install.
+      - name: Install FFmpeg from the distribution
+        run: sudo apt-get install -y --no-install-recommends ffmpeg && /usr/bin/ffmpeg -hide_banner -version | head -1
+      - name: Phone video through the installed FFmpeg
+        env:
+          FILEWIRL_REQUIRE_CODEC_ROUTES: h264,hevc
+        run: FILEWIRL_MEDIA_ENGINE="$RUNNER_TEMP/media-engine/filewirl-media" cargo test --locked -p filewirl-core --lib codec_tests -- --nocapture
+      - name: Every media test again with the installed FFmpeg present
+        run: FILEWIRL_MEDIA_ENGINE="$RUNNER_TEMP/media-engine/filewirl-media" cargo test --locked -p filewirl-core --lib media
+  open-windows:
+    name: Open-formats engine (Windows, Media Foundation)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Restore the media engine
+        id: media
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            media-engine
+            media-sources
+          key: media-windows-open-${{ hashFiles('scripts/build-media-engine.sh') }}
+      - name: Set up MSYS2
+        if: steps.media.outputs.cache-hit != 'true'
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        with:
+          msystem: MINGW64
+          install: >-
+            make diffutils tar xz curl perl
+            mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm mingw-w64-x86_64-pkgconf mingw-w64-x86_64-zlib mingw-w64-x86_64-python
+      - name: Build the open-formats engine
+        if: steps.media.outputs.cache-hit != 'true'
+        shell: msys2 {0}
+        run: FILEWIRL_MEDIA_PROFILE=open scripts/build-media-engine.sh media-engine media-sources
+      - name: The engine matches the open profile
+        run: python3 scripts/check-media-engine.py media-engine/filewirl-media.exe open
+      - name: What Windows offers
+        shell: pwsh
+        run: |
+          Get-ChildItem C:\Windows\System32\mf*.dll | Select-Object -ExpandProperty Name
+          (Get-WindowsFeature -Name Server-Media-Foundation -ErrorAction SilentlyContinue) | Format-List Name, InstallState
+          Get-Command ffmpeg -ErrorAction SilentlyContinue | Format-List Source
+      - name: Media tests with this engine
+        run: |
+          export FILEWIRL_MEDIA_ENGINE="$PWD/media-engine/filewirl-media.exe"
+          cargo test --locked -p filewirl-core --lib media
+      # Windows' own decoders feed the engine; an FFmpeg on the runner (if any)
+      # is switched off so this tests Media Foundation and nothing else.
+      - name: Phone video through Media Foundation
+        env:
+          FILEWIRL_SYSTEM_FFMPEG: "off"
+          FILEWIRL_REQUIRE_CODEC_ROUTES: h264
+        run: |
+          export FILEWIRL_MEDIA_ENGINE="$PWD/media-engine/filewirl-media.exe"
+          cargo test --locked -p filewirl-core --lib codec_tests -- --nocapture

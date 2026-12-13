@@ -1,13 +1,16 @@
 //! Video through Filewirl's media engine: convert, compress, trim, resize,
 //! crop, rotate, flip, GIF, thumbnails and frames. Every filter value is a
 //! validated number, so nothing typed by a person reaches the engine's syntax.
-use super::media::{engine_command, engine_encoders, media_engine, mp4_info, run_engine};
+use super::media::{engine_decoders, engine_encoders, media_engine, mp4_info, run_program};
+use super::system_video::{
+    self, SystemFfmpeg, clean_command, pick_aac, pick_h264, streams, system_ffmpeg,
+};
 use super::{Context, FileToolCompleted, display_name, stem};
 use crate::Error;
 use image::AnimationDecoder;
 use std::{
     io::{BufRead, BufReader},
-    path::Path,
+    path::{Path, PathBuf},
     process::Stdio,
     sync::{
         Arc,
@@ -155,17 +158,19 @@ fn filters(ctx: &Context, height: Option<u32>) -> Result<Vec<String>, Error> {
     Ok(chain)
 }
 
-/// Which H.264 encoder an engine has: the operating system's, if any.
+/// Which H.264 encoder a program has: the operating system's, or an installed
+/// FFmpeg's. The bundled open-formats engine has none of its own.
 fn h264(encoders: &[String]) -> Option<&'static str> {
-    ["h264_videotoolbox", "h264_mf"]
-        .into_iter()
-        .find(|name| encoders.iter().any(|e| e == name))
+    pick_h264(encoders)
 }
 
 pub(crate) fn engine_video_outputs(engine: &Path) -> Vec<&'static str> {
-    let encoders = engine_encoders(engine);
+    outputs_for(&engine_encoders(engine))
+}
+
+fn outputs_for(encoders: &[String]) -> Vec<&'static str> {
     let has = |name: &str| encoders.iter().any(|e| e == name);
-    let mpeg = h264(&encoders).is_some() || has("mpeg4");
+    let mpeg = h264(encoders).is_some() || has("mpeg4");
     ENGINE_WRITES
         .iter()
         .copied()
@@ -173,14 +178,25 @@ pub(crate) fn engine_video_outputs(engine: &Path) -> Vec<&'static str> {
             "webm" => has("libvpx-vp9"),
             "mkv" => mpeg || has("libvpx-vp9"),
             "gif" => has("gif"),
-            _ => mpeg && has("aac"),
+            _ => mpeg && pick_aac(encoders).is_some(),
         })
         .collect()
 }
 
-/// The video formats this computer can write, with the engine and the system.
+/// The formats the bundled engine writes, plus those an installed FFmpeg adds.
+fn engine_or_ffmpeg_outputs(engine: &Path) -> Vec<&'static str> {
+    let own = engine_video_outputs(engine);
+    ENGINE_WRITES
+        .iter()
+        .copied()
+        .filter(|to| own.contains(to) || system_ffmpeg().is_some_and(|f| f.writes(to)))
+        .collect()
+}
+
+/// The video formats this computer can write: with the engine, an installed
+/// FFmpeg and the system.
 pub fn video_outputs_with(engine: Option<&Path>) -> Vec<&'static str> {
-    let own = engine.map(engine_video_outputs).unwrap_or_default();
+    let own = engine.map(engine_or_ffmpeg_outputs).unwrap_or_default();
     let system = super::system_media_available();
     ENGINE_WRITES
         .iter()
@@ -189,18 +205,24 @@ pub fn video_outputs_with(engine: Option<&Path>) -> Vec<&'static str> {
         .collect()
 }
 
-/// The formats macOS converts itself, because the engine can't write them.
-/// Only size presets apply to these.
+/// The formats macOS converts itself, because neither the engine nor an
+/// installed FFmpeg can write them. Only size presets apply to these.
 pub fn system_video_outputs_with(engine: Option<&Path>) -> Vec<&'static str> {
-    let own = engine.map(engine_video_outputs).unwrap_or_default();
+    let own = engine.map(engine_or_ffmpeg_outputs).unwrap_or_default();
     video_outputs_with(engine)
         .into_iter()
         .filter(|to| !own.contains(to))
         .collect()
 }
 
+/// Whether the engine, or an FFmpeg the person installed, writes `to`.
+pub(crate) fn writes_with_engine_or_ffmpeg(engine: &Path, to: &str) -> bool {
+    engine_or_ffmpeg_outputs(engine).contains(&to)
+}
+
 fn encoder_args(
     ctx: &Context,
+    encoders: &[String],
     to: &str,
     plan: &Plan,
     source_height: u32,
@@ -218,10 +240,7 @@ fn encoder_args(
     };
     let mut args: Vec<String> = Vec::new();
     let mut add = |list: &[&str]| args.extend(list.iter().map(|s| (*s).to_string()));
-    let encoders = media_engine()
-        .map(|e| engine_encoders(&e))
-        .unwrap_or_default();
-    let mpeg = h264(&encoders).is_some() || encoders.iter().any(|e| e == "mpeg4");
+    let mpeg = h264(encoders).is_some() || encoders.iter().any(|e| e == "mpeg4");
     // MKV holds either family; without the MPEG one it is VP9 and Opus.
     if to == "webm" || (to == "mkv" && !mpeg) {
         add(&[
@@ -249,7 +268,16 @@ fn encoder_args(
                 to.to_uppercase()
             )));
         }
-        match h264(&encoders) {
+        match h264(encoders) {
+            // x264 (in an FFmpeg the person installed) works from a quality
+            // number unless a bitrate was chosen.
+            Some("libx264") => {
+                add(&["-c:v", "libx264", "-preset", "medium"]);
+                match bitrate {
+                    Some(b) => add(&["-b:v", &format!("{b}k")]),
+                    None => add(&["-crf", pick("28", "23", "18")]),
+                }
+            }
             // The system encoders work from a bitrate, scaled to the picture.
             Some(encoder) => {
                 let lines = plan.height.map_or(source_height, |h| h.min(source_height));
@@ -277,7 +305,12 @@ fn encoder_args(
                 }
             }
         }
-        add(&["-c:a", "aac", "-b:a", pick("96k", "128k", "192k")]);
+        let aac = pick_aac(encoders).unwrap_or("aac");
+        add(&["-c:a", aac, "-b:a", pick("96k", "128k", "192k")]);
+        if aac == "aac_mf" {
+            // Windows' AAC encoder takes 44.1 or 48 kHz, in one or two channels.
+            add(&["-ar", "48000", "-ac", "2"]);
+        }
         if to != "mkv" {
             add(&["-movflags", "+faststart"]);
         }
@@ -297,6 +330,139 @@ fn trim_args(ctx: &Context) -> Vec<String> {
     args
 }
 
+/// What runs one video job, and what it reads.
+struct Job {
+    /// The bundled engine, or an FFmpeg installed on this computer.
+    program: PathBuf,
+    encoders: Vec<String>,
+    /// What to read in place of each input: the input itself, or a temporary
+    /// copy that Windows decoded first.
+    reads: Vec<PathBuf>,
+    _temps: Vec<tempfile::TempPath>,
+}
+
+impl Job {
+    fn bundled(engine: PathBuf, inputs: &[&Path]) -> Self {
+        let encoders = engine_encoders(&engine);
+        Self {
+            program: engine,
+            encoders,
+            reads: inputs.iter().map(|i| i.to_path_buf()).collect(),
+            _temps: Vec::new(),
+        }
+    }
+
+    fn system(ffmpeg: &SystemFfmpeg, inputs: &[&Path]) -> Self {
+        Self {
+            program: ffmpeg.path.clone(),
+            encoders: ffmpeg.encoders(),
+            reads: inputs.iter().map(|i| i.to_path_buf()).collect(),
+            _temps: Vec::new(),
+        }
+    }
+}
+
+/// The codecs a job's inputs use that `decoders` can't open. Sound counts
+/// only when the result keeps it.
+fn missing_codecs(input: &Path, decoders: &[String], sound: bool) -> Vec<String> {
+    let found = streams(&header(input).unwrap_or_default());
+    [found.video, if sound { found.audio } else { None }]
+        .into_iter()
+        .flatten()
+        .filter(|codec| !decoders.contains(codec))
+        .collect()
+}
+
+/// Chooses who does the work for `inputs` that end as `to` (`None`: pictures
+/// or sound only, nothing is encoded to video).
+///
+/// 1. The bundled engine, when it can open every input and write the result.
+/// 2. Windows' own decoders feeding the bundled engine, for H.264 and HEVC.
+/// 3. An FFmpeg the person installed, when it can open every input and write
+///    the result.
+///
+/// When none can, the error says what is missing on this computer.
+fn job(ctx: &Context, inputs: &[&Path], to: Option<&str>) -> Result<Job, Error> {
+    let engine = media_engine().ok_or_else(|| {
+        Error::CodecUnavailable("This needs Filewirl's media engine, which isn't installed.".into())
+    })?;
+    let decoders = engine_decoders(&engine);
+    let writable = engine_video_outputs(&engine);
+    let video_container = matches!(to, Some("mp4" | "mov" | "m4v" | "webm" | "mkv"));
+    let sound = video_container && ctx.options().mute != Some(true);
+    let bundled_writes = to.is_none_or(|t| matches!(t, "jpg" | "png") || writable.contains(&t));
+    let missing: Vec<Vec<String>> = inputs
+        .iter()
+        .map(|i| missing_codecs(i, &decoders, sound))
+        .collect();
+    if missing.iter().all(Vec::is_empty) && bundled_writes {
+        return Ok(Job::bundled(engine, inputs));
+    }
+    let first = missing.iter().position(|m| !m.is_empty());
+    let mut bridge_error = None;
+    // Windows' decoders, for what Filewirl's engine can't read.
+    let windows_opens = |i: usize| {
+        let streams = streams(&header(inputs[i]).unwrap_or_default());
+        missing[i].is_empty()
+            || streams.video.as_deref().is_some_and(|c| {
+                missing[i].iter().any(|m| m == c)
+                    && matches!(c, "h264" | "hevc")
+                    && system_video::media_foundation_decodes(c)
+            })
+    };
+    if first.is_some() && bundled_writes && (0..inputs.len()).all(windows_opens) {
+        let mut job = Job::bundled(engine.clone(), inputs);
+        let mut failure = None;
+        for (i, input) in inputs.iter().enumerate() {
+            if missing[i].is_empty() {
+                continue;
+            }
+            let text = header(input).unwrap_or_default();
+            match system_video::bridge_with_media_foundation(&engine, input, &text, ctx.cancel) {
+                Ok(copy) => {
+                    job.reads[i] = copy.to_path_buf();
+                    job._temps.push(copy);
+                }
+                Err(Error::Cancelled) => return Err(Error::Cancelled),
+                Err(e) => {
+                    failure = Some(e);
+                    break;
+                }
+            }
+        }
+        match failure {
+            None => return Ok(job),
+            Some(e) => bridge_error = Some(e),
+        }
+    }
+    // An FFmpeg installed on this computer does the whole job.
+    if let Some(ffmpeg) = system_ffmpeg() {
+        let opens = missing.iter().flatten().all(|c| ffmpeg.can_decode(c));
+        if opens && to.is_none_or(|t| ffmpeg.writes(t)) {
+            return Ok(Job::system(ffmpeg, inputs));
+        }
+    }
+    if let Some(e) = bridge_error {
+        return Err(e);
+    }
+    if let Some(i) = first {
+        return Err(Error::CodecUnavailable(system_video::cannot_open(
+            inputs[i],
+            &missing[i][0],
+        )));
+    }
+    let to = to.unwrap_or_default();
+    Err(Error::CodecUnavailable(format!(
+        "This computer can't save {} video yet: the bundled engine has no H.264 or AAC encoder and none was found on this computer. {}",
+        to.to_uppercase(),
+        if cfg!(windows) {
+            "WebM, MKV and GIF are available; installing FFmpeg (for example `winget install ffmpeg`) adds MP4."
+        } else {
+            "WebM, MKV and GIF are available; installing FFmpeg adds MP4."
+        }
+    )))
+}
+
 /// Copy a WebM or MKV without its sound; the picture is not re-encoded.
 pub(crate) fn drop_sound(ctx: &Context, input: &Path, output: &Path) -> Result<(), Error> {
     // The staged file has no extension, so the container is named.
@@ -312,7 +478,19 @@ pub(crate) fn drop_sound(ctx: &Context, input: &Path, output: &Path) -> Result<(
         )));
     }
     let (seconds, _) = source(input);
-    encode(ctx, &[(Vec::new(), input)], &options, output, seconds)?;
+    let engine = media_engine().ok_or_else(|| {
+        Error::CodecUnavailable("This needs Filewirl's media engine, which isn't installed.".into())
+    })?;
+    let job = Job::bundled(engine, &[input]);
+    encode(
+        ctx,
+        &job,
+        input,
+        &[(Vec::new(), input)],
+        &options,
+        output,
+        seconds,
+    )?;
     let facts = describe(output).ok_or(Error::InvalidOutput)?;
     let has = |what: &str| facts.iter().any(|(label, _)| label.starts_with(what));
     if !has("Video") || has("Audio") {
@@ -324,14 +502,14 @@ pub(crate) fn drop_sound(ctx: &Context, input: &Path, output: &Path) -> Result<(
 /// Run an encode, reporting how far through the source it is.
 fn encode(
     ctx: &Context,
+    job: &Job,
+    shown: &Path,
     inputs: &[(Vec<String>, &Path)],
     options: &[String],
     output: &Path,
     seconds: f64,
 ) -> Result<(), Error> {
-    let mut command = engine_command().ok_or_else(|| {
-        Error::CodecUnavailable("Filewirl's media engine isn't installed.".into())
-    })?;
+    let mut command = clean_command(&job.program);
     let local = |path: &Path| {
         let mut value = std::ffi::OsString::from("file:");
         value.push(path);
@@ -346,7 +524,6 @@ fn encode(
             .args(["-protocol_whitelist", "file,pipe", "-i"])
             .arg(local(path));
     }
-    let input = inputs[0].1;
     command
         .args(options)
         .arg(local(output))
@@ -399,19 +576,16 @@ fn encode(
         return Ok(());
     }
     if first.as_deref().is_some_and(missing_decoder) {
-        return Err(Error::CodecUnavailable(format!(
-            "{} uses a video format this tool can't read (usually H.264 or HEVC, which Filewirl's open media engine leaves out). {}",
-            display_name(input),
-            if cfg!(target_os = "macos") {
-                "On this Mac, Convert video to MP4 or MOV works with it."
-            } else {
-                "WebM and MKV videos with VP8 or VP9 work."
-            }
+        let codec = streams(&header(shown).unwrap_or_default())
+            .video
+            .unwrap_or_else(|| "a video format".into());
+        return Err(Error::CodecUnavailable(system_video::cannot_open(
+            shown, &codec,
         )));
     }
     Err(Error::InvalidInput(format!(
         "{} couldn't be processed. It may be damaged. ({})",
-        display_name(input),
+        display_name(shown),
         first.as_deref().map_or(
             "the encoder stopped unexpectedly",
             super::media::plain_reason
@@ -504,7 +678,9 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
     let total = ctx.inputs().len();
     for input in ctx.inputs() {
         ctx.cancel.check()?;
-        let (seconds, lines) = source(input);
+        let job = job(ctx, &[input.as_path()], Some(to))?;
+        let read = &job.reads[0];
+        let (seconds, lines) = source(read);
         check_start(ctx, input, seconds)?;
         let seconds = o.end.unwrap_or(seconds) - o.start.unwrap_or(0.0);
         let mut options = trim_args(ctx);
@@ -528,11 +704,13 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
                 "gif".into(),
             ]);
         } else {
-            options.extend(video_args(ctx, to, &plan, lines)?);
+            options.extend(video_args(ctx, &job, to, &plan, lines)?);
         }
         encode(
             ctx,
-            &[(Vec::new(), input)],
+            &job,
+            input,
+            &[(Vec::new(), read.as_path())],
             &options,
             staged.path(),
             seconds,
@@ -546,7 +724,13 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
 }
 
 /// Everything after the input for one converted video.
-fn video_args(ctx: &Context, to: &str, plan: &Plan, lines: u32) -> Result<Vec<String>, Error> {
+fn video_args(
+    ctx: &Context,
+    job: &Job,
+    to: &str,
+    plan: &Plan,
+    lines: u32,
+) -> Result<Vec<String>, Error> {
     let o = ctx.options();
     let mut chain = filters(ctx, plan.height)?;
     chain.push("format=yuv420p".into());
@@ -556,7 +740,7 @@ fn video_args(ctx: &Context, to: &str, plan: &Plan, lines: u32) -> Result<Vec<St
     }
     options.extend(["-sn", "-dn", "-map_metadata", "-1"].map(String::from));
     options.extend(["-vf".into(), chain.join(",")]);
-    options.extend(encoder_args(ctx, to, plan, lines)?);
+    options.extend(encoder_args(ctx, &job.encoders, to, plan, lines)?);
     options.extend(["-f".into(), container(to).into()]);
     Ok(options)
 }
@@ -570,17 +754,11 @@ fn container(to: &str) -> &'static str {
     }
 }
 
-fn require_engine() -> Result<(), Error> {
-    media_engine().map(|_| ()).ok_or_else(|| {
-        Error::CodecUnavailable("This needs Filewirl's media engine, which isn't installed.".into())
-    })
-}
-
 fn join_target(ctx: &Context) -> Result<String, Error> {
-    require_engine()?;
-    let writes = media_engine()
-        .map(|e| engine_video_outputs(&e))
-        .unwrap_or_default();
+    let engine = media_engine().ok_or_else(|| {
+        Error::CodecUnavailable("This needs Filewirl's media engine, which isn't installed.".into())
+    })?;
+    let writes = engine_or_ffmpeg_outputs(&engine);
     let to = ctx.target().unwrap_or_else(|| {
         if writes.contains(&"mp4") {
             "mp4".into()
@@ -610,7 +788,9 @@ pub(crate) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
     let plan = plan(o.preset.as_deref(), o.quality.as_deref())?;
     for input in ctx.inputs() {
         ctx.cancel.check()?;
-        let (seconds, lines) = source(input);
+        let job = job(ctx, &[input.as_path()], Some(&to))?;
+        let read = job.reads[0].clone();
+        let (seconds, lines) = source(&read);
         if seconds <= 0.0 {
             return Err(Error::InvalidInput(format!(
                 "{} doesn't say how long it is, so it can't be split.",
@@ -632,8 +812,16 @@ pub(crate) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
                 .join(format!("{} part {:03}.{to}", stem(input), n + 1));
             let seek = vec!["-ss".to_string(), format!("{:.3}", f64::from(n) * length)];
             let mut options = vec!["-t".to_string(), format!("{length:.3}")];
-            options.extend(video_args(ctx, &to, &plan, lines)?);
-            encode(ctx, &[(seek, input)], &options, &path, 0.0)?;
+            options.extend(video_args(ctx, &job, &to, &plan, lines)?);
+            encode(
+                ctx,
+                &job,
+                input,
+                &[(seek, read.as_path())],
+                &options,
+                &path,
+                0.0,
+            )?;
             verify(ctx, &path, &to)?;
             ctx.step("encoding", (n + 1) as usize, parts as usize);
         }
@@ -642,15 +830,15 @@ pub(crate) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
     Ok(())
 }
 
-struct Clip {
-    seconds: f64,
-    width: u32,
-    height: u32,
+pub(super) struct Clip {
+    pub(super) seconds: f64,
+    pub(super) width: u32,
+    pub(super) height: u32,
     fps: Option<f64>,
-    sound: bool,
+    pub(super) sound: bool,
 }
 
-fn clip(input: &Path) -> Result<Clip, Error> {
+pub(super) fn clip(input: &Path, shown: &Path) -> Result<Clip, Error> {
     let text = header(input).unwrap_or_default();
     let found = summary(&text);
     let value = |name: &str| found.iter().find(|(n, _)| n == name).map(|(_, v)| v);
@@ -665,15 +853,11 @@ fn clip(input: &Path) -> Result<Clip, Error> {
     let Some((mut width, mut height)) = size else {
         return Err(Error::InvalidInput(format!(
             "{} has no picture Filewirl can read.",
-            display_name(input)
+            display_name(shown)
         )));
     };
     // Phones store sideways video with a turn to apply when playing.
-    let turned = text.lines().any(|l| {
-        let l = l.trim_start();
-        l.starts_with("displaymatrix:") && l.contains("90.00 degrees")
-    });
-    if turned {
+    if system_video::stored_sideways(&text) {
         std::mem::swap(&mut width, &mut height);
     }
     Ok(Clip {
@@ -698,9 +882,13 @@ pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
         return Err(Error::InvalidOptions("Joining uses whole videos.".into()));
     }
     let plan = plan(o.preset.as_deref(), o.quality.as_deref())?;
-    let clips = inputs
+    let paths: Vec<&Path> = inputs.iter().map(|i| i.as_path()).collect();
+    let job = job(ctx, &paths, Some(&to))?;
+    let clips = job
+        .reads
         .iter()
-        .map(|i| clip(i))
+        .zip(inputs)
+        .map(|(read, shown)| clip(read, shown))
         .collect::<Result<Vec<_>, _>>()?;
     let sound = o.mute != Some(true) && clips.iter().any(|c| c.sound);
     if sound && let Some(i) = clips.iter().position(|c| !c.sound) {
@@ -749,13 +937,24 @@ pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
         options.extend(["-map".into(), "[a]".into()]);
     }
     options.extend(["-map_metadata", "-1"].map(String::from));
-    options.extend(encoder_args(ctx, &to, &plan, height)?);
+    options.extend(encoder_args(ctx, &job.encoders, &to, &plan, height)?);
     options.extend(["-f".into(), container(&to).into()]);
-    let sources: Vec<(Vec<String>, &Path)> =
-        inputs.iter().map(|i| (Vec::new(), i.as_path())).collect();
+    let sources: Vec<(Vec<String>, &Path)> = job
+        .reads
+        .iter()
+        .map(|i| (Vec::new(), i.as_path()))
+        .collect();
     let staged = ctx.stage(&inputs[0])?;
     let seconds = clips.iter().map(|c| c.seconds).sum();
-    encode(ctx, &sources, &options, staged.path(), seconds)?;
+    encode(
+        ctx,
+        &job,
+        &inputs[0],
+        &sources,
+        &options,
+        staged.path(),
+        seconds,
+    )?;
     verify(ctx, staged.path(), &to)?;
     let name = o
         .name
@@ -794,10 +993,34 @@ fn verify(ctx: &Context, path: &Path, to: &str) -> Result<(), Error> {
             Err(Error::InvalidOutput)
         };
     }
-    run_engine(path, &[], None, ctx.cancel).map_err(|e| match e {
+    // Decode it with whichever program can: the bundled engine for open
+    // formats, an installed FFmpeg, or Windows' own decoders for H.264 and
+    // AAC that Windows' encoder wrote.
+    let found = streams(&header(path).unwrap_or_default());
+    let codecs: Vec<String> = [found.video, found.audio].into_iter().flatten().collect();
+    let invalid = |e: Error| match e {
         Error::Cancelled => Error::Cancelled,
         _ => Error::InvalidOutput,
-    })
+    };
+    if let Some(engine) = media_engine()
+        && codecs.iter().all(|c| engine_decoders(&engine).contains(c))
+    {
+        return run_program(&engine, path, &[], None, ctx.cancel).map_err(invalid);
+    }
+    if let Some(ffmpeg) = system_ffmpeg()
+        && codecs.iter().all(|c| ffmpeg.can_decode(c))
+    {
+        return run_program(&ffmpeg.path, path, &[], None, ctx.cancel).map_err(invalid);
+    }
+    if codecs
+        .iter()
+        .all(|c| system_video::media_foundation_decodes(c))
+    {
+        return system_video::verify_with_media_foundation(path, ctx.cancel).map_err(invalid);
+    }
+    // Nothing on this computer can read the result back, so it is not
+    // published unchecked.
+    Err(Error::InvalidOutput)
 }
 
 /// One thumbnail, or a folder of pictures at a chosen rate.
@@ -822,9 +1045,11 @@ pub(crate) fn frames(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
     };
     for input in ctx.inputs() {
         ctx.cancel.check()?;
+        let job = job(ctx, &[input.as_path()], Some(&to))?;
+        let read = job.reads[0].clone();
         let mut chain = filters(ctx, height)?;
         chain.insert(0, SQUARE_PIXELS.into());
-        let (seconds, _) = source(input);
+        let (seconds, _) = source(&read);
         check_start(ctx, input, seconds)?;
         let mut options = trim_args(ctx);
         if o.fps.is_none() {
@@ -833,7 +1058,15 @@ pub(crate) fn frames(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
             options.extend(["-frames:v", "1", "-update", "1", "-f", "image2"].map(String::from));
             options.extend(codec.iter().map(|s| s.to_string()));
             let staged = ctx.stage(input)?;
-            encode(ctx, &[(Vec::new(), input)], &options, staged.path(), 0.0)?;
+            encode(
+                ctx,
+                &job,
+                input,
+                &[(Vec::new(), read.as_path())],
+                &options,
+                staged.path(),
+                0.0,
+            )?;
             verify(ctx, staged.path(), &to)?;
             let name = (ctx.inputs().len() == 1).then(|| o.name.clone()).flatten();
             ctx.publish_stage(done, staged, input, &to, name.as_deref())?;
@@ -852,7 +1085,15 @@ pub(crate) fn frames(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         // `%` in a folder name would be read as part of the numbering pattern.
         let folder = staged.path().to_string_lossy().replace('%', "%%");
         let pattern = Path::new(&folder).join(format!("frame-%05d.{to}"));
-        encode(ctx, &[(Vec::new(), input)], &options, &pattern, seconds)?;
+        encode(
+            ctx,
+            &job,
+            input,
+            &[(Vec::new(), read.as_path())],
+            &options,
+            &pattern,
+            seconds,
+        )?;
         let count = crate::output::staged_count(staged.path())?;
         if count == 0 {
             return Err(Error::InvalidOutput);
@@ -880,7 +1121,8 @@ pub(crate) fn header(path: &Path) -> Option<String> {
     use std::io::Read;
     let mut input = std::ffi::OsString::from("file:");
     input.push(path);
-    let mut child = super::media::engine_command()?
+    let program = media_engine().or_else(|| system_ffmpeg().map(|f| f.path.clone()))?;
+    let mut child = clean_command(&program)
         .args([
             "-hide_banner",
             "-nostdin",
@@ -964,6 +1206,7 @@ fn summary(text: &str) -> Vec<(String, String)> {
 mod tests {
     use super::*;
     use crate::files::FileToolOptions;
+    use crate::files::media::run_engine;
     use crate::files::tests_support::{request, run};
     use image::{Rgba, RgbaImage};
     use std::path::PathBuf;
@@ -1019,7 +1262,7 @@ mod tests {
         parts.sort();
         assert_eq!(parts.len(), 2, "{parts:?}");
         for part in &parts {
-            let seconds = clip(part).unwrap().seconds;
+            let seconds = clip(part, part).unwrap().seconds;
             assert!((seconds - 1.0).abs() < 0.15, "{seconds}");
         }
 
@@ -1029,7 +1272,7 @@ mod tests {
             options(),
         ))
         .unwrap();
-        let joined = clip(&done.outputs[0].path).unwrap();
+        let joined = clip(&done.outputs[0].path, &video).unwrap();
         assert_eq!((joined.width, joined.height), (120, 80));
         assert!((joined.seconds - 3.0).abs() < 0.2, "{}", joined.seconds);
 
@@ -1045,7 +1288,7 @@ mod tests {
                 },
             ))
             .unwrap();
-            let shaped = clip(&done.outputs[0].path).unwrap();
+            let shaped = clip(&done.outputs[0].path, &video).unwrap();
             assert_eq!((shaped.width, shaped.height), size, "{fit}");
         }
         assert!(

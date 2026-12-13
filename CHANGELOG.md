@@ -4,6 +4,17 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+- Phone video (H.264 or HEVC, usually with AAC sound) opens in Convert video, Split video, Join videos and Save frames on Windows and Linux, through what the computer has. On Windows that is Media Foundation, Windows' own decoders (HEVC needs Microsoft's HEVC Video Extensions). Anywhere, it is an FFmpeg you have installed, found at run time and never shipped or downloaded. Sideways phone video is turned upright.
+- Windows saves MP4, MOV and M4V with Windows' own H.264 and AAC encoders, and M4A and AAC sound the same way. With an installed FFmpeg that has an H.264 encoder, Linux saves them too.
+- Settings, under Advanced, lists for H.264, HEVC and AAC which route opens and saves each on this computer.
+- Test videos (H.264, HEVC, sideways H.264) and tests that run them through every video tool; CI runs them on Linux against an installed FFmpeg and on Windows against Media Foundation.
+
+### Changed
+- When a codec cannot be opened on this computer, the message names the codec and what would add it, instead of a general refusal.
+- On a Mac with FFmpeg installed, crop, rotate, frame rate and bitrate settings, and MP4 output from them, now work on H.264 video instead of being refused.
+- The redistribution review, notices and docs no longer say AAC is "not taken on". Filewirl's own sound decoder has always read AAC-LC (symphonia, MPL-2.0); the documents now say so, say what the licence does and does not cover, and mark the AAC patent question as undecided.
+
 ## [0.7.0] - 2026-12-13
 
 ### Fixed

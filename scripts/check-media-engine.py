@@ -16,6 +16,11 @@ OPEN_ENCODERS = set(
 )
 
 
+# Thin wrappers around the operating system's own encoders (Windows Media
+# Foundation). They carry no codec: the encoder is Windows'.
+SYSTEM_WRAPPER_ENCODERS = {"h264_mf", "aac_mf"}
+
+
 def ask(engine, option):
     return subprocess.run(
         [engine, "-hide_banner", option], capture_output=True, text=True, check=True
@@ -44,7 +49,10 @@ def main(engine, profile):
     if protocols - {"file", "pipe"}:
         problems.append(f"protocols: {sorted(protocols - {'file', 'pipe'})}")
     if profile == "open":
-        for option, allowed in (("-decoders", OPEN_DECODERS), ("-encoders", OPEN_ENCODERS)):
+        encoders = OPEN_ENCODERS
+        if "--enable-mediafoundation" in build:
+            encoders = encoders | SYSTEM_WRAPPER_ENCODERS
+        for option, allowed in (("-decoders", OPEN_DECODERS), ("-encoders", encoders)):
             extra = codecs(engine, option) - allowed
             if extra:
                 problems.append(f"{option[1:]} outside the open profile: {sorted(extra)}")

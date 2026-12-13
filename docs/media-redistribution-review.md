@@ -21,10 +21,78 @@ child process; it is not linked into the app.
 
 Codecs compiled in. Decode: VP8, VP9, MP3, FLAC, Vorbis, Opus, ALAC, PCM, MJPEG,
 PNG, GIF and text subtitles. Encode: VP9, MP3, Opus, FLAC, ALAC, PCM, MJPEG,
-PNG, GIF. Not present: H.264, HEVC, AAC, MPEG-2, MPEG-4, AC-3, ProRes, and any
-platform hardware encoder. `scripts/check-media-engine.py` fails the build if
-the finished program contradicts its profile, and the Desktop packages
-workflow runs it for every platform.
+PNG, GIF. On Windows only, the build also contains FFmpeg's `h264_mf` and
+`aac_mf` encoders, which are thin wrappers that hand the work to Windows'
+own Media Foundation encoders (see "Codecs the operating system provides"
+below). Not present in any platform's engine: a decoder for H.264, HEVC, AAC,
+MPEG-2, MPEG-4, AC-3 or ProRes, and an encoder of FFmpeg's own for H.264,
+HEVC, AAC or MPEG-4. `scripts/check-media-engine.py` fails the build if the
+finished program contradicts its profile, and the Desktop packages workflow
+runs it for every platform.
+
+## Codecs the operating system provides
+
+H.264, HEVC and AAC reach Filewirl only through code that is already on the
+computer. Nothing here is bundled, and every route reports itself as
+unavailable when its codec is missing.
+
+| Codec | macOS | Windows | Linux |
+| --- | --- | --- | --- |
+| H.264, HEVC: open | AVFoundation, through `avconvert`, in Convert video only | Media Foundation (`crates/core/src/mf.rs`): frames are decoded to uncompressed pictures and fed to the bundled engine. HEVC needs Microsoft's HEVC Video Extensions, or a device maker's equivalent, to be installed | An FFmpeg the person installed |
+| H.264: save | VideoToolbox, through `avconvert`, in Convert video only | Media Foundation, through the bundled engine's `h264_mf` | An FFmpeg the person installed, with `libx264` or `libopenh264` |
+| HEVC: save | VideoToolbox presets in Convert video only | Not offered | Not offered |
+| AAC: open | Filewirl's own decoder (below); `afconvert` | Filewirl's own decoder; Media Foundation for HE-AAC and other streams it cannot read | Filewirl's own decoder; an installed FFmpeg for other streams |
+| AAC: save | `afconvert` | Media Foundation, through `aac_mf` | An FFmpeg the person installed |
+
+An FFmpeg the person installed is found by looking in `PATH` and a few fixed
+folders, and is used only when the bundled engine cannot do the job (it
+cannot open the source or cannot write the target). It is run as a separate
+program with an empty environment, the same way the bundled engine is, and
+asked what it supports before anything is promised. Filewirl does not download,
+ship or update it, and a person who never installs one loses nothing.
+
+What this review can and cannot say about these routes:
+
+- They keep Filewirl from distributing H.264, HEVC or AAC code. The decoders
+  and encoders belong to the operating system or to the FFmpeg the person
+  installed; whoever supplied them is responsible for their patent licences.
+- This review has not established that a third-party application calling
+  Apple's or Microsoft's codecs through their public interfaces needs no
+  licence of its own, or that it does. That depends on the operating-system
+  vendor's terms and is not something an engineer can settle. Owner decision
+  needed before 1.0, alongside the VP9 risk below.
+- Windows' encoder wrappers sit in the bundled engine's `libavcodec` and are
+  LGPL like the rest of it; the engine still carries no codec of its own for
+  these formats. `--enable-mediafoundation` links no third-party library.
+- Decoding uses Windows' decoders at their default settings: 10-bit and HDR
+  video is converted to 8-bit without tone mapping, and the temporary copy
+  Windows hands the engine is large (close to lossless JPEG pictures and 16-bit
+  sound) and is deleted when the job ends.
+
+### AAC in Filewirl's own sound decoder
+
+Filewirl reads AAC sound with symphonia 0.6.1 (`symphonia-codec-aac`), a
+pure-Rust decoder under MPL-2.0 for the low-complexity profile (AAC-LC), ported
+from the NihAV project with its author's permission. It reads `.aac` and `.m4a`
+files and the sound of MP4, MOV and M4V video on every platform, and it was
+present in every release; earlier versions of this page said AAC was "not
+taken on", which described the bundled FFmpeg engine only.
+
+- Obligations from the licence: MPL-2.0 is a file-level licence. Filewirl uses
+  symphonia unmodified, keeps its notice in the licence inventories and links
+  to its source (see `THIRD_PARTY_NOTICES.md`). The licence's patent grant
+  covers only what the code's own contributors hold; it is not a licence under
+  anyone else's AAC patents.
+- Whether decoding AAC in a free, offline tool needs a patent licence, and in
+  which countries, has not been determined. AAC is licensed through a pool, and
+  the status of individual patents changes with their expiry dates. Nothing in
+  this repository claims AAC is free of patents. Owner decision needed: keep
+  AAC decoding (the default, since removing it would drop M4A and AAC
+  support everywhere and the project's rule is never to remove a format),
+  or obtain advice.
+- HE-AAC (spectral band replication) is not decoded by it; those files fall
+  through to the operating-system routes above, and are refused with a
+  message when none exists.
 
 ## Copyright licence: what must be done for each release
 
@@ -55,7 +123,8 @@ None of these needs money or permission. All are checklist items.
 | VP8, VP9 | Google irrevocable royalty-free grant (`PATENTS`) | Low to moderate: third-party pool claims (Sisvel VP9 programme) exist and are not covered by Google's grant |
 | FLAC, ALAC, PCM, GIF, PNG, MJPEG | Open, expired or Apache-licensed | Low |
 | Vorbis | Royalty-free | Low |
-| H.264, HEVC, AAC, MPEG-2/4, AC-3 | Licensed through pools | Not in the open profile, so not taken on |
+| H.264, HEVC, MPEG-2/4, AC-3 | Licensed through pools | No decoder or encoder of these is bundled. Used only through the operating system or an FFmpeg the person installed; see above |
+| AAC | Licensed through a pool | Decoded by Filewirl's pure-Rust AAC-LC decoder (MPL-2.0 copyright licence only); encoded only by the operating system or an installed FFmpeg. Not settled; see above |
 
 Facts I could not establish from here and which no engineer can settle:
 
@@ -67,10 +136,19 @@ Facts I could not establish from here and which no engineer can settle:
 
 ## Behaviour that follows from the profile
 
-- An open build refuses H.264 MP4 files with a plain message. On macOS, Apple's
-  converter still handles MP4, MOV and M4V; on Windows and Linux, MP4 sources
-  with H.264 or AAC cannot be read. The website and README must say so; the
-  README already lists WebM, MKV and open audio only.
+- On Windows, H.264 and HEVC video open through Media Foundation when Windows
+  has the decoder, and the engine saves MP4, MOV and M4V with Windows' H.264
+  and AAC encoders. Where Windows lacks a decoder (HEVC without the extension),
+  the tool says so and names the extension.
+- On Linux, H.264, HEVC and AAC video need an FFmpeg the person installed; the
+  tool names it in its refusal otherwise. WebM, MKV and GIF always work.
+- On macOS, Convert video keeps using Apple's presets for MP4, MOV and M4V.
+  Settings that only the engine applies (crop, rotate, frame rate, bitrate),
+  splitting, joining and saving frames from H.264 or HEVC need an installed
+  FFmpeg; without one the tool says so. Opening such files in the engine
+  through AVFoundation is not built.
+- The Settings page lists, per codec, which route opens it and which saves
+  it on this computer (`media_codecs` in `crates/core`).
 - The packaged-app checks use VP9 and open audio only (`OPEN_PROFILE` in
   `scripts/test-installed-app.py`).
 
@@ -79,7 +157,9 @@ Facts I could not establish from here and which no engineer can settle:
 1. VP9 pool claims (above). Mitigation if you want zero exposure: ship the
    media tools disabled for video, keeping audio only. That is a build option,
    not a rewrite.
-2. No legal review. The most proportionate step for a free project is to ship the
+2. No legal review. This includes the questions above on H.264, HEVC and AAC
+   through the operating system, an installed FFmpeg and Filewirl's own AAC
+   decoder. The most proportionate step for a free project is to ship the
    open profile as a **preview**, state the formats plainly, and keep the
    source offer. Asking an open-source legal clinic (for example the Software
    Freedom Law Center, or your university if it offers one) is free for some

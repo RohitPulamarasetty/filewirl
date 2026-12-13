@@ -142,7 +142,7 @@ Processing happens locally. There is no account, telemetry or tracking, and Hist
 
 Rust for the engine and command line, Svelte and TypeScript in Tauri for Studio, Swift for the macOS menu-bar app, and a minimal LGPL build of FFmpeg as a separate program for some media formats. More in [architecture](docs/architecture.md) and [media engine](assets/licenses/MEDIA-ENGINE.md).
 
-Public builds ship the open-formats engine: it reads and writes WebM (VP9), MP3, Opus, FLAC and similar open formats and cannot read H.264 or AAC video. That engine is a plain file, `filewirl-media`, next to the app; you may replace it with your own build of the same [sources](scripts/build-media-engine.sh). The [redistribution review](docs/media-redistribution-review.md) lists the licence duties and open patent questions.
+Public builds ship the open-formats engine: it reads and writes WebM (VP9), MP3, Opus, FLAC and similar open formats and contains no H.264, HEVC or AAC decoder or encoder of its own. For those, Filewirl uses what your computer already has and says so when it has nothing: Apple's converter on macOS, Windows Media Foundation on Windows, and an FFmpeg you have installed on any system. Filewirl's own sound decoder also reads AAC (AAC-LC). That engine is a plain file, `filewirl-media`, next to the app; you may replace it with your own build of the same [sources](scripts/build-media-engine.sh). The [redistribution review](docs/media-redistribution-review.md) lists the licence duties and open patent questions.
 
 ## Questions and answers
 
@@ -164,7 +164,7 @@ Yes. Filewirl merges, splits, reorders, rotates, compresses, protects, unlocks, 
 
 ### Which video formats work?
 
-WebM, MKV and GIF work on all three systems with open codecs. On macOS, Apple's converter also handles MP4, MOV and M4V. Windows and Linux builds cannot read H.264 or HEVC video.
+WebM, MKV and GIF work on all three systems with open codecs. On macOS, Apple's converter also handles MP4, MOV and M4V. Filewirl 0.7.0 cannot open H.264 or HEVC video on Windows or Linux. After 0.7.0 (not yet released), Windows opens H.264 and HEVC with its own Media Foundation decoders (HEVC needs Microsoft's HEVC Video Extensions) and saves MP4, MOV and M4V with Windows' H.264 and AAC encoders, and any system uses an FFmpeg you have installed, for example `sudo apt install ffmpeg`. Settings, under Advanced, lists what your computer can do with H.264, HEVC and AAC. These new routes are tested by the project's continuous integration; see the [capability matrix](docs/capability-matrix.md) for what has been checked where.
 
 ### Does it have OCR or AI background removal?
 
