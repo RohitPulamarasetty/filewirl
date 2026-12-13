@@ -2135,10 +2135,10 @@ mod tests {
         // person installed that can write it; nothing else offers it.
         let installed =
             crate::files::system_video::system_ffmpeg().is_some_and(|f| f.writes("mp4"));
-        assert_eq!(
-            outputs.contains(&"mp4"),
-            system_media_available() || installed
-        );
+        // On Windows the engine itself carries the wrapper for Windows' encoder.
+        let in_engine = crate::files::system_video::pick_h264(&engine_encoders(&engine)).is_some();
+        let offered = system_media_available() || installed || in_engine;
+        assert_eq!(outputs.contains(&"mp4"), offered);
         let dir = tempfile::tempdir().unwrap();
         for i in 0..30u32 {
             image::RgbImage::from_fn(160, 120, |x, y| {
@@ -2172,7 +2172,7 @@ mod tests {
             make(to).unwrap_or_else(|e| panic!("{to}: {e}"));
         }
         // Refused outright, not swapped for another codec.
-        if !system_media_available() {
+        if !offered {
             assert!(matches!(make("mp4"), Err(Error::CodecUnavailable(_))));
         }
     }
