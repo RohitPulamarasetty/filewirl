@@ -12,6 +12,10 @@ on:
       tag:
         description: "Published release tag, for example v0.7.0"
         required: true
+      branch:
+        description: "Branch to update. Leave as main for a real release; use a throwaway branch to test the automation."
+        default: main
+        required: false
 permissions:
   contents: write
   actions: write
@@ -24,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: main
+          ref: ${{ inputs.branch || 'main' }}
       - name: Rewrite downloads.json, install.sh and the install commands
         env:
           GH_TOKEN: ${{ github.token }}
@@ -33,19 +37,20 @@ jobs:
       - name: Commit when it changed
         id: commit
         env:
+          BRANCH: ${{ inputs.branch || 'main' }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           git diff --quiet && { echo "Already up to date."; echo "changed=no" >> "$GITHUB_OUTPUT"; exit 0; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add website/downloads.json website/install.sh README.md docs/installation.md
+          git add website README.md docs/installation.md assets/badges
           git commit -m "Download page and install commands for $TAG"
-          git push origin HEAD:main
+          git push origin "HEAD:${BRANCH}"
           echo "changed=yes" >> "$GITHUB_OUTPUT"
       # Commits pushed with the workflow token do not start other workflows, so the
       # checks that should follow a release are started here, once the site is live.
       - name: Check the install commands against the deployed site
-        if: steps.commit.outputs.changed == 'yes'
+        if: steps.commit.outputs.changed == 'yes' && (inputs.branch || 'main') == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
@@ -59,3 +64,11 @@ jobs:
           [ "$live" = "$want" ] || { echo "::error::The site still serves $live after 20 minutes; run Install commands by hand once it deploys."; exit 1; }
           gh workflow run install-commands.yml --ref main
           gh workflow run website.yml --ref main || true
+      # A test run on another branch cannot wait for the site, so it only proves the
+      # token may start workflows.
+      - name: Start the website checks on the test branch
+        if: steps.commit.outputs.changed == 'yes' && (inputs.branch || 'main') != 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ inputs.branch }}
+        run: gh workflow run website.yml --ref "$BRANCH"
