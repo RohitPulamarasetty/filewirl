@@ -21,15 +21,15 @@
 set -eu
 
 # Written by scripts/make-downloads-json.py from the published release.
-VERSION="0.6.0"
-DMG="Filewirl-0.6.0-macos-universal.dmg"
-DMG_SHA256="0fe6a6011f1a5dae53563e3174f73e43385cb35fc5a77194b6cb31e8d7f919c8"
-DEB="Filewirl.Studio_0.6.0_amd64.deb"
-DEB_SHA256="1b927c3459c15ee042382c065916187235da00d678c45cac80adc7f6dbed8cfc"
-RPM="Filewirl.Studio-0.6.0-1.x86_64.rpm"
-RPM_SHA256="ed57eff272cab035369897ccc961e9adcc6e2664030fce6872dfffed4e5a662b"
-APPIMAGE="Filewirl.Studio_0.6.0_amd64.AppImage"
-APPIMAGE_SHA256="a84e8d2a66f47544986c483fa2225064ad94cca345ca4b9f420906c703f981c2"
+VERSION="0.7.0"
+DMG="Filewirl-0.7.0-macos-universal.dmg"
+DMG_SHA256="b475c61b53ef5823d26fb0c2bed402e1871cec6d62eae3d93c9da383254d23b4"
+DEB="Filewirl.Studio_0.7.0_amd64.deb"
+DEB_SHA256="2f252fc03acc4041ea5548371edff7c608abac1ec617d08f4468df5dbfa2f4f9"
+RPM="Filewirl.Studio-0.7.0-1.x86_64.rpm"
+RPM_SHA256="7ac33868dcbc0e4884b8b1799e4e0c4c44bc5cc4d26bc24a906cad4ecea53290"
+APPIMAGE="Filewirl.Studio_0.7.0_amd64.AppImage"
+APPIMAGE_SHA256="00fb87ab03ad5f23fa2b6261feb4eb07e88581be05fb965cfb99a2b6a63a2738"
 
 BASE="https://github.com/RohitPulamarasetty/filewirl/releases/download/v${VERSION}"
 PAGE="https://filewirl.vercel.app/download"
