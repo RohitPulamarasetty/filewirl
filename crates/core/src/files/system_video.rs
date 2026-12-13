@@ -526,6 +526,20 @@ pub(crate) fn verify_with_media_foundation(
             Stop::Failed(why) => said(what, why),
         }
     };
+    // Media Foundation opens files for reading only, which Windows refuses
+    // (error 0x80070020) while the program that wrote the result still holds
+    // it open for writing. Check a private copy instead; it is deleted after.
+    let copy = tempfile::Builder::new()
+        .prefix("filewirl-check-")
+        .suffix(
+            path.extension()
+                .map_or(String::new(), |e| format!(".{}", e.to_string_lossy()))
+                .as_str(),
+        )
+        .tempfile()?
+        .into_temp_path();
+    std::fs::copy(path, &copy)?;
+    let path: &Path = &copy;
     let mut reader = VideoReader::open(path).map_err(|why| said("opening the picture", why))?;
     let frames = reader
         .pump(&mut std::io::sink(), &mut || cancel.check().is_ok())
