@@ -135,6 +135,13 @@ for (const platform of downloads.platforms) {
 const installer = await readFile(resolve(web, "install.sh"), "utf8");
 const scriptDigest = createHash("sha256").update(installer).digest("hex");
 const listed = JSON.parse(await readFile(resolve(web, "downloads.json"), "utf8")).platforms;
+// Pages that name the current version must match the release the download page lists.
+const current = listed[0].artifacts[0].version;
+for (const page of ["index.html", "download.html", "about.html"]) {
+  const html = await readFile(resolve(web, page), "utf8");
+  assert(html.includes(`"softwareVersion":"${current}"`), `${page} names a different version than downloads.json (${current}); run scripts/make-downloads-json.py <tag>`);
+}
+assert((await readFile(resolve(web, "../README.md"), "utf8")).includes(`Filewirl ${current} is a preview`), "README.md names a different version than downloads.json");
 for (const platform of listed) {
   const { heading, command } = platform.quick;
   assert.equal(heading, "Install Filewirl");

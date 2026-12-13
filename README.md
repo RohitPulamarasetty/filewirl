@@ -15,7 +15,7 @@
   <picture><img src="assets/badges/macos.svg" height="24" alt="macOS 13 or later"></picture>
   <picture><img src="assets/badges/windows.svg" height="24" alt="Windows 11"></picture>
   <picture><img src="assets/badges/linux.svg" height="24" alt="Linux x64"></picture>
-  <picture><img src="assets/badges/release.svg" height="24" alt="Preview release 0.6.0"></picture>
+  <picture><img src="assets/badges/release.svg" height="24" alt="Preview release 0.7.0"></picture>
 </p>
 
 <p align="center">
@@ -88,13 +88,13 @@ Audio and video formats depend on the build and the operating system. The [featu
 
 ## Download
 
-Filewirl 0.6.0 is a preview for all three systems: [download it from the website](https://filewirl.vercel.app/download), which picks the right file for your computer, or take a file straight from the [release](https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.6.0). Checksums are in `SHA256SUMS.txt` beside the files.
+Filewirl 0.7.0 is a preview for all three systems: [download it from the website](https://filewirl.vercel.app/download), which picks the right file for your computer, or take a file straight from the [release](https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.7.0). Checksums are in `SHA256SUMS.txt` beside the files.
 
 | System | Needs | File |
 | --- | --- | --- |
-| macOS | macOS 13 or later, Apple silicon or Intel | [Universal DMG](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.6.0/Filewirl-0.6.0-macos-universal.dmg) |
-| Windows | 64-bit Windows 11 | [Installer](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.6.0/Filewirl.Studio_0.6.0_x64-setup.exe) |
-| Linux | 64-bit x86 | [AppImage](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.6.0/Filewirl.Studio_0.6.0_amd64.AppImage), [DEB](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.6.0/Filewirl.Studio_0.6.0_amd64.deb), [RPM](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.6.0/Filewirl.Studio-0.6.0-1.x86_64.rpm) |
+| macOS | macOS 13 or later, Apple silicon or Intel | [Universal DMG](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl-0.7.0-macos-universal.dmg) |
+| Windows | 64-bit Windows 11 | [Installer](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl.Studio_0.7.0_x64-setup.exe) |
+| Linux | 64-bit x86 | [AppImage](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl.Studio_0.7.0_amd64.AppImage), [DEB](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl.Studio_0.7.0_amd64.deb), [RPM](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl.Studio-0.7.0-1.x86_64.rpm) |
 
 Or install from a terminal. Each command takes the same package and refuses it unless it matches the published checksum.
 
