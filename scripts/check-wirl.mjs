@@ -71,30 +71,31 @@ try {
     await page.goto(`${base}/wirl.html`);
     const items = page.getByRole("menuitem");
     await page.getByRole("menuitem", { name: "WebP" }).waitFor();
-    assert.equal(await items.count(), 6, "six positions");
-    assert.deepEqual(await items.evaluateAll((list) => list.map((b) => b.getAttribute("aria-disabled"))), ["false", "false", "false", "true", "true", "false"]);
-    assert.equal(await items.nth(5).getAttribute("aria-label"), "More tools");
+    // Three real actions and More tools: four wedges share the whole ring, with no empty positions.
+    assert.equal(await items.count(), 4, "only real positions are drawn");
+    assert.deepEqual(await items.evaluateAll((list) => list.map((b) => b.getAttribute("aria-disabled"))), [null, null, null, null]);
+    assert.equal(await items.nth(3).getAttribute("aria-label"), "More tools");
     const focused = () => page.evaluate(() => document.activeElement.getAttribute("aria-label"));
     assert.equal(await focused(), "WebP");
     await page.keyboard.press("ArrowLeft");
     assert.equal(await focused(), "More tools");
     await page.keyboard.press("ArrowLeft");
-    assert.equal(await focused(), "JPEG", "disabled positions are skipped");
-    // Six wedges around the ring: all inside the window, centres well apart, first at the top.
+    assert.equal(await focused(), "JPEG");
+    // Four wedges around the ring: all inside the window, centres well apart, first at the top.
     const boxes = await items.evaluateAll((list) => list.map((b) => b.getBoundingClientRect().toJSON()));
     const centres = boxes.map((a) => [a.x + a.width / 2, a.y + a.height / 2]);
     for (const [i, a] of boxes.entries()) {
       assert.ok(a.left >= 0 && a.top >= 0 && a.right <= 420 && a.bottom <= 420, `position ${i} outside`);
       for (const c of centres.slice(i + 1)) assert.ok(Math.hypot(centres[i][0] - c[0], centres[i][1] - c[1]) > 60, "positions too close");
     }
-    assert.ok(centres[0][1] < centres[3][1] && Math.abs(centres[0][0] - centres[3][0]) < 1, "first position is at the top");
+    assert.ok(centres[0][1] < centres[2][1] && Math.abs(centres[0][0] - centres[2][0]) < 1, "first position is at the top");
     // Labels fit inside their wedge.
     const labels = await page.locator(".seg .label").evaluateAll((list) => list.map((t) => t.getBBox().width));
     assert.ok(labels.every((w) => w < 118), `a label is too wide: ${labels}`);
     assert.equal(await page.locator(".disc").evaluate((e) => getComputedStyle(e).animationName), "none", "reduced motion");
     await axe(page, `wirl ${theme}`);
-    await page.keyboard.press("4");
-    assert.equal(await page.evaluate(() => window.__calls.some(([c]) => c === "wirl_run" || c === "wirl_open_studio")), false);
+    await page.keyboard.press("5");
+    assert.equal(await page.evaluate(() => window.__calls.some(([c]) => c === "wirl_run" || c === "wirl_open_studio")), false, "no fifth position");
     await page.keyboard.press("2");
     assert.deepEqual(await page.evaluate(() => window.__calls.at(-1)), ["wirl_open_studio", { slot: 1 }]);
     await page.keyboard.press("1");
