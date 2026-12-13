@@ -2463,9 +2463,21 @@ h2 .scribble::after {
   flex: 1;
   overflow-x: auto;
   white-space: nowrap;
+  /* The scrollbar used to sit over the text. The command still scrolls with
+     touch, wheel, drag-select and the keyboard (it takes focus). */
+  scrollbar-width: none;
+  padding: 2px 0;
   font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 0.86rem;
   user-select: all;
+}
+.quick-command code::-webkit-scrollbar {
+  display: none;
+}
+.quick-command code:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
 }
 .quick-command .button {
   flex: none;
@@ -2526,4 +2538,27 @@ h2 .scribble::after {
 .guide-links a {
   color: var(--accent);
   text-underline-offset: 4px;
+}
+
+/* Analytics consent (only present when analytics is configured) */
+.consent-banner {
+  position: fixed;
+  inset: auto 16px 16px 16px;
+  z-index: 50;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  max-width: 640px;
+  margin-inline: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--sunken);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.25);
+}
+.consent-banner p {
+  flex: 1 1 260px;
+  margin: 0;
+  font-size: 0.92rem;
 }
