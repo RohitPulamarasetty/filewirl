@@ -1,6 +1,6 @@
-## Filewirl 1.0.0
+## Filewirl 0.7.0
 
-The first full release of Filewirl for **macOS, Windows and Linux**: a free, offline set of everyday file tools (images, PDFs, documents, spreadsheets, archives, audio and video) with two ways in: **Studio**, the full app, and **Wirl**, a six-position quick-action wheel for the files you have picked. Nothing is uploaded and there is no account or tracking.
+A preview release of Filewirl for **macOS, Windows and Linux**: a free, offline set of everyday file tools (images, PDFs, documents, spreadsheets, archives, audio and video) with two ways in: **Studio**, the full app, and **Wirl**, a quick-action wheel of up to six positions for the files you have picked. Nothing is uploaded and there is no account or tracking.
 
 The installers are not notarized by Apple or signed with a Microsoft certificate, so your system may ask for approval on first launch (see the [install guide](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/installation.md)).
 
@@ -8,9 +8,9 @@ The installers are not notarized by Apple or signed with a Microsoft certificate
 
 | System | File | Needs |
 | --- | --- | --- |
-| macOS | `Filewirl-1.0.0-macos-universal.dmg` | macOS 13 or later, Apple silicon or Intel |
-| Windows | `Filewirl.Studio_1.0.0_x64-setup.exe` | 64-bit Windows 11 (Windows 10 is untested) |
-| Linux | `Filewirl.Studio_1.0.0_amd64.AppImage`, `.deb` or `.rpm` | 64-bit x86; WebKitGTK 4.1 for the DEB and RPM (the AppImage bundles it) |
+| macOS | `Filewirl-0.7.0-macos-universal.dmg` | macOS 13 or later, Apple silicon or Intel |
+| Windows | `Filewirl.Studio_0.7.0_x64-setup.exe` | 64-bit Windows 11 (Windows 10 is untested) |
+| Linux | `Filewirl.Studio_0.7.0_amd64.AppImage`, `.deb` or `.rpm` | 64-bit x86; WebKitGTK 4.1 for the DEB and RPM (the AppImage bundles it) |
 
 Check a download against `SHA256SUMS.txt`.
 
@@ -24,7 +24,11 @@ Check a download against `SHA256SUMS.txt`.
 - Cancel stops AVIF exports and large TAR archives straight away.
 - Icons whose pictures are stored without a transparency channel now open.
 - A small file opened straight into a tool no longer vanishes, leaving an empty screen.
+- Wirl shows only real actions and shares the whole ring between them; it never draws empty positions.
 - One checksum-verified install command each for macOS, Windows and Linux.
+- Studio's tool switcher in the breadcrumb stays usable in narrow windows.
+
+This is 0.7.0, not 1.0, because the installers are not signed or notarized, nobody has yet tried the Windows and Linux builds on a physical desktop, and H.264, HEVC and AAC video and sound are not handled by the bundled engine on Windows and Linux. A 1.0 release waits for those.
 
 ### Known limitations
 
