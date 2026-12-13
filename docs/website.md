@@ -43,3 +43,7 @@ Refinements on top of that design are deliberately small: type is about 7% small
 - The current screenshots were captured with the browser harness at 1280×800 @2x, not as native 100% window captures. Replace them with native captures and regenerate the 960 variants when the app UI settles.
 - Windows and Linux installers are not published; the download page says so.
 - `npm test` in `website/` runs Playwright and axe-core across 320–2560px in both themes.
+
+## Release synchronisation
+
+`.github/workflows/website-release-sync.yml` runs `scripts/make-downloads-json.py <tag>` when a release is published (or by hand with a tag). It rewrites `website/downloads.json`, `website/install.sh` and the install commands in the README and install guide from the release's own asset digests and commits them. Drafts and releases missing an installer for any system make the script fail, so nothing is committed and the page keeps its last known-good data. Pre-releases are marked `development` in the data.
