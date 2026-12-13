@@ -127,10 +127,12 @@ Windows tray has not yet been exercised on a real desktop.
 
 ### Positions
 
-Six positions, clockwise from the top. Five depend on the files' format,
-family and count and on the encoders this computer has; the sixth is always
-**More tools**, which opens Studio with the same files in the same order. A
-position with nothing real to offer is empty and disabled. Quick actions write
+Up to six positions, clockwise from the top. Five depend on the files' format,
+family and count and on the encoders this computer has; the last is always
+**More tools**, which opens Studio with the same files in the same order. The
+wheel shows only real actions and divides the whole ring between them: with
+two actions each takes half, with one it is a full ring. Number keys follow
+the visible order. Nothing is drawn for a position with nothing to offer. Quick actions write
 new copies beside the originals with safe defaults through the same worker as
 Studio; actions that need settings (resize, crop, compress to a size, split,
 organise, rotate pages, trim) open that Studio tool with the files loaded. The
