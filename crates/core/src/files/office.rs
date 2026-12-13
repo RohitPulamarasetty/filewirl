@@ -62,7 +62,31 @@ impl Package {
     }
 }
 
+/// Elements may nest this deep. Real documents stay far below it; every reader
+/// here walks the tree recursively, so a hostile file nested tens of thousands
+/// deep would otherwise overflow the stack and abort the whole process.
+pub(crate) const MAX_XML_DEPTH: usize = 400;
+
 pub(crate) fn parse(xml: &str) -> Result<Document<'_>, Error> {
+    // Measured before parsing: the parser itself recurses with the nesting.
+    let mut open = 0usize;
+    for token in xmlparser::Tokenizer::from(xml) {
+        match token {
+            Ok(xmlparser::Token::ElementStart { .. }) => {
+                open += 1;
+                if open > MAX_XML_DEPTH {
+                    return Err(Error::InvalidInput(
+                        "This document nests its XML elements too deeply to read safely.".into(),
+                    ));
+                }
+            }
+            Ok(xmlparser::Token::ElementEnd {
+                end: xmlparser::ElementEnd::Close(..) | xmlparser::ElementEnd::Empty,
+                ..
+            }) => open = open.saturating_sub(1),
+            _ => {}
+        }
+    }
     Document::parse_with_options(
         xml,
         ParsingOptions {

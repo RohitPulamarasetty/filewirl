@@ -1414,9 +1414,15 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         || o.mute == Some(true)
         || o.aspect.is_some()
     {
-        return Err(Error::CodecUnavailable(
-            "Those video settings need Filewirl's media engine.".into(),
-        ));
+        return Err(Error::CodecUnavailable(if engine.is_some() {
+            // The engine is here; it just has no encoder for this container.
+            format!(
+                "This computer saves {} with its own video engine, which can't apply those settings. Save as WebM or MKV to use them, or turn them off.",
+                to.to_uppercase()
+            )
+        } else {
+            "Those video settings need Filewirl's media engine.".into()
+        }));
     }
     if !VIDEO_WRITES.contains(&to.as_str()) {
         return Err(Error::InvalidOptions(

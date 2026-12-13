@@ -1,6 +1,6 @@
 # Development
 
-Build, test and run Filewirl from source. Contribution rules are in [CONTRIBUTING.md](../CONTRIBUTING.md); what each tool does and its verified limits are in the [capability matrix](capability-matrix.md) and [architecture](architecture.md).
+Build, test and run Filewirl from source. Contribution rules are in [CONTRIBUTING.md](../CONTRIBUTING.md); what each tool does and its verified limits are in the [capability matrix](capability-matrix.md), [tool verification](tool-verification.md) and [architecture](architecture.md).
 
 Use the Rust toolchain declared in `rust-toolchain.toml`:
 

@@ -4,6 +4,16 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed
+- An XML file nested tens of thousands of levels deep could abort the whole job. XML nested more than 400 levels is now refused with a message.
+- Converting text with a very long unbroken line (a 2 MB line took five minutes and over a gigabyte) to PDF now takes a fraction of a second.
+- A sound file given to a video tool is now said to have no picture, not to be damaged.
+- On a Mac, video settings that macOS cannot apply when saving MP4, MOV or M4V now say so, rather than blaming a missing media engine.
+- Saving data as TOML with a whole number TOML cannot hold now says so, and a backwards PDF page range such as `3-1` now says what is wrong.
+
+### Added
+- `docs/tool-verification.md`: what was verified for each of the 72 tools, on which system, and the known limits.
+
 ## [0.7.0] - 2026-12-13
 
 ### Fixed

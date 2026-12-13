@@ -409,6 +409,15 @@ fn encode(
             }
         )));
     }
+    // A sound file given to a picture tool is not a damaged file.
+    if first.as_deref().is_some_and(|line| {
+        line.contains("matches no streams") || line.contains("does not contain any stream")
+    }) {
+        return Err(Error::InvalidInput(format!(
+            "{} has no picture, so this tool can't use it. For sound, use the audio tools.",
+            display_name(input)
+        )));
+    }
     Err(Error::InvalidInput(format!(
         "{} couldn't be processed. It may be damaged. ({})",
         display_name(input),
