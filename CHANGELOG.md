@@ -4,7 +4,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-11
+## [0.7.0] - 2026-12-13
 
 ### Fixed
 - Cancel now stops an AVIF export at once instead of after the whole encode.
@@ -16,8 +16,13 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Added
 - Website guides for 16 everyday tasks, each stating what works on which system.
+- A privacy page. Optional Google Analytics 4 for the website, off unless configured, asking first and loading nothing from Google until accepted (`GA_MEASUREMENT_ID`). The desktop app has no analytics.
+- Website address (`SITE_URL`) and Search Console token (`GOOGLE_SITE_VERIFICATION`) come from build settings, with migration steps for filewirl.app in `docs/domain-migration.md`.
+- The download page and install commands update themselves from each published release.
 
 ### Changed
+- Wirl no longer draws empty positions: on every system the wheel shows only real actions and shares the whole ring between them.
+- Studio's breadcrumb tool switcher keeps a usable size and wraps in narrow windows. The install command on the download page no longer has a scrollbar over its text.
 - The website lists only tools that exist; the "Planned" entries are gone. It no longer publishes FAQ rich-result markup, which it is not eligible for.
 - One checksum-verified install command each for macOS, Windows and Linux. The installer script is verified before it runs instead of being piped into a shell, and it upgrades an existing copy without removing it first.
 - Updated `serde` and `pin-project-lite` past releases withdrawn from crates.io.

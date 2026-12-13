@@ -76,12 +76,12 @@ Audio and video formats depend on the build and the operating system. The [featu
 
 **Studio** is the full workspace: choose files, preview, adjust settings, run batches and check the results.
 
-**Wirl** is a six-position wheel of quick actions for the files you picked. Five positions depend on what they are, and the sixth, More tools, opens Studio with the same files loaded. On macOS it lives in the menu bar and can open while you drag; on Windows and Linux it opens from file-manager menus and the launcher. Simple conversions run straight away, and anything that needs settings opens the right Studio tool with your files already loaded.
+**Wirl** is a wheel of quick actions for the files you picked, up to six positions. Up to five depend on what they are, and the last, More tools, opens Studio with the same files loaded. On macOS it lives in the menu bar and can open while you drag; on Windows and Linux it opens from file-manager menus and the launcher. Simple conversions run straight away, and anything that needs settings opens the right Studio tool with your files already loaded.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/wirl-dark.png">
-    <img src="assets/screenshots/wirl-light.png" width="340" alt="Wirl, the six-position quick-action wheel as it appears on Windows and Linux, offering WebP, Compress, PNG, Make PDF, Resize and More tools for a photo">
+    <img src="assets/screenshots/wirl-light.png" width="340" alt="Wirl, the quick-action wheel as it appears on Windows and Linux, offering WebP, Compress, PNG, Make PDF, Resize and More tools for a photo">
   </picture>
 </p>
 <p align="center"><sub>The Windows and Linux wheel, shown with a sample photo. Simple conversions run straight away; options such as Compress or Resize open Studio with your files already loaded.</sub></p>
@@ -199,7 +199,7 @@ Bug reports, ideas, code, documentation, accessibility, performance and testing 
 
 ## Where it's going
 
-0.6.0 is a full review of every tool: your data, documents, photos and audio keep what they held, and Filewirl appears under Open With. A stable 1.0 follows once Windows and Linux have had real-world testing. See the [roadmap](docs/roadmap.md), which also lists what is not built yet.
+0.7.0 builds on the full review of every tool: your data, documents, photos and audio keep what they held, and Filewirl appears under Open With. A stable 1.0 follows once Windows and Linux have had real-world testing and the packages are signed. See the [roadmap](docs/roadmap.md), which also lists what is not built yet.
 
 ## License
 
