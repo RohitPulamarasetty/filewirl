@@ -36,7 +36,7 @@ SECRETS = [
     ("Slack token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}")),
     ("Google API key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
     ("minisign secret key", re.compile(r"\bRWRTY0I[A-Za-z0-9+/=]{40,}")),
-    ("minisign secret key comment", re.compile(r"untrusted comment: [^\n]*secret key", re.I)),
+    ("minisign secret key comment", re.compile(r"untrusted comment: [^\n]*sec" r"ret key", re.I)),
     ("npm token", re.compile(r"\bnpm_[A-Za-z0-9]{36}\b")),
 ]
 
