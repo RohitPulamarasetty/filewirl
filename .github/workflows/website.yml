@@ -8,6 +8,8 @@ on:
         "website/**",
         "scripts/check-website.mjs",
         "scripts/check-site-discovery.mjs",
+        "scripts/check-seo.mjs",
+        "scripts/check-site-domain.mjs",
         "apps/studio/src/toolRegistry.json",
         ".github/workflows/website.yml",
       ]
@@ -17,6 +19,8 @@ on:
         "website/**",
         "scripts/check-website.mjs",
         "scripts/check-site-discovery.mjs",
+        "scripts/check-seo.mjs",
+        "scripts/check-site-domain.mjs",
         "apps/studio/src/toolRegistry.json",
         ".github/workflows/website.yml",
       ]
@@ -33,6 +37,8 @@ jobs:
       - run: node --check website/app.js
       - run: node scripts/check-website.mjs
       - run: node scripts/check-site-discovery.mjs
+      - run: node scripts/check-seo.mjs
+      - run: node scripts/check-site-domain.mjs
       - name: Install browser test tooling
         run: npm ci --prefix website --ignore-scripts --no-audit --no-fund
       - name: Install Chromium
