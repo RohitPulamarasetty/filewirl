@@ -35,7 +35,7 @@ ranking orders the eligible actions by relevance for that selection, pinned
 favourites and how often each action was chosen, all stored only in local
 preferences. The wheel shows up to six positions, all real: up to five actions, then
 **File details** when there are fewer than five, and **More tools…** last. It
-divides the whole ring between them and never draws an empty position. More tools… (disabled when the bundle has no Studio): it hands the selection to
+divides the whole ring between them and never draws an empty position. More tools… (absent when the bundle has no Studio) hands the selection to
 Studio as an open-documents event, the same route as Finder’s Open With, so
 Studio admits the files like a drop and suggests every compatible tool. HEIC
 and AVIF photos rank JPEG first; several images rank Make PDF and Compress;
