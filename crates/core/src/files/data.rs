@@ -1039,6 +1039,15 @@ mod tests {
         assert_eq!(v[0]["age"], 36);
     }
     #[test]
+    fn xml_nested_far_deeper_than_real_files_is_refused_not_a_stack_overflow() {
+        // Tens of thousands of levels used to abort the process.
+        let deep = format!("{}{}", "<a>".repeat(60_000), "</a>".repeat(60_000));
+        assert!(parse(deep.as_bytes(), "xml").is_err());
+        assert!(super::reformat::xml(&deep, true, 2).is_err());
+        let fine = format!("{}x{}", "<a>".repeat(100), "</a>".repeat(100));
+        assert!(super::reformat::xml(&fine, true, 2).is_ok());
+    }
+    #[test]
     fn xml_attributes_and_repeats_round_trip() {
         let v = parse(
             br#"<lib name="x"><book id="1">A</book><book id="2">B</book></lib>"#,
