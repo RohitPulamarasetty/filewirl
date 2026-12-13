@@ -11,7 +11,7 @@
       "quick": {
         "heading": "Install Filewirl",
         "text": "Paste this into Terminal. It checks the installer script against its published checksum, downloads Filewirl, checks that too, and puts it in Applications. Filewirl isn’t notarized by Apple, and a Terminal download isn’t screened by macOS the way a browser download is.",
-        "command": "curl -fsSL -o filewirl-install.sh https://filewirl.vercel.app/install.sh && echo \"f29e1011fc3cbd91e38a3d849c3715ebd17bc6242d69c1a0bde61366265b6df1  filewirl-install.sh\" | shasum -a 256 -c - && sh filewirl-install.sh"
+        "command": "curl -fsSL -o filewirl-install.sh https://filewirl.vercel.app/install.sh && echo \"43c51cdfa4077181e1480c542a34ab6e1e88208ee95bd7ad13bf05f6a83ff580  filewirl-install.sh\" | shasum -a 256 -c - && sh filewirl-install.sh"
       },
       "install": [
         [
@@ -98,7 +98,7 @@
       "quick": {
         "heading": "Install Filewirl",
         "text": "Paste this into a terminal. It checks the installer script, then installs the DEB or RPM for your distribution, or the AppImage if you have neither, after checking its checksum. Installing a DEB or RPM asks for your password.",
-        "command": "curl -fsSL -o filewirl-install.sh https://filewirl.vercel.app/install.sh && echo \"f29e1011fc3cbd91e38a3d849c3715ebd17bc6242d69c1a0bde61366265b6df1  filewirl-install.sh\" | sha256sum -c - && sh filewirl-install.sh"
+        "command": "curl -fsSL -o filewirl-install.sh https://filewirl.vercel.app/install.sh && echo \"43c51cdfa4077181e1480c542a34ab6e1e88208ee95bd7ad13bf05f6a83ff580  filewirl-install.sh\" | sha256sum -c - && sh filewirl-install.sh"
       },
       "install": [
         [

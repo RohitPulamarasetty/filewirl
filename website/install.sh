@@ -48,7 +48,7 @@ cleanup() {
 # fetch NAME SHA256: download a release file and refuse anything else.
 fetch() {
   say "Downloading $1..."
-  curl -fL --proto '=https' --tlsv1.2 --progress-bar -o "$work/$1" "$BASE/$1" ||
+  curl -fL --proto '=https' --proto-redir '=https' --tlsv1.2 --progress-bar -o "$work/$1" "$BASE/$1" ||
     die "the download failed. Check your connection and try again."
   if [ "$(uname -s)" = "Darwin" ]; then
     actual=$(shasum -a 256 "$work/$1" | awk '{print $1}')
