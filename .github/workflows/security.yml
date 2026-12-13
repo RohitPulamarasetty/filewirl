@@ -1,0 +1,80 @@
+name: Security
+# Dependency advisories, licence policy, workflow hygiene and secret patterns.
+# Advisories appear without any change to this repository, so it also runs weekly.
+on:
+  pull_request:
+    paths:
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "crates/*/Cargo.toml"
+      - "apps/studio/src-tauri/Cargo.*"
+      - "apps/studio/package*.json"
+      - "website/package*.json"
+      - "deny.toml"
+      - "apps/studio/src-tauri/deny.toml"
+      - ".cargo/audit.toml"
+      - "apps/studio/src-tauri/.cargo/audit.toml"
+      - ".github/workflows/**"
+      - "scripts/check-security-config.py"
+      - "scripts/test-release-scripts.py"
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Workflow pinning, permissions, injection and secret patterns
+        run: python3 scripts/check-security-config.py
+      - run: python3 scripts/test-release-scripts.py
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Select pinned Rust toolchain
+        run: rustup show active-toolchain
+      - name: Restore the audit tools
+        id: tools
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cargo/bin
+          key: security-tools-${{ runner.os }}-audit-0.23.0-deny-0.22.3
+      - name: Install the audit tools
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: cargo install --locked cargo-audit --version 0.23.0 && cargo install --locked cargo-deny --version 0.22.3
+      # Fails on any advisory, yanked crate or unmaintained notice that is not
+      # reviewed in docs/security-audit.md and listed in the audit.toml files.
+      - name: Advisories, engine and CLI
+        run: cargo audit --deny warnings
+      - name: Advisories, Studio
+        run: cargo audit --deny warnings
+        working-directory: apps/studio/src-tauri
+      - name: Licences, bans and sources, engine and CLI
+        run: cargo deny check
+      - name: Licences, bans and sources, Studio
+        run: cargo deny check
+        working-directory: apps/studio/src-tauri
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Studio frontend (the lockfile is read; nothing is installed or run)
+        run: npm audit --package-lock-only --audit-level=moderate --no-fund
+        working-directory: apps/studio
+      - name: Website tooling
+        run: npm audit --package-lock-only --audit-level=moderate --no-fund
+        working-directory: website

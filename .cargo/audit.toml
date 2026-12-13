@@ -1,0 +1,22 @@
+# cargo audit configuration. Every ignore is a reviewed finding recorded in
+# docs/security-audit.md. CI runs `cargo audit --deny warnings`, so any new
+# advisory, yanked crate or unmaintained notice still fails the build.
+[advisories]
+ignore = [
+  # heapless 0.8.0 comes only from flacenc 0.5.1 (the latest release), which
+  # uses heapless::Vec and nothing else. These advisories concern other types.
+  "RUSTSEC-2026-0574",
+  "RUSTSEC-2026-0575",
+  "RUSTSEC-2026-0576",
+  "RUSTSEC-2026-0577",
+  "RUSTSEC-2026-0578",
+  "RUSTSEC-2026-0579",
+  "RUSTSEC-2026-0580",
+  "RUSTSEC-2026-0581",
+  "RUSTSEC-2026-0582",
+  # Unmaintained, no patched release exists.
+  "RUSTSEC-2024-0436", # paste: build-time proc macro of rav1d and rav1e
+  "RUSTSEC-2024-0449", # unsafe-libyaml, via serde_yaml_ng (YAML convert tool)
+  "RUSTSEC-2026-0192", # ttf-parser: bundled watermark fonts only
+  "RUSTSEC-2026-0206", # rustybuzz: bundled watermark fonts only
+]

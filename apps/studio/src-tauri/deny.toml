@@ -1,0 +1,66 @@
+# cargo-deny policy for Filewirl Studio (Tauri). The engine workspace has its own
+# policy in /deny.toml. Run from this folder: cargo deny check
+# CI: .github/workflows/security.yml
+
+[graph]
+# The desktop targets Filewirl ships. Tauri also pulls reqwest and hyper for
+# Android and iOS; those targets are not built, so they are not checked.
+targets = [
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "x86_64-pc-windows-msvc",
+  "x86_64-unknown-linux-gnu",
+]
+
+[advisories]
+version = 2
+yanked = "deny"
+unmaintained = "workspace"
+# cargo-deny reports no advisories here beyond yanked crates; cargo audit reports
+# the informational ones reviewed in docs/security-audit.md (.cargo/audit.toml).
+ignore = []
+
+[licenses]
+version = 2
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+  "bzip2-1.0.6",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "allow"
+wildcards = "allow"
+# Studio's only network use is the system curl started by src/updates.rs.
+# No HTTP client may be linked into the desktop targets above.
+deny = [
+  { crate = "reqwest" },
+  { crate = "hyper" },
+  { crate = "ureq" },
+  { crate = "isahc" },
+  { crate = "curl" },
+  { crate = "attohttpc" },
+  { crate = "openssl" },
+  { crate = "native-tls" },
+  { crate = "rustls" },
+  { crate = "h2" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
