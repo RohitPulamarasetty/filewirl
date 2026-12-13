@@ -18,8 +18,8 @@
   {
    "type": "library",
    "name": "ab_glyph",
-   "version": "0.2.32",
-   "purl": "pkg:cargo/ab_glyph@0.2.32",
+   "version": "0.2.33",
+   "purl": "pkg:cargo/ab_glyph@0.2.33",
    "licenses": [
     {
      "expression": "Apache-2.0"
@@ -5244,8 +5244,8 @@
   {
    "type": "library",
    "name": "owned_ttf_parser",
-   "version": "0.25.1",
-   "purl": "pkg:cargo/owned_ttf_parser@0.25.1",
+   "version": "0.25.3",
+   "purl": "pkg:cargo/owned_ttf_parser@0.25.3",
    "licenses": [
     {
      "expression": "Apache-2.0"
