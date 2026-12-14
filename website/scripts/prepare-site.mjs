@@ -44,6 +44,7 @@ if (output !== source) {
     "download.html",
     "about.html",
     "privacy.html",
+    "404.html",
     "analytics.js",
     "styles.css",
     "theme.js",
