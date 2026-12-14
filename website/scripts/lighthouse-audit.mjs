@@ -5,7 +5,9 @@
 // Needs a Chrome: set CHROME_PATH or let Playwright's Chromium be used.
 // Writes lighthouse.json to $AUDIT_OUT (or the temp directory) and exits 1
 // when any category is below 100.
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
+const execFileAsync = promisify(execFile); // the server lives in this process, so never block the event loop
 import { mkdtemp, readFile, rm, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -26,9 +28,10 @@ const chrome = process.env.CHROME_PATH || chromium.executablePath();
 const rows = [];
 for (const path of paths) {
   for (const mode of ["mobile", "desktop"]) {
-    const args = ["--yes", "lighthouse@13.8.0", site.base + path, "--output=json", "--quiet", `--chrome-path=${chrome}`, '--chrome-flags=--headless=new --no-sandbox', "--only-categories=performance,accessibility,best-practices,seo"];
+    const args = ["--yes", "lighthouse@13.8.0", site.base + path, "--output=json", "--quiet", '--chrome-flags=--headless=new --no-sandbox', "--only-categories=performance,accessibility,best-practices,seo"];
     if (mode === "desktop") args.push("--preset=desktop");
-    const run = spawnSync("npx", args, { encoding: "utf8", maxBuffer: 1 << 28 });
+    if (path === "/this-page-does-not-exist") args.push("--ignore-status-code"); // Lighthouse refuses non-2xx pages by default; the 404 page is a page too
+    const run = await execFileAsync("npx", args, { encoding: "utf8", maxBuffer: 1 << 28, timeout: 240000, env: { ...process.env, CHROME_PATH: chrome } }).catch((e) => ({ stdout: "", stderr: String(e.stderr || e.message) }));
     let lhr;
     try {
       lhr = JSON.parse(run.stdout);

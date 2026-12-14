@@ -54,6 +54,8 @@ const layoutProbe = () => {
     for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
       const s = getComputedStyle(n);
       if (s.display === "none" || s.visibility === "hidden" || +s.opacity < 0.05) return false;
+      const box = n.getBoundingClientRect();
+      if (n.matches(".visually-hidden, .sr-only") || (box.width <= 2 && box.height <= 2 && s.overflow !== "visible")) return false; // visually hidden text for screen readers
       if (n.hasAttribute("hidden") || n.getAttribute("aria-hidden") === "true" || n.inert) return false;
       // Content of a closed <details> is not rendered (only its summary is).
       if (n.tagName === "DETAILS" && !n.open && el !== n && !el.closest("details > summary")) return false;
@@ -250,6 +252,12 @@ try {
         });
         const response = await page.goto(origin + path, { waitUntil: "networkidle" });
         stats.loads++;
+        // AUDIT_SELFTEST=1 injects known defects so the probes can be shown to catch them.
+        if (process.env.AUDIT_SELFTEST && path === "/privacy")
+          await page.evaluate(() => {
+            document.querySelector("main").insertAdjacentHTML("beforeend", `<div id="st" style="position:relative;height:60px"><p style="position:absolute;top:0;left:0;margin:0">Overlap one overlap one</p><p style="position:absolute;top:8px;left:10px;margin:0">Overlap two overlap two</p></div><div style="width:120px;height:20px;overflow:hidden;white-space:nowrap">This text is clipped by its box</div><div style="width:2000px;height:5px;background:red"></div><img src="assets/filewirl-96.png" width="10" height="10"><a href="/no-such-page">dead</a><a href="#no-such-id">dead anchor</a><button style="outline:none;box-shadow:none">no ring</button><a href="/privacy" style="outline:none">no ring link</a>`);
+            console.error("selftest console error");
+          });
         if (is404) {
           if (response.status() !== 404) note(name, width, path, "status", `unknown path answered ${response.status()}, expected 404`);
           const title = await page.title();
