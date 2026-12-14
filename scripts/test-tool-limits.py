@@ -117,19 +117,17 @@ def execute(command, interrupt_after=None):
 
 
 def orphans():
-    if WINDOWS:
-        import psutil
+    """Processes still running with this run's folder on their command line."""
+    import psutil
 
-        found = []
-        for p in psutil.process_iter(["pid", "cmdline"]):
-            try:
-                if p.info["pid"] != os.getpid() and any(str(work) in part for part in p.info["cmdline"] or []):
-                    found.append(str(p.info["pid"]))
-            except psutil.Error:
-                pass
-        return found
-    done = subprocess.run(["pgrep", "-f", str(work)], capture_output=True, text=True)
-    return done.stdout.split()
+    found = []
+    for p in psutil.process_iter(["pid", "cmdline"]):
+        try:
+            if p.info["pid"] != os.getpid() and any(str(work) in part for part in p.info["cmdline"] or []):
+                found.append(str(p.info["pid"]))
+        except psutil.Error:
+            pass
+    return found
 
 
 # Large fixtures -------------------------------------------------------------

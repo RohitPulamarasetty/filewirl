@@ -56,3 +56,5 @@ Status values: `open`, `in progress`, `verified (env)`, `blocked (reason)`.
 | Date | Phase | Result |
 |---|---|---|
 | 2026-12-14 | Colima Docker started | Linux aarch64 container works |
+| 2026-12-14 | Linux containers (Ubuntu 24.04, Debian 12, Fedora 42, openSUSE Tumbleweed; aarch64) | Sweep, settings matrix (163 verified, 0 failed, 6 macOS-only rows unverified), settings (51/51) and tool matrix (199 passed) ran. openSUSE with no fonts found a real defect: PDF watermark and page numbers failed for plain ASCII because PDF text used installed fonts only. Fixed by adding the bundled Filewirl Sans to the PDF font pool; openSUSE then passed 72/72 and 163/0 |
+| 2026-12-14 | CI tool-verification, first runs | Linux and macOS passed. Windows exposed a POSIX-only limits script (wait4, SIGINT, pgrep); ported it. Windows result for the ported script pending |

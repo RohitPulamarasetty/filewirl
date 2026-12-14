@@ -95,14 +95,24 @@ struct Embedded {
     unicode: BTreeMap<u16, String>,
 }
 
+/// Filewirl's own font, always available so Latin text can be stamped and
+/// written on a computer with no fonts installed. Installed fonts are tried
+/// first for any family a caller names; this one covers what they don't.
+const BUNDLED: &[u8] = include_bytes!("../../../../assets/fonts/filewirl-sans.ttf");
+
 fn system() -> &'static fontdb::Database {
     static DB: OnceLock<fontdb::Database> = OnceLock::new();
     DB.get_or_init(|| {
         let mut db = fontdb::Database::new();
         db.load_system_fonts();
+        INSTALLED.set(db.len()).ok();
+        db.load_font_data(BUNDLED.to_vec());
         db
     })
 }
+
+/// How many faces the computer itself provided, before the bundled font.
+static INSTALLED: OnceLock<usize> = OnceLock::new();
 
 /// Whether a face may be embedded and has outlines a PDF can carry.
 fn usable(face: &ttf_parser::Face) -> bool {
@@ -450,5 +460,36 @@ fn embed(pdf: &mut Document, e: &Embedded) -> Option<ObjectId> {
 /// skip checks on machines without fonts.
 #[cfg(test)]
 pub(crate) fn any_installed() -> bool {
-    !system().is_empty()
+    system();
+    INSTALLED.get().is_some_and(|n| *n > 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A computer with no fonts at all must still be able to stamp and write
+    /// plain Latin text, because Filewirl carries a font of its own.
+    #[test]
+    fn the_bundled_font_draws_latin_text() {
+        let mut fonts = Fonts::default();
+        assert!(
+            fonts
+                .find(
+                    "DRAFT 1 of 10",
+                    Style {
+                        bold: false,
+                        italic: false,
+                        mono: false
+                    },
+                    None
+                )
+                .is_some()
+        );
+        assert!(
+            system()
+                .faces()
+                .any(|f| { f.families.iter().any(|(n, _)| n.contains("Filewirl")) })
+        );
+    }
 }
