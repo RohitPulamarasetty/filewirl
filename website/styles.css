@@ -1433,17 +1433,10 @@ h3 {
   filter: drop-shadow(0 3px 6px #00000026);
 }
 .tool-card h3 {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   font-size: 1.02rem;
 }
 .tool-card p {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
   color: var(--muted);
   font-size: 0.9rem;
   line-height: 1.45;
