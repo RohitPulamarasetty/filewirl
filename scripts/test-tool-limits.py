@@ -71,7 +71,8 @@ def finish(process):
 
 
 def temp_leftovers(folder):
-    return [p for p in folder.rglob("*") if not p.relative_to(folder).parts[0].startswith("filewirl-worker")]
+    # The per-user worker lock folder stays by design; Windows capitalises its name.
+    return [p for p in folder.rglob("*") if not p.relative_to(folder).parts[0].lower().startswith("filewirl-worker")]
 
 
 def execute(command, interrupt_after=None):
@@ -208,6 +209,17 @@ tree.mkdir()
 for i in range(3000):
     (tree / f"file{i:04}.txt").write_text(f"content {i}\n" * 200)
 many = sorted(tree.iterdir())
+# Windows refuses a command line over 32,767 characters, so a 3,000-file command
+# cannot be started there at all. Use as many files as one command line can hold.
+if WINDOWS:
+    used, many_cli = 0, []
+    for p in many:
+        used += len(str(p)) + 3
+        if used > 24000:
+            break
+        many_cli.append(p)
+else:
+    many_cli = many
 bundle = src / "bundle.zip"
 with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as z:
     for p in many:
@@ -372,10 +384,10 @@ JOBS = {
     "video-mute": tool("video-mute", [clip]),
     "file-hashes": tool("file-hashes", [blob, blob_copy], "sha256"),
     "hash-verify": tool("hash-verify", [hashes, blob], "txt"),
-    "duplicates": tool("duplicates", [blob, blob_copy, *many], "csv"),
+    "duplicates": tool("duplicates", [blob, blob_copy, *many_cli], "csv"),
     "file-compare": tool("file-compare", [blob, blob_copy], "txt"),
-    "batch-rename": tool("batch-rename", many, pattern="renamed-{n}"),
-    "file-report": tool("file-report", [blob, *many[:500]], "json"),
+    "batch-rename": tool("batch-rename", many_cli, pattern="renamed-{n}"),
+    "file-report": tool("file-report", [blob, *many_cli[:500]], "json"),
     "file-split": tool("file-split", [blob], part_bytes=50_000_000),
     "file-join": tool("file-join", parts),
     "qr-create": tool("qr-create", [], "png", text="x" * 1200),
