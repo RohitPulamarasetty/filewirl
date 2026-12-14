@@ -522,3 +522,25 @@ python3 scripts/collect-web-notices.py --check
 # the published installer script still matches its published digest
 curl -fsS https://filewirl.vercel.app/install.sh | shasum -a 256
 ```
+
+## GitHub repository settings (14 December 2026)
+
+Read and changed through the GitHub API with the owner's account, within a
+public repository's free features. Before: secret scanning and push protection
+on; dependency alerts, Dependabot security updates, private vulnerability
+reporting, non-provider secret patterns and validity checks off; no branch
+protection or rulesets; Actions allowed all actions, default token read-only.
+
+Now enabled: dependency (vulnerability) alerts, Dependabot security updates,
+private vulnerability reporting (SECURITY.md points to it), secret scanning
+non-provider patterns and validity checks, and the Actions setting that
+requires every action to be pinned to a full commit SHA (all 27 uses already
+are, enforced by `scripts/check-security-config.py`). Two rulesets, both with
+the repository admin role allowed to bypass so the owner cannot be locked out:
+`main: no force-push or deletion` and `release tags are immutable` (blocks
+moving or deleting `v*` tags; creating new tags is allowed, so releases and the
+release-sync bot are unaffected). Not enabled on purpose: required pull
+requests or required status checks on `main`, because the release-sync and
+statistics workflows commit to `main` with the workflow token and would stop
+working; two-factor authentication and the account's own settings are outside
+what this audit can see.
