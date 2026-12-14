@@ -138,14 +138,29 @@ python-docx and python-pptx.
   MP4/MOV/M4V video presets, trim of MP4, the refusal of settings the system engine
   cannot apply) ran only here. On Windows the same tools use Media Foundation and
   with an installed FFmpeg the route differs.
-- **No FFmpeg was installed on this Mac**, so the FFmpeg-backed route for H.264 input
-  (crop, rotate, frame rate and bitrate on MP4, HEVC input, `video-frames` on MP4) is
-  unverified here; the message when it is missing was checked.
+- **FFmpeg route (v1.0 audit).** No FFmpeg is installed on this Mac. The three rows
+  named "with installed FFmpeg" (quality, bitrate, fps, mute, crop, rotate and trim
+  of MP4; split and merge; H.264 and HEVC `hvc1`/`hev1` input) ran with
+  `--ffmpeg PATH`: on this Mac against the project's internal extended engine
+  (VideoToolbox H.264 and AAC), and in Debian 12 (aarch64) against Debian's own
+  FFmpeg with libx264 (`scripts/docker-verify.sh run debian:12 settings-matrix-ffmpeg`).
+  Both pass. Without `--ffmpeg` they report `unverified`. A Windows or Linux
+  desktop with a different FFmpeg build was not run.
+- **Independent decoders and ICC (v1.0 audit, G4).** AVIF is decoded by libavif
+  (Pillow) and by libdav1d (PyAV) with identical pixels (PSNR 43.9, 49.6, 56.3 dB at
+  quality 30, 60, 90; nclx primaries 1, transfer 13; alpha error at most 1).
+  JPEG XL is bit-exact through `pillow-jxl-plugin` and `djxl` (RGB and RGBA). HEIC is
+  decoded by libheif and by macOS ImageIO (`sips`): 44.6 and 48.7 dB at quality 40
+  and 90 (HEIC checked on macOS only). `colour-policy srgb` on a wide-gamut ICC input
+  matches a Pillow ImageCms (lcms) reference at 62.1 dB for PNG, TIFF, WebP and JPEG
+  XL, 53.3 dB for AVIF and 44.9 to 48.7 dB for JPEG (two JPEG decoders);
+  `preserve` keeps the profile bytes and pixels identical. AVIF and JPEG XL refuse
+  a profiled input unless `--colour-policy srgb`, by design.
+- **Vorbis and Opus (v1.0 audit).** Both channels of a libvorbis stereo file decode
+  to the reference (`oggdec`) at 77 dB (Ogg) and 74 dB (Matroska, +10 ms longer);
+  Opus `bitrate` 32, 64, 128 and 256 now measures 33.0, 65.4, 130.0 and 258.5 kbps.
 - **Not exercised:** Studio's windows, menus, drag and drop, notifications and
-  tray; HEIC input and QR reading from camera photos; AVIF, JPEG XL and HEIC
-  output were written but not decoded by a second decoder; `colour-policy`
-  conversion of an ICC-profile input (the fixture carries no profile, so only
-  "an sRGB source is unchanged" was measured); loudness (LUFS) normalisation does
+  tray; HEIC input and QR reading from camera photos; loudness (LUFS) normalisation does
   not exist (`normalize` raises the peak to -1 dBFS).
 - Timings and peak memory for large inputs are in `docs/tool-verification.md`; this
   audit re-ran `scripts/test-tool-limits.py` (78 cases, 0 problems) and

@@ -52,7 +52,7 @@ or licence clearance (see "Licensing and patents").
 | Decode VP8, VP9, MJPEG, GIF video | bundled engine | same |
 | Decode H.264, HEVC, MPEG-4, ProRes video | `avconvert` (AVFoundation), only inside Convert video to MP4, MOV or M4V | FFmpeg, for every video tool |
 | Write VP9 WebM or MKV, GIF | bundled engine (libvpx) | same |
-| Write H.264/AAC MP4, MOV, M4V | `avconvert` size and quality presets only | FFmpeg `h264_videotoolbox` with `aac`, with all settings |
+| Write H.264/AAC MP4, MOV, M4V | `avconvert` size presets. From a WebM, MKV or AVI the engine first writes a temporary Motion JPEG movie (applying trim, crop, rotate, flip, shape, frame rate, mute), then `avconvert` saves it. `quality` and `video_bitrate` are refused | FFmpeg `h264_videotoolbox` with `aac`, with all settings |
 | Write HEVC, ProRes | `avconvert` presets (`hevc-1080p`, `hevc-2160p`, `hevc-best`, `prores`) | same (the FFmpeg route never writes HEVC) |
 
 `system_codec.rs` is only the HEIC (image) codec bridge and has nothing to do
@@ -128,7 +128,7 @@ that the converter did not re-encode.
 | VP8 in WebM | yes: 100 dB | yes: 100 dB | not offered (no VP8 encoder) | not offered |
 | MJPEG in AVI | yes: 100 dB | yes: 100 dB | no (MJPEG used only for stills) | no |
 | GIF | read by `video-gif-edit` | same | yes, from video: 852x480, 12.5 fps, 3.0 s | same |
-| H.264 in MP4, MOV, M4V, 3GP | `video-frames`, split, merge, WebM and MKV output: **refused** (no decoder). Convert video to MP4, MOV, M4V: yes via `avconvert`, 100 dB | yes in every tool: 100 dB | yes, MP4, MOV, M4V through `avconvert` presets, H.264 + AAC | yes, `h264_videotoolbox`, all settings |
+| H.264 in MP4, MOV, M4V, 3GP | `video-frames`, merge, WebM and MKV output: **refused** (no decoder; the message names H.264 and FFmpeg). Split to MP4, MOV, M4V: yes via `avconvert` (parts bit-identical, 99 dB). Convert video to MP4, MOV, M4V: yes via `avconvert`, 100 dB | yes in every tool: 100 dB | yes, MP4, MOV, M4V through `avconvert` presets, H.264 + AAC | yes, `h264_videotoolbox`, all settings |
 | H.264 in MKV | refused | yes: 100 dB | MKV output refused | yes: H.264 + AAC |
 | HEVC in MP4 (hvc1) | Convert video only, via `avconvert`: 28.0 dB, 2,781 kbps | yes: 100 dB | HEVC out: presets only (`hevc-*`): 28.1 dB, 7,536 kbps from the test clip | same (no FFmpeg HEVC route) |
 | MPEG-4 Part 2 in MP4, AVI | Convert video only: 29.5 dB | yes: 100 dB | not written | not written |
@@ -147,7 +147,7 @@ measure the re-encode, not the decoder. Decoder exactness is the 100 dB rows
 | VP9 source to WebM | VP9 + Opus, 5,556 kbps, 38.96 dB, SSIM 0.943, 3.01 s | same |
 | VP9 source to MKV | VP9 + Opus, same figures | same |
 | VP9 source to GIF | GIF, 852x480, 12.5 fps | same |
-| VP9 source to MP4, MOV, M4V | **refused** (Apple's converter does not read WebM) | H.264 + AAC, 6,102 kbps, 35.1 dB, SSIM 0.859 (works after the routing fix) |
+| VP9 source to MP4, MOV, M4V | H.264 + AAC through a temporary Motion JPEG movie (v1.0 audit): 640x360 source 27.5 dB (min) / 27.8 dB (mean) against the source at the default preset, noisy test clip | H.264 + AAC, 6,102 kbps, 35.1 dB, SSIM 0.859 (works after the routing fix) |
 | H.264 source to MP4, MOV, M4V | H.264 + AAC, 5,063 kbps, 100 dB (no re-encode at 720p) | same (still Apple's converter) |
 | H.264 source to MKV | refused | H.264 + AAC, 6,072 kbps, 35.7 dB |
 | H.264 source to WebM | refused | VP9 + Opus, 3,371 kbps, 39.6 dB |
@@ -182,7 +182,9 @@ MP4 output on a **default Mac** (Apple's converter):
 | --- | --- |
 | `preset` | 480p gives 640x360 at 2,776 kbps; 720p, 1080p and best leave a 720p clip unchanged (5,063 kbps, 100 dB); medium 568x320 at 876 kbps; small 224x128, 15 fps, 159 kbps |
 | `start`, `end` | 1.0 to 2.0 s gives 1.00 s, 30 frames, 100 dB |
-| `quality`, `video_bitrate`, `fps`, `mute`, `crop`, `rotate`, `flip`, `aspect` | refused with: "This computer saves MP4 with its own video engine, which can't apply those settings. Save as WebM or MKV..." |
+| `quality`, `video_bitrate`, `fps`, `mute`, `crop`, `rotate`, `flip`, `aspect` on an **MP4, MOV or M4V source** | refused with: "This computer saves MP4 with its own video engine, which can't apply those settings. Save as WebM or MKV..." (the engine cannot decode H.264, so it cannot apply them to it) |
+| `fps`, `mute`, `crop`, `rotate`, `flip`, `aspect`, `start`, `end` on a **WebM, MKV or AVI source** (v1.0 audit) | apply, measured: crop 10/20/30/40 on 640x360 gives 580x320; rotate 90 gives 360x640; aspect 1:1 crop gives 360x360; fps 10 gives 30 frames from 3 s; mute leaves no audio stream; flip horizontal mirrors the picture; 1 to 2 s gives 1.0 s |
+| `quality`, `video_bitrate` on a WebM, MKV or AVI source | refused: "...Apple's video converter, which has no quality or bitrate setting for this file. Choose a size preset instead, save as WebM or MKV, or install FFmpeg." Apple's converter takes a size preset only; nothing in Filewirl can make it apply a rate |
 
 MP4 output **with FFmpeg** (`h264_videotoolbox`): `quality` smaller 1,524 kbps
 (31.4 dB); `video_bitrate` 1,000 gives 1,228 kbps total (about +10% video);
@@ -193,8 +195,8 @@ MP4 output **with FFmpeg** (`h264_videotoolbox`): `quality` smaller 1,524 kbps
 
 | Tool | Default Mac | With FFmpeg |
 | --- | --- | --- |
-| `video-split` | WebM: 3 parts of 1.01 s from 3.01 s. MP4: refused | MP4 works |
-| `video-merge` | two VP9: 6.01 s, VP9 + Opus. Two MP4: refused | MP4 works |
+| `video-split` | WebM: 3 parts of 1.01 s from 3.01 s. **MP4, MOV, M4V (v1.0 audit): works** through `avconvert --start/--duration`: a 2 s H.264 clip in 1 s parts gives two parts of 25 frames, pixel-identical to the source (99 dB); a WebM source goes through the temporary Motion JPEG movie first (3 parts of 1.0 s, 30 frames each, 27.5 dB, noisy clip) | MP4 works |
+| `video-merge` | two VP9: 6.01 s, VP9 + Opus. **MP4 from WebM, MKV or AVI inputs (v1.0 audit): works** (two 3 s clips give one 6.0 s H.264 + AAC file). **MP4 from H.264 inputs: refused** by design: joining needs a decoder, Apple's converter converts one file at a time, and the engine has no H.264 decoder. The message says "uses H.264 ... Install FFmpeg" | MP4 works |
 | `video-frames` | JPG and PNG, 1 picture; 2 per second gives 6 pictures; start 1 s works. VP9 sources only | all codecs |
 | `video-audio` | 18 of 18 | 18 of 18 |
 | `video-mute` | MP4, MOV, M4V, 3GP, WebM, MKV: audio stream gone, picture 100 dB identical. AVI refused (not in the tool's inputs) | same |
@@ -238,7 +240,7 @@ MP4 output **with FFmpeg** (`h264_videotoolbox`): `quality` smaller 1,524 kbps
 
 ## Defects found
 
-Fixed in this branch, with tests (`cargo test -p filewirl-core`):
+Fixed before the v1.0 audit, with tests (`cargo test -p filewirl-core`):
 
 1. **AAC priming not removed.** M4A and MP4 AAC decoded about 40 to 66 ms too
    long with leading silence (2,112 frames after Apple's encoder, 1,024 after
@@ -258,39 +260,133 @@ Fixed in this branch, with tests (`cargo test -p filewirl-core`):
    AAC, 35.1 dB).
 5. The `channels` setting's comment said 1 or 2; the code accepts 1 to 8.
 
+Fixed in the v1.0 audit (this branch), each with a test that fails without the fix:
+
+6. **WebM, MKV, AVI to MP4, MOV, M4V on a default Mac was refused.** Now the
+   engine writes a temporary Motion JPEG and PCM movie beside the output (applying
+   trim, crop, rotate, flip, shape, frame rate and mute), Apple's converter saves
+   it as H.264 + AAC, and the temporary file is removed. Measured on this Mac with
+   no FFmpeg: WebM, MKV (copy of the same streams) and MJPEG AVI all gave H.264 +
+   AAC of the source's size and length (3.0 s, 640x360, 30 fps) in about 2.3 s for
+   3 s of 640x360 noise. **Cost:** the temporary movie is large: 7.2 MB for those
+   3 s (about 2.4 MB per second of 640x360 noise, roughly 0.35 bytes per pixel; plain
+   footage is smaller). Pictures larger than the 1080p presets are reduced to
+   1080 first so a 4K source does not need four times the space. Filewirl checks
+   free space in the destination folder first (estimate: 0.4 bytes per pixel per
+   frame plus 200 kB per second, plus 1 GB spare) and refuses with the figures
+   instead of failing partway. About 1 to 1.5 GB per minute at 1080p, 30 fps.
+7. **MP4, MOV, M4V split on a default Mac was refused** ("Choose a video format
+   this computer can write"). Now it uses Apple's converter for each part
+   (`--start`, `--duration`), from the source directly or from the temporary movie.
+   **Merge to MP4 from WebM, MKV, AVI works** through the engine; merge of H.264
+   inputs on a default Mac stays impossible (no decoder anywhere in Filewirl for
+   it) and now says so, naming H.264 and FFmpeg, instead of the generic message.
+8. **The HEVC error blamed the file.** Apple's converter reports "invalid
+   configuration (preset name ...)" for a healthy HEVC file whose sample tag is
+   `hev1`, and Filewirl turned that into "This file couldn't be processed. It may be
+   damaged." Now: the message names the tag ("stored with the sample tag hev1, which
+   Apple's converter on this Mac does not open (it opens hvc1). The file is not
+   necessarily damaged"), says what to do (install FFmpeg, or re-save with
+   `-tag:v hvc1`), and still includes Apple's own words. For any other refusal by
+   Apple's converter it names the codec tag and the preset and says this does not
+   prove the file is damaged. With an FFmpeg installed Filewirl no longer stops: it
+   hands that file to the FFmpeg route, verified below (hev1 and hvc1 both convert).
+9. **Opus `bitrate` overshoot.** libopus's default unconstrained VBR gave 49.9 kbps
+   for a request of 32 (+56%) on a 10 s tone and noise test file. Filewirl now
+   writes Opus with constrained VBR (`-vbr constrained`): requests of 32, 64, 128
+   and 256 kbps measured 33.0, 65.4, 130.0 and 258.5 kbps (all within +3.1%) on that
+   file, and 26.2, 65.3, 129.8, 258.6 on white noise (white noise is cheap at the
+   lowest rate, so it comes in under).
+10. **`video_bitrate` overshoot with an FFmpeg.** On noisy 640x360 footage,
+    VideoToolbox gave 879 kbps for a request of 300 (+193%) and 3,545 for 3,000;
+    libx264 gave 374 and 4,356 on Debian 12. Filewirl now caps VideoToolbox at the
+    target up to 1,500 kbps and at one and a half times it above (a tight cap
+    starves the picture above that: 30% under at 3,000) and gives libx264 a cap at
+    one and a half times the target with a two-second buffer (a one-second buffer
+    at exactly the target undershot: 110 kbps for 300). Measured after:
+    VideoToolbox 287 and 3,043 kbps, libx264 (Debian 12 FFmpeg) 299 and 3,484
+    kbps (300 and 3,000 requested). One clip, one resolution: other footage will land
+    differently, so the request remains a target, not a guarantee.
+11. **Vorbis decoded to a 24-bit WAV from Matroska** (a container may declare a
+    bit depth; lossy codecs have none). Vorbis, AAC, MP3, MP2, MP1 and Opus now always
+    give 16-bit. Same fix for defect 14 below.
+
+Investigated and **not a Filewirl defect**:
+
+12. **"Vorbis second channel wrong."** Earlier this audit reported that a stereo
+    Ogg Vorbis written by FFmpeg's experimental native encoder decoded with a wrong
+    second channel (12.1 dB). Re-measured against the reference decoder (libvorbis
+    through `oggdec`, Debian 12 container): **Filewirl matches libvorbis on both
+    channels (85.4 dB on that file)**; PyAV's FFmpeg decoder is the one that
+    differs on the second channel (7.3 dB against libvorbis). FFmpeg's native Vorbis
+    *encoder* also writes a poor second channel (9 to 11 dB against the original
+    whichever decoder reads it). For a normal libvorbis stereo file (440 Hz left,
+    660 Hz right, `crates/core/tests/fixtures/vorbis`): Filewirl's Ogg decode is
+    16-bit, 88,200 frames, and matches libvorbis to 77.3 and 77.4 dB on the two
+    channels; the Matroska copy matches to 74.0 and 74.1 dB. The one measured
+    difference is length: the Matroska copy reads 88,640 frames (440 more, 10 ms)
+    where FFmpeg reads 88,200, because Filewirl's Matroska reader gives Vorbis no
+    end trim. The engine's own FFmpeg decoder (used when Filewirl's reader cannot
+    open a file) has the second-channel problem for streams from FFmpeg's experimental encoder.
+
 Found and not fixed:
 
-6. **WebM, MKV, AVI to MP4, MOV, M4V on a default Mac is refused** ("the system
-   video engine reads MP4, MOV and M4V"). A route exists: the engine writes
-   MJPEG and PCM into a temporary MOV, `avconvert` makes the MP4. Tried by hand:
-   VP9 to H.264 + AAC 1280x720, 3.0 s, PSNR 27.4 dB against the source at the
-   720p preset. Not built; it is new behaviour and needs a decision on the large
-   temporary file (22.8 MB for 3 s).
-7. **MP4, MOV, M4V conversion of H.264 at or below the preset size does not
-   re-encode** (output 5,063 kbps from a 5,063 kbps source, identical pixels).
-   "Compress" on a 720p clip with the default 1080p preset therefore saves
-   nothing and says nothing. Smaller presets do compress.
-8. **Video settings unavailable for MP4 on a default Mac**: `quality`,
-   `video_bitrate`, `fps`, `mute`, `crop`, `rotate`, `flip`, `aspect`. Refused
-   with a clear message; WebM, MKV and GIF accept them.
-9. **Split and merge of H.264 MP4 need an installed FFmpeg on macOS.**
-10. **Ogg Vorbis written by FFmpeg's experimental native encoder decodes with a
-    wrong second channel** (12.1 dB; the first channel is exact). The engine's
-    libavcodec and PyAV agree with each other (80.2 dB); Vorbis from the reference
-    encoder (libvorbis) decodes correctly (84.8 dB). Cause not found (the
-    symphonia Vorbis decoder or that encoder's stream); no fix made.
-11. **`video_bitrate` is a target with large overshoot at low rates** on hard
-    material (+70% at 300 kbps). Opus `bitrate` overshoots by 10 to 55%.
-12. An HEVC file tagged `hev1` (not `hvc1`) makes `avconvert` fail, and the
-    message says the file "may be damaged". The file is fine; Apple's converter
-    does not open that tag. Seen while generating samples.
-13. `video-gif-edit` accepts and ignores a `preset` setting (it takes `size`).
-14. AAC audio from MKV is written as 24-bit WAV, from MP4 as 16-bit.
+13. **MP4, MOV, M4V conversion of H.264 at or below the preset size does not
+    re-encode** (output 5,063 kbps from a 5,063 kbps source, identical pixels).
+    "Compress" on a 720p clip with the default 1080p preset therefore saves
+    nothing and says nothing. Smaller presets do compress. Parts made by split are
+    bit-identical for the same reason.
+14. `video-gif-edit` accepts and ignores a `preset` setting (it takes `size`).
+15. **Vorbis from Matroska is 10 ms too long** (defect 12). Not fixed: it needs an
+    end trim that Filewirl's pinned Matroska reader (symphonia 0.6.1) does not give.
+16. **Merge of H.264 MP4 on a default Mac, and `quality` / `video_bitrate` on MP4
+    from a WebM, MKV or AVI there**: not possible without an installed FFmpeg;
+    both refuse with the reason and the way forward.
+
+## H.264 input: what really happens
+
+Test clips: `crates/core/tests/fixtures/codecs/h264-aac.mp4` (made with Apple's
+VideoToolbox H.264 and FFmpeg's AAC, synthetic picture and tone), plus clips written
+here with PyAV's x264 and x265 (test fixtures only, nothing is committed or shipped
+from them). All tools run on this Mac (macOS 27.2.1, arm64) with the open engine and
+no FFmpeg; "with FFmpeg" is the project's internal extended engine on the PATH as
+`ffmpeg`, which stands in for an installed FFmpeg (it has `h264_videotoolbox`, not x264).
+
+| Tool, H.264 MP4 in | Default Mac (open engine, no FFmpeg) | With FFmpeg |
+| --- | --- | --- |
+| `video-convert` to MP4, MOV, M4V | works through Apple's converter | works through FFmpeg when settings are used |
+| `video-convert` with crop, rotate, fps, mute, quality, bitrate | refused: the open engine cannot decode H.264 | works: measured below |
+| `video-convert` to WebM, MKV | refused: "uses H.264, which Filewirl's open media engine doesn't include ... install FFmpeg" | works |
+| `video-frames` | refused with the same message | works (PNG of the right size) |
+| `video-split` to MP4 | works (Apple's converter): 2 parts of 25 frames, 99 dB | works: 3 parts of 1.0 s |
+| `video-merge` to MP4 | refused, naming H.264 and FFmpeg | works: 2 s plus 3 s gives 5.01 s |
+| `video-mute`, `video-audio` | work (no re-encode; AAC decoded by Filewirl) | work |
+
+MP4 settings with an FFmpeg (macOS `h264_videotoolbox`, 1280x720 H.264 MP4 in): `quality`
+smaller 411,908 bytes against high 927,334 on noisy 640x360 footage; `video_bitrate`
+300 gives 289 kbps and 3,000 gives 3,051 kbps; `fps` 10 gives 30 frames from 3 s;
+`mute` removes the audio stream; `crop` 10/20/30/40 gives 1220x680; `rotate` 90 gives
+720x1280; `start` 1 to `end` 2 gives 1.0 s. Measured by PyAV on the written files.
+
+## Codec routes by platform: what is verified
+
+| Route | Verified where | What was verified | Not verified |
+| --- | --- | --- | --- |
+| macOS `avconvert`, `afconvert`, VideoToolbox | this Mac, physical | everything in the tables above | Intel Mac; other macOS versions; whether hardware encoding was used for `avconvert` |
+| macOS with an installed FFmpeg | this Mac, internal extended engine as `ffmpeg` | the MP4 settings, split, merge, HEVC `hvc1` and `hev1` rows above | a real Homebrew FFmpeg (its encoders and options differ: x264 instead of VideoToolbox) |
+| Linux: no system codec | Debian 12 container (aarch64) and GitHub Actions Ubuntu 24.04 | the open engine refuses H.264 and HEVC with the message that names the codec and tells the person to install FFmpeg (CI: `codec_tests` with `FILEWIRL_SYSTEM_FFMPEG=off`) | none in the open engine |
+| Linux with the distribution's FFmpeg (`apt install ffmpeg`, with libx264) | Debian 12 container with Debian's FFmpeg, aarch64; CI Ubuntu 24.04 with FFmpeg 6.1.1 (`FILEWIRL_REQUIRE_CODEC_ROUTES=h264,hevc`, 5 tests pass) | MP4 quality, bitrate, fps, mute, crop, rotate, start and end; split and merge; H.264 and HEVC (`hvc1` and `hev1`) input, all measured by PyAV | x86_64; other distributions' FFmpeg builds |
+| Windows Media Foundation | GitHub Actions `windows-latest`, run 49323451618, FFmpeg switched off (`FILEWIRL_SYSTEM_FFMPEG=off`), `FILEWIRL_REQUIRE_CODEC_ROUTES=h264` | 5 `codec_tests` pass: H.264 phone video is decoded by Windows and converted, split and joined through the bundled engine; the engine's `h264_mf` and `aac_mf` wrappers are in the open build | HEVC (needs Microsoft's HEVC Video Extensions; not required in CI, so not proven); a physical Windows machine; Windows on ARM; the pixel and audio quality of the output (CI checks that it decodes and has the right size, not a PSNR) |
+| Windows with an installed FFmpeg | not run | | everything |
+
+On Windows and Linux the audio and video tables in this page are not re-run: the
+columns marked "not run here" above stay so, except for what this table lists.
+H.264 input was *not* separately verified on Windows beyond the CI result above.
 
 ## Not verified here
 
-- Windows (Media Foundation H.264, HEVC, AAC; `h264_mf`, `aac_mf`) and Linux:
-  **not run here**, every column marked so.
+- Windows and Linux audio and video tables: **not run here** (columns marked so);
+  the codec routes that were run are in "Codec routes by platform".
 - HE-AAC, AC-3, MPEG-2 and AV1 audio and video: no samples could be made.
 - Real camera and phone files (rotation metadata, variable frame rate, 10-bit
   HDR): only generated clips were used.
