@@ -29,7 +29,7 @@ const axe = async (page, where) => {
   assert.deepEqual(found.map((v) => v.id), [], `${where}: ${JSON.stringify(found.map((v) => v.nodes.map((n) => n.target)))}`);
 };
 
-const doubles = ({ handoff }) => {
+const doubles = ({ handoff, real = 3, loadFails = false, runFails = false }) => {
   const slot = (id, title, kind) => ({ id, title, detail: `${title} detail`, operation: kind ? { kind } : null });
   try { localStorage.setItem("filewirl-welcomed-v1", "yes"); } catch {}
   window.__calls = [];
@@ -41,12 +41,16 @@ const doubles = ({ handoff }) => {
     unregisterCallback: () => {},
     invoke: async (command, args) => {
       window.__calls.push([command, args]);
-      if (command === "wirl_load")
-        return { names: ["Ünïcode photo — a very long name that has to wrap inside the hub.png"], count: 1, working: false, slots: [
-          slot("image.webp", "WebP", "image"), slot("image.compress", "Compress…", "studio"), slot("image.jpeg", "JPEG", "image"),
-          slot("", "", null), slot("", "", null), slot("more", "More tools", "more_tools"),
-        ] };
-      if (command === "wirl_run") return new Promise((r) => (window.__finish = r));
+      if (command === "wirl_load") {
+        if (loadFails) throw "The files could not be read.";
+        // `real` actions, then blanks, then More tools in the last position, as the native side sends them.
+        const all = [slot("image.webp", "WebP", "image"), slot("image.compress", "Compress…", "studio"), slot("image.jpeg", "JPEG", "image"), slot("image.pdf", "Make PDF", "image"), slot("image.resize", "Resize…", "studio")];
+        const slots = all.slice(0, real);
+        while (slots.length < 5) slots.push(slot("", "", null));
+        slots.push(slot("more", "More tools", "more_tools"));
+        return { names: ["Ünïcode photo — a very long name that has to wrap inside the hub.png"], count: 1, working: false, slots };
+      }
+      if (command === "wirl_run") return runFails ? Promise.reject("The disk is full.") : new Promise((r) => (window.__finish = r));
       if (command === "subscribe_handoff") { window.__channels.handoff = args.updates; return null; }
       if (command === "accept_handoff") return handoff;
       if (command === "selection") return { files: [], smoke: false, checksum: false, host_settings: false };
@@ -107,6 +111,84 @@ try {
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(() => window.__calls.at(-1)[0]), "wirl_close");
     assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  // The ring divides itself between however many real actions there are, from
+  // one (only More tools) to six, with every label visible and none under the hub.
+  for (const theme of ["light", "dark"])
+    for (const real of [0, 1, 2, 4, 5]) {
+      const context = await browser.newContext({ viewport: { width: 420, height: 420 }, deviceScaleFactor: 2, colorScheme: theme, reducedMotion: "reduce" });
+      await context.addInitScript(doubles, { handoff: null, real });
+      const page = await context.newPage();
+      await page.goto(`${base}/wirl.html`);
+      await page.getByRole("menuitem", { name: "More tools" }).waitFor();
+      const n = real + 1;
+      const items = page.getByRole("menuitem");
+      assert.equal(await items.count(), n, `${real} actions plus More tools`);
+      // The wedges together cover the ring: each spans 360 / n degrees (a lone one is the full ring).
+      const spans = await page.locator(".seg .shape").evaluateAll((list) => list.map((p) => p.getBBox().width * p.getBBox().height));
+      assert.ok(spans.every((a) => a > 1000), "every wedge has area");
+      if (n > 1) {
+        const dir = await page.locator(".seg .label").evaluateAll((list) => list.map((t) => { const b = t.getBBox(); return Math.atan2(b.x + b.width / 2 - 210, 210 - (b.y + b.height / 2)) * 180 / Math.PI; }));
+        dir.forEach((deg, j) => {
+          const want = (j * 360) / n, diff = Math.abs((((deg - want) % 360) + 540) % 360 - 180);
+          assert.ok(diff < 4, `label ${j} of ${n} sits in the middle of its wedge (${deg.toFixed(1)} vs ${want})`);
+        });
+      }
+      // Every label lies in the band outside the hub (radius 86 units around the centre), never beneath it.
+      const radii = await page.locator(".seg .label").evaluateAll((list) => list.map((t) => { const b = t.getBBox(); return Math.hypot(b.x + b.width / 2 - 210, b.y + b.height / 2 - 210); }));
+      assert.ok(radii.every((r) => r > 90), `labels must clear the hub: ${radii.map((r) => r.toFixed(0))}`);
+      const visible = await page.locator(".seg .label").evaluateAll((list) => list.map((t) => { const r = t.getBoundingClientRect(); const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!e?.closest(".seg"); }));
+      assert.ok(visible.every(Boolean), "no label is covered by the hub");
+      // Number keys follow the visible order; the last visible one is More tools.
+      await page.keyboard.press(String(n));
+      assert.deepEqual(await page.evaluate(() => window.__calls.at(-1)[0]), "wirl_open_studio");
+      await axe(page, `wirl ring of ${n} ${theme}`);
+      await context.close();
+    }
+
+  // When an action fails the ring comes back with the reason, and the keyboard still works.
+  {
+    const context = await browser.newContext({ viewport: { width: 420, height: 420 }, reducedMotion: "reduce" });
+    await context.addInitScript(doubles, { handoff: null, runFails: true });
+    const page = await context.newPage(), errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(`${base}/wirl.html`);
+    await page.getByRole("menuitem", { name: "WebP" }).waitFor();
+    await page.keyboard.press("1");
+    await page.getByRole("alert").filter({ hasText: "The disk is full." }).waitFor();
+    assert.equal(await page.getByRole("menuitem").count(), 4, "ring is back after a failure");
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "WebP", "focus returns to the action that failed");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.evaluate(() => window.__calls.at(-1)[0]), "wirl_close");
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+  // Unreadable files: the page says so and still offers Studio.
+  {
+    const context = await browser.newContext({ viewport: { width: 420, height: 420 }, reducedMotion: "reduce" });
+    await context.addInitScript(doubles, { handoff: null, loadFails: true });
+    const page = await context.newPage();
+    await page.goto(`${base}/wirl.html`);
+    await page.getByRole("alert").filter({ hasText: "The files could not be read." }).waitFor();
+    await page.getByRole("menuitem", { name: "More tools" }).waitFor();
+    await page.getByText("Files not read").waitFor();
+    await axe(page, "wirl unreadable");
+    await context.close();
+  }
+  // A cancelled run says Stopped and keeps what finished; Hide leaves the run going.
+  {
+    const context = await browser.newContext({ viewport: { width: 420, height: 420 }, reducedMotion: "reduce" });
+    await context.addInitScript(doubles, { handoff: null });
+    const page = await context.newPage();
+    await page.goto(`${base}/wirl.html`);
+    await page.getByRole("menuitem", { name: "WebP" }).waitFor();
+    await page.keyboard.press("1");
+    await page.getByRole("button", { name: "Hide" }).click();
+    assert.equal(await page.evaluate(() => window.__calls.at(-1)[0]), "wirl_close");
+    await page.evaluate(() => window.__finish({ names: ["a.webp"], made: 1, failures: [], cancelled: true }));
+    await page.getByText("Stopped. 1 ready.").waitFor();
     await context.close();
   }
 

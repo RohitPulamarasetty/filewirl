@@ -95,7 +95,9 @@
     const [x0, y0] = polar(INNER, a0), [x1, y1] = polar(OUTER, a0), [x2, y2] = polar(OUTER, a1), [x3, y3] = polar(INNER, a1);
     return `M${x0} ${y0}L${x1} ${y1}A${OUTER} ${OUTER} 0 0 1 ${x2} ${y2}L${x3} ${y3}A${INNER} ${INNER} 0 0 0 ${x0} ${y0}Z`;
   };
-  const anchor = (j: number, n: number) => polar(n === 1 ? 0 : LABEL, (j * 360) / n);
+  // A lone action fills the whole ring, so its label sits at the top of the
+  // band, outside the hub. (At the centre it was hidden behind the hub.)
+  const anchor = (j: number, n: number) => polar(LABEL, n === 1 ? 0 : (j * 360) / n);
   const ticks = Array.from({ length: 72 }, (_, n) => {
     const major = n % 6 === 0;
     const [x0, y0] = polar(major ? 199 : 201, n * 5), [x1, y1] = polar(206, n * 5);

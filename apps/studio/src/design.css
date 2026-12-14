@@ -274,7 +274,8 @@ h2 {
 .studio input[type="range"] {
   appearance: none;
   -webkit-appearance: none;
-  height: 22px;
+  /* WCAG 2.2 target size: at least 24 px tall. */
+  height: 24px;
   background: transparent;
   cursor: pointer;
   min-width: 60px;

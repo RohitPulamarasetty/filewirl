@@ -717,6 +717,48 @@ mod tests {
     }
 
     #[test]
+    fn the_wheel_never_leaves_the_work_area() {
+        // A taskbar at the top, a monitor to the right and one above, fractional scales.
+        for area in [
+            (0., 0., 1920., 1040.),
+            (0., 40., 1920., 1040.),
+            (1920., 0., 2560., 1400.),
+            (-1280., -1024., 1280., 984.),
+            (0., 0., 640., 360.),
+            (0., 0., 420., 420.),
+        ] {
+            for scale in [1., 1.25, 1.5, 1.75, 2., 3.] {
+                for fx in [-0.5, 0., 0.01, 0.5, 0.99, 1., 1.5] {
+                    for fy in [-0.5, 0., 0.01, 0.5, 0.99, 1., 1.5] {
+                        let cursor = (area.0 + area.2 * fx, area.1 + area.3 * fy);
+                        let (x, y, side) = place(cursor, area, scale);
+                        let (x, y, side) = (f64::from(x), f64::from(y), f64::from(side));
+                        assert!(side <= area.2 && side <= area.3, "{area:?} {scale}");
+                        assert!(
+                            x >= area.0 && x + side <= area.0 + area.2,
+                            "{area:?} {cursor:?} {scale}"
+                        );
+                        assert!(
+                            y >= area.1 && y + side <= area.1 + area.3,
+                            "{area:?} {cursor:?} {scale}"
+                        );
+                    }
+                }
+            }
+        }
+        // A cursor inside the screen, away from the edges, is centred under the wheel.
+        assert_eq!(
+            place((1000., 600.), (0., 0., 1920., 1080.), 1.25),
+            (738, 338, 525)
+        );
+        // A cursor past the edge (the gap between two monitors) is pulled to the nearest one.
+        assert_eq!(
+            place((2500., 500.), (0., 0., 1920., 1080.), 1.),
+            (1500, 290, 420)
+        );
+    }
+
+    #[test]
     fn hand_off_routes_by_tool_and_keeps_order() {
         let paths: Vec<PathBuf> = ["/b.png", "/a.png", "/z.pdf", "/n.docx"]
             .map(PathBuf::from)
