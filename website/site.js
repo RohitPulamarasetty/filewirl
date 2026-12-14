@@ -84,7 +84,9 @@ const release = (() => {
     if (/linux|cros|x11/i.test(ua + agent)) return "linux";
     return null;
   };
-  const megabytes = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  // Decimal megabytes (1 MB = 1,000,000 bytes), the unit macOS Finder and the
+  // GitHub release asset list use. The download page says so beside the sizes.
+  const megabytes = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
   const data = fetch("downloads.json")
     .then((r) => {
       if (!r.ok) throw Error();
