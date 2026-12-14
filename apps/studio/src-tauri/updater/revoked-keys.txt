@@ -1,0 +1,4 @@
+# Update public keys this build must refuse, one per line: the second line of
+# the .pub file (the long base64 string, not the comment line). Lines starting
+# with # are ignored. Empty today: no key has been revoked.
+# See docs/updates.md, "Key rotation and revocation".

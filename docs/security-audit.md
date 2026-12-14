@@ -44,7 +44,7 @@ Apple's media converter).
 | S-08 | Install script | Low | Redirects were not limited to HTTPS | fixed |
 | S-09 | Updater | Low | The folder holding downloads and the install helper used the default mode | fixed |
 | S-10 | Updater | Low | On Linux `curl` was found through `PATH` | fixed |
-| S-11 | Updater | Info | One signing key, no revocation or rotation path | open |
+| S-11 | Updater | Info | One signing key, no revocation or rotation path | fixed (keyring; procedure in docs/updates.md) |
 | S-12 | Updater | Info | The update feed is unsigned; its only trusted part is each archive's signature | accepted |
 | S-13 | Archives | Medium | A hostile archive can expand to 64 GiB before it is refused | fixed (free-space check) |
 | S-14 | Parsers | Low | YAML parsing uses an unmaintained C-derived library in the worker | accepted |
@@ -204,7 +204,9 @@ steps; and published SHA-256 values come from GitHub's own record of the
 uploaded assets. Pinning `pillow` with a hash would need a requirements file;
 left to the owner. Accepted.
 
-### S-11 One update key, no revocation or rotation (open)
+### S-11 One update key, no revocation or rotation (fixed)
+
+Fixed 14 December 2026: Studio now reads a keyring (current key, successor slot, revocation list) and the procedure is in `docs/updates.md`, "Key rotation and revocation". The text below is the finding as first written.
 
 `apps/studio/src-tauri/updater/filewirl-update.pub` is compiled into every
 build. If the private key (the `UPDATE_SIGNING_KEY` secret) leaks, an attacker
