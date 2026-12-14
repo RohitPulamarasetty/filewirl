@@ -136,7 +136,7 @@ try {
               if (!visible(el)) continue;
               const r = el.getBoundingClientRect();
               // Pointer targets: WCAG 2.2 minimum is 24 × 24 CSS px (inline text links are exempt).
-              if ((r.width * zoom < 23.5 || r.height * zoom < 23.5) && !(el.tagName === "A" && getComputedStyle(el).display === "inline") && el.type !== "range" && el.type !== "checkbox" && el.type !== "radio")
+              if ((r.width * zoom < 23.5 || r.height * zoom < 23.5) && !(el.tagName === "A" && getComputedStyle(el).display === "inline") && el.type !== "checkbox" && el.type !== "radio")
                 issues.push(`small target ${Math.round(r.width * zoom)}×${Math.round(r.height * zoom)} “${name(el)}”`);
               // Controls in a sideways-scrolling strip are reachable by scrolling.
               const scroller = (() => { for (let p = el.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if ((o === "auto" || o === "scroll") && p.scrollWidth > p.clientWidth) return true; } return false; })();

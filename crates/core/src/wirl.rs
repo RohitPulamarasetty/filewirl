@@ -811,6 +811,77 @@ mod tests {
     }
 
     #[test]
+    fn recommendations_rank_by_file_type_and_count() {
+        let can = everything();
+        // One photo: shrink it or change its format first. PNG and Crop lose to the five better fits.
+        assert_eq!(
+            ids(&["jpeg"], &can),
+            [
+                "image.compress",
+                "image.webp",
+                "image.resize",
+                "image.pdf",
+                "image.rotate",
+                "more"
+            ]
+        );
+        // Several photos: one PDF, then compress, then combine.
+        assert_eq!(
+            &ids(&["jpeg", "jpeg", "jpeg"], &can)[..3],
+            ["image.pdf", "image.compress", "image.combine"]
+        );
+        // Several mixed image formats still work as a set.
+        let mixed_images = ids(&["png", "jpeg", "webp"], &can);
+        assert_eq!(mixed_images[0], "image.pdf");
+        assert!(mixed_images.contains(&"image.combine"));
+        // Mixed families (images with PDFs, documents with audio) only offer a ZIP and Studio.
+        for selection in [
+            &["png", "pdf"][..],
+            &["jpeg", "docx", "mp3"],
+            &["pdf", "csv"],
+        ] {
+            assert_eq!(
+                ids(selection, &can),
+                ["files.zip", "", "", "", "", "more"],
+                "{selection:?}"
+            );
+        }
+        // Unknown formats are zipped or handed to Studio, never guessed at.
+        assert_eq!(
+            ids(&["unknown"], &can),
+            ["files.zip", "", "", "", "", "more"]
+        );
+    }
+
+    #[test]
+    fn never_more_than_five_actions_and_always_a_studio_route() {
+        let can = everything();
+        for formats in [
+            &["jpeg"][..],
+            &["png", "png"],
+            &["heif"],
+            &["svg", "svg"],
+            &["pdf"],
+            &["pdf", "pdf", "pdf"],
+            &["docx", "docx"],
+            &["xlsx"],
+            &["wav"],
+            &["mp4", "mov"],
+            &["zip"],
+            &["png", "pdf"],
+        ] {
+            let slots = wirl_slots(&files(formats), &can);
+            let real = slots[..5].iter().filter(|s| s.operation.is_some()).count();
+            assert!(real <= 5, "{formats:?}");
+            assert_eq!(slots[5].operation, Some(WirlOperation::MoreTools));
+            // The visible wheel keeps the worker's order: actions first, blanks after.
+            let blanks = slots[..5].iter().filter(|s| s.operation.is_none()).count();
+            assert_eq!(real + blanks, 5);
+            assert!(slots[..real].iter().all(|s| s.operation.is_some()));
+        }
+    }
+
+    #[test]
     fn missing_encoders_remove_actions() {
         let bare = WirlCapabilities {
             audio_outputs: vec!["wav", "flac"],
