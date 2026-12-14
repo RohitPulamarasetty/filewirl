@@ -55,7 +55,7 @@ run)
     opensuse/*) boot='zypper -q --non-interactive install python3 python3-pip python3-virtualenv >/dev/null' ;;
     *) echo "no bootstrap for $image" >&2; exit 2 ;;
   esac
-  libs='pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography python-docx==1.2.0'
+  libs='pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography python-docx==1.2.0 python-pptx==1.0.2'
   docker run --rm -v "$PWD":/src:ro -v "$OUT":/engine:ro \
     -e FILEWIRL_MEDIA_PROFILE=open -e PYTHONDONTWRITEBYTECODE=1 "$image" bash -ec "
       $boot

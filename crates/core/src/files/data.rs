@@ -556,7 +556,10 @@ fn read_value(path: &Path, delimiter: Option<u8>) -> Result<(Value, String), Err
             display_name(path)
         )));
     }
-    Ok((parse_with(&read_bounded(path)?, &format, delimiter)?, format))
+    Ok((
+        parse_with(&read_bounded(path)?, &format, delimiter)?,
+        format,
+    ))
 }
 
 pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
