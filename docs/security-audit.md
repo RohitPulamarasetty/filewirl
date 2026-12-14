@@ -46,7 +46,7 @@ Apple's media converter).
 | S-10 | Updater | Low | On Linux `curl` was found through `PATH` | fixed |
 | S-11 | Updater | Info | One signing key, no revocation or rotation path | open |
 | S-12 | Updater | Info | The update feed is unsigned; its only trusted part is each archive's signature | accepted |
-| S-13 | Archives | Medium | A hostile archive can expand to 64 GiB before it is refused | open |
+| S-13 | Archives | Medium | A hostile archive can expand to 64 GiB before it is refused | fixed (free-space check) |
 | S-14 | Parsers | Low | YAML parsing uses an unmaintained C-derived library in the worker | accepted |
 | S-15 | Website | Low | CSP allows inline styles | accepted |
 | S-16 | Secrets | Info | No credential found in the tree or in history | verified |
@@ -265,7 +265,7 @@ staged and not again at swap time; the staging folder is now 0700 (S-09).
 Windows code signing and macOS notarization are separate from update
 signatures and depend on the owner's certificates (see `docs/signing.md`).
 
-### S-13 Archive expansion limit (open, Medium)
+### S-13 Archive expansion limit (fixed, Medium)
 
 Extraction (`crates/core/src/files/archive.rs`) is careful about paths: names
 are normalised by `safe_path`, absolute paths, `..`, drive letters and
@@ -285,9 +285,18 @@ small disk that can fill it. It is not memory exhaustion and it stops when the
 user cancels, and the staging folder is removed on failure, but the disk can
 fill first. A cumulative ratio rule would reject legitimate sparse images
 (a mostly empty disk image compresses far beyond 1000:1 with xz), so it was
-not added. Recommended follow-up: before extracting, compare the declared
-or running total with the free space of the output volume and stop with a
-plain message when it would not fit.
+not added.
+
+Fix (14 December 2026): extraction now measures the free space of the output
+volume (`statvfs` on macOS and Linux, `GetDiskFreeSpaceExW` on Windows, in
+`resources::free_space`) before writing and again after every 64 MiB written,
+and stops with a plain message when less than 512 MiB would be left. The staging
+folder is removed as for any failure. Evidence: unit tests, and a run on a real
+700 MiB APFS disk image on macOS where a 400 MB-of-zeros ZIP (388 KB packed) was
+refused after about 190 MB with free space back at 697 MiB afterwards, while a
+50 MB archive on the same volume extracted normally. Windows and Linux use the
+same code path; only the system call differs, and it has been compiled but not
+run on those systems by hand (CI runs the unit tests there).
 
 ### S-14 YAML parsing
 

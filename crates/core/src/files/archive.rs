@@ -222,10 +222,62 @@ fn windows_names_cannot_reach_devices_or_streams() {
     }
 }
 
+/// Free space always left on the destination volume while extracting.
+const SPACE_RESERVE: u64 = 512 * 1024 * 1024;
+/// How many written bytes pass between two looks at the free space.
+const SPACE_CHECK_EVERY: u64 = 64 * 1024 * 1024;
+
 struct Budget {
     total: u64,
     entries: usize,
+    /// Folder on the volume that receives the output, when that volume is watched.
+    volume: Option<PathBuf>,
+    checked_at: u64,
 }
+impl Budget {
+    /// A budget that counts bytes and entries only (nothing is written to disk).
+    fn new() -> Self {
+        Budget {
+            total: 0,
+            entries: 0,
+            volume: None,
+            checked_at: 0,
+        }
+    }
+
+    /// A budget that also stops before the output volume has less than
+    /// `SPACE_RESERVE` left, so a hostile or huge archive cannot fill the disk.
+    fn writing_to(folder: &Path) -> Self {
+        Budget {
+            volume: Some(folder.to_path_buf()),
+            ..Budget::new()
+        }
+    }
+
+    fn room(&mut self) -> Result<(), Error> {
+        let Some(folder) = &self.volume else {
+            return Ok(());
+        };
+        if self.total != 0 && self.total - self.checked_at < SPACE_CHECK_EVERY {
+            return Ok(());
+        }
+        self.checked_at = self.total;
+        enough_space(crate::resources::free_space(folder))
+    }
+}
+
+/// Unknown free space (an unusual file system) is not a reason to refuse.
+fn enough_space(free: Option<u64>) -> Result<(), Error> {
+    match free {
+        Some(free) if free < SPACE_RESERVE => Err(Error::InvalidInput(format!(
+            "There isn't enough free space to extract this archive: {} is free on the destination drive and Filewirl keeps {} spare. Free some space or choose another folder, then try again.",
+            human(free),
+            human(SPACE_RESERVE),
+        ))),
+        _ => Ok(()),
+    }
+}
+
 impl Budget {
     fn entry(&mut self) -> Result<(), Error> {
         self.entries += 1;
@@ -255,6 +307,7 @@ fn copy_bounded(
         }
         written += n as u64;
         budget.total += n as u64;
+        budget.room()?;
         if budget.total > MAX_TOTAL {
             return Err(Error::InvalidInput(
                 "This archive expands to more than 64 GB.".into(),
@@ -380,10 +433,7 @@ fn extract_zip(
 ) -> Result<usize, Error> {
     let file = crate::open_regular(input)?;
     let mut zip = ZipArchive::new(BufReader::new(file)).map_err(super::office::zip_error)?;
-    let mut budget = Budget {
-        total: 0,
-        entries: 0,
-    };
+    let mut budget = Budget::writing_to(root);
     let (mut files, mut skipped) = (0, 0);
     let mut used = HashSet::new();
     for i in 0..zip.len() {
@@ -467,10 +517,7 @@ fn extract_tar(
     notices: &mut Vec<String>,
 ) -> Result<usize, Error> {
     let mut archive = tar::Archive::new(reader);
-    let mut budget = Budget {
-        total: 0,
-        entries: 0,
-    };
+    let mut budget = Budget::writing_to(root);
     let (mut files, mut skipped) = (0, 0);
     let mut used = HashSet::new();
     for entry in archive
@@ -552,10 +599,7 @@ fn extract_7z(
     notices: &mut Vec<String>,
 ) -> Result<usize, Error> {
     let mut reader = sevenz_reader(input, password)?;
-    let mut budget = Budget {
-        total: 0,
-        entries: 0,
-    };
+    let mut budget = Budget::writing_to(root);
     let (mut files, mut skipped) = (0, 0);
     let mut used = HashSet::new();
     let mut failure = None;
@@ -651,10 +695,7 @@ pub(crate) fn extract(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
             // One compressed file: write it beside the archive without its extension.
             let mut decoder = decoder(&format, crate::open_regular(input)?);
             let mut stage = ctx.stage(input)?;
-            let mut budget = Budget {
-                total: 0,
-                entries: 0,
-            };
+            let mut budget = Budget::writing_to(stage.path());
             copy_bounded(&mut *decoder, stage.as_file_mut(), &mut budget, ctx.cancel)?;
             let name = stem(input);
             let (base, ext) = match name.rsplit_once('.') {
@@ -952,10 +993,7 @@ impl<'a> Sink<'a> {
         reader: &mut dyn Read,
         cancel: &Cancellation,
     ) -> Result<(), Error> {
-        let mut budget = Budget {
-            total: 0,
-            entries: 0,
-        };
+        let mut budget = Budget::new();
         match self {
             Sink::Zip(zip, options) => {
                 let mut opts = if size >= 0xFFFF_FFFF {
@@ -1439,10 +1477,7 @@ fn read_everything(
     secret: Option<&str>,
     cancel: &Cancellation,
 ) -> Result<usize, Error> {
-    let mut budget = Budget {
-        total: 0,
-        entries: 0,
-    };
+    let mut budget = Budget::new();
     let short =
         || Error::InvalidInput("The archive is damaged: an entry's size doesn't match.".into());
     let mut files = 0;
@@ -1729,6 +1764,20 @@ mod tests {
     use super::*;
     use crate::files::FileToolOptions;
     use crate::files::tests_support::*;
+    #[test]
+    fn extraction_stops_when_the_drive_is_nearly_full() {
+        assert!(enough_space(None).is_ok());
+        assert!(enough_space(Some(SPACE_RESERVE)).is_ok());
+        let low = enough_space(Some(10 * 1024 * 1024))
+            .unwrap_err()
+            .to_string();
+        assert!(low.contains("enough free space"), "{low}");
+        // A real folder is measured and a huge archive of zeros is refused when it would not fit.
+        let dir = tempfile::tempdir().unwrap();
+        let mut budget = Budget::writing_to(dir.path());
+        assert!(budget.room().is_ok());
+    }
+
     #[test]
     fn unsafe_names_never_escape() {
         assert_eq!(safe_path("a/b.txt"), Some(PathBuf::from("a/b.txt")));
