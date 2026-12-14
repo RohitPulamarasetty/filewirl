@@ -577,6 +577,133 @@ pub fn inspect_file(path: &Path, cancel: &Cancellation) -> Result<FileReport, Er
     }
 }
 
+const AUDIO_EDITS: &[&str] = &[
+    "start",
+    "end",
+    "gain_db",
+    "normalize",
+    "channels",
+    "sample_rate",
+    "fade_in",
+    "fade_out",
+    "bitrate",
+    "speed",
+    "remove_silence",
+    "silence_db",
+    "silence_seconds",
+];
+const TABLE_READ: &[&str] = &["input_delimiter", "encoding", "header"];
+
+/// The settings each file tool reads, besides `to`, `name` and `preview`,
+/// which every tool takes. A setting outside this list would be accepted and
+/// do nothing, so it is refused instead. Studio sends only these per tool.
+fn tool_settings(tool: &str) -> Option<Vec<&'static str>> {
+    let own: &[&str] = match tool {
+        "document-convert" | "slides-convert" | "ebook-convert" => {
+            &["combine", "page", "line_endings", "notes"]
+        }
+        "document-merge" => &["notes", "page", "line_endings"],
+        "office-media" | "file-report" | "file-compare" | "file-join" | "qr-read"
+        | "video-mute" | "base64" => &[],
+        "sheet-convert" => &[
+            "page",
+            "line_endings",
+            "delimiter",
+            "sheet",
+            "pretty",
+            "indent",
+        ],
+        "sheet-merge" => &["page", "line_endings", "delimiter", "sheet"],
+        "sheet-edit" => &["trim", "dedupe", "drop_empty", "sheet", "delimiter", "edit"],
+        "data-convert" => &["pretty", "indent", "line_endings", "delimiter"],
+        "data-format" => &["pretty", "indent"],
+        "csv-merge" => &["delimiter"],
+        "csv-split" => &["rows_per_file", "delimiter"],
+        "csv-clean" => &["trim", "dedupe", "drop_empty", "delimiter"],
+        "text-encoding" => &["encoding", "line_endings"],
+        "archive-create" | "archive-convert" => &["level", "password"],
+        "archive-extract" => &["password", "entries"],
+        "archive-test" => &["password"],
+        "audio-convert" => &["combine"],
+        "audio-merge" | "video-audio" => &[],
+        "audio-split" => &["segment", "bitrate"],
+        "audio-tags" => &["tags"],
+        "video-convert" => &[
+            "preset",
+            "quality",
+            "video_bitrate",
+            "mute",
+            "fps",
+            "rotate",
+            "flip",
+            "aspect",
+            "fit",
+            "crop",
+            "start",
+            "end",
+        ],
+        "video-split" => &["segment", "preset", "quality", "mute"],
+        "video-merge" => &["preset", "quality", "mute", "fps"],
+        "video-gif-edit" => &["size", "speed", "fps", "colors"],
+        "video-frames" => &["preset", "start", "end", "fps"],
+        "file-hashes" | "hash-verify" => &["algorithm"],
+        "duplicates" => &["similar", "threshold"],
+        "batch-rename" => &[
+            "pattern",
+            "find",
+            "replace",
+            "case",
+            "start_number",
+            "digits",
+            "in_place",
+        ],
+        "file-split" => &["part_bytes"],
+        "pdf-text" => &["pages", "password"],
+        "pdf-crop" => &["pages", "margins"],
+        "qr-create" => &["text", "size", "error_correction"],
+        _ => return None,
+    };
+    let mut all = own.to_vec();
+    if matches!(tool, "audio-convert" | "audio-merge" | "video-audio") {
+        all.extend_from_slice(AUDIO_EDITS);
+    }
+    if matches!(
+        tool,
+        "sheet-convert"
+            | "sheet-merge"
+            | "sheet-edit"
+            | "data-convert"
+            | "csv-merge"
+            | "csv-split"
+            | "csv-clean"
+    ) {
+        all.extend_from_slice(TABLE_READ);
+    }
+    Some(all)
+}
+
+fn reject_unused_settings(tool: &str, options: &FileToolOptions) -> Result<(), Error> {
+    let Some(allowed) = tool_settings(tool) else {
+        return Ok(());
+    };
+    let serde_json::Value::Object(set) = serde_json::to_value(options)
+        .map_err(|_| Error::InvalidOptions("The settings could not be read.".into()))?
+    else {
+        return Ok(());
+    };
+    for (key, value) in set {
+        if value.is_null() || matches!(key.as_str(), "to" | "name" | "preview") {
+            continue;
+        }
+        if !allowed.contains(&key.as_str()) {
+            return Err(Error::InvalidOptions(format!(
+                "{tool} has no setting called \"{key}\"; it would be ignored. Remove it."
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Run one file tool.
 pub fn run_file_tool(
     request: &FileToolRequest,
@@ -599,6 +726,7 @@ pub fn run_file_tool(
         ));
     }
     validate_name(request.options.name.as_deref())?;
+    reject_unused_settings(&request.tool, &request.options)?;
     if let Some(dir) = &request.output_dir
         && !dir.is_dir()
     {

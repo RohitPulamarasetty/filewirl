@@ -463,3 +463,49 @@ fn table_and_text_batches_report_each_file_as_it_finishes() {
         assert!(seen.windows(2).all(|w| w[0].0 <= w[1].0), "{tool}");
     }
 }
+
+#[test]
+fn a_setting_a_tool_does_not_read_is_refused_not_ignored() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = write(dir.path(), "n.txt", b"hello\n");
+    let refused = |tool: &str, options: FileToolOptions, setting: &str| {
+        let error = run(&request(tool, vec![text.clone()], options))
+            .expect_err(&format!("{tool} accepted {setting} and ignored it"))
+            .to_string();
+        assert!(error.contains(setting), "{tool}: {error}");
+    };
+    refused(
+        "file-hashes",
+        FileToolOptions {
+            pretty: Some(true),
+            ..Default::default()
+        },
+        "pretty",
+    );
+    refused(
+        "text-encoding",
+        FileToolOptions {
+            fps: Some(30.0),
+            ..Default::default()
+        },
+        "fps",
+    );
+    refused(
+        "pdf-text",
+        FileToolOptions {
+            bitrate: Some(128),
+            ..Default::default()
+        },
+        "bitrate",
+    );
+    // A setting the tool does read is still accepted.
+    run(&request(
+        "text-encoding",
+        vec![text],
+        FileToolOptions {
+            line_endings: Some("crlf".into()),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+}
