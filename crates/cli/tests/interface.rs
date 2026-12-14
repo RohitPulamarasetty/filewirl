@@ -1370,3 +1370,54 @@ fn a_cancel_file_stops_the_worker_where_signals_cannot() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stdout).contains("\"error\":\"cancelled\""));
 }
+
+#[test]
+fn pdf_compress_refuses_no_compress_instead_of_ignoring_it() {
+    let root = tempfile::tempdir().unwrap();
+    let svg = root.path().join("page.svg");
+    std::fs::write(&svg, r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="40"><rect width="20" height="40" fill="#2468ac"/></svg>"##).unwrap();
+    let made = root.path().join("made");
+    std::fs::create_dir(&made).unwrap();
+    let exe = env!("CARGO_BIN_EXE_filewirl");
+    let built = Command::new(exe)
+        .args(["images-to-pdf"])
+        .arg(&svg)
+        .arg("--output-dir")
+        .arg(&made)
+        .output()
+        .unwrap();
+    assert!(built.status.success());
+    let pdf = std::fs::read_dir(&made)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let before = std::fs::read(&pdf).unwrap();
+    let out = root.path().join("out");
+    std::fs::create_dir(&out).unwrap();
+    let refused = Command::new(exe)
+        .args(["pdf", "compress"])
+        .arg(&pdf)
+        .arg("--no-compress")
+        .arg("--output-dir")
+        .arg(&out)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&refused.stdout);
+    assert!(!refused.status.success(), "{text}");
+    assert!(
+        text.contains("--no-compress") && text.contains("invalid_options"),
+        "{text}"
+    );
+    assert_eq!(std::fs::read_dir(&out).unwrap().count(), 0);
+    assert_eq!(std::fs::read(&pdf).unwrap(), before);
+    let fine = Command::new(exe)
+        .args(["pdf", "compress"])
+        .arg(&pdf)
+        .arg("--output-dir")
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert!(fine.status.success());
+}

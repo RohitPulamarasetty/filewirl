@@ -411,3 +411,55 @@ fn video_settings_the_mac_cannot_apply_to_mp4_are_not_blamed_on_a_missing_engine
     assert!(error.contains("its own video engine"), "{error}");
     assert!(!error.contains("need Filewirl's media engine"), "{error}");
 }
+
+#[test]
+fn a_missing_output_folder_is_named_and_nothing_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let csv = write(dir.path(), "t.csv", b"a,b\n1,2\n");
+    let mut asked = request("csv-clean", vec![csv], FileToolOptions::default());
+    asked.output_dir = Some(dir.path().join("not made yet"));
+    let error = run(&asked).unwrap_err().to_string();
+    assert!(error.contains("folder to save into"), "{error}");
+    assert!(!dir.path().join("not made yet").exists());
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn table_and_text_batches_report_each_file_as_it_finishes() {
+    use std::sync::Mutex;
+    let dir = tempfile::tempdir().unwrap();
+    let files: Vec<PathBuf> = (0..3)
+        .map(|i| write(dir.path(), &format!("f{i}.csv"), b"a,b\n1,2\n3,4\n"))
+        .collect();
+    let text: Vec<PathBuf> = (0..3)
+        .map(|i| write(dir.path(), &format!("t{i}.txt"), b"hello\n"))
+        .collect();
+    let json: Vec<PathBuf> = (0..3)
+        .map(|i| write(dir.path(), &format!("j{i}.json"), b"{\"a\":1}"))
+        .collect();
+    for (tool, inputs, options) in [
+        ("csv-clean", files.clone(), FileToolOptions::default()),
+        (
+            "csv-split",
+            files.clone(),
+            FileToolOptions {
+                rows_per_file: Some(1),
+                ..Default::default()
+            },
+        ),
+        ("text-encoding", text.clone(), FileToolOptions::default()),
+        ("data-format", json, FileToolOptions::default()),
+        ("base64", text, to("txt")),
+    ] {
+        let seen = Mutex::new(Vec::new());
+        let asked = request(tool, inputs, options);
+        super::run_file_tool(&asked, &crate::Cancellation::default(), &|p| {
+            seen.lock().unwrap().push((p.completed, p.total))
+        })
+        .unwrap_or_else(|e| panic!("{tool}: {e}"));
+        let seen = seen.into_inner().unwrap();
+        assert_eq!(seen.first(), Some(&(0, 3)), "{tool}: {seen:?}");
+        assert_eq!(seen.last(), Some(&(3, 3)), "{tool}: {seen:?}");
+        assert!(seen.windows(2).all(|w| w[0].0 <= w[1].0), "{tool}");
+    }
+}

@@ -135,6 +135,10 @@ pub struct PdfProtection {
     /// Allow copying text and pictures.
     #[serde(default = "yes")]
     pub copy: bool,
+    /// Allow editing: changing the contents, adding comments, filling forms and
+    /// rearranging pages. Off by default, as before.
+    #[serde(default)]
+    pub edit: bool,
 }
 fn yes() -> bool {
     true
@@ -144,6 +148,7 @@ impl std::fmt::Debug for PdfProtection {
         f.debug_struct("PdfProtection")
             .field("print", &self.print)
             .field("copy", &self.copy)
+            .field("edit", &self.edit)
             .finish_non_exhaustive()
     }
 }
@@ -1015,6 +1020,12 @@ fn protect(doc: &mut Document, protect: &PdfProtection) -> Result<(), Error> {
     if protect.copy {
         permissions |= Permissions::COPYABLE;
     }
+    if protect.edit {
+        permissions |= Permissions::MODIFIABLE
+            | Permissions::ANNOTABLE
+            | Permissions::FILLABLE
+            | Permissions::ASSEMBLABLE;
+    }
     let filter: std::sync::Arc<dyn CryptFilter> = std::sync::Arc::new(Aes256CryptFilter);
     let state = EncryptionState::try_from(EncryptionVersion::V5 {
         encrypt_metadata: true,
@@ -1722,6 +1733,47 @@ mod tests {
     }
 
     #[test]
+    fn protection_rights_follow_the_print_copy_and_edit_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "a.pdf", &sample(1, "A"));
+        let rights = |name: &str, print: bool, copy: bool, edit: bool| -> i64 {
+            let mut protect = request(PdfToolOperation::PdfOrganize, vec![a.clone()]);
+            protect.pages = vec![PdfPageRun(0, 1, 1, 0)];
+            protect.options.protect = Some(PdfProtection {
+                password: "s3cret".into(),
+                owner_password: Some("owner-pass".into()),
+                print,
+                copy,
+                edit,
+            });
+            protect.options.name = Some(name.into());
+            let out = edit_pdfs(&protect, &Cancellation::default(), &quiet)
+                .unwrap()
+                .output;
+            let doc = Document::load_mem(&fs::read(out).unwrap()).unwrap();
+            let encrypt = match doc.trailer.get(b"Encrypt").unwrap() {
+                Object::Reference(id) => doc.get_dictionary(*id).unwrap().clone(),
+                Object::Dictionary(d) => d.clone(),
+                other => panic!("{other:?}"),
+            };
+            encrypt.get(b"P").unwrap().as_i64().unwrap()
+        };
+        let (print, copy) = (1 << 2, 1 << 4);
+        let edit_bits = (1 << 3) | (1 << 5) | (1 << 8) | (1 << 10);
+        let locked = rights("none", false, false, false);
+        assert_eq!(locked & (print | copy | edit_bits), 0, "{locked:b}");
+        assert_ne!(rights("print", true, false, false) & print, 0);
+        assert_ne!(rights("copy", false, true, false) & copy, 0);
+        let editing = rights("edit", false, false, true);
+        assert_eq!(editing & edit_bits, edit_bits, "{editing:b}");
+        assert_eq!(
+            editing & (print | copy),
+            0,
+            "editing does not grant print or copy"
+        );
+    }
+
+    #[test]
     fn protected_documents_open_only_with_their_password() {
         let dir = tempfile::tempdir().unwrap();
         let a = write(dir.path(), "a.pdf", &sample(3, "A"));
@@ -1732,6 +1784,7 @@ mod tests {
             owner_password: None,
             print: true,
             copy: false,
+            edit: false,
         });
         protect.options.name = Some("locked".into());
         let locked = edit_pdfs(&protect, &Cancellation::default(), &quiet)

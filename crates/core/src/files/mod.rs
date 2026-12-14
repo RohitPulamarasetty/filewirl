@@ -599,6 +599,13 @@ pub fn run_file_tool(
         ));
     }
     validate_name(request.options.name.as_deref())?;
+    if let Some(dir) = &request.output_dir
+        && !dir.is_dir()
+    {
+        return Err(Error::InvalidOptions(
+            "The folder to save into isn't there. Choose a folder that exists.".into(),
+        ));
+    }
     // A folder given to a new archive stands for the visible files inside it.
     let expanded;
     let request = if request.tool == "archive-create" && request.inputs.iter().any(|i| i.is_dir()) {
@@ -615,10 +622,17 @@ pub fn run_file_tool(
         }
         done.source_bytes += meta.len();
     }
+    // Remember the last count a tool reported, so that a batch counted in files
+    // always ends on "all of them", whichever way the tool counted its last step.
+    let last = std::cell::Cell::new((0usize, 0usize));
+    let tracked = |p: FileToolProgress| {
+        last.set((p.completed, p.total));
+        progress(p)
+    };
     let ctx = Context {
         request,
         cancel,
-        progress,
+        progress: &tracked,
     };
     match request.tool.as_str() {
         "data-convert" => data::convert(&ctx, &mut done)?,
@@ -672,6 +686,15 @@ pub fn run_file_tool(
     let previewing = request.options.preview.unwrap_or(false) && !done.preview.is_empty();
     if done.outputs.is_empty() && !previewing {
         return Err(Error::InvalidOutput);
+    }
+    let (completed, total) = last.get();
+    let files = request.inputs.len();
+    if files > 1 && total == files && completed < total {
+        progress(FileToolProgress {
+            stage: "finishing".into(),
+            completed: files,
+            total: files,
+        });
     }
     Ok(done)
 }

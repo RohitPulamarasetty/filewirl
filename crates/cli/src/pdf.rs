@@ -45,6 +45,10 @@ pub enum PdfCommand {
         no_print: bool,
         #[arg(long)]
         no_copy: bool,
+        /// Let people holding only the open password edit, comment, fill forms
+        /// and rearrange pages (by default they may not).
+        #[arg(long)]
+        allow_edit: bool,
         #[command(flatten)]
         write: WriteArgs,
     },
@@ -104,7 +108,8 @@ pub enum PdfCommand {
     /// Add page numbers, such as `3` or `Page 3 of 12`.
     Number {
         input: PathBuf,
-        /// `{n}` is the page number, `{total}` the page count.
+        /// `{n}` is the page number, `{total}` the last number given (the page
+        /// count unless --start or --skip-first changes the numbering).
         #[arg(long, default_value = "{n}")]
         format: String,
         #[arg(long, value_parser = parse_position, default_value = "bottom-center")]
@@ -118,6 +123,9 @@ pub enum PdfCommand {
         /// Leave the first page (a cover) unnumbered.
         #[arg(long)]
         skip_first: bool,
+        /// Text colour, RRGGBB.
+        #[arg(long, value_parser = parse_colour, default_value = "000000")]
+        colour: [u8; 3],
         #[command(flatten)]
         write: WriteArgs,
     },
@@ -137,6 +145,9 @@ pub enum PdfCommand {
         straight: bool,
         #[arg(long, value_parser = parse_position, default_value = "center")]
         position: PdfStampPosition,
+        /// Text colour, RRGGBB.
+        #[arg(long, value_parser = parse_colour, default_value = "808080")]
+        colour: [u8; 3],
         /// Pages to stamp, such as `1,3-5`; all pages by default.
         #[arg(long)]
         pages: Option<String>,
@@ -211,6 +222,15 @@ fn parse_position(value: &str) -> Result<PdfStampPosition, String> {
     serde_json::from_value(json!(value.replace('-', "_"))).map_err(|_| {
         "use top-left, top-center, top-right, middle-left, center, middle-right, bottom-left, bottom-center or bottom-right".into()
     })
+}
+
+fn parse_colour(value: &str) -> Result<[u8; 3], String> {
+    let hex = value.strip_prefix('#').unwrap_or(value);
+    if hex.len() != 6 || !hex.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err("use a colour as RRGGBB, such as c00000".into());
+    }
+    let part = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).unwrap();
+    Ok([part(0), part(2), part(4)])
 }
 
 fn parse_degrees(value: &str) -> Result<u16, String> {
@@ -391,6 +411,12 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
             pictures,
             write,
         } => {
+            if write.no_compress {
+                return fail(
+                    "`pdf compress` always repacks streams to make the file smaller, so --no-compress has no meaning here. Use `pdf pages` or `pdf merge` with --no-compress to write streams as they are.",
+                    "invalid_options",
+                );
+            }
             let mut request = match whole(input, &write, cancel) {
                 Ok(request) => request,
                 Err(code) => return code,
@@ -421,6 +447,7 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
             owner_password,
             no_print,
             no_copy,
+            allow_edit,
             write,
         } => {
             let mut request = match whole(input, &write, cancel) {
@@ -432,6 +459,7 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
                 owner_password,
                 print: !no_print,
                 copy: !no_copy,
+                edit: allow_edit,
             });
             if write.name.is_none() {
                 request.options.name = suffixed(&request.inputs[0], "-protected");
@@ -480,6 +508,7 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
             size,
             start,
             skip_first,
+            colour,
             write,
         } => {
             let mut request = match whole(input, &write, cancel) {
@@ -494,7 +523,7 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
                     start,
                     skip_first,
                     margin: 28.0,
-                    color: [0, 0, 0],
+                    color: colour,
                 }),
                 watermark: None,
             });
@@ -510,6 +539,7 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
             opacity,
             straight,
             position,
+            colour,
             pages,
             write,
         } => {
@@ -534,7 +564,7 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
                     diagonal: !straight,
                     position,
                     margin: 28.0,
-                    color: [128, 128, 128],
+                    color: colour,
                     pages: ranges,
                 }),
             });
@@ -626,6 +656,15 @@ pub fn worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn colours_are_six_hex_digits_with_or_without_a_hash() {
+        assert_eq!(parse_colour("c00000"), Ok([192, 0, 0]));
+        assert_eq!(parse_colour("#00FF7f"), Ok([0, 255, 127]));
+        for bad in ["", "red", "12345", "1234567", "gg0000"] {
+            assert!(parse_colour(bad).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn page_lists_parse_files_ranges_and_rotation() {
