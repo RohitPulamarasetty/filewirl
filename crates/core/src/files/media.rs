@@ -27,6 +27,7 @@ use symphonia::core::{
 };
 
 mod edit;
+mod gapless;
 pub(crate) use edit::{segment, split as audio_split, tags as audio_tags};
 
 pub(crate) const AUDIO_READS: &[&str] = &[
@@ -230,6 +231,10 @@ struct Decoder {
     frames: Option<u64>,
     codec: String,
     scratch: Vec<f32>,
+    /// Encoder priming still to drop from the start, in frames.
+    skip: u64,
+    /// Playable frames still to deliver, when the file records its length.
+    left: Option<u64>,
 }
 
 fn open_audio(path: &Path) -> Result<Decoder, Error> {
@@ -278,6 +283,9 @@ fn open_audio(path: &Path) -> Result<Decoder, Error> {
     let rate = params.sample_rate.unwrap_or(44_100);
     let channels = params.channels.as_ref().map_or(2, |c| c.count()).max(1);
     let bits = params.bits_per_sample.unwrap_or(16);
+    // AAC in MP4 carries encoder delay and padding that players trim.
+    let trim = (codec == "aac").then(|| gapless::read(path, id)).flatten();
+    let frames = trim.map_or(frames, |t| Some(t.frames));
     Ok(Decoder {
         format,
         decoder,
@@ -288,6 +296,8 @@ fn open_audio(path: &Path) -> Result<Decoder, Error> {
         frames,
         codec,
         scratch: Vec::new(),
+        skip: trim.map_or(0, |t| t.delay),
+        left: trim.map(|t| t.frames),
     })
 }
 
@@ -317,6 +327,25 @@ impl Decoder {
                     buffer.copy_to_vec_interleaved(&mut self.scratch);
                     self.rate = buffer.spec().rate();
                     self.channels = spec_channels;
+                    if self.skip > 0 || self.left.is_some() {
+                        let have = (self.scratch.len() / spec_channels) as u64;
+                        let dropped = self.skip.min(have);
+                        self.skip -= dropped;
+                        let mut keep = have - dropped;
+                        if let Some(left) = &mut self.left {
+                            keep = keep.min(*left);
+                            *left -= keep;
+                        }
+                        if keep == 0 {
+                            if self.left == Some(0) {
+                                return Ok(None);
+                            }
+                            continue;
+                        }
+                        let from = dropped as usize * spec_channels;
+                        self.scratch.truncate(from + keep as usize * spec_channels);
+                        self.scratch.drain(..from);
+                    }
                     return Ok(Some(&self.scratch));
                 }
                 // A damaged packet is skipped, as players do.
@@ -730,6 +759,14 @@ fn seconds_to_frames(s: Option<f64>, rate: u32) -> Result<Option<u64>, Error> {
 
 fn validate(ctx: &Context) -> Result<(), Error> {
     let o = ctx.options();
+    // A negative or non-numeric time used to be ignored without a word.
+    for time in [o.start, o.end].into_iter().flatten() {
+        if !time.is_finite() || !(0.0..1e7).contains(&time) {
+            return Err(Error::InvalidOptions(
+                "Times must be zero or more seconds.".into(),
+            ));
+        }
+    }
     if let (Some(s), Some(e)) = (o.start, o.end)
         && e <= s
     {
@@ -837,29 +874,30 @@ fn run_tool(
     }
 }
 
-fn afconvert_args(to: &str, bits: u16, bitrate: Option<u32>) -> Vec<String> {
-    let rate = |default: u32| (bitrate.unwrap_or(default) * 1000).to_string();
+fn afconvert_args(
+    to: &str,
+    bits: u16,
+    bitrate: Option<u32>,
+    pin: Option<u32>,
+    auto_bitrate: bool,
+) -> Vec<String> {
+    // `aac@44100` fixes the sample rate the encoder writes.
+    let aac = |container: &str| -> Vec<String> {
+        let mut args = vec![
+            "-f".to_string(),
+            container.to_string(),
+            "-d".into(),
+            pin.map_or("aac".to_string(), |r| format!("aac@{r}")),
+        ];
+        if !auto_bitrate {
+            args.extend(["-b".into(), (bitrate.unwrap_or(256) * 1000).to_string()]);
+        }
+        args.extend(["-q".into(), "127".into()]);
+        args
+    };
     match to {
-        "m4a" => vec![
-            "-f".into(),
-            "m4af".into(),
-            "-d".into(),
-            "aac".into(),
-            "-b".into(),
-            rate(256),
-            "-q".into(),
-            "127".into(),
-        ],
-        "aac" => vec![
-            "-f".into(),
-            "adts".into(),
-            "-d".into(),
-            "aac".into(),
-            "-b".into(),
-            rate(256),
-            "-q".into(),
-            "127".into(),
-        ],
+        "m4a" => aac("m4af"),
+        "aac" => aac("adts"),
         "alac" => vec!["-f".into(), "m4af".into(), "-d".into(), "alac".into()],
         "aiff" => vec![
             "-f".into(),
@@ -1166,32 +1204,50 @@ fn finish_audio(
         .prefix(".filewirl-")
         .suffix(&format!(".{ext}"))
         .tempfile_in(&directory)?;
-    let mut args: Vec<std::ffi::OsString> = afconvert_args(to, bits, ctx.options().bitrate)
-        .into_iter()
-        .map(Into::into)
-        .collect();
-    args.push(wav.path().as_os_str().to_owned());
-    args.push(target.path().as_os_str().to_owned());
-    let refs: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_os_str()).collect();
+    // Left alone, Apple's AAC encoder lowers the sample rate when the bitrate
+    // is low for it (64 kbps stereo at 44.1 kHz is saved at 32 kHz, 32 kbps at
+    // 12 kHz) and caps it at 48 kHz. Pin the recording's rate instead.
+    let aac = matches!(to, "m4a" | "aac");
+    let wav_rate = open_audio(wav.path()).map(|d| d.rate).ok();
+    let pin = wav_rate.filter(|r| aac && (8_000..=48_000).contains(r));
+    let asked = ctx.options().bitrate;
+    let encode = |pin: Option<u32>, auto_bitrate: bool| -> Result<(), Error> {
+        let mut args: Vec<std::ffi::OsString> = afconvert_args(to, bits, asked, pin, auto_bitrate)
+            .into_iter()
+            .map(Into::into)
+            .collect();
+        args.push(wav.path().as_os_str().to_owned());
+        args.push(target.path().as_os_str().to_owned());
+        let refs: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_os_str()).collect();
+        run_tool("/usr/bin/afconvert", &refs, ctx.cancel)
+    };
     ctx.step("encoding", 999, 1000);
-    if let Err(error) = run_tool("/usr/bin/afconvert", &refs, ctx.cancel) {
-        // Apple's AAC encoder refuses bitrates too high for the sample rate
-        // and channel count (256 kbps for 8 kHz mono, for example).
-        if !matches!(to, "m4a" | "aac") {
+    if let Err(error) = encode(pin, false) {
+        // Apple's AAC encoder refuses bitrates that don't suit the sample rate
+        // and channel count (256 kbps for 8 kHz mono, 32 kbps for 44.1 kHz
+        // stereo, for example).
+        if !aac {
             return Err(error);
         }
         ctx.cancel.check()?;
-        let mut automatic = refs.clone();
-        if let Some(at) = automatic.iter().position(|a| *a == "-b") {
-            automatic.drain(at..at + 2);
+        let mut result = encode(pin, true);
+        if result.is_err() && pin.is_some() {
+            ctx.cancel.check()?;
+            result = encode(None, true);
         }
-        run_tool("/usr/bin/afconvert", &automatic, ctx.cancel)?;
-        if let Some(asked) = ctx.options().bitrate {
+        result?;
+        if let Some(asked) = asked {
             done.notices.push(format!(
-                "{}: {asked} kbps is more than AAC allows for this recording, so the encoder chose a lower bitrate.",
+                "{}: AAC can't be saved at {asked} kbps with this recording's sample rate and channels, so the encoder chose its own bitrate.",
                 display_name(input)
             ));
         }
+    }
+    if aac && let Some(rate) = wav_rate.filter(|r| *r > 48_000) {
+        done.notices.push(format!(
+            "{}: AAC holds at most 48 kHz, so {rate} Hz was saved at 48 kHz.",
+            display_name(input)
+        ));
     }
     drop(wav);
     verify_audio(target.path(), ctx.cancel)?;
@@ -1474,6 +1530,30 @@ fn avconvert(
     Ok(target)
 }
 
+/// What decides whether Convert video runs on the engine or on Apple's converter.
+struct Route {
+    engine: bool,
+    /// A preset only Apple's converter has (HEVC, ProRes).
+    apple_only: bool,
+    /// The bundled engine can write the target.
+    writes: bool,
+    system: bool,
+    /// The bundled engine or an installed FFmpeg can write the target.
+    writes_with_ffmpeg: bool,
+    /// Crop, rotate, frame rate and the other settings only the engine applies.
+    wants_settings: bool,
+    /// Apple's converter can open every input.
+    system_reads: bool,
+}
+
+fn engine_does_it(r: &Route) -> bool {
+    r.engine
+        && !r.apple_only
+        && (r.writes
+            || !r.system
+            || (r.writes_with_ffmpeg && (r.wants_settings || !r.system_reads)))
+}
+
 pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     validate(ctx)?;
     let to = ctx.target().unwrap_or_else(|| "mp4".into());
@@ -1502,10 +1582,21 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         || o.quality.is_some()
         || o.mute == Some(true)
         || o.aspect.is_some();
-    if engine.is_some()
-        && !apple_only
-        && (writes || !system_media_available() || (wants_settings && writes_with_ffmpeg))
-    {
+    // Apple's converter opens only MP4, MOV, M4V and 3GP; a WebM, MKV or AVI
+    // needs the engine (with an installed FFmpeg writing the result).
+    let system_reads = ctx
+        .inputs()
+        .iter()
+        .all(|i| detect_format(i).is_ok_and(|f| VIDEO_READS.contains(&f.as_str())));
+    if engine_does_it(&Route {
+        engine: engine.is_some(),
+        apple_only,
+        writes,
+        system: system_media_available(),
+        writes_with_ffmpeg,
+        wants_settings,
+        system_reads,
+    }) {
         return super::video::convert(ctx, done, &to);
     }
     if o.crop.is_some()
@@ -1974,6 +2065,158 @@ mod tests {
         };
         let done = run(&request("audio-convert", vec![src], options)).unwrap();
         assert!(done.outputs[0].path.extension().is_some_and(|e| e == "m4a"));
+    }
+    #[test]
+    fn m4a_keeps_the_sample_rate_at_low_bitrates() {
+        // Apple's encoder, left alone, wrote 64 kbps stereo at 32 kHz and
+        // 32 kbps at 12 kHz, with no word to the person.
+        if !system_media_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let src = tone(dir.path(), "cd.wav", 44_100, 2, 2.0);
+        for (kbps, notice) in [(64, false), (128, false), (32, true)] {
+            let done = run(&request(
+                "audio-convert",
+                vec![src.clone()],
+                FileToolOptions {
+                    to: Some("m4a".into()),
+                    bitrate: Some(kbps),
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
+            let (rate, channels, _, _) = wav_info(&done.outputs[0].path);
+            assert_eq!((rate, channels), (44_100, 2), "{kbps} kbps");
+            assert_eq!(
+                !done.notices.is_empty(),
+                notice,
+                "{kbps} kbps: {:?}",
+                done.notices
+            );
+        }
+    }
+    #[test]
+    fn aac_above_48_khz_says_it_was_lowered() {
+        if !system_media_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let src = tone(dir.path(), "hi.wav", 96_000, 2, 1.0);
+        let done = run(&request(
+            "audio-convert",
+            vec![src],
+            FileToolOptions {
+                to: Some("m4a".into()),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let (rate, _, _, _) = wav_info(&done.outputs[0].path);
+        assert_eq!(rate, 48_000);
+        assert!(
+            done.notices.iter().any(|n| n.contains("48 kHz")),
+            "{:?}",
+            done.notices
+        );
+    }
+    #[test]
+    fn m4a_decodes_without_the_encoders_priming_and_padding() {
+        // afconvert's file starts with 2,112 frames of priming and ends with
+        // padding; its iTunSMPB tag says how long the recording really is.
+        if !system_media_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let src = tone(dir.path(), "two.wav", 44_100, 2, 2.0);
+        let done = run(&request(
+            "audio-convert",
+            vec![src],
+            FileToolOptions {
+                to: Some("m4a".into()),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let mut d = open_audio(&done.outputs[0].path).unwrap();
+        assert_eq!(d.frames, Some(88_200));
+        let mut frames = 0;
+        while let Some(b) = d.next().unwrap() {
+            frames += b.len() / d.channels;
+        }
+        assert_eq!(frames, 88_200);
+    }
+    #[test]
+    fn convert_video_routes_to_the_engine_when_apple_cannot_read_the_input() {
+        let base = Route {
+            engine: true,
+            apple_only: false,
+            writes: false,
+            system: true,
+            writes_with_ffmpeg: true,
+            wants_settings: false,
+            system_reads: true,
+        };
+        // An MP4 to MP4 with no settings stays with Apple's converter.
+        assert!(!engine_does_it(&Route { ..base }));
+        // WebM or MKV in, MP4 out: with an installed FFmpeg the engine does it
+        // (this used to be refused with "the system video engine reads MP4").
+        assert!(engine_does_it(&Route {
+            system_reads: false,
+            ..base
+        }));
+        // Without an FFmpeg that writes MP4 there is no engine route.
+        assert!(!engine_does_it(&Route {
+            system_reads: false,
+            writes_with_ffmpeg: false,
+            ..base
+        }));
+        // Settings only the engine applies.
+        assert!(engine_does_it(&Route {
+            wants_settings: true,
+            ..base
+        }));
+        // Apple-only presets and a missing engine never use it.
+        assert!(!engine_does_it(&Route {
+            apple_only: true,
+            system_reads: false,
+            ..base
+        }));
+        assert!(!engine_does_it(&Route {
+            engine: false,
+            system_reads: false,
+            ..base
+        }));
+        // No Apple converter (Windows, Linux): the engine does everything.
+        assert!(engine_does_it(&Route {
+            system: false,
+            ..base
+        }));
+    }
+    #[test]
+    fn negative_or_non_numeric_times_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = tone(dir.path(), "a.wav", 8_000, 1, 1.0);
+        for (start, end) in [
+            (Some(-1.0), None),
+            (None, Some(-2.0)),
+            (Some(f64::NAN), None),
+        ] {
+            let result = run(&request(
+                "audio-convert",
+                vec![a.clone()],
+                FileToolOptions {
+                    to: Some("wav".into()),
+                    start,
+                    end,
+                    ..Default::default()
+                },
+            ));
+            assert!(
+                matches!(result, Err(Error::InvalidOptions(_))),
+                "{start:?} {end:?}"
+            );
+        }
     }
     #[test]
     fn merges_files_of_different_rates() {
