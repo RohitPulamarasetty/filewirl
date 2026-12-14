@@ -485,10 +485,12 @@ decided by the repository:
 3. **Source offer duration.** The review asks for source to stay available at
    least three years; confirm the release process uploads
    `media-engine-sources.tar.gz` for every release that ships the engine.
-4. **Fonts.** `assets/fonts/filewirl-sans.ttf` is listed as OFL-1.1 and Mona
-   Sans as OFL-1.1. Confirm that the name "Filewirl Sans" is allowed under the
-   upstream font's Reserved Font Name terms, if it declares any, for a
-   modified font.
+4. **Fonts.** Checked technically on 14 December 2026 (see `docs/licensing.md`,
+   "Font naming check"): the upstream font declares the Reserved Font Name
+   "Mona"; no family, full, PostScript or instance name in the modified font
+   uses it, and it survives only in the copyright and licence text. Only a
+   trademark or upstream-agreement question remains, with no action needed
+   unless a claim arrives.
 5. **Trademark and name.** `NOTICE` and `BRANDING.md` reserve the logo. Whether
    "Filewirl" collides with an existing mark was not examined.
 6. **Local rules.** Rules on cryptographic or codec distribution in the
