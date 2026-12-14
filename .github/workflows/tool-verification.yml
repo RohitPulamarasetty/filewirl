@@ -26,6 +26,8 @@ env:
   # Used only to check outputs in CI; never shipped.
   VERIFY_LIBRARIES: pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography python-docx==1.2.0 python-pptx==1.0.2
   FILEWIRL_MEDIA_PROFILE: open
+  # The engine writes UTF-8; Windows Python would otherwise read its output as cp1252.
+  PYTHONUTF8: "1"
 jobs:
   verify:
     name: ${{ matrix.name }}
@@ -93,7 +95,10 @@ jobs:
           echo "ENGINE=$PWD/engine/filewirl$ext" >> "$GITHUB_ENV"
       - name: Install the verification libraries
         run: |
-          python3 -m venv "$RUNNER_TEMP/verify"
+          # PyAV ships wheels for the Pythons on the runners except the newest macOS one.
+          base=python3
+          if [ "$RUNNER_OS" = macOS ]; then brew install python@3.12 >/dev/null; base=/opt/homebrew/bin/python3.12; fi
+          "$base" -m venv "$RUNNER_TEMP/verify"
           py="$RUNNER_TEMP/verify/bin/python"; [ "$RUNNER_OS" = Windows ] && py="$RUNNER_TEMP/verify/Scripts/python"
           "$py" -m pip install -q $VERIFY_LIBRARIES
           echo "PY=$py" >> "$GITHUB_ENV"
