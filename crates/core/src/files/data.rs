@@ -22,6 +22,15 @@ fn invalid(what: &str, e: impl std::fmt::Display) -> Error {
 
 /// Parse a structured file into a JSON value.
 pub(crate) fn parse(bytes: &[u8], format: &str) -> Result<Value, Error> {
+    parse_with(bytes, format, None)
+}
+
+/// As `parse`, reading delimited text with `delimiter` instead of guessing it.
+pub(crate) fn parse_with(
+    bytes: &[u8],
+    format: &str,
+    delimiter: Option<u8>,
+) -> Result<Value, Error> {
     let text = decode_text(bytes, None)?;
     Ok(match format {
         "json" => serde_json::from_str(&text).map_err(|e| invalid("JSON", e))?,
@@ -60,7 +69,10 @@ pub(crate) fn parse(bytes: &[u8], format: &str) -> Result<Value, Error> {
         }
         "xml" => xml_to_value(&text)?,
         "csv" | "tsv" => {
-            let rows = read_delimited(&text, delimiter_for(format, &text))?;
+            let rows = read_delimited(
+                &text,
+                delimiter.unwrap_or_else(|| delimiter_for(format, &text)),
+            )?;
             rows_to_objects(&rows)
         }
         other => {
@@ -536,7 +548,7 @@ fn check(bytes: &[u8], to: &str) -> Result<(), Error> {
     }
 }
 
-fn read_value(path: &Path) -> Result<(Value, String), Error> {
+fn read_value(path: &Path, delimiter: Option<u8>) -> Result<(Value, String), Error> {
     let format = detect_format(path)?;
     if !READS.contains(&format.as_str()) {
         return Err(Error::InvalidInput(format!(
@@ -544,7 +556,7 @@ fn read_value(path: &Path) -> Result<(Value, String), Error> {
             display_name(path)
         )));
     }
-    Ok((parse(&read_bounded(path)?, &format)?, format))
+    Ok((parse_with(&read_bounded(path)?, &format, delimiter)?, format))
 }
 
 pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
@@ -552,14 +564,18 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
     let pretty = ctx.options().pretty.unwrap_or(true);
     let indent = ctx.options().indent.unwrap_or(2).clamp(1, 8) as usize;
     let total = ctx.inputs().len();
+    let read_delimiter = super::sheet::ReadSettings::from_options(ctx.options())?.delimiter;
     for (i, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
         ctx.step("converting", i, total);
-        let (mut value, from) = read_value(input)?;
+        let (mut value, from) = read_value(input, read_delimiter)?;
         if matches!(from.as_str(), "csv" | "tsv") && ctx.options().header == Some(false) {
             // The first row is data, so keep it rather than turning it into names.
             let text = decode_text(&read_bounded(input)?, None)?;
-            value = rows_to_arrays(&read_delimited(&text, delimiter_for(&from, &text))?);
+            value = rows_to_arrays(&read_delimited(
+                &text,
+                read_delimiter.unwrap_or_else(|| delimiter_for(&from, &text)),
+            )?);
         }
         if matches!(from.as_str(), "json" | "jsonl")
             && reformat::has_long_numbers(&decode_text(&read_bounded(input)?, None)?)
@@ -1310,6 +1326,24 @@ mod tests {
             std::fs::read_to_string(&done.outputs[0].path).unwrap(),
             r#"[[1,"x"],[2,"y"]]"#
         );
+        // Reading: an explicit input delimiter beats the guess.
+        let piped = write(dir.path(), "piped.csv", b"a|b\n1|2\n");
+        let go_in = |delim: Option<&str>| {
+            let done = run(&request(
+                "data-convert",
+                vec![piped.clone()],
+                FileToolOptions {
+                    to: Some("json".into()),
+                    pretty: Some(false),
+                    input_delimiter: delim.map(Into::into),
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
+            std::fs::read_to_string(&done.outputs[0].path).unwrap()
+        };
+        assert_eq!(go_in(Some("|")), r#"[{"a":1,"b":2}]"#);
+        assert_eq!(go_in(Some(",")), r#"[{"a|b":"1|2"}]"#);
     }
 
     #[test]
