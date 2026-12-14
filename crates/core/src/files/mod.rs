@@ -122,7 +122,7 @@ pub struct FileToolOptions {
     pub gain_db: Option<f64>,
     /// Raise the loudest peak to -1 dBFS.
     pub normalize: Option<bool>,
-    /// 1 for mono, 2 for stereo.
+    /// Output channels, 1 (mono) to 8; stereo is 2.
     pub channels: Option<u8>,
     /// Output sample rate in hertz.
     pub sample_rate: Option<u32>,
