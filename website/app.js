@@ -526,10 +526,6 @@
         { rootMargin: "700px 0px" },
       );
       near.observe(scene);
-      source.setAttribute(
-        "aria-label",
-        `PNG ${data.source.filename} ${size(data.source.bytes)} · sample: drag the complete sample onto an action, or press Enter to choose`,
-      );
       source.querySelector("strong").textContent = data.source.filename;
       document.querySelector("#source-size").textContent =
         `${size(data.source.bytes)} · sample`;

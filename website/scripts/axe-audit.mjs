@@ -28,6 +28,7 @@ for (const scheme of ["light", "dark"]) {
     for (const path of paths) {
       const page = await context.newPage();
       await page.goto(site.base + path, { waitUntil: "networkidle" });
+      await page.addStyleTag({ content: "html{scroll-behavior:auto!important}" }); // smooth scrolling would leave the page mid-flight
       const height = await page.evaluate(() => document.documentElement.scrollHeight);
       for (let y = 0; y < height; y += 600) await page.evaluate((t) => scrollTo(0, t), y);
       await page.evaluate(() => scrollTo(0, 0));
