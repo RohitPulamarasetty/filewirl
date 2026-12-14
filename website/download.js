@@ -4,6 +4,8 @@
 (async () => {
   const root = document.querySelector("[data-downloads]");
   if (!root) return;
+  // Never leave the page blank if something below fails.
+  setTimeout(() => root.removeAttribute("data-loading"), 8000);
   const release = window.FilewirlRelease;
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -23,6 +25,7 @@
 
   const data = await release.data;
   if (!data) {
+    root.removeAttribute("data-loading");
     explanation.textContent = "Download information could not be loaded. Check GitHub Releases and try again.";
     return;
   }
@@ -139,4 +142,5 @@
     if (name) document.querySelector("#platform-hint").textContent = `${name} detected. You can choose another computer.`;
   }
   choose(initial);
+  root.removeAttribute("data-loading");
 })();

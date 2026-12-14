@@ -886,6 +886,31 @@ try {
     await ctx.close();
   }
   checks.push("Footer creator link and /about#creator land on the creator section below the header, on desktop and phone");
+  // Release data arrives after first paint. On a slow connection it must not move the page.
+  for (const width of [360, 768, 1280]) {
+    const context = await browser.newContext({ viewport: { width, height: 800 } });
+    const slow = await context.newPage();
+    await slow.addInitScript(() => {
+      window.__cls = 0;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) if (!entry.hadRecentInput) window.__cls += entry.value;
+      }).observe({ type: "layout-shift", buffered: true });
+    });
+    await slow.route("**/downloads.json", async (route) => {
+      await new Promise((r) => setTimeout(r, 800));
+      await route.continue();
+    });
+    await slow.goto(`${base}/download`, { waitUntil: "domcontentloaded" });
+    await slow.waitForTimeout(300);
+    assert.equal(await slow.locator(".download-wrap[data-loading]").count(), 1, "Placeholder stays hidden until release data arrives");
+    await slow.locator("#download-builds .build").first().waitFor();
+    await slow.waitForTimeout(500);
+    assert.equal(await slow.locator(".download-wrap[data-loading]").count(), 0);
+    const shift = await slow.evaluate(() => window.__cls);
+    assert(shift < 0.05, `Download page layout shift ${shift} at ${width}px`);
+    await context.close();
+  }
+  checks.push("Download page keeps layout shift under 0.05 at 360, 768 and 1280 px when release data arrives late");
   await touch.close();
   assert.deepEqual(errors, []);
   console.log(checks.map((s) => `✓ ${s}`).join("\n"));

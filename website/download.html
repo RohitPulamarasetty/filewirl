@@ -10,6 +10,7 @@
     <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
     <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
+    <link rel="preload" href="downloads.json" as="fetch" crossorigin="anonymous" />
     <script src="site.js" defer></script>
     <script src="download.js" defer></script>
 
@@ -70,7 +71,7 @@
         </div>
       </section>
       <section class="section download-section" aria-label="Choose a download">
-        <div class="wrap-wide download-wrap" data-downloads>
+        <div class="wrap-wide download-wrap" data-downloads data-loading>
           <fieldset class="platform-picker">
             <legend id="platform-hint">Choose your computer</legend>
             <div class="platform-options" id="platform-options"></div>
@@ -82,7 +83,7 @@
             <div class="install" id="download-install" hidden><h3 id="install-heading">Install</h3><ol class="steps" id="download-steps"></ol></div>
             <p class="download-foot"><span id="download-requirements"></span><a target="_blank" rel="noopener noreferrer" class="text-link" href="https://github.com/RohitPulamarasetty/filewirl/releases">Release notes and checksums on GitHub</a></p>
           </div>
-          <noscript><p class="muted" style="margin-top:16px">Enable JavaScript to see installers here, or visit <a target="_blank" rel="noopener noreferrer" class="text-link" href="https://github.com/RohitPulamarasetty/filewirl/releases">GitHub Releases</a>.</p></noscript>
+          <noscript><style>.download-wrap[data-loading] .download-detail{display:none}</style><p class="muted" style="margin-top:16px">Enable JavaScript to see installers here, or visit <a target="_blank" rel="noopener noreferrer" class="text-link" href="https://github.com/RohitPulamarasetty/filewirl/releases">GitHub Releases</a>.</p></noscript>
           <div class="source-note">
             <p><b>Prefer to build it yourself?</b> Filewirl is open source. The repository documents how to build and test it, and the latest source may include work newer than the published installers.</p>
             <a target="_blank" rel="noopener noreferrer" class="button button-secondary button-small" href="https://github.com/RohitPulamarasetty/filewirl"><img class="brand-icon" draggable="false" src="assets/icons/github.svg" alt="" width="16" height="16" />Filewirl on GitHub</a>
