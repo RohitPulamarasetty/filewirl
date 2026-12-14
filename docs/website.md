@@ -27,7 +27,7 @@ Checks (all part of `.github/workflows/website.yml`):
 - `node scripts/check-site-discovery.mjs`: canonical, robots, JSON-LD, sitemap, `llms.txt`, preview builds, title and description limits.
 - `node scripts/check-seo.mjs`: page text and structure: heading order, image alt text and dimensions, internal links, orphan and copied-text detection, no hreflang, crawl rules.
 - `node scripts/check-site-domain.mjs`: builds the site for the default and the `filewirl.app` addresses (see [domain-migration.md](domain-migration.md)).
-- `npm test` in `website/`: Playwright and axe on every page, including every task page on a phone and a desktop, with no console errors or failed requests.
+- `npm test` in `website/`: Playwright and axe on every page, the late-release-data layout-shift check, and `scripts/analytics-check.mjs` (GA4 loads only after Accept, never for No thanks or Do Not Track, under the real CSP), including every task page on a phone and a desktop, with no console errors or failed requests.
 
 ## Performance
 
@@ -71,7 +71,7 @@ Refinements on top of that design are deliberately small: type is about 7% small
 ## Verified limits
 
 - The current screenshots were captured with the browser harness at 1280×800 @2x, not as native 100% window captures. Replace them with native captures and regenerate the 960 variants when the app UI settles.
-- Windows and Linux installers are not published; the download page says so.
+- Windows and Linux installers are listed from the v0.7.0 release (developer preview, unsigned); the page reads them from `downloads.json`. A full audit with evidence is in [website-verification.md](website-verification.md).
 - `npm test` in `website/` runs Playwright and axe-core across 320–2560px in both themes.
 
 ## Release synchronisation
