@@ -179,6 +179,55 @@ Nothing here is, or may ever be, committed.
 Rotating the signing key requires a release signed with the old key that
 carries the new public key.
 
+## Key rotation and revocation
+
+Studio trusts the keys in three files compiled into every build, all under
+`apps/studio/src-tauri/updater/`:
+
+| File | Meaning |
+| --- | --- |
+| `filewirl-update.pub` | The current key. |
+| `filewirl-update-next.pub` | Successor slot. Holds an explanatory note today; a valid public key placed here is trusted too. |
+| `revoked-keys.txt` | Keys refused by this build, one per line, written as the base64 key line (second line of a `.pub` file). `#` starts a comment. Empty today. |
+
+An archive is accepted if its signature verifies under any trusted key that is
+not revoked, and its signed comment names exactly this version and platform.
+With no usable key the update fails closed. Existing installs keep working
+without change: they have the current key and ignore the empty slot.
+
+Planned rotation (the old key is still safe, for example the owner wants a new
+passphrase or a new storage place):
+
+1. Generate a new pair (`scripts/setup-update-key.sh`) and keep the new
+   private key outside GitHub with the same care as the first.
+2. Release N: put the new public key in `filewirl-update-next.pub`, sign the
+   release with the **old** key. Installs that update to N now trust both.
+3. Wait until nearly everyone is on N or later (the download counts on the
+   releases page show it).
+4. Release N+1: move the new key into `filewirl-update.pub`, add the old key's
+   line to `revoked-keys.txt`, clear the successor slot, and sign with the
+   **new** key. N installs accept it (they trust the new key); N+1 installs
+   refuse anything the old key signs.
+5. Set the `UPDATE_SIGNING_KEY` secret to the new key only after N+1 is
+   published and verified.
+
+Emergency revocation (the private key may have leaked): installs trust the
+leaked key until they update, so a revocation can only reach them through an
+update that is signed by a key the attacker does not hold. If a successor key
+was already in the slot, publish a release signed with it that revokes the
+old key. If it was not, there is no safe in-app path for installs that have
+only the compromised key, because an attacker with the key and the ability to
+publish a release can sign the same thing. Then: delete the affected
+releases, publish a notice on the releases page and the website, and ask
+people to reinstall from a fresh download that contains the new key. This is
+why the successor slot should be filled one release early whenever a release
+is cut from a machine or workflow that might be exposed.
+
+Evidence: `updater::tests::rotation_accepts_both_keys_and_revocation_removes_one`
+covers one key, two keys, revoking the old key, revoking every key (fails
+closed) and a wrong-version signature under rotation. A real rotation has not
+been performed; no production key has been rotated or revoked.
+
 ## Packaged upgrade tests
 
 The *Desktop packages* workflow builds an old and a new package with the

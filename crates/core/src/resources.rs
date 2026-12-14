@@ -215,9 +215,67 @@ fn memory() -> (Option<u64>, Option<u64>) {
     (None, None)
 }
 
+/// Bytes available to this account on the volume that holds `path`, or `None`
+/// when the platform cannot say. A file path is measured through its folder.
+pub fn free_space(path: &std::path::Path) -> Option<u64> {
+    let folder = if path.is_dir() { path } else { path.parent()? };
+    free_space_of(folder)
+}
+
+#[cfg(unix)]
+fn free_space_of(folder: &std::path::Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(folder.as_os_str().as_bytes()).ok()?;
+    // SAFETY: `c` is a valid NUL-terminated path and `stat` is plain data the call fills in.
+    unsafe {
+        let mut stat: libc::statvfs = std::mem::zeroed();
+        if libc::statvfs(c.as_ptr(), &mut stat) != 0 {
+            return None;
+        }
+        Some((stat.f_bavail as u64).saturating_mul(stat.f_frsize as u64))
+    }
+}
+
+#[cfg(windows)]
+fn free_space_of(folder: &std::path::Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let wide: Vec<u16> = folder.as_os_str().encode_wide().chain(Some(0)).collect();
+    let mut available = 0u64;
+    // SAFETY: `wide` is NUL-terminated and the out pointer is valid; the other two are optional.
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            wide.as_ptr(),
+            &mut available,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    (ok != 0).then_some(available)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn free_space_of(_folder: &std::path::Path) -> Option<u64> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn free_space_of_a_real_folder_is_reported() {
+        let dir = std::env::temp_dir();
+        assert!(free_space(&dir).is_some_and(|n| n > 0));
+        assert!(
+            free_space(&dir.join("no-such-file-xyz")).is_some(),
+            "a missing file is measured through its folder"
+        );
+        assert_eq!(
+            free_space(std::path::Path::new("/definitely/not/here/x")),
+            None
+        );
+    }
 
     fn machine(cpus: usize, gib: u64, free_gib: u64) -> SystemResources {
         SystemResources {

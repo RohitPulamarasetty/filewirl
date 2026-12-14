@@ -22,9 +22,49 @@ Without the key, steps 3 and 4 still work: no feed is written and the notes say 
 
 ## Where things stand
 
-- Release 0.6.0 is a public pre-release for macOS (universal DMG, ad-hoc signed, not notarized), Windows (unsigned NSIS installer) and Linux (unsigned AppImage, DEB, RPM).
+- Release 0.7.0 is a public pre-release with the same signing status as 0.6.0 (checked on the published DMG on 14 December 2026: `codesign` reports `Signature=adhoc`, `TeamIdentifier=not set`, and `spctl --assess` says `rejected`, which is what an unnotarized app does). Windows is an unsigned NSIS installer and Linux is unsigned.
+- Release 0.6.0 was a public pre-release for macOS (universal DMG, ad-hoc signed, not notarized), Windows (unsigned NSIS installer) and Linux (unsigned AppImage, DEB, RPM).
 - The update signing key exists; its public half is committed and the private key and password are Actions secrets. Feeds are signed with it and checked against the committed key before publishing.
 - No Apple, SignPath or Linux GPG credentials exist yet.
+
+## Budget decision (14 December 2026)
+
+The owner has no budget for an Apple Developer Program membership, a Windows
+certificate or any other paid signing service, so Filewirl stays a pre-release
+with unsigned downloads. Nothing here may be bought, and nothing is allowed to
+weaken or work around an operating system's protection. What is in place
+instead, all free:
+
+| What | Where | What it gives people | What it does not do |
+| --- | --- | --- | --- |
+| SHA-256 list (`SHA256SUMS.txt`) | every release | Detects a damaged or swapped download | Does not prove who made it |
+| minisign signature on update archives, checked inside Studio against the key compiled into the app | releases, `latest.json` | Updates only install if they come from the project's key | Does not change Gatekeeper or SmartScreen |
+| GitHub build-provenance attestation of every release file (`release-desktop.yml`, `actions/attest-build-provenance`) | from the next release | `gh attestation verify <file> -R RohitPulamarasetty/filewirl` proves this repository's workflow released those exact bytes at a given commit | Not a code signature; the macOS and Windows warnings stay |
+| Key rotation and revocation path | `docs/updates.md` | A way to move to a new update key | Cannot rescue installs that only trust a leaked key |
+| Honest download page, README, DMG "Read me" and installer notes | website, repository, DMG | Say plainly that the app is ad-hoc signed or unsigned and how the system will react | |
+
+Free routes that are not available yet, and what is prepared:
+
+* **Windows:** SignPath Foundation signs open-source projects for free when it
+  accepts the application. The draft `docs/code-signing-policy.md` and
+  section 4 below are ready; the application itself needs the owner's accounts.
+  Until it is accepted SmartScreen will warn, and Filewirl says so.
+* **macOS:** there is no free way to get a Developer ID or notarization.
+  A free Apple ID can sign apps only for the owner's own devices. The ad-hoc
+  signature gives the bundle a consistent identity and nothing more. The
+  installer script downloads with `curl`, which does not add the quarantine
+  attribute, and macOS treats the result as it treats any command-line
+  download; Filewirl does not remove, edit or bypass the quarantine attribute
+  or any Gatekeeper setting anywhere (searched: no `xattr` use in the
+  repository). Anyone who downloads the DMG with a browser sees Gatekeeper's
+  prompt and has to choose Open Anyway, as the DMG's Read me explains.
+* **Linux:** no signing is needed to run. A GPG signature per file is optional
+  and needs a key the owner generates; the attestation and checksums cover
+  verification in the meantime.
+
+The notarization and Windows workflows in sections 2 and 4 stay in the
+repository and run only when their secrets exist, so nothing else waits for
+them.
 
 ## Order of work
 

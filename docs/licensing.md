@@ -45,6 +45,22 @@ python3 scripts/collect-notices.py
 python3 scripts/collect-notices.py --manifest-path apps/studio/src-tauri/Cargo.toml --output assets/licenses/STUDIO-RUST-NOTICES.txt
 ```
 
+## Font naming check: Filewirl Sans (14 December 2026)
+
+Mona Sans declares one Reserved Font Name, "Mona", in the first line of its
+licence (`assets/fonts/OFL.txt`). The OFL forbids a modified version from
+using a Reserved Font Name. `assets/fonts/filewirl-sans.ttf` was read with
+fontTools: family, full, PostScript, unique-ID, typographic-family and
+variable-font instance names (name IDs 1, 3, 4, 6, 16, 17, 25 and the 256 and
+higher axis and instance names) all say "Filewirl Sans" or "FilewirlSans...",
+and the only place "Mona" survives in the file is the copyright and licence
+text (name IDs 0 and 13), which the OFL requires to be kept. The font is
+distributed with the OFL text and the original copyright line, is not sold on
+its own, and `scripts/build-watermark-font.py` reproduces the rename. So the
+reserved-name rule is met as far as a technical read can tell. Whether the
+new name is free of trademark conflicts, and whether upstream agrees with the
+reading, were not examined and need no action unless a claim arrives.
+
 ## Known past defect
 
 The Windows and Linux installers of 0.3.0 to 0.4.1 shipped without the three

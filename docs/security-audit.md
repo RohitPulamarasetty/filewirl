@@ -44,9 +44,9 @@ Apple's media converter).
 | S-08 | Install script | Low | Redirects were not limited to HTTPS | fixed |
 | S-09 | Updater | Low | The folder holding downloads and the install helper used the default mode | fixed |
 | S-10 | Updater | Low | On Linux `curl` was found through `PATH` | fixed |
-| S-11 | Updater | Info | One signing key, no revocation or rotation path | open |
+| S-11 | Updater | Info | One signing key, no revocation or rotation path | fixed (keyring; procedure in docs/updates.md) |
 | S-12 | Updater | Info | The update feed is unsigned; its only trusted part is each archive's signature | accepted |
-| S-13 | Archives | Medium | A hostile archive can expand to 64 GiB before it is refused | open |
+| S-13 | Archives | Medium | A hostile archive can expand to 64 GiB before it is refused | fixed (free-space check) |
 | S-14 | Parsers | Low | YAML parsing uses an unmaintained C-derived library in the worker | accepted |
 | S-15 | Website | Low | CSP allows inline styles | accepted |
 | S-16 | Secrets | Info | No credential found in the tree or in history | verified |
@@ -204,7 +204,9 @@ steps; and published SHA-256 values come from GitHub's own record of the
 uploaded assets. Pinning `pillow` with a hash would need a requirements file;
 left to the owner. Accepted.
 
-### S-11 One update key, no revocation or rotation (open)
+### S-11 One update key, no revocation or rotation (fixed)
+
+Fixed 14 December 2026: Studio now reads a keyring (current key, successor slot, revocation list) and the procedure is in `docs/updates.md`, "Key rotation and revocation". The text below is the finding as first written.
 
 `apps/studio/src-tauri/updater/filewirl-update.pub` is compiled into every
 build. If the private key (the `UPDATE_SIGNING_KEY` secret) leaks, an attacker
@@ -265,7 +267,7 @@ staged and not again at swap time; the staging folder is now 0700 (S-09).
 Windows code signing and macOS notarization are separate from update
 signatures and depend on the owner's certificates (see `docs/signing.md`).
 
-### S-13 Archive expansion limit (open, Medium)
+### S-13 Archive expansion limit (fixed, Medium)
 
 Extraction (`crates/core/src/files/archive.rs`) is careful about paths: names
 are normalised by `safe_path`, absolute paths, `..`, drive letters and
@@ -285,9 +287,18 @@ small disk that can fill it. It is not memory exhaustion and it stops when the
 user cancels, and the staging folder is removed on failure, but the disk can
 fill first. A cumulative ratio rule would reject legitimate sparse images
 (a mostly empty disk image compresses far beyond 1000:1 with xz), so it was
-not added. Recommended follow-up: before extracting, compare the declared
-or running total with the free space of the output volume and stop with a
-plain message when it would not fit.
+not added.
+
+Fix (14 December 2026): extraction now measures the free space of the output
+volume (`statvfs` on macOS and Linux, `GetDiskFreeSpaceExW` on Windows, in
+`resources::free_space`) before writing and again after every 64 MiB written,
+and stops with a plain message when less than 512 MiB would be left. The staging
+folder is removed as for any failure. Evidence: unit tests, and a run on a real
+700 MiB APFS disk image on macOS where a 400 MB-of-zeros ZIP (388 KB packed) was
+refused after about 190 MB with free space back at 697 MiB afterwards, while a
+50 MB archive on the same volume extracted normally. Windows and Linux use the
+same code path; only the system call differs, and it has been compiled but not
+run on those systems by hand (CI runs the unit tests there).
 
 ### S-14 YAML parsing
 
@@ -474,10 +485,12 @@ decided by the repository:
 3. **Source offer duration.** The review asks for source to stay available at
    least three years; confirm the release process uploads
    `media-engine-sources.tar.gz` for every release that ships the engine.
-4. **Fonts.** `assets/fonts/filewirl-sans.ttf` is listed as OFL-1.1 and Mona
-   Sans as OFL-1.1. Confirm that the name "Filewirl Sans" is allowed under the
-   upstream font's Reserved Font Name terms, if it declares any, for a
-   modified font.
+4. **Fonts.** Checked technically on 14 December 2026 (see `docs/licensing.md`,
+   "Font naming check"): the upstream font declares the Reserved Font Name
+   "Mona"; no family, full, PostScript or instance name in the modified font
+   uses it, and it survives only in the copyright and licence text. Only a
+   trademark or upstream-agreement question remains, with no action needed
+   unless a claim arrives.
 5. **Trademark and name.** `NOTICE` and `BRANDING.md` reserve the logo. Whether
    "Filewirl" collides with an existing mark was not examined.
 6. **Local rules.** Rules on cryptographic or codec distribution in the
@@ -511,3 +524,25 @@ python3 scripts/collect-web-notices.py --check
 # the published installer script still matches its published digest
 curl -fsS https://filewirl.vercel.app/install.sh | shasum -a 256
 ```
+
+## GitHub repository settings (14 December 2026)
+
+Read and changed through the GitHub API with the owner's account, within a
+public repository's free features. Before: secret scanning and push protection
+on; dependency alerts, Dependabot security updates, private vulnerability
+reporting, non-provider secret patterns and validity checks off; no branch
+protection or rulesets; Actions allowed all actions, default token read-only.
+
+Now enabled: dependency (vulnerability) alerts, Dependabot security updates,
+private vulnerability reporting (SECURITY.md points to it), secret scanning
+non-provider patterns and validity checks, and the Actions setting that
+requires every action to be pinned to a full commit SHA (all 27 uses already
+are, enforced by `scripts/check-security-config.py`). Two rulesets, both with
+the repository admin role allowed to bypass so the owner cannot be locked out:
+`main: no force-push or deletion` and `release tags are immutable` (blocks
+moving or deleting `v*` tags; creating new tags is allowed, so releases and the
+release-sync bot are unaffected). Not enabled on purpose: required pull
+requests or required status checks on `main`, because the release-sync and
+statistics workflows commit to `main` with the workflow token and would stop
+working; two-factor authentication and the account's own settings are outside
+what this audit can see.

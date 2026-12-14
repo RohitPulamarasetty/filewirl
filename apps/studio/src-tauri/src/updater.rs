@@ -44,6 +44,17 @@ use tauri::{AppHandle, Manager, State};
 const PUBLIC_KEY: &str = include_str!("../updater/filewirl-update.pub");
 #[cfg(feature = "update-testing")]
 const PUBLIC_KEY: &str = update_testing::PUBLIC_KEY;
+/// The successor key slot used while the update key is being rotated, and the
+/// keys this build refuses. Both are plain files so a rotation or a revocation
+/// ships as an ordinary release (docs/updates.md, "Key rotation and revocation").
+#[cfg(not(feature = "update-testing"))]
+const NEXT_KEY: &str = include_str!("../updater/filewirl-update-next.pub");
+#[cfg(feature = "update-testing")]
+const NEXT_KEY: &str = "";
+#[cfg(not(feature = "update-testing"))]
+const REVOKED_KEYS: &str = include_str!("../updater/revoked-keys.txt");
+#[cfg(feature = "update-testing")]
+const REVOKED_KEYS: &str = "";
 const REPOSITORY_PATH: &str = "/RohitPulamarasetty/filewirl/releases/download/";
 const MAX_FEED_BYTES: usize = 1_000_000;
 const MAX_ARCHIVE_BYTES: u64 = 600_000_000;
@@ -221,6 +232,58 @@ pub fn signing_key_present() -> bool {
 
 fn signing_key() -> Result<PublicKey, UpdateError> {
     PublicKey::decode(PUBLIC_KEY).map_err(|_| UpdateError::NoKey)
+}
+
+/// The key material of a minisign public key file: the base64 line, not the comment.
+fn key_material(text: &str) -> Option<&str> {
+    text.lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with("untrusted comment:"))
+}
+
+/// Every key this build trusts: the current key and, during a rotation, its
+/// successor, minus any revoked key. A file that does not hold a key (the
+/// empty successor slot) contributes nothing.
+fn keyring(primary: &str, next: &str, revoked: &str) -> Vec<PublicKey> {
+    let revoked: Vec<&str> = revoked
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .collect();
+    [primary, next]
+        .into_iter()
+        .filter(|text| key_material(text).is_some_and(|m| !revoked.contains(&m)))
+        .filter_map(|text| PublicKey::decode(text).ok())
+        .collect()
+}
+
+fn signing_keys() -> Result<Vec<PublicKey>, UpdateError> {
+    let keys = keyring(PUBLIC_KEY, NEXT_KEY, REVOKED_KEYS);
+    if keys.is_empty() {
+        Err(UpdateError::NoKey)
+    } else {
+        Ok(keys)
+    }
+}
+
+/// Like `verify_archive`, accepting a signature from any trusted key.
+pub fn verify_archive_any(
+    keys: &[PublicKey],
+    signature: &str,
+    archive: &Path,
+    version: &str,
+    platform: &str,
+) -> Result<(), UpdateError> {
+    let mut failure = UpdateError::BadSignature;
+    for key in keys {
+        match verify_archive(key, signature, archive, version, platform) {
+            Ok(()) => return Ok(()),
+            // A genuine signature for another version or platform is more useful to report.
+            Err(UpdateError::WrongTarget) => failure = UpdateError::WrongTarget,
+            Err(_) => {}
+        }
+    }
+    Err(failure)
 }
 
 /// Accepts a minisign signature as written by `minisign -S`, or the same
@@ -546,7 +609,7 @@ fn stage(
 ) -> Result<(PathBuf, Staged), UpdateError> {
     // Re-check the offer so a bad one cannot arrive through shared state.
     validate_download_url(&offer.url)?;
-    let key = signing_key()?;
+    let keys = signing_keys()?;
     let platform = platform_key();
     private_folder(folder).map_err(|e| UpdateError::Staging(e.to_string()))?;
     let scratch = tempfile::Builder::new()
@@ -563,7 +626,7 @@ fn stage(
             "the download is not the announced size.".into(),
         ));
     }
-    verify_archive(&key, &offer.signature, &archive, &offer.version, platform)?;
+    verify_archive_any(&keys, &offer.signature, &archive, &offer.version, platform)?;
     #[cfg(target_os = "macos")]
     let payload = unpack_and_check(scratch.path(), &archive, &offer.version)?;
     #[cfg(not(target_os = "macos"))]
@@ -630,9 +693,9 @@ fn start_install(state: &Updater, relaunch: bool) -> Result<(), String> {
     let payload = dir.join(&staged.payload);
     // The macOS payload is an unpacked bundle, checked when it was staged.
     if kind != install::Kind::Bundle {
-        let checked = signing_key().and_then(|key| {
+        let checked = signing_keys().and_then(|keys| {
             let signature = &staged.signature;
-            verify_archive(&key, signature, &payload, &staged.version, platform_key())
+            verify_archive_any(&keys, signature, &payload, &staged.version, platform_key())
         });
         if let Err(why) = checked {
             let _ = fs::remove_dir_all(dir);
@@ -920,6 +983,49 @@ mod tests {
             "platforms": {"darwin-aarch64": {"url": url, "signature": SIG_NEW, "size": 12}}
         })
         .to_string()
+    }
+
+    const NOTE: &str = "This file is empty on purpose.";
+
+    #[test]
+    fn rotation_accepts_both_keys_and_revocation_removes_one() {
+        let (_d, path) = archive(PAYLOAD);
+        // Only the current key: signatures from A verify, from B do not.
+        let one = keyring(KEY_A, NOTE, "");
+        assert_eq!(one.len(), 1);
+        verify_archive_any(&one, SIG_NEW, &path, "0.2.0", "darwin-aarch64").unwrap();
+        assert!(verify_archive_any(&one, SIG_B, &path, "0.2.0", "darwin-aarch64").is_err());
+        // During a rotation both keys are trusted.
+        let both = keyring(KEY_A, KEY_B, "# nothing revoked\n");
+        assert_eq!(both.len(), 2);
+        verify_archive_any(&both, SIG_NEW, &path, "0.2.0", "darwin-aarch64").unwrap();
+        verify_archive_any(&both, SIG_B, &path, "0.2.0", "darwin-aarch64").unwrap();
+        // Revoking A (by its key line) leaves only B: A's genuine signature is now refused.
+        let line_a = key_material(KEY_A).unwrap();
+        let after = keyring(KEY_A, KEY_B, &format!("# old key\n{line_a}\n"));
+        assert_eq!(after.len(), 1);
+        assert_eq!(
+            verify_archive_any(&after, SIG_NEW, &path, "0.2.0", "darwin-aarch64"),
+            Err(UpdateError::BadSignature)
+        );
+        verify_archive_any(&after, SIG_B, &path, "0.2.0", "darwin-aarch64").unwrap();
+        // Revoking every key fails closed.
+        let line_b = key_material(KEY_B).unwrap();
+        assert!(keyring(KEY_A, KEY_B, &format!("{line_a}\n{line_b}")).is_empty());
+        // A wrong version is still reported as such, not as a bad signature.
+        assert_eq!(
+            verify_archive_any(&both, SIG_OLD, &path, "0.2.0", "darwin-aarch64"),
+            Err(UpdateError::WrongTarget)
+        );
+    }
+
+    #[test]
+    fn the_shipped_key_files_form_a_working_keyring() {
+        // The successor slot and the revocation list shipped today add and remove nothing.
+        assert_eq!(
+            keyring(PUBLIC_KEY, NEXT_KEY, REVOKED_KEYS).len(),
+            keyring(PUBLIC_KEY, "", "").len()
+        );
     }
 
     #[test]

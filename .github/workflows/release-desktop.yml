@@ -26,6 +26,11 @@ jobs:
   join:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # id-token and attestations are for the free build-provenance record below.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -113,6 +118,14 @@ jobs:
           # The feed carries every signature, so people see only downloads.
           rm -f "$O"/*.minisig
           (cd "$O" && sha256sum -- * | grep -v ' latest.json$' | grep -v 'SHA256SUMS' > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - name: Record where these files came from (GitHub artifact attestation)
+        # Free for public repositories. People check a download with
+        # `gh attestation verify <file> -R RohitPulamarasetty/filewirl`. It states that this
+        # workflow, at this commit, released exactly these bytes. It is not a code
+        # signature and does not change what Windows or macOS say about the app.
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/out/*
       - name: Replace the draft's files with the combined set
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,1 @@
+This file is empty on purpose. It is the slot for the successor update key during a key rotation (see docs/updates.md, "Key rotation and revocation"). When a successor public key is placed here, builds that contain it accept updates signed by either key.
