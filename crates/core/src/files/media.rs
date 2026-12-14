@@ -156,7 +156,16 @@ fn engine_args(to: &str, bits: u16, bitrate: Option<u32>, aac: &str) -> Vec<Stri
     let rate = |default: u32| format!("{}k", bitrate.unwrap_or(default));
     let codec: Vec<String> = match to {
         "mp3" => vec!["libmp3lame".into(), "-b:a".into(), rate(192)],
-        "opus" => vec!["libopus".into(), "-b:a".into(), rate(128)],
+        // Constrained VBR holds the file to the chosen rate within a few percent.
+        // libopus' default (unconstrained VBR) ran 16% over at 32 kbps on a tone
+        // and noise mix and 12% under at 256 kbps on white noise.
+        "opus" => vec![
+            "libopus".into(),
+            "-b:a".into(),
+            rate(128),
+            "-vbr".into(),
+            "constrained".into(),
+        ],
         "m4a" | "aac" => vec![aac.into(), "-b:a".into(), rate(256)],
         "alac" => vec!["alac".into()],
         "aiff" => vec![if bits == 24 { "pcm_s24be" } else { "pcm_s16be" }.into()],
@@ -282,7 +291,16 @@ fn open_audio(path: &Path) -> Result<Decoder, Error> {
         .map_err(unreadable)?;
     let rate = params.sample_rate.unwrap_or(44_100);
     let channels = params.channels.as_ref().map_or(2, |c| c.count()).max(1);
-    let bits = params.bits_per_sample.unwrap_or(16);
+    // Lossy codecs have no bit depth of their own; a container may still declare
+    // one (Matroska does), which would make a 24-bit WAV from a Vorbis or AAC track.
+    let bits = if matches!(
+        codec.as_str(),
+        "vorbis" | "aac" | "mp3" | "mp2" | "mp1" | "opus"
+    ) {
+        16
+    } else {
+        params.bits_per_sample.unwrap_or(16)
+    };
     // AAC in MP4 carries encoder delay and padding that players trim.
     let trim = (codec == "aac").then(|| gapless::read(path, id)).flatten();
     let frames = trim.map_or(frames, |t| Some(t.frames));
@@ -1468,7 +1486,7 @@ pub(crate) fn audio_merge(ctx: &Context, done: &mut FileToolCompleted) -> Result
 
 // Video ---------------------------------------------------------------------------
 
-fn preset(name: Option<&str>, to: &str) -> Result<&'static str, Error> {
+pub(crate) fn preset(name: Option<&str>, to: &str) -> Result<&'static str, Error> {
     Ok(match name.unwrap_or("1080p") {
         "2160p" | "4k" => "Preset3840x2160",
         "1080p" => "Preset1920x1080",
@@ -1496,6 +1514,26 @@ fn avconvert(
     input: &Path,
     preset: &str,
     ext: &str,
+    trim: bool,
+) -> Result<tempfile::NamedTempFile, Error> {
+    let o = ctx.options();
+    // A copy the engine already trimmed must not be trimmed twice.
+    let start = o.start.filter(|_| trim);
+    let length = o
+        .end
+        .filter(|_| trim)
+        .map(|end| end - o.start.unwrap_or(0.0));
+    avconvert_range(ctx, input, preset, ext, start, length)
+}
+
+/// Apple's converter on `input`, from `start` seconds for `length` seconds.
+pub(crate) fn avconvert_range(
+    ctx: &Context,
+    input: &Path,
+    preset: &str,
+    ext: &str,
+    start: Option<f64>,
+    length: Option<f64>,
 ) -> Result<tempfile::NamedTempFile, Error> {
     if !system_media_available() {
         return Err(Error::CodecUnavailable(
@@ -1516,18 +1554,48 @@ fn avconvert(
         target.path().as_os_str().to_owned(),
         "--replace".into(),
     ];
-    let o = ctx.options();
-    if let Some(start) = o.start {
+    if let Some(start) = start {
         args.push("--start".into());
         args.push(format!("{start:.3}").into());
     }
-    if let Some(end) = o.end {
+    if let Some(length) = length {
         args.push("--duration".into());
-        args.push(format!("{:.3}", end - o.start.unwrap_or(0.0)).into());
+        args.push(format!("{length:.3}").into());
     }
     let refs: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_os_str()).collect();
-    run_tool("/usr/bin/avconvert", &refs, ctx.cancel)?;
+    run_tool("/usr/bin/avconvert", &refs, ctx.cancel).map_err(|e| match e {
+        Error::InvalidInput(reason) if preset != "PresetAppleM4A" => {
+            Error::InvalidInput(avconvert_failure(input, preset, &reason))
+        }
+        other => other,
+    })?;
     Ok(target)
+}
+
+/// What to tell a person when Apple's converter refuses a file. It says why it
+/// stopped, not that the file is damaged: the converter reports the same thing
+/// for a healthy HEVC file stored with the `hev1` tag, which it does not open.
+fn avconvert_failure(input: &Path, preset: &str, reason: &str) -> String {
+    let name = display_name(input);
+    let reason = reason
+        .strip_prefix("This file couldn't be processed. It may be damaged. (")
+        .and_then(|r| r.strip_suffix(')'))
+        .unwrap_or(reason);
+    let codec = mp4_info(input).map(|i| i.video_codec).unwrap_or_default();
+    if codec == "hev1" {
+        return format!(
+            "{name} holds HEVC video stored with the sample tag \"hev1\", which Apple's converter on this Mac does not open (it opens \"hvc1\"). The file is not necessarily damaged and other players may play it. Install FFmpeg (for example `brew install ffmpeg`) and Filewirl will convert it, or re-save it with the hvc1 tag (for example `ffmpeg -i in.mp4 -c copy -tag:v hvc1 out.mp4`) and convert that. Apple's message: {reason}"
+        );
+    }
+    let kind = if codec.is_empty() {
+        String::new()
+    } else {
+        format!(" ({codec} video)")
+    };
+    format!(
+        "Apple's video converter on this Mac could not convert {name}{kind} with the {} setting, so Filewirl has no result for it. That does not prove the file is damaged: the converter does not open every variant of a codec. Try another size setting, or install FFmpeg (for example `brew install ffmpeg`) for another route. Apple's message: {reason}",
+        preset.trim_start_matches("Preset")
+    )
 }
 
 /// What decides whether Convert video runs on the engine or on Apple's converter.
@@ -1599,21 +1667,40 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
     }) {
         return super::video::convert(ctx, done, &to);
     }
-    if o.crop.is_some()
+    // A WebM, MKV or AVI that Apple's converter cannot open goes through the
+    // engine first: it writes a temporary Motion JPEG movie (applying trim,
+    // crop, rotate, flip, shape, frame rate and mute), which Apple's converter
+    // then saves as H.264 and AAC. `quality` and `video_bitrate` are Apple's
+    // presets' business, so they are not applied on this route.
+    let quality_or_bitrate = o.video_bitrate.is_some() || o.quality.is_some();
+    let engine_settings = o.crop.is_some()
         || o.rotate.is_some()
         || o.flip.is_some()
         || o.fps.is_some()
-        || o.video_bitrate.is_some()
-        || o.quality.is_some()
         || o.mute == Some(true)
-        || o.aspect.is_some()
-    {
+        || o.aspect.is_some();
+    let any_system_input = ctx
+        .inputs()
+        .iter()
+        .any(|i| detect_format(i).is_ok_and(|f| VIDEO_READS.contains(&f.as_str())));
+    let bridge = engine.is_some()
+        && !system_reads
+        && !quality_or_bitrate
+        && !(engine_settings && any_system_input);
+    if wants_settings && !bridge {
         return Err(Error::CodecUnavailable(if engine.is_some() {
             // The engine is here; it just has no encoder for this container.
-            format!(
-                "This computer saves {} with its own video engine, which can't apply those settings. Save as WebM or MKV to use them, or turn them off.",
-                to.to_uppercase()
-            )
+            if quality_or_bitrate && !system_reads && !engine_settings {
+                format!(
+                    "This computer saves {} with Apple's video converter, which has no quality or bitrate setting for this file. Choose a size preset instead, save as WebM or MKV, or install FFmpeg.",
+                    to.to_uppercase()
+                )
+            } else {
+                format!(
+                    "This computer saves {} with its own video engine, which can't apply those settings. Save as WebM or MKV to use them, or turn them off.",
+                    to.to_uppercase()
+                )
+            }
         } else {
             "Those video settings need Filewirl's media engine and, for MP4, MOV or M4V on a Mac, an installed FFmpeg too.".into()
         }));
@@ -1629,14 +1716,39 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         ctx.cancel.check()?;
         ctx.step("encoding", i, total);
         let format = detect_format(input)?;
+        let mut copy = None;
         if !VIDEO_READS.contains(&format.as_str()) {
-            return Err(Error::CodecUnavailable(format!(
-                "{} is {}; the system video engine reads MP4, MOV and M4V.",
-                display_name(input),
-                format.to_uppercase()
-            )));
+            if !bridge {
+                return Err(Error::CodecUnavailable(format!(
+                    "{} is {}; the system video engine reads MP4, MOV and M4V.",
+                    display_name(input),
+                    format.to_uppercase()
+                )));
+            }
+            copy = Some(super::video::movie_for_apple(ctx, input)?);
         }
-        let target = avconvert(ctx, input, preset, &to)?;
+        let read = copy.as_ref().map_or(input.as_path(), |c| c.path());
+        let target = match avconvert(ctx, read, preset, &to, copy.is_none()) {
+            Ok(target) => target,
+            // Apple's converter refuses some files that are fine (HEVC stored as
+            // hev1, for one). An FFmpeg installed on this computer can still do
+            // that one, so it gets the chance before the person is told no.
+            Err(Error::InvalidInput(_)) if copy.is_none() && writes_with_ffmpeg && !apple_only => {
+                let request = super::FileToolRequest {
+                    inputs: vec![input.clone()],
+                    ..ctx.request.clone()
+                };
+                let inner = Context {
+                    request: &request,
+                    cancel: ctx.cancel,
+                    progress: ctx.progress,
+                };
+                super::video::convert(&inner, done, &to)?;
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+        drop(copy);
         let info = mp4_info(target.path()).map_err(|_| Error::InvalidOutput)?;
         if info.seconds <= 0.0 {
             return Err(Error::InvalidOutput);
@@ -1704,7 +1816,7 @@ pub(crate) fn video_audio(ctx: &Context, done: &mut FileToolCompleted) -> Result
             sub.push(input.clone());
             continue;
         }
-        let target = avconvert(ctx, input, "PresetAppleM4A", "m4a")?;
+        let target = avconvert(ctx, input, "PresetAppleM4A", "m4a", true)?;
         verify_audio(target.path(), ctx.cancel)?;
         let name = (ctx.inputs().len() == 1)
             .then(|| ctx.options().name.clone())
@@ -2193,6 +2305,103 @@ mod tests {
             ..base
         }));
     }
+    fn zero_crossing_hz(samples: &[f32], channel: usize, channels: usize, rate: u32) -> f64 {
+        let ch: Vec<f32> = samples
+            .iter()
+            .skip(channel)
+            .step_by(channels)
+            .copied()
+            .collect();
+        let crossings = ch
+            .windows(2)
+            .filter(|w| (w[0] < 0.0) != (w[1] < 0.0))
+            .count();
+        crossings as f64 / 2.0 / (ch.len() as f64 / f64::from(rate))
+    }
+
+    /// Stereo libvorbis files (440 Hz left, 660 Hz right) decode with each
+    /// channel intact in Ogg and in Matroska, and a lossy track is not given
+    /// the 24-bit depth a container may declare. FFmpeg's decoder garbles the
+    /// second channel of streams from its own experimental Vorbis encoder, so
+    /// the fixture comes from libvorbis; see `tests/fixtures/vorbis/README.md`.
+    #[test]
+    fn vorbis_stereo_keeps_both_channels_in_ogg_and_matroska() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/vorbis");
+        for (name, frames) in [
+            ("vorbis-stereo.ogg", 88_200..=88_200),
+            ("vorbis-stereo.mkv", 88_200..=88_700),
+        ] {
+            let mut d = open_audio(&folder.join(name)).unwrap();
+            assert_eq!((d.channels, d.rate, d.bits), (2, 44_100, 16), "{name}");
+            let mut all = Vec::new();
+            while let Some(block) = d.next().unwrap() {
+                all.extend_from_slice(block);
+            }
+            assert!(
+                frames.contains(&(all.len() / 2)),
+                "{name}: {} frames",
+                all.len() / 2
+            );
+            let left = zero_crossing_hz(&all, 0, 2, 44_100);
+            let right = zero_crossing_hz(&all, 1, 2, 44_100);
+            assert!((left - 440.0).abs() < 6.0, "{name} left {left}");
+            assert!((right - 660.0).abs() < 6.0, "{name} right {right}");
+            let peak = all.iter().fold(0.0f32, |p, s| p.max(s.abs()));
+            assert!(peak > 0.04, "{name} peak {peak}");
+        }
+    }
+
+    #[test]
+    fn opus_is_written_with_constrained_vbr_so_the_rate_is_held() {
+        let args = engine_args("opus", 16, Some(64), "aac");
+        let at = args.iter().position(|a| a == "-vbr").expect("-vbr is set");
+        assert_eq!(args[at + 1], "constrained");
+        assert!(args.windows(2).any(|w| w == ["-b:a", "64k"]));
+    }
+
+    /// Apple's converter says the same thing for a healthy HEVC file tagged
+    /// `hev1` as for a broken one; Filewirl must not call the file damaged.
+    #[test]
+    fn avconvert_failure_names_the_hev1_tag_and_does_not_blame_the_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/codecs/hevc-aac.mp4");
+        let mut bytes = std::fs::read(fixture).unwrap();
+        let at = bytes
+            .windows(4)
+            .position(|w| w == b"hvc1")
+            .expect("the fixture is hvc1");
+        bytes[at..at + 4].copy_from_slice(b"hev1");
+        let hev1 = folder.path().join("camera.mp4");
+        std::fs::write(&hev1, bytes).unwrap();
+        let text = avconvert_failure(
+            &hev1,
+            "Preset1920x1080",
+            "This file couldn't be processed. It may be damaged. (avconvert:  invalid configuration (preset name Preset1920x1080) with file:///x.mp4)",
+        );
+        assert!(
+            text.contains("hev1") && text.contains("hvc1") && text.contains("FFmpeg"),
+            "{text}"
+        );
+        assert!(text.contains("not necessarily damaged"), "{text}");
+        assert!(!text.contains("It may be damaged"), "{text}");
+        assert!(
+            text.contains("invalid configuration"),
+            "keeps Apple's own words: {text}"
+        );
+        // Another codec: the cause is unknown, so it says so instead of blaming the file.
+        let h264 = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/codecs/h264-aac.mp4");
+        let text = avconvert_failure(&h264, "PresetMediumQuality", "stopped");
+        assert!(
+            text.contains("avc1 video") && text.contains("does not prove the file is damaged"),
+            "{text}"
+        );
+        assert!(
+            text.contains("MediumQuality") && !text.contains("PresetMedium"),
+            "{text}"
+        );
+    }
+
     #[test]
     fn negative_or_non_numeric_times_are_refused() {
         let dir = tempfile::tempdir().unwrap();
@@ -2570,6 +2779,143 @@ mod tests {
         let movi: Vec<u8> = (0..frames).flat_map(|_| chunk(b"00dc", &jpeg)).collect();
         let body = [list(b"LIST", b"hdrl", &hdrl), list(b"LIST", b"movi", &movi)].concat();
         std::fs::write(path, list(b"RIFF", b"AVI ", &body)).unwrap();
+    }
+
+    /// On a Mac, Apple's converter reads only MP4, MOV and M4V. A WebM, MKV or
+    /// AVI reaches MP4 through a temporary Motion JPEG movie made by the
+    /// engine, with the engine's own settings (crop, rotate, mute) applied on
+    /// the way, and splits and joins to MP4 work from the same route.
+    #[test]
+    fn webm_mkv_and_avi_become_mp4_through_the_system_converter() {
+        if media_engine().is_none() || !system_media_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        for i in 0..10u8 {
+            image::RgbImage::from_pixel(64, 48, image::Rgb([i * 20, 40, 90]))
+                .save(dir.path().join(format!("f{i:02}.png")))
+                .unwrap();
+        }
+        let sound = tone(dir.path(), "sound.wav", 48_000, 2, 2.0);
+        let mut sources = Vec::new();
+        for ext in ["webm", "mkv", "avi"] {
+            let source = dir.path().join(format!("clip.{ext}"));
+            if ext == "avi" {
+                avi(&source, 10, 5);
+            } else {
+                let status = engine_command()
+                    .unwrap()
+                    .args(["-v", "error", "-framerate", "5", "-i"])
+                    .arg(dir.path().join("f%02d.png"))
+                    .arg("-i")
+                    .arg(&sound)
+                    .args(["-c:v", "libvpx-vp9", "-c:a", "libopus"])
+                    .arg(&source)
+                    .status()
+                    .unwrap();
+                assert!(status.success(), "{ext}");
+            }
+            sources.push(source);
+        }
+        let leftovers = |dir: &Path| {
+            std::fs::read_dir(dir)
+                .unwrap()
+                .filter_map(|e| e.ok())
+                .filter(|e| e.file_name().to_string_lossy().starts_with(".filewirl"))
+                .count()
+        };
+        for source in &sources {
+            let done = run(&request(
+                "video-convert",
+                vec![source.clone()],
+                FileToolOptions {
+                    to: Some("mp4".into()),
+                    ..Default::default()
+                },
+            ))
+            .unwrap_or_else(|e| panic!("{}: {e}", source.display()));
+            let info = mp4_info(&done.outputs[0].path).unwrap();
+            assert_eq!(info.video_codec, "avc1", "{}", source.display());
+            assert!(
+                (info.seconds - 2.0).abs() < 0.4,
+                "{}: {}",
+                source.display(),
+                info.seconds
+            );
+        }
+        assert_eq!(
+            leftovers(dir.path()),
+            0,
+            "no temporary movie is left behind"
+        );
+        // The engine's settings apply on this route.
+        let done = run(&request(
+            "video-convert",
+            vec![sources[0].clone()],
+            FileToolOptions {
+                to: Some("mp4".into()),
+                crop: Some(vec![4, 4, 8, 8]),
+                rotate: Some(90),
+                mute: Some(true),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let info = mp4_info(&done.outputs.last().unwrap().path).unwrap();
+        assert_eq!(
+            (info.width, info.height),
+            (36, 52),
+            "cropped to 52x36, then turned"
+        );
+        assert!(info.codec.is_empty(), "muted: {}", info.codec);
+        // Quality and bitrate cannot be applied by Apple's converter: refused, said so.
+        let bitrate = run(&request(
+            "video-convert",
+            vec![sources[0].clone()],
+            FileToolOptions {
+                to: Some("mp4".into()),
+                video_bitrate: Some(500),
+                ..Default::default()
+            },
+        ));
+        if crate::files::system_video::system_ffmpeg().is_none() {
+            let error = bitrate.unwrap_err().to_string();
+            assert!(
+                error.contains("Apple's video converter")
+                    && error.contains("no quality or bitrate"),
+                "{error}"
+            );
+        }
+        // Splitting and joining to MP4.
+        let parts = run(&request(
+            "video-split",
+            vec![sources[0].clone()],
+            FileToolOptions {
+                to: Some("mp4".into()),
+                segment: Some(1.0),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        assert!(parts.outputs[0].directory);
+        let made = std::fs::read_dir(&parts.outputs[0].path).unwrap().count();
+        assert_eq!(made, 2, "2 s in 1 s parts");
+        let joined = run(&request(
+            "video-merge",
+            vec![sources[0].clone(), sources[1].clone()],
+            FileToolOptions {
+                to: Some("mp4".into()),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let info = mp4_info(&joined.outputs[0].path).unwrap();
+        assert!((info.seconds - 4.0).abs() < 0.5, "{}", info.seconds);
+        assert_eq!(
+            leftovers(dir.path()),
+            0,
+            "no temporary movie is left behind"
+        );
     }
 
     #[test]
