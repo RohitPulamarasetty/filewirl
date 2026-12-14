@@ -1008,11 +1008,11 @@ pub(crate) fn base64(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
     for (index, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
         ctx.step("converting", index, total);
-        let bytes = read_bounded(input)?;
         let ext = super::extension(input);
         let decode =
             matches!(ext.as_str(), "b64" | "base64") || ctx.target().is_some_and(|t| t != "txt");
         if decode {
+            let bytes = read_bounded(input)?;
             let text = decode_text(&bytes, None)?;
             let payload = text.trim();
             let payload = payload.split_once(";base64,").map_or(payload, |(_, p)| p);
@@ -1053,11 +1053,46 @@ pub(crate) fn base64(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
                 Some(&ctx.name_or(format!("{name} decoded"))),
             )?;
         } else {
-            let mut text = BASE64.encode(&bytes);
-            text.push('\n');
-            ctx.publish(
+            // Encoding streams in blocks of a multiple of three bytes, so the
+            // output needs no padding until the end, memory stays flat and a
+            // cancel is noticed between blocks.
+            use std::io::{Read, Write};
+            let mut file = crate::open_regular(input)?;
+            let len = file.metadata()?.len();
+            if len > super::MAX_IN_MEMORY {
+                return Err(Error::InvalidInput(format!(
+                    "{} is larger than {} MB, the limit for this tool.",
+                    display_name(input),
+                    super::MAX_IN_MEMORY / 1024 / 1024
+                )));
+            }
+            let mut stage = ctx.stage(input)?;
+            let mut block = vec![0u8; 3 * 1024 * 1024];
+            let mut text = String::new();
+            loop {
+                ctx.cancel.check()?;
+                let mut filled = 0;
+                while filled < block.len() {
+                    let n = file.read(&mut block[filled..])?;
+                    if n == 0 {
+                        break;
+                    }
+                    filled += n;
+                }
+                if filled == 0 {
+                    break;
+                }
+                text.clear();
+                BASE64.encode_string(&block[..filled], &mut text);
+                stage.write_all(text.as_bytes())?;
+                if filled < block.len() {
+                    break;
+                }
+            }
+            stage.write_all(b"\n")?;
+            ctx.publish_stage(
                 done,
-                text.as_bytes(),
+                stage,
                 input,
                 "txt",
                 Some(&ctx.name_or(format!("{}.base64", display_name(input)))),
@@ -1220,6 +1255,26 @@ mod tests {
             "a;b\n1;x\n2;y\n"
         );
     }
+    #[test]
+    fn base64_encoding_streams_across_block_boundaries() {
+        use base64::Engine;
+        let dir = tempfile::tempdir().unwrap();
+        // Larger than two blocks and not a multiple of three, so padding falls
+        // at the very end and a block boundary lands mid-file.
+        let data: Vec<u8> = (0..7_340_033u32).map(|i| (i * 31 % 251) as u8).collect();
+        let file = write(dir.path(), "big.bin", &data);
+        let done = run(&request("base64", vec![file], FileToolOptions::default())).unwrap();
+        let text = std::fs::read_to_string(&done.outputs[0].path).unwrap();
+        assert_eq!(text, format!("{}\n", BASE64.encode(&data)));
+        // An empty file still gives a valid, non-empty output.
+        let empty = write(dir.path(), "none.bin", b"");
+        let done = run(&request("base64", vec![empty], FileToolOptions::default())).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&done.outputs[0].path).unwrap(),
+            "\n"
+        );
+    }
+
     #[test]
     fn encoding_and_base64() {
         let dir = tempfile::tempdir().unwrap();
