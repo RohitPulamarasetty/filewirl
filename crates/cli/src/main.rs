@@ -398,6 +398,9 @@ fn main() -> ExitCode {
         );
         return ExitCode::FAILURE;
     }
+    // Any command can be cancelled through the file a host names, which is how
+    // a process with no console (Studio on Windows) asks it to stop.
+    watch_cancel_file(cancel.clone());
     match cli.command {
         Command::Pdf { command } => pdf::run(command, &cancel),
         Command::Tool {
@@ -715,10 +718,7 @@ fn main() -> ExitCode {
                 }
             }
         }
-        Command::Worker => {
-            watch_cancel_file(cancel.clone());
-            worker(&cancel)
-        }
+        Command::Worker => worker(&cancel),
         Command::Convert(args) => {
             let ConvertArgs {
                 input,
@@ -994,7 +994,7 @@ fn main() -> ExitCode {
         }
     }
 }
-/// A host that can't signal its worker (Studio on Windows, where the worker has
+/// A host that can't signal the engine (Studio on Windows, where the worker has
 /// no console) names a file in FILEWIRL_CANCEL_FILE and creates it to cancel.
 fn watch_cancel_file(cancel: Arc<Cancellation>) {
     let Some(path) = std::env::var_os("FILEWIRL_CANCEL_FILE").map(PathBuf::from) else {

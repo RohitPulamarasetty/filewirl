@@ -1,0 +1,134 @@
+name: Tool verification
+# Runs the whole tool and settings verification on a real runner of each OS,
+# against a release-mode engine built from the commit under test and the
+# open-formats media engine. Outputs are read back with libraries that are not
+# Filewirl's own code. Each script's own rows say what was verified; a row that
+# cannot run is reported as unverified, not passed.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "crates/**"
+      - "scripts/test-settings-matrix.py"
+      - "scripts/test-settings.py"
+      - "scripts/test-tool-matrix.py"
+      - "scripts/sweep-all-tools.py"
+      - "scripts/test-tool-limits.py"
+      - "scripts/fuzz-inputs.py"
+      - "scripts/media_audit_lib.py"
+      - "apps/studio/src/toolRegistry.json"
+      - ".github/workflows/tool-verification.yml"
+  schedule:
+    - cron: "17 3 * * 1"
+permissions:
+  contents: read
+env:
+  # Used only to check outputs in CI; never shipped.
+  VERIFY_LIBRARIES: pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography python-docx==1.2.0 python-pptx==1.0.2
+  FILEWIRL_MEDIA_PROFILE: open
+  # The engine writes UTF-8; Windows Python would otherwise read its output as cp1252.
+  PYTHONUTF8: "1"
+jobs:
+  verify:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux x64, os: ubuntu-24.04 }
+          - { name: macOS arm64, os: macos-15 }
+          - { name: Windows x64, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Select pinned Rust toolchain
+        run: rustup show active-toolchain
+      - name: Install NASM (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y nasm pkg-config zlib1g-dev fonts-noto-core
+      - name: Install NASM (macOS)
+        if: runner.os == 'macOS'
+        run: brew install nasm
+      - name: Install NASM (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install nasm -y --no-progress
+          "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Build the engine (release)
+        run: cargo build --release --locked -p filewirl-cli
+      - name: Restore the media engine
+        id: media
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            media-engine
+            media-sources
+          key: media-${{ runner.os }}-open-${{ hashFiles('scripts/build-media-engine.sh') }}
+      - name: Set up MSYS2
+        if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        with:
+          msystem: MINGW64
+          install: >-
+            make diffutils tar xz curl perl
+            mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm mingw-w64-x86_64-pkgconf mingw-w64-x86_64-zlib mingw-w64-x86_64-python
+      - name: Build the open-formats media engine (Windows)
+        if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
+        shell: msys2 {0}
+        run: scripts/build-media-engine.sh media-engine media-sources
+      - name: Build the open-formats media engine
+        if: runner.os != 'Windows' && steps.media.outputs.cache-hit != 'true'
+        run: scripts/build-media-engine.sh media-engine media-sources
+      - name: Lay the engines side by side
+        run: |
+          mkdir engine
+          ext=""; [ "$RUNNER_OS" = Windows ] && ext=".exe"
+          cp "target/release/filewirl$ext" engine/
+          cp "media-engine/filewirl-media$ext" engine/
+          echo "ENGINE=$PWD/engine/filewirl$ext" >> "$GITHUB_ENV"
+      - name: Install the verification libraries
+        run: |
+          # PyAV ships wheels for the Pythons on the runners except the newest macOS one.
+          base=python3
+          if [ "$RUNNER_OS" = macOS ]; then brew install python@3.12 >/dev/null; base=/opt/homebrew/bin/python3.12; fi
+          "$base" -m venv "$RUNNER_TEMP/verify"
+          py="$RUNNER_TEMP/verify/bin/python"; [ "$RUNNER_OS" = Windows ] && py="$RUNNER_TEMP/verify/Scripts/python"
+          "$py" -m pip install -q $VERIFY_LIBRARIES
+          echo "PY=$py" >> "$GITHUB_ENV"
+      - name: Registry still lists every tool
+        run: |
+          n=$("$PY" -c "import json;d=json.load(open('apps/studio/src/toolRegistry.json'));print(len(d if isinstance(d,list) else d.get('tools',d)))")
+          echo "tools in registry: $n"
+          test "$n" -ge 72
+      - name: Every tool, sweep
+        run: '"$PY" scripts/sweep-all-tools.py --engine "$ENGINE"'
+      - name: Every setting, default against a different value
+        run: '"$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --json "$RUNNER_TEMP/settings-matrix.json"'
+      - name: Settings and tool matrix
+        run: |
+          "$PY" scripts/test-settings.py --engine "$ENGINE"
+          "$PY" scripts/test-tool-matrix.py --engine "$ENGINE"
+      - name: Limits, damaged input and cancellation
+        timeout-minutes: 45
+        run: '"$PY" scripts/test-tool-limits.py --engine "$ENGINE"'
+      - name: Mutation fuzzing (release engine)
+        timeout-minutes: 30
+        env:
+          FUZZ_SEED: ${{ github.run_number }}
+        run: '"$PY" scripts/fuzz-inputs.py --engine "$ENGINE" --rounds 60 --seed "$FUZZ_SEED" --keep "$RUNNER_TEMP/defects"'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: tool-verification-${{ runner.os }}
+          path: |
+            ${{ runner.temp }}/settings-matrix.json
+            ${{ runner.temp }}/defects
+          if-no-files-found: ignore
+          retention-days: 14

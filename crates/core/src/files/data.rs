@@ -22,6 +22,15 @@ fn invalid(what: &str, e: impl std::fmt::Display) -> Error {
 
 /// Parse a structured file into a JSON value.
 pub(crate) fn parse(bytes: &[u8], format: &str) -> Result<Value, Error> {
+    parse_with(bytes, format, None)
+}
+
+/// As `parse`, reading delimited text with `delimiter` instead of guessing it.
+pub(crate) fn parse_with(
+    bytes: &[u8],
+    format: &str,
+    delimiter: Option<u8>,
+) -> Result<Value, Error> {
     let text = decode_text(bytes, None)?;
     Ok(match format {
         "json" => serde_json::from_str(&text).map_err(|e| invalid("JSON", e))?,
@@ -60,7 +69,10 @@ pub(crate) fn parse(bytes: &[u8], format: &str) -> Result<Value, Error> {
         }
         "xml" => xml_to_value(&text)?,
         "csv" | "tsv" => {
-            let rows = read_delimited(&text, delimiter_for(format, &text))?;
+            let rows = read_delimited(
+                &text,
+                delimiter.unwrap_or_else(|| delimiter_for(format, &text)),
+            )?;
             rows_to_objects(&rows)
         }
         other => {
@@ -536,7 +548,7 @@ fn check(bytes: &[u8], to: &str) -> Result<(), Error> {
     }
 }
 
-fn read_value(path: &Path) -> Result<(Value, String), Error> {
+fn read_value(path: &Path, delimiter: Option<u8>) -> Result<(Value, String), Error> {
     let format = detect_format(path)?;
     if !READS.contains(&format.as_str()) {
         return Err(Error::InvalidInput(format!(
@@ -544,7 +556,10 @@ fn read_value(path: &Path) -> Result<(Value, String), Error> {
             display_name(path)
         )));
     }
-    Ok((parse(&read_bounded(path)?, &format)?, format))
+    Ok((
+        parse_with(&read_bounded(path)?, &format, delimiter)?,
+        format,
+    ))
 }
 
 pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
@@ -552,14 +567,18 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
     let pretty = ctx.options().pretty.unwrap_or(true);
     let indent = ctx.options().indent.unwrap_or(2).clamp(1, 8) as usize;
     let total = ctx.inputs().len();
+    let read_delimiter = super::sheet::ReadSettings::from_options(ctx.options())?.delimiter;
     for (i, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
         ctx.step("converting", i, total);
-        let (mut value, from) = read_value(input)?;
+        let (mut value, from) = read_value(input, read_delimiter)?;
         if matches!(from.as_str(), "csv" | "tsv") && ctx.options().header == Some(false) {
             // The first row is data, so keep it rather than turning it into names.
             let text = decode_text(&read_bounded(input)?, None)?;
-            value = rows_to_arrays(&read_delimited(&text, delimiter_for(&from, &text))?);
+            value = rows_to_arrays(&read_delimited(
+                &text,
+                read_delimiter.unwrap_or_else(|| delimiter_for(&from, &text)),
+            )?);
         }
         if matches!(from.as_str(), "json" | "jsonl")
             && reformat::has_long_numbers(&decode_text(&read_bounded(input)?, None)?)
@@ -989,11 +1008,11 @@ pub(crate) fn base64(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
     for (index, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
         ctx.step("converting", index, total);
-        let bytes = read_bounded(input)?;
         let ext = super::extension(input);
         let decode =
             matches!(ext.as_str(), "b64" | "base64") || ctx.target().is_some_and(|t| t != "txt");
         if decode {
+            let bytes = read_bounded(input)?;
             let text = decode_text(&bytes, None)?;
             let payload = text.trim();
             let payload = payload.split_once(";base64,").map_or(payload, |(_, p)| p);
@@ -1034,11 +1053,46 @@ pub(crate) fn base64(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
                 Some(&ctx.name_or(format!("{name} decoded"))),
             )?;
         } else {
-            let mut text = BASE64.encode(&bytes);
-            text.push('\n');
-            ctx.publish(
+            // Encoding streams in blocks of a multiple of three bytes, so the
+            // output needs no padding until the end, memory stays flat and a
+            // cancel is noticed between blocks.
+            use std::io::{Read, Write};
+            let mut file = crate::open_regular(input)?;
+            let len = file.metadata()?.len();
+            if len > super::MAX_IN_MEMORY {
+                return Err(Error::InvalidInput(format!(
+                    "{} is larger than {} MB, the limit for this tool.",
+                    display_name(input),
+                    super::MAX_IN_MEMORY / 1024 / 1024
+                )));
+            }
+            let mut stage = ctx.stage(input)?;
+            let mut block = vec![0u8; 3 * 1024 * 1024];
+            let mut text = String::new();
+            loop {
+                ctx.cancel.check()?;
+                let mut filled = 0;
+                while filled < block.len() {
+                    let n = file.read(&mut block[filled..])?;
+                    if n == 0 {
+                        break;
+                    }
+                    filled += n;
+                }
+                if filled == 0 {
+                    break;
+                }
+                text.clear();
+                BASE64.encode_string(&block[..filled], &mut text);
+                stage.write_all(text.as_bytes())?;
+                if filled < block.len() {
+                    break;
+                }
+            }
+            stage.write_all(b"\n")?;
+            ctx.publish_stage(
                 done,
-                text.as_bytes(),
+                stage,
                 input,
                 "txt",
                 Some(&ctx.name_or(format!("{}.base64", display_name(input)))),
@@ -1202,6 +1256,26 @@ mod tests {
         );
     }
     #[test]
+    fn base64_encoding_streams_across_block_boundaries() {
+        use base64::Engine;
+        let dir = tempfile::tempdir().unwrap();
+        // Larger than two blocks and not a multiple of three, so padding falls
+        // at the very end and a block boundary lands mid-file.
+        let data: Vec<u8> = (0..7_340_033u32).map(|i| (i * 31 % 251) as u8).collect();
+        let file = write(dir.path(), "big.bin", &data);
+        let done = run(&request("base64", vec![file], FileToolOptions::default())).unwrap();
+        let text = std::fs::read_to_string(&done.outputs[0].path).unwrap();
+        assert_eq!(text, format!("{}\n", BASE64.encode(&data)));
+        // An empty file still gives a valid, non-empty output.
+        let empty = write(dir.path(), "none.bin", b"");
+        let done = run(&request("base64", vec![empty], FileToolOptions::default())).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&done.outputs[0].path).unwrap(),
+            "\n"
+        );
+    }
+
+    #[test]
     fn encoding_and_base64() {
         let dir = tempfile::tempdir().unwrap();
         let latin = write(dir.path(), "old.txt", b"caf\xe9\r\nna\xefve");
@@ -1310,6 +1384,24 @@ mod tests {
             std::fs::read_to_string(&done.outputs[0].path).unwrap(),
             r#"[[1,"x"],[2,"y"]]"#
         );
+        // Reading: an explicit input delimiter beats the guess.
+        let piped = write(dir.path(), "piped.csv", b"a|b\n1|2\n");
+        let go_in = |delim: Option<&str>| {
+            let done = run(&request(
+                "data-convert",
+                vec![piped.clone()],
+                FileToolOptions {
+                    to: Some("json".into()),
+                    pretty: Some(false),
+                    input_delimiter: delim.map(Into::into),
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
+            std::fs::read_to_string(&done.outputs[0].path).unwrap()
+        };
+        assert_eq!(go_in(Some("|")), r#"[{"a":1,"b":2}]"#);
+        assert_eq!(go_in(Some(",")), r#"[{"a|b":"1|2"}]"#);
     }
 
     #[test]
