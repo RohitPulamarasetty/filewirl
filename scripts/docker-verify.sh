@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 VOL=filewirl-engine-target
 OUT=filewirl-engine-bin
 
-cmd=${1:?build | run IMAGE SCRIPT}
+cmd=${1:?build | media | run IMAGE SCRIPT}
 case "$cmd" in
 build)
   docker volume create "$VOL" >/dev/null
@@ -24,6 +24,16 @@ build)
       cargo build --release -p filewirl-cli --locked
       cp /target/release/filewirl /out/filewirl
       ls -l /out'
+  ;;
+media)
+  # The open-formats media engine (FFmpeg, LGPL). Takes a while on a first build.
+  docker volume create "$OUT" >/dev/null
+  docker volume create filewirl-media-src >/dev/null
+  docker run --rm -v "$PWD":/src:ro -v "$OUT":/out -v filewirl-media-src:/work -w /src \
+    -e FILEWIRL_MEDIA_PROFILE=open rust:1-bookworm bash -ec '
+      apt-get update -qq && apt-get install -y -qq nasm pkg-config zlib1g-dev make xz-utils curl python3 >/dev/null
+      scripts/build-media-engine.sh /work/engine /work/sources
+      cp /work/engine/filewirl-media /out/ && ls -l /out'
   ;;
 run)
   image=${2:?image}
@@ -45,7 +55,7 @@ run)
     opensuse/*) boot='zypper -q --non-interactive install python3 python3-pip python3-virtualenv >/dev/null' ;;
     *) echo "no bootstrap for $image" >&2; exit 2 ;;
   esac
-  libs='pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography'
+  libs='pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography python-docx==1.2.0'
   docker run --rm -v "$PWD":/src:ro -v "$OUT":/engine:ro \
     -e FILEWIRL_MEDIA_PROFILE=open -e PYTHONDONTWRITEBYTECODE=1 "$image" bash -ec "
       $boot
