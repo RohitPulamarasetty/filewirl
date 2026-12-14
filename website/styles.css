@@ -1912,6 +1912,14 @@ pre.command {
   padding: 0;
   border: 0;
 }
+.platform-options {
+  min-height: 77px;
+}
+/* Until downloads.json has been read, keep the box and its heading, but hide the
+   empty parts below it, so nothing visible moves when the real content lands. */
+.download-wrap[data-loading] .download-detail > :not(header):not(.lede) {
+  visibility: hidden;
+}
 .platform-picker legend {
   padding: 0;
   margin-bottom: 14px;
@@ -1981,6 +1989,9 @@ pre.command {
   outline-offset: 3px;
 }
 .download-detail {
+  /* Reserve the loaded size so the release data arriving from downloads.json
+     does not push the rest of the page down (measured CLS 0.2-0.57 without). */
+  min-height: 760px;
   margin-top: 20px;
   padding: clamp(22px, 3.5vw, 36px);
   border: 1px solid var(--line);
@@ -2098,9 +2109,18 @@ pre.command {
   color: var(--muted);
   font-size: 0.94rem;
 }
+@media (max-width: 1100px) {
+  .download-detail {
+    min-height: 850px;
+  }
+}
 @media (max-width: 700px) {
   .platform-options {
     grid-template-columns: 1fr;
+    min-height: 246px;
+  }
+  .download-detail {
+    min-height: 900px;
   }
   .build {
     flex-direction: column;
