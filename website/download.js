@@ -65,6 +65,7 @@
         el("b", "", `${artifact.format} · ${artifact.architecture}`),
         el("span", "", `${release.megabytes(artifact.bytes)} · ${artifact.version}${artifact === best && list.length > 1 ? " · recommended for this computer" : ""}`),
       );
+      info.lastChild.title = `${artifact.bytes.toLocaleString("en")} bytes (megabytes here are 1,000,000 bytes)`;
       const link = el("a", `button ${index === 0 ? "button-primary" : "button-secondary"}`);
       link.href = artifact.url;
       link.setAttribute("download", "");

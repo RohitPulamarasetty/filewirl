@@ -44,6 +44,7 @@ if (output !== source) {
     "download.html",
     "about.html",
     "privacy.html",
+    "404.html",
     "analytics.js",
     "styles.css",
     "theme.js",
@@ -266,6 +267,9 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
     meta("name", "twitter:image", social),
     meta("name", "twitter:image:alt", socialAlt),
     ...(gaId && !preview ? [meta("name", "ga-measurement-id", gaId), '    <script src="/analytics.js" defer></script>'] : []),
+    // The font is needed by every page: fetching it with the HTML keeps the swap from the
+    // metric-matched fallback from moving text late (it caused a 0.057 layout shift on /features).
+    '    <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />',
     '    <link rel="apple-touch-icon" href="assets/filewirl-192.png" />',
     `    <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": graph })}</script>`,
     "    <!-- discovery:end -->",

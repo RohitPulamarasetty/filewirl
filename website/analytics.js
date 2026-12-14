@@ -1,6 +1,10 @@
 // Optional Google Analytics 4, off unless the build sets GA_MEASUREMENT_ID.
 // Nothing is loaded from Google and nothing is stored before the visitor
 // accepts. Do Not Track and Global Privacy Control count as "no".
+// Withdrawing (No thanks after Accept, or Do Not Track / GPC) sets Google's
+// own "ga-disable-<ID>" switch so no further hit is sent, tells gtag consent is
+// denied, and deletes the _ga and _ga_<ID> cookies from this site, in every
+// open tab. Cookies Google may have set on other domains are not ours to read.
 // Events: page_view, download_click {os}, install_command_copy {os}.
 // No file names, contents or paths are ever sent; the site never sees them.
 (() => {
@@ -21,6 +25,31 @@
       localStorage.setItem(KEY, v);
     } catch {}
   };
+  // Google Analytics' cookies: _ga, _ga_<container>, and the older _gid/_gat*.
+  const GA_COOKIE = /^(_ga|_ga_[A-Za-z0-9]+|_gid|_gat(_[A-Za-z0-9_-]+)?)$/;
+  const deleteCookies = () => {
+    const host = location.hostname;
+    const parts = host.split(".");
+    const domains = [undefined, host];
+    // gtag chooses the highest domain it may write to (for example the bare
+    // domain of a custom domain), so try every parent that has two labels or more.
+    if (!/^[\d.]+$/.test(host) && !host.includes(":"))
+      for (let i = 1; i < parts.length - 1; i++) domains.push(parts.slice(i).join("."), "." + parts.slice(i).join("."));
+    const names = document.cookie.split(";").map((c) => c.split("=")[0].trim()).filter((n) => GA_COOKIE.test(n));
+    for (const name of names)
+      for (const domain of domains)
+        for (const path of ["/", location.pathname.replace(/[^/]*$/, "") || "/"])
+          document.cookie = `${name}=; Max-Age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=${path}${domain ? `; domain=${domain}` : ""}; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
+  };
+  // Stop sending and remove what Google stored. Safe to call at any time.
+  const withdraw = () => {
+    window[`ga-disable-${id}`] = true;
+    if (loaded && window.gtag) window.gtag("consent", "update", { analytics_storage: "denied", ad_storage: "denied" });
+    loaded = false;
+    deleteCookies();
+    // A hit already in flight may still write its cookie; clear once more.
+    setTimeout(deleteCookies, 500);
+  };
   const refused = navigator.doNotTrack === "1" || navigator.globalPrivacyControl === true;
 
   const osOf = (text) =>
@@ -32,6 +61,13 @@
   const load = () => {
     if (loaded) return;
     loaded = true;
+    window[`ga-disable-${id}`] = false;
+    if (window.gtag) {
+      // The tag was loaded earlier in this page and then withdrawn: resume it.
+      window.gtag("consent", "update", { analytics_storage: "granted" });
+      window.gtag("config", id, { allow_google_signals: false, allow_ad_personalization_signals: false });
+      return;
+    }
     window.dataLayer = window.dataLayer || [];
     window.gtag = function () {
       window.dataLayer.push(arguments);
@@ -54,6 +90,7 @@
     write(v);
     banner?.remove();
     if (v === "granted") load();
+    else withdraw();
   };
   let banner;
   const ask = () => {
@@ -85,13 +122,26 @@
     reopen.type = "button";
     reopen.className = "theme-system";
     reopen.textContent = "Analytics choice";
+    // Reopening only asks again; the earlier choice stays in force until a new one is made.
     reopen.addEventListener("click", () => {
-      write("");
       if (!banner?.isConnected) ask();
+      banner?.querySelector("button")?.focus();
     });
     if (!refused) footer.append(reopen);
   }
+  // A choice made in another tab applies here at once.
+  addEventListener("storage", (e) => {
+    if (e.key !== KEY) return;
+    banner?.remove();
+    if (e.newValue === "granted" && !refused) load();
+    else withdraw();
+  });
   const saved = read();
+  if (refused || saved !== "granted") {
+    // Not allowed: make sure nothing from an earlier visit is left behind.
+    window[`ga-disable-${id}`] = true;
+    deleteCookies();
+  }
   if (refused) return;
   if (saved === "granted") load();
   else if (saved !== "denied") ask();

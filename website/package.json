@@ -4,7 +4,8 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "test": "node scripts/browser-check.mjs && node scripts/analytics-check.mjs",
+    "test": "node scripts/browser-check.mjs && node scripts/analytics-check.mjs && node scripts/failure-check.mjs",
+    "audit": "node scripts/website-audit.mjs",
     "shots": "node ../scripts/capture-website-shots.mjs --build"
   },
   "devDependencies": {

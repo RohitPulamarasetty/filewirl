@@ -40,9 +40,9 @@ Status values: `open`, `in progress`, `verified (env)`, `blocked (reason)`.
 | G8 | Packaged Studio launched and exercised on each OS | in progress | desktop-packages.yml has UI jobs; results to be collected per OS |
 | G9 | Native Wirl exercised (Swift on macOS, Studio-hosted on Windows/Linux) | open | not run so far |
 | G10 | Visual audit of Studio, Wirl, website with baselines | open | 390 browser screenshots exist (simulated); no packaged-app baselines |
-| G11 | Website: Chromium, Firefox, WebKit; eight widths; branded 404 | open | Chromium only so far |
-| G12 | Website backend failure scenarios | open | |
-| G13 | Consent withdrawal clears analytics cookies; privacy page updated | open | |
+| G11 | Website: Chromium, Firefox, WebKit; eight widths; branded 404 | done in PR | evidence and limits in [website-audit-v1.md](website-audit-v1.md); 404 status on the hosting platform still to confirm on a preview |
+| G12 | Website backend failure scenarios | done in PR | the site has no serverless functions; its data files and 404 route are covered by `website/scripts/failure-check.mjs` |
+| G13 | Consent withdrawal clears analytics cookies; privacy page updated | done in PR | tested with a stand-in for Google's tag; real gtag.js behaviour not exercised (see website-audit-v1.md) |
 | G14 | Install, upgrade (0.6.0, 0.7.0), uninstall, recovery | open | v0.7.0 install checked on host only |
 | G15 | Security: release-mode fuzzing on all OSes, free-space check on Windows/Linux | open | fuzzing so far: macOS debug build, 11,100 runs, 0 defects |
 | G16 | Provenance attestation produced by a real release run | open | workflow step exists, never executed |

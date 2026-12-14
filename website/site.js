@@ -84,12 +84,16 @@ const release = (() => {
     if (/linux|cros|x11/i.test(ua + agent)) return "linux";
     return null;
   };
-  const megabytes = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  const data = fetch("downloads.json")
+  // Decimal megabytes (1 MB = 1,000,000 bytes), the unit macOS Finder and the
+  // GitHub release asset list use. The download page says so beside the sizes.
+  const megabytes = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
+  const data = fetch("/downloads.json")
     .then((r) => {
       if (!r.ok) throw Error();
       return r.json();
     })
+    // Anything that is not a list of platforms with artifact lists is treated as unreadable.
+    .then((d) => (Array.isArray(d?.platforms) && d.platforms.length && d.platforms.every((p) => p && typeof p.id === "string" && Array.isArray(p.artifacts)) ? d : null))
     .catch(() => null);
   return { data, verifiedInstaller, platformOf, megabytes };
 })();
@@ -278,7 +282,7 @@ for (const info of document.querySelectorAll(".preview-info")) {
   const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
   const valid = (n) => Number.isSafeInteger(n) && n >= 1 && n <= 1e9;
   const count = (n, one, many) => `${compact.format(n)} ${n === 1 ? one : many}`;
-  fetch("github-stats.json")
+  fetch("/github-stats.json")
     .then((r) => (r.ok ? r.json() : Promise.reject()))
     .then((data) => {
       if (stars && valid(data.stars)) {
