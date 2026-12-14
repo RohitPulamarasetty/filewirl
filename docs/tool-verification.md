@@ -4,6 +4,10 @@ An independent audit of all 72 tools in `apps/studio/src/toolRegistry.json`,
 done on 13 December 2026 against Filewirl 0.7.0 plus the fixes listed below.
 It says what was checked, by what, on which platform, and what was not.
 
+Each setting of each tool was then checked on its own, with the default and a
+different value, in [tool settings verification](tool-settings-verification.md);
+the statuses below were updated from it on 14 December 2026.
+
 ## How to read the statuses
 
 - **Verified** means the tool ran on valid input, refused damaged and empty input
@@ -44,12 +48,12 @@ browser contract scripts run in the Studio workflow on macOS.
 | `resize` | images | Verified | CI | Dimensions, percent and fit checked. Enlarging is ignored unless `allow-upscale` is set (Studio exposes it); `width` above the source size silently keeps the source size otherwise. |
 | `crop` | images | Verified | CI | Output size equals the box; EXIF orientation is applied before cropping. |
 | `rotate` | images | Verified | CI | 90 degrees swaps width and height; EXIF orientation 6 is applied on conversion. |
-| `adjust` | images | Partial | CI | Grayscale checked pixel by pixel; exposure, contrast and saturation ran but their magnitude was not measured independently. |
-| `enhance` | images | Partial | CI | Runs and keeps the size; sharpen, denoise and auto-levels strength not independently measured. 8-bit sRGB only. |
-| `watermark` | images | Partial | CI | Output differs from the unmarked output; placement, opacity and the image watermark were not measured pixel by pixel. |
+| `adjust` | images | Verified | CI | Grayscale checked pixel by pixel; exposure (mean 81, 112, 151 of 255 for -1, 0, +1 EV), contrast (standard deviation 12, 25, 32) and saturation (0, 131, 196) measured with Pillow in both directions; an exposure of 6 EV is refused. |
+| `enhance` | images | Verified | CI | Sharpen raises (25 to 54) and denoise lowers (25 to 11) the standard deviation of a noisy test image; auto-levels stretches a 90-153 range to 0-255. 8-bit sRGB only. |
+| `watermark` | images | Verified | CI | Text size, opacity, anchor, margin and colour, and the image watermark's width, opacity, anchor and margin, measured from the bounding box and pixels of what changed. |
 | `canvas` | images | Verified | CI | Canvas size checked; smaller canvases clip edges by design. |
 | `metadata` | images | Verified | CI | Fields read from a JPEG with GPS, camera and artist tags; selective retention checked per format. Removal happens by saving a copy. |
-| `redact` | images | Partial | CI | Fill style verified (black pixel in the box). Pixelate and blur were run in the Rust tests but not re-measured by an independent decoder here. |
+| `redact` | images | Verified | CI | Fill colour, several boxes, and pixelate and blur at two strengths measured with Pillow; pixels outside the box are unchanged. |
 | `palette` | images | Partial | CI | Prints a colour list for a test image; values not compared against an independent quantiser. |
 | `icons` | images | Verified | CI | ICO written at the requested size and read back by Pillow. |
 | `combine` | images | Verified | CI | Row layout size checked; the sweep also checks that the command takes an output folder. |
@@ -62,11 +66,11 @@ browser contract scripts run in the Studio workflow on macOS.
 | `pdf-images` | pdf | Verified | CI | PNG per page at the chosen resolution (50 dpi 208x277; 600 dpi 6400x4800); above 600 dpi is refused, a page that would exceed the pixel limit is refused with its size. |
 | `pdf-extract` | pdf | Verified | CI | pypdf: page 2 only; duplicates and out-of-order pages are allowed; page 0 and out-of-range refused. |
 | `pdf-rotate` | pdf | Verified | CI | pypdf: rotation 90 on the chosen page only. |
-| `pdf-compress` | pdf | Verified | CI | Default is lossless repacking (6 photo pages 2.99 MB to 2.99 MB, so it often saves almost nothing). Picture levels: high 1.82 MB, balanced 1.34 MB, small 0.82 MB (pictures capped at 1400 px). Encrypted input without a password is refused. |
+| `pdf-compress` | pdf | Verified | CI | `--no-compress` is now refused (it was accepted and ignored). Default is lossless repacking (6 photo pages 2.99 MB to 2.99 MB, so it often saves almost nothing). Picture levels: high 1.82 MB, balanced 1.34 MB, small 0.82 MB (pictures capped at 1400 px). Encrypted input without a password is refused. |
 | `pdf-properties` | pdf | Verified | CI | pypdf reads the new title. |
-| `pdf-protect` | pdf | Verified | CI | pypdf: encrypted; round trip with `pdf-unlock`; wrong password refused with no output. |
-| `pdf-number` | pdf | Verified | CI | Page text contains the number (sweep). Start number, position, size and skip-first were not measured independently. |
-| `pdf-watermark` | pdf | Verified | CI | Page text contains the stamp (sweep). Pages, opacity, size and position were not measured independently. |
+| `pdf-protect` | pdf | Verified | CI | pypdf: encrypted; print, copy and edit rights follow their switches (`--allow-edit` is new); round trip with `pdf-unlock`; wrong password refused with no output. |
+| `pdf-number` | pdf | Verified | CI | Format, start number and skip-first read back by pypdf ("Page 7 of 8"); position, size and colour measured in a render. `{total}` is the last number given, not the page count. |
+| `pdf-watermark` | pdf | Verified | CI | Page text read back by pypdf; pages, opacity, size, straight or diagonal, position and colour measured in a render. |
 | `pdf-text` | documents | Verified | CI | TXT, Markdown and JSON with a page range checked against known text. Scanned PDFs have no text and are not OCRed. |
 | `pdf-crop` | documents | Verified | CI | pypdf: crop box narrower than the media box on the chosen page only; margins that leave nothing are refused. |
 | `pdf-unlock` | pdf | Verified | CI | Needs the password; it does not break passwords. |
@@ -81,7 +85,7 @@ browser contract scripts run in the Studio workflow on macOS.
 | `csv-split` | spreadsheets | Verified | CI | Parts keep the header; a 30 MB single cell splits without trouble. |
 | `csv-clean` | spreadsheets | Verified | CI | Trim, drop empty and dedupe give the expected rows; ragged rows are left as written. |
 | `slides-convert` | presentations | Verified | CI | ODP slide text found; notes option. |
-| `data-convert` | data | Verified | CI | JSON to YAML, XML, CSV, XLSX checked; big integers and Unicode survive. TOML cannot hold integers above 9.2 quintillion or null: nulls are dropped with a notice and a too-large integer is now refused with a clear message. XML nested more than 400 levels is refused (it used to abort the process). External entities and entity bombs are refused. |
+| `data-convert` | data | Verified | CI | `delimiter` and `header` now apply to CSV and TSV (they were ignored). JSON to YAML, XML, CSV, XLSX checked; big integers and Unicode survive. TOML cannot hold integers above 9.2 quintillion or null: nulls are dropped with a notice and a too-large integer is now refused with a clear message. XML nested more than 400 levels is refused (it used to abort the process). External entities and entity bombs are refused. |
 | `data-format` | data | Verified | CI | JSON pretty-print parses back; very deep nesting is refused, not crashed. |
 | `text-encoding` | data | Verified | CI | windows-1252, Shift_JIS and UTF-16 converted to UTF-8; BOM removed; automatic detection chose windows-1252 for a Latin file. |
 | `base64` | data | Verified | CI | Round trip of a 20 KB random file is byte-exact; invalid Base64 refused with nothing written. |
@@ -120,7 +124,8 @@ On the local macOS machine, with the open-profile engine beside the binary:
 | --- | --- |
 | `cargo fmt`, `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace --locked` (with `FILEWIRL_MEDIA_ENGINE` set so the engine tests run) | pass |
 | `scripts/sweep-all-tools.py` (`FILEWIRL_MEDIA_PROFILE=open`) | 72 of 72 tools; 61 of 61 damaged inputs handled; originals unchanged |
-| `scripts/test-tool-matrix.py` | 209 passed, 0 failed, 14 without a fixture (XLS/XLSB, hash lists, HEIC QR) |
+| `scripts/test-tool-matrix.py` | 209 passed, 0 failed, 14 without a fixture (XLS/XLSB, hash lists, HEIC QR); open-engine video limits print as LIMIT |
+| `scripts/test-settings-matrix.py` | every setting of every tool, default against a tested value, read back by an independent library, plus invalid values, odd paths, batches, no clobbering, originals, progress and damaged input; see [tool settings verification](tool-settings-verification.md) |
 | `scripts/test-settings.py` | 51 of 51 setting checks passed |
 | `scripts/test-tool-limits.py` | 78 large-input cases, 0 problems: every cancelled job stopped (under 3 s) and left nothing behind |
 | 684 corrupted copies (truncated, bit-flipped, wrong header, empty) fed to 36 tool invocations covering images, PDF, Office, data, archives, audio and video | no crash, no hang, no partial or empty output, no staging file left |
@@ -138,6 +143,7 @@ resolution, fps, rotate, flip, crop, aspect, mute) directly.
 | --- | --- | --- |
 | Every tool that reads XML (data tools, Office and OpenDocument files, EPUB) | An XML file nested about 20,000 levels deep overflowed the stack and aborted the whole process (in Studio, the worker). | XML deeper than 400 levels is now refused with a message before parsing. Test: `xml_nested_far_deeper_than_real_files_is_refused_not_a_stack_overflow`. |
 | `document-convert`, `document-merge`, `ebook-convert`, `slides-convert`, `sheet-convert` to PDF | A long run of text with no spaces (a 2 MB line) took 293 s and 1.2 GB and then failed; 50 MB took 164 s and 1.9 GB. The word-breaking was quadratic. | Wrapping consumes the word from the front: the same 2 MB takes 0.15 s, 50 MB takes 4 s. Test: `one_enormous_word_wraps_in_linear_time_and_keeps_every_letter` (keeps every letter, bounded time). |
+| `data-convert`, `pdf-compress`, file-tool batches | Found by the per-setting audit: `delimiter` and `header` ignored for CSV, `--no-compress` ignored by `pdf compress`, missing per-file progress, a misleading missing-output-folder message. | See the defect table in [tool settings verification](tool-settings-verification.md). |
 | `video-convert`, `video-frames` | A sound file given to a video tool was reported as "damaged". | It now says the file has no picture and points to the audio tools. Test: `a_sound_file_given_to_a_video_tool_is_not_called_damaged` (runs with the engine). |
 | `video-convert` on macOS | With the engine installed but unable to write MP4, settings such as mute or rotate were refused with "need Filewirl's media engine", which is untrue. | The message now says macOS saves MP4, MOV and M4V with its own engine, which cannot apply those settings, and suggests WebM or MKV. Test: `video_settings_the_mac_cannot_apply_to_mp4_are_not_blamed_on_a_missing_engine`. |
 | `data-convert` to TOML | An integer above 9.2 quintillion produced "The completed output failed validation." | It now says TOML cannot hold it and that JSON, YAML or XML can. Test: `a_whole_number_toml_cannot_hold_is_named_not_called_a_failed_validation`. |
@@ -183,9 +189,9 @@ These are real and stay, either by design or because they need a decision.
 - **Peak memory** from `scripts/test-tool-limits.py` on a Mac, for its large test
   inputs: 2.1 GB for `video-merge` and for `convert` to JPEG XL, 1.9 GB for
   `convert` to AVIF, about 1 GB for several other image tools.
-- **Not measured independently:** the magnitude of `adjust`, `enhance` and
-  `watermark` settings and the pixelate and blur redaction styles; AVIF, JPEG XL
-  and HEIC outputs were written but not decoded by a second decoder; `qr-read`
+- **Not measured independently:** AVIF, JPEG XL
+  and HEIC outputs were written but not decoded by a second decoder; ICC-profile
+  conversion (`colour-policy`); `qr-read`
   was not tried on camera photos; Studio's windows, menus, drag and drop,
   notifications and tray on any platform.
 

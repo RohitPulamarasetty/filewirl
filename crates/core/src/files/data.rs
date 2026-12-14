@@ -111,6 +111,25 @@ fn column_names(head: &[String], width: usize) -> Vec<String> {
         .collect()
 }
 
+/// Every row as a list, for a table whose first row is data, not names.
+fn rows_to_arrays(rows: &[Vec<String>]) -> Value {
+    Value::Array(
+        rows.iter()
+            .map(|row| {
+                Value::Array(
+                    row.iter()
+                        .map(|v| match Cell::infer(v) {
+                            Cell::Empty => Value::String(String::new()),
+                            Cell::Date(..) => Value::String(v.clone()),
+                            c => c.json(),
+                        })
+                        .collect(),
+                )
+            })
+            .collect(),
+    )
+}
+
 fn rows_to_objects(rows: &[Vec<String>]) -> Value {
     let Some((head, body)) = rows.split_first() else {
         return Value::Array(Vec::new());
@@ -140,22 +159,31 @@ fn rows_to_objects(rows: &[Vec<String>]) -> Value {
 
 /// Rows for a table view: header plus values; nested values become JSON text.
 pub(crate) fn table(value: &Value) -> Result<Vec<Vec<Value>>, Error> {
+    table_with_header(value).map(|(rows, _)| rows)
+}
+
+/// The rows, and whether the first one is a header made from the data's own
+/// names (as opposed to a row of data).
+pub(crate) fn table_with_header(value: &Value) -> Result<(Vec<Vec<Value>>, bool), Error> {
     let items: Vec<&Value> = match value {
         Value::Array(a) => a.iter().collect(),
         Value::Object(m) => {
             // A single array inside an object, as in {"items": [...]}, is the table.
             let arrays: Vec<&Value> = m.values().filter(|v| v.is_array()).collect();
             if m.len() == 1 && arrays.len() == 1 {
-                return table(arrays[0]);
+                return table_with_header(arrays[0]);
             }
-            return Ok(std::iter::once(vec!["key".into(), "value".into()])
-                .chain(
-                    m.iter()
-                        .map(|(k, v)| vec![Value::String(k.clone()), flat(v)]),
-                )
-                .collect());
+            return Ok((
+                std::iter::once(vec!["key".into(), "value".into()])
+                    .chain(
+                        m.iter()
+                            .map(|(k, v)| vec![Value::String(k.clone()), flat(v)]),
+                    )
+                    .collect(),
+                true,
+            ));
         }
-        other => return Ok(vec![vec![flat(other)]]),
+        other => return Ok((vec![vec![flat(other)]], false)),
     };
     if items.iter().all(|v| v.is_object()) && !items.is_empty() {
         let mut header: Vec<String> = Vec::new();
@@ -181,15 +209,18 @@ pub(crate) fn table(value: &Value) -> Result<Vec<Vec<Value>>, Error> {
                     .collect(),
             );
         }
-        return Ok(rows);
+        return Ok((rows, true));
     }
-    Ok(items
-        .into_iter()
-        .map(|v| match v {
-            Value::Array(cells) => cells.iter().map(flat).collect(),
-            other => vec![flat(other)],
-        })
-        .collect())
+    Ok((
+        items
+            .into_iter()
+            .map(|v| match v {
+                Value::Array(cells) => cells.iter().map(flat).collect(),
+                other => vec![flat(other)],
+            })
+            .collect(),
+        false,
+    ))
 }
 
 fn flat(v: &Value) -> Value {
@@ -524,7 +555,12 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
     for (i, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
         ctx.step("converting", i, total);
-        let (value, from) = read_value(input)?;
+        let (mut value, from) = read_value(input)?;
+        if matches!(from.as_str(), "csv" | "tsv") && ctx.options().header == Some(false) {
+            // The first row is data, so keep it rather than turning it into names.
+            let text = decode_text(&read_bounded(input)?, None)?;
+            value = rows_to_arrays(&read_delimited(&text, delimiter_for(&from, &text))?);
+        }
         if matches!(from.as_str(), "json" | "jsonl")
             && reformat::has_long_numbers(&decode_text(&read_bounded(input)?, None)?)
         {
@@ -574,6 +610,24 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                     super::document::render_doc(&doc, &to, ctx, &mut done.notices)?
                 }
             }
+            "csv" | "tsv" => {
+                // `delimiter` picks the separator and `header: false` leaves out
+                // the column names that were made from the data's own keys.
+                let delim = chosen_delimiter(ctx, if to == "tsv" { b'\t' } else { b',' })?;
+                let (mut rows, has_header) = table_with_header(&value)?;
+                if has_header && ctx.options().header == Some(false) {
+                    rows.remove(0);
+                }
+                let mut w = csv::WriterBuilder::new()
+                    .delimiter(delim)
+                    .flexible(true)
+                    .from_writer(Vec::new());
+                for row in rows {
+                    w.write_record(row.iter().map(text_of))
+                        .map_err(|_| Error::InvalidOutput)?;
+                }
+                w.into_inner().map_err(|_| Error::InvalidOutput)?
+            }
             _ => serialize(&value, &to, pretty, indent, &mut done.notices)?,
         };
         check(&bytes, &to)?;
@@ -587,8 +641,10 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
 pub(crate) fn format(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     let pretty = ctx.options().pretty.unwrap_or(true);
     let indent = ctx.options().indent.unwrap_or(2).clamp(1, 8) as usize;
-    for input in ctx.inputs() {
+    let total = ctx.inputs().len();
+    for (index, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
+        ctx.step("Formatting", index, total);
         let format = detect_format(input)?;
         let text = match format.as_str() {
             "json" | "jsonl" | "yaml" | "toml" | "xml" => decode_text(&read_bounded(input)?, None)?,
@@ -780,8 +836,10 @@ pub(crate) fn csv_split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
         ));
     }
     let header = ctx.options().header.unwrap_or(true);
-    for input in ctx.inputs() {
+    let total = ctx.inputs().len();
+    for (index, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
+        ctx.step("converting", index, total);
         let (rows, delim, marked) = read_table(input)?;
         let (head, body) = if header && !rows.is_empty() {
             (Some(&rows[0]), &rows[1..])
@@ -825,6 +883,7 @@ pub(crate) fn csv_split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
         let folder = ctx.name_or(format!("{} parts", stem(input)));
         ctx.publish_directory(done, stage, input, &folder)?;
     }
+    ctx.step("converting", total, total);
     Ok(())
 }
 
@@ -833,8 +892,10 @@ pub(crate) fn csv_clean(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
     let trim = ctx.options().trim.unwrap_or(true);
     let dedupe = ctx.options().dedupe.unwrap_or(true);
     let drop_empty = ctx.options().drop_empty.unwrap_or(true);
-    for input in ctx.inputs() {
+    let total = ctx.inputs().len();
+    for (index, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
+        ctx.step("converting", index, total);
         let (rows, delim, marked) = read_table(input)?;
         let before = rows.len();
         let mut seen = std::collections::HashSet::new();
@@ -870,13 +931,16 @@ pub(crate) fn csv_clean(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
             out.len()
         ));
     }
+    ctx.step("converting", total, total);
     Ok(())
 }
 
 /// Re-save text as UTF-8 with the chosen line endings.
 pub(crate) fn text_encoding(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
-    for input in ctx.inputs() {
+    let total = ctx.inputs().len();
+    for (index, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
+        ctx.step("converting", index, total);
         let bytes = read_bounded(input)?;
         if bytes.contains(&0) && encoding_rs::Encoding::for_bom(&bytes).is_none() {
             return Err(Error::InvalidInput(format!(
@@ -912,6 +976,7 @@ pub(crate) fn text_encoding(ctx: &Context, done: &mut FileToolCompleted) -> Resu
             Some(&ctx.name_or(format!("{} UTF-8", stem(input)))),
         )?;
     }
+    ctx.step("converting", total, total);
     Ok(())
 }
 
@@ -920,8 +985,10 @@ const BASE64: base64::engine::GeneralPurpose = base64::engine::general_purpose::
 /// Encode any file as Base64 text, or decode Base64 (including data: URLs).
 pub(crate) fn base64(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     use base64::Engine;
-    for input in ctx.inputs() {
+    let total = ctx.inputs().len();
+    for (index, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
+        ctx.step("converting", index, total);
         let bytes = read_bounded(input)?;
         let ext = super::extension(input);
         let decode =
@@ -978,6 +1045,7 @@ pub(crate) fn base64(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
             )?;
         }
     }
+    ctx.step("converting", total, total);
     Ok(())
 }
 
@@ -1183,6 +1251,65 @@ mod tests {
         assert!(serialize(&fits, "toml", true, 2, &mut notices).is_ok());
         // JSON keeps it exactly.
         assert!(serialize(&value, "json", true, 2, &mut notices).is_ok());
+    }
+
+    #[test]
+    fn data_convert_honours_the_delimiter_and_header_settings_it_accepts() {
+        let dir = tempfile::tempdir().unwrap();
+        let json = write(
+            dir.path(),
+            "rows.json",
+            br#"[{"a":1,"b":"x"},{"a":2,"b":"y"}]"#,
+        );
+        let go = |to: &str, name: &str, delimiter: Option<&str>, header: Option<bool>| {
+            let done = run(&request(
+                "data-convert",
+                vec![json.clone()],
+                FileToolOptions {
+                    to: Some(to.into()),
+                    name: Some(name.into()),
+                    delimiter: delimiter.map(Into::into),
+                    header,
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
+            std::fs::read_to_string(&done.outputs[0].path).unwrap()
+        };
+        assert_eq!(go("csv", "plain", None, None), "a,b\n1,x\n2,y\n");
+        assert_eq!(go("csv", "semi", Some(";"), None), "a;b\n1;x\n2;y\n");
+        assert_eq!(go("csv", "tabbed", Some("tab"), None), "a\tb\n1\tx\n2\ty\n");
+        assert_eq!(go("csv", "bare", None, Some(false)), "1,x\n2,y\n");
+        assert_eq!(go("tsv", "tsv", None, None), "a\tb\n1\tx\n2\ty\n");
+        assert!(
+            run(&request(
+                "data-convert",
+                vec![json.clone()],
+                FileToolOptions {
+                    to: Some("csv".into()),
+                    delimiter: Some("ab".into()),
+                    ..Default::default()
+                },
+            ))
+            .is_err()
+        );
+        // Reading: with no header row the first row stays data.
+        let csv = write(dir.path(), "plain-rows.csv", b"1,x\n2,y\n");
+        let done = run(&request(
+            "data-convert",
+            vec![csv],
+            FileToolOptions {
+                to: Some("json".into()),
+                pretty: Some(false),
+                header: Some(false),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&done.outputs[0].path).unwrap(),
+            r#"[[1,"x"],[2,"y"]]"#
+        );
     }
 
     #[test]

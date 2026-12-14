@@ -5,6 +5,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Fixed
+- Converting data to CSV or TSV now applies the delimiter and header settings it accepted and ignored; `pdf compress --no-compress` is refused instead of silently ignored; a missing output folder is named instead of reported as a missing file; and batches in seven more tools report each file as it finishes.
 - An XML file nested tens of thousands of levels deep could abort the whole job. XML nested more than 400 levels is now refused with a message.
 - Converting text with a very long unbroken line (a 2 MB line took five minutes and over a gigabyte) to PDF now takes a fraction of a second.
 - A sound file given to a video tool is now said to have no picture, not to be damaged.
@@ -12,6 +13,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Saving data as TOML with a whole number TOML cannot hold now says so, and a backwards PDF page range such as `3-1` now says what is wrong.
 
 ### Added
+- `pdf protect --allow-edit` (let a reader change, comment on, fill and rearrange the protected PDF) and `--colour` for `pdf number` and `pdf watermark`.
+- `docs/tool-settings-verification.md`: every setting of every tool, measured with an independent reader, and `scripts/test-settings-matrix.py` to repeat it.
 - Phone video (H.264 or HEVC, usually with AAC sound) opens in Convert video, Split video, Join videos and Save frames on Windows and Linux, through what the computer has. On Windows that is Media Foundation, Windows' own decoders (HEVC needs Microsoft's HEVC Video Extensions). Anywhere, it is an FFmpeg you have installed, found at run time and never shipped or downloaded. Sideways phone video is turned upright.
 - Windows saves MP4, MOV and M4V with Windows' own H.264 and AAC encoders, and M4A and AAC sound the same way. With an installed FFmpeg that has an H.264 encoder, Linux saves them too.
 - Settings, under Advanced, lists for H.264, HEVC and AAC which route opens and saves each on this computer.

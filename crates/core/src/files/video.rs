@@ -1058,8 +1058,10 @@ pub(crate) fn frames(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
     } else {
         &["-c:v", "mjpeg", "-q:v", "3", "-pix_fmt", "yuvj420p"]
     };
-    for input in ctx.inputs() {
+    let total = ctx.inputs().len();
+    for (index, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
+        ctx.step("Saving frames", index, total);
         let job = job(ctx, &[input.as_path()], Some(&to))?;
         let read = job.reads[0].clone();
         let mut chain = filters(ctx, height)?;

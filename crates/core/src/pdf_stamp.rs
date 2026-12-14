@@ -30,7 +30,8 @@ pub enum PdfStampPosition {
 pub struct PdfPageNumbers {
     #[serde(default = "bottom_center")]
     pub position: PdfStampPosition,
-    /// `{n}` is the page number and `{total}` the number of numbered pages.
+    /// `{n}` is the page number and `{total}` the last number given: the number
+    /// of numbered pages, counted on from `start`.
     #[serde(default = "default_format")]
     pub format: String,
     /// Text size in points, 6 to 72.

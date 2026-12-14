@@ -1229,8 +1229,10 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
     let level = level(ctx, &to)?;
     // The password opens a protected source; the new archive is not protected.
     let secret = password(ctx);
-    for input in ctx.inputs() {
+    let total = ctx.inputs().len();
+    for (index, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
+        ctx.step("Converting", index, total);
         let format = detect_format(input)?;
         let stage = ctx.stage(input)?;
         let mut sink = Sink::new(&to, stage.reopen()?, level, None)?;
