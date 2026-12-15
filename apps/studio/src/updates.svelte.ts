@@ -213,5 +213,6 @@ export function openPage(page: "website" | "source" | "issues" | "releases" | `r
 }
 
 export function megabytes(bytes: number) {
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  // Decimal megabytes, as the website and the release page show them.
+  return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }

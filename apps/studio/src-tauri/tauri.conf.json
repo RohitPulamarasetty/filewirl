@@ -29,7 +29,7 @@
     "copyright": "Copyright © 2026 Rohit Kumar Pulamarasetty.",
     "category": "Utility",
     "linux": {
-      "deb": { "depends": ["curl"], "desktopTemplate": "linux/filewirl.desktop", "files": { "/usr/share/kio/servicemenus/filewirl-wirl.desktop": "linux/filewirl-wirl.desktop" } },
+      "deb": { "depends": ["curl"], "recommends": ["libheif1", "libheif-plugin-libde265", "libheif-plugin-x265"], "desktopTemplate": "linux/filewirl.desktop", "files": { "/usr/share/kio/servicemenus/filewirl-wirl.desktop": "linux/filewirl-wirl.desktop" } },
       "rpm": { "depends": ["curl"], "desktopTemplate": "linux/filewirl.desktop", "files": { "/usr/share/kio/servicemenus/filewirl-wirl.desktop": "linux/filewirl-wirl.desktop" } }
     },
     "windows": { "nsis": { "installerHooks": "windows/wirl-hooks.nsh" } },

@@ -13,16 +13,25 @@
 //! Backends:
 //! - macOS: ImageIO, which ships HEVC decoding and (on supported Macs)
 //!   encoding with the OS.
-//! - Windows: Windows Imaging Component with the HEIF and HEVC Video
-//!   Extensions. Planned; reports the codec as unavailable until verified.
-//! - Linux: a system libheif loaded at run time. Planned; reports the codec
-//!   as unavailable until verified.
+//! - Linux and other Unix: the system's libheif, loaded at run time with
+//!   `dlopen` (nothing bundled). Needs libheif and its HEVC plugins (libde265
+//!   to read, x265 to write); reports the codec as unavailable without them.
+//! - Windows: a `libheif.dll` placed beside the program, loaded only from that
+//!   folder and System32. Filewirl does not ship it (HEVC patent licensing is
+//!   the user's or the packager's decision); see docs/media-redistribution-review.md.
 use crate::Error;
 use image::DynamicImage;
 
 /// Whether this build can decode HEIC/HEIF pixels on this platform.
 pub(crate) fn heif_available() -> bool {
-    cfg!(target_os = "macos")
+    #[cfg(target_os = "macos")]
+    {
+        true
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        libheif::present()
+    }
 }
 
 /// Decodes the primary image as stored (before `irot`/`imir`), converted into
@@ -40,8 +49,9 @@ pub(crate) fn decode_heif(
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (bytes, width, height, alpha, icc);
-        Err(unavailable())
+        // Pixels stay in the file's own colour space, which `icc` describes.
+        let _ = icc;
+        libheif::decode(bytes, width, height, alpha)
     }
 }
 
@@ -54,7 +64,8 @@ pub(crate) fn heif_encode_available() -> bool {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        false
+        static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *AVAILABLE.get_or_init(libheif::can_encode)
     }
 }
 
@@ -70,24 +81,29 @@ pub(crate) fn encode_heif(img: &DynamicImage, quality: u8) -> Result<Vec<u8>, Er
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (img, quality);
-        Err(encode_unavailable())
+        if !heif_encode_available() {
+            return Err(encode_unavailable());
+        }
+        libheif::encode(img, quality)
     }
 }
 
 pub(crate) fn encode_unavailable() -> Error {
     Error::CodecUnavailable(
-        "Saving as HEIC needs the system HEIF encoder, which this build supports only on macOS so far."
+        "Saving as HEIC needs a system HEIF encoder: Apple's on macOS, or libheif with the x265 plugin on Linux. This computer has none that Filewirl can use."
             .into(),
     )
 }
 
 pub(crate) fn unavailable() -> Error {
     Error::CodecUnavailable(
-        "Opening HEIC and HEIF photos needs the system HEIF codec, which this build supports only on macOS so far."
+        "Opening HEIC and HEIF photos needs a system HEIF codec: Apple's on macOS, or libheif with its HEVC plugin on Linux. This computer has none that Filewirl can use."
             .into(),
     )
 }
+
+#[cfg(not(target_os = "macos"))]
+mod libheif;
 
 #[cfg(target_os = "macos")]
 mod apple {

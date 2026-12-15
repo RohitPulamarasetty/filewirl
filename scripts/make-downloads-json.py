@@ -30,7 +30,7 @@ INSTALLERS = [
 ]
 
 
-SITE = "https://filewirl.vercel.app"
+SITE = "https://filewirl.app"
 # Pages that repeat the commands, between <!-- install:ID --> markers.
 GUIDES = ["README.md", "docs/installation.md"]
 # Variable in website/install.sh for each package it can install.

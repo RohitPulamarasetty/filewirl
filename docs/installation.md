@@ -1,6 +1,6 @@
 # Installing Filewirl
 
-Download the file for your system from the [download page](https://filewirl.vercel.app/download) or the [latest release](https://github.com/RohitPulamarasetty/filewirl/releases). Check it against `SHA256SUMS.txt` if you like.
+Download the file for your system from the [download page](https://filewirl.app/download) or the [latest release](https://github.com/RohitPulamarasetty/filewirl/releases). Check it against `SHA256SUMS.txt` if you like.
 
 | System | Steps |
 | --- | --- |
@@ -39,7 +39,7 @@ Each command downloads the same package as the download page and refuses it unle
 
 <!-- install:macos -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.vercel.app/install.sh && echo "43c51cdfa4077181e1480c542a34ab6e1e88208ee95bd7ad13bf05f6a83ff580  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "01d72d0e937c525f0354d7d50840e4e85cd2b8cb1a9e07a43d0f70f1e5617dd6  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 
@@ -55,7 +55,7 @@ $f="$env:TEMP\Filewirl-0.7.0-setup.exe"; curl.exe -fsSL -o $f https://github.com
 
 <!-- install:linux -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.vercel.app/install.sh && echo "43c51cdfa4077181e1480c542a34ab6e1e88208ee95bd7ad13bf05f6a83ff580  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "01d72d0e937c525f0354d7d50840e4e85cd2b8cb1a9e07a43d0f70f1e5617dd6  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 

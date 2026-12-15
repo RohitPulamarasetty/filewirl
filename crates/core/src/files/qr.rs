@@ -349,7 +349,7 @@ mod tests {
 
     #[test]
     fn codes_round_trip_through_png_and_detector() {
-        let code = encode("https://filewirl.vercel.app/?q=ünïcode", EcLevel::M).unwrap();
+        let code = encode("https://filewirl.app/?q=ünïcode", EcLevel::M).unwrap();
         let bytes = png(&code, 600).unwrap();
         let image = image::load_from_memory(&bytes).unwrap().to_luma8();
         let mut prepared = rqrr::PreparedImage::prepare(image);
@@ -357,7 +357,7 @@ mod tests {
         assert_eq!(grids.len(), 1);
         assert_eq!(
             grids[0].decode().unwrap().1,
-            "https://filewirl.vercel.app/?q=ünïcode"
+            "https://filewirl.app/?q=ünïcode"
         );
         let svg = String::from_utf8(svg(&code, 300)).unwrap();
         assert!(svg.starts_with("<svg") && svg.contains("<path d=\"M"));

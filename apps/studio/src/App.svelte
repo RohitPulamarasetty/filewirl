@@ -3716,7 +3716,7 @@
     </nav>
     <p class="about-creator">
       Created by <a
-        href="https://filewirl.vercel.app/about#creator"
+        href="https://filewirl.app/about#creator"
         onclick={async (event) => {
           event.preventDefault();
           try {

@@ -10,25 +10,23 @@ The site address is a build setting, not text scattered through the pages.
 
 Set them in the hosting dashboard (Production) and redeploy. None is a secret. See `website/.env.example`.
 
-## Launch gates (do these in order)
+## Status (15 December 2026)
 
-1. Add `filewirl.app` to the hosting project and set its DNS records. Wait for HTTPS to be issued.
-2. Check `https://filewirl.app/`, `/download`, `/install.sh` and `/downloads.json` load over HTTPS.
-3. Set `SITE_URL=https://filewirl.app`, redeploy, and check the canonical tag, sitemap and robots.txt name the new domain.
-4. Only then change the things that still name `filewirl.vercel.app` on purpose:
-   - the install commands in `website/downloads.json`, `README.md` and `docs/installation.md`. They contain the SHA-256 of `website/install.sh`, so editing the script changes the digest: regenerate with `scripts/make-downloads-json.py` and rerun the install-command workflow.
-   - the links compiled into the app (`updates.rs`, `workspace.rs`, `App.svelte`). Already installed copies keep the old address, so keep the old domain working.
-5. Redirect the old domain to the new one with a permanent redirect that keeps path and query (in Vercel: a domain redirect to `filewirl.app`, status 308). Do this last, after step 4 is released.
-6. Search Console: add `filewirl.app` as a **Domain** property (DNS TXT record, covers every subdomain and protocol) or a URL-prefix property (HTML tag via `GOOGLE_SITE_VERIFICATION`). Submit `https://filewirl.app/sitemap.xml`. Use the Change of Address tool on the old property once the 308 redirects are live. A configured tag does not mean the property is verified; only Search Console says so.
+Done and verified against the live deployment (see the audit tracker):
 
-Until step 3 is done, nothing in the app or installers depends on the new domain.
+- `filewirl.app` resolves, serves over HTTPS (Let's Encrypt certificate) and is the production domain in Vercel with `SITE_URL=https://filewirl.app` and a GA4 measurement ID. Search Console is verified through DNS, so `GOOGLE_SITE_VERIFICATION` is not set.
+- `filewirl.vercel.app` answers every path with a permanent redirect (308) to the same path and query on `filewirl.app`, including `/install.sh` and `/downloads.json`. Installed copies of Studio never fetch anything from the website: updates come from the GitHub release feed, so they are unaffected. Install commands printed in older releases use `curl -fsSL`, which follows the redirect.
+- The repository names `filewirl.app` everywhere: `website/site-config.json`, the source pages, `llms.txt`, sitemap, robots.txt, install script and commands (the script's SHA-256 changed, and `scripts/make-downloads-json.py --sync` rewrote every command that pins it), the links compiled into Studio and the website-release-sync workflow.
+- An install command copied from before this change pins the old script digest. It fails its checksum safely and says so; the download page and README carry the new command.
+
+Remaining outside the repository: `www.filewirl.app` has no DNS record; add a CNAME to the hosting provider if that address should work.
 
 ## Checking it without deploying
 
 `node scripts/check-site-domain.mjs` builds the site into temporary folders three ways and verifies the result. It runs in CI with the other website checks.
 
-- **Default** (no variables): every canonical, `og:url`, `og:image`, structured-data `@id`, sitemap entry, `robots.txt` sitemap line and `llms.txt` link uses the origin in `website/site-config.json`, and none of the optional tags appear.
-- **`SITE_URL=https://filewirl.app`** with `GOOGLE_SITE_VERIFICATION` and `GA_MEASUREMENT_ID`: the same files all use the new origin, the verification tag and the analytics tag appear on every page, and the only files that still name the old address are `downloads.json` and `install.sh`, which carry the install commands on purpose (step 4 above). A path or query on `SITE_URL` is ignored.
+- **Default** (no variables): the configured origin is `https://filewirl.app`; every canonical, `og:url`, `og:image`, structured-data `@id`, sitemap entry, `robots.txt` sitemap line and `llms.txt` link uses the origin in `website/site-config.json`, and none of the optional tags appear.
+- **`SITE_URL` set to another https host** (the test uses `https://staging.example.org`) with `GOOGLE_SITE_VERIFICATION` and `GA_MEASUREMENT_ID`: the same files all use the new origin, the verification tag and the analytics tag appear on every page, and the only files that still name the old address are `downloads.json` and `install.sh`, which carry the install commands on purpose (step 4 above). A path or query on `SITE_URL` is ignored.
 - **Preview** (`VERCEL_ENV=preview`): `noindex`, `Disallow: /`, and neither optional tag, whatever domain is set.
 - **Mistakes** fail the build: a non-https `SITE_URL`, a malformed measurement ID, and a verification token that is not a plain token.
 

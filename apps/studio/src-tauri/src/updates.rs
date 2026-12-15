@@ -380,7 +380,7 @@ pub async fn check_for_updates(state: State<'_, Updater>) -> Result<UpdateCheck,
 #[tauri::command]
 pub async fn open_filewirl_page(page: String) -> Result<(), String> {
     let url = match page.as_str() {
-        "website" => "https://filewirl.vercel.app/".to_owned(),
+        "website" => "https://filewirl.app/".to_owned(),
         "source" => format!("https://github.com/{REPOSITORY}"),
         "issues" => format!("https://github.com/{REPOSITORY}/issues"),
         "releases" => format!("https://github.com/{REPOSITORY}/releases"),

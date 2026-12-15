@@ -2200,7 +2200,7 @@ async fn split_image(
 }
 /// The author's page. A fixed address, so the page can never ask Studio to open
 /// an arbitrary link.
-const AUTHOR_PAGE: &str = "https://filewirl.vercel.app/about#creator";
+const AUTHOR_PAGE: &str = "https://filewirl.app/about#creator";
 #[tauri::command]
 async fn open_author_page() -> Result<(), String> {
     #[cfg(target_os = "macos")]

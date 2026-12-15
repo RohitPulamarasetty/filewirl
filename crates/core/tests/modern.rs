@@ -333,10 +333,12 @@ fn heic_matches_the_system_decoder_upright_and_with_alpha() {
 fn heic_explains_that_the_platform_codec_is_missing() {
     let dir = tempfile::tempdir().unwrap();
     let input = copy(dir.path(), "gps.heic");
-    assert!(matches!(
-        inspect(&input, &Cancellation::default()),
-        Err(Error::CodecUnavailable(_))
-    ));
+    // A computer with libheif and its HEVC plugin reads the file; one without
+    // must say the codec is missing, never call the file damaged.
+    match inspect(&input, &Cancellation::default()) {
+        Ok(_) | Err(Error::CodecUnavailable(_)) => {}
+        Err(other) => panic!("unexpected: {other}"),
+    }
 }
 
 #[test]
@@ -648,7 +650,11 @@ fn heic_output_refuses_what_it_cannot_keep() {
 fn heic_output_reports_the_missing_system_encoder() {
     let dir = tempfile::tempdir().unwrap();
     let (input, _) = gradient(dir.path());
-    assert!(!Format::outputs().contains(&Format::Heif));
+    if Format::outputs().contains(&Format::Heif) {
+        // libheif with an HEVC encoder is installed: saving must work.
+        run(&input, Format::Heif).unwrap();
+        return;
+    }
     assert!(matches!(
         run(&input, Format::Heif),
         Err(Error::CodecUnavailable(_))

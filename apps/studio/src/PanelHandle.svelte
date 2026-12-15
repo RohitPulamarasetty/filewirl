@@ -29,25 +29,37 @@
     save();
   }
   function start(event: PointerEvent) {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || dragging) return;
+    // A drag must not start a text selection (the browser's default for
+    // mousedown), and any selection already present must not grow.
+    event.preventDefault();
     const handle = event.currentTarget as HTMLElement;
+    handle.focus({ preventScroll: true });
     handle.setPointerCapture(event.pointerId);
+    window.getSelection()?.removeAllRanges();
     dragging = true;
+    document.body.classList.add("panel-resizing");
+    const blockSelect = (e: Event) => e.preventDefault();
+    document.addEventListener("selectstart", blockSelect);
     const origin = event.clientX,
       width = value;
     const move = (e: PointerEvent) => {
       value = clamp(width + (e.clientX - origin) * (reverse ? -1 : 1));
     };
+    // lostpointercapture fires after pointerup, pointercancel and when the
+    // capture is taken away (window blur, element removed), so one handler
+    // covers every way a drag can end.
     const end = () => {
+      if (!dragging) return;
       dragging = false;
       save();
+      document.body.classList.remove("panel-resizing");
+      document.removeEventListener("selectstart", blockSelect);
       handle.removeEventListener("pointermove", move);
-      handle.removeEventListener("pointerup", end);
-      handle.removeEventListener("pointercancel", end);
+      handle.removeEventListener("lostpointercapture", end);
     };
     handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", end);
-    handle.addEventListener("pointercancel", end);
+    handle.addEventListener("lostpointercapture", end);
   }
   function key(event: KeyboardEvent) {
     if (event.key === "Home") {
@@ -95,6 +107,8 @@
     position: relative;
     cursor: col-resize;
     touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
     z-index: 4;
     margin-inline: -3px;
     flex-shrink: 0;

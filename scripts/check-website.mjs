@@ -154,7 +154,7 @@ for (const platform of listed) {
     assert(command.includes(artifact.url) && command.includes(artifact.sha256), "windows command is out of date");
     continue;
   }
-  assert(command.includes("https://filewirl.vercel.app/install.sh") && command.includes(scriptDigest), `${platform.id}: command does not match install.sh; run scripts/make-downloads-json.py --sync`);
+  assert(command.includes("https://filewirl.app/install.sh") && command.includes(scriptDigest), `${platform.id}: command does not match install.sh; run scripts/make-downloads-json.py --sync`);
   for (const artifact of platform.artifacts) {
     assert(installer.includes(artifact.url.split("/").pop()) && installer.includes(artifact.sha256), `install.sh is missing ${artifact.format}`);
   }
