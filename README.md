@@ -156,7 +156,7 @@ No. Every file is processed on your own computer, and the tools work with the ne
 
 ### How do I convert HEIC to JPG?
 
-On macOS, open the photo in Filewirl, choose Convert images and pick JPEG. On Linux the same works when the system `libheif` and its HEVC plugin are installed (for example `libheif1`, `libheif-plugin-libde265` and `libheif-plugin-x265` on Ubuntu); Filewirl loads them at run time and bundles nothing. Windows cannot read HEIC yet.
+On macOS, open the photo in Filewirl, choose Convert images and pick JPEG. On Linux the same works when the system `libheif` and its HEVC plugin are installed (for example `libheif1`, `libheif-plugin-libde265` and `libheif-plugin-x265` on Ubuntu); Fedora needs `libheif-freeworld` from RPM Fusion; on openSUSE, reading works with Packman's FFmpeg libraries but no packaged HEVC encoder exists to save HEIC. Filewirl loads these at run time and bundles nothing. On Windows, HEIC works only if you place a `libheif.dll` (with its HEVC codecs) beside `filewirl.exe`; otherwise Filewirl says the codec is missing.
 
 ### Can it merge, compress or password-protect PDFs offline?
 

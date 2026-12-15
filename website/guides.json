@@ -39,7 +39,7 @@
       "lede": "Turn one picture, or a folder of them, into the format you were asked for.",
       "facts": [
         ["Opens", "JPEG, PNG, WebP, TIFF, BMP, GIF, ICO, SVG, AVIF, JPEG XL, JPEG 2000, and HEIC on macOS and on Linux with libheif"],
-        ["Saves", "JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP, GIF, ICO, and HEIC on macOS and on Linux with libheif and an HEVC encoder"],
+        ["Saves", "JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP, GIF, ICO, and HEIC on macOS and on Linux with libheif and an HEVC encoder (not openSUSE)"],
         ["Runs on", "macOS, Windows and Linux"]
       ],
       "steps": [
@@ -90,8 +90,8 @@
       ],
       "questions": [
         ["Is there a limit on how many photos?", "There is no daily or per-batch fee. Very large batches simply take longer."],
-        ["What about Windows?", "Filewirl does not include HEIC support for Windows. An advanced user can place a libheif.dll next to the program and Filewirl will use it; otherwise export JPEG from the phone or convert on a Mac or Linux computer."],
-        ["Linux says the HEIC codec is missing. What do I install?", "Install libheif and its HEVC plugin, for example libheif1, libheif-plugin-libde265 and libheif-plugin-x265 on Ubuntu 24.04, then open Filewirl again. Fedora does not ship an HEVC decoder in its own repositories; add a third-party source for it."],
+        ["What about Windows?", "Filewirl does not include HEIC support for Windows. An advanced user can place a libheif.dll that includes HEVC codecs next to the program and Filewirl will use it; otherwise export JPEG from the phone or convert on a Mac or Linux computer."],
+        ["Linux says the HEIC codec is missing. What do I install?", "Install libheif and its HEVC plugin, for example libheif1, libheif-plugin-libde265 and libheif-plugin-x265 on Ubuntu 24.04, then open Filewirl again. Fedora needs libheif-freeworld from RPM Fusion. On openSUSE, reading works after switching the FFmpeg libraries to Packman, but no HEVC encoder is packaged, so saving as HEIC is not available there."],
         ["Are my HEIC originals kept?", "Yes. The JPG files are new copies, and a name that already exists gets a number such as (2). The HEIC files remain unchanged."],
         ["Will the JPG look the same as the HEIC?", "JPEG is lossy, so some detail is lost. The Best preset, quality 93, stays closest to the original. Under Advanced the colour profile can be kept or converted to sRGB."]
       ],
