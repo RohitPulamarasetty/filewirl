@@ -98,6 +98,14 @@ class Window:
         up = [{"type": "keyUp", "value": k} for k in reversed(sequence)]
         call("POST", self.base + "/actions", {"actions": [{"type": "key", "id": "k", "actions": down + up}]})
 
+    def drag_from(self, x, y, path):
+        """A real pointer press at (x, y), moves through `path`, release."""
+        steps = [{"type": "pointerMove", "duration": 0, "x": int(x), "y": int(y), "origin": "viewport"},
+                 {"type": "pointerDown", "button": 0}]
+        steps += [{"type": "pointerMove", "duration": 40, "x": int(px), "y": int(py), "origin": "viewport"} for px, py in path]
+        steps += [{"type": "pointerUp", "button": 0}]
+        call("POST", self.base + "/actions", {"actions": [{"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"}, "actions": steps}]})
+
     def type_into(self, css, text):
         element = self.find(css)
         call("POST", f"{self.base}/element/{element}/clear", {})
@@ -172,6 +180,13 @@ class WebView2Window(Window):
 
     def click(self, css):
         self.page.click(css, timeout=15000)
+
+    def drag_from(self, x, y, path):
+        self.page.mouse.move(x, y)
+        self.page.mouse.down()
+        for px, py in path:
+            self.page.mouse.move(px, py, steps=3)
+        self.page.mouse.up()
 
     def type_into(self, css, text):
         self.page.fill(css, text, timeout=15000)
@@ -362,6 +377,28 @@ FIXTURES = {
 }
 
 
+def sidebar_drag(window):
+    """Dragging the navigation handle across the sidebar's text resizes it and selects nothing."""
+    ready(window)
+    window.until("the navigation handle", "return !!document.querySelector('[role=separator][aria-label=\"Navigation width\"]')")
+    read = "const h = document.querySelector('[role=separator][aria-label=\"Navigation width\"]'); const r = h.getBoundingClientRect(); return [r.x + r.width / 2, 300, Number(h.getAttribute('aria-valuenow'))];"
+    x, y, before = window.js(read)
+    window.js("getSelection().removeAllRanges()")
+    # Sweep down and to the right across the navigation's labels, then far outside the window.
+    window.drag_from(x, y, [(x + 12 * i, y + 15 * i) for i in range(1, 9)] + [(x + 400, y + 400)])
+    after = window.js(read)[2]
+    selected = window.js("return String(getSelection())")
+    if selected:
+        raise RuntimeError(f"dragging the handle selected text: {selected[:60]!r}")
+    if after <= before:
+        raise RuntimeError(f"the panel did not widen ({before} -> {after})")
+    # Ordinary selection must still work elsewhere.
+    window.js("const t = document.querySelector('main h1'); const g = getSelection(); g.selectAllChildren(t);")
+    if not window.js("return String(getSelection())"):
+        raise RuntimeError("normal text selection no longer works")
+    window.shot("sidebar-after-drag")
+
+
 def wirl():
     folder = Path(tempfile.mkdtemp(prefix="filewirl-ui-"))
     png(folder / "photo.png")
@@ -410,6 +447,7 @@ try:
         sys.exit("The app window cannot be driven; stopping before more time is spent.")
     check("welcome-once", welcome_stays_dismissed)
     check("every-tool", every_tool)
+    check("sidebar-drag", sidebar_drag)
     job("convert", ["photo one.png", "ünïcode photo.png"], "")
     job("pdf-merge", ["a.pdf", "b.pdf"], ".pdf")
     job("sheet-convert", ["table.csv"], ".xlsx")
