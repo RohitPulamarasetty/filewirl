@@ -26,7 +26,7 @@ permissions:
   contents: read
 env:
   # Used only to check outputs in CI; never shipped.
-  VERIFY_LIBRARIES: pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography python-docx==1.2.0 python-pptx==1.0.2 pillow-heif==1.5.0
+  VERIFY_LIBRARIES: pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography python-docx==1.2.0 python-pptx==1.0.2 pillow-heif==1.9.0
   FILEWIRL_MEDIA_PROFILE: open
   # The engine writes UTF-8; Windows Python would otherwise read its output as cp1252.
   PYTHONUTF8: "1"
@@ -128,7 +128,7 @@ jobs:
       - name: HEIC through the system libheif (Linux)
         if: runner.os == 'Linux'
         run: |
-          "$PY" -m pip install -q numpy pillow-heif
+          "$PY" -m pip install -q numpy pillow-heif==1.9.0
           "$PY" scripts/test-heic-system.py --engine "$ENGINE"
       - name: Set up MSYS2 for libheif (Windows)
         id: heifmsys
@@ -146,7 +146,7 @@ jobs:
           # libheif and the DLLs it needs go beside filewirl.exe, the only place Filewirl looks.
           msys=$(cygpath -u "${{ steps.heifmsys.outputs.msys2-location }}")
           cp "$msys/mingw64/bin/"*.dll "$(dirname "$ENGINE")/"
-          "$PY" -m pip install -q numpy pillow-heif
+          "$PY" -m pip install -q numpy pillow-heif==1.9.0
           "$PY" scripts/test-heic-system.py --engine "$ENGINE"
       - name: Free-space protection (Linux, 700 MiB tmpfs)
         if: runner.os == 'Linux'
