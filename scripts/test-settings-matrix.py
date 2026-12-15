@@ -2511,7 +2511,7 @@ def _():
     return "; ".join(got), "bit-exact comparison of every pixel (and alpha) with the source"
 
 
-@row("convert", "heic output read by libheif and macOS ImageIO", "-", "quality 40 and 90 (system encoder)", needs_system=True)
+@row("convert", "heic output read by libheif and macOS ImageIO", "-", "quality 40 and 90 (system encoder: macOS ImageIO, or libheif with an HEVC encoder)")
 def _():
     heif = _optional("pillow_heif")
     if not heif:
@@ -2522,7 +2522,13 @@ def _():
     got = {}
     sizes = {}
     for q in (40, 90):
-        out = convert(p, "heic", "--quality", str(q))
+        try:
+            out = convert(p, "heic", "--quality", str(q))
+        except Exception as error:
+            # Without libheif and its HEVC encoder the engine says so and writes nothing.
+            if "HEVC" in str(error) or "libheif" in str(error) or "HEIC" in str(error):
+                raise Unverified(f"no HEIC encoder on this machine: {str(error)[:120]}")
+            raise
         h = heif.open_heif(str(out))
         decoded = h.to_pillow().convert("RGB")
         assert decoded.size == img.size, decoded.size
