@@ -4192,3 +4192,13 @@ h1[tabindex="-1"]:focus,
   flex: 1 1 auto;
   min-width: 0;
 }
+
+/* While a panel handle is being dragged: keep the resize cursor everywhere
+   and block selection. Applied only for the drag, so text elsewhere stays
+   selectable and copyable. */
+body.panel-resizing,
+body.panel-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
