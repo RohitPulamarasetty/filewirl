@@ -4202,3 +4202,73 @@ body.panel-resizing * {
   user-select: none !important;
   -webkit-user-select: none !important;
 }
+
+/* SliderField: label above, then track, exact number box with its unit, reset. */
+.slider-field {
+  display: grid;
+  gap: 4px;
+  margin-block: var(--s-3, 12px);
+  font-size: var(--t-sm, 0.9rem);
+}
+.slider-label {
+  font-weight: 600;
+}
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.slider-row input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  touch-action: pan-y;
+}
+.slider-number {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.slider-number input[type="number"] {
+  width: 5.2em;
+  min-height: 32px;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.slider-number.invalid input[type="number"] {
+  border-color: var(--danger, #c0392b);
+}
+.slider-unit {
+  min-width: 1.6em;
+  color: var(--muted, inherit);
+}
+.slider-reset {
+  flex: none;
+  min-width: 32px;
+  min-height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink);
+  background: transparent;
+  cursor: pointer;
+}
+.slider-reset.idle {
+  visibility: hidden;
+}
+.slider-reset:hover {
+  background: color-mix(in srgb, var(--fw-ink, currentColor) 8%, transparent);
+}
+.slider-error {
+  margin: 0;
+  color: var(--danger, #c0392b);
+}
+.slider-field.disabled {
+  opacity: 0.55;
+}

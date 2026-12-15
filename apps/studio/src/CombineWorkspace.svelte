@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SliderField from "./SliderField.svelte";
   import { imageInputs } from "./files";
   import { isMac } from "./interfaceScale";
   import DropStart from "./DropStart.svelte";
@@ -431,10 +432,7 @@
         </div>
         {#if sizeMode === "custom"}<label class="combine-field">{sizeLabel} (px)<input type="number" min="1" max="16384" bind:value={size} /></label>{/if}
 
-        <label class="combine-field combine-slider">
-          <span>Spacing <output>{gap} px</output></span>
-          <input type="range" aria-label="Spacing" min="0" max="200" bind:value={gap} aria-valuetext={`${gap} pixels`} />
-        </label>
+        <SliderField label="Spacing" min={0} max={200} bind:value={gap} unit="px" valuetext={(v) => `${v} pixels`} />
 
         <div class="combine-field">
           <span>Background</span>
@@ -451,7 +449,7 @@
             {#each [["png", "PNG"], ["jpeg", "JPEG"], ["webp", "WebP"]] as [value, label]}<label><input type="radio" name="combine-format" {value} checked={format === value} onchange={() => (format = value)} />{label}</label>{/each}
           </div>
         </div>
-        {#if lossy}<label class="combine-field combine-slider"><span>Quality <output>{quality}</output></span><input type="range" aria-label="Quality" min="1" max="100" bind:value={quality} aria-valuetext={`${quality} percent`} /></label>{/if}
+        {#if lossy}<SliderField label="Quality" min={1} max={100} bind:value={quality} defaultValue={90} unit="%" />{/if}
         {#if format === "jpeg" && transparent}<p class="help">JPEG has no transparency, so clear areas use the background colour.</p>{/if}
 
         <details class="combine-advanced" bind:open={advanced}>
@@ -462,7 +460,7 @@
           {#if layout === "grid" || sizeMode === "original" || layout === "column"}
             <div class="combine-field"><span>Alignment</span><ChoiceSelect label="Alignment" bind:value={align} options={alignOptions} /></div>
           {/if}
-          <label class="combine-field combine-slider"><span>Outer padding <output>{padding} px</output></span><input type="range" aria-label="Outer padding" min="0" max="200" bind:value={padding} aria-valuetext={`${padding} pixels`} /></label>
+          <SliderField label="Outer padding" min={0} max={200} bind:value={padding} unit="px" valuetext={(v) => `${v} pixels`} />
           <label class="check"><input type="checkbox" bind:checked={labels} /> Show file names</label>
           {#if labels}
             <label class="combine-field">Label size (px)<input type="number" min="0" max="400" placeholder="Auto" value={labelSize || ""} oninput={(e) => (labelSize = Number(e.currentTarget.value) || 0)} /></label>

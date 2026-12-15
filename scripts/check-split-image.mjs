@@ -128,6 +128,38 @@ try {
       // Lossy formats reveal quality and the colour behind transparency.
       await page.locator(".segmented label", { hasText: "JPEG" }).click();
       await page.getByRole("slider", { name: "Quality" }).waitFor();
+      // The slider pairs its track with an exact number box and a reset.
+      {
+        const track = page.getByRole("slider", { name: "Quality" });
+        const box = page.getByLabel("Quality, exact value");
+        assert.equal(await track.inputValue(), "90");
+        assert.equal(await box.inputValue(), "90");
+        assert.equal(await page.getByRole("button", { name: /Reset Quality/ }).isVisible(), false, "no reset shown at the default");
+        await box.fill("55");
+        assert.equal(await track.inputValue(), "55", "typing an exact value moves the track");
+        await track.focus();
+        await page.keyboard.press("ArrowRight");
+        assert.equal(await box.inputValue(), "56", "the arrow keys move the number too");
+        await box.fill("250");
+        await page.getByText("Use 1 to 100").waitFor();
+        assert.equal(await track.inputValue(), "56", "an out-of-range number is not applied while typing");
+        await box.blur();
+        assert.equal(await box.inputValue(), "100", "leaving the box clamps it into range");
+        assert.equal(await track.inputValue(), "100");
+        await page.getByRole("button", { name: "Reset Quality to 90 %" }).click();
+        assert.equal(await box.inputValue(), "90", "reset returns the default");
+        const rect = await track.boundingBox();
+        await page.mouse.move(0, 0);
+        const scrolledBefore = await page.evaluate(() => [scrollY, ...[...document.querySelectorAll("*")].filter((e) => e.scrollTop).map((e) => e.scrollTop)].join());
+        await page.mouse.move(rect.x + rect.width * 0.2, rect.y + rect.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(rect.x + rect.width * 0.8, rect.y + rect.height / 2 + 30, { steps: 8 });
+        assert.equal(await page.evaluate(() => String(getSelection())), "", "dragging the track selects no text");
+        await page.mouse.up();
+        const dragged = Number(await box.inputValue());
+        assert.ok(dragged > 65 && dragged < 95, `the track follows the pointer (${dragged})`);
+        assert.equal(await page.evaluate(() => [scrollY, ...[...document.querySelectorAll("*")].filter((e) => e.scrollTop).map((e) => e.scrollTop)].join()), scrolledBefore, "dragging does not scroll anything");
+      }
       await page.getByLabel("Colour behind transparent areas").waitFor();
       // Another selected image can be split instead.
       await page.getByRole("combobox", { name: "Image to split" }).click();

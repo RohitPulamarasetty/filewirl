@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SliderField from "./SliderField.svelte";
   import DropStart from "./DropStart.svelte";
   import PresetChoice from "./PresetChoice.svelte";
   import { tools } from "./tools";
@@ -3097,9 +3098,7 @@
                     {/each}
                   </div>
                   {#if redactStyle !== "fill"}
-                    <label class="input-row">
-                      Strength<input type="range" min="10" max="100" step="5" bind:value={redactStrength} aria-valuetext={`${redactStrength}%`} />
-                    </label>
+                    <SliderField label="Strength" min={10} max={100} step={5} bind:value={redactStrength} defaultValue={50} unit="%" />
                   {/if}
                   {#if selected}
                     {@const list = redactAreas[selected.id] ?? []}
@@ -3319,26 +3318,8 @@
                 <label class="check">
                   <input type="checkbox" bind:checked={autoLevels} /> Auto levels
                 </label>
-                <label for="sharpen-amount">
-                  Sharpen <span>{sharpen}</span>
-                </label><input
-                  id="sharpen-amount"
-                  type="range"
-                  min="0"
-                  max="100"
-                  step="1"
-                  bind:value={sharpen}
-                />
-                <label for="denoise-amount">
-                  Reduce noise <span>{denoise}</span>
-                </label><input
-                  id="denoise-amount"
-                  type="range"
-                  min="0"
-                  max="100"
-                  step="1"
-                  bind:value={denoise}
-                />
+                <SliderField label="Sharpen" min={0} max={100} bind:value={sharpen} defaultValue={0} />
+                <SliderField label="Reduce noise" min={0} max={100} bind:value={denoise} defaultValue={0} />
                 <button
                   class="crop-reset"
                   type="button"
