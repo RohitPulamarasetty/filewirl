@@ -56,6 +56,22 @@ struct Lib {
     write: unsafe extern "C" fn(Ptr, *const Writer, Ptr) -> HeifError,
 }
 
+/// Resolves a function in the loaded library.
+///
+/// # Safety
+/// `T` must be the `extern "C"` function pointer type the symbol really has,
+/// and `name` must end in NUL.
+unsafe fn function<T: Copy>(handle: *mut c_void, name: &str) -> Option<T> {
+    assert_eq!(std::mem::size_of::<T>(), std::mem::size_of::<*mut c_void>());
+    // SAFETY: `name` is NUL-terminated and `handle` is a live library.
+    let found = unsafe { libc::dlsym(handle, name.as_ptr().cast()) };
+    if found.is_null() {
+        return None;
+    }
+    // SAFETY: sizes match (asserted) and the caller vouches for the type.
+    Some(unsafe { std::mem::transmute_copy::<*mut c_void, T>(&found) })
+}
+
 fn load() -> Option<Lib> {
     let mut handle = std::ptr::null_mut();
     for name in [c"libheif.so.1", c"libheif.so", c"libheif.1.dylib"] {
@@ -69,16 +85,11 @@ fn load() -> Option<Lib> {
         return None;
     }
     macro_rules! symbol {
-        ($name:literal) => {{
-            // SAFETY: `handle` is a live library; the symbol is cast to the
-            // C signature libheif documents for it.
-            let found = unsafe { libc::dlsym(handle, concat!($name, "\0").as_ptr().cast()) };
-            if found.is_null() {
-                return None;
-            }
-            // SAFETY: see above; the signatures below follow libheif's header.
-            unsafe { std::mem::transmute::<*mut c_void, _>(found) }
-        }};
+        ($name:literal) => {
+            // SAFETY: `handle` is a live library and the target type is the C
+            // signature libheif documents for this name.
+            unsafe { function(handle, concat!($name, "\0"))? }
+        };
     }
     Some(Lib {
         context_alloc: symbol!("heif_context_alloc"),
@@ -145,7 +156,12 @@ fn check(error: HeifError, what: &str) -> Result<(), Error> {
     }
 }
 
-pub(super) fn decode(bytes: &[u8], clean_width: u32, clean_height: u32, alpha: bool) -> Result<DynamicImage, Error> {
+pub(super) fn decode(
+    bytes: &[u8],
+    clean_width: u32,
+    clean_height: u32,
+    alpha: bool,
+) -> Result<DynamicImage, Error> {
     let lib = lib().ok_or_else(super::unavailable)?;
     // SAFETY: every pointer below comes from libheif and is owned by a guard;
     // `bytes` outlives the context (it is read without copying) because the
@@ -159,7 +175,12 @@ pub(super) fn decode(bytes: &[u8], clean_width: u32, clean_height: u32, alpha: b
             return Err(Error::InvalidOutput);
         }
         check(
-            (lib.read_from_memory)(context.pointer, bytes.as_ptr().cast(), bytes.len(), std::ptr::null()),
+            (lib.read_from_memory)(
+                context.pointer,
+                bytes.as_ptr().cast(),
+                bytes.len(),
+                std::ptr::null(),
+            ),
             "The HEIC file could not be read",
         )?;
         let mut handle = Owned {
@@ -183,7 +204,13 @@ pub(super) fn decode(bytes: &[u8], clean_width: u32, clean_height: u32, alpha: b
             release: lib.image_release,
         };
         let chroma = if alpha { CHROMA_RGBA } else { CHROMA_RGB };
-        let decoded = (lib.decode_image)(handle.pointer, &mut image.pointer, COLORSPACE_RGB, chroma, options.pointer);
+        let decoded = (lib.decode_image)(
+            handle.pointer,
+            &mut image.pointer,
+            COLORSPACE_RGB,
+            chroma,
+            options.pointer,
+        );
         if decoded.code != 0 {
             // Missing HEVC decoder plugins are the usual cause: say so.
             return Err(Error::CodecUnavailable(format!(
@@ -248,9 +275,16 @@ pub(super) fn can_encode() -> bool {
     }
 }
 
-unsafe extern "C" fn collect(_: *mut c_void, data: *const c_void, size: usize, sink: *mut c_void) -> HeifError {
+unsafe extern "C" fn collect(
+    _: *mut c_void,
+    data: *const c_void,
+    size: usize,
+    sink: *mut c_void,
+) -> HeifError {
     // SAFETY: `sink` is the `Vec` passed to `heif_context_write`; `data` has `size` bytes.
-    unsafe { (*sink.cast::<Vec<u8>>()).extend_from_slice(std::slice::from_raw_parts(data.cast(), size)) };
+    unsafe {
+        (*sink.cast::<Vec<u8>>()).extend_from_slice(std::slice::from_raw_parts(data.cast(), size))
+    };
     HeifError {
         code: 0,
         subcode: 0,
@@ -284,18 +318,28 @@ pub(super) fn encode(img: &DynamicImage, quality: u8) -> Result<Vec<u8>, Error> 
             pointer: std::ptr::null_mut(),
             release: lib.encoder_release,
         };
-        let found = (lib.encoder_for_format)(context.pointer, COMPRESSION_HEVC, &mut encoder.pointer);
+        let found =
+            (lib.encoder_for_format)(context.pointer, COMPRESSION_HEVC, &mut encoder.pointer);
         if found.code != 0 || encoder.pointer.is_null() {
             return Err(super::encode_unavailable());
         }
-        check((lib.encoder_quality)(encoder.pointer, c_int::from(quality.clamp(1, 100))), "The HEIC quality was refused")?;
+        check(
+            (lib.encoder_quality)(encoder.pointer, c_int::from(quality.clamp(1, 100))),
+            "The HEIC quality was refused",
+        )?;
         let mut image = Owned {
             pointer: std::ptr::null_mut(),
             release: lib.image_release,
         };
         let chroma = if alpha { CHROMA_RGBA } else { CHROMA_RGB };
-        check((lib.image_create)(w, h, COLORSPACE_RGB, chroma, &mut image.pointer), "The picture could not be prepared")?;
-        check((lib.image_add_plane)(image.pointer, CHANNEL_INTERLEAVED, w, h, 8), "The picture could not be prepared")?;
+        check(
+            (lib.image_create)(w, h, COLORSPACE_RGB, chroma, &mut image.pointer),
+            "The picture could not be prepared",
+        )?;
+        check(
+            (lib.image_add_plane)(image.pointer, CHANNEL_INTERLEAVED, w, h, 8),
+            "The picture could not be prepared",
+        )?;
         let mut stride: c_int = 0;
         let plane = (lib.plane)(image.pointer, CHANNEL_INTERLEAVED, &mut stride);
         if plane.is_null() || (stride as usize) < width as usize * per {
@@ -313,7 +357,13 @@ pub(super) fn encode(img: &DynamicImage, quality: u8) -> Result<Vec<u8>, Error> 
             release: lib.handle_release,
         };
         check(
-            (lib.encode_image)(context.pointer, image.pointer, encoder.pointer, std::ptr::null(), &mut handle.pointer),
+            (lib.encode_image)(
+                context.pointer,
+                image.pointer,
+                encoder.pointer,
+                std::ptr::null(),
+                &mut handle.pointer,
+            ),
             "The HEIC encoder failed",
         )?;
         let writer = Writer {
