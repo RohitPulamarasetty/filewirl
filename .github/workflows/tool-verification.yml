@@ -15,6 +15,7 @@ on:
       - "scripts/sweep-all-tools.py"
       - "scripts/test-tool-limits.py"
       - "scripts/fuzz-inputs.py"
+      - "scripts/test-free-space.py"
       - "scripts/media_audit_lib.py"
       - "apps/studio/src/toolRegistry.json"
       - ".github/workflows/tool-verification.yml"
@@ -123,6 +124,34 @@ jobs:
         env:
           FUZZ_SEED: ${{ github.run_number }}
         run: '"$PY" scripts/fuzz-inputs.py --engine "$ENGINE" --rounds 60 --seed "$FUZZ_SEED" --keep "$RUNNER_TEMP/defects"'
+      - name: Free-space protection (Linux, 700 MiB tmpfs)
+        if: runner.os == 'Linux'
+        run: |
+          sudo mkdir /mnt/small && sudo mount -t tmpfs -o size=700m tmpfs /mnt/small && sudo chown "$USER" /mnt/small
+          "$PY" scripts/test-free-space.py --engine "$ENGINE" --volume /mnt/small
+      - name: Free-space protection (Windows, 700 MiB NTFS virtual disk)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vhd = Join-Path $env:RUNNER_TEMP "small.vhd"
+          @"
+          create vdisk file="$vhd" maximum=700 type=fixed
+          select vdisk file="$vhd"
+          attach vdisk
+          create partition primary
+          format fs=ntfs quick label=small
+          assign letter=R
+          "@ -replace '(?m)^\s+','' | Set-Content -Encoding ascii "$env:RUNNER_TEMP\dp.txt"
+          diskpart /s "$env:RUNNER_TEMP\dp.txt"
+          & $env:PY scripts/test-free-space.py --engine $env:ENGINE --volume R:\
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Extended fuzzing (Windows, three seeds)
+        if: runner.os == 'Windows'
+        timeout-minutes: 60
+        run: |
+          for seed in 101 102 103; do
+            "$PY" scripts/fuzz-inputs.py --engine "$ENGINE" --rounds 300 --seed "$seed" --keep "$RUNNER_TEMP/defects-$seed"
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
