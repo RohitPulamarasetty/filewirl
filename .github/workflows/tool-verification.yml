@@ -128,7 +128,23 @@ jobs:
       - name: HEIC through the system libheif (Linux)
         if: runner.os == 'Linux'
         run: |
-          "$PY" -m pip install -q numpy
+          "$PY" -m pip install -q numpy pillow-heif
+          "$PY" scripts/test-heic-system.py --engine "$ENGINE"
+      - name: Set up MSYS2 for libheif (Windows)
+        id: heifmsys
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-libheif
+      - name: HEIC through libheif.dll beside the program (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          # libheif and the DLLs it needs go beside filewirl.exe, the only place Filewirl looks.
+          msys=$(cygpath -u "${{ steps.heifmsys.outputs.msys2-location }}")
+          cp "$msys/mingw64/bin/"*.dll "$(dirname "$ENGINE")/"
+          "$PY" -m pip install -q numpy pillow-heif
           "$PY" scripts/test-heic-system.py --engine "$ENGINE"
       - name: Free-space protection (Linux, 700 MiB tmpfs)
         if: runner.os == 'Linux'

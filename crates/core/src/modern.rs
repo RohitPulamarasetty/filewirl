@@ -83,7 +83,7 @@ fn invalid(message: &str) -> Error {
     Error::InvalidInput(message.into())
 }
 /// Applies the admission limits to a size reported by a platform codec.
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn admit_size(width: u32, height: u32) -> Result<(), Error> {
     admit(width, height)
 }

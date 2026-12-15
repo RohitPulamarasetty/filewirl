@@ -1,5 +1,5 @@
-//! HEIC/HEIF through the system's libheif, loaded at run time (Linux and the
-//! other Unix systems). Nothing from libheif, libde265 or x265 is bundled or
+//! HEIC/HEIF through libheif, loaded at run time (Linux, other Unix systems and
+//! Windows). Nothing from libheif, libde265 or x265 is bundled or
 //! linked: if the library or its HEVC plugins are missing, the codec reports
 //! itself unavailable and the caller says so.
 //!
@@ -56,6 +56,74 @@ struct Lib {
     write: unsafe extern "C" fn(Ptr, *const Writer, Ptr) -> HeifError,
 }
 
+/// Opens the system's libheif without searching the current folder or `PATH`.
+#[cfg(unix)]
+fn open_library() -> *mut c_void {
+    for name in [c"libheif.so.1", c"libheif.so", c"libheif.1.dylib"] {
+        // SAFETY: a NUL-terminated library name; the handle is never closed.
+        let handle = unsafe { libc::dlopen(name.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) };
+        if !handle.is_null() {
+            return handle;
+        }
+    }
+    std::ptr::null_mut()
+}
+
+/// Windows: only the folder holding the program and System32 are searched, so
+/// a planted DLL in the current folder or on `PATH` is never loaded. A copy of
+/// libheif placed beside the program (with its dependencies) is what enables
+/// HEIC.
+#[cfg(windows)]
+fn open_library() -> *mut c_void {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::System::LibraryLoader::{
+        LOAD_LIBRARY_SEARCH_APPLICATION_DIR, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR,
+        LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
+    };
+    let Some(folder) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf))
+    else {
+        return std::ptr::null_mut();
+    };
+    for name in ["libheif.dll", "heif.dll", "libheif-1.dll"] {
+        let wide: Vec<u16> = folder
+            .join(name)
+            .as_os_str()
+            .encode_wide()
+            .chain(Some(0))
+            .collect();
+        // SAFETY: `wide` is a NUL-terminated absolute path; the module is never freed.
+        let handle = unsafe {
+            LoadLibraryExW(
+                wide.as_ptr(),
+                std::ptr::null_mut(),
+                LOAD_LIBRARY_SEARCH_APPLICATION_DIR
+                    | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR
+                    | LOAD_LIBRARY_SEARCH_SYSTEM32,
+            )
+        };
+        if !handle.is_null() {
+            return handle.cast();
+        }
+    }
+    std::ptr::null_mut()
+}
+
+#[cfg(unix)]
+unsafe fn find_symbol(handle: *mut c_void, name: &str) -> *mut c_void {
+    // SAFETY: `name` is NUL-terminated and `handle` is a live library.
+    unsafe { libc::dlsym(handle, name.as_ptr().cast()) }
+}
+
+#[cfg(windows)]
+unsafe fn find_symbol(handle: *mut c_void, name: &str) -> *mut c_void {
+    use windows_sys::Win32::System::LibraryLoader::GetProcAddress;
+    // SAFETY: `name` is NUL-terminated and `handle` is a live module.
+    unsafe { GetProcAddress(handle.cast(), name.as_ptr()) }
+        .map_or(std::ptr::null_mut(), |f| f as *mut c_void)
+}
+
 /// Resolves a function in the loaded library.
 ///
 /// # Safety
@@ -63,8 +131,8 @@ struct Lib {
 /// and `name` must end in NUL.
 unsafe fn function<T: Copy>(handle: *mut c_void, name: &str) -> Option<T> {
     assert_eq!(std::mem::size_of::<T>(), std::mem::size_of::<*mut c_void>());
-    // SAFETY: `name` is NUL-terminated and `handle` is a live library.
-    let found = unsafe { libc::dlsym(handle, name.as_ptr().cast()) };
+    // SAFETY: the caller guarantees `name` ends in NUL.
+    let found = unsafe { find_symbol(handle, name) };
     if found.is_null() {
         return None;
     }
@@ -73,14 +141,7 @@ unsafe fn function<T: Copy>(handle: *mut c_void, name: &str) -> Option<T> {
 }
 
 fn load() -> Option<Lib> {
-    let mut handle = std::ptr::null_mut();
-    for name in [c"libheif.so.1", c"libheif.so", c"libheif.1.dylib"] {
-        // SAFETY: a NUL-terminated library name; the handle is never closed.
-        handle = unsafe { libc::dlopen(name.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) };
-        if !handle.is_null() {
-            break;
-        }
-    }
+    let handle = open_library();
     if handle.is_null() {
         return None;
     }

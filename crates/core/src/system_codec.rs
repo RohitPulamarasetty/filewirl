@@ -13,11 +13,12 @@
 //! Backends:
 //! - macOS: ImageIO, which ships HEVC decoding and (on supported Macs)
 //!   encoding with the OS.
-//! - Windows: Windows Imaging Component with the HEIF and HEVC Video
-//!   Extensions. Planned; reports the codec as unavailable until verified.
 //! - Linux and other Unix: the system's libheif, loaded at run time with
 //!   `dlopen` (nothing bundled). Needs libheif and its HEVC plugins (libde265
 //!   to read, x265 to write); reports the codec as unavailable without them.
+//! - Windows: a `libheif.dll` placed beside the program, loaded only from that
+//!   folder and System32. Filewirl does not ship it (HEVC patent licensing is
+//!   the user's or the packager's decision); see docs/media-redistribution-review.md.
 use crate::Error;
 use image::DynamicImage;
 
@@ -27,13 +28,9 @@ pub(crate) fn heif_available() -> bool {
     {
         true
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(not(target_os = "macos"))]
     {
         libheif::present()
-    }
-    #[cfg(not(unix))]
-    {
-        false
     }
 }
 
@@ -50,16 +47,11 @@ pub(crate) fn decode_heif(
     {
         apple::decode(bytes, width, height, alpha, icc)
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(not(target_os = "macos"))]
     {
         // Pixels stay in the file's own colour space, which `icc` describes.
         let _ = icc;
         libheif::decode(bytes, width, height, alpha)
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (bytes, width, height, alpha, icc);
-        Err(unavailable())
     }
 }
 
@@ -70,14 +62,10 @@ pub(crate) fn heif_encode_available() -> bool {
         static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         *AVAILABLE.get_or_init(apple::can_encode)
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(not(target_os = "macos"))]
     {
         static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         *AVAILABLE.get_or_init(libheif::can_encode)
-    }
-    #[cfg(not(unix))]
-    {
-        false
     }
 }
 
@@ -91,17 +79,12 @@ pub(crate) fn encode_heif(img: &DynamicImage, quality: u8) -> Result<Vec<u8>, Er
         }
         apple::encode(img, quality)
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(not(target_os = "macos"))]
     {
         if !heif_encode_available() {
             return Err(encode_unavailable());
         }
         libheif::encode(img, quality)
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (img, quality);
-        Err(encode_unavailable())
     }
 }
 
@@ -119,7 +102,7 @@ pub(crate) fn unavailable() -> Error {
     )
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(not(target_os = "macos"))]
 mod libheif;
 
 #[cfg(target_os = "macos")]
