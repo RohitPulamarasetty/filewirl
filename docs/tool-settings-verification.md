@@ -80,12 +80,19 @@ copy needed to change.
 
 These are real behaviours, measured, that are by design or need a decision.
 
-- **Options a tool does not use are ignored.** All file tools share one options
-  object; `deny_unknown_fields` rejects a misspelt name (`trimm`) and a wrong type,
-  but a real option that does not apply to the tool (for example `pretty` given to
-  `pdf-text`) is accepted and has no effect. Studio only sends the options a tool
-  shows. Refusing or warning per tool would need a list of options for each of the
-  72 tools; this is the main thing left.
+- **Options a tool does not read are refused.** All file tools share one options
+  object. `deny_unknown_fields` rejects a misspelt name and a wrong type, and
+  `run_file_tool` now also refuses a real option the chosen tool does not read (for
+  example `pretty` given to `file-hashes`), with the message `<tool> has no setting
+  called "<name>"; it would be ignored`. The per-tool lists are in `tool_settings` in
+  `crates/core/src/files/mod.rs` and match what Studio sends. `to`, `name` and
+  `preview` are taken by every tool. Verified by the Rust test
+  `a_setting_a_tool_does_not_read_is_refused_not_ignored`, and by the settings matrix,
+  tool matrix and settings script (no valid option refused: Linux container 163 and 0
+  failed, 199 passed, 51 of 51; host macOS has no media engine, so its media rows are
+  unverified there). Image tools keep their own typed options. Not covered: whether a
+  listed option is read for *every* output format of a tool (the matrix rows cover the
+  ones Studio offers).
 - **Out-of-range values that are clamped, not refused:** `indent` (to 1-8: 0 gives
   one space, 9 gives eight) and the `duplicates` `threshold` (above 16 is treated as
   16). The documented ranges are stated in the code comments; every other numeric

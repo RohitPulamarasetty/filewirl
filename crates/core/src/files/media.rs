@@ -1563,13 +1563,37 @@ pub(crate) fn avconvert_range(
         args.push(format!("{length:.3}").into());
     }
     let refs: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_os_str()).collect();
-    run_tool("/usr/bin/avconvert", &refs, ctx.cancel).map_err(|e| match e {
+    let outcome = run_tool("/usr/bin/avconvert", &refs, ctx.cancel);
+    if outcome.is_err() {
+        // Stopped part-way, avconvert leaves the safe-save file it was writing
+        // (`<output>.sb-<id>`) beside the output. It is ours; remove it.
+        remove_safe_save_leftovers(&directory, target.path());
+    }
+    outcome.map_err(|e| match e {
         Error::InvalidInput(reason) if preset != "PresetAppleM4A" => {
             Error::InvalidInput(avconvert_failure(input, preset, &reason))
         }
         other => other,
     })?;
     Ok(target)
+}
+
+/// Removes the `<output>.sb-*` files Apple's converter leaves when it is
+/// stopped before it finishes. Only names that start with this run's own output
+/// name are touched.
+fn remove_safe_save_leftovers(directory: &Path, output: &Path) {
+    let Some(name) = output.file_name().and_then(|n| n.to_str()) else {
+        return;
+    };
+    let prefix = format!("{name}.sb-");
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_name().to_string_lossy().starts_with(&prefix) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// What to tell a person when Apple's converter refuses a file. It says why it
@@ -2361,6 +2385,21 @@ mod tests {
 
     /// Apple's converter says the same thing for a healthy HEVC file tagged
     /// `hev1` as for a broken one; Filewirl must not call the file damaged.
+    #[test]
+    fn safe_save_leftovers_of_a_stopped_converter_are_removed_and_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join(".filewirl-abc.mp4");
+        let leftover = dir.path().join(".filewirl-abc.mp4.sb-1234-xyz");
+        let other_run = dir.path().join(".filewirl-def.mp4.sb-5678-xyz");
+        let unrelated = dir.path().join("movie.mp4.sb-keep");
+        for f in [&output, &leftover, &other_run, &unrelated] {
+            std::fs::write(f, b"x").unwrap();
+        }
+        remove_safe_save_leftovers(dir.path(), &output);
+        assert!(!leftover.exists());
+        assert!(output.exists() && other_run.exists() && unrelated.exists());
+    }
+
     #[test]
     fn avconvert_failure_names_the_hev1_tag_and_does_not_blame_the_file() {
         let folder = tempfile::tempdir().unwrap();
