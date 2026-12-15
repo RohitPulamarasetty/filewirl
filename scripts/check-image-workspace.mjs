@@ -2307,7 +2307,11 @@ try {
       await page.evaluate(()=>window.__sameSizePreview=true);
       await page.getByRole('button',{name:/Preview selected image|Update edit preview/}).click();
       // A finished edit preview returns the zoom to Fit, so wait for it before touching the zoom.
-      await page.getByText('Edit preview ready. Nothing saved.',{exact:true}).first().waitFor();
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      await page.waitForFunction(()=>{
+        const b=[...document.querySelectorAll('button')].find(x=>/Preparing preview|Update edit preview|Preview selected image/.test(x.textContent||''));
+        return b&&!b.disabled&&!/Preparing preview/.test(b.textContent||'')&&document.body.innerText.includes('Edit preview ready. Nothing saved.');
+      });
       await page.getByRole('button',{name:'Compare',exact:true}).click();
       await page.getByRole('button',{name:'Before / after slider',exact:true}).click();
       await page.getByRole('slider',{name:'Reveal edited image',exact:true}).fill('25');
