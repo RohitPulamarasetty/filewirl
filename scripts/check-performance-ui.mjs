@@ -103,7 +103,8 @@ try {
     // Resource saver trims decoration only; the others leave it alone.
     await radio(page, "Resource saver").check();
     assert.equal(await page.evaluate(() => document.documentElement.dataset.performance), "resource-saver");
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("button")).transitionDuration), "1e-06s");
+    // Engines print the same duration differently ("1e-06s" or "0.000001s").
+    assert.equal(await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector("button")).transitionDuration)), 0.000001);
     await radio(page, "Automatic").check();
     assert.equal(await page.evaluate(() => document.documentElement.dataset.performance), "automatic");
     assert.deepEqual(errors, []);

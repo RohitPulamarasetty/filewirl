@@ -120,6 +120,50 @@ try {
     }
     await context.close();
   }
+
+  // Short windows: the list takes the side with room and never runs past the edge.
+  {
+    const context = await browser.newContext({ viewport: { width: 1000, height: 600 }, reducedMotion: "reduce" });
+    await context.addInitScript(() => {
+      localStorage.setItem("filewirl-welcomed-v1", "yes");
+      window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: "studio" }, currentWebview: { label: "studio" } }, transformCallback: () => 1, unregisterCallback: () => {}, convertFileSrc: (id, scheme) => `${scheme}://localhost/${id}`, invoke: async (command) => (command === "selection" ? { files: [], smoke: false, checksum: false, host_settings: true } : command === "history_list" ? { enabled: false, retention_days: 30, available: true, entries: [] } : null) };
+    });
+    const page = await context.newPage();
+    await page.goto(`http://127.0.0.1:${server.address().port}`);
+    await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: "Find the right tool" }).last().fill("Merge PDFs");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(100);
+    for (const height of [240, 300, 420, 700]) {
+      await page.setViewportSize({ width: 1000, height });
+      const trigger = page.locator("button[role=combobox][aria-haspopup=listbox]:visible").first();
+      await trigger.focus();
+      await page.keyboard.press("ArrowDown");
+      const popup = page.locator(".choice-popup");
+      await popup.waitFor();
+      const box = await popup.boundingBox();
+      if (box.y < -0.5 || box.y + box.height > height + 0.5) problems.push(`window ${height} px high: list runs outside it ${JSON.stringify(box)}`);
+      await page.keyboard.press("Escape");
+    }
+    // The control low in the window (as in a long settings panel): 250-320 px of room below it
+    // used to give a full-height list that ran past the bottom edge.
+    await page.setViewportSize({ width: 1000, height: 850 });
+    for (const y of [100, 300, 480, 520, 560, 600, 700, 800]) {
+      await page.evaluate((top) => { const w = document.querySelector("button[role=combobox][aria-haspopup=listbox]").closest(".choice-select"); w.style.cssText = `position:fixed;left:300px;top:${top}px;z-index:50`; }, y);
+      const trigger = page.locator("button[role=combobox][aria-haspopup=listbox]:visible").first();
+      await trigger.focus();
+      await page.keyboard.press("ArrowDown");
+      const popup = page.locator(".choice-popup");
+      await popup.waitFor();
+      const box = await popup.boundingBox();
+      if (process.env.DEBUG_DD) console.log(y, JSON.stringify(box), JSON.stringify(await trigger.boundingBox()));
+      if (box.y < -0.5 || box.y + box.height > 850.5) problems.push(`control at ${y} px: list runs outside the window ${JSON.stringify(box)}`);
+      await page.keyboard.press("Escape");
+    }
+    await context.close();
+  }
+  
   console.log(problems.length ? problems.join("\n") : "Dropdowns: position, stacking, keyboard and focus hold at three widths in both themes.");
   if (problems.length) process.exitCode = 1;
 }

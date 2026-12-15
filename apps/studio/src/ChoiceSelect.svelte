@@ -36,7 +36,7 @@
   const id = $props.id();
   let root: HTMLDivElement, trigger: HTMLButtonElement;
   let popup = $state<HTMLDivElement>();
-  let anchor = { top: 0, left: 0 };
+  let anchor = { top: 0, left: 0, vw: 0, vh: 0 };
   /** Moves the list to the app root. A parent with backdrop-filter, transform or
    *  filter (the top bar has one) becomes the containing block of position: fixed
    *  in WebKit and Firefox, which would shift the list away from its control. */
@@ -77,15 +77,16 @@
     if (disabled) return;
     query = "";
     const box = trigger.getBoundingClientRect();
-    anchor = { top: box.top, left: box.left };
+    anchor = { top: box.top, left: box.left, vw: innerWidth, vh: innerHeight };
     width = Math.min(Math.max(box.width, 200), innerWidth - 24);
     left = Math.max(12, Math.min(box.left, innerWidth - width - 12));
-    const below = innerHeight - box.bottom - 12;
-    height = Math.min(320, Math.max(below, box.top - 12));
-    top =
-      below >= Math.min(250, height)
-        ? box.bottom + 6
-        : Math.max(12, box.top - height - 6);
+    // Open on whichever side has room (below when it fits 250 px or beats the
+    // space above), and never taller than that side, so the list stays inside the window.
+    const below = innerHeight - box.bottom - 12 - 6;
+    const above = box.top - 12 - 6;
+    const placeBelow = below >= 250 || below >= above;
+    height = Math.max(80, Math.min(320, placeBelow ? below : above));
+    top = placeBelow ? box.bottom + 6 : Math.max(12, box.top - height - 6);
     active = Math.max(
       0,
       options.findIndex((o) => o.value === value),
@@ -182,7 +183,11 @@
     const outside = (e: PointerEvent) => {
       if (open && !inside(e.target)) open = false;
     };
-    const resize = () => (open = false);
+    // WebKit also fires resize without the window changing size (for example when
+    // a scrollbar appears); closing then would drop the list under the pointer.
+    const resize = () => {
+      if (innerWidth !== anchor.vw || innerHeight !== anchor.vh) open = false;
+    };
     // The list is fixed to the window; if the page (or any panel) scrolls under
     // it, it would be left floating over the wrong place, so it closes, as a
     // native menu does. Scrolling the list itself is fine.

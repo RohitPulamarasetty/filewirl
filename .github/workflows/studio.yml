@@ -57,7 +57,9 @@ jobs:
       - name: Image workspace browser contracts
         env:
           FILEWIRL_STUDIO_WEB: ${{ runner.temp }}/filewirl-desktop/studio/web
-        run: node scripts/check-image-workspace.mjs
+        run: |
+          node scripts/check-image-workspace.mjs
+          FILEWIRL_TEST_BROWSER=webkit node scripts/check-image-workspace.mjs
       - name: Home, catalogue and search contracts
         env:
           FILEWIRL_STUDIO_WEB: ${{ runner.temp }}/filewirl-desktop/studio/web
@@ -92,15 +94,21 @@ jobs:
       - name: File tool settings contract
         env:
           FILEWIRL_STUDIO_WEB: ${{ runner.temp }}/filewirl-desktop/studio/web
-        run: node scripts/check-file-settings.mjs
+        run: |
+          node scripts/check-file-settings.mjs
+          FILEWIRL_TEST_BROWSER=webkit node scripts/check-file-settings.mjs
       - name: Every tool opens cleanly
         env:
           FILEWIRL_STUDIO_WEB: ${{ runner.temp }}/filewirl-desktop/studio/web
-        run: node scripts/check-every-tool.mjs
+        run: |
+          node scripts/check-every-tool.mjs
+          FILEWIRL_TEST_BROWSER=webkit node scripts/check-every-tool.mjs
       - name: Handed files stay on screen
         env:
           FILEWIRL_STUDIO_WEB: ${{ runner.temp }}/filewirl-desktop/studio/web
-        run: node scripts/check-handed-files.mjs
+        run: |
+          node scripts/check-handed-files.mjs
+          FILEWIRL_TEST_BROWSER=webkit node scripts/check-handed-files.mjs
       - name: Combine and split image contracts
         env:
           FILEWIRL_STUDIO_WEB: ${{ runner.temp }}/filewirl-desktop/studio/web
