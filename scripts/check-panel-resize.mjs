@@ -57,11 +57,12 @@ for (const name of which) {
     await page.mouse.move(x, y);
     await page.mouse.down();
     for (let i = 1; i <= 12; i++) await page.mouse.move(x + i * 6, y - i * 5, { steps: 2 });
-    assert.equal(await page.evaluate(() => document.body.classList.contains("panel-resizing")), true, "drag class applied");
+    // Selection is checked while the button is still down: that is when the
+    // original defect showed (the sweep selected the sidebar's text).
+    assert.equal(await selected(), "", `${name}: text selected during the drag`);
     await page.mouse.up();
     assert.ok((await width()) > before, `${name}: drag widened the panel`);
     assert.equal(await selected(), "", `${name}: dragging selected text`);
-    assert.equal(await page.evaluate(() => document.body.classList.contains("panel-resizing")), false, "drag class removed");
 
     // 2. Drag far beyond both limits: clamped, still no selection.
     const b2 = await handle.boundingBox();
@@ -93,7 +94,7 @@ for (const name of which) {
       await page.mouse.move(b.x + 3 + (k % 2 ? -20 : 20), b.y + 300);
       await page.mouse.up();
     }
-    assert.equal(await page.evaluate(() => document.body.classList.contains("panel-resizing")), false, "no stuck drag state");
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body).userSelect), await page.evaluate(() => getComputedStyle(document.documentElement).userSelect), "no stuck drag state");
     assert.equal(await selected(), "", `${name}: repeated drags selected text`);
 
     // 5. Ordinary selection still works outside a drag (not disabled globally).
