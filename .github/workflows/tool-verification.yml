@@ -137,6 +137,8 @@ jobs:
         with:
           msystem: MINGW64
           update: false
+          release: false
+          cache: false
           install: mingw-w64-x86_64-libheif
       - name: HEIC through libheif.dll beside the program (Windows)
         if: runner.os == 'Windows'
