@@ -53,7 +53,7 @@ jobs:
       - name: Install UI check tooling
         run: |
           npm ci --prefix website --ignore-scripts --no-audit --no-fund
-          cd website && npx playwright install chromium
+          cd website && npx playwright install chromium webkit
       - name: Image workspace browser contracts
         env:
           FILEWIRL_STUDIO_WEB: ${{ runner.temp }}/filewirl-desktop/studio/web
