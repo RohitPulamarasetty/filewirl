@@ -98,6 +98,10 @@ class Window:
         up = [{"type": "keyUp", "value": k} for k in reversed(sequence)]
         call("POST", self.base + "/actions", {"actions": [{"type": "key", "id": "k", "actions": down + up}]})
 
+    def resize(self, width, height):
+        call("POST", self.base + "/window/rect", {"width": int(width), "height": int(height)})
+        time.sleep(1)
+
     def drag_from(self, x, y, path):
         """A real pointer press at (x, y), moves through `path`, release."""
         steps = [{"type": "pointerMove", "duration": 0, "x": int(x), "y": int(y), "origin": "viewport"},
@@ -180,6 +184,12 @@ class WebView2Window(Window):
 
     def click(self, css):
         self.page.click(css, timeout=15000)
+
+    def resize(self, width, height):
+        session = self.page.context.new_cdp_session(self.page)
+        window = session.send("Browser.getWindowForTarget")["windowId"]
+        session.send("Browser.setWindowBounds", {"windowId": window, "bounds": {"windowState": "normal", "width": int(width), "height": int(height)}})
+        time.sleep(1)
 
     def drag_from(self, x, y, path):
         self.page.mouse.move(x, y)
@@ -383,6 +393,15 @@ def sidebar_drag(window):
     window.until("the navigation handle", "return !!document.querySelector('[role=separator][aria-label=\"Navigation width\"]')")
     read = "const h = document.querySelector('[role=separator][aria-label=\"Navigation width\"]'); const r = h.getBoundingClientRect(); return [r.x + r.width / 2, 300, Number(h.getAttribute('aria-valuenow'))];"
     x, y, before = window.js(read)
+    # The handle is only drawn above 1100 px; a small display can leave the window narrower.
+    if window.js("return document.querySelector('[role=separator][aria-label=\"Navigation width\"]').getBoundingClientRect().width") == 0:
+        print("sidebar-drag: handle hidden at", window.js("return innerWidth"), "px; widening the window")
+        window.resize(1500, 950)
+        window.until("the handle to appear", "return document.querySelector('[role=separator][aria-label=\"Navigation width\"]').getBoundingClientRect().width > 0")
+        x, y, before = window.js(read)
+    hit = window.js("const h = document.querySelector('[role=separator][aria-label=\"Navigation width\"]'); const r = h.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, 300) === h;")
+    if not hit:
+        raise RuntimeError(f"the pointer would not land on the handle at x={x} (window {window.js('return innerWidth')} px)")
     window.js("getSelection().removeAllRanges()")
     # Sweep down and to the right across the navigation's labels, then far outside the window.
     window.drag_from(x, y, [(x + 12 * i, y + 15 * i) for i in range(1, 9)] + [(x + 400, y + 400)])

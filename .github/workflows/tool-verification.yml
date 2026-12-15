@@ -167,7 +167,9 @@ jobs:
           assign letter=R
           "@ -replace '(?m)^\s+','' | Set-Content -Encoding ascii "$env:RUNNER_TEMP\dp.txt"
           diskpart /s "$env:RUNNER_TEMP\dp.txt"
-          & $env:PY scripts/test-free-space.py --engine $env:ENGINE --volume R:\
+          # GITHUB_ENV holds a Git-Bash path (/d/a/...); Windows Python needs D:/a/...
+          $engine = $env:ENGINE -replace '^/([a-zA-Z])/', '$1:/'
+          & $env:PY scripts/test-free-space.py --engine $engine --volume R:\
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Extended fuzzing (Windows, three seeds)
         if: runner.os == 'Windows'
