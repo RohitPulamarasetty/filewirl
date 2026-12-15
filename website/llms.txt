@@ -37,7 +37,7 @@ No accounts, file uploads or telemetry. History is stored only on the user's com
 <!-- guides:start -->
 - [Compress images](https://filewirl.app/compress-images): Make photos smaller on your own computer. Choose a quality or a file-size limit, run a whole folder at once and keep every original.
 - [Convert images](https://filewirl.app/convert-images): Convert images between JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP, GIF and ICO on your computer. Batch convert, no upload and no account.
-- [HEIC to JPG on Mac](https://filewirl.app/heic-to-jpg): Convert iPhone HEIC photos to JPG or PNG on your Mac, in batches and without uploading them. Free and open source.
+- [HEIC to JPG](https://filewirl.app/heic-to-jpg): Convert iPhone HEIC photos to JPG or PNG on a Mac, or on Linux with libheif, in batches and without uploading them. Free and open source.
 - [Resize images](https://filewirl.app/resize-images): Resize one photo or hundreds by percentage or exact dimensions while keeping proportions. Works offline on macOS, Windows and Linux.
 - [Remove photo location data](https://filewirl.app/remove-photo-metadata): See what a photo records about you, including GPS location, and save a clean copy without it. Nothing is uploaded.
 - [JPG to PDF](https://filewirl.app/images-to-pdf): Turn photos and scans into a PDF on your computer. Order pages, choose paper size and margins, and put several pictures on a page.

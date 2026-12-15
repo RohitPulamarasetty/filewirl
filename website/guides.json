@@ -5,12 +5,12 @@
       "slug": "compress-images",
       "group": "Images",
       "link": "Compress images",
-      "title": "Compress Images Offline — Free JPEG, PNG & WebP Compressor",
+      "title": "Compress Images Offline — Free JPEG, PNG, WebP",
       "description": "Make photos smaller on your own computer. Choose a quality or a file-size limit, run a whole folder at once and keep every original.",
       "heading": "Compress images without uploading them",
       "lede": "Shrink a photo to fit an email, a form or a website, without sending it anywhere.",
       "facts": [
-        ["Opens", "JPEG, PNG, WebP, TIFF, BMP, GIF, ICO, SVG, AVIF, JPEG XL, JPEG 2000, and HEIC on macOS"],
+        ["Opens", "JPEG, PNG, WebP, TIFF, BMP, GIF, ICO, SVG, AVIF, JPEG XL, JPEG 2000, and HEIC on macOS and on Linux with libheif"],
         ["Controls", "Quality for JPEG, WebP and AVIF; a size limit for JPEG and lossy WebP; compression level for PNG"],
         ["Runs on", "macOS, Windows and Linux"]
       ],
@@ -38,8 +38,8 @@
       "heading": "Convert images on your own computer",
       "lede": "Turn one picture, or a folder of them, into the format you were asked for.",
       "facts": [
-        ["Opens", "JPEG, PNG, WebP, TIFF, BMP, GIF, ICO, SVG, AVIF, JPEG XL, JPEG 2000, and HEIC on macOS"],
-        ["Saves", "JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP, GIF, ICO, and HEIC on macOS"],
+        ["Opens", "JPEG, PNG, WebP, TIFF, BMP, GIF, ICO, SVG, AVIF, JPEG XL, JPEG 2000, and HEIC on macOS and on Linux with libheif"],
+        ["Saves", "JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP, GIF, ICO, and HEIC on macOS and on Linux with libheif and an HEVC encoder"],
         ["Runs on", "macOS, Windows and Linux"]
       ],
       "steps": [
@@ -60,15 +60,15 @@
     {
       "slug": "heic-to-jpg",
       "group": "Images",
-      "link": "HEIC to JPG on Mac",
-      "title": "HEIC to JPG on Mac — Free Offline Converter",
-      "description": "Convert iPhone HEIC photos to JPG or PNG on your Mac, in batches and without uploading them. Free and open source.",
-      "heading": "Convert HEIC photos to JPG on a Mac",
+      "link": "HEIC to JPG",
+      "title": "HEIC to JPG on Mac and Linux — Free Offline Converter",
+      "description": "Convert iPhone HEIC photos to JPG or PNG on a Mac, or on Linux with libheif, in batches and without uploading them. Free and open source.",
+      "heading": "Convert HEIC photos to JPG on a Mac or Linux PC",
       "lede": "For the site, program or person that will not open an iPhone photo.",
       "facts": [
         ["Opens", "HEIC and HEIF photos"],
         ["Saves", "JPEG, PNG, WebP, TIFF and other image formats"],
-        ["Runs on", "macOS 13 or later only. Filewirl does not open HEIC on Windows or Linux."]
+        ["Runs on", "macOS 13 or later; Linux with libheif and its HEVC decoder installed. Not included on Windows."]
       ],
       "steps": [
         "Drop your HEIC photos into Filewirl and choose Convert.",
@@ -76,12 +76,13 @@
         "Save. The JPG files appear beside your photos."
       ],
       "details": [
-        ["Why only on a Mac", "HEIC relies on patented video technology. Filewirl uses the support built into macOS and does not ship its own copy of that technology."],
+        ["Why it depends on your system", "HEIC relies on patented video technology, so Filewirl does not ship a copy of it. On a Mac it uses the support built into macOS. On Linux it loads the libheif library from your distribution when it is installed (on Ubuntu and Debian: libheif1 plus the libde265 and x265 plugins), and tells you which part is missing when it is not."],
         ["Location in photos", "iPhone photos can record where they were taken. Check a picture's details in Filewirl, and remove them from a copy before sharing it."]
       ],
       "questions": [
         ["Is there a limit on how many photos?", "There is no daily or per-batch fee. Very large batches simply take longer."],
-        ["What about Windows or Linux?", "Filewirl cannot open HEIC there. Export JPEG from the phone, or convert on a Mac."]
+        ["What about Windows?", "Filewirl does not include HEIC support for Windows. An advanced user can place a libheif.dll next to the program and Filewirl will use it; otherwise export JPEG from the phone or convert on a Mac or Linux computer."],
+        ["Linux says the HEIC codec is missing. What do I install?", "Install libheif and its HEVC plugin, for example libheif1, libheif-plugin-libde265 and libheif-plugin-x265 on Ubuntu 24.04, then open Filewirl again. Fedora does not ship an HEVC decoder in its own repositories; add a third-party source for it."]
       ],
       "related": ["convert-images", "remove-photo-metadata", "images-to-pdf", "crop-images"]
     },
@@ -694,7 +695,7 @@
       "facts": [
         ["Ratios", "Freeform, 1:1, 4:3, 3:4, 3:2, 2:3, 16:9 and 9:16"],
         ["Controls", "Drag over the original, or type X, Y, width and height in pixels"],
-        ["Opens", "JPEG, PNG, WebP, TIFF, BMP, GIF, ICO, SVG, AVIF, JPEG XL, JPEG 2000, and HEIC on macOS"],
+        ["Opens", "JPEG, PNG, WebP, TIFF, BMP, GIF, ICO, SVG, AVIF, JPEG XL, JPEG 2000, and HEIC on macOS and on Linux with libheif"],
         ["Runs on", "macOS, Windows and Linux"]
       ],
       "steps": [
@@ -710,7 +711,7 @@
       "questions": [
         ["Can I crop to a fixed ratio?", "Yes. Choose 1:1, 4:3, 3:4, 3:2, 2:3, 16:9 or 9:16, or leave it freeform."],
         ["Is the original photo changed?", "No. A new copy is saved."],
-        ["Does it work on iPhone photos?", "On a Mac, yes, including HEIC. On Windows and Linux, HEIC photos cannot be opened."]
+        ["Does it work on iPhone photos?", "On a Mac, yes, including HEIC. On Linux, HEIC opens when libheif and its HEVC decoder are installed. On Windows, HEIC photos cannot be opened."]
       ],
       "related": ["resize-images", "convert-images", "blur-and-redact-photos"]
     },
@@ -880,7 +881,7 @@
       "facts": [
         ["Makes", "PNG or SVG, 512, 1024 or 2048 px, with low, medium, quartile or high error correction"],
         ["Capacity", "About 2,900 bytes of text per code, less at higher error correction; up to 10,000 codes from a list"],
-        ["Reads", "QR codes in PNG, JPEG, WebP, AVIF, TIFF, BMP and GIF pictures, and HEIC on macOS, saved as TXT, CSV or JSON"],
+        ["Reads", "QR codes in PNG, JPEG, WebP, AVIF, TIFF, BMP and GIF pictures, and HEIC on macOS and Linux (with libheif), saved as TXT, CSV or JSON"],
         ["Runs on", "macOS, Windows and Linux"]
       ],
       "steps": [
@@ -935,7 +936,7 @@
       "slug": "find-duplicate-files",
       "group": "Files and utilities",
       "link": "Find duplicate files",
-      "title": "Find Duplicate Files and Similar Photos Offline — Nothing Deleted",
+      "title": "Find Duplicate Files and Similar Photos Offline",
       "description": "Find identical files by their contents and photos that look alike, and save a CSV report. Filewirl never deletes or moves anything.",
       "heading": "Find duplicate files without deleting anything",
       "lede": "Spot the copies taking up space, then decide yourself what to remove.",
