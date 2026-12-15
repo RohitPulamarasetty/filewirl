@@ -63,8 +63,8 @@ The macOS and Linux commands check [the installer script](../website/install.sh)
 
 ## Updates
 
-Studio can check GitHub for a new version (off until you turn it on). Updates for macOS, the Windows installer and the Linux AppImage are downloaded, checked against Filewirl's own signing key and installed by the app. DEB and RPM installs are told about new versions and update through your package manager. See [updates](updates.md).
+Studio checks GitHub for a new version at most once a day, with one anonymous request that carries no file information. The welcome screen offers this with the box ticked; untick it, or choose Off in Settings, and Filewirl never contacts GitHub unless you press Check for updates. Updates for macOS, the Windows installer and the Linux AppImage are downloaded, checked against Filewirl's own signing key and installed by the app. DEB and RPM installs are told about new versions and update through your package manager. See [updates](updates.md).
 
 ## Uninstalling
 
-macOS: drag Filewirl from Applications to the Bin. Windows: Settings, Apps. Linux: delete the AppImage, or `sudo apt remove filewirl-studio` (`sudo dnf remove filewirl-studio` on Fedora). Settings and History live in your user data folder and can be removed separately.
+macOS: drag Filewirl from Applications to the Bin. Windows: Settings, Apps. Linux: delete the AppImage, or `sudo apt remove filewirl-studio` (`sudo dnf remove filewirl-studio` on Fedora). Settings and History live in your user data folder and can be removed separately. On macOS, removing the app leaves about 1 MB in `~/Library/WebKit/io.github.rohitpulamarasetty.filewirl.studio.dev` and `~/Library/Caches/io.github.rohitpulamarasetty.filewirl.studio.dev` (Studio's settings, history and cache), plus `~/Library/Preferences/io.github.rohitpulamarasetty.filewirl.dev.plist` if the menu-bar app ran. If you turned on *Start Filewirl when I log in*, switch it off first (Wirl settings), or remove Filewirl in System Settings, General, Login Items. Delete those folders only if you want a clean slate.
