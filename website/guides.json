@@ -49,11 +49,17 @@
       ],
       "details": [
         ["Transparency", "PNG, WebP and several other formats keep transparent areas. JPEG cannot, so Filewirl fills them with the background colour you choose."],
-        ["What changes", "These operations work on still pictures. Animated files are declined rather than silently reduced to one frame; GIF frames can be saved separately."]
+        ["What changes", "These operations work on still pictures. Animated files are declined rather than silently reduced to one frame; GIF frames can be saved separately."],
+        ["Quality and compression", "JPEG, AVIF, HEIC and lossy WebP take a quality from 1 to 100; for JPEG the Small, Balanced and Best presets are 70, 85 and 93. WebP is lossless by default. PNG always keeps every pixel, and its effort setting only affects time and size."],
+        ["Size limit", "For JPEG and lossy WebP you can set a maximum size in KB. Filewirl keeps the best quality that fits and changes dimensions only if Allow smaller dimensions is ticked. If nothing fits, nothing is saved."],
+        ["Details and colour", "EXIF and XMP are dropped from copies by default, and the Metadata panel can keep groups of them. AVIF, HEIC and JPEG XL cannot keep EXIF. Colour profile can stay as is or be converted to sRGB."]
       ],
       "questions": [
         ["Are my photos uploaded to convert them?", "No. The conversion runs inside the app on your computer and works with the network switched off."],
-        ["Can SVG be turned into PNG?", "Yes, for self-contained static SVG files. Files that load outside resources or run scripts are declined."]
+        ["Can SVG be turned into PNG?", "Yes, for self-contained static SVG files. Files that load outside resources or run scripts are declined."],
+        ["Is anything overwritten?", "No. Converted files are new, and a name that already exists gets a number such as (2). The originals stay byte for byte as they were."],
+        ["Why was my 16-bit image refused?", "PNG output needs 8 bits per channel, and deeper input is refused rather than quietly reduced. JPEG, WebP, AVIF and HEIC accept it as 8 bits."],
+        ["Is there a size limit for pictures?", "Pictures can be up to 150 million pixels and 30,000 pixels on a side. ICO files hold square sizes from 1 to 256 pixels."]
       ],
       "related": ["heic-to-jpg", "compress-images", "images-to-pdf", "png-to-ico", "crop-images"]
     },
@@ -77,12 +83,17 @@
       ],
       "details": [
         ["Why it depends on your system", "HEIC relies on patented video technology, so Filewirl does not ship a copy of it. On a Mac it uses the support built into macOS. On Linux it loads the libheif library from your distribution when it is installed (on Ubuntu and Debian: libheif1 plus the libde265 and x265 plugins), and tells you which part is missing when it is not."],
-        ["Location in photos", "iPhone photos can record where they were taken. Check a picture's details in Filewirl, and remove them from a copy before sharing it."]
+        ["Location in photos", "iPhone photos can record where they were taken. Check a picture's details in Filewirl, and remove them from a copy before sharing it."],
+        ["JPEG quality", "Quality runs from 1 to 100, with Small, Balanced and Best presets at 70, 85 and 93. Higher values keep more detail and make larger files. You can also set a maximum size in KB for the JPG."],
+        ["Location is removed by default", "Saved JPG copies drop EXIF and XMP details, which includes GPS position. If you want the date or camera kept, tick the matching box in the Metadata panel before saving."],
+        ["Other outputs", "HEIC photos can also be saved as PNG, WebP, TIFF, AVIF and other formats. Choose PNG when you need every pixel kept exactly, since JPEG is lossy at any quality below the top."]
       ],
       "questions": [
         ["Is there a limit on how many photos?", "There is no daily or per-batch fee. Very large batches simply take longer."],
         ["What about Windows?", "Filewirl does not include HEIC support for Windows. An advanced user can place a libheif.dll next to the program and Filewirl will use it; otherwise export JPEG from the phone or convert on a Mac or Linux computer."],
-        ["Linux says the HEIC codec is missing. What do I install?", "Install libheif and its HEVC plugin, for example libheif1, libheif-plugin-libde265 and libheif-plugin-x265 on Ubuntu 24.04, then open Filewirl again. Fedora does not ship an HEVC decoder in its own repositories; add a third-party source for it."]
+        ["Linux says the HEIC codec is missing. What do I install?", "Install libheif and its HEVC plugin, for example libheif1, libheif-plugin-libde265 and libheif-plugin-x265 on Ubuntu 24.04, then open Filewirl again. Fedora does not ship an HEVC decoder in its own repositories; add a third-party source for it."],
+        ["Are my HEIC originals kept?", "Yes. The JPG files are new copies, and a name that already exists gets a number such as (2). The HEIC files remain unchanged."],
+        ["Will the JPG look the same as the HEIC?", "JPEG is lossy, so some detail is lost. The Best preset, quality 93, stays closest to the original. Under Advanced the colour profile can be kept or converted to sRGB."]
       ],
       "related": ["convert-images", "remove-photo-metadata", "images-to-pdf", "crop-images"]
     },
@@ -106,11 +117,17 @@
       ],
       "details": [
         ["Exact shapes", "When a site demands a fixed shape, crop first so the subject is where you want it, or add padding with Canvas so nothing is cut off."],
-        ["Smaller files", "Fewer pixels is often the most effective way to shrink a photo. Resize, then compress if the file is still too large."]
+        ["Smaller files", "Fewer pixels is often the most effective way to shrink a photo. Resize, then compress if the file is still too large."],
+        ["Four ways to size", "Resize method offers Maximum width, Fit within bounds, Exact dimensions and Percentage. The first two keep proportions. Exact dimensions can stretch the picture, so use it only when the shape does not matter."],
+        ["Enlarging", "A picture is not made bigger than it is unless you tick Allow enlargement under Advanced. Enlarging interpolates pixels, so it makes a larger file but does not bring back detail that was never there."],
+        ["Set a size limit", "For JPEG and lossy WebP, tick Set a size limit and enter the maximum in KB (1 KB is 1,000 bytes). Filewirl keeps the best quality that fits, and changes dimensions only if Allow smaller dimensions is on."]
       ],
       "questions": [
         ["Will resizing stretch my picture?", "Not when proportions are kept, which is the default."],
-        ["How large an image can it handle?", "Up to 150 million pixels and 30,000 pixels on a side."]
+        ["How large an image can it handle?", "Up to 150 million pixels and 30,000 pixels on a side."],
+        ["Is the size limit guaranteed?", "If no quality fits within the limit, nothing is saved, so you never get a file larger than the limit you set. Raise the limit or allow smaller dimensions and try again."],
+        ["Are photo details such as location kept?", "Not by default. Saved copies drop EXIF and XMP details unless you choose to keep the artist, camera, capture time or GPS data in the Metadata panel."],
+        ["Can I resize many pictures at once?", "Yes. Add them together and the same settings apply to each. Every result is a separate copy, and two pictures with the same name from different folders do not overwrite each other."]
       ],
       "related": ["compress-images", "convert-images", "crop-images", "png-to-ico"]
     },
@@ -134,11 +151,17 @@
       ],
       "details": [
         ["Doing it offline matters", "Uploading a photo to a website to remove its location hands that website the location first. Filewirl reads and rewrites the file on your computer."],
-        ["Hiding what is visible", "Metadata is only half of it. Use Redact to black out or pixelate faces, number plates and text in the picture itself."]
+        ["Hiding what is visible", "Metadata is only half of it. Use Redact to black out or pixelate faces, number plates and text in the picture itself."],
+        ["Choosing what to keep", "Removal is the default. Four boxes keep chosen groups instead: artist, copyright and description; camera, lens and exposure; capture dates and offsets; and GPS data with its timestamps. Tick only what you want to share."],
+        ["Orientation and colour", "Orientation is applied so the picture still shows upright. Stored thumbnails, outdated dimensions and camera notes are left out. The colour profile follows the colour setting, which can keep the original or convert to sRGB."],
+        ["Formats that carry no EXIF", "AVIF, HEIC and JPEG XL results cannot hold EXIF at all, so choosing one of them as the output also leaves the details out. JPEG, PNG, WebP and TIFF can keep the groups you tick."]
       ],
       "questions": [
         ["Is the original changed?", "No. You get a new file and keep the original with its details."],
-        ["Can it clean PDFs too?", "Yes. The PDF properties tool edits or removes a document's title, author and other details."]
+        ["Can it clean PDFs too?", "Yes. The PDF properties tool edits or removes a document's title, author and other details."],
+        ["Is metadata removed when I just convert or resize?", "Yes. Every copy Filewirl saves drops EXIF and XMP unless you tick a keep option, so a plain conversion also removes location."],
+        ["How can I check the new copy?", "Add the saved copy to Filewirl and open its Metadata panel. It lists the EXIF fields it finds, or tells you none were found."],
+        ["Can I keep the copyright but drop the location?", "Yes. Tick only Keep artist, copyright and description. Camera details, dates and GPS data are then left out of the new copy."]
       ],
       "related": ["convert-images", "heic-to-jpg", "protect-pdf", "blur-and-redact-photos"]
     },
@@ -162,11 +185,17 @@
       ],
       "details": [
         ["Layout", "Fit keeps the whole picture, fill covers the page, and stretch uses the exact box. Grids put several pictures on each page, with optional page numbers."],
-        ["Private documents", "Identity papers and bank letters are the files people most often convert online. Here they never leave your computer."]
+        ["Private documents", "Identity papers and bank letters are the files people most often convert online. Here they never leave your computer."],
+        ["Page setup", "A custom page can be 1 to 5080 mm in each direction. Orientation can be automatic, portrait or landscape. Margins are set in millimetres, and a page background colour fills any space around the pictures."],
+        ["File size and quality", "By default pictures are stored losslessly. Tick Use JPEG compression for smaller PDFs and set a quality from 1 to 100. Colours may shift slightly, and pictures with transparency stay lossless."],
+        ["Picture size pages", "When the page size follows the picture, the Page scale (DPI) box changes the physical page size, not the picture's resolution. A PDF title and author can also be typed before saving."]
       ],
       "questions": [
         ["Can I mix formats?", "Yes. Photos, screenshots and scans can go into the same document."],
-        ["Is the text searchable?", "No. A picture of a page stays a picture; Filewirl does not do text recognition."]
+        ["Is the text searchable?", "No. A picture of a page stays a picture; Filewirl does not do text recognition."],
+        ["Where is the PDF saved?", "Beside the first image, or in a folder you choose. Your pictures are not changed, and an existing PDF with the same name is not replaced."],
+        ["How do I make the PDF smaller?", "Tick Use JPEG compression and lower the quality. Check the result, because lower values lose detail. Pictures that are very large can also be resized first."],
+        ["Can I put several pictures on one page?", "Yes. Set how many pictures go across and down. This applies to a combined PDF, not to one PDF per picture."]
       ],
       "related": ["merge-pdf", "compress-pdf", "pdf-to-jpg"]
     },
@@ -190,11 +219,17 @@
       ],
       "details": [
         ["What does not carry over", "Merging keeps the pages and their content. Bookmarks, fillable form fields and accessibility tags from the sources are not carried into the new file."],
-        ["Other kinds of files", "To join Word documents, slides and spreadsheets with PDFs, use Merge documents. It lays their content out again, so complex layouts can change."]
+        ["Other kinds of files", "To join Word documents, slides and spreadsheets with PDFs, use Merge documents. It lays their content out again, so complex layouts can change."],
+        ["Document details", "The merged file takes its title and author from the first PDF. Under Advanced, the Document details choice lets you remove the title, author and other details instead, which is worth doing before sharing a combined file."],
+        ["Limits per merge", "You can add up to 1,000 PDFs in one merge, with a total of 4 GB across them. A single PDF can have up to 50,000 pages. Larger jobs need to be split into more than one merge."],
+        ["Protection and file name", "The merged file is saved without a password even when an input needed one to open. Add one afterwards with Protect PDF. A File name box under Advanced sets the name; the default is automatic."]
       ],
       "questions": [
         ["Is there a page or file limit?", "There is no paid tier. Each input can be up to 1 GB."],
-        ["Can I reorder single pages?", "Yes. Use Organize pages to move, rotate, repeat or delete them."]
+        ["Can I reorder single pages?", "Yes. Use Organize pages to move, rotate, repeat or delete them."],
+        ["Does merging reduce quality?", "No picture is re-saved. The optional Compress losslessly setting only repacks the file's internal data, so pages look as they did in the sources."],
+        ["Is anything overwritten if I merge twice?", "No. A second run saves a new file with a number added to the name, and earlier results stay as they were."],
+        ["Can I merge just one PDF?", "No. Studio asks for at least two PDFs. To rearrange or remove pages of a single file, use Organize pages instead."]
       ],
       "related": ["split-pdf", "compress-pdf", "images-to-pdf", "organize-pdf"]
     },
@@ -219,12 +254,18 @@
       "details": [
         ["Ranges", "Type ranges such as 1-3, 4, 5-9 to get one file for each."],
         ["Rearranging", "Organize pages shows thumbnails so you can drag, rotate, repeat or remove pages and save the result."],
-        ["Limits", "You can split into up to 50,000 files in one run, and up to 5,000 pages in each group when you split every few pages. Several results are saved together in a new folder."]
+        ["Limits", "You can split into up to 50,000 files in one run, and up to 5,000 pages in each group when you split every few pages. Several results are saved together in a new folder."],
+        ["Preview before saving", "The board lists the files that will be created and shows page thumbnails. Select pages by typing numbers such as 1-3, 8, then check the list before you save. Nothing is written until you confirm."],
+        ["Names and details", "The File name box under Advanced sets the name; if it is empty, the name is based on the original's. Document details can be kept or removed in the parts."],
+        ["Limits of the cut", "Studio cuts by every page, by groups of pages, or by ranges you type. There is no cut by file size, by bookmark or by blank page. Choose ranges to match your own contents."]
       ],
       "questions": [
         ["Does splitting reduce quality?", "No. Pages are copied, not re-rendered."],
         ["Can I turn pages into pictures instead?", "Yes, with PDF to images."],
-        ["Do the parts keep the password?", "A protected PDF opens with its password, but the parts are saved without protection. Add a password to them with Protect PDF."]
+        ["Do the parts keep the password?", "A protected PDF opens with its password, but the parts are saved without protection. Add a password to them with Protect PDF."],
+        ["Is the original file changed?", "No. The parts are new files, written together in a new folder beside the original. The original PDF is left exactly as it was."],
+        ["Can I split a protected PDF?", "Yes, once you type its password. The parts are saved without protection, so add a password to them afterwards with Protect PDF if you need one."],
+        ["What happens if I enter a page that does not exist?", "Studio shows a message and does not let you save until the range is valid. Check the document's page count and correct the numbers."]
       ],
       "related": ["merge-pdf", "pdf-to-jpg", "compress-pdf", "organize-pdf", "unlock-pdf"]
     },
@@ -249,13 +290,16 @@
       "details": [
         ["What to expect", "Scans and photo-heavy files can shrink a great deal. A PDF that is mostly text may barely change, because text is already small."],
         ["Text stays text", "Only pictures are re-saved. Words remain selectable."],
-        ["Why a file may not shrink", "A picture is re-saved only when the result is at least 10% smaller, and pictures with transparency masks are left as they are. A PDF of mostly text, or one whose pictures are already small, can come out almost the same size."]
+        ["Why a file may not shrink", "A picture is re-saved only when the result is at least 10% smaller, and pictures with transparency masks are left as they are. A PDF of mostly text, or one whose pictures are already small, can come out almost the same size."],
+        ["Sample results", "In one test, a 29.9 MB PDF of photos became 8.2 MB at high, 3.3 MB at balanced and 1.0 MB at small. Your file will differ, so try balanced first and compare before sending."],
+        ["Where the copy goes", "The compressed PDF is saved beside the original or in a folder you choose. Under Advanced, a File name box and a Document details choice let you rename it or remove its title and author."]
       ],
       "questions": [
         ["Which level should I use?", "Try balanced first. Use small only when the limit is strict, and check that fine print is still readable."],
         ["Is a watermark added?", "No."],
         ["Can I compress a protected PDF?", "Yes, once you type its password. The compressed copy is saved without the password unless you add one afterwards with Protect PDF."],
-        ["Is the original replaced?", "No. The smaller copy is saved as a new file."]
+        ["Is the original replaced?", "No. The smaller copy is saved as a new file."],
+        ["Can I ask for a target size such as 2 MB?", "No. You can choose lossless or one of three picture levels only. If the result is still too large, pick the next level down and check that text is readable."]
       ],
       "related": ["merge-pdf", "compress-images", "split-pdf"]
     },
@@ -310,11 +354,17 @@
       ],
       "details": [
         ["Printing and copying", "You can ask viewers to disallow printing or copying. Well-behaved viewers respect this, but it is not a guarantee; the password to open is the real protection."],
-        ["No password recovery", "Filewirl does not crack or guess passwords. Keep yours somewhere safe."]
+        ["No password recovery", "Filewirl does not crack or guess passwords. Keep yours somewhere safe."],
+        ["Password rules", "Type the password twice; the two entries must match. Passwords longer than 127 bytes are refused, and accented or non-Latin characters take more than one byte each, so a very long phrase may need shortening."],
+        ["Editing is locked", "Someone who only holds the open password cannot change the content, add comments, fill forms or rearrange pages. The printing and copying switches are under Advanced. Studio has no switch to allow editing."],
+        ["Document details and compression", "Under Advanced you can also keep or remove the document's title and author, and choose Compress losslessly. Neither changes how the pages look, and both apply to the protected copy."]
       ],
       "questions": [
         ["Where is my password kept?", "It is used for that one job and not saved."],
-        ["Can I remove a password I forgot?", "No. Unlock needs the current password."]
+        ["Can I remove a password I forgot?", "No. Unlock needs the current password."],
+        ["Is the original PDF changed?", "No. Filewirl writes a new protected copy beside the original or in a folder you choose, so the unprotected file remains where it was."],
+        ["Can screen readers still read a protected PDF?", "Yes. The text stays available to screen readers. Some apps ignore the printing and copying settings, so rely on the password to open the file, not on those switches."],
+        ["How strong is the protection?", "The file is encrypted with AES-256 and opening it requires the password. The security of that depends on a password that is long and not used elsewhere."]
       ],
       "related": ["merge-pdf", "remove-photo-metadata", "zip-and-7z", "unlock-pdf"]
     },
@@ -338,11 +388,17 @@
       ],
       "details": [
         ["Layout", "Filewirl rebuilds the content, keeping headings, lists, tables and pictures. It is not a copy of how Word would draw the page. Headers, footers, charts and SmartArt text are not converted."],
-        ["From PDF", "Converting from PDF recovers its text, not the original design. Scanned pages contain no text to recover."]
+        ["From PDF", "Converting from PDF recovers its text, not the original design. Scanned pages contain no text to recover."],
+        ["Page size and line endings", "When the result is a PDF you can choose A4 or US Letter. For text-based results, line endings can be set to LF for macOS and Linux or CRLF for Windows. The defaults are A4 and LF."],
+        ["Several files at once", "Select more than one document and tick Combine into one file to get a single result. Without it, each document is converted on its own and the outputs keep distinct names, even if two inputs share a file name."],
+        ["Very large text files", "Text is wrapped and laid out when the target is PDF, which takes memory. In one test a 25 MB text file took 26 seconds and about 0.9 GB of memory. Convert huge files to a text-based format instead."]
       ],
       "questions": [
         ["Do I need Microsoft Word?", "No."],
-        ["Are confidential documents safe here?", "They are processed on your computer and are not uploaded."]
+        ["Are confidential documents safe here?", "They are processed on your computer and are not uploaded."],
+        ["Can it open old .doc files?", "No. Word files must be DOCX or DOCM, and the older binary DOC format is not read. Open the file in Word or LibreOffice and save it as DOCX first."],
+        ["Will my original be overwritten?", "No. The converted file is a new one. If a file with that name exists, Filewirl adds a number such as (2) and leaves the earlier file untouched."],
+        ["Do pictures survive the conversion?", "Pictures are kept in formats that can hold them, such as PDF, DOCX and ODT. Markdown and plain text cannot contain pictures, so they are left out of those results."]
       ],
       "related": ["excel-and-csv", "merge-pdf", "compress-pdf", "epub-converter", "convert-presentations", "pdf-to-text", "json-yaml-converter"]
     },
@@ -366,11 +422,17 @@
       ],
       "details": [
         ["Large CSV files", "Split a big export into parts that each keep the header, or stack monthly files into one by matching column names."],
-        ["Cleaning", "Trim spaces, drop empty rows and remove duplicates. Edit table also renames, filters, sorts and finds and replaces."]
+        ["Cleaning", "Trim spaces, drop empty rows and remove duplicates. Edit table also renames, filters, sorts and finds and replaces."],
+        ["Workbooks with several sheets", "Saving a workbook as CSV or TSV creates a new folder with one file for each sheet, unless you choose a single sheet. Edit table needs one sheet chosen, because it works on a single table at a time."],
+        ["Values stay as written", "Edit table works on text, so 1.50 stays 1.50. Numbers with leading zeros, a leading plus, more than 15 digits or forms like 1E3 stay text. Dates become real date cells only in XLSX output."],
+        ["Delimiter, encoding and safety", "Columns split by and Text encoding can be detected or chosen, and UTF-16 files with a byte-order mark are read. Protect against formulas adds an apostrophe to cells starting with = or @ in CSV output."]
       ],
       "questions": [
         ["Are formulas kept?", "Formulas are saved as their last calculated values, and Filewirl tells you when that happens. Charts and styling are not carried over."],
-        ["Does company data leave my computer?", "No. Everything is processed locally."]
+        ["Does company data leave my computer?", "No. Everything is processed locally."],
+        ["Can I reorder columns?", "Studio lets you tick columns to keep and rename them. Reordering columns is available only through the command-line tool, not in the app window."],
+        ["Is there a size limit?", "A whole file is read into memory up to 2 GiB. XLSX output refuses more than 16,384 columns or a cell longer than 32,767 characters, with a message."],
+        ["Are macros kept in XLSM files?", "No. XLSM files open, but macros, charts, formatting and merged cells are not carried into the result. Values are saved, with formulas as their last calculated results."]
       ],
       "related": ["convert-documents", "zip-and-7z", "json-yaml-converter"]
     },
@@ -412,7 +474,7 @@
       "lede": "Change a recording's format, cut it, or join several into one.",
       "facts": [
         ["Opens", "MP3, M4A, AAC, WAV, FLAC, Ogg, AIFF, CAF and the sound in video files"],
-        ["Saves", "MP3, WAV, FLAC, Opus, ALAC and AIFF everywhere; M4A, AAC and CAF on macOS"],
+        ["Saves", "MP3, WAV, FLAC and Opus on every system; M4A, AAC, ALAC, AIFF and CAF use macOS system encoders and are not guaranteed elsewhere"],
         ["Also", "Trim, change speed or volume, fade, remove silence, join, split and edit tags"],
         ["Runs on", "macOS, Windows and Linux"]
       ],
@@ -423,11 +485,17 @@
       ],
       "details": [
         ["Lossless or lossy", "WAV and FLAC keep every sample. MP3 and Opus are far smaller. Converting a lossy file to FLAC does not restore lost detail."],
-        ["Tags", "Title, artist and album can be edited in copies without re-encoding. WAV, AIFF, CAF and AAC files hold no tags here."]
+        ["Tags", "Title, artist and album can be edited in copies without re-encoding. WAV, AIFF, CAF and AAC files hold no tags here."],
+        ["Quality presets", "For MP3, Opus, M4A and AAC, Quality offers Smaller file (128 kbps), Balanced (192 kbps), High quality (256 kbps) or Custom. Measured MP3 files at 192 came out at about 195 kbps, so expect a few percent of difference."],
+        ["Volume and loudness", "Volume runs from -30 to +20 dB. Normalise raises the loudest peak to -1 dB. It does not match perceived loudness between tracks, because loudness (LUFS) normalisation is not included."],
+        ["Mono, stereo and sample rate", "Channels can be kept, set to mono or set to stereo, and Sample rate can be changed. An M4A cannot be saved at 96 kHz; it is saved at 48 kHz with a notice."]
       ],
       "questions": [
         ["Can I get the sound out of a video?", "Yes, with Save audio from video, subject to the video formats your system supports."],
-        ["Can I join recordings?", "Yes. Add them in order and choose Join audio."]
+        ["Can I join recordings?", "Yes. Add them in order and choose Join audio."],
+        ["Which formats can I save on Windows or Linux?", "WAV, FLAC, MP3 and Opus come from Filewirl itself. M4A, AAC, ALAC, AIFF and CAF use Apple's system encoders on a Mac, so they are not guaranteed elsewhere."],
+        ["Does it change the speed without changing the pitch?", "Yes. Speed offers 0.5 to 3 times, and the pitch is kept. Slowing or speeding up changes the length of the result accordingly."],
+        ["Can I shorten long silences?", "Yes. Shorten silences lets you pick how quiet counts as silence and how long a pause must last. Filewirl reports how much silence it removed."]
       ],
       "related": ["video-converter", "zip-and-7z", "extract-audio-from-video"]
     },
@@ -768,12 +836,17 @@
       "details": [
         ["Text first", "Chapters are read in the book's own order and rebuilt with their headings, lists and tables. Pictures are kept in formats that hold them, such as PDF and Word. Markdown and plain text hold none. The look of the original, including its fonts and styling, is not reproduced."],
         ["DRM", "A book whose chapters are encrypted cannot be read, and Filewirl will not try to remove that protection. A book that only obfuscates its embedded fonts opens normally."],
-        ["Other scripts", "PDFs written by Filewirl embed subsets of installed fonts, so most scripts, including right-to-left text, appear correctly."]
+        ["Other scripts", "PDFs written by Filewirl embed subsets of installed fonts, so most scripts, including right-to-left text, appear correctly."],
+        ["Page size and line endings", "A PDF can use A4 or US Letter pages. For text-based results, line endings can be LF for macOS and Linux or CRLF for Windows. The defaults are A4 and LF."],
+        ["Several books", "Select more than one EPUB and tick Combine into one file to get one document in order. Otherwise each book is converted separately and the results keep distinct names."],
+        ["When a book is refused", "A book is refused when its chapters are DRM-encrypted, or when its package points at a path outside the archive. In either case no output file is written. Fonts that are only obfuscated are accepted."]
       ],
       "questions": [
         ["Can it convert a Kindle book?", "No. It opens EPUB files only."],
         ["Will the layout match my e-reader?", "No. Text and structure are kept, but fonts, spacing and styling are not."],
-        ["Is the book uploaded?", "No. It is converted on your computer."]
+        ["Is the book uploaded?", "No. It is converted on your computer."],
+        ["Will my EPUB be changed?", "No. The conversion writes a new file beside the book. If that name exists, a number is added instead of replacing the file."],
+        ["Which format keeps pictures?", "PDF, Word, ODT, HTML and RTF hold pictures. Markdown and plain text cannot, so they contain text only. Fonts and styling are not carried over in any format."]
       ],
       "related": ["convert-documents", "pdf-to-text", "convert-presentations"]
     },
@@ -849,7 +922,7 @@
       "lede": "Keep a lecture, a recording or a song without the picture.",
       "facts": [
         ["Opens", "MP4, MOV, M4V, 3GP, MKV, WebM and AVI"],
-        ["Saves", "MP3, WAV, FLAC, Opus, Apple Lossless and AIFF on every system; M4A, AAC and CAF on macOS"],
+        ["Saves", "MP3, WAV, FLAC and Opus on every system; M4A, AAC, ALAC, AIFF and CAF use macOS system encoders and are not guaranteed elsewhere"],
         ["Controls", "Start and end time, quality for lossy formats, volume, peak normalising, channels, sample rate, fades and silence shortening"],
         ["Runs on", "macOS, Windows and Linux"]
       ],
