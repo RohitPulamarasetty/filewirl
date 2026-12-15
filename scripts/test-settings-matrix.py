@@ -20,6 +20,8 @@ reported as unverified, not passed, when it is missing.
 import argparse
 import array
 import hashlib
+import io
+import struct
 import re
 import json
 import math
@@ -36,17 +38,19 @@ from pathlib import Path
 
 import av
 import openpyxl
-from PIL import Image, ImageChops, ImageDraw, ImageStat
+from PIL import Image, ImageChops, ImageCms, ImageDraw, ImageStat
 from pypdf import PdfReader, PdfWriter
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--engine", required=True)
 parser.add_argument("--only", help="run rows whose tool, setting or section contains this")
 parser.add_argument("--json", help="write the rows as JSON")
+parser.add_argument("--ffmpeg", help="an FFmpeg program with an H.264 encoder: the rows named 'installed FFmpeg' put it on the PATH of the tool they run")
 parser.add_argument("--markdown", help="rewrite the table between the matrix markers in this Markdown file")
 args = parser.parse_args()
 
 ENGINE = str(Path(args.engine).resolve())
+REPO = Path(__file__).resolve().parent.parent
 HAS_MEDIA = (Path(ENGINE).parent / "filewirl-media").exists() or (Path(ENGINE).parent / "filewirl-media.exe").exists()
 try:
     SYSTEM_MEDIA = bool(json.loads(subprocess.run([ENGINE, "capabilities"], capture_output=True, text=True, timeout=60).stdout).get("system_media"))
@@ -2036,6 +2040,552 @@ def _():
     return "audio extract and mute read an H.264 MP4 through the system; video-frames cannot (open engine, no H.264) and says so, naming installed FFmpeg as the way", "PyAV; message text"
 
 
+# ---- media routes found in the v1.0 audit (MP4 from WebM, MKV and AVI; split and merge; HEVC tags; Opus; Vorbis)
+def make_avi(name, seconds=2, size=(320, 180), fps=24):
+    path = src / name
+    with av.open(str(path), "w", format="avi") as c:
+        v = c.add_stream("mjpeg", rate=fps)
+        v.width, v.height, v.pix_fmt = *size, "yuvj420p"
+        a = c.add_stream("pcm_s16le", rate=44100, layout="stereo")
+        for n in range(int(seconds * fps)):
+            img = Image.new("RGB", size, (200, 30, 30))
+            ImageDraw.Draw(img).rectangle([0, 0, size[0] // 2 - 1, size[1] // 2 - 1], fill=(30, 30, 200))
+            for packet in v.encode(av.VideoFrame.from_image(img)):
+                c.mux(packet)
+        for packet in v.encode():
+            c.mux(packet)
+        for n in range(int(seconds * 44100 / 1024) + 1):
+            frame = av.AudioFrame(format="s16", layout="stereo", samples=1024)
+            tone = array.array("h")
+            for i in range(1024):
+                value = int(5000 * math.sin(2 * math.pi * 440 * (n * 1024 + i) / 44100))
+                tone.extend([value, value])
+            frame.planes[0].update(tone.tobytes())
+            frame.sample_rate, frame.pts = 44100, n * 1024
+            for packet in a.encode(frame):
+                c.mux(packet)
+        for packet in a.encode():
+            c.mux(packet)
+    return path
+
+
+def remux_mkv(source, name):
+    path = src / name
+    with av.open(str(source)) as i, av.open(str(path), "w", format="matroska") as o:
+        mapping = {s: o.add_stream_from_template(s) for s in i.streams}
+        for packet in i.demux():
+            if packet.dts is None:
+                continue
+            packet.stream = mapping[packet.stream]
+            o.mux(packet)
+    return path
+
+
+def make_noisy_mp4(name, seconds=3, size=(640, 360), fps=24):
+    """Footage that cannot be squeezed, so a bitrate target decides the size."""
+    path = src / name
+    with av.open(str(path), "w", format="mp4") as c:
+        v = c.add_stream("libx264", rate=fps)
+        v.width, v.height, v.pix_fmt = *size, "yuv420p"
+        v.options = {"crf": "10"}
+        for n in range(int(seconds * fps)):
+            grey = Image.effect_noise(size, 80).convert("RGB")
+            tint = Image.new("RGB", size, ((n * 5) % 200, 90, 160))
+            for packet in v.encode(av.VideoFrame.from_image(Image.blend(grey, tint, 0.3))):
+                c.mux(packet)
+        for packet in v.encode():
+            c.mux(packet)
+    return path
+
+
+def make_hevc(name, seconds=2, size=(640, 360), fps=24, tag=None):
+    """HEVC in MP4 written by x265 (PyAV). FFmpeg's MP4 writer tags it hev1 unless told otherwise."""
+    path = src / name
+    options = {"movflags": "+faststart"}
+    with av.open(str(path), "w", format="mp4") as c:
+        v = c.add_stream("libx265", rate=fps)
+        v.width, v.height, v.pix_fmt = *size, "yuv420p"
+        if tag:
+            v.codec_context.codec_tag = tag
+        for n in range(int(seconds * fps)):
+            img = Image.new("RGB", size, (200, 30, 30))
+            ImageDraw.Draw(img).rectangle([0, 0, size[0] // 2 - 1, size[1] // 2 - 1], fill=(30, 30, 200))
+            for packet in v.encode(av.VideoFrame.from_image(img)):
+                c.mux(packet)
+        for packet in v.encode():
+            c.mux(packet)
+    return path
+
+
+def mean_difference(a, b):
+    return sum(ImageStat.Stat(ImageChops.difference(a.convert("RGB"), b.convert("RGB").resize(a.size))).mean) / 3
+
+
+def frame_of(path, index=0):
+    with av.open(str(path)) as c:
+        for n, f in enumerate(c.decode(video=0)):
+            if n == index:
+                return f.to_image().convert("RGB")
+
+
+def tidy(folder):
+    """Nothing but the result may be left in the folder (no staging or temporary movie)."""
+    names = sorted(p.name for p in Path(folder).rglob("*") if p.is_file())
+    assert not [n for n in names if n.startswith(".filewirl")], names
+    return names
+
+
+@row("video-convert", "WebM, MKV, AVI to MP4, MOV, M4V (system engine)", "-", "vp8 WebM, MKV copy, MJPEG AVI", needs_media=True, needs_system=True)
+def _():
+    webm = make_video("bridge.webm", seconds=3)
+    mkv = remux_mkv(webm, "bridge.mkv")
+    avi = make_avi("bridge.avi", seconds=2)
+    seen = {}
+    for source, to, seconds in [(webm, "mp4", 3), (mkv, "mp4", 3), (avi, "mp4", 2), (webm, "mov", 3), (webm, "m4v", 3)]:
+        out = one("video-convert", [source], to)
+        info = probe(out)
+        assert info["video"]["codec"] == "h264" and info["audio"] and info["audio"]["codec"] == "aac", (source.name, info)
+        assert abs(info["seconds"] - seconds) < 0.25, (source.name, info["seconds"])
+        assert info["video"]["size"] == (webm_size := ((640, 360) if source != avi else (320, 180))), (source.name, info["video"]["size"])
+        diff = mean_difference(info["video"]["first"], frame_of(source))
+        assert diff < 12, (source.name, diff)
+        tidy(out.parent)
+        seen[f"{source.suffix[1:]}->{to}"] = f"{info['seconds']:.2f}s h264+aac diff {diff:.1f}"
+    return str(seen), "PyAV codecs, size, duration, first-frame difference against the source; no temporary movie left"
+
+
+@row("video-convert", "crop, rotate, flip, aspect, fps, mute, start / end on a WebM saved as MP4 (system engine)", "-", "each", needs_media=True, needs_system=True)
+def _():
+    v = make_video("bridge2.webm", seconds=3)
+    got = {}
+    c = probe(one("video-convert", [v], "mp4", crop=[10, 20, 30, 40]))["video"]["size"]
+    assert c == (580, 320), c
+    r = probe(one("video-convert", [v], "mp4", rotate=90))["video"]["size"]
+    assert r == (360, 640), r
+    plain = probe(one("video-convert", [v], "mp4"))["video"]["first"]
+    flipped = probe(one("video-convert", [v], "mp4", flip="horizontal"))["video"]["first"]
+    from PIL import ImageOps
+    assert mean_difference(flipped, ImageOps.mirror(plain)) + 4 < mean_difference(flipped, plain), "not mirrored"
+    a = probe(one("video-convert", [v], "mp4", aspect="1:1", fit="crop"))["video"]["size"]
+    assert a == (360, 360), a
+    f = probe(one("video-convert", [v], "mp4", fps=10))["video"]
+    assert 28 <= f["frames"] <= 32, f["frames"]
+    m = probe(one("video-convert", [v], "mp4", mute=True))
+    assert m["audio"] is None and m["video"]["codec"] == "h264"
+    t = probe(one("video-convert", [v], "mp4", start=1.0, end=2.0))
+    assert abs(t["seconds"] - 1.0) < 0.15, t["seconds"]
+    got.update(crop=c, rotate=r, aspect=a, fps_frames=f["frames"], mute="no audio", trim=round(t["seconds"], 2))
+    for opts in [{"quality": "smaller"}, {"video_bitrate": 500}]:
+        text = refused("tool", "video-convert", v, "--to", "mp4", "--options", json.dumps(opts))
+        assert "Apple's video converter" in text and "no quality or bitrate setting" in text, text
+    return f"{got}; quality and video_bitrate are refused (Apple's converter has neither) with the reason", "PyAV size, frame count, audio streams, duration; message text"
+
+
+@row("video-convert", "MP4 from a WebM with the 480p preset (system engine)", "best", "480p, 720p", needs_media=True, needs_system=True)
+def _():
+    v = make_video("bridge3.webm", seconds=2, size=(1280, 720))
+    small = probe(one("video-convert", [v], "mp4", preset="480p"))["video"]["size"]
+    same = probe(one("video-convert", [v], "mp4", preset="720p"))["video"]["size"]
+    assert small == (640, 360) and same == (1280, 720), (small, same)
+    return f"480p {small}, 720p {same}", "PyAV size"
+
+
+@row("video-split", "MP4, MOV, M4V parts (system engine)", "-", "H.264 MP4 in 1 s parts; WebM in 2 s parts", needs_media=True, needs_system=True)
+def _():
+    h = make_mp4("split.mp4", seconds=3, size=(640, 360))
+    out = one("video-split", [h], "mp4", segment=1.0)
+    parts = tree(out)
+    assert len(parts) == 3, parts
+    got = []
+    for part in parts:
+        info = probe(part)
+        assert info["video"]["codec"] == "h264" and info["audio"], info
+        assert abs(info["seconds"] - 1.0) < 0.1 and 22 <= info["video"]["frames"] <= 26, (part.name, info["seconds"], info["video"]["frames"])
+        got.append((round(info["seconds"], 2), info["video"]["frames"]))
+    tidy(out)
+    w = make_video("split.webm", seconds=4)
+    wparts = tree(one("video-split", [w], "mp4", segment=2.0))
+    assert len(wparts) == 2 and all(abs(probe(x)["seconds"] - 2.0) < 0.15 and probe(x)["video"]["codec"] == "h264" for x in wparts)
+    return f"MP4 -> {got}; WebM -> 2 parts of 2 s", "PyAV duration, frames and codec per part; no temporary file left"
+
+
+@row("video-merge", "MP4, MOV, M4V (system engine)", "-", "two WebM files; two H.264 MP4 files", needs_media=True, needs_system=True)
+def _():
+    a, b = make_video("m1.webm", seconds=2), make_video("m2.webm", seconds=3)
+    out = one("video-merge", [a, b], "mp4")
+    info = probe(out)
+    assert info["video"]["codec"] == "h264" and info["audio"] and abs(info["seconds"] - 5.0) < 0.3, info
+    tidy(out.parent)
+    h = make_mp4("m3.mp4", seconds=2, size=(640, 360))
+    text = refused("tool", "video-merge", h, h, "--to", "mp4")
+    assert "FFmpeg" in text and "H.264" in text, text
+    return f"two WebM files joined to {info['seconds']:.2f} s of H.264 + AAC; H.264 inputs refused naming H.264 and FFmpeg", "PyAV; message text"
+
+
+@row("video-convert", "HEVC stored as hev1 (system engine)", "-", "x265 MP4 tagged hev1", needs_system=True)
+def _():
+    h = make_hevc("hev1.mp4")
+    text = refused("tool", "video-convert", h, "--to", "mp4")
+    assert "hev1" in text and "hvc1" in text and "FFmpeg" in text, text
+    assert "may be damaged" not in text, text
+    return "refused saying the tag is the problem (hev1, not hvc1), that the file is not necessarily damaged, and what to do", "message text; nothing left behind"
+
+
+@row("audio-convert", "bitrate against the file's real rate (opus)", "128", "32, 64, 128, 256", needs_media=True)
+def _():
+    w = make_wav("opusrate.wav", seconds=10)
+    rnd = src / "opusnoise.wav"
+    import random
+
+    r = random.Random(11)
+    data = array.array("h", (int(r.gauss(0, 6000)) for _ in range(44100 * 10 * 2)))
+    with wave.open(str(rnd), "wb") as nw:
+        nw.setnchannels(2)
+        nw.setsampwidth(2)
+        nw.setframerate(44100)
+        nw.writeframes(data.tobytes())
+    got = {}
+    for source in (w, rnd):
+        for requested in (32, 64, 128, 256):
+            out = one("audio-convert", [source], "opus", bitrate=requested)
+            seconds = probe(out)["seconds"]
+            kbps = out.stat().st_size * 8 / seconds / 1000
+            got[f"{source.stem}@{requested}"] = round(kbps, 1)
+            assert kbps <= requested * 1.08, (source.name, requested, kbps)
+    return str(got), "file size over decoded duration; at most 8% over the requested rate"
+
+
+@row("audio-convert", "Vorbis stereo decode (Ogg and Matroska)", "-", "libvorbis fixture, 440 Hz left and 660 Hz right", needs_media=False)
+def _():
+    fixtures = REPO / "crates/core/tests/fixtures/vorbis"
+    got = {}
+    for name in ("vorbis-stereo.ogg", "vorbis-stereo.mkv"):
+        out = one("audio-convert", [fixtures / name], "wav")
+        data, rate, channels = pcm(out)
+        assert channels == 2 and rate == 44100, (name, rate, channels)
+        left, right = data[0::2], data[1::2]
+        for label, ch, hz in (("left", left, 440), ("right", right, 660)):
+            zero = sum(1 for i in range(1, len(ch)) if (ch[i - 1] < 0) != (ch[i] < 0))
+            measured = zero / 2 / (len(ch) / rate)
+            assert abs(measured - hz) < 6, (name, label, measured)
+            assert peak(ch) > 1500, (name, label, peak(ch))
+        got[name] = (len(left), "16-bit")
+        assert len(left) in (88200, 88640), len(left)
+    return f"both channels carry their own tone in both containers; frames {got}", "wave module: zero-crossing frequency per channel and sample width"
+
+
+# ---- installed FFmpeg route (macOS with Homebrew FFmpeg, Linux with the distribution's FFmpeg)
+def ffmpeg_rows_env():
+    if not args.ffmpeg:
+        raise Unverified("run with --ffmpeg PATH to an FFmpeg with an H.264 encoder")
+    path = Path(args.ffmpeg).resolve()
+    names = subprocess.run([str(path), "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
+    if "libx264" not in names and "h264_videotoolbox" not in names:
+        raise Unverified(f"{path} has no H.264 encoder")
+    return path
+
+
+class OnPath:
+    def __init__(self, ffmpeg):
+        self.dir = fresh() / "ffbin"
+        self.dir.mkdir()
+        (self.dir / "ffmpeg").symlink_to(ffmpeg)
+
+    def __enter__(self):
+        self.old = os.environ["PATH"]
+        os.environ["PATH"] = f"{self.dir}{os.pathsep}{self.old}"
+
+    def __exit__(self, *a):
+        os.environ["PATH"] = self.old
+
+
+def kbps_of(path):
+    return Path(path).stat().st_size * 8 / probe(path)["seconds"] / 1000
+
+
+@row("video-convert", "MP4 quality, video-bitrate, fps, mute, crop, rotate, start / end with installed FFmpeg", "-", "each, on an H.264 MP4 source", needs_media=True)
+def _():
+    ff = ffmpeg_rows_env()
+    got = {}
+    with OnPath(ff):
+        v = make_mp4("ff.mp4", seconds=3, size=(1280, 720))
+        base = one("video-convert", [v], "mp4")
+        assert probe(base)["video"]["codec"] == "h264"
+        noisy = make_noisy_mp4("ffnoise.mp4", seconds=3)
+        s, h = one("video-convert", [noisy], "mp4", quality="smaller"), one("video-convert", [noisy], "mp4", quality="high")
+        assert s.stat().st_size < h.stat().st_size * 0.8, (s.stat().st_size, h.stat().st_size)
+        got["quality"] = (s.stat().st_size, h.stat().st_size)
+        lo, hi = one("video-convert", [noisy], "mp4", video_bitrate=300), one("video-convert", [noisy], "mp4", video_bitrate=3000)
+        assert lo.stat().st_size * 3 < hi.stat().st_size, (lo.stat().st_size, hi.stat().st_size)
+        got["bitrate_kbps"] = (round(kbps_of(lo)), round(kbps_of(hi)))
+        assert 300 * 0.6 < kbps_of(lo) < 300 * 1.4 and 3000 * 0.6 < kbps_of(hi) < 3000 * 1.4, got["bitrate_kbps"]
+        f = probe(one("video-convert", [v], "mp4", fps=10))["video"]
+        assert 29 <= f["frames"] <= 31, f["frames"]
+        m = probe(one("video-convert", [v], "mp4", mute=True))
+        assert m["audio"] is None
+        c = probe(one("video-convert", [v], "mp4", crop=[10, 20, 30, 40]))["video"]["size"]
+        r = probe(one("video-convert", [v], "mp4", rotate=90))["video"]["size"]
+        assert c == (1220, 680) and r == (720, 1280), (c, r)
+        t = probe(one("video-convert", [v], "mp4", start=1.0, end=2.0))
+        assert abs(t["seconds"] - 1.0) < 0.2, t["seconds"]
+        got.update(fps_frames=f["frames"], crop=c, rotate=r, trim=round(t["seconds"], 2), mute="no audio")
+    return str(got), "PyAV: file size, rate over decoded duration, frame count, size, audio streams"
+
+
+@row("video-split / video-merge", "MP4 split and merge with installed FFmpeg", "-", "3 s H.264 MP4 in 1 s parts; two MP4 files joined", needs_media=True)
+def _():
+    ff = ffmpeg_rows_env()
+    with OnPath(ff):
+        v = make_mp4("ffs.mp4", seconds=3, size=(640, 360))
+        parts = tree(one("video-split", [v], "mp4", segment=1.0))
+        assert len(parts) == 3, parts
+        durations = []
+        for part in parts:
+            info = probe(part)
+            assert info["video"]["codec"] == "h264" and info["audio"] and abs(info["seconds"] - 1.0) < 0.15, (part.name, info)
+            durations.append(round(info["seconds"], 2))
+        a, b = make_mp4("fa.mp4", seconds=2, size=(640, 360)), make_mp4("fb.mp4", seconds=3, size=(640, 360))
+        joined = probe(one("video-merge", [a, b], "mp4"))
+        assert joined["video"]["codec"] == "h264" and abs(joined["seconds"] - 5.0) < 0.3, joined
+    return f"parts {durations}; joined {joined['seconds']:.2f} s", "PyAV duration and codec"
+
+
+@row("video-convert / video-frames", "H.264 and HEVC input (hvc1 and hev1) with installed FFmpeg", "-", "x264 MP4, x265 MP4 tagged hev1 and hvc1", needs_media=True)
+def _():
+    ff = ffmpeg_rows_env()
+    with OnPath(ff):
+        h264 = make_mp4("ffin.mp4", seconds=2, size=(640, 360))
+        frames = tree(one("video-frames", [h264], "png"))
+        assert frames and Image.open(frames[0]).size == (640, 360)
+        seen = {}
+        for name, tag in (("ffhev1.mp4", None), ("ffhvc1.mp4", "hvc1")):
+            hevc = make_hevc(name, tag=tag)
+            out = one("video-convert", [hevc], "mp4")
+            info = probe(out)
+            assert info["video"]["codec"] == "h264" and abs(info["seconds"] - 2.0) < 0.2, info
+            seen[name] = f"h264 {info['seconds']:.2f}s"
+    return f"H.264 frame written; {seen}", "PyAV; Pillow"
+
+
+# ---- G4: AVIF, JPEG XL, HEIC and ICC outputs read back by decoders that are not Filewirl's
+def _optional(name):
+    try:
+        return __import__(name)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def s15(x):
+    return struct.pack(">i", int(round(x * 65536)))
+
+
+def xyz_tag(x, y, z):
+    return b"XYZ \0\0\0\0" + s15(x) + s15(y) + s15(z)
+
+
+def wide_gamut_profile():
+    """A synthetic matrix/TRC RGB profile with P3 primaries and gamma 2.2 (written here, no third-party profile)."""
+    text = b"Filewirl test wide gamut (P3 primaries, gamma 2.2)\0"
+    curve = b"curv\0\0\0\0" + struct.pack(">IH", 1, int(2.2 * 256)) + b"\0\0"
+    tags = {
+        b"desc": b"desc\0\0\0\0" + struct.pack(">I", len(text)) + text + b"\0" * (4 + 4 + 2 + 1 + 67),
+        b"cprt": b"text\0\0\0\0Public domain test profile\0",
+        b"wtpt": xyz_tag(0.9642, 1.0, 0.8249),
+        b"rXYZ": xyz_tag(0.5151, 0.2412, -0.0011),
+        b"gXYZ": xyz_tag(0.2920, 0.6922, 0.0419),
+        b"bXYZ": xyz_tag(0.1571, 0.0666, 0.7841),
+        b"rTRC": curve, b"gTRC": curve, b"bTRC": curve,
+    }
+    pad = lambda b: b + b"\0" * (-len(b) % 4)  # noqa: E731
+    offset = 128 + 4 + 12 * len(tags)
+    table, body = b"", b""
+    for sig, data in tags.items():
+        data = pad(data)
+        table += sig + struct.pack(">II", offset + len(body), len(data))
+        body += data
+    header = (struct.pack(">I", offset + len(body)) + b"\0\0\0\0" + struct.pack(">I", 0x02100000) + b"mntr" + b"RGB " + b"XYZ "
+              + struct.pack(">6H", 2024, 1, 1, 0, 0, 0) + b"acsp" + b"\0" * 28 + s15(0.9642) + s15(1.0) + s15(0.8249)).ljust(128, b"\0")
+    return header + struct.pack(">I", len(tags)) + table + body
+
+
+def smooth_sample(size=(256, 192)):
+    """A smooth colour picture (no hard edges, which chroma subsampling would blur)."""
+    img = Image.new("RGB", size)
+    px = img.load()
+    for y in range(size[1]):
+        for x in range(size[0]):
+            px[x, y] = (int(255 * x / size[0]), int(255 * y / size[1]), int(60 + 120 * (1 - x / size[0]) * (y / size[1])))
+    return img
+
+
+def psnr_of(a, b):
+    a, b = a.convert("RGB"), b.convert("RGB").resize(a.size)
+    h = ImageChops.difference(a, b).histogram()
+    total = sum(h[c * 256 + v] * v * v for c in range(3) for v in range(256))
+    mse = total / (a.size[0] * a.size[1] * 3)
+    return 99.0 if mse == 0 else 10 * math.log10(255 * 255 / mse)
+
+
+def worst(a, b):
+    return max(e[1] for e in ImageChops.difference(a.convert("RGB"), b.convert("RGB")).getextrema())
+
+
+def decode_with_av(path):
+    """FFmpeg's decoder (libdav1d for AV1) through PyAV."""
+    with av.open(str(path)) as c:
+        for f in c.decode(video=0):
+            return f.to_image().convert("RGB")
+
+
+def nclx_of(path):
+    """The colour description (colr box of type nclx) read straight from the ISO file: primaries, transfer, matrix, full range."""
+    data = Path(path).read_bytes()
+    i = data.find(b"colrnclx")
+    assert i >= 0, "no nclx colour box"
+    primaries, transfer, matrix = struct.unpack(">HHH", data[i + 8 : i + 14])
+    return primaries, transfer, matrix, bool(data[i + 14] & 0x80)
+
+
+@row("convert", "avif output read by libavif and FFmpeg's dav1d", "-", "quality 30, 60, 90; with alpha", needs_media=False)
+def _():
+    if not _optional("PIL") or not __import__("PIL.features", fromlist=["x"]).check("avif"):
+        raise Unverified("this Pillow has no AVIF decoder")
+    src_img = smooth_sample()
+    p = src / "smooth.png"
+    src_img.save(p)
+    got = {}
+    last = 0
+    for q in (30, 60, 90):
+        out = convert(p, "avif", "--quality", str(q))
+        a, b = Image.open(out).convert("RGB"), decode_with_av(out)
+        assert worst(a, b) <= 2, ("decoders disagree", worst(a, b))
+        score = psnr_of(a, src_img)
+        assert score > last, (q, score, last)
+        last = score
+        got[q] = round(score, 1)
+    assert got[90] >= 45 and got[30] >= 33, got
+    prim, trc, matrix, full = nclx_of(out)
+    assert (prim, trc) == (1, 13), ("tagged", prim, trc, matrix, full)
+    assert not Image.open(out).info.get("icc_profile"), "an AVIF written as sRGB should not carry a profile"
+    rgba = Image.new("RGBA", (128, 96), (30, 160, 60, 255))
+    for x in range(128):
+        for y in range(96):
+            rgba.putpixel((x, y), (30 + x, 160, 60 + y, int(255 * x / 127)))
+    pa = src / "alpha.png"
+    rgba.save(pa)
+    oa = Image.open(convert(pa, "avif", "--quality", "90"))
+    assert oa.mode == "RGBA", oa.mode
+    alpha_err = max(abs(u - v) for u, v in zip(rgba.getchannel("A").tobytes(), oa.getchannel("A").tobytes()))
+    assert alpha_err <= 6, alpha_err
+    return f"psnr by quality {got}; two decoders agree (max {worst(a, b)}); colr nclx primaries {prim} transfer {trc} matrix {matrix}; alpha kept (worst error {alpha_err})", "Pillow (libavif) and PyAV (libdav1d); colr box read from the bytes"
+
+
+@row("convert", "jxl output read by libjxl", "-", "RGB and RGBA, exact", needs_media=False)
+def _():
+    jxl = _optional("pillow_jxl")
+    djxl = shutil.which("djxl")
+    if not jxl and not djxl:
+        raise Unverified("neither pillow-jxl-plugin nor djxl (libjxl) is installed")
+    got = []
+    a = src / "jxl-rgb.png"
+    smooth_sample().save(a)
+    rgba = Image.new("RGBA", (96, 64))
+    for x in range(96):
+        for y in range(64):
+            rgba.putpixel((x, y), (x * 2, y * 3, 120, 40 + x * 2))
+    b = src / "jxl-rgba.png"
+    rgba.save(b)
+    for source, mode in ((a, "RGB"), (b, "RGBA")):
+        out = convert(source, "jxl")
+        expected = Image.open(source).convert(mode)
+        if jxl:
+            decoded = Image.open(out)
+            assert decoded.convert(mode).tobytes() == expected.tobytes(), f"{mode} differs (libjxl via Pillow)"
+            got.append(f"{mode} exact by libjxl (pillow-jxl-plugin)")
+        if djxl:
+            back = fresh() / "back.png"
+            done = subprocess.run([djxl, str(out), str(back)], capture_output=True, text=True)
+            assert done.returncode == 0, done.stderr[-200:]
+            assert Image.open(back).convert(mode).tobytes() == expected.tobytes(), f"{mode} differs (djxl)"
+            got.append(f"{mode} exact by djxl")
+    return "; ".join(got), "bit-exact comparison of every pixel (and alpha) with the source"
+
+
+@row("convert", "heic output read by libheif and macOS ImageIO", "-", "quality 40 and 90 (system encoder)", needs_system=True)
+def _():
+    heif = _optional("pillow_heif")
+    if not heif:
+        raise Unverified("pillow-heif is not installed")
+    img = smooth_sample()
+    p = src / "heic-src.png"
+    img.save(p)
+    got = {}
+    sizes = {}
+    for q in (40, 90):
+        out = convert(p, "heic", "--quality", str(q))
+        h = heif.open_heif(str(out))
+        decoded = h.to_pillow().convert("RGB")
+        assert decoded.size == img.size, decoded.size
+        got[q] = round(psnr_of(decoded, img), 1)
+        sizes[q] = out.stat().st_size
+        signed = [sum(c) / len(c) for c in zip(*[(u - v for u, v in zip(x, y)) for x, y in zip(decoded.getdata(), img.getdata())])]
+        assert all(abs(m) < 1.5 for m in signed), ("colour shift", signed)
+        if shutil.which("sips"):
+            back = fresh() / "sips.png"
+            subprocess.run(["sips", "-s", "format", "png", str(out), "--out", str(back)], capture_output=True, check=True)
+            got[f"{q} ImageIO"] = round(psnr_of(Image.open(back), img), 1)
+            assert got[f"{q} ImageIO"] > 30, got
+    assert got[90] >= 38 and got[90] > got[40] + 1 and sizes[90] > sizes[40], (got, sizes)
+    return f"psnr {got}; sizes {sizes}; no colour shift (mean signed error under 1.5 levels)", "pillow-heif (libheif with libde265) and macOS ImageIO (sips)"
+
+
+@row("convert", "colour-policy with a wide-gamut ICC profile", "preserve", "preserve and srgb on png, tiff, webp, jpg; avif, jxl, heic need srgb", needs_media=False)
+def _():
+    profile = wide_gamut_profile()
+    wide = ImageCms.ImageCmsProfile(io.BytesIO(profile))
+    srgb = ImageCms.createProfile("sRGB")
+    img = smooth_sample()
+    ImageDraw.Draw(img).rectangle([16, 130, 100, 180], fill=(0, 255, 0))  # a saturated colour inside P3 and outside sRGB
+    reference = ImageCms.profileToProfile(img, wide, srgb, renderingIntent=ImageCms.Intent.RELATIVE_COLORIMETRIC)
+    inputs = {}
+    for ext in ("png", "tiff", "jpg"):
+        path = src / f"wide.{ext}"
+        img.save(path, icc_profile=profile, quality=95)
+        inputs[ext] = path
+    got = {}
+    for ext, path in inputs.items():
+        # The reference starts from the pixels the file really holds (a JPEG is lossy).
+        reference_here = ImageCms.profileToProfile(Image.open(path).convert("RGB"), wide, srgb, renderingIntent=ImageCms.Intent.RELATIVE_COLORIMETRIC)
+        for to in ("png", "tiff", "webp", "jpg"):
+            kept = Image.open(convert(path, to, "--colour-policy", "preserve"))
+            assert kept.info.get("icc_profile") == profile, (ext, to, "profile bytes changed")
+            if to != "jpg" and ext != "jpg":
+                assert psnr_of(kept, Image.open(path)) >= 60, (ext, to, "pixels changed under preserve")
+            changed = Image.open(convert(path, to, "--colour-policy", "srgb"))
+            icc = changed.info.get("icc_profile")
+            if icc:
+                name = ImageCms.getProfileDescription(ImageCms.ImageCmsProfile(io.BytesIO(icc))).strip()
+                assert "sRGB" in name, (ext, to, name)
+            score = psnr_of(changed, reference_here)
+            # A JPEG input is decoded by two different JPEG decoders (Filewirl's and libjpeg), which differ by a level or so.
+            floor = 40 if to == "jpg" else (45 if ext == "jpg" else 55)
+            assert score >= floor, (ext, to, "converted pixels differ from the reference conversion", score)
+            got[f"{ext}->{to}"] = round(score, 1)
+    # Formats that cannot carry a profile refuse it unless asked to convert.
+    for to in ("avif", "jxl"):
+        text = refused("convert", inputs["png"], "--to", to)
+        assert "cannot retain an ICC profile" in text, text
+    for to in ("avif", "jxl"):
+        if to == "jxl" and not _optional("pillow_jxl"):
+            continue
+        out = convert(inputs["png"], to, "--colour-policy", "srgb", *(["--quality", "90"] if to == "avif" else []))
+        decoded = decode_with_av(out) if to == "avif" else Image.open(out).convert("RGB")
+        score = psnr_of(decoded, reference)
+        assert score >= (45 if to == "avif" else 55), (to, score)
+        got[f"png->{to}"] = round(score, 1)
+    return f"preserve keeps the profile bytes and pixels; srgb matches Pillow ImageCms (lcms) at {got}", "Pillow ImageCms (littleCMS) profileToProfile as the reference; profile bytes compared"
+
+
 # ================================================================== UTILITIES
 @row("checksum", "(no settings)", "sha256", "-")
 def _():
@@ -2545,6 +3095,10 @@ def main():
                 observed, measurement = function()
                 entry.update(status="verified", observed=observed, measurement=measurement)
                 print(f"  pass  {tool_id}: {setting}")
+            except Unverified as error:
+                unverified += 1
+                entry.update(status="unverified", observed=str(error)[:300], measurement="-")
+                print(f"  skip  {tool_id}: {setting} ({error})")
             except NoEffect as error:
                 failed += 1
                 entry.update(status="no-effect", observed=str(error)[:300], measurement="-")

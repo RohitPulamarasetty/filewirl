@@ -356,8 +356,8 @@ try {
   await page.goto(base);
   await ready(page);
   await page.locator("#wirl").scrollIntoViewIfNeeded();
-  // The sample is draggable once its manifest has loaded and labelled it.
-  await page.waitForFunction(() => /KB/.test(document.querySelector("#sample-file").getAttribute("aria-label")));
+  // The sample is draggable once its manifest has loaded and its size is shown (its name is its visible text).
+  await page.waitForFunction(() => /KB/.test(document.querySelector("#sample-file").textContent));
   assert.equal(
     Math.round((await page.locator(".site-header").boundingBox()).y),
     0,

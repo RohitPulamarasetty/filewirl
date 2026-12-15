@@ -278,7 +278,18 @@ fn encoder_args(
             Some("libx264") => {
                 add(&["-c:v", "libx264", "-preset", "medium"]);
                 match bitrate {
-                    Some(b) => add(&["-b:v", &format!("{b}k")]),
+                    // Average rate alone ran 1.1x to 3x over on noisy footage
+                    // (932 kbps at a 300 target); a cap at 1.5x the target with
+                    // a two-second buffer held 295 to 3,602 kbps for targets
+                    // of 300 to 3,000 (measured with Debian's FFmpeg).
+                    Some(b) => add(&[
+                        "-b:v",
+                        &format!("{b}k"),
+                        "-maxrate",
+                        &format!("{}k", b + b / 2),
+                        "-bufsize",
+                        &format!("{}k", b * 2),
+                    ]),
                     None => add(&["-crf", pick("28", "23", "18")]),
                 }
             }
@@ -295,6 +306,15 @@ fn encoder_args(
                 add(&["-c:v", encoder, "-b:v", &format!("{b}k")]);
                 if encoder == "h264_videotoolbox" {
                     add(&["-allow_sw", "1"]);
+                    // VideoToolbox's average-rate mode ran 193% over a 300 kbps
+                    // target and 67% over 1,000 kbps on noisy 640x360 footage.
+                    // A cap at the target holds it within 6% up to 1,500 kbps;
+                    // above that the same cap starves the picture (30% under at
+                    // 3,000), so there the cap sits at one and a half times it.
+                    if bitrate.is_some() {
+                        let cap = if b <= 1500 { b } else { b + b / 2 };
+                        add(&["-maxrate", &format!("{cap}k")]);
+                    }
                 }
             }
             // No system H.264 encoder (Linux): MPEG-4 Part 2, which most
@@ -736,6 +756,100 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
     Ok(())
 }
 
+/// The size, in short-side lines, a picture is brought to before Apple's
+/// converter sees it. Apple's presets never enlarge, so nothing is lost by
+/// reducing a 4K source first when the preset is 1080p or smaller.
+fn apple_prescale(preset: Option<&str>) -> Option<u32> {
+    match preset.unwrap_or("1080p") {
+        "2160p" | "4k" | "best" | "hevc-2160p" | "hevc-best" | "prores" => None,
+        _ => Some(1080),
+    }
+}
+
+/// Bytes of free space a Motion JPEG copy of a clip needs, rounded up from
+/// what was measured (about 0.27 bytes per pixel on noisy test footage).
+fn movie_for_apple_bytes(seconds: f64, lines: u32, fps: f64) -> u64 {
+    let pixels = f64::from(lines) * f64::from(lines) * 16.0 / 9.0;
+    (seconds * (pixels * fps * 0.4 + 200_000.0)) as u64
+}
+
+/// A temporary MOV (Motion JPEG and 16-bit sound) made by the bundled engine
+/// from a WebM, MKV or AVI, which Apple's converter can open. It carries the
+/// settings only the engine applies (trim, crop, rotate, flip, shape, frame
+/// rate, no sound). It sits beside the output, is removed when dropped, and is
+/// large: roughly 0.3 bytes per pixel, so free space is checked first.
+pub(crate) fn movie_for_apple(
+    ctx: &Context,
+    input: &Path,
+) -> Result<tempfile::NamedTempFile, Error> {
+    let engine = media_engine().ok_or_else(|| {
+        Error::CodecUnavailable("This needs Filewirl's media engine, which isn't installed.".into())
+    })?;
+    let job = Job::bundled(engine, &[input]);
+    let missing = missing_codecs(input, &engine_decoders(&job.program), true);
+    if let Some(codec) = missing.first() {
+        return Err(Error::CodecUnavailable(system_video::cannot_open(
+            input, codec,
+        )));
+    }
+    let o = ctx.options();
+    let (seconds, lines) = source(input);
+    check_start(ctx, input, seconds)?;
+    let seconds = o.end.unwrap_or(seconds) - o.start.unwrap_or(0.0);
+    let height = apple_prescale(o.preset.as_deref());
+    let directory = std::fs::canonicalize(ctx.directory(input)?)?;
+    if seconds > 0.0 {
+        let shown = height.map_or(lines, |h| h.min(lines));
+        let need = movie_for_apple_bytes(seconds, shown, o.fps.unwrap_or(30.0));
+        if let Some(free) = crate::resources::free_space(&directory)
+            && free < need.saturating_add(1 << 30)
+        {
+            return Err(Error::InvalidInput(format!(
+                "{} needs about {} MB of free space for a temporary copy while it is converted for MP4, and only {} MB is free in the destination folder. Free some space or save to another folder.",
+                display_name(input),
+                need / 1_000_000,
+                free / 1_000_000
+            )));
+        }
+    }
+    let target = tempfile::Builder::new()
+        .prefix(".filewirl-")
+        .suffix(".mov")
+        .tempfile_in(&directory)?;
+    let mut chain = filters(ctx, height)?;
+    chain.push("format=yuvj420p".into());
+    let mut options = trim_args(ctx);
+    options.extend(["-map".into(), "0:v:0".into()]);
+    if o.mute != Some(true) {
+        options.extend(["-map".into(), "0:a:0?".into()]);
+    }
+    options.extend(["-sn", "-dn", "-map_metadata", "-1"].map(String::from));
+    options.extend(["-vf".into(), chain.join(",")]);
+    options.extend(
+        [
+            "-c:v",
+            "mjpeg",
+            "-q:v",
+            "3",
+            "-c:a",
+            "pcm_s16le",
+            "-f",
+            "mov",
+        ]
+        .map(String::from),
+    );
+    encode(
+        ctx,
+        &job,
+        input,
+        &[(Vec::new(), input)],
+        &options,
+        target.path(),
+        seconds,
+    )?;
+    Ok(target)
+}
+
 /// Everything after the input for one converted video.
 fn video_args(
     ctx: &Context,
@@ -780,9 +894,20 @@ fn join_target(ctx: &Context) -> Result<String, Error> {
         }
     });
     if !JOIN_WRITES.contains(&to.as_str()) || !writes.contains(&to.as_str()) {
-        return Err(Error::InvalidOptions(
-            "Choose a video format this computer can write.".into(),
-        ));
+        let can: Vec<String> = writes
+            .iter()
+            .filter(|w| JOIN_WRITES.contains(w))
+            .map(|w| w.to_uppercase())
+            .collect();
+        return Err(Error::InvalidOptions(format!(
+            "This computer can't save {} when cutting or joining videos: that needs an H.264 encoder, and Filewirl's open media engine has none. {} Install FFmpeg (for example `brew install ffmpeg`) to add MP4, MOV and M4V.",
+            to.to_uppercase(),
+            if can.is_empty() {
+                "No video format can be written here.".to_string()
+            } else {
+                format!("Available here: {}.", can.join(", "))
+            }
+        )));
     }
     Ok(to)
 }
@@ -790,6 +915,9 @@ fn join_target(ctx: &Context) -> Result<String, Error> {
 /// Cut each video into parts of a chosen length. Every part is re-encoded, so
 /// the cuts fall exactly on time.
 pub(crate) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
+    if let Some(to) = apple_target(ctx) {
+        return split_with_apple(ctx, done, &to);
+    }
     let to = join_target(ctx)?;
     let length = super::media::segment(ctx)?;
     let o = ctx.options();
@@ -843,6 +971,105 @@ pub(crate) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
     Ok(())
 }
 
+/// The MP4, MOV or M4V a person asked for when only Apple's converter can write
+/// it: macOS, the engine present, and no encoder for it in the engine or in an
+/// installed FFmpeg.
+fn apple_target(ctx: &Context) -> Option<String> {
+    let to = ctx.target()?;
+    let engine = media_engine()?;
+    (super::media::VIDEO_WRITES.contains(&to.as_str())
+        && super::system_media_available()
+        && !engine_or_ffmpeg_outputs(&engine).contains(&to.as_str()))
+    .then_some(to)
+}
+
+/// Cut into MP4, MOV or M4V parts with Apple's converter, which trims on time
+/// and re-encodes only as its size preset needs. A WebM, MKV or AVI is first
+/// copied by the engine to a temporary Motion JPEG movie that Apple's converter
+/// opens. `quality`, `video_bitrate` and settings the engine applies to
+/// a source Apple opens itself are refused: they cannot be honoured here.
+fn split_with_apple(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> Result<(), Error> {
+    let length = super::media::segment(ctx)?;
+    let o = ctx.options();
+    if o.start.is_some() || o.end.is_some() {
+        return Err(Error::InvalidOptions(
+            "Splitting uses the whole video.".into(),
+        ));
+    }
+    if o.quality.is_some() || o.video_bitrate.is_some() {
+        return Err(Error::CodecUnavailable(format!(
+            "This computer saves {} with Apple's video converter, which has no quality or bitrate setting. Choose a size preset instead, save as WebM or MKV, or install FFmpeg.",
+            to.to_uppercase()
+        )));
+    }
+    let engine_settings = o.crop.is_some()
+        || o.rotate.is_some()
+        || o.flip.is_some()
+        || o.fps.is_some()
+        || o.mute == Some(true)
+        || o.aspect.is_some();
+    let preset = super::media::preset(o.preset.as_deref(), to)?;
+    let total = ctx.inputs().len();
+    for (i, input) in ctx.inputs().iter().enumerate() {
+        ctx.cancel.check()?;
+        ctx.step("encoding", i, total);
+        let format = super::detect_format(input)?;
+        let apple_reads = super::media::VIDEO_READS.contains(&format.as_str());
+        if apple_reads && engine_settings {
+            return Err(Error::CodecUnavailable(format!(
+                "This computer saves {} with Apple's video converter, which can't apply crop, rotate, flip, shape, frame rate or mute to {}. Save as WebM or MKV to use them, or turn them off.",
+                to.to_uppercase(),
+                display_name(input)
+            )));
+        }
+        let copy = if apple_reads {
+            None
+        } else {
+            Some(movie_for_apple(ctx, input)?)
+        };
+        let read = copy.as_ref().map_or(input.as_path(), |c| c.path());
+        let seconds = super::media::mp4_info(read)
+            .map_err(|_| Error::InvalidOutput)?
+            .seconds;
+        if seconds <= 0.0 {
+            return Err(Error::InvalidInput(format!(
+                "{} doesn't say how long it is, so it can't be split.",
+                display_name(input)
+            )));
+        }
+        let parts = ((seconds - 0.1) / length).ceil().max(1.0) as u32;
+        if parts > 500 {
+            return Err(Error::InvalidOptions(
+                "That would make more than 500 parts. Choose longer parts.".into(),
+            ));
+        }
+        let folder = ctx.stage_directory(input)?;
+        for n in 0..parts {
+            ctx.cancel.check()?;
+            let part = super::media::avconvert_range(
+                ctx,
+                read,
+                preset,
+                to,
+                Some(f64::from(n) * length),
+                Some(length),
+            )?;
+            let info = super::media::mp4_info(part.path()).map_err(|_| Error::InvalidOutput)?;
+            if info.seconds <= 0.0 {
+                return Err(Error::InvalidOutput);
+            }
+            let path = folder
+                .path()
+                .join(format!("{} part {:03}.{to}", stem(input), n + 1));
+            part.persist(&path).map_err(|e| Error::Io(e.error))?;
+        }
+        drop(copy);
+        ctx.publish_directory(done, folder, input, &format!("{} parts", stem(input)))?;
+    }
+    ctx.step("encoding", total, total);
+    Ok(())
+}
+
 pub(super) struct Clip {
     pub(super) seconds: f64,
     pub(super) width: u32,
@@ -885,7 +1112,14 @@ pub(super) fn clip(input: &Path, shown: &Path) -> Result<Clip, Error> {
 /// Join videos end to end. Each is fitted into the first one's frame, with
 /// bars where the shape differs, and everything is re-encoded.
 pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
-    let to = join_target(ctx)?;
+    // MP4, MOV or M4V on a Mac with no H.264 encoder besides Apple's: the
+    // engine joins to a temporary Motion JPEG movie and Apple's converter
+    // saves it. Only videos the engine itself opens can be joined that way.
+    let apple = apple_target(ctx);
+    let to = match &apple {
+        Some(to) => to.clone(),
+        None => join_target(ctx)?,
+    };
     let inputs = ctx.inputs();
     if !(2..=50).contains(&inputs.len()) {
         return Err(Error::InvalidInput("Choose 2 to 50 videos to join.".into()));
@@ -894,9 +1128,42 @@ pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
     if o.start.is_some() || o.end.is_some() {
         return Err(Error::InvalidOptions("Joining uses whole videos.".into()));
     }
-    let plan = plan(o.preset.as_deref(), o.quality.as_deref())?;
     let paths: Vec<&Path> = inputs.iter().map(|i| i.as_path()).collect();
-    let job = job(ctx, &paths, Some(&to))?;
+    let (plan, job) = if apple.is_some() {
+        if o.quality.is_some() || o.video_bitrate.is_some() {
+            return Err(Error::CodecUnavailable(format!(
+                "This computer saves {} with Apple's video converter, which has no quality or bitrate setting. Choose a size preset instead, save as WebM or MKV, or install FFmpeg.",
+                to.to_uppercase()
+            )));
+        }
+        let engine = media_engine().ok_or_else(|| {
+            Error::CodecUnavailable(
+                "This needs Filewirl's media engine, which isn't installed.".into(),
+            )
+        })?;
+        let job = Job::bundled(engine, &paths);
+        for input in &paths {
+            if let Some(codec) = missing_codecs(input, &engine_decoders(&job.program), true).first()
+            {
+                return Err(Error::CodecUnavailable(format!(
+                    "{} uses {}, which Filewirl's open media engine can't decode, and joining videos needs to decode them: Apple's converter can only convert one file at a time. Install FFmpeg (for example `brew install ffmpeg`) to join it, or join videos saved as WebM or MKV.",
+                    display_name(input),
+                    system_video::codec_name(codec)
+                )));
+            }
+        }
+        let plan = Plan {
+            height: apple_prescale(o.preset.as_deref()),
+            quality: Quality::Balanced,
+        };
+        super::media::preset(o.preset.as_deref(), &to)?;
+        (plan, job)
+    } else {
+        (
+            plan(o.preset.as_deref(), o.quality.as_deref())?,
+            job(ctx, &paths, Some(&to))?,
+        )
+    };
     let clips = job
         .reads
         .iter()
@@ -950,25 +1217,80 @@ pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
         options.extend(["-map".into(), "[a]".into()]);
     }
     options.extend(["-map_metadata", "-1"].map(String::from));
-    options.extend(encoder_args(ctx, &job.encoders, &to, &plan, height)?);
-    options.extend(["-f".into(), container(&to).into()]);
+    if apple.is_some() {
+        options.extend(
+            [
+                "-c:v",
+                "mjpeg",
+                "-q:v",
+                "3",
+                "-pix_fmt",
+                "yuvj420p",
+                "-c:a",
+                "pcm_s16le",
+                "-f",
+                "mov",
+            ]
+            .map(String::from),
+        );
+    } else {
+        options.extend(encoder_args(ctx, &job.encoders, &to, &plan, height)?);
+        options.extend(["-f".into(), container(&to).into()]);
+    }
     let sources: Vec<(Vec<String>, &Path)> = job
         .reads
         .iter()
         .map(|i| (Vec::new(), i.as_path()))
         .collect();
-    let staged = ctx.stage(&inputs[0])?;
     let seconds = clips.iter().map(|c| c.seconds).sum();
-    encode(
-        ctx,
-        &job,
-        &inputs[0],
-        &sources,
-        &options,
-        staged.path(),
-        seconds,
-    )?;
-    verify(ctx, staged.path(), &to)?;
+    let staged = if apple.is_some() {
+        let directory = std::fs::canonicalize(ctx.directory(&inputs[0])?)?;
+        let shown = f64::from(width) * f64::from(height);
+        let need = (seconds * (shown * fps * 0.4 + 200_000.0)) as u64;
+        if let Some(free) = crate::resources::free_space(&directory)
+            && free < need.saturating_add(1 << 30)
+        {
+            return Err(Error::InvalidInput(format!(
+                "Joining needs about {} MB of free space for a temporary copy, and only {} MB is free in the destination folder. Free some space or save to another folder.",
+                need / 1_000_000,
+                free / 1_000_000
+            )));
+        }
+        let copy = tempfile::Builder::new()
+            .prefix(".filewirl-")
+            .suffix(".mov")
+            .tempfile_in(&directory)?;
+        encode(
+            ctx,
+            &job,
+            &inputs[0],
+            &sources,
+            &options,
+            copy.path(),
+            seconds,
+        )?;
+        let preset = super::media::preset(o.preset.as_deref(), &to)?;
+        let made = super::media::avconvert_range(ctx, copy.path(), preset, &to, None, None)?;
+        drop(copy);
+        made
+    } else {
+        let staged = ctx.stage(&inputs[0])?;
+        encode(
+            ctx,
+            &job,
+            &inputs[0],
+            &sources,
+            &options,
+            staged.path(),
+            seconds,
+        )?;
+        staged
+    };
+    if apple.is_none() {
+        verify(ctx, staged.path(), &to)?;
+    } else if super::media::mp4_info(staged.path()).map_or(true, |i| i.seconds <= 0.0) {
+        return Err(Error::InvalidOutput);
+    }
     let name = o
         .name
         .clone()
@@ -1319,6 +1641,22 @@ mod tests {
             ))
             .is_err()
         );
+    }
+
+    #[test]
+    fn apple_route_reduces_big_pictures_only_when_the_preset_allows_it() {
+        assert_eq!(apple_prescale(None), Some(1080));
+        assert_eq!(apple_prescale(Some("720p")), Some(1080));
+        for keep in ["best", "2160p", "4k", "hevc-best", "hevc-2160p", "prores"] {
+            assert_eq!(apple_prescale(Some(keep)), None, "{keep}");
+        }
+        // About 0.27 bytes a pixel measured; the guard asks for 0.4 plus sound.
+        let one_minute_1080p = movie_for_apple_bytes(60.0, 1080, 30.0);
+        assert!(
+            (1_000_000_000..2_000_000_000).contains(&one_minute_1080p),
+            "{one_minute_1080p}"
+        );
+        assert!(movie_for_apple_bytes(60.0, 360, 30.0) < one_minute_1080p / 8);
     }
 
     fn encoder_args_for_test(to: &str) -> Vec<String> {

@@ -41,6 +41,7 @@ jobs:
       - run: node scripts/check-site-discovery.mjs
       - run: node scripts/check-seo.mjs
       - run: node scripts/check-site-domain.mjs
+      - run: node website/scripts/seo-validate.mjs
       - name: Install browser test tooling
         run: npm ci --prefix website --ignore-scripts --no-audit --no-fund
       - name: Install Chromium

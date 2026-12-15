@@ -27,7 +27,8 @@ Checks (all part of `.github/workflows/website.yml`):
 - `node scripts/check-site-discovery.mjs`: canonical, robots, JSON-LD, sitemap, `llms.txt`, preview builds, title and description limits.
 - `node scripts/check-seo.mjs`: page text and structure: heading order, image alt text and dimensions, internal links, orphan and copied-text detection, no hreflang, crawl rules.
 - `node scripts/check-site-domain.mjs`: builds the site for the default and the `filewirl.app` addresses (see [domain-migration.md](domain-migration.md)).
-- `npm test` in `website/`: Playwright and axe on every page, the late-release-data layout-shift check, and `scripts/analytics-check.mjs` (GA4 loads only after Accept, never for No thanks or Do Not Track, under the real CSP), including every task page on a phone and a desktop, with no console errors or failed requests.
+- `node website/scripts/seo-validate.mjs`: title and description limits, JSON-LD `@id` references, schema properties, sitemap, robots, `llms.txt`, noindex 404 page, Open Graph image size.
+- `npm test` in `website/`: Playwright and axe on every page, `scripts/failure-check.mjs` (broken, malformed, slow or tampered release data, unknown paths), the late-release-data layout-shift check, and `scripts/analytics-check.mjs` (GA4 loads only after Accept, never for No thanks or Do Not Track, under the real CSP), including every task page on a phone and a desktop, with no console errors or failed requests.
 
 ## Performance
 
@@ -77,3 +78,7 @@ Refinements on top of that design are deliberately small: type is about 7% small
 ## Release synchronisation
 
 `.github/workflows/website-release-sync.yml` runs `scripts/make-downloads-json.py <tag>` when a release is published (or by hand with a tag). It rewrites `website/downloads.json`, `website/install.sh` and the install commands in the README and install guide from the release's own asset digests and commits them. Drafts and releases missing an installer for any system make the script fail, so nothing is committed and the page keeps its last known-good data. Pre-releases are marked `development` in the data.
+
+## Release-gate audits (manual, not in CI)
+
+`website/scripts/website-audit.mjs` (Chromium, Firefox, WebKit, eight widths: overflow, clipped or overlapping text, console and network errors, links and anchors, tab order and focus rings, reduced motion), `axe-audit.mjs` and `lighthouse-audit.mjs` run against a production build served like the hosting (`site-server.mjs`). Results, limits and commands: [website-audit-v1.md](website-audit-v1.md). The 404 page is `website/404.html`; the build copies it and the host serves it with status 404 for unknown paths.

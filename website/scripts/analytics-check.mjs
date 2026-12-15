@@ -3,7 +3,13 @@
 // real headers from vercel.json, and proves: nothing reaches Google before
 // "Accept analytics", "No thanks" and Do Not Track keep it that way, and the
 // content security policy lets the accepted tag load without violations.
-// Google is never contacted: its hosts are intercepted inside the browser.
+// Withdrawing consent must delete the _ga cookies and stop every later hit.
+// Google is never contacted: its hosts are intercepted inside the browser and
+// the tag is replaced by a stand-in that does what Google documents gtag.js
+// to do (set _ga / _ga_<ID> on "config", send a hit on each event, and send
+// nothing when window["ga-disable-<ID>"] is true). So this proves that the
+// site sets Google's documented switch and deletes the cookies, not what
+// Google's real script does with it.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
@@ -44,6 +50,24 @@ const build = (name, env) => {
   });
   return out;
 };
+const standIn = `
+(() => {
+  window.__standIn = true;
+  const id = new URL(document.currentScript.src).searchParams.get("id");
+  const off = () => window["ga-disable-" + id] === true;
+  const handle = (a) => {
+    if (a[0] === "config" && !off()) {
+      document.cookie = "_ga=GA1.1.111.222; path=/; max-age=63072000" + (location.hostname.includes(".") && !/^[\\d.]+$/.test(location.hostname) ? "; domain=" + location.hostname.split(".").slice(-2).join(".") : "");
+      document.cookie = "_ga_" + id.slice(2) + "=GS2.1.s1; path=/; max-age=63072000";
+      document.cookie = "unrelated=keep; path=/";
+    }
+    if (a[0] === "event" && !off()) fetch("https://www.google-analytics.com/g/collect?en=" + a[1], { mode: "no-cors" }).catch(() => {});
+  };
+  const q = window.dataLayer;
+  const old = q.push.bind(q);
+  q.push = (...args) => { args.forEach(handle); return old(...args); };
+  q.slice().forEach(handle);
+})();`;
 const googleHost = /(googletagmanager|google-analytics|analytics\.google)\.com/;
 const servers = [];
 let browser;
@@ -61,8 +85,9 @@ try {
     const google = [];
     const violations = [];
     await context.route(googleHost, (route) => {
-      google.push(route.request().url());
-      route.fulfill({ status: 200, contentType: "text/javascript", body: "" });
+      const url = route.request().url();
+      google.push(url);
+      route.fulfill({ status: 200, contentType: "text/javascript", body: url.includes("/gtag/js") ? standIn : "" });
     });
     const page = await context.newPage();
     await page.addInitScript(() => {
@@ -124,7 +149,85 @@ try {
     // 5. Changing your mind: the footer link asks again and stores nothing new until chosen.
     await v.page.getByRole("button", { name: "Analytics choice" }).click();
     await banner(v.page).waitFor();
+    assert.equal(await v.page.evaluate(() => localStorage.getItem("filewirl-analytics")), "granted", "reopening alone changes nothing");
     await v.context.close();
+  }
+
+  // 5b. Withdrawing: cookies are deleted, no later hit is sent, in this tab and another.
+  {
+    const v = await visit(on.base);
+    await v.page.getByRole("button", { name: "Accept analytics" }).click();
+    await v.page.waitForFunction(() => window.__standIn === true);
+    const names = async (page) => (await page.evaluate(() => document.cookie)).split(";").map((c) => c.split("=")[0].trim()).filter(Boolean).sort();
+    assert.deepEqual(await names(v.page), ["_ga", "_ga_TEST123456", "unrelated"], "stand-in tag set the Google cookies");
+    const other = await v.context.newPage();
+    await other.goto(on.base + "/download", { waitUntil: "networkidle" });
+    // Fire an event while granted: a hit is sent.
+    const hits = () => v.google.filter((u) => u.includes("google-analytics.com/g/collect")).length;
+    await v.page.evaluate(() => window.gtag("event", "download_click", { os: "macos" }));
+    await v.page.waitForTimeout(200);
+    assert.equal(hits(), 1, "a granted event sends one hit");
+    // Withdraw through the footer: reopen, then No thanks.
+    await v.page.getByRole("button", { name: "Analytics choice" }).click();
+    await v.page.getByRole("button", { name: "No thanks" }).click();
+    await v.page.waitForTimeout(800);
+    assert.deepEqual(await names(v.page), ["unrelated"], "_ga and _ga_<ID> deleted, other cookies untouched");
+    assert.equal(await v.page.evaluate((id) => window["ga-disable-" + id], "G-TEST123456"), true);
+    assert.equal(await v.page.evaluate(() => localStorage.getItem("filewirl-analytics")), "denied");
+    await v.page.evaluate(() => window.gtag?.("event", "download_click", { os: "macos" }));
+    await v.page.click("body", { position: { x: 5, y: 5 } }).catch(() => {});
+    await v.page.waitForTimeout(200);
+    assert.equal(hits(), 1, "no hit after withdrawal");
+    // The other tab learns about it through the storage event.
+    await other.waitForTimeout(800);
+    assert.deepEqual(await names(other), ["unrelated"], "other tab's cookies deleted too");
+    assert.equal(await other.evaluate((id) => window["ga-disable-" + id], "G-TEST123456"), true, "other tab disabled");
+    // A later visit stays silent and leaves no Google cookie.
+    const before = v.google.length;
+    await v.page.goto(on.base + "/features", { waitUntil: "networkidle" });
+    assert.equal(v.google.length, before, "no request to Google after withdrawal");
+    assert.deepEqual(await names(v.page), ["unrelated"]);
+    assert.equal(await banner(v.page).count(), 0);
+    assert.deepEqual(v.errors, []);
+    // Grant again after withdrawing: works and sets cookies once more.
+    await v.page.getByRole("button", { name: "Analytics choice" }).click();
+    await v.page.getByRole("button", { name: "Accept analytics" }).click();
+    await v.page.waitForFunction(() => document.cookie.includes("_ga="));
+    assert((await names(v.page)).includes("_ga"), "re-granting restores the tag");
+    await v.context.close();
+  }
+
+  // 5c. Cookies left from an earlier visit are removed when the choice is "denied" or DNT is on.
+  for (const mode of ["denied", "dnt"]) {
+    const v = await visit(on.base, mode === "dnt" ? { dnt: true } : { storage: ["filewirl-analytics", "denied"] });
+    await v.context.addCookies([
+      { name: "_ga", value: "GA1.1.1.1", url: on.base },
+      { name: "_ga_TEST123456", value: "GS2.1.s1", url: on.base },
+    ]);
+    await v.page.reload({ waitUntil: "networkidle" });
+    const left = (await v.context.cookies()).map((c) => c.name);
+    assert.deepEqual(left, [], `${mode}: stale Google cookies removed on load`);
+    assert.deepEqual(v.google, []);
+    await v.context.close();
+  }
+
+  // 5d. A tag that set its cookie on the parent domain (as gtag does on a custom domain) is cleaned too.
+  {
+    const hostBrowser = await chromium.launch({ args: ["--host-resolver-rules=MAP *.filewirl.test 127.0.0.1"] });
+    const context = await hostBrowser.newContext();
+    await context.route(googleHost, (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: route.request().url().includes("/gtag/js") ? standIn : "" }));
+    const page = await context.newPage();
+    const port = new URL(on.base).port;
+    await page.goto(`http://www.filewirl.test:${port}/`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Accept analytics" }).click();
+    await page.waitForFunction(() => window.__standIn === true);
+    const domains = (await context.cookies()).filter((c) => c.name === "_ga").map((c) => c.domain);
+    assert(domains.some((d) => d.replace(/^\./, "") === "filewirl.test"), `stand-in set _ga on the parent domain (${domains})`);
+    await page.getByRole("button", { name: "Analytics choice" }).click();
+    await page.getByRole("button", { name: "No thanks" }).click();
+    await page.waitForTimeout(800);
+    assert.deepEqual((await context.cookies()).map((c) => c.name).filter((n) => n.startsWith("_ga")), [], "parent-domain Google cookies deleted");
+    await hostBrowser.close();
   }
 
   // 6. Do Not Track counts as no: no banner, no footer link, no Google.
@@ -143,7 +246,7 @@ try {
     await v.context.close();
   }
 
-  console.log("Analytics: no Google request before Accept; No thanks and Do Not Track stay silent; the accepted tag loads under the real CSP; default build has no analytics.");
+  console.log("Analytics: no Google request before Accept; No thanks and Do Not Track stay silent; the accepted tag loads under the real CSP; withdrawing deletes _ga and _ga_<ID> (host and parent domain, every tab) and stops hits; default build has no analytics.");
 } finally {
   await browser?.close();
   for (const s of servers) s.close();

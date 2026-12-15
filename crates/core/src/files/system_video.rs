@@ -759,8 +759,8 @@ pub fn media_codecs(engine: Option<&Path>) -> Vec<CodecSupport> {
 }
 
 /// A sentence for a person whose file uses a codec this computer cannot open.
-pub(crate) fn cannot_open(input: &Path, codec: &str) -> String {
-    let name = match codec {
+pub(crate) fn codec_name(codec: &str) -> &str {
+    match codec {
         "h264" => "H.264",
         "hevc" => "HEVC",
         "aac" => "AAC",
@@ -768,7 +768,11 @@ pub(crate) fn cannot_open(input: &Path, codec: &str) -> String {
         "prores" => "ProRes",
         "av1" => "AV1",
         other => other,
-    };
+    }
+}
+
+pub(crate) fn cannot_open(input: &Path, codec: &str) -> String {
+    let name = codec_name(codec);
     let help = if cfg!(windows) {
         if codec == "hevc" {
             "Install Microsoft's \"HEVC Video Extensions\" from the Microsoft Store, or install FFmpeg (for example `winget install ffmpeg`), and Filewirl will use it."

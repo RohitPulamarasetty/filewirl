@@ -191,7 +191,7 @@
                   class="sample-file"
                   id="sample-file"
                   type="button"
-                  aria-label="Try the sample PNG. Drag it onto the wheel, or press Enter to choose an action."
+                  aria-describedby="sample-hint"
                 >
                   <span class="file-face"
                     ><svg
@@ -216,6 +216,7 @@
                   ><span class="file-size" id="source-size"
                     >Sample image</span
                   ></button
+                ><span class="visually-hidden" id="sample-hint">Drag it onto the wheel, or press Enter to choose an action.</span
                 ><span class="drag-caption">Drag to the wheel</span>
               </div>
               <div
@@ -295,7 +296,7 @@
                   class="wheel-action action-pdf"
                   data-action="pdf"
                   type="button"
-                  aria-label="Make a one-page A4 PDF from the sample"
+                  aria-label="Make PDF, a one-page A4 PDF from the sample"
                 >
                   <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <path d="M5 3h9l5 5v13H5V3Z" />
