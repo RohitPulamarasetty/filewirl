@@ -1,7 +1,7 @@
 #!/bin/sh
 # Filewirl installer for macOS and 64-bit x86 Linux.
 #
-# Run it with the command on https://filewirl.vercel.app/download, which checks
+# Run it with the command on https://filewirl.app/download, which checks
 # this file against its published SHA-256 before running it.
 #
 # What it does: downloads one release package from GitHub, checks it against the
@@ -32,7 +32,7 @@ APPIMAGE="Filewirl.Studio_0.7.0_amd64.AppImage"
 APPIMAGE_SHA256="00fb87ab03ad5f23fa2b6261feb4eb07e88581be05fb965cfb99a2b6a63a2738"
 
 BASE="https://github.com/RohitPulamarasetty/filewirl/releases/download/v${VERSION}"
-PAGE="https://filewirl.vercel.app/download"
+PAGE="https://filewirl.app/download"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'Filewirl installer: %s\n' "$*" >&2; exit 1; }

@@ -19,9 +19,9 @@
 </p>
 
 <p align="center">
-  <a href="https://filewirl.vercel.app/">Website</a> ·
-  <a href="https://filewirl.vercel.app/download">Download</a> ·
-  <a href="https://filewirl.vercel.app/features">Features</a> ·
+  <a href="https://filewirl.app/">Website</a> ·
+  <a href="https://filewirl.app/download">Download</a> ·
+  <a href="https://filewirl.app/features">Features</a> ·
   <a href="docs/development.md">Documentation</a> ·
   <a href="https://github.com/RohitPulamarasetty/filewirl/issues/new/choose">Report an issue</a>
 </p>
@@ -62,7 +62,7 @@ I wanted one lightweight app that brings everyday file tools together, works ent
 | Data and text | JSON, YAML, TOML and XML conversion and formatting, text encodings |
 | File utilities | Checksums, duplicates, compare, batch rename, split and join, QR codes |
 
-Audio and video formats depend on the build and the operating system. The [feature catalogue](https://filewirl.vercel.app/features) lists the tools, and the [capability matrix](docs/capability-matrix.md) says what has been verified.
+Audio and video formats depend on the build and the operating system. The [feature catalogue](https://filewirl.app/features) lists the tools, and the [capability matrix](docs/capability-matrix.md) says what has been verified.
 
 ## Why it's different
 
@@ -88,7 +88,7 @@ Audio and video formats depend on the build and the operating system. The [featu
 
 ## Download
 
-Filewirl 0.7.0 is a preview for all three systems: [download it from the website](https://filewirl.vercel.app/download), which picks the right file for your computer, or take a file straight from the [release](https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.7.0). Checksums are in `SHA256SUMS.txt` beside the files.
+Filewirl 0.7.0 is a preview for all three systems: [download it from the website](https://filewirl.app/download), which picks the right file for your computer, or take a file straight from the [release](https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.7.0). Checksums are in `SHA256SUMS.txt` beside the files.
 
 | System | Needs | File |
 | --- | --- | --- |
@@ -102,7 +102,7 @@ macOS (Terminal):
 
 <!-- install:macos -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.vercel.app/install.sh && echo "43c51cdfa4077181e1480c542a34ab6e1e88208ee95bd7ad13bf05f6a83ff580  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "01d72d0e937c525f0354d7d50840e4e85cd2b8cb1a9e07a43d0f70f1e5617dd6  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 
@@ -118,7 +118,7 @@ Linux (x86-64):
 
 <!-- install:linux -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.vercel.app/install.sh && echo "43c51cdfa4077181e1480c542a34ab6e1e88208ee95bd7ad13bf05f6a83ff580  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "01d72d0e937c525f0354d7d50840e4e85cd2b8cb1a9e07a43d0f70f1e5617dd6  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 
@@ -207,4 +207,4 @@ Filewirl's own code is [Apache-2.0](LICENSE). Bundled projects, including FFmpeg
 
 ## Creator
 
-Created by [Rohit Kumar Pulamarasetty](https://github.com/RohitPulamarasetty) ([about](https://filewirl.vercel.app/about#creator)). If something breaks or feels awkward, please say so.
+Created by [Rohit Kumar Pulamarasetty](https://github.com/RohitPulamarasetty) ([about](https://filewirl.app/about#creator)). If something breaks or feels awkward, please say so.

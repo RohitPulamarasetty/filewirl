@@ -57,7 +57,7 @@ jobs:
         run: |
           want="${TAG#v}"
           for i in $(seq 1 40); do
-            live=$(curl -fsSL "https://filewirl.vercel.app/downloads.json?c=$i" | python3 -c 'import json,sys; print(json.load(sys.stdin)["platforms"][0]["artifacts"][0]["version"])' || true)
+            live=$(curl -fsSL "https://filewirl.app/downloads.json?c=$i" | python3 -c 'import json,sys; print(json.load(sys.stdin)["platforms"][0]["artifacts"][0]["version"])' || true)
             [ "$live" = "$want" ] && break
             sleep 30
           done

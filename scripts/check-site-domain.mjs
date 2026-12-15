@@ -14,7 +14,10 @@ const root = resolve(import.meta.dirname, "..");
 const web = join(root, "website");
 const config = JSON.parse(await readFile(join(web, "site-config.json"), "utf8"));
 const defaultOrigin = new URL(config.origin).origin;
-const newOrigin = "https://filewirl.app";
+// The configured production origin must be filewirl.app; SITE_URL is exercised
+// with a different https host to prove the setting, not the file, decides.
+assert.equal(defaultOrigin, "https://filewirl.app", "site-config.json must name the production domain");
+const newOrigin = "https://staging.example.org";
 const { guides } = JSON.parse(await readFile(join(web, "guides.json"), "utf8"));
 const pages = [
   ["index.html", "/"],
@@ -111,7 +114,7 @@ async function verify(output, origin, { production, otherOrigin }) {
 }
 
 try {
-  // 1. The default build keeps working for the current host.
+  // 1. The default build names the production domain.
   const standard = build("default", {});
   await verify(standard, defaultOrigin, { production: true, otherOrigin: newOrigin });
   for (const [file] of pages) {
@@ -119,8 +122,8 @@ try {
     assert(!html.includes("google-site-verification") && !html.includes("ga-measurement-id") && !html.includes("analytics.js"), `${file}: optional settings leaked into the default build`);
   }
 
-  // 2. The new domain, with Search Console and GA4 settings, from environment variables only.
-  const moved = build("filewirl-app", { SITE_URL: `${newOrigin}/`, GOOGLE_SITE_VERIFICATION: token, GA_MEASUREMENT_ID: analytics });
+  // 2. Another domain, with Search Console and GA4 settings, from environment variables only.
+  const moved = build("alternate-domain", { SITE_URL: `${newOrigin}/`, GOOGLE_SITE_VERIFICATION: token, GA_MEASUREMENT_ID: analytics });
   await verify(moved, newOrigin, { production: true, otherOrigin: defaultOrigin });
   for (const [file] of pages) {
     const html = await text(moved, file);
@@ -131,8 +134,8 @@ try {
   // A path or query on SITE_URL is ignored: only the origin is used.
   const trimmed = build("with-path", { SITE_URL: `${newOrigin}/some/path?x=1` });
   assert((await text(trimmed, "index.html")).includes(`<link rel="canonical" href="${newOrigin}/" />`));
-  // What is deliberately left on the old domain is limited to the install
-  // commands (see docs/domain-migration.md, step 4), never a page or its metadata.
+  // What stays on the production domain is limited to the install commands
+  // (they carry a pinned script digest), never a page or its metadata.
   const leftovers = [];
   const walk = async (dir) => {
     for (const entry of await readdir(join(moved, dir), { withFileTypes: true })) {

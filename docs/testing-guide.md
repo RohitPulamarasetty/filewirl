@@ -6,7 +6,7 @@ we learn how it went is the short form at the end.
 
 ## Install
 
-1. Open <https://filewirl.vercel.app/download>. It suggests the right file for your computer.
+1. Open <https://filewirl.app/download>. It suggests the right file for your computer.
 2. Download and open it. Steps for each system, and why the system may ask for approval the first time, are in [installation](installation.md).
 3. These previews are not yet signed with a paid certificate, so those warnings are expected. They are why this is a preview.
 
