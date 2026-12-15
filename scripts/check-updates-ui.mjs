@@ -222,7 +222,7 @@ try {
     await pane(page).getByRole("button", { name: "Check for updates", exact: true }).click();
     await pane(page).getByRole("button", { name: "Download update", exact: true }).click();
     await pane(page).getByRole("progressbar", { name: "Download progress" }).waitFor();
-    await pane(page).getByText("10.0 MB of 40.0 MB").waitFor();
+    await pane(page).getByText("10.5 MB of 41.9 MB").waitFor();
     await axe(page, "Settings while downloading");
     await pane(page).getByText("Version 0.2.0 is downloaded and verified.").waitFor();
     assert.equal(await pane(page).getByRole("progressbar").count(), 0);

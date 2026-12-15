@@ -58,7 +58,7 @@
 
   const iconFor = (id: string) => toolRegistry.find((t) => t.id === id)?.icon ?? (id === "all" ? "adjust" : "convert");
   const size = (bytes: number) =>
-    bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
+    bytes < 1000 ? `${bytes} B` : bytes < 1_000_000 ? `${(bytes / 1000).toFixed(1)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
   const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
   const day = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" });
   function dayLabel(ms: number) {
