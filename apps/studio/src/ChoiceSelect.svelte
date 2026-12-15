@@ -35,6 +35,17 @@
   } = $props();
   const id = $props.id();
   let root: HTMLDivElement, trigger: HTMLButtonElement;
+  let popup = $state<HTMLDivElement>();
+  let anchor = { top: 0, left: 0 };
+  /** Moves the list to the app root. A parent with backdrop-filter, transform or
+   *  filter (the top bar has one) becomes the containing block of position: fixed
+   *  in WebKit and Firefox, which would shift the list away from its control. */
+  function portal(node: HTMLElement) {
+    (document.querySelector(".studio") ?? document.body).appendChild(node);
+    return { destroy: () => node.remove() };
+  }
+  const inside = (target: EventTarget | null) =>
+    target instanceof Node && (root.contains(target) || !!popup?.contains(target));
   let search = $state<HTMLInputElement>();
   let open = $state(false),
     query = $state(""),
@@ -66,6 +77,7 @@
     if (disabled) return;
     query = "";
     const box = trigger.getBoundingClientRect();
+    anchor = { top: box.top, left: box.left };
     width = Math.min(Math.max(box.width, 200), innerWidth - 24);
     left = Math.max(12, Math.min(box.left, innerWidth - width - 12));
     const below = innerHeight - box.bottom - 12;
@@ -168,14 +180,26 @@
   }
   onMount(() => {
     const outside = (e: PointerEvent) => {
-      if (open && !root.contains(e.target as Node)) open = false;
+      if (open && !inside(e.target)) open = false;
     };
     const resize = () => (open = false);
+    // The list is fixed to the window; if the page (or any panel) scrolls under
+    // it, it would be left floating over the wrong place, so it closes, as a
+    // native menu does. Scrolling the list itself is fine.
+    const scrolled = (e: Event) => {
+      if (!open || inside(e.target)) return;
+      // Only when the control itself has moved: a scroll that leaves it in place
+      // (such as the browser revealing the highlighted option) changes nothing.
+      const r = trigger.getBoundingClientRect();
+      if (Math.abs(r.top - anchor.top) > 1 || Math.abs(r.left - anchor.left) > 1) open = false;
+    };
     window.addEventListener("pointerdown", outside);
     window.addEventListener("resize", resize);
+    window.addEventListener("scroll", scrolled, true);
     return () => {
       window.removeEventListener("pointerdown", outside);
       window.removeEventListener("resize", resize);
+      window.removeEventListener("scroll", scrolled, true);
       clearTimeout(timer);
     };
   });
@@ -211,6 +235,8 @@
   </button>
   {#if open}<div
       class="choice-popup"
+      bind:this={popup}
+      use:portal
       style={`left:${left}px;top:${top}px;width:${width}px;max-height:${height}px`}
     >
       {#if searchable}<input
