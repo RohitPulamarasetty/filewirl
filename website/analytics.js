@@ -6,6 +6,8 @@
 // denied, and deletes the _ga and _ga_<ID> cookies from this site, in every
 // open tab. Cookies Google may have set on other domains are not ours to read.
 // Events: page_view, download_click {os}, install_command_copy {os}.
+// Checking the setup: open any page with ?ga_debug=1 after accepting; hits then
+// carry debug_mode, so they appear in GA4 > Admin > DebugView within seconds.
 // No file names, contents or paths are ever sent; the site never sees them.
 (() => {
   if (window.__filewirlAnalytics) return;
@@ -54,6 +56,13 @@
 
   const osOf = (text) =>
     /\.(dmg|app\.tar\.gz)\b|macos/i.test(text) ? "macos" : /\.(exe|msi)\b|windows|powershell/i.test(text) ? "windows" : /\.(deb|rpm|appimage)\b|linux/i.test(text) ? "linux" : "other";
+  // ?ga_debug=1 marks this tab's hits for GA4 DebugView. Consent still applies.
+  const debug = /[?&]ga_debug=1\b/.test(location.search);
+  const options = () => ({
+    allow_google_signals: false,
+    allow_ad_personalization_signals: false,
+    ...(debug ? { debug_mode: true } : {}),
+  });
   let loaded = false;
   const send = (name, params) => {
     if (loaded && window.gtag) window.gtag("event", name, params);
@@ -65,7 +74,7 @@
     if (window.gtag) {
       // The tag was loaded earlier in this page and then withdrawn: resume it.
       window.gtag("consent", "update", { analytics_storage: "granted" });
-      window.gtag("config", id, { allow_google_signals: false, allow_ad_personalization_signals: false });
+      window.gtag("config", id, options());
       return;
     }
     window.dataLayer = window.dataLayer || [];
@@ -73,7 +82,7 @@
       window.dataLayer.push(arguments);
     };
     window.gtag("js", new Date());
-    window.gtag("config", id, { allow_google_signals: false, allow_ad_personalization_signals: false });
+    window.gtag("config", id, options());
     const s = document.createElement("script");
     s.async = true;
     s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`;
@@ -128,6 +137,14 @@
       banner?.querySelector("button")?.focus();
     });
     if (!refused) footer.append(reopen);
+    else {
+      // Say why nothing is measured, so an owner testing from a browser that
+      // sends Do Not Track or Global Privacy Control is not left guessing.
+      const note = document.createElement("span");
+      note.className = "analytics-note";
+      note.textContent = "Analytics off: your browser asks sites not to track you.";
+      footer.append(note);
+    }
   }
   // A choice made in another tab applies here at once.
   addEventListener("storage", (e) => {

@@ -82,3 +82,18 @@ Refinements on top of that design are deliberately small: type is about 7% small
 ## Release-gate audits (manual, not in CI)
 
 `website/scripts/website-audit.mjs` (Chromium, Firefox, WebKit, eight widths: overflow, clipped or overlapping text, console and network errors, links and anchors, tab order and focus rings, reduced motion), `axe-audit.mjs` and `lighthouse-audit.mjs` run against a production build served like the hosting (`site-server.mjs`). Results, limits and commands: [website-audit-v1.md](website-audit-v1.md). The 404 page is `website/404.html`; the build copies it and the host serves it with status 404 for unknown paths.
+
+## Checking Analytics on the deployed site
+
+`node website/scripts/live-check.mjs https://filewirl.app --analytics` loads the real site in Chromium with real Google endpoints, and checks that nothing reaches Google before Accept, that `gtag.js` and one `page_view` hit (HTTP 204) follow Accept, and that withdrawing clears the `_ga` cookies and stops hits. It sends a few real page views to the property, so run it sparingly.
+
+Reasons a working setup can still look empty in GA4:
+
+- **Consent.** Only visitors who press Accept are counted. Do Not Track and Global Privacy Control count as No (the footer says "Analytics off"). Brave and Firefox with strict protection send GPC by default.
+- **Bot filtering.** Google drops traffic from headless browsers and crawlers, so automated tests never show up in reports.
+- **Blockers.** Ad blockers and tracking protection block `googletagmanager.com`.
+- **Batching.** After the first page of a visit the next `page_view` is held about 5 s by Google's own batching, and the previous page's `user_engagement` hit is sent when the visitor navigates.
+- **Reports lag.** Realtime shows hits within about a minute; standard reports lag up to a day.
+
+For a direct check, open `https://filewirl.app/?ga_debug=1` in a normal browser without tracking protection, choose **Accept analytics**, and watch **Admin > DebugView** in the GA4 property. `?ga_debug=1` only marks hits with `debug_mode`; it does not skip the consent banner.
+
