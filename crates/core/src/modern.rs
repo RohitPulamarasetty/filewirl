@@ -36,7 +36,16 @@ impl ImageDecoder for LazyDecoder<'_> {
     }
     fn read_image(self, buf: &mut [u8]) -> ImageResult<()> {
         let (width, height, alpha) = (self.width, self.height, self.alpha);
-        let image = contained(self.decode).map_err(|e| codec_error(e.to_string()))?;
+        let image = contained(self.decode).map_err(|e| match e {
+            // A missing system codec is not a damaged picture: keep its explanation.
+            Error::CodecUnavailable(message) => image::ImageError::Unsupported(
+                image::error::UnsupportedError::from_format_and_kind(
+                    image::error::ImageFormatHint::Unknown,
+                    image::error::UnsupportedErrorKind::GenericFeature(message),
+                ),
+            ),
+            other => codec_error(other.to_string()),
+        })?;
         if (image.width(), image.height()) != (width, height) {
             return Err(codec_error("The decoded size differs from the header."));
         }
@@ -72,6 +81,11 @@ pub(crate) fn contained<T>(work: impl FnOnce() -> Result<T, Error>) -> Result<T,
 }
 fn invalid(message: &str) -> Error {
     Error::InvalidInput(message.into())
+}
+/// Applies the admission limits to a size reported by a platform codec.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) fn admit_size(width: u32, height: u32) -> Result<(), Error> {
+    admit(width, height)
 }
 fn admit(width: u32, height: u32) -> Result<(), Error> {
     if width == 0

@@ -998,6 +998,10 @@ fn io_message(error: &std::io::Error) -> String {
 fn codec_message(error: &image::ImageError) -> String {
     match error {
         image::ImageError::Decoding(_) => "This image is damaged and can't be read.".into(),
+        image::ImageError::Unsupported(e) => match e.kind() {
+            image::error::UnsupportedErrorKind::GenericFeature(message) => message,
+            _ => format!("The image could not be read or encoded: {e}"),
+        },
         image::ImageError::IoError(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
             "This image is incomplete and can't be read.".into()
         }

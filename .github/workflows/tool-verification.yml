@@ -16,6 +16,7 @@ on:
       - "scripts/test-tool-limits.py"
       - "scripts/fuzz-inputs.py"
       - "scripts/test-free-space.py"
+      - "scripts/test-heic-system.py"
       - "scripts/media_audit_lib.py"
       - "apps/studio/src/toolRegistry.json"
       - ".github/workflows/tool-verification.yml"
@@ -52,7 +53,7 @@ jobs:
         run: rustup show active-toolchain
       - name: Install NASM (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y nasm pkg-config zlib1g-dev fonts-noto-core
+        run: sudo apt-get update && sudo apt-get install -y nasm pkg-config zlib1g-dev fonts-noto-core libheif1 libheif-plugin-libde265 libheif-plugin-x265 libheif-examples
       - name: Install NASM (macOS)
         if: runner.os == 'macOS'
         run: brew install nasm
@@ -124,6 +125,11 @@ jobs:
         env:
           FUZZ_SEED: ${{ github.run_number }}
         run: '"$PY" scripts/fuzz-inputs.py --engine "$ENGINE" --rounds 60 --seed "$FUZZ_SEED" --keep "$RUNNER_TEMP/defects"'
+      - name: HEIC through the system libheif (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          "$PY" -m pip install -q numpy
+          "$PY" scripts/test-heic-system.py --engine "$ENGINE"
       - name: Free-space protection (Linux, 700 MiB tmpfs)
         if: runner.os == 'Linux'
         run: |
