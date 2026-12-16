@@ -1712,7 +1712,8 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         || o.video_bitrate.is_some()
         || o.quality.is_some()
         || o.mute == Some(true)
-        || o.aspect.is_some();
+        || o.aspect.is_some()
+        || o.speed.is_some_and(|s| s != 1.0);
     // Apple's converter opens only MP4, MOV, M4V and 3GP; a WebM, MKV or AVI
     // needs the engine (with an installed FFmpeg writing the result).
     let system_reads = ctx
@@ -1741,7 +1742,8 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         || o.flip.is_some()
         || o.fps.is_some()
         || o.mute == Some(true)
-        || o.aspect.is_some();
+        || o.aspect.is_some()
+        || o.speed.is_some_and(|s| s != 1.0);
     let any_system_input = ctx
         .inputs()
         .iter()

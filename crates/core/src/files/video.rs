@@ -139,6 +139,9 @@ fn filters(ctx: &Context, height: Option<u32>) -> Result<Vec<String>, Error> {
             }
         });
     }
+    if let Some(speed) = speed(ctx)? {
+        chain.push(format!("setpts=PTS/{speed}"));
+    }
     if let Some(fps) = o.fps {
         if !(1.0..=120.0).contains(&fps) {
             return Err(Error::InvalidOptions(
@@ -156,6 +159,28 @@ fn filters(ctx: &Context, height: Option<u32>) -> Result<Vec<String>, Error> {
         None => "scale=trunc(iw/2)*2:trunc(ih/2)*2".into(),
     });
     Ok(chain)
+}
+
+/// The playback speed asked of a video, 0.5 to 2; None when unchanged.
+fn speed(ctx: &Context) -> Result<Option<f64>, Error> {
+    match ctx.options().speed {
+        None | Some(1.0) => Ok(None),
+        Some(s) if (0.5..=2.0).contains(&s) => Ok(Some(s)),
+        Some(_) => Err(Error::InvalidOptions(
+            "Choose a video speed from 0.5 to 2 times.".into(),
+        )),
+    }
+}
+
+/// The sound filter that goes with a changed speed: tempo without a change of
+/// pitch. Muted results have no sound to filter.
+fn tempo(ctx: &Context) -> Result<Vec<String>, Error> {
+    Ok(match speed(ctx)? {
+        Some(s) if ctx.options().mute != Some(true) => {
+            vec!["-af".into(), format!("atempo={s}")]
+        }
+        _ => Vec::new(),
+    })
 }
 
 /// Which H.264 encoder a program has: the operating system's, or an installed
@@ -715,14 +740,25 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
         let read = &job.reads[0];
         let (seconds, lines) = source(read);
         check_start(ctx, input, seconds)?;
-        let seconds = o.end.unwrap_or(seconds) - o.start.unwrap_or(0.0);
-        let mut options = trim_args(ctx);
+        let seconds = (o.end.unwrap_or(seconds) - o.start.unwrap_or(0.0))
+            / speed(ctx)?.unwrap_or(1.0);
+        // Trim before the input is read, so times stay the source's own when
+        // the speed changes.
+        let (before, mut options) = if speed(ctx)?.is_some() {
+            (trim_args(ctx), Vec::new())
+        } else {
+            (Vec::new(), trim_args(ctx))
+        };
         let staged = ctx.stage(input)?;
         if to == "gif" {
             let mut chain = filters(ctx, Some(plan.height.unwrap_or(480)))?;
             chain.insert(0, SQUARE_PIXELS.into());
             if o.fps.is_none() {
-                chain.insert(0, "fps=12".into());
+                // After a change of speed, so the GIF still runs at 12.
+                match speed(ctx)? {
+                    Some(_) => chain.push("fps=12".into()),
+                    None => chain.insert(0, "fps=12".into()),
+                }
             }
             options.extend([
                 "-an".into(),
@@ -743,7 +779,7 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
             ctx,
             &job,
             input,
-            &[(Vec::new(), read.as_path())],
+            &[(before, read.as_path())],
             &options,
             staged.path(),
             seconds,
@@ -795,7 +831,8 @@ pub(crate) fn movie_for_apple(
     let o = ctx.options();
     let (seconds, lines) = source(input);
     check_start(ctx, input, seconds)?;
-    let seconds = o.end.unwrap_or(seconds) - o.start.unwrap_or(0.0);
+    let seconds =
+        (o.end.unwrap_or(seconds) - o.start.unwrap_or(0.0)) / speed(ctx)?.unwrap_or(1.0);
     let height = apple_prescale(o.preset.as_deref());
     let directory = std::fs::canonicalize(ctx.directory(input)?)?;
     if seconds > 0.0 {
@@ -818,13 +855,18 @@ pub(crate) fn movie_for_apple(
         .tempfile_in(&directory)?;
     let mut chain = filters(ctx, height)?;
     chain.push("format=yuvj420p".into());
-    let mut options = trim_args(ctx);
+    let (before, mut options) = if speed(ctx)?.is_some() {
+        (trim_args(ctx), Vec::new())
+    } else {
+        (Vec::new(), trim_args(ctx))
+    };
     options.extend(["-map".into(), "0:v:0".into()]);
     if o.mute != Some(true) {
         options.extend(["-map".into(), "0:a:0?".into()]);
     }
     options.extend(["-sn", "-dn", "-map_metadata", "-1"].map(String::from));
     options.extend(["-vf".into(), chain.join(",")]);
+    options.extend(tempo(ctx)?);
     options.extend(
         [
             "-c:v",
@@ -842,7 +884,7 @@ pub(crate) fn movie_for_apple(
         ctx,
         &job,
         input,
-        &[(Vec::new(), input)],
+        &[(before, input)],
         &options,
         target.path(),
         seconds,
@@ -867,6 +909,7 @@ fn video_args(
     }
     options.extend(["-sn", "-dn", "-map_metadata", "-1"].map(String::from));
     options.extend(["-vf".into(), chain.join(",")]);
+    options.extend(tempo(ctx)?);
     options.extend(encoder_args(ctx, &job.encoders, to, plan, lines)?);
     options.extend(["-f".into(), container(to).into()]);
     Ok(options)
@@ -1708,6 +1751,107 @@ mod tests {
         let facts = describe(&done.outputs[0].path).unwrap();
         assert!(facts.iter().any(|(n, _)| n == "Video"));
         assert!(!facts.iter().any(|(n, _)| n.starts_with("Audio")));
+    }
+
+    #[test]
+    fn video_speed_changes_the_length_of_picture_and_sound() {
+        let Some(engine) = media_engine() else {
+            return;
+        };
+        if !engine_encoders(&engine).iter().any(|e| e == "libvpx-vp9") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let source = clip_with_tone(&engine, dir.path(), "clip.webm", 4);
+        let original = std::fs::read(&source).unwrap();
+        for (speed, seconds, mute, to) in [
+            (2.0, 2.0, false, "webm"),
+            (0.5, 8.0, false, "webm"),
+            (1.25, 3.2, true, "webm"),
+            (2.0, 2.0, false, "gif"),
+        ] {
+            let done = run(&request(
+                "video-convert",
+                vec![source.clone()],
+                FileToolOptions {
+                    to: Some(to.into()),
+                    speed: Some(speed),
+                    mute: mute.then_some(true),
+                    name: Some(format!("{to} at {speed}")),
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
+            let out = &done.outputs[0].path;
+            if to == "gif" {
+                let file = BufReader::new(std::fs::File::open(out).unwrap());
+                let frames = image::codecs::gif::GifDecoder::new(file)
+                    .unwrap()
+                    .into_frames()
+                    .count();
+                assert!((22..=26).contains(&frames), "{frames}");
+                continue;
+            }
+            let text = header(out).unwrap();
+            let found = duration(&text).unwrap();
+            assert!((found - seconds).abs() < 0.25, "{speed}: {found}");
+            assert_eq!(text.contains("Audio: "), !mute, "{text}");
+        }
+        // A trim is in the source's own seconds.
+        let done = run(&request(
+            "video-convert",
+            vec![source.clone()],
+            FileToolOptions {
+                to: Some("webm".into()),
+                speed: Some(2.0),
+                start: Some(1.0),
+                end: Some(3.0),
+                name: Some("trimmed".into()),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let found = duration(&header(&done.outputs[0].path).unwrap()).unwrap();
+        assert!((found - 1.0).abs() < 0.25, "{found}");
+        assert!(
+            run(&request(
+                "video-convert",
+                vec![source.clone()],
+                FileToolOptions {
+                    to: Some("webm".into()),
+                    speed: Some(3.0),
+                    ..Default::default()
+                },
+            ))
+            .is_err()
+        );
+        assert_eq!(std::fs::read(&source).unwrap(), original);
+    }
+
+    /// A small VP9 clip with a tone, made by the engine.
+    fn clip_with_tone(engine: &Path, dir: &Path, name: &str, seconds: u32) -> PathBuf {
+        let frame = dir.join("frame.png");
+        image::RgbImage::from_pixel(64, 64, image::Rgb([200, 40, 40]))
+            .save(&frame)
+            .unwrap();
+        let sound = dir.join("tone.wav");
+        crate::files::tests_support::tone(&sound, 440.0, seconds as f32);
+        let out = dir.join(name);
+        assert!(
+            std::process::Command::new(engine)
+                .args(["-v", "error", "-loop", "1", "-framerate", "25", "-t"])
+                .arg(seconds.to_string())
+                .arg("-i")
+                .arg(&frame)
+                .arg("-i")
+                .arg(&sound)
+                .args(["-c:v", "libvpx-vp9", "-c:a", "libopus", "-shortest"])
+                .arg(&out)
+                .status()
+                .unwrap()
+                .success()
+        );
+        out
     }
 
     #[test]

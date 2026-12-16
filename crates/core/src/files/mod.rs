@@ -183,7 +183,7 @@ pub struct FileToolOptions {
     pub error_correction: Option<String>,
     /// Files and folders to take out of an archive; everything when omitted.
     pub entries: Option<Vec<String>>,
-    /// Audio playback speed, 0.5 to 3, keeping the pitch.
+    /// Playback speed keeping the pitch: audio 0.5 to 3, video 0.5 to 2.
     pub speed: Option<f64>,
     /// Shorten silent stretches of audio.
     pub remove_silence: Option<bool>,
@@ -661,6 +661,7 @@ fn tool_settings(tool: &str) -> Option<Vec<&'static str>> {
             "crop",
             "start",
             "end",
+            "speed",
         ],
         "video-split" => &["segment", "preset", "quality", "mute"],
         "video-merge" => &["preset", "quality", "mute", "fps"],
@@ -1099,6 +1100,21 @@ pub(crate) mod tests_support {
         run_file_tool(request, &Cancellation::default(), &|p| {
             stages.lock().unwrap().push(p.stage)
         })
+    }
+    /// A mono 16-bit 48 kHz sine at half scale.
+    pub fn tone(path: &Path, hertz: f32, seconds: f32) {
+        let rate = 48_000u32;
+        let frames = (rate as f32 * seconds) as u32;
+        let mut wav = b"RIFF".to_vec();
+        wav.extend_from_slice(&(36 + frames * 2).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\xbb\0\0\0\x77\x01\0\x02\0\x10\0");
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&(frames * 2).to_le_bytes());
+        for i in 0..frames {
+            let v = (i as f32 * hertz * std::f32::consts::TAU / rate as f32).sin();
+            wav.extend_from_slice(&((v * 16_000.0) as i16).to_le_bytes());
+        }
+        fs::write(path, wav).unwrap();
     }
     pub fn write(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
         let path = dir.join(name);
