@@ -1124,7 +1124,9 @@ pub(crate) mod tests_support {
         let frames = (rate as f32 * seconds) as u32;
         let mut wav = b"RIFF".to_vec();
         wav.extend_from_slice(&(36 + frames * 2).to_le_bytes());
-        wav.extend_from_slice(b"WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\xbb\0\0\0\x77\x01\0\x02\0\x10\0");
+        wav.extend_from_slice(
+            b"WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\xbb\0\0\0\x77\x01\0\x02\0\x10\0",
+        );
         wav.extend_from_slice(b"data");
         wav.extend_from_slice(&(frames * 2).to_le_bytes());
         for i in 0..frames {

@@ -67,14 +67,12 @@ pub(crate) fn measure(path: &Path, cancel: &Cancellation) -> Result<Loudness, Er
         .ok_or_else(|| Error::InvalidInput("There is no sound to measure.".into()))
 }
 
+/// Given a block of samples, the channel count and the sample rate.
+type Block<'a> = dyn FnMut(&mut [f32], u16, u32) -> Result<(), Error> + 'a;
+
 /// Read the staged PCM WAV in blocks, handing each block's samples to `each`
 /// and writing back whatever it leaves in them when `write` is set.
-fn walk(
-    path: &Path,
-    cancel: &Cancellation,
-    write: bool,
-    each: &mut dyn FnMut(&mut [f32], u16, u32) -> Result<(), Error>,
-) -> Result<(), Error> {
+fn walk(path: &Path, cancel: &Cancellation, write: bool, each: &mut Block) -> Result<(), Error> {
     let mut file = OpenOptions::new().read(true).write(write).open(path)?;
     let mut header = [0u8; 44];
     file.read_exact(&mut header)?;
@@ -135,7 +133,8 @@ pub(super) fn apply(wav: &Path, target: f64, cancel: &Cancellation) -> Result<St
         meter.as_mut().map_or(Ok(()), |m| m.add(samples))
     })?;
     let found = meter.map(Meter::finish);
-    let Some((integrated, peak)) = found.and_then(|f| f.integrated.map(|i| (i, f.true_peak))) else {
+    let Some((integrated, peak)) = found.and_then(|f| f.integrated.map(|i| (i, f.true_peak)))
+    else {
         return Ok(
             "Loudness was left unchanged: the sound is silent or shorter than 0.4 seconds.".into(),
         );
@@ -186,7 +185,9 @@ mod tests {
         }
         let mut wav = b"RIFF".to_vec();
         wav.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
-        wav.extend_from_slice(b"WAVEfmt \x10\0\0\0\x01\0\x02\0\x80\xbb\0\0\0\xee\x02\0\x04\0\x10\0");
+        wav.extend_from_slice(
+            b"WAVEfmt \x10\0\0\0\x01\0\x02\0\x80\xbb\0\0\0\xee\x02\0\x04\0\x10\0",
+        );
         wav.extend_from_slice(b"data");
         wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
         wav.extend(data);

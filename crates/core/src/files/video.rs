@@ -740,8 +740,8 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
         let read = &job.reads[0];
         let (seconds, lines) = source(read);
         check_start(ctx, input, seconds)?;
-        let seconds = (o.end.unwrap_or(seconds) - o.start.unwrap_or(0.0))
-            / speed(ctx)?.unwrap_or(1.0);
+        let seconds =
+            (o.end.unwrap_or(seconds) - o.start.unwrap_or(0.0)) / speed(ctx)?.unwrap_or(1.0);
         // Trim before the input is read, so times stay the source's own when
         // the speed changes.
         let (before, mut options) = if speed(ctx)?.is_some() {
@@ -831,8 +831,7 @@ pub(crate) fn movie_for_apple(
     let o = ctx.options();
     let (seconds, lines) = source(input);
     check_start(ctx, input, seconds)?;
-    let seconds =
-        (o.end.unwrap_or(seconds) - o.start.unwrap_or(0.0)) / speed(ctx)?.unwrap_or(1.0);
+    let seconds = (o.end.unwrap_or(seconds) - o.start.unwrap_or(0.0)) / speed(ctx)?.unwrap_or(1.0);
     let height = apple_prescale(o.preset.as_deref());
     let directory = std::fs::canonicalize(ctx.directory(input)?)?;
     if seconds > 0.0 {

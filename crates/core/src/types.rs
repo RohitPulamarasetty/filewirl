@@ -653,9 +653,7 @@ impl Options {
         }
         let lossy_webp =
             to == Format::Webp && self.webp_compression == Some(WebpCompression::Lossy);
-        if !matches!(to, Format::Jpeg | Format::Avif)
-            && !lossy_webp
-            && self.target_bytes.is_some()
+        if !matches!(to, Format::Jpeg | Format::Avif) && !lossy_webp && self.target_bytes.is_some()
         {
             return Err(Error::InvalidOptions(
                 "Target-byte compression requires JPEG, AVIF or explicitly lossy WebP output."

@@ -192,7 +192,9 @@ fn size_summary(inputs: &[std::path::PathBuf], sizes: &[u64]) -> String {
         .iter()
         .map(|p| p.parent().unwrap_or(Path::new("")))
         .collect();
-    let mut common = parents.first().map_or_else(Default::default, |p| p.to_path_buf());
+    let mut common = parents
+        .first()
+        .map_or_else(Default::default, |p| p.to_path_buf());
     while !parents.iter().all(|p| p.starts_with(&common)) && common.pop() {}
     let mut folders = std::collections::BTreeMap::<&Path, (u64, usize)>::new();
     for (parent, &bytes) in parents.iter().zip(sizes) {
