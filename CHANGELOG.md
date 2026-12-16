@@ -5,6 +5,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Fixed
+- The action bar under a tool's settings (the button that runs the tool) no longer overhangs the rounded settings panel by a few pixels; found in the packaged Windows and Linux screenshots and now checked in both browsers.
 - Choosing a zoom while an edit preview was still being made no longer gets undone when the preview finishes; a new preview still opens fitted unless you picked a zoom meanwhile.
 - Dropdown lists in Studio were drawn in the wrong place in WebKit and Firefox (the top bar's blur made it their reference point), could run past the bottom of the window, and closed when WebKit reported a resize that changed nothing. Lists now open at the app root on the side with room.
 - Dragging a sidebar or panel handle no longer selects the text under it (WebKit), and the check no longer fails on a small display that hides the handle.

@@ -1269,6 +1269,7 @@ mod tests {
     /// Run by hand against a published release before trusting its feed:
     ///
     ///   FILEWIRL_RELEASE_DIR=/folder/with/the/downloaded/assets FILEWIRL_RELEASE_VERSION=0.3.0 \
+    ///     [FILEWIRL_RELEASE_OLDER=0.0.1-rc.0 for a release candidate] \
     ///     cargo test production_release -- --ignored
     ///
     /// The folder holds latest.json and the archives it names. With the shipped
@@ -1296,7 +1297,10 @@ mod tests {
             platforms.len() >= 4,
             "macOS x2, Windows and Linux: {platforms:?}"
         );
-        let older = "0.0.1";
+        // A release candidate is only offered to builds on the pre-release channel, so it needs an
+        // older pre-release (FILEWIRL_RELEASE_OLDER=0.0.1-rc.0); a stable release uses the default.
+        let older = std::env::var("FILEWIRL_RELEASE_OLDER").unwrap_or_else(|_| "0.0.1".to_owned());
+        let older = older.as_str();
         for platform in &platforms {
             let offer = parse_feed(&text, older, platform, Some(&tag))
                 .unwrap_or_else(|e| panic!("{platform}: {e}"));
