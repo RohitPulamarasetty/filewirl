@@ -1,4 +1,5 @@
 mod pdf;
+mod pdf_edit;
 mod worker_gate;
 use clap::{Parser, Subcommand};
 use filewirl_core::resources::{PerformanceMode, SystemResources, plan};

@@ -14,6 +14,8 @@ use std::{
 
 #[derive(Subcommand)]
 pub enum PdfCommand {
+    #[command(flatten)]
+    Edit(crate::pdf_edit::EditCommand),
     /// Show page counts, page sizes and document details without writing.
     Info {
         #[arg(required = true)]
@@ -192,6 +194,12 @@ pub struct WriteArgs {
     subject: Option<String>,
     #[arg(long)]
     keywords: Option<String>,
+    /// Leave bookmarks out of the output.
+    #[arg(long, conflicts_with = "bookmark_per_file")]
+    no_bookmarks: bool,
+    /// Add one bookmark per source file when merging.
+    #[arg(long)]
+    bookmark_per_file: bool,
 }
 impl WriteArgs {
     fn options(&self) -> PdfWriteOptions {
@@ -213,6 +221,8 @@ impl WriteArgs {
             metadata,
             compress: !self.no_compress,
             name: self.name.clone(),
+            bookmarks: !self.no_bookmarks,
+            bookmark_per_file: self.bookmark_per_file,
             ..PdfWriteOptions::default()
         }
     }
@@ -334,6 +344,7 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
         Err(error) => return fail(&error, error.code()),
     };
     let request = match command {
+        PdfCommand::Edit(command) => return crate::pdf_edit::run(command, cancel),
         PdfCommand::Info { input, password } => {
             return match inspect_pdfs(&inspect_request(input, &password), cancel) {
                 Ok(info) => {
@@ -526,6 +537,7 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
                     color: colour,
                 }),
                 watermark: None,
+                header_footer: None,
             });
             if write.name.is_none() {
                 request.options.name = suffixed(&request.inputs[0], "-numbered");
@@ -567,6 +579,7 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
                     color: colour,
                     pages: ranges,
                 }),
+                header_footer: None,
             });
             if write.name.is_none() {
                 request.options.name = suffixed(&request.inputs[0], "-watermarked");
@@ -614,6 +627,13 @@ fn suffixed(input: &Path, suffix: &str) -> Option<String> {
 
 /// Runs one PDF request from a native frontend over the worker protocol.
 pub fn worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
+    if serde_json::from_slice::<serde_json::Value>(bytes).is_ok_and(|v| {
+        v["operation"]
+            .as_str()
+            .is_some_and(|op| op.starts_with("pdf_edit"))
+    }) {
+        return crate::pdf_edit::worker(bytes, cancel);
+    }
     let failed = |error: &str, message: String| {
         emit(&json!({"protocol":1,"event":"failed","error":error,"message":message}));
         ExitCode::FAILURE

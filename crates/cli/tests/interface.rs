@@ -1421,3 +1421,51 @@ fn pdf_compress_refuses_no_compress_instead_of_ignoring_it() {
         .unwrap();
     assert!(fine.status.success());
 }
+
+#[test]
+fn pdf_edit_commands_and_worker_requests_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let image = dir.path().join("фото.png");
+    image::RgbImage::from_pixel(40, 40, image::Rgb([10, 20, 30]))
+        .save(&image)
+        .unwrap();
+    let filewirl = || std::process::Command::new(env!("CARGO_BIN_EXE_filewirl"));
+    let made = filewirl()
+        .arg("images-to-pdf")
+        .arg(&image)
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+    let made: serde_json::Value = serde_json::from_slice(&made.stdout).unwrap();
+    let pdf = made["output"].as_str().unwrap().to_owned();
+    let redacted = filewirl()
+        .args(["pdf", "redact", &pdf, "--area", "1:10,10,50,50"])
+        .output()
+        .unwrap();
+    assert!(redacted.status.success(), "{redacted:?}");
+    let items = r#"[{"kind":"text","page":1,"rect":{"x":0.1,"y":0.1,"width":0.5,"height":0.1},"text":"RK"}]"#;
+    let placed = filewirl()
+        .args(["pdf", "place", &pdf, "--items", items])
+        .output()
+        .unwrap();
+    assert!(placed.status.success(), "{placed:?}");
+
+    let mut worker = filewirl()
+        .arg("worker")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let request = serde_json::json!({"protocol":1,"operation":"pdf_edit_inspect","input":pdf});
+    std::io::Write::write_all(
+        &mut worker.stdin.take().unwrap(),
+        format!("{request}\n").as_bytes(),
+    )
+    .unwrap();
+    let out = worker.wait_with_output().unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        text.contains("\"completed\"") && text.contains("digitally_signed"),
+        "{text}"
+    );
+}
