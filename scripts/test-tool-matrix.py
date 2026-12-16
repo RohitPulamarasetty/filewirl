@@ -252,6 +252,13 @@ def run_one(name, fmt, work):
         copy = work / f"copy{''.join(source.suffixes)}"
         shutil.copy(source, copy)
         inputs = [copy]
+    # Two files of different kinds: a picture stream and a sound stream.
+    if name == "video-add-audio":
+        with_video = fmt in ("mp4", "mov", "m4v", "3gp", "mkv", "webm", "avi")
+        inputs = [source, FIX["wav"]] if with_video else [FIX["webm"], source]
+        out = work / "result"
+        out.mkdir()
+        return tool(name, inputs, out, to="mkv")
     out = work / "result"
     out.mkdir(exist_ok=True)
     return tool(name, inputs, out, OPTIONS.get(name), TO.get(name))

@@ -31,6 +31,8 @@ from pathlib import Path
 
 import av
 from PIL import Image, ImageDraw
+from pypdf import PdfWriter
+from pypdf.generic import ArrayObject, DictionaryObject, NameObject, NumberObject, TextStringObject
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--engine", required=True)
@@ -80,11 +82,18 @@ def execute(command, interrupt_after=None):
     out = Path(tempfile.mkdtemp(dir=work, prefix="out-"))
     tmp = Path(tempfile.mkdtemp(dir=work, prefix="tmp-"))
     log = work / "log"
+    # Some requests have no command of their own and go to the worker as JSON.
+    request = None
+    if isinstance(command, dict):
+        request = work / f"request-{out.name}.json"
+        request.write_text(json.dumps({**command, "output_dir": str(out)}))
+        command = None
     cancel_file = work / f"cancel-{out.name}"
     started = time.monotonic()
     with log.open("wb") as sink:
         process = subprocess.Popen(
-            [ENGINE, *map(str, command), "--output-dir", str(out)],
+            [ENGINE, "worker"] if request else [ENGINE, *map(str, command), "--output-dir", str(out)],
+            stdin=request.open("rb") if request else None,
             stdout=sink, stderr=subprocess.STDOUT,
             env={**os.environ, "TMPDIR": str(tmp), "TEMP": str(tmp), "TMP": str(tmp), "FILEWIRL_CANCEL_FILE": str(cancel_file)},
         )
@@ -316,6 +325,19 @@ qr_folder = Path(tempfile.mkdtemp(dir=work))
 subprocess.run([ENGINE, "tool", "qr-create", "--to", "png", "--options", '{"text":"limits"}', "--output-dir", str(qr_folder)], check=True, capture_output=True)
 code = next(qr_folder.iterdir())
 
+formpdf = src / "form.pdf"
+form = PdfWriter(clone_from=manypages)
+field = DictionaryObject({
+    NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject("/Widget"),
+    NameObject("/FT"): NameObject("/Tx"), NameObject("/T"): TextStringObject("who"),
+    NameObject("/Rect"): ArrayObject([NumberObject(n) for n in (30, 30, 200, 60)]),
+})
+ref = form._add_object(field)
+form.pages[0][NameObject("/Annots")] = ArrayObject([ref])
+form._root_object[NameObject("/AcroForm")] = form._add_object(DictionaryObject({NameObject("/Fields"): ArrayObject([ref])}))
+form.write(formpdf)
+originals[formpdf] = hashlib.sha256(formpdf.read_bytes()).hexdigest()
+
 JOBS = {
     "convert": ["convert", big, "--to", "webp"],
     "convert (AVIF)": ["convert", big_jpg, "--to", "avif"],
@@ -347,6 +369,15 @@ JOBS = {
     "pdf-watermark": ["pdf", "watermark", manypages, "--text", "DRAFT"],
     "pdf-protect": ["pdf", "protect", photopdf, "--new-password", "limits-test"],
     "pdf-unlock": ["pdf", "unlock", locked, "--password", "limits-test"],
+    "pdf-sign": ["pdf", "place", manypages, "--items", json.dumps([{"kind": "text", "page": n, "rect": {"x": 0.1, "y": 0.8, "width": 0.5, "height": 0.05}, "text": "Signed"} for n in range(1, 401)])],
+    "pdf-fill": ["pdf", "fill", formpdf, "--set", "who=Limits"],
+    "pdf-redact": ["pdf", "redact", manypages, "--area", "1:0,0,50,50", "--every-page"],
+    "pdf-header-footer": {"protocol": 1, "operation": "pdf_organize", "inputs": [str(manypages)], "pages": [[0, 1, 400, 0]], "options": {"stamp": {"header_footer": {"footer": {"center": "Page {n} of {total}"}}}}},
+    "pdf-image-watermark": ["pdf", "image-watermark", manypages, "--image", photos[0]],
+    "pdf-resize": ["pdf", "resize", manypages, "--size", "a4"],
+    "pdf-target-size": tool("pdf-target-size", [photopdf], target_bytes=3_000_000),
+    "video-add-audio": tool("video-add-audio", [clip, sound]),
+    "media-strip": tool("media-strip", [clip]),
     "pdf-text": tool("pdf-text", [manypages], "txt"),
     "pdf-crop": tool("pdf-crop", [manypages], margins=[10, 10, 10, 10]),
     "document-convert": tool("document-convert", [doc], "pdf"),

@@ -189,6 +189,54 @@ def _():
     expect(not PdfReader(one("pdf", "unlock", locked, "--password", "s3cret-test")).is_encrypted)
 
 
+def form_pdf():
+    from pypdf import PdfWriter
+    from pypdf.generic import ArrayObject, DictionaryObject, NameObject, NumberObject, TextStringObject
+    writer = PdfWriter(clone_from=two)
+    field = DictionaryObject({
+        NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject("/Widget"),
+        NameObject("/FT"): NameObject("/Tx"), NameObject("/T"): TextStringObject("who"),
+        NameObject("/Rect"): ArrayObject([NumberObject(n) for n in (30, 30, 200, 60)]),
+    })
+    ref = writer._add_object(field)
+    writer.pages[0][NameObject("/Annots")] = ArrayObject([ref])
+    writer._root_object[NameObject("/AcroForm")] = writer._add_object(DictionaryObject({NameObject("/Fields"): ArrayObject([ref])}))
+    target = Path(tempfile.mkdtemp(dir=work)) / "form.pdf"
+    writer.write(target)
+    return target
+
+
+simple("pdf-sign", lambda: expect("Signed by sweep" in PdfReader(one("pdf", "place", two, "--items", json.dumps([{"kind": "text", "page": 1, "rect": {"x": 0.1, "y": 0.8, "width": 0.8, "height": 0.08}, "text": "Signed by sweep"}]))).pages[0].extract_text()))
+simple("pdf-fill", lambda: expect(PdfReader(one("pdf", "fill", form_pdf(), "--set", "who=Ada")).get_fields()["who"].get("/V") == "Ada"))
+
+
+@check("pdf-redact")
+def _():
+    out = PdfReader(one("pdf", "redact", two, "--area", "1:0,0,100,100"))
+    expect("Alpha" not in out.pages[0].extract_text() and "Beta" in out.pages[1].extract_text())
+
+
+@check("pdf-header-footer")
+def _():
+    out = Path(tempfile.mkdtemp(dir=work))
+    request = {"protocol": 1, "operation": "pdf_organize", "inputs": [str(two)], "pages": [[0, 1, 3, 0]], "output_dir": str(out),
+               "options": {"stamp": {"header_footer": {"footer": {"center": "Page {n} of {total}"}}}}}
+    done = subprocess.run([ENGINE, "worker"], input=json.dumps(request), capture_output=True, text=True, timeout=180)
+    made = sorted(out.iterdir())
+    expect(made, (done.stdout + done.stderr)[-200:])
+    expect("Page 2 of 3" in PdfReader(made[0]).pages[1].extract_text())
+
+
+simple("pdf-image-watermark", lambda: expect("/XObject" in PdfReader(one("pdf", "image-watermark", two, "--image", a)).pages[0]["/Resources"]))
+
+
+@check("pdf-resize")
+def _():
+    box = PdfReader(one("pdf", "resize", two, "--size", "a4")).pages[0].mediabox
+    sides = sorted([float(box.width), float(box.height)])
+    expect(abs(sides[0] - 595.3) < 1 and abs(sides[1] - 841.9) < 1, sides)
+
+simple("pdf-target-size", lambda: expect(tool("pdf-target-size", [two], options={"target_bytes": 500000})[0].stat().st_size <= 500000))
 simple("pdf-text", lambda: expect("Alpha" in text(tool("pdf-text", [two], "txt")[0])))
 simple("pdf-crop", lambda: expect(float(PdfReader(tool("pdf-crop", [two], options={"margins": [10, 10, 10, 10]})[0]).pages[0].cropbox.width) < 300))
 
@@ -241,6 +289,20 @@ simple("video-gif-edit", lambda: expect(size(tool("video-gif-edit", [gif], "gif"
 simple("video-frames", lambda: expect(size(tool("video-frames", [clip], "png")[0]) == (160, 90)))
 simple("video-audio", lambda: expect(streams(tool("video-audio", [clip], base.SOUND)[0])[1] == ["audio"]))
 simple("video-mute", lambda: expect(streams(tool("video-mute", [clip])[0])[1] == ["video"]))
+
+
+@check("video-add-audio")
+def _():
+    movie = tool("video-convert", [clip], "webm")[0]
+    expect(sorted(streams(tool("video-add-audio", [movie, tone])[0])[1]) == ["audio", "video"])
+
+
+@check("media-strip")
+def _():
+    mp3 = tool("audio-convert", [tone], "mp3")[0]
+    tagged = tool("audio-tags", [mp3], options={"tags": {"title": "Private"}})[0]
+    with av.open(str(tool("media-strip", [tagged])[0])) as c:
+        expect("title" not in c.metadata, c.metadata)
 
 
 # Utilities
@@ -320,7 +382,9 @@ for entry in registry:
         continue
     bad = src / f"broken.{first}"
     bad.write_bytes(b"\x00\x01not really")
-    if name.startswith("pdf-"):
+    if name == "video-add-audio":
+        command = ["tool", name, bad, tone]
+    elif name.startswith("pdf-"):
         command = ["pdf", "compress", bad]
     elif run("tool", "--list").stdout.find(f"\n{name} ") >= 0:
         command = ["tool", name, bad]
