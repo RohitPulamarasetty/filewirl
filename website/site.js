@@ -184,7 +184,7 @@ for (const info of document.querySelectorAll(".preview-info")) {
       button.focus();
     }
   });
-  matchMedia("(min-width: 881px)").addEventListener("change", () => set(false));
+  matchMedia("(min-width: 1024px)").addEventListener("change", () => set(false));
 })();
 
 // Studio screenshot tabs. Without script every screen is shown in turn.

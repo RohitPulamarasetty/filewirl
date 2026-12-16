@@ -8,6 +8,7 @@
 import { readFile, writeFile, cp, mkdir, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { writeGuides } from "./guides.mjs";
+import { writeContentPages } from "./content.mjs";
 const source = resolve(import.meta.dirname, "..");
 const read = async (name) => JSON.parse(await readFile(resolve(source, name), "utf8"));
 const config = await read("site-config.json");
@@ -60,6 +61,9 @@ if (output !== source) {
     "samples",
     "llms.txt",
     "install.sh",
+    "favicon.ico",
+    "apple-touch-icon.png",
+    "site.webmanifest",
   ])
     await cp(resolve(source, item), resolve(output, item), {
       recursive: true,
@@ -85,6 +89,7 @@ if (output !== source) {
 }
 
 const guides = await writeGuides(source, output, origin);
+const content = await writeContentPages(source, output, origin);
 const pages = [
   ["index.html", "/", "WebPage", null],
   ["features.html", "/features", "CollectionPage", "Features"],
@@ -92,7 +97,9 @@ const pages = [
   ["about.html", "/about", "AboutPage", "About"],
   ["privacy.html", "/privacy", "WebPage", "Privacy"],
   ...guides.map((g) => [`${g.slug}.html`, `/${g.slug}`, "WebPage", g.link, ["Guides", "/features#guides"], g]),
+  ...content.map((p) => [`${p.slug}.html`, `/${p.slug}`, p.type, p.link, p.parent]),
 ];
+const GROUPS = { "/": "home", "/features": "tool", "/download": "download", "/about": "about", "/privacy": "privacy", "/compare": "compare", "/docs": "docs", "/faq": "docs", "/changelog": "release" };
 const social = `${origin}/assets/og-image.jpg`;
 const socialAlt =
   "Filewirl: all your file tools, 100% offline. Free and open source.";
@@ -141,7 +148,16 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
       url: origin + "/",
       name: "Filewirl",
       inLanguage: "en",
-      publisher: { "@id": person["@id"] },
+      publisher: { "@id": `${origin}/#organization` },
+    },
+    {
+      "@type": "Organization",
+      "@id": `${origin}/#organization`,
+      name: "Filewirl",
+      url: origin + "/",
+      logo: { "@type": "ImageObject", url: `${origin}/assets/filewirl-512.png`, width: 512, height: 512 },
+      founder: { "@id": person["@id"] },
+      sameAs: [repository],
     },
     {
       "@type": "SoftwareApplication",
@@ -266,11 +282,14 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
     meta("name", "twitter:description", description),
     meta("name", "twitter:image", social),
     meta("name", "twitter:image:alt", socialAlt),
+    meta("name", "content-group", guide ? "tool" : GROUPS[path] ?? (path.startsWith("/filewirl-vs-") || path === "/offline-file-converters" ? "compare" : "other")),
     ...(gaId && !preview ? [meta("name", "ga-measurement-id", gaId), '    <script src="/analytics.js" defer></script>'] : []),
     // The font is needed by every page: fetching it with the HTML keeps the swap from the
     // metric-matched fallback from moving text late (it caused a 0.057 layout shift on /features).
     '    <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />',
-    '    <link rel="apple-touch-icon" href="assets/filewirl-192.png" />',
+    '    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />',
+    '    <link rel="icon" href="/assets/filewirl-48.png" sizes="48x48" type="image/png" />',
+    '    <link rel="manifest" href="/site.webmanifest" />',
     `    <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": graph })}</script>`,
     "    <!-- discovery:end -->",
     "",
