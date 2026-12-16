@@ -442,13 +442,10 @@ pub(crate) fn bridge_with_media_foundation(
     let mut child = command
         .spawn()
         .map_err(|_| Error::CodecUnavailable("Filewirl's media engine isn't installed.".into()))?;
-    let errors = child.stderr.take().map(|mut err| {
-        std::thread::spawn(move || {
-            let mut text = String::new();
-            let _ = (&mut err).take(8000).read_to_string(&mut text);
-            text
-        })
-    });
+    let errors = child
+        .stderr
+        .take()
+        .map(|err| std::thread::spawn(move || super::media::drain_head(err, 8000)));
     let mut sink =
         BufWriter::with_capacity(4 << 20, child.stdin.take().ok_or(Error::InvalidOutput)?);
     let pumped = reader.pump(&mut sink, &mut || go_on());

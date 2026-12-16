@@ -851,6 +851,15 @@ fn check_sample_rate(rate: Option<u32>, to: &str) -> Result<(), Error> {
     }
 }
 
+/// Reads a child's error stream to its end, keeping only the first `limit`
+/// bytes. A pipe nobody drains fills up and stalls the program for good.
+pub(crate) fn drain_head(mut from: impl Read, limit: usize) -> String {
+    let mut head = Vec::new();
+    let _ = (&mut from).take(limit as u64).read_to_end(&mut head);
+    let _ = std::io::copy(&mut from, &mut std::io::sink());
+    String::from_utf8_lossy(&head).into_owned()
+}
+
 /// Run a system tool, cancellable, with no inherited input or output.
 fn run_tool(
     program: impl AsRef<std::ffi::OsStr>,
@@ -866,6 +875,11 @@ fn run_tool(
         .map_err(|_| {
             Error::CodecUnavailable("The media encoder isn't available on this computer.".into())
         })?;
+    // Drained while it runs: a damaged file can report every bad frame.
+    let errors = child
+        .stderr
+        .take()
+        .map(|err| std::thread::spawn(move || drain_head(err, 4000)));
     loop {
         if cancel.check().is_err() {
             let _ = child.kill();
@@ -876,10 +890,7 @@ fn run_tool(
             if status.success() {
                 return Ok(());
             }
-            let mut err = String::new();
-            if let Some(e) = child.stderr.take() {
-                let _ = e.take(4000).read_to_string(&mut err);
-            }
+            let err = errors.and_then(|t| t.join().ok()).unwrap_or_default();
             let line = err
                 .lines()
                 .find(|l| !l.trim().is_empty())
@@ -3119,5 +3130,27 @@ mod system_export_tests {
         let mut out = Vec::new();
         super::mix(&[0.0, 0.0, 0.0, 0.0, 1.0, 0.0], 6, 2, &mut out);
         assert!((out[0] - 0.707).abs() < 0.001 && out[1] == 0.0);
+    }
+}
+
+#[cfg(all(test, unix))]
+mod pipe_tests {
+    use super::*;
+
+    #[test]
+    fn a_tool_that_reports_a_lot_of_errors_still_finishes() {
+        let cancel = std::sync::Arc::new(Cancellation::default());
+        let watchdog = cancel.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(10));
+            watchdog.cancel();
+        });
+        let args = [
+            "-c",
+            "echo first >&2; head -c 1000000 /dev/zero >&2; exit 1",
+        ]
+        .map(std::ffi::OsStr::new);
+        let error = run_tool("/bin/sh", &args, &cancel).unwrap_err().to_string();
+        assert!(error.contains("first"), "{error}");
     }
 }
