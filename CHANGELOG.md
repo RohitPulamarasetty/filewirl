@@ -5,6 +5,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Fixed
+- Typing in the preview zoom box while the picture's fit size changed (a layout change, such as switching to Side by side) no longer has your digits added to a stale number: typing 175 could become 59175 and show 800. The box now keeps what you type while it has focus.
 - The top bar of Studio is nearly opaque, so a heading scrolled under it no longer shows through the breadcrumb where the blur is not drawn (seen in the packaged Windows view).
 - The action bar under a tool's settings (the button that runs the tool) no longer overhangs the rounded settings panel by a few pixels; found in the packaged Windows and Linux screenshots and now checked in both browsers.
 - Choosing a zoom while an edit preview was still being made no longer gets undone when the preview finishes; a new preview still opens fitted unless you picked a zoom meanwhile.

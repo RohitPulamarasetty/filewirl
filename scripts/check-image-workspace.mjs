@@ -2328,6 +2328,23 @@ try {
       await page.waitForFunction(()=>document.querySelector('.preview-canvas img')?.getBoundingClientRect().width>1);
       assert.equal(await page.locator('.preview-canvas img').nth(1).evaluate(el=>el.style.clipPath),'inset(0px 75% 0px 0px)');
       await page.getByRole('button',{name:'Side by side',exact:true}).click();
+      {
+        // Deterministic: the fit value moving (a layout change) while the user is typing must not
+        // rewrite the box under them. A stale "59" once turned a typed 175 into 59175 (shown as 800).
+        const box=page.getByRole('spinbutton',{name:'Zoom percentage',exact:true});
+        await box.focus();
+        await box.evaluate(e=>e.select());
+        await page.keyboard.press('Delete');
+        await page.keyboard.type('1');
+        const vp=page.viewportSize();
+        await page.setViewportSize({width:vp.width-120,height:vp.height});
+        await page.waitForTimeout(250);
+        await page.keyboard.type('75');
+        const got=await box.inputValue(); assert.equal(got,'175','typing survives a fit change in the middle of editing (got '+got+')');
+        await page.setViewportSize(vp);
+        await box.press('Tab');
+        await page.waitForTimeout(100);
+      }
       await page.getByRole('spinbutton',{name:'Zoom percentage',exact:true}).fill('175');
       await page.getByRole('spinbutton',{name:'Zoom percentage',exact:true}).press('Tab');
       {
