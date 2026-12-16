@@ -279,7 +279,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Fill PDF form",
             "Fill text boxes, ticks and lists in a PDF form, and optionally flatten it.",
             "PDF",
-            "metadata",
+            "document",
             "pdf form fill forms fields checkbox flatten acroform application",
         ),
         (
