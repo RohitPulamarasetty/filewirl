@@ -1398,7 +1398,7 @@
         "pdf"
       ],
       "icon": "metadata",
-      "keywords": "pdf metadata properties title author subject keywords remove privacy information",
+      "keywords": "pdf metadata properties title author subject keywords remove privacy information strip",
       "input_formats": [
         "pdf"
       ],
@@ -1991,7 +1991,7 @@
         "archives"
       ],
       "icon": "archive",
-      "keywords": "zip compress pack archive tar gz tgz create folder",
+      "keywords": "zip compress pack archive tar gz tgz create folder encrypt encryption password protect lock file secure aes",
       "input_formats": [
         "any_regular_file"
       ],
@@ -2017,7 +2017,7 @@
         "archives"
       ],
       "icon": "folder",
-      "keywords": "unzip extract unpack decompress zip tar gz tgz open archive list contents browse select files",
+      "keywords": "unzip extract unpack decompress zip tar gz tgz open archive list contents browse select files decrypt unlock encrypted",
       "input_formats": [
         "zip",
         "7z",
@@ -2104,7 +2104,7 @@
         "audio"
       ],
       "icon": "audio",
-      "keywords": "mp3 wav flac m4a aac alac aiff ogg convert audio music sound trim cut normalize volume fade sample rate mono stereo speed faster slower tempo remove silence pauses",
+      "keywords": "mp3 wav flac m4a aac alac aiff ogg convert audio music sound trim cut normalize volume fade sample rate mono stereo speed faster slower tempo remove silence pauses loudness lufs normalise loudness",
       "input_formats": [
         "mp3",
         "m4a",
@@ -2250,7 +2250,7 @@
         "video"
       ],
       "icon": "video",
-      "keywords": "mp4 mov m4v webm mkv avi gif video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut crop rotate flip frame rate bitrate aspect ratio square vertical widescreen",
+      "keywords": "mp4 mov m4v webm mkv avi gif video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut crop rotate flip frame rate bitrate aspect ratio square vertical widescreen speed up slow down slow motion timelapse",
       "input_formats": [
         "mp4",
         "mov",
@@ -2582,7 +2582,7 @@
         "utilities"
       ],
       "icon": "metadata",
-      "keywords": "file information info details type size date created modified extension mismatch report inspect",
+      "keywords": "file information info details type size date created modified extension mismatch report inspect folder total largest biggest files disk usage",
       "input_formats": [
         "any_regular_file"
       ],

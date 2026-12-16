@@ -3,6 +3,7 @@
 // downloads.json, nothing from unreleased work, working internal links, icons
 // of the declared sizes, honest comparison pages and a sound keyword map.
 //   node scripts/claims-check.mjs
+import { releasedTools } from "./released-tools.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
@@ -12,7 +13,7 @@ import { join, resolve } from "node:path";
 const web = resolve(import.meta.dirname, "..");
 const root = resolve(web, "..");
 const json = async (file) => JSON.parse(await readFile(file, "utf8"));
-const registry = await json(join(root, "apps/studio/src/toolRegistry.json"));
+const registry = await releasedTools(root);
 const downloads = await json(join(web, "downloads.json"));
 const artifacts = downloads.platforms.flatMap((p) => p.artifacts).filter((a) => a.verified);
 const version = artifacts[0].version;

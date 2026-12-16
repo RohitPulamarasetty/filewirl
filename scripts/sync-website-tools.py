@@ -10,6 +10,12 @@ FORMAT_LABELS={'webp':'WebP','jxl':'JPEG XL','jp2':'JPEG 2000','heic':'HEIC (mac
 from pathlib import Path
 root=Path(__file__).resolve().parent.parent
 registry=json.loads((root/'apps/studio/src/toolRegistry.json').read_text())
+# Tools no published release has yet stay off the site (see website/upcoming-tools.json).
+def version_of(text): return tuple(int(n) for n in text.split('.'))
+published=version_of(json.loads((root/'website/downloads.json').read_text())['platforms'][0]['artifacts'][0]['version'])
+upcoming=json.loads((root/'website/upcoming-tools.json').read_text())
+hidden={i for v,ids in upcoming.items() if published<version_of(v) for i in ids}
+registry=[t for t in registry if t['id'] not in hidden]
 path=root/'website/features.json'
 data=json.loads(path.read_text())
 # Operation icons come from Studio's OperationIcon component, so the app and

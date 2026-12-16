@@ -1,3 +1,4 @@
+import { releasedTools } from "../website/scripts/released-tools.mjs";
 import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
@@ -86,7 +87,7 @@ const registry = JSON.parse(
   await readFile(resolve(web, "features.json"), "utf8"),
 );
 assert.equal(registry.schema, 1);
-const app = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"));
+const app = await releasedTools(root);
 assert.equal(registry.categories.length, 9);
 assert.deepEqual(
   registry.categories.flatMap((c) => c.tools.map((t) => t.id)).sort(),

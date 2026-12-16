@@ -1,3 +1,4 @@
+import { releasedTools } from "../website/scripts/released-tools.mjs";
 import assert from "node:assert/strict";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,9 +10,7 @@ const config = JSON.parse(
   await readFile(join(web, "site-config.json"), "utf8"),
 );
 const origin = new URL(config.origin).origin;
-const registry = JSON.parse(
-  await readFile(join(root, "apps/studio/src/toolRegistry.json"), "utf8"),
-);
+const registry = await releasedTools(root);
 const catalogue = JSON.parse(
   await readFile(join(web, "features.json"), "utf8"),
 );
