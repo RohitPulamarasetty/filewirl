@@ -1,6 +1,7 @@
 # PDF editing engine: request types
 
-Engine and CLI only; Studio has no screens for these yet. All processing is
+Studio has screens for all of them (Sign and add, Fill form, Redact, Image
+watermark, Resize, Headers and footers, and the bookmark options). All processing is
 offline. Inputs are never modified, outputs are reloaded and checked before an
 exclusive commit, and existing files are never replaced.
 
@@ -159,3 +160,13 @@ or rotate) rewrites that file in place of rebuilding it, as before.
   redaction.
 - Removing metadata does not remove XMP attached to individual pages or
   pictures.
+
+## Studio
+
+The page editor sends rectangles as fractions of the displayed page. Pictures
+drawn, typed or uploaded in Studio are passed to the host as data and written to
+private temporary files; the host refuses any path sent by the page. A signature
+or initials are kept only when the person chooses to, as PNG in `signatures.json`
+in the app's data folder (at most eight, readable by the user only, deletable).
+Studio's page preview is a placement guide; the saved file is what counts.
+

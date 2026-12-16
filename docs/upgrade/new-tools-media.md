@@ -1,8 +1,7 @@
 # Media and file tools added in the upgrade (engine and CLI)
 
-Items 7 to 12 of the build list in the competitor gap analysis. Studio screens
-are not part of this work: the new tools are not in `toolRegistry.json`, and the
-new settings on existing tools are not yet shown. This page gives the UI work
+Items 7 to 12 of the build list in the competitor gap analysis. The new tools
+are in `toolRegistry.json` and Studio shows the new settings. This page gives
 the request types.
 
 All file tools take the usual `FileToolRequest` (`protocol: 1`,
@@ -132,8 +131,3 @@ refused. The sound is rendered to a temporary WAV first (about 690 MB an hour).
 - HEVC, rotated, HDR and real camera or phone files in `media-strip` (the test
   movie is H.264 and AAC made on macOS with location and QuickTime keys).
 - Release binary size after adding `ebur128`.
-- Third-party notices. The SBOM is updated, but `RUST-NOTICES.txt` and
-  `STUDIO-RUST-NOTICES.txt` are not. Before a release, run
-  `scripts/collect-notices.py` for both manifests. `dasp_frame` and
-  `dasp_sample` ship no licence file, so the script needs an entry for where to
-  read their text.
