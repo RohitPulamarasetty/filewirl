@@ -180,10 +180,8 @@ const PLANNED_TASKS: { test: RegExp; notice: string; fallback?: string[]; unless
   { test: /\b(upscale|upscaling|super resolution|increase\b.*\bresolution|(higher|more|better) resolution|unblur|deblur|restore)\b/, notice: "AI upscaling and restoration are planned. Enhance images can sharpen, and Resize can enlarge, today.", fallback: ["resize", "enhance"] },
   { test: /transparent|remove (the )?(white )?background|background remov|cut ?out (the )?(person|subject|background)|erase background|no background/, notice: "Background removal is planned. Canvas and borders can add a transparent canvas today.", fallback: ["canvas"], unless: /canvas|border/ },
   { test: /\bmemes?\b/, notice: "Meme captions are planned. Watermark images can add text today.", fallback: ["watermark"] },
-  { test: /\b(sign|signature|e ?sign)\b.*\b(pdf|document|contract|form)s?\b|\b(pdf|document)s?\b.*\b(sign|signature)\b/, notice: "Signing PDFs is planned." },
   { test: /\bpdfs?\b.*\b(to|into|as)\s+(excel|xlsx|powerpoint|pptx)\b/, notice: "Converting PDFs to spreadsheets and slides is planned. Convert documents can save a PDF's text as Word, Markdown or text." },
-  { test: /\b(annotate|fill (in )?form|edit|change (the )?(text|words|wording))\b.*\bpdfs?\b|\bpdfs?\b.*\b(annotate|fill (in )?form|edit)\b/, notice: "Editing PDF content is planned. Filewirl can arrange, compress, protect, number and watermark PDFs today.", fallback: ["pdf-watermark", "pdf-number"], unless: /\b(watermark|stamp|page numbers?|number (the )?pages|title|author|subject|keywords?|metadata|properties)\b/ },
-  { test: /\b(redact|black out|blackout|censor)\b.*\bpdfs?\b|\bpdfs?\b.*\b(redact|black out|blackout)\b/, notice: "Permanent PDF redaction is planned." },
+  { test: /\b(edit|change (the )?(text|words|wording))\b.*\bpdfs?\b|\bpdfs?\b.*\bedit\b/, notice: "Editing PDF content is planned. Filewirl can sign, fill, annotate, redact and arrange PDFs today; it does not rewrite their text.", fallback: ["pdf-watermark", "pdf-number"], unless: /\b(fill|sign\w*|highlight\w*|annotat\w*|header|footer|resize|watermark|stamp|page numbers?|number (the )?pages|title|author|subject|keywords?|metadata|properties)\b/ },
 ];
 
 /** Everyday words and their registry meaning; several words can share one tool. */
@@ -225,6 +223,15 @@ const SYNONYMS: Record<string, string[]> = {
   "pdf-text": ["pdf text", "text from pdf", "pdf to text", "pdf to txt", "text out of pdf", "words in pdf"],
   "pdf-number": ["page numbers", "number pages", "numbering", "paginate", "page count", "footer", "bates"],
   "pdf-watermark": ["watermark", "stamp", "draft", "confidential", "overlay text", "mark pages"],
+  "pdf-sign": ["sign pdf", "signature", "initials", "esign", "annotate", "highlight", "underline", "strikeout", "add text to pdf"],
+  "pdf-fill": ["fill form", "fill in form", "form fields", "flatten form"],
+  "pdf-redact": ["redact pdf", "censor pdf", "redaction"],
+  "pdf-header-footer": ["header", "footer", "running header"],
+  "pdf-image-watermark": ["logo on pdf", "picture watermark", "image watermark"],
+  "pdf-resize": ["a4", "us letter", "paper size"],
+  "pdf-target-size": ["pdf under", "pdf size limit"],
+  "video-add-audio": ["add music", "add audio to video", "background music", "replace sound"],
+  "media-strip": ["video metadata", "audio metadata", "remove tags"],
   "qr-create": ["qr", "qr code", "make qr", "generate qr", "qrcode", "wifi qr", "link to qr"],
   "qr-read": ["scan qr", "read qr", "decode qr", "qr from photo", "qr from screenshot"],
   "pdf-unlock": ["asks for password", "without password", "password every time", "password prompt", "unlock", "decrypt", "remove password", "open protected", "unprotect", "unsecure"],
@@ -513,7 +520,7 @@ function understand(text: string) {
   const pageParams = pages ? { pages } : undefined;
   if (documents && /\b(remove|delete|drop|discard|get rid|erase|reorder|move|rearrange|sort|duplicate)\b/.test(text))
     found.push({ id: "pdf-organize", params: pageParams, summary: pageSummary, boost: 8 });
-  if (documents && /\b(extract|keep|pick|save|copy|take out|pull out|only)\b/.test(text) && !/\b(text|words|images?)\b/.test(text))
+  if (documents && /\b(extract|keep|pick|save|copy|take\b.*\bout|pull\b.*\bout|only)\b/.test(text) && !/\b(text|words|images?)\b/.test(text))
     found.push({ id: "pdf-extract", params: pageParams, summary: pageSummary, boost: 8 });
   if (documents && /\b(split|separate|each page|every page|individual|break)\b/.test(text) && !/\b(images?|pictures?|pngs?|jpe?gs?)\b/.test(text))
     found.push({ id: "pdf-split", boost: 8 });
@@ -543,6 +550,16 @@ function understand(text: string) {
     found.push({ id: "pdf-text", boost: 10 });
   if (documents && /\b(page ?numbers?|number (the |my |all )?pages|paginat\w*|bates)\b/.test(text) && !/\b(remove|delete|drop)\b/.test(text))
     found.push({ id: "pdf-number", boost: 10 });
+  if (documents && /\b(e ?sign|sign|signature|initials)\b/.test(text)) found.push({ id: "pdf-sign", boost: 11 });
+  if (pdf && /\b(highlight\w*|underline|strike ?(out|through)|annotat\w*)\b/.test(text)) found.push({ id: "pdf-sign", boost: 9 });
+  if (documents && /\bfill(ing)?\b.*\bforms?\b|\bfill(ing)? (in |out )?(a |the |my )?pdfs?\b|\bflatten\b/.test(text)) found.push({ id: "pdf-fill", boost: 11 });
+  if (pdf && /\b(redact\w*|black ?out|censor)\b/.test(text)) found.push({ id: "pdf-redact", boost: 11 });
+  if (documents && /\b(headers?|footers?)\b/.test(text) && !/\b(remove|delete|drop)\b/.test(text)) found.push({ id: "pdf-header-footer", boost: 11 });
+  if (pdf && /\b(watermark\w*|stamp\w*)\b/.test(text) && /\b(logo|image|picture|photo)\b/.test(text)) found.push({ id: "pdf-image-watermark", boost: 12 });
+  if (pdf && /\b(a4|a5|a3|letter|legal|paper size|page size)\b/.test(text)) found.push({ id: "pdf-resize", boost: 9 });
+  if (pdf && /\b(under|below|less than|max\w*|limit)\b.*\d\s*(kb|mb|k|m)\b/.test(text)) found.push({ id: "pdf-target-size", boost: 12 });
+  if (/\b(add|put|mix|replace|overlay)\b.*\b(audio|music|song|sound|soundtrack|voice ?over)\b.*\b(to|into|on|onto|in) (a |the |my )?(video|movie|clip|footage|mp4|mov)\b/.test(text)) found.push({ id: "video-add-audio", boost: 14 });
+  if (/\b(remove|strip|delete|clear)\b.*\b(metadata|tags|location|gps)\b/.test(text) && /\b(videos?|audio|mp3s?|mp4s?|movs?|m4as?|songs?|recordings?)\b/.test(text)) found.push({ id: "media-strip", boost: 12 });
   if (pdf && /\b(watermark\w*|stamp\w*|draft|confidential)\b/.test(text))
     found.push({ id: "pdf-watermark", boost: 10 });
   if (/\bqr\b|\bqrcodes?\b/.test(text))
@@ -703,7 +720,9 @@ export function searchTools<T extends SearchTool>(query: string, tools: T[], rec
     for (const phrase of entry.phrases) if (text.includes(phrase)) { score += 3; matched = Math.max(matched, words.length); }
     const family = FAMILY_OF(entry.tool);
     // These are PDF tools; “text”, “trim” or “edges” alone mean other tools.
-    if ((entry.tool.id === "pdf-text" || entry.tool.id === "pdf-crop") && !/\bpdfs?\b/.test(text)) score -= 3;
+    if (["pdf-text", "pdf-crop", "pdf-redact", "pdf-resize", "pdf-image-watermark", "pdf-target-size"].includes(entry.tool.id) && !/\bpdfs?\b/.test(text)) score -= 3;
+    // Newer PDF tools share ordinary words (“size”, “image”) with image tools.
+    if (["pdf-redact", "pdf-resize", "pdf-image-watermark", "pdf-target-size"].includes(entry.tool.id) && !/\bpdfs?\b/.test(text)) score -= 4;
     if (!otherFiles && OTHER_FAMILIES.has(family)) score -= pictures ? 2.5 : 1.2;
     if (pictures && !documents && family === "pdf") score -= 2.5;
     if (documents && !pictures && family === "images" && entry.tool.id !== "images-pdf") score -= 2.5;

@@ -220,6 +220,21 @@
   let listNotices = $state<string[]>([]);
   const segmentDefault = $derived(tool === "audio-split" ? "10:00" : "1:00");
   const segmentSeconds = $derived(parseTime(segment || segmentDefault));
+  // Loudness, metadata removal, added audio and PDF size targets.
+  let loudness = $state<"off" | "-14" | "-16" | "-23" | "custom">("off");
+  let loudnessCustom = $state(-18);
+  let keepTitleArtist = $state(false);
+  let keepCover = $state(false);
+  let audioMode = $state<"replace" | "mix">("replace");
+  let addedGain = $state(0);
+  let originalGain = $state(0);
+  let offset = $state(0);
+  let loopAudio = $state(false);
+  let targetKB = $state(1000);
+  let minQuality = $state(30);
+  const targetBytes = $derived(Math.round(targetKB * 1000));
+  const loudnessTools = ["audio-convert", "audio-merge", "video-audio"];
+  const loudnessValue = $derived(loudness === "off" ? undefined : loudness === "custom" ? loudnessCustom : Number(loudness));
   let destination = $state<"originals" | "folder">("originals");
   let directory = $state<{ id: string; name: string } | null>(null);
 
@@ -231,8 +246,8 @@
   let videoOutputs = $state<string[] | null>(null);
   void invoke<string[]>("video_outputs").then((list) => { if (Array.isArray(list) && list.length) videoOutputs = list; }).catch(() => {});
 
-  const mediaTools = ["audio-convert", "audio-merge", "audio-split", "video-convert", "video-split", "video-merge", "video-audio"];
-  const videoWriters = ["video-convert", "video-split", "video-merge"];
+  const mediaTools = ["audio-convert", "audio-merge", "audio-split", "video-convert", "video-split", "video-merge", "video-audio", "video-add-audio"];
+  const videoWriters = ["video-convert", "video-split", "video-merge", "video-add-audio"];
   /** The media engine is what writes MP3, so its presence means full video tools. */
   const engineReady = $derived(audioOutputs.includes("mp3"));
   /** Formats macOS's own converter writes because the engine can't. */
@@ -295,6 +310,13 @@
       const fallbacks = id.startsWith("audio") || id === "video-audio" ? ["mp3", "opus", "flac", "wav"] : id.startsWith("video") ? ["webm", "mkv"] : [];
       to = [defaults[id], ...fallbacks].find((f) => f && list.includes(f)) ?? list[0];
     }
+  });
+  // Added audio keeps the video's own container when it can be written.
+  $effect(() => {
+    if (tool !== "video-add-audio" || toTouched || !files.length) return;
+    const own = files.find((f) => f.report.family === "video")?.report.format;
+    const pick = own && targets.includes(own) ? own : "mkv";
+    if (targets.includes(pick) && to !== pick) to = pick;
   });
   const sheetFormats = ["xlsx", "xlsm", "xlsb", "xls", "ods"];
   const readsSettings = ["sheet-convert", "sheet-merge", "sheet-edit"];
@@ -381,7 +403,7 @@
   });
   // A result belongs to the settings that made it; changing them clears it.
   $effect(() => {
-    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace, segment, speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, gifWidth, gifSpeed, gifFps, gifColors, JSON.stringify(tags), picked];
+    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace, segment, speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, loudness, loudnessCustom, keepTitleArtist, keepCover, audioMode, addedGain, originalGain, offset, loopAudio, targetKB, minQuality, gifWidth, gifSpeed, gifFps, gifColors, JSON.stringify(tags), picked];
     saved = null;
   });
   // Settings belong to the task they were set for. This runs before a search's
@@ -480,6 +502,13 @@
       return "Choose 1 to 30 pictures per second.";
     if (tool === "batch-rename" && !(Number.isInteger(startNumber) && startNumber >= 0))
       return "Start numbering at 0 or a higher whole number.";
+    if (tool === "video-add-audio" && (files.length !== 2 || !files.some((f) => f.report.family === "video")))
+      return "Choose one video and one recording to add to it.";
+    if (tool === "video-add-audio" && !engineReady) return "This needs Filewirl's media engine, which this build doesn't include.";
+    if (tool === "video-add-audio" && !(typeof offset === "number" && Math.abs(offset) <= 21600)) return "Write the start in seconds.";
+    if (tool === "pdf-target-size" && !(targetBytes >= 1000 && targetBytes <= 1_000_000_000)) return "Choose a size from 1 KB to 1,000 MB.";
+    if (loudnessTools.includes(tool) && loudness === "custom" && !(typeof loudnessCustom === "number" && loudnessCustom >= -36 && loudnessCustom <= -8))
+      return "Choose a loudness from -36 to -8 LUFS.";
     if (destination === "folder" && !directory) return "Choose an output folder.";
     if (["video-split", "video-merge", "audio-tags"].includes(tool) && !engineReady)
       return "This needs Filewirl's media engine, which this build doesn't include.";
@@ -620,8 +649,11 @@
       case "video-audio":
         if (typeof startSeconds === "number") o.start = startSeconds;
         if (typeof endSeconds === "number") o.end = endSeconds;
-        if (gain) o.gain_db = gain;
-        if (normalize) o.normalize = true;
+        if (loudnessValue !== undefined) o.loudness = loudnessValue;
+        else {
+          if (gain) o.gain_db = gain;
+          if (normalize) o.normalize = true;
+        }
         if (channels !== "keep") o.channels = Number(channels);
         if (sampleRate !== "keep") o.sample_rate = Number(sampleRate);
         if (fadeIn) o.fade_in = fadeIn;
@@ -644,6 +676,24 @@
           delete o.fade_out;
           delete o.normalize;
         }
+        break;
+      case "media-strip":
+        delete o.to;
+        o.keep_title_artist = keepTitleArtist;
+        o.keep_cover = keepCover;
+        break;
+      case "video-add-audio":
+        o.audio_mode = audioMode;
+        if (addedGain) o.gain_db = addedGain;
+        if (audioMode === "mix" && originalGain) o.original_gain_db = originalGain;
+        if (offset) o.offset = offset;
+        if (loopAudio) o.loop_audio = true;
+        break;
+      case "pdf-target-size":
+        delete o.to;
+        o.target_bytes = targetBytes;
+        o.min_quality = minQuality;
+        if (password) o.password = password;
         break;
       case "file-hashes":
         o.algorithm = to;
@@ -678,6 +728,7 @@
             if (videoQuality === "custom") o.video_bitrate = Math.round(Number(videoBitrate));
           }
           if (videoFps !== "keep") o.fps = Number(videoFps);
+          if (speed !== "1" && to !== "gif") o.speed = Number(speed);
           if (videoRotate !== "0") o.rotate = Number(videoRotate);
           if (videoFlip !== "none") o.flip = videoFlip;
           if (aspect !== "keep") { o.aspect = aspect; o.fit = aspectFit; }
@@ -932,6 +983,17 @@
     renames = {};
     cropMm = { top: 0, right: 0, bottom: 0, left: 0 };
     segment = "";
+    loudness = "off";
+    loudnessCustom = -18;
+    keepTitleArtist = false;
+    keepCover = false;
+    audioMode = "replace";
+    addedGain = 0;
+    originalGain = 0;
+    offset = 0;
+    loopAudio = false;
+    targetKB = 1000;
+    minQuality = 30;
     speed = "1";
     removeSilence = false;
     silenceDb = -45;
@@ -1019,11 +1081,12 @@
         : stage === "packing" ? "Packing…"
         : "Working…";
     };
-    const used = files;
+    // The video goes first, whatever order the two were chosen in.
+    const used = tool === "video-add-audio" ? [...files].sort((a, b) => Number(b.report.family === "video") - Number(a.report.family === "video")) : files;
     try {
       saved = await invoke<FileSaved>("run_file_tool", {
         tool,
-        ids: files.map((f) => f.id),
+        ids: used.map((f) => f.id),
         options: options(),
         outputDirectoryId: destination === "folder" ? directory?.id : null,
         progress,
@@ -1073,6 +1136,9 @@
     : tool === "pdf-text" ? `Save text as ${formatLabel(to)}`
     : tool === "pdf-crop" ? "Crop PDF"
     : tool === "video-mute" ? "Remove sound"
+    : tool === "media-strip" ? "Save copies without metadata"
+    : tool === "video-add-audio" ? (audioMode === "mix" ? "Mix in the audio" : "Replace the sound")
+    : tool === "pdf-target-size" ? "Compress to size"
     : manyIntoOne ? `Combine into ${formatLabel(to || "one file")}`
     : tool === "csv-split" ? "Split"
     : tool === "csv-clean" ? "Clean"
@@ -1094,7 +1160,7 @@
     : "Run",
   );
   // Media preview ---------------------------------------------------------------
-  const previewKinds = ["audio-convert", "audio-merge", "audio-split", "audio-tags", "video-audio", "video-convert", "video-split", "video-merge", "video-gif-edit", "video-frames", "video-mute"];
+  const previewKinds = ["audio-convert", "audio-merge", "audio-split", "audio-tags", "video-audio", "video-convert", "video-split", "video-merge", "video-gif-edit", "video-frames", "video-mute", "video-add-audio"];
   let mediaId = $state("");
   const mediaFile = $derived(
     previewKinds.includes(tool)
@@ -1119,14 +1185,14 @@
   });
   /** Measured against the originals, never estimated. */
   const sizeChange = $derived.by(() => {
-    if (!saved?.source_bytes || !["audio-convert", "audio-merge", "video-convert", "video-mute", "video-merge", "video-gif-edit"].includes(tool)) return "";
+    if (!saved?.source_bytes || !["audio-convert", "audio-merge", "video-convert", "video-mute", "video-merge", "video-gif-edit", "media-strip", "pdf-target-size", "video-add-audio"].includes(tool)) return "";
     const after = saved.outputs.reduce((s, o) => s + o.bytes, 0);
     const percent = Math.round((after / saved.source_bytes - 1) * 100);
     return `${percent === 0 ? "about the same as" : `${Math.abs(percent)}% ${percent < 0 ? "smaller" : "larger"} than`} the original ${formatBytes(saved.source_bytes)}`;
   });
   /** Tools whose outputs are named after their sources. */
   const namesItself = $derived(["audio-split", "video-split", "archive-extract", "hash-verify", "file-join"].includes(tool));
-  const nameShown = $derived(manyIntoOne || (files.length === 1 && !namesItself && !(tool === "batch-rename" && inPlace)));
+  const nameShown = $derived(manyIntoOne || tool === "video-add-audio" || (files.length === 1 && !namesItself && !(tool === "batch-rename" && inPlace)));
   const hasAdvanced = $derived(
     nameShown ||
       (readsSettings.includes(tool) && csvLike) ||
@@ -1159,7 +1225,7 @@
   const resultDocument = $derived(
     saved?.outputs.length === 1 && !saved.outputs[0].directory ? saved.outputs.map((o) => ({ ...o, format: /\.(pdf|docx|pptx|odt|rtf)$/i.exec(o.name)?.[1].toLowerCase() ?? "" }))[0] : null,
   );
-  const ordered = $derived(["document-merge", "sheet-merge", "csv-merge", "audio-merge", "video-merge"].includes(tool) || (combine && multi));
+  const ordered = $derived(["document-merge", "sheet-merge", "csv-merge", "audio-merge", "video-merge", "video-add-audio"].includes(tool) || (combine && multi));
   const takesFolders = $derived(family.id === "utilities" || tool === "archive-create");
 </script>
 
@@ -1218,7 +1284,7 @@
       {#if dropHover}<div class="pdf-drop-veil" aria-hidden="true"><span>Drop to add {dropHover > 1 ? `${dropHover} files` : "the file"}</span></div>{/if}
       <section class="pdf-documents files-list" aria-label="Chosen files">
         <div class="section-title">Files · {files.length}</div>
-        {#if ordered}<p class="help">Combined from top to bottom.</p>{/if}
+        {#if ordered}<p class="help">{tool === "video-add-audio" ? "One video and one audio file." : "Combined from top to bottom."}</p>{/if}
         <ul>
           {#each files as file, i (file.id)}
             <li class="pdf-document file-entry">
@@ -1387,6 +1453,36 @@
             {:else}
               <p class="help">Values are saved as written; numbers and dates are recognised only when you save as Excel. The preview shows the table before editing.</p>
             {/if}
+          {/if}
+          {#if tool === "media-strip"}
+            <p class="help">Removes tags, location and other details from new copies. The sound and picture are not re-encoded.</p>
+            <Toggle label="Keep title and artist" bind:checked={keepTitleArtist} />
+            <Toggle label="Keep cover picture" bind:checked={keepCover} />
+          {/if}
+          {#if tool === "video-add-audio"}
+            <Segmented label="Video's own sound" bind:value={audioMode} options={[{ value: "replace", label: "Replace it" }, { value: "mix", label: "Mix with it" }]} />
+            <SliderField label="Added audio volume" min={-60} max={30} bind:value={addedGain} defaultValue={0} unit="dB" />
+            {#if audioMode === "mix"}<SliderField label="Original volume" min={-60} max={30} bind:value={originalGain} defaultValue={0} unit="dB" />{/if}
+            <Stepper label="Start the audio at" bind:value={offset} min={-21600} max={21600} step={0.1} defaultValue={0} unit="s" help="Below zero skips that much of the audio instead." />
+            <Toggle label="Repeat until the video ends" bind:checked={loopAudio} />
+            <p class="help">The picture is copied, not re-encoded. Subtitles and extra sound tracks are not carried over.</p>
+          {/if}
+          {#if tool === "pdf-target-size"}
+            <Segmented label="Common limits" bind:value={targetKB} options={[{ value: 100, label: "100 KB" }, { value: 200, label: "200 KB" }, { value: 500, label: "500 KB" }, { value: 1000, label: "1 MB" }, { value: 2000, label: "2 MB" }]} />
+            <SizeField label="Maximum size" bind:value={targetKB} units={[{ id: "KB", factor: 1 }, { id: "MB", factor: 1000 }]} min={1} max={1000000} help="1 KB is 1,000 bytes." />
+            <SliderField label="Lowest picture quality" min={20} max={95} bind:value={minQuality} defaultValue={30} />
+            <TextField label="PDF password" type="password" autocomplete="off" bind:value={password} help="Only for a protected PDF. The copy is saved without protection." />
+            <p class="help">Lossless first, then pictures are reduced step by step. Text is never removed. If the limit can't be met, nothing is saved.</p>
+          {/if}
+          {#if tool === "file-report" && multi}
+            <p class="help">With several files the result also lists the total size, the ten largest files and folder totals. Only the chosen files are counted.</p>
+          {/if}
+          {#if tool === "video-convert" && fullVideo && to !== "gif"}
+            <Segmented label="Speed" bind:value={speed} options={[{ value: "0.5", label: "0.5×" }, { value: "0.75", label: "0.75×" }, { value: "1", label: "1×" }, { value: "1.25", label: "1.25×" }, { value: "1.5", label: "1.5×" }, { value: "2", label: "2×" }]} help="Sound keeps its pitch." />
+          {/if}
+          {#if loudnessTools.includes(tool)}
+            <Segmented label="Loudness target" bind:value={loudness} options={[{ value: "off", label: "Off" }, { value: "-14", label: "-14" }, { value: "-16", label: "-16" }, { value: "-23", label: "-23" }, { value: "custom", label: "Custom" }]} help="LUFS. One gain for the whole file, held so peaks stay at or below -1 dBTP." />
+            {#if loudness === "custom"}<Stepper label="Loudness" bind:value={loudnessCustom} min={-36} max={-8} unit="LUFS" defaultValue={-18} />{/if}
           {/if}
           {#if ["document-convert", "slides-convert", "ebook-convert", "audio-convert"].includes(tool) && multi}
             <Toggle label="Combine into one file" bind:checked={combine} />
@@ -1628,9 +1724,9 @@
                   <div class="input-row"><span aria-hidden="true">Bitrate</span><ChoiceSelect label="Bitrate" bind:value={bitrate} options={bitrates} /></div>
                 {/if}
                 {#if !manyIntoOne}
-                  <Toggle label="Normalise loudest peak to -1 dB" bind:checked={normalize} />
+                  <Toggle label="Normalise loudest peak to -1 dB" bind:checked={normalize} disabledReason={loudness !== "off" ? "The loudness target sets the level." : ""} />
                 {/if}
-                <SliderField label="Volume" min={-30} max={20} bind:value={gain} defaultValue={0} unit="dB" disabledReason={normalize && !manyIntoOne ? "Normalising sets the level." : ""} valuetext={(v) => `${v > 0 ? "+" : ""}${v} decibels`} />
+                <SliderField label="Volume" min={-30} max={20} bind:value={gain} defaultValue={0} unit="dB" disabledReason={loudness !== "off" ? "The loudness target sets the level." : normalize && !manyIntoOne ? "Normalising sets the level." : ""} valuetext={(v) => `${v > 0 ? "+" : ""}${v} decibels`} />
                 <Segmented label="Channels" bind:value={channels} options={[{ value: "keep", label: "Keep" }, { value: "1", label: "Mono" }, { value: "2", label: "Stereo" }]} />
                 <Segmented label="Sample rate" bind:value={sampleRate} options={[{ value: "keep", label: "Keep" }, ...sampleRates.map((r) => ({ value: r, label: `${Number(r) / 1000} kHz` }))]} />
                 {#if !manyIntoOne}

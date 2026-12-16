@@ -534,9 +534,9 @@
   let targetKB = $state(100);
   let minQuality = $state(40);
   const targetSupported = $derived(
-    format === "jpeg" || (format === "webp" && webpCompression === "lossy"),
+    format === "jpeg" || format === "avif" || (format === "webp" && webpCompression === "lossy"),
   );
-  const maximumQuality = $derived(format === "webp" ? webpQuality : quality);
+  const maximumQuality = $derived(format === "webp" ? webpQuality : format === "avif" ? avifQuality : quality);
   const targetBytes = $derived(Math.round(targetKB * 1000));
   $effect(() => {
     if (minQuality > maximumQuality) minQuality = maximumQuality;
@@ -2972,6 +2972,8 @@
               {#if targetSupported}
                 <Toggle label="Set a size limit" bind:checked={targetEnabled} />
                 {#if targetEnabled}
+                  <Segmented label="Common limits" bind:value={targetKB} options={[{ value: 100, label: "100 KB" }, { value: 200, label: "200 KB" }, { value: 500, label: "500 KB" }, { value: 1000, label: "1 MB" }]} />
+                  {#if format === "avif"}<p class="help">AVIF is slow to encode, and a size limit takes several tries.</p>{/if}
                   <SizeField label="Maximum size" bind:value={targetKB} units={[{ id: "KB", factor: 1 }, { id: "MB", factor: 1000 }]} min={0.001} max={134217.728} help="1 KB is 1,000 bytes." />
                   <Toggle label="Allow smaller dimensions" bind:checked={allowDownscale} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />
                   <p class="help">

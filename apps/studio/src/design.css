@@ -4222,3 +4222,65 @@ body.panel-resizing * {
 .slider-field.disabled {
   opacity: 0.55;
 }
+
+/* Page editor: sign, fill, redact, watermark, resize, header and footer */
+.pdf-editor-board { display: grid; gap: var(--s-2); align-content: start; }
+.stage-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-2); }
+.studio .stage-nav .field { margin: 0; }
+.studio .stage-nav .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.stage { display: flex; justify-content: center; min-width: 0; }
+.stage-paper {
+  position: relative;
+  width: min(100%, calc(70vh * var(--ratio)));
+  aspect-ratio: var(--ratio);
+  background: #fff;
+  box-shadow: var(--elev-pop);
+  container-type: inline-size;
+  user-select: none;
+  touch-action: none;
+}
+.stage-paper.drawing { cursor: crosshair; }
+.stage-paper > img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stage-wait { position: absolute; inset: 0; display: grid; place-items: center; color: #555; font-size: var(--t-xs); }
+.stage-box { position: absolute; }
+.stage-box .stage-hit { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; background: transparent; border: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent); border-radius: 2px; cursor: move; }
+.stage-box.selected .stage-hit { border: 2px solid var(--accent); }
+.stage-handle { position: absolute; right: -7px; bottom: -7px; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; cursor: nwse-resize; }
+.stage-box[data-tone="redact"] { background: rgb(0 0 0 / 0.55); }
+.stage-box[data-tone="field"] { border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent); }
+.stage-box[data-tone="focus"] { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.stage-drawn { position: absolute; border: 2px dashed var(--accent); pointer-events: none; }
+.mark-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.mark-text { position: absolute; inset: 0; display: flex; align-items: center; white-space: nowrap; line-height: 1; font-family: sans-serif; pointer-events: none; }
+.mark-note { position: absolute; inset: 0; display: grid; place-items: center; color: #222; font-size: 2.2cqw; border-radius: 2px; }
+.mark-annotation { position: absolute; inset: 0; pointer-events: none; }
+.mark-annotation[data-kind="highlight"] { background: color-mix(in srgb, var(--mark) 45%, transparent); }
+.mark-annotation[data-kind="underline"] { border-bottom: 2px solid var(--mark); }
+.mark-annotation[data-kind="strikeout"] { background: linear-gradient(var(--mark), var(--mark)) center / 100% 2px no-repeat; }
+.mark-annotation[data-kind="rectangle"] { border: 2px solid var(--mark); }
+.edit-warning { margin: var(--s-2) 0; padding: var(--s-3); border-radius: var(--r-md); background: color-mix(in srgb, #e0820a 14%, transparent); font-size: var(--t-xs); line-height: 1.45; color: var(--ink); }
+.add-tools, .edit-actions, .pad-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-block: var(--s-2); }
+.studio :is(.add-tools, .edit-actions, .pad-actions, .area-list) button:not(.choose) { min-height: 30px; padding: 4px 10px; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--t-xs); cursor: pointer; }
+.studio :is(.add-tools, .area-list) button[aria-pressed="true"] { border-color: var(--accent); background: var(--tint); }
+.studio button:disabled { cursor: default; }
+.studio .signature-pad canvas { display: block; width: 100%; aspect-ratio: 3; background: #fff; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); touch-action: none; cursor: crosshair; }
+.pad-typed { margin: var(--s-2) 0; padding: var(--s-2); background: #fff; border-radius: var(--r-sm); font-size: 28px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.file-pick, .form-label { display: grid; gap: 6px; margin-block: var(--s-3); font-size: var(--t-sm); font-weight: 560; overflow-wrap: anywhere; }
+.studio .file-pick input, .studio .form-label :is(input, textarea, select) { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; font-weight: 400; }
+.kept-signatures, .area-list, .pdf-notes { list-style: none; margin: var(--s-2) 0; padding: 0; display: grid; gap: 6px; }
+.kept-signatures li, .area-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-width: 0; }
+.studio .kept-use { flex: 1; min-width: 0; height: 44px; padding: 4px; background: #fff; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); cursor: pointer; }
+.kept-use img { max-width: 100%; max-height: 100%; }
+.pdf-notes { list-style: disc; padding-left: 18px; color: var(--muted); font-size: var(--t-xs); }
+.running-preview { display: flex; justify-content: center; }
+.running-paper { position: relative; container-type: inline-size; width: min(100%, 420px, calc(504px * var(--ratio))); aspect-ratio: var(--ratio); }
+.running-paper > .pdf-paper { width: 100% !important; height: 100% !important; }
+.running-paper > .pdf-paper img { width: 100% !important; height: 100% !important; }
+.running-text { position: absolute; white-space: nowrap; color: #000; line-height: 1; }
+.running-text.header { top: var(--edge); }
+.running-text.footer { bottom: var(--edge); }
+.running-text.left { left: var(--inset); }
+.running-text.center { left: 50%; transform: translateX(-50%); }
+.running-text.right { right: var(--inset); }
+.resize-preview .stage-paper { width: min(100%, calc(60vh * var(--ratio))); }
+.pdf-settings .edit-group { margin-top: var(--s-4); }
