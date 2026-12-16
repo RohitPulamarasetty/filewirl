@@ -136,3 +136,9 @@
 .studio .range-track input[type="range"]::-moz-range-thumb { pointer-events: auto; }
 .studio .range-field.disabled { opacity: 0.55; }
 .studio .range-values { display: flex; justify-content: space-between; font-size: var(--t-xs); font-variant-numeric: tabular-nums; color: var(--muted); }
+
+/* Narrow panels: boxes shrink with their column instead of spilling out. */
+.studio .field-grid > * { min-width: 0; }
+.studio .field-grid .field-control,
+.studio .field-grid .field.inline > .field-control { flex: 1 1 100%; }
+.studio .field-grid .field-control > input { box-sizing: border-box; width: 100%; min-width: 0; }

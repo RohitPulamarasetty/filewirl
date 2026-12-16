@@ -297,6 +297,60 @@ try {
   await open("Check an archive", "zip", "check zip for damage");
   assert.deepEqual(await run(), {});
 
+  // Shared controls. A part size has a unit, common sizes and a limit.
+  await page.evaluate(() => (window.__count = 2));
+  await page.evaluate(() => (window.__count = 1));
+  await open("Split a file", "csv", "split a file into parts");
+  assert.equal((await run()).part_bytes, 100 * 1048576);
+  await chooseOption(settings.getByRole("radiogroup", { name: "Common part sizes" }), "25");
+  assert.equal((await run()).part_bytes, 25 * 1048576);
+  const size = settings.getByRole("spinbutton", { name: "Part size" });
+  await settings.getByRole("radiogroup", { name: "Part size unit" }).getByRole("radio", { name: "GB" }).check();
+  assert.equal(await size.inputValue(), "0.025", "changing the unit keeps the size");
+  await size.fill("2");
+  assert.equal((await run()).part_bytes, 2000 * 1048576);
+  await size.fill("0");
+  assert.equal(await size.getAttribute("aria-invalid"), "true");
+  assert(await settings.locator("button.run").isDisabled());
+
+  // A stepper moves by buttons and keys, explains a bad value and resets.
+  await open("Split CSV", "csv");
+  const rows = settings.getByRole("spinbutton", { name: "Rows per file" });
+  await rows.fill("5");
+  await rows.press("ArrowUp");
+  assert.equal((await run()).rows_per_file, 6);
+  await rows.fill("0");
+  assert.equal(await rows.getAttribute("aria-invalid"), "true");
+  await settings.getByText("Use 1 to 100,000,000.", { exact: true }).waitFor();
+  assert(await settings.locator("button.run").isDisabled(), "never silently raised");
+  await settings.getByRole("button", { name: "Reset Rows per file to 1000" }).click();
+  assert.equal(await rows.inputValue(), "1000");
+
+  // Switches and segmented choices work from the keyboard.
+  await open("Clean CSV", "csv");
+  const trimSwitch = settings.getByRole("switch", { name: "Trim spaces around values" });
+  await trimSwitch.focus();
+  await page.keyboard.press("Space");
+  assert.equal((await run()).trim, false);
+  await page.evaluate(() => (window.__count = 2));
+  await open("Join videos", "mp4", "join videos");
+  const quality = settings.getByRole("radiogroup", { name: "Quality" });
+  await quality.getByRole("radio", { name: "Balanced" }).focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal((await run()).quality, "high");
+
+  // No control spills out of the panel in a narrow window.
+  await page.setViewportSize({ width: 360, height: 720 });
+  await open("Convert audio", "wav");
+  await advanced();
+  const spill = await page.evaluate(() => {
+    const panel = document.querySelector(".pdf-settings").getBoundingClientRect();
+    return [...document.querySelectorAll(".pdf-settings :is(input, button, label, .segmented, .preset-card)")]
+      .filter((el) => { const box = el.getBoundingClientRect(); return box.width > 1 && (box.right > panel.right + 1 || box.left < panel.left - 1); })
+      .map((el) => el.outerHTML.slice(0, 80));
+  });
+  assert.deepEqual(spill, []);
+
   assert.deepEqual(errors, []);
   console.log("File tool settings contracts passed.");
 } finally {
