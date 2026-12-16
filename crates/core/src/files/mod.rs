@@ -37,6 +37,7 @@ mod reformat;
 #[cfg(test)]
 mod settings_tests;
 mod sheet;
+mod strip;
 mod table_edit;
 pub use sheet::{TablePreview, table_preview};
 pub use table_edit::{Filter as TableFilter, Rename as TableRename, Sort as TableSort, TableEdit};
@@ -550,6 +551,7 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         "pdf-text" => (&["pdf"], pdf_text::WRITES),
         "pdf-crop" => (&["pdf"], &[]),
         "video-mute" => (video_mute::READS, &[]),
+        "media-strip" => (strip::READS, &[]),
         "qr-create" => (&["txt", "csv", "md"], qr::WRITES),
         "qr-read" => (
             &[
@@ -667,6 +669,7 @@ fn tool_settings(tool: &str) -> Option<Vec<&'static str>> {
         "video-merge" => &["preset", "quality", "mute", "fps"],
         "video-gif-edit" => &["size", "speed", "fps", "colors"],
         "video-frames" => &["preset", "start", "end", "fps"],
+        "media-strip" => &["keep_title_artist", "keep_cover"],
         "file-hashes" | "hash-verify" => &["algorithm"],
         "duplicates" => &["similar", "threshold"],
         "batch-rename" => &[
@@ -824,6 +827,7 @@ pub fn run_file_tool(
         "pdf-text" => pdf_text::extract(&ctx, &mut done)?,
         "pdf-crop" => pdf_crop::crop(&ctx, &mut done)?,
         "video-mute" => video_mute::mute(&ctx, &mut done)?,
+        "media-strip" => strip::run(&ctx, &mut done)?,
         "qr-create" => qr::create(&ctx, &mut done)?,
         "qr-read" => qr::read(&ctx, &mut done)?,
         other => {
