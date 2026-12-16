@@ -1,5 +1,14 @@
 <script lang="ts">
   import SliderField from "./SliderField.svelte";
+  import Toggle from "./controls/Toggle.svelte";
+  import Segmented from "./controls/Segmented.svelte";
+  import PresetCards from "./controls/PresetCards.svelte";
+  import Stepper from "./controls/Stepper.svelte";
+  import TextField from "./controls/TextField.svelte";
+  import ColorField from "./controls/ColorField.svelte";
+  import Advanced from "./controls/Advanced.svelte";
+  import AnchorPicker from "./AnchorPicker.svelte";
+  import { parseHex } from "./combine";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import ChoiceSelect from "./ChoiceSelect.svelte";
@@ -12,8 +21,6 @@
     MAX_FORMAT,
     MAX_START,
     MAX_WATERMARK,
-    NUMBER_COLOUR,
-    WATERMARK_COLOUR,
     pageNumberText,
     placeMark,
     textWidth,
@@ -119,6 +126,9 @@
   let confirm = $state("");
   let allowPrint = $state(true);
   let allowCopy = $state(true);
+  let allowEdit = $state(false);
+  let numberColour = $state("#000000");
+  let markColour = $state("#808080");
   // Page numbers and watermarks
   const stampPositions = [
     ["top_left", "Top left"], ["top_center", "Top centre"], ["top_right", "Top right"],
@@ -285,6 +295,9 @@
     confirm = "";
     allowPrint = true;
     allowCopy = true;
+    allowEdit = false;
+    numberColour = "#000000";
+    markColour = "#808080";
     numberStyle = "{n}";
     numberCustom = "Page {n}";
     numberPosition = "bottom_center";
@@ -775,6 +788,7 @@
             size: numberSize,
             start: Math.floor(numberStart),
             skip_first: skipFirst,
+            color: parseHex(numberColour),
           },
         }
       : mode === "pdf-watermark"
@@ -785,6 +799,7 @@
               opacity: markOpacity / 100,
               diagonal: markDiagonal,
               position: markPosition,
+              color: parseHex(markColour),
               pages: markPages === "all" || typeof ranges === "string" ? [] : ranges,
             },
           }
@@ -858,7 +873,7 @@
         compress: mode === "pdf-compress" || compress,
         images,
         protect:
-          mode === "pdf-protect" ? { password, owner_password: null, print: allowPrint, copy: allowCopy } : null,
+          mode === "pdf-protect" ? { password, owner_password: null, print: allowPrint, copy: allowCopy, edit: allowEdit } : null,
         stamp,
         name: name.trim() || defaultName,
       },
@@ -1038,7 +1053,7 @@
             sizes={current.info.sizes}
             marked={stampsPage}
             mark={previewMark}
-            colour={mode === "pdf-number" ? NUMBER_COLOUR : WATERMARK_COLOUR}
+            colour={mode === "pdf-number" ? numberColour : markColour}
             opacity={mode === "pdf-number" ? 1 : markOpacity / 100}
             unmarked={mode === "pdf-number" ? "The cover isn't numbered." : "This page isn't watermarked."}
           />
@@ -1168,84 +1183,55 @@
       </div>
       <fieldset disabled={busy}>
         {#if mode === "pdf-split"}
-          <div class="segmented" role="radiogroup" aria-label="Split into">
-            {#each [["every", "Every page"], ["chunks", "Groups"], ["ranges", "Ranges"]] as [value, label]}
-              <label><input type="radio" name="split-mode" {value} bind:group={splitMode} />{label}</label>
-            {/each}
-          </div>
+          <Segmented label="Split into" bind:value={splitMode} options={[{ value: "every", label: "Every page" }, { value: "chunks", label: "Groups" }, { value: "ranges", label: "Ranges" }]} />
           {#if splitMode === "chunks"}
-            <label class="input-row">Pages per file<input type="number" min="1" max="5000" bind:value={splitSize} /></label>
+            <Stepper label="Pages per file" bind:value={splitSize} min={1} max={5000} defaultValue={2} />
           {:else if splitMode === "ranges"}
-            <label class="input-row">Ranges<input bind:value={rangeText} placeholder="1-3, 4-6, 9" /></label>
-            <p class="help">Each range becomes its own PDF.</p>
+            <TextField label="Ranges" bind:value={rangeText} placeholder="1-3, 4-6, 9" help="Each range becomes its own PDF." error={typeof ranges === "string" ? ranges : ""} />
           {/if}
           <p class="help">{plural(parts.length, "file")}{parts.length > 1 ? ", saved together in a new folder" : ""}.</p>
         {/if}
         {#if mode === "pdf-images"}
-          <div class="segmented" role="radiogroup" aria-label="Image format">
-            {#each [["png", "PNG"], ["jpeg", "JPEG"]] as [value, label]}
-              <label><input type="radio" name="image-format" {value} bind:group={imageFormat} />{label}</label>
-            {/each}
-          </div>
-          <p class="help">{imageFormat === "png" ? "Lossless: sharpest text and line art." : "Smaller files: best for scans and photos."}</p>
+          <Segmented label="Image format" bind:value={imageFormat} options={[{ value: "png", label: "PNG" }, { value: "jpeg", label: "JPEG" }]} help={imageFormat === "png" ? "Lossless: sharpest text and line art." : "Smaller files: best for scans and photos."} />
           <PresetChoice label="Resolution" bind:value={dpi} presets={resolutions} min={36} max={600} unit="ppi" />
-          <div class="segmented" role="radiogroup" aria-label="Pages to save">
-            {#each [["all", "All pages"], ["ranges", "Choose pages"]] as [value, label]}
-              <label><input type="radio" name="image-pages" {value} bind:group={imagePages} />{label}</label>
-            {/each}
-          </div>
+          <Segmented label="Pages to save" bind:value={imagePages} options={[{ value: "all", label: "All pages" }, { value: "ranges", label: "Choose pages" }]} />
           {#if imagePages === "ranges"}
-            <label class="input-row">Pages<input bind:value={rangeText} placeholder="1-3, 8" /></label>
+            <TextField label="Pages" bind:value={rangeText} placeholder="1-3, 8" error={typeof ranges === "string" ? ranges : ""} />
           {/if}
           <p class="help">{plural(outputPages, "image")}{outputPages > 1 ? ", saved together in a new folder" : ""}.</p>
         {/if}
         {#if mode === "pdf-compress"}
-          <div class="pdf-levels" role="radiogroup" aria-label="Compression">
-            {#each compressionLevels as option}
-              <label class="pdf-level">
-                <input type="radio" name="pdf-level" value={option.id} bind:group={level} />
-                <span><strong>{option.label}</strong><small>{option.note}</small></span>
-              </label>
-            {/each}
-          </div>
+          <PresetCards label="Compression" bind:value={level} options={compressionLevels.map((l) => ({ value: l.id, label: l.label, note: l.note }))} />
         {/if}
         {#if mode === "pdf-protect"}
-          <label class="input-row">Password<input type="password" autocomplete="new-password" bind:value={password} /></label>
-          <label class="input-row">Confirm<input type="password" autocomplete="new-password" bind:value={confirm} /></label>
+          <TextField label="Password" type="password" autocomplete="new-password" bind:value={password} error={new TextEncoder().encode(password).length > 127 ? "Use a shorter password." : ""} />
+          <TextField label="Confirm" type="password" autocomplete="new-password" bind:value={confirm} error={confirm && password !== confirm ? "The passwords don't match." : ""} />
         {/if}
         {#if mode === "pdf-number"}
           <div class="input-row"><span aria-hidden="true">Style</span><ChoiceSelect label="Style" bind:value={numberStyle} options={[{ value: "{n}", label: "3" }, { value: "Page {n}", label: "Page 3" }, { value: "{n} / {total}", label: "3 / 12" }, { value: "Page {n} of {total}", label: "Page 3 of 12" }, { value: "- {n} -", label: "- 3 -" }, { value: "custom", label: "Custom…" }]} /></div>
           {#if numberStyle === "custom"}
-            <label class="input-row">Format<input bind:value={numberCustom} maxlength={MAX_FORMAT} placeholder={"Page {n} of {total}"} /></label>
-            <p class="help">{"{n}"} is the page number and {"{total}"} the last number.</p>
+            <TextField label="Format" bind:value={numberCustom} maxlength={MAX_FORMAT} placeholder={"Page {n} of {total}"} help={"{n} is the page number and {total} the last number."} error={numberCustom.includes("{n}") ? "" : "Include {n} where the page number goes."} />
           {/if}
-          <div class="input-row"><span aria-hidden="true">Position</span><ChoiceSelect label="Position" bind:value={numberPosition} options={[...(stampPositions).map(([value, label]) => ({ value: value, label: label }))]} /></div>
+          <AnchorPicker label="Position" ids={stampPositions.map(([value]) => value)} bind:value={numberPosition} />
           <SliderField label="Size" min={6} max={48} bind:value={numberSize} defaultValue={11} unit="pt" />
-          <label class="input-row">Start at<input type="number" min="0" max={MAX_START} bind:value={numberStart} /></label>
-          <label class="check"><input type="checkbox" bind:checked={skipFirst} /> Don’t number the first page</label>
+          <ColorField label="Colour" bind:value={numberColour} defaultValue="#000000" />
+          <Stepper label="Start at" bind:value={numberStart} min={0} max={MAX_START} defaultValue={1} />
+          <Toggle label="Don’t number the first page" bind:checked={skipFirst} />
         {/if}
         {#if mode === "pdf-watermark"}
-          <label class="input-row">Text<input bind:value={markText} maxlength={MAX_WATERMARK} placeholder="DRAFT" /></label>
+          <TextField label="Text" bind:value={markText} maxlength={MAX_WATERMARK} placeholder="DRAFT" error={markText.trim() ? "" : "Enter the watermark text."} />
           <SliderField label="Size" min={12} max={200} bind:value={markSize} defaultValue={60} unit="pt" />
           <SliderField label="Opacity" min={5} max={100} bind:value={markOpacity} defaultValue={25} unit="%" />
-          <div class="input-row"><span aria-hidden="true">Position</span><ChoiceSelect label="Position" bind:value={markPosition} options={[...(stampPositions).map(([value, label]) => ({ value: value, label: label }))]} /></div>
-          <label class="check"><input type="checkbox" checked={markDiagonal && canTurn} disabled={!canTurn} onchange={(e) => (markDiagonal = e.currentTarget.checked)} /> Diagonal</label>
-          {#if !canTurn}<p class="help">Diagonal applies to the centre position only.</p>{/if}
-          <div class="segmented" role="radiogroup" aria-label="Pages to watermark">
-            {#each [["all", "All pages"], ["ranges", "Choose pages"]] as [value, label]}
-              <label><input type="radio" name="mark-pages" {value} bind:group={markPages} />{label}</label>
-            {/each}
-          </div>
+          <ColorField label="Colour" bind:value={markColour} defaultValue="#808080" />
+          <AnchorPicker label="Position" ids={stampPositions.map(([value]) => value)} bind:value={markPosition} />
+          <Toggle label="Diagonal" bind:checked={() => markDiagonal && canTurn, (v) => (markDiagonal = v)} disabledReason={canTurn ? "" : "Diagonal applies to the centre position only."} />
+          <Segmented label="Pages to watermark" bind:value={markPages} options={[{ value: "all", label: "All pages" }, { value: "ranges", label: "Choose pages" }]} />
           {#if markPages === "ranges"}
-            <label class="input-row">Pages<input bind:value={rangeText} placeholder="1-3, 8" /></label>
+            <TextField label="Pages" bind:value={rangeText} placeholder="1-3, 8" error={typeof ranges === "string" ? ranges : ""} />
           {/if}
         {/if}
         {#if mode === "pdf-properties"}
-          <div class="segmented" role="radiogroup" aria-label="Document details">
-            {#each [["set", "Edit"], ["remove", "Remove all"], ["keep", "Keep"]] as [value, label]}
-              <label><input type="radio" name="pdf-metadata" {value} bind:group={metadata} />{label}</label>
-            {/each}
-          </div>
+          <Segmented label="Document details" bind:value={metadata} options={[{ value: "set", label: "Edit" }, { value: "remove", label: "Remove all" }, { value: "keep", label: "Keep" }]} />
           {#if metadata === "set"}
             <label class="input-row">Title<input maxlength="1000" bind:value={details.title} /></label>
             <label class="input-row">Author<input maxlength="1000" bind:value={details.author} /></label>
@@ -1256,29 +1242,29 @@
             <p class="help">Removes the title, author, dates, software names and XMP metadata.</p>
           {/if}
         {/if}
-        <div class="input-row"><span aria-hidden="true">Save to</span><ChoiceSelect label="Save to" bind:value={destination} options={[{ value: "originals", label: "Beside the original" }, { value: "folder", label: "A folder you choose" }]} /></div>
+        <Segmented label="Save to" bind:value={destination} options={[{ value: "originals", label: "Beside the original" }, { value: "folder", label: "A folder you choose" }]} />
         {#if destination === "folder"}<button class="crop-reset" onclick={folder}>{directory ? `Change ${directory.name}` : "Choose output folder"}</button>{/if}
-        <details class="edit-disclosure">
-          <summary>Advanced</summary>
+        <Advanced>
           <label class="input-row">File name<input bind:value={name} placeholder={defaultName ?? (mode === "pdf-split" || mode === "pdf-images" ? "Same as the original" : "Automatic")} maxlength="200" /></label>
           {#if mode === "pdf-images" && imageFormat === "jpeg"}
             <SliderField label="JPEG quality" min={30} max={100} bind:value={imageQuality} defaultValue={90} />
           {/if}
           {#if mode === "pdf-protect"}
-            <label class="check"><input type="checkbox" bind:checked={allowPrint} /> Allow printing</label>
-            <label class="check"><input type="checkbox" bind:checked={allowCopy} /> Allow copying text and pictures</label>
+            <Toggle label="Allow printing" bind:checked={allowPrint} />
+            <Toggle label="Allow copying text and pictures" bind:checked={allowCopy} />
+            <Toggle label="Allow editing" bind:checked={allowEdit} help="Changing contents, commenting, filling forms and rearranging pages." />
             <p class="help">Screen readers can always read the text. Some apps ignore these permissions.</p>
           {/if}
           {#if mode !== "pdf-compress" && mode !== "pdf-images"}
-            <label class="check"><input type="checkbox" bind:checked={compress} /> Compress losslessly</label>
+            <Toggle label="Compress losslessly" bind:checked={compress} />
           {/if}
           {#if mode !== "pdf-properties" && mode !== "pdf-images"}
-            <div class="input-row"><span aria-hidden="true">Document details</span><ChoiceSelect label="Document details" bind:value={metadata} options={[{ value: "keep", label: "Keep" }, { value: "remove", label: "Remove" }]} /></div>
+            <Segmented label="Document details" bind:value={metadata} options={[{ value: "keep", label: "Keep" }, { value: "remove", label: "Remove" }]} />
           {/if}
           {#if mode === "pdf-organize" || mode === "pdf-merge" || mode === "pdf-extract" || mode === "pdf-split"}
             <p class="help">Links between kept pages stay. Bookmarks, form fields and accessibility tags are kept when every page of one PDF stays in order.</p>
           {/if}
-        </details>
+        </Advanced>
       </fieldset>
       <div class="run-bar">
         {#if problem && documents.length}<p class="help pdf-problem">{problem}</p>{/if}

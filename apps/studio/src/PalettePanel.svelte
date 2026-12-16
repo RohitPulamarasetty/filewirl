@@ -1,5 +1,6 @@
 <script lang="ts">
   import ChoiceSelect from "./ChoiceSelect.svelte";
+  import Segmented from "./controls/Segmented.svelte";
   import type { Palette } from "./palette";
   let {
     open = $bindable(false),
@@ -28,7 +29,7 @@
 
 <details bind:open class="palette-panel">
   <summary>Colour palette</summary>
-  <div class="input-row"><span aria-hidden="true">Palette source</span><ChoiceSelect label="Palette source" bind:value={source} disabled={disabled} options={[{ value: "original", label: "Original" }, ...(savedAvailable ? [{ value: "saved", label: "Saved copy" }] : [])]} /></div>
+  <Segmented label="Palette source" bind:value={source} {disabled} options={[{ value: "original", label: "Original" }, ...(savedAvailable ? [{ value: "saved", label: "Saved copy" }] : [])]} />
   <div class="input-row"><span aria-hidden="true">Palette size</span><ChoiceSelect label="Palette size" bind:value={colours} disabled={disabled} options={[...([1, 3, 5, 8, 12, 16]).map((count) => ({ value: count, label: `${count} colours` }))]} /></div>
   <button
     class="choose watermark-picker"
