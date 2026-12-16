@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 const root = resolve(import.meta.dirname, ".."),
   web = resolve(root, "website");
 const guides = JSON.parse(await readFile(resolve(web, "guides.json"), "utf8")).guides;
-const pages = ["index.html", "features.html", "download.html", "about.html", "privacy.html", ...guides.map((g) => `${g.slug}.html`)];
+const content = JSON.parse(await readFile(resolve(web, "pages.json"), "utf8")).pages;
+const pages = ["index.html", "features.html", "download.html", "about.html", "privacy.html", ...[...guides, ...content].map((g) => `${g.slug}.html`)];
 const contents = new Map(
   await Promise.all(
     pages.map(async (page) => [
@@ -85,7 +86,13 @@ const registry = JSON.parse(
   await readFile(resolve(web, "features.json"), "utf8"),
 );
 assert.equal(registry.schema, 1);
-assert.equal(registry.categories.length, 8);
+const app = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"));
+assert.equal(registry.categories.length, 9);
+assert.deepEqual(
+  registry.categories.flatMap((c) => c.tools.map((t) => t.id)).sort(),
+  app.map((t) => t.id).sort(),
+  "The public tool directory must list exactly the app's tools",
+);
 const names = new Set();
 for (const category of registry.categories) {
   assert(category.name && category.summary && category.tools.length);

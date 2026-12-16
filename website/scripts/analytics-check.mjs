@@ -260,6 +260,73 @@ try {
     await early.context.close();
   }
 
+  // 9. Consent Mode v2 and events: one event per action, no typed text, no query.
+  {
+    const v = await visit(on.base, { path: "/features?q=my-secret-file.pdf&utm_source=test#private", storage: ["filewirl-analytics", "granted"] });
+    const layer = () => v.page.evaluate(() => window.dataLayer.map((a) => [...a]));
+    const first = await layer();
+    assert.deepEqual(first[0].slice(0, 2), ["consent", "default"], "consent default is set first");
+    assert.deepEqual(first[0][2], { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied", analytics_storage: "denied" });
+    assert.deepEqual(first[1], ["consent", "update", { analytics_storage: "granted" }]);
+    const config = first.filter((a) => a[0] === "config");
+    assert.equal(config.length, 1, "one config, so one page_view");
+    assert.equal(config[0][2].content_group, "tool");
+    assert.equal(config[0][2].page_location, on.base + "/features?utm_source=test");
+    assert.equal(config[0][2].allow_ad_personalization_signals, false);
+    // Stop links navigating, after the site's own handler has seen the click.
+    const hold = () => v.page.evaluate(() => addEventListener("click", (e) => e.target.closest("a") && e.preventDefault()));
+    const events = async () => (await layer()).filter((a) => a[0] === "event").map((a) => [a[1], a[2]]);
+    const since = async (action) => {
+      const n = (await events()).length;
+      await action();
+      await v.page.waitForTimeout(100);
+      return (await events()).slice(n);
+    };
+    await hold();
+    await v.page.locator(".tool-card").first().waitFor();
+    assert.deepEqual(
+      await since(async () => {
+        await v.page.locator("#tool-search").pressSequentially("passport", { delay: 30 });
+        await v.page.waitForTimeout(1200);
+        await v.page.locator("#tool-search").fill("another secret");
+        await v.page.waitForTimeout(1200);
+      }),
+      [["tool_search", { has_results: "no" }]],
+      "search is reported once, without the words",
+    );
+    assert.deepEqual(await since(() => v.page.locator('.site-header .nav-links a[href="/docs"]').click()), [["nav_click", { area: "header", target: "/docs" }]]);
+    assert.deepEqual(await since(() => v.page.locator(".site-header .nav-cta").click()), [["download_click", { placement: "header" }]]);
+    assert.deepEqual(await since(() => v.page.locator('.site-footer a[href$="/filewirl/releases"]').click()), [["release_link_click", {}]]);
+    await v.page.goto(on.base + "/download", { waitUntil: "networkidle" });
+    await hold();
+    assert.deepEqual(await events(), [], "a new page starts with no events");
+    assert.deepEqual(await since(() => v.page.locator('input[name="platform"][value="linux"]').check()), [["os_select", { os: "linux" }]]);
+    assert.deepEqual(await since(() => v.page.locator("#download-primary").click()), [["installer_download", { os: "linux", format: "appimage" }]]);
+    for (const [path, group] of [["/", "home"], ["/merge-pdf", "tool"], ["/docs", "docs"], ["/faq", "docs"], ["/filewirl-vs-pdf24", "compare"], ["/compare", "compare"], ["/changelog", "release"]]) {
+      await v.page.goto(on.base + path, { waitUntil: "networkidle" });
+      const configs = (await layer()).filter((a) => a[0] === "config");
+      assert.deepEqual(configs.map((c) => c[2].content_group), [group], path);
+    }
+    assert(!v.google.join(" ").includes("secret") && !JSON.stringify(await layer()).includes("secret"));
+    assert.deepEqual(v.errors, []);
+    await v.context.close();
+  }
+  // 10. Global Privacy Control alone is a refusal too.
+  {
+    const context = await browser.newContext();
+    await context.addInitScript(() => {
+      Object.defineProperty(navigator, "globalPrivacyControl", { get: () => true });
+      localStorage.setItem("filewirl-analytics", "granted");
+    });
+    const google = [];
+    await context.route(googleHost, (route) => (google.push(route.request().url()), route.fulfill({ status: 200, body: "" })));
+    const page = await context.newPage();
+    await page.goto(on.base + "/", { waitUntil: "networkidle" });
+    assert.deepEqual(google, [], "GPC wins over a stored grant");
+    assert.equal(await banner(page).count(), 0);
+    await context.close();
+  }
+
   console.log("Analytics: no Google request before Accept; No thanks and Do Not Track stay silent; the accepted tag loads under the real CSP; withdrawing deletes _ga and _ga_<ID> (host and parent domain, every tab) and stops hits; default build has no analytics.");
 } finally {
   await browser?.close();

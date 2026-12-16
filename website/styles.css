@@ -525,7 +525,7 @@ h3 {
     transition: none;
   }
 }
-@media (max-width: 880px) {
+@media (max-width: 1023px) {
   :root {
     --nav-height: 64px;
   }
@@ -2603,4 +2603,28 @@ h2 .scribble::after {
 .analytics-note {
   color: var(--muted, inherit);
   font-size: 0.85em;
+}
+
+/* ── Documentation and comparison pages ───────────────────────────────── */
+.content-section { padding-block: clamp(20px, 3vw, 36px); }
+.prose-wide { max-width: 980px; margin-inline: auto; overflow-wrap: anywhere; }
+.prose-wide > * + * { margin-top: 14px; }
+.prose-wide h2 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); line-height: 1.25; }
+.prose-wide ul:not(.compare-list) { padding-left: 1.2em; }
+.prose-wide li + li { margin-top: 6px; }
+.prose-wide a:not(.button), .before-install a { text-decoration: underline; text-underline-offset: 3px; }
+.data-table { width: 100%; border-collapse: collapse; text-align: left; overflow-wrap: break-word; }
+.data-table th, .data-table td { border-bottom: 1px solid rgb(128 128 140 / 0.3); padding: 10px 12px; vertical-align: top; text-align: left; }
+.compare-list { list-style: none; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.compare-list li { border: 1px solid rgb(128 128 140 / 0.3); border-radius: 16px; padding: 18px; margin: 0; }
+.compare-list a { font-weight: 650; }
+.compare-list p { margin-top: 6px; opacity: 0.85; }
+.before-install { margin-block: 28px; }
+/* Narrow screens: each row becomes a labelled block, so nothing scrolls sideways. */
+@media (max-width: 620px) {
+  .data-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .data-table, .data-table tbody, .data-table tr, .data-table th, .data-table td { display: block; }
+  .data-table tr { border: 1px solid rgb(128 128 140 / 0.3); border-radius: 14px; margin-bottom: 12px; padding: 6px 4px; }
+  .data-table th, .data-table td { border: 0; padding: 4px 12px; }
+  .data-table td::before { content: attr(data-label) ": "; font-weight: 650; }
 }

@@ -44,30 +44,41 @@ def output_for(tool):
         return 'A folder of new PDFs' if tool['id']=='pdf-split' else 'A new PDF'
     return {'convert':'PNG, JPEG, WebP, AVIF, JPEG XL, HEIC (macOS), TIFF, BMP, ICO, GIF', 'compress':'JPEG, WebP or PNG (mode dependent)', 'icons':'ICO', 'images-pdf':'PDF', 'combine':'PNG, JPEG or WebP', 'split':'A folder of PNG, JPEG or WebP tiles', 'animation':'PNG frames'}.get(tool['id'],'New image copies or an on-screen report')
 data['studio_tools']=[dict(t,icon_svg=svg_for(t['icon'],t['id']),output=output_for(t)) for t in registry]
-# Every catalogue row gets an operation tile: planned rows use the glyph of
-# the operation they will provide, so the directory reads as one family.
-FEATURE_ICONS={
- 'video-split':'trim','video-merge':'combine','video-gif-edit':'frames','audio-split':'trim','audio-tags':'metadata','archive-test':'archive',
- 'image-convert':'convert','image-svg-rasterize':'image','image-compress':'compress','image-target':'compress','image-resize':'resize','image-crop':'crop','image-rotate':'rotate','image-adjustments':'adjust','image-enhance':'enhance','image-canvas':'canvas','image-combine':'combine','image-split':'split','image-watermark':'watermark','image-metadata':'metadata','redact':'redact','image-background':'background','image-optimize':'compress','image-batch':'batch','image-export':'folder','image-palette':'palette','image-exif-inspect':'metadata','image-preview':'preview','image-icons':'icons','image-animation-frames':'frames',
- 'pdf-merge':'pdf-merge','pdf-split':'pdf-split','pdf-compress':'compress','pdf-organize':'pdf-pages','pdf-rotate':'rotate','pdf-extract':'pdf-extract','pdf-from-images':'pdf','pdf-to-images':'pdf-images','pdf-protect':'lock','pdf-unlock':'unlock','pdf-properties':'metadata','pdf-number':'pdf-pages','pdf-watermark':'watermark','pdf-text':'text','pdf-crop':'crop','pdf-ocr':'ocr',
- 'video-convert':'video','video-compress':'compress','video-trim':'trim','video-resize':'resize','video-audio':'audio','video-mute':'video','video-gif':'frames','video-thumbnail':'image',
- 'audio-convert':'audio','audio-compress':'compress','audio-trim':'trim','audio-merge':'pdf-merge','audio-normalize':'adjust','audio-transcribe':'transcribe',
- 'doc-office':'document','doc-transform':'convert','doc-markdown':'text','doc-text':'text','doc-spreadsheets':'sheet','doc-data':'data','doc-combine':'combine','doc-ebook':'document','doc-slides':'document','doc-media':'image','doc-sheet-merge':'combine','doc-sheet-edit':'sheet','doc-csv-merge':'combine','doc-csv-split':'split','doc-csv-clean':'adjust','doc-data-format':'text',
- 'archive-create':'archive','archive-convert':'convert','archive-extract':'folder','archive-compress':'compress','archive-preview':'preview',
- 'file-rename':'rename','file-checksum':'checksum','file-duplicates':'duplicates','file-inspect':'preview','file-metadata':'metadata','file-qr':'qr','file-qr-read':'qr','file-encoding':'text','file-base64':'data','file-developer':'data','file-compare':'duplicates','file-split':'split','file-join':'combine','file-hashes':'checksum','hash-verify':'checksum',
- 'flow-batch':'batch','flow-presets':'adjust','flow-reusable':'workflow','flow-watch':'folder','flow-palette':'keyboard','flow-context':'drop','flow-drop':'drop','flow-shortcuts':'keyboard','flow-manager':'folder','flow-tray':'menubar','flow-studio':'studio','flow-custom':'workflow',
+# The public directory is the app's own tool registry: the same tools, names and
+# descriptions, so the site can never count or name a tool that Studio does not
+# have. Registry categories are grouped for display; only the notes below are
+# website text, for tools that depend on the operating system.
+CATEGORIES=[
+ ('images','Images','JPG','image','Convert, compress and edit images.',('images',)),
+ ('pdfs','PDFs','PDF','pdf','Merge, split, protect and organise PDFs.',('pdf',)),
+ ('documents','Documents and slides','DOCX','document','Convert and combine documents, e-books and slides.',('documents','presentations')),
+ ('spreadsheets','Spreadsheets','XLSX','sheet','Convert, merge and clean spreadsheets and CSV.',('spreadsheets',)),
+ ('data','Data and text','JSON','data','Convert and format data files and text.',('data',)),
+ ('archives','Archives','ZIP','archive','Create, open, test and convert archives.',('archives',)),
+ ('audio','Audio','MP3','audio','Convert, join, split and tag audio.',('audio',)),
+ ('video','Video','MP4','video','Convert, split, join and extract from video.',('video',)),
+ ('utilities','File utilities','SHA','checksum','Verify, compare, rename, split and scan files.',('utilities',)),
+]
+NOTES={
+ 'document-convert':'Turn Word, ODT, RTF, Markdown, HTML, text or PDF text into another format.',
+ 'sheet-edit':'Choose columns, filter, sort, replace and remove duplicates in a table.',
+ 'slides-convert':'Save slides as PDF, Word, Markdown or text, with speaker notes.',
+ 'convert':'Save images in another format. HEIC needs macOS.',
+ 'video-convert':'Convert, compress, resize, crop, rotate or trim video, or make a GIF. MP4 and MOV need macOS.',
+ 'video-audio':'Save the soundtrack of a video as MP3, WAV, FLAC or Opus, or M4A on a Mac.',
 }
-CATEGORY_ICONS={'images':'image','pdfs':'pdf','video':'video','audio':'audio','documents':'document','archives':'archive','utilities':'checksum','workflows':'workflow'}
-for category in data['categories']:
-    kind=CATEGORY_ICONS.get(category['id'],'convert')
-    category['icon']=kind
-    category['hue']=hues.get(kind,hues['convert'])
-    category['icon_svg']=svg_for(kind,'category-'+category['id'])
-    for tool in category['tools']:
-        missing=tool['id'] not in FEATURE_ICONS
-        if missing: raise SystemExit(f"No icon for catalogue row {tool['id']}")
-        tool['icon']=FEATURE_ICONS[tool['id']]
-        tool['icon_svg']=svg_for(tool['icon'],tool['id'])
+placed={c for row in CATEGORIES for c in row[5]}
+unknown={t['category'] for t in registry}-placed
+if unknown: raise SystemExit(f"No website category for {sorted(unknown)}")
+FILL={'pdf':'pdf-merge','sheet':'sheet','data':'data'}
+categories=[]
+for cid,name,fmt,kind,summary,members in CATEGORIES:
+    hue=hues.get(kind,hues['convert'])
+    tools=[{'id':t['id'],'name':t['title'],'description':t['description'],'status':'source',
+            'icon':t['icon'],'icon_svg':svg_for(t['icon'],'row-'+t['id']),'short':NOTES.get(t['id'],t['description'])}
+           for t in registry if t['category'] in members]
+    categories.append({'id':cid,'name':name,'format':fmt,'summary':summary,'tools':tools,'icon':kind,'hue':hue,'icon_svg':svg_for(kind,'category-'+cid)})
+data['categories']=categories
 by_title={t['title'].lower():t for t in data['studio_tools']}
 path.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n')
 e=html.escape
@@ -84,12 +95,11 @@ def card(tool,category):
             +(f'<span class="tool-meta">{badge}</span>' if badge else '')+'</li>')
 groups=[]
 for c in data['categories']:
-    groups.append(f'<section class="tool-group" aria-labelledby="category-{c["id"]}" style="--group:{c["hue"]}"><div class="tool-group-heading"><span class="group-icon" aria-hidden="true">{c["icon_svg"]}</span><h2 id="category-{c["id"]}">{e(c["name"])}</h2><span class="group-tool-count">{ready(c)} tools</span></div><ul class="tool-cards">'+''.join(card(t,c) for t in c['tools'])+'</ul></section>')
+    groups.append(f'<section class="tool-group" aria-labelledby="category-{c["id"]}" style="--group:{c["hue"]}"><div class="tool-group-heading"><span class="group-icon" aria-hidden="true">{c["icon_svg"]}</span><h2 id="category-{c["id"]}">{e(c["name"])}</h2><span class="group-tool-count">{ready(c)} {"tool" if ready(c)==1 else "tools"}</span></div><ul class="tool-cards">'+''.join(card(t,c) for t in c['tools'])+'</ul></section>')
 def chip(cid,name,hue,count):
     return (f'<button type="button" class="format-choice" data-category="{cid}" aria-pressed="{"true" if cid=="all" else "false"}" style="--hue:{hue}">'
             f'<span class="chip-dot" aria-hidden="true"></span>{e(name)}<small>{count}</small></button>')
 total=sum(ready(c) for c in data['categories'])
-all_rows=sum(len(c['tools']) for c in data['categories'])
 chips=chip('all','All tools','#7381ff',total)+''.join(chip(c['id'],c['name'],c['hue'],ready(c)) for c in data['categories'])
 def fill(text,marker,body):
     return re.sub(rf'(<!-- {marker}:start -->)[\s\S]*?(<!-- {marker}:end -->)',lambda m:m[1]+body+m[2],text,count=1)
@@ -105,4 +115,4 @@ s=p.read_text()
 s=re.sub(r'(data-stat="tools">)\d+',lambda m:m[1]+str(total),s)
 s=re.sub(r'(data-stat="categories">)\d+',lambda m:m[1]+str(len(data['categories'])),s)
 p.write_text(s)
-print(f'Website references {len(registry)} implemented engine tools and {total} available catalogue rows of {all_rows}.')
+print(f'Website lists the {total} tools of the app registry in {len(categories)} categories.')

@@ -15,7 +15,7 @@ Platform status: version 0.7.0 is a public preview for macOS 13 or later (univer
 
 ## Capabilities in version 0.7.0
 
-- Images: conversion, compression, target-size encoding, resizing, cropping, rotation, colour adjustments, text/image watermarking, metadata inspection/removal, permanent blurring, pixelation and redaction, colour extraction, ICO generation, GIF frame extraction, combining images into grids and contact sheets, splitting into tiles, and images to PDF. Still AVIF (including tiled), JPEG XL and JPEG 2000 open; images save as still AVIF or lossless JPEG XL. HEIC/HEIF opens and saves on macOS through the system codec.
+- Images: conversion, compression, target-size encoding, resizing, cropping, rotation, colour adjustments, text/image watermarking, metadata inspection/removal, permanent blurring, pixelation and redaction, colour extraction, ICO generation, GIF frame extraction, combining images into grids and contact sheets, splitting into tiles, and images to PDF. Still AVIF (including tiled), JPEG XL and JPEG 2000 open; images save as still AVIF or lossless JPEG XL. HEIC/HEIF opens and saves on macOS only, through the system codec.
 - PDF: organising pages, merging, splitting, extracting, rotation, compression, password protection and unlocking, properties, and saving pages as PNG or JPEG.
 - Documents and slides: Word (DOCX), OpenDocument, RTF, Markdown, HTML, text and EPUB convert to PDF, DOCX, ODT, HTML, Markdown, RTF or text; PowerPoint (PPTX) and OpenDocument slides convert with speaker notes; documents merge into one file; embedded pictures and media can be saved. PDFs written by Filewirl embed subsets of installed fonts, so most scripts, including right-to-left text, appear correctly.
 - Spreadsheets and data: Excel (XLSX, XLSM, XLSB, XLS), OpenDocument sheets, CSV and TSV convert and merge; CSV files merge, split and clean; JSON, JSON Lines, YAML, TOML and XML convert and pretty-print; text encodings convert to UTF-8; Base64 encodes and decodes.
@@ -32,12 +32,28 @@ RAR archives, legacy .doc and .ppt files, OCR, camera RAW, lossy JPEG XL, HEIC o
 
 No accounts, file uploads or telemetry. History is stored only on the user's computer. Exports use new paths beside originals or a chosen folder; existing files are never overwritten.
 
+## Documentation and comparisons
+
+<!-- pages:start -->
+- [Filewirl and iLovePDF](https://filewirl.app/filewirl-vs-ilovepdf): A dated, factual comparison of Filewirl and iLovePDF: where files are processed, free limits, platforms, and the jobs iLovePDF does better.
+- [Filewirl and iLoveIMG](https://filewirl.app/filewirl-vs-iloveimg): A dated, factual comparison of Filewirl and iLoveIMG for compressing, resizing, converting and editing images, including what iLoveIMG does better.
+- [Filewirl and Smallpdf](https://filewirl.app/filewirl-vs-smallpdf): A dated, factual comparison of Filewirl and Smallpdf: upload and deletion, free use, desktop availability, and where Smallpdf is the better choice.
+- [Filewirl and CloudConvert](https://filewirl.app/filewirl-vs-cloudconvert): A dated, factual comparison of Filewirl and CloudConvert: free allowance, file size, deletion, APIs, and the conversions CloudConvert handles better.
+- [Filewirl and PDF24](https://filewirl.app/filewirl-vs-pdf24): A dated, factual comparison of Filewirl and PDF24 Creator and online tools. PDF24 is free too and has OCR; Filewirl runs on macOS and Linux as well.
+- [Filewirl and FreeConvert](https://filewirl.app/filewirl-vs-freeconvert): A dated, factual comparison of Filewirl and FreeConvert: free minutes, file limits, deletion after upload, and when an online converter is the better tool.
+- [Offline alternatives](https://filewirl.app/offline-file-converters): Free software that converts and edits files on your own computer: Filewirl, PDF24 Creator, PDFsam Basic, HandBrake, ImageMagick and LibreOffice.
+- [Compare](https://filewirl.app/compare): Dated, sourced comparisons of Filewirl with iLovePDF, iLoveIMG, Smallpdf, CloudConvert, PDF24 and FreeConvert, including where each one is better.
+- [Docs](https://filewirl.app/docs): How to install Filewirl, run your first task, where results are saved, which formats work on each system and how to fix common problems.
+- [FAQ](https://filewirl.app/faq): Short answers about Filewirl: whether files are uploaded, what it costs, which systems and formats work, why installers show warnings and what it cannot do.
+- [Changelog](https://filewirl.app/changelog): What changed in each published Filewirl preview release, with links to the installers, checksums and full notes on GitHub.
+<!-- pages:end -->
+
 ## Guides
 
 <!-- guides:start -->
 - [Compress images](https://filewirl.app/compress-images): Make photos smaller on your own computer. Choose a quality or a file-size limit, run a whole folder at once and keep every original.
 - [Convert images](https://filewirl.app/convert-images): Convert images between JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP, GIF and ICO on your computer. Batch convert, no upload and no account.
-- [HEIC to JPG](https://filewirl.app/heic-to-jpg): Convert iPhone HEIC photos to JPG or PNG on a Mac, or on Linux with libheif, in batches and without uploading them. Free and open source.
+- [HEIC to JPG on Mac](https://filewirl.app/heic-to-jpg): Convert iPhone HEIC photos to JPG or PNG on your Mac, in batches and without uploading them. Free and open source.
 - [Resize images](https://filewirl.app/resize-images): Resize one photo or hundreds by percentage or exact dimensions while keeping proportions. Works offline on macOS, Windows and Linux.
 - [Remove photo location data](https://filewirl.app/remove-photo-metadata): See what a photo records about you, including GPS location, and save a clean copy without it. Nothing is uploaded.
 - [JPG to PDF](https://filewirl.app/images-to-pdf): Turn photos and scans into a PDF on your computer. Order pages, choose paper size and margins, and put several pictures on a page.

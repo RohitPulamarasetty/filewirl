@@ -34,6 +34,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: python3 scripts/make-downloads-json.py "$TAG"
+      # Generated pages name the release too; website checks compare them with downloads.json.
+      - name: Regenerate the pages that name the release
+        run: |
+          python3 scripts/sync-website-tools.py
+          node website/scripts/prepare-site.mjs
       - name: Commit when it changed
         id: commit
         env:
