@@ -84,7 +84,8 @@ export const heldout = [
   { q: "pdf to jpg", top: "pdf-images", params: { format: "jpeg" } },
   { q: "read text from screenshot", notice: /OCR/i },
   { q: "find duplicate photos", top: "duplicates" },
-  { q: "sign this contract pdf", notice: /sign/i },
+  { q: "sign this contract pdf", top: "pdf-sign" },
+  { q: "turn this pdf into powerpoint", notice: /slides/i },
   // Nonsense and unrelated
   { q: "play music", notice: /audio/i, none: true },
   { q: "xkcd lorem ipsum", none: true },
