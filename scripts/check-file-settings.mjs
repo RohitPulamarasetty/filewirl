@@ -184,7 +184,7 @@ try {
   assert.equal(sent.end, 85);
   assert.equal(sent.quality, "balanced");
   assert.equal("video_bitrate" in sent, false);
-  await chooseOption(settings.getByLabel("Quality"), "custom");
+  await chooseOption(settings.getByRole("radiogroup", { name: "Quality" }), "custom");
   assert.equal(await settings.locator("button.run").isDisabled(), true, "a custom bitrate is required");
   await settings.getByLabel("Bitrate (kbps)").fill("4000");
   sent = await run();
@@ -193,7 +193,7 @@ try {
   await open("Convert audio", "wav");
   await chooseOption(saveAs, "mp3");
   assert.equal((await run()).bitrate, 256, "the default stays at high quality");
-  await chooseOption(settings.getByLabel("Quality"), "smaller");
+  await chooseOption(settings.getByRole("radiogroup", { name: "Quality" }), "smaller");
   assert.equal((await run()).bitrate, 128);
 
   // Sample rates the encoder can't write are not offered or kept.

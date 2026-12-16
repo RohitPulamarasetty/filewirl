@@ -11,6 +11,8 @@
     unit = "",
     defaultValue,
     disabled = false,
+    disabledReason = "",
+    help = "",
     valuetext,
   }: {
     label: string;
@@ -21,12 +23,16 @@
     unit?: string;
     defaultValue?: number;
     disabled?: boolean;
+    /** Says why it cannot be used; any text here also disables it. */
+    disabledReason?: string;
+    help?: string;
     /** Spoken value, when the plain number is not enough. */
     valuetext?: (value: number) => string;
   } = $props();
   const id = $props.id();
   let box: HTMLInputElement;
   let invalid = $state(false);
+  const off = $derived(disabled || !!disabledReason);
   const decimals = $derived((String(step).split(".")[1] ?? "").length);
   const clamp = (n: number) => Math.min(max, Math.max(min, n));
   const snap = (n: number) => Number(clamp(Math.round((n - min) / step) * step + min).toFixed(decimals));
@@ -51,7 +57,7 @@
   const spoken = $derived(valuetext ? valuetext(value) : `${value}${unit ? ` ${unit}` : ""}`);
 </script>
 
-<div class="slider-field" class:disabled>
+<div class="slider-field" class:disabled={off}>
   <label class="slider-label" for={id}>{label}</label>
   <div class="slider-row">
     <input
@@ -60,9 +66,10 @@
       {min}
       {max}
       {step}
-      {disabled}
+      disabled={off}
       bind:value
       aria-valuetext={spoken}
+      aria-describedby={disabledReason || help ? `${id}-note` : undefined}
     />
     <span class="slider-number" class:invalid>
       <input
@@ -74,7 +81,7 @@
         {min}
         {max}
         {step}
-        {disabled}
+        disabled={off}
         {value}
         oninput={typed}
         onblur={settle}
@@ -84,8 +91,9 @@
     </span>
     {#if defaultValue !== undefined}
       <!-- Always in the layout, so the track keeps its width while it is dragged. -->
-      <button type="button" class="slider-reset" class:idle={value === defaultValue || disabled} aria-label={`Reset ${label} to ${defaultValue}${unit ? ` ${unit}` : ""}`} title="Reset" onclick={() => (value = defaultValue)}>↺</button>
+      <button type="button" class="slider-reset" class:idle={value === defaultValue || off} aria-label={`Reset ${label} to ${defaultValue}${unit ? ` ${unit}` : ""}`} title="Reset" onclick={() => (value = defaultValue)}>↺</button>
     {/if}
   </div>
+  {#if disabledReason || help}<p class="field-help" id={`${id}-note`}>{disabledReason || help}</p>{/if}
   {#if invalid}<p class="slider-error" role="status">Use {min} to {max}{unit ? ` ${unit}` : ""}.</p>{/if}
 </div>
