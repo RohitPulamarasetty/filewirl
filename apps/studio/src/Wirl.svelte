@@ -20,6 +20,7 @@
   let outcome = $state<Done | null>(null);
   let problem = $state("");
   let running = $state("");
+  let waiting = $state(false);
   let buttons: SVGGElement[] = [];
   let panel = $state<HTMLDivElement>();
 
@@ -111,6 +112,9 @@
     }
   }
   const described = $derived(slots[hovered ?? focused]);
+  /** A total of zero marks a percentage; otherwise it counts files. */
+  const progressText = (p: { completed: number; total: number } | null) =>
+    p && p.total === 0 ? ` · ${p.completed}%` : p && p.total > 1 ? ` · ${Math.min(p.completed + 1, p.total)} of ${p.total}` : "…";
   const message = (e: unknown) => (typeof e === "string" && e ? e : "Something went wrong.");
 
   async function focus(i: number) {
@@ -179,8 +183,13 @@
       slots = wheel.slots;
       selection = wheel.count === 1 ? wheel.names[0] : `${wheel.count} files`;
       view = "ready";
-      if (wheel.working) problem = "The last action is still running.";
-      void focus(step(5, 1));
+      if (wheel.working) {
+        // The native side reloads this page with the new files when it ends.
+        view = "running";
+        running = "Finishing the last action";
+        waiting = true;
+        void tick().then(() => panel?.querySelector("button")?.focus());
+      } else void focus(step(5, 1));
     } catch (e) {
       selection = "Files not read";
       problem = message(e);
@@ -231,7 +240,8 @@
     <div class="hub" bind:this={panel}>
       {#if view === "running"}
         <span class="spin" aria-hidden="true"></span>
-        <p role="status">{running}{progress && progress.total > 1 ? ` · ${progress.completed + 1} of ${progress.total}` : "…"}</p>
+        <p role="status">{running}{progressText(progress)}</p>
+        {#if waiting}<p class="detail">Your new files open next.</p>{/if}
         <button class="small" onclick={() => invoke("wirl_cancel")}>Cancel</button>
         <button class="quiet" onclick={close}>Hide</button>
       {:else if view === "done" && outcome}

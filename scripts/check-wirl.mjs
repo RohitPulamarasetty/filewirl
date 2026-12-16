@@ -29,7 +29,7 @@ const axe = async (page, where) => {
   assert.deepEqual(found.map((v) => v.id), [], `${where}: ${JSON.stringify(found.map((v) => v.nodes.map((n) => n.target)))}`);
 };
 
-const doubles = ({ handoff, real = 3, loadFails = false, runFails = false }) => {
+const doubles = ({ handoff, real = 3, loadFails = false, runFails = false, working = false }) => {
   const slot = (id, title, kind) => ({ id, title, detail: `${title} detail`, operation: kind ? { kind } : null });
   try { localStorage.setItem("filewirl-welcomed-v1", "yes"); } catch {}
   window.__calls = [];
@@ -48,7 +48,7 @@ const doubles = ({ handoff, real = 3, loadFails = false, runFails = false }) => 
         const slots = all.slice(0, real);
         while (slots.length < 5) slots.push(slot("", "", null));
         slots.push(slot("more", "More tools", "more_tools"));
-        return { names: ["Ünïcode photo — a very long name that has to wrap inside the hub.png"], count: 1, working: false, slots };
+        return { names: ["Ünïcode photo — a very long name that has to wrap inside the hub.png"], count: 1, working, slots };
       }
       if (command === "wirl_run") return runFails ? Promise.reject("The disk is full.") : new Promise((r) => (window.__finish = r));
       if (command === "subscribe_handoff") { window.__channels.handoff = args.updates; return null; }
@@ -219,6 +219,34 @@ try {
     assert.equal(await page.evaluate(() => window.__calls.findLast(([c]) => c === "notification_set")[1].preferences.batch), false);
     await page.getByRole("checkbox", { name: "Add" }).waitFor();
     assert.deepEqual(errors, []);
+    await context.close();
+  }
+  {
+    // A new selection made during an action: the wheel says so and can cancel.
+    const context = await browser.newContext({ viewport: { width: 420, height: 420 } });
+    await context.addInitScript(doubles, { handoff: null, working: true });
+    const page = await context.newPage();
+    await page.goto(`${base}/wirl.html`);
+    await page.getByText("Your new files open next.", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("menuitem").count(), 0, "no action can start while one runs");
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    assert((await page.evaluate(() => window.__calls)).some(([c]) => c === "wirl_cancel"));
+    await context.close();
+  }
+  {
+    // A single long encode reports a percentage, not "501 of 1000".
+    const context = await browser.newContext({ viewport: { width: 420, height: 420 }, reducedMotion: "reduce" });
+    await context.addInitScript(doubles, { handoff: null });
+    const page = await context.newPage();
+    await page.goto(`${base}/wirl.html`);
+    await page.getByRole("menuitem", { name: "WebP" }).click();
+    await page.waitForFunction(() => window.__calls.some(([c]) => c === "wirl_run"));
+    const report = (completed, total) =>
+      page.evaluate(([completed, total]) => window.__calls.find(([c]) => c === "wirl_run")[1].progress.onmessage({ completed, total }), [completed, total]);
+    await report(50, 0);
+    await page.getByRole("status").getByText("WebP · 50%", { exact: true }).waitFor();
+    await report(3, 3);
+    await page.getByRole("status").getByText("WebP · 3 of 3", { exact: true }).waitFor();
     await context.close();
   }
   console.log("Wirl checks passed.");

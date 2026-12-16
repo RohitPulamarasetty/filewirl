@@ -2,8 +2,18 @@
   let {
     value = $bindable("bottom_right"),
     label = "Placement",
-  }: { value?: string; label?: string } = $props();
-  const anchors = [
+    ids,
+    disabled = false,
+    onchange,
+  }: {
+    value?: string;
+    label?: string;
+    /** Nine values in reading order, when the engine names positions differently. */
+    ids?: string[];
+    disabled?: boolean;
+    onchange?: () => void;
+  } = $props();
+  const imageAnchors = [
     "top_left",
     "top",
     "top_right",
@@ -25,6 +35,12 @@
     "Bottom center",
     "Bottom right",
   ];
+  const anchors = $derived(ids ?? imageAnchors);
+  const chosen = $derived(names[anchors.indexOf(value)] ?? "");
+  function choose(index: number) {
+    value = anchors[index];
+    onchange?.();
+  }
   let group: HTMLDivElement;
   function key(e: KeyboardEvent, index: number) {
     const offsets: Record<string, number> = {
@@ -41,26 +57,30 @@
         : e.key === "End"
           ? 8
           : (index + offsets[e.key] + 9) % 9;
-    value = anchors[next];
+    choose(next);
     group.querySelectorAll("button")[next]?.focus();
   }
 </script>
 
 <div class="anchor-field">
-  <span>{label}</span>
+  <span class="anchor-label"><span class="field-label">{label}</span><small aria-hidden="true">{chosen}</small></span>
   <div
     bind:this={group}
     class="anchor-picker"
     role="radiogroup"
     aria-label={label}
+    data-value={value}
   >
     {#each anchors as anchor, index}<button
         type="button"
         role="radio"
         aria-label={names[index]}
         aria-checked={value === anchor}
+        data-value={anchor}
+        title={names[index]}
+        {disabled}
         tabindex={value === anchor ? 0 : -1}
-        onclick={() => (value = anchor)}
+        onclick={() => choose(index)}
         onkeydown={(e) => key(e, index)}
       >
         <span
@@ -80,7 +100,16 @@
     margin: 16px 0;
     font-size: 12px;
   }
+  .anchor-label {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .anchor-label small {
+    color: var(--muted);
+  }
   .anchor-picker {
+    flex: none;
     display: grid;
     grid-template-columns: repeat(3, 30px);
     gap: 5px;

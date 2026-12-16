@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Stepper from "./controls/Stepper.svelte";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import { onMount, tick } from "svelte";
@@ -266,19 +267,7 @@
         class="animation-controls"
         aria-label="Frame extraction settings"
       >
-        <label>
-          Frame number<input
-            type="number"
-            min="1"
-            max={selected.info.frames.length}
-            step="1"
-            bind:value={frame}
-            disabled={busy}
-          />
-        </label>
-        {#if !valid}<p class="error">
-            Choose a frame from 1 to {selected.info.frames.length}.
-          </p>{/if}
+        <Stepper label="Frame number" min={1} max={selected.info.frames.length} defaultValue={1} bind:value={frame} disabled={busy} />
         {#if details}<p>
             {details.delay_ms} ms · {details.width} × {details.height} at {details.left},
             {details.top}
@@ -343,8 +332,7 @@
 </div>
 
 <style>
-  button:not(.choose),
-  input {
+  button:not(.choose) {
     background: var(--surface);
     color: var(--ink);
     border: 1px solid var(--line);
@@ -390,15 +378,6 @@
     flex-direction: column;
     gap: 14px;
   }
-  label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  input {
-    width: 90px;
-  }
   .animation-result {
     display: flex;
     gap: 12px;
@@ -425,8 +404,7 @@
     .animation-result button {
       width: 100%;
     }
-    button,
-    input {
+    button {
       min-height: 44px;
     }
   }

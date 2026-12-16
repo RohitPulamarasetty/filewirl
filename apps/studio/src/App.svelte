@@ -18,6 +18,13 @@
   import type { Palette } from "./palette";
   import { revealAppearance } from "../../../website/appearance-reveal.js";
   import AnchorPicker from "./AnchorPicker.svelte";
+  import Toggle from "./controls/Toggle.svelte";
+  import Segmented from "./controls/Segmented.svelte";
+  import Stepper from "./controls/Stepper.svelte";
+  import ColorField from "./controls/ColorField.svelte";
+  import SizeField from "./controls/SizeField.svelte";
+  import TextField from "./controls/TextField.svelte";
+  import AspectPicker from "./controls/AspectPicker.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import PanelHandle from "./PanelHandle.svelte";
   import ImageViewer from "./ImageViewer.svelte";
@@ -441,17 +448,6 @@
         watermarkMargin >= 0 &&
         watermarkMargin <= 16384),
   );
-  const anchors = [
-    "top_left",
-    "top",
-    "top_right",
-    "left",
-    "center",
-    "right",
-    "bottom_left",
-    "bottom",
-    "bottom_right",
-  ];
   function rgba(value: string, transparent = false) {
     return [
       ...[1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16)),
@@ -2944,53 +2940,21 @@
                 </p>{/if}
               {#if format === "gif"}
                 <div class="input-row"><span aria-hidden="true">GIF transparency</span><ChoiceSelect label="GIF transparency" bind:value={gifAlpha} options={[{ value: "threshold", label: "Hard edges" }, { value: "matte", label: "Matte background" }, { value: "preserve", label: "Keep binary transparency" }]} /></div>
-                {#if gifAlpha === "threshold"}<label class="input-row">
-                    Alpha cutoff<input
-                      type="number"
-                      min="1"
-                      max="255"
-                      step="1"
-                      bind:value={gifCutoff}
-                    />
-                  </label>
-                  <p class="help">
-                    Alpha below the cutoff becomes transparent; all other pixels
-                    become opaque.
-                  </p>
-                {:else if gifAlpha === "matte"}<label class="input-row">
-                    GIF matte<input type="color" bind:value={background} />
-                  </label>
+                {#if gifAlpha === "threshold"}
+                  <Stepper label="Alpha cutoff" min={1} max={255} defaultValue={128} bind:value={gifCutoff} help="Alpha below the cutoff becomes transparent; all other pixels become opaque." />
+                {:else if gifAlpha === "matte"}
+                  <ColorField label="GIF matte" bind:value={background} defaultValue="#ffffff" />
                 {:else}<p class="help">
                     Keeps fully transparent or opaque pixels. Partial
                     transparency requires Hard edges or a matte background.
                   </p>{/if}
               {/if}
               {#if format === "ico"}
-                <label class="input-row">
-                  Icon sizes<input
-                    type="text"
-                    maxlength="95"
-                    bind:value={iconSizes}
-                    spellcheck="false"
-                  />
-                </label>
-                <label class="check">
-                  <input
-                    type="checkbox"
-                    bind:checked={allowUpscale}
-                    disabled={colourBlocked}
-                  /> Allow enlargement
-                </label>
-                <p class="help">
-                  Comma-separated sizes, 1–256 pixels; up to 16 different sizes.
-                  Each square contains a centred image with transparent padding.
-                </p>
-                {#if !iconSizesValid}<p class="error">
-                    Choose distinct icon sizes from 1 to 256 pixels.
-                  </p>{/if}
+                <TextField label="Icon sizes" bind:value={iconSizes} maxlength={95} help="Comma-separated sizes, 1–256 pixels; up to 16 different sizes. Each square contains a centred image with transparent padding." error={iconSizesValid ? "" : "Choose distinct icon sizes from 1 to 256 pixels."} />
+                <Toggle label="Allow enlargement" bind:checked={allowUpscale} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />
               {/if}
               {#if format === "webp"}
-                <div class="input-row"><span aria-hidden="true">WebP compression</span><ChoiceSelect label="WebP compression" bind:value={webpCompression} onchange={() => (webpChosen = true)} options={[{ value: "lossless", label: "Lossless" }, { value: "lossy", label: "Lossy (smaller)" }]} /></div>
+                <Segmented label="WebP compression" bind:value={webpCompression} onchange={() => (webpChosen = true)} options={[{ value: "lossless", label: "Lossless" }, { value: "lossy", label: "Lossy (smaller)" }]} />
                 {#if webpCompression === "lossy"}<PresetChoice label="WebP quality" bind:value={webpQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />
                   <p class="help">
                     Lossy WebP changes colours slightly to save space;
@@ -3006,87 +2970,43 @@
               {#if format === "heic"}<PresetChoice label="HEIC quality" bind:value={heicQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />{/if}
               {#if format === "jpeg"}<PresetChoice label="JPEG quality" bind:value={quality} presets={qualityPresets(70, 85, 93)} min={1} max={100} />{/if}
               {#if targetSupported}
-                <label class="check">
-                  <input type="checkbox" bind:checked={targetEnabled} /> Set a size
-                  limit
-                </label>
+                <Toggle label="Set a size limit" bind:checked={targetEnabled} />
                 {#if targetEnabled}
-                  <label class="input-row">
-                    Maximum KB<input
-                      type="number"
-                      min="0.001"
-                      max="134217.728"
-                      step="0.001"
-                      bind:value={targetKB}
-                    />
-                  </label>
-                  <label class="check">
-                    <input
-                      type="checkbox"
-                      bind:checked={allowDownscale}
-                      disabled={colourBlocked}
-                    /> Allow smaller dimensions
-                  </label>
+                  <SizeField label="Maximum size" bind:value={targetKB} units={[{ id: "KB", factor: 1 }, { id: "MB", factor: 1000 }]} min={0.001} max={134217.728} help="1 KB is 1,000 bytes." />
+                  <Toggle label="Allow smaller dimensions" bind:checked={allowDownscale} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />
                   <p class="help">
-                    1 KB = 1,000 bytes. The chosen quality is the maximum; the
-                    search keeps the best fitting quality. Dimensions change
-                    only when allowed. If no result fits, nothing is saved.
+                    The chosen quality is the maximum; the search keeps the best
+                    fitting quality. Dimensions change only when allowed. If no
+                    result fits, nothing is saved.
                   </p>
                 {/if}
               {/if}
               <details class="edit-disclosure" bind:open={exportAdvanced}>
                 <summary>Advanced</summary>
-              <div class="input-row"><span aria-hidden="true">Colour profile</span><ChoiceSelect label="Colour profile" bind:value={colourPolicy} options={[{ value: "preserve", label: "Keep original" }, { value: "srgb", label: "Convert to sRGB" }]} /></div>
-              {#if format === "jpeg"}<label class="input-row">
-                  JPEG background<input type="color" bind:value={background} />
-                </label>{/if}
+              <Segmented label="Colour profile" bind:value={colourPolicy} options={[{ value: "preserve", label: "Keep original" }, { value: "srgb", label: "Convert to sRGB" }]} />
+              {#if format === "jpeg"}<ColorField label="JPEG background" bind:value={background} defaultValue="#ffffff" />{/if}
               {#if format === "png"}
-                <div class="input-row"><span aria-hidden="true">PNG compression</span><ChoiceSelect label="PNG compression" bind:value={pngCompression} options={[{ value: "fast", label: "Fast" }, { value: "balanced", label: "Balanced" }, { value: "high", label: "High effort" }]} /></div>
-                <p class="help">
-                  All levels retain pixel values. Higher effort may take longer.
-                  Preview edits to compare the measured file size.
-                </p>
+                <Segmented label="PNG compression" bind:value={pngCompression} options={[{ value: "fast", label: "Fast" }, { value: "balanced", label: "Balanced" }, { value: "high", label: "High effort" }]} help="All levels keep every pixel. Higher effort may take longer." />
               {/if}
               {#if format === "jpeg" || format === "png"}
-                <label class="check">
-                  <input type="checkbox" bind:checked={dpiEnabled} /> Set print resolution
-                </label>
+                <Toggle label="Set print resolution" bind:checked={dpiEnabled} />
                 {#if dpiEnabled}
-                  <label class="input-row">
-                    Pixels per inch (DPI)<input
-                      type="number"
-                      min="1"
-                      max="10000"
-                      step="1"
-                      bind:value={dpi}
-                    />
-                  </label>
+                  <Stepper label="Pixels per inch (DPI)" min={1} max={10000} defaultValue={300} bind:value={dpi} />
                   <p class="help">
                     Changes the printed size only; pixels stay the same.
-                    {#if files[0]?.info.width}At {dpi} DPI, {files[0].info.width} px prints
+                    {#if files[0]?.info.width && dpiValid}At {dpi} DPI, {files[0].info.width} px prints
                       {(files[0].info.width / dpi * 2.54).toFixed(1)} cm wide.{/if}
                   </p>
-                  {#if !dpiValid}<p class="error">Use 1 to 10,000 pixels per inch.</p>{/if}
                 {/if}
               {/if}
               {#if targetSupported && targetEnabled}
-                  <label class="input-row">
-                    Minimum quality<input
-                      type="number"
-                      min="1"
-                      max={maximumQuality}
-                      step="1"
-                      bind:value={minQuality}
-                    />
-                  </label>
+                <Stepper label="Minimum quality" min={1} max={maximumQuality} defaultValue={Math.min(40, maximumQuality)} bind:value={minQuality} />
               {/if}
               </details>
               </div>
               <div hidden={!["all","redact"].includes(imageToolId)}>
                 {#if imageToolId === "all"}
-                  <label class="check">
-                    <input type="checkbox" bind:checked={redacting} onchange={() => (redactSelected = null)} /> Blur or hide areas
-                  </label>
+                  <Toggle label="Blur or hide areas" bind:checked={redacting} onchange={() => (redactSelected = null)} />
                 {/if}
                 {#if redacting}
                   <p class="help">
@@ -3135,61 +3055,18 @@
               </div>
               <div hidden={!["all","crop"].includes(imageToolId)}>
               <hr />
-              <label class="check">
-                <input
-                  type="checkbox"
-                  bind:checked={cropping}
-                  onchange={toggleCrop}
-                /> Crop image
-              </label>
+              <Toggle label="Crop image" bind:checked={cropping} onchange={toggleCrop} />
               {#if cropping}
-                <div class="input-row"><span aria-hidden="true">Crop aspect</span><ChoiceSelect label="Crop aspect" bind:value={cropAspect} onchange={applyCropAspect} options={[{ value: "free", label: "Freeform" }, ...(Object.entries(cropRatios)).map(([name, ratio]) => ({ value: name, label: name, disabled: files.some(
-                          (f) =>
-                            f.info.width < ratio[0] || f.info.height < ratio[1],
-                        ) }))]} /></div>
+                <AspectPicker label="Crop aspect" bind:value={cropAspect} onchange={applyCropAspect} options={[{ value: "free", label: "Freeform", ratio: null }, ...Object.entries(cropRatios).map(([name, ratio]) => ({ value: name, label: name, ratio: ratio as [number, number], disabled: files.some((f) => f.info.width < ratio[0] || f.info.height < ratio[1]), reason: "An image is smaller than this shape." }))]} />
                 <p class="help">
                   Drag over the original, or enter pixels. Crop happens before
                   resize and rotation.
                 </p>
-                <div class="crop-fields">
-                  <label>
-                    X<input
-                      type="number"
-                      min="0"
-                      step="1"
-                      bind:value={cropX}
-                      onchange={() => syncCropSize("width")}
-                    />
-                  </label>
-                  <label>
-                    Y<input
-                      type="number"
-                      min="0"
-                      step="1"
-                      bind:value={cropY}
-                      onchange={() => syncCropSize("height")}
-                    />
-                  </label>
-                  <label>
-                    Crop width<input
-                      type="number"
-                      min={cropRatio?.[0] ?? 1}
-                      max="16384"
-                      step={cropRatio?.[0] ?? 1}
-                      bind:value={cropWidth}
-                      onchange={() => syncCropSize("width")}
-                    />
-                  </label>
-                  <label>
-                    Crop height<input
-                      type="number"
-                      min={cropRatio?.[1] ?? 1}
-                      max="16384"
-                      step={cropRatio?.[1] ?? 1}
-                      bind:value={cropHeight}
-                      onchange={() => syncCropSize("height")}
-                    />
-                  </label>
+                <div class="field-grid">
+                  <Stepper compact label="X" min={0} max={16384} bind:value={cropX} onchange={() => syncCropSize("width")} />
+                  <Stepper compact label="Y" min={0} max={16384} bind:value={cropY} onchange={() => syncCropSize("height")} />
+                  <Stepper compact label="Crop width" min={cropRatio?.[0] ?? 1} max={16384} step={cropRatio?.[0] ?? 1} bind:value={cropWidth} onchange={() => syncCropSize("width")} />
+                  <Stepper compact label="Crop height" min={cropRatio?.[1] ?? 1} max={16384} step={cropRatio?.[1] ?? 1} bind:value={cropHeight} onchange={() => syncCropSize("height")} />
                 </div>
                 <button class="crop-reset" type="button" onclick={resetCrop}>
                   Reset crop
@@ -3204,13 +3081,7 @@
               {/if}
               </div>
               <div hidden={!["all","resize"].includes(imageToolId)}>
-              <label class="check">
-                <input
-                  type="checkbox"
-                  bind:checked={resize}
-                  disabled={colourBlocked}
-                /> Resize image
-              </label>
+              <Toggle label="Resize image" bind:checked={resize} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />
               {#if resize}
                 <div class="input-row resize-method"><span aria-hidden="true">Resize method</span><ChoiceSelect label="Resize method" bind:value={resizeMode} options={[{ value: "width", label: "Maximum width" }, { value: "fit", label: "Fit within bounds" }, { value: "exact", label: "Exact dimensions" }, { value: "percent", label: "Percentage" }]} /></div>
                 {#if resizeMode !== "percent"}
@@ -3221,35 +3092,11 @@
                   </div>
                 {/if}
                 {#if resizeMode === "percent"}
-                  <label class="input-row">
-                    Scale (%)<input
-                      type="number"
-                      min="1"
-                      max="65535"
-                      step="1"
-                      bind:value={percent}
-                    />
-                  </label>
+                  <Stepper label="Scale (%)" min={1} max={65535} defaultValue={50} bind:value={percent} />
                 {:else}
-                  <label class="input-row">
-                    Width (px)<input
-                      type="number"
-                      min="1"
-                      max="16384"
-                      step="1"
-                      bind:value={width}
-                    />
-                  </label>
+                  <Stepper label="Width (px)" min={1} max={16384} defaultValue={1200} bind:value={width} />
                   {#if resizeMode !== "width"}
-                    <label class="input-row">
-                      Height (px)<input
-                        type="number"
-                        min="1"
-                        max="16384"
-                        step="1"
-                        bind:value={height}
-                      />
-                    </label>
+                    <Stepper label="Height (px)" min={1} max={16384} defaultValue={1200} bind:value={height} />
                   {/if}
                 {/if}
                 <p class="help">
@@ -3260,10 +3107,7 @@
                 </p>
                 <details class="edit-disclosure" bind:open={resizeAdvanced}>
                   <summary>Advanced</summary>
-                  <label class="check">
-                    <input type="checkbox" bind:checked={allowUpscale} /> Allow enlargement
-                  </label>
-                  <p class="help">Enlargement interpolates pixels; it does not restore detail.</p>
+                  <Toggle label="Allow enlargement" bind:checked={allowUpscale} help="Enlargement interpolates pixels; it does not restore detail." />
                 </details>
                 {#if !allowUpscale && resizeMode === "percent" && percent > 100}<p
                     class="error"
@@ -3275,55 +3119,17 @@
                     cropping.
                   </p>{/if}
               {/if}
-              {#if colourBlocked}<p class="help">
-                  This colour profile cannot be resized yet.
-                </p>{/if}
               </div>
               <details class="edit-disclosure" class:primary-edits={imageToolId!=="all"} bind:open={moreEditsOpen} hidden={!["all","adjust","enhance","watermark","canvas"].includes(imageToolId)}>
                 <summary>{imageToolId==="all"?"More image edits":selectedTool?.title??"Edit settings"}</summary>
               <div hidden={!["all","adjust","enhance"].includes(imageToolId)}>
-              <label class="check">
-                <input
-                  type="checkbox"
-                  bind:checked={adjusting}
-                  disabled={colourBlocked}
-                /> Adjust colours
-              </label>
+              <Toggle label="Adjust colours" bind:checked={adjusting} disabledReason={colourBlocked ? "This colour profile cannot be adjusted yet." : ""} />
               {#if adjusting}
-                <label class="check">
-                  <input type="checkbox" bind:checked={grayscale} /> Grayscale
-                </label>
-                <label class="input-row">
-                  Exposure (EV)<input
-                    type="number"
-                    min="-5"
-                    max="5"
-                    step="0.1"
-                    bind:value={exposure}
-                  />
-                </label>
-                <label class="input-row">
-                  Contrast<input
-                    type="number"
-                    min="-100"
-                    max="100"
-                    step="1"
-                    bind:value={contrast}
-                  />
-                </label>
-                <label class="input-row">
-                  Saturation<input
-                    type="number"
-                    min="-100"
-                    max="100"
-                    step="1"
-                    bind:value={saturation}
-                    disabled={grayscale}
-                  />
-                </label>
-                <label class="check">
-                  <input type="checkbox" bind:checked={autoLevels} /> Auto levels
-                </label>
+                <Toggle label="Grayscale" bind:checked={grayscale} />
+                <SliderField label="Exposure" min={-5} max={5} step={0.1} bind:value={exposure} defaultValue={0} unit="EV" />
+                <SliderField label="Contrast" min={-100} max={100} bind:value={contrast} defaultValue={0} />
+                <SliderField label="Saturation" min={-100} max={100} bind:value={saturation} defaultValue={0} disabledReason={grayscale ? "Grayscale removes all colour." : ""} />
+                <Toggle label="Auto levels" bind:checked={autoLevels} />
                 <SliderField label="Sharpen" min={0} max={100} bind:value={sharpen} defaultValue={0} />
                 <SliderField label="Reduce noise" min={0} max={100} bind:value={denoise} defaultValue={0} />
                 <button
@@ -3341,83 +3147,31 @@
               </div>
               <div hidden={!["all","canvas"].includes(imageToolId)}>
               <hr />
-              <label class="check">
-                <input
-                  type="checkbox"
-                  bind:checked={canvasEnabled}
-                  disabled={colourBlocked}
-                /> Canvas size
-              </label>
+              <Toggle label="Canvas size" bind:checked={canvasEnabled} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />
               {#if canvasEnabled}
-                <label class="input-row">
-                  Canvas width<input
-                    type="number"
-                    min="1"
-                    max="16384"
-                    step="1"
-                    bind:value={canvasWidth}
-                  />
-                </label>
-                <label class="input-row">
-                  Canvas height<input
-                    type="number"
-                    min="1"
-                    max="16384"
-                    step="1"
-                    bind:value={canvasHeight}
-                  />
-                </label>
-                <div class="input-row"><span aria-hidden="true">Image position</span><ChoiceSelect label="Image position" bind:value={canvasAnchor} options={[...(anchors).map((anchor) => ({ value: anchor, label: anchor.replaceAll("_", " ") }))]} /></div>
-                <label class="check">
-                  <input type="checkbox" bind:checked={canvasTransparent} /> Transparent
-                  canvas
-                </label>
-                {#if !canvasTransparent}<label class="input-row">
-                    Canvas colour<input
-                      type="color"
-                      bind:value={canvasColour}
-                    />
-                  </label>{/if}
+                <div class="field-grid">
+                  <Stepper compact label="Canvas width" min={1} max={16384} bind:value={canvasWidth} unit="px" />
+                  <Stepper compact label="Canvas height" min={1} max={16384} bind:value={canvasHeight} unit="px" />
+                </div>
+                <AnchorPicker label="Image position" bind:value={canvasAnchor} />
+                <Toggle label="Transparent canvas" bind:checked={canvasTransparent} />
+                {#if !canvasTransparent}<ColorField label="Canvas colour" bind:value={canvasColour} defaultValue="#ffffff" />{/if}
                 <p class="help">
                   A smaller canvas crops the edges. Applies after rotation and
                   colour adjustments.
                 </p>
               {/if}
-              <label class="check">
-                <input
-                  type="checkbox"
-                  bind:checked={borderEnabled}
-                  disabled={colourBlocked}
-                /> Add border
-              </label>
+              <Toggle label="Add border" bind:checked={borderEnabled} disabledReason={colourBlocked ? "This colour profile cannot be edited yet." : ""} />
               {#if borderEnabled}
-                <label class="input-row">
-                  Border width<input
-                    type="number"
-                    min="1"
-                    max="8192"
-                    step="1"
-                    bind:value={borderWidth}
-                  />
-                </label>
-                <label class="input-row">
-                  Border colour<input type="color" bind:value={borderColour} />
-                </label>
-                <p class="help">
-                  Adds the same number of pixels around every edge.
-                </p>
+                <Stepper label="Border width" min={1} max={8192} defaultValue={16} bind:value={borderWidth} unit="px" />
+                <ColorField label="Border colour" bind:value={borderColour} defaultValue="#ffffff" />
+                <p class="help">Adds the same number of pixels around every edge.</p>
               {/if}
               </div>
               <div hidden={!["all","watermark"].includes(imageToolId)}>
               {#if imageToolId==='watermark'}<div class="watermark-modes" role="group" aria-label="Watermark content"><button aria-pressed={textWatermarkEnabled&&!imageWatermarkEnabled} onclick={()=>{textWatermarkEnabled=true;imageWatermarkEnabled=false;}}>Text</button><button aria-pressed={imageWatermarkEnabled&&!textWatermarkEnabled} onclick={()=>{textWatermarkEnabled=false;imageWatermarkEnabled=true;}}>Image</button><button aria-pressed={imageWatermarkEnabled&&textWatermarkEnabled} onclick={()=>{textWatermarkEnabled=true;imageWatermarkEnabled=true;}}>Both</button></div>{/if}
               <hr />
-              <label class="check" hidden={imageToolId==='watermark'}>
-                <input
-                  type="checkbox"
-                  bind:checked={textWatermarkEnabled}
-                  disabled={colourBlocked}
-                /> Text watermark
-              </label>
+              <div hidden={imageToolId==='watermark'}><Toggle label="Text watermark" bind:checked={textWatermarkEnabled} disabledReason={colourBlocked ? "This colour profile cannot be edited yet." : ""} /></div>
               {#if textWatermarkEnabled}
                 <label class="input-row">
                   Watermark text<textarea
@@ -3425,51 +3179,18 @@
                     maxlength="2048"
                     bind:value={watermarkText}></textarea>
                 </label>
-                <label class="input-row">
-                  Text size (px)<input
-                    type="number"
-                    min="8"
-                    max="512"
-                    step="1"
-                    bind:value={watermarkSize}
-                  />
-                </label>
-                <label class="input-row">
-                  Text opacity (%)<input
-                    type="number"
-                    min="1"
-                    max="100"
-                    step="1"
-                    bind:value={watermarkOpacity}
-                  />
-                </label>
-                {#if imageToolId==='watermark'}<AnchorPicker label="Text position" bind:value={watermarkAnchor}/>{/if}
-                <div class="input-row" hidden={imageToolId==='watermark'}><span aria-hidden="true">Text position</span><ChoiceSelect label="Text position" bind:value={watermarkAnchor} options={[...(anchors).map((anchor) => ({ value: anchor, label: anchor.replaceAll("_", " ") }))]} /></div>
-                <label class="input-row">
-                  Text margin (px)<input
-                    type="number"
-                    min="0"
-                    max="16384"
-                    step="1"
-                    bind:value={watermarkMargin}
-                  />
-                </label>
-                <label class="input-row">
-                  Text colour<input type="color" bind:value={watermarkColour} />
-                </label>
+                <Stepper label="Text size (px)" min={8} max={512} defaultValue={32} bind:value={watermarkSize} />
+                <SliderField label="Text opacity" min={1} max={100} bind:value={watermarkOpacity} defaultValue={80} unit="%" />
+                <AnchorPicker label="Text position" bind:value={watermarkAnchor} />
+                <Stepper label="Text margin (px)" min={0} max={16384} defaultValue={24} bind:value={watermarkMargin} />
+                <ColorField label="Text colour" bind:value={watermarkColour} defaultValue="#ffffff" />
                 <p class="help">
                   Uses the included Filewirl Sans font. Up to eight lines. Text
                   must fit inside the finished canvas; unavailable characters
                   produce an error.
                 </p>
               {/if}
-              <label class="check" hidden={imageToolId==='watermark'}>
-                <input
-                  type="checkbox"
-                  bind:checked={imageWatermarkEnabled}
-                  disabled={colourBlocked}
-                /> Image watermark
-              </label>
+              <div hidden={imageToolId==='watermark'}><Toggle label="Image watermark" bind:checked={imageWatermarkEnabled} disabledReason={colourBlocked ? "This colour profile cannot be edited yet." : ""} /></div>
               {#if imageWatermarkEnabled}
                 <button
                   class="choose watermark-picker"
@@ -3484,39 +3205,11 @@
                   </p>{:else}<p class="help">
                     Choose a local image to enable export.
                   </p>{/if}
-                <label class="input-row">
-                  Image width (%)<input
-                    type="number"
-                    min="1"
-                    max="100"
-                    step="1"
-                    bind:value={imageMarkWidth}
-                  />
-                </label>
-                <label class="input-row">
-                  Image opacity (%)<input
-                    type="number"
-                    min="1"
-                    max="100"
-                    step="1"
-                    bind:value={imageMarkOpacity}
-                  />
-                </label>
-                {#if imageToolId==='watermark'}<AnchorPicker label="Watermark position" bind:value={imageMarkAnchor}/>{/if}
-                <div class="input-row" hidden={imageToolId==='watermark'}><span aria-hidden="true">Watermark position</span><ChoiceSelect label="Watermark position" bind:value={imageMarkAnchor} options={[...(anchors).map((anchor) => ({ value: anchor, label: anchor.replaceAll("_", " ") }))]} /></div>
-                <label class="input-row">
-                  Image margin (px)<input
-                    type="number"
-                    min="0"
-                    max="16384"
-                    step="1"
-                    bind:value={imageMarkMargin}
-                  />
-                </label>
-                <label class="check">
-                  <input type="checkbox" bind:checked={imageMarkUpscale} /> Enlarge
-                  watermark if needed
-                </label>
+                <SliderField label="Image width" min={1} max={100} bind:value={imageMarkWidth} defaultValue={20} unit="%" />
+                <SliderField label="Image opacity" min={1} max={100} bind:value={imageMarkOpacity} defaultValue={80} unit="%" />
+                <AnchorPicker label="Watermark position" bind:value={imageMarkAnchor} />
+                <Stepper label="Image margin (px)" min={0} max={16384} defaultValue={24} bind:value={imageMarkMargin} />
+                <Toggle label="Enlarge watermark if needed" bind:checked={imageMarkUpscale} />
                 <p class="help">
                   Fits within the chosen percentage of the finished image width
                   and available height. Keeps proportions, transparency and the
@@ -3543,7 +3236,7 @@
               </div>
               <details class="edit-disclosure" bind:open={exportOptionsOpen} hidden={imageToolId==="palette"}>
                 <summary>Export options</summary>
-              <div class="input-row"><span aria-hidden="true">Save new files</span><ChoiceSelect label="Save new files" bind:value={outputMode} options={[{ value: "originals", label: "Beside originals" }, { value: "folder", label: "Selected folder" }]} /></div>
+              <Segmented label="Save new files" bind:value={outputMode} options={[{ value: "originals", label: "Beside originals" }, { value: "folder", label: "Selected folder" }]} />
               {#if outputMode === "folder"}
                 <button
                   class="choose watermark-picker"
@@ -3558,40 +3251,17 @@
                     : "Choose a folder to enable export."}
                 </p>
               {/if}
-              <label class="check">
-                <input type="checkbox" bind:checked={namingEnabled} /> Custom filenames
-              </label>
+              <Toggle label="Custom filenames" bind:checked={namingEnabled} />
               {#if namingEnabled}
-                <label class="input-row">
-                  Filename template<input
-                    type="text"
-                    maxlength="240"
-                    bind:value={nameTemplate}
-                    spellcheck="false"
-                  />
-                </label>
-                <label class="input-row">
-                  Start number<input
-                    type="number"
-                    min="1"
-                    max="1000000"
-                    step="1"
-                    bind:value={nameIndex}
-                  />
-                </label>
-                <p class="help">
-                  {"Use {name}, {width}, {height}, {format} and {n}. The extension is added. Existing files receive a number and are never replaced."}
-                </p>
+                <TextField label="Filename template" bind:value={nameTemplate} maxlength={240} help={"Use {name}, {width}, {height}, {format} and {n}. The extension is added. Existing files receive a number and are never replaced."} />
+                <Stepper label="Start number" min={1} max={1000000} defaultValue={1} bind:value={nameIndex} />
               {/if}
               </details>
               <div hidden={!["all","rotate"].includes(imageToolId)}>
-              <div class="input-row rotation"><span aria-hidden="true">Rotation</span><ChoiceSelect label="Rotation" bind:value={rotate} options={[{ value: 0, label: "None" }, { value: 90, label: "90° clockwise" }, { value: 180, label: "180°" }, { value: 270, label: "90° counterclockwise" }]} /></div>
+              <Segmented label="Rotation" bind:value={rotate} options={[{ value: 0, label: "None" }, { value: 90, label: "90° right" }, { value: 180, label: "180°" }, { value: 270, label: "90° left" }]} />
               <div class="flips">
-                <label class="check">
-                  <input type="checkbox" bind:checked={flipH} /> Flip ↔
-                </label><label class="check">
-                  <input type="checkbox" bind:checked={flipV} /> Flip ↕
-                </label>
+                <Toggle label="Flip ↔" bind:checked={flipH} />
+                <Toggle label="Flip ↕" bind:checked={flipV} />
               </div>
               </div>
               <div class="policy">

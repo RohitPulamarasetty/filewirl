@@ -7,6 +7,7 @@
 <script lang="ts">
   import { invoke, convertFileSrc } from "@tauri-apps/api/core";
   import { clockTime, parseTime } from "./files";
+  import RangeField from "./controls/RangeField.svelte";
 
   type Facts = { seconds: number | null; details: [string, string][]; frame: string | null; peaks: number[] };
 
@@ -167,9 +168,7 @@
   {#if seconds > 0 && mode === "trim"}
     <fieldset class="trim" {disabled}>
       <legend>Trim · {clockTime(round(endAt - startAt))} of {clockTime(round(seconds))}</legend>
-      <div class="trim-track" aria-hidden="true"><span style:left={`${(startAt / seconds) * 100}%`} style:right={`${100 - (endAt / seconds) * 100}%`}></span></div>
-      <label class="trim-row">Start<input type="range" min="0" max={seconds} step="0.1" value={startAt} aria-label="Trim start" aria-valuetext={clockTime(round(startAt))} oninput={(e) => setStart(e.currentTarget.valueAsNumber)} onkeydown={(e) => jump(e, startAt, setStart)} /><span class="value">{clockTime(round(startAt))}</span></label>
-      <label class="trim-row">End<input type="range" min="0" max={seconds} step="0.1" value={endAt} aria-label="Trim end" aria-valuetext={clockTime(round(endAt))} oninput={(e) => setEnd(e.currentTarget.valueAsNumber)} onkeydown={(e) => jump(e, endAt, setEnd)} /><span class="value">{clockTime(round(endAt))}</span></label>
+      <RangeField min={0} max={seconds} step={0.1} start={startAt} end={endAt} startLabel="Trim start" endLabel="Trim end" format={(t) => clockTime(round(t))} onstart={setStart} onend={setEnd} onkey={jump} {disabled} />
       {#if !unplayable}
         <div class="trim-actions">
           <button type="button" onclick={() => setStart(player?.currentTime ?? 0)}>Start at playhead</button>
@@ -203,8 +202,6 @@
   .waveform .cut { fill: currentColor; opacity: 0.15; }
   .trim { border: 0; margin: 0; padding: 0; min-width: 0; }
   .trim legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
-  .trim-track { position: relative; height: 6px; border-radius: 3px; background: color-mix(in srgb, currentColor 15%, transparent); }
-  .trim-track span { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: currentColor; opacity: 0.6; }
   .trim-row { display: flex; align-items: center; gap: 8px; }
   .trim-row input { flex: 1; min-width: 0; }
   .trim-row .value { min-width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }
