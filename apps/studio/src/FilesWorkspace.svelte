@@ -427,7 +427,6 @@
     if (to && to !== "mov" && preset === "prores") preset = "1080p";
   });
   const startSeconds = $derived(parseTime(start));
-  const timeProblem = (text: string) => (parseTime(text) === "invalid" ? "Write seconds or minutes:seconds, such as 1:30." : "");
   const qualityCards = [
     { value: "smaller", label: "Smaller file" },
     { value: "balanced", label: "Balanced" },
@@ -1425,7 +1424,7 @@
             <Toggle label="Protect with a password" bind:checked={protect} />
             {#if protect}
               <TextField label="Password" type="password" autocomplete="new-password" bind:value={password} />
-              <TextField label="Confirm" type="password" autocomplete="new-password" bind:value={confirmPassword} error={confirmPassword && password !== confirmPassword ? "The passwords don’t match." : ""} />
+              <TextField label="Confirm" type="password" autocomplete="new-password" bind:value={confirmPassword} invalid={!!confirmPassword && password !== confirmPassword} describedby="files-problem" />
               <p class="help">AES-256. File contents are encrypted{to === "7z" ? ", and so are file names" : "; ZIP keeps file names readable"}. Filewirl doesn’t store the password, and it can’t be recovered.</p>
             {/if}
           {/if}
@@ -1460,8 +1459,8 @@
           {/if}
           {#if (tool === "audio-convert" && !manyIntoOne) || tool === "video-audio" || tool === "video-convert"}
             <div class="field-grid">
-              <TextField label="Start" placeholder="0:00" bind:value={start} inputmode="decimal" error={timeProblem(start)} />
-              <TextField label="End" placeholder="End" bind:value={end} inputmode="decimal" error={timeProblem(end) || (typeof startSeconds === "number" && typeof endSeconds === "number" && endSeconds <= startSeconds ? "Must come after the start." : "")} />
+              <TextField label="Start" placeholder="0:00" bind:value={start} inputmode="decimal" invalid={startSeconds === "invalid"} describedby="files-problem" />
+              <TextField label="End" placeholder="End" bind:value={end} inputmode="decimal" invalid={endSeconds === "invalid" || (typeof startSeconds === "number" && typeof endSeconds === "number" && endSeconds <= startSeconds)} describedby="files-problem" />
             </div>
           {/if}
           {#if videoWriters.includes(tool) || tool === "video-frames"}
@@ -1480,8 +1479,8 @@
           {#if tool === "video-frames"}
             <Segmented label="Save" bind:value={frameMode} options={[{ value: "one", label: "One picture" }, { value: "many", label: "A series" }]} />
             <div class="field-grid">
-              <TextField label={frameMode === "one" ? "At" : "From"} placeholder="0:00" bind:value={start} inputmode="decimal" error={timeProblem(start)} />
-              {#if frameMode === "many"}<TextField label="To" placeholder="End" bind:value={end} inputmode="decimal" error={timeProblem(end)} />{/if}
+              <TextField label={frameMode === "one" ? "At" : "From"} placeholder="0:00" bind:value={start} inputmode="decimal" invalid={startSeconds === "invalid"} describedby="files-problem" />
+              {#if frameMode === "many"}<TextField label="To" placeholder="End" bind:value={end} inputmode="decimal" invalid={endSeconds === "invalid"} describedby="files-problem" />{/if}
             </div>
             {#if frameMode === "many"}<Stepper label="Pictures per second" bind:value={framesPerSecond} min={1} max={30} step={0.5} defaultValue={1} />{/if}
             <div class="input-row"><span aria-hidden="true">Size</span><ChoiceSelect label="Size" bind:value={videoSize} options={[{ value: "best", label: "Keep original" }, ...["1080p", "720p", "480p"].map((size) => ({ value: size, label: `Up to ${size}` }))]} /></div>
@@ -1654,7 +1653,7 @@
           {/if}
         </fieldset>
         <div class="run-bar">
-          {#if problem && files.length}<p class="help pdf-problem">{problem}</p>{/if}
+          {#if problem && files.length}<p class="help pdf-problem" id="files-problem">{problem}</p>{/if}
           <button class="run" disabled={!!problem || busy} onclick={confirmRun}>{busy ? "Working…" : runLabel}</button>
           {#if busy}<button class="cancel" onclick={cancel}>Cancel</button>{/if}
           {#if busy && total > 1}<progress value={completed} max={total} aria-label="Progress"></progress>{#if stage === "encoding" && previewKinds.includes(tool) && total === 1000}<span class="help">{Math.floor(completed / 10)}%</span>{/if}{/if}

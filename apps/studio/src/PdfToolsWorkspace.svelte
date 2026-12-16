@@ -1187,7 +1187,7 @@
           {#if splitMode === "chunks"}
             <Stepper label="Pages per file" bind:value={splitSize} min={1} max={5000} defaultValue={2} />
           {:else if splitMode === "ranges"}
-            <TextField label="Ranges" bind:value={rangeText} placeholder="1-3, 4-6, 9" help="Each range becomes its own PDF." error={typeof ranges === "string" ? ranges : ""} />
+            <TextField label="Ranges" bind:value={rangeText} placeholder="1-3, 4-6, 9" help="Each range becomes its own PDF." invalid={typeof ranges === "string"} describedby="pdf-problem" />
           {/if}
           <p class="help">{plural(parts.length, "file")}{parts.length > 1 ? ", saved together in a new folder" : ""}.</p>
         {/if}
@@ -1196,7 +1196,7 @@
           <PresetChoice label="Resolution" bind:value={dpi} presets={resolutions} min={36} max={600} unit="ppi" />
           <Segmented label="Pages to save" bind:value={imagePages} options={[{ value: "all", label: "All pages" }, { value: "ranges", label: "Choose pages" }]} />
           {#if imagePages === "ranges"}
-            <TextField label="Pages" bind:value={rangeText} placeholder="1-3, 8" error={typeof ranges === "string" ? ranges : ""} />
+            <TextField label="Pages" bind:value={rangeText} placeholder="1-3, 8" invalid={typeof ranges === "string"} describedby="pdf-problem" />
           {/if}
           <p class="help">{plural(outputPages, "image")}{outputPages > 1 ? ", saved together in a new folder" : ""}.</p>
         {/if}
@@ -1204,13 +1204,13 @@
           <PresetCards label="Compression" bind:value={level} options={compressionLevels.map((l) => ({ value: l.id, label: l.label, note: l.note }))} />
         {/if}
         {#if mode === "pdf-protect"}
-          <TextField label="Password" type="password" autocomplete="new-password" bind:value={password} error={new TextEncoder().encode(password).length > 127 ? "Use a shorter password." : ""} />
-          <TextField label="Confirm" type="password" autocomplete="new-password" bind:value={confirm} error={confirm && password !== confirm ? "The passwords don't match." : ""} />
+          <TextField label="Password" type="password" autocomplete="new-password" bind:value={password} invalid={new TextEncoder().encode(password).length > 127} describedby="pdf-problem" />
+          <TextField label="Confirm" type="password" autocomplete="new-password" bind:value={confirm} invalid={!!confirm && password !== confirm} describedby="pdf-problem" />
         {/if}
         {#if mode === "pdf-number"}
           <div class="input-row"><span aria-hidden="true">Style</span><ChoiceSelect label="Style" bind:value={numberStyle} options={[{ value: "{n}", label: "3" }, { value: "Page {n}", label: "Page 3" }, { value: "{n} / {total}", label: "3 / 12" }, { value: "Page {n} of {total}", label: "Page 3 of 12" }, { value: "- {n} -", label: "- 3 -" }, { value: "custom", label: "Custom…" }]} /></div>
           {#if numberStyle === "custom"}
-            <TextField label="Format" bind:value={numberCustom} maxlength={MAX_FORMAT} placeholder={"Page {n} of {total}"} help={"{n} is the page number and {total} the last number."} error={numberCustom.includes("{n}") ? "" : "Include {n} where the page number goes."} />
+            <TextField label="Format" bind:value={numberCustom} maxlength={MAX_FORMAT} placeholder={"Page {n} of {total}"} help={"{n} is the page number and {total} the last number."} invalid={!numberCustom.includes("{n}")} describedby="pdf-problem" />
           {/if}
           <AnchorPicker label="Position" ids={stampPositions.map(([value]) => value)} bind:value={numberPosition} />
           <SliderField label="Size" min={6} max={48} bind:value={numberSize} defaultValue={11} unit="pt" />
@@ -1219,7 +1219,7 @@
           <Toggle label="Don’t number the first page" bind:checked={skipFirst} />
         {/if}
         {#if mode === "pdf-watermark"}
-          <TextField label="Text" bind:value={markText} maxlength={MAX_WATERMARK} placeholder="DRAFT" error={markText.trim() ? "" : "Enter the watermark text."} />
+          <TextField label="Text" bind:value={markText} maxlength={MAX_WATERMARK} placeholder="DRAFT" invalid={!markText.trim()} describedby="pdf-problem" />
           <SliderField label="Size" min={12} max={200} bind:value={markSize} defaultValue={60} unit="pt" />
           <SliderField label="Opacity" min={5} max={100} bind:value={markOpacity} defaultValue={25} unit="%" />
           <ColorField label="Colour" bind:value={markColour} defaultValue="#808080" />
@@ -1227,7 +1227,7 @@
           <Toggle label="Diagonal" bind:checked={() => markDiagonal && canTurn, (v) => (markDiagonal = v)} disabledReason={canTurn ? "" : "Diagonal applies to the centre position only."} />
           <Segmented label="Pages to watermark" bind:value={markPages} options={[{ value: "all", label: "All pages" }, { value: "ranges", label: "Choose pages" }]} />
           {#if markPages === "ranges"}
-            <TextField label="Pages" bind:value={rangeText} placeholder="1-3, 8" error={typeof ranges === "string" ? ranges : ""} />
+            <TextField label="Pages" bind:value={rangeText} placeholder="1-3, 8" invalid={typeof ranges === "string"} describedby="pdf-problem" />
           {/if}
         {/if}
         {#if mode === "pdf-properties"}
@@ -1267,7 +1267,7 @@
         </Advanced>
       </fieldset>
       <div class="run-bar">
-        {#if problem && documents.length}<p class="help pdf-problem">{problem}</p>{/if}
+        {#if problem && documents.length}<p class="help pdf-problem" id="pdf-problem">{problem}</p>{/if}
         <button class="run" disabled={!!problem || busy} onclick={save}>{busy ? "Working…" : runLabel}</button>
         {#if busy}<button class="cancel" onclick={cancel}>Cancel</button>{/if}
         {#if busy && stage === "writing" && total > 1}<progress value={completed} max={total} aria-label="Files written"></progress>{/if}

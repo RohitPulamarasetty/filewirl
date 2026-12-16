@@ -12,6 +12,8 @@
     inputmode,
     autocomplete,
     disabled = false,
+    invalid = false,
+    describedby,
   }: {
     label: string;
     value?: string;
@@ -23,10 +25,13 @@
     inputmode?: "text" | "decimal" | "numeric";
     autocomplete?: "off" | "new-password";
     disabled?: boolean;
+    /** Marks the box wrong when the page shows the message elsewhere. */
+    invalid?: boolean;
+    describedby?: string;
   } = $props();
   const id = $props.id();
 </script>
 
 <Field {label} for={id} {help} {error} inline {disabled} noteId={`${id}-note`}>
-  <input {id} {type} {placeholder} {maxlength} {inputmode} {autocomplete} {disabled} bind:value spellcheck="false" aria-invalid={!!error} aria-describedby={error || help ? `${id}-note` : undefined} />
+  <input {id} {type} {placeholder} {maxlength} {inputmode} {autocomplete} {disabled} bind:value spellcheck="false" aria-invalid={invalid || !!error} aria-describedby={error || help ? `${id}-note` : invalid ? describedby : undefined} />
 </Field>

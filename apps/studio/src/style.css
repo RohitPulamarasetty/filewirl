@@ -1129,20 +1129,6 @@ textarea.licenses {
   cursor: crosshair;
   z-index: 1;
 }
-.crop-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-.crop-fields label {
-  display: grid;
-  gap: 5px;
-  font-size: 11px;
-}
-.crop-fields input {
-  width: 100%;
-  min-width: 0;
-}
 .crop-reset {
   margin: 10px 0;
   padding: 5px 0;
@@ -1164,19 +1150,6 @@ textarea.licenses {
 }
 .studio :is(button, a, input, select, pre, [tabindex]) {
   scroll-margin-block: 75px 20px;
-}
-.crop-fields label {
-  margin: 0;
-  justify-content: stretch;
-  align-items: stretch;
-}
-.crop-fields input {
-  background: var(--paper);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  padding: 7px;
-  font-size: 11px;
 }
 @media (max-height: 680px) {
   .sidebar {
@@ -1621,11 +1594,6 @@ legend,
 .inspector label {
   gap: 10px;
   line-height: 1.5;
-}
-.crop-fields label,
-.crop-fields input,
-.crop-reset {
-  font-size: 13px;
 }
 .image-caption strong,
 .result-note {
