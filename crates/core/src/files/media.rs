@@ -28,6 +28,7 @@ use symphonia::core::{
 
 mod edit;
 mod gapless;
+mod loudness;
 pub(crate) use edit::{segment, split as audio_split, tags as audio_tags};
 
 pub(crate) const AUDIO_READS: &[&str] = &[
@@ -792,6 +793,18 @@ fn validate(ctx: &Context) -> Result<(), Error> {
             "The end time must come after the start.".into(),
         ));
     }
+    if let Some(target) = o.loudness {
+        if !(-36.0..=-8.0).contains(&target) {
+            return Err(Error::InvalidOptions(
+                "Choose a loudness target from -36 to -8 LUFS.".into(),
+            ));
+        }
+        if o.normalize == Some(true) || o.gain_db.is_some_and(|g| g != 0.0) {
+            return Err(Error::InvalidOptions(
+                "A loudness target sets the volume itself: turn off peak normalising and the volume change.".into(),
+            ));
+        }
+    }
     if o.gain_db.is_some_and(|g| !(-60.0..=30.0).contains(&g)) {
         return Err(Error::InvalidOptions(
             "Choose a volume change between -60 and +30 dB.".into(),
@@ -1110,8 +1123,34 @@ fn with_tags(
     }
 }
 
-/// Encode a staged WAV into the target and publish it.
+/// Bring a staged WAV to the loudness target if one was asked for, encode and
+/// publish it, and report what the finished file measures.
 fn finish_audio(
+    ctx: &Context,
+    done: &mut FileToolCompleted,
+    wav: tempfile::NamedTempFile,
+    input: &Path,
+    to: &str,
+    bits: u16,
+    name: Option<&str>,
+) -> Result<(), Error> {
+    let Some(target) = ctx.options().loudness else {
+        return encode_audio(ctx, done, wav, input, to, bits, name);
+    };
+    let before = loudness::apply(wav.path(), target, ctx.cancel)?;
+    encode_audio(ctx, done, wav, input, to, bits, name)?;
+    let written = done.outputs.last().ok_or(Error::InvalidOutput)?;
+    let after = loudness::measure(&written.path, ctx.cancel)?;
+    done.notices.push(format!(
+        "{}: {before} Saved file: {}.",
+        display_name(input),
+        loudness::describe(after)
+    ));
+    Ok(())
+}
+
+/// Encode a staged WAV into the target and publish it.
+fn encode_audio(
     ctx: &Context,
     done: &mut FileToolCompleted,
     wav: tempfile::NamedTempFile,
@@ -1795,6 +1834,7 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
 /// changes nothing else about the sound.
 fn system_export_honours(o: &super::FileToolOptions) -> bool {
     o.speed.is_none()
+        && o.loudness.is_none()
         && o.remove_silence != Some(true)
         && o.normalize != Some(true)
         && o.gain_db.is_none_or(|g| g == 0.0)

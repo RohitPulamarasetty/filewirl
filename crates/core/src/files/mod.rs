@@ -201,6 +201,25 @@ pub struct FileToolOptions {
     pub fit: Option<String>,
     /// Colours in an edited GIF, 2 to 256.
     pub colors: Option<u16>,
+    /// Integrated loudness to bring audio to, in LUFS, -36 to -8.
+    pub loudness: Option<f64>,
+    /// When removing media metadata, keep the title and artist.
+    pub keep_title_artist: Option<bool>,
+    /// When removing media metadata, keep the cover picture.
+    pub keep_cover: Option<bool>,
+    /// How added audio meets a video's own: `replace` (default) or `mix`.
+    pub audio_mode: Option<String>,
+    /// Gain for the video's own sound when mixing, in decibels, -60 to 30.
+    pub original_gain_db: Option<f64>,
+    /// Seconds into the video where added audio starts; negative skips that
+    /// much of the added audio instead.
+    pub offset: Option<f64>,
+    /// Repeat added audio until the video ends.
+    pub loop_audio: Option<bool>,
+    /// Largest size in bytes a compressed PDF may have.
+    pub target_bytes: Option<u64>,
+    /// Lowest picture quality, 20 to 95, a target size may use.
+    pub min_quality: Option<u8>,
     /// PDF pages to use, such as `1-3, 5`; every page when empty.
     pub pages: Option<String>,
     /// Millimetres to trim from a PDF page: top, right, bottom, left.
@@ -591,6 +610,7 @@ const AUDIO_EDITS: &[&str] = &[
     "remove_silence",
     "silence_db",
     "silence_seconds",
+    "loudness",
 ];
 const TABLE_READ: &[&str] = &["input_delimiter", "encoding", "header"];
 
