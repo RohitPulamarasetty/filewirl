@@ -257,9 +257,13 @@ struct ConvertArgs {
     /// Permit enlargement, subject to image resource limits.
     #[arg(long)]
     allow_upscale: bool,
-    /// Maximum encoded bytes, including metadata; JPEG or explicitly lossy WebP.
+    /// Maximum encoded bytes, including metadata; JPEG, AVIF or lossy WebP.
     #[arg(long)]
     target_bytes: Option<u64>,
+    /// As --target-bytes in units: 100KB, 200KB, 500KB, 1MB or any other
+    /// size. KB is 1,000 bytes and MB 1,000,000, as in Studio.
+    #[arg(long, value_parser = parse_size, conflicts_with = "target_bytes")]
+    target_size: Option<u64>,
     #[arg(long, default_value_t = 40)]
     min_quality: u8,
     #[arg(long)]
@@ -288,6 +292,24 @@ struct ConvertArgs {
     start_number: u32,
     #[arg(long)]
     json: bool,
+}
+fn parse_size(value: &str) -> Result<u64, String> {
+    let text = value.trim().to_ascii_uppercase();
+    let (number, unit) = if let Some(n) = text.strip_suffix("KB") {
+        (n, 1_000.0)
+    } else if let Some(n) = text.strip_suffix("MB") {
+        (n, 1_000_000.0)
+    } else {
+        (text.strip_suffix('B').unwrap_or(&text), 1.0)
+    };
+    number
+        .trim()
+        .parse::<f64>()
+        .ok()
+        .map(|n| n * unit)
+        .filter(|n| n.is_finite() && *n >= 1.0 && *n < 1e15)
+        .map(|n| n as u64)
+        .ok_or_else(|| "Give a size such as 200KB, 1.5MB or a number of bytes.".into())
 }
 fn parse_dimensions(value: &str) -> Result<[u32; 2], String> {
     let (width, height) = value
@@ -768,6 +790,7 @@ fn main() -> ExitCode {
                 exact_size,
                 allow_upscale,
                 target_bytes,
+                target_size,
                 min_quality,
                 allow_downscale,
                 rotate,
@@ -861,7 +884,7 @@ fn main() -> ExitCode {
                 resize_percent,
                 keep_aspect: !exact_size,
                 allow_upscale,
-                target_bytes,
+                target_bytes: target_bytes.or(target_size),
                 min_quality,
                 allow_downscale,
                 rotate,

@@ -653,9 +653,13 @@ impl Options {
         }
         let lossy_webp =
             to == Format::Webp && self.webp_compression == Some(WebpCompression::Lossy);
-        if to != Format::Jpeg && !lossy_webp && self.target_bytes.is_some() {
+        if !matches!(to, Format::Jpeg | Format::Avif)
+            && !lossy_webp
+            && self.target_bytes.is_some()
+        {
             return Err(Error::InvalidOptions(
-                "Target-byte compression requires JPEG or explicitly lossy WebP output.".into(),
+                "Target-byte compression requires JPEG, AVIF or explicitly lossy WebP output."
+                    .into(),
             ));
         }
         if !matches!(to, Format::Jpeg | Format::Avif | Format::Heif)
@@ -674,7 +678,11 @@ impl Options {
                 "Target size must be positive and at most 128 MiB.".into(),
             ));
         }
-        let maximum_quality = self.quality.unwrap_or(if lossy_webp { 80 } else { 90 });
+        let maximum_quality = self.quality.unwrap_or(match to {
+            Format::Avif => crate::codec::AVIF_QUALITY,
+            _ if lossy_webp => 80,
+            _ => 90,
+        });
         if self.target_bytes.is_some() && self.min_quality > maximum_quality {
             return Err(Error::InvalidOptions(
                 "Minimum quality exceeds maximum quality.".into(),
