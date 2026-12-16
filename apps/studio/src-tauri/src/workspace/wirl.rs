@@ -570,11 +570,12 @@ pub(super) async fn wirl_run(
     .await;
     let state = app.state::<Workspace>();
     state.inner.lock().unwrap().active = None;
-    let next = state.wirl.session.lock().unwrap().finish(
-        run.as_ref()
-            .map(|run| run.made.clone())
-            .unwrap_or_default(),
-    );
+    let next = state
+        .wirl
+        .session
+        .lock()
+        .unwrap()
+        .finish(run.as_ref().map(|run| run.made.clone()).unwrap_or_default());
     let window = app.get_webview_window(LABEL);
     let hidden = !window
         .as_ref()
