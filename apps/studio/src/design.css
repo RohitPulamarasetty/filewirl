@@ -189,7 +189,7 @@ h2 {
 }
 
 /* ── Form controls ──────────────────────────────────────────────────────── */
-.studio :is(select, input[type="number"], input[type="text"], input[type="search"], textarea) {
+.studio :is(select, input[type="number"], input[type="text"], input[type="search"], input[type="password"], textarea) {
   border: 1px solid var(--hairline-strong);
   border-radius: var(--r-sm);
   background: color-mix(in srgb, var(--fw-sunken) 55%, var(--fw-panel));
@@ -200,10 +200,10 @@ h2 {
     box-shadow var(--dur-2) var(--ease),
     background-color var(--dur-1) var(--ease);
 }
-.studio :is(select, input[type="number"], input[type="text"], input[type="search"], textarea):hover:not(:disabled) {
+.studio :is(select, input[type="number"], input[type="text"], input[type="search"], input[type="password"], textarea):hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--fw-ink) 26%, transparent);
 }
-.studio :is(select, input[type="number"], input[type="text"], input[type="search"], textarea):focus-visible {
+.studio :is(select, input[type="number"], input[type="text"], input[type="search"], input[type="password"], textarea):focus-visible {
   border-color: var(--fw-accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--fw-accent) 28%, transparent);
 }
