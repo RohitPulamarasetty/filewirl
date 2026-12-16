@@ -298,6 +298,12 @@ fn mpeg(
     if span.end <= span.start {
         return Err(damaged());
     }
+    // Something that is not MPEG audio must not be copied out as a clean one.
+    let head = read_at(file, span.start, (span.end - span.start).min(64 * 1024))?;
+    let framed = head.windows(2).any(|w| w[0] == 0xff && w[1] & 0xe0 == 0xe0);
+    if !framed && !head.starts_with(b"ADIF") {
+        return Err(damaged());
+    }
     if !span.frames.is_empty() {
         let size: usize = span.frames.iter().map(Vec::len).sum();
         if size >= 1 << 28 {
@@ -1281,6 +1287,8 @@ mod tests {
 
         let avi = write(dir.path(), "a.avi", b"RIFF\0\0\0\0AVI LIST");
         assert!(run(&request("media-strip", vec![avi], Default::default())).is_err());
+        let junk = write(dir.path(), "junk.mp3", b"\x00\x01not really");
+        assert!(run(&request("media-strip", vec![junk], Default::default())).is_err());
     }
 
     /// A real H.264 and AAC movie from macOS, carrying a location.
