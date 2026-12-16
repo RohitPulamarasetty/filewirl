@@ -1141,6 +1141,23 @@ fn run_tool(
             };
             println!("{:<18} {}{to}", t.id, t.description);
         }
+        // Command line only until Studio has screens for them.
+        for (id, description) in [
+            (
+                "media-strip",
+                "Remove metadata from audio and video without re-encoding.",
+            ),
+            (
+                "video-add-audio",
+                "Replace or mix a video's sound; give the video, then the audio.",
+            ),
+            (
+                "pdf-target-size",
+                "Compress a PDF to fit a size (--options target_bytes).",
+            ),
+        ] {
+            println!("{id:<18} {description}");
+        }
         return ExitCode::SUCCESS;
     }
     let mut options: filewirl_core::files::FileToolOptions = match serde_json::from_str(options) {
