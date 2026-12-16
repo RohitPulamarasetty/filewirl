@@ -5,6 +5,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Fixed
+- The top bar of Studio is nearly opaque, so a heading scrolled under it no longer shows through the breadcrumb where the blur is not drawn (seen in the packaged Windows view).
 - The action bar under a tool's settings (the button that runs the tool) no longer overhangs the rounded settings panel by a few pixels; found in the packaged Windows and Linux screenshots and now checked in both browsers.
 - Choosing a zoom while an edit preview was still being made no longer gets undone when the preview finishes; a new preview still opens fitted unless you picked a zoom meanwhile.
 - Dropdown lists in Studio were drawn in the wrong place in WebKit and Firefox (the top bar's blur made it their reference point), could run past the bottom of the window, and closed when WebKit reported a resize that changed nothing. Lists now open at the app root on the side with room.

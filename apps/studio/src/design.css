@@ -515,7 +515,8 @@ h2 {
   min-height: 52px;
   padding: 0 var(--s-6) 0 var(--s-4);
   gap: var(--s-2);
-  background: color-mix(in srgb, var(--fw-page) 82%, transparent);
+  /* Nearly opaque: where the blur is not drawn (seen in the packaged Windows view) scrolled headings must not show through. */
+  background: color-mix(in srgb, var(--fw-page) 95%, transparent);
   backdrop-filter: saturate(1.4) blur(14px);
   -webkit-backdrop-filter: saturate(1.4) blur(14px);
   border-bottom: 1px solid var(--hairline);
