@@ -81,6 +81,8 @@ jobs:
           MINISIGN_PASSWORD: ${{ secrets.UPDATE_SIGNING_PASSWORD }}
         run: |
           umask 077
+          # Windows and Linux packages carry the crate's core version; only macOS takes the -rc suffix.
+          CORE="${RELEASE%%-*}"
           KEYFILE="$RUNNER_TEMP/update.key"
           printf '%s\n' "$MINISIGN_KEY" > "$KEYFILE"
           D="$RUNNER_TEMP/desktop"
@@ -89,8 +91,8 @@ jobs:
               -t "filewirl-update version=$RELEASE platform=$2"
             minisign -V -P "$(grep -v '^#' apps/studio/src-tauri/updater/filewirl-update.pub | sed -n 2p)" -m "$1" -x "$1.$2.minisig"
           }
-          sign "$D/Filewirl.Studio_${RELEASE}_x64-setup.exe" windows-x86_64
-          sign "$D/Filewirl.Studio_${RELEASE}_amd64.AppImage" linux-x86_64
+          sign "$D/Filewirl.Studio_${CORE}_x64-setup.exe" windows-x86_64
+          sign "$D/Filewirl.Studio_${CORE}_amd64.AppImage" linux-x86_64
       - name: Remove the signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/update.key"
@@ -100,20 +102,22 @@ jobs:
           UPDATES: ${{ steps.update.outputs.enabled }}
         run: |
           M="$RUNNER_TEMP/mac"; D="$RUNNER_TEMP/desktop"; O="$RUNNER_TEMP/out"
-          cp "$D/Filewirl.Studio_${RELEASE}_x64-setup.exe" "$D/Filewirl.Studio_${RELEASE}_amd64.AppImage" \
-             "$D/Filewirl.Studio_${RELEASE}_amd64.deb" "$D/Filewirl.Studio-${RELEASE}-1.x86_64.rpm" "$O/"
+          CORE="${RELEASE%%-*}"
+          NOTES=docs/release-notes-$RELEASE.md; [[ -f "$NOTES" ]] || NOTES=docs/release-notes-$CORE.md
+          cp "$D/Filewirl.Studio_${CORE}_x64-setup.exe" "$D/Filewirl.Studio_${CORE}_amd64.AppImage" \
+             "$D/Filewirl.Studio_${CORE}_amd64.deb" "$D/Filewirl.Studio-${CORE}-1.x86_64.rpm" "$O/"
           # The macOS draft already carries its DMG, update archive, signatures and the source offer.
           cp "$M"/Filewirl-"$RELEASE"-macos* "$O/"
           [[ -f "$M/media-engine-sources.tar.gz" ]] && cp "$M/media-engine-sources.tar.gz" "$O/"
           if [[ "$UPDATES" == "true" ]]; then
             cp "$D"/*.minisig "$O/"
             ARCHIVE="$O/Filewirl-$RELEASE-macos.app.tar.gz"
-            cp docs/release-notes-$RELEASE.md "$RUNNER_TEMP/notes.md"
+            cp "$NOTES" "$RUNNER_TEMP/notes.md"
             python3 scripts/make-update-feed.py --tag "v$RELEASE" --notes "$RUNNER_TEMP/notes.md" --output "$O/latest.json" \
               --entry darwin-aarch64 "$ARCHIVE" "$ARCHIVE.darwin-aarch64.minisig" \
               --entry darwin-x86_64 "$ARCHIVE" "$ARCHIVE.darwin-x86_64.minisig" \
-              --entry windows-x86_64 "$O/Filewirl.Studio_${RELEASE}_x64-setup.exe" "$O/Filewirl.Studio_${RELEASE}_x64-setup.exe.windows-x86_64.minisig" \
-              --entry linux-x86_64 "$O/Filewirl.Studio_${RELEASE}_amd64.AppImage" "$O/Filewirl.Studio_${RELEASE}_amd64.AppImage.linux-x86_64.minisig"
+              --entry windows-x86_64 "$O/Filewirl.Studio_${CORE}_x64-setup.exe" "$O/Filewirl.Studio_${CORE}_x64-setup.exe.windows-x86_64.minisig" \
+              --entry linux-x86_64 "$O/Filewirl.Studio_${CORE}_amd64.AppImage" "$O/Filewirl.Studio_${CORE}_amd64.AppImage.linux-x86_64.minisig"
           fi
           # The feed carries every signature, so people see only downloads.
           rm -f "$O"/*.minisig
@@ -136,5 +140,6 @@ jobs:
             gh release delete-asset "v$RELEASE" "$stale" --yes || true
           done
           gh release upload "v$RELEASE" "$RUNNER_TEMP"/out/* --clobber
-          gh release edit "v$RELEASE" --notes-file docs/release-notes-$RELEASE.md
+          NOTES=docs/release-notes-$RELEASE.md; [[ -f "$NOTES" ]] || NOTES=docs/release-notes-${RELEASE%%-*}.md
+          gh release edit "v$RELEASE" --notes-file "$NOTES"
           gh release view "v$RELEASE" --json assets --jq '.assets[] | "\(.name)  \(.size)"'

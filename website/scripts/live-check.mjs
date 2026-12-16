@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 const base = (process.argv.find((a) => a.startsWith("http")) ?? "https://filewirl.app").replace(/\/$/, "");
 const withAnalytics = process.argv.includes("--analytics");
+const withAxe = process.argv.includes("--axe");
 const get = (url, init) => fetch(url, { redirect: "manual", ...init });
 const results = [];
 const ok = (what) => results.push(what);
@@ -81,5 +82,33 @@ if (withAnalytics) {
   assert.equal(google.length, after, "no further hits after withdrawal");
   ok("analytics: withdrawal clears _ga cookies and stops hits");
   await browser.close();
+}
+if (withAxe) {
+  // axe-core on every sitemap URL at phone, tablet and desktop widths, in light and dark themes.
+  const { default: AxeBuilder } = await import("@axe-core/playwright");
+  const browser = await chromium.launch();
+  const found = [];
+  for (const [w, h] of [[375, 812], [768, 1024], [1440, 900]]) {
+    for (const scheme of ["light", "dark"]) {
+      const context = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: scheme });
+      const page = await context.newPage();
+      for (const u of urls) {
+        await page.goto(u, { waitUntil: "load" });
+        // Reveals fade in on scroll; axe would measure half-faded text. Scroll through, then wait for every animation to finish.
+        await page.evaluate(async () => {
+          for (let y = 0; y < document.body.scrollHeight; y += 400) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 40)); }
+          scrollTo(0, 0);
+          await Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})));
+        });
+        await page.waitForTimeout(300);
+        const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
+        for (const v of r.violations) found.push(`${u} ${w}px ${scheme}: ${v.id} (${v.impact}) ${v.nodes.length} node(s) ${v.nodes[0].target.join(" ")}`);
+      }
+      await context.close();
+    }
+  }
+  await browser.close();
+  assert.deepEqual(found, [], found.join("\n"));
+  ok(`axe: ${urls.length} pages x 3 widths x 2 themes, WCAG 2.2 AA and best practice, no violations`);
 }
 console.log(results.map((r) => "PASS " + r).join("\n"));

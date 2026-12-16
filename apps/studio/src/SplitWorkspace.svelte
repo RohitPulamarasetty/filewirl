@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SliderField from "./SliderField.svelte";
   import { imageInputs } from "./files";
   import { isMac } from "./interfaceScale";
   import DropStart from "./DropStart.svelte";
@@ -231,7 +232,7 @@
             {#each [["png", "PNG"], ["jpeg", "JPEG"], ["webp", "WebP"]] as [value, label]}<label><input type="radio" name="split-format" {value} checked={format === value} onchange={() => (format = value)} />{label}</label>{/each}
           </div>
         </div>
-        {#if format !== "png"}<label class="combine-field combine-slider"><span>Quality <output>{quality}</output></span><input type="range" aria-label="Quality" min="1" max="100" bind:value={quality} aria-valuetext={`${quality} percent`} /></label>{/if}
+        {#if format !== "png"}<SliderField label="Quality" min={1} max={100} bind:value={quality} defaultValue={90} unit="%" />{/if}
         {#if format === "jpeg"}
           <div class="combine-field"><span>Behind transparency</span>
             <label class="swatch custom" title="Colour behind transparent areas" style:background={background}><input type="color" aria-label="Colour behind transparent areas" bind:value={background} /></label>

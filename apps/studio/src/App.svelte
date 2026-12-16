@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SliderField from "./SliderField.svelte";
   import DropStart from "./DropStart.svelte";
   import PresetChoice from "./PresetChoice.svelte";
   import { tools } from "./tools";
@@ -808,6 +809,10 @@
   let previewTicket = 0;
   let previewAbort: AbortController | undefined;
   let previewZoom = $state("fit");
+  // While the zoom box has focus it shows what the user is typing; a layout change that moves the
+  // fit value must not rewrite it underneath them (the typed digits were appended to the stale text).
+  let zoomEditing = $state(false);
+  let zoomDraft = $state("");
   let fitPercent=$state(100),comparisonSplit=$state(50),wipeComparison=$state(false);
   const selected = $derived(files.find((f) => f.id === selectedId));
   const output = $derived(results.find((r) => r.input_id === selectedId));
@@ -1416,6 +1421,8 @@
     busy = true;
     editingPreview = true;
     error = "";
+    // A new preview opens fitted, unless the user picks a zoom while it is being made.
+    const zoomWhenStarted = previewZoom;
     const controller = new AbortController();
     editAbort = controller;
     const id = selected.id,
@@ -1454,7 +1461,7 @@
         showingEdit = true;
         after = true;
         comparing = false;
-        previewZoom = "fit";
+        if (previewZoom === zoomWhenStarted) previewZoom = "fit";
       }
       status = "Edit preview ready. Nothing saved.";
     } catch (e) {
@@ -2713,7 +2720,7 @@
               <div class="preview-zoom" aria-label="Canvas controls">
                 <button aria-label="Zoom out" onclick={()=>previewZoom=String(Math.max(10,Number(previewZoom==='fit'?String(fitPercent):previewZoom)-10))}>−</button>
                 <input aria-label="Preview zoom" type="range" min="10" max="800" step="1" value={previewZoom==='fit'?fitPercent:Number(previewZoom)} oninput={e=>previewZoom=e.currentTarget.value}/>
-                <label class="zoom-number"><input aria-label="Zoom percentage" type="number" min="10" max="800" oninput={e=>{const n=Number(e.currentTarget.value);if(n>=10&&n<=800)previewZoom=String(n);}} value={previewZoom==='fit'?fitPercent:Number(previewZoom)} onchange={e=>{const n=Number(e.currentTarget.value);if(Number.isFinite(n))previewZoom=String(Math.max(10,Math.min(800,n)));}}/>%</label>
+                <label class="zoom-number"><input aria-label="Zoom percentage" type="number" min="10" max="800" onfocus={e=>{zoomDraft=e.currentTarget.value;zoomEditing=true;}} onblur={()=>{zoomEditing=false;}} oninput={e=>{zoomDraft=e.currentTarget.value;const n=Number(e.currentTarget.value);if(n>=10&&n<=800)previewZoom=String(n);}} value={zoomEditing?zoomDraft:(previewZoom==='fit'?fitPercent:Number(previewZoom))} onchange={e=>{const n=Number(e.currentTarget.value);if(Number.isFinite(n))previewZoom=String(Math.max(10,Math.min(800,n)));}}/>%</label>
                 <button aria-label="Zoom in" onclick={()=>previewZoom=String(Math.min(800,Number(previewZoom==='fit'?String(fitPercent):previewZoom)+10))}>＋</button>
                 <button class:active={previewZoom==='fit'} onclick={()=>{previewZoom='fit';previewPan={x:.5,y:.5};}}>Fit</button>
                 <button onclick={()=>{previewZoom='100';previewPan={x:.5,y:.5};}} title="Actual preview pixels (preview limited to 2048 px)">1:1</button>
@@ -3097,9 +3104,7 @@
                     {/each}
                   </div>
                   {#if redactStyle !== "fill"}
-                    <label class="input-row">
-                      Strength<input type="range" min="10" max="100" step="5" bind:value={redactStrength} aria-valuetext={`${redactStrength}%`} />
-                    </label>
+                    <SliderField label="Strength" min={10} max={100} step={5} bind:value={redactStrength} defaultValue={50} unit="%" />
                   {/if}
                   {#if selected}
                     {@const list = redactAreas[selected.id] ?? []}
@@ -3319,26 +3324,8 @@
                 <label class="check">
                   <input type="checkbox" bind:checked={autoLevels} /> Auto levels
                 </label>
-                <label for="sharpen-amount">
-                  Sharpen <span>{sharpen}</span>
-                </label><input
-                  id="sharpen-amount"
-                  type="range"
-                  min="0"
-                  max="100"
-                  step="1"
-                  bind:value={sharpen}
-                />
-                <label for="denoise-amount">
-                  Reduce noise <span>{denoise}</span>
-                </label><input
-                  id="denoise-amount"
-                  type="range"
-                  min="0"
-                  max="100"
-                  step="1"
-                  bind:value={denoise}
-                />
+                <SliderField label="Sharpen" min={0} max={100} bind:value={sharpen} defaultValue={0} />
+                <SliderField label="Reduce noise" min={0} max={100} bind:value={denoise} defaultValue={0} />
                 <button
                   class="crop-reset"
                   type="button"

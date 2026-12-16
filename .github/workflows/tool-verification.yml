@@ -26,7 +26,7 @@ permissions:
   contents: read
 env:
   # Used only to check outputs in CI; never shipped.
-  VERIFY_LIBRARIES: pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography python-docx==1.2.0 python-pptx==1.0.2
+  VERIFY_LIBRARIES: pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography python-docx==1.2.0 python-pptx==1.0.2 pillow-heif==1.8.1
   FILEWIRL_MEDIA_PROFILE: open
   # The engine writes UTF-8; Windows Python would otherwise read its output as cp1252.
   PYTHONUTF8: "1"
@@ -128,7 +128,7 @@ jobs:
       - name: HEIC through the system libheif (Linux)
         if: runner.os == 'Linux'
         run: |
-          "$PY" -m pip install -q numpy pillow-heif
+          "$PY" -m pip install -q numpy pillow-heif==1.8.1
           "$PY" scripts/test-heic-system.py --engine "$ENGINE"
       - name: Set up MSYS2 for libheif (Windows)
         id: heifmsys
@@ -146,7 +146,7 @@ jobs:
           # libheif and the DLLs it needs go beside filewirl.exe, the only place Filewirl looks.
           msys=$(cygpath -u "${{ steps.heifmsys.outputs.msys2-location }}")
           cp "$msys/mingw64/bin/"*.dll "$(dirname "$ENGINE")/"
-          "$PY" -m pip install -q numpy pillow-heif
+          "$PY" -m pip install -q numpy pillow-heif==1.8.1
           "$PY" scripts/test-heic-system.py --engine "$ENGINE"
       - name: Free-space protection (Linux, 700 MiB tmpfs)
         if: runner.os == 'Linux'
@@ -178,6 +178,15 @@ jobs:
           for seed in 101 102 103; do
             "$PY" scripts/fuzz-inputs.py --engine "$ENGINE" --rounds 300 --seed "$seed" --keep "$RUNNER_TEMP/defects-$seed"
           done
+      # Last on purpose: with FFmpeg and libjxl installed the engine behaves differently, so
+      # every other step above runs without them. These rows are skipped without them.
+      - name: Rows that need an installed FFmpeg or libjxl (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y --no-install-recommends ffmpeg libjxl-tools
+          ffmpeg -hide_banner -encoders 2>/dev/null | grep -E "libx264|h264" | head -2
+          "$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --ffmpeg "$(command -v ffmpeg)" --only "FFmpeg"
+          "$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --only "jxl"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

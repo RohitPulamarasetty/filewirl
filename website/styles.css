@@ -2599,3 +2599,8 @@ h2 .scribble::after {
   margin: 0;
   font-size: 0.92rem;
 }
+
+.analytics-note {
+  color: var(--muted, inherit);
+  font-size: 0.85em;
+}

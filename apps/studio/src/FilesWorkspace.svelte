@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SliderField from "./SliderField.svelte";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import { ask } from "./dialog.svelte";
@@ -1615,7 +1616,7 @@
               {#if !manyIntoOne}
                 <label class="check"><input type="checkbox" bind:checked={normalize} /> Normalise loudest peak to -1 dB</label>
               {/if}
-              <label class="input-row">Volume<input type="range" min="-30" max="20" step="1" bind:value={gain} disabled={normalize && !manyIntoOne} /><span class="value">{gain > 0 ? "+" : ""}{gain} dB</span></label>
+              <SliderField label="Volume" min={-30} max={20} bind:value={gain} defaultValue={0} unit="dB" disabled={normalize && !manyIntoOne} valuetext={(v) => `${v > 0 ? "+" : ""}${v} decibels`} />
               <div class="input-row"><span aria-hidden="true">Channels</span><ChoiceSelect label="Channels" bind:value={channels} options={[{ value: "keep", label: "Keep" }, { value: "1", label: "Mono" }, { value: "2", label: "Stereo" }]} /></div>
               <div class="input-row"><span aria-hidden="true">Sample rate</span><ChoiceSelect label="Sample rate" bind:value={sampleRate} options={[{ value: "keep", label: "Keep" }, ...sampleRates.map((r) => ({ value: r, label: `${Number(r) / 1000} kHz` }))]} /></div>
               {#if !manyIntoOne}

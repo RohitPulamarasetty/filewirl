@@ -236,6 +236,7 @@ try {
     assert.equal(await banner(v.page).count(), 0);
     assert.equal(await v.page.getByRole("button", { name: "Analytics choice" }).count(), 0);
     assert.deepEqual(v.google, []);
+    assert.match(await v.page.locator(".analytics-note").innerText(), /Analytics off/, "the page says why nothing is measured");
     await v.context.close();
   }
 
@@ -244,6 +245,19 @@ try {
     const v = await visit(on.base, { dnt: true, storage: ["filewirl-analytics", "granted"] });
     assert.deepEqual(v.google, [], "DNT wins over a stored grant");
     await v.context.close();
+  }
+
+  // 8. ?ga_debug=1 marks hits for DebugView, only after consent and only on request.
+  {
+    const dbg = await visit(on.base, { path: "/?ga_debug=1", storage: ["filewirl-analytics", "granted"] });
+    assert.ok(await dbg.page.evaluate(() => window.dataLayer.some((a) => a[0] === "config" && a[2]?.debug_mode === true)), "debug_mode set with ?ga_debug=1");
+    await dbg.context.close();
+    const normal = await visit(on.base, { storage: ["filewirl-analytics", "granted"] });
+    assert.ok(await normal.page.evaluate(() => !window.dataLayer.some((a) => a[2]?.debug_mode)), "no debug_mode otherwise");
+    await normal.context.close();
+    const early = await visit(on.base, { path: "/?ga_debug=1" });
+    assert.deepEqual(early.google, [], "?ga_debug=1 does not bypass the consent banner");
+    await early.context.close();
   }
 
   console.log("Analytics: no Google request before Accept; No thanks and Do Not Track stay silent; the accepted tag loads under the real CSP; withdrawing deletes _ga and _ga_<ID> (host and parent domain, every tab) and stops hits; default build has no analytics.");

@@ -5,6 +5,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Fixed
+- Typing in the preview zoom box while the picture's fit size changed (a layout change, such as switching to Side by side) no longer has your digits added to a stale number: typing 175 could become 59175 and show 800. The box now keeps what you type while it has focus.
+- The top bar of Studio is nearly opaque, so a heading scrolled under it no longer shows through the breadcrumb where the blur is not drawn (seen in the packaged Windows view).
+- The action bar under a tool's settings (the button that runs the tool) no longer overhangs the rounded settings panel by a few pixels; found in the packaged Windows and Linux screenshots and now checked in both browsers.
+- Choosing a zoom while an edit preview was still being made no longer gets undone when the preview finishes; a new preview still opens fitted unless you picked a zoom meanwhile.
+- Dropdown lists in Studio were drawn in the wrong place in WebKit and Firefox (the top bar's blur made it their reference point), could run past the bottom of the window, and closed when WebKit reported a resize that changed nothing. Lists now open at the app root on the side with room.
+- Dragging a sidebar or panel handle no longer selects the text under it (WebKit), and the check no longer fails on a small display that hides the handle.
 - Converting data to CSV or TSV now applies the delimiter and header settings it accepted and ignored; `pdf compress --no-compress` is refused instead of silently ignored; a missing output folder is named instead of reported as a missing file; and batches in seven more tools report each file as it finishes.
 - An XML file nested tens of thousands of levels deep could abort the whole job. XML nested more than 400 levels is now refused with a message.
 - Converting text with a very long unbroken line (a 2 MB line took five minutes and over a gigabyte) to PDF now takes a fraction of a second.
@@ -13,6 +19,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Saving data as TOML with a whole number TOML cannot hold now says so, and a backwards PDF page range such as `3-1` now says what is wrong.
 
 ### Added
+- Studio sliders (quality, size, opacity, volume, spacing, padding, strength, sharpen, noise) now sit beside an exact number box with a unit and a reset button; the track does not move while you drag.
+- HEIC opens and saves on Linux and Windows through the computer's own libheif (nothing bundled). Verified on Ubuntu, Debian and Fedora (with RPM Fusion's libheif-freeworld) and Windows; openSUSE opens HEIC with Packman's FFmpeg but has no HEVC encoder to save it.
+- Website: `?ga_debug=1` for Google Analytics DebugView (consent still required), a note when your browser's privacy signal turns analytics off, and live checks for Analytics, Lighthouse and axe on https://filewirl.app.
 - `pdf protect --allow-edit` (let a reader change, comment on, fill and rearrange the protected PDF) and `--colour` for `pdf number` and `pdf watermark`.
 - `docs/tool-settings-verification.md`: every setting of every tool, measured with an independent reader, and `scripts/test-settings-matrix.py` to repeat it.
 - Phone video (H.264 or HEVC, usually with AAC sound) opens in Convert video, Split video, Join videos and Save frames on Windows and Linux, through what the computer has. On Windows that is Media Foundation, Windows' own decoders (HEVC needs Microsoft's HEVC Video Extensions). Anywhere, it is an FFmpeg you have installed, found at run time and never shipped or downloaded. Sideways phone video is turned upright.

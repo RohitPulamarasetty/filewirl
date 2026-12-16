@@ -148,6 +148,13 @@ try {
   await page.evaluate(() => scrollTo(0, 0));
   const action = await settings.locator("button.run").boundingBox();
   assert.ok(action.y + action.height <= 720, `action below the window at ${action.y}`);
+  // The sticky run bar sits inside the rounded panel; it used to overhang its edge by 4 px.
+  const bar = await page.evaluate(() => {
+    const b = document.querySelector(".pdf-settings .run-bar").getBoundingClientRect();
+    const q = document.querySelector(".pdf-settings").getBoundingClientRect();
+    return { left: b.left - q.left, right: q.right - b.right, bottom: q.bottom - b.bottom };
+  });
+  assert.ok(bar.left >= -0.5 && bar.right >= -0.5 && bar.bottom >= -0.5, `the run bar overhangs its panel ${JSON.stringify(bar)}`);
 
   // Video: only writable formats, a keyboard trim bar and honest quality.
   await open("Convert video", "mp4");

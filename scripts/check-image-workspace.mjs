@@ -88,6 +88,21 @@ try {
         hasTouch: true,
         reducedMotion: "reduce",
       });
+      // Event recorder for failure diagnosis: what reached the page, in order, with the values.
+      await context.addInitScript(() => {
+        const log = (window.__events = []);
+        const label = (el) => (el && (el.getAttribute?.("aria-label") || el.textContent?.slice(0, 20) || el.tagName)) || "";
+        for (const type of ["input", "change", "keydown", "click", "wheel", "focusin"]) {
+          document.addEventListener(
+            type,
+            (e) => {
+              log.push([Math.round(performance.now()), type, label(e.target), e.target?.value ?? "", e.key ?? "", e.ctrlKey ? "ctrl" : ""]);
+              if (log.length > 60) log.shift();
+            },
+            true,
+          );
+        }
+      });
       await context.addInitScript(
         ({ preview }) => {
           const file = {
@@ -2313,9 +2328,33 @@ try {
       await page.waitForFunction(()=>document.querySelector('.preview-canvas img')?.getBoundingClientRect().width>1);
       assert.equal(await page.locator('.preview-canvas img').nth(1).evaluate(el=>el.style.clipPath),'inset(0px 75% 0px 0px)');
       await page.getByRole('button',{name:'Side by side',exact:true}).click();
+      {
+        // Deterministic: the fit value moving (a layout change) while the user is typing must not
+        // rewrite the box under them. A stale "59" once turned a typed 175 into 59175 (shown as 800).
+        const box=page.getByRole('spinbutton',{name:'Zoom percentage',exact:true});
+        await box.focus();
+        await box.evaluate(e=>e.select());
+        await page.keyboard.press('Delete');
+        await page.keyboard.type('1');
+        const vp=page.viewportSize();
+        await page.setViewportSize({width:vp.width-120,height:vp.height});
+        await page.waitForTimeout(250);
+        await page.keyboard.type('75');
+        const got=await box.inputValue(); assert.equal(got,'175','typing survives a fit change in the middle of editing (got '+got+')');
+        await page.setViewportSize(vp);
+        await box.press('Tab');
+        await page.waitForTimeout(100);
+      }
       await page.getByRole('spinbutton',{name:'Zoom percentage',exact:true}).fill('175');
       await page.getByRole('spinbutton',{name:'Zoom percentage',exact:true}).press('Tab');
-      assert.equal(await page.getByRole('spinbutton',{name:'Zoom percentage',exact:true}).inputValue(),'175');
+      {
+        const shown=await page.getByRole('spinbutton',{name:'Zoom percentage',exact:true}).inputValue();
+        if(shown!=='175'){
+          console.log('ZOOM DIAGNOSIS: shown',shown,'range',await page.getByRole('slider',{name:'Preview zoom',exact:true}).inputValue().catch(()=>'n/a'));
+          console.log('now',await page.evaluate(()=>Math.round(performance.now())),'events',JSON.stringify(await page.evaluate(()=>window.__events.slice(-30))));
+        }
+        assert.equal(shown,'175');
+      }
       const ordering=page.locator('.file-list .file-item strong');
       await page.getByRole('button',{name:'Move smaller.png earlier',exact:true}).click();
       assert.equal(await ordering.first().textContent(),'smaller.png');
@@ -2326,6 +2365,25 @@ try {
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       assert.deepEqual((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations.map(v=>v.id),[]);
       if(process.env.FILEWIRL_CAPTURE_DIR)await page.screenshot({path:resolve(process.env.FILEWIRL_CAPTURE_DIR,`workspace-new-${width}-${theme}.png`)});
+      // A preview that finishes while the user has chosen a zoom must not take that zoom back.
+      // The stub holds the preview open, so the order of events is fixed: no delays, no retries.
+      {
+        const zoomBox=page.getByRole('spinbutton',{name:'Zoom percentage',exact:true});
+        await page.evaluate(()=>{window.__holdEditPreview=true;});
+        await page.getByRole('button',{name:/Preview selected image|Update edit preview/}).click();
+        await page.waitForFunction(()=>!!window.__releaseEditPreview);
+        await zoomBox.fill('150');
+        await zoomBox.press('Tab');
+        assert.equal(await zoomBox.inputValue(),'150');
+        await page.evaluate(()=>{window.__holdEditPreview=false;window.__releaseEditPreview();});
+        await page.waitForFunction(()=>[...document.querySelectorAll('[role="status"]')].some(el=>el.checkVisibility()&&el.textContent.includes('Edit preview ready')));
+        assert.equal(await zoomBox.inputValue(),'150',"A finished preview keeps the zoom the user chose while it was running");
+        // With no zoom chosen meanwhile, a new preview still opens fitted.
+        await page.getByRole('button',{name:'Fit',exact:true}).click();
+        await page.getByRole('button',{name:/Preview selected image|Update edit preview/}).click();
+        await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>/Update edit preview|Preview selected image/.test(b.textContent||'')&&!b.disabled)&&window.__previewActive===0);
+        assert.equal(await page.getByRole('button',{name:'Fit',exact:true}).getAttribute('class').then(c=>/active/.test(c||'')),true);
+      }
       // Blur and redact: areas are drawn per image on the original and travel with each request.
       {
         await page.getByRole("combobox", { name: "Image tool", exact: true }).click();

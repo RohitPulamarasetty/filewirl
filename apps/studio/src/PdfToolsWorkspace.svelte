@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SliderField from "./SliderField.svelte";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import ChoiceSelect from "./ChoiceSelect.svelte";
@@ -1219,14 +1220,14 @@
             <p class="help">{"{n}"} is the page number and {"{total}"} the last number.</p>
           {/if}
           <div class="input-row"><span aria-hidden="true">Position</span><ChoiceSelect label="Position" bind:value={numberPosition} options={[...(stampPositions).map(([value, label]) => ({ value: value, label: label }))]} /></div>
-          <label class="pdf-quality">Size<input type="range" min="6" max="48" bind:value={numberSize} /><output>{numberSize} pt</output></label>
+          <SliderField label="Size" min={6} max={48} bind:value={numberSize} defaultValue={11} unit="pt" />
           <label class="input-row">Start at<input type="number" min="0" max={MAX_START} bind:value={numberStart} /></label>
           <label class="check"><input type="checkbox" bind:checked={skipFirst} /> Don’t number the first page</label>
         {/if}
         {#if mode === "pdf-watermark"}
           <label class="input-row">Text<input bind:value={markText} maxlength={MAX_WATERMARK} placeholder="DRAFT" /></label>
-          <label class="pdf-quality">Size<input type="range" min="12" max="200" bind:value={markSize} /><output>{markSize} pt</output></label>
-          <label class="pdf-quality">Opacity<input type="range" min="5" max="100" bind:value={markOpacity} /><output>{markOpacity}%</output></label>
+          <SliderField label="Size" min={12} max={200} bind:value={markSize} defaultValue={60} unit="pt" />
+          <SliderField label="Opacity" min={5} max={100} bind:value={markOpacity} defaultValue={25} unit="%" />
           <div class="input-row"><span aria-hidden="true">Position</span><ChoiceSelect label="Position" bind:value={markPosition} options={[...(stampPositions).map(([value, label]) => ({ value: value, label: label }))]} /></div>
           <label class="check"><input type="checkbox" checked={markDiagonal && canTurn} disabled={!canTurn} onchange={(e) => (markDiagonal = e.currentTarget.checked)} /> Diagonal</label>
           {#if !canTurn}<p class="help">Diagonal applies to the centre position only.</p>{/if}
@@ -1261,7 +1262,7 @@
           <summary>Advanced</summary>
           <label class="input-row">File name<input bind:value={name} placeholder={defaultName ?? (mode === "pdf-split" || mode === "pdf-images" ? "Same as the original" : "Automatic")} maxlength="200" /></label>
           {#if mode === "pdf-images" && imageFormat === "jpeg"}
-            <label class="pdf-quality">JPEG quality<input type="range" min="30" max="100" bind:value={imageQuality} /><output>{imageQuality}</output></label>
+            <SliderField label="JPEG quality" min={30} max={100} bind:value={imageQuality} defaultValue={90} />
           {/if}
           {#if mode === "pdf-protect"}
             <label class="check"><input type="checkbox" bind:checked={allowPrint} /> Allow printing</label>
