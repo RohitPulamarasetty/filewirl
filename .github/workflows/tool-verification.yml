@@ -178,6 +178,15 @@ jobs:
           for seed in 101 102 103; do
             "$PY" scripts/fuzz-inputs.py --engine "$ENGINE" --rounds 300 --seed "$seed" --keep "$RUNNER_TEMP/defects-$seed"
           done
+      # Last on purpose: with FFmpeg and libjxl installed the engine behaves differently, so
+      # every other step above runs without them. These rows are skipped without them.
+      - name: Rows that need an installed FFmpeg or libjxl (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y --no-install-recommends ffmpeg libjxl-tools
+          ffmpeg -hide_banner -encoders 2>/dev/null | grep -E "libx264|h264" | head -2
+          "$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --ffmpeg "$(command -v ffmpeg)" --only "FFmpeg"
+          "$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --only "jxl"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
