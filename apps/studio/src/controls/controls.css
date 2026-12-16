@@ -83,7 +83,7 @@
 
 /* Preset cards */
 .studio .preset-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--s-2); }
-.studio .preset-card { display: flex; align-items: flex-start; gap: var(--s-2); margin: 0; padding: var(--s-2) var(--s-3); border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); cursor: pointer; }
+.studio .preset-card { display: flex; align-items: flex-start; justify-content: flex-start; gap: var(--s-2); margin: 0; padding: var(--s-2) var(--s-3); border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); cursor: pointer; }
 .studio .preset-card:has(input:checked) { border-color: var(--fw-accent); background: color-mix(in srgb, var(--fw-accent) 10%, transparent); }
 .studio .preset-card input { margin-top: 1px; flex: none; }
 .studio .preset-card span { display: grid; gap: 2px; min-width: 0; }
@@ -142,3 +142,4 @@
 .studio .field-grid .field-control,
 .studio .field-grid .field.inline > .field-control { flex: 1 1 100%; }
 .studio .field-grid .field-control > input { box-sizing: border-box; width: 100%; min-width: 0; }
+.studio .combine-settings .input-row { justify-content: space-between; width: 100%; }
