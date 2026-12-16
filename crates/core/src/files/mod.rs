@@ -28,6 +28,7 @@ mod office;
 mod pdf_crop;
 pub(crate) mod pdf_fonts;
 mod pdf_media;
+mod pdf_target;
 mod pdf_text;
 mod pdf_writer;
 mod picture;
@@ -550,6 +551,7 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         "file-join" => (&["any_regular_file"], &[]),
         "pdf-text" => (&["pdf"], pdf_text::WRITES),
         "pdf-crop" => (&["pdf"], &[]),
+        "pdf-target-size" => (&["pdf"], &[]),
         "video-mute" => (video_mute::READS, &[]),
         "media-strip" => (strip::READS, &[]),
         "video-add-audio" => (video::ENGINE_READS, video::JOIN_WRITES),
@@ -692,6 +694,7 @@ fn tool_settings(tool: &str) -> Option<Vec<&'static str>> {
         "file-split" => &["part_bytes"],
         "pdf-text" => &["pages", "password"],
         "pdf-crop" => &["pages", "margins"],
+        "pdf-target-size" => &["target_bytes", "min_quality", "password"],
         "qr-create" => &["text", "size", "error_correction"],
         _ => return None,
     };
@@ -835,6 +838,7 @@ pub fn run_file_tool(
         "file-join" => utilities::join(&ctx, &mut done)?,
         "pdf-text" => pdf_text::extract(&ctx, &mut done)?,
         "pdf-crop" => pdf_crop::crop(&ctx, &mut done)?,
+        "pdf-target-size" => pdf_target::run(&ctx, &mut done)?,
         "video-mute" => video_mute::mute(&ctx, &mut done)?,
         "media-strip" => strip::run(&ctx, &mut done)?,
         "qr-create" => qr::create(&ctx, &mut done)?,
