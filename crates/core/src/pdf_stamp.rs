@@ -82,6 +82,8 @@ pub struct PdfStamp {
     pub page_numbers: Option<PdfPageNumbers>,
     #[serde(default)]
     pub watermark: Option<PdfTextWatermark>,
+    #[serde(default)]
+    pub header_footer: Option<crate::pdf_header::PdfHeaderFooter>,
 }
 
 fn bottom_center() -> PdfStampPosition {
@@ -117,8 +119,13 @@ fn invalid(message: &str) -> Error {
 }
 
 pub(crate) fn validate(stamp: &PdfStamp) -> Result<(), Error> {
-    if stamp.page_numbers.is_none() && stamp.watermark.is_none() {
-        return Err(invalid("Choose page numbers or a watermark to add."));
+    if stamp.page_numbers.is_none() && stamp.watermark.is_none() && stamp.header_footer.is_none() {
+        return Err(invalid(
+            "Choose page numbers, a watermark or header text to add.",
+        ));
+    }
+    if let Some(h) = &stamp.header_footer {
+        crate::pdf_header::validate(h)?;
     }
     if let Some(n) = &stamp.page_numbers {
         if !(6.0..=72.0).contains(&n.size) {
@@ -161,20 +168,29 @@ pub(crate) fn validate(stamp: &PdfStamp) -> Result<(), Error> {
 type Glyph = (u16, f32, f32);
 
 /// A shaped line of text, ready to draw.
-struct Line {
+pub(crate) struct Line {
     runs: Vec<(Option<usize>, Vec<Glyph>)>,
     /// Width in 1/1000 em.
-    width: f32,
+    pub(crate) width: f32,
 }
 
 /// Shapes `text`, picking a font per run of characters one font can draw.
 /// Characters no installed font draws are counted and left out.
-fn shape(fonts: &mut Fonts, text: &str, replaced: &mut usize) -> Line {
+pub(crate) fn shape(fonts: &mut Fonts, text: &str, replaced: &mut usize) -> Line {
     let style = Style {
         bold: false,
         italic: false,
         mono: false,
     };
+    shape_styled(fonts, text, style, replaced)
+}
+
+pub(crate) fn shape_styled(
+    fonts: &mut Fonts,
+    text: &str,
+    style: Style,
+    replaced: &mut usize,
+) -> Line {
     let mut line = Line {
         runs: Vec::new(),
         width: 0.0,
@@ -218,13 +234,13 @@ fn shape(fonts: &mut Fonts, text: &str, replaced: &mut usize) -> Line {
 
 /// A font resource name no other content on the page uses: each stamping
 /// pass gets its own prefix, so stamping twice never swaps fonts.
-fn resource_name(prefix: &str, font: usize) -> Vec<u8> {
+pub(crate) fn resource_name(prefix: &str, font: usize) -> Vec<u8> {
     let mut name = prefix.as_bytes().to_vec();
     name.extend(Fonts::name(font));
     name
 }
 
-fn text_ops(line: &Line, size: f32, prefix: &str, ops: &mut Vec<Operation>) {
+pub(crate) fn text_ops(line: &Line, size: f32, prefix: &str, ops: &mut Vec<Operation>) {
     for (font, glyphs) in &line.runs {
         let Some(i) = font else { continue };
         ops.push(Operation::new(
@@ -446,6 +462,17 @@ pub(crate) fn apply(doc: &mut Document, stamp: &PdfStamp) -> Result<usize, Error
             text_ops(&line, n.size, &prefix, &mut ops);
             ops.push(Operation::new("ET", vec![]));
         }
+        if let Some(text) = &stamp.header_footer {
+            crate::pdf_header::draw(
+                text,
+                &mut fonts,
+                (index as u32 + 1, pages.len() as u32),
+                (w, h),
+                &prefix,
+                &mut replaced,
+                &mut ops,
+            );
+        }
         ops.push(Operation::new("Q", vec![]));
         let bytes = Content { operations: ops }
             .encode()
@@ -567,6 +594,7 @@ mod tests {
                 color: [0, 0, 0],
             }),
             watermark: None,
+            header_footer: None,
         };
         assert_eq!(apply(&mut doc, &stamp).unwrap(), 0);
         let doc = reload(doc);
@@ -598,6 +626,7 @@ mod tests {
                 color: [200, 0, 0],
                 pages: vec![[2, 3]],
             }),
+            header_footer: None,
         };
         apply(&mut doc, &stamp).unwrap();
         let doc = reload(doc);
@@ -636,13 +665,15 @@ mod tests {
         };
         assert!(bad(PdfStamp {
             page_numbers: Some(numbers.clone()),
-            watermark: None
+            watermark: None,
+            header_footer: None
         }));
         numbers.format = "{n}".into();
         numbers.size = 200.0;
         assert!(bad(PdfStamp {
             page_numbers: Some(numbers),
-            watermark: None
+            watermark: None,
+            header_footer: None
         }));
     }
     #[test]

@@ -303,6 +303,7 @@ pub(crate) fn export_images(
             directory: false,
             source_bytes,
             images_recompressed: 0,
+            notes: Vec::new(),
         });
     }
     let stage = tempfile::Builder::new()
@@ -347,5 +348,6 @@ pub(crate) fn export_images(
         directory: true,
         source_bytes,
         images_recompressed: 0,
+        notes: Vec::new(),
     })
 }

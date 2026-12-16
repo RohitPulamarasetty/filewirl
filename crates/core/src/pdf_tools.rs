@@ -92,6 +92,10 @@ pub struct PdfWriteOptions {
     pub protect: Option<PdfProtection>,
     /// Page numbers or a text watermark drawn on every output page.
     pub stamp: Option<crate::pdf_stamp::PdfStamp>,
+    /// Keeps bookmarks to the pages in the output (on by default).
+    pub bookmarks: bool,
+    /// Adds a bookmark per source file, holding that file's own bookmarks.
+    pub bookmark_per_file: bool,
     /// Output file name without extension. Defaults to the first source's
     /// name with `-edited`, `-merged` or `-split`.
     pub name: Option<String>,
@@ -104,6 +108,8 @@ impl Default for PdfWriteOptions {
             images: None,
             protect: None,
             stamp: None,
+            bookmarks: true,
+            bookmark_per_file: false,
             name: None,
         }
     }
@@ -269,6 +275,9 @@ pub struct PdfToolCompleted {
     /// Pictures re-saved by lossy compression.
     #[serde(default)]
     pub images_recompressed: u32,
+    /// What a rebuilt document could not carry over, and what it renamed.
+    #[serde(default)]
+    pub notes: Vec<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PdfToolProgress {
@@ -334,7 +343,7 @@ fn password_error(supplied: bool) -> Error {
 
 /// Parses a PDF, unlocking it with `password` when it is protected. Files
 /// protected only against editing open with an empty password.
-fn parse(bytes: &[u8], password: Option<&str>) -> Result<(Document, bool), Error> {
+pub(crate) fn parse(bytes: &[u8], password: Option<&str>) -> Result<(Document, bool), Error> {
     let doc = Document::load_mem(bytes).map_err(|_| unreadable())?;
     if !doc.is_encrypted() && !doc.was_encrypted() {
         return Ok((doc, false));
@@ -696,6 +705,9 @@ fn remap(
     Ok(())
 }
 
+/// Page index to output page, and every copied object's new id.
+type Imported = (HashMap<usize, ObjectId>, HashMap<ObjectId, ObjectId>);
+
 /// Copies the chosen pages of one source, and everything they use, into `dest`.
 /// References to pages that are not copied (for example links) become null,
 /// so dropped pages and their content never come along.
@@ -704,7 +716,7 @@ fn import_pages(
     source: &Source,
     used: &BTreeSet<usize>,
     cancel: &Cancellation,
-) -> Result<HashMap<usize, ObjectId>, Error> {
+) -> Result<Imported, Error> {
     let doc = &source.doc;
     let all_pages: HashSet<ObjectId> = source.pages.iter().copied().collect();
     let mut map = HashMap::new();
@@ -765,7 +777,7 @@ fn import_pages(
         remap(&mut object, &map, 0)?;
         dest.objects.insert(map[&id], object);
     }
-    Ok(result)
+    Ok((result, map))
 }
 
 fn set_rotation(dest: &mut Document, id: ObjectId, degrees: u16) -> Result<(), Error> {
@@ -865,7 +877,7 @@ fn assemble(
     picks: &[Pick],
     options: &PdfWriteOptions,
     cancel: &Cancellation,
-) -> Result<Document, Error> {
+) -> Result<(Document, Vec<String>), Error> {
     let mut used = vec![BTreeSet::new(); sources.len()];
     for &(source, page, _) in picks {
         used[source].insert(page);
@@ -880,7 +892,7 @@ fn assemble(
     let mut imported = Vec::with_capacity(sources.len());
     for (source, used) in sources.iter().zip(&used) {
         imported.push(if used.is_empty() {
-            HashMap::new()
+            Imported::default()
         } else {
             import_pages(&mut dest, source, used, cancel)?
         });
@@ -889,7 +901,7 @@ fn assemble(
     let mut placed = HashSet::new();
     let mut kids = Vec::with_capacity(picks.len());
     for &(source, page, rotate) in picks {
-        let base = imported[source][&page];
+        let base = imported[source].0[&page];
         let original = rotation(
             &sources[source].doc,
             &page_dict(&sources[source].doc, sources[source].pages[page])?,
@@ -933,7 +945,45 @@ fn assemble(
     } else {
         set_metadata(&mut dest, &options.metadata)?;
     }
-    Ok(dest)
+    // Sources in the order they first appear, each with its pages in order.
+    let mut order = Vec::new();
+    for &(source, _, _) in picks {
+        if !order.contains(&source) {
+            order.push(source);
+        }
+    }
+    let mut parts: Vec<crate::pdf_carry::Part> = order
+        .into_iter()
+        .map(|index| {
+            let source = &sources[index];
+            let (pages, map) = std::mem::take(&mut imported[index]);
+            let mut seen = HashSet::new();
+            crate::pdf_carry::Part {
+                doc: &source.doc,
+                name: source
+                    .path
+                    .file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+                pages: picks
+                    .iter()
+                    .filter(|p| p.0 == index && seen.insert(p.1))
+                    .map(|p| (source.pages[p.1], pages[&p.1]))
+                    .collect(),
+                map,
+            }
+        })
+        .collect();
+    let notes = crate::pdf_carry::carry(
+        &mut dest,
+        &mut parts,
+        &crate::pdf_carry::Choices {
+            bookmarks: options.bookmarks,
+            bookmark_per_file: options.bookmark_per_file,
+        },
+    );
+    Ok((dest, notes))
 }
 
 /// Reorders, rotates or keeps every page of one document in its own file, so
@@ -969,6 +1019,11 @@ fn rearrange(
     node.set("Kids", kids);
     doc.objects.insert(root, Object::Dictionary(node));
     set_metadata(&mut doc, &options.metadata)?;
+    if !options.bookmarks
+        && let Ok(catalog) = doc.catalog_mut()
+    {
+        catalog.remove(b"Outlines");
+    }
     doc.prune_objects();
     if options.compress && doc.version.as_str() < "1.5" {
         doc.version = "1.5".into();
@@ -992,7 +1047,7 @@ fn is_whole_document(sources: &[Source], picks: &[Pick]) -> bool {
             .all(|&(s, page, _)| s == source && !std::mem::replace(&mut seen[page], true))
 }
 
-fn validate_protection(protect: &PdfProtection) -> Result<(), Error> {
+pub(crate) fn validate_protection(protect: &PdfProtection) -> Result<(), Error> {
     let fine = |p: &str| !p.is_empty() && p.len() <= 127 && !p.chars().any(char::is_control);
     if !fine(&protect.password) || protect.owner_password.as_deref().is_some_and(|p| !fine(p)) {
         return Err(options_error(
@@ -1004,7 +1059,7 @@ fn validate_protection(protect: &PdfProtection) -> Result<(), Error> {
 
 /// Encrypts with AES-256. Without an owner password a random one is used, so
 /// the print and copy choices hold for everyone who opens the file.
-fn protect(doc: &mut Document, protect: &PdfProtection) -> Result<(), Error> {
+pub(crate) fn protect(doc: &mut Document, protect: &PdfProtection) -> Result<(), Error> {
     use lopdf::encryption::crypt_filters::{Aes256CryptFilter, CryptFilter};
     use lopdf::{EncryptionState, EncryptionVersion, Permissions};
     let mut key = [0u8; 32];
@@ -1247,8 +1302,20 @@ pub fn edit_pdfs(
     if let Some(protection) = &request.options.protect {
         validate_protection(protection)?;
     }
+    let mut resolved;
+    let mut request = request;
     if let Some(stamp) = &request.options.stamp {
         crate::pdf_stamp::validate(stamp)?;
+        if let Some(header) = &stamp.header_footer
+            && let Some(first) = request.inputs.first()
+        {
+            let header = crate::pdf_header::resolve(header, first);
+            resolved = request.clone();
+            if let Some(stamp) = &mut resolved.options.stamp {
+                stamp.header_footer = Some(header);
+            }
+            request = &resolved;
+        }
     }
     match request.operation {
         PdfToolOperation::PdfInspect | PdfToolOperation::PdfRender => {
@@ -1285,8 +1352,11 @@ fn organize(
         })
     };
     stage("assembling");
-    let doc = if is_whole_document(&sources, &picks) {
-        rearrange(&sources[picks[0].0], &picks, &request.options)?
+    let (doc, notes) = if is_whole_document(&sources, &picks) {
+        (
+            rearrange(&sources[picks[0].0], &picks, &request.options)?,
+            Vec::new(),
+        )
     } else {
         assemble(&sources, &picks, &request.options, cancel)?
     };
@@ -1306,6 +1376,7 @@ fn organize(
         directory: false,
         source_bytes: used_bytes(&sources, &picks),
         images_recompressed: images,
+        notes,
     })
 }
 
@@ -1329,9 +1400,11 @@ fn split(
     let width = source.pages.len().to_string().len();
     let total = parts.len();
     let images = std::cell::Cell::new(0);
+    let notes = std::cell::RefCell::new(BTreeSet::new());
     let build = |&(first, last): &(usize, usize)| -> Result<(Vec<u8>, usize), Error> {
         let picks: Vec<Pick> = (first..=last).map(|page| (0, page, 0)).collect();
-        let doc = assemble(&sources, &picks, &request.options, cancel)?;
+        let (doc, dropped) = assemble(&sources, &picks, &request.options, cancel)?;
+        notes.borrow_mut().extend(dropped);
         let (bytes, recompressed) = save(doc, &request.options, cancel)?;
         images.set(images.get() + recompressed);
         verify(&bytes, &expected(&sources, &picks)?, &request.options)?;
@@ -1356,6 +1429,7 @@ fn split(
             directory: false,
             source_bytes: source.bytes,
             images_recompressed: images.get(),
+            notes: notes.take().into_iter().collect(),
         });
     }
     let stage = tempfile::Builder::new()
@@ -1412,6 +1486,7 @@ fn split(
         directory: true,
         source_bytes: source.bytes,
         images_recompressed: images.get(),
+        notes: notes.take().into_iter().collect(),
     })
 }
 
