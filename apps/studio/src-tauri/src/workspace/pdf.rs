@@ -8,6 +8,8 @@ use filewirl_core::{
 };
 use std::sync::atomic::AtomicUsize;
 
+pub(super) mod edit;
+
 #[derive(Clone, Serialize)]
 pub(super) struct PdfDocument {
     id: String,
@@ -82,6 +84,8 @@ pub(super) struct PdfToolSaved {
     images: u32,
     directory: bool,
     protected: bool,
+    /// What a merge, split or extract renamed or could not carry over.
+    notes: Vec<String>,
 }
 #[derive(Clone, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
@@ -505,6 +509,7 @@ pub(super) async fn save_pdf(
         images: done.images_recompressed,
         directory: done.directory,
         protected,
+        notes: done.notes,
     })
 }
 
