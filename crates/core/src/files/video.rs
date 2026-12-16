@@ -571,10 +571,10 @@ fn encode(
     // Drain errors so a chatty encoder can't fill the pipe and stall.
     let errors = child.stderr.take().map(|err| {
         std::thread::spawn(move || {
-            BufReader::new(err)
+            super::media::drain_head(err, 8000)
                 .lines()
-                .map_while(Result::ok)
                 .find(|l| !l.trim().is_empty())
+                .map(str::to_string)
         })
     });
     let status = loop {

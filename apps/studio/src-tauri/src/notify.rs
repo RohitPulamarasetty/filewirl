@@ -135,8 +135,15 @@ impl Notifications {
         };
         let folder = path.parent().ok_or("No settings folder.")?;
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-        std::fs::write(path, serde_json::to_vec(stored).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())
+        // Written aside and renamed, so a crash can't leave half a file.
+        let mut staged = tempfile::NamedTempFile::new_in(folder).map_err(|e| e.to_string())?;
+        std::io::Write::write_all(
+            &mut staged,
+            &serde_json::to_vec(stored).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        staged.persist(path).map_err(|e| e.to_string())?;
+        Ok(())
     }
 }
 
