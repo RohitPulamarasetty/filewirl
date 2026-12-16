@@ -240,7 +240,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Edit or remove the title, author and other details.",
             "PDF",
             "metadata",
-            "pdf metadata properties title author subject keywords remove privacy information",
+            "pdf metadata properties title author subject keywords remove privacy information strip",
         ),
         (
             "pdf-protect",
@@ -416,7 +416,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Pack files into a ZIP, 7Z or TAR archive, with an optional password.",
             "Archives",
             "archive",
-            "zip compress pack archive tar gz tgz create folder",
+            "zip compress pack archive tar gz tgz create folder encrypt encryption password protect lock file secure aes",
         ),
         (
             "archive-extract",
@@ -424,7 +424,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Browse ZIP, 7Z and TAR contents, then unpack everything or only what you pick.",
             "Archives",
             "folder",
-            "unzip extract unpack decompress zip tar gz tgz open archive list contents browse select files",
+            "unzip extract unpack decompress zip tar gz tgz open archive list contents browse select files decrypt unlock encrypted",
         ),
         (
             "archive-test",
@@ -448,7 +448,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Convert, trim, change speed or volume, remove silence, fade and resample audio.",
             "Audio",
             "audio",
-            "mp3 wav flac m4a aac alac aiff ogg convert audio music sound trim cut normalize volume fade sample rate mono stereo speed faster slower tempo remove silence pauses",
+            "mp3 wav flac m4a aac alac aiff ogg convert audio music sound trim cut normalize volume fade sample rate mono stereo speed faster slower tempo remove silence pauses loudness lufs normalise loudness",
         ),
         (
             "audio-merge",
@@ -480,7 +480,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Convert, compress, resize, crop, reshape, rotate or trim video, or make a GIF.",
             "Video",
             "video",
-            "mp4 mov m4v webm mkv avi gif video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut crop rotate flip frame rate bitrate aspect ratio square vertical widescreen",
+            "mp4 mov m4v webm mkv avi gif video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut crop rotate flip frame rate bitrate aspect ratio square vertical widescreen speed up slow down slow motion timelapse",
         ),
         (
             "video-split",
@@ -584,7 +584,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "List types, sizes, dates and checksums; spot wrong extensions.",
             "Utilities",
             "metadata",
-            "file information info details type size date created modified extension mismatch report inspect",
+            "file information info details type size date created modified extension mismatch report inspect folder total largest biggest files disk usage",
         ),
         (
             "file-split",

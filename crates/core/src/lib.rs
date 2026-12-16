@@ -264,7 +264,7 @@ pub fn capabilities() -> Vec<Capability> {
             } else {
                 vec![]
             },
-            supports_target_bytes: matches!(format, Format::Jpeg | Format::Webp),
+            supports_target_bytes: matches!(format, Format::Jpeg | Format::Webp | Format::Avif),
             target_requires_lossy: format == Format::Webp,
             animation: false,
         })

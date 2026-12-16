@@ -51,7 +51,7 @@ fn capabilities_are_machine_readable_and_truthful() {
     assert_eq!(avif["supports_quality"], true);
     assert_eq!(avif["supports_metadata_retention"], false);
     assert_eq!(avif["supports_icc"], false);
-    assert_eq!(avif["supports_target_bytes"], false);
+    assert_eq!(avif["supports_target_bytes"], true);
     let jxl = v["capabilities"]
         .as_array()
         .unwrap()

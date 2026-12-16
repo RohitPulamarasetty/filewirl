@@ -454,14 +454,6 @@ fn avif_output_refuses_what_it_cannot_keep() {
         run_with(&input, Format::Avif, options),
         Err(Error::InvalidOptions(_))
     ));
-    let options = Options {
-        target_bytes: Some(10_000),
-        ..Options::default()
-    };
-    assert!(matches!(
-        run_with(&input, Format::Avif, options),
-        Err(Error::InvalidOptions(_))
-    ));
 }
 
 /// Decodes a JPEG XL output through Filewirl and back to PNG.

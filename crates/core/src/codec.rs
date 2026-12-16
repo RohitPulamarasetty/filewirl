@@ -1002,6 +1002,9 @@ fn fit_target_size(
     let options = &request.options;
     let target = options.target_bytes.unwrap();
     let webp = request.to == Format::Webp;
+    if request.to == Format::Avif {
+        return fit_avif(img, request, cancel, colour);
+    }
     // Both containers require more than 20 header bytes plus retained raw
     // metadata, independent of encoder quality or image dimensions.
     let metadata_bytes = icc.map_or(0, <[u8]>::len) + exif.map_or(0, <[u8]>::len);
@@ -1091,6 +1094,61 @@ fn fit_target_size(
         height = (height / 2).max(1);
     }
     Err(Error::TargetTooSmall)
+}
+
+/// As `fit_target_size`, for AVIF. Every AVIF encode is slow, so quality is
+/// found by halving the range rather than trying each step, and a smaller
+/// picture is tried only when the minimum quality does not fit. Every accepted
+/// result is measured; no size is estimated.
+fn fit_avif(
+    img: &DynamicImage,
+    request: &Request,
+    cancel: &Cancellation,
+    colour: Option<&RgbTransfer>,
+) -> Result<(Vec<u8>, u32, u32, Option<u8>), Error> {
+    let options = &request.options;
+    let target = options.target_bytes.ok_or(Error::InvalidOutput)?;
+    let (mut width, mut height) = img.dimensions();
+    loop {
+        cancel.check()?;
+        let mut scaled = resize(img, width, height, colour, cancel)?;
+        let mut encode_at = |quality: u8| -> Result<Option<Vec<u8>>, Error> {
+            let bytes = encode_interruptible(
+                &mut scaled,
+                Format::Avif,
+                quality,
+                None,
+                None,
+                PngCompression::Fast,
+                cancel,
+            )?;
+            Ok((bytes.len() as u64 <= target).then_some(bytes))
+        };
+        let maximum = options.quality.unwrap_or(AVIF_QUALITY);
+        if let Some(bytes) = encode_at(maximum)? {
+            return Ok((bytes, width, height, Some(maximum)));
+        }
+        let minimum = options.min_quality;
+        if minimum < maximum
+            && let Some(bytes) = encode_at(minimum)?
+        {
+            let mut best = (bytes, minimum);
+            let (mut low, mut high) = (minimum, maximum);
+            while high - low > 1 {
+                let middle = low + (high - low) / 2;
+                match encode_at(middle)? {
+                    Some(bytes) => (best, low) = ((bytes, middle), middle),
+                    None => high = middle,
+                }
+            }
+            return Ok((best.0, width, height, Some(best.1)));
+        }
+        if !options.allow_downscale || (width == 1 && height == 1) {
+            return Err(Error::TargetTooSmall);
+        }
+        width = (width * 3 / 4).max(1);
+        height = (height * 3 / 4).max(1);
+    }
 }
 
 pub(crate) fn flatten(
