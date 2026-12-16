@@ -12,7 +12,7 @@ use std::{
 };
 
 mod archive;
-mod clock;
+pub(crate) mod clock;
 #[cfg(test)]
 mod codec_tests;
 mod data;
