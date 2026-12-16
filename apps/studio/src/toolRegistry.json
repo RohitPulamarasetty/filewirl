@@ -654,6 +654,108 @@
     "animation": "any"
   },
   {
+    "id": "pdf-sign",
+    "title": "Sign and add to PDF",
+    "description": "Draw, type or upload a signature, and add text, pictures, highlights and notes.",
+    "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
+    "icon": "pdf-pages",
+    "keywords": "pdf sign signature initials date fill and sign add text image picture annotate highlight underline strikeout rectangle note stamp",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
+    "id": "pdf-fill",
+    "title": "Fill PDF form",
+    "description": "Fill text boxes, ticks and lists in a PDF form, and optionally flatten it.",
+    "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
+    "icon": "metadata",
+    "keywords": "pdf form fill forms fields checkbox flatten acroform application",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
+    "id": "pdf-redact",
+    "title": "Redact PDF",
+    "description": "Permanently remove what is under marked areas. Marked pages become pictures.",
+    "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
+    "icon": "redact",
+    "keywords": "pdf redact redaction black out blackout hide censor remove sensitive private text permanently",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
+    "id": "pdf-header-footer",
+    "title": "Headers and footers",
+    "description": "Add running text, page numbers or the date to the top and bottom of pages.",
+    "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
+    "icon": "text",
+    "keywords": "pdf header footer running title date page number margin letterhead",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
+    "id": "pdf-image-watermark",
+    "title": "Image watermark on PDF",
+    "description": "Put a faint logo or picture on every page or a chosen range.",
+    "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
+    "icon": "watermark",
+    "keywords": "pdf image watermark logo picture stamp brand overlay",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
+    "id": "pdf-resize",
+    "title": "Resize PDF pages",
+    "description": "Change pages to A4, US Letter or another size, scaling the content to suit.",
+    "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
+    "icon": "resize",
+    "keywords": "pdf page size resize a4 a3 a5 letter legal tabloid scale paper dimensions",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
     "id": "pdf-text",
     "title": "Extract PDF text",
     "description": "Save the text in a PDF as plain text, Markdown or JSON, page by page.",
@@ -687,6 +789,24 @@
     ],
     "icon": "crop",
     "keywords": "pdf crop trim margins whitespace cut edges page size",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
+    "id": "pdf-target-size",
+    "title": "Compress PDF to a size",
+    "description": "Make a PDF fit a size limit for email or uploads, lowering picture quality if needed.",
+    "group": "Documents",
+    "category": "documents",
+    "categories": [
+      "documents",
+      "pdf"
+    ],
+    "icon": "compress",
+    "keywords": "pdf compress target size limit smaller 100kb 200kb 500kb 1mb 2mb email upload reduce",
     "input_formats": [
       "pdf"
     ],
@@ -1562,6 +1682,76 @@
       "3gp",
       "webm",
       "mkv"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
+    "id": "video-add-audio",
+    "title": "Add audio to video",
+    "description": "Replace a video's sound or mix in music, without re-encoding the picture.",
+    "group": "Video",
+    "category": "video",
+    "categories": [
+      "video",
+      "audio"
+    ],
+    "icon": "audio",
+    "keywords": "add audio music soundtrack to video replace sound mix voiceover background dub",
+    "input_formats": [
+      "mp4",
+      "mov",
+      "m4v",
+      "3gp",
+      "mkv",
+      "webm",
+      "avi",
+      "mp3",
+      "m4a",
+      "aac",
+      "wav",
+      "flac",
+      "ogg",
+      "aiff",
+      "caf"
+    ],
+    "output_formats": [
+      "mp4",
+      "mov",
+      "m4v",
+      "webm",
+      "mkv"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "media-strip",
+    "title": "Remove media metadata",
+    "description": "Save copies of audio and video without tags, location and other details.",
+    "group": "Video",
+    "category": "video",
+    "categories": [
+      "video",
+      "audio"
+    ],
+    "icon": "metadata",
+    "keywords": "remove metadata audio video tags location gps privacy strip clean id3 mp3 mp4 mov",
+    "input_formats": [
+      "mp3",
+      "aac",
+      "flac",
+      "wav",
+      "aiff",
+      "caf",
+      "ogg",
+      "opus",
+      "m4a",
+      "mp4",
+      "mov",
+      "m4v",
+      "3gp",
+      "mkv",
+      "webm"
     ],
     "output_formats": [],
     "animation": "any"

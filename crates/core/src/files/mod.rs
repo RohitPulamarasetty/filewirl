@@ -486,6 +486,12 @@ pub fn family(format: &str) -> FileFamily {
     }
 }
 
+/// Videos the media engine reads and anything with sound.
+const ADD_AUDIO_READS: &[&str] = &[
+    "mp4", "mov", "m4v", "3gp", "mkv", "webm", "avi", "mp3", "m4a", "aac", "wav", "flac", "ogg",
+    "aiff", "caf",
+];
+
 /// File extensions the file tools open, for choosers and drops. Images and
 /// PDFs have their own workspaces and are not listed.
 pub const OPEN_EXTENSIONS: &[&str] = &[
@@ -554,7 +560,8 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         "pdf-target-size" => (&["pdf"], &[]),
         "video-mute" => (video_mute::READS, &[]),
         "media-strip" => (strip::READS, &[]),
-        "video-add-audio" => (video::ENGINE_READS, video::JOIN_WRITES),
+        // The first file is the video; the second is any recording with sound.
+        "video-add-audio" => (ADD_AUDIO_READS, video::JOIN_WRITES),
         "qr-create" => (&["txt", "csv", "md"], qr::WRITES),
         "qr-read" => (
             &[

@@ -157,6 +157,7 @@ pub fn wirl_slots(files: &[WirlFile], capabilities: &WirlCapabilities) -> [WirlS
     if !files.is_empty() && files.len() <= MAX_FILES {
         let family = files[0].family;
         if files.iter().any(|f| f.family != family) || family == FileFamily::Other {
+            add_audio(&mut ranked, files, capabilities);
             zip(&mut ranked, files);
         } else {
             match family {
@@ -179,6 +180,34 @@ pub fn wirl_slots(files: &[WirlFile], capabilities: &WirlCapabilities) -> [WirlS
         operation: Some(WirlOperation::MoreTools),
     };
     slots
+}
+
+/// One video and one recording: the video can take the recording's sound.
+fn add_audio(ranked: &mut Ranked, files: &[WirlFile], can: &WirlCapabilities) {
+    let of = |family| files.iter().filter(|f| f.family == family).count();
+    if can.media_engine
+        && files.len() == 2
+        && of(FileFamily::Video) == 1
+        && of(FileFamily::Audio) == 1
+    {
+        ranked.add(
+            90,
+            "video.add-audio",
+            "Add audio…",
+            "Put this sound on the video",
+            WirlOperation::Studio {
+                tool: "video-add-audio",
+            },
+        );
+    }
+}
+
+/// Without the media engine only these containers can be rewritten.
+fn strips_without_engine(format: &str) -> bool {
+    matches!(
+        format,
+        "mp4" | "mov" | "m4v" | "m4a" | "3gp" | "mp3" | "aac" | "flac" | "wav" | "aiff" | "caf"
+    )
 }
 
 fn zip(ranked: &mut Ranked, files: &[WirlFile]) {
@@ -346,6 +375,13 @@ fn pdfs(ranked: &mut Ranked, files: &[WirlFile]) {
         WirlOperation::PdfCompress,
     );
     ranked.add(
+        80,
+        "pdf.sign",
+        "Sign…",
+        "Add a signature or text in Studio",
+        studio("pdf-sign"),
+    );
+    ranked.add(
         75,
         "pdf.images",
         "To images",
@@ -363,7 +399,7 @@ fn pdfs(ranked: &mut Ranked, files: &[WirlFile]) {
         65,
         "pdf.organize",
         "Organise…",
-        "Reorder pages in Studio",
+        "Reorder or rotate pages",
         studio("pdf-organize"),
     );
     ranked.add(
@@ -677,6 +713,21 @@ fn others(ranked: &mut Ranked, files: &[WirlFile], family: FileFamily, can: &Wir
         }
         FileFamily::Image | FileFamily::Pdf | FileFamily::Other => {}
     }
+    if matches!(family, FileFamily::Audio | FileFamily::Video)
+        && reads("media-strip", files)
+        && (can.media_engine || files.iter().all(|f| strips_without_engine(&f.format)))
+    {
+        ranked.add(
+            35,
+            "media.strip",
+            "Remove metadata",
+            "Copies without tags or location",
+            WirlOperation::FileTool {
+                tool: "media-strip",
+                to: None,
+            },
+        );
+    }
     zip(ranked, files);
 }
 
@@ -769,6 +820,16 @@ mod tests {
     }
 
     #[test]
+    fn new_media_actions_need_something_that_can_run_them() {
+        let mixed = ids(&["mp4", "mp3"], &everything());
+        assert_eq!(mixed[0], "video.add-audio");
+        let none = WirlCapabilities::default();
+        assert!(!ids(&["mp4", "mp3"], &none).contains(&"video.add-audio"));
+        assert!(ids(&["mp3"], &none).contains(&"media.strip"));
+        assert!(!ids(&["mkv"], &none).contains(&"media.strip"));
+    }
+
+    #[test]
     fn format_and_count_choose_the_actions() {
         let can = everything();
         assert_eq!(ids(&["heif"], &can)[0], "image.jpeg");
@@ -781,10 +842,10 @@ mod tests {
             ids(&["pdf"], &can),
             [
                 "pdf.compress",
+                "pdf.sign",
                 "pdf.images",
                 "pdf.split",
                 "pdf.organize",
-                "pdf.rotate",
                 "more"
             ]
         );

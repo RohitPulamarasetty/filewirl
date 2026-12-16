@@ -267,6 +267,54 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "pdf watermark stamp draft confidential text overlay mark",
         ),
         (
+            "pdf-sign",
+            "Sign and add to PDF",
+            "Draw, type or upload a signature, and add text, pictures, highlights and notes.",
+            "PDF",
+            "pdf-pages",
+            "pdf sign signature initials date fill and sign add text image picture annotate highlight underline strikeout rectangle note stamp",
+        ),
+        (
+            "pdf-fill",
+            "Fill PDF form",
+            "Fill text boxes, ticks and lists in a PDF form, and optionally flatten it.",
+            "PDF",
+            "metadata",
+            "pdf form fill forms fields checkbox flatten acroform application",
+        ),
+        (
+            "pdf-redact",
+            "Redact PDF",
+            "Permanently remove what is under marked areas. Marked pages become pictures.",
+            "PDF",
+            "redact",
+            "pdf redact redaction black out blackout hide censor remove sensitive private text permanently",
+        ),
+        (
+            "pdf-header-footer",
+            "Headers and footers",
+            "Add running text, page numbers or the date to the top and bottom of pages.",
+            "PDF",
+            "text",
+            "pdf header footer running title date page number margin letterhead",
+        ),
+        (
+            "pdf-image-watermark",
+            "Image watermark on PDF",
+            "Put a faint logo or picture on every page or a chosen range.",
+            "PDF",
+            "watermark",
+            "pdf image watermark logo picture stamp brand overlay",
+        ),
+        (
+            "pdf-resize",
+            "Resize PDF pages",
+            "Change pages to A4, US Letter or another size, scaling the content to suit.",
+            "PDF",
+            "resize",
+            "pdf page size resize a4 a3 a5 letter legal tabloid scale paper dimensions",
+        ),
+        (
             "pdf-text",
             "Extract PDF text",
             "Save the text in a PDF as plain text, Markdown or JSON, page by page.",
@@ -281,6 +329,14 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Documents",
             "crop",
             "pdf crop trim margins whitespace cut edges page size",
+        ),
+        (
+            "pdf-target-size",
+            "Compress PDF to a size",
+            "Make a PDF fit a size limit for email or uploads, lowering picture quality if needed.",
+            "Documents",
+            "compress",
+            "pdf compress target size limit smaller 100kb 200kb 500kb 1mb 2mb email upload reduce",
         ),
         (
             "pdf-unlock",
@@ -531,6 +587,22 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "mute remove audio sound from video silent soundless strip audio track mp4 mov without sound",
         ),
         (
+            "video-add-audio",
+            "Add audio to video",
+            "Replace a video's sound or mix in music, without re-encoding the picture.",
+            "Video",
+            "audio",
+            "add audio music soundtrack to video replace sound mix voiceover background dub",
+        ),
+        (
+            "media-strip",
+            "Remove media metadata",
+            "Save copies of audio and video without tags, location and other details.",
+            "Video",
+            "metadata",
+            "remove metadata audio video tags location gps privacy strip clean id3 mp3 mp4 mov",
+        ),
+        (
             "checksum",
             "Verify a file",
             "Calculate SHA-256 and compare an expected hash.",
@@ -693,13 +765,15 @@ fn categories_of(id: &str, group: &str) -> Vec<&'static str> {
     let extra: &[&'static str] = match id {
         "images-pdf" => &["pdf"],
         "pdf-images" => &["images"],
-        "document-convert" | "document-merge" | "pdf-text" | "pdf-crop" => &["pdf"],
+        "document-convert" | "document-merge" | "pdf-text" | "pdf-crop" | "pdf-target-size" => {
+            &["pdf"]
+        }
         "office-media" => &["presentations", "spreadsheets"],
         "slides-convert" => &["documents"],
         "ebook-convert" => &[],
         "sheet-convert" | "sheet-edit" | "csv-merge" | "csv-split" | "csv-clean" => &["data"],
         "data-convert" => &["spreadsheets"],
-        "video-audio" => &["audio"],
+        "video-audio" | "video-add-audio" | "media-strip" => &["audio"],
         "base64" | "checksum" => &[],
         _ => &[],
     };
@@ -768,13 +842,14 @@ mod tests {
                 );
             }
             for (category, family) in [
-                ("audio", ["audio-", "video-audio"]),
+                ("audio", ["audio-", "video-a"]),
                 ("video", ["video-", "video-"]),
                 ("archives", ["archive-", "archive-"]),
             ] {
                 if tool.categories.contains(&category) {
                     assert!(
-                        family.iter().any(|p| tool.id.starts_with(p)),
+                        family.iter().any(|p| tool.id.starts_with(p))
+                            || (tool.id == "media-strip" && category != "archives"),
                         "{} listed under {category}",
                         tool.id
                     );
