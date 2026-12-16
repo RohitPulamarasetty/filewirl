@@ -380,10 +380,10 @@ fn trim_args(ctx: &Context) -> Vec<String> {
 }
 
 /// What runs one video job, and what it reads.
-struct Job {
+pub(crate) struct Job {
     /// The bundled engine, or an FFmpeg installed on this computer.
     program: PathBuf,
-    encoders: Vec<String>,
+    pub(crate) encoders: Vec<String>,
     /// What to read in place of each input: the input itself, or a temporary
     /// copy that Windows decoded first.
     reads: Vec<PathBuf>,
@@ -391,7 +391,7 @@ struct Job {
 }
 
 impl Job {
-    fn bundled(engine: PathBuf, inputs: &[&Path]) -> Self {
+    pub(crate) fn bundled(engine: PathBuf, inputs: &[&Path]) -> Self {
         let encoders = engine_encoders(&engine);
         Self {
             program: engine,
@@ -401,7 +401,7 @@ impl Job {
         }
     }
 
-    fn system(ffmpeg: &SystemFfmpeg, inputs: &[&Path]) -> Self {
+    pub(crate) fn system(ffmpeg: &SystemFfmpeg, inputs: &[&Path]) -> Self {
         Self {
             program: ffmpeg.path.clone(),
             encoders: ffmpeg.encoders(),
@@ -549,7 +549,7 @@ pub(crate) fn drop_sound(ctx: &Context, input: &Path, output: &Path) -> Result<(
 }
 
 /// Run an encode, reporting how far through the source it is.
-fn encode(
+pub(crate) fn encode(
     ctx: &Context,
     job: &Job,
     shown: &Path,
@@ -915,7 +915,7 @@ fn video_args(
     Ok(options)
 }
 
-fn container(to: &str) -> &'static str {
+pub(crate) fn container(to: &str) -> &'static str {
     match to {
         "mkv" => "matroska",
         "webm" => "webm",

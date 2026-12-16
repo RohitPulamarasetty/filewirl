@@ -26,9 +26,11 @@ use symphonia::core::{
     meta::MetadataOptions,
 };
 
+mod add_audio;
 mod edit;
 mod gapless;
 mod loudness;
+pub(crate) use add_audio::run as add_audio;
 pub(crate) use edit::{segment, split as audio_split, tags as audio_tags};
 
 pub(crate) const AUDIO_READS: &[&str] = &[

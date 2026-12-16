@@ -552,6 +552,7 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         "pdf-crop" => (&["pdf"], &[]),
         "video-mute" => (video_mute::READS, &[]),
         "media-strip" => (strip::READS, &[]),
+        "video-add-audio" => (video::ENGINE_READS, video::JOIN_WRITES),
         "qr-create" => (&["txt", "csv", "md"], qr::WRITES),
         "qr-read" => (
             &[
@@ -670,6 +671,13 @@ fn tool_settings(tool: &str) -> Option<Vec<&'static str>> {
         "video-gif-edit" => &["size", "speed", "fps", "colors"],
         "video-frames" => &["preset", "start", "end", "fps"],
         "media-strip" => &["keep_title_artist", "keep_cover"],
+        "video-add-audio" => &[
+            "audio_mode",
+            "gain_db",
+            "original_gain_db",
+            "offset",
+            "loop_audio",
+        ],
         "file-hashes" | "hash-verify" => &["algorithm"],
         "duplicates" => &["similar", "threshold"],
         "batch-rename" => &[
@@ -813,6 +821,7 @@ pub fn run_file_tool(
         "video-convert" => media::video_convert(&ctx, &mut done)?,
         "video-split" => video::split(&ctx, &mut done)?,
         "video-merge" => video::merge(&ctx, &mut done)?,
+        "video-add-audio" => media::add_audio(&ctx, &mut done)?,
         "video-gif-edit" => gif_edit::run(&ctx, &mut done)?,
         "video-frames" => video::frames(&ctx, &mut done)?,
         "video-audio" => media::video_audio(&ctx, &mut done)?,
