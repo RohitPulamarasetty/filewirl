@@ -18,6 +18,7 @@ const types = {
   ".webp": "image/webp",
   ".woff2": "font/woff2",
   ".ico": "image/x-icon",
+  ".webmanifest": "application/manifest+json",
 };
 const server = createServer(async (req, res) => {
   try {
@@ -134,6 +135,27 @@ try {
       }
       await context.close();
       checks.push(`${theme}: both pages at ${width}px`);
+    }
+  // Documentation and comparison pages on a small phone, a tablet and a laptop.
+  const contentSlugs = JSON.parse(await readFile(resolve(web, "pages.json"), "utf8")).pages.map((g) => g.slug);
+  for (const theme of ["light", "dark"])
+    for (const [width, height] of [[320, 700], [820, 1180], [1024, 768]]) {
+      const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, reducedMotion: "reduce" });
+      const page = await context.newPage();
+      page.on("pageerror", (error) => errors.push(`${error.message}`));
+      page.on("console", (message) => message.type() === "error" && errors.push(`console: ${message.text()}`));
+      page.on("requestfailed", (request) => errors.push(`failed request: ${request.url()}`));
+      for (const slug of contentSlugs) {
+        const response = await page.goto(`${base}/${slug}`);
+        assert.equal(response.status(), 200, slug);
+        await ready(page);
+        assert.equal(await page.locator("h1").count(), 1, `${slug}: one h1`);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${slug} overflows at ${width}px`);
+        const audit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+        assert.deepEqual(audit.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) })), [], `${theme} ${slug} accessibility at ${width}px`);
+      }
+      await context.close();
+      checks.push(`${theme}: ${contentSlugs.length} content pages at ${width}px accessible without overflow`);
     }
   // Every task page, in both appearances on a phone and a desktop: no console
   // errors or failed requests, no horizontal overflow, no axe violations, one
@@ -343,10 +365,10 @@ try {
   const cards = await page.locator(".tool-card").count();
   const catalogue = JSON.parse(await readFile(resolve(import.meta.dirname, "../features.json"), "utf8"));
   assert.equal(cards, catalogue.categories.reduce((n, c) => n + c.tools.filter((t) => t.status === "source").length, 0));
-  // Cards are uniform: an icon, a name and one short line; the full
-  // description is the card's title.
-  const card = page.locator('.tool-card[data-tool="image-convert"]');
-  assert((await card.getAttribute("title")).length > (await card.locator("p").textContent()).length);
+  // Cards are uniform: an icon, a name and one short line; the card's title
+  // is the app's own description of the tool.
+  const card = page.locator('.tool-card[data-tool="convert"]');
+  assert.equal(await card.getAttribute("title"), catalogue.studio_tools.find((t) => t.id === "convert").description);
   const heights = await page.locator(".tool-card").evaluateAll((els) => new Set(els.filter((e) => e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().height))).size);
   assert.equal(heights, 1, "Tool cards should share one height");
   assert.equal(await page.locator(".tool-card .tool-operation-icon svg").count(), cards);
@@ -685,8 +707,7 @@ try {
       return Math.abs(a.top + a.height / 2 - (b.top + b.height / 2)) < 2;
     });
     assert.ok(sameLine, "Stars and downloads sit on one line");
-    assert.equal(await ghPage.locator(".nav-releases").getAttribute("target"), "_blank");
-    assert.equal(await ghPage.locator(".nav-releases").textContent(), "Releases");
+    assert.deepEqual(await ghPage.locator(".nav-links a[href^='/']").allTextContents(), ["Features", "Docs", "Compare", "Changelog", "Download", "About"]);
     assert.equal(await ghPage.locator("[data-status-pill]").getAttribute("href"), "https://github.com/RohitPulamarasetty/filewirl");
     assert.equal(await ghPage.locator("[data-status-pill] b").textContent(), "Open source");
     const unsafe = await ghPage.locator('a[href^="http"]:not([download])').evaluateAll((els) =>
