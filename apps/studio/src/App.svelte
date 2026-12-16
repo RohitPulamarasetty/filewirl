@@ -1417,6 +1417,8 @@
     busy = true;
     editingPreview = true;
     error = "";
+    // A new preview opens fitted, unless the user picks a zoom while it is being made.
+    const zoomWhenStarted = previewZoom;
     const controller = new AbortController();
     editAbort = controller;
     const id = selected.id,
@@ -1455,7 +1457,7 @@
         showingEdit = true;
         after = true;
         comparing = false;
-        previewZoom = "fit";
+        if (previewZoom === zoomWhenStarted) previewZoom = "fit";
       }
       status = "Edit preview ready. Nothing saved.";
     } catch (e) {

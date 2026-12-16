@@ -177,10 +177,17 @@ class WebView2Window(Window):
         time.sleep(3)
 
     def js(self, script, *values):
-        try:
-            return self.page.evaluate("() => { " + script + " }")
-        except Exception as error:
-            raise RuntimeError(str(error)) from None
+        # A page that is still committing its document (the wheel window just opened, or the
+        # app reloaded it) destroys the execution context under a running evaluate. Wait for
+        # the document the page itself reports, then run the script again once.
+        for attempt in (0, 1):
+            try:
+                self.page.wait_for_load_state("domcontentloaded", timeout=15000)
+                return self.page.evaluate("() => { " + script + " }")
+            except Exception as error:
+                if attempt == 0 and "Execution context was destroyed" in str(error):
+                    continue
+                raise RuntimeError(str(error)) from None
 
     def click(self, css):
         self.page.click(css, timeout=15000)

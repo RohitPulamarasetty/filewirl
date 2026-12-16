@@ -5,6 +5,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Fixed
+- Choosing a zoom while an edit preview was still being made no longer gets undone when the preview finishes; a new preview still opens fitted unless you picked a zoom meanwhile.
 - Dropdown lists in Studio were drawn in the wrong place in WebKit and Firefox (the top bar's blur made it their reference point), could run past the bottom of the window, and closed when WebKit reported a resize that changed nothing. Lists now open at the app root on the side with room.
 - Dragging a sidebar or panel handle no longer selects the text under it (WebKit), and the check no longer fails on a small display that hides the handle.
 - Converting data to CSV or TSV now applies the delimiter and header settings it accepted and ignored; `pdf compress --no-compress` is refused instead of silently ignored; a missing output folder is named instead of reported as a missing file; and batches in seven more tools report each file as it finishes.
