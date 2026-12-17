@@ -176,7 +176,6 @@ function fileRoute(from: string | undefined, to: string | undefined, text: strin
 /** Requests for capabilities that are planned, with the closest tool today. */
 const PLANNED_TASKS: { test: RegExp; notice: string; fallback?: string[]; unless?: RegExp }[] = [
   { test: /\b(ocr|extract (the )?(text|words)|read (the )?(text|words)|(text|words) from|copy text|searchable|recogni[sz]e text)\b/, notice: "Reading text from images and scans (OCR) is planned." , unless: /^(?=.*\b(pdfs?|word|docx?|documents?|slides?|decks?|presentations?|powerpoint|pptx|e-?books?|epub)\b)(?!.*\b(scan\w*|searchable|ocr|images?|photos?|screenshots?|pictures?)\b)/ },
-  { test: /\bbarcodes?\b/, notice: "Barcode tools are planned. Make QR codes and Read QR codes work today.", fallback: ["qr-create", "qr-read"], unless: /\bqr\b/ },
   { test: /\b(upscale|upscaling|super resolution|increase\b.*\bresolution|(higher|more|better) resolution|unblur|deblur|restore)\b/, notice: "AI upscaling and restoration are planned. Enhance images can sharpen, and Resize can enlarge, today.", fallback: ["resize", "enhance"] },
   { test: /transparent|remove (the )?(white )?background|background remov|cut ?out (the )?(person|subject|background)|erase background|no background/, notice: "Background removal is planned. Canvas and borders can add a transparent canvas today.", fallback: ["canvas"], unless: /canvas|border/ },
   { test: /\bmemes?\b/, notice: "Meme captions are planned. Watermark images can add text today.", fallback: ["watermark"] },
@@ -234,6 +233,12 @@ const SYNONYMS: Record<string, string[]> = {
   "media-strip": ["video metadata", "audio metadata", "remove tags"],
   "qr-create": ["qr", "qr code", "make qr", "generate qr", "qrcode", "wifi qr", "link to qr"],
   "qr-read": ["scan qr", "read qr", "decode qr", "qr from photo", "qr from screenshot"],
+  "barcode-create": ["barcode", "make barcode", "generate barcode", "ean", "upc", "code 128", "code 39", "data matrix", "pdf417"],
+  "barcode-read": ["scan barcode", "read barcode", "decode barcode", "barcode from photo"],
+  "subtitle-convert": ["subtitles", "srt", "vtt", "captions", "subtitle sync", "shift subtitles", "srt to vtt"],
+  "subtitle-extract": ["extract subtitles", "rip subtitles", "save subtitles from video"],
+  "subtitle-add": ["add subtitles", "embed subtitles", "soft subtitles", "mux subtitles"],
+  "pdf-repair": ["repair pdf", "fix pdf", "corrupt pdf", "damaged pdf", "broken pdf", "recover pdf"],
   "pdf-unlock": ["asks for password", "without password", "password every time", "password prompt", "unlock", "decrypt", "remove password", "open protected", "unprotect", "unsecure"],
   "document-convert": ["word to pdf", "docx to pdf", "doc to pdf", "markdown", "word document", "rich text", "export document", "save document as", "document converter"],
   "document-merge": ["combine documents", "merge documents", "join documents", "one document", "combine word"],
@@ -562,6 +567,12 @@ function understand(text: string) {
   if (/\b(remove|strip|delete|clear)\b.*\b(metadata|tags|location|gps)\b/.test(text) && /\b(videos?|audio|mp3s?|mp4s?|movs?|m4as?|songs?|recordings?)\b/.test(text)) found.push({ id: "media-strip", boost: 12 });
   if (pdf && /\b(watermark\w*|stamp\w*|draft|confidential)\b/.test(text))
     found.push({ id: "pdf-watermark", boost: 10 });
+  if (/\b(bar ?codes?|ean(8|13)?|upc|code ?(128|39)|data ?matrix|pdf417)\b/.test(text) && !/\bqr\b/.test(text))
+    found.push({ id: /\b(read|scan|decode|from (a |the |my )?(photo|picture|image|screenshot)s?|in (a |the |my )?(photo|picture|image|screenshot)s?)\b/.test(text) ? "barcode-read" : "barcode-create", boost: 10 });
+  if (/\b(subtitles?|captions?|srt|vtt)\b/.test(text) && !/\b(burn|hardcode|generate|transcribe|translate)\w*\b/.test(text))
+    found.push({ id: /\b(extract|rip|pull|get|save)\b.*\bfrom\b/.test(text) ? "subtitle-extract" : /\b(add|put|embed|attach|mux|insert)\b.*\b(to|into|in)\b.*\b(video|movie|mkv|mp4|webm|clip)\b/.test(text) ? "subtitle-add" : "subtitle-convert", boost: 12 });
+  if (pdf && /\b(repair\w*|fix\w*|corrupt\w*|damaged|broken|recover\w*|won ?t open|cannot open|can ?t open)\b/.test(text) && !/\b(password|unlock)\b/.test(text))
+    found.push({ id: "pdf-repair", boost: 12 });
   if (/\bqr\b|\bqrcodes?\b/.test(text))
     found.push({ id: /\b(read|scan|decode|from (a |the |my )?(photo|picture|image|screenshot)s?|in (a |the |my )?(photo|picture|image|screenshot)s?)\b/.test(text) ? "qr-read" : "qr-create", boost: 10 });
   if (documents && !archived && /\b(unlock|decrypt|remove (the )?password|without (a )?password|unprotect|asks? for (a )?password|keeps? asking|password (prompt|every time)|forgot (the )?password)\b/.test(text))

@@ -192,6 +192,21 @@
   let qrText = $state("");
   let qrSize = $state(1024);
   let qrLevel = $state<"low" | "medium" | "quartile" | "high">("medium");
+  let symbology = $state("code128");
+  let barcodeText = $state(true);
+  let subtitleLanguage = $state("");
+  const symbologies = [
+    { value: "code128", label: "Code 128 (letters and digits)" },
+    { value: "code39", label: "Code 39 (capitals and digits)" },
+    { value: "ean13", label: "EAN-13 (12 or 13 digits)" },
+    { value: "ean8", label: "EAN-8 (7 or 8 digits)" },
+    { value: "upca", label: "UPC-A (11 or 12 digits)" },
+    { value: "itf", label: "ITF (even number of digits)" },
+    { value: "datamatrix", label: "Data Matrix" },
+    { value: "pdf417", label: "PDF417" },
+  ];
+  /** Codes made from typed text as well as from lists. */
+  const typedCodes = $derived(tool === "qr-create" || tool === "barcode-create");
   /** Old and new names, refreshed as the rename settings change. */
   let renamePreview = $state<[string, string][]>([]);
   let renameProblem = $state("");
@@ -264,6 +279,8 @@
     (current?.output_formats ?? []).filter(
       (f) =>
         !(systemCannotRead && systemVideo.includes(f)) &&
+        // The bundled engine has no MP4 subtitle encoder, so only the containers it can write are offered.
+        !(tool === "subtitle-add" && !["mkv", "webm"].includes(f)) &&
         (!mediaTools.includes(tool) ||
           (videoWriters.includes(tool)
             ? videoOutputs
@@ -285,6 +302,11 @@
     "audio-convert": "m4a",
     "qr-create": "png",
     "qr-read": "txt",
+    "barcode-create": "png",
+    "barcode-read": "txt",
+    "subtitle-convert": "srt",
+    "subtitle-extract": "srt",
+    "subtitle-add": "mkv",
     "pdf-text": "txt",
     "audio-merge": "m4a",
     "video-convert": "mp4",
@@ -316,6 +338,12 @@
     if (tool !== "video-add-audio" || toTouched || !files.length) return;
     const own = files.find((f) => f.report.family === "video")?.report.format;
     const pick = own && targets.includes(own) ? own : "mkv";
+    if (targets.includes(pick) && to !== pick) to = pick;
+  });
+  // Subtitles added to WebM keep it WebM; every other video becomes MKV.
+  $effect(() => {
+    if (tool !== "subtitle-add" || toTouched || !files.length) return;
+    const pick = files.some((f) => f.report.format === "webm") ? "webm" : "mkv";
     if (targets.includes(pick) && to !== pick) to = pick;
   });
   const sheetFormats = ["xlsx", "xlsm", "xlsb", "xls", "ods"];
@@ -403,7 +431,7 @@
   });
   // A result belongs to the settings that made it; changing them clears it.
   $effect(() => {
-    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace, segment, speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, loudness, loudnessCustom, keepTitleArtist, keepCover, audioMode, addedGain, originalGain, offset, loopAudio, targetKB, minQuality, gifWidth, gifSpeed, gifFps, gifColors, JSON.stringify(tags), picked];
+    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, symbology, barcodeText, subtitleLanguage, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace, segment, speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, loudness, loudnessCustom, keepTitleArtist, keepCover, audioMode, addedGain, originalGain, offset, loopAudio, targetKB, minQuality, gifWidth, gifSpeed, gifFps, gifColors, JSON.stringify(tags), picked];
     saved = null;
   });
   // Settings belong to the task they were set for. This runs before a search's
@@ -476,7 +504,7 @@
   );
   const problem = $derived.by(() => {
     if (!current) return "Choose a tool.";
-    if (!files.length && !(tool === "qr-create" && qrText.trim())) return "Choose files to start.";
+    if (!files.length && !(typedCodes && qrText.trim())) return "Choose files to start.";
     if (["csv-merge", "sheet-merge", "document-merge", "audio-merge", "video-merge", "file-join"].includes(tool) && files.length < 2)
       return "Add at least two files to combine.";
     if (tool === "duplicates" && files.length < 2) return "Add at least two files, or a folder, to look for duplicates.";
@@ -487,6 +515,16 @@
     if (tool === "sheet-edit" && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1 && !sheetName)
       return "Choose the sheet to edit.";
     if (tool === "sheet-edit" && editColumns.length && hiddenCols.length >= (tablePreview?.total_columns ?? editColumns.length)) return "Keep at least one column.";
+    if (tool === "subtitle-add") {
+      const videos = files.filter((f) => f.report.family === "video").length;
+      if (videos !== 1 || files.length < 2) return "Choose one video and at least one subtitle file.";
+    }
+    if (["subtitle-add", "subtitle-extract"].includes(tool) && !engineReady)
+      return "This needs Filewirl's media engine, which this build doesn't include.";
+    if (["subtitle-add", "subtitle-convert"].includes(tool) && !(typeof offset === "number" && Math.abs(offset) <= 86400))
+      return "Move the times by at most 24 hours.";
+    if (tool === "subtitle-add" && subtitleLanguage && !/^[a-z]{3}$/.test(subtitleLanguage))
+      return "Write the language as three small letters, such as eng.";
     if (lockable && protect && !password) return "Enter a password, or turn protection off.";
     if (lockable && protect && password !== confirmPassword) return "The passwords don’t match.";
     if (startSeconds === "invalid" || endSeconds === "invalid") return "Write times as seconds or minutes:seconds, such as 1:30.";
@@ -532,6 +570,12 @@
     if (tool === "qr-create") {
       o.size = qrSize;
       o.error_correction = qrLevel;
+      if (!files.length) o.text = qrText.trim();
+    }
+    if (tool === "barcode-create") {
+      o.size = qrSize;
+      o.symbology = symbology;
+      o.show_text = barcodeText;
       if (!files.length) o.text = qrText.trim();
     }
     if (to && tool !== "base64") o.to = to;
@@ -676,6 +720,19 @@
           delete o.fade_out;
           delete o.normalize;
         }
+        break;
+      case "subtitle-convert":
+        if (offset) o.offset = offset;
+        if (encoding !== "auto") o.encoding = encoding;
+        break;
+      case "subtitle-add":
+        if (offset) o.offset = offset;
+        if (encoding !== "auto") o.encoding = encoding;
+        if (subtitleLanguage) o.language = subtitleLanguage;
+        break;
+      case "pdf-repair":
+        delete o.to;
+        if (password) o.password = password;
         break;
       case "media-strip":
         delete o.to;
@@ -978,6 +1035,9 @@
     pageList = "";
     qrSize = 1024;
     qrLevel = "medium";
+    symbology = "code128";
+    barcodeText = true;
+    subtitleLanguage = "";
     name = "";
     hiddenCols = [];
     renames = {};
@@ -1153,6 +1213,11 @@
     : tool === "file-split" ? "Split"
     : tool === "qr-create" ? "Make QR codes"
     : tool === "qr-read" ? "Read QR codes"
+    : tool === "barcode-create" ? "Make barcodes"
+    : tool === "barcode-read" ? "Read barcodes"
+    : tool === "subtitle-add" ? "Add subtitles"
+    : tool === "subtitle-extract" ? `Extract as ${formatLabel(to)}`
+    : tool === "pdf-repair" ? "Repair"
     : tool === "file-join" ? "Join parts"
     : tool === "file-report" ? `Save report as ${formatLabel(to)}`
     : tool === "file-hashes" ? `Save ${formatLabel(to)} list`
@@ -1160,7 +1225,7 @@
     : "Run",
   );
   // Media preview ---------------------------------------------------------------
-  const previewKinds = ["audio-convert", "audio-merge", "audio-split", "audio-tags", "video-audio", "video-convert", "video-split", "video-merge", "video-gif-edit", "video-frames", "video-mute", "video-add-audio"];
+  const previewKinds = ["audio-convert", "audio-merge", "audio-split", "audio-tags", "video-audio", "video-convert", "video-split", "video-merge", "video-gif-edit", "video-frames", "video-mute", "video-add-audio", "subtitle-extract", "subtitle-add"];
   let mediaId = $state("");
   const mediaFile = $derived(
     previewKinds.includes(tool)
@@ -1192,18 +1257,18 @@
   });
   /** Tools whose outputs are named after their sources. */
   const namesItself = $derived(["audio-split", "video-split", "archive-extract", "hash-verify", "file-join"].includes(tool));
-  const nameShown = $derived(manyIntoOne || tool === "video-add-audio" || (files.length === 1 && !namesItself && !(tool === "batch-rename" && inPlace)));
+  const nameShown = $derived(manyIntoOne || tool === "video-add-audio" || tool === "subtitle-add" || (files.length === 1 && !namesItself && !(tool === "batch-rename" && inPlace)));
   const hasAdvanced = $derived(
     nameShown ||
       (readsSettings.includes(tool) && csvLike) ||
       (tool === "sheet-edit" && (to === "csv" || to === "tsv")) ||
       tool === "text-encoding" || (textTarget && writesText.includes(tool)) ||
       (tool === "video-convert" && fullVideo) ||
-      ["audio-convert", "audio-merge", "video-audio", "qr-create", "batch-rename", "audio-tags", "video-merge", "video-gif-edit"].includes(tool) ||
+      ["audio-convert", "audio-merge", "video-audio", "qr-create", "barcode-create", "batch-rename", "audio-tags", "video-merge", "video-gif-edit"].includes(tool) ||
       (tool === "audio-split" && audioQuality === "custom"),
   );
   // Text preview ------------------------------------------------------------------
-  const textInputs = ["json", "xml", "yaml", "yml", "toml", "txt", "md", "markdown", "html", "csv", "tsv", "rtf", "srt", "vtt", "log", "docx", "docm", "odt", "epub", "pptx", "pptm", "odp", "pdf"];
+  const textInputs = ["json", "xml", "yaml", "yml", "toml", "txt", "md", "markdown", "html", "csv", "tsv", "rtf", "srt", "vtt", "ass", "ssa", "log", "docx", "docm", "odt", "epub", "pptx", "pptm", "odp", "pdf"];
   /** Shown as pages or slides rather than as their words. */
   const layoutInputs = ["pdf", "docx", "docm", "pptx", "pptm", "odt", "odp", "rtf", "epub"];
   const drawn = (format: string) =>
@@ -1252,23 +1317,28 @@
     </div>
   {/if}
 
-  {#if !files.length && tool === "qr-create"}
-    <section class="tool-empty pdf-start qr-start" aria-label="Make a QR code">
+  {#if !files.length && typedCodes}
+    <section class="tool-empty pdf-start qr-start" aria-label={tool === "qr-create" ? "Make a QR code" : "Make a barcode"}>
       <div class="empty-drop">
         <OperationIcon kind={current.icon} size={64} />
-        <h2>Make a QR code</h2>
-        <p>Type a link or any text. Phones scan it offline; nothing is sent anywhere.</p>
-        <label class="qr-text">Text or link<textarea bind:value={qrText} rows="3" maxlength="2900" placeholder="https://example.com" disabled={busy}></textarea></label>
+        <h2>{tool === "qr-create" ? "Make a QR code" : "Make a barcode"}</h2>
+        <p>{tool === "qr-create" ? "Type a link or any text. Phones scan it offline; nothing is sent anywhere." : "Type the text or number to put in the bars. Nothing is sent anywhere."}</p>
+        <label class="qr-text">{tool === "qr-create" ? "Text or link" : "Text or number"}<textarea bind:value={qrText} rows="3" maxlength={tool === "qr-create" ? 2900 : 1000} placeholder={tool === "qr-create" ? "https://example.com" : "4006381333931"} disabled={busy}></textarea></label>
         <div class="qr-options">
           <Segmented label="Save as" bind:value={to} disabled={busy} options={targets.map((f) => ({ value: f, label: formatLabel(f) }))} />
           <Segmented label="Size" bind:value={qrSize} disabled={busy} options={[{ value: 512, label: "512 px" }, { value: 1024, label: "1024 px" }, { value: 2048, label: "2048 px", title: "For print" }]} />
+          {#if tool === "qr-create"}
           <Segmented label="Error correction" bind:value={qrLevel} disabled={busy} options={[{ value: "low", label: "Low", title: "Holds the most text" }, { value: "medium", label: "Medium" }, { value: "quartile", label: "Quartile" }, { value: "high", label: "High", title: "Survives damage or a logo" }]} />
+          {:else}
+            <div class="input-row"><span aria-hidden="true">Barcode type</span><ChoiceSelect label="Barcode type" bind:value={symbology} options={symbologies} /></div>
+            <Toggle label="Print the text below" bind:checked={barcodeText} />
+          {/if}
         </div>
         <div class="empty-actions">
           <button class="choose" onclick={saveTypedQr} disabled={!qrText.trim() || busy}>{busy ? "Saving…" : "Choose a folder and save"}</button>
           <button class="choose secondary" onclick={() => choose(false)} disabled={choosing || busy}>Use a list of lines</button>
         </div>
-        <small>A list makes one QR code per line, saved together in a new folder.</small>
+        <small>A list makes one {tool === "qr-create" ? "QR code" : "barcode"} per line, saved together in a new folder.</small>
         {#if saved}<p class="help" role="status">Saved {saved.outputs[0]?.name}. <button class="link-button" onclick={() => access("reveal_result", saved!.outputs[0].id)}>Show in folder</button></p>{/if}
       </div>
     </section>
@@ -1393,10 +1463,10 @@
           <button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button>
         </div>
         <fieldset disabled={busy}>
-          {#if targets.length && !["base64", "csv-split", "video-gif-edit", "archive-test", "qr-create"].includes(tool)}
+          {#if targets.length && !["base64", "csv-split", "video-gif-edit", "archive-test", "qr-create", "barcode-create"].includes(tool)}
             <div class="input-row"><span aria-hidden="true">{tool === "file-hashes" ? "Checksum" : "Save as"}</span><ChoiceSelect label={tool === "file-hashes" ? "Checksum" : "Save as"} bind:value={to} onchange={() => (toTouched = true)} options={targets.map((f) => ({ value: f, label: formatLabel(f) }))} /></div>
           {/if}
-          {#if tool === "qr-create"}
+          {#if typedCodes}
             <Segmented label="Save as" bind:value={to} onchange={() => (toTouched = true)} options={targets.map((f) => ({ value: f, label: formatLabel(f) }))} />
           {/if}
           {#if (tool === "sheet-convert" || tool === "sheet-edit") && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1}
@@ -1453,6 +1523,27 @@
             {:else}
               <p class="help">Values are saved as written; numbers and dates are recognised only when you save as Excel. The preview shows the table before editing.</p>
             {/if}
+          {/if}
+          {#if tool === "barcode-create"}
+            <div class="input-row"><span aria-hidden="true">Barcode type</span><ChoiceSelect label="Barcode type" bind:value={symbology} options={symbologies} /></div>
+            <Segmented label="Width" bind:value={qrSize} options={[{ value: 512, label: "512 px" }, { value: 1024, label: "1024 px" }, { value: 2048, label: "2048 px", title: "For print" }]} />
+            <Toggle label="Print the text below" bind:checked={barcodeText} />
+            <p class="help">Each code is read back before it is saved. Data Matrix and PDF417 are saved without printed text.</p>
+          {/if}
+          {#if tool === "subtitle-convert" || tool === "subtitle-add"}
+            <Stepper label="Move the times by" bind:value={offset} min={-86400} max={86400} step={0.1} defaultValue={0} unit="s" help="Above zero shows the subtitles later, below zero earlier." />
+            <div class="input-row"><span aria-hidden="true">Original encoding</span><ChoiceSelect label="Original encoding" bind:value={encoding} options={[{ value: "auto", label: "Detect automatically" }, ...encodings.filter((e) => e.value !== "utf-8")]} /></div>
+          {/if}
+          {#if tool === "subtitle-add"}
+            <TextField label="Language" bind:value={subtitleLanguage} maxlength={3} placeholder="eng" help="Optional three-letter code shown by players." />
+            <p class="help">The picture and sound are copied, not re-encoded. Players switch these subtitles on and off.</p>
+          {/if}
+          {#if tool === "subtitle-extract"}
+            <p class="help">Saves each text subtitle track of the video. Disc subtitles stored as pictures, and words drawn into the picture, can't be turned into text here.</p>
+          {/if}
+          {#if tool === "pdf-repair"}
+            <TextField label="PDF password" type="password" autocomplete="off" bind:value={password} help="Only for a protected PDF. The copy is saved without protection." />
+            <p class="help">Rebuilds the file's index and saves the pages that can still be read as a new PDF. Lost data can't be brought back.</p>
           {/if}
           {#if tool === "media-strip"}
             <p class="help">Removes tags, location and other details from new copies. The sound and picture are not re-encoded.</p>
