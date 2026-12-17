@@ -335,8 +335,8 @@ check(
     == ["Compress", "Sign…", "To images", "Split…", "Organise…", "More tools…"],
   "One PDF offers compression, page images, page tools in Studio and Studio itself")
 check(
-  WirlAction.forSelection([info("png")], pdfs: [PdfInfo(pages: 1, bytes: 1)]).isEmpty,
-  "Mixed images and PDFs have no quick action of their own")
+  WirlAction.forSelection([info("png")], pdfs: [PdfInfo(pages: 1, bytes: 1)]).map(\.title) == ["ZIP"],
+  "Mixed images and PDFs can only be archived")
 
 // Documents, sheets, data, archives and media get their own quick actions.
 func file(_ family: String, _ format: String) -> FileInfo { FileInfo(family: family, format: format, bytes: 10) }
@@ -374,7 +374,33 @@ check(openTitles("mov").contains("To MP4"), "Apple's converter still writes MP4 
 check(!openTitles("mp4").contains("Thumbnail") && !openTitles("mp4").contains("To GIF"), "An open engine can't read H.264 MP4")
 check(fileTitles([file("document", "docx"), file("audio", "mp3")]) == ["ZIP"], "Mixed kinds can still be zipped")
 check(fileTitles([file("other", "bin")]) == ["ZIP"], "Unknown files can only be archived")
-check(WirlAction.forSelection([info("png")], files: [file("document", "docx")]).isEmpty, "Pictures mixed with documents go to Studio")
+check(WirlAction.forSelection([info("png")], files: [file("document", "docx")]).map(\.title) == ["ZIP"], "Pictures mixed with documents can only be archived")
+check(
+  WirlAction.forSelection([], pdfs: [PdfInfo(pages: 0, bytes: 10, damaged: true)], studio: true).map(\.title)
+    == ["Repair", "More tools…"], "A damaged PDF offers repair and nothing that needs its pages")
+check(fileTitles([file("other", "srt")], studio: true) == ["To VTT", "Shift timing…", "ZIP", "More tools…"], "Subtitle files convert and shift")
+check(fileTitles([file("other", "part"), file("other", "part")]).first == "Join parts", "Numbered parts join")
+check(fileTitles([file("other", "part")]) == ["ZIP"], "One part cannot be joined")
+check(WirlAction.isNumberedPart("001") && !WirlAction.isNumberedPart("1") && !WirlAction.isNumberedPart("7z"), "Part extensions")
+check(fileTitles([file("document", "epub")]).first == "To PDF", "Ebooks convert to PDF")
+check(fileTitles([file("document", "txt")], studio: true).contains("QR codes…"), "Text offers codes")
+check(fileTitles([file("audio", "wav")], studio: true).contains("Trim…"), "One track can be trimmed")
+check(
+  WirlAction.forSelection([], files: [file("video", "mp4"), file("other", "srt")], studio: true, mediaEngine: true)
+    .first?.title == "Add subtitles…", "A video and its subtitles go together")
+check(
+  WirlAction.forSelection([], files: [file("video", "mp4"), file("audio", "mp3")], studio: true, mediaEngine: true)
+    .first?.title == "Add audio…", "A video can take a recording's sound")
+let resetDefaults = UserDefaults(suiteName: "filewirl-quality-tests-\(ProcessInfo.processInfo.environment["FILEWIRL_TEST_RUN"] ?? "local")")!
+resetDefaults.set("high", forKey: "wirlQuality")
+resetDefaults.set("dark", forKey: "appearance")
+resetDefaults.set(["convert.webp"], forKey: "wirlFavourites")
+resetDefaults.set("automatic", forKey: "wirlDragMode")
+WirlPreferences.reset(in: resetDefaults)
+check(
+  WirlQuality.stored(in: resetDefaults) == .balanced && FilewirlTheme.stored(in: resetDefaults) == .system
+    && WirlPreferences.stored(in: resetDefaults).favourites.isEmpty && WirlDragMode.stored(in: resetDefaults) == .off,
+  "Reset returns the Wirl preferences to their defaults")
 for files in [[file("document", "epub")], [file("spreadsheet", "numbers")], [file("data", "xml")]] {
   for action in WirlAction.forSelection([], files: files) {
     if case .fileTool(let tool, _) = action.kind, tool != "archive-create" {
