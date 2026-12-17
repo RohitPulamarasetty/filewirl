@@ -422,10 +422,10 @@
 
 <section class="pdf-board pdf-editor-board" aria-label="Page">
   <div class="pdf-board-toolbar stage-nav" role="toolbar" aria-label="Pages">
-    <button onclick={() => go(page - 1)} disabled={page <= 1}>‹ Previous</button>
+    <button onclick={() => go(page - 1)} disabled={page <= 1} aria-label="Previous page" title="Previous page">‹</button>
     <Stepper label="Page" bind:value={() => page, go} min={1} max={count} />
     <span>of {count}</span>
-    <button onclick={() => go(page + 1)} disabled={page >= count}>Next ›</button>
+    <button onclick={() => go(page + 1)} disabled={page >= count} aria-label="Next page" title="Next page">›</button>
   </div>
   {#if mode === "pdf-resize"}
     <div class="stage resize-preview" style:--ratio={target[0] / target[1]}>
