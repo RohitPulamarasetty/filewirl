@@ -356,6 +356,35 @@ def qr():
 simple("qr-create", lambda: expect(size(qr())[0] > 50))
 simple("qr-read", lambda: expect("filewirl sweep" in text(tool("qr-read", [qr()], "txt")[0])))
 
+words = src / "words.srt"
+words.write_text("1\n00:00:00,250 --> 00:00:00,900\nFirst line\n\n2\n00:00:01,000 --> 00:00:01,800\nSweep words\n", encoding="utf-8")
+originals[words] = hashlib.sha256(words.read_bytes()).hexdigest()
+
+
+def bars():
+    return tool("barcode-create", [], "png", {"symbology": "ean13", "text": "400638133393"})[0]
+
+
+def subtitled():
+    return tool("subtitle-add", [clip, words], "mkv")[0]
+
+
+simple("barcode-create", lambda: expect(size(bars())[0] > 500))
+simple("barcode-read", lambda: expect("4006381333931" in text(tool("barcode-read", [bars()], "txt")[0])))
+simple("subtitle-convert", lambda: expect("00:00:01.750 -->" in text(tool("subtitle-convert", [words], "vtt", {"offset": 1.5})[0])))
+simple("subtitle-add", lambda: expect(streams(subtitled())[1].count("subtitle") == 1))
+simple("subtitle-extract", lambda: expect("Sweep words" in text(tool("subtitle-extract", [subtitled()], "srt")[0])))
+
+
+@check("pdf-repair")
+def _():
+    cut = Path(tempfile.mkdtemp(dir=work)) / "cut.pdf"
+    whole = two.read_bytes()
+    cut.write_bytes(whole[: whole.rindex(b"xref")])
+    out = PdfReader(tool("pdf-repair", [cut])[0])
+    expect(len(out.pages) == 3 and "Gamma" in out.pages[2].extract_text())
+
+
 registry = json.loads((Path(__file__).parent.parent / "apps/studio/src/toolRegistry.json").read_text())
 results = {}
 for entry in registry:
@@ -384,7 +413,7 @@ for entry in registry:
     bad.write_bytes(b"\x00\x01not really")
     if name == "video-add-audio":
         command = ["tool", name, bad, tone]
-    elif name.startswith("pdf-"):
+    elif name.startswith("pdf-") and name != "pdf-repair":
         command = ["pdf", "compress", bad]
     elif run("tool", "--list").stdout.find(f"\n{name} ") >= 0:
         command = ["tool", name, bad]

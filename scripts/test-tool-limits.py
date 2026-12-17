@@ -325,6 +325,15 @@ qr_folder = Path(tempfile.mkdtemp(dir=work))
 subprocess.run([ENGINE, "tool", "qr-create", "--to", "png", "--options", '{"text":"limits"}', "--output-dir", str(qr_folder)], check=True, capture_output=True)
 code = next(qr_folder.iterdir())
 
+many_cues = src / "long.srt"
+many_cues.write_text("".join(f"{i}\n{(i - 1) // 3600:02}:{(i - 1) // 60 % 60:02}:{(i - 1) % 60:02},000 --> {(i - 1) // 3600:02}:{(i - 1) // 60 % 60:02}:{(i - 1) % 60:02},900\nLine {i}\n\n" for i in range(1, 20001)), encoding="utf-8")
+bars_folder = Path(tempfile.mkdtemp(dir=work))
+subprocess.run([ENGINE, "tool", "barcode-create", "--to", "png", "--options", '{"text":"limits","size":2048}', "--output-dir", str(bars_folder)], check=True, capture_output=True)
+bars = next(bars_folder.iterdir())
+subbed_folder = Path(tempfile.mkdtemp(dir=work))
+subprocess.run([ENGINE, "tool", "subtitle-add", str(clip), str(many_cues), "--to", "mkv", "--output-dir", str(subbed_folder)], check=True, capture_output=True)
+subbed = next(subbed_folder.iterdir())
+
 formpdf = src / "form.pdf"
 form = PdfWriter(clone_from=manypages)
 field = DictionaryObject({
@@ -423,6 +432,12 @@ JOBS = {
     "file-join": tool("file-join", parts),
     "qr-create": tool("qr-create", [], "png", text="x" * 1200),
     "qr-read": tool("qr-read", [code], "txt"),
+    "barcode-create": tool("barcode-create", [], "png", text="x" * 60),
+    "barcode-read": tool("barcode-read", [bars], "txt"),
+    "subtitle-convert": tool("subtitle-convert", [many_cues], "vtt", offset=1),
+    "subtitle-add": tool("subtitle-add", [clip, many_cues], "mkv"),
+    "subtitle-extract": tool("subtitle-extract", [subbed], "srt"),
+    "pdf-repair": tool("pdf-repair", [photopdf]),
 }
 
 # Tools with a command of their own that writes nothing.

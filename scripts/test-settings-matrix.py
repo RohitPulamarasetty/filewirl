@@ -2715,6 +2715,94 @@ def _():
     return "three formats", "text"
 
 
+def cues(name="words.srt"):
+    path = fresh() / name
+    path.write_text("1\n00:00:00,250 --> 00:00:00,900\nFirst line\n\n2\n00:00:01,000 --> 00:00:01,800\nCafé line\n", encoding="utf-8")
+    return path
+
+
+def decoded_cues(path):
+    """Cue start times and words as PyAV (FFmpeg's demuxer and decoder) reads them."""
+    with av.open(str(path)) as container:
+        stream = container.streams.subtitles[0]
+        packets = [p for p in container.demux(stream) if p.pts is not None and p.size]
+        return [(round(float(p.pts * p.time_base), 2), bytes(p)) for p in packets]
+
+
+@row("barcode-create", "symbology / size / show_text / to", "code128, 1024, on, png", "ean13; 512 vs 2048; text off; svg")
+def _():
+    small = one("barcode-create", [], "png", text="FILEWIRL-1", size=512)
+    large = one("barcode-create", [], "png", text="FILEWIRL-1", size=2048)
+    assert Image.open(large).width > Image.open(small).width * 3
+    bare = one("barcode-create", [], "png", text="FILEWIRL-1", size=512, show_text=False)
+    assert Image.open(bare).height < Image.open(small).height
+    ean = one("barcode-create", [], "png", text="400638133393", symbology="ean13")
+    assert "4006381333931" in one("barcode-read", [ean], "txt").read_text()
+    assert "<svg" in one("barcode-create", [], "svg", text="hello").read_text()
+    bad("barcode-create", [], "png", text="4006381333932", symbology="ean13")
+    return "width, printed text, type and SVG measured; a wrong check digit refused", "Pillow size, barcode-read"
+
+
+@row("barcode-read", "to (txt / csv / json)", "txt", "json / csv")
+def _():
+    code = one("barcode-create", [], "png", text="hello,world", size=512)
+    assert "hello" in one("barcode-read", [code], "json").read_text() and "hello" in one("barcode-read", [code], "csv").read_text()
+    return "three formats", "text"
+
+
+@row("subtitle-convert", "to / offset / encoding", "srt, 0, detect", "vtt and ass; +1.5 s; windows-1252")
+def _():
+    shifted = decoded_cues(one("subtitle-convert", [cues()], "vtt", offset=1.5))
+    assert [t for t, _ in shifted] == [1.75, 2.5], shifted
+    assert [t for t, _ in decoded_cues(one("subtitle-convert", [cues()], "ass"))] == [0.25, 1.0]
+    old = fresh() / "old.srt"
+    old.write_bytes("1\n00:00:00,000 --> 00:00:01,000\nCafé\n".encode("cp1252"))
+    assert "Café" in one("subtitle-convert", [old], "vtt", encoding="windows-1252").read_text("utf-8")
+    bad("subtitle-convert", [cues()], "vtt", offset=-100)
+    return "times moved and read back; old encoding decoded; an offset that drops every cue refused", "PyAV packets"
+
+
+@row("subtitle-add", "to / offset / language", "mkv, 0, none", "webm; +1 s; eng", needs_media=True)
+def _():
+    video_file = make_video("plain.webm", seconds=3)
+    out = one("subtitle-add", [video_file, cues()], "webm", offset=1.0, language="eng")
+    with av.open(str(out)) as container:
+        track = container.streams.subtitles[0]
+        assert track.language == "eng" and len(container.streams.video) == 1
+    assert decoded_cues(out)[0][0] == 1.25, decoded_cues(out)
+    assert len(decoded_cues(one("subtitle-add", [video_file, cues()], "mkv"))) == 2
+    return "language tag and moved cue read back from MKV and WebM", "PyAV"
+
+
+@row("subtitle-extract", "to", "srt", "vtt / ass", needs_media=True)
+def _():
+    both = one("subtitle-add", [make_video("plain.webm", seconds=3), cues()], "mkv")
+    assert "Café line" in one("subtitle-extract", [both], "srt").read_text("utf-8")
+    assert one("subtitle-extract", [both], "vtt").read_text("utf-8").startswith("WEBVTT")
+    assert "Dialogue:" in one("subtitle-extract", [both], "ass").read_text("utf-8")
+    bad("subtitle-extract", [make_video("plain.webm", seconds=3)], "srt")
+    return "three formats; a video without subtitles refused", "text"
+
+
+@row("pdf-repair", "password", "none", "protected and damaged files")
+def _():
+    whole = make_pdf("whole.pdf", 3).read_bytes()
+    cut = fresh() / "cut.pdf"
+    cut.write_bytes(whole[: whole.rindex(b"xref")])
+    assert len(PdfReader(one("pdf-repair", [cut])).pages) == 3
+    locked = fresh() / "locked.pdf"
+    writer = PdfWriter(clone_from=make_pdf("p.pdf", 2))
+    writer.encrypt("open-me", algorithm="RC4-128")
+    writer.write(locked)
+    opened = PdfReader(one("pdf-repair", [locked], password="open-me"))
+    assert not opened.is_encrypted and len(opened.pages) == 2
+    bad("pdf-repair", [locked], password="wrong")
+    noise = fresh() / "noise.pdf"
+    noise.write_bytes(b"%PDF-1.7\nnot a pdf")
+    bad("pdf-repair", [noise])
+    return "lost index rebuilt; password opens; wrong password and noise refused", "pypdf"
+
+
 # ================================================================ ROBUSTNESS
 ALL = "(every tool)"
 
