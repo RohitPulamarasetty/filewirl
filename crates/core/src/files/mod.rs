@@ -38,6 +38,7 @@ mod reformat;
 #[cfg(test)]
 mod settings_tests;
 mod sheet;
+mod workbook;
 mod strip;
 mod table_edit;
 pub use sheet::{TablePreview, table_preview};

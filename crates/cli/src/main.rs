@@ -408,7 +408,21 @@ fn emit(value: &Value) {
     let _ = writeln!(out);
     let _ = out.flush();
 }
+#[global_allocator]
+static MEMORY: filewirl_core::memory::Capped = filewirl_core::memory::Capped;
+/// Past any legitimate job: inputs and decoded pictures are limited to 2 GB.
+const MEMORY_CEILING: u64 = 8 * 1024 * 1024 * 1024;
+fn out_of_memory() {
+    emit(
+        &json!({"protocol":1,"event":"failed","error":"resource_limit","message":"This file needs more memory than Filewirl allows. Nothing was saved."}),
+    );
+    std::process::exit(1);
+}
 fn main() -> ExitCode {
+    filewirl_core::memory::limit(
+        usize::try_from(MEMORY_CEILING).unwrap_or(usize::MAX),
+        out_of_memory,
+    );
     // Before anything else: this process may be a picture decoder child.
     filewirl_core::isolate_decoders();
     let cli = Cli::parse();
