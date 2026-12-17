@@ -22,6 +22,8 @@ Filewirl for **macOS, Windows and Linux**: free, offline tools for images, PDFs,
 
 **Better and fixed**
 
+- A default output folder, and Settings can clear temporary files, copy diagnostics and reset.
+- Wirl offers actions for subtitle files, split parts and damaged PDFs.
 - One consistent set of controls on every settings screen, with exact number boxes beside sliders.
 - Dropdowns, panel dragging and preview zoom behave properly.
 - Settings a tool cannot use are refused instead of ignored; error messages say what is wrong.
@@ -44,7 +46,7 @@ The installers are not notarized by Apple or signed with a Microsoft certificate
 - PDF repair cannot bring back lost data. Barcode reading needs a sharp, straight picture. Picture subtitles cannot be turned into text.
 - Windows and Linux are tested by automated checks on virtual machines, not by hand on physical desktops ([testing guide](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/testing-guide.md)). Wayland and ARM Linux are untested.
 - HEIC on Linux needs libheif and an HEVC plugin, and on Windows a `libheif.dll` you add yourself. Some video formats depend on the computer: HEVC on Windows needs Microsoft's HEVC extension, and Linux uses an installed FFmpeg.
-- Wirl on macOS does not yet suggest the new tools.
+- Wirl on macOS suggests only some of the new tools; the rest are in Studio.
 - Converting from PDF carries over text only. Word and PowerPoint previews are approximate; `.doc` and `.ppt` are not read.
 - Spreadsheets past 20 million cells or 256 MB of text are refused.
 - No AI or OCR.

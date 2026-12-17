@@ -23,6 +23,8 @@ Everything below is new since 0.7.0. The [release notes](docs/release-notes-1.0.
 - Settings, under Advanced, lists for H.264, HEVC and AAC which route opens and saves each on this computer.
 - Test videos (H.264, HEVC, sideways H.264) and tests that run them through every video tool; CI runs them on Linux against an installed FFmpeg and on Windows against Media Foundation.
 - `docs/tool-verification.md`: what was verified for each tool 0.7.0 has, on which system, and the known limits.
+- A default output folder for Studio tools, and in Settings: clear temporary files, copy diagnostics (no file names or paths) and reset settings.
+- Wirl offers actions for subtitle files, split parts and damaged PDFs, and more on macOS.
 
 ### Changed
 - Every Studio settings screen uses one shared set of controls.
