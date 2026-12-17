@@ -1,5 +1,7 @@
 ## Filewirl 1.0.0
 
+> **Status:** not published. This is the text of a draft release.
+
 Filewirl for **macOS, Windows and Linux**: a free, offline set of everyday file tools (images, PDFs, documents, spreadsheets, archives, audio and video) with two ways in: **Studio**, the full app with 72 tools, and **Wirl**, a quick-action wheel for the files you have picked. Nothing is uploaded and there is no account.
 
 The installers are not notarized by Apple or signed with a Microsoft certificate, because Filewirl does not pay for either. Your system may ask for approval on first launch (see the [install guide](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/installation.md)). Downloads are checked against `SHA256SUMS.txt`, carry a build-provenance record (`gh attestation verify <file> -R RohitPulamarasetty/filewirl`), and in-app updates are verified against Filewirl's own signing key.

@@ -4,7 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
-### Upgrade planned for 1.1.0
+The published release is 0.7.0. Nothing above the 0.7.0 heading has a published installer.
+
+### 1.1.0 (not released)
 
 Added:
 - Sign and add to PDF (a visual signature, never a certificate one), Fill PDF form, Redact PDF (marked pages become pictures), Headers and footers, Image watermark, Resize pages.
@@ -18,6 +20,10 @@ Fixed:
 - Merging, splitting and extracting PDF pages dropped bookmarks, form fields, tags and internal links; they are kept, and anything still left out is listed.
 - Indenting deeply nested JSON could run for minutes; archive conversion had no total size limit; a converter writing many errors could hang a job; sparse files in TAR archives were dropped.
 - Wirl on Windows and Linux lost a selection made while an action was running.
+
+## [1.0.0] - not published
+
+A draft release exists; it has not been published.
 
 ### Fixed
 - Typing in the preview zoom box while the picture's fit size changed (a layout change, such as switching to Side by side) no longer has your digits added to a stale number: typing 175 could become 59175 and show 800. The box now keeps what you type while it has focus.
@@ -203,6 +209,6 @@ macOS developer preview (Apple silicon and Intel, not notarized). See the [relea
 
 First macOS developer preview. See the [release](https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.1.0-preview.1).
 
-[Unreleased]: https://github.com/RohitPulamarasetty/filewirl/compare/v0.1.0-preview.2...HEAD
+[Unreleased]: https://github.com/RohitPulamarasetty/filewirl/compare/v0.7.0...HEAD
 [0.1.0-preview.2]: https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.1.0-preview.2
 [0.1.0-preview.1]: https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.1.0-preview.1
