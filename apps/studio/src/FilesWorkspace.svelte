@@ -1256,6 +1256,7 @@
 
   {#if !files.length && tool === "qr-create"}
     <section class="tool-empty pdf-start qr-start" aria-label="Make a QR code">
+      {#if dropHover}<div class="pdf-drop-veil" aria-hidden="true"><span>Drop to add {dropHover > 1 ? `${dropHover} files` : "the file"}</span></div>{/if}
       <div class="empty-drop">
         <OperationIcon kind={current.icon} size={64} />
         <h2>Make a QR code</h2>

@@ -4324,3 +4324,4 @@ body.panel-resizing * {
 .studio .pdf-workspace .pdf-saved strong { display: block; overflow-wrap: anywhere; }
 .studio .pdf-workspace .pdf-saved p { margin: 4px 0 var(--s-2); color: var(--muted); font-size: var(--t-xs); }
 .studio .pdf-workspace .pdf-saved button { margin-right: var(--s-2); }
+.studio .qr-start { position: relative; }
