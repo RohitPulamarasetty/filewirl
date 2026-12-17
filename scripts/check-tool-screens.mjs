@@ -1,0 +1,304 @@
+// Every tool with files loaded, at the app's normal and minimum window size, in
+// light and dark: its screen, the chooser's loading state, progress, failure and
+// success. Fails on script errors, axe violations, sideways scrolling, controls
+// outside the window, clipped button text, a run button that stays hidden at the
+// end of the page, keyboard traps and focus that cannot be seen. Native answers
+// are doubles (tool-doubles.mjs); drag and drop is driven through the same
+// channel messages the native side sends.
+//
+//   node scripts/check-tool-screens.mjs
+//   FILEWIRL_SHOTS=/tmp/screens FILEWIRL_ONLY=convert,pdf-merge node scripts/check-tool-screens.mjs
+//   FILEWIRL_TEST_BROWSER=webkit …
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { mkdir, readFile, stat } from "node:fs/promises";
+import { resolve, extname, sep, join } from "node:path";
+import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
+import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+import { toolDoubles } from "./tool-doubles.mjs";
+
+const root = resolve(import.meta.dirname, "..");
+const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
+const registry = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"));
+const window_ = JSON.parse(await readFile(resolve(root, "apps/studio/src-tauri/tauri.conf.json"), "utf8")).app.windows[0];
+const shots = process.env.FILEWIRL_SHOTS && resolve(process.env.FILEWIRL_SHOTS);
+const only = process.env.FILEWIRL_ONLY?.split(",");
+const engine = process.env.FILEWIRL_TEST_BROWSER === "webkit" ? "webkit" : "chromium";
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
+const server = createServer(async (req, res) => {
+  try {
+    const path = resolve(web, "." + new URL(req.url, "http://localhost").pathname.replace(/^\/$/, "/index.html"));
+    if (!path.startsWith(web + sep) || !types[extname(path)] || !(await stat(path)).isFile()) throw Error();
+    res.writeHead(200, { "content-type": types[extname(path)], "cache-control": "no-store" });
+    res.end(await readFile(path));
+  } catch {
+    res.writeHead(404);
+    res.end();
+  }
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const base = `http://127.0.0.1:${server.address().port}`;
+if (shots) await mkdir(shots, { recursive: true });
+
+const sizes = [["normal", window_.width, window_.height], ["min", window_.minWidth, window_.minHeight]];
+const runs = 'button.run:visible, .utility-actions button.choose:visible, .animation-workspace button.run:visible';
+const problems = [];
+let browser;
+
+/** Layout faults that can be measured. */
+function measure() {
+  const found = [];
+  if (document.documentElement.scrollWidth > innerWidth + 1) found.push(`page scrolls sideways by ${document.documentElement.scrollWidth - innerWidth}px`);
+  const shown = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== "hidden" && !el.closest(".sr-only, [inert], dialog:not([open])");
+  };
+  const label = (el) => (el.getAttribute("aria-label") || el.textContent || el.getAttribute("name") || el.tagName).trim().replace(/\s+/g, " ").slice(0, 50);
+  const scrollsSideways = (el) => {
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      if (p === document.body || p === document.documentElement) return false;
+      const o = getComputedStyle(p).overflowX;
+      if ((o === "auto" || o === "scroll") && p.scrollWidth > p.clientWidth) return true;
+    }
+    return false;
+  };
+  for (const el of document.querySelectorAll("main button, main input, main select, main textarea, main summary")) {
+    if (!shown(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (!scrollsSideways(el)) {
+      if (r.right > innerWidth + 1 || r.left < -1) found.push(`control outside the window: ${label(el)}`);
+      // Cut off by a box that cannot be scrolled to it.
+      for (let p = el.parentElement; p && p.tagName !== "MAIN"; p = p.parentElement) {
+        if (getComputedStyle(p).overflowX !== "hidden") continue;
+        const b = p.getBoundingClientRect();
+        if (r.right > b.right + 2 || r.left < b.left - 2) found.push(`control cut off inside ${p.className || p.tagName}: ${label(el)}`);
+        break;
+      }
+    }
+    if (el.tagName === "BUTTON" && el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).textOverflow !== "ellipsis" && getComputedStyle(el).overflow !== "visible")
+      found.push(`clipped button text: ${label(el)}`);
+  }
+  return [...new Set(found)];
+}
+
+/** Scrolls every scrolling box, and the page, to its end. */
+function toBottom() {
+  for (const el of document.querySelectorAll("*")) if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight;
+  window.scrollTo(0, document.documentElement.scrollHeight);
+}
+
+/** Tabs through the screen: nothing may hold focus, and each stop must be visibly marked. */
+async function keyboard(page, where) {
+  await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
+  const seen = new Set();
+  let repeats = 0;
+  for (let i = 0; i < 90; i++) {
+    await page.keyboard.press(engine === "webkit" ? "Alt+Tab" : "Tab");
+    const at = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || el === document.body) return null;
+      el.dataset.tabStop ??= String(Math.random());
+      // The ring may sit on the control, its label or the box drawn around it.
+      const ringed = (node) => {
+        const s = getComputedStyle(node);
+        return (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 1) || s.boxShadow !== "none";
+      };
+      let marked = false;
+      const around = [el, el.parentElement, el.parentElement?.parentElement, el.nextElementSibling, el.nextElementSibling?.firstElementChild, ...(el.labels ?? [])].filter(Boolean);
+      marked = el.type === "range" || around.some(ringed);
+      const r = el.getBoundingClientRect();
+      return { key: el.dataset.tabStop, marked, name: `${el.tagName.toLowerCase()} ${(el.getAttribute("aria-label") || el.textContent || el.type || "").trim().replace(/\s+/g, " ").slice(0, 40)}`, offscreen: r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth, inMain: !!el.closest("main") };
+    });
+    if (!at) continue;
+    if (seen.has(at.key)) {
+      if (++repeats > 3) break;
+      continue;
+    }
+    seen.add(at.key);
+    repeats = 0;
+    if (!at.marked) problems.push(`${where}: focus cannot be seen on ${at.name}`);
+    if (at.offscreen) problems.push(`${where}: focus goes off screen to ${at.name}`);
+  }
+  if (seen.size < 5) problems.push(`${where}: only ${seen.size} tab stops (trap?)`);
+}
+
+try {
+  browser = await (engine === "webkit" ? webkit : chromium).launch({ headless: true });
+  for (const [sizeName, width, height] of sizes)
+    for (const theme of ["light", "dark"]) {
+      const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, reducedMotion: "reduce", locale: "en-US" });
+      await context.addInitScript(toolDoubles);
+      const page = await context.newPage();
+      let errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      for (const tool of registry.filter((t) => !only || only.includes(t.id))) {
+        const where = `${tool.id} ${sizeName} ${theme}`;
+        const shot = (state) => shots && page.screenshot({ path: join(shots, `${tool.id}--${sizeName}-${theme}-${engine}--${state}.png`) });
+        const check = async (state, axe = true) => {
+          for (const found of await page.evaluate(measure)) problems.push(`${where} ${state}: ${found}`);
+          if (axe) for (const v of (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations) problems.push(`${where} ${state}: ${v.id} ${v.nodes.slice(0, 3).map((n) => n.target).join(" ")}`);
+        };
+        const open = async () => {
+          await page.goto(base);
+          await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
+          await page.evaluate((id) => (window.__tool = id), tool.id);
+          await page.keyboard.press("Control+k");
+          await page.getByRole("combobox", { name: "Find the right tool" }).last().fill(tool.title);
+          await page.keyboard.press("Enter");
+          await page.getByRole("heading", { level: 1, name: tool.title }).waitFor({ timeout: 5000 });
+          await page.waitForTimeout(80);
+        };
+        const chooser = () => page.locator("main button.choose:visible").filter({ hasText: /^(Choose (files|images|image|PDFs|PDF|GIF)|Use a list of lines)$/ }).first();
+        const load = async () => {
+          if (tool.id === "qr-create") await page.getByLabel("Text or link").fill("https://example.com");
+          await chooser().click({ timeout: 4000 });
+          await page.waitForTimeout(550);
+        };
+        try {
+          errors = [];
+          await open();
+          await shot("empty");
+          await check("empty", false);
+          if (theme === "light") {
+            await page.evaluate(() => (window.__native.choose = "hang"));
+            await chooser().click({ timeout: 4000 });
+            await page.waitForTimeout(120);
+            await shot("loading");
+            await open();
+          }
+          if (sizeName === "normal" && theme === "light") {
+            await dragAndDrop(page, tool.id, where);
+            await open();
+          }
+          await load();
+          await shot("loaded");
+          await check("loaded");
+          await page.evaluate(toBottom);
+          await page.waitForTimeout(80);
+          await shot("loaded-bottom");
+          await check("loaded at the end", false);
+          if (sizeName === "normal" && theme === "light") {
+            await keyboard(page, where);
+            await dismissal(page, where);
+          }
+          await page.evaluate(() => window.scrollTo(0, 0));
+          const button = page.locator(runs).first();
+          if (!(await button.count())) continue;
+          if (await button.isDisabled()) {
+            // What a tool still needs before it can run.
+            await fill(page, tool.id);
+            await page.waitForTimeout(350);
+            await shot("filled");
+          }
+          if (await button.isDisabled()) continue;
+          for (const mode of theme === "light" ? ["hang", "fail", "ok"] : ["ok"]) {
+            if (mode !== "hang" || theme === "dark") {
+              await open();
+              await load();
+              if (await button.isDisabled()) await fill(page, tool.id);
+              await page.waitForTimeout(150);
+            }
+            await page.evaluate((m) => (window.__native.mode = m), mode);
+            // Success is reached from the keyboard alone: focus the button, press Enter.
+            if (mode === "ok") await page.locator(runs).first().press("Enter", { timeout: 4000 });
+            else await page.locator(runs).first().click({ timeout: 4000 });
+            const confirm = page.locator("dialog[open]").getByRole("button").last();
+            await page.waitForTimeout(120);
+            if (await confirm.isVisible().catch(() => false)) await confirm.click();
+            await page.waitForTimeout(280);
+            const state = { hang: "progress", fail: "error", ok: "success" }[mode];
+            await shot(state);
+            if (mode === "fail") {
+              const message = page.getByRole("alert").filter({ hasText: "The disk is full" }).first();
+              const seen = await message.evaluate((el) => { const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return el.contains(top); }, null, { timeout: 2000 }).catch(() => false);
+              if (!seen) problems.push(`${where}: the failure message is not in view after running`);
+            }
+            await check(state, mode !== "hang" || sizeName === "normal");
+            if (mode !== "hang") {
+              await page.evaluate(toBottom);
+              await page.waitForTimeout(80);
+              await shot(`${state}-bottom`);
+            }
+          }
+        } catch (e) {
+          problems.push(`${where}: ${e.message.split("\n")[0]}`);
+        } finally {
+          for (const e of errors) problems.push(`${where}: ${e}`);
+        }
+      }
+      await context.close();
+    }
+} finally {
+  await browser?.close();
+  server.close();
+}
+
+/** What the native side reports while files are dragged over the window and dropped. */
+async function dragAndDrop(page, id, where) {
+  const kinds = await page.evaluate(() => ["pdf", "file", "image"].filter((k) => window.__native[`${k}Drop`] && window.__native.drops[k]));
+  // These two take their file from the chooser only.
+  if (!kinds.length) return void (["animation", "checksum", "qr-create"].includes(id) || problems.push(`${where}: does not accept dropped files`));
+  const kind = kinds[0];
+  const send = (message) => page.evaluate(([k, m]) => window.__native.drop(k, m), [kind, message]);
+  const shows = (text) => page.getByText(text).first().waitFor({ state: "visible", timeout: 2000 }).then(() => true, () => false);
+  await send({ state: "hover", count: 2 });
+  if (!(await shows(/^Drop (to add|2 files|it)/)) && !(await page.locator(".drop-start.hovering, .hovering, .native-drop").count())) problems.push(`${where}: nothing shows while files hover`);
+  await send({ state: "leave" });
+  await send({ state: "failed", message: "That folder could not be read." });
+  if (!(await shows("That folder could not be read."))) problems.push(`${where}: a failed drop says nothing`);
+  const files = await page.evaluate(async ([k]) => {
+    if (k === "image") return { files: await window.__TAURI_INTERNALS__.invoke("choose_images", {}), pdfs: 0, skipped: [] };
+    const command = k === "pdf" ? "choose_pdfs" : "choose_documents";
+    return { choice: await window.__TAURI_INTERNALS__.invoke(command, { extensions: window.__extensions }) };
+  }, [kind]);
+  await send({ state: "loading" });
+  await send({ state: "accepted", ...files });
+  const name = (files.files ?? files.choice.files ?? files.choice.documents)[0].name;
+  if (!(await page.locator("main").getByText(name).first().waitFor({ state: "attached", timeout: 2000 }).then(() => true, () => false))) problems.push(`${where}: dropped files do not appear`);
+}
+
+/** Escape closes search and an open list, and focus comes back. */
+async function dismissal(page, where) {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const list = page.locator('main [role="combobox"][aria-haspopup="listbox"]:visible:enabled').first();
+  if (await list.count()) {
+    await list.focus();
+    await page.keyboard.press("Enter");
+    if ((await list.getAttribute("aria-expanded")) !== "true") problems.push(`${where}: Enter does not open the list`);
+    await page.keyboard.press("Escape");
+    if ((await list.getAttribute("aria-expanded")) !== "false") problems.push(`${where}: Escape does not close the list`);
+    if (!(await list.evaluate((el) => el === document.activeElement))) problems.push(`${where}: focus is lost after closing the list`);
+  }
+  const before = await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80));
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("dialog", { name: "Search Filewirl" });
+  if (!(await search.isVisible())) return void problems.push(`${where}: the search shortcut opens nothing`);
+  await page.keyboard.press("Escape");
+  if (!(await search.waitFor({ state: "hidden", timeout: 2000 }).then(() => true, () => false))) problems.push(`${where}: Escape does not close search`);
+  else if ((await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80))) !== before) problems.push(`${where}: search does not give focus back`);
+}
+
+/** The one thing a few tools ask for before they can run. */
+async function fill(page, id) {
+  const main = page.locator("main");
+  const set = async (label, value) => {
+    const box = main.getByLabel(label, { exact: false }).and(page.locator("input:visible, textarea:visible")).first();
+    if (await box.count()) await box.fill(value);
+  };
+  if (id === "qr-create") await set("Text", "https://example.com");
+  if (id === "pdf-protect" || id === "pdf-unlock") for (const box of await main.locator('input[type="password"]:visible').all()) await box.fill("correct horse battery");
+  if (id === "pdf-watermark" || id === "watermark") await set("Text", "Draft");
+  if (id === "pdf-header-footer") await set("Centre", "Annual report");
+  if (["pdf-sign", "pdf-redact"].includes(id)) {
+    const add = main.getByRole("button", { name: /^(Date|Add in the middle of the page|Add area|Add a box)$/ }).first();
+    if (await add.count()) await add.click();
+  }
+  if (id === "pdf-fill") await set("Full name", "Alex Morgan");
+  if (id === "pdf-image-watermark") {
+    const input = main.locator('input[type="file"]').first();
+    if (await input.count()) await input.setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpZcQAAAABJRU5ErkJggg==", "base64") });
+  }
+}
+
+assert.deepEqual(problems, []);
+console.log(`${registry.length} tool screens are clean at ${sizes.map(([, w, h]) => `${w}×${h}`).join(" and ")} in ${engine}.`);
