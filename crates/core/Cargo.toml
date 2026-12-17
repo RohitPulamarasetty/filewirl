@@ -63,6 +63,8 @@ qrcode = { version = "=0.15.0", default-features = false }
 rqrr = "=0.11.0"
 flacenc = { version = "=0.5.1", default-features = false }
 ebur128 = "=0.1.11"
+# The XML reader calamine uses, so the ODS size check parses as it does.
+quick-xml = "=0.42.0"
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"

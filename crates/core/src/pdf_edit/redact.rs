@@ -34,8 +34,9 @@ const KEPT: [&[u8]; 7] = [
     b"Group",
     b"UserUnit",
 ];
-/// Entries that can describe or repeat content, dropped from every object.
-const DESCRIBING: [&[u8]; 8] = [
+/// Entries that can describe or repeat content, or carry another file, dropped
+/// from every object.
+const DESCRIBING: [&[u8]; 12] = [
     b"Metadata",
     b"PieceInfo",
     b"AF",
@@ -44,6 +45,12 @@ const DESCRIBING: [&[u8]; 8] = [
     b"StructParent",
     b"StructParents",
     b"Alternates",
+    // A reference or print proxy names, or embeds, another document.
+    b"Ref",
+    b"OPI",
+    b"EF",
+    // Geospatial point data.
+    b"PtData",
 ];
 
 /// An area to remove. `page` is 1-based.
@@ -332,7 +339,7 @@ fn copy(
             };
             if matches!(
                 target.type_name(),
-                Ok(b"Catalog" | b"Pages" | b"Page" | b"Annot")
+                Ok(b"Catalog" | b"Pages" | b"Page" | b"Annot" | b"Filespec" | b"EmbeddedFile")
             ) {
                 return Ok(Object::Null);
             }

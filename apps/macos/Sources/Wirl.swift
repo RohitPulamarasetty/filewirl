@@ -139,6 +139,8 @@ enum WirlQuality: String, CaseIterable, Sendable {
 struct PdfInfo: Sendable {
   let pages: Int
   let bytes: UInt64
+  /// Protected: its pages are unknown until Studio is given the password.
+  var locked = false
 }
 
 /// A document, sheet, data file, archive or media file the worker recognised.
@@ -219,13 +221,25 @@ struct WirlAction: Sendable {
     var candidates = eligible(
       infos, pdfs: pdfs, files: files, preferences: preferences, formats: formats, mediaEngine: mediaEngine,
       openEngine: openEngine)
-    if studio, pdfs.count == 1, infos.isEmpty, files.isEmpty {
-      candidates += [
-        .init(id: "pdf.split", title: "Split…", detail: "Choose pages in Studio", symbol: "scissors", kind: .studioTool("pdf-split"), relevance: 60),
-        .init(id: "pdf.organize", title: "Organise…", detail: "Reorder pages in Studio", symbol: "square.grid.2x2", kind: .studioTool("pdf-organize"), relevance: 55),
-      ]
+    // What needs Studio, matching the shared rules in crates/core/src/wirl.rs.
+    if studio, !pdfs.isEmpty, infos.isEmpty, files.isEmpty {
+      let organise = WirlAction(id: "pdf.organize", title: "Organise…", detail: "Reorder pages in Studio", symbol: "square.grid.2x2", kind: .studioTool("pdf-organize"), relevance: 55)
+      if pdfs.contains(where: \.locked) {
+        if pdfs.count == 1 {
+          candidates.append(.init(id: "pdf.unlock", title: "Unlock…", detail: "Enter the password in Studio", symbol: "lock.open", kind: .studioTool("pdf-unlock"), relevance: 90))
+        }
+      } else if pdfs.count == 1 {
+        candidates += [
+          .init(id: "pdf.sign", title: "Sign…", detail: "Add a signature or text in Studio", symbol: "signature", kind: .studioTool("pdf-sign"), relevance: 75),
+          .init(id: "pdf.split", title: "Split…", detail: "Choose pages in Studio", symbol: "scissors", kind: .studioTool("pdf-split"), relevance: 60),
+          organise,
+        ]
+      } else {
+        candidates.append(organise)
+      }
     }
-    guard studio, !(infos.isEmpty && pdfs.isEmpty && files.isEmpty), !candidates.isEmpty else {
+    let lockedSelection = pdfs.contains(where: \.locked)
+    guard studio, !(infos.isEmpty && pdfs.isEmpty && files.isEmpty), !candidates.isEmpty || lockedSelection else {
       return Array(rank(candidates, preferences).prefix(wheelSlots))
     }
     let more = WirlAction(
@@ -273,7 +287,7 @@ struct WirlAction: Sendable {
     }
     if !pdfs.isEmpty {
       // Mixed images and PDFs go to Studio, which groups them by type.
-      guard infos.isEmpty else { return [] }
+      guard infos.isEmpty, !pdfs.contains(where: \.locked) else { return [] }
       var values: [WirlAction] = []
       if pdfs.count >= 2 {
         values.append(.init(id: "pdf.merge", title: "Merge", detail: "One PDF in this order", symbol: "doc.on.doc", kind: .pdfMerge, relevance: 95))
@@ -351,6 +365,13 @@ extension WirlAction {
   /// Video formats the media engine adds to what macOS reads by itself.
   static let engineVideo: Set<String> = ["mp4", "mov", "m4v", "3gp", "mkv", "webm", "avi"]
 
+  /// Containers the engine rewrites without the media engine.
+  static let stripsAlone: Set<String> = ["mp4", "mov", "m4v", "m4a", "3gp", "mp3", "aac", "flac", "wav", "aiff", "caf"]
+  private static func stripMetadata(_ formats: Set<String>, mediaEngine: Bool) -> [WirlAction] {
+    guard mediaEngine || formats.isSubset(of: stripsAlone) else { return [] }
+    return [.init(id: "media.strip", title: "Remove metadata", detail: "Copies without tags or location", symbol: "eye.slash", kind: .fileTool("media-strip", to: nil), relevance: 35)]
+  }
+
   /// Quick actions for documents, sheets, data, archives and media. Every
   /// action is one the engine accepts for every file in the selection.
   static func fileActions(
@@ -421,6 +442,7 @@ extension WirlAction {
       }
       return values
     case "audio":
+      values += stripMetadata(formats, mediaEngine: mediaEngine)
       if accepts("audio-convert") {
         if formats != ["m4a"] {
           values.append(action("audio.m4a", "To M4A", "AAC · small, plays everywhere", "music.note", "audio-convert", to: "m4a", 85))
@@ -431,6 +453,7 @@ extension WirlAction {
         if many { values.append(action("audio.merge", "Join", "One track, in this order", "music.note.list", "audio-merge", to: "m4a", 70)) }
       }
     case "video":
+      values += stripMetadata(formats, mediaEngine: mediaEngine)
       if accepts("video-audio") {
         values.append(action("video.audio", "Audio only", "Soundtrack as M4A", "music.note", "video-audio", to: "m4a", 90))
       }
