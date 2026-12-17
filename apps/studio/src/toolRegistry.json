@@ -2099,9 +2099,10 @@
     "id": "pdf-repair",
     "title": "Repair PDF",
     "description": "Rebuild a damaged PDF and save the pages that can still be read.",
-    "group": "PDF",
-    "category": "pdf",
+    "group": "Documents",
+    "category": "documents",
     "categories": [
+      "documents",
       "pdf"
     ],
     "icon": "pdf",

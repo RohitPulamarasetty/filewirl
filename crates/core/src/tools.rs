@@ -726,7 +726,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "pdf-repair",
             "Repair PDF",
             "Rebuild a damaged PDF and save the pages that can still be read.",
-            "PDF",
+            "Documents",
             "pdf",
             "repair fix recover damaged corrupt broken pdf will not open",
         ),
@@ -813,9 +813,8 @@ fn categories_of(id: &str, group: &str) -> Vec<&'static str> {
     let extra: &[&'static str] = match id {
         "images-pdf" => &["pdf"],
         "pdf-images" => &["images"],
-        "document-convert" | "document-merge" | "pdf-text" | "pdf-crop" | "pdf-target-size" => {
-            &["pdf"]
-        }
+        "document-convert" | "document-merge" | "pdf-text" | "pdf-crop" | "pdf-target-size"
+        | "pdf-repair" => &["pdf"],
         "office-media" => &["presentations", "spreadsheets"],
         "slides-convert" => &["documents"],
         "ebook-convert" => &[],

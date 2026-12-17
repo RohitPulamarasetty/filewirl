@@ -9,6 +9,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 Added:
 - Sign and add to PDF (a visual signature, never a certificate one), Fill PDF form, Redact PDF (marked pages become pictures), Headers and footers, Image watermark, Resize pages.
 - Compress PDF to a size, Add audio to video, Remove media metadata.
+- Make barcodes and Read barcodes, Convert subtitles (with retiming), Extract subtitles, Add subtitles to video, Repair PDF.
 - Image size targets for AVIF, loudness normalisation, video speed, folder totals and largest files in File information.
 
 Changed:

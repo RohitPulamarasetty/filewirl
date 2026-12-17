@@ -729,7 +729,8 @@ pub(super) async fn run_file_tool<R: tauri::Runtime>(
             return Err("Finish or cancel the current operation first.".into());
         }
         // A QR code or barcode from typed text has no input, only a chosen folder.
-        let typed = matches!(tool.as_str(), "qr-create" | "barcode-create") && options.text.is_some();
+        let typed =
+            matches!(tool.as_str(), "qr-create" | "barcode-create") && options.text.is_some();
         if ids.is_empty() && !typed {
             return Err("Choose at least one file.".into());
         }

@@ -317,7 +317,7 @@ async function payloads() {
     await page.evaluate((w) => (window.__files = w), wanted);
     const clear = page.locator(".selection-bar:visible").getByRole("button", { name: "Clear" });
     if (await clear.count()) await clear.click();
-    await page.getByRole("button", { name: "Choose files" }).click();
+    await page.getByRole("button", { name: /^(Choose files|Use a list of lines)$/ }).click();
     await files().locator("button.run").waitFor();
   };
   let chosen;
@@ -384,6 +384,31 @@ async function payloads() {
       await save(`video-convert: ${format} at ${speed}`);
     }
   }
+  // Barcodes: typed text and a list, subtitles and PDF repair.
+  await open("Make barcodes");
+  const typed = page.locator(".files-tools:visible, .tool-empty:visible");
+  await typed.getByLabel("Text or number").fill("400638133393");
+  await chooseOption(typed.getByLabel("Barcode type"), "ean13");
+  await took("barcode-create: typed EAN-13", () => typed.getByRole("button", { name: "Choose a folder and save" }).click());
+  await pick("Make barcodes", "txt");
+  await files().getByRole("switch", { name: "Print the text below" }).uncheck();
+  await save("barcode-create: a list without printed text");
+  await pick("Read barcodes", "png");
+  await save("barcode-read: text");
+
+  await pick("Convert subtitles", "srt");
+  await chooseOption(files().getByLabel("Save as"), "vtt");
+  await files().getByLabel("Move the times by", { exact: true }).fill("1.5");
+  await save("subtitle-convert: to VTT, shifted");
+  await pick("Extract subtitles", "mkv");
+  await save("subtitle-extract: SRT");
+  await pick("Add subtitles to video", "webm", "srt");
+  await files().getByLabel("Language", { exact: true }).fill("eng");
+  await save("subtitle-add: with a language");
+
+  await pick("Repair PDF", "pdf");
+  await save("pdf-repair");
+
   // Where the system converter writes MP4, the screen offers no speed for it.
   await page.evaluate(() => (window.__system = ["mp4"]));
   await page.reload();
@@ -595,6 +620,21 @@ try {
     call = await save();
     assert.equal(call.options.loudness, -16);
     assert.equal("normalize" in call.options || "gain_db" in call.options, false);
+
+    await open("Make barcodes");
+    await check("barcode-create");
+    await choose("Convert subtitles", { format: "srt", count: 1 });
+    await check("subtitle-convert");
+    await choose("Add subtitles to video", { format: "webm", count: 2, more: ["srt"] });
+    await check("subtitle-add");
+    call = await save();
+    assert.deepEqual([call.tool, call.options.to], ["subtitle-add", "webm"]);
+    await choose("Extract subtitles", { format: "mkv", count: 1 });
+    await check("subtitle-extract");
+    await choose("Repair PDF", { format: "pdf", count: 1 });
+    await check("pdf-repair");
+    call = await save();
+    assert.deepEqual([call.tool, call.options], ["pdf-repair", {}]);
 
     await choose("Convert video", { format: "mp4", count: 1 });
     await radio("Speed", "1.5×");
