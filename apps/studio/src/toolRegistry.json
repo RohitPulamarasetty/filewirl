@@ -1964,6 +1964,155 @@
     "animation": "any"
   },
   {
+    "id": "barcode-create",
+    "title": "Make barcodes",
+    "description": "Turn a number or text into a barcode: EAN, UPC, Code 128, Data Matrix and more.",
+    "group": "Utilities",
+    "category": "utilities",
+    "categories": [
+      "utilities"
+    ],
+    "icon": "barcode",
+    "keywords": "barcode generate make create ean ean13 ean8 upc code128 code39 itf data matrix pdf417 label",
+    "input_formats": [
+      "txt",
+      "csv",
+      "md"
+    ],
+    "output_formats": [
+      "png",
+      "svg"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "barcode-read",
+    "title": "Read barcodes",
+    "description": "Find barcodes in photos and screenshots and save their numbers or text.",
+    "group": "Utilities",
+    "category": "utilities",
+    "categories": [
+      "utilities"
+    ],
+    "icon": "barcode",
+    "keywords": "barcode read scan decode photo screenshot ean upc code128 code39 data matrix pdf417",
+    "input_formats": [
+      "png",
+      "jpeg",
+      "jpg",
+      "webp",
+      "heic",
+      "heif",
+      "avif",
+      "tiff",
+      "bmp",
+      "gif"
+    ],
+    "output_formats": [
+      "txt",
+      "csv",
+      "json"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "subtitle-convert",
+    "title": "Convert subtitles",
+    "description": "Change SRT, VTT and ASS subtitle files, or move their timing.",
+    "group": "Video",
+    "category": "video",
+    "categories": [
+      "video"
+    ],
+    "icon": "subtitles",
+    "keywords": "subtitle subtitles captions srt vtt webvtt ass ssa convert shift timing sync delay",
+    "input_formats": [
+      "srt",
+      "vtt",
+      "ass",
+      "ssa"
+    ],
+    "output_formats": [
+      "srt",
+      "vtt",
+      "ass"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "subtitle-extract",
+    "title": "Extract subtitles",
+    "description": "Save a video's subtitle tracks as SRT, VTT or ASS files.",
+    "group": "Video",
+    "category": "video",
+    "categories": [
+      "video"
+    ],
+    "icon": "subtitles",
+    "keywords": "subtitle subtitles captions extract rip save from video mkv srt",
+    "input_formats": [
+      "mkv",
+      "webm",
+      "mp4",
+      "mov",
+      "m4v"
+    ],
+    "output_formats": [
+      "srt",
+      "vtt",
+      "ass"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "subtitle-add",
+    "title": "Add subtitles to video",
+    "description": "Put subtitle files into a video, without re-encoding it.",
+    "group": "Video",
+    "category": "video",
+    "categories": [
+      "video"
+    ],
+    "icon": "subtitles",
+    "keywords": "subtitle subtitles captions add embed soft mux video mkv srt",
+    "input_formats": [
+      "mkv",
+      "webm",
+      "mp4",
+      "mov",
+      "m4v",
+      "srt",
+      "vtt",
+      "ass",
+      "ssa"
+    ],
+    "output_formats": [
+      "mkv",
+      "webm",
+      "mp4",
+      "mov",
+      "m4v"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "pdf-repair",
+    "title": "Repair PDF",
+    "description": "Rebuild a damaged PDF and save the pages that can still be read.",
+    "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
+    "icon": "pdf",
+    "keywords": "repair fix recover damaged corrupt broken pdf will not open",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
     "id": "file-join",
     "title": "Join file parts",
     "description": "Put numbered parts (.001, .002) back together and check them.",

@@ -12,6 +12,7 @@ use std::{
 };
 
 mod archive;
+mod barcode;
 pub(crate) mod clock;
 #[cfg(test)]
 mod codec_tests;
@@ -28,6 +29,7 @@ mod office;
 mod pdf_crop;
 pub(crate) mod pdf_fonts;
 mod pdf_media;
+mod pdf_repair;
 mod pdf_target;
 mod pdf_text;
 mod pdf_writer;
@@ -39,6 +41,8 @@ mod reformat;
 mod settings_tests;
 mod sheet;
 mod strip;
+mod subtitle_text;
+mod subtitles;
 mod table_edit;
 pub use sheet::{TablePreview, table_preview};
 pub use table_edit::{Filter as TableFilter, Rename as TableRename, Sort as TableSort, TableEdit};
@@ -214,10 +218,18 @@ pub struct FileToolOptions {
     /// Gain for the video's own sound when mixing, in decibels, -60 to 30.
     pub original_gain_db: Option<f64>,
     /// Seconds into the video where added audio starts; negative skips that
-    /// much of the added audio instead.
+    /// much of the added audio instead. Subtitle tools move every subtitle
+    /// by this many seconds.
     pub offset: Option<f64>,
     /// Repeat added audio until the video ends.
     pub loop_audio: Option<bool>,
+    /// Barcode type: `code128`, `code39`, `ean13`, `ean8`, `upca`, `itf`,
+    /// `datamatrix` or `pdf417`.
+    pub symbology: Option<String>,
+    /// Print the text under a barcode made of bars.
+    pub show_text: Option<bool>,
+    /// Three-letter language of subtitles added to a video.
+    pub language: Option<String>,
     /// Largest size in bytes a compressed PDF may have.
     pub target_bytes: Option<u64>,
     /// Lowest picture quality, 20 to 95, a target size may use.
@@ -499,7 +511,8 @@ pub const OPEN_EXTENSIONS: &[&str] = &[
     "epub", "xlsx", "xlsm", "xlsb", "xls", "ods", "pptx", "pptm", "odp", "csv", "tsv", "json",
     "jsonl", "ndjson", "yaml", "yml", "toml", "xml", "zip", "tar", "gz", "tgz", "7z", "bz2", "xz",
     "mp3", "m4a", "aac", "wav", "flac", "ogg", "aiff", "aif", "caf", "mp4", "mov", "m4v", "mkv",
-    "webm", "3gp", "avi", "b64", "base64", "opus", "tbz2", "tbz", "txz", "xhtml",
+    "vtt", "ass", "ssa", "webm", "3gp", "avi", "b64", "base64", "opus", "tbz2", "tbz", "txz",
+    "xhtml",
 ];
 
 /// What each file tool reads and can save, for discovery. The engines check
@@ -563,7 +576,13 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         // The first file is the video; the second is any recording with sound.
         "video-add-audio" => (ADD_AUDIO_READS, video::JOIN_WRITES),
         "qr-create" => (&["txt", "csv", "md"], qr::WRITES),
-        "qr-read" => (
+        "barcode-create" => (&["txt", "csv", "md"], barcode::WRITES),
+        "subtitle-convert" => (subtitles::READS, subtitles::WRITES),
+        "subtitle-extract" => (subtitles::VIDEO_READS, subtitles::WRITES),
+        // One video and its subtitle files.
+        "subtitle-add" => (subtitles::ADD_READS, subtitles::ADD_WRITES),
+        "pdf-repair" => (&["pdf"], &[]),
+        "qr-read" | "barcode-read" => (
             &[
                 "png", "jpeg", "jpg", "webp", "heic", "heif", "avif", "tiff", "bmp", "gif",
             ],
@@ -703,6 +722,11 @@ fn tool_settings(tool: &str) -> Option<Vec<&'static str>> {
         "pdf-crop" => &["pages", "margins"],
         "pdf-target-size" => &["target_bytes", "min_quality", "password"],
         "qr-create" => &["text", "size", "error_correction"],
+        "barcode-create" => &["text", "size", "symbology", "show_text"],
+        "barcode-read" | "subtitle-extract" => &[],
+        "subtitle-convert" => &["offset", "encoding"],
+        "subtitle-add" => &["offset", "encoding", "language"],
+        "pdf-repair" => &["password"],
         _ => return None,
     };
     let mut all = own.to_vec();
@@ -758,7 +782,8 @@ pub fn run_file_tool(
         ));
     }
     // A QR code made from typed text needs no input file.
-    let typed = request.tool == "qr-create" && request.options.text.is_some();
+    let typed = matches!(request.tool.as_str(), "qr-create" | "barcode-create")
+        && request.options.text.is_some();
     if request.inputs.is_empty() && !typed {
         return Err(Error::InvalidInput("Choose at least one file.".into()));
     }
@@ -850,6 +875,12 @@ pub fn run_file_tool(
         "media-strip" => strip::run(&ctx, &mut done)?,
         "qr-create" => qr::create(&ctx, &mut done)?,
         "qr-read" => qr::read(&ctx, &mut done)?,
+        "barcode-create" => barcode::create(&ctx, &mut done)?,
+        "barcode-read" => barcode::read(&ctx, &mut done)?,
+        "subtitle-convert" => subtitles::convert(&ctx, &mut done)?,
+        "subtitle-extract" => subtitles::extract(&ctx, &mut done)?,
+        "subtitle-add" => subtitles::add(&ctx, &mut done)?,
+        "pdf-repair" => pdf_repair::run(&ctx, &mut done)?,
         other => {
             return Err(Error::InvalidOptions(format!(
                 "{other} isn't a file tool Filewirl knows."
