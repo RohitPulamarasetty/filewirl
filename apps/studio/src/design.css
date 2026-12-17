@@ -4325,3 +4325,11 @@ body.panel-resizing * {
 .studio .pdf-workspace .pdf-saved p { margin: 4px 0 var(--s-2); color: var(--muted); font-size: var(--t-xs); }
 .studio .pdf-workspace .pdf-saved button { margin-right: var(--s-2); }
 .studio .qr-start { position: relative; }
+/* Typed codes: the page header already shows the icon, and the card has to fit the window. */
+.studio .qr-start .empty-drop { padding-top: 20px; padding-bottom: 20px; }
+.studio .qr-start .empty-drop > .op-icon, .studio .qr-start .empty-drop > svg { display: none; }
+.studio .qr-start .qr-text textarea { width: 100%; box-sizing: border-box; }
+.studio .qr-start .qr-text { grid-template-columns: minmax(0, 1fr); }
+.studio .input-row.stacked { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.studio .input-row.stacked > .choice-select { width: 100%; max-width: 100%; }
+.studio .input-row.stacked > .choice-select > button { width: 100%; justify-content: space-between; }

@@ -151,6 +151,7 @@ try {
         const chooser = () => page.locator("main button.choose:visible").filter({ hasText: /^(Choose (files|images|image|PDFs|PDF|GIF)|Use a list of lines)$/ }).first();
         const load = async () => {
           if (tool.id === "qr-create") await page.getByLabel("Text or link").fill("https://example.com");
+          if (tool.id === "barcode-create") await page.getByLabel("Text or number").fill("4006381333931");
           await chooser().click({ timeout: 4000 });
           await page.waitForTimeout(550);
         };
@@ -237,7 +238,7 @@ try {
 async function dragAndDrop(page, id, where) {
   const kinds = await page.evaluate(() => ["pdf", "file", "image"].filter((k) => window.__native[`${k}Drop`] && window.__native.drops[k]));
   // These two take their file from the chooser only.
-  if (!kinds.length) return void (["animation", "checksum", "qr-create"].includes(id) || problems.push(`${where}: does not accept dropped files`));
+  if (!kinds.length) return void (["animation", "checksum", "qr-create", "barcode-create"].includes(id) || problems.push(`${where}: does not accept dropped files`));
   const kind = kinds[0];
   const send = (message) => page.evaluate(([k, m]) => window.__native.drop(k, m), [kind, message]);
   const shows = (text) => page.getByText(text).first().waitFor({ state: "visible", timeout: 2000 }).then(() => true, () => false);
@@ -286,6 +287,7 @@ async function fill(page, id) {
     if (await box.count()) await box.fill(value);
   };
   if (id === "qr-create") await set("Text", "https://example.com");
+  if (id === "barcode-create") await set("Text", "4006381333931");
   if (id === "pdf-protect" || id === "pdf-unlock") for (const box of await main.locator('input[type="password"]:visible').all()) await box.fill("correct horse battery");
   if (id === "pdf-watermark" || id === "watermark") await set("Text", "Draft");
   if (id === "pdf-header-footer") await set("Centre", "Annual report");

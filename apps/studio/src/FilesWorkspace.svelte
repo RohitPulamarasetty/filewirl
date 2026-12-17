@@ -1329,11 +1329,11 @@
         <label class="qr-text">{tool === "qr-create" ? "Text or link" : "Text or number"}<textarea bind:value={qrText} rows="3" maxlength={tool === "qr-create" ? 2900 : 1000} placeholder={tool === "qr-create" ? "https://example.com" : "4006381333931"} disabled={busy}></textarea></label>
         <div class="qr-options">
           <Segmented label="Save as" bind:value={to} disabled={busy} options={targets.map((f) => ({ value: f, label: formatLabel(f) }))} />
-          <Segmented label="Size" bind:value={qrSize} disabled={busy} options={[{ value: 512, label: "512 px" }, { value: 1024, label: "1024 px" }, { value: 2048, label: "2048 px", title: "For print" }]} />
+          <Segmented label={tool === "barcode-create" ? "Width" : "Size"} bind:value={qrSize} disabled={busy} options={[{ value: 512, label: "512 px" }, { value: 1024, label: "1024 px" }, { value: 2048, label: "2048 px", title: "For print" }]} />
           {#if tool === "qr-create"}
           <Segmented label="Error correction" bind:value={qrLevel} disabled={busy} options={[{ value: "low", label: "Low", title: "Holds the most text" }, { value: "medium", label: "Medium" }, { value: "quartile", label: "Quartile" }, { value: "high", label: "High", title: "Survives damage or a logo" }]} />
           {:else}
-            <div class="input-row"><span aria-hidden="true">Barcode type</span><ChoiceSelect label="Barcode type" bind:value={symbology} options={symbologies} /></div>
+            <div class="input-row stacked"><span aria-hidden="true">Barcode type</span><ChoiceSelect label="Barcode type" bind:value={symbology} options={symbologies} /></div>
             <Toggle label="Print the text below" bind:checked={barcodeText} />
           {/if}
         </div>
@@ -1528,7 +1528,7 @@
             {/if}
           {/if}
           {#if tool === "barcode-create"}
-            <div class="input-row"><span aria-hidden="true">Barcode type</span><ChoiceSelect label="Barcode type" bind:value={symbology} options={symbologies} /></div>
+            <div class="input-row stacked"><span aria-hidden="true">Barcode type</span><ChoiceSelect label="Barcode type" bind:value={symbology} options={symbologies} /></div>
             <Segmented label="Width" bind:value={qrSize} options={[{ value: 512, label: "512 px" }, { value: 1024, label: "1024 px" }, { value: 2048, label: "2048 px", title: "For print" }]} />
             <Toggle label="Print the text below" bind:checked={barcodeText} />
             <p class="help">Each code is read back before it is saved. Data Matrix and PDF417 are saved without printed text.</p>

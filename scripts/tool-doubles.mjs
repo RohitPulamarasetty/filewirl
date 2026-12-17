@@ -78,6 +78,7 @@ export function toolDoubles() {
     : ["mp4", "mov", "m4v", "3gp", "mkv", "webm", "avi", "gif"].includes(format) ? "video"
     : ["png", "jpg", "jpeg", "webp", "heic"].includes(format) ? "image"
     : format === "pdf" ? "pdf"
+    : ["srt", "vtt", "ass", "ssa"].includes(format) ? "subtitles"
     : "data";
   const stems = ["quarterly-sales-by-region-and-channel-2026-final-v3", "meeting-notes", "site-survey"];
   const details = (f) =>
@@ -88,6 +89,7 @@ export function toolDoubles() {
       archive: [["Entries", "42"], ["Unpacked", "18.4 MB"]],
       document: [["Pages", "12"], ["Words", "3,480"]],
       presentation: [["Slides", "18"]],
+      subtitles: [["Cues", "412"], ["Last cue ends", "01:31"]],
       image: [["Size", "1600 × 1067"]],
       data: [["Records", "1,204"], ["Encoding", "UTF-8"]],
     })[f] ?? [];
@@ -100,6 +102,8 @@ export function toolDoubles() {
     let formats = one ? [format] : two ? [format, format] : [format, format, format];
     if (tool === "video-add-audio") formats = ["mp4", "mp3"];
     if (tool === "sheet-edit") formats = ["xlsx"];
+    if (tool === "subtitle-add") formats = ["mkv", "srt", "vtt"];
+    if (tool === "pdf-repair") formats = ["pdf"];
     if (tool === "hash-verify") formats = ["sha256", "mp4", "zip"];
     if (tool === "file-join") formats = ["001", "002", "003"];
     if (tool === "data-convert" || tool === "data-format") formats = ["json", "json"];
