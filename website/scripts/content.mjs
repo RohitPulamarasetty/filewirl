@@ -17,9 +17,11 @@ const inline = (text) =>
 const FORMATS = { jpeg: "JPG", webp: "WebP", jxl: "JPEG XL", jp2: "JPEG 2000", heic: "HEIC (macOS)", alac: "Apple Lossless", any_regular_file: "any file" };
 
 function formatTable(catalogue) {
+  // From 1.0.0 HEIC no longer needs a Mac.
+  const mac = catalogue.studio_tools.some((t) => t.id === "pdf-sign") ? "HEIC" : FORMATS.heic;
   const inputs = new Map(catalogue.studio_tools.map((t) => [t.id, t.input_formats]));
   const rows = catalogue.categories.map((category) => {
-    const formats = [...new Set(category.tools.flatMap((t) => inputs.get(t.id)))].map((f) => FORMATS[f] ?? f.toUpperCase());
+    const formats = [...new Set(category.tools.flatMap((t) => inputs.get(t.id)))].map((f) => (f === "heic" ? mac : FORMATS[f]) ?? f.toUpperCase());
     return [`<a href="/features?category=${category.id}">${escape(category.name)}</a>`, String(category.tools.length), escape(formats.join(", "))];
   });
   return table(["Category", "Tools", "Opens"], rows);
