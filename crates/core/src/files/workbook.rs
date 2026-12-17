@@ -84,7 +84,12 @@ struct Bounds(Option<[u64; 4]>);
 impl Bounds {
     fn add(&mut self, row: u64, first: u64, last: u64) {
         let b = self.0.get_or_insert([row, row, first, last]);
-        *b = [b[0].min(row), b[1].max(row), b[2].min(first), b[3].max(last)];
+        *b = [
+            b[0].min(row),
+            b[1].max(row),
+            b[2].min(first),
+            b[3].max(last),
+        ];
     }
     fn area(&self) -> u64 {
         self.0.map_or(0, |[top, bottom, left, right]| {
@@ -111,7 +116,12 @@ pub(crate) fn open(bytes: &[u8]) -> Result<Workbook<'_>, Error> {
             };
             let mut bounds = Bounds::default();
             while let Some(cell) = cells.next_cell().map_err(unreadable)? {
-                measure(cell.get_value(), cell.get_position(), &mut bounds, &mut totals)?;
+                measure(
+                    cell.get_value(),
+                    cell.get_position(),
+                    &mut bounds,
+                    &mut totals,
+                )?;
             }
             totals.sheet(&bounds)?;
         }
@@ -125,7 +135,12 @@ pub(crate) fn open(bytes: &[u8]) -> Result<Workbook<'_>, Error> {
             };
             let mut bounds = Bounds::default();
             while let Some(cell) = cells.next_cell().map_err(unreadable)? {
-                measure(cell.get_value(), cell.get_position(), &mut bounds, &mut totals)?;
+                measure(
+                    cell.get_value(),
+                    cell.get_position(),
+                    &mut bounds,
+                    &mut totals,
+                )?;
             }
             totals.sheet(&bounds)?;
         }
