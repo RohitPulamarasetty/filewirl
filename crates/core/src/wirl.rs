@@ -10,6 +10,17 @@ pub const SLOTS: usize = 6;
 /// Larger selections are for Studio, which pages through them.
 pub const MAX_FILES: usize = 1000;
 const MAX_PDF_MERGE: usize = 100;
+const MAX_SUBTITLE_FILES: usize = 16;
+const PART: &str = "part";
+
+fn subtitle(file: &WirlFile) -> bool {
+    matches!(file.format.as_str(), "srt" | "vtt" | "ass" | "ssa")
+}
+
+/// Whether a file name ends like a numbered part (`.001`).
+pub fn numbered_part(extension: &str) -> bool {
+    extension.len() >= 3 && extension.bytes().all(|b| b.is_ascii_digit())
+}
 
 /// One selected file, as the engine recognised it.
 #[derive(Debug, Clone)]
@@ -23,6 +34,8 @@ pub struct WirlFile {
     pub alpha: bool,
     /// A PDF that needs a password before anything else.
     pub locked: bool,
+    /// A PDF that could not be read, which Repair may recover.
+    pub damaged: bool,
 }
 
 impl WirlFile {
@@ -33,7 +46,12 @@ impl WirlFile {
             editable: true,
             alpha: false,
             locked: false,
+            damaged: false,
         }
+    }
+    /// A numbered part, such as `video.mp4.001`, whatever its bytes look like.
+    pub fn part() -> Self {
+        Self::new(PART)
     }
     /// A file nothing could read; it can still be archived.
     pub fn unreadable() -> Self {
@@ -156,8 +174,13 @@ pub fn wirl_slots(files: &[WirlFile], capabilities: &WirlCapabilities) -> [WirlS
     let mut ranked = Ranked(Vec::new());
     if !files.is_empty() && files.len() <= MAX_FILES {
         let family = files[0].family;
-        if files.iter().any(|f| f.family != family) || family == FileFamily::Other {
+        if files.iter().all(subtitle) {
+            subtitles(&mut ranked, files);
+        } else if files.iter().all(|f| f.format == PART) {
+            parts(&mut ranked, files);
+        } else if files.iter().any(|f| f.family != family) || family == FileFamily::Other {
             add_audio(&mut ranked, files, capabilities);
+            add_subtitles(&mut ranked, files, capabilities);
             zip(&mut ranked, files);
         } else {
             match family {
@@ -200,6 +223,76 @@ fn add_audio(ranked: &mut Ranked, files: &[WirlFile], can: &WirlCapabilities) {
             },
         );
     }
+}
+
+/// One video with its subtitle files: Studio puts them inside it.
+fn add_subtitles(ranked: &mut Ranked, files: &[WirlFile], can: &WirlCapabilities) {
+    let videos = files
+        .iter()
+        .filter(|f| f.family == FileFamily::Video)
+        .count();
+    let subtitles = files.iter().filter(|f| subtitle(f)).count();
+    if can.media_engine
+        && videos == 1
+        && videos + subtitles == files.len()
+        && (1..=MAX_SUBTITLE_FILES).contains(&subtitles)
+    {
+        ranked.add(
+            90,
+            "video.add-subtitles",
+            "Add subtitles…",
+            "Put them inside the video",
+            WirlOperation::Studio {
+                tool: "subtitle-add",
+            },
+        );
+    }
+}
+
+fn subtitles(ranked: &mut Ranked, files: &[WirlFile]) {
+    for (relevance, format, id, title, detail) in [
+        (90, "srt", "subtitle.srt", "To SRT", "Works with most players"),
+        (80, "vtt", "subtitle.vtt", "To VTT", "For web video"),
+    ] {
+        if !files.iter().all(|f| f.format == format) && writes("subtitle-convert", format) {
+            ranked.add(
+                relevance,
+                id,
+                title,
+                detail,
+                WirlOperation::FileTool {
+                    tool: "subtitle-convert",
+                    to: Some(format),
+                },
+            );
+        }
+    }
+    ranked.add(
+        70,
+        "subtitle.shift",
+        "Shift timing…",
+        "Move the times in Studio",
+        WirlOperation::Studio {
+            tool: "subtitle-convert",
+        },
+    );
+    zip(ranked, files);
+}
+
+fn parts(ranked: &mut Ranked, files: &[WirlFile]) {
+    if files.len() > 1 {
+        ranked.add(
+            95,
+            "files.join",
+            "Join parts",
+            "Rebuild the original file",
+            WirlOperation::FileTool {
+                tool: "file-join",
+                to: None,
+            },
+        );
+    }
+    zip(ranked, files);
 }
 
 /// Without the media engine only these containers can be rewritten.
@@ -348,6 +441,21 @@ fn pdfs(ranked: &mut Ranked, files: &[WirlFile]) {
         }
         return;
     }
+    if files.iter().any(|f| f.damaged) {
+        if files.len() == 1 {
+            ranked.add(
+                90,
+                "pdf.repair",
+                "Repair",
+                "Rebuild a damaged PDF as a copy",
+                WirlOperation::FileTool {
+                    tool: "pdf-repair",
+                    to: None,
+                },
+            );
+        }
+        return;
+    }
     if files.len() > 1 {
         if files.len() <= MAX_PDF_MERGE {
             ranked.add(
@@ -475,6 +583,14 @@ fn others(ranked: &mut Ranked, files: &[WirlFile], family: FileFamily, can: &Wir
                         "document-convert",
                         Some("txt")
                     );
+                }
+            }
+            if !many && all(&["txt"]) {
+                for (relevance, id, title, detail, tool) in [
+                    (25, "text.qr", "QR codes…", "From this text, in Studio", "qr-create"),
+                    (20, "text.barcode", "Barcodes…", "From this text, in Studio", "barcode-create"),
+                ] {
+                    ranked.add(relevance, id, title, detail, WirlOperation::Studio { tool });
                 }
             }
             if many {
@@ -753,6 +869,30 @@ mod tests {
     }
 
     #[test]
+    fn subtitles_parts_and_damaged_pdfs_have_real_actions() {
+        let can = everything();
+        assert_eq!(
+            ids(&["srt"], &can),
+            ["subtitle.vtt", "subtitle.shift", "files.zip", "", "", "more"]
+        );
+        assert_eq!(
+            ids(&["vtt", "ass"], &can)[..2],
+            ["subtitle.srt", "subtitle.vtt"]
+        );
+        assert_eq!(ids(&["mkv", "srt"], &can)[0], "video.add-subtitles");
+        assert_eq!(ids(&["mkv", "srt", "mp4"], &can)[0], "files.zip");
+        assert_eq!(ids(&["part", "part"], &can)[0], "files.join");
+        assert_eq!(ids(&["part"], &can)[0], "files.zip");
+        assert_eq!(ids(&["txt"], &can)[3..5], ["text.qr", "text.barcode"]);
+        let mut broken = WirlFile::new("pdf");
+        broken.damaged = true;
+        let slots = wirl_slots(&[broken], &can);
+        assert_eq!(slots[0].id, "pdf.repair");
+        assert!(slots[1].operation.is_none());
+        assert!(numbered_part("001") && !numbered_part("1") && !numbered_part("7z"));
+    }
+
+    #[test]
     fn six_positions_ending_in_more_tools_without_duplicates() {
         for selection in [
             &["jpeg"][..],
@@ -767,6 +907,8 @@ mod tests {
             &["xlsx", "ods"],
             &["csv", "csv"],
             &["json"],
+            &["srt"],
+            &["part", "part"],
             &["zip"],
             &["mp3", "wav"],
             &["mov"],
