@@ -123,7 +123,7 @@ pub(super) fn pdf_selection(state: State<'_, Workspace>) -> Vec<PdfDocument> {
 
 /// Reads each new file's pages in the worker and adds it to the set. Protected
 /// files are kept aside until their password is entered.
-async fn add_pdfs(
+pub(super) async fn add_pdfs(
     state: &Workspace,
     paths: Vec<PathBuf>,
     append: bool,
@@ -448,8 +448,8 @@ fn worker_request(
 }
 
 #[tauri::command]
-pub(super) async fn save_pdf(
-    app: tauri::AppHandle,
+pub(super) async fn save_pdf<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     state: State<'_, Workspace>,
     request: PdfSaveRequest,
     progress: Channel<PdfProgress>,

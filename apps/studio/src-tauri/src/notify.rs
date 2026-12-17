@@ -4,7 +4,7 @@
 //! reports them in its own panel, so none of them pass through here.
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Mutex};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager, Runtime, State};
 #[cfg(not(target_os = "macos"))]
 use tauri_plugin_notification::NotificationExt;
 
@@ -194,13 +194,13 @@ fn supported() -> bool {
     true
 }
 
-fn in_front(app: &AppHandle) -> bool {
+fn in_front<R: Runtime>(app: &AppHandle<R>) -> bool {
     app.webview_windows()
         .values()
         .any(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false))
 }
 
-fn show(app: &AppHandle, title: &str, body: &str) {
+fn show<R: Runtime>(app: &AppHandle<R>, title: &str, body: &str) {
     if in_front(app) {
         return;
     }
@@ -210,7 +210,7 @@ fn show(app: &AppHandle, title: &str, body: &str) {
     let _ = app.notification().builder().title(title).body(body).show();
 }
 
-pub fn finished(app: &AppHandle, made: usize, failed: usize, cancelled: bool) {
+pub fn finished<R: Runtime>(app: &AppHandle<R>, made: usize, failed: usize, cancelled: bool) {
     let Some(state) = app.try_state::<Notifications>() else {
         return;
     };

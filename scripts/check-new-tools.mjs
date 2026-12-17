@@ -1,11 +1,15 @@
 // The screens of the newer tools: each is opened from search, used, and what it
 // sends to the native side is compared with what the engine reads. The native
-// side is doubled; engine output is verified by the tool and setting sweeps.
+// side is doubled here. A second pass records every payload of every option into
+// apps/studio/src-tauri/fixtures/ui-calls.json, which the Studio contract test
+// (workspace/ui_contract.rs) sends through the real commands and engine. After
+// an intended change: FILEWIRL_WRITE_CALLS=1 node scripts/check-new-tools.mjs
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdir, readFile, stat } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { resolve, extname, sep, join } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
+import { chooseOption } from "./choose-option.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
@@ -53,7 +57,8 @@ function doubles() {
     invoke: async (command, args) => {
       if (/^(save_|run_|signature_save|signature_delete)/.test(command)) window.__calls.push({ command, args: JSON.parse(JSON.stringify(args)) });
       if (command === "selection") return { files: [], smoke: false, checksum: false, host_settings: true };
-      if (command === "pdf_selection") return [{ id: "p1", name: "agreement.pdf", info }];
+      if (command === "pdf_selection") return [{ id: "p1", name: "agreement.pdf", info }, ...(localStorage.getItem("two-pdfs") ? [{ id: "p2", name: "appendix.pdf", info }] : [])];
+      if (command === "choose_output_directory") return { id: "d1", name: "Out" };
       if (command === "pdf_pages") return args.pages.map((page) => ({ page, width: 595, height: 842, picture }));
       if (command === "pdf_edit_info") return { pages: info.sizes.map(() => ({ width: 595, height: 842, rotate: 0 })), digitally_signed: true, protected: false, xfa: window.__xfa ?? "none", fields: window.__xfa === "only" ? [] : [field("Full name", "text", { required: true }), field("I agree", "checkbox", { value: false, widgets: [widget(0.3)] }), field("Plan", "radio", { options: ["basic", "pro"], widgets: [widget(0.4, "basic")] }), field("Country", "combo", { options: ["India", "Kenya"] }), field("Topics", "list", { options: ["a", "b"], multi_select: true })] };
       if (command === "signature_list") return kept;
@@ -73,12 +78,331 @@ function doubles() {
       if (command === "history_list") return { enabled: false, retention_days: 30, available: true, entries: [] };
       if (command === "audio_outputs") return ["wav", "flac", "mp3", "opus", "m4a"];
       if (command === "video_outputs") return ["mp4", "mov", "webm", "mkv", "gif"];
-      if (command === "system_video_outputs") return [];
+      if (command === "system_video_outputs") return window.__system ?? [];
       if (command === "media_preview") return { seconds: 90, details: [["Duration", "01:30"]], frame: null, peaks: [10, 200, 90] };
       if (command === "run_file_tool") return { outputs: [{ id: "o2", name: "result", bytes: 1000, directory: false }], source_bytes: 4_000_000, notices: [] };
       return null;
     },
   };
+}
+
+// Every payload of the newer actions and settings, one entry per option set.
+async function payloads() {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US", timezoneId: "UTC", reducedMotion: "reduce" });
+  await context.addInitScript(() => localStorage.setItem("two-pdfs", "yes"));
+  await context.addInitScript(doubles);
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date("2026-01-15T12:00:00Z"));
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(`http://127.0.0.1:${server.address().port}`);
+  await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
+  const recorded = [];
+  const settings = () => page.locator(".pdf-settings:visible");
+  const open = async (title) => {
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: "Find the right tool" }).last().fill(title);
+    await page.keyboard.press("Enter");
+    await page.getByRole("heading", { level: 1, name: title }).waitFor();
+    const reset = settings().getByRole("button", { name: "Reset", exact: true });
+    if ((await reset.count()) === 1 && (await reset.isEnabled())) await reset.click();
+  };
+  const radio = (group, label) => page.getByRole("radiogroup", { name: group }).locator("label", { hasText: label }).first().click();
+  const box = (label) => settings().getByLabel(label, { exact: true });
+  const toggle = (name) => settings().getByRole("switch", { name });
+  const button = (name) => settings().getByRole("button", { name, exact: true });
+  const count = () => page.evaluate(() => window.__calls.length);
+  // Presses the run button and records the call it makes.
+  const run = async (name, command, confirm, files) => {
+    const before = await count();
+    await settings().locator("button.run").click();
+    if (confirm) await page.getByRole("button", { name: confirm, exact: true }).click();
+    await page.waitForFunction(([n, c]) => window.__calls.length > n && window.__calls.at(-1).command === c, [before, command]);
+    const call = await page.evaluate(() => window.__calls.at(-1));
+    recorded.push({ name, ...call, ...(files && { files }) });
+    await page.waitForFunction(() => ![...document.querySelectorAll("button.run")].some((b) => b.offsetParent && b.textContent.includes("Working")));
+  };
+  const took = async (name, work) => {
+    const before = await count();
+    await work();
+    await page.waitForFunction((n) => window.__calls.length > n, before);
+    recorded.push({ name, ...(await page.evaluate(() => window.__calls.at(-1))) });
+  };
+  const picture = Buffer.from(
+    (await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 120; c.height = 60; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 120, 60); x.fillStyle = "#c00"; x.fillRect(10, 10, 100, 40); return c.toDataURL(); })).split(",")[1],
+    "base64",
+  );
+  const logo = { name: "logo.png", mimeType: "image/png", buffer: picture };
+  const advanced = () => settings().locator("summary", { hasText: "Advanced" }).click();
+
+  // Sign and add: every kind of mark, drawn, typed and uploaded signatures.
+  const signEditor = () => open("Sign and add to PDF");
+  const clearMarks = () => button("Reset").click();
+  await signEditor();
+  await button("Signature").click();
+  const pad = settings().locator("canvas");
+  await pad.scrollIntoViewIfNeeded();
+  const at = await pad.boundingBox();
+  await page.mouse.move(at.x + 20, at.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 150, at.y + 50, { steps: 5 });
+  await page.mouse.up();
+  await button("Add to page").click();
+  await page.getByRole("button", { name: /^Signature on page 1/ }).waitFor();
+  await took("signature_save drawn", () => settings().getByRole("button", { name: /Save this signature/ }).click());
+  await run("place: drawn signature", "save_pdf_edit");
+  await took("signature_delete", async () => {
+    await button("Signature").click();
+    await button("Delete saved signature 1").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+  });
+  await clearMarks();
+  await button("Initials").click();
+  await radio("Make initials", "Type");
+  await box("Your initials").fill("AL");
+  await button("Add to page").click();
+  await page.getByRole("button", { name: /^Initials on page 1/ }).waitFor();
+  await toggle("Recolour with one ink").check();
+  await toggle("Remove white background").check();
+  await radio("Apply to", "Range");
+  await box("Pages").fill("2-3");
+  await took("signature_save initials", () => settings().getByRole("button", { name: /Save this initials/ }).click());
+  await run("place: recoloured initials on a range", "save_pdf_edit");
+  await clearMarks();
+  await button("Signature").click();
+  await radio("Make a signature", "Upload");
+  await settings().locator('.signature-pad input[type="file"]').setInputFiles(logo);
+  await page.getByRole("button", { name: /^Signature on page 1/ }).waitFor();
+  await run("place: uploaded signature", "save_pdf_edit");
+  await clearMarks();
+  await button("Picture").click();
+  await settings().locator('input[type="file"]').setInputFiles(logo);
+  await page.getByRole("button", { name: /^Picture on page 1/ }).waitFor();
+  await run("place: picture", "save_pdf_edit");
+  await clearMarks();
+  for (const style of ["Long", "Short", "2026-01-31"]) {
+    await button("Date").click();
+    await radio("Date style", style);
+  }
+  await button("Text").click();
+  await box("Text").fill("Approved");
+  await box("Text size").fill("14");
+  await settings().getByLabel("Opacity, exact value").fill("60");
+  await run("place: dates and sized text", "save_pdf_edit");
+  await clearMarks();
+  for (const kind of ["Highlight", "Underline", "Strike out", "Rectangle"]) {
+    await button(kind).click();
+    await button("Add in the middle of the page").click();
+  }
+  await button("Note").click();
+  await box("Note").fill("Please check");
+  await run("place: annotations", "save_pdf_edit");
+  await radio("Save to", "A folder you choose");
+  await button("Choose output folder").click();
+  await advanced();
+  await box("File name").fill("signed copy");
+  await toggle("Protect the copy with a password").check();
+  await box("Password").fill("open-me");
+  await box("Confirm").fill("open-me");
+  await run("place: folder, name and password", "save_pdf_edit");
+
+  // Fill a form.
+  await open("Fill PDF form");
+  await box("Full name (required)").fill("Grace");
+  await toggle("I agree").check();
+  await settings().getByLabel("Plan").selectOption("pro");
+  await settings().getByLabel("Country").selectOption("Kenya");
+  await settings().getByRole("checkbox", { name: "a", exact: true }).check();
+  await settings().getByRole("checkbox", { name: "b", exact: true }).check();
+  await run("fill_form: every kind", "save_pdf_edit");
+  await toggle("Flatten the form").check();
+  await run("fill_form: flattened", "save_pdf_edit");
+
+  // Redact.
+  await open("Redact PDF");
+  await button("Add an area to this page").click();
+  await run("redact: one page", "save_pdf_edit", "Redact and save");
+  await radio("Repeat area on", "Range");
+  await box("Pages").fill("1, 3");
+  await radio("Redrawn page quality", "150 ppi");
+  await box("Box colour, HEX").fill("#aa0000");
+  await toggle("Turn every page into a picture").check();
+  await run("redact: range, 150 ppi, colour, every page", "save_pdf_edit", "Redact and save");
+  await radio("Redrawn page quality", "300 ppi");
+  await run("redact: 300 ppi", "save_pdf_edit", "Redact and save");
+
+  // Image watermark: each position, then the other settings.
+  await open("Image watermark on PDF");
+  await settings().locator('input[type="file"]').setInputFiles(logo);
+  await page.locator(".pdf-editor-board .mark-picture").waitFor();
+  for (const position of ["Top left", "Top center", "Top right", "Middle left", "Center", "Middle right", "Bottom left", "Bottom center", "Bottom right"]) {
+    await settings().getByRole("radio", { name: position, exact: true }).click();
+    await run(`image_watermark: ${position}`, "save_pdf_edit");
+  }
+  await settings().getByLabel("Width, exact value").fill("100");
+  await settings().getByLabel("Opacity, exact value").fill("100");
+  await toggle("Remove white background").check();
+  await radio("Pages", "Choose pages");
+  await box("Range").fill("2");
+  await run("image_watermark: full width, range, no white", "save_pdf_edit");
+
+  // Resize: each paper, orientation and fit.
+  await open("Resize PDF pages");
+  for (const paper of ["A4", "US Letter", "A3", "A5", "US Legal", "Tabloid"]) {
+    await settings().getByRole("combobox", { name: "Paper" }).click();
+    await page.getByRole("option", { name: paper, exact: true }).click();
+    await run(`resize: ${paper}`, "save_pdf_edit");
+  }
+  for (const orientation of ["Portrait", "Landscape"]) {
+    await radio("Orientation", orientation);
+    await run(`resize: ${orientation}`, "save_pdf_edit");
+  }
+  await radio("Content", "Fill paper");
+  await radio("Pages", "Choose pages");
+  await box("Range").fill("1-2");
+  await run("resize: fill, range", "save_pdf_edit");
+  await settings().getByRole("combobox", { name: "Paper" }).click();
+  await page.getByRole("option", { name: /Custom size/ }).click();
+  await box("Width").fill("100");
+  await box("Height").fill("150");
+  await run("resize: custom", "save_pdf_edit");
+
+  // Headers and footers.
+  await open("Headers and footers");
+  await box("Footer centre").fill("Page {n} of {total}");
+  await run("header_footer: footer only", "save_pdf");
+  for (const [label, text] of [["Header left", "{file}"], ["Header centre", "Draft"], ["Header right", "{date}"], ["Footer left", "Left"], ["Footer right", "{n}"]]) await box(label).fill(text);
+  await box("Date").fill("January 2026");
+  await settings().getByLabel("Size, exact value").fill("14");
+  await settings().getByLabel("Distance from edge, exact value").fill("40");
+  await box("Colour, HEX").fill("#336699");
+  await toggle("Leave the first page bare").check();
+  await radio("Pages with text", "Choose pages");
+  await box("Pages").fill("2-3");
+  await run("header_footer: every setting", "save_pdf");
+
+  // Bookmarks, on and off, for each tool that offers them.
+  for (const title of ["Merge PDFs", "Split PDF", "Organise PDF pages", "Extract PDF pages"]) {
+    await open(title);
+    if (title === "Extract PDF pages") await page.getByRole("button", { name: /^Page 1: / }).click();
+    await run(`${title}: keeps bookmarks`, "save_pdf");
+    if (title === "Merge PDFs") {
+      await toggle("Add a bookmark for each file").check();
+      await run(`${title}: a bookmark per file`, "save_pdf");
+    }
+    await toggle("Keep bookmarks").uncheck();
+    await run(`${title}: without bookmarks`, "save_pdf");
+  }
+
+  // Owner password and permissions.
+  await open("Protect PDF");
+  const protect = async (name) => {
+    await box("Password").fill("open-me");
+    await box("Confirm").fill("open-me");
+    await run(name, "save_pdf");
+  };
+  await advanced();
+  await box("Owner password").fill("owner-only");
+  await protect("protect: owner password");
+  await box("Owner password").fill("owner-only");
+  await toggle("Allow printing").uncheck();
+  await toggle("Allow copying text and pictures").uncheck();
+  await toggle("Allow editing").check();
+  await protect("protect: owner password and permissions");
+
+  // File tools.
+  const files = () => page.locator(".files-tools:visible .pdf-settings");
+  const choose = async (title, wanted) => {
+    await open(title);
+    await page.evaluate((w) => (window.__files = w), wanted);
+    const clear = page.locator(".selection-bar:visible").getByRole("button", { name: "Clear" });
+    if (await clear.count()) await clear.click();
+    await page.getByRole("button", { name: "Choose files" }).click();
+    await files().locator("button.run").waitFor();
+  };
+  let chosen;
+  const pick = async (title, ...formats) => {
+    chosen = formats;
+    await choose(title, { format: formats[0], count: formats.length, more: formats.slice(1) });
+  };
+  const save = (name) => run(name, "run_file_tool", null, chosen);
+  const more = async () => {
+    const summary = files().locator("summary", { hasText: "Advanced" });
+    if ((await summary.count()) && !(await summary.evaluate((s) => s.parentElement.open))) await summary.click();
+  };
+
+  await pick("Remove media metadata", "mp3");
+  await save("media-strip: everything");
+  await more();
+  await toggle("Keep title and artist").check();
+  await save("media-strip: keeps title and artist");
+  await toggle("Keep cover picture").check();
+  await save("media-strip: keeps title, artist and cover");
+
+  await pick("Add audio to video", "mp4", "mp3");
+  await save("video-add-audio: replace");
+  await radio("Video's own sound", "Mix with it");
+  await more();
+  await files().getByLabel("Added audio volume, exact value").fill("-6");
+  await files().getByLabel("Original volume, exact value").fill("-3");
+  await files().getByLabel("Start the audio at", { exact: true }).fill("0.5");
+  await toggle("Repeat until the video ends").check();
+  await save("video-add-audio: mix with gains, offset and loop");
+  await files().getByLabel("Start the audio at", { exact: true }).fill("-0.5");
+  await save("video-add-audio: skips into the audio");
+
+  await pick("Compress PDF to a size", "pdf");
+  for (const limit of ["100 KB", "200 KB", "500 KB", "1 MB", "2 MB"]) {
+    await radio("Common limits", limit);
+    await save(`pdf-target-size: ${limit}`);
+  }
+  await more();
+  await files().getByLabel("Lowest picture quality, exact value").fill("60");
+  await files().getByRole("spinbutton", { name: /Maximum size/ }).fill("750");
+  await save("pdf-target-size: custom size and quality");
+
+  for (const [title, ...formats] of [["Convert audio", "wav"], ["Join audio", "wav", "wav"], ["Video to audio", "mp4"]]) {
+    await pick(title, ...formats);
+    await more();
+    for (const target of ["-14", "-16", "-23"]) {
+      await radio("Loudness target", target);
+      await save(`${title}: loudness ${target}`);
+    }
+    await radio("Loudness target", "Custom");
+    await files().getByLabel("Loudness", { exact: true }).fill("-20");
+    await save(`${title}: custom loudness`);
+  }
+
+  // Speed is recorded for both a format every engine writes and MP4, which
+  // some computers leave to the system converter.
+  for (const format of ["mp4", "webm"]) {
+    await pick("Convert video", format);
+    await chooseOption(files().getByLabel("Save as"), format);
+    for (const speed of ["0.5×", "0.75×", "1.25×", "1.5×", "2×"]) {
+      await more();
+      await radio("Speed", speed);
+      await save(`video-convert: ${format} at ${speed}`);
+    }
+  }
+  // Where the system converter writes MP4, the screen offers no speed for it.
+  await page.evaluate(() => (window.__system = ["mp4"]));
+  await page.reload();
+  await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
+  await page.evaluate(() => (window.__system = ["mp4"]));
+  await pick("Convert video", "mp4");
+  assert.equal(await page.getByRole("radiogroup", { name: "Speed" }).count(), 0);
+
+  assert.deepEqual(errors, []);
+  await context.close();
+
+  // Pictures differ from one browser to another and dragged boxes by a pixel,
+  // so pictures are stored as a marker and box numbers are not compared.
+  const stored = JSON.parse(JSON.stringify(recorded, (key, value) => (typeof value === "string" && /^iVBOR/.test(value) ? "<png>" : value)));
+  const shape = (value) => JSON.stringify(value, (key, v) => (["x", "y", "width", "height"].includes(key) && typeof v === "number" ? "n" : v));
+  const fixture = resolve(root, "apps/studio/src-tauri/fixtures/ui-calls.json");
+  if (process.env.FILEWIRL_WRITE_CALLS) await writeFile(fixture, "[\n" + stored.map((c) => JSON.stringify(c)).join(",\n") + "\n]\n");
+  const kept = JSON.parse(await readFile(fixture, "utf8"));
+  assert.deepEqual(stored.map(shape), kept.map(shape), "the screens send something new: rerun with FILEWIRL_WRITE_CALLS=1, then run the Studio contract test");
 }
 
 let browser;
@@ -280,6 +604,7 @@ try {
     for (const e of errors) problems.push(`${width} ${theme}: ${e}`);
     await context.close();
   }
+  await payloads();
 } finally {
   await browser?.close();
   server.close();

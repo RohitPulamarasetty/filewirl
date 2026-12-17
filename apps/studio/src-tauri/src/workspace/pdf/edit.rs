@@ -107,8 +107,8 @@ fn attach_pictures(
 }
 
 #[tauri::command]
-pub(in crate::workspace) async fn save_pdf_edit(
-    app: tauri::AppHandle,
+pub(in crate::workspace) async fn save_pdf_edit<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     state: State<'_, Workspace>,
     request: PdfEditSave,
     progress: Channel<PdfProgress>,
@@ -192,7 +192,7 @@ pub(in crate::workspace) struct Signature {
     data: String,
 }
 
-fn store(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+fn store<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<PathBuf, String> {
     app.path()
         .app_data_dir()
         .map(|folder| folder.join("signatures.json"))
@@ -258,15 +258,15 @@ fn add_signature(
 }
 
 #[tauri::command]
-pub(in crate::workspace) fn signature_list(
-    app: tauri::AppHandle,
+pub(in crate::workspace) fn signature_list<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
 ) -> Result<Vec<Signature>, String> {
     Ok(read_signatures(&store(&app)?))
 }
 
 #[tauri::command]
-pub(in crate::workspace) fn signature_save(
-    app: tauri::AppHandle,
+pub(in crate::workspace) fn signature_save<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     kind: String,
     data: String,
 ) -> Result<Vec<Signature>, String> {
@@ -277,8 +277,8 @@ pub(in crate::workspace) fn signature_save(
 }
 
 #[tauri::command]
-pub(in crate::workspace) fn signature_delete(
-    app: tauri::AppHandle,
+pub(in crate::workspace) fn signature_delete<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     id: String,
 ) -> Result<Vec<Signature>, String> {
     let path = store(&app)?;

@@ -42,6 +42,8 @@ jobs:
       - name: Studio unit and security checks
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/filewirl-studio-target
+          # Runs what the screens send through the bundled engine (ui_contract.rs).
+          FILEWIRL_TEST_ENGINE_DIR: ${{ runner.temp }}/filewirl-desktop/Filewirl.app/Contents/MacOS
         run: |
           TAURI_CONFIG=$(python3 -c 'import json,os; print(json.dumps({"build":{"frontendDist":os.environ["RUNNER_TEMP"]+"/filewirl-desktop/studio/web"}}))')
           export TAURI_CONFIG

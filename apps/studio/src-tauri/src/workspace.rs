@@ -25,6 +25,10 @@ mod files;
 use crate::updater::{self, Updater};
 use crate::updates::*;
 mod pdf;
+// Not on Windows, where a test program that starts Tauri's mock runtime may not
+// load; the payloads and the commands reading them are the same everywhere.
+#[cfg(all(test, not(windows)))]
+mod ui_contract;
 mod wirl;
 #[cfg(not(target_os = "macos"))]
 pub(crate) use wirl::show_studio;
