@@ -1326,6 +1326,7 @@
         {/if}
         {#if mode === "pdf-number"}
           <div class="input-row"><span aria-hidden="true">Style</span><ChoiceSelect label="Style" bind:value={numberStyle} options={[{ value: "{n}", label: "3" }, { value: "Page {n}", label: "Page 3" }, { value: "{n} / {total}", label: "3 / 12" }, { value: "Page {n} of {total}", label: "Page 3 of 12" }, { value: "- {n} -", label: "- 3 -" }, { value: "custom", label: "Custom…" }]} /></div>
+          {#if numberStyle !== "custom"}<p class="help">Shown as page 3 of 12 would look.</p>{/if}
           {#if numberStyle === "custom"}
             <TextField label="Format" bind:value={numberCustom} maxlength={MAX_FORMAT} placeholder={"Page {n} of {total}"} help={"{n} is the page number and {total} the last number."} invalid={!numberCustom.includes("{n}")} describedby="pdf-problem" />
           {/if}

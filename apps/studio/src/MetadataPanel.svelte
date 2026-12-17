@@ -42,7 +42,7 @@
   <summary>Image metadata</summary>
   <Segmented label="Inspect version" bind:value={source} {disabled} options={[{ value: "original", label: "Original" }, ...(savedAvailable ? [{ value: "saved", label: "Saved copy" }] : [])]} />
   <button
-    class="choose watermark-picker"
+    class="watermark-picker secondary"
     bind:this={inspectButton}
     onclick={oninspect}
     {disabled}

@@ -2271,7 +2271,9 @@
       <span class="nav-label">Search</span>
       <kbd aria-hidden="true">{modKey} K</kbd>
     </button>
-    <nav class="tool-navigation" aria-label="File tools">
+    <!-- While work runs every item is disabled; the list must stay scrollable by keyboard. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <nav class="tool-navigation" aria-label="File tools" tabindex={busy || utilityBusy ? 0 : undefined}>
       {#each tools as tool}
         {@const current = tool.index === 4 ? home : tool.index === 10 ? allTools : !home && !allTools && !settings && (tool.index === 2 ? utilities || (filesView && filesIndex === 2) : tool.index === 1 ? activity : tool.index === 6 ? pdfTools : familyForIndex(tool.index) ? filesView && filesIndex === tool.index : !utilities && !activity && !pdfTools && !filesView)}
         {#if tool.index === 0}<p class="nav-caption">Categories</p>{/if}
@@ -3179,6 +3181,7 @@
                   Watermark text<textarea
                     rows="3"
                     maxlength="2048"
+                    placeholder="For example © Your name"
                     bind:value={watermarkText}></textarea>
                 </label>
                 <Stepper label="Text size (px)" min={8} max={512} defaultValue={32} bind:value={watermarkSize} />
@@ -3236,6 +3239,13 @@
                 onextract={extractPalette}
               />
               </div>
+              <div hidden={!["all","rotate"].includes(imageToolId)}>
+              <Segmented label="Rotation" bind:value={rotate} options={[{ value: 0, label: "None" }, { value: 90, label: "90° right" }, { value: 180, label: "180°" }, { value: 270, label: "90° left" }]} />
+              <div class="flips">
+                <Toggle label="Flip left to right" bind:checked={flipH} />
+                <Toggle label="Flip top to bottom" bind:checked={flipV} />
+              </div>
+              </div>
               <details class="edit-disclosure" bind:open={exportOptionsOpen} hidden={imageToolId==="palette"}>
                 <summary>Export options</summary>
               <Segmented label="Save new files" bind:value={outputMode} options={[{ value: "originals", label: "Beside originals" }, { value: "folder", label: "Selected folder" }]} />
@@ -3259,14 +3269,7 @@
                 <Stepper label="Start number" min={1} max={1000000} defaultValue={1} bind:value={nameIndex} />
               {/if}
               </details>
-              <div hidden={!["all","rotate"].includes(imageToolId)}>
-              <Segmented label="Rotation" bind:value={rotate} options={[{ value: 0, label: "None" }, { value: 90, label: "90° right" }, { value: 180, label: "180°" }, { value: 270, label: "90° left" }]} />
-              <div class="flips">
-                <Toggle label="Flip ↔" bind:checked={flipH} />
-                <Toggle label="Flip ↕" bind:checked={flipV} />
-              </div>
-              </div>
-              <div class="policy">
+              <div class="policy" hidden={imageToolId==="palette"}>
                 {metadataKept
                   ? `Keep EXIF: ${metadataLabels}. Other metadata removed.`
                   : "EXIF/XMP removed."}
@@ -3283,7 +3286,7 @@
                 or WebP.
               </p>{/if}
             <div class="export-actions">
-            {#if !optionsValid}<p class="error export-problem">
+            {#if !optionsValid && !(redacting && redactCount === 0)}<p class={textWatermarkEnabled && !watermarkText.trim() ? "help export-problem" : "error export-problem"}>
                 {textWatermarkEnabled && !watermarkText.trim()
                   ? "Enter the watermark text."
                   : redacting && redactCount === 0
@@ -3296,7 +3299,7 @@
                       ? "Choose an output folder."
                       : "Check the settings above and their displayed limits."}
               </p>{/if}
-            <div class="output-summary"><span>Output</span><strong>{formatLabels[format]} · {outputMode==='folder'?'Chosen folder':'Original folder'}</strong></div>
+            <div class="output-summary" hidden={imageToolId==="palette"}><span>Output</span><strong>{formatLabels[format]} · {outputMode==='folder'?'Chosen folder':'Original folder'}</strong></div>
             <button
               bind:this={editButton}
               class="preview-edit"

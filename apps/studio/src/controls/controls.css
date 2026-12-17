@@ -143,3 +143,13 @@
 .studio .field-grid .field.inline > .field-control { flex: 1 1 100%; }
 .studio .field-grid .field-control > input { box-sizing: border-box; width: 100%; min-width: 0; }
 .studio .combine-settings .input-row { justify-content: space-between; width: 100%; }
+
+/* Compact steppers keep their unit beside the box. */
+.studio .field-grid .stepper { flex-wrap: nowrap; }
+.studio .field-grid .stepper-box { flex: 1 1 auto; min-width: 0; }
+.studio .field-grid .stepper-box input[type="number"] { flex: 1 1 0; width: 100%; min-width: 0; }
+
+/* Keyboard focus on the start and end handles. */
+.studio .range-track input[type="range"]:focus-visible { outline: 2px solid var(--fw-accent); outline-offset: 2px; border-radius: var(--r-xs); }
+.studio .range-track input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--ring); }
+.studio .range-track input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: var(--ring); }

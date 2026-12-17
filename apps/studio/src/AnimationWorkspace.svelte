@@ -235,7 +235,7 @@
         {selected.info.frames.length} frames
       </p>
       <p>
-        Raw duration: {selected.info.duration_ms} ms · {selected.info
+        {+(selected.info.duration_ms / 1000).toFixed(2)} s per loop · {selected.info
           .loop_count === null
           ? "Play once"
           : selected.info.loop_count === 0
@@ -273,11 +273,11 @@
             {details.top}
           </p>
           <p class="help">
-            Disposal: {details.disposal === 2
-              ? "restore background"
+            After this frame: {details.disposal === 2
+              ? "its area is cleared"
               : details.disposal === 3
-                ? "restore previous"
-                : "keep canvas"}{details.interlaced ? " · interlaced" : ""}
+                ? "the previous picture returns"
+                : "the picture stays"}{details.interlaced ? " · interlaced" : ""}
           </p>{/if}
         <button
           bind:this={previewButton}

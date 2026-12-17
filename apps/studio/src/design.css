@@ -3452,7 +3452,8 @@ h1[tabindex="-1"]:focus,
 @media (prefers-reduced-motion: reduce) {
   .combine-sheet, .combine-saved, .combine-pending { animation: none; }
 }
-@media (max-width: 1180px) {
+/* Three columns still fit the window the app opens at (1160 px). */
+@media (max-width: 1099px) {
   .combine-workspace { grid-template-columns: minmax(0, 1fr) minmax(250px, 290px); }
   .combine-images { grid-column: 1 / -1; position: static; max-height: 240px; }
 }
@@ -4284,3 +4285,19 @@ body.panel-resizing * {
 .running-text.right { right: var(--inset); }
 .resize-preview .stage-paper { width: min(100%, calc(60vh * var(--ratio))); }
 .pdf-settings .edit-group { margin-top: var(--s-4); }
+
+/* Visual audit -------------------------------------------------------------- */
+/* The bar over scrolled settings reads as lying on top of them. */
+.studio .pdf-settings .run-bar { box-shadow: 0 -10px 12px -12px rgb(0 0 0 / 0.35); }
+/* File pickers outside the settings panel. */
+.table-preview .input-row { display: flex; align-items: center; gap: var(--s-3); margin-block: var(--s-2); }
+.table-preview .input-row > :last-child { flex: 1 1 auto; min-width: 0; }
+/* Previews leave the next settings in reach. */
+.files-tools .document-preview { max-height: min(48vh, 520px); }
+.studio input[type="file"] { max-width: 100%; font: inherit; font-size: var(--t-xs); color: var(--muted); }
+.studio input[type="file"]::file-selector-button { margin-right: var(--s-2); min-height: 32px; padding: 6px 12px; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+/* The page's picture and its facts stack when the column is narrow. */
+.pdf-summary { flex-wrap: wrap; }
+.pdf-summary > div { flex: 1 1 150px; overflow-wrap: anywhere; }
+.studio .stage-nav .stepper-box input[type="number"] { width: 3.2em; }
+.studio .stage-nav button { white-space: nowrap; }
