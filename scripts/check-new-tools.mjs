@@ -69,7 +69,7 @@ function doubles() {
       if (command === "save_pdf") return saved;
       if (command === "choose_documents") {
         const { format, count } = window.__files;
-        const family = (f) => (["mp4", "mkv", "mov"].includes(f) ? "video" : ["mp3", "wav", "m4a"].includes(f) ? "audio" : "document");
+        const family = (f) => (["mp4", "mkv", "mov", "webm"].includes(f) ? "video" : ["mp3", "wav", "m4a"].includes(f) ? "audio" : "document");
         const formats = [format, ...(window.__files.more ?? Array(count - 1).fill(format))];
         return { files: formats.map((f, i) => ({ id: `f${i}`, name: `clip-${i}.${f}`, report: { family: family(f), format: f, bytes: 4_000_000, details: [], items: [] } })), rejected: [] };
       }
