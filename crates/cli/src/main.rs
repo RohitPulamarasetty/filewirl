@@ -409,6 +409,19 @@ fn emit(value: &Value) {
     let _ = out.flush();
 }
 fn main() -> ExitCode {
+    // Windows gives the main thread 1 MiB, which the command parser alone can
+    // overrun; run on a thread with the 8 MiB the other systems give.
+    if cfg!(windows) {
+        let thread = std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn(engine)
+            .expect("start the engine thread");
+        return thread.join().unwrap_or(ExitCode::FAILURE);
+    }
+    engine()
+}
+
+fn engine() -> ExitCode {
     // Before anything else: this process may be a picture decoder child.
     filewirl_core::isolate_decoders();
     let cli = Cli::parse();
