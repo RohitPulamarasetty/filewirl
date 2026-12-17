@@ -40,7 +40,8 @@ try {
   for (const [file, html] of [...pages, ["llms.txt", llms]]) {
     const text = html.replace(/<script[\s\S]*?<\/script>|<svg[\s\S]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ");
     // Unreleased work must not be advertised.
-    for (const term of [/libheif/i, /after 0\.\d\.\d/i, /Media Foundation/i, /FFmpeg you have installed/i, /--allow-edit/i, ...ahead.map((v) => new RegExp(`\\b${v.replaceAll(".", "\\.")}\\b`)), ...hidden])
+    const before1 = older(version, "1.0.0") ? [/libheif/i, /Media Foundation/i, /FFmpeg you have installed|installed FFmpeg/i, /--allow-edit/i] : [];
+    for (const term of [...before1, /after 0\.\d\.\d/i, ...ahead.map((v) => new RegExp(`\\b${v.replaceAll(".", "\\.")}\\b`)), ...hidden])
       if (term.test(html)) bad(file, `mentions unreleased work: ${term}`);
     // Versions named as Filewirl's own.
     if (file !== "changelog.html")
