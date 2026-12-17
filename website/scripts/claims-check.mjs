@@ -27,13 +27,20 @@ try {
   const files = (await readdir(dist)).filter((f) => f.endsWith(".html"));
   const pages = new Map(await Promise.all(files.map(async (f) => [f, await readFile(join(dist, f), "utf8")])));
   const llms = await readFile(join(dist, "llms.txt"), "utf8");
+  // Versions that have release notes but no published installer, and the tools
+  // only they have, must not appear anywhere on the site.
+  const older = (a, b) => a.split(".").map(Number).reduce((r, n, i) => r || n - Number(b.split(".")[i]), 0) < 0;
+  const ahead = (await readdir(join(root, "docs"))).map((f) => f.match(/^release-notes-(\d+\.\d+\.\d+)\.md$/)?.[1]).filter((v) => v && older(version, v));
+  const literal = (t) => new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+  const listed = new Set(registry.map((t) => t.id));
+  const hidden = (await json(join(root, "apps/studio/src/toolRegistry.json"))).filter((t) => !listed.has(t.id)).map((t) => literal(t.title));
   const changelog = pages.get("changelog.html");
   if (!changelog.includes(`Version ${version},`)) bad("changelog", `no entry for the published release ${version}`);
 
   for (const [file, html] of [...pages, ["llms.txt", llms]]) {
     const text = html.replace(/<script[\s\S]*?<\/script>|<svg[\s\S]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ");
     // Unreleased work must not be advertised.
-    for (const term of [/libheif/i, /after 0\.\d\.\d/i, /Media Foundation/i, /FFmpeg you have installed/i, /--allow-edit/i, /\b1\.0\.0\b/])
+    for (const term of [/libheif/i, /after 0\.\d\.\d/i, /Media Foundation/i, /FFmpeg you have installed/i, /--allow-edit/i, ...ahead.map((v) => new RegExp(`\\b${v.replaceAll(".", "\\.")}\\b`)), ...hidden])
       if (term.test(html)) bad(file, `mentions unreleased work: ${term}`);
     // Versions named as Filewirl's own.
     if (file !== "changelog.html")

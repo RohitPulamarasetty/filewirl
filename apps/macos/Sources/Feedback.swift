@@ -237,6 +237,15 @@ final class FeedbackPanel: NSPanel {
 
   // MARK: States
 
+  /// A line kept under the progress until the job finishes.
+  private var pendingNote: String?
+  func note(_ text: String) {
+    pendingNote = text
+    meta.stringValue = text
+    meta.isHidden = false
+    present(announce: text)
+  }
+
   func processing(file: String, stage: String, index: Int = 0, total: Int = 1, cancel: @escaping () -> Void) {
     stopTimer()
     outcome = nil
@@ -245,7 +254,8 @@ final class FeedbackPanel: NSPanel {
     spinner.startAnimation(nil)
     headline.stringValue = stage
     detail.stringValue = total > 1 ? "\(file) · \(index + 1) of \(total)" : file
-    meta.isHidden = true
+    meta.stringValue = pendingNote ?? ""
+    meta.isHidden = pendingNote == nil
     progress.isHidden = total <= 1
     progress.maxValue = Double(max(total, 1))
     progress.doubleValue = Double(index)
@@ -263,6 +273,7 @@ final class FeedbackPanel: NSPanel {
       value = merged
     }
     outcome = value
+    pendingNote = nil
     spinner.stopAnimation(nil)
     spinner.isHidden = true
     icon.isHidden = false

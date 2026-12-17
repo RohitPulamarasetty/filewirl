@@ -378,7 +378,8 @@ JOBS = {
     "pdf-watermark": ["pdf", "watermark", manypages, "--text", "DRAFT"],
     "pdf-protect": ["pdf", "protect", photopdf, "--new-password", "limits-test"],
     "pdf-unlock": ["pdf", "unlock", locked, "--password", "limits-test"],
-    "pdf-sign": ["pdf", "place", manypages, "--items", json.dumps([{"kind": "text", "page": n, "rect": {"x": 0.1, "y": 0.8, "width": 0.5, "height": 0.05}, "text": "Signed"} for n in range(1, 401)])],
+    # 150 pages: the list is an argument, and Windows caps a command line near 32 KB.
+    "pdf-sign": ["pdf", "place", manypages, "--items", json.dumps([{"kind": "text", "page": n, "rect": {"x": 0.1, "y": 0.8, "width": 0.5, "height": 0.05}, "text": "Signed"} for n in range(1, 151)])],
     "pdf-fill": ["pdf", "fill", formpdf, "--set", "who=Limits"],
     "pdf-redact": ["pdf", "redact", manypages, "--area", "1:0,0,50,50", "--every-page"],
     "pdf-header-footer": {"protocol": 1, "operation": "pdf_organize", "inputs": [str(manypages)], "pages": [[0, 1, 400, 0]], "options": {"stamp": {"header_footer": {"footer": {"center": "Page {n} of {total}"}}}}},

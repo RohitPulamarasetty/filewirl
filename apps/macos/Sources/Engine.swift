@@ -21,11 +21,19 @@ struct WorkerEvent: Decodable, Sendable {
   let event: String?
   let stage: String?
   let message: String?
+  /// The engine's error code on a failed event.
+  let error: String?
   let result: ConvertedFile?
 }
 enum EngineFailure: LocalizedError {
   case message(String)
-  var errorDescription: String? { if case .message(let value) = self { value } else { nil } }
+  /// The file is protected and needs its password, which Studio asks for.
+  case locked(String)
+  var errorDescription: String? {
+    switch self {
+    case .message(let value), .locked(let value): value
+    }
+  }
 }
 
 /// Protects cancellation/startup races; never exposes process arguments to a shell.
@@ -306,7 +314,9 @@ struct Engine {
               if value?.event != "stage" { bytes.append(line) }
               pending.removeSubrange(...newline)
             }
-            if bytes.count + pending.count > 262_144 {
+            // Room for a batch that names thousands of outputs: a job must not
+            // be reported as failed after it has saved its files.
+            if bytes.count + pending.count > 8_388_608 {
               process.interrupt()
               throw EngineFailure.message("The processing response exceeded its limit.")
             }
@@ -318,9 +328,13 @@ struct Engine {
           if active.wasCancelled && process.terminationStatus != 0 { throw CancellationError() }
           guard process.terminationStatus == 0 else {
             let lines = bytes.split(separator: 10)
-            let message = lines.reversed().compactMap {
-              try? decoder().decode(WorkerEvent.self, from: Data($0)).message
-            }.first
+            let failure = lines.reversed().compactMap {
+              try? decoder().decode(WorkerEvent.self, from: Data($0))
+            }.first(where: { $0.message != nil })
+            if failure?.error == "password_required", let message = failure?.message {
+              throw EngineFailure.locked(message)
+            }
+            let message = failure?.message
             let fallback =
               (try? JSONSerialization.jsonObject(with: bytes) as? [String: Any])?["message"]
               as? String

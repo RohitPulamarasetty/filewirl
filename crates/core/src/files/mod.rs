@@ -44,6 +44,7 @@ mod strip;
 mod subtitle_text;
 mod subtitles;
 mod table_edit;
+mod workbook;
 pub use sheet::{TablePreview, table_preview};
 pub use table_edit::{Filter as TableFilter, Rename as TableRename, Sort as TableSort, TableEdit};
 mod system_video;

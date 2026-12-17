@@ -683,6 +683,87 @@ fn redaction_leaves_no_trace_of_what_was_hidden() {
 }
 
 #[test]
+fn redaction_drops_files_and_data_carried_by_kept_drawings() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = sample(
+        &[
+            "BT /F1 24 Tf 40 250 Td (hide me) Tj ET",
+            "BT /F1 24 Tf 40 150 Td (public page) Tj ET /Proxy Do",
+        ],
+        0,
+        None,
+    );
+    let body = s.doc.add_object(Stream::new(
+        dictionary! {"Type" => "EmbeddedFile"},
+        b"SECRETATTACHMENT".to_vec(),
+    ));
+    let spec = s.doc.add_object(dictionary! {
+        "Type" => "Filespec", "F" => Object::string_literal("SECRETNAME"),
+        "EF" => dictionary! {"F" => body},
+    });
+    // A reference XObject on an unmarked page: the proxy drawing is public,
+    // the file it carries is not.
+    let proxy = s.doc.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Form",
+            "BBox" => vec![0.into(), 0.into(), 300.into(), 300.into()],
+            "Resources" => dictionary! {},
+            "Ref" => dictionary! {"F" => spec, "Page" => 0},
+            "OPI" => dictionary! {"F" => Object::string_literal("SECRETPROXY")},
+            "PtData" => dictionary! {"N" => Object::string_literal("SECRETPOINTS")},
+        },
+        b"0 0 m 10 10 l S".to_vec(),
+    ));
+    let pages_root = s
+        .doc
+        .catalog()
+        .unwrap()
+        .get(b"Pages")
+        .unwrap()
+        .as_reference()
+        .unwrap();
+    s.doc
+        .get_dictionary_mut(pages_root)
+        .unwrap()
+        .get_mut(b"Resources")
+        .unwrap()
+        .as_dict_mut()
+        .unwrap()
+        .set("XObject", dictionary! {"Proxy" => proxy});
+    let input = s.save(dir.path(), "carried.pdf");
+    let done = run(
+        &input,
+        PdfEditAction::Redact {
+            areas: vec![PdfRedactArea {
+                page: 1,
+                rect: rect(0.0, 0.0, 1.0, 0.25),
+            }],
+            dpi: 100,
+            color: [0, 0, 0],
+            every_page: false,
+        },
+    )
+    .unwrap();
+    let all = everything(&done.output);
+    for secret in [
+        "hide me",
+        "SECRETATTACHMENT",
+        "SECRETNAME",
+        "SECRETPROXY",
+        "SECRETPOINTS",
+    ] {
+        assert!(!contains(&all, secret), "{secret}");
+    }
+    assert!(
+        Document::load(&done.output)
+            .unwrap()
+            .extract_text(&[2])
+            .unwrap()
+            .contains("public page")
+    );
+}
+
+#[test]
 fn redaction_of_rotated_pages_and_filled_fields() {
     let dir = tempfile::tempdir().unwrap();
     let mut s = form();

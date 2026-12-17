@@ -1,7 +1,9 @@
 # Roadmap
 
 Filewirl is an offline desktop toolkit. What works today is recorded in the
-[capability matrix](capability-matrix.md); this page lists what does not yet.
+[capability matrix](capability-matrix.md); this page lists what does not yet, counted against the
+published release. Some items already exist in unreleased source: see the
+[1.0.0](release-notes-1.0.0.md) and [1.1.0](release-notes-1.1.0.md) notes.
 
 ## Before 1.0
 

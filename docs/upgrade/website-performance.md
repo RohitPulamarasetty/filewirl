@@ -24,3 +24,7 @@ Lighthouse does not measure INP. Scripted taps and typing in Chromium at 390 px 
 ## Left as is
 
 Unminified and partly unused CSS, one render-blocking stylesheet and short cache lifetimes are reported by Lighthouse as informational; none cost a score.
+
+## Rerun 2026-12-17
+
+Same method (lab data) after the second pass, on `/`, `/features`, `/download`, `/merge-pdf`, `/docs`, `/faq`, `/privacy`, `/filewirl-vs-ilovepdf` and `/compare`, mobile and desktop: 100 in all four categories. One mobile `/download` run scored 99 for blocking time while the machine was busy and 100 on its own. axe: 200 scans, 0 violations. Layout audit: Chromium 159 at eight widths with 0 issues (stopped after that, as Firefox was very slow); WebKit and Firefox at 390 and 1440 px with 0 issues. `content-audit.mjs` still lists four pages under 250 words (changelog, compare, download, offline-file-converters); they were not padded.
