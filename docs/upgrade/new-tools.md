@@ -170,3 +170,9 @@ or initials are kept only when the person chooses to, as PNG in `signatures.json
 in the app's data folder (at most eight, readable by the user only, deletable).
 Studio's page preview is a placement guide; the saved file is what counts.
 
+
+What the screens send is recorded by `scripts/check-new-tools.mjs` and run
+through the real commands and engine by `workspace/ui_contract.rs` when
+`FILEWIRL_TEST_ENGINE_DIR` names a folder holding `filewirl-engine` and
+`filewirl-media` (not on Windows). `scripts/test-desktop-ui.py` works through the
+screens in the packaged Windows and Linux app in CI; that part has not yet run.
