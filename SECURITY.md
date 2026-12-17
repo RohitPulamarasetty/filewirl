@@ -4,7 +4,7 @@ Filewirl processes files offline and treats every input as untrusted. Reports ab
 
 ## Supported versions
 
-Filewirl is a developer preview. Only the latest release and `main` receive fixes.
+Only the latest release and `main` receive fixes.
 
 ## Reporting a vulnerability
 

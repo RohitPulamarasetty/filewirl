@@ -22,7 +22,7 @@ Everything below is new since 0.7.0. The [release notes](docs/release-notes-1.0.
 - Windows saves MP4, MOV and M4V with Windows' own H.264 and AAC encoders, and M4A and AAC sound the same way. With an installed FFmpeg that has an H.264 encoder, Linux saves them too.
 - Settings, under Advanced, lists for H.264, HEVC and AAC which route opens and saves each on this computer.
 - Test videos (H.264, HEVC, sideways H.264) and tests that run them through every video tool; CI runs them on Linux against an installed FFmpeg and on Windows against Media Foundation.
-- `docs/tool-verification.md`: what was verified for each of the 72 tools, on which system, and the known limits.
+- `docs/tool-verification.md`: what was verified for each tool 0.7.0 has, on which system, and the known limits.
 
 ### Changed
 - Every Studio settings screen uses one shared set of controls.
