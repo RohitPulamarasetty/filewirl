@@ -21,8 +21,8 @@ The unpublished v1.0.0 draft was built from `main` at 8afaca7 and contains none 
 
 ## Open findings
 
-- A small crafted XLSX or ODS may make the spreadsheet reader allocate gigabytes (read in code, not measured).
-- The Swift app was not audited.
+- Spreadsheets past 20 million cells or 256 MB of text are now refused.
+- The macOS app's windows were not exercised after the audit fixes.
 - Redaction removes marked areas only; the same words elsewhere stay.
 - Release binary size after adding `ebur128` was not measured.
 - Code signing, notarisation and licence review remain open, as for 1.0.0.

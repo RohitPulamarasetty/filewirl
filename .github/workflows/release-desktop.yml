@@ -104,6 +104,7 @@ jobs:
           M="$RUNNER_TEMP/mac"; D="$RUNNER_TEMP/desktop"; O="$RUNNER_TEMP/out"
           CORE="${RELEASE%%-*}"
           NOTES=docs/release-notes-$RELEASE.md; [[ -f "$NOTES" ]] || NOTES=docs/release-notes-$CORE.md
+          grep -v '^> \*\*Status:\*\*' "$NOTES" > "$RUNNER_TEMP/release-body.md"; NOTES="$RUNNER_TEMP/release-body.md"
           cp "$D/Filewirl.Studio_${CORE}_x64-setup.exe" "$D/Filewirl.Studio_${CORE}_amd64.AppImage" \
              "$D/Filewirl.Studio_${CORE}_amd64.deb" "$D/Filewirl.Studio-${CORE}-1.x86_64.rpm" "$O/"
           # The macOS draft already carries its DMG, update archive, signatures and the source offer.
@@ -141,5 +142,6 @@ jobs:
           done
           gh release upload "v$RELEASE" "$RUNNER_TEMP"/out/* --clobber
           NOTES=docs/release-notes-$RELEASE.md; [[ -f "$NOTES" ]] || NOTES=docs/release-notes-${RELEASE%%-*}.md
+          grep -v '^> \*\*Status:\*\*' "$NOTES" > "$RUNNER_TEMP/release-body.md"; NOTES="$RUNNER_TEMP/release-body.md"
           gh release edit "v$RELEASE" --notes-file "$NOTES"
           gh release view "v$RELEASE" --json assets --jq '.assets[] | "\(.name)  \(.size)"'

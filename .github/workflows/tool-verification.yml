@@ -26,7 +26,7 @@ permissions:
   contents: read
 env:
   # Used only to check outputs in CI; never shipped.
-  VERIFY_LIBRARIES: pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography python-docx==1.2.0 python-pptx==1.0.2 pillow-heif==1.8.1
+  VERIFY_LIBRARIES: pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography python-docx==1.2.0 python-pptx==1.0.2 pillow-heif==1.8.1 numpy
   FILEWIRL_MEDIA_PROFILE: open
   # The engine writes UTF-8; Windows Python would otherwise read its output as cp1252.
   PYTHONUTF8: "1"

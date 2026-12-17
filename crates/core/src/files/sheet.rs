@@ -387,19 +387,19 @@ pub(crate) fn read_table(path: &Path, settings: &ReadSettings) -> Result<Table, 
             }]
         }
         "xlsx" | "xlsm" | "xlsb" | "xls" | "ods" => {
-            let mut book =
-                calamine::open_workbook_auto_from_rs(Cursor::new(bytes)).map_err(|e| {
-                    Error::InvalidInput(format!("{} can't be read: {e}", display_name(path)))
-                })?;
+            let mut book = super::workbook::open(&bytes).map_err(|e| match e {
+                Error::InvalidInput(m) => {
+                    Error::InvalidInput(format!("{}: {m}", display_name(path)))
+                }
+                other => other,
+            })?;
             let mut sheets = Vec::new();
             let mut formulas = 0usize;
             for name in book.sheet_names() {
                 let range = book.worksheet_range(&name).map_err(|e| {
                     Error::InvalidInput(format!("The sheet “{name}” can't be read: {e}"))
                 })?;
-                if let Ok(f) = book.worksheet_formula(&name) {
-                    formulas += f.used_cells().filter(|(_, _, v)| !v.is_empty()).count();
-                }
+                formulas += super::workbook::formulas(&mut book, &name);
                 // Keep the sheet's own top-left offset so cells stay in place.
                 let (top, left) = range
                     .start()

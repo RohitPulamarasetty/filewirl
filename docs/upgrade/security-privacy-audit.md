@@ -17,7 +17,9 @@ hostile file or server), Medium, Low, Info.
 | U-S3 | Medium | The media engine or Apple converter could hang forever on a file with many errors | fixed |
 | U-S4 | Low | An EPUB image path with `%` before a multi-byte letter crashed the worker | fixed |
 | U-S5 | Low | Cancel was not seen while passing over a large TAR entry | fixed |
-| U-S6 | Low | A small crafted spreadsheet can make the reader allocate gigabytes | open |
+| U-S6 | High | A spreadsheet of a few hundred bytes made the reader allocate up to 79 GB or write a 4 GB file | fixed |
+| U-S7 | Medium | Redaction kept files carried by drawings on unmarked pages | fixed |
+| U-S8 | Low | Nothing bounded the worker's memory for other parsers | fixed |
 
 ### U-S1 Indented JSON grows with the square of the depth
 
@@ -59,14 +61,58 @@ without looking at the cancel flag. The reader now checks it. Test:
 `cancelling_stops_while_a_tar_entry_is_being_passed_over`. 7z skips are still
 drained by `sevenz-rust2` without a check (between entries only).
 
-### U-S6 Spreadsheet cell ranges (open)
+### U-S6 Spreadsheet expansion
 
-`calamine` builds a dense grid for the used range, capped at 100,000,000 cells.
-Two cells placed far apart in a tiny XLSX or ODS file therefore cost several
-gigabytes, and `read_table` then copies each full row. The work is in the worker
-process. A real fix reads cells sparsely with a lower limit; that changes the
-reader and was not done here. Found by reading `calamine` 0.39.0
-(`Range::from_sparse`); memory use was not measured.
+Reproduced on macOS arm64 with the release build of 15 December, `sheet-convert
+--to csv`, each run stopped after 120 s. Peak memory footprint
+(`/usr/bin/time -l`):
+
+| Input | Size | Before | After |
+| --- | --- | --- | --- |
+| XLSX, cells A1 and CV1000000 | 1,382 B | 6.0 GB, unfinished | refused, 7 MB |
+| XLSX, one 1 MB shared string shown 4,000 times | 2,779 B | 9.8 GB, 4.0 GB CSV written | refused, 10 MB |
+| ODS, two far-apart cells | 652 B | 9.2 GB, unfinished | refused, 7 MB |
+| ODS, repeated row of a repeated 2 KB cell | 663 B | 79 GB, unfinished | refused, 7 MB |
+| XLS, two far-apart cells | 5,632 B | not run | refused, 7 MB |
+| XLS, 200 sheets on one substream | 5,632 B | not run | refused, 1.1 GB |
+
+`crates/core/src/files/workbook.rs` measures a workbook before calamine builds
+it: 20 million cells across all used rectangles, 256 MB of cell text counting
+repeats, 1 GB once unpacked, 4,096 sheets. XLSX and XLSB cells are streamed
+through calamine's own cell readers, ODS is scanned with the same XML library
+and rules, and XLS (parsed whole on open) is opened under a 1.5 GB memory
+allowance. Formula counting no longer builds calamine's formula grid. An ODS
+ending in a repeat to row 1,048,576, as office programs write, still opens.
+Tests are in that module. XLSB shares the XLSX path but no crafted XLSB was
+run. Real workbooks past these limits are now refused.
+
+### U-S7 Redaction and carried files
+
+An unmarked page's form XObject kept its `/Ref` entry, and with it the embedded
+file it named, so an attachment (possibly the unredacted original) survived in
+the output. `/OPI` and `/PtData` survived too. These, `/EF`, and file
+specification objects are now dropped. Test:
+`redaction_drops_files_and_data_carried_by_kept_drawings`.
+
+A second, independent check used pypdf 7.4.0 and pdftoppm on a hand-built file
+with an incremental update, an object stream, attachments, annotations and
+pop-ups, a hidden annotation, XMP, Info, outlines, names, structure text, page
+labels, script, thumbnail, piece info, a shared image and a hidden layer: after
+the fix every stream of the output was decompressed and none of the planted
+strings was found. Not removed, by design: whatever an unmarked page draws.
+Fonts kept for unmarked pages may still list characters also used on marked
+ones.
+
+### U-S8 Worker memory ceiling
+
+The `filewirl` program now counts its allocations and stops with a
+`resource_limit` error past 8 GB (`crates/core/src/memory.rs`). Measured other
+cases: a PDF whose content stream inflates to 3 GB renders at a 3.3 GB peak in
+39 s; oversized PNG, SVG `use` expansion, huge PDF page sizes and a 1 GB DOCX
+part were already refused. When the ceiling is hit the process exits at once,
+so a `.filewirl-*` staging file or folder can be left in the destination, as
+after a crash. Studio's own process has no ceiling; it does its parsing in the
+worker.
 
 ## Checked and held
 
@@ -85,3 +131,16 @@ reader and was not done here. Found by reading `calamine` 0.39.0
 
 No new network code, telemetry or logging was found in the engine, CLI or
 Studio. The offline claim in S-17 still rests on the `cargo deny` bans.
+
+## Follow-up (17 December 2026)
+
+* Added dependencies `ebur128` 0.1.11 (MIT), `dasp_frame` and `dasp_sample`
+  0.11.0, `bitflags` 1.3.2 and `quick-xml` 0.42.0 (already used by calamine;
+  MIT or MIT/Apache-2.0). Notices list them. `cargo audit --deny warnings` and
+  `cargo deny check` pass for the engine and Studio locks. Studio's new dev
+  dependencies (`tauri` test feature, `lopdf`) add no new licence.
+* Cancelling `pdf images` midway removed its staging folder. Outputs are
+  committed exclusively; no replacing path was found.
+* Visual signature placement, checked with pdftoppm on cropped pages turned 0,
+  90, 180 and 270 degrees: within one pixel. Merge and split kept all form
+  fields and values, read with pypdf. qpdf was not available.

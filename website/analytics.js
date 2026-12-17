@@ -7,8 +7,8 @@
 // open tab. Cookies Google may have set on other domains are not ours to read.
 // Consent Mode v2: the tag is only loaded after Accept (basic mode), and all
 // four signals are set first; the three advertising ones are always denied.
-// One banner for every visitor: a static site has no trustworthy signal for the
-// visitor's country, so consent is asked everywhere rather than guessed.
+// One banner for every visitor: the site does not look up the country, so it
+// never loads Google without a yes. See docs/upgrade/analytics-verification.md.
 // Events (one per action, never two for one click):
 //   page_view (with content_group; address without query or fragment, except utm_*)
 //   download_click {placement}      a link to the Download page

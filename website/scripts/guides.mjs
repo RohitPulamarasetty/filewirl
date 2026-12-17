@@ -38,7 +38,7 @@ ${shell.header}
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <a href="/features#guides">Guides</a> / <span aria-current="page">${escape(guide.link)}</span></nav>
           <h1 id="guide-title">${escape(guide.heading)}</h1>
           <p class="lede">${escape(guide.lede)}</p>
-          <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <span class="muted">Free and open source. No account.</span></p>
+          <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <span class="muted">Free and open source. Works offline. No account. No upload.</span></p>
         </div>
       </section>
       <section class="section" aria-label="At a glance">

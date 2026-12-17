@@ -882,6 +882,10 @@
        "Nothing. It is open source under Apache-2.0, with no account, daily limit or watermark added by Filewirl."
       ],
       [
+       "Is Filewirl safe to use?",
+       "The source code is public and files stay on your computer. The preview installers are not signed with a paid Apple or Microsoft certificate, so compare the SHA-256 checksum of any file you download yourself."
+      ],
+      [
        "How many tools are there?",
        "{toolCount} tools in the app's registry. The Features page lists each one."
       ],
@@ -946,7 +950,7 @@
    "title": "Filewirl Changelog: published preview releases",
    "description": "What changed in each published Filewirl preview release, with links to the installers, checksums and full notes on GitHub.",
    "heading": "Changelog",
-   "lede": "Published releases only. Each is a preview for testing.",
+   "lede": "Release notes for published versions; the latest version is {version}. Each is a preview for testing.",
    "type": "WebPage",
    "sections": [
     {
