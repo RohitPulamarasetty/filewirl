@@ -4,6 +4,21 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Upgrade planned for 1.1.0
+
+Added:
+- Sign and add to PDF (a visual signature, never a certificate one), Fill PDF form, Redact PDF (marked pages become pictures), Headers and footers, Image watermark, Resize pages.
+- Compress PDF to a size, Add audio to video, Remove media metadata.
+- Image size targets for AVIF, loudness normalisation, video speed, folder totals and largest files in File information.
+
+Changed:
+- Every Studio settings screen uses one shared set of controls.
+
+Fixed:
+- Merging, splitting and extracting PDF pages dropped bookmarks, form fields, tags and internal links; they are kept, and anything still left out is listed.
+- Indenting deeply nested JSON could run for minutes; archive conversion had no total size limit; a converter writing many errors could hang a job; sparse files in TAR archives were dropped.
+- Wirl on Windows and Linux lost a selection made while an action was running.
+
 ### Fixed
 - Typing in the preview zoom box while the picture's fit size changed (a layout change, such as switching to Side by side) no longer has your digits added to a stale number: typing 175 could become 59175 and show 800. The box now keeps what you type while it has focus.
 - The top bar of Studio is nearly opaque, so a heading scrolled under it no longer shows through the breadcrumb where the blur is not drawn (seen in the packaged Windows view).
