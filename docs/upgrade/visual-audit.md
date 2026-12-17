@@ -11,13 +11,20 @@ previews, progress, a disk-full failure and a saved result. Sizes are the two in
 
 - Breadcrumb wrapped onto two lines and the see-through top bar let headings show
   behind it at the smallest window (fixed).
+- At the smallest window a long file name ran past the edge of the list and a
+  long category name overlapped the breadcrumb arrow (fixed).
+- Some labels touched their dropdown ("Image size", "Palette size") (fixed).
+- WebKit (the engine of the macOS app) drew no focus ring on natively drawn
+  inputs and buttons, such as the page-number box on PDF tools and the preview
+  page arrows (fixed).
 - The tool list could not be scrolled from the keyboard while work ran (fixed).
 - Success is reached with Enter on the run button; search and option lists close
   with Escape and give focus back; every Tab stop is visibly marked. Slider focus
   is drawn on the thumb, which the script cannot read.
 - Drop handling: hover, leave, failure and accepted files were sent over the same
-  channel messages the native side uses. Animation, Verify a file and Make QR
-  codes take files from the chooser only.
+  channel messages the native side uses. Animation, Verify a file and the typed-text
+  start cards of Make QR codes and Make barcodes are not covered by the drop
+  check (the typed cards do show that dropped files are accepted).
 
 ## Per tool
 
@@ -101,9 +108,15 @@ previews, progress, a disk-full failure and a saved result. Sizes are the two in
 | Rename files (`batch-rename`) | File picker above the preview had no spacing; long previews are capped; result names have a tooltip; failures are scrolled into view (fixed). Choosing PDFs or pictures jumped to the Data and text family and left the breadcrumb as "Choose…" (fixed) |
 | File information (`file-report`) | File picker above the preview had no spacing; long previews are capped; result names have a tooltip; failures are scrolled into view (fixed). Choosing PDFs or pictures jumped to the Data and text family and left the breadcrumb as "Choose…" (fixed) |
 | Split a file (`file-split`) | File picker above the preview had no spacing; long previews are capped; result names have a tooltip; failures are scrolled into view (fixed). Button said only "Split" / "Clean"; now names what it acts on (fixed). Choosing PDFs or pictures jumped to the Data and text family and left the breadcrumb as "Choose…" (fixed) |
-| Make QR codes (`qr-create`) | File picker above the preview had no spacing; long previews are capped; result names have a tooltip; failures are scrolled into view (fixed). Own start screen: type text, or choose a list of lines (no change) |
+| Make QR codes (`qr-create`) | File picker above the preview had no spacing; long previews are capped; result names have a tooltip; failures are scrolled into view (fixed). Own start screen: nothing showed while files hovered, the text box was narrow and the save buttons sat below the default window (fixed) |
 | Read QR codes (`qr-read`) | File picker above the preview had no spacing; long previews are capped; result names have a tooltip; failures are scrolled into view (fixed) |
 | Join file parts (`file-join`) | File picker above the preview had no spacing; long previews are capped; result names have a tooltip; failures are scrolled into view (fixed) |
+| Make barcodes (`barcode-create`) | Start card: narrow text box, barcode type jammed against its label, save buttons below the default window; full-width fields and a shorter card now (fixed). Long barcode names were cut off in the settings panel; the list is now below its label (fixed). "Size" before choosing and "Width" after; "Width" in both (fixed) |
+| Read barcodes (`barcode-read`) | No change needed |
+| Convert subtitles (`subtitle-convert`) | No change needed |
+| Extract subtitles (`subtitle-extract`) | No change needed |
+| Add subtitles to video (`subtitle-add`) | No change needed. The long name is shortened in the breadcrumb at the smallest window |
+| Repair PDF (`pdf-repair`) | Button said only "Repair"; now "Repair PDF" (fixed) |
 
 ## Not verified
 
@@ -116,5 +129,4 @@ previews, progress, a disk-full failure and a saved result. Sizes are the two in
   read loaded at the default size; dark, smallest-window, progress, failure and
   success states were read for a sample of each screen type, and otherwise rest on
   the automated checks.
-- WINDOWSNOTE
-- Tools added after this audit.
+- WebKit here is Playwright's build, not the WebView2 or macOS web view that ships.

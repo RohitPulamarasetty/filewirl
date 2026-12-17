@@ -94,6 +94,8 @@ async function keyboard(page, where) {
   let repeats = 0;
   for (let i = 0; i < 90; i++) {
     await page.keyboard.press(engine === "webkit" ? "Alt+Tab" : "Tab");
+    // WebKit scrolls to the newly focused control a moment after the key.
+    if (engine === "webkit") await page.waitForTimeout(60);
     const at = await page.evaluate(() => {
       const el = document.activeElement;
       if (!el || el === document.body) return null;

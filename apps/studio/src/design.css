@@ -109,8 +109,11 @@ body {
 ::selection {
   background: color-mix(in srgb, var(--fw-accent) 35%, transparent);
 }
+/* WebKit draws no box-shadow on natively drawn inputs and buttons, so the ring
+   is an outline too; the two cover the same band where both are drawn. */
 .studio :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: none;
+  outline: 2px solid var(--fw-accent);
+  outline-offset: 2px;
   box-shadow: var(--ring);
 }
 h1 {
@@ -4133,6 +4136,7 @@ h1[tabindex="-1"]:focus,
 /* A label and its dropdown share a row only when both fit; otherwise the
    dropdown moves under the label instead of touching it. */
 .studio .input-row {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
@@ -4308,10 +4312,12 @@ body.panel-resizing * {
   .studio .workbench .file-list { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; max-height: 190px; overflow-y: auto; }
   .studio .workbench .file-list .section-title { flex: 1 1 120px; margin: 0; }
   .studio .workbench .file-list .file-batch-actions { flex-direction: row; margin: 0; }
-  .studio .workbench .file-list .file-row { flex: 1 1 100%; }
+  .studio .workbench .file-list .file-row { flex: 1 1 100%; min-width: 0; }
+  .studio .workbench .file-list .file-row .file-item { min-width: 0; overflow: hidden; }
+  .studio .workbench .file-list .file-item :is(span, strong, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .studio .breadcrumb { flex-wrap: nowrap; }
   .studio .breadcrumb > * { min-width: 0; white-space: nowrap; }
-  .studio .breadcrumb > svg { flex: none; }
+  .studio .breadcrumb > svg, .studio .breadcrumb > .crumb { flex: none; }
 }
 /* Room for the top bar when a message is scrolled to. */
 .studio .error { scroll-margin-block: 84px 16px; }
