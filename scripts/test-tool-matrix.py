@@ -170,6 +170,16 @@ def fixtures(folder):
         FIX[fmt] = folder / f"notes.txt.{fmt}"
         FIX[fmt].write_bytes(pack(b"Hello world.\n"))
 
+    cue = "00:00:00.250 --> 00:00:01.800"
+    for fmt, words in [
+        ("srt", "1\n" + cue.replace(".", ",") + "\nHello world.\n"),
+        ("vtt", "WEBVTT\n\n" + cue + "\nHello world.\n"),
+        ("ass", "[Script Info]\nScriptType: v4.00+\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.25,0:00:01.80,Default,,0,0,0,,Hello world.\n"),
+    ]:
+        FIX[fmt] = folder / f"words.{fmt}"
+        FIX[fmt].write_text(words, encoding="utf-8")
+    FIX["ssa"] = folder / "words.ssa"
+    shutil.copy(FIX["ass"], FIX["ssa"])
     FIX["wav"] = folder / "sample.wav"
     with wave.open(str(FIX["wav"]), "wb") as w:
         w.setnchannels(1)
@@ -214,6 +224,7 @@ TO = {
     "archive-create": "zip", "archive-convert": "zip", "audio-convert": "wav", "audio-merge": "wav",
     "audio-split": "wav", "video-convert": "webm", "video-split": "webm", "video-merge": "webm",
     "video-frames": "jpg", "video-audio": "wav", "pdf-text": "txt", "qr-create": "png", "qr-read": "txt",
+    "barcode-create": "png", "barcode-read": "txt", "subtitle-convert": "vtt", "subtitle-extract": "srt", "subtitle-add": "mkv",
 }
 PAIRS = {"csv-merge", "sheet-merge", "document-merge", "audio-merge", "video-merge", "duplicates", "file-compare"}
 
@@ -241,6 +252,19 @@ def run_one(name, fmt, work):
         big.write_bytes(bytes(range(256)) * 20)
         tool("file-split", [big], parts, {"part_bytes": 2048})
         inputs = sorted(p for p in parts.rglob("*") if p.is_file() and p.suffix[1:].isdigit())
+    if name == "barcode-read":
+        code = build(work, "barcode-create", [], {"text": "hello", "symbology": "code128"}, "png")
+        inputs = [work / f"code.{'jpg' if fmt in ('jpg', 'jpeg') else fmt}"]
+        Image.open(code).convert("RGB").save(inputs[0])
+    # One video and one subtitle file, whichever of the two is under test.
+    if name == "subtitle-add":
+        subtitle = fmt in ("srt", "vtt", "ass", "ssa")
+        inputs = [FIX["webm"], source] if subtitle else [source, FIX["srt"]]
+        out = work / "result"
+        out.mkdir()
+        return tool(name, inputs, out, to="mkv")
+    if name == "subtitle-extract":
+        inputs = [build(work, "subtitle-add", [source, FIX["srt"]], {}, fmt)]
     if name == "qr-read":
         code = build(work, "qr-create", [FIX["txt"]], {"text": "hello"}, "png")
         folder = code if code.is_dir() else code.parent
@@ -284,13 +308,15 @@ def main():
             # Pictures and page tools have their own commands and tests.
             if args.only and name != args.only:
                 continue
-            if name == "checksum" or (name.startswith("pdf-") and name not in ("pdf-text", "pdf-crop")):
+            if name == "checksum" or (name.startswith("pdf-") and name not in ("pdf-text", "pdf-crop", "pdf-repair")):
                 continue
             formats = entry["input_formats"]
             if formats == ["any_regular_file"]:
                 formats = ["txt", "png"]
             for fmt in formats:
-                if fmt in NO_FIXTURE or fmt not in FIX:
+                # The bundled engine can't write MP4 subtitle tracks, so there's no sample.
+                unmade = name == "subtitle-extract" and fmt not in ("mkv", "webm")
+                if unmade or fmt in NO_FIXTURE or fmt not in FIX:
                     skipped.append(f"{name}:{fmt}")
                     continue
                 with tempfile.TemporaryDirectory(dir=folder) as work:

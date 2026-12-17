@@ -735,7 +735,12 @@ fn seconds(path: &Path) -> (f64, filewirl_core::files::MediaPreview) {
 
 fn check_tool(name: &str, args: &Value, done: &Value, output: &Path) {
     let options = &args["options"];
-    let bytes = std::fs::read(output).unwrap();
+    // A list of barcodes is saved as a folder.
+    let bytes = if output.is_dir() {
+        Vec::new()
+    } else {
+        std::fs::read(output).unwrap()
+    };
     let has = |needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
     match args["tool"].as_str().unwrap() {
         "media-strip" => {
@@ -783,8 +788,67 @@ fn check_tool(name: &str, args: &Value, done: &Value, output: &Path) {
             let length = seconds(output).0;
             assert!((length - 2. / speed).abs() < 0.25, "{name}: {length}");
         }
+        "barcode-create" => {
+            // A typed code is one picture; a list is a folder of them.
+            let codes = if output.is_dir() {
+                std::fs::read_dir(output)
+                    .unwrap()
+                    .map(|f| f.unwrap().path())
+                    .collect()
+            } else {
+                vec![output.to_owned()]
+            };
+            for code in codes {
+                let read = text_of("barcode-read", &[&code], json!({}));
+                assert!(
+                    read.contains("4006381333931") || read.contains("5901234123457"),
+                    "{name}: {read}"
+                );
+            }
+        }
+        "barcode-read" => {
+            let read = String::from_utf8(bytes).unwrap();
+            assert!(read.contains("4006381333931"), "{name}: {read}");
+        }
+        "subtitle-convert" => {
+            let written = String::from_utf8(bytes).unwrap();
+            assert!(written.starts_with("WEBVTT"), "{name}: {written}");
+            assert!(written.contains("00:00:01.750 -->"), "{name}: {written}");
+        }
+        "subtitle-extract" => {
+            let written = String::from_utf8(bytes).unwrap();
+            assert!(written.contains("Second line"), "{name}: {written}");
+        }
+        "subtitle-add" => {
+            let written = text_of("subtitle-extract", &[output], json!({}));
+            assert!(written.contains("Second line"), "{name}: {written}");
+        }
+        "pdf-repair" => assert_eq!(geometry(output, None).pages.len(), 3, "{name}"),
         other => panic!("{name}: unchecked tool {other}"),
     }
+}
+
+const SUBTITLES: &str = "1\n00:00:00,250 --> 00:00:00,900\nFirst line\n\n\
+                         2\n00:00:01,000 --> 00:00:01,800\nSecond line\n";
+
+/// Runs one tool straight through the engine and returns its first output.
+fn made(tool: &str, inputs: &[&Path], options: Value, folder: &Path) -> PathBuf {
+    let request = FileToolRequest {
+        protocol: 1,
+        operation: "file_tool".into(),
+        tool: tool.into(),
+        inputs: inputs.iter().map(|p| p.to_path_buf()).collect(),
+        output_dir: Some(folder.to_owned()),
+        options: serde_json::from_value(options).unwrap(),
+        roots: Vec::new(),
+    };
+    let done = runner::run_file_tool(&request, &ActiveJob::default(), |_, _, _| {}).unwrap();
+    done.outputs[0].path.clone()
+}
+
+fn text_of(tool: &str, inputs: &[&Path], options: Value) -> String {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::read_to_string(made(tool, inputs, options, folder.path())).unwrap()
 }
 
 #[test]
@@ -831,6 +895,35 @@ fn every_screen_request_runs_and_writes_what_was_asked() {
                 "mp3" => tagged_mp3(&path),
                 "pdf" => sample(&path),
                 "webm" => webm(&path),
+                "txt" => std::fs::write(&path, "400638133393\n590123412345\n").unwrap(),
+                "srt" => std::fs::write(&path, SUBTITLES).unwrap(),
+                "png" => {
+                    let folder = tempfile::tempdir().unwrap();
+                    let code = made(
+                        "barcode-create",
+                        &[],
+                        json!({"symbology": "ean13", "text": "400638133393"}),
+                        folder.path(),
+                    );
+                    std::fs::copy(code, &path).unwrap();
+                }
+                // A video that already carries a subtitle track.
+                "mkv" => {
+                    let folder = tempfile::tempdir().unwrap();
+                    let (video, words) = (
+                        folder.path().join("plain.webm"),
+                        folder.path().join("words.srt"),
+                    );
+                    webm(&video);
+                    std::fs::write(&words, SUBTITLES).unwrap();
+                    let out = made(
+                        "subtitle-add",
+                        &[&video, &words],
+                        json!({"to": "mkv"}),
+                        folder.path(),
+                    );
+                    std::fs::copy(out, &path).unwrap();
+                }
                 other => panic!("no sample for {other}"),
             }
         }

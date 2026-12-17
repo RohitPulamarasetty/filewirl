@@ -17,6 +17,11 @@ Evidence names:
 | every-tool | `scripts/check-every-tool.mjs` | 81 tools, three widths, Chromium and WebKit |
 | new-tools UI | `scripts/check-new-tools.mjs` | Chromium and WebKit; the native side is replaced by doubles |
 
+The six rows for barcodes, subtitles and PDF repair were added by hand on
+2026-12-17 and are not part of the counts above. Their sweep, tool-matrix,
+limit and subtitle settings rows are written but were not run here (the Python
+media libraries were not available).
+
 The Studio host's PDF commands have unit tests (`cargo test` for
 `apps/studio/src-tauri`); no run drove them from the real window.
 
@@ -103,3 +108,9 @@ The Studio host's PDF commands have unit tests (`cargo test` for
 | `qr-create` | existing | txt, csv, md | png, svg | 1 of 1 rows | sweep: pass; large input: pass | output read back; damaged input: n/a | not suggested | opens (Chromium, WebKit) | engine run (arm64); app not run | not run | not run |  | sweep, every-tool, settings, tool matrix, limits | passed on macOS engine |
 | `qr-read` | existing | png, jpeg, jpg, webp, heic, heif +4 | txt, csv, json | 1 of 1 rows | sweep: pass; large input: pass | output read back; damaged input: pass | not suggested | opens (Chromium, WebKit) | engine run (arm64); app not run | not run | not run |  | sweep, every-tool, settings, tool matrix, limits | passed on macOS engine |
 | `file-join` | existing | any file | not listed in registry | 1 of 1 rows | sweep: pass; large input: pass | output read back; damaged input: n/a | not suggested | opens (Chromium, WebKit) | engine run (arm64); app not run | not run | not run |  | sweep, every-tool, settings, tool matrix, limits | passed on macOS engine |
+| `barcode-create` | new | txt, csv, md, typed text | png, svg | 1 of 1 rows | Rust tests (own EAN-13 reader); contract test | read back before saving; Apple Vision decoded samples | not suggested | opens (Chromium, WebKit); screen driven with doubles | engine run (arm64); app not run | not run | not run | Camera and printed codes not tested | every-tool, new-tools UI, cargo test | passed on macOS engine |
+| `barcode-read` | new | png, jpeg, webp, heic +6 | txt, csv, json | 1 of 1 rows | Rust tests; contract test | damaged input: refused | not suggested | opens (Chromium, WebKit); screen driven with doubles | engine run (arm64); app not run | not run | not run | Sharp, straight pictures only tested | every-tool, new-tools UI, cargo test | passed on macOS engine |
+| `subtitle-convert` | new | srt, vtt, ass, ssa | srt, vtt, ass | not run | Rust tests; contract test | damaged input: refused | not suggested | opens (Chromium, WebKit); screen driven with doubles | engine run (arm64); app not run | not run | not run | ASS styling kept only for ASS to ASS | every-tool, new-tools UI, cargo test | passed on macOS engine |
+| `subtitle-extract` | new | mkv, webm, mp4, mov, m4v | srt, vtt, ass | not run | Rust test with the media engine; contract test | damaged input: refused | not suggested | opens (Chromium, WebKit); screen driven with doubles | engine run (arm64); app not run | not run | not run | Bundled engine cannot read MP4 text tracks | every-tool, new-tools UI, cargo test | passed on macOS engine |
+| `subtitle-add` | new | video + srt, vtt, ass, ssa | mkv, webm (mp4, mov with FFmpeg) | not run | Rust test with the media engine; contract test | streams and cue count re-read | not suggested | opens (Chromium, WebKit); screen driven with doubles | engine run (arm64); app not run | not run | not run | No burn-in | every-tool, new-tools UI, cargo test | passed on macOS engine |
+| `pdf-repair` | new | pdf | pdf | 1 of 1 rows | Rust tests; contract test | pages re-read with lopdf and hayro; PDFKit on samples | not suggested | opens (Chromium, WebKit); screen driven with doubles | engine run (arm64); app not run | not run | not run | No corpus of real damaged files | every-tool, new-tools UI, cargo test | passed on macOS engine |

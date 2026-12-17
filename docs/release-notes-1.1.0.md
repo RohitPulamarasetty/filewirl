@@ -15,6 +15,12 @@
 | Compress PDF to a size | Make a PDF fit a size limit, lowering picture quality if needed, or say that it cannot. |
 | Add audio to video | Replace a video's sound or mix in music, without re-encoding the picture. |
 | Remove media metadata | Save copies of audio and video without tags, location and other details. |
+| Make barcodes | Code 128, Code 39, EAN, UPC-A, ITF, Data Matrix and PDF417 as PNG or SVG, from typed text or a list. |
+| Read barcodes | Find barcodes in photos and screenshots and save their numbers or text. |
+| Convert subtitles | Change SRT, VTT and ASS files, or move their timing. |
+| Extract subtitles | Save a video's text subtitle tracks. Picture subtitles can't be read. |
+| Add subtitles to video | Put subtitle files into MKV or WebM without re-encoding. |
+| Repair PDF | Rebuild a damaged PDF and save the pages that can still be read. Lost data can't be brought back. |
 
 ### Also new
 

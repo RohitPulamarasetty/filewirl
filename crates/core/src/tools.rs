@@ -683,6 +683,54 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "qr code qrcode read scan decode photo screenshot barcode",
         ),
         (
+            "barcode-create",
+            "Make barcodes",
+            "Turn a number or text into a barcode: EAN, UPC, Code 128, Data Matrix and more.",
+            "Utilities",
+            "barcode",
+            "barcode generate make create ean ean13 ean8 upc code128 code39 itf data matrix pdf417 label",
+        ),
+        (
+            "barcode-read",
+            "Read barcodes",
+            "Find barcodes in photos and screenshots and save their numbers or text.",
+            "Utilities",
+            "barcode",
+            "barcode read scan decode photo screenshot ean upc code128 code39 data matrix pdf417",
+        ),
+        (
+            "subtitle-convert",
+            "Convert subtitles",
+            "Change SRT, VTT and ASS subtitle files, or move their timing.",
+            "Video",
+            "subtitles",
+            "subtitle subtitles captions srt vtt webvtt ass ssa convert shift timing sync delay",
+        ),
+        (
+            "subtitle-extract",
+            "Extract subtitles",
+            "Save a video's subtitle tracks as SRT, VTT or ASS files.",
+            "Video",
+            "subtitles",
+            "subtitle subtitles captions extract rip save from video mkv srt",
+        ),
+        (
+            "subtitle-add",
+            "Add subtitles to video",
+            "Put subtitle files into a video, without re-encoding it.",
+            "Video",
+            "subtitles",
+            "subtitle subtitles captions add embed soft mux video mkv srt",
+        ),
+        (
+            "pdf-repair",
+            "Repair PDF",
+            "Rebuild a damaged PDF and save the pages that can still be read.",
+            "Documents",
+            "pdf",
+            "repair fix recover damaged corrupt broken pdf will not open",
+        ),
+        (
             "file-join",
             "Join file parts",
             "Put numbered parts (.001, .002) back together and check them.",
@@ -765,9 +813,8 @@ fn categories_of(id: &str, group: &str) -> Vec<&'static str> {
     let extra: &[&'static str] = match id {
         "images-pdf" => &["pdf"],
         "pdf-images" => &["images"],
-        "document-convert" | "document-merge" | "pdf-text" | "pdf-crop" | "pdf-target-size" => {
-            &["pdf"]
-        }
+        "document-convert" | "document-merge" | "pdf-text" | "pdf-crop" | "pdf-target-size"
+        | "pdf-repair" => &["pdf"],
         "office-media" => &["presentations", "spreadsheets"],
         "slides-convert" => &["documents"],
         "ebook-convert" => &[],
@@ -843,7 +890,7 @@ mod tests {
             }
             for (category, family) in [
                 ("audio", ["audio-", "video-a"]),
-                ("video", ["video-", "video-"]),
+                ("video", ["video-", "subtitle-"]),
                 ("archives", ["archive-", "archive-"]),
             ] {
                 if tool.categories.contains(&category) {

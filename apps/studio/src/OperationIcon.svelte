@@ -39,6 +39,8 @@
     data: "#9333ea",
     archive: "#a16207",
     qr: "#1f2937",
+    barcode: "#1f2937",
+    subtitles: "#7c3aed",
     duplicates: "#4f46e5",
     rename: "#ca8a04",
     workflow: "#7c3aed",
@@ -228,6 +230,12 @@
       <rect x="5.2" y="5" width="13.6" height="14" rx="2" fill="#fff" fill-opacity=".3" stroke="none" />
       <path d="M12 5.4v2m0 1.4v2m0 1.4v2" stroke-width="2.2" />
       <rect x="10.4" y="14.4" width="3.2" height="3.6" rx=".8" fill="#fff" stroke="none" />
+    {:else if kind === "barcode"}
+      <path d="M5.6 6.5v11M10 6.5v11M15.4 6.5v11M18.4 6.5v11" stroke-width="1.3" />
+      <path d="M7.8 6.5v11M12.8 6.5v11" stroke-width="2.4" />
+    {:else if kind === "subtitles"}
+      <rect x="4.6" y="6" width="14.8" height="12" rx="2.2" />
+      <path d="M7.4 14.6h3.4M13 14.6h3.6M7.4 11.8h6.2" stroke-width="1.6" />
     {:else if kind === "qr"}
       <rect x="5" y="5" width="5.6" height="5.6" rx="1" stroke-width="1.6" />
       <rect x="13.4" y="5" width="5.6" height="5.6" rx="1" stroke-width="1.6" />

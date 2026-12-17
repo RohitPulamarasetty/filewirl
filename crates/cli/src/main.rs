@@ -1158,10 +1158,9 @@ fn run_tool(
 ) -> ExitCode {
     if list {
         // Image and PDF tools have their own commands.
-        for t in filewirl_core::tool_capabilities()
-            .into_iter()
-            .filter(|t| !matches!(t.category, "images" | "pdf") && t.id != "checksum")
-        {
+        for t in filewirl_core::tool_capabilities().into_iter().filter(|t| {
+            !matches!(t.category, "images" | "pdf") && t.id != "checksum" || t.id == "pdf-repair"
+        }) {
             let to = if t.output_formats.is_empty() {
                 String::new()
             } else {

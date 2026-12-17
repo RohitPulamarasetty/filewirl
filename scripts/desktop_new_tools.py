@@ -111,7 +111,82 @@ def encode(path, video=None, audio=None, seconds=2, metadata=None):
             container.mux(sound.encode(None))
 
 
+# EAN-13 written and read here, so a barcode is never checked only by the code
+# that drew it.
+EAN_LEFT = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"]
+EAN_RIGHT = ["".join("1" if bit == "0" else "0" for bit in code) for code in EAN_LEFT]
+EAN_EVEN = [code[::-1] for code in EAN_RIGHT]
+EAN_PARITY = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG", "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"]
+EAN = "4006381333931"
+
+
+def barcode(path):
+    from PIL import Image
+
+    digits = [int(d) for d in EAN]
+    left = "".join((EAN_LEFT if side == "L" else EAN_EVEN)[d] for side, d in zip(EAN_PARITY[digits[0]], digits[1:7]))
+    modules = "0" * 11 + "101" + left + "01010" + "".join(EAN_RIGHT[d] for d in digits[7:]) + "101" + "0" * 11
+    image = Image.new("L", (len(modules), 1), 255)
+    image.putdata([0 if bit == "1" else 255 for bit in modules])
+    image.resize((len(modules) * 6, 300), Image.Resampling.NEAREST).save(path)
+
+
+def read_barcode(path):
+    from PIL import Image
+
+    image = Image.open(path).convert("L")
+    dark = [image.getpixel((x, image.height // 3)) < 128 for x in range(image.width)]
+    first, last = dark.index(True), len(dark) - 1 - dark[::-1].index(True)
+    unit = (last - first + 1) / 95
+    modules = "".join("1" if dark[int(first + (i + 0.5) * unit)] else "0" for i in range(95))
+    sides, digits = "", ""
+    for i in range(6):
+        code = modules[3 + 7 * i : 10 + 7 * i]
+        side, table = ("L", EAN_LEFT) if code in EAN_LEFT else ("G", EAN_EVEN)
+        sides, digits = sides + side, digits + str(table.index(code))
+    digits += "".join(str(EAN_RIGHT.index(modules[50 + 7 * i : 57 + 7 * i])) for i in range(6))
+    return str(EAN_PARITY.index(sides)) + digits
+
+
+SUBTITLES = "1\n00:00:00,250 --> 00:00:00,900\nFirst line\n\n2\n00:00:01,000 --> 00:00:01,800\nSecond line\n"
+
+
+def words(path):
+    path.write_text(SUBTITLES, encoding="utf-8")
+
+
+def subtitled(path):
+    """A video that already carries one subtitle track."""
+    import av
+
+    with tempfile.TemporaryDirectory() as folder:
+        video, text = Path(folder) / "plain.webm", Path(folder) / "words.srt"
+        encode(video, video="libvpx-vp9", audio="libopus")
+        words(text)
+        with av.open(str(video)) as pictures, av.open(str(text)) as lines, av.open(str(path), "w") as out:
+            made = {}
+            for source in (*pictures.streams, *lines.streams):
+                made[source] = out.add_stream_from_template(source)
+            for box in (pictures, lines):
+                for packet in box.demux():
+                    if packet.dts is not None:
+                        packet.stream = made[packet.stream]
+                        out.mux(packet)
+
+
+def cut_off(path):
+    """A PDF whose index was lost."""
+    document(path)
+    whole = path.read_bytes()
+    path.write_bytes(whole[: whole.rindex(b"xref")])
+
+
 FIXTURES = {
+    "codes.txt": lambda path: path.write_text(EAN[:12] + "\n", encoding="utf-8"),
+    "bars.png": barcode,
+    "words.srt": words,
+    "subbed.mkv": subtitled,
+    "cut.pdf": cut_off,
     "agreement.pdf": document,
     "appendix.pdf": document,
     "photo.pdf": lambda path: document(path, photo=True),
@@ -262,6 +337,14 @@ def bookmarks_off(screen):
     screen.toggle("Keep bookmarks")
 
 
+def barcode_type(screen):
+    screen.choose("Barcode type", "ean13")
+
+
+def as_vtt(screen):
+    screen.choose("Save as", "vtt")
+
+
 # Checking what was saved --------------------------------------------------------
 
 
@@ -366,6 +449,36 @@ def check_bookmarks_off(path):
     assert not pdf(path, 6).outline, "bookmarks were kept"
 
 
+def check_barcode(path):
+    assert read_barcode(path) == EAN, read_barcode(path)
+
+
+def check_barcode_text(path):
+    assert EAN in path.read_text("utf-8"), path.read_text("utf-8")
+
+
+def check_subtitles(path):
+    text = path.read_text("utf-8-sig")
+    assert "First line" in text and "Second line" in text, text
+
+
+def check_vtt(path):
+    assert path.read_text("utf-8-sig").startswith("WEBVTT")
+    check_subtitles(path)
+
+
+def check_added(path):
+    import av
+
+    with av.open(str(path)) as container:
+        track = container.streams.subtitles[0]
+        assert sum(1 for p in container.demux(track) if p.size) == 2
+
+
+def check_repair(path):
+    assert "Secret3" in pdf(path).pages[2].extract_text()
+
+
 # tool, input files, what to do, the new file's ending, how to check it
 JOBS = [
     ("pdf-sign", ["agreement.pdf"], sign, ".pdf", check_sign),
@@ -381,6 +494,12 @@ JOBS = [
     ("video-add-audio", ["quiet.wav", "clip.webm"], add_audio, ".webm", check_add_audio),
     ("audio-convert", ["quiet.wav"], loudness, "", check_loudness),
     ("video-convert", ["clip.webm"], speed, ".webm", check_speed),
+    ("barcode-create", ["codes.txt"], barcode_type, ".png", check_barcode),
+    ("barcode-read", ["bars.png"], None, ".txt", check_barcode_text),
+    ("subtitle-convert", ["words.srt"], as_vtt, ".vtt", check_vtt),
+    ("subtitle-extract", ["subbed.mkv"], None, ".srt", check_subtitles),
+    ("subtitle-add", ["clip.webm", "words.srt"], None, ".webm", check_added),
+    ("pdf-repair", ["cut.pdf"], None, ".pdf", check_repair),
 ]
 # Buttons that ask before they save.
 CONFIRM = {"pdf-redact": "Redact and save"}
