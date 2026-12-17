@@ -121,7 +121,9 @@ try {
     assert.equal(await v.page.evaluate(() => typeof window.gtag), "undefined");
     assert.equal(await v.page.evaluate(() => document.cookie), "");
     // Ignoring the banner and navigating on still sends nothing.
-    await v.page.goto(on.base + "/download", { waitUntil: "networkidle" });
+    // The page preselects the visitor's own system, and choosing the selected one is no change.
+    // The address fixes the starting system so the result does not depend on the test machine.
+    await v.page.goto(on.base + "/download#macos", { waitUntil: "networkidle" });
     assert.deepEqual(v.google, []);
     // 3. Decline.
     await v.page.getByRole("button", { name: "No thanks" }).click();
@@ -297,7 +299,9 @@ try {
     assert.deepEqual(await since(() => v.page.locator('.site-header .nav-links a[href="/docs"]').click()), [["nav_click", { area: "header", target: "/docs" }]]);
     assert.deepEqual(await since(() => v.page.locator(".site-header .nav-cta").click()), [["download_click", { placement: "header" }]]);
     assert.deepEqual(await since(() => v.page.locator('.site-footer a[href$="/filewirl/releases"]').click()), [["release_link_click", {}]]);
-    await v.page.goto(on.base + "/download", { waitUntil: "networkidle" });
+    // The page preselects the visitor's own system, and choosing the selected one is no change.
+    // The address fixes the starting system so the result does not depend on the test machine.
+    await v.page.goto(on.base + "/download#macos", { waitUntil: "networkidle" });
     await hold();
     assert.deepEqual(await events(), [], "a new page starts with no events");
     assert.deepEqual(await since(() => v.page.locator('input[name="platform"][value="linux"]').check()), [["os_select", { os: "linux" }]]);
