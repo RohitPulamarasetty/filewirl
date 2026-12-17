@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { intoView } from "./intoView";
   import SliderField from "./SliderField.svelte";
   import Toggle from "./controls/Toggle.svelte";
   import Segmented from "./controls/Segmented.svelte";
@@ -1244,7 +1245,7 @@
       {#if takesFolders}<button class="choose secondary" onclick={() => chooseFolder(true)} disabled={busy || choosing}>+ Add folder</button>{/if}
     </div>{/if}
   </section>
-  {#if error}<div class="error" role="alert">{error}</div>{/if}
+  {#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
   {#each notices as notice}<div class="error" role="alert">{notice}</div>{/each}
   {#if setAside.length}
     <div class="set-aside" role="status">
@@ -1777,7 +1778,7 @@
             {:else}
               <ul class="files-results">
                 {#each saved.outputs.slice(0, 50) as output (output.id)}
-                  <li><span>{output.name}</span><button onclick={() => access("open_result", output.id)}>Open</button><button onclick={() => access("reveal_result", output.id)}>Show</button></li>
+                  <li><span title={output.name}>{output.name}</span><button onclick={() => access("open_result", output.id)}>Open</button><button onclick={() => access("reveal_result", output.id)}>Show</button></li>
                 {/each}
               </ul>
               {#if saved.outputs.length > 50}<p class="help">And {saved.outputs.length - 50} more, saved in the same place.</p>{/if}

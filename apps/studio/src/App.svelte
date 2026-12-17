@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { intoView } from "./intoView";
   import SliderField from "./SliderField.svelte";
   import DropStart from "./DropStart.svelte";
   import PresetChoice from "./PresetChoice.svelte";
@@ -2417,7 +2418,7 @@
             </div>
           </div>
         </section>
-        {#if error}<div role="alert" class="error">{error}</div>{/if}
+        {#if error}<div role="alert" use:intoView class="error">{error}</div>{/if}
         <section class="home-section" aria-labelledby="home-popular">
           <h2 id="home-popular">Popular tools</h2>
           <div class="home-tools">
@@ -2544,6 +2545,8 @@
         </section>
       </div>
     {/if}
+    <!-- Combine, Split and Images to PDF share the image chooser and drops; their failures show here. -->
+    {#if error && (imagePdf || combineImages || splitImage)}<div role="alert" use:intoView class="error">{error}</div>{/if}
     {#if pdfOpened || imagePdf}<div hidden={!imagePdf}><ImagesPdfWorkspace {files} hovering={dropState === "hover"} onchoose={(append=false)=>choose(append)} onclear={clear} onsaved={(saved)=>recordHistory({operation:"images-pdf",title:"Images to PDF",files:files.length,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy} smoke={pdfSmoke}/></div>{/if}
     {#if combineOpened || combineImages}<div hidden={!combineImages}><CombineWorkspace {files} hovering={dropState === "hover"} active={combineImages} request={combinePreset} onchoose={(append=false)=>choose(append)} onclear={clear} onsaved={(saved)=>recordHistory({operation:"combine",title:"Combine images",files:saved.images,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:saved.width,height:saved.height}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
     {#if splitOpened || splitImage}<div hidden={!splitImage}><SplitWorkspace {files} hovering={dropState === "hover"} active={splitImage} preset={splitPreset} onchoose={()=>choose(false)} onclear={clear} onsaved={(saved,file)=>recordHistory({operation:"split",title:"Split image",files:1,failed:0,cancelled:false,input_formats:[file.info.format],input_bytes:file.info.bytes??0,outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
@@ -2588,7 +2591,7 @@
           <button class="selection-remove" aria-label={`Remove ${file.name} from the selection`} title="Remove from selection (the file stays on your computer)" onclick={()=>removeFile(file.id)} disabled={busy||choosing}>×</button>
         </li>{/each}
       </ul>{/if}
-      {#if error}<div role="alert" class="error">{error}</div>{/if}
+      {#if error}<div role="alert" use:intoView class="error">{error}</div>{/if}
       {#if !activity&&(waitingPdfs||waitingFiles||skippedNote)&&!home}<div class="selection-groups" role="status">
           {#if waitingFiles}<p><OperationIcon kind="document" size={22}/><span>{waitingFiles === 1 ? "1 other file" : `${waitingFiles} other files`} from the same selection {waitingFiles === 1 ? "is" : "are"} ready in the file tools.</span><button class="secondary" onclick={openFiles} disabled={busy||utilityBusy||choosing}>Open {waitingFiles === 1 ? "file" : "files"}</button></p>{/if}
           {#if waitingPdfs}<p><OperationIcon kind="pdf" size={22}/><span>{waitingPdfs === 1 ? "1 PDF" : `${waitingPdfs} PDFs`} from the same selection {waitingPdfs === 1 ? "is" : "are"} ready in PDF tools.</span><button class="secondary" onclick={()=>activateImageTool("pdf-organize")} disabled={busy||utilityBusy||choosing}>Open {waitingPdfs === 1 ? "PDF" : "PDFs"}</button></p>{/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { intoView } from "./intoView";
   import SliderField from "./SliderField.svelte";
   import { imageInputs } from "./files";
   import { isMac } from "./interfaceScale";
@@ -258,5 +259,5 @@
     </section>
   </div>
 {/if}
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}
 <p class="sr-only" role="status" aria-live="polite">{status}</p>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { intoView } from "./intoView";
   import Stepper from "./controls/Stepper.svelte";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
@@ -314,7 +315,7 @@
       </section>
     </div>
   {/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}
   <p role="status" aria-live="polite">{status}</p>
   {#if saved.length}<section aria-label="Extracted frames">
       <h2>Saved frames</h2>

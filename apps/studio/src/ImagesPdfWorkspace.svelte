@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { intoView } from "./intoView";
   import { imageInputs } from "./files";
   import { isMac } from "./interfaceScale";
   import { formatBytes } from "./pdfPages";
@@ -121,5 +122,5 @@
     </section>
   </div>
 {/if}
-{#if error}<p class="error" role="alert">{error}</p>{/if}<p class="pdf-status" role="status" aria-live="polite">{status}</p>
+{#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}<p class="pdf-status" role="status" aria-live="polite">{status}</p>
 {#if busy&&["reading","encoding"].includes(stage)&&total>0}<progress class="pdf-progress" value={completed} max={total} aria-label="Images prepared"></progress>{/if}

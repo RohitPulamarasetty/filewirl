@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { intoView } from "./intoView";
   import SliderField from "./SliderField.svelte";
   import Toggle from "./controls/Toggle.svelte";
   import Segmented from "./controls/Segmented.svelte";
@@ -1025,7 +1026,7 @@
     </button>
   </div>{/if}
 </section>
-{#if error}<div class="error" role="alert">{error}</div>{/if}
+{#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
 {#each notices as notice}<div class="error" role="alert">{notice}</div>{/each}
 {#each locked as entry (entry.id)}
   <form class="pdf-locked" onsubmit={(e) => { e.preventDefault(); void unlock(entry); }}>

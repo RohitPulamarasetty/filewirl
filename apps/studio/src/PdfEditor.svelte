@@ -3,6 +3,7 @@
   page shown at a time; the original is never changed.
 -->
 <script lang="ts">
+  import { intoView } from "./intoView";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { onMount, tick } from "svelte";
   import PageStage, { type StageBox } from "./PageStage.svelte";
@@ -475,7 +476,7 @@
     <h2 class="inspector-title">Settings</h2>
     <button class="text-link" onclick={onreset} disabled={busy}>Reset</button>
   </div>
-  {#if error}<div class="error" role="alert">{error}</div>{/if}
+  {#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
   {#if info?.digitally_signed}<div class="edit-warning" role="alert">This PDF has a digital signature. Saving a changed copy means that signature will no longer verify.</div>{/if}
   {#if info?.xfa === "only"}<div class="edit-warning" role="alert">This is an XFA form, which only some Adobe software can show or fill. Filewirl can't edit it.</div>{/if}
   {#if info?.xfa === "hybrid" && mode === "pdf-fill"}<div class="edit-warning">This form also carries an XFA copy. Filling removes that copy and keeps the ordinary fields.</div>{/if}

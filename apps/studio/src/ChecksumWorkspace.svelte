@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { intoView } from "./intoView";
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   let { busy = $bindable(false), smoke = false } = $props<{
@@ -153,7 +154,7 @@
     {choosing ? "Opening chooser…" : "+ Choose files"}
   </button>
 </section>
-{#if error}<div class="error" role="alert">{error}</div>{/if}
+{#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
 <section class="checksum-workspace" aria-label="SHA-256 workspace">
   <div class="checksum-intro">
     <span class="hash-mark" aria-hidden="true">#</span>
