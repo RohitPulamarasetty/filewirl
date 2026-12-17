@@ -24,15 +24,12 @@ Scope: `Wirl.svelte`, `wirl.ts`, `crates/core/src/wirl.rs`, the desktop host
 - Hand-off keeps order and routes by tool (`hand_off_routes_by_tool_and_keeps_order`).
   The macOS wheel asks for resize, crop and compress settings in its own dialogs.
 
-## Seen in the macOS code, not changed
+## macOS items, changed 17 December
 
-Nobody ran the AppKit wheel for this audit, so these need confirming first.
-
-- A Finder Service request made while Wirl is processing is ignored without a
-  message (`present` returns when busy). The progress panel is the only sign.
-- A locked PDF appears to end in an error alert, where the Windows and Linux
-  wheel offers **Unlock…** in Studio.
-- Several PDFs offer Merge but not Organise, unlike the shared rules.
+The three items seen here (a request while busy was ignored, a locked PDF ended
+in an alert, several PDFs had no Organise) are fixed; see U-E5 to U-E7 in
+[engineering-audit.md](engineering-audit.md). Nobody has run the AppKit wheel by
+hand.
 
 ## Verified
 
@@ -46,4 +43,4 @@ Nobody ran the AppKit wheel for this audit, so these need confirming first.
 - Any native window on any system: the reload after a running action, placement,
   focus, notifications, Explorer, Finder or file-manager entries.
 - The ignored end-to-end test that runs every quick action through the worker.
-- Swift code was neither built nor run.
+- The Swift app was compiled and its model tests run; its windows were not.
