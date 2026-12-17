@@ -1682,6 +1682,7 @@ dependencies = [
  "moxcms",
  "pulldown-cmark",
  "qrcode",
+ "quick-xml 0.42.0",
  "ravif",
  "resvg",
  "roxmltree",
