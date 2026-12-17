@@ -1,5 +1,7 @@
 # Installing Filewirl
 
+These steps are for the published release, Filewirl 0.7.0.
+
 Download the file for your system from the [download page](https://filewirl.app/download) or the [latest release](https://github.com/RohitPulamarasetty/filewirl/releases). Check it against `SHA256SUMS.txt` if you like.
 
 | System | Steps |

@@ -8,7 +8,7 @@
       "title": "Compress Images Offline — Free JPEG, PNG, WebP",
       "description": "Make photos smaller on your own computer. Choose a quality or a file-size limit, run a whole folder at once and keep every original.",
       "heading": "Compress images without uploading them",
-      "lede": "Shrink a photo to fit an email, a form or a website, without sending it anywhere.",
+      "lede": "Reduce the size of one photo or a whole batch to fit an email, a form or a website, without sending it anywhere.",
       "facts": [
         ["Opens", "JPEG, PNG, WebP, TIFF, BMP, GIF, ICO, SVG, AVIF, JPEG XL, JPEG 2000, and HEIC on macOS"],
         ["Controls", "Quality for JPEG, WebP and AVIF; a size limit for JPEG and lossy WebP; compression level for PNG"],
@@ -16,7 +16,7 @@
       ],
       "steps": [
         "Drop one photo or many into Filewirl and choose Compress.",
-        "Pick a quality, or type the largest size each file may be.",
+        "Pick a quality, or type the largest size each file may be, for example 200 KB.",
         "Save. The smaller copies appear beside the originals."
       ],
       "details": [
@@ -103,7 +103,7 @@
       "title": "Batch Image Resizer — Resize Photos Offline for Free",
       "description": "Resize one photo or hundreds by percentage or exact dimensions while keeping proportions. Works offline on macOS, Windows and Linux.",
       "heading": "Resize photos in one go",
-      "lede": "Fit pictures to a profile slot, a web page or a print order without opening an editor.",
+      "lede": "Batch resize pictures to fit a profile slot, a web page or a print order without opening an editor.",
       "facts": [
         ["Opens", "The same image formats as Convert"],
         ["Controls", "A percentage, or width and height, with proportions kept"],
@@ -137,7 +137,7 @@
       "title": "Remove EXIF and GPS Data from Photos — Offline",
       "description": "See what a photo records about you, including GPS location, and save a clean copy without it. Nothing is uploaded.",
       "heading": "Remove location and camera data from photos",
-      "lede": "A picture can say where you live. Check before you share it.",
+      "lede": "A picture can say where you live. Check, and strip it before you share.",
       "facts": [
         ["Shows", "EXIF details such as camera, date and GPS position"],
         ["Does", "Saves new copies without that information"],
@@ -160,7 +160,8 @@
         ["Can it clean PDFs too?", "Yes. The PDF properties tool edits or removes a document's title, author and other details."],
         ["Is metadata removed when I just convert or resize?", "Yes. Every copy Filewirl saves drops EXIF and XMP unless you tick a keep option, so a plain conversion also removes location."],
         ["How can I check the new copy?", "Add the saved copy to Filewirl and open its Metadata panel. It lists the EXIF fields it finds, or tells you none were found."],
-        ["Can I keep the copyright but drop the location?", "Yes. Tick only Keep artist, copyright and description. Camera details, dates and GPS data are then left out of the new copy."]
+        ["Can I keep the copyright but drop the location?", "Yes. Tick only Keep artist, copyright and description. Camera details, dates and GPS data are then left out of the new copy."],
+        ["Can I remove the location from iPhone photos on a computer?", "Yes. Copy the photos to your computer and save new copies without metadata. JPEG photos work on every system; HEIC photos open on a Mac only."]
       ],
       "related": ["convert-images", "heic-to-jpg", "protect-pdf", "blur-and-redact-photos"]
     },
@@ -239,7 +240,7 @@
       "title": "Split PDF Offline — Extract Pages Without Uploading",
       "description": "Split a PDF into single pages, fixed-size parts or chosen ranges, or pull out just the pages you need. Runs on your computer.",
       "heading": "Split a PDF or take pages out of it",
-      "lede": "Send only the pages someone needs, not the whole file.",
+      "lede": "Send only the pages someone needs: split into single pages, groups or ranges.",
       "facts": [
         ["Opens", "PDF, including protected files when you know the password"],
         ["Saves", "Every page, every few pages, or one file per range"],
@@ -275,7 +276,7 @@
       "title": "Compress PDF Offline — Reduce PDF Size for Free",
       "description": "Reduce a PDF's size on your computer by repacking it or re-saving its pictures at the level you choose. No upload and no watermark.",
       "heading": "Make a PDF smaller",
-      "lede": "Get a scanned document under an email or portal limit.",
+      "lede": "Reduce the size of a scanned document to get it under an email or portal limit.",
       "facts": [
         ["Lossless", "Repacks the file without touching pictures"],
         ["Picture levels", "High (up to 3000 px), balanced (2000 px) or small (1400 px)"],
@@ -537,7 +538,7 @@
       "title": "Remove a PDF Password Offline — Unlock with Your Password",
       "description": "Save a copy of a password-protected PDF that opens without a password, using the password you know. Done on your computer, never uploaded.",
       "heading": "Remove the password from a PDF you can open",
-      "lede": "Stop typing the same password every time you open a statement, contract or report you are allowed to read.",
+      "lede": "Decrypt a statement, contract or report you are allowed to read, using the password you already know.",
       "facts": [
         ["Needs", "The password that opens the file. Filewirl does not guess, crack or bypass passwords"],
         ["Saves", "A new PDF with the word unlocked added to its name; the protected original is not touched"],
@@ -695,7 +696,7 @@
       "title": "Blur or Pixelate Faces, Plates and Text in Photos Offline",
       "description": "Draw over faces, number plates or text in a photo and blur, pixelate or black it out for good. Hidden pixels are replaced; nothing is uploaded.",
       "heading": "Blur or hide parts of a photo",
-      "lede": "Hide a face, a number plate, an address or a name before a picture is shared.",
+      "lede": "Hide a face, a number plate, an address or a name before a photo or screenshot is shared.",
       "facts": [
         ["Styles", "Pixelate, blur or solid black"],
         ["Controls", "Strength from 10 to 100 for pixelate and blur, up to 64 areas on each image"],
@@ -820,7 +821,7 @@
       "title": "EPUB to PDF, Word and Text Converter — Offline",
       "description": "Convert an EPUB e-book to PDF, Word, OpenDocument, HTML, Markdown, RTF or text on your computer. No upload. DRM-protected books are refused.",
       "heading": "Convert an EPUB e-book on your computer",
-      "lede": "Read, print or edit a book you own in a format your other programs open.",
+      "lede": "Read, print or edit an ebook you own in a format your other programs open.",
       "facts": [
         ["Opens", "EPUB"],
         ["Saves", "PDF, Word (DOCX), OpenDocument (ODT), HTML, Markdown, RTF and plain text"],
@@ -980,7 +981,7 @@
       "title": "Verify a File Checksum Offline — SHA-256, SHA-512, MD5",
       "description": "Calculate a file's SHA-256 and compare it with the published value, or check files against a .sha256, .md5 or SHA256SUMS list. Offline.",
       "heading": "Check that a download is the one it should be",
-      "lede": "Confirm that a file arrived intact and matches the checksum its publisher gave you.",
+      "lede": "Check a file’s hash to confirm it arrived intact and matches the checksum its publisher gave you.",
       "facts": [
         ["Verify a file", "Calculates SHA-256 and compares it with the checksum you paste"],
         ["Checksum lists", "Saves SHA-256, SHA-512, SHA-1 or MD5 for many files, and checks files against a .sha256, .md5 or SHA256SUMS list"],

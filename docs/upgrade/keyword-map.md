@@ -4,6 +4,10 @@
 
 Priority: P1 core job or decision page, P2 useful, P3 narrow. `website/scripts/claims-check.mjs` checks that queries are unique, that there are at least 200 and that every target exists. Terms that need a missing feature (OCR, RAR, HEIC on Windows, phone app) are only used where the page says the feature is missing.
 
+## Content check (2026-12-17)
+
+Every query was compared by script with the visible text of `main` on its target page (details opened, header and footer left out): each topical word, with plain synonyms, must appear. 59 queries had a missing word at first, mostly "offline", "upload" and "converter". The task-page button line, a few ledes, one FAQ answer on `/faq` and one on `/remove-photo-metadata` were changed. No page was added and no query was remapped. The words still not matched literally are answered in other words ("without" by "No upload", "page x of y" by "Page 3 of 12", "safe" by the new question, "200kb" by "200 KB"). A sample of pages (compress, resize, ZIP, QR, video, metadata, split, redaction) was also read. This shows the pages answer the queries; it says nothing about ranking.
+
 | Query | Intent | Target | Role | Content requirement | Priority | Volume |
 | --- | --- | --- | --- | --- | --- | --- |
 | offline file converter | Commercial | / | primary | Say offline, free, open source; real screenshots; platforms | P1 | not measured |

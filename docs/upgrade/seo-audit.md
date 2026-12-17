@@ -31,3 +31,7 @@ No Search Console or keyword-tool data; no Rich Results Test or schema.org valid
 1. Verify `filewirl.app` in Google Search Console (`GOOGLE_SITE_VERIFICATION` or DNS) and submit `https://filewirl.app/sitemap.xml`; same in Bing Webmaster Tools.
 2. Run the Rich Results Test on `/`, `/merge-pdf` and `/filewirl-vs-ilovepdf` after deployment.
 3. Re-read competitor sources periodically and update the check date in `website/pages.json`.
+
+## Rechecked 2026-12-17
+
+Canonicals, sitemap, robots, JSON-LD, icons and internal links pass on the rebuilt site; external links answer (see [website-improvements.md](website-improvements.md)). Keyword targets were checked against page text ([keyword-map.md](keyword-map.md)).
