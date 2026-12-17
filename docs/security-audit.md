@@ -316,6 +316,11 @@ The site and Studio use `style-src 'self' 'unsafe-inline'`. Scripts are
 `object-src 'none'`, `base-uri` and `form-action` are locked, and
 `frame-ancestors 'none'`. Inline styles can only change appearance. Accepted.
 
+**chrono (17 December 2026, RUSTSEC-2026-0543, unmaintained).** Comes from `rxing` 0.9.4, used by the barcode
+tools, and from Tauri. It is an informational notice with no patched release, not a vulnerability. `rxing`
+uses it for result timestamps and for calendar values in decoded text. Accepted and listed in both
+`audit.toml` files; revisit when `rxing` or Tauri drops it.
+
 ## Checked and held (verified)
 
 ### Tauri capabilities, CSP and IPC

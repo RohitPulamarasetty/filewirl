@@ -19,4 +19,7 @@ ignore = [
   "RUSTSEC-2024-0449", # unsafe-libyaml, via serde_yaml_ng (YAML convert tool)
   "RUSTSEC-2026-0192", # ttf-parser: bundled watermark fonts only
   "RUSTSEC-2026-0206", # rustybuzz: bundled watermark fonts only
+  # chrono, via rxing 0.9.4 (barcode tools): result timestamps and calendar
+  # values only; no dates from a user's file are trusted. Also in Tauri's tree.
+  "RUSTSEC-2026-0543",
 ]
