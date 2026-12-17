@@ -201,8 +201,7 @@ Bug reports, ideas, code, documentation, accessibility, performance and testing 
 
 The source is ahead of the published installers. Nothing here is in a download:
 
-- [1.0.0](docs/release-notes-1.0.0.md), a draft that is not published.
-- [1.1.0](docs/release-notes-1.1.0.md), in development.
+- [1.0.0](docs/release-notes-1.0.0.md), with 87 tools.
 
 ## Where it's going
 
