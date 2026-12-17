@@ -3,6 +3,12 @@
 //! order, namespaces, comments and mixed content.
 use crate::Error;
 
+/// Indented output grows with the square of the nesting depth, so a small file
+/// of brackets could ask for tens of gigabytes. Both limits are far beyond any
+/// real document; minifying has neither problem and is not limited.
+const MAX_PRETTY_DEPTH: usize = 1000;
+const MAX_PRETTY_BYTES: usize = 512 * 1024 * 1024;
+
 pub(crate) fn json(text: &str, pretty: bool, indent: usize) -> Result<String, Error> {
     // Checks the syntax without converting any number.
     serde_json::from_str::<serde::de::IgnoredAny>(text)
@@ -18,6 +24,12 @@ pub(crate) fn json(text: &str, pretty: bool, indent: usize) -> Result<String, Er
         }
     };
     while let Some(c) = chars.next() {
+        if pretty && (depth > MAX_PRETTY_DEPTH || out.len() > MAX_PRETTY_BYTES) {
+            return Err(Error::InvalidInput(
+                "This JSON is nested too deeply to indent safely. Turn off pretty printing to minify it."
+                    .into(),
+            ));
+        }
         match c {
             '"' => {
                 out.push(c);
@@ -225,6 +237,15 @@ mod tests {
             source.replace("{ }", "{}").replace("[ ]", "[]")
         );
         assert!(json("{\"a\":}", true, 2).is_err());
+    }
+    #[test]
+    fn deeply_nested_json_is_not_indented_into_gigabytes() {
+        let deep = "[".repeat(100_000) + &"]".repeat(100_000);
+        assert!(matches!(json(&deep, true, 2), Err(Error::InvalidInput(_))));
+        // Minifying grows nothing, so depth does not matter there.
+        assert_eq!(json(&deep, false, 2).unwrap(), deep);
+        let ordinary = "[".repeat(200) + &"]".repeat(200);
+        assert!(json(&ordinary, true, 2).is_ok());
     }
     #[test]
     fn long_numbers_are_noticed() {

@@ -1375,7 +1375,11 @@ fn percent_decode(text: &str) -> String {
     while i < bytes.len() {
         if bytes[i] == b'%'
             && i + 2 < bytes.len()
-            && let Ok(v) = u8::from_str_radix(&text[i + 1..i + 3], 16)
+            // Bytes, not `text`: a multi-byte letter may follow the `%`.
+            && bytes[i + 1].is_ascii_hexdigit()
+            && bytes[i + 2].is_ascii_hexdigit()
+            && let Ok(digits) = std::str::from_utf8(&bytes[i + 1..i + 3])
+            && let Ok(v) = u8::from_str_radix(digits, 16)
         {
             out.push(v);
             i += 3;
@@ -1385,6 +1389,17 @@ fn percent_decode(text: &str) -> String {
         i += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod percent_tests {
+    #[test]
+    fn a_percent_before_a_multibyte_letter_is_kept() {
+        assert_eq!(super::percent_decode("a%20b.png"), "a b.png");
+        for odd in ["%a\u{e9}.png", "%\u{20ac}", "100%", "%+5x"] {
+            assert_eq!(super::percent_decode(odd), odd);
+        }
+    }
 }
 
 // Writers ---------------------------------------------------------------------

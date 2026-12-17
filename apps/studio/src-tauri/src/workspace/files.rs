@@ -82,7 +82,7 @@ pub(super) fn file_selection(state: State<'_, Workspace>) -> Vec<OpenFile> {
 }
 
 /// Inspects each new file in the worker and adds it to the set.
-async fn add_files(
+pub(super) async fn add_files(
     state: &Workspace,
     paths: Vec<PathBuf>,
     append: bool,
@@ -710,8 +710,8 @@ pub(super) fn serve_media(
 
 /// Runs one file tool on the chosen files, in the order given.
 #[tauri::command]
-pub(super) async fn run_file_tool(
-    app: tauri::AppHandle,
+pub(super) async fn run_file_tool<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     state: State<'_, Workspace>,
     tool: String,
     ids: Vec<String>,
@@ -728,8 +728,9 @@ pub(super) async fn run_file_tool(
         if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
             return Err("Finish or cancel the current operation first.".into());
         }
-        // A QR code from typed text has no input, only a chosen folder.
-        let typed = tool == "qr-create" && options.text.is_some();
+        // A QR code or barcode from typed text has no input, only a chosen folder.
+        let typed =
+            matches!(tool.as_str(), "qr-create" | "barcode-create") && options.text.is_some();
         if ids.is_empty() && !typed {
             return Err("Choose at least one file.".into());
         }

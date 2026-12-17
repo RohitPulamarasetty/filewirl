@@ -7,14 +7,17 @@
 Sizes and SHA-256 values come from the release's own asset records (GitHub
 computes the digest at upload), so the download page cannot drift from what is
 actually published. install.sh and the commands in the README and install guide
-are rewritten from the same values. The release must be public: drafts have no
-stable URLs.
+are rewritten from the same values. Wording that becomes true with the release
+(scripts/release_text) is applied too. The release must be public: drafts have
+no stable URLs.
 """
 import hashlib
 import json
 import re
+import runpy
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -78,6 +81,7 @@ def sync(root=ROOT):
     for platform in data["platforms"]:
         platform["quick"]["command"] = command[platform["id"]]
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    size_table(root, data)
     fences = {"macos": "bash", "windows": "powershell", "linux": "bash"}
     for guide in GUIDES:
         file = root / guide
@@ -92,8 +96,32 @@ def sync(root=ROOT):
         file.write_text(text, encoding="utf-8")
 
 
+def size_table(root, data):
+    """The install guide's table of download sizes, between its sizes markers."""
+    file = root / "docs/installation.md"
+    text = file.read_text(encoding="utf-8")
+    artifacts = [a for p in data["platforms"] for a in p["artifacts"]]
+    version = artifacts[0]["version"]
+    rows = "\n".join(
+        f"| `{a['url'].rsplit('/', 1)[1]}` | {a['bytes']:,} | {a['bytes'] / 1e6:.1f} | {a['bytes'] / 2**20:.1f} |"
+        for a in artifacts
+    )
+    block = (
+        f"<!-- sizes:start -->\n### Download sizes (v{version})\n\n"
+        "The download page shows decimal megabytes (1 MB = 1,000,000 bytes), the unit macOS Finder and the GitHub "
+        "asset list use, and the exact byte count appears when you hover or focus the size. Sizes are the byte counts "
+        f"of the published assets (`gh release view v{version} --json assets`):\n\n"
+        "| File | Bytes | MB (1,000,000 B) | MiB (1,048,576 B) |\n| --- | --- | --- | --- |\n"
+        f"{rows}\n<!-- /sizes -->"
+    )
+    text, count = re.subn(r"<!-- sizes:start -->.*?<!-- /sizes -->", lambda _: block, text, flags=re.S)
+    if count != 1:
+        sys.exit("docs/installation.md needs one sizes block.")
+    file.write_text(text, encoding="utf-8")
+
+
 # Files that state the current version in prose, structured data or the badge.
-VERSION_FILES = ["README.md", "assets/badges/release.svg", "website/features.json", "website/llms.txt"]
+VERSION_FILES = ["README.md", "docs/installation.md", "assets/badges/release.svg", "website/features.json", "website/llms.txt"]
 
 
 def stamp_version(root, version):
@@ -109,6 +137,14 @@ def stamp_version(root, version):
         updated = pattern.sub(version, text)
         if updated != text:
             file.write_text(updated, encoding="utf-8", newline="\n")
+    for file in [root / "CHANGELOG.md", root / "docs/capability-matrix.md"]:
+        text = file.read_text(encoding="utf-8")
+        file.write_text(text.replace(f"published release is {old}", f"published release is {version}"), encoding="utf-8", newline="\n")
+
+
+def release_text(root, previous, version, released):
+    """Wording that waited for this release (scripts/release_text)."""
+    runpy.run_path(str(Path(__file__).with_name("apply-release-text.py")))["apply"](root, previous, version, released)
 
 
 def main(tag):
@@ -123,6 +159,7 @@ def main(tag):
     version = tag.removeprefix("v")
     path = ROOT / "website/downloads.json"
     data = json.loads(path.read_text())
+    previous = data["platforms"][0]["artifacts"][0]["version"]
     for platform in data["platforms"]:
         platform["artifacts"] = []
     by_id = {p["id"]: p for p in data["platforms"]}
@@ -149,6 +186,8 @@ def main(tag):
         sys.exit(f"No installer found for: {', '.join(missing)}")
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     sync()
+    released = date.fromisoformat(release["published_at"][:10])
+    release_text(ROOT, previous, version, released)
     stamp_version(ROOT, version)
     for p in data["platforms"]:
         for a in p["artifacts"]:

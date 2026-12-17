@@ -184,17 +184,17 @@ jobs:
         run: |
           DIR="$RUNNER_TEMP/release"
           ARCHIVE="$DIR/Filewirl-$RELEASE-macos.app.tar.gz"
-          {
-            echo "Draft build of Filewirl $RELEASE. Review before publishing."
-            if [[ "$NOTARIZED" != "true" ]]; then
-              echo
-              echo "This build is NOT notarized: macOS will warn on first open."
-            fi
-            if [[ "$UPDATES" != "true" ]]; then
-              echo
-              echo "This build cannot install updates itself; download new versions by hand."
-            fi
-          } > "$RUNNER_TEMP/notes.md"
+          # The release body and the update notes are the written release notes,
+          # without their "not published" status line.
+          NOTES=docs/release-notes-$RELEASE.md; [[ -f "$NOTES" ]] || NOTES=docs/release-notes-${RELEASE%%-*}.md
+          [[ -f "$NOTES" ]] || { echo "::error::Write $NOTES first."; exit 1; }
+          grep -v '^> \*\*Status:\*\*' "$NOTES" > "$RUNNER_TEMP/notes.md"
+          if [[ "$UPDATES" != "true" ]]; then
+            printf '\nThis build cannot install updates itself; download new versions by hand.\n' >> "$RUNNER_TEMP/notes.md"
+          fi
+          if [[ "$NOTARIZED" != "true" ]]; then
+            echo "::notice::The macOS build is not notarized."
+          fi
           if [[ "$UPDATES" == "true" ]]; then
             python3 scripts/make-update-feed.py --tag "v$RELEASE" --notes "$RUNNER_TEMP/notes.md" --output "$DIR/latest.json" \
               --entry darwin-aarch64 "$ARCHIVE" "$ARCHIVE.darwin-aarch64.minisig" \

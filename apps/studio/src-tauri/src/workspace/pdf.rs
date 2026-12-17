@@ -8,6 +8,8 @@ use filewirl_core::{
 };
 use std::sync::atomic::AtomicUsize;
 
+pub(super) mod edit;
+
 #[derive(Clone, Serialize)]
 pub(super) struct PdfDocument {
     id: String,
@@ -82,6 +84,8 @@ pub(super) struct PdfToolSaved {
     images: u32,
     directory: bool,
     protected: bool,
+    /// What a merge, split or extract renamed or could not carry over.
+    notes: Vec<String>,
 }
 #[derive(Clone, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
@@ -119,7 +123,7 @@ pub(super) fn pdf_selection(state: State<'_, Workspace>) -> Vec<PdfDocument> {
 
 /// Reads each new file's pages in the worker and adds it to the set. Protected
 /// files are kept aside until their password is entered.
-async fn add_pdfs(
+pub(super) async fn add_pdfs(
     state: &Workspace,
     paths: Vec<PathBuf>,
     append: bool,
@@ -444,8 +448,8 @@ fn worker_request(
 }
 
 #[tauri::command]
-pub(super) async fn save_pdf(
-    app: tauri::AppHandle,
+pub(super) async fn save_pdf<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     state: State<'_, Workspace>,
     request: PdfSaveRequest,
     progress: Channel<PdfProgress>,
@@ -505,6 +509,7 @@ pub(super) async fn save_pdf(
         images: done.images_recompressed,
         directory: done.directory,
         protected,
+        notes: done.notes,
     })
 }
 

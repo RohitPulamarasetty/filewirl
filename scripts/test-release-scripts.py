@@ -76,6 +76,13 @@ class FeedTests(unittest.TestCase):
         golden = json.loads((FIXTURES / "latest.json").read_text())
         self.assertEqual(built, golden)
 
+    def test_long_notes_are_cut_at_a_line_and_link_to_the_rest(self):
+        notes = "- a line of release notes\n" * 400
+        short = feed.build("v0.2.0", notes, [self.entry()], now=WHEN)["notes"]
+        self.assertLessEqual(len(short), 4000)
+        self.assertIn("- a line of release notes\n\nFull notes: ", short)
+        self.assertTrue(short.endswith("/releases/tag/v0.2.0"))
+
     def test_rejects_a_signature_for_another_version_or_platform(self):
         with self.assertRaisesRegex(ValueError, "signed as"):
             feed.build("v0.2.0", "", [self.entry("payload-0.1.5.sig")])

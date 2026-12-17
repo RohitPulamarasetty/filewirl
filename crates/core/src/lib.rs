@@ -24,18 +24,24 @@ mod gif;
 mod ico;
 mod image_pdf;
 mod isolate;
+pub mod memory;
 pub use isolate::isolate_decoders;
 mod metadata;
 mod naming;
 mod output;
 mod overlay;
 mod palette;
+mod pdf_carry;
+mod pdf_edit;
+mod pdf_header;
 mod pdf_images;
 mod pdf_render;
 pub mod pdf_stamp;
 mod pdf_tools;
 mod redact;
 pub use image_pdf::*;
+pub use pdf_edit::*;
+pub use pdf_header::{PdfHeaderFooter, PdfMarginText};
 pub use pdf_render::*;
 pub use pdf_stamp::{PdfPageNumbers, PdfStamp, PdfStampPosition, PdfTextWatermark};
 pub use pdf_tools::*;
@@ -259,7 +265,7 @@ pub fn capabilities() -> Vec<Capability> {
             } else {
                 vec![]
             },
-            supports_target_bytes: matches!(format, Format::Jpeg | Format::Webp),
+            supports_target_bytes: matches!(format, Format::Jpeg | Format::Webp | Format::Avif),
             target_requires_lossy: format == Format::Webp,
             animation: false,
         })

@@ -25,3 +25,7 @@ lto = "thin"
 codegen-units = 1
 strip = true
 opt-level = "s"
+
+# The loudness meter interpolates every sample; unoptimised it dominates tests.
+[profile.dev.package.ebur128]
+opt-level = 3

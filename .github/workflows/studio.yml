@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "scripts/build-media-engine.sh", "crates/**", "Cargo.*", "assets/licenses/**", "assets/fonts/**", "assets/brand/**", "website/appearance-reveal.js", "scripts/check-image-workspace.mjs", "scripts/check-home.mjs", "scripts/check-panel-resize.mjs", "scripts/check-dropdowns.mjs", "scripts/check-pdf-pages.mjs", "scripts/check-updates-ui.mjs", "scripts/check-performance-ui.mjs", "scripts/check-file-settings.mjs", "scripts/choose-option.mjs", "scripts/check-wirl.mjs", "scripts/check-combine-images.mjs", "scripts/check-split-image.mjs", "scripts/check-every-tool.mjs", "scripts/check-handed-files.mjs", "website/samples/thumbnail.png", "scripts/version.py", "scripts/make-update-feed.py", "scripts/test-release-scripts.py", "scripts/check-update-key.py", "scripts/package-update-macos.sh", "VERSION", ".github/workflows/studio.yml"]
+    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "scripts/build-media-engine.sh", "crates/**", "Cargo.*", "assets/licenses/**", "assets/fonts/**", "assets/brand/**", "website/appearance-reveal.js", "scripts/check-image-workspace.mjs", "scripts/check-home.mjs", "scripts/check-panel-resize.mjs", "scripts/check-dropdowns.mjs", "scripts/check-pdf-pages.mjs", "scripts/check-updates-ui.mjs", "scripts/check-performance-ui.mjs", "scripts/check-file-settings.mjs", "scripts/choose-option.mjs", "scripts/check-wirl.mjs", "scripts/check-combine-images.mjs", "scripts/check-split-image.mjs", "scripts/check-every-tool.mjs", "scripts/check-handed-files.mjs", "scripts/check-new-tools.mjs", "scripts/check-pdf-model.mjs", "website/samples/thumbnail.png", "scripts/version.py", "scripts/make-update-feed.py", "scripts/test-release-scripts.py", "scripts/check-update-key.py", "scripts/package-update-macos.sh", "VERSION", ".github/workflows/studio.yml"]
   pull_request:
-    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "scripts/build-media-engine.sh", "crates/**", "Cargo.*", "assets/licenses/**", "assets/fonts/**", "assets/brand/**", "website/appearance-reveal.js", "scripts/check-image-workspace.mjs", "scripts/check-home.mjs", "scripts/check-panel-resize.mjs", "scripts/check-dropdowns.mjs", "scripts/check-pdf-pages.mjs", "scripts/check-updates-ui.mjs", "scripts/check-performance-ui.mjs", "scripts/check-file-settings.mjs", "scripts/choose-option.mjs", "scripts/check-wirl.mjs", "scripts/check-combine-images.mjs", "scripts/check-split-image.mjs", "scripts/check-every-tool.mjs", "scripts/check-handed-files.mjs", "website/samples/thumbnail.png", "scripts/version.py", "scripts/make-update-feed.py", "scripts/test-release-scripts.py", "scripts/check-update-key.py", "scripts/package-update-macos.sh", "VERSION", ".github/workflows/studio.yml"]
+    paths: ["apps/studio/**", "apps/macos/**", "scripts/*macos.sh", "scripts/build-media-engine.sh", "crates/**", "Cargo.*", "assets/licenses/**", "assets/fonts/**", "assets/brand/**", "website/appearance-reveal.js", "scripts/check-image-workspace.mjs", "scripts/check-home.mjs", "scripts/check-panel-resize.mjs", "scripts/check-dropdowns.mjs", "scripts/check-pdf-pages.mjs", "scripts/check-updates-ui.mjs", "scripts/check-performance-ui.mjs", "scripts/check-file-settings.mjs", "scripts/choose-option.mjs", "scripts/check-wirl.mjs", "scripts/check-combine-images.mjs", "scripts/check-split-image.mjs", "scripts/check-every-tool.mjs", "scripts/check-handed-files.mjs", "scripts/check-new-tools.mjs", "scripts/check-pdf-model.mjs", "website/samples/thumbnail.png", "scripts/version.py", "scripts/make-update-feed.py", "scripts/test-release-scripts.py", "scripts/check-update-key.py", "scripts/package-update-macos.sh", "VERSION", ".github/workflows/studio.yml"]
 permissions:
   contents: read
 concurrency:
@@ -42,6 +42,8 @@ jobs:
       - name: Studio unit and security checks
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/filewirl-studio-target
+          # Runs what the screens send through the bundled engine (ui_contract.rs).
+          FILEWIRL_TEST_ENGINE_DIR: ${{ runner.temp }}/filewirl-desktop/Filewirl.app/Contents/MacOS
         run: |
           TAURI_CONFIG=$(python3 -c 'import json,os; print(json.dumps({"build":{"frontendDist":os.environ["RUNNER_TEMP"]+"/filewirl-desktop/studio/web"}}))')
           export TAURI_CONFIG
@@ -109,6 +111,13 @@ jobs:
         run: |
           node scripts/check-handed-files.mjs
           FILEWIRL_TEST_BROWSER=webkit node scripts/check-handed-files.mjs
+      - name: Newer tool screens and the page editor model
+        env:
+          FILEWIRL_STUDIO_WEB: ${{ runner.temp }}/filewirl-desktop/studio/web
+        run: |
+          node --experimental-strip-types scripts/check-pdf-model.mjs
+          node scripts/check-new-tools.mjs
+          FILEWIRL_TEST_BROWSER=webkit node scripts/check-new-tools.mjs
       - name: Combine and split image contracts
         env:
           FILEWIRL_STUDIO_WEB: ${{ runner.temp }}/filewirl-desktop/studio/web

@@ -25,6 +25,11 @@ mod files;
 use crate::updater::{self, Updater};
 use crate::updates::*;
 mod pdf;
+mod settings;
+// Not on Windows, where a test program that starts Tauri's mock runtime may not
+// load; the payloads and the commands reading them are the same everywhere.
+#[cfg(all(test, not(windows)))]
+mod ui_contract;
 mod wirl;
 #[cfg(not(target_os = "macos"))]
 pub(crate) use wirl::show_studio;
@@ -182,6 +187,8 @@ struct Inner {
     files: Vec<Selected>,
     watermark: Option<Selected>,
     destination: Option<Destination>,
+    /// Tokens issued for the default output folder.
+    granted: Vec<Destination>,
     utility_files: Vec<UtilityFile>,
     pdfs: Vec<pdf::PdfDocument>,
     pdf_locked: Vec<pdf::LockedPdf>,
@@ -206,8 +213,9 @@ impl Inner {
     fn output_directory(&self, id: Option<&str>) -> Result<Option<PathBuf>, String> {
         id.map(|id| {
             self.destination
-                .as_ref()
-                .filter(|folder| folder.id == id)
+                .iter()
+                .chain(&self.granted)
+                .find(|folder| folder.id == id)
                 .map(|folder| folder.directory.clone())
                 .ok_or_else(|| "This output folder selection expired. Choose it again.".into())
         })
@@ -3027,6 +3035,12 @@ pub fn start() {
                 _ => crate::performance::Performance::disabled(),
             };
             app.manage(performance);
+            app.manage(match app.path().app_data_dir() {
+                Ok(folder) if !smoke => {
+                    settings::OutputPreference::load(folder.join("output.json"))
+                }
+                _ => settings::OutputPreference::default(),
+            });
             // A smoke run neither reads nor writes the person's staged updates.
             let staged = match app.path().app_data_dir() {
                 Ok(folder) if !smoke => Updater::load(&folder.join("updates")),
@@ -3078,6 +3092,10 @@ pub fn start() {
             choose_any_files,
             choose_watermark,
             choose_output_directory,
+            settings::default_folder_get,
+            settings::default_folder_choose,
+            settings::default_folder_clear,
+            settings::temporary_clear,
             clear_selection,
             keep_images,
             run_job,
@@ -3118,6 +3136,11 @@ pub fn start() {
             pdf::save_pdf,
             pdf::unlock_pdf,
             pdf::pdf_pages,
+            pdf::edit::pdf_edit_info,
+            pdf::edit::save_pdf_edit,
+            pdf::edit::signature_list,
+            pdf::edit::signature_save,
+            pdf::edit::signature_delete,
             pdf::subscribe_pdf_drop,
             pdf::enable_pdf_drop,
             files::file_selection,

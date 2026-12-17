@@ -1,3 +1,4 @@
+import { releasedTools } from "../website/scripts/released-tools.mjs";
 import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
@@ -5,7 +6,8 @@ import assert from "node:assert/strict";
 const root = resolve(import.meta.dirname, ".."),
   web = resolve(root, "website");
 const guides = JSON.parse(await readFile(resolve(web, "guides.json"), "utf8")).guides;
-const pages = ["index.html", "features.html", "download.html", "about.html", "privacy.html", ...guides.map((g) => `${g.slug}.html`)];
+const content = JSON.parse(await readFile(resolve(web, "pages.json"), "utf8")).pages;
+const pages = ["index.html", "features.html", "download.html", "about.html", "privacy.html", ...[...guides, ...content].map((g) => `${g.slug}.html`)];
 const contents = new Map(
   await Promise.all(
     pages.map(async (page) => [
@@ -85,7 +87,13 @@ const registry = JSON.parse(
   await readFile(resolve(web, "features.json"), "utf8"),
 );
 assert.equal(registry.schema, 1);
-assert.equal(registry.categories.length, 8);
+const app = await releasedTools(root);
+assert.equal(registry.categories.length, 9);
+assert.deepEqual(
+  registry.categories.flatMap((c) => c.tools.map((t) => t.id)).sort(),
+  app.map((t) => t.id).sort(),
+  "The public tool directory must list exactly the app's tools",
+);
 const names = new Set();
 for (const category of registry.categories) {
   assert(category.name && category.summary && category.tools.length);
@@ -141,7 +149,8 @@ for (const page of ["index.html", "download.html", "about.html"]) {
   const html = await readFile(resolve(web, page), "utf8");
   assert(html.includes(`"softwareVersion":"${current}"`), `${page} names a different version than downloads.json (${current}); run scripts/make-downloads-json.py <tag>`);
 }
-assert((await readFile(resolve(web, "../README.md"), "utf8")).includes(`Filewirl ${current} is a preview`), "README.md names a different version than downloads.json");
+const status = current.startsWith("0.") ? "is a preview" : "is available";
+assert((await readFile(resolve(web, "../README.md"), "utf8")).includes(`Filewirl ${current} ${status}`), "README.md names a different version than downloads.json");
 for (const platform of listed) {
   const { heading, command } = platform.quick;
   assert.equal(heading, "Install Filewirl");

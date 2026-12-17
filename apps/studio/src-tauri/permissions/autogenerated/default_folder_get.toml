@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-default-folder-get"
+description = "Enables the default_folder_get command without any pre-configured scope."
+commands.allow = ["default_folder_get"]
+
+[[permission]]
+identifier = "deny-default-folder-get"
+description = "Denies the default_folder_get command without any pre-configured scope."
+commands.deny = ["default_folder_get"]

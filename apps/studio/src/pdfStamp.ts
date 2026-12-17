@@ -4,8 +4,6 @@
 
 /** The engine's defaults; Studio does not change them. */
 export const STAMP_MARGIN = 28;
-export const NUMBER_COLOUR = "rgb(0 0 0)";
-export const WATERMARK_COLOUR = "rgb(128 128 128)";
 /** The engine's limits. */
 export const MAX_FORMAT = 80;
 export const MAX_START = 1_000_000;

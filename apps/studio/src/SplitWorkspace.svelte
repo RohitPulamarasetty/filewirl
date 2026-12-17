@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { intoView } from "./intoView";
+  import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
   import { imageInputs } from "./files";
   import { isMac } from "./interfaceScale";
@@ -8,6 +10,9 @@
   import { untrack } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
+  import Segmented from "./controls/Segmented.svelte";
+  import Stepper from "./controls/Stepper.svelte";
+  import ColorField from "./controls/ColorField.svelte";
   import { requestPreview } from "./previewClient";
   import { tileSpan } from "./split";
 
@@ -49,7 +54,7 @@
     const { columns: c, rows: r } = preset;
     untrack(() => { mode = "grid"; columns = c; rows = r; });
   });
-  let directory = $state<{ id: string; name: string } | null>(null), saveTo = $state("originals");
+  let directory = $state<{ id: string; name: string } | null>(outputDefault.folder), saveTo = $state<string>(startDestination());
   $effect(() => {
     const value = { mode, columns, rows, tileWidth, tileHeight, format, quality, background };
     try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch { /* Remembering settings is optional. */ }
@@ -124,7 +129,7 @@
   let saved = $state<Saved | null>(null), savedSignature = $state(""), completed = $state(0), total = $state(0);
   let status = $state(""), error = $state("");
   async function folder() {
-    try { directory = await invoke("choose_output_directory"); if (directory) saveTo = "folder"; } catch (e) { error = explain(e); }
+    try { const picked = await invoke<typeof directory>("choose_output_directory"); if (picked) { directory = picked; saveTo = "folder"; } } catch (e) { error = explain(e); }
   }
   async function split() {
     if (!ready || busy || !file) return;
@@ -203,49 +208,35 @@
     <section class="combine-settings" aria-label="Split settings">
       <fieldset disabled={busy}>
         <legend class="sr-only">Split settings</legend>
-        <div class="combine-field">
-          <span>Split by</span>
-          <div class="segmented compact" role="radiogroup" aria-label="Split by">
-            {#each [["grid", "Grid"], ["size", "Tile size"]] as [value, label]}<label><input type="radio" name="split-mode" {value} checked={mode === value} onchange={() => (mode = value)} />{label}</label>{/each}
-          </div>
-        </div>
+        <Segmented label="Split by" bind:value={mode} options={[{ value: "grid", label: "Grid" }, { value: "size", label: "Tile size" }]} />
 
         {#if mode === "grid"}
           <div class="split-presets" role="group" aria-label="Common grids">
             {#each presets as [c, r, label]}<button class="text-button" aria-pressed={columns === c && rows === r} onclick={() => { columns = c; rows = r; }}>{label}</button>{/each}
           </div>
-          <div class="combine-pair">
-            <label>Columns<input type="number" min="1" max="1000" bind:value={columns} /></label>
-            <label>Rows<input type="number" min="1" max="1000" bind:value={rows} /></label>
+          <div class="field-grid">
+            <Stepper compact label="Columns" min={1} max={1000} defaultValue={2} bind:value={columns} />
+            <Stepper compact label="Rows" min={1} max={1000} defaultValue={2} bind:value={rows} />
           </div>
         {:else}
-          <div class="combine-pair">
-            <label>Tile width (px)<input type="number" min="1" max="16384" bind:value={tileWidth} /></label>
-            <label>Tile height (px)<input type="number" min="1" max="16384" bind:value={tileHeight} /></label>
+          <div class="field-grid">
+            <Stepper compact label="Tile width (px)" min={1} max={16384} defaultValue={512} bind:value={tileWidth} />
+            <Stepper compact label="Tile height (px)" min={1} max={16384} defaultValue={512} bind:value={tileHeight} />
           </div>
           <p class="help">Tiles at the right and bottom edges keep whatever is left over.</p>
         {/if}
 
-        <div class="combine-field">
-          <span>Save as</span>
-          <div class="segmented compact" role="radiogroup" aria-label="Tile format">
-            {#each [["png", "PNG"], ["jpeg", "JPEG"], ["webp", "WebP"]] as [value, label]}<label><input type="radio" name="split-format" {value} checked={format === value} onchange={() => (format = value)} />{label}</label>{/each}
-          </div>
-        </div>
+        <Segmented label="Save as" bind:value={format} options={[{ value: "png", label: "PNG" }, { value: "jpeg", label: "JPEG" }, { value: "webp", label: "WebP" }]} />
         {#if format !== "png"}<SliderField label="Quality" min={1} max={100} bind:value={quality} defaultValue={90} unit="%" />{/if}
         {#if format === "jpeg"}
-          <div class="combine-field"><span>Behind transparency</span>
-            <label class="swatch custom" title="Colour behind transparent areas" style:background={background}><input type="color" aria-label="Colour behind transparent areas" bind:value={background} /></label>
-          </div>
+          <ColorField label="Colour behind transparent areas" bind:value={background} defaultValue="#ffffff" />
         {/if}
 
         <details class="combine-advanced" bind:open={advanced}>
           <summary>Advanced settings</summary>
           <label class="combine-field">Folder name<input placeholder={`${stem}-tiles`} maxlength="200" bind:value={name} /></label>
           <p class="help">Tiles are named like {stem}-r01-c01, so they sort in reading order.</p>
-          <div class="combine-field"><span>Save to</span>
-            <ChoiceSelect label="Save to" value={saveTo} options={[{ value: "originals", label: "Beside the image" }, { value: "folder", label: directory ? directory.name : "Choose a folder…" }]} onchange={(v) => { if (v === "folder" && !directory) void folder(); else saveTo = v; }} />
-          </div>
+          <div class="input-row"><span aria-hidden="true">Save to</span><ChoiceSelect label="Save to" value={saveTo} options={[{ value: "originals", label: "Beside the image" }, { value: "folder", label: directory ? directory.name : "Choose a folder…" }]} onchange={(v) => { if (v === "folder" && !directory) void folder(); else saveTo = v; }} /></div>
           {#if saveTo === "folder" && directory}<button class="text-button" onclick={folder}>Change folder</button>{/if}
           <button class="text-button" onclick={() => { ({ mode, columns, rows, tileWidth, tileHeight, format, quality, background } = { ...defaults }); status = "Settings reset."; }}>Reset settings</button>
         </details>
@@ -269,5 +260,5 @@
     </section>
   </div>
 {/if}
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}
 <p class="sr-only" role="status" aria-live="polite">{status}</p>

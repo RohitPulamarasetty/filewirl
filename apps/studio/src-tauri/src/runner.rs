@@ -366,6 +366,28 @@ pub fn edit_pdfs(
     execute(request, job, progress)
 }
 
+pub fn inspect_pdf_edit(
+    input: &Path,
+    password: Option<&str>,
+    job: &ActiveJob,
+) -> Result<filewirl_core::PdfEditInfo, String> {
+    let request = filewirl_core::PdfEditInspectRequest {
+        protocol: 1,
+        operation: filewirl_core::PdfEditOperation::PdfEditInspect,
+        input: input.to_path_buf(),
+        password: password.map(str::to_owned),
+    };
+    execute(&request, job, |_, _, _| {})
+}
+
+pub fn edit_pdf(
+    request: &filewirl_core::PdfEditRequest,
+    job: &ActiveJob,
+    progress: impl Fn(String, Option<u64>, Option<u64>),
+) -> Result<filewirl_core::PdfEditCompleted, String> {
+    execute(request, job, progress)
+}
+
 pub fn convert(
     input: &Path,
     format: Format,

@@ -2715,6 +2715,94 @@ def _():
     return "three formats", "text"
 
 
+def cues(name="words.srt"):
+    path = fresh() / name
+    path.write_text("1\n00:00:00,250 --> 00:00:00,900\nFirst line\n\n2\n00:00:01,000 --> 00:00:01,800\nCafé line\n", encoding="utf-8")
+    return path
+
+
+def decoded_cues(path):
+    """Cue start times and words as PyAV (FFmpeg's demuxer and decoder) reads them."""
+    with av.open(str(path)) as container:
+        stream = container.streams.subtitles[0]
+        packets = [p for p in container.demux(stream) if p.pts is not None and p.size]
+        return [(round(float(p.pts * p.time_base), 2), bytes(p)) for p in packets]
+
+
+@row("barcode-create", "symbology / size / show_text / to", "code128, 1024, on, png", "ean13; 512 vs 2048; text off; svg")
+def _():
+    small = one("barcode-create", [], "png", text="FILEWIRL-1", size=512)
+    large = one("barcode-create", [], "png", text="FILEWIRL-1", size=2048)
+    assert Image.open(large).width > Image.open(small).width * 3
+    bare = one("barcode-create", [], "png", text="FILEWIRL-1", size=512, show_text=False)
+    assert Image.open(bare).height < Image.open(small).height
+    ean = one("barcode-create", [], "png", text="400638133393", symbology="ean13")
+    assert "4006381333931" in one("barcode-read", [ean], "txt").read_text()
+    assert "<svg" in one("barcode-create", [], "svg", text="hello").read_text()
+    bad("barcode-create", [], "png", text="4006381333932", symbology="ean13")
+    return "width, printed text, type and SVG measured; a wrong check digit refused", "Pillow size, barcode-read"
+
+
+@row("barcode-read", "to (txt / csv / json)", "txt", "json / csv")
+def _():
+    code = one("barcode-create", [], "png", text="hello,world", size=512)
+    assert "hello" in one("barcode-read", [code], "json").read_text() and "hello" in one("barcode-read", [code], "csv").read_text()
+    return "three formats", "text"
+
+
+@row("subtitle-convert", "to / offset / encoding", "srt, 0, detect", "vtt and ass; +1.5 s; windows-1252")
+def _():
+    shifted = decoded_cues(one("subtitle-convert", [cues()], "vtt", offset=1.5))
+    assert [t for t, _ in shifted] == [1.75, 2.5], shifted
+    assert [t for t, _ in decoded_cues(one("subtitle-convert", [cues()], "ass"))] == [0.25, 1.0]
+    old = fresh() / "old.srt"
+    old.write_bytes("1\n00:00:00,000 --> 00:00:01,000\nCafé\n".encode("cp1252"))
+    assert "Café" in one("subtitle-convert", [old], "vtt", encoding="windows-1252").read_text("utf-8")
+    bad("subtitle-convert", [cues()], "vtt", offset=-100)
+    return "times moved and read back; old encoding decoded; an offset that drops every cue refused", "PyAV packets"
+
+
+@row("subtitle-add", "to / offset / language", "mkv, 0, none", "webm; +1 s; eng", needs_media=True)
+def _():
+    video_file = make_video("plain.webm", seconds=3)
+    out = one("subtitle-add", [video_file, cues()], "webm", offset=1.0, language="eng")
+    with av.open(str(out)) as container:
+        track = container.streams.subtitles[0]
+        assert track.language == "eng" and len(container.streams.video) == 1
+    assert decoded_cues(out)[0][0] == 1.25, decoded_cues(out)
+    assert len(decoded_cues(one("subtitle-add", [video_file, cues()], "mkv"))) == 2
+    return "language tag and moved cue read back from MKV and WebM", "PyAV"
+
+
+@row("subtitle-extract", "to", "srt", "vtt / ass", needs_media=True)
+def _():
+    both = one("subtitle-add", [make_video("plain.webm", seconds=3), cues()], "mkv")
+    assert "Café line" in one("subtitle-extract", [both], "srt").read_text("utf-8")
+    assert one("subtitle-extract", [both], "vtt").read_text("utf-8").startswith("WEBVTT")
+    assert "Dialogue:" in one("subtitle-extract", [both], "ass").read_text("utf-8")
+    bad("subtitle-extract", [make_video("plain.webm", seconds=3)], "srt")
+    return "three formats; a video without subtitles refused", "text"
+
+
+@row("pdf-repair", "password", "none", "protected and damaged files")
+def _():
+    whole = make_pdf("whole.pdf", 3).read_bytes()
+    cut = fresh() / "cut.pdf"
+    cut.write_bytes(whole[: whole.rindex(b"xref")])
+    assert len(PdfReader(one("pdf-repair", [cut])).pages) == 3
+    locked = fresh() / "locked.pdf"
+    writer = PdfWriter(clone_from=make_pdf("p.pdf", 2))
+    writer.encrypt("open-me", algorithm="RC4-128")
+    writer.write(locked)
+    opened = PdfReader(one("pdf-repair", [locked], password="open-me"))
+    assert not opened.is_encrypted and len(opened.pages) == 2
+    bad("pdf-repair", [locked], password="wrong")
+    noise = fresh() / "noise.pdf"
+    noise.write_bytes(b"%PDF-1.7\nnot a pdf")
+    bad("pdf-repair", [noise])
+    return "lost index rebuilt; password opens; wrong password and noise refused", "pypdf"
+
+
 # ================================================================ ROBUSTNESS
 ALL = "(every tool)"
 
@@ -3041,6 +3129,207 @@ def _():
     assert last.get("event") == "failed" and last.get("message"), last
     return f"events {sorted(set(kinds))}; per-file progress counts {done} of 3; invalid setting ends in a failed event with a message", "worker protocol stream"
 
+
+
+# =================================================================== PDF EDITING
+def words(path, page=0):
+    return PdfReader(path).pages[page].extract_text()
+
+
+def placed(source, *items):
+    return pdf("place", [source], "--items", json.dumps(list(items)))
+
+
+def box(y=0.8):
+    return {"x": 0.1, "y": y, "width": 0.8, "height": 0.08}
+
+
+def footer(source, **options):
+    out = fresh()
+    request = {"protocol": 1, "operation": "pdf_organize", "inputs": [str(source)], "pages": [[0, 1, len(PdfReader(source).pages), 0]], "output_dir": str(out),
+               "options": {"stamp": {"header_footer": options}}}
+    done = subprocess.run([ENGINE, "worker"], input=json.dumps(request), capture_output=True, text=True, timeout=600)
+    made = sorted(out.iterdir())
+    assert made, (done.stdout + done.stderr)[-300:]
+    return made[0]
+
+
+def form_pdf():
+    from pypdf.generic import ArrayObject, DictionaryObject, NameObject, NumberObject, TextStringObject
+    writer = PdfWriter(clone_from=text_pdf("form-base.pdf", 1))
+    field = DictionaryObject({
+        NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject("/Widget"),
+        NameObject("/FT"): NameObject("/Tx"), NameObject("/T"): TextStringObject("who"),
+        NameObject("/Rect"): ArrayObject([NumberObject(n) for n in (72, 100, 300, 130)]),
+    })
+    ref = writer._add_object(field)
+    writer.pages[0][NameObject("/Annots")] = ArrayObject([ref])
+    writer._root_object[NameObject("/AcroForm")] = writer._add_object(DictionaryObject({NameObject("/Fields"): ArrayObject([ref])}))
+    target = src / "form.pdf"
+    writer.write(target)
+    return target
+
+
+@row("pdf-sign", "items (kind / page)", "nothing added", "typed text on page 2, highlight and note on page 1")
+def _():
+    d = text_pdf("sign.pdf", 2)
+    signed = placed(d, {"kind": "text", "page": 2, "rect": box(), "text": "Signed here"},
+                    {"kind": "highlight", "page": 1, "rects": [box(0.1)]}, {"kind": "note", "page": 1, "x": 0.5, "y": 0.5, "contents": "check"})
+    assert "Signed here" in words(signed, 1) and "Signed here" not in words(signed, 0)
+    kinds = sorted(a.get_object()["/Subtype"] for a in PdfReader(signed).pages[0].get("/Annots", []))
+    assert kinds == ["/Highlight", "/Text"], kinds
+    return f"text on page 2 only; page 1 annotations {kinds}", "pypdf page text and annotations"
+
+
+@row("pdf-fill", "values / flatten", "field empty, form kept", "who=Ada, then --flatten")
+def _():
+    d = form_pdf()
+    kept = PdfReader(pdf("fill", [d], "--set", "who=Ada"))
+    flat = pdf("fill", [d], "--set", "who=Ada", "--flatten")
+    assert kept.get_fields()["who"].get("/V") == "Ada"
+    assert not PdfReader(flat).get_fields() and "Ada" in words(flat)
+    bad_name = refused("pdf", "fill", d, "--set", "nobody=1")
+    return "value stored; flattened copy has no field and draws the text; unknown field refused", "pypdf fields and text; " + bad_name[:60]
+
+
+@row("pdf-redact", "areas / every-page", "nothing removed, marked pages only", "page 1 whole; then every page")
+def _():
+    d = text_pdf("red.pdf", 2)
+    one_page = pdf("redact", [d], "--area", "1:0,0,100,100")
+    every = pdf("redact", [d], "--area", "1:0,0,100,100", "--every-page")
+    assert "Word1" not in words(one_page) and "Word2" in words(one_page, 1)
+    assert not words(every, 1).strip()
+    assert b"Word1" not in one_page.read_bytes()
+    return "page 1 text gone, page 2 text kept; with every-page no text is left", "pypdf text and a search of the bytes"
+
+
+@row("pdf-redact", "dpi", "200", "100 / 300")
+def _():
+    d = text_pdf("dpi.pdf", 1)
+    widths = []
+    for dpi in (100, 300):
+        out = pdf("redact", [d], "--area", "1:0,0,10,10", "--dpi", str(dpi))
+        widths.append(PdfReader(out).pages[0].images[0].image.width)
+    greater(widths[1], widths[0], "page picture width", 2.5)
+    return f"page picture {widths[0]} px wide at 100 dpi, {widths[1]} px at 300", "pypdf image size"
+
+
+@row("pdf-header-footer", "header / footer / skip_first", "no text", "Page {n} of {total} and {file}, first page bare")
+def _():
+    d = text_pdf("hf.pdf", 3)
+    out = footer(d, header={"left": "{file}"}, footer={"center": "Page {n} of {total}"}, skip_first=True)
+    assert "Page" not in words(out, 0) and "Page 2 of 3" in words(out, 1) and d.stem in words(out, 2)
+    return "page 1 bare, page 2 reads Page 2 of 3, file name in the header", "pypdf page text"
+
+
+@row("pdf-image-watermark", "scale / opacity / pages", "50, 25, all pages", "scale 20 and 90; page 2 only")
+def _():
+    d = text_pdf("wm.pdf", 2)
+    mark = picture("mark.png", (200, 100))
+    out = pdf("image-watermark", [d], "--image", mark, "--pages", "2")
+    has = [bool(p.images) for p in PdfReader(out).pages]
+    assert has == [False, True], has
+    small = pdf("image-watermark", [d], "--image", mark, "--scale", "20", "--opacity", "100")
+    large = pdf("image-watermark", [d], "--image", mark, "--scale", "90", "--opacity", "100")
+    streams = [PdfReader(p).pages[0].get_contents().get_data() for p in (small, large)]
+    differ(streams[0], streams[1], "placement")
+    return "picture only on page 2; scale changes the placement", "pypdf images and content streams (opacity not measured here)"
+
+
+@row("pdf-resize", "size / fit / pages", "unchanged, fit", "a5 on page 2; letter with fill")
+def _():
+    d = text_pdf("size.pdf", 2)
+    out = pdf("resize", [d], "--size", "a5", "--pages", "2")
+    assert sorted(page_size(out, 1)) == [420, 595] and page_size(out, 0) == page_size(d, 0)
+    fit = pdf("resize", [d], "--size", "letter")
+    fill = pdf("resize", [d], "--size", "letter", "--fill")
+    assert sorted(page_size(fit)) == [612, 792]
+    differ(PdfReader(fit).pages[0].get_contents().get_data(), PdfReader(fill).pages[0].get_contents().get_data(), "fit and fill")
+    return "A5 on the chosen page only; Letter; fill scales differently from fit", "pypdf page boxes and content streams"
+
+
+@row("pdf-target-size", "target_bytes / min_quality", "required, 30", "100 KB; 1 KB")
+def _():
+    d = picture_pdf("goal.pdf", 1)
+    out = one("pdf-target-size", [d], target_bytes=100_000)
+    greater(d.stat().st_size, 100_000, "input size")
+    assert out.stat().st_size <= 100_000 and len(PdfReader(out).pages) == 1
+    message = bad("pdf-target-size", [d], target_bytes=1_000)
+    return f"{d.stat().st_size} B to {out.stat().st_size} B; 1 KB refused", "file size and pypdf; " + message[-60:]
+
+
+@row("pdf-merge", "bookmark_per_file / no-bookmarks", "keep existing bookmarks", "one bookmark per file; none")
+def _():
+    a_, b_ = text_pdf("first.pdf", 1), text_pdf("second.pdf", 1)
+    each = PdfReader(run("pdf", "merge", a_, b_, "--bookmark-per-file")[0])
+    none = PdfReader(run("pdf", "merge", a_, b_, "--no-bookmarks")[0])
+    titles = [o.title for o in each.outline if not isinstance(o, list)]
+    assert len(titles) >= 2 and not none.outline, (titles, none.outline)
+    return f"bookmarks {titles}; none with --no-bookmarks", "pypdf outline"
+
+
+# =================================================================== NEW MEDIA
+@row("convert", "target-size (AVIF)", "no limit", "30 KB")
+def _():
+    p = photo("avif-source.png")
+    free = convert(p, "avif")
+    held = convert(p, "avif", "--target-size", "30KB", "--allow-downscale")
+    greater(free.stat().st_size, 30_000, "unlimited size")
+    assert held.stat().st_size <= 30_000, held.stat().st_size
+    return f"{free.stat().st_size} B without a limit, {held.stat().st_size} B with 30 KB", "file size"
+
+
+@row("audio-convert", "loudness", "off", "-23 and -14 LUFS", needs_media=True)
+def _():
+    w = make_wav("level.wav", seconds=4, amplitude=1500)
+    peaks = []
+    for target in (-23, -14):
+        out = one("audio-convert", [w], "wav", loudness=target)
+        with wave.open(str(out), "rb") as f:
+            peaks.append(max(abs(v) for v in array.array("h", f.readframes(f.getnframes()))))
+    greater(peaks[1], peaks[0], "peak sample", 2.0)
+    bad("audio-convert", [w], "wav", loudness=-14, normalize=True)
+    return f"peak sample {peaks[0]} at -23, {peaks[1]} at -14; refused together with normalize", "Python wave samples (the LUFS value itself is not re-measured)"
+
+
+@row("video-convert", "speed", "1", "2 / 0.5", needs_media=True)
+def _():
+    clip = make_video("speed.webm", seconds=4)
+    fast = probe(one("video-convert", [clip], "webm", speed=2.0))["seconds"]
+    slow = probe(one("video-convert", [clip], "webm", speed=0.5))["seconds"]
+    assert abs(fast - 2) < 0.3 and abs(slow - 8) < 0.5, (fast, slow)
+    return f"2x {fast:.2f} s, 0.5x {slow:.2f} s of 4 s", "PyAV duration"
+
+
+@row("video-add-audio", "audio_mode / loop_audio", "replace, no loop", "replace with a short tone, looped or not", needs_media=True)
+def _():
+    silent = make_video("silent.webm", seconds=4, sound=False)
+    tone = make_wav("short.wav", seconds=1)
+    out = one("video-add-audio", [silent, tone], "webm")
+    info = probe(out)
+    assert info["audio"] and info["video"] and abs(info["seconds"] - 4) < 0.3, info["seconds"]
+    looped = one("video-add-audio", [silent, tone], "webm", loop_audio=True)
+    mixed = one("video-add-audio", [make_video("loud.webm", seconds=4), tone], "webm", audio_mode="mix")
+
+    def late(path):
+        with av.open(str(path)) as c:
+            return max((float(abs(f.to_ndarray()).max()) for f in c.decode(audio=0) if f.time and f.time > 2.5), default=0.0)
+
+    assert late(looped) > 10 * late(out) and late(mixed) > 10 * late(out), (late(out), late(looped), late(mixed))
+    return "4 s with sound; after 2.5 s a looped or mixed track is audible and a plain replacement is silent", "PyAV streams, duration and samples"
+
+
+@row("media-strip", "keep_title_artist", "all tags removed", "keep title and artist", needs_media=True)
+def _():
+    w = make_wav("tagged.wav", seconds=1)
+    mp3 = one("audio-convert", [w], "mp3")
+    tagged = one("audio-tags", [mp3], tags={"title": "Kept", "artist": "Someone", "album": "Private"})
+    seen = []
+    for keep in (False, True):
+        with av.open(str(one("media-strip", [tagged], keep_title_artist=keep))) as c:
+            seen.append({k for k in c.metadata if k in ("title", "artist", "album")})
+    assert seen == [set(), {"title", "artist"}], seen
+    return "no tags by default; only title and artist when kept", "PyAV metadata"
 
 # ===================================================================== REPORT
 # Rows whose setting was found accepted-but-ignored, or whose behaviour was wrong,

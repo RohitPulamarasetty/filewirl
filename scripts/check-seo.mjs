@@ -15,6 +15,7 @@ const read = (name) => readFile(join(web, name), "utf8");
 const config = JSON.parse(await read("site-config.json"));
 const origin = new URL(config.origin).origin;
 const { guides } = JSON.parse(await read("guides.json"));
+const content = JSON.parse(await read("pages.json")).pages;
 const pages = [
   ["index.html", "/"],
   ["features.html", "/features"],
@@ -22,6 +23,7 @@ const pages = [
   ["about.html", "/about"],
   ["privacy.html", "/privacy"],
   ...guides.map((g) => [`${g.slug}.html`, `/${g.slug}`]),
+  ...content.map((g) => [`${g.slug}.html`, `/${g.slug}`]),
 ];
 const plain = (html) =>
   html

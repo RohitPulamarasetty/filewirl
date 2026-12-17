@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-default-folder-choose"
+description = "Enables the default_folder_choose command without any pre-configured scope."
+commands.allow = ["default_folder_choose"]
+
+[[permission]]
+identifier = "deny-default-folder-choose"
+description = "Denies the default_folder_choose command without any pre-configured scope."
+commands.deny = ["default_folder_choose"]

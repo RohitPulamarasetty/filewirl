@@ -3,7 +3,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-const escape = (value) =>
+export const escape = (value) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export async function readGuides(source) {
@@ -38,7 +38,7 @@ ${shell.header}
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <a href="/features#guides">Guides</a> / <span aria-current="page">${escape(guide.link)}</span></nav>
           <h1 id="guide-title">${escape(guide.heading)}</h1>
           <p class="lede">${escape(guide.lede)}</p>
-          <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <span class="muted">Free and open source. No account.</span></p>
+          <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <span class="muted">Free and open source. Works offline. No account. No upload.</span></p>
         </div>
       </section>
       <section class="section" aria-label="At a glance">
@@ -99,13 +99,18 @@ function index({ groups, guides }) {
     .join("");
 }
 
-export async function writeGuides(source, output, origin) {
-  const data = await readGuides(source);
+/** Header and footer are written once, in about.html. */
+export async function readShell(source) {
   const about = await readFile(resolve(source, "about.html"), "utf8");
-  const shell = {
+  return {
     header: about.match(/ *<a class="skip-link"[\s\S]*?<\/header>/)[0].replace(/ aria-current="page"/g, ""),
     footer: about.match(/ *<footer class="site-footer">[\s\S]*?<\/footer>/)[0],
   };
+}
+
+export async function writeGuides(source, output, origin) {
+  const data = await readGuides(source);
+  const shell = await readShell(source);
   for (const guide of data.guides)
     await writeFile(resolve(output, `${guide.slug}.html`), render(guide, data.guides, shell));
   const features = resolve(output, "features.html");

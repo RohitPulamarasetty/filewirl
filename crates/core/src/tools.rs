@@ -240,7 +240,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Edit or remove the title, author and other details.",
             "PDF",
             "metadata",
-            "pdf metadata properties title author subject keywords remove privacy information",
+            "pdf metadata properties title author subject keywords remove privacy information strip",
         ),
         (
             "pdf-protect",
@@ -267,6 +267,54 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "pdf watermark stamp draft confidential text overlay mark",
         ),
         (
+            "pdf-sign",
+            "Sign and add to PDF",
+            "Draw, type or upload a signature, and add text, pictures, highlights and notes.",
+            "PDF",
+            "pdf-pages",
+            "pdf sign signature initials date fill and sign add text image picture annotate highlight underline strikeout rectangle note stamp",
+        ),
+        (
+            "pdf-fill",
+            "Fill PDF form",
+            "Fill text boxes, ticks and lists in a PDF form, and optionally flatten it.",
+            "PDF",
+            "document",
+            "pdf form fill forms fields checkbox flatten acroform application",
+        ),
+        (
+            "pdf-redact",
+            "Redact PDF",
+            "Permanently remove what is under marked areas. Marked pages become pictures.",
+            "PDF",
+            "redact",
+            "pdf redact redaction black out blackout hide censor remove sensitive private text permanently",
+        ),
+        (
+            "pdf-header-footer",
+            "Headers and footers",
+            "Add running text, page numbers or the date to the top and bottom of pages.",
+            "PDF",
+            "text",
+            "pdf header footer running title date page number margin letterhead",
+        ),
+        (
+            "pdf-image-watermark",
+            "Image watermark on PDF",
+            "Put a faint logo or picture on every page or a chosen range.",
+            "PDF",
+            "watermark",
+            "pdf image watermark logo picture stamp brand overlay",
+        ),
+        (
+            "pdf-resize",
+            "Resize PDF pages",
+            "Change pages to A4, US Letter or another size, scaling the content to suit.",
+            "PDF",
+            "resize",
+            "pdf page size resize a4 a3 a5 letter legal tabloid scale paper dimensions",
+        ),
+        (
             "pdf-text",
             "Extract PDF text",
             "Save the text in a PDF as plain text, Markdown or JSON, page by page.",
@@ -281,6 +329,14 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Documents",
             "crop",
             "pdf crop trim margins whitespace cut edges page size",
+        ),
+        (
+            "pdf-target-size",
+            "Compress PDF to a size",
+            "Make a PDF fit a size limit for email or uploads, lowering picture quality if needed.",
+            "Documents",
+            "compress",
+            "pdf compress target size limit smaller 100kb 200kb 500kb 1mb 2mb email upload reduce",
         ),
         (
             "pdf-unlock",
@@ -416,7 +472,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Pack files into a ZIP, 7Z or TAR archive, with an optional password.",
             "Archives",
             "archive",
-            "zip compress pack archive tar gz tgz create folder",
+            "zip compress pack archive tar gz tgz create folder encrypt encryption password protect lock file secure aes",
         ),
         (
             "archive-extract",
@@ -424,7 +480,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Browse ZIP, 7Z and TAR contents, then unpack everything or only what you pick.",
             "Archives",
             "folder",
-            "unzip extract unpack decompress zip tar gz tgz open archive list contents browse select files",
+            "unzip extract unpack decompress zip tar gz tgz open archive list contents browse select files decrypt unlock encrypted",
         ),
         (
             "archive-test",
@@ -448,7 +504,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Convert, trim, change speed or volume, remove silence, fade and resample audio.",
             "Audio",
             "audio",
-            "mp3 wav flac m4a aac alac aiff ogg convert audio music sound trim cut normalize volume fade sample rate mono stereo speed faster slower tempo remove silence pauses",
+            "mp3 wav flac m4a aac alac aiff ogg convert audio music sound trim cut normalize volume fade sample rate mono stereo speed faster slower tempo remove silence pauses loudness lufs normalise loudness",
         ),
         (
             "audio-merge",
@@ -480,7 +536,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Convert, compress, resize, crop, reshape, rotate or trim video, or make a GIF.",
             "Video",
             "video",
-            "mp4 mov m4v webm mkv avi gif video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut crop rotate flip frame rate bitrate aspect ratio square vertical widescreen",
+            "mp4 mov m4v webm mkv avi gif video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut crop rotate flip frame rate bitrate aspect ratio square vertical widescreen speed up slow down slow motion timelapse",
         ),
         (
             "video-split",
@@ -529,6 +585,22 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Video",
             "video",
             "mute remove audio sound from video silent soundless strip audio track mp4 mov without sound",
+        ),
+        (
+            "video-add-audio",
+            "Add audio to video",
+            "Replace a video's sound or mix in music, without re-encoding the picture.",
+            "Video",
+            "audio",
+            "add audio music soundtrack to video replace sound mix voiceover background dub",
+        ),
+        (
+            "media-strip",
+            "Remove media metadata",
+            "Save copies of audio and video without tags, location and other details.",
+            "Video",
+            "metadata",
+            "remove metadata audio video tags location gps privacy strip clean id3 mp3 mp4 mov",
         ),
         (
             "checksum",
@@ -584,7 +656,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "List types, sizes, dates and checksums; spot wrong extensions.",
             "Utilities",
             "metadata",
-            "file information info details type size date created modified extension mismatch report inspect",
+            "file information info details type size date created modified extension mismatch report inspect folder total largest biggest files disk usage",
         ),
         (
             "file-split",
@@ -609,6 +681,54 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Utilities",
             "qr",
             "qr code qrcode read scan decode photo screenshot barcode",
+        ),
+        (
+            "barcode-create",
+            "Make barcodes",
+            "Turn a number or text into a barcode: EAN, UPC, Code 128, Data Matrix and more.",
+            "Utilities",
+            "barcode",
+            "barcode generate make create ean ean13 ean8 upc code128 code39 itf data matrix pdf417 label",
+        ),
+        (
+            "barcode-read",
+            "Read barcodes",
+            "Find barcodes in photos and screenshots and save their numbers or text.",
+            "Utilities",
+            "barcode",
+            "barcode read scan decode photo screenshot ean upc code128 code39 data matrix pdf417",
+        ),
+        (
+            "subtitle-convert",
+            "Convert subtitles",
+            "Change SRT, VTT and ASS subtitle files, or move their timing.",
+            "Video",
+            "subtitles",
+            "subtitle subtitles captions srt vtt webvtt ass ssa convert shift timing sync delay",
+        ),
+        (
+            "subtitle-extract",
+            "Extract subtitles",
+            "Save a video's subtitle tracks as SRT, VTT or ASS files.",
+            "Video",
+            "subtitles",
+            "subtitle subtitles captions extract rip save from video mkv srt",
+        ),
+        (
+            "subtitle-add",
+            "Add subtitles to video",
+            "Put subtitle files into a video, without re-encoding it.",
+            "Video",
+            "subtitles",
+            "subtitle subtitles captions add embed soft mux video mkv srt",
+        ),
+        (
+            "pdf-repair",
+            "Repair PDF",
+            "Rebuild a damaged PDF and save the pages that can still be read.",
+            "Documents",
+            "pdf",
+            "repair fix recover damaged corrupt broken pdf will not open",
         ),
         (
             "file-join",
@@ -693,13 +813,14 @@ fn categories_of(id: &str, group: &str) -> Vec<&'static str> {
     let extra: &[&'static str] = match id {
         "images-pdf" => &["pdf"],
         "pdf-images" => &["images"],
-        "document-convert" | "document-merge" | "pdf-text" | "pdf-crop" => &["pdf"],
+        "document-convert" | "document-merge" | "pdf-text" | "pdf-crop" | "pdf-target-size"
+        | "pdf-repair" => &["pdf"],
         "office-media" => &["presentations", "spreadsheets"],
         "slides-convert" => &["documents"],
         "ebook-convert" => &[],
         "sheet-convert" | "sheet-edit" | "csv-merge" | "csv-split" | "csv-clean" => &["data"],
         "data-convert" => &["spreadsheets"],
-        "video-audio" => &["audio"],
+        "video-audio" | "video-add-audio" | "media-strip" => &["audio"],
         "base64" | "checksum" => &[],
         _ => &[],
     };
@@ -768,13 +889,14 @@ mod tests {
                 );
             }
             for (category, family) in [
-                ("audio", ["audio-", "video-audio"]),
-                ("video", ["video-", "video-"]),
+                ("audio", ["audio-", "video-a"]),
+                ("video", ["video-", "subtitle-"]),
                 ("archives", ["archive-", "archive-"]),
             ] {
                 if tool.categories.contains(&category) {
                     assert!(
-                        family.iter().any(|p| tool.id.starts_with(p)),
+                        family.iter().any(|p| tool.id.starts_with(p))
+                            || (tool.id == "media-strip" && category != "archives"),
                         "{} listed under {category}",
                         tool.id
                     );

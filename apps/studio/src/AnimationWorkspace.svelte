@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { intoView } from "./intoView";
+  import Stepper from "./controls/Stepper.svelte";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import { onMount, tick } from "svelte";
@@ -234,7 +236,7 @@
         {selected.info.frames.length} frames
       </p>
       <p>
-        Raw duration: {selected.info.duration_ms} ms · {selected.info
+        {+(selected.info.duration_ms / 1000).toFixed(2)} s per loop · {selected.info
           .loop_count === null
           ? "Play once"
           : selected.info.loop_count === 0
@@ -266,29 +268,17 @@
         class="animation-controls"
         aria-label="Frame extraction settings"
       >
-        <label>
-          Frame number<input
-            type="number"
-            min="1"
-            max={selected.info.frames.length}
-            step="1"
-            bind:value={frame}
-            disabled={busy}
-          />
-        </label>
-        {#if !valid}<p class="error">
-            Choose a frame from 1 to {selected.info.frames.length}.
-          </p>{/if}
+        <Stepper label="Frame number" min={1} max={selected.info.frames.length} defaultValue={1} bind:value={frame} disabled={busy} />
         {#if details}<p>
             {details.delay_ms} ms · {details.width} × {details.height} at {details.left},
             {details.top}
           </p>
           <p class="help">
-            Disposal: {details.disposal === 2
-              ? "restore background"
+            After this frame: {details.disposal === 2
+              ? "its area is cleared"
               : details.disposal === 3
-                ? "restore previous"
-                : "keep canvas"}{details.interlaced ? " · interlaced" : ""}
+                ? "the previous picture returns"
+                : "the picture stays"}{details.interlaced ? " · interlaced" : ""}
           </p>{/if}
         <button
           bind:this={previewButton}
@@ -325,7 +315,7 @@
       </section>
     </div>
   {/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}
   <p role="status" aria-live="polite">{status}</p>
   {#if saved.length}<section aria-label="Extracted frames">
       <h2>Saved frames</h2>
@@ -343,8 +333,7 @@
 </div>
 
 <style>
-  button:not(.choose),
-  input {
+  button:not(.choose) {
     background: var(--surface);
     color: var(--ink);
     border: 1px solid var(--line);
@@ -390,15 +379,6 @@
     flex-direction: column;
     gap: 14px;
   }
-  label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  input {
-    width: 90px;
-  }
   .animation-result {
     display: flex;
     gap: 12px;
@@ -425,8 +405,7 @@
     .animation-result button {
       width: 100%;
     }
-    button,
-    input {
+    button {
       min-height: 44px;
     }
   }

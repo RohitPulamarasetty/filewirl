@@ -5,7 +5,19 @@
 // own "ga-disable-<ID>" switch so no further hit is sent, tells gtag consent is
 // denied, and deletes the _ga and _ga_<ID> cookies from this site, in every
 // open tab. Cookies Google may have set on other domains are not ours to read.
-// Events: page_view, download_click {os}, install_command_copy {os}.
+// Consent Mode v2: the tag is only loaded after Accept (basic mode), and all
+// four signals are set first; the three advertising ones are always denied.
+// One banner for every visitor: the site does not look up the country, so it
+// never loads Google without a yes. See docs/upgrade/analytics-verification.md.
+// Events (one per action, never two for one click):
+//   page_view (with content_group; address without query or fragment, except utm_*)
+//   download_click {placement}      a link to the Download page
+//   installer_download {os, format} an installer on GitHub Releases
+//   release_link_click {}           the GitHub releases list or a release page
+//   os_select {os}                  choosing a system on the Download page
+//   tool_search {has_results}       once per page; the typed words are not sent
+//   nav_click {area, target}        other header and footer links
+//   install_command_copy {os}
 // Checking the setup: open any page with ?ga_debug=1 after accepting; hits then
 // carry debug_mode, so they appear in GA4 > Admin > DebugView within seconds.
 // No file names, contents or paths are ever sent; the site never sees them.
@@ -43,10 +55,11 @@
         for (const path of ["/", location.pathname.replace(/[^/]*$/, "") || "/"])
           document.cookie = `${name}=; Max-Age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=${path}${domain ? `; domain=${domain}` : ""}; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
   };
+  const NO_ADS = { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" };
   // Stop sending and remove what Google stored. Safe to call at any time.
   const withdraw = () => {
     window[`ga-disable-${id}`] = true;
-    if (loaded && window.gtag) window.gtag("consent", "update", { analytics_storage: "denied", ad_storage: "denied" });
+    if (loaded && window.gtag) window.gtag("consent", "update", { ...NO_ADS, analytics_storage: "denied" });
     loaded = false;
     deleteCookies();
     // A hit already in flight may still write its cookie; clear once more.
@@ -58,7 +71,15 @@
     /\.(dmg|app\.tar\.gz)\b|macos/i.test(text) ? "macos" : /\.(exe|msi)\b|windows|powershell/i.test(text) ? "windows" : /\.(deb|rpm|appimage)\b|linux/i.test(text) ? "linux" : "other";
   // ?ga_debug=1 marks this tab's hits for GA4 DebugView. Consent still applies.
   const debug = /[?&]ga_debug=1\b/.test(location.search);
+  // What page_view reports: no query or fragment, which could hold typed text.
+  const address = () => {
+    const url = new URL(location.origin + location.pathname);
+    for (const [key, value] of new URLSearchParams(location.search)) if (/^utm_[a-z]+$/.test(key)) url.searchParams.set(key, value);
+    return url.href;
+  };
   const options = () => ({
+    page_location: address(),
+    content_group: document.querySelector('meta[name="content-group"]')?.content || "other",
     allow_google_signals: false,
     allow_ad_personalization_signals: false,
     ...(debug ? { debug_mode: true } : {}),
@@ -73,7 +94,7 @@
     window[`ga-disable-${id}`] = false;
     if (window.gtag) {
       // The tag was loaded earlier in this page and then withdrawn: resume it.
-      window.gtag("consent", "update", { analytics_storage: "granted" });
+      window.gtag("consent", "update", { ...NO_ADS, analytics_storage: "granted" });
       window.gtag("config", id, options());
       return;
     }
@@ -81,6 +102,8 @@
     window.gtag = function () {
       window.dataLayer.push(arguments);
     };
+    window.gtag("consent", "default", { ...NO_ADS, analytics_storage: "denied" });
+    window.gtag("consent", "update", { analytics_storage: "granted" });
     window.gtag("js", new Date());
     window.gtag("config", id, options());
     const s = document.createElement("script");
@@ -88,11 +111,42 @@
     s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`;
     document.head.append(s);
   };
+  const RELEASES = "/RohitPulamarasetty/filewirl/releases";
   document.addEventListener("click", (e) => {
+    if (e.target.closest?.(".quick-command .button")) {
+      send("install_command_copy", { os: osOf(document.querySelector("#install-heading")?.textContent || "") });
+      return;
+    }
     const a = e.target.closest?.("a[href]");
-    if (a && /\/releases\/(download\/|latest)/.test(a.href)) send("download_click", { os: osOf(a.href) });
-    const b = e.target.closest?.(".quick-command .button");
-    if (b) send("install_command_copy", { os: osOf(document.querySelector("#install-heading")?.textContent || "") });
+    if (!a) return;
+    const url = new URL(a.href, location.href);
+    const area = a.closest(".site-header") ? "header" : a.closest(".site-footer") ? "footer" : "body";
+    if (url.hostname === "github.com" && url.pathname.startsWith(RELEASES)) {
+      const file = url.pathname.startsWith(`${RELEASES}/download/`) ? url.pathname.split("/").pop() : "";
+      const format = file.match(/\.(dmg|exe|msi|appimage|deb|rpm)$/i)?.[1].toLowerCase();
+      if (format) send("installer_download", { os: osOf(a.href), format });
+      else send("release_link_click", {});
+    } else if (url.origin === location.origin && url.pathname === "/download" && location.pathname !== "/download") {
+      send("download_click", { placement: area });
+    } else if (area !== "body") {
+      // Only the site's own link targets, never anything a visitor typed.
+      send("nav_click", { area, target: url.origin === location.origin ? url.pathname + url.hash : url.hostname });
+    }
+  });
+  document.addEventListener("change", (e) => {
+    if (e.target.matches?.('input[name="platform"]')) send("os_select", { os: e.target.value });
+  });
+  // That the tool search was used, and whether it found anything. Never the words.
+  let searchTimer;
+  let searched = false;
+  document.addEventListener("input", (e) => {
+    if (searched || e.target.id !== "tool-search") return;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      if (!loaded || e.target.value.trim().length < 2) return;
+      searched = true;
+      send("tool_search", { has_results: document.querySelector("#empty-search")?.hidden ? "yes" : "no" });
+    }, 1000);
   });
 
   const choose = (v) => {

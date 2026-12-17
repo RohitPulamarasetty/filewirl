@@ -1,4 +1,5 @@
 mod pdf;
+mod pdf_edit;
 mod worker_gate;
 use clap::{Parser, Subcommand};
 use filewirl_core::resources::{PerformanceMode, SystemResources, plan};
@@ -257,9 +258,13 @@ struct ConvertArgs {
     /// Permit enlargement, subject to image resource limits.
     #[arg(long)]
     allow_upscale: bool,
-    /// Maximum encoded bytes, including metadata; JPEG or explicitly lossy WebP.
+    /// Maximum encoded bytes, including metadata; JPEG, AVIF or lossy WebP.
     #[arg(long)]
     target_bytes: Option<u64>,
+    /// As --target-bytes in units: 100KB, 200KB, 500KB, 1MB or any other
+    /// size. KB is 1,000 bytes and MB 1,000,000, as in Studio.
+    #[arg(long, value_parser = parse_size, conflicts_with = "target_bytes")]
+    target_size: Option<u64>,
     #[arg(long, default_value_t = 40)]
     min_quality: u8,
     #[arg(long)]
@@ -288,6 +293,24 @@ struct ConvertArgs {
     start_number: u32,
     #[arg(long)]
     json: bool,
+}
+fn parse_size(value: &str) -> Result<u64, String> {
+    let text = value.trim().to_ascii_uppercase();
+    let (number, unit) = if let Some(n) = text.strip_suffix("KB") {
+        (n, 1_000.0)
+    } else if let Some(n) = text.strip_suffix("MB") {
+        (n, 1_000_000.0)
+    } else {
+        (text.strip_suffix('B').unwrap_or(&text), 1.0)
+    };
+    number
+        .trim()
+        .parse::<f64>()
+        .ok()
+        .map(|n| n * unit)
+        .filter(|n| n.is_finite() && *n >= 1.0 && *n < 1e15)
+        .map(|n| n as u64)
+        .ok_or_else(|| "Give a size such as 200KB, 1.5MB or a number of bytes.".into())
 }
 fn parse_dimensions(value: &str) -> Result<[u32; 2], String> {
     let (width, height) = value
@@ -385,7 +408,34 @@ fn emit(value: &Value) {
     let _ = writeln!(out);
     let _ = out.flush();
 }
+#[global_allocator]
+static MEMORY: filewirl_core::memory::Capped = filewirl_core::memory::Capped;
+/// Past any legitimate job: inputs and decoded pictures are limited to 2 GB.
+const MEMORY_CEILING: u64 = 8 * 1024 * 1024 * 1024;
+fn out_of_memory() {
+    emit(
+        &json!({"protocol":1,"event":"failed","error":"resource_limit","message":"This file needs more memory than Filewirl allows. Nothing was saved."}),
+    );
+    std::process::exit(1);
+}
 fn main() -> ExitCode {
+    // Windows gives the main thread 1 MiB, which the command parser alone can
+    // overrun; run on a thread with the 8 MiB the other systems give.
+    if cfg!(windows) {
+        let thread = std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn(engine)
+            .expect("start the engine thread");
+        return thread.join().unwrap_or(ExitCode::FAILURE);
+    }
+    engine()
+}
+
+fn engine() -> ExitCode {
+    filewirl_core::memory::limit(
+        usize::try_from(MEMORY_CEILING).unwrap_or(usize::MAX),
+        out_of_memory,
+    );
     // Before anything else: this process may be a picture decoder child.
     filewirl_core::isolate_decoders();
     let cli = Cli::parse();
@@ -768,6 +818,7 @@ fn main() -> ExitCode {
                 exact_size,
                 allow_upscale,
                 target_bytes,
+                target_size,
                 min_quality,
                 allow_downscale,
                 rotate,
@@ -861,7 +912,7 @@ fn main() -> ExitCode {
                 resize_percent,
                 keep_aspect: !exact_size,
                 allow_upscale,
-                target_bytes,
+                target_bytes: target_bytes.or(target_size),
                 min_quality,
                 allow_downscale,
                 rotate,
@@ -1107,16 +1158,32 @@ fn run_tool(
 ) -> ExitCode {
     if list {
         // Image and PDF tools have their own commands.
-        for t in filewirl_core::tool_capabilities()
-            .into_iter()
-            .filter(|t| !matches!(t.category, "images" | "pdf") && t.id != "checksum")
-        {
+        for t in filewirl_core::tool_capabilities().into_iter().filter(|t| {
+            !matches!(t.category, "images" | "pdf") && t.id != "checksum" || t.id == "pdf-repair"
+        }) {
             let to = if t.output_formats.is_empty() {
                 String::new()
             } else {
                 format!(" (--to {})", t.output_formats.join(", "))
             };
             println!("{:<18} {}{to}", t.id, t.description);
+        }
+        // Command line only until Studio has screens for them.
+        for (id, description) in [
+            (
+                "media-strip",
+                "Remove metadata from audio and video without re-encoding.",
+            ),
+            (
+                "video-add-audio",
+                "Replace or mix a video's sound; give the video, then the audio.",
+            ),
+            (
+                "pdf-target-size",
+                "Compress a PDF to fit a size (--options target_bytes).",
+            ),
+        ] {
+            println!("{id:<18} {description}");
         }
         return ExitCode::SUCCESS;
     }

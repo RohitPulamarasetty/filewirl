@@ -1,5 +1,15 @@
 <script lang="ts">
+  import { intoView } from "./intoView";
+  import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
+  import Toggle from "./controls/Toggle.svelte";
+  import Segmented from "./controls/Segmented.svelte";
+  import PresetCards from "./controls/PresetCards.svelte";
+  import Stepper from "./controls/Stepper.svelte";
+  import SizeField from "./controls/SizeField.svelte";
+  import TextField from "./controls/TextField.svelte";
+  import AspectPicker from "./controls/AspectPicker.svelte";
+  import Advanced from "./controls/Advanced.svelte";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import { ask } from "./dialog.svelte";
@@ -184,6 +194,21 @@
   let qrText = $state("");
   let qrSize = $state(1024);
   let qrLevel = $state<"low" | "medium" | "quartile" | "high">("medium");
+  let symbology = $state("code128");
+  let barcodeText = $state(true);
+  let subtitleLanguage = $state("");
+  const symbologies = [
+    { value: "code128", label: "Code 128 (letters and digits)" },
+    { value: "code39", label: "Code 39 (capitals and digits)" },
+    { value: "ean13", label: "EAN-13 (12 or 13 digits)" },
+    { value: "ean8", label: "EAN-8 (7 or 8 digits)" },
+    { value: "upca", label: "UPC-A (11 or 12 digits)" },
+    { value: "itf", label: "ITF (even number of digits)" },
+    { value: "datamatrix", label: "Data Matrix" },
+    { value: "pdf417", label: "PDF417" },
+  ];
+  /** Codes made from typed text as well as from lists. */
+  const typedCodes = $derived(tool === "qr-create" || tool === "barcode-create");
   /** Old and new names, refreshed as the rename settings change. */
   let renamePreview = $state<[string, string][]>([]);
   let renameProblem = $state("");
@@ -212,8 +237,23 @@
   let listNotices = $state<string[]>([]);
   const segmentDefault = $derived(tool === "audio-split" ? "10:00" : "1:00");
   const segmentSeconds = $derived(parseTime(segment || segmentDefault));
-  let destination = $state<"originals" | "folder">("originals");
-  let directory = $state<{ id: string; name: string } | null>(null);
+  // Loudness, metadata removal, added audio and PDF size targets.
+  let loudness = $state<"off" | "-14" | "-16" | "-23" | "custom">("off");
+  let loudnessCustom = $state(-18);
+  let keepTitleArtist = $state(false);
+  let keepCover = $state(false);
+  let audioMode = $state<"replace" | "mix">("replace");
+  let addedGain = $state(0);
+  let originalGain = $state(0);
+  let offset = $state(0);
+  let loopAudio = $state(false);
+  let targetKB = $state(1000);
+  let minQuality = $state(30);
+  const targetBytes = $derived(Math.round(targetKB * 1000));
+  const loudnessTools = ["audio-convert", "audio-merge", "video-audio"];
+  const loudnessValue = $derived(loudness === "off" ? undefined : loudness === "custom" ? loudnessCustom : Number(loudness));
+  let destination = $state<"originals" | "folder">(startDestination());
+  let directory = $state<{ id: string; name: string } | null>(outputDefault.folder);
 
   /** What this installation can write; the safe minimum until it answers. */
   let audioOutputs = $state<string[]>(["wav", "flac"]);
@@ -223,8 +263,8 @@
   let videoOutputs = $state<string[] | null>(null);
   void invoke<string[]>("video_outputs").then((list) => { if (Array.isArray(list) && list.length) videoOutputs = list; }).catch(() => {});
 
-  const mediaTools = ["audio-convert", "audio-merge", "audio-split", "video-convert", "video-split", "video-merge", "video-audio"];
-  const videoWriters = ["video-convert", "video-split", "video-merge"];
+  const mediaTools = ["audio-convert", "audio-merge", "audio-split", "video-convert", "video-split", "video-merge", "video-audio", "video-add-audio"];
+  const videoWriters = ["video-convert", "video-split", "video-merge", "video-add-audio"];
   /** The media engine is what writes MP3, so its presence means full video tools. */
   const engineReady = $derived(audioOutputs.includes("mp3"));
   /** Formats macOS's own converter writes because the engine can't. */
@@ -241,6 +281,8 @@
     (current?.output_formats ?? []).filter(
       (f) =>
         !(systemCannotRead && systemVideo.includes(f)) &&
+        // The bundled engine has no MP4 subtitle encoder, so only the containers it can write are offered.
+        !(tool === "subtitle-add" && !["mkv", "webm"].includes(f)) &&
         (!mediaTools.includes(tool) ||
           (videoWriters.includes(tool)
             ? videoOutputs
@@ -262,6 +304,11 @@
     "audio-convert": "m4a",
     "qr-create": "png",
     "qr-read": "txt",
+    "barcode-create": "png",
+    "barcode-read": "txt",
+    "subtitle-convert": "srt",
+    "subtitle-extract": "srt",
+    "subtitle-add": "mkv",
     "pdf-text": "txt",
     "audio-merge": "m4a",
     "video-convert": "mp4",
@@ -287,6 +334,19 @@
       const fallbacks = id.startsWith("audio") || id === "video-audio" ? ["mp3", "opus", "flac", "wav"] : id.startsWith("video") ? ["webm", "mkv"] : [];
       to = [defaults[id], ...fallbacks].find((f) => f && list.includes(f)) ?? list[0];
     }
+  });
+  // Added audio keeps the video's own container when it can be written.
+  $effect(() => {
+    if (tool !== "video-add-audio" || toTouched || !files.length) return;
+    const own = files.find((f) => f.report.family === "video")?.report.format;
+    const pick = own && targets.includes(own) ? own : "mkv";
+    if (targets.includes(pick) && to !== pick) to = pick;
+  });
+  // Subtitles added to WebM keep it WebM; every other video becomes MKV.
+  $effect(() => {
+    if (tool !== "subtitle-add" || toTouched || !files.length) return;
+    const pick = files.some((f) => f.report.format === "webm") ? "webm" : "mkv";
+    if (targets.includes(pick) && to !== pick) to = pick;
   });
   const sheetFormats = ["xlsx", "xlsm", "xlsb", "xls", "ods"];
   const readsSettings = ["sheet-convert", "sheet-merge", "sheet-edit"];
@@ -373,7 +433,7 @@
   });
   // A result belongs to the settings that made it; changing them clears it.
   $effect(() => {
-    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace, segment, speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, gifWidth, gifSpeed, gifFps, gifColors, JSON.stringify(tags), picked];
+    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, symbology, barcodeText, subtitleLanguage, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace, segment, speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, loudness, loudnessCustom, keepTitleArtist, keepCover, audioMode, addedGain, originalGain, offset, loopAudio, targetKB, minQuality, gifWidth, gifSpeed, gifFps, gifColors, JSON.stringify(tags), picked];
     saved = null;
   });
   // Settings belong to the task they were set for. This runs before a search's
@@ -419,6 +479,25 @@
     if (to && to !== "mov" && preset === "prores") preset = "1080p";
   });
   const startSeconds = $derived(parseTime(start));
+  const qualityCards = [
+    { value: "smaller", label: "Smaller file" },
+    { value: "balanced", label: "Balanced" },
+    { value: "high", label: "High quality" },
+  ];
+  const audioCards = [
+    { value: "smaller", label: "Smaller file", note: "128 kbps" },
+    { value: "balanced", label: "Balanced", note: "192 kbps" },
+    { value: "high", label: "High quality", note: "256 kbps" },
+    { value: "custom", label: "Custom", note: "Choose the bitrate" },
+  ];
+  const saveTo = [
+    { value: "originals", label: "Beside the original" },
+    { value: "folder", label: "A folder you choose" },
+  ];
+  const delimiters = [{ value: ",", label: "Comma ," }, { value: ";", label: "Semicolon ;" }, { value: "|", label: "Pipe |" }];
+  const encodings = [{ value: "utf-8", label: "UTF-8" }, { value: "windows-1252", label: "Windows (Western)" }, { value: "iso-8859-1", label: "Latin-1" }, { value: "utf-16le", label: "UTF-16" }, { value: "shift_jis", label: "Shift JIS" }, { value: "gbk", label: "GBK" }, { value: "big5", label: "Big5" }, { value: "euc-kr", label: "EUC-KR" }, { value: "windows-1251", label: "Windows (Cyrillic)" }];
+  const shapes: [string, number, number][] = [["16:9", 16, 9], ["9:16", 9, 16], ["1:1", 1, 1], ["4:3", 4, 3], ["4:5", 4, 5], ["21:9", 21, 9]];
+  const bitrates = [64, 96, 128, 160, 192, 256, 320].map((b) => ({ value: b, label: `${b} kbps` }));
   const endSeconds = $derived(parseTime(end));
   const multi = $derived(files.length > 1);
   const manyIntoOne = $derived(
@@ -427,17 +506,27 @@
   );
   const problem = $derived.by(() => {
     if (!current) return "Choose a tool.";
-    if (!files.length && !(tool === "qr-create" && qrText.trim())) return "Choose files to start.";
+    if (!files.length && !(typedCodes && qrText.trim())) return "Choose files to start.";
     if (["csv-merge", "sheet-merge", "document-merge", "audio-merge", "video-merge", "file-join"].includes(tool) && files.length < 2)
       return "Add at least two files to combine.";
     if (tool === "duplicates" && files.length < 2) return "Add at least two files, or a folder, to look for duplicates.";
     if (tool === "file-compare" && files.length !== 2) return "Choose exactly two files to compare.";
     if (tool === "file-split" && files.length !== 1) return "Choose one file to split.";
-    if (tool === "file-split" && (!Number.isFinite(partMb) || partMb <= 0)) return "Choose a part size.";
+    if (tool === "file-split" && !(typeof partMb === "number" && partMb >= 0.001 && partMb <= 1_000_000)) return "Choose a part size.";
     if (tool === "batch-rename" && renameProblem) return renameProblem;
     if (tool === "sheet-edit" && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1 && !sheetName)
       return "Choose the sheet to edit.";
     if (tool === "sheet-edit" && editColumns.length && hiddenCols.length >= (tablePreview?.total_columns ?? editColumns.length)) return "Keep at least one column.";
+    if (tool === "subtitle-add") {
+      const videos = files.filter((f) => f.report.family === "video").length;
+      if (videos !== 1 || files.length < 2) return "Choose one video and at least one subtitle file.";
+    }
+    if (["subtitle-add", "subtitle-extract"].includes(tool) && !engineReady)
+      return "This needs Filewirl's media engine, which this build doesn't include.";
+    if (["subtitle-add", "subtitle-convert"].includes(tool) && !(typeof offset === "number" && Math.abs(offset) <= 86400))
+      return "Move the times by at most 24 hours.";
+    if (tool === "subtitle-add" && subtitleLanguage && !/^[a-z]{3}$/.test(subtitleLanguage))
+      return "Write the language as three small letters, such as eng.";
     if (lockable && protect && !password) return "Enter a password, or turn protection off.";
     if (lockable && protect && password !== confirmPassword) return "The passwords don’t match.";
     if (startSeconds === "invalid" || endSeconds === "invalid") return "Write times as seconds or minutes:seconds, such as 1:30.";
@@ -453,6 +542,13 @@
       return "Choose 1 to 30 pictures per second.";
     if (tool === "batch-rename" && !(Number.isInteger(startNumber) && startNumber >= 0))
       return "Start numbering at 0 or a higher whole number.";
+    if (tool === "video-add-audio" && (files.length !== 2 || !files.some((f) => f.report.family === "video")))
+      return "Choose one video and one recording to add to it.";
+    if (tool === "video-add-audio" && !engineReady) return "This needs Filewirl's media engine, which this build doesn't include.";
+    if (tool === "video-add-audio" && !(typeof offset === "number" && Math.abs(offset) <= 21600)) return "Write the start in seconds.";
+    if (tool === "pdf-target-size" && !(targetBytes >= 1000 && targetBytes <= 1_000_000_000)) return "Choose a size from 1 KB to 1,000 MB.";
+    if (loudnessTools.includes(tool) && loudness === "custom" && !(typeof loudnessCustom === "number" && loudnessCustom >= -36 && loudnessCustom <= -8))
+      return "Choose a loudness from -36 to -8 LUFS.";
     if (destination === "folder" && !directory) return "Choose an output folder.";
     if (["video-split", "video-merge", "audio-tags"].includes(tool) && !engineReady)
       return "This needs Filewirl's media engine, which this build doesn't include.";
@@ -476,6 +572,12 @@
     if (tool === "qr-create") {
       o.size = qrSize;
       o.error_correction = qrLevel;
+      if (!files.length) o.text = qrText.trim();
+    }
+    if (tool === "barcode-create") {
+      o.size = qrSize;
+      o.symbology = symbology;
+      o.show_text = barcodeText;
       if (!files.length) o.text = qrText.trim();
     }
     if (to && tool !== "base64") o.to = to;
@@ -593,8 +695,11 @@
       case "video-audio":
         if (typeof startSeconds === "number") o.start = startSeconds;
         if (typeof endSeconds === "number") o.end = endSeconds;
-        if (gain) o.gain_db = gain;
-        if (normalize) o.normalize = true;
+        if (loudnessValue !== undefined) o.loudness = loudnessValue;
+        else {
+          if (gain) o.gain_db = gain;
+          if (normalize) o.normalize = true;
+        }
         if (channels !== "keep") o.channels = Number(channels);
         if (sampleRate !== "keep") o.sample_rate = Number(sampleRate);
         if (fadeIn) o.fade_in = fadeIn;
@@ -617,6 +722,37 @@
           delete o.fade_out;
           delete o.normalize;
         }
+        break;
+      case "subtitle-convert":
+        if (offset) o.offset = offset;
+        if (encoding !== "auto") o.encoding = encoding;
+        break;
+      case "subtitle-add":
+        if (offset) o.offset = offset;
+        if (encoding !== "auto") o.encoding = encoding;
+        if (subtitleLanguage) o.language = subtitleLanguage;
+        break;
+      case "pdf-repair":
+        delete o.to;
+        if (password) o.password = password;
+        break;
+      case "media-strip":
+        delete o.to;
+        o.keep_title_artist = keepTitleArtist;
+        o.keep_cover = keepCover;
+        break;
+      case "video-add-audio":
+        o.audio_mode = audioMode;
+        if (addedGain) o.gain_db = addedGain;
+        if (audioMode === "mix" && originalGain) o.original_gain_db = originalGain;
+        if (offset) o.offset = offset;
+        if (loopAudio) o.loop_audio = true;
+        break;
+      case "pdf-target-size":
+        delete o.to;
+        o.target_bytes = targetBytes;
+        o.min_quality = minQuality;
+        if (password) o.password = password;
         break;
       case "file-hashes":
         o.algorithm = to;
@@ -651,6 +787,7 @@
             if (videoQuality === "custom") o.video_bitrate = Math.round(Number(videoBitrate));
           }
           if (videoFps !== "keep") o.fps = Number(videoFps);
+          if (speed !== "1" && to !== "gif") o.speed = Number(speed);
           if (videoRotate !== "0") o.rotate = Number(videoRotate);
           if (videoFlip !== "none") o.flip = videoFlip;
           if (aspect !== "keep") { o.aspect = aspect; o.fit = aspectFit; }
@@ -755,7 +892,8 @@
     // in Presentations even though the document tools read them too.
     const slides = arriving && family.id === "documents" && files.length > 0 && files.every((f) => familyForReport(f.report.family).id === "presentations");
     arriving = false;
-    if (slides || (family.id !== "utilities" && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id || current?.input_formats.includes(f.report.format)))) {
+    // A tool that reads any file stays where it was opened.
+    if (slides || (family.id !== "utilities" && !(current && readsAll) && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id || current?.input_formats.includes(f.report.format)))) {
       onfamily?.(familyForReport(files[0].report.family));
     }
   }
@@ -900,11 +1038,25 @@
     pageList = "";
     qrSize = 1024;
     qrLevel = "medium";
+    symbology = "code128";
+    barcodeText = true;
+    subtitleLanguage = "";
     name = "";
     hiddenCols = [];
     renames = {};
     cropMm = { top: 0, right: 0, bottom: 0, left: 0 };
     segment = "";
+    loudness = "off";
+    loudnessCustom = -18;
+    keepTitleArtist = false;
+    keepCover = false;
+    audioMode = "replace";
+    addedGain = 0;
+    originalGain = 0;
+    offset = 0;
+    loopAudio = false;
+    targetKB = 1000;
+    minQuality = 30;
     speed = "1";
     removeSilence = false;
     silenceDb = -45;
@@ -917,7 +1069,7 @@
     gifColors = 256;
     tags = { ...savedTags };
     picked = [];
-    destination = "originals";
+    destination = startDestination();
     previewSheet = "";
     toTouched = false;
     to = targets.includes(defaults[tool]) ? defaults[tool] : (targets[0] ?? "");
@@ -933,7 +1085,7 @@
   }
   async function folder() {
     try {
-      directory = await invoke("choose_output_directory");
+      directory = (await invoke<typeof directory>("choose_output_directory")) ?? directory;
     } catch (e) {
       error = explain(e);
     }
@@ -992,11 +1144,12 @@
         : stage === "packing" ? "Packing…"
         : "Working…";
     };
-    const used = files;
+    // The video goes first, whatever order the two were chosen in.
+    const used = tool === "video-add-audio" ? [...files].sort((a, b) => Number(b.report.family === "video") - Number(a.report.family === "video")) : files;
     try {
       saved = await invoke<FileSaved>("run_file_tool", {
         tool,
-        ids: files.map((f) => f.id),
+        ids: used.map((f) => f.id),
         options: options(),
         outputDirectoryId: destination === "folder" ? directory?.id : null,
         progress,
@@ -1043,12 +1196,15 @@
     : tool === "audio-tags" ? "Save tagged copies"
     : tool === "archive-create" ? `Create ${formatLabel(to)}`
     : tool === "office-media" ? "Extract media"
-    : tool === "pdf-text" ? `Save text as ${formatLabel(to)}`
+    : tool === "pdf-text" ? to === "txt" ? "Save as plain text" : `Save as ${formatLabel(to)}`
     : tool === "pdf-crop" ? "Crop PDF"
     : tool === "video-mute" ? "Remove sound"
+    : tool === "media-strip" ? "Save copies without metadata"
+    : tool === "video-add-audio" ? (audioMode === "mix" ? "Mix in the audio" : "Replace the sound")
+    : tool === "pdf-target-size" ? "Compress to size"
     : manyIntoOne ? `Combine into ${formatLabel(to || "one file")}`
-    : tool === "csv-split" ? "Split"
-    : tool === "csv-clean" ? "Clean"
+    : tool === "csv-split" ? "Split CSV"
+    : tool === "csv-clean" ? "Clean CSV"
     : tool === "sheet-edit" ? "Save edited table"
     : tool === "data-format" ? (pretty || !hasLayout ? "Format" : "Minify")
     : tool === "text-encoding" ? "Convert to UTF-8"
@@ -1057,9 +1213,14 @@
     : tool === "duplicates" ? "Find duplicates"
     : tool === "file-compare" ? "Compare"
     : tool === "hash-verify" ? "Verify"
-    : tool === "file-split" ? "Split"
+    : tool === "file-split" ? "Split file"
     : tool === "qr-create" ? "Make QR codes"
     : tool === "qr-read" ? "Read QR codes"
+    : tool === "barcode-create" ? "Make barcodes"
+    : tool === "barcode-read" ? "Read barcodes"
+    : tool === "subtitle-add" ? "Add subtitles"
+    : tool === "subtitle-extract" ? `Extract as ${formatLabel(to)}`
+    : tool === "pdf-repair" ? "Repair PDF"
     : tool === "file-join" ? "Join parts"
     : tool === "file-report" ? `Save report as ${formatLabel(to)}`
     : tool === "file-hashes" ? `Save ${formatLabel(to)} list`
@@ -1067,7 +1228,7 @@
     : "Run",
   );
   // Media preview ---------------------------------------------------------------
-  const previewKinds = ["audio-convert", "audio-merge", "audio-split", "audio-tags", "video-audio", "video-convert", "video-split", "video-merge", "video-gif-edit", "video-frames", "video-mute"];
+  const previewKinds = ["audio-convert", "audio-merge", "audio-split", "audio-tags", "video-audio", "video-convert", "video-split", "video-merge", "video-gif-edit", "video-frames", "video-mute", "video-add-audio", "subtitle-extract", "subtitle-add"];
   let mediaId = $state("");
   const mediaFile = $derived(
     previewKinds.includes(tool)
@@ -1092,25 +1253,25 @@
   });
   /** Measured against the originals, never estimated. */
   const sizeChange = $derived.by(() => {
-    if (!saved?.source_bytes || !["audio-convert", "audio-merge", "video-convert", "video-mute", "video-merge", "video-gif-edit"].includes(tool)) return "";
+    if (!saved?.source_bytes || !["audio-convert", "audio-merge", "video-convert", "video-mute", "video-merge", "video-gif-edit", "media-strip", "pdf-target-size", "video-add-audio"].includes(tool)) return "";
     const after = saved.outputs.reduce((s, o) => s + o.bytes, 0);
     const percent = Math.round((after / saved.source_bytes - 1) * 100);
     return `${percent === 0 ? "about the same as" : `${Math.abs(percent)}% ${percent < 0 ? "smaller" : "larger"} than`} the original ${formatBytes(saved.source_bytes)}`;
   });
   /** Tools whose outputs are named after their sources. */
   const namesItself = $derived(["audio-split", "video-split", "archive-extract", "hash-verify", "file-join"].includes(tool));
-  const nameShown = $derived(manyIntoOne || (files.length === 1 && !namesItself && !(tool === "batch-rename" && inPlace)));
+  const nameShown = $derived(manyIntoOne || tool === "video-add-audio" || tool === "subtitle-add" || (files.length === 1 && !namesItself && !(tool === "batch-rename" && inPlace)));
   const hasAdvanced = $derived(
     nameShown ||
       (readsSettings.includes(tool) && csvLike) ||
       (tool === "sheet-edit" && (to === "csv" || to === "tsv")) ||
       tool === "text-encoding" || (textTarget && writesText.includes(tool)) ||
       (tool === "video-convert" && fullVideo) ||
-      ["audio-convert", "audio-merge", "video-audio", "qr-create", "batch-rename", "audio-tags", "video-merge", "video-gif-edit"].includes(tool) ||
+      ["audio-convert", "audio-merge", "video-audio", "qr-create", "barcode-create", "batch-rename", "audio-tags", "video-merge", "video-gif-edit"].includes(tool) ||
       (tool === "audio-split" && audioQuality === "custom"),
   );
   // Text preview ------------------------------------------------------------------
-  const textInputs = ["json", "xml", "yaml", "yml", "toml", "txt", "md", "markdown", "html", "csv", "tsv", "rtf", "srt", "vtt", "log", "docx", "docm", "odt", "epub", "pptx", "pptm", "odp", "pdf"];
+  const textInputs = ["json", "xml", "yaml", "yml", "toml", "txt", "md", "markdown", "html", "csv", "tsv", "rtf", "srt", "vtt", "ass", "ssa", "log", "docx", "docm", "odt", "epub", "pptx", "pptm", "odp", "pdf"];
   /** Shown as pages or slides rather than as their words. */
   const layoutInputs = ["pdf", "docx", "docm", "pptx", "pptm", "odt", "odp", "rtf", "epub"];
   const drawn = (format: string) =>
@@ -1132,7 +1293,7 @@
   const resultDocument = $derived(
     saved?.outputs.length === 1 && !saved.outputs[0].directory ? saved.outputs.map((o) => ({ ...o, format: /\.(pdf|docx|pptx|odt|rtf)$/i.exec(o.name)?.[1].toLowerCase() ?? "" }))[0] : null,
   );
-  const ordered = $derived(["document-merge", "sheet-merge", "csv-merge", "audio-merge", "video-merge"].includes(tool) || (combine && multi));
+  const ordered = $derived(["document-merge", "sheet-merge", "csv-merge", "audio-merge", "video-merge", "video-add-audio"].includes(tool) || (combine && multi));
   const takesFolders = $derived(family.id === "utilities" || tool === "archive-create");
 </script>
 
@@ -1150,7 +1311,7 @@
       {#if takesFolders}<button class="choose secondary" onclick={() => chooseFolder(true)} disabled={busy || choosing}>+ Add folder</button>{/if}
     </div>{/if}
   </section>
-  {#if error}<div class="error" role="alert">{error}</div>{/if}
+  {#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
   {#each notices as notice}<div class="error" role="alert">{notice}</div>{/each}
   {#if setAside.length}
     <div class="set-aside" role="status">
@@ -1159,23 +1320,29 @@
     </div>
   {/if}
 
-  {#if !files.length && tool === "qr-create"}
-    <section class="tool-empty pdf-start qr-start" aria-label="Make a QR code">
+  {#if !files.length && typedCodes}
+    <section class="tool-empty pdf-start qr-start" aria-label={tool === "qr-create" ? "Make a QR code" : "Make a barcode"}>
+      {#if dropHover}<div class="pdf-drop-veil" aria-hidden="true"><span>Drop to add {dropHover > 1 ? `${dropHover} files` : "the file"}</span></div>{/if}
       <div class="empty-drop">
         <OperationIcon kind={current.icon} size={64} />
-        <h2>Make a QR code</h2>
-        <p>Type a link or any text. Phones scan it offline; nothing is sent anywhere.</p>
-        <label class="qr-text">Text or link<textarea bind:value={qrText} rows="3" maxlength="2900" placeholder="https://example.com" disabled={busy}></textarea></label>
+        <h2>{tool === "qr-create" ? "Make a QR code" : "Make a barcode"}</h2>
+        <p>{tool === "qr-create" ? "Type a link or any text. Phones scan it offline; nothing is sent anywhere." : "Type the text or number to put in the bars. Nothing is sent anywhere."}</p>
+        <label class="qr-text">{tool === "qr-create" ? "Text or link" : "Text or number"}<textarea bind:value={qrText} rows="3" maxlength={tool === "qr-create" ? 2900 : 1000} placeholder={tool === "qr-create" ? "https://example.com" : "4006381333931"} disabled={busy}></textarea></label>
         <div class="qr-options">
-          <div class="input-row"><span aria-hidden="true">Save as</span><ChoiceSelect label="Save as" bind:value={to} disabled={busy} options={[...(targets).map((f) => ({ value: f, label: formatLabel(f) }))]} /></div>
-          <div class="input-row"><span aria-hidden="true">Size</span><ChoiceSelect label="Size" bind:value={qrSize} disabled={busy} options={[{ value: 512, label: "512 px" }, { value: 1024, label: "1024 px" }, { value: 2048, label: "2048 px (print)" }]} /></div>
-          <div class="input-row"><span aria-hidden="true">Error correction</span><ChoiceSelect label="Error correction" bind:value={qrLevel} disabled={busy} options={[{ value: "low", label: "Low (most text)" }, { value: "medium", label: "Medium" }, { value: "quartile", label: "Quartile" }, { value: "high", label: "High (survives damage or a logo)" }]} /></div>
+          <Segmented label="Save as" bind:value={to} disabled={busy} options={targets.map((f) => ({ value: f, label: formatLabel(f) }))} />
+          <Segmented label={tool === "barcode-create" ? "Width" : "Size"} bind:value={qrSize} disabled={busy} options={[{ value: 512, label: "512 px" }, { value: 1024, label: "1024 px" }, { value: 2048, label: "2048 px", title: "For print" }]} />
+          {#if tool === "qr-create"}
+          <Segmented label="Error correction" bind:value={qrLevel} disabled={busy} options={[{ value: "low", label: "Low", title: "Holds the most text" }, { value: "medium", label: "Medium" }, { value: "quartile", label: "Quartile" }, { value: "high", label: "High", title: "Survives damage or a logo" }]} />
+          {:else}
+            <div class="input-row stacked"><span aria-hidden="true">Barcode type</span><ChoiceSelect label="Barcode type" bind:value={symbology} options={symbologies} /></div>
+            <Toggle label="Print the text below" bind:checked={barcodeText} />
+          {/if}
         </div>
         <div class="empty-actions">
           <button class="choose" onclick={saveTypedQr} disabled={!qrText.trim() || busy}>{busy ? "Saving…" : "Choose a folder and save"}</button>
           <button class="choose secondary" onclick={() => choose(false)} disabled={choosing || busy}>Use a list of lines</button>
         </div>
-        <small>A list makes one QR code per line, saved together in a new folder.</small>
+        <small>A list makes one {tool === "qr-create" ? "QR code" : "barcode"} per line, saved together in a new folder.</small>
         {#if saved}<p class="help" role="status">Saved {saved.outputs[0]?.name}. <button class="link-button" onclick={() => access("reveal_result", saved!.outputs[0].id)}>Show in folder</button></p>{/if}
       </div>
     </section>
@@ -1191,7 +1358,7 @@
       {#if dropHover}<div class="pdf-drop-veil" aria-hidden="true"><span>Drop to add {dropHover > 1 ? `${dropHover} files` : "the file"}</span></div>{/if}
       <section class="pdf-documents files-list" aria-label="Chosen files">
         <div class="section-title">Files · {files.length}</div>
-        {#if ordered}<p class="help">Combined from top to bottom.</p>{/if}
+        {#if ordered}<p class="help">{tool === "video-add-audio" ? "One video and one audio file." : "Combined from top to bottom."}</p>{/if}
         <ul>
           {#each files as file, i (file.id)}
             <li class="pdf-document file-entry">
@@ -1300,15 +1467,18 @@
           <button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button>
         </div>
         <fieldset disabled={busy}>
-          {#if targets.length && !["base64", "csv-split", "video-gif-edit", "archive-test"].includes(tool)}
-            <div class="input-row"><span aria-hidden="true">{tool === "file-hashes" ? "Checksum" : "Save as"}</span><ChoiceSelect label={tool === "file-hashes" ? "Checksum" : "Save as"} bind:value={to} onchange={() => (toTouched = true)} options={[...(targets).map((f) => ({ value: f, label: formatLabel(f) }))]} /></div>
+          {#if targets.length && !["base64", "csv-split", "video-gif-edit", "archive-test", "qr-create", "barcode-create"].includes(tool)}
+            <div class="input-row"><span aria-hidden="true">{tool === "file-hashes" ? "Checksum" : "Save as"}</span><ChoiceSelect label={tool === "file-hashes" ? "Checksum" : "Save as"} bind:value={to} onchange={() => (toTouched = true)} options={targets.map((f) => ({ value: f, label: formatLabel(f) }))} /></div>
+          {/if}
+          {#if typedCodes}
+            <Segmented label="Save as" bind:value={to} onchange={() => (toTouched = true)} options={targets.map((f) => ({ value: f, label: formatLabel(f) }))} />
           {/if}
           {#if (tool === "sheet-convert" || tool === "sheet-edit") && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1}
             <div class="input-row"><span aria-hidden="true">Sheets</span><ChoiceSelect label="Sheets" bind:value={sheetName} onchange={() => (previewSheet = sheetName)} options={[{ value: "", label: tool === "sheet-edit" ? "Choose a sheet…" : `All sheets (${tablePreview?.sheets.length})` }, ...(tablePreview?.sheets ?? []).map((s) => ({ value: s, label: s }))]} /></div>
             {#if tool === "sheet-convert" && !sheetName && (to === "csv" || to === "tsv")}<p class="help">Each sheet is saved as its own file in a new folder.</p>{/if}
           {/if}
           {#if tool === "sheet-edit"}
-            <label class="check"><input type="checkbox" bind:checked={header} /> First row names the columns</label>
+            <Toggle label="First row names the columns" bind:checked={header} />
             {#if editColumns.length}
               <fieldset class="edit-group"><legend>Columns</legend>
                 {#each editColumns as c, i}
@@ -1324,89 +1494,133 @@
               <label class="input-row">Find<input bind:value={edFind} /></label>
               <label class="input-row">Replace with<input bind:value={edReplace} placeholder="Nothing" /></label>
               {#if edFind}
-                <div class="input-row"><span aria-hidden="true">In</span><ChoiceSelect label="In" bind:value={edFindCol} options={[{ value: "", label: "Every column" }, ...(editColumns).map((c, i) => ({ value: `#${i + 1}`, label: c }))]} /></div>
-                <label class="check"><input type="checkbox" bind:checked={edWhole} /> Whole cell only</label>
-                <label class="check"><input type="checkbox" bind:checked={edCase} /> Match capitals</label>
+                <div class="input-row"><span aria-hidden="true">In</span><ChoiceSelect label="In" bind:value={edFindCol} options={[{ value: "", label: "Every column" }, ...editColumns.map((c, i) => ({ value: `#${i + 1}`, label: c }))]} /></div>
+                <Toggle label="Whole cell only" bind:checked={edWhole} />
+                <Toggle label="Match capitals" bind:checked={edCase} />
               {/if}
             </fieldset>
             <fieldset class="edit-group"><legend>Rows</legend>
-              <label class="check"><input type="checkbox" bind:checked={edFilterOn} /> Keep only rows where…</label>
+              <Toggle label="Keep only rows where…" bind:checked={edFilterOn} />
               {#if edFilterOn}
-                <div class="input-row"><span aria-hidden="true">Column</span><ChoiceSelect label="Column" bind:value={edFilterCol} options={[...(editColumns).map((c, i) => ({ value: `#${i + 1}`, label: c }))]} /></div>
+                <div class="input-row"><span aria-hidden="true">Column</span><ChoiceSelect label="Column" bind:value={edFilterCol} options={editColumns.map((c, i) => ({ value: `#${i + 1}`, label: c }))} /></div>
                 <div class="input-row"><span aria-hidden="true">Condition</span><ChoiceSelect label="Condition" bind:value={edFilterOp} options={[{ value: "equals", label: "is" }, { value: "not_equals", label: "is not" }, { value: "contains", label: "contains" }, { value: "not_contains", label: "doesn’t contain" }, { value: "starts_with", label: "starts with" }, { value: "ends_with", label: "ends with" }, { value: "greater", label: "is greater than" }, { value: "greater_or_equal", label: "is at least" }, { value: "less", label: "is less than" }, { value: "less_or_equal", label: "is at most" }, { value: "is_empty", label: "is empty" }, { value: "is_not_empty", label: "isn’t empty" }]} /></div>
                 {#if edFilterOp !== "is_empty" && edFilterOp !== "is_not_empty"}<label class="input-row">Value<input bind:value={edFilterValue} /></label>{/if}
               {/if}
-              <label class="check"><input type="checkbox" bind:checked={edSortOn} /> Sort rows</label>
+              <Toggle label="Sort rows" bind:checked={edSortOn} />
               {#if edSortOn}
-                <div class="input-row"><span aria-hidden="true">By</span><ChoiceSelect label="By" bind:value={edSortCol} options={[...(editColumns).map((c, i) => ({ value: `#${i + 1}`, label: c }))]} /></div>
-                <label class="check"><input type="checkbox" bind:checked={edSortDesc} /> Largest or last first</label>
+                <div class="input-row"><span aria-hidden="true">By</span><ChoiceSelect label="By" bind:value={edSortCol} options={editColumns.map((c, i) => ({ value: `#${i + 1}`, label: c }))} /></div>
+                <Toggle label="Largest or last first" bind:checked={edSortDesc} />
               {/if}
             </fieldset>
             <fieldset class="edit-group"><legend>Tidy up</legend>
-              <label class="check"><input type="checkbox" bind:checked={edTrim} /> Trim spaces around values</label>
-              <label class="check"><input type="checkbox" bind:checked={edDropEmpty} /> Remove empty rows</label>
-              <label class="check"><input type="checkbox" bind:checked={edDedupe} /> Remove duplicate rows</label>
-              <label class="check"><input type="checkbox" bind:checked={edEmptyCols} /> Remove empty columns</label>
-              <label class="check"><input type="checkbox" bind:checked={edFillOn} /> Fill empty cells with…</label>
+              <Toggle label="Trim spaces around values" bind:checked={edTrim} />
+              <Toggle label="Remove empty rows" bind:checked={edDropEmpty} />
+              <Toggle label="Remove duplicate rows" bind:checked={edDedupe} />
+              <Toggle label="Remove empty columns" bind:checked={edEmptyCols} />
+              <Toggle label="Fill empty cells with…" bind:checked={edFillOn} />
               {#if edFillOn}<label class="input-row">Fill with<input bind:value={edFill} /></label>{/if}
-              <label class="check"><input type="checkbox" bind:checked={edTranspose} /> Swap rows and columns</label>
+              <Toggle label="Swap rows and columns" bind:checked={edTranspose} />
             </fieldset>
             {#if to === "csv" || to === "tsv"}
-              <label class="check"><input type="checkbox" bind:checked={edProtect} /> Protect against formulas</label>
+              <Toggle label="Protect against formulas" bind:checked={edProtect} />
               <p class="help">Cells starting with = or @ get an apostrophe so Excel and Numbers show them as text instead of running them. Turn off only for data you trust. Values are saved exactly as written (1.50 stays 1.50). The preview shows the table before editing.</p>
             {:else}
               <p class="help">Values are saved as written; numbers and dates are recognised only when you save as Excel. The preview shows the table before editing.</p>
             {/if}
           {/if}
+          {#if tool === "barcode-create"}
+            <div class="input-row stacked"><span aria-hidden="true">Barcode type</span><ChoiceSelect label="Barcode type" bind:value={symbology} options={symbologies} /></div>
+            <Segmented label="Width" bind:value={qrSize} options={[{ value: 512, label: "512 px" }, { value: 1024, label: "1024 px" }, { value: 2048, label: "2048 px", title: "For print" }]} />
+            <Toggle label="Print the text below" bind:checked={barcodeText} />
+            <p class="help">Each code is read back before it is saved. Data Matrix and PDF417 are saved without printed text.</p>
+          {/if}
+          {#if tool === "subtitle-convert" || tool === "subtitle-add"}
+            <Stepper label="Move the times by" bind:value={offset} min={-86400} max={86400} step={0.1} defaultValue={0} unit="s" help="Above zero shows the subtitles later, below zero earlier." />
+            <div class="input-row"><span aria-hidden="true">Original encoding</span><ChoiceSelect label="Original encoding" bind:value={encoding} options={[{ value: "auto", label: "Detect automatically" }, ...encodings.filter((e) => e.value !== "utf-8")]} /></div>
+          {/if}
+          {#if tool === "subtitle-add"}
+            <TextField label="Language" bind:value={subtitleLanguage} maxlength={3} placeholder="eng" help="Optional three-letter code shown by players." />
+            <p class="help">The picture and sound are copied, not re-encoded. Players switch these subtitles on and off.</p>
+          {/if}
+          {#if tool === "subtitle-extract"}
+            <p class="help">Saves each text subtitle track of the video. Disc subtitles stored as pictures, and words drawn into the picture, can't be turned into text here.</p>
+          {/if}
+          {#if tool === "pdf-repair"}
+            <TextField label="PDF password" type="password" autocomplete="off" bind:value={password} help="Only for a protected PDF. The copy is saved without protection." />
+            <p class="help">Rebuilds the file's index and saves the pages that can still be read as a new PDF. Lost data can't be brought back.</p>
+          {/if}
+          {#if tool === "media-strip"}
+            <p class="help">Removes tags, location and other details from new copies. The sound and picture are not re-encoded.</p>
+            <Toggle label="Keep title and artist" bind:checked={keepTitleArtist} />
+            <Toggle label="Keep cover picture" bind:checked={keepCover} />
+          {/if}
+          {#if tool === "video-add-audio"}
+            <Segmented label="Video's own sound" bind:value={audioMode} options={[{ value: "replace", label: "Replace it" }, { value: "mix", label: "Mix with it" }]} />
+            <SliderField label="Added audio volume" min={-60} max={30} bind:value={addedGain} defaultValue={0} unit="dB" />
+            {#if audioMode === "mix"}<SliderField label="Original volume" min={-60} max={30} bind:value={originalGain} defaultValue={0} unit="dB" />{/if}
+            <Stepper label="Start the audio at" bind:value={offset} min={-21600} max={21600} step={0.1} defaultValue={0} unit="s" help="Below zero skips that much of the audio instead." />
+            <Toggle label="Repeat until the video ends" bind:checked={loopAudio} />
+            <p class="help">The picture is copied, not re-encoded. Subtitles and extra sound tracks are not carried over.</p>
+          {/if}
+          {#if tool === "pdf-target-size"}
+            <Segmented label="Common limits" bind:value={targetKB} options={[{ value: 100, label: "100 KB" }, { value: 200, label: "200 KB" }, { value: 500, label: "500 KB" }, { value: 1000, label: "1 MB" }, { value: 2000, label: "2 MB" }]} />
+            <SizeField label="Maximum size" bind:value={targetKB} units={[{ id: "KB", factor: 1 }, { id: "MB", factor: 1000 }]} min={1} max={1000000} help="1 KB is 1,000 bytes." />
+            <SliderField label="Lowest picture quality" min={20} max={95} bind:value={minQuality} defaultValue={30} />
+            <TextField label="PDF password" type="password" autocomplete="off" bind:value={password} help="Only for a protected PDF. The copy is saved without protection." />
+            <p class="help">Lossless first, then pictures are reduced step by step. Text is never removed. If the limit can't be met, nothing is saved.</p>
+          {/if}
+          {#if tool === "file-report" && multi}
+            <p class="help">With several files the result also lists the total size, the ten largest files and folder totals. Only the chosen files are counted.</p>
+          {/if}
+          {#if tool === "video-convert" && fullVideo && to !== "gif"}
+            <Segmented label="Speed" bind:value={speed} options={[{ value: "0.5", label: "0.5×" }, { value: "0.75", label: "0.75×" }, { value: "1", label: "1×" }, { value: "1.25", label: "1.25×" }, { value: "1.5", label: "1.5×" }, { value: "2", label: "2×" }]} help="Sound keeps its pitch." />
+          {/if}
+          {#if loudnessTools.includes(tool)}
+            <Segmented label="Loudness target" bind:value={loudness} options={[{ value: "off", label: "Off" }, { value: "-14", label: "-14" }, { value: "-16", label: "-16" }, { value: "-23", label: "-23" }, { value: "custom", label: "Custom" }]} help="LUFS. One gain for the whole file, held so peaks stay at or below -1 dBTP." />
+            {#if loudness === "custom"}<Stepper label="Loudness" bind:value={loudnessCustom} min={-36} max={-8} unit="LUFS" defaultValue={-18} />{/if}
+          {/if}
           {#if ["document-convert", "slides-convert", "ebook-convert", "audio-convert"].includes(tool) && multi}
-            <label class="check"><input type="checkbox" bind:checked={combine} /> Combine into one file</label>
+            <Toggle label="Combine into one file" bind:checked={combine} />
           {/if}
           {#if tool === "slides-convert" || tool === "document-merge"}
-            <label class="check"><input type="checkbox" bind:checked={notes} /> Include speaker notes</label>
+            <Toggle label="Include speaker notes" bind:checked={notes} />
           {/if}
           {#if to === "pdf"}
-            <div class="input-row"><span aria-hidden="true">Page size</span><ChoiceSelect label="Page size" bind:value={page} options={[{ value: "a4", label: "A4" }, { value: "letter", label: "US Letter" }]} /></div>
+            <Segmented label="Page size" bind:value={page} options={[{ value: "a4", label: "A4" }, { value: "letter", label: "US Letter" }]} />
           {/if}
           {#if (tool === "data-convert" || tool === "data-format") && hasLayout}
-            <div class="segmented" role="radiogroup" aria-label="Layout">
-              <label><input type="radio" name="data-pretty" value={true} bind:group={pretty} />Readable</label>
-              <label><input type="radio" name="data-pretty" value={false} bind:group={pretty} />Compact</label>
-            </div>
+            <Segmented label="Layout" bind:value={pretty} options={[{ value: true, label: "Readable" }, { value: false, label: "Compact" }]} />
           {/if}
           {#if ["csv-merge", "csv-split"].includes(tool) || (tool === "sheet-convert" && to === "json")}
-            <label class="check"><input type="checkbox" bind:checked={header} /> First row names the columns</label>
+            <Toggle label="First row names the columns" bind:checked={header} />
           {/if}
           {#if tool === "csv-split"}
-            <label class="input-row">Rows per file<input type="number" min="1" max="100000000" step="1" bind:value={rowsPerFile} /></label>
+            <Stepper label="Rows per file" bind:value={rowsPerFile} min={1} max={100000000} defaultValue={1000} />
           {/if}
           {#if tool === "csv-clean"}
-            <label class="check"><input type="checkbox" bind:checked={trim} /> Trim spaces around values</label>
-            <label class="check"><input type="checkbox" bind:checked={dropEmpty} /> Remove empty rows</label>
-            <label class="check"><input type="checkbox" bind:checked={dedupe} /> Remove duplicate rows</label>
+            <Toggle label="Trim spaces around values" bind:checked={trim} />
+            <Toggle label="Remove empty rows" bind:checked={dropEmpty} />
+            <Toggle label="Remove duplicate rows" bind:checked={dedupe} />
           {/if}
           {#if tool === "text-encoding"}
-            <div class="input-row"><span aria-hidden="true">Original encoding</span><ChoiceSelect label="Original encoding" bind:value={encoding} options={[{ value: "auto", label: "Detect automatically" }, { value: "windows-1252", label: "Windows (Western)" }, { value: "iso-8859-1", label: "Latin-1" }, { value: "utf-16le", label: "UTF-16" }, { value: "shift_jis", label: "Shift JIS" }, { value: "gbk", label: "GBK" }, { value: "big5", label: "Big5" }, { value: "euc-kr", label: "EUC-KR" }, { value: "windows-1251", label: "Windows (Cyrillic)" }]} /></div>
+            <div class="input-row"><span aria-hidden="true">Original encoding</span><ChoiceSelect label="Original encoding" bind:value={encoding} options={[{ value: "auto", label: "Detect automatically" }, ...encodings.filter((e) => e.value !== "utf-8")]} /></div>
           {/if}
           {#if tool === "base64"}
-            <div class="segmented" role="radiogroup" aria-label="Direction">
-              <label><input type="radio" name="b64" value="encode" bind:group={base64Mode} />Encode</label>
-              <label><input type="radio" name="b64" value="decode" bind:group={base64Mode} />Decode</label>
-            </div>
-            <p class="help">{base64Mode === "encode" ? "Saves each file as Base64 text." : "Turns Base64 text back into a file; its type is detected."}</p>
+            <Segmented label="Direction" bind:value={base64Mode} options={[{ value: "encode", label: "Encode" }, { value: "decode", label: "Decode" }]} help={base64Mode === "encode" ? "Saves each file as Base64 text." : "Turns Base64 text back into a file; its type is detected."} />
           {/if}
           {#if (tool === "archive-create" || tool === "archive-convert") && compresses}
-            <div class="input-row"><span aria-hidden="true">Compression</span><ChoiceSelect label="Compression" bind:value={level} options={[...(canStore ? [{ value: 0, label: "None (fastest)" }] : []), { value: 3, label: "Fast" }, { value: 6, label: "Balanced" }, { value: 9, label: "Smallest" }]} /></div>
+            <Segmented label="Compression" bind:value={level} options={[...(canStore ? [{ value: 0, label: "None", title: "Store without compressing (fastest)" }] : []), { value: 3, label: "Fast" }, { value: 6, label: "Balanced" }, { value: 9, label: "Smallest" }]} />
           {/if}
           {#if lockable}
-            <label class="check"><input type="checkbox" bind:checked={protect} />Protect with a password</label>
+            <Toggle label="Protect with a password" bind:checked={protect} />
             {#if protect}
-              <label class="input-row">Password<input type="password" autocomplete="new-password" bind:value={password} /></label>
-              <label class="input-row">Confirm<input type="password" autocomplete="new-password" bind:value={confirmPassword} /></label>
+              <TextField label="Password" type="password" autocomplete="new-password" bind:value={password} />
+              <TextField label="Confirm" type="password" autocomplete="new-password" bind:value={confirmPassword} invalid={!!confirmPassword && password !== confirmPassword} describedby="files-problem" />
               <p class="help">AES-256. File contents are encrypted{to === "7z" ? ", and so are file names" : "; ZIP keeps file names readable"}. Filewirl doesn’t store the password, and it can’t be recovered.</p>
             {/if}
           {/if}
           {#if tool === "archive-extract" || tool === "archive-convert" || tool === "archive-test"}
-            <label class="input-row">Password<input type="password" autocomplete="off" placeholder="Only for protected archives" bind:value={password} /></label>
+            <TextField label="Password" type="password" autocomplete="off" placeholder="If it has one" bind:value={password} />
           {/if}
           {#if tool === "archive-extract"}
             <p class="help">Each archive opens into a new folder beside it. Links and paths that would leave the folder are skipped. RAR isn’t supported.</p>
@@ -1418,27 +1632,26 @@
             <p class="help">Reads every file without unpacking it, and saves a short text report. The archive isn’t changed or repaired.</p>
           {/if}
           {#if tool === "audio-split" || tool === "video-split"}
-            <label class="input-row">Length of each part<input bind:value={segment} placeholder={segmentDefault} inputmode="decimal" /></label>
-            <p class="help">Seconds or minutes:seconds. The last part holds what remains, and all parts go in a new folder.{tool === "video-split" ? " The video is re-encoded so cuts fall exactly on time." : ""}</p>
+            <TextField label="Length of each part" bind:value={segment} placeholder={segmentDefault} inputmode="decimal" error={typeof segmentSeconds === "number" && segmentSeconds >= 1 && segmentSeconds <= 36000 ? "" : "Write 1 second to 10 hours, such as 90 or 1:30."} help={`Seconds or minutes:seconds. The last part holds what remains, and all parts go in a new folder.${tool === "video-split" ? " The video is re-encoded so cuts fall exactly on time." : ""}`} />
           {/if}
           {#if tool === "video-split" || tool === "video-merge"}
-            <div class="input-row"><span aria-hidden="true">Quality</span><ChoiceSelect label="Quality" bind:value={videoQuality} options={[{ value: "smaller", label: "Smaller file" }, { value: "balanced", label: "Balanced" }, { value: "high", label: "High quality" }]} /></div>
-            <label class="check"><input type="checkbox" bind:checked={videoMute} /> Remove sound</label>
-            <div class="input-row"><span aria-hidden="true">Resolution</span><ChoiceSelect label="Resolution" bind:value={videoSize} options={[{ value: "best", label: tool === "video-merge" ? "Same as the first video" : "Keep original" }, ...(["2160p", "1080p", "720p", "480p"]).map((size) => ({ value: size, label: `Up to ${size === "2160p" ? "4K" : size}` }))]} /></div>
+            <PresetCards label="Quality" bind:value={videoQuality} options={qualityCards} />
+            <Toggle label="Remove sound" bind:checked={videoMute} />
+            <div class="input-row"><span aria-hidden="true">Resolution</span><ChoiceSelect label="Resolution" bind:value={videoSize} options={[{ value: "best", label: tool === "video-merge" ? "Same as the first video" : "Keep original" }, ...["2160p", "1080p", "720p", "480p"].map((size) => ({ value: size, label: `Up to ${size === "2160p" ? "4K" : size}` }))]} /></div>
             {#if tool === "video-merge"}<p class="help">Videos are fitted into the first one’s shape, with black bars where they differ.</p>{/if}
           {/if}
           {#if tool === "video-gif-edit"}
-            <div class="input-row"><span aria-hidden="true">Width</span><ChoiceSelect label="Width" bind:value={gifWidth} options={[{ value: "keep", label: "Keep original" }, ...([800, 640, 480, 320, 240]).map((w) => ({ value: String(w), label: `Up to ${w} px` }))]} /></div>
-            <div class="input-row"><span aria-hidden="true">Speed</span><ChoiceSelect label="Speed" bind:value={gifSpeed} options={[...(["0.5", "0.75", "1", "1.5", "2", "3"]).map((x) => ({ value: x, label: x === "1" ? "Unchanged" : `${x}×` }))]} /></div>
+            <div class="input-row"><span aria-hidden="true">Width</span><ChoiceSelect label="Width" bind:value={gifWidth} options={[{ value: "keep", label: "Keep original" }, ...[800, 640, 480, 320, 240].map((w) => ({ value: String(w), label: `Up to ${w} px` }))]} /></div>
+            <Segmented label="Speed" bind:value={gifSpeed} options={["0.5", "0.75", "1", "1.5", "2", "3"].map((x) => ({ value: x, label: x === "1" ? "1×" : `${x}×` }))} help="1× leaves the speed unchanged." />
           {/if}
           {#if tool === "audio-tags"}
             {#each mainTags as key}<label class="input-row">{tagNames[key]}<input bind:value={tags[key]} placeholder={multi ? "Keep" : ""} /></label>{/each}
             <p class="help">{multi ? "Filled fields are set on every file; empty ones are left as they are." : "Empty a field to remove that tag."} Copies are saved and the sound isn’t re-encoded.</p>
           {/if}
           {#if (tool === "audio-convert" && !manyIntoOne) || tool === "video-audio" || tool === "video-convert"}
-            <div class="files-times">
-              <label class="input-row">Start<input placeholder="0:00" bind:value={start} inputmode="decimal" /></label>
-              <label class="input-row">End<input placeholder="End" bind:value={end} inputmode="decimal" /></label>
+            <div class="field-grid">
+              <TextField label="Start" placeholder="0:00" bind:value={start} inputmode="decimal" invalid={startSeconds === "invalid"} describedby="files-problem" />
+              <TextField label="End" placeholder="End" bind:value={end} inputmode="decimal" invalid={endSeconds === "invalid" || (typeof startSeconds === "number" && typeof endSeconds === "number" && endSeconds <= startSeconds)} describedby="files-problem" />
             </div>
           {/if}
           {#if videoWriters.includes(tool) || tool === "video-frames"}
@@ -1446,22 +1659,22 @@
           {/if}
           {#if tool === "video-convert" && fullVideo}
             {#if to !== "gif"}
-              <div class="input-row"><span aria-hidden="true">Quality</span><ChoiceSelect label="Quality" bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") advancedOpen = true; }} options={[{ value: "smaller", label: "Smaller file" }, { value: "balanced", label: "Balanced" }, { value: "high", label: "High quality" }, { value: "custom", label: "Custom bitrate" }]} /></div>
-              <label class="check"><input type="checkbox" bind:checked={videoMute} /> Remove sound</label>
+              <PresetCards label="Quality" bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") advancedOpen = true; }} options={[...qualityCards, { value: "custom", label: "Custom bitrate", note: "Set under Advanced" }]} />
+              <Toggle label="Remove sound" bind:checked={videoMute} />
             {:else}
               <p class="help">GIFs are saved up to 480p at 12 frames per second unless you change it under Advanced.</p>
             {/if}
-            <div class="input-row"><span aria-hidden="true">Resolution</span><ChoiceSelect label="Resolution" bind:value={videoSize} options={[{ value: "best", label: to === "gif" ? "Up to 480p" : "Keep original" }, ...(["2160p", "1080p", "720p", "480p"]).map((size) => ({ value: size, label: `Up to ${size === "2160p" ? "4K" : size}` }))]} /></div>
+            <div class="input-row"><span aria-hidden="true">Resolution</span><ChoiceSelect label="Resolution" bind:value={videoSize} options={[{ value: "best", label: to === "gif" ? "Up to 480p" : "Keep original" }, ...["2160p", "1080p", "720p", "480p"].map((size) => ({ value: size, label: `Up to ${size === "2160p" ? "4K" : size}` }))]} /></div>
             <p class="help">Sizes are limits: a video is never enlarged.</p>
           {/if}
           {#if tool === "video-frames"}
-            <div class="input-row"><span aria-hidden="true">Save</span><ChoiceSelect label="Save" bind:value={frameMode} options={[{ value: "one", label: "One picture" }, { value: "many", label: "A series of pictures" }]} /></div>
-            <div class="files-times">
-              <label class="input-row">{frameMode === "one" ? "At" : "From"}<input placeholder="0:00" bind:value={start} inputmode="decimal" /></label>
-              {#if frameMode === "many"}<label class="input-row">To<input placeholder="End" bind:value={end} inputmode="decimal" /></label>{/if}
+            <Segmented label="Save" bind:value={frameMode} options={[{ value: "one", label: "One picture" }, { value: "many", label: "A series" }]} />
+            <div class="field-grid">
+              <TextField label={frameMode === "one" ? "At" : "From"} placeholder="0:00" bind:value={start} inputmode="decimal" invalid={startSeconds === "invalid"} describedby="files-problem" />
+              {#if frameMode === "many"}<TextField label="To" placeholder="End" bind:value={end} inputmode="decimal" invalid={endSeconds === "invalid"} describedby="files-problem" />{/if}
             </div>
-            {#if frameMode === "many"}<label class="input-row">Pictures per second<input type="number" min="1" max="30" bind:value={framesPerSecond} /></label>{/if}
-            <div class="input-row"><span aria-hidden="true">Size</span><ChoiceSelect label="Size" bind:value={videoSize} options={[{ value: "best", label: "Keep original" }, ...(["1080p", "720p", "480p"]).map((size) => ({ value: size, label: `Up to ${size}` }))]} /></div>
+            {#if frameMode === "many"}<Stepper label="Pictures per second" bind:value={framesPerSecond} min={1} max={30} step={0.5} defaultValue={1} />{/if}
+            <div class="input-row"><span aria-hidden="true">Size</span><ChoiceSelect label="Size" bind:value={videoSize} options={[{ value: "best", label: "Keep original" }, ...["1080p", "720p", "480p"].map((size) => ({ value: size, label: `Up to ${size}` }))]} /></div>
           {/if}
           {#if systemCannotRead}
             <p class="help">{systemVideo.map(formatLabel).join(", ")} can be saved only from MP4, MOV or M4V videos on this computer.</p>
@@ -1472,7 +1685,7 @@
           {/if}
           {#if tool === "audio-convert" || tool === "audio-merge" || tool === "audio-split" || tool === "video-audio"}
             {#if ["m4a", "aac", "mp3", "opus"].includes(to)}
-              <div class="input-row"><span aria-hidden="true">Quality</span><ChoiceSelect label="Quality" bind:value={audioQuality} onchange={() => { if (audioQuality === "custom") advancedOpen = true; }} options={[{ value: "smaller", label: "Smaller file (128 kbps)" }, { value: "balanced", label: "Balanced (192 kbps)" }, { value: "high", label: "High quality (256 kbps)" }, { value: "custom", label: "Custom" }]} /></div>
+              <PresetCards label="Quality" bind:value={audioQuality} onchange={() => { if (audioQuality === "custom") advancedOpen = true; }} options={audioCards} />
             {/if}
             {#if !audioOutputs.includes("mp3")}<p class="help">MP3 and Opus need Filewirl’s media engine, which this build doesn’t include.</p>{/if}
           {/if}
@@ -1480,33 +1693,32 @@
             <p class="help">{tool === "file-hashes" ? "Saves a list that shasum, sha256sum and Filewirl can check later. SHA-256 is the safest choice; MD5 and SHA-1 only match older lists." : "Choose a .sha256, .md5 or SHA256SUMS list. The files it names are checked in the same folder."}</p>
           {/if}
           {#if tool === "duplicates"}
-            <label class="check"><input type="checkbox" bind:checked={similar} /> Also find pictures that look alike</label>
-            {#if similar}<div class="input-row"><span aria-hidden="true">Likeness</span><ChoiceSelect label="Likeness" bind:value={threshold} options={[{ value: 2, label: "Nearly identical" }, { value: 6, label: "Very similar" }, { value: 10, label: "Similar" }]} /></div>{/if}
+            <Toggle label="Also find pictures that look alike" bind:checked={similar} />
+            {#if similar}<Segmented label="Likeness" bind:value={threshold} options={[{ value: 2, label: "Nearly identical" }, { value: 6, label: "Very similar" }, { value: 10, label: "Similar" }]} />{/if}
             <p class="help">Saves a list of duplicate groups. Nothing is deleted or moved.</p>
           {/if}
           {#if tool === "file-compare"}
             <p class="help">Checks every byte. Text files also get a line-by-line list of changes.</p>
           {/if}
           {#if tool === "file-split"}
-            <div class="input-row"><span aria-hidden="true">Part size</span><ChoiceSelect label="Part size" bind:value={partMb} options={[{ value: 10, label: "10 MB" }, { value: 25, label: "25 MB (email)" }, { value: 100, label: "100 MB" }, { value: 650, label: "650 MB (CD)" }, { value: 2000, label: "2 GB" }, { value: 4000, label: "4 GB (FAT32)" }]} /></div>
+            <SizeField label="Part size" bind:value={partMb} units={[{ id: "MB", factor: 1 }, { id: "GB", factor: 1000 }]} min={0.001} max={1000000} help="1 MB is 1,048,576 bytes; 1 GB is 1,000 MB." />
+            <Segmented label="Common part sizes" hideLabel bind:value={partMb} options={[{ value: 10, label: "10 MB" }, { value: 25, label: "25 MB", title: "Fits most email" }, { value: 100, label: "100 MB" }, { value: 650, label: "650 MB", title: "Fits a CD" }, { value: 2000, label: "2 GB" }, { value: 4000, label: "4 GB", title: "Fits FAT32 drives" }]} />
           {/if}
           {#if tool === "qr-create"}
-            <div class="input-row"><span aria-hidden="true">Size</span><ChoiceSelect label="Size" bind:value={qrSize} options={[{ value: 512, label: "512 px" }, { value: 1024, label: "1024 px" }, { value: 2048, label: "2048 px (print)" }]} /></div>
+            <Segmented label="Size" bind:value={qrSize} options={[{ value: 512, label: "512 px" }, { value: 1024, label: "1024 px" }, { value: 2048, label: "2048 px", title: "For print" }]} />
             <p class="help">Each non-empty line becomes its own QR code. Wi-Fi codes are named after the network, never the password.</p>
           {/if}
           {#if tool === "pdf-text"}
             <label class="input-row">Pages<input bind:value={pageList} placeholder="All pages, or 1-3, 5" spellcheck="false" inputmode="numeric" /></label>
-            <label class="input-row">Password<input type="password" autocomplete="off" placeholder="Only for protected PDFs" bind:value={password} /></label>
+            <TextField label="Password" type="password" autocomplete="off" placeholder="If it has one" bind:value={password} />
             <p class="help">Saves the text that is stored in the PDF. Scanned pages hold pictures, not text, and are reported as empty.</p>
           {/if}
           {#if tool === "pdf-crop"}
-            <div class="files-times">
-              <label class="input-row">Top<input type="number" min="0" max="2000" step="1" bind:value={cropMm.top} /><span class="value">mm</span></label>
-              <label class="input-row">Bottom<input type="number" min="0" max="2000" step="1" bind:value={cropMm.bottom} /><span class="value">mm</span></label>
-            </div>
-            <div class="files-times">
-              <label class="input-row">Left<input type="number" min="0" max="2000" step="1" bind:value={cropMm.left} /><span class="value">mm</span></label>
-              <label class="input-row">Right<input type="number" min="0" max="2000" step="1" bind:value={cropMm.right} /><span class="value">mm</span></label>
+            <div class="field-grid">
+              <Stepper compact label="Top" unit="mm" min={0} max={2000} defaultValue={0} bind:value={cropMm.top} />
+              <Stepper compact label="Bottom" unit="mm" min={0} max={2000} defaultValue={0} bind:value={cropMm.bottom} />
+              <Stepper compact label="Left" unit="mm" min={0} max={2000} defaultValue={0} bind:value={cropMm.left} />
+              <Stepper compact label="Right" unit="mm" min={0} max={2000} defaultValue={0} bind:value={cropMm.right} />
             </div>
             <label class="input-row">Pages<input bind:value={pageList} placeholder="All pages, or 1-3, 5" spellcheck="false" inputmode="numeric" /></label>
             <p class="help">Margins are measured on the page as you see it. Cropping hides the trimmed edges but doesn’t delete what’s in them, so don’t use it to remove private content. Protected PDFs need unlocking first.</p>
@@ -1521,16 +1733,12 @@
             <p class="help">Choose every numbered part (.001, .002…). If Split's .sha256 list is beside them, the result is checked against it.</p>
           {/if}
           {#if tool === "batch-rename"}
-            <label class="input-row">Pattern<input bind:value={pattern} spellcheck="false" aria-describedby="rename-tokens" /></label>
-            <p class="help" id="rename-tokens">Use {"{name}"}, {"{n}"} for a number, {"{date}"} for the modified date and {"{folder}"}.</p>
-            <div class="files-times">
-              <label class="input-row">Find<input bind:value={find} spellcheck="false" /></label>
-              <label class="input-row">Replace with<input bind:value={replaceWith} spellcheck="false" /></label>
+            <TextField label="Pattern" bind:value={pattern} help={"Use {name}, {n} for a number, {date} for the modified date and {folder}."} />
+            <div class="field-grid">
+              <TextField label="Find" bind:value={find} />
+              <TextField label="Replace with" bind:value={replaceWith} />
             </div>
-            <div class="segmented" role="radiogroup" aria-label="How to rename">
-              <label><input type="radio" name="rename-mode" value={false} bind:group={inPlace} />Make renamed copies</label>
-              <label><input type="radio" name="rename-mode" value={true} bind:group={inPlace} />Rename originals</label>
-            </div>
+            <Segmented label="How to rename" bind:value={inPlace} options={[{ value: false, label: "Make renamed copies" }, { value: true, label: "Rename originals" }]} />
             {#if renamePreview.length}
               <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
               <div class="rename-preview" role="region" aria-label="Preview of new names" tabindex="0">
@@ -1543,103 +1751,100 @@
             {/if}
           {/if}
           {#if !(tool === "batch-rename" && inPlace)}
-          <div class="input-row"><span aria-hidden="true">Save to</span><ChoiceSelect label="Save to" bind:value={destination} options={[{ value: "originals", label: "Beside the original" }, { value: "folder", label: "A folder you choose" }]} /></div>
-          {#if destination === "folder"}<button class="crop-reset" onclick={folder}>{directory ? `Change ${directory.name}` : "Choose output folder"}</button>{/if}
+            <Segmented label="Save to" bind:value={destination} options={saveTo} />
+            {#if destination === "folder"}<button class="crop-reset" onclick={folder}>{directory ? `Change ${directory.name}` : "Choose output folder"}</button>{/if}
           {/if}
           {#if hasAdvanced}
-            <details class="edit-disclosure" bind:open={advancedOpen}>
-              <summary>Advanced</summary>
-          {#if readsSettings.includes(tool) && csvLike}
-            <div class="input-row"><span aria-hidden="true">Columns split by</span><ChoiceSelect label="Columns split by" bind:value={inputDelim} options={[{ value: "auto", label: `Automatic${tablePreview?.delimiter ? ` (${tablePreview.delimiter === "tab" ? "tab" : tablePreview.delimiter})` : ""}` }, { value: ",", label: "Comma ," }, { value: ";", label: "Semicolon ;" }, { value: "tab", label: "Tab" }, { value: "|", label: "Pipe |" }]} /></div>
-            <div class="input-row"><span aria-hidden="true">Text encoding</span><ChoiceSelect label="Text encoding" bind:value={readEncoding} options={[{ value: "auto", label: "Automatic" }, { value: "utf-8", label: "UTF-8" }, { value: "windows-1252", label: "Windows (Western)" }, { value: "iso-8859-1", label: "Latin-1" }, { value: "utf-16le", label: "UTF-16" }, { value: "shift_jis", label: "Shift JIS" }, { value: "gbk", label: "GBK" }, { value: "big5", label: "Big5" }, { value: "euc-kr", label: "EUC-KR" }, { value: "windows-1251", label: "Windows (Cyrillic)" }]} /></div>
-          {/if}
-            {#if tool === "sheet-edit" && (to === "csv" || to === "tsv")}
-              <div class="input-row"><span aria-hidden="true">Separate with</span><ChoiceSelect label="Separate with" bind:value={editDelim} options={[{ value: "keep", label: "Same as the original" }, { value: ",", label: "Comma ," }, { value: ";", label: "Semicolon ;" }, { value: "tab", label: "Tab" }, { value: "|", label: "Pipe |" }]} /></div>
-            {/if}
-          {#if tool === "sheet-convert" && to === "csv"}
-            <div class="input-row"><span aria-hidden="true">Separate with</span><ChoiceSelect label="Separate with" bind:value={outDelim} options={[{ value: ",", label: "Comma ," }, { value: ";", label: "Semicolon ;" }, { value: "|", label: "Pipe |" }]} /></div>
-          {/if}
-          {#if (tool === "data-convert" || tool === "data-format") && hasLayout}
-            {#if pretty && hasIndent}<div class="input-row"><span aria-hidden="true">Indent</span><ChoiceSelect label="Indent" bind:value={indent} options={[...([2, 4, 8]).map((n) => ({ value: n, label: `${n} spaces` }))]} /></div>{/if}
-          {/if}
-          {#if tool === "text-encoding" || (textTarget && writesText.includes(tool))}
-            <div class="input-row"><span aria-hidden="true">Line endings</span><ChoiceSelect label="Line endings" bind:value={lineEndings} options={[{ value: "lf", label: "macOS and Linux (LF)" }, { value: "crlf", label: "Windows (CRLF)" }, ...(tool === "text-encoding" ? [{ value: "keep", label: "Keep" }] : [])]} /></div>
-          {/if}
-          {#if (tool === "video-convert" && fullVideo) || tool === "video-merge"}
-              <div class="input-row"><span aria-hidden="true">Frame rate</span><ChoiceSelect label="Frame rate" bind:value={videoFps} options={[{ value: "keep", label: to === "gif" ? "12 per second" : tool === "video-merge" ? "Same as the first video" : "Keep original" }, ...([10, 15, 24, 30, 60]).map((rate) => ({ value: String(rate), label: `${rate} per second` }))]} /></div>
-          {/if}
-          {#if tool === "video-convert" && fullVideo}
-              {#if to !== "gif"}
-                {#if videoQuality === "custom"}<label class="input-row">Bitrate (kbps)<input bind:value={videoBitrate} inputmode="numeric" placeholder="Such as 4000" /></label>{/if}
-                <p class="help">The codec follows the format you save as. The result lists the codecs that were written.</p>
+            <Advanced bind:open={advancedOpen}>
+              {#if readsSettings.includes(tool) && csvLike}
+                <div class="input-row"><span aria-hidden="true">Columns split by</span><ChoiceSelect label="Columns split by" bind:value={inputDelim} options={[{ value: "auto", label: `Automatic${tablePreview?.delimiter ? ` (${tablePreview.delimiter === "tab" ? "tab" : tablePreview.delimiter})` : ""}` }, ...delimiters.slice(0, 2), { value: "tab", label: "Tab" }, delimiters[2]]} /></div>
+                <div class="input-row"><span aria-hidden="true">Text encoding</span><ChoiceSelect label="Text encoding" bind:value={readEncoding} options={[{ value: "auto", label: "Automatic" }, ...encodings]} /></div>
               {/if}
-              <div class="input-row"><span aria-hidden="true">Aspect ratio</span><ChoiceSelect label="Aspect ratio" bind:value={aspect} options={[{ value: "keep", label: "Keep original" }, ...(["16:9", "9:16", "1:1", "4:3", "4:5", "21:9"]).map((shape) => ({ value: shape, label: shape }))]} /></div>
-              {#if aspect !== "keep"}
-                <div class="input-row"><span aria-hidden="true">Fit by</span><ChoiceSelect label="Fit by" bind:value={aspectFit} options={[{ value: "crop", label: "Cropping the edges" }, { value: "pad", label: "Adding black bars" }]} /></div>
+              {#if tool === "sheet-edit" && (to === "csv" || to === "tsv")}
+                <div class="input-row"><span aria-hidden="true">Separate with</span><ChoiceSelect label="Separate with" bind:value={editDelim} options={[{ value: "keep", label: "Same as the original" }, ...delimiters.slice(0, 2), { value: "tab", label: "Tab" }, delimiters[2]]} /></div>
               {/if}
-              <div class="input-row"><span aria-hidden="true">Rotate</span><ChoiceSelect label="Rotate" bind:value={videoRotate} options={[{ value: "0", label: "No" }, { value: "90", label: "90° right" }, { value: "180", label: "180°" }, { value: "270", label: "90° left" }]} /></div>
-              <div class="input-row"><span aria-hidden="true">Flip</span><ChoiceSelect label="Flip" bind:value={videoFlip} options={[{ value: "none", label: "No" }, { value: "horizontal", label: "Left to right" }, { value: "vertical", label: "Top to bottom" }]} /></div>
-              <p class="help">Crop, in pixels from each edge</p>
-              <div class="files-times">
-                <label class="input-row">Top<input type="number" min="0" bind:value={videoCrop.top} /></label>
-                <label class="input-row">Bottom<input type="number" min="0" bind:value={videoCrop.bottom} /></label>
-                <label class="input-row">Left<input type="number" min="0" bind:value={videoCrop.left} /></label>
-                <label class="input-row">Right<input type="number" min="0" bind:value={videoCrop.right} /></label>
-              </div>
-          {/if}
-          {#if tool === "video-gif-edit"}
-            <div class="input-row"><span aria-hidden="true">Frame rate</span><ChoiceSelect label="Frame rate" bind:value={gifFps} options={[{ value: "keep", label: "Keep original" }, ...([5, 10, 15, 24]).map((rate) => ({ value: String(rate), label: `At most ${rate} per second` }))]} /></div>
-            <div class="input-row"><span aria-hidden="true">Colours</span><ChoiceSelect label="Colours" bind:value={gifColors} options={[...([256, 128, 64, 32]).map((n) => ({ value: n, label: String(n) }))]} /></div>
-          {/if}
-          {#if tool === "audio-tags"}
-            {#each moreTags as key}<label class="input-row">{tagNames[key]}<input bind:value={tags[key]} placeholder={multi ? "Keep" : ""} /></label>{/each}
-          {/if}
-          {#if tool === "audio-split" && audioQuality === "custom" && ["m4a", "aac", "mp3", "opus"].includes(to)}
-            <div class="input-row"><span aria-hidden="true">Bitrate</span><ChoiceSelect label="Bitrate" bind:value={bitrate} options={[...([64, 96, 128, 160, 192, 256, 320]).map((b) => ({ value: b, label: `${b} kbps` }))]} /></div>
-          {/if}
-          {#if (tool === "audio-convert" || tool === "video-audio") && !manyIntoOne}
-            {#if engineReady}
-              <div class="input-row"><span aria-hidden="true">Speed</span><ChoiceSelect label="Speed" bind:value={speed} options={[...(["0.5", "0.75", "1", "1.25", "1.5", "2", "3"]).map((x) => ({ value: x, label: x === "1" ? "Unchanged" : `${x}×, same pitch` }))]} /></div>
-            {/if}
-            <label class="check"><input type="checkbox" bind:checked={removeSilence} /> Shorten silences</label>
-            {#if removeSilence}
-              <div class="input-row"><span aria-hidden="true">Silence is below</span><ChoiceSelect label="Silence is below" bind:value={silenceDb} options={[{ value: -60, label: "-60 dB (near silent)" }, { value: -45, label: "-45 dB (quiet room)" }, { value: -30, label: "-30 dB (noisy room)" }]} /></div>
-              <div class="input-row"><span aria-hidden="true">Pauses longer than</span><ChoiceSelect label="Pauses longer than" bind:value={silenceSeconds} options={[...([0.3, 0.7, 1.5, 3]).map((n) => ({ value: n, label: `${n} s` }))]} /></div>
-            {/if}
-          {/if}
-          {#if tool === "audio-convert" || tool === "audio-merge" || tool === "video-audio"}
-            {#if ["m4a", "aac", "mp3", "opus"].includes(to)}
-              {#if audioQuality === "custom"}
-                                  <div class="input-row"><span aria-hidden="true">Bitrate</span><ChoiceSelect label="Bitrate" bind:value={bitrate} options={[...([64, 96, 128, 160, 192, 256, 320]).map((b) => ({ value: b, label: `${b} kbps` }))]} /></div>
+              {#if tool === "sheet-convert" && to === "csv"}
+                <Segmented label="Separate with" bind:value={outDelim} options={delimiters} />
               {/if}
-            {/if}
-              {#if !manyIntoOne}
-                <label class="check"><input type="checkbox" bind:checked={normalize} /> Normalise loudest peak to -1 dB</label>
+              {#if (tool === "data-convert" || tool === "data-format") && hasLayout && pretty && hasIndent}
+                <Segmented label="Indent" bind:value={indent} options={[2, 4, 8].map((n) => ({ value: n, label: `${n} spaces` }))} />
               {/if}
-              <SliderField label="Volume" min={-30} max={20} bind:value={gain} defaultValue={0} unit="dB" disabled={normalize && !manyIntoOne} valuetext={(v) => `${v > 0 ? "+" : ""}${v} decibels`} />
-              <div class="input-row"><span aria-hidden="true">Channels</span><ChoiceSelect label="Channels" bind:value={channels} options={[{ value: "keep", label: "Keep" }, { value: "1", label: "Mono" }, { value: "2", label: "Stereo" }]} /></div>
-              <div class="input-row"><span aria-hidden="true">Sample rate</span><ChoiceSelect label="Sample rate" bind:value={sampleRate} options={[{ value: "keep", label: "Keep" }, ...sampleRates.map((r) => ({ value: r, label: `${Number(r) / 1000} kHz` }))]} /></div>
-              {#if !manyIntoOne}
-                <label class="input-row">Fade in<input type="number" min="0" max="600" step="0.5" bind:value={fadeIn} /><span class="value">s</span></label>
-                <label class="input-row">Fade out<input type="number" min="0" max="600" step="0.5" bind:value={fadeOut} /><span class="value">s</span></label>
+              {#if tool === "text-encoding" || (textTarget && writesText.includes(tool))}
+                <Segmented label="Line endings" bind:value={lineEndings} options={[{ value: "lf", label: "LF", title: "macOS and Linux" }, { value: "crlf", label: "CRLF", title: "Windows" }, ...(tool === "text-encoding" ? [{ value: "keep", label: "Keep" }] : [])]} help="LF suits macOS and Linux; CRLF suits Windows." />
               {/if}
-          {/if}
-          {#if tool === "qr-create"}
-            <div class="input-row"><span aria-hidden="true">Error correction</span><ChoiceSelect label="Error correction" bind:value={qrLevel} options={[{ value: "low", label: "Low (most text)" }, { value: "medium", label: "Medium" }, { value: "quartile", label: "Quartile" }, { value: "high", label: "High" }]} /></div>
-          {/if}
-          {#if tool === "batch-rename"}
-              <label class="input-row">Start at<input type="number" min="0" max="999999" step="1" bind:value={startNumber} /></label>
-              <div class="input-row"><span aria-hidden="true">Digits</span><ChoiceSelect label="Digits" bind:value={digits} options={[...([0, 2, 3, 4]).map((d) => ({ value: d, label: d === 0 ? "As needed" : `${d} (${"0".repeat(d - 1)}1)` }))]} /></div>
-              <div class="input-row"><span aria-hidden="true">Letter case</span><ChoiceSelect label="Letter case" bind:value={letterCase} options={[{ value: "keep", label: "Keep" }, { value: "lower", label: "lower case" }, { value: "upper", label: "UPPER CASE" }, { value: "title", label: "Title Case" }]} /></div>
-          {/if}
-          {#if nameShown}
-              <label class="input-row">File name<input bind:value={name} placeholder="Automatic" maxlength="200" /></label>
-          {/if}
-            </details>
+              {#if (tool === "video-convert" && fullVideo) || tool === "video-merge"}
+                <div class="input-row"><span aria-hidden="true">Frame rate</span><ChoiceSelect label="Frame rate" bind:value={videoFps} options={[{ value: "keep", label: to === "gif" ? "12 per second" : tool === "video-merge" ? "Same as the first video" : "Keep original" }, ...[10, 15, 24, 30, 60].map((rate) => ({ value: String(rate), label: `${rate} per second` }))]} /></div>
+              {/if}
+              {#if tool === "video-convert" && fullVideo}
+                {#if to !== "gif"}
+                  {#if videoQuality === "custom"}<TextField label="Bitrate (kbps)" bind:value={videoBitrate} inputmode="numeric" placeholder="Such as 4000" error={videoBitrate && !(Number(videoBitrate) >= 100 && Number(videoBitrate) <= 100000) ? "Use 100 to 100,000 kbps." : ""} />{/if}
+                  <p class="help">The codec follows the format you save as. The result lists the codecs that were written.</p>
+                {/if}
+                <AspectPicker label="Aspect ratio" bind:value={aspect} options={[{ value: "keep", label: "Original", ratio: null }, ...shapes.map(([id, w, h]) => ({ value: id, label: id, ratio: [w, h] as [number, number] }))]} />
+                {#if aspect !== "keep"}
+                  <Segmented label="Fit by" bind:value={aspectFit} options={[{ value: "crop", label: "Cropping the edges" }, { value: "pad", label: "Adding black bars" }]} />
+                {/if}
+                <Segmented label="Rotate" bind:value={videoRotate} options={[{ value: "0", label: "None" }, { value: "90", label: "90° right" }, { value: "180", label: "180°" }, { value: "270", label: "90° left" }]} />
+                <Segmented label="Flip" bind:value={videoFlip} options={[{ value: "none", label: "None" }, { value: "horizontal", label: "Left to right" }, { value: "vertical", label: "Top to bottom" }]} />
+                <p class="help">Crop, in pixels from each edge</p>
+                <div class="field-grid">
+                  <Stepper compact label="Top" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.top} />
+                  <Stepper compact label="Bottom" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.bottom} />
+                  <Stepper compact label="Left" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.left} />
+                  <Stepper compact label="Right" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.right} />
+                </div>
+              {/if}
+              {#if tool === "video-gif-edit"}
+                <div class="input-row"><span aria-hidden="true">Frame rate</span><ChoiceSelect label="Frame rate" bind:value={gifFps} options={[{ value: "keep", label: "Keep original" }, ...[5, 10, 15, 24].map((rate) => ({ value: String(rate), label: `At most ${rate} per second` }))]} /></div>
+                <Segmented label="Colours" bind:value={gifColors} options={[256, 128, 64, 32].map((n) => ({ value: n, label: String(n) }))} />
+              {/if}
+              {#if tool === "audio-tags"}
+                {#each moreTags as key}<label class="input-row">{tagNames[key]}<input bind:value={tags[key]} placeholder={multi ? "Keep" : ""} /></label>{/each}
+              {/if}
+              {#if tool === "audio-split" && audioQuality === "custom" && ["m4a", "aac", "mp3", "opus"].includes(to)}
+                <div class="input-row"><span aria-hidden="true">Bitrate</span><ChoiceSelect label="Bitrate" bind:value={bitrate} options={bitrates} /></div>
+              {/if}
+              {#if (tool === "audio-convert" || tool === "video-audio") && !manyIntoOne}
+                {#if engineReady}
+                  <div class="input-row"><span aria-hidden="true">Speed</span><ChoiceSelect label="Speed" bind:value={speed} options={["0.5", "0.75", "1", "1.25", "1.5", "2", "3"].map((x) => ({ value: x, label: x === "1" ? "Unchanged" : `${x}×, same pitch` }))} /></div>
+                {/if}
+                <Toggle label="Shorten silences" bind:checked={removeSilence} />
+                {#if removeSilence}
+                  <Segmented label="Silence is below" bind:value={silenceDb} options={[{ value: -60, label: "-60 dB", title: "Near silent" }, { value: -45, label: "-45 dB", title: "Quiet room" }, { value: -30, label: "-30 dB", title: "Noisy room" }]} help="-45 dB suits a quiet room, -30 dB a noisy one." />
+                  <Segmented label="Pauses longer than" bind:value={silenceSeconds} options={[0.3, 0.7, 1.5, 3].map((n) => ({ value: n, label: `${n} s` }))} />
+                {/if}
+              {/if}
+              {#if tool === "audio-convert" || tool === "audio-merge" || tool === "video-audio"}
+                {#if ["m4a", "aac", "mp3", "opus"].includes(to) && audioQuality === "custom"}
+                  <div class="input-row"><span aria-hidden="true">Bitrate</span><ChoiceSelect label="Bitrate" bind:value={bitrate} options={bitrates} /></div>
+                {/if}
+                {#if !manyIntoOne}
+                  <Toggle label="Normalise loudest peak to -1 dB" bind:checked={normalize} disabledReason={loudness !== "off" ? "The loudness target sets the level." : ""} />
+                {/if}
+                <SliderField label="Volume" min={-30} max={20} bind:value={gain} defaultValue={0} unit="dB" disabledReason={loudness !== "off" ? "The loudness target sets the level." : normalize && !manyIntoOne ? "Normalising sets the level." : ""} valuetext={(v) => `${v > 0 ? "+" : ""}${v} decibels`} />
+                <Segmented label="Channels" bind:value={channels} options={[{ value: "keep", label: "Keep" }, { value: "1", label: "Mono" }, { value: "2", label: "Stereo" }]} />
+                <Segmented label="Sample rate" bind:value={sampleRate} options={[{ value: "keep", label: "Keep" }, ...sampleRates.map((r) => ({ value: r, label: `${Number(r) / 1000} kHz` }))]} />
+                {#if !manyIntoOne}
+                  <Stepper label="Fade in" unit="s" min={0} max={600} step={0.5} defaultValue={0} bind:value={fadeIn} />
+                  <Stepper label="Fade out" unit="s" min={0} max={600} step={0.5} defaultValue={0} bind:value={fadeOut} />
+                {/if}
+              {/if}
+              {#if tool === "qr-create"}
+                <Segmented label="Error correction" bind:value={qrLevel} options={[{ value: "low", label: "Low", title: "Holds the most text" }, { value: "medium", label: "Medium" }, { value: "quartile", label: "Quartile" }, { value: "high", label: "High", title: "Survives damage or a logo" }]} help="Higher levels survive damage but hold less text." />
+              {/if}
+              {#if tool === "batch-rename"}
+                <Stepper label="Start at" min={0} max={999999} defaultValue={1} bind:value={startNumber} />
+                <Segmented label="Digits" bind:value={digits} options={[0, 2, 3, 4].map((d) => ({ value: d, label: d === 0 ? "Auto" : `${"0".repeat(d - 1)}1` }))} />
+                <Segmented label="Letter case" bind:value={letterCase} options={[{ value: "keep", label: "Keep" }, { value: "lower", label: "lower case" }, { value: "upper", label: "UPPER CASE" }, { value: "title", label: "Title Case" }]} />
+              {/if}
+              {#if nameShown}
+                <label class="input-row">File name<input bind:value={name} placeholder="Automatic" maxlength="200" /></label>
+              {/if}
+            </Advanced>
           {/if}
         </fieldset>
         <div class="run-bar">
-          {#if problem && files.length}<p class="help pdf-problem">{problem}</p>{/if}
+          {#if problem && files.length}<p class="help pdf-problem" id="files-problem">{problem}</p>{/if}
           <button class="run" disabled={!!problem || busy} onclick={confirmRun}>{busy ? "Working…" : runLabel}</button>
           {#if busy}<button class="cancel" onclick={cancel}>Cancel</button>{/if}
           {#if busy && total > 1}<progress value={completed} max={total} aria-label="Progress"></progress>{#if stage === "encoding" && previewKinds.includes(tool) && total === 1000}<span class="help">{Math.floor(completed / 10)}%</span>{/if}{/if}
@@ -1666,7 +1871,7 @@
             {:else}
               <ul class="files-results">
                 {#each saved.outputs.slice(0, 50) as output (output.id)}
-                  <li><span>{output.name}</span><button onclick={() => access("open_result", output.id)}>Open</button><button onclick={() => access("reveal_result", output.id)}>Show</button></li>
+                  <li><span title={output.name}>{output.name}</span><button onclick={() => access("open_result", output.id)}>Open</button><button onclick={() => access("reveal_result", output.id)}>Show</button></li>
                 {/each}
               </ul>
               {#if saved.outputs.length > 50}<p class="help">And {saved.outputs.length - 50} more, saved in the same place.</p>{/if}

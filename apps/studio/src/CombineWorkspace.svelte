@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { intoView } from "./intoView";
+  import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
   import { imageInputs } from "./files";
   import { isMac } from "./interfaceScale";
@@ -9,6 +11,10 @@
   import ImageThumbnail from "./ImageThumbnail.svelte";
   import OperationIcon from "./OperationIcon.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
+  import Toggle from "./controls/Toggle.svelte";
+  import Segmented from "./controls/Segmented.svelte";
+  import Stepper from "./controls/Stepper.svelte";
+  import ColorField from "./controls/ColorField.svelte";
   import { requestPreview } from "./previewClient";
   import { arrangeLabel, labelInk, moveIds, parseHex, zoomAround, type Layout } from "./combine";
 
@@ -50,7 +56,7 @@
   let gap = $state(start.gap), padding = $state(start.padding), background = $state(start.background), transparent = $state(start.transparent);
   let format = $state(start.format), quality = $state(start.quality), labelSize = $state(start.labelSize), labelColour = $state(start.labelColour);
   let name = $state(""), advanced = $state(false);
-  let directory = $state<{ id: string; name: string } | null>(null), saveTo = $state("originals");
+  let directory = $state<{ id: string; name: string } | null>(outputDefault.folder), saveTo = $state<string>(startDestination());
   $effect(() => {
     const value = { layout, labels, columns, rows, sizeMode, size, sizing: sizeMode === "original" ? "original" : "match", fit, align, gap, padding, background, transparent, format, quality, labelSize, labelColour };
     try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch { /* Remembering settings is optional. */ }
@@ -273,7 +279,7 @@
   // Export ----------------------------------------------------------------------
   let saved = $state<Saved | null>(null), savedSignature = $state(""), stage = $state(""), completed = $state(0), total = $state(0);
   async function folder() {
-    try { directory = await invoke("choose_output_directory"); if (directory) saveTo = "folder"; } catch (e) { error = explain(e); }
+    try { const picked = await invoke<typeof directory>("choose_output_directory"); if (picked) { directory = picked; saveTo = "folder"; } } catch (e) { error = explain(e); }
   }
   async function combine() {
     if (!ready || busy) return;
@@ -420,61 +426,47 @@
         </div>
 
         {#if layout === "grid"}
-          <div class="combine-pair">
-            <label>Columns<input type="number" min="0" max="1000" placeholder="Auto" value={columns || ""} oninput={(e) => (columns = Number(e.currentTarget.value) || 0)} /></label>
-            <label>Rows<input type="number" min="0" max="1000" placeholder="Auto" value={columns ? "" : rows || ""} disabled={!!columns} title={columns ? "Rows follow the column count" : undefined} oninput={(e) => (rows = Number(e.currentTarget.value) || 0)} /></label>
+          <div class="field-grid">
+            <Stepper compact label="Columns" min={0} max={1000} emptyValue={0} placeholder="Auto" bind:value={columns} />
+            <Stepper compact label="Rows" min={0} max={1000} emptyValue={0} placeholder="Auto" bind:value={() => (columns ? 0 : rows), (v) => (rows = v)} disabledReason={columns ? "Rows follow the column count." : ""} />
           </div>
         {/if}
 
-        <div class="combine-field">
-          <span id="combine-size-label">Image size</span>
-          <ChoiceSelect label="Image size" bind:value={sizeMode} options={[{ value: "auto", label: "Automatic" }, { value: "custom", label: `Custom ${sizeLabel.toLowerCase()}` }, { value: "original", label: "Keep original sizes" }]} />
-        </div>
-        {#if sizeMode === "custom"}<label class="combine-field">{sizeLabel} (px)<input type="number" min="1" max="16384" bind:value={size} /></label>{/if}
+        <div class="input-row"><span aria-hidden="true">Image size</span><ChoiceSelect label="Image size" bind:value={sizeMode} options={[{ value: "auto", label: "Automatic" }, { value: "custom", label: `Custom ${sizeLabel.toLowerCase()}` }, { value: "original", label: "Keep original sizes" }]} /></div>
+        {#if sizeMode === "custom"}<Stepper label={`${sizeLabel} (px)`} min={1} max={16384} defaultValue={800} bind:value={size} />{/if}
 
-        <SliderField label="Spacing" min={0} max={200} bind:value={gap} unit="px" valuetext={(v) => `${v} pixels`} />
+        <SliderField label="Spacing" min={0} max={200} bind:value={gap} defaultValue={16} unit="px" valuetext={(v) => `${v} pixels`} />
 
         <div class="combine-field">
           <span>Background</span>
           <div class="combine-swatches" role="group" aria-label="Background colour">
             {#each swatches as colour}<button class="swatch" style:background={colour} aria-label={`Background ${colour}`} aria-pressed={!clear && background === colour} onclick={() => { background = colour; transparent = false; }}></button>{/each}
             <button class="swatch checker" aria-label="Transparent background" aria-pressed={clear} disabled={format === "jpeg"} title={format === "jpeg" ? "JPEG has no transparency" : "Transparent"} onclick={() => (transparent = true)}></button>
-            <label class="swatch custom" title="Choose a colour"><input type="color" aria-label="Custom background colour" value={background} oninput={(e) => { background = e.currentTarget.value; transparent = false; }} /></label>
-          </div>
+            </div>
         </div>
+        <ColorField label="Custom background colour" bind:value={background} defaultValue="#ffffff" onchange={() => (transparent = false)} />
 
-        <div class="combine-field">
-          <span>Save as</span>
-          <div class="segmented compact" role="radiogroup" aria-label="Output format">
-            {#each [["png", "PNG"], ["jpeg", "JPEG"], ["webp", "WebP"]] as [value, label]}<label><input type="radio" name="combine-format" {value} checked={format === value} onchange={() => (format = value)} />{label}</label>{/each}
-          </div>
-        </div>
+        <Segmented label="Save as" bind:value={format} options={[{ value: "png", label: "PNG" }, { value: "jpeg", label: "JPEG" }, { value: "webp", label: "WebP" }]} />
         {#if lossy}<SliderField label="Quality" min={1} max={100} bind:value={quality} defaultValue={90} unit="%" />{/if}
         {#if format === "jpeg" && transparent}<p class="help">JPEG has no transparency, so clear areas use the background colour.</p>{/if}
 
         <details class="combine-advanced" bind:open={advanced}>
           <summary>Advanced settings</summary>
           {#if layout === "grid" && sizeMode !== "original"}
-            <div class="combine-field"><span>Image fit</span><ChoiceSelect label="Image fit" bind:value={fit} options={[{ value: "contain", label: "Show whole image" }, { value: "cover", label: "Fill cell and trim" }]} /></div>
+            <Segmented label="Image fit" bind:value={fit} options={[{ value: "contain", label: "Show whole image" }, { value: "cover", label: "Fill cell and trim" }]} />
           {/if}
           {#if layout === "grid" || sizeMode === "original" || layout === "column"}
-            <div class="combine-field"><span>Alignment</span><ChoiceSelect label="Alignment" bind:value={align} options={alignOptions} /></div>
+            <Segmented label="Alignment" bind:value={align} options={alignOptions} />
           {/if}
-          <SliderField label="Outer padding" min={0} max={200} bind:value={padding} unit="px" valuetext={(v) => `${v} pixels`} />
-          <label class="check"><input type="checkbox" bind:checked={labels} /> Show file names</label>
+          <SliderField label="Outer padding" min={0} max={200} bind:value={padding} defaultValue={16} unit="px" valuetext={(v) => `${v} pixels`} />
+          <Toggle label="Show file names" bind:checked={labels} />
           {#if labels}
-            <label class="combine-field">Label size (px)<input type="number" min="0" max="400" placeholder="Auto" value={labelSize || ""} oninput={(e) => (labelSize = Number(e.currentTarget.value) || 0)} /></label>
-            <div class="combine-field"><span>Label colour</span>
-              <div class="combine-swatches">
-                <button class="text-button" aria-pressed={!labelColour} onclick={() => (labelColour = "")}>Automatic</button>
-                <label class="swatch custom" title="Choose a label colour"><input type="color" aria-label="Label colour" value={labelColour || ink} oninput={(e) => (labelColour = e.currentTarget.value)} /></label>
-              </div>
-            </div>
+            <Stepper label="Label size (px)" min={0} max={400} emptyValue={0} placeholder="Auto" defaultValue={0} bind:value={labelSize} />
+            <ColorField label="Label colour" bind:value={() => labelColour || ink, (v) => (labelColour = v)} />
+            <button class="text-button" type="button" aria-pressed={!labelColour} onclick={() => (labelColour = "")}>Automatic label colour</button>
           {/if}
           <label class="combine-field">File name<input placeholder={`${ordered[0]?.name.replace(/\.[^.]+$/, "") ?? "image"}-combined`} maxlength="200" bind:value={name} /></label>
-          <div class="combine-field"><span>Save to</span>
-            <ChoiceSelect label="Save to" value={saveTo} options={[{ value: "originals", label: "Beside the first image" }, { value: "folder", label: directory ? directory.name : "Choose a folder…" }]} onchange={(v) => { if (v === "folder" && !directory) void folder(); else saveTo = v; }} />
-          </div>
+          <div class="input-row"><span aria-hidden="true">Save to</span><ChoiceSelect label="Save to" value={saveTo} options={[{ value: "originals", label: "Beside the first image" }, { value: "folder", label: directory ? directory.name : "Choose a folder…" }]} onchange={(v) => { if (v === "folder" && !directory) void folder(); else saveTo = v; }} /></div>
           {#if saveTo === "folder" && directory}<button class="text-button" onclick={folder}>Change folder</button>{/if}
           <button class="text-button" onclick={() => { const keep = { layout, labels }; ({ columns, rows, sizeMode, size, fit, align, gap, padding, background, transparent, format, quality, labelSize, labelColour } = { ...defaults }); layout = keep.layout; labels = keep.labels; status = "Settings reset."; }}>Reset settings</button>
         </details>
@@ -498,5 +490,5 @@
     </section>
   </div>
 {/if}
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}
 <p class="sr-only" role="status" aria-live="polite">{status}</p>

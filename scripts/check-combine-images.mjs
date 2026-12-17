@@ -164,7 +164,7 @@ try {
       // Advanced settings stay collapsed until asked for.
       assert.equal(await page.locator(".combine-advanced").evaluate((d) => d.open), false);
       await page.locator(".combine-advanced summary").click();
-      await page.getByRole("combobox", { name: "Alignment" }).waitFor();
+      await page.getByRole("radiogroup", { name: "Alignment" }).waitFor();
       // Accessibility of the full workspace.
       const audit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
       assert.deepEqual(audit.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" | ")}`), []);

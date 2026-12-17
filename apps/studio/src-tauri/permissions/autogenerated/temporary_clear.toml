@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-temporary-clear"
+description = "Enables the temporary_clear command without any pre-configured scope."
+commands.allow = ["temporary_clear"]
+
+[[permission]]
+identifier = "deny-temporary-clear"
+description = "Denies the temporary_clear command without any pre-configured scope."
+commands.deny = ["temporary_clear"]

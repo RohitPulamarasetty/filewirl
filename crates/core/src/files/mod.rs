@@ -12,7 +12,8 @@ use std::{
 };
 
 mod archive;
-mod clock;
+mod barcode;
+pub(crate) mod clock;
 #[cfg(test)]
 mod codec_tests;
 mod data;
@@ -28,6 +29,8 @@ mod office;
 mod pdf_crop;
 pub(crate) mod pdf_fonts;
 mod pdf_media;
+mod pdf_repair;
+mod pdf_target;
 mod pdf_text;
 mod pdf_writer;
 mod picture;
@@ -37,7 +40,11 @@ mod reformat;
 #[cfg(test)]
 mod settings_tests;
 mod sheet;
+mod strip;
+mod subtitle_text;
+mod subtitles;
 mod table_edit;
+mod workbook;
 pub use sheet::{TablePreview, table_preview};
 pub use table_edit::{Filter as TableFilter, Rename as TableRename, Sort as TableSort, TableEdit};
 mod system_video;
@@ -183,7 +190,7 @@ pub struct FileToolOptions {
     pub error_correction: Option<String>,
     /// Files and folders to take out of an archive; everything when omitted.
     pub entries: Option<Vec<String>>,
-    /// Audio playback speed, 0.5 to 3, keeping the pitch.
+    /// Playback speed keeping the pitch: audio 0.5 to 3, video 0.5 to 2.
     pub speed: Option<f64>,
     /// Shorten silent stretches of audio.
     pub remove_silence: Option<bool>,
@@ -201,6 +208,33 @@ pub struct FileToolOptions {
     pub fit: Option<String>,
     /// Colours in an edited GIF, 2 to 256.
     pub colors: Option<u16>,
+    /// Integrated loudness to bring audio to, in LUFS, -36 to -8.
+    pub loudness: Option<f64>,
+    /// When removing media metadata, keep the title and artist.
+    pub keep_title_artist: Option<bool>,
+    /// When removing media metadata, keep the cover picture.
+    pub keep_cover: Option<bool>,
+    /// How added audio meets a video's own: `replace` (default) or `mix`.
+    pub audio_mode: Option<String>,
+    /// Gain for the video's own sound when mixing, in decibels, -60 to 30.
+    pub original_gain_db: Option<f64>,
+    /// Seconds into the video where added audio starts; negative skips that
+    /// much of the added audio instead. Subtitle tools move every subtitle
+    /// by this many seconds.
+    pub offset: Option<f64>,
+    /// Repeat added audio until the video ends.
+    pub loop_audio: Option<bool>,
+    /// Barcode type: `code128`, `code39`, `ean13`, `ean8`, `upca`, `itf`,
+    /// `datamatrix` or `pdf417`.
+    pub symbology: Option<String>,
+    /// Print the text under a barcode made of bars.
+    pub show_text: Option<bool>,
+    /// Three-letter language of subtitles added to a video.
+    pub language: Option<String>,
+    /// Largest size in bytes a compressed PDF may have.
+    pub target_bytes: Option<u64>,
+    /// Lowest picture quality, 20 to 95, a target size may use.
+    pub min_quality: Option<u8>,
     /// PDF pages to use, such as `1-3, 5`; every page when empty.
     pub pages: Option<String>,
     /// Millimetres to trim from a PDF page: top, right, bottom, left.
@@ -465,6 +499,12 @@ pub fn family(format: &str) -> FileFamily {
     }
 }
 
+/// Videos the media engine reads and anything with sound.
+const ADD_AUDIO_READS: &[&str] = &[
+    "mp4", "mov", "m4v", "3gp", "mkv", "webm", "avi", "mp3", "m4a", "aac", "wav", "flac", "ogg",
+    "aiff", "caf",
+];
+
 /// File extensions the file tools open, for choosers and drops. Images and
 /// PDFs have their own workspaces and are not listed.
 pub const OPEN_EXTENSIONS: &[&str] = &[
@@ -472,7 +512,8 @@ pub const OPEN_EXTENSIONS: &[&str] = &[
     "epub", "xlsx", "xlsm", "xlsb", "xls", "ods", "pptx", "pptm", "odp", "csv", "tsv", "json",
     "jsonl", "ndjson", "yaml", "yml", "toml", "xml", "zip", "tar", "gz", "tgz", "7z", "bz2", "xz",
     "mp3", "m4a", "aac", "wav", "flac", "ogg", "aiff", "aif", "caf", "mp4", "mov", "m4v", "mkv",
-    "webm", "3gp", "avi", "b64", "base64", "opus", "tbz2", "tbz", "txz", "xhtml",
+    "vtt", "ass", "ssa", "webm", "3gp", "avi", "b64", "base64", "opus", "tbz2", "tbz", "txz",
+    "xhtml",
 ];
 
 /// What each file tool reads and can save, for discovery. The engines check
@@ -530,9 +571,19 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         "file-join" => (&["any_regular_file"], &[]),
         "pdf-text" => (&["pdf"], pdf_text::WRITES),
         "pdf-crop" => (&["pdf"], &[]),
+        "pdf-target-size" => (&["pdf"], &[]),
         "video-mute" => (video_mute::READS, &[]),
+        "media-strip" => (strip::READS, &[]),
+        // The first file is the video; the second is any recording with sound.
+        "video-add-audio" => (ADD_AUDIO_READS, video::JOIN_WRITES),
         "qr-create" => (&["txt", "csv", "md"], qr::WRITES),
-        "qr-read" => (
+        "barcode-create" => (&["txt", "csv", "md"], barcode::WRITES),
+        "subtitle-convert" => (subtitles::READS, subtitles::WRITES),
+        "subtitle-extract" => (subtitles::VIDEO_READS, subtitles::WRITES),
+        // One video and its subtitle files.
+        "subtitle-add" => (subtitles::ADD_READS, subtitles::ADD_WRITES),
+        "pdf-repair" => (&["pdf"], &[]),
+        "qr-read" | "barcode-read" => (
             &[
                 "png", "jpeg", "jpg", "webp", "heic", "heif", "avif", "tiff", "bmp", "gif",
             ],
@@ -591,6 +642,7 @@ const AUDIO_EDITS: &[&str] = &[
     "remove_silence",
     "silence_db",
     "silence_seconds",
+    "loudness",
 ];
 const TABLE_READ: &[&str] = &["input_delimiter", "encoding", "header"];
 
@@ -641,11 +693,20 @@ fn tool_settings(tool: &str) -> Option<Vec<&'static str>> {
             "crop",
             "start",
             "end",
+            "speed",
         ],
         "video-split" => &["segment", "preset", "quality", "mute"],
         "video-merge" => &["preset", "quality", "mute", "fps"],
         "video-gif-edit" => &["size", "speed", "fps", "colors"],
         "video-frames" => &["preset", "start", "end", "fps"],
+        "media-strip" => &["keep_title_artist", "keep_cover"],
+        "video-add-audio" => &[
+            "audio_mode",
+            "gain_db",
+            "original_gain_db",
+            "offset",
+            "loop_audio",
+        ],
         "file-hashes" | "hash-verify" => &["algorithm"],
         "duplicates" => &["similar", "threshold"],
         "batch-rename" => &[
@@ -660,7 +721,13 @@ fn tool_settings(tool: &str) -> Option<Vec<&'static str>> {
         "file-split" => &["part_bytes"],
         "pdf-text" => &["pages", "password"],
         "pdf-crop" => &["pages", "margins"],
+        "pdf-target-size" => &["target_bytes", "min_quality", "password"],
         "qr-create" => &["text", "size", "error_correction"],
+        "barcode-create" => &["text", "size", "symbology", "show_text"],
+        "barcode-read" | "subtitle-extract" => &[],
+        "subtitle-convert" => &["offset", "encoding"],
+        "subtitle-add" => &["offset", "encoding", "language"],
+        "pdf-repair" => &["password"],
         _ => return None,
     };
     let mut all = own.to_vec();
@@ -716,7 +783,8 @@ pub fn run_file_tool(
         ));
     }
     // A QR code made from typed text needs no input file.
-    let typed = request.tool == "qr-create" && request.options.text.is_some();
+    let typed = matches!(request.tool.as_str(), "qr-create" | "barcode-create")
+        && request.options.text.is_some();
     if request.inputs.is_empty() && !typed {
         return Err(Error::InvalidInput("Choose at least one file.".into()));
     }
@@ -789,6 +857,7 @@ pub fn run_file_tool(
         "video-convert" => media::video_convert(&ctx, &mut done)?,
         "video-split" => video::split(&ctx, &mut done)?,
         "video-merge" => video::merge(&ctx, &mut done)?,
+        "video-add-audio" => media::add_audio(&ctx, &mut done)?,
         "video-gif-edit" => gif_edit::run(&ctx, &mut done)?,
         "video-frames" => video::frames(&ctx, &mut done)?,
         "video-audio" => media::video_audio(&ctx, &mut done)?,
@@ -802,9 +871,17 @@ pub fn run_file_tool(
         "file-join" => utilities::join(&ctx, &mut done)?,
         "pdf-text" => pdf_text::extract(&ctx, &mut done)?,
         "pdf-crop" => pdf_crop::crop(&ctx, &mut done)?,
+        "pdf-target-size" => pdf_target::run(&ctx, &mut done)?,
         "video-mute" => video_mute::mute(&ctx, &mut done)?,
+        "media-strip" => strip::run(&ctx, &mut done)?,
         "qr-create" => qr::create(&ctx, &mut done)?,
         "qr-read" => qr::read(&ctx, &mut done)?,
+        "barcode-create" => barcode::create(&ctx, &mut done)?,
+        "barcode-read" => barcode::read(&ctx, &mut done)?,
+        "subtitle-convert" => subtitles::convert(&ctx, &mut done)?,
+        "subtitle-extract" => subtitles::extract(&ctx, &mut done)?,
+        "subtitle-add" => subtitles::add(&ctx, &mut done)?,
+        "pdf-repair" => pdf_repair::run(&ctx, &mut done)?,
         other => {
             return Err(Error::InvalidOptions(format!(
                 "{other} isn't a file tool Filewirl knows."
@@ -1079,6 +1156,23 @@ pub(crate) mod tests_support {
         run_file_tool(request, &Cancellation::default(), &|p| {
             stages.lock().unwrap().push(p.stage)
         })
+    }
+    /// A mono 16-bit 48 kHz sine at half scale.
+    pub fn tone(path: &Path, hertz: f32, seconds: f32) {
+        let rate = 48_000u32;
+        let frames = (rate as f32 * seconds) as u32;
+        let mut wav = b"RIFF".to_vec();
+        wav.extend_from_slice(&(36 + frames * 2).to_le_bytes());
+        wav.extend_from_slice(
+            b"WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\xbb\0\0\0\x77\x01\0\x02\0\x10\0",
+        );
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&(frames * 2).to_le_bytes());
+        for i in 0..frames {
+            let v = (i as f32 * hertz * std::f32::consts::TAU / rate as f32).sin();
+            wav.extend_from_slice(&((v * 16_000.0) as i16).to_le_bytes());
+        }
+        fs::write(path, wav).unwrap();
     }
     pub fn write(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
         let path = dir.join(name);

@@ -52,6 +52,9 @@ def license_texts(package):
     # recorded VCS revision, never a moving branch or an inferred license grant.
     monorepos = {
         "alloc-stdlib": ("dropbox/rust-alloc-no-stdlib", ["LICENSE"]),
+        # Each was published from its own repository without the licence files.
+        "dasp_frame": ("rustaudio/dasp", ["LICENSE-MIT", "LICENSE-APACHE"]),
+        "dasp_sample": ("rustaudio/sample", ["LICENSE-MIT", "LICENSE-APACHE"]),
         "atomig-macro": ("LukasKalbertodt/atomig", ["LICENSE-MIT", "LICENSE-APACHE"]),
         "profiling": ("aclysma/profiling", ["LICENSE-MIT", "LICENSE-APACHE"]),
         "profiling-procmacros": ("aclysma/profiling", ["LICENSE-MIT", "LICENSE-APACHE"]),

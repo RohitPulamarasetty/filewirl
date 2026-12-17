@@ -17,7 +17,7 @@
     options,
     label,
     disabled = false,
-    searchable = false,
+    searchable: search_,
     quiet = false,
     shown,
     onchange,
@@ -34,6 +34,8 @@
     onchange?: (value: any) => void;
   } = $props();
   const id = $props.id();
+  /** Long lists are searchable without having to say so. */
+  const searchable = $derived(search_ ?? options.length > 8);
   let root: HTMLDivElement, trigger: HTMLButtonElement;
   let popup = $state<HTMLDivElement>();
   let anchor = { top: 0, left: 0, vw: 0, vh: 0 };

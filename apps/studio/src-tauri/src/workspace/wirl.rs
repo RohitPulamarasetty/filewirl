@@ -30,6 +30,33 @@ struct Session {
     slots: Vec<WirlSlot>,
     job: Option<Arc<ActiveJob>>,
     made: Vec<PathBuf>,
+    /// A selection that arrived while an action was running.
+    next: Option<Vec<PathBuf>>,
+}
+
+impl Session {
+    /// Takes a new selection now, or after the running action.
+    fn offer(&mut self, files: Vec<PathBuf>) {
+        if self.job.is_some() {
+            self.next = Some(files);
+        } else {
+            *self = Self {
+                files,
+                ..Self::default()
+            };
+        }
+    }
+
+    /// Ends the running action. True when a waiting selection replaced this one.
+    fn finish(&mut self, made: Vec<PathBuf>) -> bool {
+        self.job = None;
+        self.made = made;
+        let Some(files) = self.next.take() else {
+            return false;
+        };
+        self.offer(files);
+        true
+    }
 }
 
 /// Whether Studio's page is ready to be handed files.
@@ -172,16 +199,8 @@ fn position(app: &AppHandle, window: &tauri::WebviewWindow) {
 
 fn open_wheel(app: &AppHandle, files: Vec<PathBuf>) -> tauri::Result<()> {
     let state = app.state::<Workspace>();
-    {
-        let mut session = state.wirl.session.lock().unwrap();
-        // A running action keeps its wheel; show it instead of replacing it.
-        if session.job.is_none() {
-            *session = Session {
-                files,
-                ..Session::default()
-            };
-        }
-    }
+    // A running action keeps its wheel; the new selection follows it.
+    state.wirl.session.lock().unwrap().offer(files);
     let window = match app.get_webview_window(LABEL) {
         Some(window) => {
             window.eval("location.reload()")?;
@@ -218,9 +237,15 @@ pub(super) fn dismiss(app: &AppHandle) {
     let Some(window) = app.get_webview_window(LABEL) else {
         return;
     };
-    if state.wirl.session.lock().unwrap().job.is_some() {
-        let _ = window.hide();
-        return;
+    {
+        let mut session = state.wirl.session.lock().unwrap();
+        if session.job.is_some() {
+            // Closing also gives up a selection that was waiting its turn.
+            session.next = None;
+            drop(session);
+            let _ = window.hide();
+            return;
+        }
     }
     let studio = app
         .get_webview_window("studio")
@@ -257,14 +282,21 @@ fn recognise(paths: &[PathBuf]) -> Result<(Vec<WirlFile>, Vec<u32>), String> {
             return Err("Wirl works on files. Open folders in Studio.".into());
         }
         let sorted = sort_paths(std::slice::from_ref(path));
-        let fact = if !sorted.pdfs.is_empty() {
+        let numbered = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(rules::numbered_part);
+        let fact = if numbered {
+            // A first part carries the whole file's signature.
+            WirlFile::part()
+        } else if !sorted.pdfs.is_empty() {
             let mut fact = WirlFile::new("pdf");
             match runner::inspect_pdf(path, None, &job) {
                 Ok(info) => pages.push(info.pages),
                 Err(error) if error.code.as_deref() == Some("password_required") => {
                     fact.locked = true;
                 }
-                Err(_) => fact = WirlFile::unreadable(),
+                Err(_) => fact.damaged = true,
             }
             fact
         } else if !sorted.images.is_empty() {
@@ -472,9 +504,15 @@ fn perform(
                 roots: Vec::new(),
             },
             job,
-            |_, completed, total| {
+            |stage, completed, total| {
                 if let (Some(completed), Some(total)) = (completed, total) {
-                    progress(completed as usize, total as usize);
+                    // One long encode counts in thousandths; a total of
+                    // zero tells the page that the number is a percentage.
+                    if stage == "encoding" && total == 1000 {
+                        progress(completed as usize / 10, 0);
+                    } else {
+                        progress(completed as usize, total as usize);
+                    }
                 }
             },
         )
@@ -539,15 +577,19 @@ pub(super) async fn wirl_run(
     .await;
     let state = app.state::<Workspace>();
     state.inner.lock().unwrap().active = None;
-    let hidden = {
-        let mut session = state.wirl.session.lock().unwrap();
-        session.job = None;
-        if let Ok(run) = &run {
-            session.made = run.made.clone();
-        }
-        !app.get_webview_window(LABEL)
-            .is_some_and(|w| w.is_visible().unwrap_or(false))
-    };
+    let next = state
+        .wirl
+        .session
+        .lock()
+        .unwrap()
+        .finish(run.as_ref().map(|run| run.made.clone()).unwrap_or_default());
+    let window = app.get_webview_window(LABEL);
+    let hidden = !window
+        .as_ref()
+        .is_some_and(|w| w.is_visible().unwrap_or(false));
+    if next && let Some(window) = &window {
+        let _ = window.eval("location.reload()");
+    }
     let run = run.map_err(|_| "The task ended unexpectedly.".to_owned())?;
     let cancelled = job.cancelled();
     crate::notify::finished(&app, run.made.len(), run.failures.len(), cancelled);
@@ -705,6 +747,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_selection_made_during_an_action_waits_for_it() {
+        let paths = |name: &str| vec![PathBuf::from(name)];
+        let mut session = Session::default();
+        session.offer(paths("/a.png"));
+        session.job = Some(Arc::new(ActiveJob::default()));
+        session.offer(paths("/b.png"));
+        session.offer(paths("/c.png"));
+        assert_eq!(session.files, paths("/a.png"));
+        assert!(session.finish(paths("/a.webp")));
+        assert_eq!(session.files, paths("/c.png"));
+        assert!(session.job.is_none() && session.next.is_none() && session.made.is_empty());
+        session.job = Some(Arc::new(ActiveJob::default()));
+        assert!(!session.finish(paths("/c.webp")));
+        assert_eq!(session.made, paths("/c.webp"));
+    }
+
+    #[test]
     fn the_wheel_stays_on_the_cursor_monitor_at_any_scale() {
         let screen = (0., 0., 1920., 1040.);
         assert_eq!(place((960., 520.), screen, 1.), (750, 310, 420));
@@ -828,7 +887,17 @@ mod tests {
         let pdf = run.made.first().expect("a PDF").clone();
         let second = root.join("second.pdf");
         std::fs::copy(&pdf, &second).unwrap();
+        // Cut off the end, as an interrupted download would.
+        let whole = std::fs::read(&pdf).unwrap();
+        let broken = write("broken.pdf", &whole[..whole.len() - 200]);
+        assert!(recognise(std::slice::from_ref(&broken)).unwrap().0[0].damaged);
         let selections: Vec<Vec<PathBuf>> = vec![
+            vec![broken],
+            vec![write("s.srt", b"1\n00:00:01,000 --> 00:00:02,000\nHello\n")],
+            vec![
+                write("data.bin.001", b"first"),
+                write("data.bin.002", b"second"),
+            ],
             png.to_vec(),
             vec![picture("photo.jpg", 40)],
             vec![pdf.clone()],

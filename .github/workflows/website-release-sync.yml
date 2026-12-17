@@ -29,21 +29,44 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.branch || 'main' }}
+          fetch-depth: 0 # the release claims check reads the release's tag
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
       - name: Rewrite downloads.json, install.sh and the install commands
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: python3 scripts/make-downloads-json.py "$TAG"
+      # Generated pages name the release too; website checks compare them with downloads.json.
+      - name: Regenerate the pages that name the release
+        run: |
+          python3 scripts/sync-website-tools.py
+          node website/scripts/prepare-site.mjs
+      # The same checks as website.yml and claims.yml (browser tests run afterwards),
+      # so a release that the pages cannot describe correctly is not committed.
+      - name: Check the pages and documents
+        run: |
+          node scripts/check-website.mjs
+          node scripts/check-site-discovery.mjs
+          node scripts/check-seo.mjs
+          node scripts/check-site-domain.mjs
+          node website/scripts/seo-validate.mjs
+          node website/scripts/claims-check.mjs
+          node scripts/check-release-claims.mjs
       - name: Commit when it changed
         id: commit
         env:
           BRANCH: ${{ inputs.branch || 'main' }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
-          git diff --quiet && { echo "Already up to date."; echo "changed=no" >> "$GITHUB_OUTPUT"; exit 0; }
+          git add website README.md CHANGELOG.md docs assets/badges
+          # Nothing the regeneration touched may be left out of the commit.
+          left=$(git status --porcelain | grep -v '^[AMDR]  ' || true)
+          [ -z "$left" ] || { echo "::error::Changed files outside the commit: $left"; exit 1; }
+          git diff --cached --quiet && { echo "Already up to date."; echo "changed=no" >> "$GITHUB_OUTPUT"; exit 0; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add website README.md docs/installation.md assets/badges
           git commit -m "Download page and install commands for $TAG"
           git push origin "HEAD:${BRANCH}"
           echo "changed=yes" >> "$GITHUB_OUTPUT"
@@ -64,6 +87,7 @@ jobs:
           [ "$live" = "$want" ] || { echo "::error::The site still serves $live after 20 minutes; run Install commands by hand once it deploys."; exit 1; }
           gh workflow run install-commands.yml --ref main
           gh workflow run website.yml --ref main || true
+          gh workflow run claims.yml --ref main || true
       # A test run on another branch cannot wait for the site, so it only proves the
       # token may start workflows.
       - name: Start the website checks on the test branch

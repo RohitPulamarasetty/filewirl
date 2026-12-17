@@ -7,7 +7,9 @@ Linux needs `tauri-driver` and WebKitWebDriver. Windows needs the Playwright
 Python package and administrator rights: it attaches to the app's WebView2
 debugging port, set machine-wide while it runs. It clicks the real window the way a person would: first launch,
 every tool's screen, real jobs from a file hand-off to a saved file, a damaged
-picture, and the Wirl menu. It uses the account's own settings folder, so run
+picture, the newer screens worked through and their output read back
+(desktop_new_tools.py, which needs the verification libraries: pypdf,
+cryptography, Pillow and av), and the Wirl menu. It uses the account's own settings folder, so run
 it only on a disposable machine.
 """
 import argparse
@@ -23,6 +25,8 @@ import urllib.error
 import urllib.request
 import wave
 from pathlib import Path
+
+import desktop_new_tools as new_tools
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--app", required=True)
@@ -114,6 +118,10 @@ class Window:
         element = self.find(css)
         call("POST", f"{self.base}/element/{element}/clear", {})
         call("POST", f"{self.base}/element/{element}/value", {"text": text})
+
+    def upload(self, css, path):
+        element = self.find(css)
+        call("POST", f"{self.base}/element/{element}/value", {"text": str(path)})
 
     def switch_to_window_with(self, text):
         for handle in call("GET", self.base + "/window/handles"):
@@ -207,6 +215,9 @@ class WebView2Window(Window):
 
     def type_into(self, css, text):
         self.page.fill(css, text, timeout=15000)
+
+    def upload(self, css, path):
+        self.page.set_input_files(css, str(path), timeout=15000)
 
     def keys(self, *sequence):
         self.page.keyboard.press("+".join(self.NAMES.get(k, k) for k in sequence))
@@ -303,16 +314,23 @@ def listing(folder):
     return {p.name for p in folder.iterdir()}
 
 
-def job(tool, names, expect_suffix, name=None):
-    """Hand files to a tool, press its button and wait for a new file."""
+def job(tool, names, expect_suffix, name=None, prepare=None, verify=None):
+    """Hand files to a tool, set it up, press its button and wait for a new file."""
     folder = Path(tempfile.mkdtemp(prefix="filewirl-ui-"))
-    for file in names:
-        FIXTURES[file](folder / file)
+    try:
+        for file in names:
+            FIXTURES[file](folder / file)
+    except Exception as error:
+        problems.append(f"{name or f'job-{tool}'}: the input files could not be made: {error}")
+        print("FAIL", problems[-1])
+        return
     before = listing(folder)
     originals = {n: (folder / n).read_bytes() for n in before}
 
     def work(window):
         ready(window)
+        if prepare:
+            prepare(new_tools.Screen(window))
         button = "[...document.querySelectorAll('button.run')].find(b => b.offsetParent && !b.disabled)"
         try:
             window.until("an enabled run button", f"return !!({button})", 60)
@@ -321,6 +339,7 @@ def job(tool, names, expect_suffix, name=None):
             raise
         window.js(f"({button}).setAttribute('data-ui-test', '1')")
         window.click("button[data-ui-test]")
+        new_tools.confirm(window, tool)
         end = time.time() + 90
         while time.time() < end:
             made = [n for n in listing(folder) - before if n.lower().endswith(expect_suffix) and not n.startswith(".")
@@ -331,6 +350,8 @@ def job(tool, names, expect_suffix, name=None):
         else:
             raise RuntimeError(f"no new {expect_suffix} file; folder holds {sorted(listing(folder))}")
         time.sleep(1.5)
+        if verify:
+            verify(folder / sorted(made)[0])
         for name, data in originals.items():
             if (folder / name).read_bytes() != data:
                 raise RuntimeError(f"{name} was changed")
@@ -391,6 +412,7 @@ FIXTURES = {
     "table.csv": lambda p: p.write_text("name,n\nAda,1\n", "utf-8"),
     "data.json": lambda p: p.write_text('{"a": 1}', "utf-8"),
     "notes.md": lambda p: p.write_text("# Notes\n\nText.\n", "utf-8"),
+    **new_tools.FIXTURES,
 }
 
 
@@ -483,6 +505,8 @@ try:
     job("archive-create", ["notes.md", "table.csv"], ".zip")
     # A damaged picture in a batch must not stop the healthy one.
     job("convert", ["damaged.avif", "photo one.png"], "", name="job-damaged-picture")
+    for tool, names, steps, suffix, verify in new_tools.JOBS:
+        job(tool, names, suffix, name=f"new-{tool}", prepare=steps, verify=verify)
     wirl()
 finally:
     if driver:

@@ -18,6 +18,7 @@ const defaultOrigin = new URL(config.origin).origin;
 // with a different https host to prove the setting, not the file, decides.
 assert.equal(defaultOrigin, "https://filewirl.app", "site-config.json must name the production domain");
 const newOrigin = "https://staging.example.org";
+const { pages: content } = JSON.parse(await readFile(join(web, "pages.json"), "utf8"));
 const { guides } = JSON.parse(await readFile(join(web, "guides.json"), "utf8"));
 const pages = [
   ["index.html", "/"],
@@ -26,6 +27,7 @@ const pages = [
   ["about.html", "/about"],
   ["privacy.html", "/privacy"],
   ...guides.map((g) => [`${g.slug}.html`, `/${g.slug}`]),
+  ...content.map((g) => [`${g.slug}.html`, `/${g.slug}`]),
 ];
 const token = "abcdefghijklmnopqrstuvwxyz0123456789";
 const analytics = "G-ABCDEF1234";

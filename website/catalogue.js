@@ -39,7 +39,7 @@
           file.setAttribute("aria-hidden", "true");
           file.innerHTML = category.icon_svg ?? "";
           const ready = category.tools.filter((t) => t.status === "source");
-          top.append(file, create("span", "category-count", `${ready.length} tools`));
+          top.append(file, create("span", "category-count", `${ready.length} ${ready.length === 1 ? "tool" : "tools"}`));
           const examples = create("ul");
           examples.setAttribute("aria-label", "Example tools");
           for (const tool of ready.slice(0, 2)) examples.append(create("li", "", tool.name));

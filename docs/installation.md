@@ -1,5 +1,7 @@
 # Installing Filewirl
 
+These steps are for the published release, Filewirl 0.7.0.
+
 Download the file for your system from the [download page](https://filewirl.app/download) or the [latest release](https://github.com/RohitPulamarasetty/filewirl/releases). Check it against `SHA256SUMS.txt` if you like.
 
 | System | Steps |
@@ -8,6 +10,7 @@ Download the file for your system from the [download page](https://filewirl.app/
 | Windows 11 (64-bit) | Run the installer and follow the steps. It installs for your account. |
 | Linux (64-bit x86) | Choose the package for your distribution: AppImage (make it executable and run it), DEB (`sudo apt install ./file.deb`) or RPM (`sudo dnf install ./file.rpm`). |
 
+<!-- sizes:start -->
 ### Download sizes (v0.7.0)
 
 The download page shows decimal megabytes (1 MB = 1,000,000 bytes), the unit macOS Finder and the GitHub asset list use, and the exact byte count appears when you hover or focus the size. Sizes are the byte counts of the published assets (`gh release view v0.7.0 --json assets`):
@@ -19,6 +22,7 @@ The download page shows decimal megabytes (1 MB = 1,000,000 bytes), the unit mac
 | `Filewirl.Studio_0.7.0_amd64.AppImage` | 106,658,296 | 106.7 | 101.7 |
 | `Filewirl.Studio_0.7.0_amd64.deb` | 30,698,990 | 30.7 | 29.3 |
 | `Filewirl.Studio-0.7.0-1.x86_64.rpm` | 30,705,484 | 30.7 | 29.3 |
+<!-- /sizes -->
 
 `website/scripts/website-audit.mjs` checks that every size on the page matches `downloads.json`.
 

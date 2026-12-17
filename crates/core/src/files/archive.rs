@@ -279,6 +279,18 @@ fn enough_space(free: Option<u64>) -> Result<(), Error> {
 }
 
 impl Budget {
+    /// Counts unpacked bytes against the total and the free space.
+    fn spend(&mut self, bytes: usize) -> Result<(), Error> {
+        self.total += bytes as u64;
+        self.room()?;
+        if self.total > MAX_TOTAL {
+            return Err(Error::InvalidInput(
+                "This archive expands to more than 64 GB.".into(),
+            ));
+        }
+        Ok(())
+    }
+
     fn entry(&mut self) -> Result<(), Error> {
         self.entries += 1;
         if self.entries > MAX_ENTRIES {
@@ -306,14 +318,26 @@ fn copy_bounded(
             return Ok(written);
         }
         written += n as u64;
-        budget.total += n as u64;
-        budget.room()?;
-        if budget.total > MAX_TOTAL {
-            return Err(Error::InvalidInput(
-                "This archive expands to more than 64 GB.".into(),
-            ));
-        }
+        budget.spend(n)?;
         writer.write_all(&buffer[..n])?;
+    }
+}
+
+/// An entry's data on its way into a new archive, counted against the budget
+/// of the archive it comes from.
+struct Metered<'a> {
+    inner: &'a mut dyn Read,
+    budget: &'a mut Budget,
+    refused: Option<Error>,
+}
+impl Read for Metered<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        if let Err(e) = self.budget.spend(n) {
+            self.refused = Some(e);
+            return Err(io::Error::other("over budget"));
+        }
+        Ok(n)
     }
 }
 
@@ -516,7 +540,11 @@ fn extract_tar(
     cancel: &Cancellation,
     notices: &mut Vec<String>,
 ) -> Result<usize, Error> {
-    let mut archive = tar::Archive::new(reader);
+    // Passing over an entry reads it, so cancel has to be seen by the reader.
+    let mut archive = tar::Archive::new(Counted {
+        inner: reader,
+        cancel,
+    });
     let mut budget = Budget::writing_to(root);
     let (mut files, mut skipped) = (0, 0);
     let mut used = HashSet::new();
@@ -526,7 +554,7 @@ fn extract_tar(
     {
         cancel.check()?;
         budget.entry()?;
-        let mut entry = entry.map_err(|_| damaged())?;
+        let mut entry = entry.map_err(|_| cancel.check().err().unwrap_or_else(damaged))?;
         let kind = entry.header().entry_type();
         let name = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
         let Some(relative) = safe_path(&name) else {
@@ -540,7 +568,7 @@ fn extract_tar(
             fs::create_dir_all(root.join(&relative))?;
             continue;
         }
-        if !(kind.is_file() || kind == tar::EntryType::Continuous) {
+        if !holds_data(kind) {
             if !matches!(
                 kind,
                 tar::EntryType::XGlobalHeader
@@ -567,6 +595,12 @@ fn extract_tar(
         ));
     }
     Ok(files)
+}
+
+/// A TAR entry that is a file. GNU `tar --sparse` stores one with holes under
+/// its own type, and the reader fills the holes back in.
+fn holds_data(kind: tar::EntryType) -> bool {
+    kind.is_file() || matches!(kind, tar::EntryType::Continuous | tar::EntryType::GNUSparse)
 }
 
 /// Whether a 7z entry is a link or device, from the Unix mode some writers
@@ -1223,6 +1257,31 @@ pub(crate) fn create(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
     Ok(())
 }
 
+/// `Sink::add` for an entry of another archive, within that archive's budget,
+/// so repacking a bomb can't fill the disk any more than extracting it can.
+#[allow(clippy::too_many_arguments)]
+fn repack(
+    sink: &mut Sink,
+    budget: &mut Budget,
+    name: &str,
+    size: u64,
+    mtime: u64,
+    executable: bool,
+    reader: &mut dyn Read,
+    cancel: &Cancellation,
+) -> Result<(), Error> {
+    let mut metered = Metered {
+        inner: reader,
+        budget,
+        refused: None,
+    };
+    let added = sink.add(name, size, mtime, executable, &mut metered, cancel);
+    match metered.refused {
+        Some(refused) => Err(refused),
+        None => added,
+    }
+}
+
 /// Repack an archive in another format without unpacking it to disk.
 pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     let to = ctx.require_target(WRITES)?;
@@ -1238,12 +1297,14 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
         let mut sink = Sink::new(&to, stage.reopen()?, level, None)?;
         let mut skipped = 0;
         let mut used = HashSet::new();
+        let mut budget = Budget::writing_to(stage.path());
         match format.as_str() {
             "zip" => {
                 let mut zip = ZipArchive::new(BufReader::new(crate::open_regular(input)?))
                     .map_err(super::office::zip_error)?;
                 for i in 0..zip.len() {
                     ctx.cancel.check()?;
+                    budget.entry()?;
                     let encrypted = zip
                         .by_index_raw(i)
                         .map_err(super::office::zip_error)?
@@ -1273,7 +1334,16 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                         let name = unique_name(&name, &mut used);
                         let mtime = zip_modified(entry.last_modified()).map_or(0, unix_seconds);
                         let executable = entry.unix_mode().is_some_and(|m| m & 0o111 != 0);
-                        sink.add(&name, size, mtime, executable, &mut entry, ctx.cancel)?;
+                        repack(
+                            &mut sink,
+                            &mut budget,
+                            &name,
+                            size,
+                            mtime,
+                            executable,
+                            &mut entry,
+                            ctx.cancel,
+                        )?;
                     } else {
                         skipped += 1;
                     }
@@ -1285,6 +1355,7 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                 let result = reader.for_each_entries(|entry, data| {
                     let mut step = || -> Result<(), Error> {
                         ctx.cancel.check()?;
+                        budget.entry()?;
                         if entry.is_anti_item() {
                             return Ok(());
                         }
@@ -1302,7 +1373,17 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                         } else {
                             let name = unique_name(&name, &mut used);
                             let mtime = sevenz_modified(entry).map_or(0, unix_seconds);
-                            sink.add(&name, entry.size(), mtime, false, data, ctx.cancel)
+                            let size = entry.size();
+                            repack(
+                                &mut sink,
+                                &mut budget,
+                                &name,
+                                size,
+                                mtime,
+                                false,
+                                data,
+                                ctx.cancel,
+                            )
                         }
                     };
                     match step() {
@@ -1319,10 +1400,15 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                 result.map_err(|e| sevenz_error(e, secret.is_some()))?;
             }
             "tar" | "tar.gz" | "tar.bz2" | "tar.xz" => {
-                let mut archive = tar::Archive::new(decoder(&format, crate::open_regular(input)?));
+                let mut archive = tar::Archive::new(Counted {
+                    inner: decoder(&format, crate::open_regular(input)?),
+                    cancel: ctx.cancel,
+                });
                 for entry in archive.entries()? {
                     ctx.cancel.check()?;
-                    let mut entry = entry.map_err(|_| damaged())?;
+                    budget.entry()?;
+                    let mut entry =
+                        entry.map_err(|_| ctx.cancel.check().err().unwrap_or_else(damaged))?;
                     let kind = entry.header().entry_type();
                     let raw = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
                     let Some(path) = safe_path(&raw) else {
@@ -1332,12 +1418,21 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                     let name = path.to_string_lossy().replace('\\', "/");
                     if kind.is_dir() {
                         sink.add_dir(&format!("{name}/"))?;
-                    } else if kind.is_file() {
+                    } else if holds_data(kind) {
                         let size = entry.size();
                         let mtime = entry.header().mtime().unwrap_or(0);
                         let name = unique_name(&name, &mut used);
                         let executable = entry.header().mode().is_ok_and(|m| m & 0o111 != 0);
-                        sink.add(&name, size, mtime, executable, &mut entry, ctx.cancel)?;
+                        repack(
+                            &mut sink,
+                            &mut budget,
+                            &name,
+                            size,
+                            mtime,
+                            executable,
+                            &mut entry,
+                            ctx.cancel,
+                        )?;
                     } else if !matches!(
                         kind,
                         tar::EntryType::XGlobalHeader
@@ -1435,13 +1530,15 @@ fn contents(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
             }
         }
         "tar" | "tar.gz" | "tar.bz2" | "tar.xz" => {
-            let mut archive =
-                tar::Archive::new(decoder(&format, crate::open_regular(input)?).take(MAX_TOTAL));
+            let mut archive = tar::Archive::new(Counted {
+                inner: decoder(&format, crate::open_regular(input)?).take(MAX_TOTAL),
+                cancel: ctx.cancel,
+            });
             for entry in archive.entries()? {
                 ctx.cancel.check()?;
-                let entry = entry.map_err(|_| damaged())?;
+                let entry = entry.map_err(|_| ctx.cancel.check().err().unwrap_or_else(damaged))?;
                 let kind = entry.header().entry_type();
-                if kind.is_file() || kind.is_dir() {
+                if holds_data(kind) || kind.is_dir() {
                     let name = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
                     add(&name, entry.size(), kind.is_dir())?;
                 }
@@ -1554,7 +1651,7 @@ fn read_everything(
                 let size = entry.size();
                 let kind = entry.header().entry_type();
                 let n = copy_bounded(&mut entry, &mut io::sink(), &mut budget, cancel)?;
-                if kind.is_file() {
+                if holds_data(kind) {
                     if n != size {
                         return Err(short());
                     }
@@ -1686,10 +1783,10 @@ fn list(
                 // Skipping over a large entry reads it, so cancel can land here.
                 let entry = entry.map_err(|_| cancel.check().err().unwrap_or_else(damaged))?;
                 let kind = entry.header().entry_type();
-                if kind.is_file() {
+                if holds_data(kind) {
                     count += 1;
                 }
-                if items.len() < 1000 && (kind.is_file() || kind.is_dir()) {
+                if items.len() < 1000 && (holds_data(kind) || kind.is_dir()) {
                     items.push(describe(
                         &String::from_utf8_lossy(&entry.path_bytes()),
                         entry.size(),
@@ -1778,6 +1875,127 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut budget = Budget::writing_to(dir.path());
         assert!(budget.room().is_ok());
+    }
+
+    #[test]
+    fn repacking_stops_at_the_expansion_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let cancel = Cancellation::default();
+        for to in WRITES {
+            let file = File::create(dir.path().join(to)).unwrap();
+            let mut sink = Sink::new(to, file, 1, None).unwrap();
+            let mut budget = Budget::new();
+            budget.total = MAX_TOTAL - 10;
+            let body = [0u8; 4000];
+            let error = repack(
+                &mut sink,
+                &mut budget,
+                "big.bin",
+                4000,
+                0,
+                false,
+                &mut &body[..],
+                &cancel,
+            )
+            .unwrap_err();
+            assert!(error.to_string().contains("64 GB"), "{to}: {error}");
+        }
+    }
+
+    /// Cancels the run as soon as it is first read, then counts what follows.
+    struct CancelOnRead<'a> {
+        data: &'a [u8],
+        cancel: &'a Cancellation,
+        read: &'a std::cell::Cell<usize>,
+        after: usize,
+    }
+    impl Read for CancelOnRead<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let limit = buf.len().min(512);
+            let n = self.data.read(&mut buf[..limit])?;
+            self.read.set(self.read.get() + n);
+            if self.read.get() >= self.after {
+                self.cancel.cancel();
+            }
+            Ok(n)
+        }
+    }
+
+    #[test]
+    fn cancelling_stops_while_a_tar_entry_is_being_passed_over() {
+        let mut tar = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut tar);
+            let body = vec![1u8; 1 << 20];
+            append_tar(
+                &mut builder,
+                "skipped.bin",
+                1 << 20,
+                0,
+                false,
+                &mut &body[..],
+            )
+            .unwrap();
+            builder.finish().unwrap();
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let cancel = Cancellation::default();
+        let read = std::cell::Cell::new(0);
+        let reader = CancelOnRead {
+            data: &tar,
+            cancel: &cancel,
+            read: &read,
+            after: 4096,
+        };
+        let mut select = Selection::of(Some(&["wanted.txt".to_string()])).unwrap();
+        let result = extract_tar(
+            reader,
+            Path::new("a.tar"),
+            dir.path(),
+            &mut select,
+            &cancel,
+            &mut Vec::new(),
+        );
+        assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
+        assert!(read.get() < 64 * 1024, "read {} bytes", read.get());
+    }
+
+    #[test]
+    fn gnu_sparse_files_are_extracted_not_skipped() {
+        // One 1,024-byte file: a 512-byte hole, then 512 bytes of data.
+        let mut header = tar::Header::new_gnu();
+        header.set_path("holes.bin").unwrap();
+        header.set_entry_type(tar::EntryType::GNUSparse);
+        header.set_mode(0o644);
+        header.set_size(512);
+        {
+            let gnu = header.as_gnu_mut().unwrap();
+            let octal = |field: &mut [u8; 12], value: u64| {
+                field.copy_from_slice(format!("{value:011o}\0").as_bytes());
+            };
+            octal(&mut gnu.sparse[0].offset, 512);
+            octal(&mut gnu.sparse[0].numbytes, 512);
+            octal(&mut gnu.realsize, 1024);
+        }
+        header.set_cksum();
+        let mut tar = header.as_bytes().to_vec();
+        tar.extend_from_slice(&[7u8; 512]);
+        tar.extend_from_slice(&[0u8; 1024]);
+        let dir = tempfile::tempdir().unwrap();
+        let mut notices = Vec::new();
+        let files = extract_tar(
+            &tar[..],
+            Path::new("a.tar"),
+            dir.path(),
+            &mut Selection::of(None).unwrap(),
+            &Cancellation::default(),
+            &mut notices,
+        )
+        .unwrap();
+        assert_eq!((files, notices.len()), (1, 0), "{notices:?}");
+        let mut expected = vec![0u8; 512];
+        expected.extend_from_slice(&[7u8; 512]);
+        assert_eq!(fs::read(dir.path().join("holes.bin")).unwrap(), expected);
     }
 
     #[test]

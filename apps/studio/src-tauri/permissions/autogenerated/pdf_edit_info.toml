@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pdf-edit-info"
+description = "Enables the pdf_edit_info command without any pre-configured scope."
+commands.allow = ["pdf_edit_info"]
+
+[[permission]]
+identifier = "deny-pdf-edit-info"
+description = "Denies the pdf_edit_info command without any pre-configured scope."
+commands.deny = ["pdf_edit_info"]

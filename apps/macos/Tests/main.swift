@@ -332,11 +332,11 @@ check(
   "Several PDFs offer Merge, never a merged 'compress'")
 check(
   WirlAction.forSelection([], pdfs: [PdfInfo(pages: 3, bytes: 10)], studio: true).map(\.title)
-    == ["Compress", "To images", "Split…", "Organise…", "More tools…"],
+    == ["Compress", "Sign…", "To images", "Split…", "Organise…", "More tools…"],
   "One PDF offers compression, page images, page tools in Studio and Studio itself")
 check(
-  WirlAction.forSelection([info("png")], pdfs: [PdfInfo(pages: 1, bytes: 1)]).isEmpty,
-  "Mixed images and PDFs have no quick action of their own")
+  WirlAction.forSelection([info("png")], pdfs: [PdfInfo(pages: 1, bytes: 1)]).map(\.title) == ["ZIP"],
+  "Mixed images and PDFs can only be archived")
 
 // Documents, sheets, data, archives and media get their own quick actions.
 func file(_ family: String, _ format: String) -> FileInfo { FileInfo(family: family, format: format, bytes: 10) }
@@ -374,7 +374,33 @@ check(openTitles("mov").contains("To MP4"), "Apple's converter still writes MP4 
 check(!openTitles("mp4").contains("Thumbnail") && !openTitles("mp4").contains("To GIF"), "An open engine can't read H.264 MP4")
 check(fileTitles([file("document", "docx"), file("audio", "mp3")]) == ["ZIP"], "Mixed kinds can still be zipped")
 check(fileTitles([file("other", "bin")]) == ["ZIP"], "Unknown files can only be archived")
-check(WirlAction.forSelection([info("png")], files: [file("document", "docx")]).isEmpty, "Pictures mixed with documents go to Studio")
+check(WirlAction.forSelection([info("png")], files: [file("document", "docx")]).map(\.title) == ["ZIP"], "Pictures mixed with documents can only be archived")
+check(
+  WirlAction.forSelection([], pdfs: [PdfInfo(pages: 0, bytes: 10, damaged: true)], studio: true).map(\.title)
+    == ["Repair", "More tools…"], "A damaged PDF offers repair and nothing that needs its pages")
+check(fileTitles([file("other", "srt")], studio: true) == ["To VTT", "Shift timing…", "ZIP", "More tools…"], "Subtitle files convert and shift")
+check(fileTitles([file("other", "part"), file("other", "part")]).first == "Join parts", "Numbered parts join")
+check(fileTitles([file("other", "part")]) == ["ZIP"], "One part cannot be joined")
+check(WirlAction.isNumberedPart("001") && !WirlAction.isNumberedPart("1") && !WirlAction.isNumberedPart("7z"), "Part extensions")
+check(fileTitles([file("document", "epub")]).first == "To PDF", "Ebooks convert to PDF")
+check(fileTitles([file("document", "txt")], studio: true).contains("QR codes…"), "Text offers codes")
+check(fileTitles([file("audio", "wav")], studio: true).contains("Trim…"), "One track can be trimmed")
+check(
+  WirlAction.forSelection([], files: [file("video", "mp4"), file("other", "srt")], studio: true, mediaEngine: true)
+    .first?.title == "Add subtitles…", "A video and its subtitles go together")
+check(
+  WirlAction.forSelection([], files: [file("video", "mp4"), file("audio", "mp3")], studio: true, mediaEngine: true)
+    .first?.title == "Add audio…", "A video can take a recording's sound")
+let resetDefaults = UserDefaults(suiteName: "filewirl-quality-tests-\(ProcessInfo.processInfo.environment["FILEWIRL_TEST_RUN"] ?? "local")")!
+resetDefaults.set("high", forKey: "wirlQuality")
+resetDefaults.set("dark", forKey: "appearance")
+resetDefaults.set(["convert.webp"], forKey: "wirlFavourites")
+resetDefaults.set("automatic", forKey: "wirlDragMode")
+WirlPreferences.reset(in: resetDefaults)
+check(
+  WirlQuality.stored(in: resetDefaults) == .balanced && FilewirlTheme.stored(in: resetDefaults) == .system
+    && WirlPreferences.stored(in: resetDefaults).favourites.isEmpty && WirlDragMode.stored(in: resetDefaults) == .off,
+  "Reset returns the Wirl preferences to their defaults")
 for files in [[file("document", "epub")], [file("spreadsheet", "numbers")], [file("data", "xml")]] {
   for action in WirlAction.forSelection([], files: files) {
     if case .fileTool(let tool, _) = action.kind, tool != "archive-create" {
@@ -400,10 +426,10 @@ for actions in selections {
   check(slots.prefix(real.count).map(\.id) == real.map(\.id), "Ranked actions keep their order")
 }
 let sparse = WirlAction.wheel(selections[1], studio: true)
-check(sparse.map(\.title) == ["Compress", "To images", "Split…", "Organise…", "File details", "More tools…"], "Page tools open in Studio")
+check(sparse.map(\.title) == ["Compress", "Sign…", "To images", "Split…", "Organise…", "More tools…"], "Page tools open in Studio")
 let merge = WirlAction.wheel(
   WirlAction.forSelection([], pdfs: [PdfInfo(pages: 3, bytes: 10), PdfInfo(pages: 2, bytes: 10)], studio: true), studio: true)
-check(merge.map(\.title) == ["Merge", "File details", "More tools…"], "One detail view, then More tools, no empty positions")
+check(merge.map(\.title) == ["Merge", "Organise…", "File details", "More tools…"], "One detail view, then More tools, no empty positions")
 check(merge.allSatisfy(\.isAvailable), "Every position can run")
 let alone = WirlAction.wheel(WirlAction.forSelection([], files: [file("archive", "gz")]), studio: false)
 check(!alone.isEmpty && alone.allSatisfy(\.isAvailable) && !alone.contains { $0.id == "studio" }, "Without Studio there is no More tools position")
@@ -458,4 +484,20 @@ let placed = FeedbackGeometry.frame(size: NSSize(width: 360, height: 110), in: a
 check(area.contains(placed) && placed.maxX == area.maxX - 14, "Notification sits inside the pointer's display")
 let tiny = FeedbackGeometry.frame(size: NSSize(width: 360, height: 110), in: NSRect(x: 0, y: 0, width: 300, height: 90))
 check(tiny.width <= 272 && tiny.height <= 62, "Notification shrinks on tiny displays")
+// Studio-only PDF actions follow the shared rules.
+let onePDF = PdfInfo(pages: 3, bytes: 10)
+let lockedPDF = PdfInfo(pages: 0, bytes: 10, locked: true)
+func pdfIDs(_ pdfs: [PdfInfo], studio: Bool = true) -> [String] {
+  WirlAction.forSelection([], pdfs: pdfs, studio: studio).map(\.id)
+}
+check(
+  pdfIDs([onePDF]) == ["pdf.compress", "pdf.sign", "pdf.images", "pdf.split", "pdf.organize", "studio"],
+  "One PDF offers signing in Studio")
+check(pdfIDs([onePDF, onePDF]) == ["pdf.merge", "pdf.organize", "studio"], "Several PDFs offer Merge and Organise")
+check(pdfIDs([lockedPDF]) == ["pdf.unlock", "studio"], "A protected PDF offers Unlock")
+check(pdfIDs([lockedPDF, onePDF]) == ["studio"], "Protected PDFs are never processed directly")
+check(pdfIDs([lockedPDF], studio: false).isEmpty, "Unlocking needs Studio")
+check(fileTitles([file("audio", "flac")]).contains("Remove metadata"), "Audio metadata can be removed")
+check(!fileTitles([file("video", "mkv")]).contains("Remove metadata"), "MKV needs the media engine")
+
 print("\(checks) native appearance, geometry, availability, gesture, cancellation, shortcuts and target-size checks passed")

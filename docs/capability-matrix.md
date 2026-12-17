@@ -7,6 +7,14 @@ Packages are not notarized or code-signed. Windows and Linux are checked by
 automated tests, not by hand on physical desktops. Format combinations inherit every input's
 admission rules; extensions alone do not establish a capability.
 
+## Released and not released
+
+The published release is 0.7.0. This table describes the source, which is ahead of it:
+
+- **From 1.0.0, not published:** HEIC on Linux (system libheif) and on Windows (with a libheif.dll you add); 0.7.0 opens HEIC on macOS only; H.264, HEVC and AAC through Windows Media Foundation or an installed FFmpeg; and Sign and add to PDF, Fill PDF form, Redact PDF, Headers and footers, Image watermark on PDF, Resize PDF pages, Compress PDF to a size, Repair PDF, Add audio to video, Remove media metadata, the subtitle and barcode tools, AVIF size targets, loudness normalisation and video speed. See the [1.0.0 notes](release-notes-1.0.0.md).
+
+## Matrix
+
 | Family / input formats | Operation | Implementation | Processing evidence / limits | Native acceptance |
 | --- | --- | --- | --- | --- |
 | JPEG/JPG, PNG, WebP, TIFF, BMP, ICO, GIF | Convert, batch export | Implemented | Core format tests; static 8-bit RGB/gray only, TIFF single page, ICO largest representation, GIF one full-canvas frame | macOS worker suite; Windows/Linux GUI open |

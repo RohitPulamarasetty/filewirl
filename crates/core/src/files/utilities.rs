@@ -167,6 +167,73 @@ fn csv_line(fields: &[String]) -> String {
     line
 }
 
+/// How many files and folders the summary names.
+const SHOWN: usize = 10;
+
+/// A size in decimal units, as Finder shows it.
+fn size_text(bytes: u64) -> String {
+    let mut value = bytes as f64;
+    let mut unit = 0;
+    while value >= 1000.0 && unit < 4 {
+        value /= 1000.0;
+        unit += 1;
+    }
+    match unit {
+        0 => format!("{bytes} bytes"),
+        _ => format!("{value:.1} {}", ["KB", "MB", "GB", "TB"][unit - 1]),
+    }
+}
+
+/// The largest files and the total of every folder among the chosen files.
+/// A folder's total includes its subfolders, up to the folder they all share.
+/// Only chosen files are counted; nothing else is read from disk.
+fn size_summary(inputs: &[std::path::PathBuf], sizes: &[u64]) -> String {
+    let parents: Vec<&Path> = inputs
+        .iter()
+        .map(|p| p.parent().unwrap_or(Path::new("")))
+        .collect();
+    let mut common = parents
+        .first()
+        .map_or_else(Default::default, |p| p.to_path_buf());
+    while !parents.iter().all(|p| p.starts_with(&common)) && common.pop() {}
+    let mut folders = std::collections::BTreeMap::<&Path, (u64, usize)>::new();
+    for (parent, &bytes) in parents.iter().zip(sizes) {
+        for folder in parent.ancestors().take_while(|a| a.starts_with(&common)) {
+            let entry = folders.entry(folder).or_default();
+            entry.0 += bytes;
+            entry.1 += 1;
+        }
+    }
+    let name = |path: &Path| match path.strip_prefix(&common) {
+        Ok(rest) if !rest.as_os_str().is_empty() => rest.display().to_string(),
+        _ => display_name(path),
+    };
+    let mut text = format!(
+        "Total: {} files, {}\nLargest files:\n",
+        inputs.len(),
+        size_text(sizes.iter().sum())
+    );
+    let mut files: Vec<(&std::path::PathBuf, u64)> =
+        inputs.iter().zip(sizes.iter().copied()).collect();
+    files.sort_by_key(|f| std::cmp::Reverse(f.1));
+    for (path, bytes) in files.into_iter().take(SHOWN) {
+        let _ = writeln!(text, "  {}  {}", size_text(bytes), name(path));
+    }
+    text.push_str("Folder totals:\n");
+    let mut folders: Vec<_> = folders.into_iter().collect();
+    folders.sort_by_key(|f| std::cmp::Reverse(f.1.0));
+    for (path, (bytes, count)) in folders.into_iter().take(SHOWN) {
+        let _ = writeln!(
+            text,
+            "  {}  {} ({count} file{})",
+            size_text(bytes),
+            name(path),
+            if count == 1 { "" } else { "s" }
+        );
+    }
+    text
+}
+
 /// One row per file: name, type, size, dates and a checksum.
 pub(super) fn report(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     let algorithm = algorithm(ctx)?;
@@ -216,6 +283,13 @@ pub(super) fn report(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
             if mismatched == 1 { "its" } else { "their" }
         ));
     }
+    // The table stays one row per file; the summary is shown with the result
+    // and closes the text report.
+    let summary = (total > 1).then(|| {
+        let sizes: Vec<u64> = rows.iter().map(|r| r[2].parse().unwrap_or(0)).collect();
+        size_summary(ctx.inputs(), &sizes)
+    });
+    done.notices.extend(summary.clone());
     let bytes = match to.as_str() {
         "json" => {
             let list: Vec<_> = rows
@@ -240,6 +314,7 @@ pub(super) fn report(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
                 }
                 text.push('\n');
             }
+            text.push_str(summary.as_deref().unwrap_or_default());
             text.into_bytes()
         }
         _ => {
@@ -1381,5 +1456,31 @@ mod tests {
             date(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000)),
             "2023-11-14 22:13 UTC"
         );
+    }
+
+    #[test]
+    fn reports_folder_totals_and_the_largest_files() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("a/b")).unwrap();
+        let inputs = vec![
+            write(dir.path(), "top.bin", &[0; 10]),
+            write(&dir.path().join("a"), "mid.bin", &[0; 2000]),
+            write(&dir.path().join("a/b"), "deep.bin", &[0; 3000]),
+        ];
+        let options = FileToolOptions {
+            to: Some("txt".into()),
+            ..Default::default()
+        };
+        let done = run(&request("file-report", inputs, options)).unwrap();
+        let text = std::fs::read_to_string(&done.outputs[0].path).unwrap();
+        for line in [
+            "Total: 3 files, 5.0 KB",
+            "  3.0 KB  a/b/deep.bin",
+            "  5.0 KB  a (2 files)",
+            "  3.0 KB  a/b (1 file)",
+        ] {
+            assert!(text.replace('\\', "/").contains(line), "{line}: {text}");
+        }
+        assert!(done.notices.iter().any(|n| n.contains("Folder totals")));
     }
 }

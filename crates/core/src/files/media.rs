@@ -26,8 +26,11 @@ use symphonia::core::{
     meta::MetadataOptions,
 };
 
+mod add_audio;
 mod edit;
 mod gapless;
+mod loudness;
+pub(crate) use add_audio::run as add_audio;
 pub(crate) use edit::{segment, split as audio_split, tags as audio_tags};
 
 pub(crate) const AUDIO_READS: &[&str] = &[
@@ -792,6 +795,18 @@ fn validate(ctx: &Context) -> Result<(), Error> {
             "The end time must come after the start.".into(),
         ));
     }
+    if let Some(target) = o.loudness {
+        if !(-36.0..=-8.0).contains(&target) {
+            return Err(Error::InvalidOptions(
+                "Choose a loudness target from -36 to -8 LUFS.".into(),
+            ));
+        }
+        if o.normalize == Some(true) || o.gain_db.is_some_and(|g| g != 0.0) {
+            return Err(Error::InvalidOptions(
+                "A loudness target sets the volume itself: turn off peak normalising and the volume change.".into(),
+            ));
+        }
+    }
     if o.gain_db.is_some_and(|g| !(-60.0..=30.0).contains(&g)) {
         return Err(Error::InvalidOptions(
             "Choose a volume change between -60 and +30 dB.".into(),
@@ -851,6 +866,15 @@ fn check_sample_rate(rate: Option<u32>, to: &str) -> Result<(), Error> {
     }
 }
 
+/// Reads a child's error stream to its end, keeping only the first `limit`
+/// bytes. A pipe nobody drains fills up and stalls the program for good.
+pub(crate) fn drain_head(mut from: impl Read, limit: usize) -> String {
+    let mut head = Vec::new();
+    let _ = (&mut from).take(limit as u64).read_to_end(&mut head);
+    let _ = std::io::copy(&mut from, &mut std::io::sink());
+    String::from_utf8_lossy(&head).into_owned()
+}
+
 /// Run a system tool, cancellable, with no inherited input or output.
 fn run_tool(
     program: impl AsRef<std::ffi::OsStr>,
@@ -866,6 +890,11 @@ fn run_tool(
         .map_err(|_| {
             Error::CodecUnavailable("The media encoder isn't available on this computer.".into())
         })?;
+    // Drained while it runs: a damaged file can report every bad frame.
+    let errors = child
+        .stderr
+        .take()
+        .map(|err| std::thread::spawn(move || drain_head(err, 4000)));
     loop {
         if cancel.check().is_err() {
             let _ = child.kill();
@@ -876,10 +905,7 @@ fn run_tool(
             if status.success() {
                 return Ok(());
             }
-            let mut err = String::new();
-            if let Some(e) = child.stderr.take() {
-                let _ = e.take(4000).read_to_string(&mut err);
-            }
+            let err = errors.and_then(|t| t.join().ok()).unwrap_or_default();
             let line = err
                 .lines()
                 .find(|l| !l.trim().is_empty())
@@ -1110,8 +1136,34 @@ fn with_tags(
     }
 }
 
-/// Encode a staged WAV into the target and publish it.
+/// Bring a staged WAV to the loudness target if one was asked for, encode and
+/// publish it, and report what the finished file measures.
 fn finish_audio(
+    ctx: &Context,
+    done: &mut FileToolCompleted,
+    wav: tempfile::NamedTempFile,
+    input: &Path,
+    to: &str,
+    bits: u16,
+    name: Option<&str>,
+) -> Result<(), Error> {
+    let Some(target) = ctx.options().loudness else {
+        return encode_audio(ctx, done, wav, input, to, bits, name);
+    };
+    let before = loudness::apply(wav.path(), target, ctx.cancel)?;
+    encode_audio(ctx, done, wav, input, to, bits, name)?;
+    let written = done.outputs.last().ok_or(Error::InvalidOutput)?;
+    let after = loudness::measure(&written.path, ctx.cancel)?;
+    done.notices.push(format!(
+        "{}: {before} Saved file: {}.",
+        display_name(input),
+        loudness::describe(after)
+    ));
+    Ok(())
+}
+
+/// Encode a staged WAV into the target and publish it.
+fn encode_audio(
     ctx: &Context,
     done: &mut FileToolCompleted,
     wav: tempfile::NamedTempFile,
@@ -1673,7 +1725,8 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         || o.video_bitrate.is_some()
         || o.quality.is_some()
         || o.mute == Some(true)
-        || o.aspect.is_some();
+        || o.aspect.is_some()
+        || o.speed.is_some_and(|s| s != 1.0);
     // Apple's converter opens only MP4, MOV, M4V and 3GP; a WebM, MKV or AVI
     // needs the engine (with an installed FFmpeg writing the result).
     let system_reads = ctx
@@ -1702,7 +1755,8 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         || o.flip.is_some()
         || o.fps.is_some()
         || o.mute == Some(true)
-        || o.aspect.is_some();
+        || o.aspect.is_some()
+        || o.speed.is_some_and(|s| s != 1.0);
     let any_system_input = ctx
         .inputs()
         .iter()
@@ -1795,6 +1849,7 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
 /// changes nothing else about the sound.
 fn system_export_honours(o: &super::FileToolOptions) -> bool {
     o.speed.is_none()
+        && o.loudness.is_none()
         && o.remove_silence != Some(true)
         && o.normalize != Some(true)
         && o.gain_db.is_none_or(|g| g == 0.0)
@@ -3119,5 +3174,27 @@ mod system_export_tests {
         let mut out = Vec::new();
         super::mix(&[0.0, 0.0, 0.0, 0.0, 1.0, 0.0], 6, 2, &mut out);
         assert!((out[0] - 0.707).abs() < 0.001 && out[1] == 0.0);
+    }
+}
+
+#[cfg(all(test, unix))]
+mod pipe_tests {
+    use super::*;
+
+    #[test]
+    fn a_tool_that_reports_a_lot_of_errors_still_finishes() {
+        let cancel = std::sync::Arc::new(Cancellation::default());
+        let watchdog = cancel.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(10));
+            watchdog.cancel();
+        });
+        let args = [
+            "-c",
+            "echo first >&2; head -c 1000000 /dev/zero >&2; exit 1",
+        ]
+        .map(std::ffi::OsStr::new);
+        let error = run_tool("/bin/sh", &args, &cancel).unwrap_err().to_string();
+        assert!(error.contains("first"), "{error}");
     }
 }

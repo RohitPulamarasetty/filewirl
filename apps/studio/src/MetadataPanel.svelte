@@ -1,5 +1,6 @@
 <script lang="ts">
-  import ChoiceSelect from "./ChoiceSelect.svelte";
+  import Segmented from "./controls/Segmented.svelte";
+  import Toggle from "./controls/Toggle.svelte";
   import type { MetadataPolicy, MetadataReport } from "./metadata";
   let {
     open = $bindable(false),
@@ -39,9 +40,9 @@
 
 <details bind:open class="metadata-panel">
   <summary>Image metadata</summary>
-  <div class="input-row"><span aria-hidden="true">Inspect version</span><ChoiceSelect label="Inspect version" bind:value={source} disabled={disabled} options={[{ value: "original", label: "Original" }, ...(savedAvailable ? [{ value: "saved", label: "Saved copy" }] : [])]} /></div>
+  <Segmented label="Inspect version" bind:value={source} {disabled} options={[{ value: "original", label: "Original" }, ...(savedAvailable ? [{ value: "saved", label: "Saved copy" }] : [])]} />
   <button
-    class="choose watermark-picker"
+    class="watermark-picker secondary"
     bind:this={inspectButton}
     onclick={oninspect}
     {disabled}
@@ -69,22 +70,10 @@
     EXIF and XMP are removed by default. Choose details from each original to
     keep in new copies:
   </p>
-  <label class="check">
-    <input type="checkbox" bind:checked={policy.authorship} {disabled} /> Keep artist,
-    copyright and description
-  </label>
-  <label class="check">
-    <input type="checkbox" bind:checked={policy.camera} {disabled} /> Keep camera,
-    lens and exposure
-  </label>
-  <label class="check">
-    <input type="checkbox" bind:checked={policy.capture_time} {disabled} /> Keep capture
-    dates and offsets
-  </label>
-  <label class="check">
-    <input type="checkbox" bind:checked={policy.location} {disabled} /> Keep GPS data
-    and its timestamps
-  </label>
+  <Toggle label="Keep artist, copyright and description" bind:checked={policy.authorship} {disabled} />
+  <Toggle label="Keep camera, lens and exposure" bind:checked={policy.camera} {disabled} />
+  <Toggle label="Keep capture dates and offsets" bind:checked={policy.capture_time} {disabled} />
+  <Toggle label="Keep GPS data and its timestamps" bind:checked={policy.location} {disabled} />
   <p class="help">
     Keeps supported fields from the primary image. Orientation is normalized;
     stale dimensions, thumbnails and camera notes are omitted. Colour profiles

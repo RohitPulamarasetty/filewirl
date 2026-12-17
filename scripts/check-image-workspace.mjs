@@ -579,7 +579,7 @@ try {
           (request) => Object.keys(request).sort().join() === "id,maxEdge",
         ),
       );
-      const webpMode = page.getByRole("combobox", {
+      const webpMode = page.getByRole("radiogroup", {
         name: "WebP compression",
         exact: true,
       });
@@ -693,7 +693,7 @@ try {
           ),
         });
       await chooseOption(page
-        .getByRole("combobox", { name: "Rotation", exact: true }), "90");
+        .getByRole("radiogroup", { name: "Rotation", exact: true }), "90");
       assert.match(
         await page.locator(".edit-preview-note").innerText(),
         /Settings changed/,
@@ -737,7 +737,7 @@ try {
         window.__holdEditPreview = false;
       });
       await chooseOption(page
-        .getByRole("combobox", { name: "Rotation", exact: true }), "0");
+        .getByRole("radiogroup", { name: "Rotation", exact: true }), "0");
       await page.getByRole("button", { name: "Before", exact: true }).click();
       await page.locator(".file-item").nth(1).click();
       await page
@@ -759,7 +759,7 @@ try {
       );
       await page.locator(".file-item").nth(0).click();
       await chooseFormat(page, "PNG");
-      const pngEffort = page.getByRole("combobox", {
+      const pngEffort = page.getByRole("radiogroup", {
         name: "PNG compression",
         exact: true,
       });
@@ -849,7 +849,7 @@ try {
       assert.deepEqual(iconTrial.options.icon_sizes, [16, 32, 64]);
       assert.equal(iconTrial.options.allow_upscale, false);
       await page
-        .getByRole("checkbox", { name: "Allow enlargement", exact: true })
+        .getByRole("switch", { name: "Allow enlargement", exact: true })
         .check();
       await page
         .getByRole("button", { name: "Update edit preview", exact: true })
@@ -868,7 +868,7 @@ try {
         true,
       );
       await page
-        .getByRole("checkbox", { name: "Allow enlargement", exact: true })
+        .getByRole("switch", { name: "Allow enlargement", exact: true })
         .uncheck();
       if (process.env.FILEWIRL_CAPTURE_DIR)
         await page.screenshot({
@@ -948,7 +948,7 @@ try {
       assert.equal(await gifAlpha.count(), 0);
       await page.getByRole("button", { name: "Before", exact: true }).click();
       await page
-        .getByRole("checkbox", { name: "Crop image", exact: true })
+        .getByRole("switch", { name: "Crop image", exact: true })
         .check();
       assert.equal(
         await page
@@ -1070,7 +1070,7 @@ try {
       assert.equal(await chosenOption(field("Crop height")), "140");
       await touch.detach();
       }
-      const aspect = page.getByRole("combobox", {
+      const aspect = page.getByRole("radiogroup", {
         name: "Crop aspect",
         exact: true,
       });
@@ -1107,10 +1107,10 @@ try {
       assert.equal(await chosenOption(aspect), "free");
 
       await page
-        .getByRole("checkbox", { name: "Crop image", exact: true })
+        .getByRole("switch", { name: "Crop image", exact: true })
         .uncheck();
       await page
-        .getByRole("checkbox", { name: "Resize image", exact: true })
+        .getByRole("switch", { name: "Resize image", exact: true })
         .check();
       const method = page.getByRole("combobox", {
         name: "Resize method",
@@ -1133,7 +1133,7 @@ try {
       );
       await openAdvanced(page);
       await page
-        .getByRole("checkbox", { name: "Allow enlargement", exact: true })
+        .getByRole("switch", { name: "Allow enlargement", exact: true })
         .check();
       await run.click();
       assert.equal(
@@ -1144,7 +1144,7 @@ try {
       );
       await chooseOption(method, "exact");
       await page
-        .getByRole("checkbox", { name: "Allow enlargement", exact: true })
+        .getByRole("switch", { name: "Allow enlargement", exact: true })
         .uncheck();
       await field("Width (px)").fill("400");
       await field("Height (px)").fill("200");
@@ -1169,18 +1169,18 @@ try {
         true,
       );
 
-      if (!(await page.getByRole("checkbox", { name: "Adjust colours", exact: true }).isVisible()))
+      if (!(await page.getByRole("switch", { name: "Adjust colours", exact: true }).isVisible()))
         await page.getByText("More image edits", { exact: true }).click();
       await page
-        .getByRole("checkbox", { name: "Adjust colours", exact: true })
+        .getByRole("switch", { name: "Adjust colours", exact: true })
         .check();
-      await field("Exposure (EV)").fill("1.2");
-      await field("Contrast").fill("-25");
-      await field("Saturation").fill("40");
+      await field("Exposure, exact value").fill("1.2");
+      await field("Contrast, exact value").fill("-25");
+      await field("Saturation, exact value").fill("40");
       await page
-        .getByRole("checkbox", { name: "Grayscale", exact: true })
+        .getByRole("switch", { name: "Grayscale", exact: true })
         .check();
-      assert(await field("Saturation").isDisabled());
+      assert(await field("Saturation, exact value").isDisabled());
       await run.click();
       assert.deepEqual(
         await page.evaluate(
@@ -1188,12 +1188,15 @@ try {
         ),
         { grayscale: true, exposure: 12, contrast: -25, saturation: 40, sharpen: 0, denoise: 0, auto_levels: false },
       );
-      await field("Exposure (EV)").fill("6");
-      assert(await run.isDisabled());
+      // The slider explains an impossible number and settles on the limit.
+      await field("Exposure, exact value").fill("6");
+      assert.equal(await field("Exposure, exact value").getAttribute("aria-invalid"), "true");
+      await field("Exposure, exact value").press("Tab");
+      assert.equal(await field("Exposure, exact value").inputValue(), "5");
       await page
         .getByRole("button", { name: "Reset adjustments", exact: true })
         .click();
-      assert.equal(await field("Exposure (EV)").inputValue(), "0");
+      assert.equal(await field("Exposure, exact value").inputValue(), "0");
       assert(await run.isEnabled());
       if (process.env.FILEWIRL_CAPTURE_DIR) {
         await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });
@@ -1212,11 +1215,11 @@ try {
         [],
       );
       await page
-        .getByRole("checkbox", { name: "Adjust colours", exact: true })
+        .getByRole("switch", { name: "Adjust colours", exact: true })
         .uncheck();
       await chooseFormat(page, "JPEG");
       await openAdvanced(page);
-      await page.getByLabel("JPEG background").evaluate((input) => {
+      await page.getByLabel("JPEG background, HEX").evaluate((input) => {
         input.value = "#804020";
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
@@ -1229,14 +1232,14 @@ try {
       );
       await chooseFormat(page, "WebP");
       await page
-        .getByRole("checkbox", { name: "Canvas size", exact: true })
+        .getByRole("switch", { name: "Canvas size", exact: true })
         .check();
       await field("Canvas width").fill("640");
       await field("Canvas height").fill("480");
       await chooseOption(page
-        .getByRole("combobox", { name: "Image position", exact: true }), "bottom_right");
+        .getByRole("radiogroup", { name: "Image position", exact: true }), "bottom_right");
       await page
-        .getByRole("checkbox", { name: "Add border", exact: true })
+        .getByRole("switch", { name: "Add border", exact: true })
         .check();
       await field("Border width").fill("8");
       await run.click();
@@ -1264,24 +1267,24 @@ try {
         [],
       );
       await page
-        .getByRole("checkbox", { name: "Canvas size", exact: true })
+        .getByRole("switch", { name: "Canvas size", exact: true })
         .uncheck();
       await page
-        .getByRole("checkbox", { name: "Add border", exact: true })
+        .getByRole("switch", { name: "Add border", exact: true })
         .uncheck();
 
       await page
-        .getByRole("checkbox", { name: "Text watermark", exact: true })
+        .getByRole("switch", { name: "Text watermark", exact: true })
         .check();
       assert(await run.isDisabled());
       await page
         .getByRole("textbox", { name: "Watermark text", exact: true })
         .fill("© Café\nPhoto");
       await field("Text size (px)").fill("24");
-      await field("Text opacity (%)").fill("50");
+      await field("Text opacity, exact value").fill("50");
       await field("Text margin (px)").fill("4");
       await chooseOption(page
-        .getByRole("combobox", { name: "Text position", exact: true }), "center");
+        .getByRole("radiogroup", { name: "Text position", exact: true }), "center");
       await run.click();
       assert.deepEqual(
         await page.evaluate(
@@ -1296,9 +1299,9 @@ try {
           colour: [255, 255, 255],
         },
       );
-      await field("Text opacity (%)").fill("0");
-      assert(await run.isDisabled());
-      await field("Text opacity (%)").fill("50");
+      await field("Text opacity, exact value").fill("0");
+      assert.equal(await field("Text opacity, exact value").getAttribute("aria-invalid"), "true");
+      await field("Text opacity, exact value").fill("50");
       const watermarkAudit = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
         .analyze();
@@ -1316,22 +1319,22 @@ try {
         });
       }
       await page
-        .getByRole("checkbox", { name: "Text watermark", exact: true })
+        .getByRole("switch", { name: "Text watermark", exact: true })
         .uncheck();
       await page
-        .getByRole("checkbox", { name: "Image watermark", exact: true })
+        .getByRole("switch", { name: "Image watermark", exact: true })
         .check();
       assert(await run.isDisabled());
       await page
         .getByRole("button", { name: "Choose watermark image", exact: true })
         .click();
-      await field("Image width (%)").fill("30");
-      await field("Image opacity (%)").fill("60");
+      await field("Image width, exact value").fill("30");
+      await field("Image opacity, exact value").fill("60");
       await field("Image margin (px)").fill("8");
       await chooseOption(page
-        .getByRole("combobox", { name: "Watermark position", exact: true }), "top_left");
+        .getByRole("radiogroup", { name: "Watermark position", exact: true }), "top_left");
       await page
-        .getByRole("checkbox", {
+        .getByRole("switch", {
           name: "Enlarge watermark if needed",
           exact: true,
         })
@@ -1352,9 +1355,9 @@ try {
         allow_upscale: true,
       });
       assert(!JSON.stringify(watermarkRequest).includes("path"));
-      await field("Image width (%)").fill("0");
-      assert(await run.isDisabled());
-      await field("Image width (%)").fill("30");
+      await field("Image width, exact value").fill("0");
+      assert.equal(await field("Image width, exact value").getAttribute("aria-invalid"), "true");
+      await field("Image width, exact value").fill("30");
       const imageWatermarkAudit = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
         .analyze();
@@ -1369,11 +1372,11 @@ try {
         [],
       );
       await page
-        .getByRole("checkbox", { name: "Image watermark", exact: true })
+        .getByRole("switch", { name: "Image watermark", exact: true })
         .uncheck();
       await page.getByText("Export options", { exact: true }).click();
       await chooseOption(page
-        .getByRole("combobox", { name: "Save new files", exact: true }), "folder");
+        .getByRole("radiogroup", { name: "Save new files", exact: true }), "folder");
       assert.equal(
         await page
           .getByRole("button", {
@@ -1389,7 +1392,7 @@ try {
         .getByRole("button", { name: "Choose output folder", exact: true })
         .click();
       await page
-        .getByRole("checkbox", { name: "Custom filenames", exact: true })
+        .getByRole("switch", { name: "Custom filenames", exact: true })
         .check();
       await page
         .getByRole("textbox", { name: "Filename template", exact: true })
@@ -1433,10 +1436,10 @@ try {
         [],
       );
       await page
-        .getByRole("checkbox", { name: "Custom filenames", exact: true })
+        .getByRole("switch", { name: "Custom filenames", exact: true })
         .uncheck();
       await chooseOption(page
-        .getByRole("combobox", { name: "Save new files", exact: true }), "originals");
+        .getByRole("radiogroup", { name: "Save new files", exact: true }), "originals");
       await page.getByText("Colour palette", { exact: true }).click();
       await chooseOption(page
         .getByRole("combobox", { name: "Palette size", exact: true }), "8");
@@ -1504,13 +1507,13 @@ try {
           .isVisible(),
       );
       await page
-        .getByRole("checkbox", {
+        .getByRole("switch", {
           name: "Keep artist, copyright and description",
           exact: true,
         })
         .check();
       await page
-        .getByRole("checkbox", {
+        .getByRole("switch", {
           name: "Keep capture dates and offsets",
           exact: true,
         })
@@ -1532,7 +1535,7 @@ try {
           .isVisible(),
       );
       await chooseOption(page
-        .getByRole("combobox", { name: "Inspect version", exact: true }), "saved");
+        .getByRole("radiogroup", { name: "Inspect version", exact: true }), "saved");
       await page
         .getByRole("button", { name: "Inspect metadata", exact: true })
         .click();
@@ -1568,13 +1571,13 @@ try {
         });
       }
       await page
-        .getByRole("checkbox", {
+        .getByRole("switch", {
           name: "Keep artist, copyright and description",
           exact: true,
         })
         .uncheck();
       await page
-        .getByRole("checkbox", {
+        .getByRole("switch", {
           name: "Keep capture dates and offsets",
           exact: true,
         })
@@ -1699,7 +1702,7 @@ try {
           },
         ],
       });
-      const resizeToggle = page.getByRole("checkbox", {
+      const resizeToggle = page.getByRole("switch", {
         name: "Resize image",
         exact: true,
       });
@@ -1714,7 +1717,7 @@ try {
       assert(await singleRun.isDisabled());
       await openAdvanced(page);
       await chooseOption(page
-        .getByRole("combobox", { name: "Colour profile", exact: true }), "srgb");
+        .getByRole("radiogroup", { name: "Colour profile", exact: true }), "srgb");
       assert(await singleRun.isEnabled());
       await singleRun.click();
       assert.equal(
@@ -1732,7 +1735,7 @@ try {
       await chooseFormat(page, "WebP");
       await openAdvanced(page);
       await chooseOption(page
-        .getByRole("combobox", { name: "Colour profile", exact: true }), "preserve");
+        .getByRole("radiogroup", { name: "Colour profile", exact: true }), "preserve");
 
       await drop({
         state: "accepted",
@@ -1780,7 +1783,7 @@ try {
       assert.equal(await page.locator(".file-item").count(), 1);
       assert.equal(
         await page
-          .getByRole("checkbox", { name: "Crop image", exact: true })
+          .getByRole("switch", { name: "Crop image", exact: true })
           .isChecked(),
         false,
       );
@@ -2133,12 +2136,12 @@ try {
         .getByRole("button", { name: "Choose images", exact: true })
         .click();
       await chooseOption(page
-        .getByRole("combobox", { name: "WebP compression", exact: true }), "lossy");
+        .getByRole("radiogroup", { name: "WebP compression", exact: true }), "lossy");
       await page
-        .getByRole("checkbox", { name: "Set a size limit", exact: true })
+        .getByRole("switch", { name: "Set a size limit", exact: true })
         .check();
       const byteLimit = page.getByRole("spinbutton", {
-        name: "Maximum KB",
+        name: "Maximum size",
         exact: true,
       });
       await byteLimit.fill("9.001");
@@ -2147,7 +2150,7 @@ try {
         .getByRole("spinbutton", { name: "Minimum quality", exact: true })
         .fill("35");
       await page
-        .getByRole("checkbox", {
+        .getByRole("switch", {
           name: "Allow smaller dimensions",
           exact: true,
         })
@@ -2445,7 +2448,7 @@ try {
         await page.getByRole("combobox", { name: "Image tool", exact: true }).click();
         await page.getByRole("option", { name: "Full image editor", exact: true }).click();
         // The full editor keeps the areas, behind its own switch.
-        const hide = page.getByRole("checkbox", { name: "Blur or hide areas", exact: true });
+        const hide = page.getByRole("switch", { name: "Blur or hide areas", exact: true });
         assert(await hide.isChecked());
         await hide.uncheck();
         assert.equal(await overlay.count(), 0);
@@ -2598,8 +2601,8 @@ try {
         near(at.x + (Math.cos(turn) * at.width) / 2 + Math.sin(turn) * at.size * 0.35, at.w / 2);
         near(at.y + (Math.sin(turn) * at.width) / 2 - Math.cos(turn) * at.size * 0.35, at.h / 2);
         near(at.opacity, 0.25);
-        await chooseOption(page.getByRole("combobox", { name: "Position", exact: true }), "top_left");
-        assert(await page.getByRole("checkbox", { name: "Diagonal" }).isDisabled());
+        await chooseOption(page.getByRole("radiogroup", { name: "Position", exact: true }), "top_left");
+        assert(await page.getByRole("switch", { name: "Diagonal" }).isDisabled());
         at = await mark();
         assert.deepEqual([at.x, at.y, at.angle], [28, 28 + at.size * 0.75, 0]);
         await page.getByRole("radio", { name: "Choose pages" }).check();
@@ -2612,9 +2615,9 @@ try {
         await noOverflow();
         await switchTool("Add page numbers");
         await chooseOption(page.getByRole("combobox", { name: "Style", exact: true }), "Page {n} of {total}");
-        await chooseOption(page.getByRole("combobox", { name: "Position", exact: true }), "bottom_right");
+        await chooseOption(page.getByRole("radiogroup", { name: "Position", exact: true }), "bottom_right");
         await page.getByRole("spinbutton", { name: "Start at" }).fill("5");
-        await page.getByRole("checkbox", { name: "Don’t number the first page" }).check();
+        await page.getByRole("switch", { name: "Don’t number the first page" }).check();
         // The watermark preview was left on page 2, the first one numbered here.
         await page.getByText("Page 2 of 4", { exact: true }).waitFor();
         at = await mark();
@@ -2629,7 +2632,7 @@ try {
         await noOverflow();
         await page.getByRole("button", { name: "Add page numbers", exact: true }).click();
         await page.getByRole("status").getByText("ready", { exact: false }).waitFor();
-        assert.deepEqual((await lastSave()).options.stamp, { page_numbers: { position: "bottom_right", format: "Page {n} of {total}", size: 11, start: 5, skip_first: true } });
+        assert.deepEqual((await lastSave()).options.stamp, { page_numbers: { position: "bottom_right", format: "Page {n} of {total}", size: 11, start: 5, skip_first: true, color: [0, 0, 0] } });
         // Protect asks for a confirmed password and never echoes it back.
         await switchTool("Protect PDF");
         await page.getByLabel("Password", { exact: true }).fill("open sesame");

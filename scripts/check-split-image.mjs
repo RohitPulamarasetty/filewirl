@@ -113,13 +113,13 @@ try {
       assert.match(await page.locator(".combine-note").textContent(), /333–334 × 213–214 px/);
       // Tile-size mode: edge tiles keep the leftover pixels.
       await page.locator(".segmented label", { hasText: "Tile size" }).click();
-      await page.getByLabel("Tile width (px)").fill("400");
-      await page.getByLabel("Tile height (px)").fill("400");
+      await page.getByRole("spinbutton", { name: "Tile width (px)", exact: true }).fill("400");
+      await page.getByRole("spinbutton", { name: "Tile height (px)", exact: true }).fill("400");
       await page.getByRole("button", { name: "Split into 6 tiles", exact: true }).waitFor();
       assert.deepEqual((await planOf()).tiles.at(-1), { row: 1, column: 2, x: 800, y: 400, width: 201, height: 240 });
       // An impossible request explains itself and cannot run.
-      await page.getByLabel("Tile width (px)").fill("1");
-      await page.getByLabel("Tile height (px)").fill("1");
+      await page.getByRole("spinbutton", { name: "Tile width (px)", exact: true }).fill("1");
+      await page.getByRole("spinbutton", { name: "Tile height (px)", exact: true }).fill("1");
       await page.locator(".combine-placeholder [role=alert]").waitFor();
       assert.match(await page.locator(".combine-placeholder").textContent(), /10000 files/);
       assert.equal(await page.locator(".combine-settings .run").isDisabled(), true);
@@ -160,7 +160,7 @@ try {
         assert.ok(dragged > 65 && dragged < 95, `the track follows the pointer (${dragged})`);
         assert.equal(await page.evaluate(() => [scrollY, ...[...document.querySelectorAll("*")].filter((e) => e.scrollTop).map((e) => e.scrollTop)].join()), scrolledBefore, "dragging does not scroll anything");
       }
-      await page.getByLabel("Colour behind transparent areas").waitFor();
+      await page.getByLabel("Colour behind transparent areas", { exact: true }).waitFor();
       // Another selected image can be split instead.
       await page.getByRole("combobox", { name: "Image to split" }).click();
       await page.getByRole("option", { name: "logo.png" }).click();

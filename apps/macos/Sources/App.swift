@@ -16,6 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var preflight: ActiveProcess?
   private var invocation = UUID()
   private var busy = false
+  /// Files sent from Finder while a job was running; offered when it finishes.
+  private var waiting: [URL] = []
   private var quitAfterJob = false
   private var gestureItem: NSMenuItem!
   private var settings: NSWindow?
@@ -200,7 +202,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     present(files, dragging: false)
   }
   private func present(_ files: [URL], dragging: Bool) {
-    guard !busy, !files.isEmpty else { return }
+    guard !files.isEmpty else { return }
+    if busy {
+      // A drag is over by the time the job ends, so only chosen files wait.
+      if !dragging {
+        waiting = files
+        NSApp.activate(ignoringOtherApps: true)
+        NSSound.beep()
+        feedback.note("Your new selection opens when this finishes.")
+      }
+      return
+    }
     preflight?.cancel()
     let process = ActiveProcess()
     preflight = process
@@ -216,8 +228,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var imageFormats: [String: String] = [:]
         for file in files {
           let ext = file.pathExtension.lowercased()
+          // A first part carries the whole file's signature, so go by the name.
+          if WirlAction.isNumberedPart(ext) {
+            let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            others.append(FileInfo(family: "other", format: "part", bytes: UInt64(bytes)))
+            continue
+          }
           if ext == "pdf" {
-            pdfs.append(try await Engine.inspectPDF(file, active: process))
+            pdfs.append(try await Self.pdfInfo(file, active: process, studio: studioURL != nil))
             continue
           }
           // Pictures are inspected by the image engine; anything else is
@@ -227,7 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let info = try await Engine.inspectFile(file, active: process)
             switch info.family {
             case "image": picture = true
-            case "pdf": pdfs.append(try await Engine.inspectPDF(file, active: process))
+            case "pdf": pdfs.append(try await Self.pdfInfo(file, active: process, studio: studioURL != nil))
             default: others.append(info)
             }
           }
@@ -293,6 +311,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
   }
+  /// A protected PDF still gets a wheel when Studio can ask for its password.
+  private static func pdfInfo(_ file: URL, active: ActiveProcess, studio: Bool) async throws -> PdfInfo {
+    do {
+      return try await Engine.inspectPDF(file, active: active)
+    } catch EngineFailure.locked where studio {
+      let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+      return PdfInfo(pages: 0, bytes: UInt64(bytes), locked: true)
+    } catch EngineFailure.message(let message) {
+      // A file that says it is a PDF but cannot be read can still be repaired.
+      let handle = try FileHandle(forReadingFrom: file)
+      defer { try? handle.close() }
+      guard try handle.read(upToCount: 5) == Data("%PDF-".utf8), !active.wasCancelled else {
+        throw EngineFailure.message(message)
+      }
+      let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+      return PdfInfo(pages: 0, bytes: UInt64(bytes), damaged: true)
+    }
+  }
   /// Picture file extensions the image engine reads directly.
   static let imageExtensions: Set<String> = [
     "jpg", "jpeg", "jpe", "png", "webp", "gif", "bmp", "tif", "tiff", "ico", "heic", "heif", "avif",
@@ -305,6 +341,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     case "archive-create": "Compressing \(files)…"
     case "document-merge", "sheet-merge", "csv-merge": "Combining \(files)…"
     case "audio-merge": "Joining \(files)…"
+    case "file-join": "Joining the parts…"
+    case "pdf-repair": "Repairing your PDF…"
     case "data-format": "Formatting \(files)…"
     default: "Converting \(files)…"
     }
@@ -362,7 +400,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     feedback.finished(outcome, onOpenStudio: studioURL == nil ? nil : { [weak self] in self?.openInStudio(files) })
     smokeResults = outcome.results
     if CommandLine.arguments.contains("--smoke") { finishSmoke(error: outcome.failures.first) }
-    if quitAfterJob { NSApp.reply(toApplicationShouldTerminate: true) }
+    if quitAfterJob {
+      NSApp.reply(toApplicationShouldTerminate: true)
+      return
+    }
+    let next = waiting
+    waiting = []
+    present(next, dragging: false)
   }
   /// Every format the engine can write from a still image, for the format menu.
   private static let menuFormats: [(String, String)] = [
@@ -778,8 +822,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     alert.addButton(withTitle: "Save")
     alert.addButton(withTitle: "Cancel")
     alert.addButton(withTitle: "Wirl Setup…")
+    alert.addButton(withTitle: "Reset to Defaults")
     NSApp.activate(ignoringOtherApps: true)
     let response = alert.runModal()
+    if response.rawValue == NSApplication.ModalResponse.alertThirdButtonReturn.rawValue + 1 {
+      WirlPreferences.reset()
+      NSApp.appearance = nil
+      _ = monitor.setMode(.off)
+      gestureItem.state = .off
+      return
+    }
     if response == .alertThirdButtonReturn {
       DispatchQueue.main.async { self.showSetup() }
       return

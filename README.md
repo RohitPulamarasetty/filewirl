@@ -142,7 +142,7 @@ Processing happens locally. There is no account, telemetry or tracking, and Hist
 
 Rust for the engine and command line, Svelte and TypeScript in Tauri for Studio, Swift for the macOS menu-bar app, and a minimal LGPL build of FFmpeg as a separate program for some media formats. More in [architecture](docs/architecture.md) and [media engine](assets/licenses/MEDIA-ENGINE.md).
 
-Public builds ship the open-formats engine: it reads and writes WebM (VP9), MP3, Opus, FLAC and similar open formats and contains no H.264, HEVC or AAC decoder or encoder of its own. For those, Filewirl uses what your computer already has and says so when it has nothing: Apple's converter on macOS, Windows Media Foundation on Windows, and an FFmpeg you have installed on any system. Filewirl's own sound decoder also reads AAC (AAC-LC). That engine is a plain file, `filewirl-media`, next to the app; you may replace it with your own build of the same [sources](scripts/build-media-engine.sh). The [redistribution review](docs/media-redistribution-review.md) lists the licence duties and open patent questions.
+Public builds ship the open-formats engine: it reads and writes WebM (VP9), MP3, Opus, FLAC and similar open formats and contains no H.264, HEVC or AAC decoder or encoder of its own. On macOS, Apple's converter handles those formats. Filewirl's own sound decoder also reads AAC (AAC-LC). The engine is a plain file, `filewirl-media`, next to the app; you may replace it with your own build of the same [sources](scripts/build-media-engine.sh). The [redistribution review](docs/media-redistribution-review.md) lists the licence duties and open patent questions.
 
 ## Questions and answers
 
@@ -156,7 +156,7 @@ No. Every file is processed on your own computer, and the tools work with the ne
 
 ### How do I convert HEIC to JPG?
 
-On macOS, open the photo in Filewirl, choose Convert images and pick JPEG. On Linux the same works when the system `libheif` and its HEVC plugin are installed (for example `libheif1`, `libheif-plugin-libde265` and `libheif-plugin-x265` on Ubuntu); Fedora needs `libheif-freeworld` from RPM Fusion; on openSUSE, reading works with Packman's FFmpeg libraries but no packaged HEVC encoder exists to save HEIC. Filewirl loads these at run time and bundles nothing. On Windows, HEIC works only if you place a `libheif.dll` (with its HEVC codecs) beside `filewirl.exe`; otherwise Filewirl says the codec is missing.
+On a Mac, open the photo in Filewirl, choose Convert images and pick JPEG. Filewirl 0.7.0 does not open HEIC on Windows or Linux.
 
 ### Can it merge, compress or password-protect PDFs offline?
 
@@ -164,7 +164,7 @@ Yes. Filewirl merges, splits, reorders, rotates, compresses, protects, unlocks, 
 
 ### Which video formats work?
 
-WebM, MKV and GIF work on all three systems with open codecs. On macOS, Apple's converter also handles MP4, MOV and M4V. Filewirl 0.7.0 cannot open H.264 or HEVC video on Windows or Linux. After 0.7.0 (not yet released), Windows opens H.264 and HEVC with its own Media Foundation decoders (HEVC needs Microsoft's HEVC Video Extensions) and saves MP4, MOV and M4V with Windows' H.264 and AAC encoders, and any system uses an FFmpeg you have installed, for example `sudo apt install ffmpeg`. Settings, under Advanced, lists what your computer can do with H.264, HEVC and AAC. These new routes are tested by the project's continuous integration; see the [capability matrix](docs/capability-matrix.md) for what has been checked where.
+WebM and MKV with open codecs, and GIF, work on all three systems. On macOS, Apple's converter also handles MP4, MOV and M4V. Filewirl 0.7.0 cannot open H.264 or HEVC video, which most phones record, on Windows or Linux. See the [capability matrix](docs/capability-matrix.md).
 
 ### Does it have OCR or AI background removal?
 
@@ -196,6 +196,12 @@ The [development guide](docs/development.md) covers the rest.
 ## Contributing
 
 Bug reports, ideas, code, documentation, accessibility, performance and testing on real Windows and Linux machines are all welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).
+
+## Not released yet
+
+The source is ahead of the published installers. Nothing here is in a download:
+
+- [1.0.0](docs/release-notes-1.0.0.md), with 87 tools.
 
 ## Where it's going
 

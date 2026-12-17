@@ -29,38 +29,38 @@ fn unsupported(why: &str) -> Error {
     Error::InvalidInput(format!("This movie can't be muted here: {why}."))
 }
 
-enum Node {
+pub(super) enum Node {
     Leaf([u8; 4], Vec<u8>),
     Container([u8; 4], Vec<Node>),
 }
 impl Node {
-    fn kind(&self) -> &[u8; 4] {
+    pub(super) fn kind(&self) -> &[u8; 4] {
         match self {
             Node::Leaf(k, _) | Node::Container(k, _) => k,
         }
     }
-    fn children(&self) -> &[Node] {
+    pub(super) fn children(&self) -> &[Node] {
         match self {
             Node::Container(_, c) => c,
             Node::Leaf(..) => &[],
         }
     }
-    fn child(&self, kind: &[u8; 4]) -> Option<&Node> {
+    pub(super) fn child(&self, kind: &[u8; 4]) -> Option<&Node> {
         self.children().iter().find(|c| c.kind() == kind)
     }
-    fn child_mut(&mut self, kind: &[u8; 4]) -> Option<&mut Node> {
+    pub(super) fn child_mut(&mut self, kind: &[u8; 4]) -> Option<&mut Node> {
         match self {
             Node::Container(_, c) => c.iter_mut().find(|c| c.kind() == kind),
             Node::Leaf(..) => None,
         }
     }
-    fn body(&self) -> &[u8] {
+    pub(super) fn body(&self) -> &[u8] {
         match self {
             Node::Leaf(_, b) => b,
             Node::Container(..) => &[],
         }
     }
-    fn write(&self, out: &mut Vec<u8>) {
+    pub(super) fn write(&self, out: &mut Vec<u8>) {
         let start = out.len();
         out.extend_from_slice(&[0; 8]);
         match self {
@@ -108,7 +108,7 @@ fn header(data: &[u8], at: usize) -> Option<([u8; 4], usize, usize)> {
     Some((kind, head, total as usize))
 }
 
-fn parse(data: &[u8], depth: u8) -> Result<Vec<Node>, Error> {
+pub(super) fn parse(data: &[u8], depth: u8) -> Result<Vec<Node>, Error> {
     if depth > 8 {
         return Err(unsupported("its index is nested too deeply"));
     }
@@ -128,11 +128,11 @@ fn parse(data: &[u8], depth: u8) -> Result<Vec<Node>, Error> {
     Ok(out)
 }
 
-fn be32(b: &[u8], at: usize) -> Option<u32> {
+pub(super) fn be32(b: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_be_bytes(b.get(at..at + 4)?.try_into().ok()?))
 }
 
-fn handler(trak: &Node) -> Option<[u8; 4]> {
+pub(super) fn handler(trak: &Node) -> Option<[u8; 4]> {
     let hdlr = trak.child(b"mdia")?.child(b"hdlr")?.body();
     hdlr.get(8..12)?.try_into().ok()
 }
@@ -237,11 +237,11 @@ fn set_offsets(trak: &mut Node, new: &[u64]) -> Result<(), Error> {
     Ok(())
 }
 
-struct Source {
+pub(super) struct Source {
     ftyp: Vec<u8>,
-    moov: Vec<u8>,
+    pub(super) moov: Vec<u8>,
     /// Other top-level boxes, copied after the media data.
-    extra: Vec<u8>,
+    pub(super) extra: Vec<u8>,
 }
 
 fn read_exact_at(file: &mut std::fs::File, at: u64, len: usize) -> Result<Vec<u8>, Error> {
@@ -252,7 +252,7 @@ fn read_exact_at(file: &mut std::fs::File, at: u64, len: usize) -> Result<Vec<u8
     Ok(buf)
 }
 
-fn read_top(file: &mut std::fs::File) -> Result<Source, Error> {
+pub(super) fn read_top(file: &mut std::fs::File) -> Result<Source, Error> {
     let len = file.metadata()?.len();
     let mut at = 0u64;
     let (mut ftyp, mut moov, mut extra) = (Vec::new(), Vec::new(), Vec::new());
@@ -375,9 +375,24 @@ pub(crate) fn mute_file(
             display_name(input)
         )));
     }
+    write_movie(&mut source, &top, moov, &top.extra, out, cancel)?;
+    Ok(audio)
+}
+
+/// Write a movie made of `top`'s file type, the index `moov` and every chunk
+/// its remaining tracks refer to, copied from `source` and read back.
+pub(super) fn write_movie(
+    source: &mut std::fs::File,
+    top: &Source,
+    mut moov: Node,
+    extra: &[u8],
+    out: &mut std::fs::File,
+    cancel: &Cancellation,
+) -> Result<(), Error> {
     // Every remaining chunk, in the order it lies in the source.
     let mut all: Vec<(u64, u64, usize, usize)> = Vec::new();
-    for (t, trak) in children
+    for (t, trak) in moov
+        .children()
         .iter()
         .enumerate()
         .filter(|(_, c)| c.kind() == b"trak")
@@ -443,10 +458,10 @@ pub(crate) fn mute_file(
         out.write_all(&(data_total + 16).to_be_bytes())?;
     }
     let mut writer = std::io::BufWriter::with_capacity(1 << 20, &mut *out);
-    let expected = copy_ranges(&mut source, &ranges, &mut writer, cancel)?;
+    let expected = copy_ranges(source, &ranges, &mut writer, cancel)?;
     writer.flush()?;
     drop(writer);
-    out.write_all(&top.extra)?;
+    out.write_all(extra)?;
     out.sync_all()?;
     // Read the new file's chunks back by the offsets it now declares.
     let written: Vec<(u64, u64)> = ranges
@@ -461,7 +476,7 @@ pub(crate) fn mute_file(
     if hash_ranges(&mut again, &written, cancel)? != expected {
         return Err(Error::InvalidOutput);
     }
-    Ok(audio)
+    Ok(())
 }
 
 pub(crate) fn mute(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {

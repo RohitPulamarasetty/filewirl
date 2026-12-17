@@ -61,7 +61,11 @@ pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["h
 symphonia = { version = "=0.6.1", default-features = false, features = ["mp3", "aac", "isomp4", "flac", "vorbis", "ogg", "wav", "pcm", "alac", "adpcm", "aiff", "mkv", "caf", "id3v2"] }
 qrcode = { version = "=0.15.0", default-features = false }
 rqrr = "=0.11.0"
+rxing = { version = "=0.9.4", default-features = false, features = ["encoders", "decoders", "oned", "datamatrix", "pdf417", "qrcode", "multi_barcode_readers", "encoding_rs"] }
 flacenc = { version = "=0.5.1", default-features = false }
+ebur128 = "=0.1.11"
+# The XML reader calamine uses, so the ODS size check parses as it does.
+quick-xml = "=0.42.0"
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"

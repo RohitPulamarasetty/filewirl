@@ -1,5 +1,16 @@
 <script lang="ts">
+  import { intoView } from "./intoView";
+  import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
+  import Toggle from "./controls/Toggle.svelte";
+  import Segmented from "./controls/Segmented.svelte";
+  import PresetCards from "./controls/PresetCards.svelte";
+  import Stepper from "./controls/Stepper.svelte";
+  import TextField from "./controls/TextField.svelte";
+  import ColorField from "./controls/ColorField.svelte";
+  import Advanced from "./controls/Advanced.svelte";
+  import AnchorPicker from "./AnchorPicker.svelte";
+  import { parseHex } from "./combine";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import ChoiceSelect from "./ChoiceSelect.svelte";
@@ -8,12 +19,11 @@
   import { onMount, tick, untrack } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
   import PdfStampPreview from "./PdfStampPreview.svelte";
+  import PdfEditor from "./PdfEditor.svelte";
   import {
     MAX_FORMAT,
     MAX_START,
     MAX_WATERMARK,
-    NUMBER_COLOUR,
-    WATERMARK_COLOUR,
     pageNumberText,
     placeMark,
     textWidth,
@@ -49,6 +59,8 @@
     images: number;
     directory: boolean;
     protected: boolean;
+    /** What a merge, split or extract renamed or could not carry over. */
+    notes?: string[];
   };
   export type PdfSaveRecord = {
     mode: string;
@@ -88,6 +100,13 @@
   const single = $derived(!["pdf-organize", "pdf-merge"].includes(mode));
   const boardMode = $derived(["pdf-organize", "pdf-extract", "pdf-rotate"].includes(mode));
 
+  const editModes = ["pdf-sign", "pdf-fill", "pdf-redact", "pdf-image-watermark", "pdf-resize"];
+  const editing = $derived(editModes.includes(mode));
+  let editorReset = $state(0);
+  function recordEdit(done: PdfSaved) {
+    if (current && tool) onsaved?.({ mode, title: tool.title, documents: [current], saved: done });
+  }
+
   let documents = $state<PdfDocument[]>([]);
   let board = $state<PdfPage[]>([]);
   let activeId = $state("");
@@ -119,6 +138,32 @@
   let confirm = $state("");
   let allowPrint = $state(true);
   let allowCopy = $state(true);
+  let allowEdit = $state(false);
+  let ownerPassword = $state("");
+  let bookmarks = $state(true);
+  let bookmarkPerFile = $state(false);
+  // Headers and footers
+  const margins = [["header", "Header"], ["footer", "Footer"]] as const;
+  const sides = [["left", "left"], ["center", "centre"], ["right", "right"]] as const;
+  const noText = () => ({ header: { left: "", center: "", right: "" }, footer: { left: "", center: "", right: "" } });
+  let running = $state(noText());
+  let runningSize = $state(10);
+  let runningMargin = $state(28);
+  let runningColour = $state("#000000");
+  let runningDate = $state("");
+  const today = () => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  };
+  const runningSample = (text: string) =>
+    text
+      .replaceAll("{n}", String(skipFirst ? 2 : 1))
+      .replaceAll("{total}", String(current?.info.pages ?? 1))
+      .replaceAll("{file}", current?.name.replace(/\.pdf$/i, "") ?? "")
+      .replaceAll("{date}", runningDate || today());
+  const bookmarkModes = ["pdf-organize", "pdf-merge", "pdf-extract", "pdf-split"];
+  let numberColour = $state("#000000");
+  let markColour = $state("#808080");
   // Page numbers and watermarks
   const stampPositions = [
     ["top_left", "Top left"], ["top_center", "Top centre"], ["top_right", "Top right"],
@@ -138,8 +183,8 @@
   let markPosition = $state("center");
   let markPages = $state<"all" | "ranges">("all");
   let name = $state("");
-  let destination = $state<"originals" | "folder">("originals");
-  let directory = $state<{ id: string; name: string } | null>(null);
+  let destination = $state<"originals" | "folder">(startDestination());
+  let directory = $state<{ id: string; name: string } | null>(outputDefault.folder);
 
   let choosing = $state(false);
   let dropHover = $state(0);
@@ -285,6 +330,17 @@
     confirm = "";
     allowPrint = true;
     allowCopy = true;
+    allowEdit = false;
+    ownerPassword = "";
+    bookmarks = true;
+    bookmarkPerFile = false;
+    running = noText();
+    runningSize = 10;
+    runningMargin = 28;
+    runningColour = "#000000";
+    runningDate = "";
+    numberColour = "#000000";
+    markColour = "#808080";
     numberStyle = "{n}";
     numberCustom = "Page {n}";
     numberPosition = "bottom_center";
@@ -455,7 +511,7 @@
   }
   async function folder() {
     try {
-      directory = await invoke("choose_output_directory");
+      directory = (await invoke<typeof directory>("choose_output_directory")) ?? directory;
     } catch (e) {
       error = explain(e);
     }
@@ -726,6 +782,13 @@
       if ([...numberFormat].length > MAX_FORMAT) return `Use a page number format of at most ${MAX_FORMAT} characters.`;
       if (!startValid) return "Start numbering at a number from 0 to 1,000,000.";
     }
+    if (mode === "pdf-header-footer") {
+      const texts = margins.flatMap(([m]) => sides.map(([s]) => running[m][s]));
+      if (!texts.some((t) => t.trim())) return "Enter header or footer text.";
+      if (texts.some((t) => [...t].length > 200)) return "Each text is up to 200 characters.";
+      if (markPages === "ranges" && typeof ranges === "string") return ranges;
+    }
+    if (mode === "pdf-protect" && new TextEncoder().encode(ownerPassword).length > 127) return "Use a shorter owner password.";
     if (mode === "pdf-watermark") {
       if (!markText.trim()) return "Enter the watermark text.";
       if ([...markText.trim()].length > MAX_WATERMARK) return `Use watermark text of at most ${MAX_WATERMARK} characters.`;
@@ -775,8 +838,22 @@
             size: numberSize,
             start: Math.floor(numberStart),
             skip_first: skipFirst,
+            color: parseHex(numberColour),
           },
         }
+      : mode === "pdf-header-footer"
+        ? {
+            header_footer: {
+              header: $state.snapshot(running.header),
+              footer: $state.snapshot(running.footer),
+              size: runningSize,
+              margin: runningMargin,
+              color: parseHex(runningColour),
+              skip_first: skipFirst,
+              pages: markPages === "ranges" && typeof ranges !== "string" ? ranges : [],
+              date: runningDate.trim() || null,
+            },
+          }
       : mode === "pdf-watermark"
         ? {
             watermark: {
@@ -785,6 +862,7 @@
               opacity: markOpacity / 100,
               diagonal: markDiagonal,
               position: markPosition,
+              color: parseHex(markColour),
               pages: markPages === "all" || typeof ranges === "string" ? [] : ranges,
             },
           }
@@ -803,7 +881,9 @@
               ? `${current.name.replace(/\.pdf$/i, "")}-numbered`
               : mode === "pdf-watermark"
                 ? `${current.name.replace(/\.pdf$/i, "")}-watermarked`
-                : null
+                : mode === "pdf-header-footer"
+                  ? `${current.name.replace(/\.pdf$/i, "")}-with-header`
+                  : null
       : null,
   );
 
@@ -858,8 +938,10 @@
         compress: mode === "pdf-compress" || compress,
         images,
         protect:
-          mode === "pdf-protect" ? { password, owner_password: null, print: allowPrint, copy: allowCopy } : null,
+          mode === "pdf-protect" ? { password, owner_password: ownerPassword || null, print: allowPrint, copy: allowCopy, edit: allowEdit } : null,
         stamp,
+        bookmarks,
+        bookmark_per_file: mode === "pdf-merge" && bookmarks && bookmarkPerFile,
         name: name.trim() || defaultName,
       },
       output_directory_id: destination === "folder" ? directory?.id : null,
@@ -869,7 +951,7 @@
       onsaved?.({ mode, title: tool?.title ?? "PDF", documents: used, saved });
       const kind = mode === "pdf-images" ? "images" : "PDFs";
       status = `${saved.files > 1 ? `${saved.files} ${kind}` : saved.name} ready. Originals unchanged.`;
-      if (mode === "pdf-protect") password = confirm = "";
+      if (mode === "pdf-protect") password = confirm = ownerPassword = "";
       // The result sits under the settings; bring it into view once it exists.
       await tick();
       savedCard?.scrollIntoView({ block: "nearest" });
@@ -906,6 +988,7 @@
       "pdf-unlock": "Save unlocked copy",
       "pdf-number": "Add page numbers",
       "pdf-watermark": "Add watermark",
+      "pdf-header-footer": "Add header and footer",
     }[mode] ?? "Save PDF",
   );
 </script>
@@ -944,7 +1027,7 @@
     </button>
   </div>{/if}
 </section>
-{#if error}<div class="error" role="alert">{error}</div>{/if}
+{#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
 {#each notices as notice}<div class="error" role="alert">{notice}</div>{/each}
 {#each locked as entry (entry.id)}
   <form class="pdf-locked" onsubmit={(e) => { e.preventDefault(); void unlock(entry); }}>
@@ -965,7 +1048,7 @@
     {#snippet actions()}<button class="choose" onclick={() => choose(false)} disabled={choosing}>{choosing ? "Reading…" : single ? "Choose PDF" : "Choose PDFs"}</button>{/snippet}
   </DropStart>
 {:else}
-  <div class="pdf-tools" class:single class:hovering={dropHover}>
+  <div class="pdf-tools" class:single class:editing class:hovering={dropHover}>
     {#if dropHover}<div class="pdf-drop-veil" aria-hidden="true"><span>Drop to add {dropHover > 1 ? `${dropHover} files` : "the file"}</span></div>{/if}
     <section class="pdf-documents" aria-label="Chosen PDFs">
       <div class="section-title">{single ? "PDF" : `PDFs · ${documents.length}`}</div>
@@ -1003,6 +1086,13 @@
       {/if}
     </section>
 
+    {#if editing}
+      {#if current}
+        {#key `${current.id}:${mode}:${editorReset}`}
+          <PdfEditor {mode} doc={current} bind:busy onsaved={recordEdit} onreset={() => editorReset++} />
+        {/key}
+      {/if}
+    {:else}
     <section class="pdf-board" aria-label={mode === "pdf-split" ? "Split preview" : "Pages"}>
       {#if mode === "pdf-merge"}
         <ol class="pdf-merge-preview" aria-label="Merge order">
@@ -1019,7 +1109,7 @@
           {/each}
         </ol>
         <p class="help">The merged PDF has {outputPages} pages. To arrange single pages, use Organise PDF pages.</p>
-        {#if documents.some((d) => d.info.outlines || d.info.forms || d.info.tagged)}<p class="help">Bookmarks, form fields and accessibility tags aren’t carried into a merged PDF.</p>{/if}
+        {#if documents.some((d) => d.info.outlines || d.info.forms || d.info.tagged)}<p class="help">Bookmarks, form fields and accessibility tags come with their pages. Anything that can’t be carried over is listed after saving.</p>{/if}
       {:else if mode === "pdf-split"}
         <ol class="pdf-parts" aria-label="Files that will be created">
           {#each parts.slice(0, 60) as [first, last], i}
@@ -1031,6 +1121,25 @@
           {/each}
         </ol>
         {#if parts.length > 60}<p class="help">…and {parts.length - 60} more files.</p>{/if}
+      {:else if mode === "pdf-header-footer"}
+        {#if current}
+          {@const [w, h, r] = current.info.sizes[0] ?? [595, 842, 0]}
+          {@const width = r % 180 ? h : w}
+          {@const height = r % 180 ? w : h}
+          <div class="running-preview" style:--ratio={width / height}>
+            <div class="running-paper">
+              {@render sheet(current.id, 1, width, height, 0, 420)}
+              {#if !skipFirst}
+                {#each margins as [margin] (margin)}
+                  {#each sides as [side] (side)}
+                    <span class="running-text {margin} {side}" style:color={runningColour} style:font-size={`${(runningSize / width) * 100}cqw`} style:--edge={`${(runningMargin / height) * 100}%`} style:--inset={`${(runningMargin / width) * 100}%`}>{runningSample(running[margin][side])}</span>
+                  {/each}
+                {/each}
+              {/if}
+            </div>
+          </div>
+          <p class="help">{skipFirst ? "Page 1 is left bare. Text starts on page 2." : "Preview of page 1. Spacing may differ slightly in the saved PDF."}</p>
+        {/if}
       {:else if mode === "pdf-number" || mode === "pdf-watermark"}
         {#if current}
           <PdfStampPreview
@@ -1038,7 +1147,7 @@
             sizes={current.info.sizes}
             marked={stampsPage}
             mark={previewMark}
-            colour={mode === "pdf-number" ? NUMBER_COLOUR : WATERMARK_COLOUR}
+            colour={mode === "pdf-number" ? numberColour : markColour}
             opacity={mode === "pdf-number" ? 1 : markOpacity / 100}
             unmarked={mode === "pdf-number" ? "The cover isn't numbered." : "This page isn't watermarked."}
           />
@@ -1168,84 +1277,81 @@
       </div>
       <fieldset disabled={busy}>
         {#if mode === "pdf-split"}
-          <div class="segmented" role="radiogroup" aria-label="Split into">
-            {#each [["every", "Every page"], ["chunks", "Groups"], ["ranges", "Ranges"]] as [value, label]}
-              <label><input type="radio" name="split-mode" {value} bind:group={splitMode} />{label}</label>
-            {/each}
-          </div>
+          <Segmented label="Split into" bind:value={splitMode} options={[{ value: "every", label: "Every page" }, { value: "chunks", label: "Groups" }, { value: "ranges", label: "Ranges" }]} />
           {#if splitMode === "chunks"}
-            <label class="input-row">Pages per file<input type="number" min="1" max="5000" bind:value={splitSize} /></label>
+            <Stepper label="Pages per file" bind:value={splitSize} min={1} max={5000} defaultValue={2} />
           {:else if splitMode === "ranges"}
-            <label class="input-row">Ranges<input bind:value={rangeText} placeholder="1-3, 4-6, 9" /></label>
-            <p class="help">Each range becomes its own PDF.</p>
+            <TextField label="Ranges" bind:value={rangeText} placeholder="1-3, 4-6, 9" help="Each range becomes its own PDF." invalid={typeof ranges === "string"} describedby="pdf-problem" />
           {/if}
           <p class="help">{plural(parts.length, "file")}{parts.length > 1 ? ", saved together in a new folder" : ""}.</p>
         {/if}
         {#if mode === "pdf-images"}
-          <div class="segmented" role="radiogroup" aria-label="Image format">
-            {#each [["png", "PNG"], ["jpeg", "JPEG"]] as [value, label]}
-              <label><input type="radio" name="image-format" {value} bind:group={imageFormat} />{label}</label>
-            {/each}
-          </div>
-          <p class="help">{imageFormat === "png" ? "Lossless: sharpest text and line art." : "Smaller files: best for scans and photos."}</p>
+          <Segmented label="Image format" bind:value={imageFormat} options={[{ value: "png", label: "PNG" }, { value: "jpeg", label: "JPEG" }]} help={imageFormat === "png" ? "Lossless: sharpest text and line art." : "Smaller files: best for scans and photos."} />
           <PresetChoice label="Resolution" bind:value={dpi} presets={resolutions} min={36} max={600} unit="ppi" />
-          <div class="segmented" role="radiogroup" aria-label="Pages to save">
-            {#each [["all", "All pages"], ["ranges", "Choose pages"]] as [value, label]}
-              <label><input type="radio" name="image-pages" {value} bind:group={imagePages} />{label}</label>
-            {/each}
-          </div>
+          <Segmented label="Pages to save" bind:value={imagePages} options={[{ value: "all", label: "All pages" }, { value: "ranges", label: "Choose pages" }]} />
           {#if imagePages === "ranges"}
-            <label class="input-row">Pages<input bind:value={rangeText} placeholder="1-3, 8" /></label>
+            <TextField label="Pages" bind:value={rangeText} placeholder="1-3, 8" invalid={typeof ranges === "string"} describedby="pdf-problem" />
           {/if}
           <p class="help">{plural(outputPages, "image")}{outputPages > 1 ? ", saved together in a new folder" : ""}.</p>
         {/if}
         {#if mode === "pdf-compress"}
-          <div class="pdf-levels" role="radiogroup" aria-label="Compression">
-            {#each compressionLevels as option}
-              <label class="pdf-level">
-                <input type="radio" name="pdf-level" value={option.id} bind:group={level} />
-                <span><strong>{option.label}</strong><small>{option.note}</small></span>
-              </label>
-            {/each}
-          </div>
+          <PresetCards label="Compression" bind:value={level} options={compressionLevels.map((l) => ({ value: l.id, label: l.label, note: l.note }))} />
+        {/if}
+        {#if mode === "pdf-header-footer"}
+          {#each margins as [margin, title] (margin)}
+            <fieldset class="edit-group"><legend>{title}</legend>
+              {#each sides as [side, word] (side)}
+                <TextField label={`${title} ${word}`} bind:value={running[margin][side]} maxlength={200} />
+              {/each}
+            </fieldset>
+          {/each}
+          <p class="help">{"{n}"} page number, {"{total}"} page count, {"{file}"} file name, {"{date}"} date.</p>
+          <TextField label="Date" bind:value={runningDate} maxlength={40} placeholder="Today" help={"What {date} shows. Empty means today."} />
+          <SliderField label="Size" min={6} max={72} bind:value={runningSize} defaultValue={10} unit="pt" />
+          <SliderField label="Distance from edge" min={0} max={144} bind:value={runningMargin} defaultValue={28} unit="pt" />
+          <ColorField label="Colour" bind:value={runningColour} defaultValue="#000000" />
+          <Toggle label="Leave the first page bare" bind:checked={skipFirst} />
+          <Segmented label="Pages with text" bind:value={markPages} options={[{ value: "all", label: "All pages" }, { value: "ranges", label: "Choose pages" }]} />
+          {#if markPages === "ranges"}
+            <TextField label="Pages" bind:value={rangeText} placeholder="1-3, 8" invalid={typeof ranges === "string"} describedby="pdf-problem" />
+          {/if}
+        {/if}
+        {#if mode === "pdf-merge"}
+          <Toggle label="Add a bookmark for each file" bind:checked={bookmarkPerFile} disabledReason={bookmarks ? "" : "Bookmarks are turned off."} />
+        {/if}
+        {#if bookmarkModes.includes(mode)}
+          <Toggle label="Keep bookmarks" bind:checked={bookmarks} />
         {/if}
         {#if mode === "pdf-protect"}
-          <label class="input-row">Password<input type="password" autocomplete="new-password" bind:value={password} /></label>
-          <label class="input-row">Confirm<input type="password" autocomplete="new-password" bind:value={confirm} /></label>
+          <TextField label="Password" type="password" autocomplete="new-password" bind:value={password} invalid={new TextEncoder().encode(password).length > 127} describedby="pdf-problem" />
+          <TextField label="Confirm" type="password" autocomplete="new-password" bind:value={confirm} invalid={!!confirm && password !== confirm} describedby="pdf-problem" />
         {/if}
         {#if mode === "pdf-number"}
           <div class="input-row"><span aria-hidden="true">Style</span><ChoiceSelect label="Style" bind:value={numberStyle} options={[{ value: "{n}", label: "3" }, { value: "Page {n}", label: "Page 3" }, { value: "{n} / {total}", label: "3 / 12" }, { value: "Page {n} of {total}", label: "Page 3 of 12" }, { value: "- {n} -", label: "- 3 -" }, { value: "custom", label: "Custom…" }]} /></div>
+          {#if numberStyle !== "custom"}<p class="help">Shown as page 3 of 12 would look.</p>{/if}
           {#if numberStyle === "custom"}
-            <label class="input-row">Format<input bind:value={numberCustom} maxlength={MAX_FORMAT} placeholder={"Page {n} of {total}"} /></label>
-            <p class="help">{"{n}"} is the page number and {"{total}"} the last number.</p>
+            <TextField label="Format" bind:value={numberCustom} maxlength={MAX_FORMAT} placeholder={"Page {n} of {total}"} help={"{n} is the page number and {total} the last number."} invalid={!numberCustom.includes("{n}")} describedby="pdf-problem" />
           {/if}
-          <div class="input-row"><span aria-hidden="true">Position</span><ChoiceSelect label="Position" bind:value={numberPosition} options={[...(stampPositions).map(([value, label]) => ({ value: value, label: label }))]} /></div>
+          <AnchorPicker label="Position" ids={stampPositions.map(([value]) => value)} bind:value={numberPosition} />
           <SliderField label="Size" min={6} max={48} bind:value={numberSize} defaultValue={11} unit="pt" />
-          <label class="input-row">Start at<input type="number" min="0" max={MAX_START} bind:value={numberStart} /></label>
-          <label class="check"><input type="checkbox" bind:checked={skipFirst} /> Don’t number the first page</label>
+          <ColorField label="Colour" bind:value={numberColour} defaultValue="#000000" />
+          <Stepper label="Start at" bind:value={numberStart} min={0} max={MAX_START} defaultValue={1} />
+          <Toggle label="Don’t number the first page" bind:checked={skipFirst} />
         {/if}
         {#if mode === "pdf-watermark"}
-          <label class="input-row">Text<input bind:value={markText} maxlength={MAX_WATERMARK} placeholder="DRAFT" /></label>
+          <TextField label="Text" bind:value={markText} maxlength={MAX_WATERMARK} placeholder="DRAFT" invalid={!markText.trim()} describedby="pdf-problem" />
           <SliderField label="Size" min={12} max={200} bind:value={markSize} defaultValue={60} unit="pt" />
           <SliderField label="Opacity" min={5} max={100} bind:value={markOpacity} defaultValue={25} unit="%" />
-          <div class="input-row"><span aria-hidden="true">Position</span><ChoiceSelect label="Position" bind:value={markPosition} options={[...(stampPositions).map(([value, label]) => ({ value: value, label: label }))]} /></div>
-          <label class="check"><input type="checkbox" checked={markDiagonal && canTurn} disabled={!canTurn} onchange={(e) => (markDiagonal = e.currentTarget.checked)} /> Diagonal</label>
-          {#if !canTurn}<p class="help">Diagonal applies to the centre position only.</p>{/if}
-          <div class="segmented" role="radiogroup" aria-label="Pages to watermark">
-            {#each [["all", "All pages"], ["ranges", "Choose pages"]] as [value, label]}
-              <label><input type="radio" name="mark-pages" {value} bind:group={markPages} />{label}</label>
-            {/each}
-          </div>
+          <ColorField label="Colour" bind:value={markColour} defaultValue="#808080" />
+          <AnchorPicker label="Position" ids={stampPositions.map(([value]) => value)} bind:value={markPosition} />
+          <Toggle label="Diagonal" bind:checked={() => markDiagonal && canTurn, (v) => (markDiagonal = v)} disabledReason={canTurn ? "" : "Diagonal applies to the centre position only."} />
+          <Segmented label="Pages to watermark" bind:value={markPages} options={[{ value: "all", label: "All pages" }, { value: "ranges", label: "Choose pages" }]} />
           {#if markPages === "ranges"}
-            <label class="input-row">Pages<input bind:value={rangeText} placeholder="1-3, 8" /></label>
+            <TextField label="Pages" bind:value={rangeText} placeholder="1-3, 8" invalid={typeof ranges === "string"} describedby="pdf-problem" />
           {/if}
         {/if}
         {#if mode === "pdf-properties"}
-          <div class="segmented" role="radiogroup" aria-label="Document details">
-            {#each [["set", "Edit"], ["remove", "Remove all"], ["keep", "Keep"]] as [value, label]}
-              <label><input type="radio" name="pdf-metadata" {value} bind:group={metadata} />{label}</label>
-            {/each}
-          </div>
+          <Segmented label="Document details" bind:value={metadata} options={[{ value: "set", label: "Edit" }, { value: "remove", label: "Remove all" }, { value: "keep", label: "Keep" }]} />
           {#if metadata === "set"}
             <label class="input-row">Title<input maxlength="1000" bind:value={details.title} /></label>
             <label class="input-row">Author<input maxlength="1000" bind:value={details.author} /></label>
@@ -1256,32 +1362,33 @@
             <p class="help">Removes the title, author, dates, software names and XMP metadata.</p>
           {/if}
         {/if}
-        <div class="input-row"><span aria-hidden="true">Save to</span><ChoiceSelect label="Save to" bind:value={destination} options={[{ value: "originals", label: "Beside the original" }, { value: "folder", label: "A folder you choose" }]} /></div>
+        <Segmented label="Save to" bind:value={destination} options={[{ value: "originals", label: "Beside the original" }, { value: "folder", label: "A folder you choose" }]} />
         {#if destination === "folder"}<button class="crop-reset" onclick={folder}>{directory ? `Change ${directory.name}` : "Choose output folder"}</button>{/if}
-        <details class="edit-disclosure">
-          <summary>Advanced</summary>
+        <Advanced>
           <label class="input-row">File name<input bind:value={name} placeholder={defaultName ?? (mode === "pdf-split" || mode === "pdf-images" ? "Same as the original" : "Automatic")} maxlength="200" /></label>
           {#if mode === "pdf-images" && imageFormat === "jpeg"}
             <SliderField label="JPEG quality" min={30} max={100} bind:value={imageQuality} defaultValue={90} />
           {/if}
           {#if mode === "pdf-protect"}
-            <label class="check"><input type="checkbox" bind:checked={allowPrint} /> Allow printing</label>
-            <label class="check"><input type="checkbox" bind:checked={allowCopy} /> Allow copying text and pictures</label>
+            <Toggle label="Allow printing" bind:checked={allowPrint} />
+            <Toggle label="Allow copying text and pictures" bind:checked={allowCopy} />
+            <TextField label="Owner password" type="password" autocomplete="new-password" bind:value={ownerPassword} help="Optional. Needed to change these permissions; the open password is used when empty." />
+            <Toggle label="Allow editing" bind:checked={allowEdit} help="Changing contents, commenting, filling forms and rearranging pages." />
             <p class="help">Screen readers can always read the text. Some apps ignore these permissions.</p>
           {/if}
           {#if mode !== "pdf-compress" && mode !== "pdf-images"}
-            <label class="check"><input type="checkbox" bind:checked={compress} /> Compress losslessly</label>
+            <Toggle label="Compress losslessly" bind:checked={compress} />
           {/if}
           {#if mode !== "pdf-properties" && mode !== "pdf-images"}
-            <div class="input-row"><span aria-hidden="true">Document details</span><ChoiceSelect label="Document details" bind:value={metadata} options={[{ value: "keep", label: "Keep" }, { value: "remove", label: "Remove" }]} /></div>
+            <Segmented label="Document details" bind:value={metadata} options={[{ value: "keep", label: "Keep" }, { value: "remove", label: "Remove" }]} />
           {/if}
           {#if mode === "pdf-organize" || mode === "pdf-merge" || mode === "pdf-extract" || mode === "pdf-split"}
-            <p class="help">Links between kept pages stay. Bookmarks, form fields and accessibility tags are kept when every page of one PDF stays in order.</p>
+            <p class="help">Links, form fields and accessibility tags of the kept pages stay. Anything that can’t be carried over, such as attachments or page labels, is listed after saving.</p>
           {/if}
-        </details>
+        </Advanced>
       </fieldset>
       <div class="run-bar">
-        {#if problem && documents.length}<p class="help pdf-problem">{problem}</p>{/if}
+        {#if problem && documents.length}<p class="help pdf-problem" id="pdf-problem">{problem}</p>{/if}
         <button class="run" disabled={!!problem || busy} onclick={save}>{busy ? "Working…" : runLabel}</button>
         {#if busy}<button class="cancel" onclick={cancel}>Cancel</button>{/if}
         {#if busy && stage === "writing" && total > 1}<progress value={completed} max={total} aria-label="Files written"></progress>{/if}
@@ -1305,11 +1412,15 @@
           {:else}
             <p>{formatBytes(saved.bytes)}</p>
           {/if}
+          {#if saved.notes?.length}
+            <ul class="pdf-notes" aria-label="Changes made while rebuilding">{#each saved.notes as note}<li>{note}</li>{/each}</ul>
+          {/if}
           <button onclick={() => access("open_result")}>{saved.directory ? "Open folder" : "Open PDF"}</button>
           <button onclick={() => access("reveal_result")}>Show in folder</button>
         </div>
       {/if}
     </section>
+    {/if}
   </div>
 {/if}
 {#if preview && previewPage}

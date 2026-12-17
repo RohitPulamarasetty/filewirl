@@ -595,7 +595,7 @@
       "pdf"
     ],
     "icon": "metadata",
-    "keywords": "pdf metadata properties title author subject keywords remove privacy information",
+    "keywords": "pdf metadata properties title author subject keywords remove privacy information strip",
     "input_formats": [
       "pdf"
     ],
@@ -654,6 +654,108 @@
     "animation": "any"
   },
   {
+    "id": "pdf-sign",
+    "title": "Sign and add to PDF",
+    "description": "Draw, type or upload a signature, and add text, pictures, highlights and notes.",
+    "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
+    "icon": "pdf-pages",
+    "keywords": "pdf sign signature initials date fill and sign add text image picture annotate highlight underline strikeout rectangle note stamp",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
+    "id": "pdf-fill",
+    "title": "Fill PDF form",
+    "description": "Fill text boxes, ticks and lists in a PDF form, and optionally flatten it.",
+    "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
+    "icon": "document",
+    "keywords": "pdf form fill forms fields checkbox flatten acroform application",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
+    "id": "pdf-redact",
+    "title": "Redact PDF",
+    "description": "Permanently remove what is under marked areas. Marked pages become pictures.",
+    "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
+    "icon": "redact",
+    "keywords": "pdf redact redaction black out blackout hide censor remove sensitive private text permanently",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
+    "id": "pdf-header-footer",
+    "title": "Headers and footers",
+    "description": "Add running text, page numbers or the date to the top and bottom of pages.",
+    "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
+    "icon": "text",
+    "keywords": "pdf header footer running title date page number margin letterhead",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
+    "id": "pdf-image-watermark",
+    "title": "Image watermark on PDF",
+    "description": "Put a faint logo or picture on every page or a chosen range.",
+    "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
+    "icon": "watermark",
+    "keywords": "pdf image watermark logo picture stamp brand overlay",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
+    "id": "pdf-resize",
+    "title": "Resize PDF pages",
+    "description": "Change pages to A4, US Letter or another size, scaling the content to suit.",
+    "group": "PDF",
+    "category": "pdf",
+    "categories": [
+      "pdf"
+    ],
+    "icon": "resize",
+    "keywords": "pdf page size resize a4 a3 a5 letter legal tabloid scale paper dimensions",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
     "id": "pdf-text",
     "title": "Extract PDF text",
     "description": "Save the text in a PDF as plain text, Markdown or JSON, page by page.",
@@ -687,6 +789,24 @@
     ],
     "icon": "crop",
     "keywords": "pdf crop trim margins whitespace cut edges page size",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
+    "id": "pdf-target-size",
+    "title": "Compress PDF to a size",
+    "description": "Make a PDF fit a size limit for email or uploads, lowering picture quality if needed.",
+    "group": "Documents",
+    "category": "documents",
+    "categories": [
+      "documents",
+      "pdf"
+    ],
+    "icon": "compress",
+    "keywords": "pdf compress target size limit smaller 100kb 200kb 500kb 1mb 2mb email upload reduce",
     "input_formats": [
       "pdf"
     ],
@@ -1144,7 +1264,7 @@
       "archives"
     ],
     "icon": "archive",
-    "keywords": "zip compress pack archive tar gz tgz create folder",
+    "keywords": "zip compress pack archive tar gz tgz create folder encrypt encryption password protect lock file secure aes",
     "input_formats": [
       "any_regular_file"
     ],
@@ -1168,7 +1288,7 @@
       "archives"
     ],
     "icon": "folder",
-    "keywords": "unzip extract unpack decompress zip tar gz tgz open archive list contents browse select files",
+    "keywords": "unzip extract unpack decompress zip tar gz tgz open archive list contents browse select files decrypt unlock encrypted",
     "input_formats": [
       "zip",
       "7z",
@@ -1249,7 +1369,7 @@
       "audio"
     ],
     "icon": "audio",
-    "keywords": "mp3 wav flac m4a aac alac aiff ogg convert audio music sound trim cut normalize volume fade sample rate mono stereo speed faster slower tempo remove silence pauses",
+    "keywords": "mp3 wav flac m4a aac alac aiff ogg convert audio music sound trim cut normalize volume fade sample rate mono stereo speed faster slower tempo remove silence pauses loudness lufs normalise loudness",
     "input_formats": [
       "mp3",
       "m4a",
@@ -1387,7 +1507,7 @@
       "video"
     ],
     "icon": "video",
-    "keywords": "mp4 mov m4v webm mkv avi gif video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut crop rotate flip frame rate bitrate aspect ratio square vertical widescreen",
+    "keywords": "mp4 mov m4v webm mkv avi gif video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut crop rotate flip frame rate bitrate aspect ratio square vertical widescreen speed up slow down slow motion timelapse",
     "input_formats": [
       "mp4",
       "mov",
@@ -1567,6 +1687,76 @@
     "animation": "any"
   },
   {
+    "id": "video-add-audio",
+    "title": "Add audio to video",
+    "description": "Replace a video's sound or mix in music, without re-encoding the picture.",
+    "group": "Video",
+    "category": "video",
+    "categories": [
+      "video",
+      "audio"
+    ],
+    "icon": "audio",
+    "keywords": "add audio music soundtrack to video replace sound mix voiceover background dub",
+    "input_formats": [
+      "mp4",
+      "mov",
+      "m4v",
+      "3gp",
+      "mkv",
+      "webm",
+      "avi",
+      "mp3",
+      "m4a",
+      "aac",
+      "wav",
+      "flac",
+      "ogg",
+      "aiff",
+      "caf"
+    ],
+    "output_formats": [
+      "mp4",
+      "mov",
+      "m4v",
+      "webm",
+      "mkv"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "media-strip",
+    "title": "Remove media metadata",
+    "description": "Save copies of audio and video without tags, location and other details.",
+    "group": "Video",
+    "category": "video",
+    "categories": [
+      "video",
+      "audio"
+    ],
+    "icon": "metadata",
+    "keywords": "remove metadata audio video tags location gps privacy strip clean id3 mp3 mp4 mov",
+    "input_formats": [
+      "mp3",
+      "aac",
+      "flac",
+      "wav",
+      "aiff",
+      "caf",
+      "ogg",
+      "opus",
+      "m4a",
+      "mp4",
+      "mov",
+      "m4v",
+      "3gp",
+      "mkv",
+      "webm"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
     "id": "checksum",
     "title": "Verify a file",
     "description": "Calculate SHA-256 and compare an expected hash.",
@@ -1693,7 +1883,7 @@
       "utilities"
     ],
     "icon": "metadata",
-    "keywords": "file information info details type size date created modified extension mismatch report inspect",
+    "keywords": "file information info details type size date created modified extension mismatch report inspect folder total largest biggest files disk usage",
     "input_formats": [
       "any_regular_file"
     ],
@@ -1771,6 +1961,156 @@
       "csv",
       "json"
     ],
+    "animation": "any"
+  },
+  {
+    "id": "barcode-create",
+    "title": "Make barcodes",
+    "description": "Turn a number or text into a barcode: EAN, UPC, Code 128, Data Matrix and more.",
+    "group": "Utilities",
+    "category": "utilities",
+    "categories": [
+      "utilities"
+    ],
+    "icon": "barcode",
+    "keywords": "barcode generate make create ean ean13 ean8 upc code128 code39 itf data matrix pdf417 label",
+    "input_formats": [
+      "txt",
+      "csv",
+      "md"
+    ],
+    "output_formats": [
+      "png",
+      "svg"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "barcode-read",
+    "title": "Read barcodes",
+    "description": "Find barcodes in photos and screenshots and save their numbers or text.",
+    "group": "Utilities",
+    "category": "utilities",
+    "categories": [
+      "utilities"
+    ],
+    "icon": "barcode",
+    "keywords": "barcode read scan decode photo screenshot ean upc code128 code39 data matrix pdf417",
+    "input_formats": [
+      "png",
+      "jpeg",
+      "jpg",
+      "webp",
+      "heic",
+      "heif",
+      "avif",
+      "tiff",
+      "bmp",
+      "gif"
+    ],
+    "output_formats": [
+      "txt",
+      "csv",
+      "json"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "subtitle-convert",
+    "title": "Convert subtitles",
+    "description": "Change SRT, VTT and ASS subtitle files, or move their timing.",
+    "group": "Video",
+    "category": "video",
+    "categories": [
+      "video"
+    ],
+    "icon": "subtitles",
+    "keywords": "subtitle subtitles captions srt vtt webvtt ass ssa convert shift timing sync delay",
+    "input_formats": [
+      "srt",
+      "vtt",
+      "ass",
+      "ssa"
+    ],
+    "output_formats": [
+      "srt",
+      "vtt",
+      "ass"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "subtitle-extract",
+    "title": "Extract subtitles",
+    "description": "Save a video's subtitle tracks as SRT, VTT or ASS files.",
+    "group": "Video",
+    "category": "video",
+    "categories": [
+      "video"
+    ],
+    "icon": "subtitles",
+    "keywords": "subtitle subtitles captions extract rip save from video mkv srt",
+    "input_formats": [
+      "mkv",
+      "webm",
+      "mp4",
+      "mov",
+      "m4v"
+    ],
+    "output_formats": [
+      "srt",
+      "vtt",
+      "ass"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "subtitle-add",
+    "title": "Add subtitles to video",
+    "description": "Put subtitle files into a video, without re-encoding it.",
+    "group": "Video",
+    "category": "video",
+    "categories": [
+      "video"
+    ],
+    "icon": "subtitles",
+    "keywords": "subtitle subtitles captions add embed soft mux video mkv srt",
+    "input_formats": [
+      "mkv",
+      "webm",
+      "mp4",
+      "mov",
+      "m4v",
+      "srt",
+      "vtt",
+      "ass",
+      "ssa"
+    ],
+    "output_formats": [
+      "mkv",
+      "webm",
+      "mp4",
+      "mov",
+      "m4v"
+    ],
+    "animation": "any"
+  },
+  {
+    "id": "pdf-repair",
+    "title": "Repair PDF",
+    "description": "Rebuild a damaged PDF and save the pages that can still be read.",
+    "group": "Documents",
+    "category": "documents",
+    "categories": [
+      "documents",
+      "pdf"
+    ],
+    "icon": "pdf",
+    "keywords": "repair fix recover damaged corrupt broken pdf will not open",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
     "animation": "any"
   },
   {

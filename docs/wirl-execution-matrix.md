@@ -28,6 +28,9 @@ audit ran on macOS only, so Windows and Linux columns are never "verified here".
 | HEIC/HEIF | JPEG first | `format_and_count_choose_the_actions` |
 | One PDF | Compress, To images, Split, Organise, Rotate, More tools | same |
 | Several PDFs | Merge, Organise, More tools | same |
+| Damaged PDF | Repair, More tools | `subtitles_parts_and_damaged_pdfs_have_real_actions` |
+| Subtitle files | To SRT/VTT, Shift timing, ZIP, More tools | same |
+| Numbered parts | Join parts, ZIP, More tools | same |
 | Locked PDF | Unlock, then Studio | `locked_pdfs_and_huge_selections_go_to_studio` |
 | SVG | PNG, WebP, JPEG, Make PDF, More tools | `format_and_count_choose_the_actions` |
 | Images mixed with PDFs, documents mixed with audio, unknown formats | ZIP and More tools only | `recommendations_rank_by_file_type_and_count` |
