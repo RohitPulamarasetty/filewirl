@@ -332,7 +332,7 @@ check(
   "Several PDFs offer Merge, never a merged 'compress'")
 check(
   WirlAction.forSelection([], pdfs: [PdfInfo(pages: 3, bytes: 10)], studio: true).map(\.title)
-    == ["Compress", "To images", "Split…", "Organise…", "More tools…"],
+    == ["Compress", "Sign…", "To images", "Split…", "Organise…", "More tools…"],
   "One PDF offers compression, page images, page tools in Studio and Studio itself")
 check(
   WirlAction.forSelection([info("png")], pdfs: [PdfInfo(pages: 1, bytes: 1)]).isEmpty,
@@ -400,10 +400,10 @@ for actions in selections {
   check(slots.prefix(real.count).map(\.id) == real.map(\.id), "Ranked actions keep their order")
 }
 let sparse = WirlAction.wheel(selections[1], studio: true)
-check(sparse.map(\.title) == ["Compress", "To images", "Split…", "Organise…", "File details", "More tools…"], "Page tools open in Studio")
+check(sparse.map(\.title) == ["Compress", "Sign…", "To images", "Split…", "Organise…", "More tools…"], "Page tools open in Studio")
 let merge = WirlAction.wheel(
   WirlAction.forSelection([], pdfs: [PdfInfo(pages: 3, bytes: 10), PdfInfo(pages: 2, bytes: 10)], studio: true), studio: true)
-check(merge.map(\.title) == ["Merge", "File details", "More tools…"], "One detail view, then More tools, no empty positions")
+check(merge.map(\.title) == ["Merge", "Organise…", "File details", "More tools…"], "One detail view, then More tools, no empty positions")
 check(merge.allSatisfy(\.isAvailable), "Every position can run")
 let alone = WirlAction.wheel(WirlAction.forSelection([], files: [file("archive", "gz")]), studio: false)
 check(!alone.isEmpty && alone.allSatisfy(\.isAvailable) && !alone.contains { $0.id == "studio" }, "Without Studio there is no More tools position")
@@ -458,4 +458,20 @@ let placed = FeedbackGeometry.frame(size: NSSize(width: 360, height: 110), in: a
 check(area.contains(placed) && placed.maxX == area.maxX - 14, "Notification sits inside the pointer's display")
 let tiny = FeedbackGeometry.frame(size: NSSize(width: 360, height: 110), in: NSRect(x: 0, y: 0, width: 300, height: 90))
 check(tiny.width <= 272 && tiny.height <= 62, "Notification shrinks on tiny displays")
+// Studio-only PDF actions follow the shared rules.
+let onePDF = PdfInfo(pages: 3, bytes: 10)
+let lockedPDF = PdfInfo(pages: 0, bytes: 10, locked: true)
+func pdfIDs(_ pdfs: [PdfInfo], studio: Bool = true) -> [String] {
+  WirlAction.forSelection([], pdfs: pdfs, studio: studio).map(\.id)
+}
+check(
+  pdfIDs([onePDF]) == ["pdf.compress", "pdf.sign", "pdf.images", "pdf.split", "pdf.organize", "studio"],
+  "One PDF offers signing in Studio")
+check(pdfIDs([onePDF, onePDF]) == ["pdf.merge", "pdf.organize", "studio"], "Several PDFs offer Merge and Organise")
+check(pdfIDs([lockedPDF]) == ["pdf.unlock", "studio"], "A protected PDF offers Unlock")
+check(pdfIDs([lockedPDF, onePDF]) == ["studio"], "Protected PDFs are never processed directly")
+check(pdfIDs([lockedPDF], studio: false).isEmpty, "Unlocking needs Studio")
+check(fileTitles([file("audio", "flac")]).contains("Remove metadata"), "Audio metadata can be removed")
+check(!fileTitles([file("video", "mkv")]).contains("Remove metadata"), "MKV needs the media engine")
+
 print("\(checks) native appearance, geometry, availability, gesture, cancellation, shortcuts and target-size checks passed")

@@ -16,6 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var preflight: ActiveProcess?
   private var invocation = UUID()
   private var busy = false
+  /// Files sent from Finder while a job was running; offered when it finishes.
+  private var waiting: [URL] = []
   private var quitAfterJob = false
   private var gestureItem: NSMenuItem!
   private var settings: NSWindow?
@@ -200,7 +202,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     present(files, dragging: false)
   }
   private func present(_ files: [URL], dragging: Bool) {
-    guard !busy, !files.isEmpty else { return }
+    guard !files.isEmpty else { return }
+    if busy {
+      // A drag is over by the time the job ends, so only chosen files wait.
+      if !dragging {
+        waiting = files
+        NSApp.activate(ignoringOtherApps: true)
+        NSSound.beep()
+        feedback.note("Your new selection opens when this finishes.")
+      }
+      return
+    }
     preflight?.cancel()
     let process = ActiveProcess()
     preflight = process
@@ -217,7 +229,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for file in files {
           let ext = file.pathExtension.lowercased()
           if ext == "pdf" {
-            pdfs.append(try await Engine.inspectPDF(file, active: process))
+            pdfs.append(try await Self.pdfInfo(file, active: process, studio: studioURL != nil))
             continue
           }
           // Pictures are inspected by the image engine; anything else is
@@ -227,7 +239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let info = try await Engine.inspectFile(file, active: process)
             switch info.family {
             case "image": picture = true
-            case "pdf": pdfs.append(try await Engine.inspectPDF(file, active: process))
+            case "pdf": pdfs.append(try await Self.pdfInfo(file, active: process, studio: studioURL != nil))
             default: others.append(info)
             }
           }
@@ -291,6 +303,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           finishSmoke(error: error.localizedDescription)
         }
       }
+    }
+  }
+  /// A protected PDF still gets a wheel when Studio can ask for its password.
+  private static func pdfInfo(_ file: URL, active: ActiveProcess, studio: Bool) async throws -> PdfInfo {
+    do {
+      return try await Engine.inspectPDF(file, active: active)
+    } catch EngineFailure.locked where studio {
+      let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+      return PdfInfo(pages: 0, bytes: UInt64(bytes), locked: true)
     }
   }
   /// Picture file extensions the image engine reads directly.
@@ -362,7 +383,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     feedback.finished(outcome, onOpenStudio: studioURL == nil ? nil : { [weak self] in self?.openInStudio(files) })
     smokeResults = outcome.results
     if CommandLine.arguments.contains("--smoke") { finishSmoke(error: outcome.failures.first) }
-    if quitAfterJob { NSApp.reply(toApplicationShouldTerminate: true) }
+    if quitAfterJob {
+      NSApp.reply(toApplicationShouldTerminate: true)
+      return
+    }
+    let next = waiting
+    waiting = []
+    present(next, dragging: false)
   }
   /// Every format the engine can write from a still image, for the format menu.
   private static let menuFormats: [(String, String)] = [
