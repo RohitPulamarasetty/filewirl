@@ -1,3 +1,3 @@
 {
-  "1.1.0": ["barcode-create", "barcode-read", "media-strip", "pdf-fill", "pdf-header-footer", "pdf-image-watermark", "pdf-redact", "pdf-repair", "pdf-resize", "pdf-sign", "pdf-target-size", "subtitle-add", "subtitle-convert", "subtitle-extract", "video-add-audio"]
+  "1.0.0": ["barcode-create", "barcode-read", "media-strip", "pdf-fill", "pdf-header-footer", "pdf-image-watermark", "pdf-redact", "pdf-repair", "pdf-resize", "pdf-sign", "pdf-target-size", "subtitle-add", "subtitle-convert", "subtitle-extract", "video-add-audio"]
 }

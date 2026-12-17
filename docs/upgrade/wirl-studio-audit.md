@@ -14,6 +14,26 @@ Scope: `Wirl.svelte`, `wirl.ts`, `crates/core/src/wirl.rs`, the desktop host
 2. **A single video or audio encode reported "501 of 1000".** It now shows a
    percentage. A batch can no longer show one more than its total.
 
+## Added actions
+
+Selections that offered little more than ZIP, now with Windows/Linux and macOS
+matching:
+
+| Selection | Actions |
+| --- | --- |
+| Subtitle files | To SRT, To VTT (direct), Shift timing (Studio), ZIP |
+| Numbered parts (`.001`, …), two or more | Join parts (direct), ZIP |
+| A PDF that cannot be read | Repair (direct) |
+| One video with subtitle files | Add subtitles (Studio) |
+| One text file | also QR codes and Barcodes (Studio) |
+| macOS: ebooks | To PDF, Plain text |
+| macOS: video with a recording; one audio or video file | Add audio; Trim (Studio) |
+| macOS: pictures or PDFs mixed with other files | ZIP |
+
+A first part such as `movie.mp4.001` is now treated as a part, not as a video.
+Reading barcodes and QR codes from pictures has no wheel position: five better
+actions come first. They are under More tools.
+
 ## Checked, no change
 
 - At most six positions, **More tools** last, only real actions drawn
@@ -37,10 +57,12 @@ hand.
   percentage progress, with the native side doubled.
 - `cargo test` for the desktop host's Wirl and hand-off tests, including the new
   `a_selection_made_during_an_action_waits_for_it`.
+- The end-to-end test that runs every offered quick action through the real
+  worker, now including repair, subtitle conversion and joining parts.
+- `scripts/test-macos.sh` with checks for the new macOS actions and the reset.
 
 ## Not verified
 
 - Any native window on any system: the reload after a running action, placement,
   focus, notifications, Explorer, Finder or file-manager entries.
-- The ignored end-to-end test that runs every quick action through the worker.
 - The Swift app was compiled and its model tests run; its windows were not.

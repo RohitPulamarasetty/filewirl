@@ -228,6 +228,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var imageFormats: [String: String] = [:]
         for file in files {
           let ext = file.pathExtension.lowercased()
+          // A first part carries the whole file's signature, so go by the name.
+          if WirlAction.isNumberedPart(ext) {
+            let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            others.append(FileInfo(family: "other", format: "part", bytes: UInt64(bytes)))
+            continue
+          }
           if ext == "pdf" {
             pdfs.append(try await Self.pdfInfo(file, active: process, studio: studioURL != nil))
             continue
@@ -312,6 +318,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     } catch EngineFailure.locked where studio {
       let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
       return PdfInfo(pages: 0, bytes: UInt64(bytes), locked: true)
+    } catch EngineFailure.message(let message) {
+      // A file that says it is a PDF but cannot be read can still be repaired.
+      let handle = try FileHandle(forReadingFrom: file)
+      defer { try? handle.close() }
+      guard try handle.read(upToCount: 5) == Data("%PDF-".utf8), !active.wasCancelled else {
+        throw EngineFailure.message(message)
+      }
+      let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+      return PdfInfo(pages: 0, bytes: UInt64(bytes), damaged: true)
     }
   }
   /// Picture file extensions the image engine reads directly.
@@ -326,6 +341,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     case "archive-create": "Compressing \(files)…"
     case "document-merge", "sheet-merge", "csv-merge": "Combining \(files)…"
     case "audio-merge": "Joining \(files)…"
+    case "file-join": "Joining the parts…"
+    case "pdf-repair": "Repairing your PDF…"
     case "data-format": "Formatting \(files)…"
     default: "Converting \(files)…"
     }
@@ -805,8 +822,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     alert.addButton(withTitle: "Save")
     alert.addButton(withTitle: "Cancel")
     alert.addButton(withTitle: "Wirl Setup…")
+    alert.addButton(withTitle: "Reset to Defaults")
     NSApp.activate(ignoringOtherApps: true)
     let response = alert.runModal()
+    if response.rawValue == NSApplication.ModalResponse.alertThirdButtonReturn.rawValue + 1 {
+      WirlPreferences.reset()
+      NSApp.appearance = nil
+      _ = monitor.setMode(.off)
+      gestureItem.state = .off
+      return
+    }
     if response == .alertThirdButtonReturn {
       DispatchQueue.main.async { self.showSetup() }
       return

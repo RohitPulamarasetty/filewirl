@@ -1,5 +1,6 @@
 <script lang="ts">
   import { intoView } from "./intoView";
+  import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
   import Toggle from "./controls/Toggle.svelte";
   import Segmented from "./controls/Segmented.svelte";
@@ -251,8 +252,8 @@
   const targetBytes = $derived(Math.round(targetKB * 1000));
   const loudnessTools = ["audio-convert", "audio-merge", "video-audio"];
   const loudnessValue = $derived(loudness === "off" ? undefined : loudness === "custom" ? loudnessCustom : Number(loudness));
-  let destination = $state<"originals" | "folder">("originals");
-  let directory = $state<{ id: string; name: string } | null>(null);
+  let destination = $state<"originals" | "folder">(startDestination());
+  let directory = $state<{ id: string; name: string } | null>(outputDefault.folder);
 
   /** What this installation can write; the safe minimum until it answers. */
   let audioOutputs = $state<string[]>(["wav", "flac"]);
@@ -1068,7 +1069,7 @@
     gifColors = 256;
     tags = { ...savedTags };
     picked = [];
-    destination = "originals";
+    destination = startDestination();
     previewSheet = "";
     toTouched = false;
     to = targets.includes(defaults[tool]) ? defaults[tool] : (targets[0] ?? "");
@@ -1084,7 +1085,7 @@
   }
   async function folder() {
     try {
-      directory = await invoke("choose_output_directory");
+      directory = (await invoke<typeof directory>("choose_output_directory")) ?? directory;
     } catch (e) {
       error = explain(e);
     }

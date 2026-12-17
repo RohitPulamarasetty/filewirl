@@ -37,6 +37,7 @@ async function open(browser, { saved = "automatic", cpus = 8, memory = 16 * 1024
     let mode = saved;
     const view = () => ({ mode, workers: mode === "resource-saver" ? 1 : Math.min(cpus, 4), preview_edge: mode === "resource-saver" ? 1024 : 2048, cpus, total_memory: memory, available_memory: memory / 2 });
     window.__calls = [];
+    let folder = null;
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: "studio" }, currentWebview: { label: "studio" } },
       transformCallback: () => 1,
@@ -50,6 +51,10 @@ async function open(browser, { saved = "automatic", cpus = 8, memory = 16 * 1024
           return view();
         }
         if (command === "app_version") return "0.1.0";
+        if (command === "default_folder_get") return { folder, missing: null };
+        if (command === "default_folder_choose") return { folder: (folder = { id: "f1", name: "Results" }), missing: null };
+        if (command === "default_folder_clear") folder = null;
+        if (command === "temporary_clear") return { items: 2, bytes: 3_000_000 };
         if (command === "selection") return { files: [], smoke: false, checksum: false, host_settings: true };
         if (command === "pdf_selection") return [];
         if (command === "history_list") return { enabled: true, retention_days: 30, available: true, entries: [] };
@@ -124,6 +129,32 @@ try {
     const { page, context } = await open(browser, { failSave: true });
     await radio(page, "Maximum performance").check({ force: true }).catch(() => {});
     await page.getByRole("alert").getByText("The setting could not be saved.").waitFor();
+    await context.close();
+  }
+
+  // The other settings: default folder, temporary files, diagnostics, reset.
+  {
+    const { page, context, errors } = await open(browser);
+    await page.getByRole("button", { name: "Choose folder…" }).click();
+    await page.getByText("Studio tools start with the folder “Results”").waitFor();
+    await page.getByRole("button", { name: "Beside originals" }).click();
+    await page.getByText("Beside the originals, unless you choose a folder").waitFor();
+    await page.getByRole("button", { name: "Clear", exact: true }).click();
+    await page.getByText("Removed 2 temporary items (3.0 MB).").waitFor();
+    await page.getByRole("button", { name: "Copy", exact: true }).click();
+    const report = await page.getByRole("textbox", { name: "Diagnostics text" }).inputValue();
+    assert.match(report, /^Filewirl 0\.1\.0\nSystem: .*\nProcessing: automatic, 8 processors, 16 GB memory/);
+    await axe(page, "Settings advanced");
+    await noOverflow(page, "Settings advanced");
+
+    await page.evaluate(() => { localStorage.setItem("filewirl-theme", "dark"); localStorage.setItem("filewirl-favourite-tools", '["convert"]'); });
+    await page.getByRole("button", { name: "Reset…" }).click();
+    const sent = page.waitForEvent("load");
+    await page.getByRole("button", { name: "Reset", exact: true }).last().click();
+    await sent;
+    assert.equal(await page.evaluate(() => localStorage.getItem("filewirl-theme")), null);
+    assert.equal(await page.evaluate(() => localStorage.getItem("filewirl-favourite-tools")), '["convert"]');
+    assert.deepEqual(errors, []);
     await context.close();
   }
 

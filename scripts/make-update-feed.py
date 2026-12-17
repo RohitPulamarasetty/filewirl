@@ -36,6 +36,14 @@ def trusted_comment(signature_text):
     return lines[2][len("trusted comment: "):]
 
 
+def shorten(notes, tag, limit=4000):
+    """Studio's notes field is short: cut at a whole line and say where the rest is."""
+    if len(notes) <= limit:
+        return notes
+    more = f"\n\nFull notes: https://github.com/{REPO}/releases/tag/{tag}"
+    return notes[: limit - len(more)].rsplit("\n", 1)[0].rstrip() + more
+
+
 def build(tag, notes, entries, now=None):
     m = TAG.match(tag)
     if not m:
@@ -63,7 +71,7 @@ def build(tag, notes, entries, now=None):
     if not platforms:
         raise ValueError("at least one --entry is required")
     when = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return {"version": version, "notes": notes.strip()[:4000], "pub_date": when, "platforms": platforms}
+    return {"version": version, "notes": shorten(notes.strip(), tag), "pub_date": when, "platforms": platforms}
 
 
 def main():

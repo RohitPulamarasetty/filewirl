@@ -141,6 +141,8 @@ struct PdfInfo: Sendable {
   let bytes: UInt64
   /// Protected: its pages are unknown until Studio is given the password.
   var locked = false
+  /// A PDF that could not be read, which Repair may recover.
+  var damaged = false
 }
 
 /// A document, sheet, data file, archive or media file the worker recognised.
@@ -168,6 +170,14 @@ struct WirlPreferences: Sendable {
     var usage = (defaults.dictionary(forKey: "wirlUsage") as? [String: Int]) ?? [:]
     usage[id, default: 0] = min(usage[id, default: 0] + 1, 1000)
     defaults.set(usage, forKey: "wirlUsage")
+  }
+  /// Forgets the Wirl preferences: quality, appearance, drag mode, favourites
+  /// and what was used. Setup progress and starting at login are left alone.
+  static func reset(in defaults: UserDefaults = .standard) {
+    for key in ["wirlQuality", "wirlFavourites", "wirlUsage", "appearance", "darkAppearance", "shiftGesture"] {
+      defaults.removeObject(forKey: key)
+    }
+    defaults.set("off", forKey: "wirlDragMode")
   }
   static func toggleFavourite(_ id: String, in defaults: UserDefaults = .standard) {
     var values = Set(defaults.stringArray(forKey: "wirlFavourites") ?? [])
@@ -222,7 +232,10 @@ struct WirlAction: Sendable {
       infos, pdfs: pdfs, files: files, preferences: preferences, formats: formats, mediaEngine: mediaEngine,
       openEngine: openEngine)
     // What needs Studio, matching the shared rules in crates/core/src/wirl.rs.
-    if studio, !pdfs.isEmpty, infos.isEmpty, files.isEmpty {
+    if studio, !files.isEmpty, infos.isEmpty, pdfs.isEmpty {
+      candidates += studioFileActions(files, mediaEngine: mediaEngine)
+    }
+    if studio, !pdfs.isEmpty, infos.isEmpty, files.isEmpty, !pdfs.contains(where: \.damaged) {
       let organise = WirlAction(id: "pdf.organize", title: "Organise…", detail: "Reorder pages in Studio", symbol: "square.grid.2x2", kind: .studioTool("pdf-organize"), relevance: 55)
       if pdfs.contains(where: \.locked) {
         if pdfs.count == 1 {
@@ -280,14 +293,21 @@ struct WirlAction: Sendable {
     preferences: WirlPreferences = .init(), formats: Set<String> = [], mediaEngine: Bool = false,
     openEngine: Bool = false
   ) -> [WirlAction] {
+    // Different kinds together can still be archived; Studio groups the rest.
+    let mixed = WirlAction(
+      id: "files.zip", title: "ZIP", detail: "One archive of these files", symbol: "doc.zipper",
+      kind: .fileTool("archive-create", to: "zip"), relevance: 30)
     if !files.isEmpty {
-      // Pictures or PDFs mixed with other files go to Studio, which groups them.
-      guard infos.isEmpty, pdfs.isEmpty else { return [] }
+      guard infos.isEmpty, pdfs.isEmpty else { return [mixed] }
       return fileActions(files, mediaEngine: mediaEngine, openEngine: openEngine)
     }
     if !pdfs.isEmpty {
-      // Mixed images and PDFs go to Studio, which groups them by type.
-      guard infos.isEmpty, !pdfs.contains(where: \.locked) else { return [] }
+      guard infos.isEmpty else { return [mixed] }
+      if pdfs.contains(where: \.damaged) {
+        guard pdfs.count == 1 else { return [] }
+        return [.init(id: "pdf.repair", title: "Repair", detail: "Rebuild a damaged PDF as a copy", symbol: "wrench.and.screwdriver", kind: .fileTool("pdf-repair", to: nil), relevance: 90)]
+      }
+      guard !pdfs.contains(where: \.locked) else { return [] }
       var values: [WirlAction] = []
       if pdfs.count >= 2 {
         values.append(.init(id: "pdf.merge", title: "Merge", detail: "One PDF in this order", symbol: "doc.on.doc", kind: .pdfMerge, relevance: 95))
@@ -360,7 +380,46 @@ extension WirlAction {
     "audio-convert": ["mp3", "m4a", "aac", "wav", "flac", "ogg", "aiff", "caf"],
     "video-audio": ["mp4", "mov", "m4v", "mkv", "webm"],
     "video-convert": ["mp4", "mov", "m4v", "3gp"],
+    "ebook-convert": ["epub"],
+    "subtitle-convert": ["srt", "vtt", "ass", "ssa"],
   ]
+
+  /// Whether a file name ends like a numbered part (`.001`).
+  static func isNumberedPart(_ extensionName: String) -> Bool {
+    extensionName.count >= 3 && extensionName.allSatisfy { $0.isASCII && $0.isNumber }
+  }
+  static let subtitleFormats: Set<String> = ["srt", "vtt", "ass", "ssa"]
+
+  /// Actions for documents and media that need a choice made in Studio.
+  static func studioFileActions(_ files: [FileInfo], mediaEngine: Bool) -> [WirlAction] {
+    func studio(_ id: String, _ title: String, _ detail: String, _ symbol: String, _ tool: String, _ relevance: Int) -> WirlAction {
+      .init(id: id, title: title, detail: detail, symbol: symbol, kind: .studioTool(tool), relevance: relevance)
+    }
+    let videos = files.filter { $0.family == "video" }.count
+    let subtitles = files.filter { subtitleFormats.contains($0.format) }.count
+    if subtitles == files.count {
+      return [studio("subtitle.shift", "Shift timing…", "Move the times in Studio", "clock.arrow.circlepath", "subtitle-convert", 70)]
+    }
+    var values: [WirlAction] = []
+    if mediaEngine && videos == 1 && files.count == 2 && files.contains(where: { $0.family == "audio" }) {
+      values.append(studio("video.add-audio", "Add audio…", "Put this sound on the video", "music.note.tv", "video-add-audio", 90))
+    }
+    if mediaEngine && videos == 1 && subtitles >= 1 && subtitles <= 16 && videos + subtitles == files.count {
+      values.append(studio("video.add-subtitles", "Add subtitles…", "Put them inside the video", "captions.bubble", "subtitle-add", 90))
+    }
+    guard files.count == 1, let file = files.first else { return values }
+    if file.family == "audio" && reads["audio-convert"]!.contains(file.format) {
+      values.append(studio("audio.trim", "Trim…", "Set start and end in Studio", "scissors", "audio-convert", 65))
+    }
+    if file.family == "video" && (mediaEngine ? engineVideo : reads["video-convert"]!).contains(file.format) {
+      values.append(studio("video.trim", "Trim…", "Set start and end in Studio", "scissors", "video-convert", 70))
+    }
+    if file.format == "txt" {
+      values.append(studio("text.qr", "QR codes…", "From this text, in Studio", "qrcode", "qr-create", 25))
+      values.append(studio("text.barcode", "Barcodes…", "From this text, in Studio", "barcode", "barcode-create", 20))
+    }
+    return values
+  }
 
   /// Video formats the media engine adds to what macOS reads by itself.
   static let engineVideo: Set<String> = ["mp4", "mov", "m4v", "3gp", "mkv", "webm", "avi"]
@@ -389,11 +448,24 @@ extension WirlAction {
     let zip = action(
       "files.zip", "ZIP", many ? "One archive of these files" : "A compressed copy", "doc.zipper",
       "archive-create", to: "zip", 30)
+    if formats.isSubset(of: subtitleFormats) {
+      var values: [WirlAction] = []
+      if formats != ["srt"] { values.append(action("subtitle.srt", "To SRT", "Works with most players", "captions.bubble", "subtitle-convert", to: "srt", 90)) }
+      if formats != ["vtt"] { values.append(action("subtitle.vtt", "To VTT", "For web video", "captions.bubble", "subtitle-convert", to: "vtt", 80)) }
+      return values + [zip]
+    }
+    if formats == ["part"] {
+      return (many ? [action("files.join", "Join parts", "Rebuild the original file", "square.stack.3d.up", "file-join", 95)] : []) + [zip]
+    }
     let families = Set(files.map(\.family))
     guard families.count == 1, let family = families.first else { return [zip] }
     var values: [WirlAction] = []
     switch family {
     case "document":
+      if accepts("ebook-convert") {
+        values.append(action("book.pdf", "To PDF", many ? "A PDF for each book" : "A PDF copy", "doc.richtext", "ebook-convert", to: "pdf", 90))
+        values.append(action("book.txt", "Plain text", "Just the words", "text.alignleft", "ebook-convert", to: "txt", 50))
+      }
       if accepts("document-convert") {
         values.append(action("doc.pdf", "To PDF", many ? "A PDF for each document" : "A PDF copy", "doc.richtext", "document-convert", to: "pdf", 90))
         if !formats.isSubset(of: ["docx", "docm"]) {

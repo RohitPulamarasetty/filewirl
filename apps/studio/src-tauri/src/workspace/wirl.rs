@@ -282,14 +282,21 @@ fn recognise(paths: &[PathBuf]) -> Result<(Vec<WirlFile>, Vec<u32>), String> {
             return Err("Wirl works on files. Open folders in Studio.".into());
         }
         let sorted = sort_paths(std::slice::from_ref(path));
-        let fact = if !sorted.pdfs.is_empty() {
+        let numbered = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(rules::numbered_part);
+        let fact = if numbered {
+            // A first part carries the whole file's signature.
+            WirlFile::part()
+        } else if !sorted.pdfs.is_empty() {
             let mut fact = WirlFile::new("pdf");
             match runner::inspect_pdf(path, None, &job) {
                 Ok(info) => pages.push(info.pages),
                 Err(error) if error.code.as_deref() == Some("password_required") => {
                     fact.locked = true;
                 }
-                Err(_) => fact = WirlFile::unreadable(),
+                Err(_) => fact.damaged = true,
             }
             fact
         } else if !sorted.images.is_empty() {
@@ -880,7 +887,17 @@ mod tests {
         let pdf = run.made.first().expect("a PDF").clone();
         let second = root.join("second.pdf");
         std::fs::copy(&pdf, &second).unwrap();
+        // Cut off the end, as an interrupted download would.
+        let whole = std::fs::read(&pdf).unwrap();
+        let broken = write("broken.pdf", &whole[..whole.len() - 200]);
+        assert!(recognise(std::slice::from_ref(&broken)).unwrap().0[0].damaged);
         let selections: Vec<Vec<PathBuf>> = vec![
+            vec![broken],
+            vec![write("s.srt", b"1\n00:00:01,000 --> 00:00:02,000\nHello\n")],
+            vec![
+                write("data.bin.001", b"first"),
+                write("data.bin.002", b"second"),
+            ],
             png.to_vec(),
             vec![picture("photo.jpg", 40)],
             vec![pdf.clone()],

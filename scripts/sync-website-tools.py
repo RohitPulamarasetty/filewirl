@@ -16,6 +16,8 @@ published=version_of(json.loads((root/'website/downloads.json').read_text())['pl
 upcoming=json.loads((root/'website/upcoming-tools.json').read_text())
 hidden={i for v,ids in upcoming.items() if published<version_of(v) for i in ids}
 registry=[t for t in registry if t['id'] not in hidden]
+# From 1.0.0 HEIC and phone video no longer need a Mac.
+if published>=(1,0,0): FORMAT_LABELS['heic']='HEIC'
 path=root/'website/features.json'
 data=json.loads(path.read_text())
 # Operation icons come from Studio's OperationIcon component, so the app and
@@ -48,7 +50,7 @@ def output_for(tool):
     if tool['id'].startswith('pdf-'):
         if tool['id']=='pdf-images': return 'PNG or JPEG images (a folder for several pages)'
         return 'A folder of new PDFs' if tool['id']=='pdf-split' else 'A new PDF'
-    return {'convert':'PNG, JPEG, WebP, AVIF, JPEG XL, HEIC (macOS), TIFF, BMP, ICO, GIF', 'compress':'JPEG, WebP or PNG (mode dependent)', 'icons':'ICO', 'images-pdf':'PDF', 'combine':'PNG, JPEG or WebP', 'split':'A folder of PNG, JPEG or WebP tiles', 'animation':'PNG frames'}.get(tool['id'],'New image copies or an on-screen report')
+    return {'convert':f"PNG, JPEG, WebP, AVIF, JPEG XL, {FORMAT_LABELS['heic']}, TIFF, BMP, ICO, GIF", 'compress':'JPEG, WebP or PNG (mode dependent)', 'icons':'ICO', 'images-pdf':'PDF', 'combine':'PNG, JPEG or WebP', 'split':'A folder of PNG, JPEG or WebP tiles', 'animation':'PNG frames'}.get(tool['id'],'New image copies or an on-screen report')
 data['studio_tools']=[dict(t,icon_svg=svg_for(t['icon'],t['id']),output=output_for(t)) for t in registry]
 # The public directory is the app's own tool registry: the same tools, names and
 # descriptions, so the site can never count or name a tool that Studio does not
@@ -73,6 +75,10 @@ NOTES={
  'video-convert':'Convert, compress, resize, crop, rotate or trim video, or make a GIF. MP4 and MOV need macOS.',
  'video-audio':'Save the soundtrack of a video as MP3, WAV, FLAC or Opus, or M4A on a Mac.',
 }
+if published>=(1,0,0):
+    NOTES.update({'convert':'Save images in another format, including HEIC where the system supports it.',
+     'video-convert':'Convert, compress, resize, crop, rotate or trim video, or make a GIF.',
+     'video-audio':'Save the soundtrack of a video as MP3, WAV, FLAC, Opus or M4A.'})
 placed={c for row in CATEGORIES for c in row[5]}
 unknown={t['category'] for t in registry}-placed
 if unknown: raise SystemExit(f"No website category for {sorted(unknown)}")

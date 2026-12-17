@@ -56,6 +56,8 @@
     [/trim|cut/i, "trim", 15],
     [/split/i, "split", 15],
     [/merge|join|combine/i, "merge", 285],
+    [/subtitle|srt|vtt|shift/i, "text", 225],
+    [/qr|barcode/i, "image", 205],
     [/compress|smaller|shrink/i, "compress", 160],
     [/resize|scale/i, "resize", 190],
     [/crop/i, "crop", 190],

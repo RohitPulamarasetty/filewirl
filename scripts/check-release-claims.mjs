@@ -109,6 +109,18 @@ for (const v of new Set([...notes, ...pending.map(([v]) => v)])) {
   if (newer(v, published) && !(await read("CHANGELOG.md")).includes(v)) bad("CHANGELOG.md", `has no entry for ${v}`);
 }
 
+// 5. Wording that waits for a release still matches the files it will change,
+// and once that release is out, nothing calls it unreleased.
+try {
+  execFileSync("python3", ["scripts/apply-release-text.py", "--check"], { cwd: root, stdio: ["ignore", "ignore", "pipe"] });
+} catch (error) {
+  bad("scripts/release_text", error.stderr.toString().trim());
+}
+if (!newer("1.0.0", published))
+  for (const file of ["README.md", "docs/installation.md", "docs/capability-matrix.md", "docs/roadmap.md", `docs/release-notes-${published}.md`, "CHANGELOG.md", ...site.map((f) => `website/${f}`)])
+    for (const [i, line] of (await read(file)).split("\n").entries())
+      if (/not (yet )?(been )?(released|published)|unreleased (source|work)|unpublished|there is no 1\.0/i.test(line)) bad(`${file}:${i + 1}`, `still calls ${published} unreleased`);
+
 if (problems.length) {
   console.error(problems.join("\n"));
   process.exit(1);

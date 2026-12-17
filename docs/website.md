@@ -79,6 +79,8 @@ Refinements on top of that design are deliberately small: type is about 7% small
 
 `.github/workflows/website-release-sync.yml` runs `scripts/make-downloads-json.py <tag>` when a release is published (or by hand with a tag). It rewrites `website/downloads.json`, `website/install.sh` and the install commands in the README and install guide from the release's own asset digests and commits them. Drafts and releases missing an installer for any system make the script fail, so nothing is committed and the page keeps its last known-good data. Pre-releases are marked `development` in the data.
 
+Tools a version adds are listed in `website/upcoming-tools.json` and stay off the site until it is published. Wording and task pages that become true with a version live in `scripts/release_text/vX_Y_Z.py`; the sync applies them, regenerates the pages, runs the website and claims checks and commits everything it rewrote. `python3 scripts/simulate-release.py` rehearses this on a throwaway copy, and `claims.yml` runs it on every change. Editing a sentence that a pending release will replace makes that check fail until the release text matches again.
+
 ## Release-gate audits (manual, not in CI)
 
 `website/scripts/website-audit.mjs` (Chromium, Firefox, WebKit, eight widths: overflow, clipped or overlapping text, console and network errors, links and anchors, tab order and focus rings, reduced motion), `axe-audit.mjs` and `lighthouse-audit.mjs` run against a production build served like the hosting (`site-server.mjs`). Results, limits and commands: [website-audit-v1.md](website-audit-v1.md). The 404 page is `website/404.html`; the build copies it and the host serves it with status 404 for unknown paths.

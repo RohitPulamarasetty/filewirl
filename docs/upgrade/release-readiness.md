@@ -4,20 +4,18 @@
 
 ## Version
 
-1.1.0. Nine tools and several settings are added; nothing is removed. `VERSION` is not bumped yet.
-The unpublished v1.0.0 draft was built from `main` at 8afaca7 and contains none of this work.
+1.0.0, which `VERSION` already holds. It ships everything since 0.7.0: 15 new tools and several settings are added; nothing is removed.
 
 ## Totals
 
-- Tools: 72 before, 81 after.
-- Keyword targets: 206, search volume not measured.
+- Tools: 72 in 0.7.0, 87 in 1.0.0.
+- Keyword targets: 206 before publishing, search volume not measured.
 
-## Blockers for 1.1.0
+## Blockers for 1.0.0
 
-1. No Windows or Linux run of any of this branch.
+1. No Windows or Linux run of the new tools.
 2. The new screens have never been used in a real app window.
-3. No install or upgrade test of a build from this branch.
-4. README and release documentation still describe 72 tools.
+3. No install or upgrade test of a build that contains the new tools.
 
 ## Open findings
 
@@ -25,12 +23,12 @@ The unpublished v1.0.0 draft was built from `main` at 8afaca7 and contains none 
 - The macOS app's windows were not exercised after the audit fixes.
 - Redaction removes marked areas only; the same words elsewhere stay.
 - Release binary size after adding `ebur128` was not measured.
-- Code signing, notarisation and licence review remain open, as for 1.0.0.
+- Code signing, notarisation and licence review remain open, as before.
 
 ## Deferred features
 
-OCR, certificate signatures, PDF/A, PDF repair, visual PDF comparison, subtitles, barcodes, SVG optimisation.
-Reasons are in [competitor-gap-analysis.md](competitor-gap-analysis.md).
+OCR, certificate signatures, signature validation, PDF/A and burned-in subtitles.
+Reasons are in [deferred-tools.md](deferred-tools.md).
 
 ## Account actions for the owner
 

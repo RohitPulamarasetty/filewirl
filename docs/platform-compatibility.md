@@ -12,7 +12,7 @@ No physical Windows or Linux computer has been used by anyone. No test used phys
 
 | Area | macOS | Windows | Linux |
 | --- | --- | --- | --- |
-| Engine and 72 tools (sweep, damaged-input checks) | Real run, 72/72 tools with the media engine (`docs/tool-settings-verification.md`) | CI run, installed NSIS app | CI run, installed deb; AppImage and Fedora rpm in the install test |
+| Engine and every 0.7.0 tool (sweep, damaged-input checks) | Real run, all of them with the media engine (`docs/tool-settings-verification.md`) | CI run, installed NSIS app | CI run, installed deb; AppImage and Fedora rpm in the install test |
 | Per-setting verification (169 rows) | Real run | Not run (script is macOS-only so far) | Not run |
 | Fuzzing (11,100 mutated inputs, 0 defects) | Real run, debug CLI | Not run | Not run |
 | Published v0.7.0 artifacts: SHA-256, update signatures | Real run (all four platform signatures verify with the shipped key) | Checksum verified here; installer not run here | Checksum verified here; packages not run here |

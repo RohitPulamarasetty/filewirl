@@ -1,5 +1,6 @@
 <script lang="ts">
   import { intoView } from "./intoView";
+  import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
   import Toggle from "./controls/Toggle.svelte";
   import Segmented from "./controls/Segmented.svelte";
@@ -182,8 +183,8 @@
   let markPosition = $state("center");
   let markPages = $state<"all" | "ranges">("all");
   let name = $state("");
-  let destination = $state<"originals" | "folder">("originals");
-  let directory = $state<{ id: string; name: string } | null>(null);
+  let destination = $state<"originals" | "folder">(startDestination());
+  let directory = $state<{ id: string; name: string } | null>(outputDefault.folder);
 
   let choosing = $state(false);
   let dropHover = $state(0);
@@ -510,7 +511,7 @@
   }
   async function folder() {
     try {
-      directory = await invoke("choose_output_directory");
+      directory = (await invoke<typeof directory>("choose_output_directory")) ?? directory;
     } catch (e) {
       error = explain(e);
     }

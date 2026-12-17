@@ -1,7 +1,6 @@
-# Product upgrade after 1.0.0: execution plan
+# Product upgrade: execution plan
 
 Branch: `upgrade/product-2`, from `main` at 8afaca7. Baseline: 72 registered tools.
-The v1.0.0 drafts are untouched except for joining the Windows and Linux files.
 
 ## Rules
 
@@ -33,4 +32,4 @@ Reports live in `docs/upgrade/`.
 
 ## Next version
 
-A minor release (1.1.0) if the new tools land without breaking settings or CLI compatibility.
+Ships in 1.0.0 together with the earlier work since 0.7.0 (owner decision, 2026-12-17).

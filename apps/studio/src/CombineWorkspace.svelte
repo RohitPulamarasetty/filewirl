@@ -1,5 +1,6 @@
 <script lang="ts">
   import { intoView } from "./intoView";
+  import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
   import { imageInputs } from "./files";
   import { isMac } from "./interfaceScale";
@@ -55,7 +56,7 @@
   let gap = $state(start.gap), padding = $state(start.padding), background = $state(start.background), transparent = $state(start.transparent);
   let format = $state(start.format), quality = $state(start.quality), labelSize = $state(start.labelSize), labelColour = $state(start.labelColour);
   let name = $state(""), advanced = $state(false);
-  let directory = $state<{ id: string; name: string } | null>(null), saveTo = $state("originals");
+  let directory = $state<{ id: string; name: string } | null>(outputDefault.folder), saveTo = $state<string>(startDestination());
   $effect(() => {
     const value = { layout, labels, columns, rows, sizeMode, size, sizing: sizeMode === "original" ? "original" : "match", fit, align, gap, padding, background, transparent, format, quality, labelSize, labelColour };
     try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch { /* Remembering settings is optional. */ }
@@ -278,7 +279,7 @@
   // Export ----------------------------------------------------------------------
   let saved = $state<Saved | null>(null), savedSignature = $state(""), stage = $state(""), completed = $state(0), total = $state(0);
   async function folder() {
-    try { directory = await invoke("choose_output_directory"); if (directory) saveTo = "folder"; } catch (e) { error = explain(e); }
+    try { const picked = await invoke<typeof directory>("choose_output_directory"); if (picked) { directory = picked; saveTo = "folder"; } } catch (e) { error = explain(e); }
   }
   async function combine() {
     if (!ready || busy) return;
