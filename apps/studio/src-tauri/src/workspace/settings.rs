@@ -27,7 +27,11 @@ impl OutputPreference {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         let mut staged = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
         staged
-            .write_all(serde_json::json!({ "folder": folder }).to_string().as_bytes())
+            .write_all(
+                serde_json::json!({ "folder": folder })
+                    .to_string()
+                    .as_bytes(),
+            )
             .map_err(|e| e.to_string())?;
         staged.persist(file).map_err(|e| e.error.to_string())?;
         Ok(())
@@ -47,7 +51,11 @@ impl Inner {
     fn grant_default(&mut self, directory: PathBuf) -> Result<Destination, String> {
         let folder = destination(directory)?;
         self.granted.retain(|g| g.directory.is_dir());
-        if let Some(known) = self.granted.iter().find(|g| g.directory == folder.directory) {
+        if let Some(known) = self
+            .granted
+            .iter()
+            .find(|g| g.directory == folder.directory)
+        {
             return Ok(known.clone());
         }
         self.granted.push(folder.clone());
@@ -114,9 +122,7 @@ pub(super) async fn default_folder_choose(
 }
 
 #[tauri::command]
-pub(super) fn default_folder_clear(
-    preference: State<'_, OutputPreference>,
-) -> Result<(), String> {
+pub(super) fn default_folder_clear(preference: State<'_, OutputPreference>) -> Result<(), String> {
     preference.save(None)
 }
 
@@ -215,7 +221,10 @@ mod tests {
         );
         let mut inner = Inner::default();
         let first = inner.grant_default(chosen.path().into()).unwrap();
-        assert_eq!(inner.grant_default(chosen.path().into()).unwrap().id, first.id);
+        assert_eq!(
+            inner.grant_default(chosen.path().into()).unwrap().id,
+            first.id
+        );
         let second = inner.grant_default(other.path().into()).unwrap();
         for token in [&first, &second] {
             assert_eq!(

@@ -894,7 +894,10 @@ mod tests {
         let selections: Vec<Vec<PathBuf>> = vec![
             vec![broken],
             vec![write("s.srt", b"1\n00:00:01,000 --> 00:00:02,000\nHello\n")],
-            vec![write("data.bin.001", b"first"), write("data.bin.002", b"second")],
+            vec![
+                write("data.bin.001", b"first"),
+                write("data.bin.002", b"second"),
+            ],
             png.to_vec(),
             vec![picture("photo.jpg", 40)],
             vec![pdf.clone()],

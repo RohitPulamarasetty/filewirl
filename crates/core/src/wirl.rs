@@ -251,7 +251,13 @@ fn add_subtitles(ranked: &mut Ranked, files: &[WirlFile], can: &WirlCapabilities
 
 fn subtitles(ranked: &mut Ranked, files: &[WirlFile]) {
     for (relevance, format, id, title, detail) in [
-        (90, "srt", "subtitle.srt", "To SRT", "Works with most players"),
+        (
+            90,
+            "srt",
+            "subtitle.srt",
+            "To SRT",
+            "Works with most players",
+        ),
         (80, "vtt", "subtitle.vtt", "To VTT", "For web video"),
     ] {
         if !files.iter().all(|f| f.format == format) && writes("subtitle-convert", format) {
@@ -587,8 +593,20 @@ fn others(ranked: &mut Ranked, files: &[WirlFile], family: FileFamily, can: &Wir
             }
             if !many && all(&["txt"]) {
                 for (relevance, id, title, detail, tool) in [
-                    (25, "text.qr", "QR codes…", "From this text, in Studio", "qr-create"),
-                    (20, "text.barcode", "Barcodes…", "From this text, in Studio", "barcode-create"),
+                    (
+                        25,
+                        "text.qr",
+                        "QR codes…",
+                        "From this text, in Studio",
+                        "qr-create",
+                    ),
+                    (
+                        20,
+                        "text.barcode",
+                        "Barcodes…",
+                        "From this text, in Studio",
+                        "barcode-create",
+                    ),
                 ] {
                     ranked.add(relevance, id, title, detail, WirlOperation::Studio { tool });
                 }
@@ -873,7 +891,14 @@ mod tests {
         let can = everything();
         assert_eq!(
             ids(&["srt"], &can),
-            ["subtitle.vtt", "subtitle.shift", "files.zip", "", "", "more"]
+            [
+                "subtitle.vtt",
+                "subtitle.shift",
+                "files.zip",
+                "",
+                "",
+                "more"
+            ]
         );
         assert_eq!(
             ids(&["vtt", "ass"], &can)[..2],
