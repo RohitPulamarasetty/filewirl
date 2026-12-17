@@ -833,7 +833,8 @@
     // in Presentations even though the document tools read them too.
     const slides = arriving && family.id === "documents" && files.length > 0 && files.every((f) => familyForReport(f.report.family).id === "presentations");
     arriving = false;
-    if (slides || (family.id !== "utilities" && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id || current?.input_formats.includes(f.report.format)))) {
+    // A tool that reads any file stays where it was opened.
+    if (slides || (family.id !== "utilities" && !(current && readsAll) && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id || current?.input_formats.includes(f.report.format)))) {
       onfamily?.(familyForReport(files[0].report.family));
     }
   }
@@ -1133,15 +1134,15 @@
     : tool === "audio-tags" ? "Save tagged copies"
     : tool === "archive-create" ? `Create ${formatLabel(to)}`
     : tool === "office-media" ? "Extract media"
-    : tool === "pdf-text" ? `Save text as ${formatLabel(to)}`
+    : tool === "pdf-text" ? to === "txt" ? "Save as plain text" : `Save as ${formatLabel(to)}`
     : tool === "pdf-crop" ? "Crop PDF"
     : tool === "video-mute" ? "Remove sound"
     : tool === "media-strip" ? "Save copies without metadata"
     : tool === "video-add-audio" ? (audioMode === "mix" ? "Mix in the audio" : "Replace the sound")
     : tool === "pdf-target-size" ? "Compress to size"
     : manyIntoOne ? `Combine into ${formatLabel(to || "one file")}`
-    : tool === "csv-split" ? "Split"
-    : tool === "csv-clean" ? "Clean"
+    : tool === "csv-split" ? "Split CSV"
+    : tool === "csv-clean" ? "Clean CSV"
     : tool === "sheet-edit" ? "Save edited table"
     : tool === "data-format" ? (pretty || !hasLayout ? "Format" : "Minify")
     : tool === "text-encoding" ? "Convert to UTF-8"
@@ -1150,7 +1151,7 @@
     : tool === "duplicates" ? "Find duplicates"
     : tool === "file-compare" ? "Compare"
     : tool === "hash-verify" ? "Verify"
-    : tool === "file-split" ? "Split"
+    : tool === "file-split" ? "Split file"
     : tool === "qr-create" ? "Make QR codes"
     : tool === "qr-read" ? "Read QR codes"
     : tool === "file-join" ? "Join parts"
@@ -1525,7 +1526,7 @@
             {/if}
           {/if}
           {#if tool === "archive-extract" || tool === "archive-convert" || tool === "archive-test"}
-            <TextField label="Password" type="password" autocomplete="off" placeholder="Only for protected archives" bind:value={password} />
+            <TextField label="Password" type="password" autocomplete="off" placeholder="If it has one" bind:value={password} />
           {/if}
           {#if tool === "archive-extract"}
             <p class="help">Each archive opens into a new folder beside it. Links and paths that would leave the folder are skipped. RAR isn’t supported.</p>
@@ -1615,7 +1616,7 @@
           {/if}
           {#if tool === "pdf-text"}
             <label class="input-row">Pages<input bind:value={pageList} placeholder="All pages, or 1-3, 5" spellcheck="false" inputmode="numeric" /></label>
-            <TextField label="Password" type="password" autocomplete="off" placeholder="Only for protected PDFs" bind:value={password} />
+            <TextField label="Password" type="password" autocomplete="off" placeholder="If it has one" bind:value={password} />
             <p class="help">Saves the text that is stored in the PDF. Scanned pages hold pictures, not text, and are reported as empty.</p>
           {/if}
           {#if tool === "pdf-crop"}
