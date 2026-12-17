@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { outputDefault, startDestination } from "./outputDefault.svelte";
   import { imageInputs } from "./files";
   import { isMac } from "./interfaceScale";
   import { formatBytes } from "./pdfPages";
@@ -26,7 +27,7 @@
   let paper=$state("a4"),orientation=$state("auto"),margin=$state(10),fit=$state("fit"),columns=$state(1),rows=$state(1),gap=$state(5);
   let customWidth=$state(210),customHeight=$state(297),dpi=$state(96),alignment=$state("center"),background=$state("#ffffff");
   let separate=$state(false),lossy=$state(false),quality=$state(85),pageNumbers=$state(false),title=$state(""),author=$state("");
-  let directory=$state<{id:string;name:string}|null>(null),mode=$state("originals");
+  let directory=$state<{id:string;name:string}|null>(outputDefault.folder),mode=$state<string>(startDestination());
   let pages=$state<Page[]>([]),layoutError=$state(""),error=$state(""),status=$state(""),saved=$state<Saved|null>(null),stage=$state("");
   let completed=$state(0),total=$state(0),planning=$state(false),dragged=$state<string|null>(null),pageIndex=$state(0);
   let previews=$state<Record<string,string>>({});let ticket=0;let plannedSignature=$state("");
@@ -56,8 +57,8 @@
   $effect(()=>{if(smoke&&valid&&!smokeStarted){smokeStarted=true;void tick().then(()=>makeButton?.click());}});
   function move(id:string,offset:number){if(busy)return;const list=[...order],index=list.indexOf(id),next=index+offset;if(next<0||next>=list.length)return;[list[index],list[next]]=[list[next],list[index]];order=list;status="Image order updated.";}
   function drop(id:string){if(!dragged||busy)return;const list=order.filter(x=>x!==dragged),target=list.indexOf(id);list.splice(target,0,dragged);order=list;dragged=null;status="Image order updated.";}
-  function resetSettings(){paper="a4";orientation="auto";margin=10;fit="fit";columns=1;rows=1;gap=5;customWidth=210;customHeight=297;dpi=96;alignment="center";background="#ffffff";separate=false;lossy=false;quality=85;pageNumbers=false;title="";author="";mode="originals";}
-  async function folder(){try{directory=await invoke("choose_output_directory");}catch(e){error=explain(e);}}
+  function resetSettings(){paper="a4";orientation="auto";margin=10;fit="fit";columns=1;rows=1;gap=5;customWidth=210;customHeight=297;dpi=96;alignment="center";background="#ffffff";separate=false;lossy=false;quality=85;pageNumbers=false;title="";author="";mode=startDestination();directory=outputDefault.folder??directory;}
+  async function folder(){try{directory=(await invoke<typeof directory>("choose_output_directory"))??directory;}catch(e){error=explain(e);}}
   async function make(){if(!valid||busy)return;const exportingSignature=signature;busy=true;error="";status="Preparing your PDF…";stage="waiting";completed=0;total=ordered.length;const progress=new Channel<{stage:string;completed?:number;total?:number}>();progress.onmessage=p=>{stage=p.stage;completed=p.completed??completed;total=p.total??total;status=stage==="validating"?"Checking the PDF and its images…":stage==="committing"?"Saving the verified result…":stage==="waiting"?"Waiting for another job…":`Preparing images · ${completed} of ${total}`;};try{saved=await invoke<Saved>("create_image_pdf",{items,options,outputDirectoryId:mode==="folder"?directory?.id:null,progress});savedSignature=exportingSignature;onsaved?.(saved);status=`${saved.pages} page${saved.pages===1?"":"s"} ready. Originals unchanged.`;}catch(e){error=explain(e);status="No new result was published. Your originals are unchanged.";}finally{busy=false;stage="";}}
   async function cancel(){status="Stopping at a safe checkpoint…";await invoke("cancel_job");}
   async function access(action:string){if(!saved)return;try{await invoke(action,{id:saved.id});}catch(e){error=explain(e);}}

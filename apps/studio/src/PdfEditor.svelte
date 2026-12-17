@@ -3,6 +3,7 @@
   page shown at a time; the original is never changed.
 -->
 <script lang="ts">
+  import { outputDefault, startDestination } from "./outputDefault.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { onMount, tick } from "svelte";
   import PageStage, { type StageBox } from "./PageStage.svelte";
@@ -299,8 +300,8 @@
 
   // Saving ------------------------------------------------------------------------
   let name = $state("");
-  let destination = $state<"originals" | "folder">("originals");
-  let directory = $state<{ id: string; name: string } | null>(null);
+  let destination = $state<"originals" | "folder">(startDestination());
+  let directory = $state<{ id: string; name: string } | null>(outputDefault.folder);
   let protect = $state(false);
   let password = $state("");
   let confirmPassword = $state("");
@@ -313,7 +314,7 @@
 
   async function folder() {
     try {
-      directory = await invoke("choose_output_directory");
+      directory = (await invoke<typeof directory>("choose_output_directory")) ?? directory;
     } catch (e) {
       error = explain(e);
     }

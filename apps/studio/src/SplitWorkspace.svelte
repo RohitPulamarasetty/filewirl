@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
   import { imageInputs } from "./files";
   import { isMac } from "./interfaceScale";
@@ -52,7 +53,7 @@
     const { columns: c, rows: r } = preset;
     untrack(() => { mode = "grid"; columns = c; rows = r; });
   });
-  let directory = $state<{ id: string; name: string } | null>(null), saveTo = $state("originals");
+  let directory = $state<{ id: string; name: string } | null>(outputDefault.folder), saveTo = $state<string>(startDestination());
   $effect(() => {
     const value = { mode, columns, rows, tileWidth, tileHeight, format, quality, background };
     try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch { /* Remembering settings is optional. */ }
@@ -127,7 +128,7 @@
   let saved = $state<Saved | null>(null), savedSignature = $state(""), completed = $state(0), total = $state(0);
   let status = $state(""), error = $state("");
   async function folder() {
-    try { directory = await invoke("choose_output_directory"); if (directory) saveTo = "folder"; } catch (e) { error = explain(e); }
+    try { const picked = await invoke<typeof directory>("choose_output_directory"); if (picked) { directory = picked; saveTo = "folder"; } } catch (e) { error = explain(e); }
   }
   async function split() {
     if (!ready || busy || !file) return;

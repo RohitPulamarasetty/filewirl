@@ -48,15 +48,18 @@
   import { resetToolPrefs, toolPrefs, noteUse, POPULAR } from "./toolPrefs.svelte";
   import { onMount, tick } from "svelte";
   import { version as appVersion } from "../package.json";
-  import { updates, loadUpdates, dismissRelease, remindLater, openPage, pendingRelease } from "./updates.svelte";
+  import { updates, loadUpdates, dismissRelease, remindLater, openPage, pendingRelease, megabytes } from "./updates.svelte";
   import UpdatePanel from "./UpdatePanel.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import { ask } from "./dialog.svelte";
+  import { chooseOutputDefault, clearOutputDefault, loadOutputDefault, outputDefault } from "./outputDefault.svelte";
+  import { resetAllSettings } from "./resetSettings";
+  import { diagnostics } from "./diagnostics";
   import DesktopSettings from "./DesktopSettings.svelte";
   import PerformancePanel from "./PerformancePanel.svelte";
   import Onboarding from "./Onboarding.svelte";
   import { showWelcome } from "./welcome.svelte";
-  import { loadPerformance } from "./performance.svelte";
+  import { loadPerformance, performance as performanceState } from "./performance.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import logo from "../../../assets/brand/filewirl-192.png";
@@ -676,6 +679,7 @@
     restoreSettings(initialSettings);
     outputFolder = folder;
     outputMode = mode;
+    if (outputDefault.folder) { outputFolder = outputDefault.folder; outputMode = "folder"; }
     redactStyle = "pixelate";
     redactStrength = 50;
     applyToolDefaults(imageToolId);
@@ -790,6 +794,56 @@
       const list = await invoke<CodecSupport[]>("media_codecs");
       codecs = Array.isArray(list) ? list : [];
     } catch { codecs = []; }
+  }
+  let preferenceNote = $state("");
+  async function changeOutputDefault(change: () => Promise<void>) {
+    preferenceNote = "";
+    try {
+      await change();
+      outputFolder = outputDefault.folder;
+      outputMode = outputFolder ? "folder" : "originals";
+    } catch (e) {
+      preferenceNote = message(e);
+    }
+  }
+  async function clearTemporary() {
+    preferenceNote = "";
+    try {
+      const done = await invoke<{ items: number; bytes: number }>("temporary_clear");
+      preferenceNote = done.items
+        ? `Removed ${done.items} temporary ${done.items === 1 ? "item" : "items"} (${megabytes(done.bytes)}).`
+        : "There was nothing to remove.";
+    } catch (e) {
+      preferenceNote = message(e);
+    }
+  }
+  let diagnosticsText = $state("");
+  async function copyDiagnostics() {
+    preferenceNote = "";
+    diagnosticsText = diagnostics({
+      version: updates.version,
+      system: navigator.userAgent,
+      performance: performanceState.view,
+      scale: interfaceScale,
+      media: writable,
+      codecs,
+    });
+    try {
+      await navigator.clipboard.writeText(diagnosticsText);
+      preferenceNote = "Diagnostics copied. It holds no file names or folders.";
+    } catch {
+      preferenceNote = "Select the text below to copy it.";
+    }
+  }
+  async function resetSettingsToDefaults() {
+    if (!(await ask({ title: "Reset all settings?", body: "Appearance, layout, output folder, performance, notifications and update choices return to their defaults. Studio reloads and lets go of the open files. History, favourites and your files stay.", action: "Reset", danger: true }))) return;
+    preferenceNote = "";
+    try {
+      await resetAllSettings();
+      location.reload();
+    } catch (e) {
+      preferenceNote = message(e);
+    }
   }
   const routes = (list: string[]) => (list.length ? list.join("; ") : "nothing on this computer");
   $effect(() => { if (settings) { void loadSettingsHistory(); void loadWritable(); void loadCodecs(); } });
@@ -1562,6 +1616,7 @@
     const saved = entry.settings as ReturnType<typeof captureSettings> | null;
     if (saved && typeof saved === "object" && "format" in saved)
       restoreSettings({ ...captureSettings(), ...saved, outputFolder: null, watermarkImage: null });
+      if (outputDefault.folder) { outputFolder = outputDefault.folder; outputMode = "folder"; }
     status = saved ? `${entry.title} is ready with the settings you used before.` : `${entry.title} is open.`;
   }
   async function cancel() {
@@ -2061,8 +2116,9 @@
         files = initial.files;
         home = !initial.files.length && !initial.animation && !initial.checksum && !initial.smoke && !initial.drop_smoke && !initial.image_pdf;
         watermarkImage = initial.watermark ?? null;
-        outputFolder = initial.destination ?? null;
-        if (initial.destination) outputMode = "folder";
+        await loadOutputDefault();
+        outputFolder = initial.destination ?? outputDefault.folder;
+        if (outputFolder) outputMode = "folder";
         selectedId = files[0]?.id ?? "";
         if (initial.resize) {
           const value = initial.resize;
@@ -2501,7 +2557,11 @@
               </div></div>
           </section>
           <section class="pref-group" aria-labelledby="pref-output"><h2 id="pref-output">Output</h2>
-            <div class="pref-row"><div><strong>Where new files go</strong><p>Beside the originals, unless you choose a folder in a tool. A name that’s taken gets a number; existing files are never replaced.</p></div></div>
+            <div class="pref-row"><div><strong>Where new files go</strong><p>{outputDefault.folder ? `Studio tools start with the folder “${outputDefault.folder.name}”. Wirl’s quick actions still save beside the originals.` : "Beside the originals, unless you choose a folder here or in a tool."} A name that’s taken gets a number; existing files are never replaced.</p>{#if outputDefault.missing}<p class="pref-note">The saved folder “{outputDefault.missing}” is not there, so files go beside the originals.</p>{/if}</div>
+              <div class="pref-actions">
+                <button class="secondary" disabled={busy||utilityBusy} onclick={()=>changeOutputDefault(chooseOutputDefault)}>Choose folder…</button>
+                {#if outputDefault.folder||outputDefault.missing}<button class="secondary" disabled={busy||utilityBusy} onclick={()=>changeOutputDefault(clearOutputDefault)}>Beside originals</button>{/if}
+              </div></div>
             <div class="pref-row"><div><strong>Originals</strong><p>Every tool writes new files and checks them before saving. Only Rename files can change an original’s name, and only after you confirm.</p></div></div>
           </section>
           <section class="pref-group" aria-labelledby="pref-performance"><h2 id="pref-performance">Performance</h2>
@@ -2538,6 +2598,14 @@
               <button class="secondary" onclick={showWelcome}>Show welcome</button></div>
             <div class="pref-row"><div><strong>About and licences</strong><p>Version, author and the open-source software Filewirl uses.</p></div>
               <button class="secondary" onclick={()=>aboutDialog?.showModal()}>About Filewirl</button></div>
+            <div class="pref-row"><div><strong>Temporary files</strong><p>Removes what an interrupted job left in the system’s temporary folder, once it is an hour old.</p></div>
+              <button class="secondary" disabled={busy||utilityBusy} onclick={clearTemporary}>Clear</button></div>
+            <div class="pref-row"><div><strong>Diagnostics</strong><p>Version, system and encoders, to paste into a bug report. Nothing is sent.</p></div>
+              <button class="secondary" onclick={copyDiagnostics}>Copy</button></div>
+            <div class="pref-row"><div><strong>Reset settings</strong><p>Back to the defaults. History, favourites and your files stay.</p></div>
+              <button class="secondary" disabled={busy||utilityBusy} onclick={resetSettingsToDefaults}>Reset…</button></div>
+            {#if preferenceNote}<p class="pref-note" role="status">{preferenceNote}</p>{/if}
+            {#if diagnosticsText}<textarea readonly rows="6" style="width:100%;box-sizing:border-box" aria-label="Diagnostics text" value={diagnosticsText}></textarea>{/if}
           </section>
         </section>
       </div>
