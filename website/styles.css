@@ -1389,14 +1389,13 @@ h3 {
 }
 .tool-cards {
   display: grid;
-  grid-auto-rows: 1fr;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
   gap: clamp(12px, 1.4vw, 20px);
   margin: 0;
   padding: 0;
   list-style: none;
 }
-/* Cards in one group share a height that fits the longest description, so no text is cut off. */
+/* Every card is the same size: room for a one-line name and a four-line description. */
 .tool-card {
   position: relative;
   display: grid;
@@ -1404,7 +1403,7 @@ h3 {
   grid-template-rows: auto auto 1fr;
   column-gap: 14px;
   row-gap: 4px;
-  min-height: 124px;
+  height: 9rem;
   padding: 16px 18px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -1756,6 +1755,11 @@ pre.command {
   .status-table th:nth-child(2),
   .status-table td:nth-child(2) {
     display: none;
+  }
+}
+@media (max-width: 359px) {
+  .tool-card {
+    height: 11rem;
   }
 }
 @media (min-width: 1500px) {
