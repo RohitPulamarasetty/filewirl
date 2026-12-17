@@ -5,6 +5,7 @@
 | Plan | [PLAN.md](PLAN.md) |
 | Tool inventory before the upgrade (72) | [tool-inventory.md](tool-inventory.md) |
 | Competitor feature gaps | [competitor-gap-analysis.md](competitor-gap-analysis.md) |
+| Deferred tools, re-evaluated | [deferred-tools.md](deferred-tools.md) |
 | New tools | [new-tools.md](new-tools.md), [new-tools-media.md](new-tools-media.md) |
 | Tool verification matrix (81) | [tool-verification-matrix.md](tool-verification-matrix.md) |
 | Settings UI | [settings-ux-audit.md](settings-ux-audit.md) |

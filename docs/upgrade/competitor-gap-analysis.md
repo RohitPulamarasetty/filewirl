@@ -2,6 +2,9 @@
 
 Researched 2026-12-16 (commit `8afaca7`). Companion: [tool-inventory.md](tool-inventory.md).
 
+Update 2026-12-17: Repair, soft subtitles and barcodes were built after this
+analysis; see [deferred-tools.md](deferred-tools.md).
+
 ## How to read this
 
 - Filewirl status was checked by reading code, not by running the tools.
