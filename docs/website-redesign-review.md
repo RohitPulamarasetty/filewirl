@@ -241,3 +241,5 @@ First-frame inspection identified delayed CTA visibility from the old hero fade;
 it is removed while retaining the headline scan. Removed doubled catalogue
 group spacing, enlarged the phone footer signature, and added a narrowly scoped
 keyboard focus correction for the prior WebKit offscreen-link report.
+
+The preceding WebKit dark run timed out on a different guide while waiting for networkidle during the reduced-motion pass. That pass now waits for document load and font readiness, then performs the same animation/visibility probes; the main route audit still checks network and console errors.

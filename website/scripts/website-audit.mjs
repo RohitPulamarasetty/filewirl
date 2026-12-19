@@ -311,7 +311,10 @@ try {
         const rm = await browser.newContext({ viewport: { width, height: heightFor(width) }, reducedMotion: "reduce", colorScheme: theme });
         for (const path of ["/", ...paths.filter((p) => p !== "/"), "/this-page-does-not-exist"]) {
           const page = await rm.newPage();
-          await page.goto(origin + path, { waitUntil: "networkidle" });
+          // This check measures computed motion after the document and font load,
+          // not background request idleness (WebKit occasionally never emits it).
+          await page.goto(origin + path, { waitUntil: "load", timeout: 60_000 });
+          await page.evaluate(() => document.fonts.ready);
           const height = await page.evaluate(() => document.documentElement.scrollHeight);
           for (let y = 0; y < height; y += 600) await page.evaluate((top) => window.scrollTo(0, top), y);
           await page.waitForTimeout(400);
