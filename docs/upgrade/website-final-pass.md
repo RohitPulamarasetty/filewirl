@@ -76,3 +76,7 @@ Static checks are not visual approval. All routes below are included in discover
 | `/faq` | Preserved editorial navigation and sourced content; safe scroll motion, larger jump targets and reading rhythm. | Pass | Pending |
 | `/changelog` | Preserved editorial navigation and sourced content; safe scroll motion, larger jump targets and reading rhythm. | Pass | Pending |
 | `/404` | Stable favicon, early font, unchanged recovery links and no-index. | Pass | Pending |
+
+## Deployed draft preview follow-up
+
+Vercel deployed the draft branch. Chromium at 390px and 1440px opened all 50 routes in both themes: H1, footer and document-width checks passed (a transient Features navigation was repeated successfully). The homepage's initially missing image was the intentionally hidden output thumbnail without a source until a sample operation runs. Representative route families were also checked at 768 and 1024 in both themes. Visual snapshots confirmed the stronger gradient, CSS heat lettering, mobile comparison matrix and 46×46 operation icons; mobile navigation and theme changes worked. At 320px the new workflow comparison CTA overflowed by 13px in both themes; the follow-up CSS allows the label to wrap. A redeploy recheck is required. This is not equivalent to exhaustive screenshot review, full keyboard traversal, paint timings or cross-browser testing.

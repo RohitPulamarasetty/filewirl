@@ -3085,3 +3085,12 @@ h2 .scribble::after {
   .hero .gradient-text { background: none; color: var(--accent); }
   .footer-signature span { background: none; color: var(--heat-mid); -webkit-text-fill-color: currentColor; }
 }
+
+/* Long CTA labels wrap rather than forcing a tiny viewport wider. */
+.section-action > .button {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
