@@ -202,12 +202,17 @@ for (const info of document.querySelectorAll(".preview-info")) {
     tab.setAttribute("aria-controls", panel.id);
     panel.setAttribute("role", "tabpanel");
     panel.setAttribute("aria-labelledby", tab.id);
-    tab.addEventListener("click", () => select(index));
+    tab.addEventListener("click", () => { stopTour(); select(index); });
     tab.addEventListener("keydown", (event) => {
-      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-      if (step === undefined) return;
+      const next = {
+        ArrowRight: (index + 1) % tabs.length,
+        ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1,
+      }[event.key];
+      if (next === undefined) return;
       event.preventDefault();
-      const next = (index + step + tabs.length) % tabs.length;
+      stopTour();
       select(next);
       tabs[next].focus();
     });
@@ -215,61 +220,58 @@ for (const info of document.querySelectorAll(".preview-info")) {
     return tab;
   });
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  let current = 0;
+  let current = -1;
   let fade;
-  const wake = (index) =>
-    panels[index].querySelectorAll("img").forEach((img) => (img.loading = "eager"));
-  const ready = (index) =>
-    Promise.race([
-      panels[index].querySelector("img")?.decode?.().catch(() => {}) ?? Promise.resolve(),
-      new Promise((resolve) => setTimeout(resolve, 600)),
-    ]);
-  // Panels share one grid cell, so switching never moves the page.
-  async function select(next, first = false) {
-    const previous = current;
-    if (!first && next === previous) return;
+  const play = root.querySelector("[data-tour-play]");
+  let timer;
+  const stopTour = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    root.classList.remove("tour-playing");
+    if (play) {
+      play.querySelector("[data-tour-label]").textContent = "Play tour";
+      play.querySelector("[data-tour-symbol]").textContent = "▶";
+    }
+  };
+  const advance = () => {
+    if (current === panels.length - 1) return stopTour();
+    select(current + 1);
+    timer = setTimeout(advance, 4200);
+  };
+  if (play) {
+    play.hidden = false;
+    play.addEventListener("click", () => {
+      if (timer) return stopTour();
+      select(0);
+      root.classList.add("tour-playing");
+      play.querySelector("[data-tour-label]").textContent = "Pause tour";
+      play.querySelector("[data-tour-symbol]").textContent = "Ⅱ";
+      timer = setTimeout(advance, 4200);
+    });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) stopTour(); });
+  }
+
+  function select(next) {
+    if (next === current) return;
+    const first = current === -1;
     current = next;
+    root.dataset.tourStep = String(next);
     fade?.cancel();
     tabs.forEach((tab, index) => {
       tab.setAttribute("aria-selected", String(index === next));
       tab.tabIndex = index === next ? 0 : -1;
+      panels[index].hidden = index !== next;
     });
-    wake(next);
-    panels[next].hidden = false;
-    if (first || reduced.matches) {
-      panels.forEach((panel, index) => (panel.hidden = index !== next));
-      return;
-    }
-    panels[next].style.zIndex = "2";
-    panels[previous].style.zIndex = "1";
-    panels.forEach((panel, index) => {
-      if (index !== next && index !== previous) panel.hidden = true;
-    });
-    panels[next].style.opacity = "0";
-    await ready(next);
-    if (current !== next) return;
-    panels[next].style.opacity = "";
-    const easing = "cubic-bezier(.2,.8,.2,1)";
-    const out = panels[previous].animate(
-      [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(.985) translateY(-6px)" }],
-      { duration: 380, easing, fill: "forwards" },
-    );
-    fade = panels[next].animate(
-      [{ opacity: 0, transform: "scale(1.02) translateY(12px)", filter: "blur(5px)" }, { opacity: 1, transform: "scale(1) translateY(0)", filter: "blur(0)" }],
-      { duration: 520, easing },
-    );
-    try {
-      await fade.finished;
-    } catch {
-      out.cancel();
-      return;
-    }
-    out.cancel();
-    if (current === next) panels[previous].hidden = true;
-    panels[next].style.zIndex = "";
+    panels[next].querySelectorAll("img").forEach((img) => (img.loading = "eager"));
+    if (!first && !reduced.matches)
+      fade = panels[next].animate(
+        [{ opacity: 0.35 }, { opacity: 1 }],
+        { duration: 160, easing: "ease-out" },
+      );
   }
+  reduced.addEventListener("change", () => fade?.cancel());
   list.hidden = false;
-  select(0, true);
+  select(0);
 })();
 
 // ── GitHub stars and downloads: a same-origin file refreshed by a scheduled workflow
@@ -300,23 +302,3 @@ for (const info of document.querySelectorAll(".preview-info")) {
     .catch(() => {});
 })();
 
-// ── Hero screenshot grows into its full width over the first screenful of scrolling.
-(() => {
-  const showcase = document.querySelector("[data-showcase]");
-  if (!showcase || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  let queued = false;
-  const update = () => {
-    queued = false;
-    const progress = Math.min(1, Math.max(0, scrollY / (innerHeight * 0.55)));
-    showcase.style.setProperty("--expand", progress.toFixed(3));
-  };
-  const queue = () => {
-    if (!queued) {
-      queued = true;
-      requestAnimationFrame(update);
-    }
-  };
-  addEventListener("scroll", queue, { passive: true });
-  addEventListener("resize", queue, { passive: true });
-  update();
-})();

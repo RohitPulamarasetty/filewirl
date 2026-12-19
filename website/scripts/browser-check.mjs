@@ -374,8 +374,8 @@ try {
   // is the app's own description of the tool.
   const card = page.locator('.tool-card[data-tool="convert"]');
   assert.equal(await card.getAttribute("title"), catalogue.studio_tools.find((t) => t.id === "convert").description);
-  const heights = await page.locator(".tool-card").evaluateAll((els) => new Set(els.filter((e) => e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().height))).size);
-  assert.equal(heights, 1, "Tool cards should share one height");
+  const cardsFit = await page.locator(".tool-card").evaluateAll((els) => els.filter((e) => e.offsetParent).every((e) => e.scrollHeight <= e.clientHeight + 2 && e.scrollWidth <= e.clientWidth + 2));
+  assert(cardsFit, "Compact tool cards must not clip their content");
   assert.equal(await page.locator(".tool-card .tool-operation-icon svg").count(), cards);
   checks.push(
     "Tool search, availability intersection, empty/reset, linked categories and icon cards",
@@ -588,7 +588,21 @@ try {
   await page.locator("#panel-home").waitFor({ state: "hidden" });
   await tab.press("ArrowRight");
   assert.equal(await page.getByRole("tab", { name: "Home" }).getAttribute("aria-selected"), "true");
-  checks.push("Studio screenshot tabs switch panels by click and keyboard");
+  const homeTab = page.getByRole("tab", { name: "Home" });
+  await homeTab.press("End");
+  await tab.press("Home");
+  await homeTab.press("ArrowRight");
+  await page.getByRole("tab", { name: "Convert images" }).press("End");
+  assert.equal(await page.locator(".showcase-panel:not([hidden])").count(), 1);
+  assert.equal(await tab.getAttribute("aria-selected"), "true");
+  assert.equal(await tab.evaluate((button) => button === document.activeElement), true);
+  const play = page.locator("[data-tour-play]");
+  await play.click();
+  assert.match(await play.innerText(), /Pause tour/);
+  await page.waitForFunction(() => document.querySelector("[data-showcase]").dataset.tourStep === "1", null, { timeout: 7000 });
+  await play.click();
+  assert.match(await play.innerText(), /Play tour/);
+  checks.push("Studio screenshot tabs switch by mouse and keyboard; guided tour can play and pause");
   await context.close();
   // Installer selection is exercised with download responses, without publishing fixtures.
   for (const [platformId, platformName, extension] of [

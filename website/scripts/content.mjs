@@ -14,14 +14,14 @@ const inline = (text) =>
   escape(text).replace(/\[([^\]]+)\]\(((?:\/|https:\/\/)[^)\s]*)\)/g, (_, label, href) =>
     href.startsWith("/") ? `<a href="${href}">${label}</a>` : `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`);
 
-const FORMATS = { jpeg: "JPG", webp: "WebP", jxl: "JPEG XL", jp2: "JPEG 2000", heic: "HEIC (macOS)", alac: "Apple Lossless", any_regular_file: "any file" };
+const FORMATS = { jpeg: "JPG", webp: "WebP", jxl: "JPEG XL", jp2: "JPEG 2000", alac: "Apple Lossless", any_regular_file: "any file" };
 
-function formatTable(catalogue) {
-  // From 1.0.0 HEIC no longer needs a Mac.
-  const mac = FORMATS.heic; // Published 0.7.0: native macOS decoding and encoding.
+function formatTable(catalogue, capabilities) {
+  const heicPlatforms = capabilities.imageFormats.heic;
+  const heicLabel = heicPlatforms.length === 3 ? "HEIC" : `HEIC (${heicPlatforms.join(", ")} only)`;
   const inputs = new Map(catalogue.studio_tools.map((t) => [t.id, t.input_formats]));
   const rows = catalogue.categories.map((category) => {
-    const formats = [...new Set(category.tools.flatMap((t) => inputs.get(t.id)))].map((f) => (f === "heic" ? mac : FORMATS[f]) ?? f.toUpperCase());
+    const formats = [...new Set(category.tools.flatMap((t) => inputs.get(t.id)))].map((f) => (f === "heic" ? heicLabel : FORMATS[f]) ?? f.toUpperCase());
     return [`<a href="/features?category=${category.id}">${escape(category.name)}</a>`, String(category.tools.length), escape(formats.join(", "))];
   });
   return table(["Category", "Tools", "Opens"], rows);
@@ -41,13 +41,13 @@ function table(head, rows) {
           </table></div>`;
 }
 
-function section(s, index, catalogue, releasePage = false) {
+function section(s, index, catalogue, capabilities, releasePage = false) {
   const parts = [];
   for (const p of s.paragraphs ?? []) parts.push(`<p>${inline(p)}</p>`);
   if (s.steps) parts.push(`<ol class="steps">${s.steps.map((x) => `<li>${inline(x)}</li>`).join("")}</ol>`);
   if (s.list) parts.push(`<ul>${s.list.map((x) => `<li>${inline(x)}</li>`).join("")}</ul>`);
   if (s.table) parts.push(table(s.table.head, s.table.rows.map((r) => r.map(inline))));
-  if (s.formats) parts.push(formatTable(catalogue));
+  if (s.formats) parts.push(formatTable(catalogue, capabilities));
   if (s.faq) parts.push(`<div class="faq-list">${s.faq.map(([q, a]) => `<details><summary>${escape(q)}</summary><p>${inline(a)}</p></details>`).join("")}</div>`);
   if (s.cards) parts.push(`<ul class="compare-list">${s.cards.map(([href, name, text]) => `<li><a href="${escape(href)}">${escape(name)}</a><p>${escape(text)}</p></li>`).join("")}</ul>`);
   if (s.links) parts.push(`<ul>${s.links.map(([label, href]) => `<li>${inline(`[${label}](${href})`)}</li>`).join("")}</ul>`);
@@ -59,7 +59,7 @@ function section(s, index, catalogue, releasePage = false) {
       </section>`;
 }
 
-function render(page, shell, catalogue) {
+function render(page, shell, catalogue, capabilities) {
   const contents = page.sections.map((s, i) => `<li><a href="#s${i}">${escape(s.heading)}</a></li>`).join("");
   const releasePage = page.slug === "changelog";
   const trail = [`<a href="/">Filewirl</a>`, ...(page.parent ? [`<a href="${page.parent[1]}">${escape(page.parent[0])}</a>`] : []), `<span aria-current="page">${escape(page.link)}</span>`];
@@ -94,12 +94,12 @@ ${shell.header.replace(new RegExp(`(<a href="/${page.slug}")`), '$1 aria-current
           <div class="article-shortcuts"><a href="/features#guides">Browse task guides</a><a href="/download">Get Filewirl</a></div>
         </nav>
         <div class="editorial-body">
-${page.sections.map((s, i) => section(s, i, catalogue, releasePage)).join("\n")}
+${page.sections.map((s, i) => section(s, i, catalogue, capabilities)).join("\n")}
         </div>
       </div>
       <section class="section content-section" aria-label="Get Filewirl">
         <div class="wrap-wide">
-          <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <a class="button button-ghost" href="/features">See every tool</a></p>
+          <div class="cta cta-compact"><h2>Your next file task starts here.</h2><p>Free, open-source desktop tools. No file uploads.</p><div class="hero-actions"><a class="button button-primary" href="/download">Download Filewirl</a><a class="button button-ghost action-arrow" href="/features">Explore every tool</a></div></div>
         </div>
       </section>
     </main>
@@ -114,10 +114,15 @@ export async function writeContentPages(source, output, origin) {
   const catalogue = JSON.parse(await readFile(resolve(source, "features.json"), "utf8"));
   const version = downloads.platforms.flatMap((p) => p.artifacts).find((a) => a.verified === true)?.version;
   if (!version) throw Error("downloads.json has no verified release to name.");
+  const releaseCapabilities = JSON.parse(await readFile(resolve(source, "release-capabilities.json"), "utf8"));
+  const capabilities = releaseCapabilities[version];
+  if (!capabilities || !Array.isArray(capabilities.imageFormats?.heic) || !capabilities.imageFormats.heic.length) {
+    throw Error(`Release ${version} needs verified HEIC platform support in release-capabilities.json.`);
+  }
   const raw = await readFile(resolve(source, "pages.json"), "utf8");
   const { pages } = JSON.parse(raw.replaceAll("{version}", version).replaceAll("{toolCount}", String(catalogue.studio_tools.length)));
   const shell = await readShell(source);
-  for (const page of pages) await writeFile(resolve(output, `${page.slug}.html`), render(page, shell, catalogue));
+  for (const page of pages) await writeFile(resolve(output, `${page.slug}.html`), render(page, shell, catalogue, capabilities));
   const notes = resolve(output, "llms.txt");
   const marker = /(<!-- pages:start -->)[\s\S]*?(<!-- pages:end -->)/;
   const links = pages.map((p) => `- [${p.link}](${origin}/${p.slug}): ${p.description}`).join("\n");

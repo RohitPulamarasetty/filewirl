@@ -156,3 +156,32 @@ real GA4 traffic and current production app screenshot captures remain outside
 the evidence obtained here. Existing screenshots are genuine 0.3.0 captures,
 now explicitly labeled as an earlier preview. Keep the PR in draft until
 rendered verification and any necessary fixes are complete.
+
+## Visual revision after review
+
+The second pass uses a split homepage composition and an explicit, user-controlled
+three-scene tour using existing genuine screenshots. It does not autoplay or
+download video, pauses on tab selection or when the document is hidden, and
+respects reduced motion. The capture is clearly labelled an earlier preview.
+The website-only light palette combines warm paper, ink-blue typography and
+cool indigo accents; dark uses deep ocean navy, blue highlights and distinct
+surfaces. The official logo is unchanged. The footer has four short navigation
+groups, a large typeset brand signature, and a theme-specific gradient. All
+generated content pages have a centered, complete download panel. Feature
+cards use compact content-driven rows instead of fixed tall boxes. The FAQ
+action is centered outside its grid, and comparison navigation uses arrows.
+Inline prose links retain their accessible visual treatment.
+
+### Product video plan (not a recording yet)
+
+Capture **the actual published 0.7.0 desktop build**, with synthetic sample
+files, in both themes. No unreleased UI, private files or mock output.
+Storyboard (~24 seconds): 0–4s open Wirl with a sample PNG; 4–9s choose
+Convert; 9–13s show the new output alongside its original; 13–19s open
+Studio, search for a task and add multiple files; 19–24s show the result and
+a final Filewirl title. Use readable on-screen labels and a textual transcript.
+Encode silent H.264 MP4 and WebM at 720p/24fps, with an optimized WebP
+poster; aim for under 2 MB per theme, no autoplay, preload=none, captions
+if narration is added, and native controls. Keep the real screenshot tour
+as no-video fallback. Capture and verify on an installed release before
+publishing any moving footage; the website does not advertise a fake video.
