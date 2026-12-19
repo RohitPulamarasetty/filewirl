@@ -114,6 +114,7 @@ try {
         );
         await capture(page, `${theme}-${width}-${document}`);
         if(document==='index.html'){
+          assert(await page.locator(".local-table thead th:nth-child(2)").evaluate(e => getComputedStyle(e).backgroundColor === "rgba(0, 0, 0, 0)" && getComputedStyle(e).boxShadow === "none"), "Comparison heading stays neutral");
           const image=page.locator('.screen img').filter({visible:true}).first();
           await image.scrollIntoViewIfNeeded();
           await image.evaluate(el=>el.decode());
@@ -386,6 +387,8 @@ try {
     const heading = link.querySelector("h3").getBoundingClientRect();
     return heading.left - icon.right >= 8;
   })), "Linked card headings need space after their icons");
+  assert(await page.locator(".tool-group-heading").first().evaluate(e => getComputedStyle(e).borderBottomWidth === "0px"), "Category heading should have no divider");
+  assert(await card.evaluate(e => parseFloat(getComputedStyle(e).minHeight) <= 106), "Tool cards should stay compact");
   const cardsFit = await page.locator(".tool-card").evaluateAll((els) => els.filter((e) => e.offsetParent).every((e) => e.scrollHeight <= e.clientHeight + 2 && e.scrollWidth <= e.clientWidth + 2));
   assert(cardsFit, "Compact tool cards must not clip their content");
   assert.equal(await page.locator(".tool-card .tool-operation-icon svg").count(), cards);
