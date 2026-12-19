@@ -202,7 +202,7 @@ for (const info of document.querySelectorAll(".preview-info")) {
     tab.setAttribute("aria-controls", panel.id);
     panel.setAttribute("role", "tabpanel");
     panel.setAttribute("aria-labelledby", tab.id);
-    tab.addEventListener("click", () => { stopTour(); select(index); });
+    tab.addEventListener("click", () => { select(index); schedule(); });
     tab.addEventListener("keydown", (event) => {
       const next = {
         ArrowRight: (index + 1) % tabs.length,
@@ -212,8 +212,8 @@ for (const info of document.querySelectorAll(".preview-info")) {
       }[event.key];
       if (next === undefined) return;
       event.preventDefault();
-      stopTour();
       select(next);
+      schedule();
       tabs[next].focus();
     });
     list.append(tab);
@@ -222,40 +222,40 @@ for (const info of document.querySelectorAll(".preview-info")) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let current = -1;
   let fade;
-  const play = root.querySelector("[data-tour-play]");
-  let timer;
-  const stopTour = () => {
+  const pause = root.querySelector("[data-slide-pause]");
+  let timer, visible = false, hovering = false, focused = false, paused = false;
+  function schedule() {
     clearTimeout(timer);
-    timer = undefined;
-    root.classList.remove("tour-playing");
-    if (play) {
-      play.querySelector("[data-tour-label]").textContent = "Play tour";
-      play.querySelector("[data-tour-symbol]").textContent = "▶";
-    }
-  };
-  const advance = () => {
-    if (current === panels.length - 1) return stopTour();
-    select(current + 1);
-    timer = setTimeout(advance, 4200);
-  };
-  if (play) {
-    play.hidden = false;
-    play.addEventListener("click", () => {
-      if (timer) return stopTour();
-      select(0);
-      root.classList.add("tour-playing");
-      play.querySelector("[data-tour-label]").textContent = "Pause tour";
-      play.querySelector("[data-tour-symbol]").textContent = "Ⅱ";
-      timer = setTimeout(advance, 4200);
-    });
-    document.addEventListener("visibilitychange", () => { if (document.hidden) stopTour(); });
+    if (!visible || hovering || focused || paused || reduced.matches || document.hidden) return;
+    timer = setTimeout(() => { select((current + 1) % panels.length); schedule(); }, 2000);
   }
-
+  if (pause) {
+    pause.hidden = reduced.matches;
+    pause.addEventListener("click", () => {
+      paused = !paused;
+      pause.textContent = paused ? "Resume" : "Pause";
+      pause.setAttribute("aria-label", paused ? "Resume screenshot rotation" : "Pause screenshot rotation");
+      schedule();
+    });
+  }
+  root.addEventListener("pointerenter", () => { hovering = true; schedule(); });
+  root.addEventListener("pointerleave", () => { hovering = false; schedule(); });
+  root.addEventListener("focusin", () => { focused = true; schedule(); });
+  root.addEventListener("focusout", e => { focused = root.contains(e.relatedTarget); schedule(); });
+  document.addEventListener("visibilitychange", schedule);
+  reduced.addEventListener("change", () => { if (pause) pause.hidden = reduced.matches; schedule(); });
+  if ("IntersectionObserver" in window) {
+    const observer = new IntersectionObserver(entries => {
+      visible = entries.some(e => e.isIntersecting && e.intersectionRatio >= .2);
+      schedule();
+    }, {threshold: [.2]});
+    observer.observe(root);
+  }
   function select(next) {
     if (next === current) return;
     const first = current === -1;
     current = next;
-    root.dataset.tourStep = String(next);
+    root.dataset.slide = String(next);
     fade?.cancel();
     tabs.forEach((tab, index) => {
       tab.setAttribute("aria-selected", String(index === next));
@@ -272,6 +272,7 @@ for (const info of document.querySelectorAll(".preview-info")) {
   reduced.addEventListener("change", () => fade?.cancel());
   list.hidden = false;
   select(0);
+  schedule();
 })();
 
 // ── GitHub stars and downloads: a same-origin file refreshed by a scheduled workflow
@@ -300,4 +301,25 @@ for (const info of document.querySelectorAll(".preview-info")) {
       }
     })
     .catch(() => {});
+})();
+
+// ── Hero screenshot grows into its full width over the first screenful of scrolling.
+(() => {
+  const showcase = document.querySelector("[data-showcase]");
+  if (!showcase || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  let queued = false;
+  const update = () => {
+    queued = false;
+    const progress = Math.min(1, Math.max(0, scrollY / (innerHeight * 0.55)));
+    showcase.style.setProperty("--expand", progress.toFixed(3));
+  };
+  const queue = () => {
+    if (!queued) {
+      queued = true;
+      requestAnimationFrame(update);
+    }
+  };
+  addEventListener("scroll", queue, { passive: true });
+  addEventListener("resize", queue, { passive: true });
+  update();
 })();

@@ -198,3 +198,18 @@ require revalidation so a cached stylesheet from an earlier deployment cannot
 mask a new visual revision indefinitely. The full cross-browser CI remains a
 merge gate. Local working-copy changes were applied without touching desktop
 code or overwriting unrelated local analytics work.
+
+## Owner-directed visual adjustment
+
+The owner preferred the earlier centered, large headline, original Mona Sans
+typography scale, graphite/iris palettes and scroll-enlarging product visuals.
+These are restored. The guided-tour frame and playback UI are removed. The
+existing screenshot tabs advance every two seconds only when the showcase
+is visible; hover, keyboard focus, hidden document, reduced motion and an
+explicit accessible pause control stop rotation. The three screenshots remain
+labelled earlier preview captures. The compact catalogue, centered end CTAs,
+modern gradient wordmark footer, and comparison/guide/editorial improvements
+remain. Tablet table rows become labeled blocks and the Wirl demo now requests
+only the selected sample output rather than preloading all full-size outputs.
+The earlier visual revision notes describe superseded design choices, not the
+current design.

@@ -596,13 +596,17 @@ try {
   assert.equal(await page.locator(".showcase-panel:not([hidden])").count(), 1);
   assert.equal(await tab.getAttribute("aria-selected"), "true");
   assert.equal(await tab.evaluate((button) => button === document.activeElement), true);
-  const play = page.locator("[data-tour-play]");
-  await play.click();
-  assert.match(await play.innerText(), /Pause tour/);
-  await page.waitForFunction(() => document.querySelector("[data-showcase]").dataset.tourStep === "1", null, { timeout: 7000 });
-  await play.click();
-  assert.match(await play.innerText(), /Play tour/);
-  checks.push("Studio screenshot tabs switch by mouse and keyboard; guided tour can play and pause");
+  const pause = page.locator("[data-slide-pause]");
+  if (await pause.isVisible()) {
+    await pause.click();
+    assert.equal(await pause.getAttribute("aria-label"), "Resume screenshot rotation");
+    const selected = await page.locator("[data-showcase]").getAttribute("data-slide");
+    await page.waitForTimeout(2300);
+    assert.equal(await page.locator("[data-showcase]").getAttribute("data-slide"), selected);
+    await pause.click();
+    assert.equal(await pause.getAttribute("aria-label"), "Pause screenshot rotation");
+  }
+  checks.push("Studio screenshot tabs and pause control work by mouse and keyboard");
   await context.close();
   // Installer selection is exercised with download responses, without publishing fixtures.
   for (const [platformId, platformName, extension] of [

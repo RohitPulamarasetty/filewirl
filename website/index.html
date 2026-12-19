@@ -70,10 +70,10 @@
     </header>
     <main id="main">
       <section class="hero" id="top" aria-labelledby="hero-title">
-        <div class="wrap-wide hero-composition">
+        <div class="wrap-wide">
           <div class="hero-copy">
             <a class="status-pill" href="https://github.com/RohitPulamarasetty/filewirl" target="_blank" rel="noopener noreferrer" style="--i:0" data-status-pill><b>Open source</b><span class="pill-text"><svg class="pill-star" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.8 6.3.7-4.7 4.3 1.3 6.2L12 17l-5.6 3 1.3-6.2L3 9.5l6.3-.7L12 3Z"/></svg><span data-star-label>Star on GitHub</span><span class="pill-sep" aria-hidden="true" data-count-sep hidden></span><svg class="pill-download" viewBox="0 0 24 24" aria-hidden="true" data-count-icon hidden><path d="M12 4v10m-4-4 4 4 4-4M5 19h14"/></svg><span data-count-downloads hidden></span></span></a>
-            <h1 id="hero-title" style="--i:1">All your file tools.<br> <span class="gradient-text">On your computer.</span></h1>
+            <h1 id="hero-title" style="--i:1">All your file tools.<br><span class="gradient-text">On your computer.</span></h1>
             <p class="lede" style="--i:2">Convert, compress and edit images, PDFs, documents, spreadsheets, archives, audio and video on your own computer. Work offline, without uploading files. New copies are the default.</p>
             <div class="hero-actions" style="--i:3">
               <a class="button button-primary" href="/download" data-download><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg><span data-download-label>Download Filewirl</span></a>
@@ -87,18 +87,19 @@
           </div>
           <div class="hero-stage">
             <div class="showcase" data-showcase>
-            <div class="tour-heading"><div><strong>Studio in action</strong><p class="capture-note">Guided tour · earlier published preview</p></div><button class="tour-play button button-ghost button-small" type="button" data-tour-play hidden><span aria-hidden="true" data-tour-symbol>▶</span><span data-tour-label>Play tour</span></button></div>
-            <div class="tabs" role="tablist" aria-label="Studio screens" hidden>
+            <p class="capture-note">Studio shown in an earlier published preview.</p>
+            <div class="showcase-controls">
+              <div class="tabs" role="tablist" aria-label="Studio screens" hidden></div>
+              <button type="button" class="slide-pause button button-ghost button-small" aria-label="Pause screenshot rotation" data-slide-pause hidden>Pause</button>
             </div>
-            <div class="tour-progress" aria-hidden="true"><i></i><i></i><i></i></div>
             <div class="showcase-panels">
               <div class="showcase-panel" id="panel-home" data-title="Home">
                 <figure class="screen" role="group" aria-label="Studio screenshot from an earlier published preview">
             <div class="screen-bar" aria-hidden="true"><i></i><i></i><i></i><span>Home</span></div>
             <picture>
-              <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-home-dark-960.webp 960w, assets/shots/studio-home-dark-1600.webp 1600w, assets/shots/studio-home-dark.webp 3080w" sizes="(min-width: 1050px) 54vw, (min-width: 700px) 84vw, 92vw" />
-              <source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-home-light-960.webp 960w, assets/shots/studio-home-light-1600.webp 1600w, assets/shots/studio-home-light.webp 3080w" sizes="(min-width: 1050px) 54vw, (min-width: 700px) 84vw, 92vw" />
-              <img src="assets/shots/studio-home-light.webp" srcset="assets/shots/studio-home-light-960.webp 960w, assets/shots/studio-home-light-1600.webp 1600w, assets/shots/studio-home-light.webp 3080w" sizes="(min-width: 1050px) 54vw, (min-width: 700px) 84vw, 92vw" width="3080" height="1672" fetchpriority="high" decoding="async" alt="Studio Home with a task search box, a drop area and the file categories." />
+              <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-home-dark-960.webp 960w, assets/shots/studio-home-dark-1600.webp 1600w, assets/shots/studio-home-dark.webp 3080w" sizes="(min-width: 1500px) 1360px, 92vw" />
+              <source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-home-light-960.webp 960w, assets/shots/studio-home-light-1600.webp 1600w, assets/shots/studio-home-light.webp 3080w" sizes="(min-width: 1500px) 1360px, 92vw" />
+              <img src="assets/shots/studio-home-light.webp" srcset="assets/shots/studio-home-light-960.webp 960w, assets/shots/studio-home-light-1600.webp 1600w, assets/shots/studio-home-light.webp 3080w" sizes="(min-width: 1500px) 1360px, 92vw" width="3080" height="1672" fetchpriority="high" decoding="async" alt="Studio Home with a task search box, a drop area and the file categories." />
             </picture>
           </figure>
                 <p class="showcase-caption"><strong>Home</strong><span>Search for a task in everyday words, or drop files and see what can be done with them.</span></p>
@@ -107,9 +108,9 @@
                 <figure class="screen" role="group" aria-label="Studio screenshot from an earlier published preview">
             <div class="screen-bar" aria-hidden="true"><i></i><i></i><i></i><span>Convert images</span></div>
             <picture>
-              <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-editor-dark-960.webp 960w, assets/shots/studio-editor-dark-1600.webp 1600w, assets/shots/studio-editor-dark.webp 3080w" sizes="(min-width: 1050px) 54vw, (min-width: 700px) 84vw, 92vw" />
-              <source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-editor-light-960.webp 960w, assets/shots/studio-editor-light-1600.webp 1600w, assets/shots/studio-editor-light.webp 3080w" sizes="(min-width: 1050px) 54vw, (min-width: 700px) 84vw, 92vw" />
-              <img src="assets/shots/studio-editor-light.webp" srcset="assets/shots/studio-editor-light-960.webp 960w, assets/shots/studio-editor-light-1600.webp 1600w, assets/shots/studio-editor-light.webp 3080w" sizes="(min-width: 1050px) 54vw, (min-width: 700px) 84vw, 92vw" width="3080" height="1672" loading="lazy" decoding="async" alt="Convert images in Studio: two images with a preview and output format settings." />
+              <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-editor-dark-960.webp 960w, assets/shots/studio-editor-dark-1600.webp 1600w, assets/shots/studio-editor-dark.webp 3080w" sizes="(min-width: 1500px) 1360px, 92vw" />
+              <source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-editor-light-960.webp 960w, assets/shots/studio-editor-light-1600.webp 1600w, assets/shots/studio-editor-light.webp 3080w" sizes="(min-width: 1500px) 1360px, 92vw" />
+              <img src="assets/shots/studio-editor-light.webp" srcset="assets/shots/studio-editor-light-960.webp 960w, assets/shots/studio-editor-light-1600.webp 1600w, assets/shots/studio-editor-light.webp 3080w" sizes="(min-width: 1500px) 1360px, 92vw" width="3080" height="1672" loading="lazy" decoding="async" alt="Convert images in Studio: two images with a preview and output format settings." />
             </picture>
           </figure>
                 <p class="showcase-caption"><strong>Convert images</strong><span>Preview the result, compare sizes and work through whole batches before saving.</span></p>
@@ -118,9 +119,9 @@
                 <figure class="screen" role="group" aria-label="Studio screenshot from an earlier published preview">
             <div class="screen-bar" aria-hidden="true"><i></i><i></i><i></i><span>Search</span></div>
             <picture>
-              <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-search-dark-960.webp 960w, assets/shots/studio-search-dark-1600.webp 1600w, assets/shots/studio-search-dark.webp 3080w" sizes="(min-width: 1050px) 54vw, (min-width: 700px) 84vw, 92vw" />
-              <source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-search-light-960.webp 960w, assets/shots/studio-search-light-1600.webp 1600w, assets/shots/studio-search-light.webp 3080w" sizes="(min-width: 1050px) 54vw, (min-width: 700px) 84vw, 92vw" />
-              <img src="assets/shots/studio-search-light.webp" srcset="assets/shots/studio-search-light-960.webp 960w, assets/shots/studio-search-light-1600.webp 1600w, assets/shots/studio-search-light.webp 3080w" sizes="(min-width: 1050px) 54vw, (min-width: 700px) 84vw, 92vw" width="3080" height="1672" loading="lazy" decoding="async" alt="Studio task search suggesting tools for the words “png to jpg”." />
+              <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-search-dark-960.webp 960w, assets/shots/studio-search-dark-1600.webp 1600w, assets/shots/studio-search-dark.webp 3080w" sizes="(min-width: 1500px) 1360px, 92vw" />
+              <source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-search-light-960.webp 960w, assets/shots/studio-search-light-1600.webp 1600w, assets/shots/studio-search-light.webp 3080w" sizes="(min-width: 1500px) 1360px, 92vw" />
+              <img src="assets/shots/studio-search-light.webp" srcset="assets/shots/studio-search-light-960.webp 960w, assets/shots/studio-search-light-1600.webp 1600w, assets/shots/studio-search-light.webp 3080w" sizes="(min-width: 1500px) 1360px, 92vw" width="3080" height="1672" loading="lazy" decoding="async" alt="Studio task search suggesting tools for the words “png to jpg”." />
             </picture>
           </figure>
                 <p class="showcase-caption"><strong>Search</strong><span>Plain-language task search runs on your computer and suggests the matching tool.</span></p>
