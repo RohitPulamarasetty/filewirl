@@ -72,7 +72,8 @@ function editorialVisual(page) {
     <figcaption>Studio · earlier published preview (v0.3.0)</figcaption></figure>`;
   if (page.slug === "faq") return `<div class="hero-visual faq-visual" aria-hidden="true"><div class="answer-bubble question-bubble">?</div><div class="answer-bubble reply-bubble">✓</div><span class="answer-line"></span><span class="answer-line"></span></div>`;
   if (page.slug === "changelog") return `<div class="hero-visual history-visual" aria-hidden="true"><div class="history-track">${page.sections.filter(s => s.heading.startsWith("Version ")).slice(0, 2).map(s => `<span class="history-node">${escape(s.heading.split(",")[0])}</span>`).join("")}</div><img src="/assets/filewirl-96.png" width="72" height="72" alt="" /></div>`;
-  return `<div class="hero-visual compare-visual" aria-hidden="true"><div class="compare-path local-path"><span class="visual-file">File</span><span class="path-arrow">→</span><span class="visual-computer"><img src="/assets/filewirl-96.png" width="40" height="40" alt="" />Local</span></div><div class="compare-path hosted-path"><span class="visual-file">File</span><span class="path-arrow">→</span><span class="visual-cloud">Hosted</span></div></div>`;
+  const desktopAlternative = ["filewirl-vs-pdf24", "offline-file-converters"].includes(page.slug);
+  return `<div class="hero-visual compare-visual" aria-hidden="true"><div class="compare-path local-path"><span class="visual-file">File</span><span class="path-arrow">→</span><span class="visual-computer"><img src="/assets/filewirl-96.png" width="40" height="40" alt="" />Local</span></div><div class="compare-path hosted-path"><span class="visual-file">File</span><span class="path-arrow">→</span><span class="visual-cloud">${desktopAlternative ? "Desktop" : "Hosted"}</span></div></div>`;
 }
 
 function render(page, shell, catalogue, capabilities) {

@@ -116,9 +116,12 @@ for (const [name, handler] of Object.entries({
   "fractions": (r) => r.fulfill(json({ stars: 1.5, downloads: 2.5 })),
 })) {
   await run(`github-stats.json ${name}`, "github-stats.json", handler, async (page) => {
-    const body = await text(page);
-    assert(!/-5|1e\+?12|NaN|undefined|many|lots|Infinity/.test(body.replace(/\d{3}[a-f0-9]{8,}/g, "")), `${name}: bad value shown`);
-    assert(!/(1T|1000B|1,000,000,000,000)/.test(body), `${name}: absurd count shown`);
+    // Inspect the actual counters, not editorial copy. Invalid data must leave
+    // the default star CTA and the downloads counter hidden and empty.
+    assert.equal(await page.locator("[data-star-label]").innerText(), "Star on GitHub", `${name}: invalid star count shown`);
+    const downloads = page.locator("[data-count-downloads]");
+    assert.equal(await downloads.textContent(), "", `${name}: invalid download count shown`);
+    assert.equal(await downloads.isVisible(), false, `${name}: empty download counter visible`);
   }, "/");
 }
 // Unknown paths: branded 404 page, status 404, no index, nothing broken.
