@@ -77,7 +77,8 @@
       builds.append(row);
     });
     if (ordered.length && platform.quick) {
-      const quick = el("div", "quick-install");
+      const quick = el("details", "quick-install");
+      quick.append(el("summary", "", "Optional: install from the terminal"));
       const code = el("code", "", platform.quick.command);
       // Long commands scroll, so the keyboard must be able to reach them.
       code.tabIndex = 0;
@@ -96,11 +97,7 @@
         }
         setTimeout(() => (copy.textContent = "Copy"), 2000);
       });
-      quick.append(
-        el("b", "", platform.quick.heading),
-        el("p", "", platform.quick.text),
-        Object.assign(el("div", "quick-command"), {}),
-      );
+      quick.append(el("p", "", platform.quick.text), el("div", "quick-command"));
       quick.lastChild.append(code, copy);
       builds.append(quick);
     }

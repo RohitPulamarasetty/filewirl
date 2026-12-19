@@ -18,7 +18,8 @@
           "status": "source",
           "icon": "convert",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-convert\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#5b5bf0\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-convert)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5.5\" y=\"6\" width=\"6\" height=\"7.5\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".35\" stroke=\"none\" /> <rect x=\"12.5\" y=\"10.5\" width=\"6\" height=\"7.5\" rx=\"1.4\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M13.5 6.2h2.2a1.8 1.8 0 0 1 1.8 1.8v.6m0 0-1.3-1.2m1.3 1.2 1.2-1.2\" /> <path d=\"M10.5 17.8H8.3a1.8 1.8 0 0 1-1.8-1.8v-.6m0 0 1.3 1.2m-1.3-1.2-1.2 1.2\" /></g></svg>",
-          "short": "Save images in another format. HEIC needs macOS."
+          "short": "Save images in another format. HEIC needs macOS.",
+          "guide": "convert-images"
         },
         {
           "id": "compress",
@@ -27,7 +28,8 @@
           "status": "source",
           "icon": "compress",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-compress\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0f9f6e\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-compress)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9.4\" y=\"9.4\" width=\"5.2\" height=\"5.2\" rx=\"1.2\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m5.5 5.5 2.6 2.6m0-2.4v2.4H5.7M18.5 5.5l-2.6 2.6m0-2.4v2.4h2.4M5.5 18.5l2.6-2.6m0 2.4v-2.4H5.7M18.5 18.5l-2.6-2.6m0 2.4v-2.4h2.4\" /></g></svg>",
-          "short": "Choose quality or a measured file-size limit."
+          "short": "Choose quality or a measured file-size limit.",
+          "guide": "compress-images"
         },
         {
           "id": "resize",
@@ -36,7 +38,8 @@
           "status": "source",
           "icon": "resize",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-resize\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0b8fd6\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-resize)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5.5\" y=\"10\" width=\"8.5\" height=\"8.5\" rx=\"1.6\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M5.5 7.3V6.5a1 1 0 0 1 1-1h.8M17.5 16.7v.8a1 1 0 0 1-1 1h-.8M10.5 5.5h2M18.5 10.5v3\" stroke-opacity=\".6\" /> <path d=\"m12 12 6-6m-3.6 0H18v3.6\" /></g></svg>",
-          "short": "Change dimensions while keeping proportions."
+          "short": "Change dimensions while keeping proportions.",
+          "guide": "resize-images"
         },
         {
           "id": "crop",
@@ -45,7 +48,8 @@
           "status": "source",
           "icon": "crop",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-crop\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#e0820a\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-crop)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9\" y=\"9\" width=\"6\" height=\"6\" fill=\"#fff\" fill-opacity=\".4\" stroke=\"none\" /> <path d=\"M8.5 4.8v10.7h10.7M4.8 8.5h10.7v10.7\" /></g></svg>",
-          "short": "Keep the part you want with a visual crop."
+          "short": "Keep the part you want with a visual crop.",
+          "guide": "crop-images"
         },
         {
           "id": "rotate",
@@ -81,7 +85,8 @@
           "status": "source",
           "icon": "watermark",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-watermark\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#7c4ff0\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-watermark)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 5s4.8 4.9 4.8 8.1a4.8 4.8 0 0 1-9.6 0C7.2 9.9 12 5 12 5Z\" fill=\"#fff\" fill-opacity=\".38\" /> <path d=\"M10.3 13.6a1.9 1.9 0 0 0 1.9 1.8\" /></g></svg>",
-          "short": "Add text or a logo to a batch."
+          "short": "Add text or a logo to a batch.",
+          "guide": "watermark-photos"
         },
         {
           "id": "canvas",
@@ -99,7 +104,8 @@
           "status": "source",
           "icon": "metadata",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-metadata\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#39486a\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-metadata)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 18.8s-5-4.7-5-8.3a5 5 0 0 1 10 0c0 3.6-5 8.3-5 8.3Z\" fill=\"#fff\" fill-opacity=\".3\" /> <circle cx=\"12\" cy=\"10.5\" r=\"1.7\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m5.6 5.6 12.8 12.8\" stroke=\"#ff7b7f\" stroke-width=\"2\" /></g></svg>",
-          "short": "Inspect EXIF/GPS or remove it from new copies."
+          "short": "Inspect EXIF/GPS or remove it from new copies.",
+          "guide": "remove-photo-metadata"
         },
         {
           "id": "redact",
@@ -108,7 +114,8 @@
           "status": "source",
           "icon": "redact",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-redact\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#b45309\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-redact)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"5.4\" width=\"14.4\" height=\"13.2\" rx=\"2\" stroke-opacity=\".55\" /> <rect x=\"8.4\" y=\"8.8\" width=\"3.6\" height=\"3.2\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"12\" y=\"8.8\" width=\"3.6\" height=\"3.2\" fill=\"#fff\" fill-opacity=\".55\" stroke=\"none\" /> <rect x=\"8.4\" y=\"12\" width=\"3.6\" height=\"3.2\" fill=\"#fff\" fill-opacity=\".55\" stroke=\"none\" /> <rect x=\"12\" y=\"12\" width=\"3.6\" height=\"3.2\" fill=\"#fff\" stroke=\"none\" /></g></svg>",
-          "short": "Pixelate, blur or black out faces, plates and text for good."
+          "short": "Pixelate, blur or black out faces, plates and text for good.",
+          "guide": "blur-and-redact-photos"
         },
         {
           "id": "palette",
@@ -126,7 +133,8 @@
           "status": "source",
           "icon": "icons",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-icons\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#c026d3\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-icons)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"5\" width=\"7.6\" height=\"7.6\" rx=\"2\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"14.2\" y=\"5\" width=\"4.8\" height=\"4.8\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".7\" stroke=\"none\" /> <rect x=\"14.2\" y=\"14.2\" width=\"4.8\" height=\"4.8\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".45\" stroke=\"none\" /> <rect x=\"5\" y=\"14.2\" width=\"4.8\" height=\"4.8\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".7\" stroke=\"none\" /></g></svg>",
-          "short": "Build ICO files with multiple sizes."
+          "short": "Build ICO files with multiple sizes.",
+          "guide": "png-to-ico"
         },
         {
           "id": "combine",
@@ -153,7 +161,8 @@
           "status": "source",
           "icon": "pdf",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-images-pdf\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#d92d20\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-images-pdf)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8.5 4.8h5.2l3.8 3.8v10.1a.9.9 0 0 1-.9.9H8.5a.9.9 0 0 1-.9-.9V5.7a.9.9 0 0 1 .9-.9Z\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M13.5 4.9v3.9h3.9\" stroke=\"#d92d20\" stroke-width=\"1.2\" /> <rect x=\"4.4\" y=\"11.6\" width=\"10.6\" height=\"5.6\" rx=\"1.4\" fill=\"#d92d20\" stroke=\"#fff\" stroke-width=\"1.2\" /> <path d=\"M6.4 15.8v-2.8h1a.9.9 0 0 1 0 1.8h-1M9.6 15.8V13h.6a1.4 1.4 0 0 1 0 2.8ZM13.6 13h-1.4v2.8M12.2 14.4h1.1\" stroke-width=\"1\" /></g></svg>",
-          "short": "Arrange mixed images into one document or separate PDFs."
+          "short": "Arrange mixed images into one document or separate PDFs.",
+          "guide": "images-to-pdf"
         },
         {
           "id": "animation",
@@ -182,7 +191,8 @@
           "status": "source",
           "icon": "pdf-pages",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-organize\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#e04f2c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-organize)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"5.2\" width=\"6\" height=\"7.6\" rx=\"1.1\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"13\" y=\"5.2\" width=\"6\" height=\"7.6\" rx=\"1.1\" stroke-opacity=\".6\" /> <rect x=\"9\" y=\"13.6\" width=\"6\" height=\"5.4\" rx=\"1.1\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M11.8 9h1.6\" stroke-opacity=\".9\" /></g></svg>",
-          "short": "Reorder, rotate, repeat or delete pages."
+          "short": "Reorder, rotate, repeat or delete pages.",
+          "guide": "organize-pdf"
         },
         {
           "id": "pdf-merge",
@@ -191,7 +201,8 @@
           "status": "source",
           "icon": "pdf-merge",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-merge\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#c2410c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-merge)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"5\" width=\"5.8\" height=\"7.4\" rx=\"1.1\" stroke-opacity=\".7\" /> <rect x=\"13.4\" y=\"5\" width=\"5.8\" height=\"7.4\" rx=\"1.1\" stroke-opacity=\".7\" /> <path d=\"M7.7 12.4v1.4a2 2 0 0 0 2 2H12m4.3-3.4v1.4a2 2 0 0 1-2 2H12m0 0v3.4m-1.6-1.6L12 19.4l1.6-1.6\" /></g></svg>",
-          "short": "Combine PDFs into one document in any order."
+          "short": "Combine PDFs into one document in any order.",
+          "guide": "merge-pdf"
         },
         {
           "id": "pdf-split",
@@ -200,7 +211,8 @@
           "status": "source",
           "icon": "pdf-split",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-split\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#be185d\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-split)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9\" y=\"4.6\" width=\"6\" height=\"7.4\" rx=\"1.1\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M12 12v1.6m0 0-4.2 2.4m4.2-2.4 4.2 2.4\" /> <rect x=\"4.6\" y=\"15.4\" width=\"4.6\" height=\"4\" rx=\".9\" stroke-opacity=\".75\" /> <rect x=\"14.8\" y=\"15.4\" width=\"4.6\" height=\"4\" rx=\".9\" stroke-opacity=\".75\" /></g></svg>",
-          "short": "Save every page, every few pages or chosen ranges as new PDFs."
+          "short": "Save every page, every few pages or chosen ranges as new PDFs.",
+          "guide": "split-pdf"
         },
         {
           "id": "pdf-images",
@@ -209,7 +221,8 @@
           "status": "source",
           "icon": "pdf-images",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-images\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#9f1239\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-images)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.6\" y=\"4.8\" width=\"7.4\" height=\"9.4\" rx=\"1.1\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M6.4 8h3.8M6.4 10.4h2.6\" stroke=\"#9f1239\" stroke-width=\"1.3\" /> <rect x=\"10.6\" y=\"10.4\" width=\"8.8\" height=\"8.8\" rx=\"1.6\" stroke-opacity=\".85\" /> <path d=\"m11.4 17.8 2.6-2.8 1.8 1.8 1.2-1.2 1.8 1.8\" /> <circle cx=\"16.8\" cy=\"13\" r=\".9\" fill=\"#fff\" stroke=\"none\" /></g></svg>",
-          "short": "Save pages as PNG or JPEG pictures at the resolution you choose."
+          "short": "Save pages as PNG or JPEG pictures at the resolution you choose.",
+          "guide": "pdf-to-jpg"
         },
         {
           "id": "pdf-extract",
@@ -236,7 +249,8 @@
           "status": "source",
           "icon": "compress",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-compress\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0f9f6e\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-compress)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9.4\" y=\"9.4\" width=\"5.2\" height=\"5.2\" rx=\"1.2\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m5.5 5.5 2.6 2.6m0-2.4v2.4H5.7M18.5 5.5l-2.6 2.6m0-2.4v2.4h2.4M5.5 18.5l2.6-2.6m0 2.4v-2.4H5.7M18.5 18.5l-2.6-2.6m0 2.4v-2.4h2.4\" /></g></svg>",
-          "short": "Shrink pictures and repack the file, with a lossless option."
+          "short": "Shrink pictures and repack the file, with a lossless option.",
+          "guide": "compress-pdf"
         },
         {
           "id": "pdf-properties",
@@ -254,7 +268,8 @@
           "status": "source",
           "icon": "lock",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-protect\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#1d4ed8\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-protect)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"6.2\" y=\"10.6\" width=\"11.6\" height=\"8.6\" rx=\"2\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M8.8 10.6V8.4a3.2 3.2 0 0 1 6.4 0v2.2\" /> <path d=\"M12 13.8v2.2\" stroke=\"#1d4ed8\" stroke-width=\"1.9\" /></g></svg>",
-          "short": "Add a password that's needed to open the file."
+          "short": "Add a password that's needed to open the file.",
+          "guide": "protect-pdf"
         },
         {
           "id": "pdf-number",
@@ -263,7 +278,8 @@
           "status": "source",
           "icon": "pdf-pages",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-number\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#e04f2c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-number)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"5.2\" width=\"6\" height=\"7.6\" rx=\"1.1\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"13\" y=\"5.2\" width=\"6\" height=\"7.6\" rx=\"1.1\" stroke-opacity=\".6\" /> <rect x=\"9\" y=\"13.6\" width=\"6\" height=\"5.4\" rx=\"1.1\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M11.8 9h1.6\" stroke-opacity=\".9\" /></g></svg>",
-          "short": "Number pages, like 3 or Page 3 of 12, in any corner."
+          "short": "Number pages, like 3 or Page 3 of 12, in any corner.",
+          "guide": "add-pdf-page-numbers"
         },
         {
           "id": "pdf-watermark",
@@ -272,7 +288,8 @@
           "status": "source",
           "icon": "watermark",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-watermark\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#7c4ff0\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-watermark)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 5s4.8 4.9 4.8 8.1a4.8 4.8 0 0 1-9.6 0C7.2 9.9 12 5 12 5Z\" fill=\"#fff\" fill-opacity=\".38\" /> <path d=\"M10.3 13.6a1.9 1.9 0 0 0 1.9 1.8\" /></g></svg>",
-          "short": "Stamp text such as DRAFT or CONFIDENTIAL across pages."
+          "short": "Stamp text such as DRAFT or CONFIDENTIAL across pages.",
+          "guide": "watermark-pdf"
         },
         {
           "id": "pdf-unlock",
@@ -281,7 +298,8 @@
           "status": "source",
           "icon": "unlock",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-unlock\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0e7490\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-unlock)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"6.2\" y=\"10.6\" width=\"11.6\" height=\"8.6\" rx=\"2\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M8.8 10.6V8.4a3.2 3.2 0 0 1 6.2-1.1\" /> <path d=\"M12 13.8v2.2\" stroke=\"#0e7490\" stroke-width=\"1.9\" /></g></svg>",
-          "short": "Save a copy without its password, using the password you know."
+          "short": "Save a copy without its password, using the password you know.",
+          "guide": "unlock-pdf"
         }
       ],
       "icon": "pdf",
@@ -301,7 +319,8 @@
           "status": "source",
           "icon": "text",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-text\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#475569\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-text)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 7.2V5.8h12v1.4M12 5.8v12.4M9.6 18.2h4.8\" stroke-width=\"2\" /></g></svg>",
-          "short": "Save the text in a PDF as plain text, Markdown or JSON, page by page."
+          "short": "Save the text in a PDF as plain text, Markdown or JSON, page by page.",
+          "guide": "pdf-to-text"
         },
         {
           "id": "pdf-crop",
@@ -319,7 +338,8 @@
           "status": "source",
           "icon": "document",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-document-convert\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#2563eb\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-document-convert)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7.5 4.8h6.2l3.8 3.8v10.1a.9.9 0 0 1-.9.9H7.5a.9.9 0 0 1-.9-.9V5.7a.9.9 0 0 1 .9-.9Z\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M13.5 4.9v3.9h3.9\" stroke=\"#2563eb\" stroke-width=\"1.2\" /> <path d=\"M9.2 11.2h5.6M9.2 13.8h5.6M9.2 16.4h3.2\" stroke=\"#2563eb\" stroke-width=\"1.3\" /></g></svg>",
-          "short": "Turn Word, ODT, RTF, Markdown, HTML, text or PDF text into another format."
+          "short": "Turn Word, ODT, RTF, Markdown, HTML, text or PDF text into another format.",
+          "guide": "convert-documents"
         },
         {
           "id": "document-merge",
@@ -337,7 +357,8 @@
           "status": "source",
           "icon": "document",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-ebook-convert\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#2563eb\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-ebook-convert)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7.5 4.8h6.2l3.8 3.8v10.1a.9.9 0 0 1-.9.9H7.5a.9.9 0 0 1-.9-.9V5.7a.9.9 0 0 1 .9-.9Z\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M13.5 4.9v3.9h3.9\" stroke=\"#2563eb\" stroke-width=\"1.2\" /> <path d=\"M9.2 11.2h5.6M9.2 13.8h5.6M9.2 16.4h3.2\" stroke=\"#2563eb\" stroke-width=\"1.3\" /></g></svg>",
-          "short": "Save EPUB files as PDF, Word, Markdown, HTML or text."
+          "short": "Save EPUB files as PDF, Word, Markdown, HTML or text.",
+          "guide": "epub-converter"
         },
         {
           "id": "office-media",
@@ -355,7 +376,8 @@
           "status": "source",
           "icon": "document",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-slides-convert\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#2563eb\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-slides-convert)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7.5 4.8h6.2l3.8 3.8v10.1a.9.9 0 0 1-.9.9H7.5a.9.9 0 0 1-.9-.9V5.7a.9.9 0 0 1 .9-.9Z\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M13.5 4.9v3.9h3.9\" stroke=\"#2563eb\" stroke-width=\"1.2\" /> <path d=\"M9.2 11.2h5.6M9.2 13.8h5.6M9.2 16.4h3.2\" stroke=\"#2563eb\" stroke-width=\"1.3\" /></g></svg>",
-          "short": "Save slides as PDF, Word, Markdown or text, with speaker notes."
+          "short": "Save slides as PDF, Word, Markdown or text, with speaker notes.",
+          "guide": "convert-presentations"
         }
       ],
       "icon": "document",
@@ -375,7 +397,8 @@
           "status": "source",
           "icon": "sheet",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-sheet-convert\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#15803d\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-sheet-convert)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"5.4\" width=\"14\" height=\"13.2\" rx=\"1.8\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M5.4 10h13.2M5.4 14.2h13.2M10.2 5.8v12.4\" stroke=\"#15803d\" stroke-width=\"1.3\" /></g></svg>",
-          "short": "Save Excel, OpenDocument or data sheets as XLSX, CSV, JSON, HTML, PDF and more."
+          "short": "Save Excel, OpenDocument or data sheets as XLSX, CSV, JSON, HTML, PDF and more.",
+          "guide": "excel-and-csv"
         },
         {
           "id": "sheet-merge",
@@ -440,7 +463,8 @@
           "status": "source",
           "icon": "data",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-data-convert\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#9333ea\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-data-convert)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9.2 5.6c-1.8 0-2.4.8-2.4 2.2v1.8c0 1.2-.7 2-1.8 2.4 1.1.4 1.8 1.2 1.8 2.4v1.8c0 1.4.6 2.2 2.4 2.2M14.8 5.6c1.8 0 2.4.8 2.4 2.2v1.8c0 1.2.7 2 1.8 2.4-1.1.4-1.8 1.2-1.8 2.4v1.8c0 1.4-.6 2.2-2.4 2.2\" /> <circle cx=\"12\" cy=\"12\" r=\"1.3\" fill=\"#fff\" stroke=\"none\" /></g></svg>",
-          "short": "Convert between JSON, YAML, TOML, XML, CSV and JSON Lines, or make a spreadsheet."
+          "short": "Convert between JSON, YAML, TOML, XML, CSV and JSON Lines, or make a spreadsheet.",
+          "guide": "json-yaml-converter"
         },
         {
           "id": "data-format",
@@ -487,7 +511,8 @@
           "status": "source",
           "icon": "archive",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-archive-create\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#a16207\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-archive-create)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5.2\" y=\"5\" width=\"13.6\" height=\"14\" rx=\"2\" fill=\"#fff\" fill-opacity=\".3\" stroke=\"none\" /> <path d=\"M12 5.4v2m0 1.4v2m0 1.4v2\" stroke-width=\"2.2\" /> <rect x=\"10.4\" y=\"14.4\" width=\"3.2\" height=\"3.6\" rx=\".8\" fill=\"#fff\" stroke=\"none\" /></g></svg>",
-          "short": "Pack files into a ZIP, 7Z or TAR archive, with an optional password."
+          "short": "Pack files into a ZIP, 7Z or TAR archive, with an optional password.",
+          "guide": "zip-and-7z"
         },
         {
           "id": "archive-extract",
@@ -496,7 +521,8 @@
           "status": "source",
           "icon": "folder",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-archive-extract\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#d97706\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-archive-extract)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.8 7.4a1.6 1.6 0 0 1 1.6-1.6h3.4l1.8 2h6a1.6 1.6 0 0 1 1.6 1.6v7.8a1.6 1.6 0 0 1-1.6 1.6H6.4a1.6 1.6 0 0 1-1.6-1.6Z\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M9.4 13.2h5.2\" stroke=\"#d97706\" stroke-width=\"1.5\" /></g></svg>",
-          "short": "Browse ZIP, 7Z and TAR contents, then unpack everything or only what you pick."
+          "short": "Browse ZIP, 7Z and TAR contents, then unpack everything or only what you pick.",
+          "guide": "zip-and-7z"
         },
         {
           "id": "archive-test",
@@ -534,7 +560,8 @@
           "status": "source",
           "icon": "audio",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-audio-convert\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0d9488\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-audio-convert)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5.4 10.6v2.8M8.4 8.2v7.6M11.4 5.6v12.8M14.4 8.8v6.4M17.4 7.4v9.2M20 10.8v2.4\" stroke-width=\"2\" /></g></svg>",
-          "short": "Convert, trim, change speed or volume, remove silence, fade and resample audio."
+          "short": "Convert, trim, change speed or volume, remove silence, fade and resample audio.",
+          "guide": "audio-converter"
         },
         {
           "id": "audio-merge",
@@ -581,7 +608,8 @@
           "status": "source",
           "icon": "video",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-video-convert\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#6d28d9\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-video-convert)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.6\" y=\"6.4\" width=\"11\" height=\"11.2\" rx=\"2\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m15.6 10.6 3.8-2.2v7.2l-3.8-2.2\" /> <path d=\"m8.8 9.6 3.4 2.4-3.4 2.4Z\" fill=\"#6d28d9\" stroke=\"#6d28d9\" stroke-width=\"1\" /></g></svg>",
-          "short": "Convert, compress, resize, crop, rotate or trim video, or make a GIF. MP4 and MOV need macOS."
+          "short": "Convert, compress, resize, crop, rotate or trim video, or make a GIF. MP4 and MOV need macOS.",
+          "guide": "video-converter"
         },
         {
           "id": "video-split",
@@ -626,7 +654,8 @@
           "status": "source",
           "icon": "audio",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-video-audio\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0d9488\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-video-audio)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5.4 10.6v2.8M8.4 8.2v7.6M11.4 5.6v12.8M14.4 8.8v6.4M17.4 7.4v9.2M20 10.8v2.4\" stroke-width=\"2\" /></g></svg>",
-          "short": "Save the soundtrack of a video as MP3, WAV, FLAC or Opus, or M4A on a Mac."
+          "short": "Save the soundtrack of a video as MP3, WAV, FLAC or Opus, or M4A on a Mac.",
+          "guide": "extract-audio-from-video"
         },
         {
           "id": "video-mute",
@@ -655,7 +684,8 @@
           "status": "source",
           "icon": "checksum",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-checksum\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#4d7c0f\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-checksum)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4.8 18 7v4.6c0 3.6-2.6 6.3-6 7.4-3.4-1.1-6-3.8-6-7.4V7Z\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m9.3 11.9 1.9 1.9 3.6-3.8\" stroke=\"#4d7c0f\" stroke-width=\"1.8\" /></g></svg>",
-          "short": "Calculate SHA-256 and compare an expected hash."
+          "short": "Calculate SHA-256 and compare an expected hash.",
+          "guide": "verify-file-checksum"
         },
         {
           "id": "file-hashes",
@@ -682,7 +712,8 @@
           "status": "source",
           "icon": "duplicates",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-duplicates\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#4f46e5\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-duplicates)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"5\" width=\"9\" height=\"9\" rx=\"1.8\" stroke-opacity=\".6\" /> <rect x=\"10\" y=\"10\" width=\"9\" height=\"9\" rx=\"1.8\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M12.6 13.6h3.8M12.6 15.8h3.8\" stroke=\"#4f46e5\" stroke-width=\"1.4\" /></g></svg>",
-          "short": "Find identical files and similar pictures. Nothing is deleted."
+          "short": "Find identical files and similar pictures. Nothing is deleted.",
+          "guide": "find-duplicate-files"
         },
         {
           "id": "file-compare",
@@ -700,7 +731,8 @@
           "status": "source",
           "icon": "rename",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-batch-rename\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#ca8a04\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-batch-rename)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"8.4\" width=\"14.4\" height=\"7.2\" rx=\"1.8\" stroke-opacity=\".6\" /> <path d=\"M7.6 12h4\" stroke-width=\"2\" /> <path d=\"M15 6.2v11.6M13.6 6.2h2.8M13.6 17.8h2.8\" /></g></svg>",
-          "short": "Rename many files with a pattern and numbers, with a preview first."
+          "short": "Rename many files with a pattern and numbers, with a preview first.",
+          "guide": "batch-rename-files"
         },
         {
           "id": "file-report",
@@ -727,7 +759,8 @@
           "status": "source",
           "icon": "qr",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-qr-create\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#1f2937\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-qr-create)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"5\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <rect x=\"13.4\" y=\"5\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <rect x=\"5\" y=\"13.4\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <path d=\"M13.6 13.6h2v2h-2zM17 17h2v2h-2zM17 13.6h2M13.6 17.2v1.8\" fill=\"#fff\" stroke-width=\"1.4\" /></g></svg>",
-          "short": "Turn a link or text into a QR code, or one per line of a list."
+          "short": "Turn a link or text into a QR code, or one per line of a list.",
+          "guide": "qr-code-generator"
         },
         {
           "id": "qr-read",
