@@ -23,6 +23,8 @@ for (const file of pages) {
   const html = await readFile(join(dist, file), "utf8");
   const path = file === "index.html" ? "/" : "/" + file.slice(0, -5);
   const one = (re) => html.match(re)?.[1];
+  const fontPreload = '<link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font"';
+  if (html.split(fontPreload).length !== 2 || html.indexOf(fontPreload) > html.indexOf('rel="stylesheet"')) bad(file, "Original font must be preloaded exactly once, before CSS");
   const title = one(/<title>([^<]*)<\/title>/);
   const description = one(/<meta name="description" content="([^"]*)"/);
   if (!title || title.length > 70) bad(file, `title length ${title?.length}`);

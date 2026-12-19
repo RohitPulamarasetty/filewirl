@@ -7,8 +7,9 @@
     <meta name="description" content="Crop photos with a visual selection, a fixed ratio such as 16:9 or exact pixel coordinates, and apply it to a batch on your computer." />
     <title>Crop Photos Offline — Free, Batch Image Cropper</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
-    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />
     <script src="theme.js"></script>
+    <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
 
@@ -35,7 +36,6 @@
     <meta name="twitter:image" content="https://filewirl.app/assets/og-image.jpg" />
     <meta name="twitter:image:alt" content="Filewirl: all your file tools, 100% offline. Free and open source." />
     <meta name="content-group" content="tool" />
-    <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="icon" href="/assets/filewirl-48.png" sizes="48x48" type="image/png" />
     <link rel="manifest" href="/site.webmanifest" />
@@ -66,13 +66,14 @@
         <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><span></span></button>
       </nav>
     </header>
-    <main id="main">
+    <main id="main" class="task-guide">
       <section class="page-hero" aria-labelledby="guide-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <a href="/features#guides">Guides</a> / <span aria-current="page">Crop images</span></nav>
           <h1 id="guide-title">Crop photos to the shape you need</h1>
           <p class="lede">Cut a photo to a square for a profile, a 16:9 banner or an exact pixel size.</p>
-          <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <span class="muted">Free and open source. Works offline. No account. No upload.</span></p>
+          <nav class="guide-jumps" aria-label="Jump to guide section"><a href="#steps-title">Steps</a><a href="#guide-details">Details</a><a href="#questions-title">Questions</a><a href="#related-title">Related tasks</a></nav>
+          <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a></p>
         </div>
       </section>
       <section class="section" aria-label="At a glance">
@@ -97,7 +98,7 @@
           </ol>
         </div>
       </section>
-      <section class="section" aria-label="Good to know">
+      <section class="section" id="guide-details" aria-label="Good to know">
         <div class="wrap-wide guide-details">
           <div class="prose"><h2>Crop first, then resize</h2><p>Cropping happens before resizing and rotation, so you can crop to the part you want and then set the final dimensions in the same job.</p></div>
           <div class="prose"><h2>Several photos at once</h2><p>With a batch, the same area is applied to every photo. A ratio is only offered when every image is large enough for it, and the area must fit inside each picture, so photos of different sizes work best in similar groups.</p></div>
@@ -130,7 +131,7 @@
       <div class="footer-grid">
         <div class="footer-brand">
           <a class="wordmark" href="/"><img draggable="false" src="assets/filewirl-96.png" alt="" width="34" height="34" /><span>filewirl</span></a>
-          <p>Free, open-source file tools that run on your computer. Nothing is uploaded; originals stay untouched.</p>
+          <p>Free, open-source file tools that run on your computer. Your files. Your computer. Your choice.</p>
         </div>
         <nav class="footer-col" aria-label="Product">
           <h2>Product</h2>
@@ -139,6 +140,11 @@
             <li><a href="/download">Download</a></li>
             <li><a href="/features#guides">Guides</a></li>
             <li><a href="/#wirl">Try Wirl</a></li>
+          </ul>
+        </nav>
+        <nav class="footer-col" aria-label="Resources">
+          <h2>Resources</h2>
+          <ul>
             <li><a href="/docs">Documentation</a></li>
             <li><a href="/faq">Questions</a></li>
             <li><a href="/compare">Compare</a></li>
@@ -165,6 +171,7 @@
           </ul>
         </nav>
       </div>
+      <div class="footer-signature" aria-hidden="true"><span>filewirl</span><img src="/assets/filewirl-192.png" alt="" width="192" height="192" loading="lazy" decoding="async" /></div>
       <div class="footer-bottom">
         <p>Copyright © 2026 Rohit Kumar Pulamarasetty.</p>
         <p>Created by <a href="/about#creator" rel="author">Rohit Kumar Pulamarasetty</a>. <button class="theme-system" type="button">Use system appearance</button></p>

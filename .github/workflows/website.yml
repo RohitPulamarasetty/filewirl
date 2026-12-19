@@ -52,3 +52,59 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Browser interaction and accessibility checks
         run: npm test --prefix website
+  visual-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - run: npm ci --prefix website --ignore-scripts --no-audit --no-fund
+      - run: npx --prefix website playwright install --with-deps chromium
+      - run: node website/scripts/review-screenshots.mjs baseline review-shots/before
+      - run: node website/scripts/review-screenshots.mjs . review-shots/after
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: website-before-after
+          path: review-shots
+          retention-days: 14
+  route-audit:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+        theme: [light, dark]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - run: npm ci --prefix website --ignore-scripts --no-audit --no-fund
+      - run: npx --prefix website playwright install --with-deps ${{ matrix.browser }}
+      - run: node website/scripts/website-audit.mjs
+        env:
+          BROWSERS: ${{ matrix.browser }}
+          THEME: ${{ matrix.theme }}
+          WIDTHS: 320,390,768,1280,1920
+          AUDIT_OUT: website-audit-results
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: website-audit-${{ matrix.browser }}-${{ matrix.theme }}
+          path: website-audit-results
+          retention-days: 14

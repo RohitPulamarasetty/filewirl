@@ -7,8 +7,9 @@
     <meta name="description" content="Why Filewirl exists, how it keeps your files on your computer, and who builds it. Free and open source (Apache-2.0), created by Rohit Kumar Pulamarasetty." />
     <title>About Filewirl — Your Files. Your Freedom.</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
-    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />
     <script src="theme.js"></script>
+    <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
 
@@ -35,7 +36,6 @@
     <meta name="twitter:image" content="https://filewirl.app/assets/og-image.jpg" />
     <meta name="twitter:image:alt" content="Filewirl: all your file tools, 100% offline. Free and open source." />
     <meta name="content-group" content="about" />
-    <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="icon" href="/assets/filewirl-48.png" sizes="48x48" type="image/png" />
     <link rel="manifest" href="/site.webmanifest" />
@@ -70,8 +70,8 @@
       <section class="page-hero" aria-labelledby="about-title">
         <div class="wrap-wide">
           <p class="eyebrow">About</p>
-          <h1 id="about-title">Your files. Your <span class="scribble">freedom.</span></h1>
-          <p class="lede">You shouldn’t have to pay to work with your own files.</p>
+          <h1 id="about-title">Your files should stay yours.</h1>
+          <p class="lede">Filewirl is an independent open-source project for everyday file work.</p>
         </div>
       </section>
 
@@ -124,7 +124,7 @@
           </div>
           <div class="prose reveal">
             <p>Filewirl is licensed under Apache-2.0. Report a bug, suggest a tool or send a pull request on GitHub, or read what works and what doesn’t yet in the project documentation.</p>
-            <div class="hero-actions" style="justify-content:flex-start"><a class="button button-primary" href="/download"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg>Download</a><a target="_blank" rel="noopener noreferrer" class="button button-ghost" href="https://github.com/RohitPulamarasetty/filewirl">View on GitHub</a></div>
+            <div class="hero-actions"><a class="button button-primary" href="/download"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg>Download</a><a target="_blank" rel="noopener noreferrer" class="button button-ghost" href="https://github.com/RohitPulamarasetty/filewirl">View on GitHub</a></div>
             <p class="credit">The Earth photograph in the Wirl demo is from NASA’s Apollo 17 mission. <a target="_blank" rel="noopener noreferrer" href="https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17_with_transparent_background.png">Image credit</a>.</p>
           </div>
         </div>
@@ -135,7 +135,7 @@
       <div class="footer-grid">
         <div class="footer-brand">
           <a class="wordmark" href="/"><img draggable="false" src="assets/filewirl-96.png" alt="" width="34" height="34" /><span>filewirl</span></a>
-          <p>Free, open-source file tools that run on your computer. Nothing is uploaded; originals stay untouched.</p>
+          <p>Free, open-source file tools that run on your computer. Your files. Your computer. Your choice.</p>
         </div>
         <nav class="footer-col" aria-label="Product">
           <h2>Product</h2>
@@ -144,6 +144,11 @@
             <li><a href="/download">Download</a></li>
             <li><a href="/features#guides">Guides</a></li>
             <li><a href="/#wirl">Try Wirl</a></li>
+          </ul>
+        </nav>
+        <nav class="footer-col" aria-label="Resources">
+          <h2>Resources</h2>
+          <ul>
             <li><a href="/docs">Documentation</a></li>
             <li><a href="/faq">Questions</a></li>
             <li><a href="/compare">Compare</a></li>
@@ -170,6 +175,7 @@
           </ul>
         </nav>
       </div>
+      <div class="footer-signature" aria-hidden="true"><span>filewirl</span><img src="/assets/filewirl-192.png" alt="" width="192" height="192" loading="lazy" decoding="async" /></div>
       <div class="footer-bottom">
         <p>Copyright © 2026 Rohit Kumar Pulamarasetty.</p>
         <p>Created by <a href="/about#creator" rel="author">Rohit Kumar Pulamarasetty</a>. <button class="theme-system" type="button">Use system appearance</button></p>

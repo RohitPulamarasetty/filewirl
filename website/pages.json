@@ -1,993 +1,1212 @@
 {
- "checked": "16 December 2026",
- "pages": [
-  {
-   "slug": "filewirl-vs-ilovepdf",
-   "link": "Filewirl and iLovePDF",
-   "title": "Filewirl vs iLovePDF: offline and online PDF tools",
-   "description": "A dated, factual comparison of Filewirl and iLovePDF: where files are processed, free limits, platforms, and the jobs iLovePDF does better.",
-   "heading": "Filewirl compared with iLovePDF",
-   "lede": "One is a free offline app for many kinds of file. The other is a web PDF service with a paid desktop app.",
-   "type": "WebPage",
-   "sections": [
+  "checked": "16 December 2026",
+  "pages": [
     {
-     "heading": "The short answer",
-     "paragraphs": [
-      "Choose iLovePDF for OCR, PDF to Word or signing, or when you cannot install software. Choose Filewirl when the file must not leave your computer and you want batches without a plan."
-     ]
+      "slug": "filewirl-vs-ilovepdf",
+      "link": "Filewirl and iLovePDF",
+      "title": "Filewirl vs iLovePDF: offline and online PDF tools",
+      "description": "Compare Filewirl and iLovePDF: offline desktop processing, everyday file tools, free plan limits and supported platforms.",
+      "heading": "Filewirl compared with iLovePDF",
+      "lede": "Filewirl brings PDF tools together with image, document, spreadsheet, archive and media tasks in one offline desktop app, with no plan-based quota.",
+      "type": "WebPage",
+      "sections": [
+        {
+          "heading": "One app for more of your file work",
+          "paragraphs": [
+            "Filewirl brings PDF tools together with image, document, spreadsheet, archive and media tasks in one offline desktop app, with no plan-based quota."
+          ]
+        },
+        {
+          "heading": "Side by side",
+          "table": {
+            "head": [
+              "Feature",
+              "Filewirl",
+              "iLovePDF"
+            ],
+            "rows": [
+              [
+                "How you use it",
+                "Desktop app",
+                "Website and mobile apps; desktop app for Mac and Windows with Premium"
+              ],
+              [
+                "Where files are processed",
+                "On your computer",
+                "Uploaded for web tools; the desktop app works offline"
+              ],
+              [
+                "Price",
+                "Free, open source",
+                "Free tier with limits; paid Premium"
+              ],
+              [
+                "Example free limit",
+                "No plan limits",
+                "Limited processing; see current pricing by tool"
+              ],
+              [
+                "Linux",
+                "Yes",
+                "No Linux desktop app listed"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "Why Filewirl stands out",
+          "list": [
+            "Private documents never leave your computer.",
+            "No file-count or size plan to pay for.",
+            "One app also handles images, audio, video, archives and data files.",
+            "Runs on Linux."
+          ]
+        },
+        {
+          "heading": "Differences in the published tool sets",
+          "list": [
+            "OCR, repair, PDF/A, signing and translation are offered.",
+            "PDF to Word, PowerPoint and Excel conversion; Filewirl only carries over a PDF's text.",
+            "Works in any browser and on phones, with nothing to install."
+          ]
+        },
+        {
+          "heading": "Current release boundaries",
+          "list": [
+            "No browser or phone version: you install a desktop app first.",
+            "No OCR, so scanned pages stay pictures.",
+            "No electronic signatures, sharing links or team features.",
+            "Filewirl {version} is a preview, and its installers are not signed with a paid Apple or Microsoft certificate."
+          ]
+        },
+        {
+          "heading": "Sources",
+          "paragraphs": [
+            "Statements about iLovePDF come from the pages below, read on 16 December 2026. Plans and limits change, so check them before you decide. Filewirl is not affiliated with, endorsed by or sponsored by iLovePDF; the name belongs to its owner."
+          ],
+          "links": [
+            [
+              "iLovePDF pricing and free limits",
+              "https://www.ilovepdf.com/pricing"
+            ],
+            [
+              "iLovePDF Desktop",
+              "https://www.ilovepdf.com/desktop"
+            ],
+            [
+              "iLovePDF security",
+              "https://www.ilovepdf.com/help/security"
+            ]
+          ]
+        }
+      ],
+      "parent": [
+        "Compare",
+        "/compare"
+      ],
+      "group": "compare"
     },
     {
-     "heading": "Side by side",
-     "table": {
-      "head": [
-       "",
-       "Filewirl",
-       "iLovePDF"
+      "slug": "filewirl-vs-iloveimg",
+      "link": "Filewirl and iLoveIMG",
+      "title": "Filewirl vs iLoveIMG: offline and online image tools",
+      "description": "Compare Filewirl and iLoveIMG: offline desktop processing, everyday file tools, free plan limits and supported platforms.",
+      "heading": "Filewirl compared with iLoveIMG",
+      "lede": "Filewirl brings image conversion and editing together with PDF, office file, archive and media tools. Process photos and batches locally.",
+      "type": "WebPage",
+      "sections": [
+        {
+          "heading": "One app for more of your file work",
+          "paragraphs": [
+            "Filewirl brings image conversion and editing together with PDF, office file, archive and media tools. Process photos and batches locally."
+          ]
+        },
+        {
+          "heading": "Side by side",
+          "table": {
+            "head": [
+              "Feature",
+              "Filewirl",
+              "iLoveIMG"
+            ],
+            "rows": [
+              [
+                "How you use it",
+                "Desktop app",
+                "Website and mobile apps"
+              ],
+              [
+                "Where files are processed",
+                "On your computer",
+                "Online"
+              ],
+              [
+                "Price",
+                "Free, open source",
+                "Free, with a Premium plan"
+              ],
+              [
+                "Compress, resize, crop, convert, watermark, rotate",
+                "Yes",
+                "Yes"
+              ],
+              [
+                "Background removal and AI upscaling",
+                "No",
+                "Yes"
+              ],
+              [
+                "Blur faces",
+                "You draw the areas",
+                "A blur face tool is listed"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "Why Filewirl stands out",
+          "list": [
+            "Photos, including their location data, stay on your computer.",
+            "EXIF and GPS data are left out of saved copies unless you keep them.",
+            "Works without a connection, on macOS, Windows and Linux."
+          ]
+        },
+        {
+          "heading": "Differences in the published tool sets",
+          "list": [
+            "AI upscaling and background removal.",
+            "A meme generator and HTML to image.",
+            "Nothing to install, and mobile apps."
+          ]
+        },
+        {
+          "heading": "Current release boundaries",
+          "list": [
+            "No browser or phone version: you install a desktop app first.",
+            "No OCR, so scanned pages stay pictures.",
+            "No electronic signatures, sharing links or team features.",
+            "Filewirl {version} is a preview, and its installers are not signed with a paid Apple or Microsoft certificate."
+          ]
+        },
+        {
+          "heading": "Sources",
+          "paragraphs": [
+            "Statements about iLoveIMG come from the pages below, read on 16 December 2026. Plans and limits change, so check them before you decide. Filewirl is not affiliated with, endorsed by or sponsored by iLoveIMG; the name belongs to its owner."
+          ],
+          "links": [
+            [
+              "iLoveIMG tools",
+              "https://www.iloveimg.com/"
+            ],
+            [
+              "iLoveIMG FAQ",
+              "https://www.iloveimg.com/help/faq"
+            ],
+            [
+              "iLoveIMG pricing",
+              "https://www.iloveimg.com/pricing"
+            ]
+          ]
+        }
       ],
-      "rows": [
-       [
-        "How you use it",
-        "Desktop app",
-        "Website and mobile apps; desktop app for Mac and Windows with Premium"
-       ],
-       [
-        "Where files are processed",
-        "On your computer",
-        "Uploaded for web tools; the desktop app works offline"
-       ],
-       [
-        "Price",
-        "Free, open source",
-        "Free tier with limits; paid Premium"
-       ],
-       [
-        "Example free limit",
-        "No plan limits",
-        "Merge: 25 files, 100 MB. Compress: 2 files, 200 MB"
-       ],
-       [
-        "Linux",
-        "Yes",
-        "No Linux desktop app listed"
-       ],
-       [
-        "Uploaded files",
-        "Nothing is uploaded",
-        "Removed within 2 hours (signed documents are kept longer)"
-       ]
+      "parent": [
+        "Compare",
+        "/compare"
+      ],
+      "group": "compare"
+    },
+    {
+      "slug": "filewirl-vs-smallpdf",
+      "link": "Filewirl and Smallpdf",
+      "title": "Filewirl vs Smallpdf: where your PDFs are processed",
+      "description": "Compare Filewirl and Smallpdf: offline desktop processing, everyday file tools, free plan limits and supported platforms.",
+      "heading": "Filewirl compared with Smallpdf",
+      "lede": "Filewirl merges, splits, compresses and protects PDFs locally, with no plan-based quota, alongside tools for other everyday file types.",
+      "type": "WebPage",
+      "sections": [
+        {
+          "heading": "One app for more of your file work",
+          "paragraphs": [
+            "Filewirl merges, splits, compresses and protects PDFs locally, with no plan-based quota, alongside tools for other everyday file types."
+          ]
+        },
+        {
+          "heading": "Side by side",
+          "table": {
+            "head": [
+              "Feature",
+              "Filewirl",
+              "Smallpdf"
+            ],
+            "rows": [
+              [
+                "How you use it",
+                "Desktop app",
+                "Website and mobile apps; a Windows desktop app"
+              ],
+              [
+                "Where files are processed",
+                "On your computer",
+                "Online for the web tools"
+              ],
+              [
+                "Price",
+                "Free, open source",
+                "Free use with limits; paid Pro plan"
+              ],
+              [
+                "Desktop systems",
+                "macOS, Windows, Linux",
+                "Windows"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "Why Filewirl stands out",
+          "list": [
+            "No daily free limit.",
+            "No upload, account or connection needed.",
+            "Also handles images, documents, archives, audio and video."
+          ]
+        },
+        {
+          "heading": "Differences in the published tool sets",
+          "list": [
+            "Electronic signatures and signature requests.",
+            "Saving files to an account and reaching them from several devices.",
+            "Works in any browser, including on phones."
+          ]
+        },
+        {
+          "heading": "Current release boundaries",
+          "list": [
+            "No browser or phone version: you install a desktop app first.",
+            "No OCR, so scanned pages stay pictures.",
+            "No electronic signatures, sharing links or team features.",
+            "Filewirl {version} is a preview, and its installers are not signed with a paid Apple or Microsoft certificate."
+          ]
+        },
+        {
+          "heading": "Sources",
+          "paragraphs": [
+            "Statements about Smallpdf come from the pages below, read on 16 December 2026. Plans and limits change, so check them before you decide. Filewirl is not affiliated with, endorsed by or sponsored by Smallpdf; the name belongs to its owner."
+          ],
+          "links": [
+            [
+              "Smallpdf PDF reader page (desktop app and deletion)",
+              "https://smallpdf.com/pdf-reader"
+            ],
+            [
+              "Is Smallpdf safe?",
+              "https://smallpdf.com/blog/is-smallpdf-safe"
+            ],
+            [
+              "Smallpdf pricing",
+              "https://smallpdf.com/pricing"
+            ]
+          ]
+        }
+      ],
+      "parent": [
+        "Compare",
+        "/compare"
+      ],
+      "group": "compare"
+    },
+    {
+      "slug": "filewirl-vs-cloudconvert",
+      "link": "Filewirl and CloudConvert",
+      "title": "Filewirl vs CloudConvert: local or cloud conversion",
+      "description": "Compare Filewirl and CloudConvert: offline desktop processing, everyday file tools, free plan limits and supported platforms.",
+      "heading": "Filewirl compared with CloudConvert",
+      "lede": "Filewirl covers everyday conversions locally, with no daily credits, cloud uploads or hosted API required.",
+      "type": "WebPage",
+      "sections": [
+        {
+          "heading": "One app for more of your file work",
+          "paragraphs": [
+            "Filewirl covers everyday conversions locally, with no daily credits, cloud uploads or hosted API required."
+          ]
+        },
+        {
+          "heading": "Side by side",
+          "table": {
+            "head": [
+              "Feature",
+              "Filewirl",
+              "CloudConvert"
+            ],
+            "rows": [
+              [
+                "How you use it",
+                "Desktop app",
+                "Website and API"
+              ],
+              [
+                "Where files are processed",
+                "On your computer",
+                "On CloudConvert's servers"
+              ],
+              [
+                "Price",
+                "Free, open source",
+                "Free allowance, then paid credits"
+              ],
+              [
+                "Free allowance",
+                "No allowance to run out",
+                "10 credits per day; 1 GB per file; 5 minutes per task"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "Why Filewirl stands out",
+          "list": [
+            "Sensitive files stay on your computer.",
+            "No daily allowance and no size plan.",
+            "Works with no connection."
+          ]
+        },
+        {
+          "heading": "Differences in the published tool sets",
+          "list": [
+            "An API for developers to automate conversion.",
+            "Office and iWork to PDF, and PDF to Office, on their servers.",
+            "Processing does not use your computer."
+          ]
+        },
+        {
+          "heading": "Current release boundaries",
+          "list": [
+            "No browser or phone version: you install a desktop app first.",
+            "No OCR, so scanned pages stay pictures.",
+            "No electronic signatures, sharing links or team features.",
+            "Filewirl {version} is a preview, and its installers are not signed with a paid Apple or Microsoft certificate."
+          ]
+        },
+        {
+          "heading": "Sources",
+          "paragraphs": [
+            "Statements about CloudConvert come from the pages below, read on 16 December 2026. Plans and limits change, so check them before you decide. Filewirl is not affiliated with, endorsed by or sponsored by CloudConvert; the name belongs to its owner."
+          ],
+          "links": [
+            [
+              "CloudConvert pricing",
+              "https://cloudconvert.com/pricing"
+            ],
+            [
+              "CloudConvert privacy",
+              "https://cloudconvert.com/privacy"
+            ]
+          ]
+        }
+      ],
+      "parent": [
+        "Compare",
+        "/compare"
+      ],
+      "group": "compare"
+    },
+    {
+      "slug": "filewirl-vs-pdf24",
+      "link": "Filewirl and PDF24",
+      "title": "Filewirl vs PDF24: two free ways to work on PDFs",
+      "description": "Compare Filewirl and PDF24 Creator: offline desktop processing, everyday file tools, free plan limits and supported platforms.",
+      "heading": "Filewirl compared with PDF24",
+      "lede": "Filewirl combines PDF work with images, documents, archives, audio and video in one app across macOS, Windows and Linux.",
+      "type": "WebPage",
+      "sections": [
+        {
+          "heading": "One app for more of your file work",
+          "paragraphs": [
+            "Filewirl combines PDF work with images, documents, archives, audio and video in one app across macOS, Windows and Linux."
+          ]
+        },
+        {
+          "heading": "Side by side",
+          "table": {
+            "head": [
+              "Feature",
+              "Filewirl",
+              "PDF24"
+            ],
+            "rows": [
+              [
+                "Price",
+                "Free",
+                "Free, including commercial use"
+              ],
+              [
+                "Offline desktop app",
+                "macOS, Windows, Linux",
+                "Windows 10 and 11 only (PDF24 Creator)"
+              ],
+              [
+                "Online tools",
+                "None",
+                "Yes, separate browser tools"
+              ],
+              [
+                "OCR",
+                "No",
+                "Yes"
+              ],
+              [
+                "Beyond PDF",
+                "Images, documents, spreadsheets, data, archives, audio, video",
+                "Mainly PDF"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "Why Filewirl stands out",
+          "list": [
+            "Runs on macOS and Linux.",
+            "Source code is public under Apache-2.0.",
+            "One app for many file types."
+          ]
+        },
+        {
+          "heading": "Differences in the published tool sets",
+          "list": [
+            "OCR that adds a text layer to scans.",
+            "A mature Windows program, and online tools when you cannot install it.",
+            "It runs on Windows 10, which Filewirl has not been tested on."
+          ]
+        },
+        {
+          "heading": "Current release boundaries",
+          "list": [
+            "No browser or phone version: you install a desktop app first.",
+            "No OCR, so scanned pages stay pictures.",
+            "No electronic signatures, sharing links or team features.",
+            "Filewirl {version} is a preview, and its installers are not signed with a paid Apple or Microsoft certificate."
+          ]
+        },
+        {
+          "heading": "Sources",
+          "paragraphs": [
+            "Statements about PDF24 come from the pages below, read on 16 December 2026. Plans and limits change, so check them before you decide. Filewirl is not affiliated with, endorsed by or sponsored by PDF24; the name belongs to its owner."
+          ],
+          "links": [
+            [
+              "PDF24 Creator",
+              "https://tools.pdf24.org/en/desktop"
+            ],
+            [
+              "PDF24 online tools",
+              "https://tools.pdf24.org/en/"
+            ]
+          ]
+        }
+      ],
+      "parent": [
+        "Compare",
+        "/compare"
+      ],
+      "group": "compare"
+    },
+    {
+      "slug": "filewirl-vs-freeconvert",
+      "link": "Filewirl and FreeConvert",
+      "title": "Filewirl vs FreeConvert: converting without an upload",
+      "description": "Compare Filewirl and FreeConvert: offline desktop processing, everyday file tools, free plan limits and supported platforms.",
+      "heading": "Filewirl compared with FreeConvert",
+      "lede": "Filewirl handles everyday file conversions and repeated batches on your own computer, without a daily allowance.",
+      "type": "WebPage",
+      "sections": [
+        {
+          "heading": "One app for more of your file work",
+          "paragraphs": [
+            "Filewirl handles everyday file conversions and repeated batches on your own computer, without a daily allowance."
+          ]
+        },
+        {
+          "heading": "Side by side",
+          "table": {
+            "head": [
+              "Feature",
+              "Filewirl",
+              "FreeConvert"
+            ],
+            "rows": [
+              [
+                "How you use it",
+                "Desktop app",
+                "Website and API"
+              ],
+              [
+                "Where files are processed",
+                "On your computer",
+                "On FreeConvert's servers"
+              ],
+              [
+                "Free use",
+                "No minute allowance",
+                "20 conversion minutes a day, up to 5 minutes per file"
+              ],
+              [
+                "Paid plans",
+                "None",
+                "Monthly plans with larger file limits"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "Why Filewirl stands out",
+          "list": [
+            "No upload time and no waiting for minutes to reset.",
+            "Private recordings and documents stay on your computer.",
+            "Free and open source."
+          ]
+        },
+        {
+          "heading": "Differences in the published tool sets",
+          "list": [
+            "Converts in a browser on any device.",
+            "Paid plans handle files of several gigabytes on their servers, with GPU encoding on the higher tiers.",
+            "An API is available."
+          ]
+        },
+        {
+          "heading": "Current release boundaries",
+          "list": [
+            "No browser or phone version: you install a desktop app first.",
+            "No OCR, so scanned pages stay pictures.",
+            "No electronic signatures, sharing links or team features.",
+            "Filewirl {version} is a preview, and its installers are not signed with a paid Apple or Microsoft certificate."
+          ]
+        },
+        {
+          "heading": "Sources",
+          "paragraphs": [
+            "Statements about FreeConvert come from the pages below, read on 16 December 2026. Plans and limits change, so check them before you decide. Filewirl is not affiliated with, endorsed by or sponsored by FreeConvert; the name belongs to its owner."
+          ],
+          "links": [
+            [
+              "FreeConvert pricing",
+              "https://www.freeconvert.com/pricing"
+            ],
+            [
+              "FreeConvert privacy",
+              "https://www.freeconvert.com/privacy"
+            ]
+          ]
+        }
+      ],
+      "parent": [
+        "Compare",
+        "/compare"
+      ],
+      "group": "compare"
+    },
+    {
+      "slug": "offline-file-converters",
+      "link": "Offline alternatives",
+      "title": "Offline File Converters: free alternatives to online tools",
+      "description": "Free software that converts and edits files on your own computer: Filewirl, PDF24 Creator, PDFsam Basic, HandBrake, ImageMagick and LibreOffice.",
+      "heading": "Offline alternatives to online file converters",
+      "lede": "If you would rather not upload a file, these free programs work on your own computer. Each is better than the others at something.",
+      "type": "WebPage",
+      "sections": [
+        {
+          "heading": "How desktop toolkits differ",
+          "table": {
+            "head": [
+              "Program",
+              "Best for",
+              "Systems"
+            ],
+            "rows": [
+              [
+                "Filewirl",
+                "Everyday jobs across many file types in one window",
+                "macOS 13+, Windows 11, Linux x86-64"
+              ],
+              [
+                "PDF24 Creator",
+                "PDF work on Windows, including OCR",
+                "Windows 10 and 11"
+              ],
+              [
+                "PDFsam Basic",
+                "Splitting by size or bookmarks, and mixing PDFs",
+                "Windows, macOS, Linux"
+              ],
+              [
+                "HandBrake",
+                "Video transcoding with detailed control",
+                "Windows, macOS, Linux"
+              ],
+              [
+                "ImageMagick",
+                "Scripted image conversion from the command line",
+                "Cross-platform"
+              ],
+              [
+                "LibreOffice",
+                "Editing office documents and spreadsheets",
+                "See its system requirements"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "What to check before installing",
+          "list": [
+            "Check the tool supports your input format and the output you need. A PDF converter may only extract text, rather than reproduce the original layout.",
+            "Check operating system and architecture support; some media or image formats depend on native codecs.",
+            "Download from the project’s official source. Verify checksums when they are provided and keep a copy of the original file.",
+            "If a hosted service is required for your task, read its current privacy and pricing terms before uploading sensitive documents."
+          ]
+        },
+        {
+          "heading": "One workspace for everyday jobs",
+          "paragraphs": [
+            "Filewirl is designed to cover tasks across file categories without switching apps. Specialist applications have different scopes; the published Filewirl preview has format and feature boundaries documented in the catalogue."
+          ]
+        },
+        {
+          "heading": "Sources",
+          "paragraphs": [
+            "Read on 16 December 2026. Filewirl is not affiliated with these projects."
+          ],
+          "links": [
+            [
+              "PDF24 Creator",
+              "https://tools.pdf24.org/en/creator"
+            ],
+            [
+              "PDFsam Basic",
+              "https://pdfsam.org/pdfsam-basic/"
+            ],
+            [
+              "HandBrake",
+              "https://handbrake.fr/"
+            ],
+            [
+              "ImageMagick",
+              "https://imagemagick.org/"
+            ],
+            [
+              "LibreOffice",
+              "https://www.libreoffice.org/discover/libreoffice/"
+            ]
+          ]
+        }
+      ],
+      "parent": [
+        "Compare",
+        "/compare"
+      ],
+      "group": "compare"
+    },
+    {
+      "slug": "compare",
+      "link": "Compare",
+      "title": "Compare Filewirl with online and offline file tools",
+      "description": "Compare Filewirl with iLovePDF, iLoveIMG, Smallpdf, CloudConvert, FreeConvert and PDF24 Creator on offline processing, file types, platforms and free limits.",
+      "heading": "One toolkit. More of your everyday file work.",
+      "lede": "Filewirl brings images, PDFs, documents, spreadsheets, archives, audio and video into one free desktop workspace. Compare the way these products work, not just the number of tools.",
+      "type": "CollectionPage",
+      "sections": [
+        {
+          "heading": "Compare the essentials",
+          "paragraphs": [
+            "Filewirl is built for everyday work across file categories without uploads or plan-based quotas. The matrix compares the named products’ published scope. A tick means the feature is offered, a cross indicates a different product scope, and a dash means limited, unlisted or unverified. Checked 19 December 2026."
+          ],
+          "table": {
+            "matrix": true,
+            "head": [
+              "Feature",
+              "Filewirl",
+              "iLovePDF",
+              "iLoveIMG",
+              "Smallpdf",
+              "CloudConvert",
+              "FreeConvert",
+              "PDF24 Creator"
+            ],
+            "rows": [
+              [
+                "Multi-category offline desktop toolkit",
+                "✓ Yes",
+                "× PDF-focused",
+                "× Image-focused",
+                "× PDF-focused",
+                "× Web service",
+                "× Web service",
+                "× PDF-focused"
+              ],
+              [
+                "Image-to-image conversion",
+                "✓ Yes",
+                "— Not listed",
+                "✓ Yes",
+                "— Not listed",
+                "✓ Online",
+                "✓ Online",
+                "— Not listed"
+              ],
+              [
+                "PDF page merging and splitting",
+                "✓ Yes",
+                "✓ Yes",
+                "— Not listed",
+                "✓ Yes",
+                "— Merge listed",
+                "— Not verified",
+                "✓ Yes"
+              ],
+              [
+                "Document and spreadsheet conversion",
+                "✓ Yes",
+                "— PDF-focused",
+                "— Not listed",
+                "— PDF-focused",
+                "✓ Online",
+                "— Document conversion",
+                "— PDF-focused"
+              ],
+              [
+                "Audio and video conversion",
+                "✓ Yes",
+                "— Not listed",
+                "— Not listed",
+                "— Not listed",
+                "✓ Online",
+                "✓ Online",
+                "— Not listed"
+              ],
+              [
+                "Archive creation and extraction",
+                "✓ Yes",
+                "— Not listed",
+                "— Not listed",
+                "— Not listed",
+                "— Archive conversion",
+                "— Not verified",
+                "— Not listed"
+              ],
+              [
+                "Local desktop file processing",
+                "✓ Yes",
+                "— Paid desktop tools",
+                "× Web tools",
+                "— Desktop options",
+                "× Cloud",
+                "× Cloud",
+                "✓ Yes"
+              ],
+              [
+                "No plan-based processing quota",
+                "✓ Yes",
+                "× Free limits",
+                "× Free limits",
+                "× Free limits",
+                "× Free credits",
+                "× Free minutes",
+                "✓ Yes"
+              ],
+              [
+                "Desktop app for macOS, Windows and Linux",
+                "✓ All three",
+                "× Mac / Windows",
+                "— Not listed",
+                "— Not all three listed",
+                "× Web service",
+                "× Web service",
+                "× Windows only"
+              ],
+              [
+                "Publicly available open-source app code",
+                "✓ Apache-2.0",
+                "— Not listed",
+                "— Not listed",
+                "— Not listed",
+                "— Not listed",
+                "— Not listed",
+                "— Not listed"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "Built around your files",
+          "paragraphs": [
+            "Start in Studio, search for the task, or open Wirl for quick actions. Images, PDFs, office documents, data, archives and media live in one workspace. Results are saved as new files. No account, subscription or hosted conversion service is required."
+          ],
+          "cards": [
+            [
+              "/features?category=images",
+              "Images",
+              "Convert, compress, crop and resize."
+            ],
+            [
+              "/features",
+              "All file categories",
+              "Explore the released tool catalogue."
+            ],
+            [
+              "/docs",
+              "Get started",
+              "Learn the desktop workflow."
+            ]
+          ]
+        },
+        {
+          "heading": "Explore the differences",
+          "cards": [
+            [
+              "/filewirl-vs-ilovepdf",
+              "Filewirl and iLovePDF",
+              "PDF tools plus the rest of your everyday file work."
+            ],
+            [
+              "/filewirl-vs-iloveimg",
+              "Filewirl and iLoveIMG",
+              "Image conversion and editing, alongside PDFs and other file types."
+            ],
+            [
+              "/filewirl-vs-smallpdf",
+              "Filewirl and Smallpdf",
+              "PDF organisation and compression without a plan-based quota."
+            ],
+            [
+              "/filewirl-vs-cloudconvert",
+              "Filewirl and CloudConvert",
+              "Everyday conversion on your computer, without daily credits."
+            ],
+            [
+              "/filewirl-vs-pdf24",
+              "Filewirl and PDF24",
+              "PDF and other file categories in one app for three desktop systems."
+            ],
+            [
+              "/filewirl-vs-freeconvert",
+              "Filewirl and FreeConvert",
+              "Repeated conversions and batches without a daily allowance."
+            ],
+            [
+              "/offline-file-converters",
+              "Offline alternatives",
+              "How the all-in-one Filewirl workspace differs from specialist desktop utilities."
+            ]
+          ]
+        },
+        {
+          "heading": "Scope of the current release",
+          "paragraphs": [
+            "Filewirl {version} is a desktop preview, not a browser or phone app. OCR, certificate signatures and AI background removal are not available in this release. Format and codec support depends on your operating system; see [system requirements](/download) and the [tool catalogue](/features). We are building toward a more complete everyday toolkit, but future tools are not counted here."
+          ]
+        },
+        {
+          "heading": "Sources and comparison method",
+          "paragraphs": [
+            "The matrix describes published product scope, desktop availability and free-plan limits, not independent privacy or security audits. Check the detailed comparison pages for individual source dates. No affiliation is implied. [Report a correction](https://github.com/RohitPulamarasetty/filewirl/issues)."
+          ],
+          "links": [
+            [
+              "iLovePDF product and desktop",
+              "https://www.ilovepdf.com/desktop"
+            ],
+            [
+              "iLovePDF pricing",
+              "https://www.ilovepdf.com/pricing"
+            ],
+            [
+              "iLoveIMG tools",
+              "https://www.iloveimg.com/"
+            ],
+            [
+              "iLoveIMG pricing",
+              "https://www.iloveimg.com/pricing"
+            ],
+            [
+              "Smallpdf pricing",
+              "https://smallpdf.com/pricing"
+            ],
+            [
+              "Smallpdf desktop",
+              "https://smallpdf.com/download/windows"
+            ],
+            [
+              "CloudConvert pricing",
+              "https://cloudconvert.com/pricing"
+            ],
+            [
+              "FreeConvert product",
+              "https://www.freeconvert.com/"
+            ],
+            [
+              "FreeConvert pricing",
+              "https://www.freeconvert.com/pricing"
+            ],
+            [
+              "PDF24 Creator",
+              "https://tools.pdf24.org/en/creator"
+            ],
+            [
+              "iLoveIMG image conversions",
+              "https://www.iloveimg.com/convert-to-jpg"
+            ],
+            [
+              "CloudConvert supported formats",
+              "https://cloudconvert.com/"
+            ],
+            [
+              "FreeConvert audio tools",
+              "https://www.freeconvert.com/audio-converter"
+            ]
+          ]
+        }
       ]
-     }
     },
     {
-     "heading": "Where iLovePDF is better",
-     "list": [
-      "OCR, repair, PDF/A, signing and translation are offered.",
-      "PDF to Word, PowerPoint and Excel conversion; Filewirl only carries over a PDF's text.",
-      "Works in any browser and on phones, with nothing to install."
-     ]
-    },
-    {
-     "heading": "Where Filewirl fits better",
-     "list": [
-      "Private documents never leave your computer.",
-      "No file-count or size plan to pay for.",
-      "One app also handles images, audio, video, archives and data files.",
-      "Runs on Linux."
-     ]
-    },
-    {
-     "heading": "What Filewirl does not do",
-     "list": [
-      "No browser or phone version: you install a desktop app first.",
-      "No OCR, so scanned pages stay pictures.",
-      "No electronic signatures, sharing links or team features.",
-      "Filewirl {version} is a preview, and its installers are not signed with a paid Apple or Microsoft certificate."
-     ]
-    },
-    {
-     "heading": "Sources",
-     "paragraphs": [
-      "Statements about iLovePDF come from the pages below, read on 16 December 2026. Plans and limits change, so check them before you decide. Filewirl is not affiliated with, endorsed by or sponsored by iLovePDF; the name belongs to its owner."
-     ],
-     "links": [
-      [
-       "iLovePDF pricing and free limits",
-       "https://www.ilovepdf.com/pricing"
+      "slug": "docs",
+      "link": "Docs",
+      "title": "Filewirl Documentation: install, use and troubleshoot",
+      "description": "How to install Filewirl, run your first task, where results are saved, which formats work on each system and how to fix common problems.",
+      "heading": "Get started with Filewirl",
+      "lede": "Install the published preview, run your first task with one of {toolCount} tools, check format support and troubleshoot.",
+      "type": "WebPage",
+      "sections": [
+        {
+          "heading": "Install",
+          "steps": [
+            "Choose your operating system on the [Download page](/download) and check the system requirements.",
+            "Download only from Filewirl’s official GitHub release. Compare the installer SHA-256 with the release checksum before running it.",
+            "Follow the operating system’s installation prompts. The preview is not signed with a paid certificate; it is not notarized by Apple or signed with a Microsoft certificate. Only approve it if you have verified its source and checksum."
+          ]
+        },
+        {
+          "heading": "Run your first task",
+          "steps": [
+            "Open Filewirl Studio.",
+            "Drop files on the window, or search for a task in everyday words, such as png to jpg.",
+            "Choose settings and save. Results are new files beside the originals, or in a folder you choose."
+          ]
+        },
+        {
+          "heading": "Where results go",
+          "paragraphs": [
+            "Most tools create a new file instead of overwriting the original. If the name is taken, Filewirl chooses a numbered name. Check the destination and settings before running a task. History stays on your computer."
+          ]
+        },
+        {
+          "heading": "Tools and formats",
+          "paragraphs": [
+            "The counts and formats below are generated from the app's own tool registry. The [Features page](/features) lists every tool."
+          ],
+          "formats": true
+        },
+        {
+          "heading": "Differences between systems",
+          "list": [
+            "HEIC photos open and save on macOS only.",
+            "On macOS, MP4, MOV, M4V and M4A go through Apple's converter.",
+            "On Windows and Linux, H.264 and HEVC video, which includes most phone recordings, cannot be opened. WebM and MKV work.",
+            "Saving M4A, AAC, Apple Lossless, AIFF and CAF uses macOS encoders."
+          ]
+        },
+        {
+          "heading": "Troubleshooting",
+          "faq": [
+            [
+              "macOS says it cannot verify Filewirl",
+              "Choose Done, open System Settings, Privacy & Security, and choose Open Anyway next to Filewirl. The app is not notarized by Apple."
+            ],
+            [
+              "Windows SmartScreen blocks the installer",
+              "Choose More info, then Run anyway. The installer is not signed with a paid certificate."
+            ],
+            [
+              "The Linux package will not start",
+              "The DEB and RPM need WebKitGTK 4.1 from your distribution. The AppImage carries its own."
+            ],
+            [
+              "A video or photo will not open",
+              "Check the list of differences between systems above. A damaged file is reported as damaged or unsupported."
+            ],
+            [
+              "A PDF gives no text",
+              "Scanned pages are pictures. Filewirl has no OCR."
+            ],
+            [
+              "Something else",
+              "[Report it on GitHub](https://github.com/RohitPulamarasetty/filewirl/issues). Do not attach private files."
+            ]
+          ]
+        },
+        {
+          "heading": "More",
+          "list": [
+            "[Step-by-step guides](/features#guides) for common jobs.",
+            "[Questions and answers](/faq).",
+            "[Changelog](/changelog).",
+            "[Testing guide and developer documentation on GitHub](https://github.com/RohitPulamarasetty/filewirl/tree/main/docs)."
+          ]
+        }
       ],
-      [
-       "iLovePDF Desktop",
-       "https://www.ilovepdf.com/desktop"
+      "group": "docs"
+    },
+    {
+      "slug": "faq",
+      "link": "FAQ",
+      "title": "Filewirl FAQ: privacy, price, formats and systems",
+      "description": "Short answers about Filewirl: whether files are uploaded, what it costs, which systems and formats work, why installers show warnings and what it cannot do.",
+      "heading": "Questions and answers",
+      "lede": "Short, direct answers about Filewirl {version}.",
+      "type": "WebPage",
+      "sections": [
+        {
+          "heading": "The app",
+          "faq": [
+            [
+              "What is Filewirl?",
+              "A free, open-source desktop app that converts, compresses and edits images, PDFs, documents, spreadsheets, audio, video and archives on your computer."
+            ],
+            [
+              "Does Filewirl upload my files?",
+              "No. Files are processed on your computer. The app sends no telemetry; it connects only to check for and download updates."
+            ],
+            [
+              "What does it cost?",
+              "Nothing. It is open source under Apache-2.0, with no account, daily limit or watermark added by Filewirl."
+            ],
+            [
+              "Is Filewirl safe to use?",
+              "The source is public and file processing is local, but this is a preview, not a security guarantee. Install only from the official release and verify its SHA-256 checksum."
+            ],
+            [
+              "How many tools are there?",
+              "{toolCount} tools in the app's registry. The Features page lists each one."
+            ],
+            [
+              "Does it work without the internet?",
+              "Yes. Only update checks and downloading the app itself need a connection."
+            ]
+          ]
+        },
+        {
+          "heading": "Systems and installing",
+          "faq": [
+            [
+              "Which computers can run it?",
+              "macOS 13 or later (Apple silicon and Intel), 64-bit Windows 11, and 64-bit x86 Linux. Windows 10 and ARM Linux are untested or unsupported."
+            ],
+            [
+              "Is there a phone or web version?",
+              "No."
+            ],
+            [
+              "Why does my system warn me?",
+              "The preview installers are not signed with a paid Apple or Microsoft certificate. Download them only from this site or the project's GitHub releases, and check the SHA-256."
+            ],
+            [
+              "Is this a stable release?",
+              "No. {version} is a preview, and there is no 1.0 release."
+            ]
+          ]
+        },
+        {
+          "heading": "Limits",
+          "faq": [
+            [
+              "Can it read scanned pages?",
+              "No. There is no OCR."
+            ],
+            [
+              "Can it open RAR, .doc or .ppt files?",
+              "No."
+            ],
+            [
+              "Can it convert PDF to Word with the same layout?",
+              "No. Converting from PDF carries over its text only."
+            ],
+            [
+              "Can it open iPhone photos and videos?",
+              "On a Mac, yes. On Windows and Linux, HEIC photos and H.264 or HEVC video cannot be opened."
+            ],
+            [
+              "Can it recover a forgotten PDF password?",
+              "No. Unlock needs the current password."
+            ]
+          ]
+        }
       ],
-      [
-       "iLovePDF security",
-       "https://www.ilovepdf.com/help/security"
-      ]
-     ]
+      "group": "docs"
+    },
+    {
+      "slug": "changelog",
+      "link": "Changelog",
+      "title": "Filewirl Changelog: published preview releases",
+      "description": "What changed in each published Filewirl preview release, with links to the installers, checksums and full notes on GitHub.",
+      "heading": "Changelog",
+      "lede": "See what changed in each release; the latest version is {version}. Each is a preview for testing. Unreleased development work is not listed here.",
+      "type": "WebPage",
+      "sections": [
+        {
+          "heading": "Version 0.7.0, 13 December 2026",
+          "list": [
+            "Cancel now stops AVIF exports and large TAR archives straight away.",
+            "A damaged AVIF picture is refused with a message instead of ending the whole job.",
+            "Icons stored without a transparency channel now open.",
+            "A small file opened straight into a tool no longer vanishes.",
+            "Wirl displays only available actions and distributes them around the wheel.",
+            "One checksum-verified install command each for macOS, Windows and Linux."
+          ],
+          "links": [
+            [
+              "Release 0.7.0 on GitHub",
+              "https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.7.0"
+            ]
+          ],
+          "paragraphs": [
+            "This release is the current downloadable preview. It focuses on reliability, cancellation and safer handling of files that cannot be opened. Installers for all three desktop platforms are linked from the release notes."
+          ]
+        },
+        {
+          "heading": "Version 0.6.0, 11 December 2026",
+          "list": [
+            "Filewirl appears under Open With without taking over any default app.",
+            "Tiled AVIF pictures, as Apple devices save large photos, now open.",
+            "Closing Studio no longer cancels a job that is writing files.",
+            "JPEG photos go into PDFs as they are, keeping the PDF close to the size of the photos.",
+            "Error messages name the file and say what happened."
+          ],
+          "links": [
+            [
+              "Release 0.6.0 on GitHub",
+              "https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.6.0"
+            ]
+          ],
+          "paragraphs": [
+            "The earlier preview introduced more reliable file opening and error reporting. It is kept here for historical context; use the current download for new installations."
+          ]
+        },
+        {
+          "heading": "Upgrade and report an issue",
+          "paragraphs": [
+            "Check the [download page](/download) for platform requirements and compare the downloaded installer against the published checksum. If a task fails, report the version, your operating system and the steps you took. Use a non-sensitive sample when possible."
+          ],
+          "links": [
+            [
+              "All published releases",
+              "https://github.com/RohitPulamarasetty/filewirl/releases"
+            ],
+            [
+              "Report an issue",
+              "https://github.com/RohitPulamarasetty/filewirl/issues"
+            ]
+          ]
+        }
+      ],
+      "group": "release"
     }
-   ],
-   "parent": [
-    "Compare",
-    "/compare"
-   ],
-   "group": "compare"
-  },
-  {
-   "slug": "filewirl-vs-iloveimg",
-   "link": "Filewirl and iLoveIMG",
-   "title": "Filewirl vs iLoveIMG: offline and online image tools",
-   "description": "A dated, factual comparison of Filewirl and iLoveIMG for compressing, resizing, converting and editing images, including what iLoveIMG does better.",
-   "heading": "Filewirl compared with iLoveIMG",
-   "lede": "Both compress, resize, crop and convert pictures. The main difference is whether the pictures are uploaded.",
-   "type": "WebPage",
-   "sections": [
-    {
-     "heading": "The short answer",
-     "paragraphs": [
-      "Choose iLoveIMG for AI upscaling, background removal or a quick job on a phone. Choose Filewirl for private photos, large folders and formats such as AVIF and JPEG XL on your own computer."
-     ]
-    },
-    {
-     "heading": "Side by side",
-     "table": {
-      "head": [
-       "",
-       "Filewirl",
-       "iLoveIMG"
-      ],
-      "rows": [
-       [
-        "How you use it",
-        "Desktop app",
-        "Website and mobile apps"
-       ],
-       [
-        "Where files are processed",
-        "On your computer",
-        "Online"
-       ],
-       [
-        "Price",
-        "Free, open source",
-        "Free, with a Premium plan"
-       ],
-       [
-        "Compress, resize, crop, convert, watermark, rotate",
-        "Yes",
-        "Yes"
-       ],
-       [
-        "Background removal and AI upscaling",
-        "No",
-        "Yes"
-       ],
-       [
-        "Blur faces",
-        "You draw the areas",
-        "A blur face tool is listed"
-       ]
-      ]
-     }
-    },
-    {
-     "heading": "Where iLoveIMG is better",
-     "list": [
-      "AI upscaling and background removal.",
-      "A meme generator and HTML to image.",
-      "Nothing to install, and mobile apps."
-     ]
-    },
-    {
-     "heading": "Where Filewirl fits better",
-     "list": [
-      "Photos, including their location data, stay on your computer.",
-      "EXIF and GPS data are left out of saved copies unless you keep them.",
-      "Works without a connection, on macOS, Windows and Linux."
-     ]
-    },
-    {
-     "heading": "What Filewirl does not do",
-     "list": [
-      "No browser or phone version: you install a desktop app first.",
-      "No OCR, so scanned pages stay pictures.",
-      "No electronic signatures, sharing links or team features.",
-      "Filewirl {version} is a preview, and its installers are not signed with a paid Apple or Microsoft certificate."
-     ]
-    },
-    {
-     "heading": "Sources",
-     "paragraphs": [
-      "Statements about iLoveIMG come from the pages below, read on 16 December 2026. Plans and limits change, so check them before you decide. Filewirl is not affiliated with, endorsed by or sponsored by iLoveIMG; the name belongs to its owner."
-     ],
-     "links": [
-      [
-       "iLoveIMG tools",
-       "https://www.iloveimg.com/"
-      ],
-      [
-       "iLoveIMG FAQ",
-       "https://www.iloveimg.com/help/faq"
-      ]
-     ]
-    }
-   ],
-   "parent": [
-    "Compare",
-    "/compare"
-   ],
-   "group": "compare"
-  },
-  {
-   "slug": "filewirl-vs-smallpdf",
-   "link": "Filewirl and Smallpdf",
-   "title": "Filewirl vs Smallpdf: where your PDFs are processed",
-   "description": "A dated, factual comparison of Filewirl and Smallpdf: upload and deletion, free use, desktop availability, and where Smallpdf is the better choice.",
-   "heading": "Filewirl compared with Smallpdf",
-   "lede": "Smallpdf is a polished web PDF service. Filewirl is a free desktop app that works offline.",
-   "type": "WebPage",
-   "sections": [
-    {
-     "heading": "The short answer",
-     "paragraphs": [
-      "Choose Smallpdf for e-signatures, cloud storage or work in a browser. Choose Filewirl to merge, split, compress and protect PDFs without uploading them or waiting for a free limit to reset."
-     ]
-    },
-    {
-     "heading": "Side by side",
-     "table": {
-      "head": [
-       "",
-       "Filewirl",
-       "Smallpdf"
-      ],
-      "rows": [
-       [
-        "How you use it",
-        "Desktop app",
-        "Website and mobile apps; a Windows desktop app"
-       ],
-       [
-        "Where files are processed",
-        "On your computer",
-        "Online for the web tools"
-       ],
-       [
-        "Price",
-        "Free, open source",
-        "Free use with limits; paid Pro plan"
-       ],
-       [
-        "Uploaded files",
-        "Nothing is uploaded",
-        "Deleted after one hour unless saved to an account"
-       ],
-       [
-        "Desktop systems",
-        "macOS, Windows, Linux",
-        "Windows"
-       ]
-      ]
-     }
-    },
-    {
-     "heading": "Where Smallpdf is better",
-     "list": [
-      "Electronic signatures and signature requests.",
-      "Saving files to an account and reaching them from several devices.",
-      "Works in any browser, including on phones."
-     ]
-    },
-    {
-     "heading": "Where Filewirl fits better",
-     "list": [
-      "No daily free limit.",
-      "No upload, account or connection needed.",
-      "Also handles images, documents, archives, audio and video."
-     ]
-    },
-    {
-     "heading": "What Filewirl does not do",
-     "list": [
-      "No browser or phone version: you install a desktop app first.",
-      "No OCR, so scanned pages stay pictures.",
-      "No electronic signatures, sharing links or team features.",
-      "Filewirl {version} is a preview, and its installers are not signed with a paid Apple or Microsoft certificate."
-     ]
-    },
-    {
-     "heading": "Sources",
-     "paragraphs": [
-      "Statements about Smallpdf come from the pages below, read on 16 December 2026. Plans and limits change, so check them before you decide. Filewirl is not affiliated with, endorsed by or sponsored by Smallpdf; the name belongs to its owner."
-     ],
-     "links": [
-      [
-       "Smallpdf PDF reader page (desktop app and deletion)",
-       "https://smallpdf.com/pdf-reader"
-      ],
-      [
-       "Is Smallpdf safe?",
-       "https://smallpdf.com/blog/is-smallpdf-safe"
-      ],
-      [
-       "Smallpdf pricing",
-       "https://smallpdf.com/pricing"
-      ]
-     ]
-    }
-   ],
-   "parent": [
-    "Compare",
-    "/compare"
-   ],
-   "group": "compare"
-  },
-  {
-   "slug": "filewirl-vs-cloudconvert",
-   "link": "Filewirl and CloudConvert",
-   "title": "Filewirl vs CloudConvert: local or cloud conversion",
-   "description": "A dated, factual comparison of Filewirl and CloudConvert: free allowance, file size, deletion, APIs, and the conversions CloudConvert handles better.",
-   "heading": "Filewirl compared with CloudConvert",
-   "lede": "CloudConvert converts files on its servers and offers an API. Filewirl converts on your computer.",
-   "type": "WebPage",
-   "sections": [
-    {
-     "heading": "The short answer",
-     "paragraphs": [
-      "Choose CloudConvert for an API, unusual formats or a conversion your computer cannot do. Choose Filewirl for everyday conversions with no daily allowance and no upload."
-     ]
-    },
-    {
-     "heading": "Side by side",
-     "table": {
-      "head": [
-       "",
-       "Filewirl",
-       "CloudConvert"
-      ],
-      "rows": [
-       [
-        "How you use it",
-        "Desktop app",
-        "Website and API"
-       ],
-       [
-        "Where files are processed",
-        "On your computer",
-        "On CloudConvert's servers"
-       ],
-       [
-        "Price",
-        "Free, open source",
-        "Free allowance, then paid credits"
-       ],
-       [
-        "Free allowance",
-        "No allowance to run out",
-        "10 conversions a day, 1 GB per file"
-       ],
-       [
-        "Uploaded files",
-        "Nothing is uploaded",
-        "Deleted within 24 hours at the latest, or sooner with the delete button"
-       ]
-      ]
-     }
-    },
-    {
-     "heading": "Where CloudConvert is better",
-     "list": [
-      "An API for developers to automate conversion.",
-      "Office and iWork to PDF, and PDF to Office, on their servers.",
-      "Processing does not use your computer."
-     ]
-    },
-    {
-     "heading": "Where Filewirl fits better",
-     "list": [
-      "Sensitive files stay on your computer.",
-      "No daily allowance and no size plan.",
-      "Works with no connection."
-     ]
-    },
-    {
-     "heading": "What Filewirl does not do",
-     "list": [
-      "No browser or phone version: you install a desktop app first.",
-      "No OCR, so scanned pages stay pictures.",
-      "No electronic signatures, sharing links or team features.",
-      "Filewirl {version} is a preview, and its installers are not signed with a paid Apple or Microsoft certificate."
-     ]
-    },
-    {
-     "heading": "Sources",
-     "paragraphs": [
-      "Statements about CloudConvert come from the pages below, read on 16 December 2026. Plans and limits change, so check them before you decide. Filewirl is not affiliated with, endorsed by or sponsored by CloudConvert; the name belongs to its owner."
-     ],
-     "links": [
-      [
-       "CloudConvert pricing",
-       "https://cloudconvert.com/pricing"
-      ],
-      [
-       "CloudConvert privacy",
-       "https://cloudconvert.com/privacy"
-      ]
-     ]
-    }
-   ],
-   "parent": [
-    "Compare",
-    "/compare"
-   ],
-   "group": "compare"
-  },
-  {
-   "slug": "filewirl-vs-pdf24",
-   "link": "Filewirl and PDF24",
-   "title": "Filewirl vs PDF24: two free ways to work on PDFs",
-   "description": "A dated, factual comparison of Filewirl and PDF24 Creator and online tools. PDF24 is free too and has OCR; Filewirl runs on macOS and Linux as well.",
-   "heading": "Filewirl compared with PDF24",
-   "lede": "PDF24 offers free online tools and a free offline Windows program. It is the closest alternative on Windows.",
-   "type": "WebPage",
-   "sections": [
-    {
-     "heading": "The short answer",
-     "paragraphs": [
-      "On Windows, PDF24 Creator is a strong choice: it is free, works offline and has OCR, which Filewirl lacks. Choose Filewirl for macOS or Linux, for open-source code, or for images, audio, video and archives in the same app."
-     ]
-    },
-    {
-     "heading": "Side by side",
-     "table": {
-      "head": [
-       "",
-       "Filewirl",
-       "PDF24"
-      ],
-      "rows": [
-       [
-        "Price",
-        "Free",
-        "Free, including commercial use"
-       ],
-       [
-        "Offline desktop app",
-        "macOS, Windows, Linux",
-        "Windows 10 and 11 only (PDF24 Creator)"
-       ],
-       [
-        "Online tools",
-        "None",
-        "Yes; files are deleted no later than one hour after their last use"
-       ],
-       [
-        "OCR",
-        "No",
-        "Yes"
-       ],
-       [
-        "Beyond PDF",
-        "Images, documents, spreadsheets, data, archives, audio, video",
-        "Mainly PDF"
-       ]
-      ]
-     }
-    },
-    {
-     "heading": "Where PDF24 is better",
-     "list": [
-      "OCR that adds a text layer to scans.",
-      "A mature Windows program, and online tools when you cannot install it.",
-      "It runs on Windows 10, which Filewirl has not been tested on."
-     ]
-    },
-    {
-     "heading": "Where Filewirl fits better",
-     "list": [
-      "Runs on macOS and Linux.",
-      "Source code is public under Apache-2.0.",
-      "One app for many file types."
-     ]
-    },
-    {
-     "heading": "What Filewirl does not do",
-     "list": [
-      "No browser or phone version: you install a desktop app first.",
-      "No OCR, so scanned pages stay pictures.",
-      "No electronic signatures, sharing links or team features.",
-      "Filewirl {version} is a preview, and its installers are not signed with a paid Apple or Microsoft certificate."
-     ]
-    },
-    {
-     "heading": "Sources",
-     "paragraphs": [
-      "Statements about PDF24 come from the pages below, read on 16 December 2026. Plans and limits change, so check them before you decide. Filewirl is not affiliated with, endorsed by or sponsored by PDF24; the name belongs to its owner."
-     ],
-     "links": [
-      [
-       "PDF24 Creator",
-       "https://tools.pdf24.org/en/creator"
-      ],
-      [
-       "PDF24 online tools",
-       "https://tools.pdf24.org/en/"
-      ]
-     ]
-    }
-   ],
-   "parent": [
-    "Compare",
-    "/compare"
-   ],
-   "group": "compare"
-  },
-  {
-   "slug": "filewirl-vs-freeconvert",
-   "link": "Filewirl and FreeConvert",
-   "title": "Filewirl vs FreeConvert: converting without an upload",
-   "description": "A dated, factual comparison of Filewirl and FreeConvert: free minutes, file limits, deletion after upload, and when an online converter is the better tool.",
-   "heading": "Filewirl compared with FreeConvert",
-   "lede": "FreeConvert converts files online with free daily minutes and paid plans. Filewirl converts on your computer.",
-   "type": "WebPage",
-   "sections": [
-    {
-     "heading": "The short answer",
-     "paragraphs": [
-      "Choose FreeConvert for a format Filewirl cannot read, or when you cannot install software. Choose Filewirl for large or private files and repeated batches."
-     ]
-    },
-    {
-     "heading": "Side by side",
-     "table": {
-      "head": [
-       "",
-       "Filewirl",
-       "FreeConvert"
-      ],
-      "rows": [
-       [
-        "How you use it",
-        "Desktop app",
-        "Website and API"
-       ],
-       [
-        "Where files are processed",
-        "On your computer",
-        "On FreeConvert's servers"
-       ],
-       [
-        "Free use",
-        "No minute allowance",
-        "20 conversion minutes a day, up to 5 minutes per file"
-       ],
-       [
-        "Paid plans",
-        "None",
-        "Monthly plans with larger file limits"
-       ],
-       [
-        "Uploaded files",
-        "Nothing is uploaded",
-        "Deleted automatically after 8 hours, or sooner by you"
-       ]
-      ]
-     }
-    },
-    {
-     "heading": "Where FreeConvert is better",
-     "list": [
-      "Converts in a browser on any device.",
-      "Paid plans handle files of several gigabytes on their servers, with GPU encoding on the higher tiers.",
-      "An API is available."
-     ]
-    },
-    {
-     "heading": "Where Filewirl fits better",
-     "list": [
-      "No upload time and no waiting for minutes to reset.",
-      "Private recordings and documents stay on your computer.",
-      "Free and open source."
-     ]
-    },
-    {
-     "heading": "What Filewirl does not do",
-     "list": [
-      "No browser or phone version: you install a desktop app first.",
-      "No OCR, so scanned pages stay pictures.",
-      "No electronic signatures, sharing links or team features.",
-      "Filewirl {version} is a preview, and its installers are not signed with a paid Apple or Microsoft certificate."
-     ]
-    },
-    {
-     "heading": "Sources",
-     "paragraphs": [
-      "Statements about FreeConvert come from the pages below, read on 16 December 2026. Plans and limits change, so check them before you decide. Filewirl is not affiliated with, endorsed by or sponsored by FreeConvert; the name belongs to its owner."
-     ],
-     "links": [
-      [
-       "FreeConvert pricing",
-       "https://www.freeconvert.com/pricing"
-      ],
-      [
-       "FreeConvert privacy",
-       "https://www.freeconvert.com/privacy"
-      ]
-     ]
-    }
-   ],
-   "parent": [
-    "Compare",
-    "/compare"
-   ],
-   "group": "compare"
-  },
-  {
-   "slug": "offline-file-converters",
-   "link": "Offline alternatives",
-   "title": "Offline File Converters: free alternatives to online tools",
-   "description": "Free software that converts and edits files on your own computer: Filewirl, PDF24 Creator, PDFsam Basic, HandBrake, ImageMagick and LibreOffice.",
-   "heading": "Offline alternatives to online file converters",
-   "lede": "If you would rather not upload a file, these free programs work on your own computer. Each is better than the others at something.",
-   "type": "WebPage",
-   "sections": [
-    {
-     "heading": "Which one to pick",
-     "table": {
-      "head": [
-       "Program",
-       "Best for",
-       "Systems"
-      ],
-      "rows": [
-       [
-        "Filewirl",
-        "Everyday jobs across many file types in one window",
-        "macOS 13+, Windows 11, Linux x86-64"
-       ],
-       [
-        "PDF24 Creator",
-        "PDF work on Windows, including OCR",
-        "Windows 10 and 11"
-       ],
-       [
-        "PDFsam Basic",
-        "Splitting by size or bookmarks, and mixing PDFs",
-        "Windows, macOS, Linux"
-       ],
-       [
-        "HandBrake",
-        "Video transcoding with detailed control",
-        "Windows, macOS, Linux"
-       ],
-       [
-        "ImageMagick",
-        "Scripted image conversion from the command line",
-        "Cross-platform"
-       ],
-       [
-        "LibreOffice",
-        "Editing office documents and spreadsheets",
-        "See its system requirements"
-       ]
-      ]
-     }
-    },
-    {
-     "heading": "Honest advice",
-     "paragraphs": [
-      "Use a specialist when you need depth: HandBrake for video settings, LibreOffice to keep a document's layout while editing it, PDF24 Creator for OCR on Windows. Filewirl is for the everyday jobs in between, without a different program for each."
-     ]
-    },
-    {
-     "heading": "Sources",
-     "paragraphs": [
-      "Read on 16 December 2026. Filewirl is not affiliated with these projects."
-     ],
-     "links": [
-      [
-       "PDF24 Creator",
-       "https://tools.pdf24.org/en/creator"
-      ],
-      [
-       "PDFsam Basic",
-       "https://pdfsam.org/pdfsam-basic/"
-      ],
-      [
-       "HandBrake",
-       "https://handbrake.fr/"
-      ],
-      [
-       "ImageMagick",
-       "https://imagemagick.org/"
-      ],
-      [
-       "LibreOffice",
-       "https://www.libreoffice.org/discover/libreoffice/"
-      ]
-     ]
-    }
-   ],
-   "parent": [
-    "Compare",
-    "/compare"
-   ],
-   "group": "compare"
-  },
-  {
-   "slug": "compare",
-   "link": "Compare",
-   "title": "Compare Filewirl with online and offline file tools",
-   "description": "Dated, sourced comparisons of Filewirl with iLovePDF, iLoveIMG, Smallpdf, CloudConvert, PDF24 and FreeConvert, including where each one is better.",
-   "heading": "How Filewirl compares",
-   "lede": "Filewirl is a desktop app; most of these are web services. Each page says where the other tool is the better choice.",
-   "type": "CollectionPage",
-   "sections": [
-    {
-     "heading": "Comparisons",
-     "cards": [
-      [
-       "/filewirl-vs-ilovepdf",
-       "Filewirl and iLovePDF",
-       "One is a free offline app for many kinds of file. The other is a web PDF service with a paid desktop app."
-      ],
-      [
-       "/filewirl-vs-iloveimg",
-       "Filewirl and iLoveIMG",
-       "Both compress, resize, crop and convert pictures. The main difference is whether the pictures are uploaded."
-      ],
-      [
-       "/filewirl-vs-smallpdf",
-       "Filewirl and Smallpdf",
-       "Smallpdf is a polished web PDF service. Filewirl is a free desktop app that works offline."
-      ],
-      [
-       "/filewirl-vs-cloudconvert",
-       "Filewirl and CloudConvert",
-       "CloudConvert converts files on its servers and offers an API. Filewirl converts on your computer."
-      ],
-      [
-       "/filewirl-vs-pdf24",
-       "Filewirl and PDF24",
-       "PDF24 offers free online tools and a free offline Windows program. It is the closest alternative on Windows."
-      ],
-      [
-       "/filewirl-vs-freeconvert",
-       "Filewirl and FreeConvert",
-       "FreeConvert converts files online with free daily minutes and paid plans. Filewirl converts on your computer."
-      ],
-      [
-       "/offline-file-converters",
-       "Offline alternatives",
-       "If you would rather not upload a file, these free programs work on your own computer. Each is better than the others at something."
-      ]
-     ]
-    },
-    {
-     "heading": "How these pages are written",
-     "paragraphs": [
-      "Claims about other products come from their own websites, are linked on each page and carry the date they were read (16 December 2026). No competitor logos are used and no affiliation is implied. If something is out of date, [open an issue](https://github.com/RohitPulamarasetty/filewirl/issues)."
-     ]
-    }
-   ]
-  },
-  {
-   "slug": "docs",
-   "link": "Docs",
-   "title": "Filewirl Documentation: install, use and troubleshoot",
-   "description": "How to install Filewirl, run your first task, where results are saved, which formats work on each system and how to fix common problems.",
-   "heading": "Filewirl documentation",
-   "lede": "Filewirl is a desktop app with {toolCount} tools that process files on your computer. This page covers installing it, using it and fixing common problems.",
-   "type": "WebPage",
-   "sections": [
-    {
-     "heading": "Install",
-     "steps": [
-      "Open the [Download page](/download) and choose your computer.",
-      "Run the installer. The preview is not signed with a paid certificate: on macOS use Open Anyway under Privacy & Security; on Windows choose More info, then Run anyway.",
-      "Compare the SHA-256 with the value on the release page if you downloaded the file yourself."
-     ]
-    },
-    {
-     "heading": "Run your first task",
-     "steps": [
-      "Open Filewirl Studio.",
-      "Drop files on the window, or search for a task in everyday words, such as png to jpg.",
-      "Choose settings and save. Results are new files beside the originals, or in a folder you choose."
-     ]
-    },
-    {
-     "heading": "Where results go",
-     "paragraphs": [
-      "Filewirl never overwrites a file. If a name is taken, the new file gets a number such as (2). History of what you did stays on your computer."
-     ]
-    },
-    {
-     "heading": "Tools and formats",
-     "paragraphs": [
-      "The counts and formats below are generated from the app's own tool registry. The [Features page](/features) lists every tool."
-     ],
-     "formats": true
-    },
-    {
-     "heading": "Differences between systems",
-     "list": [
-      "HEIC photos open and save on macOS only.",
-      "On macOS, MP4, MOV, M4V and M4A go through Apple's converter.",
-      "On Windows and Linux, H.264 and HEVC video, which includes most phone recordings, cannot be opened. WebM and MKV work.",
-      "Saving M4A, AAC, Apple Lossless, AIFF and CAF uses macOS encoders."
-     ]
-    },
-    {
-     "heading": "Troubleshooting",
-     "faq": [
-      [
-       "macOS says it cannot verify Filewirl",
-       "Choose Done, open System Settings, Privacy & Security, and choose Open Anyway next to Filewirl. The app is not notarized by Apple."
-      ],
-      [
-       "Windows SmartScreen blocks the installer",
-       "Choose More info, then Run anyway. The installer is not signed with a paid certificate."
-      ],
-      [
-       "The Linux package will not start",
-       "The DEB and RPM need WebKitGTK 4.1 from your distribution. The AppImage carries its own."
-      ],
-      [
-       "A video or photo will not open",
-       "Check the list of differences between systems above. A damaged file is reported as damaged or unsupported."
-      ],
-      [
-       "A PDF gives no text",
-       "Scanned pages are pictures. Filewirl has no OCR."
-      ],
-      [
-       "Something else",
-       "[Report it on GitHub](https://github.com/RohitPulamarasetty/filewirl/issues). Do not attach private files."
-      ]
-     ]
-    },
-    {
-     "heading": "More",
-     "list": [
-      "[Step-by-step guides](/features#guides) for common jobs.",
-      "[Questions and answers](/faq).",
-      "[Changelog](/changelog).",
-      "[Testing guide and developer documentation on GitHub](https://github.com/RohitPulamarasetty/filewirl/tree/main/docs)."
-     ]
-    }
-   ],
-   "group": "docs"
-  },
-  {
-   "slug": "faq",
-   "link": "FAQ",
-   "title": "Filewirl FAQ: privacy, price, formats and systems",
-   "description": "Short answers about Filewirl: whether files are uploaded, what it costs, which systems and formats work, why installers show warnings and what it cannot do.",
-   "heading": "Questions and answers",
-   "lede": "Short, direct answers about Filewirl {version}.",
-   "type": "WebPage",
-   "sections": [
-    {
-     "heading": "The app",
-     "faq": [
-      [
-       "What is Filewirl?",
-       "A free, open-source desktop app that converts, compresses and edits images, PDFs, documents, spreadsheets, audio, video and archives on your computer."
-      ],
-      [
-       "Does Filewirl upload my files?",
-       "No. Files are processed on your computer. The app sends no telemetry; it connects only to check for and download updates."
-      ],
-      [
-       "What does it cost?",
-       "Nothing. It is open source under Apache-2.0, with no account, daily limit or watermark added by Filewirl."
-      ],
-      [
-       "Is Filewirl safe to use?",
-       "The source code is public and files stay on your computer. The preview installers are not signed with a paid Apple or Microsoft certificate, so compare the SHA-256 checksum of any file you download yourself."
-      ],
-      [
-       "How many tools are there?",
-       "{toolCount} tools in the app's registry. The Features page lists each one."
-      ],
-      [
-       "Does it work without the internet?",
-       "Yes. Only update checks and downloading the app itself need a connection."
-      ]
-     ]
-    },
-    {
-     "heading": "Systems and installing",
-     "faq": [
-      [
-       "Which computers can run it?",
-       "macOS 13 or later (Apple silicon and Intel), 64-bit Windows 11, and 64-bit x86 Linux. Windows 10 and ARM Linux are untested or unsupported."
-      ],
-      [
-       "Is there a phone or web version?",
-       "No."
-      ],
-      [
-       "Why does my system warn me?",
-       "The preview installers are not signed with a paid Apple or Microsoft certificate. Download them only from this site or the project's GitHub releases, and check the SHA-256."
-      ],
-      [
-       "Is this a stable release?",
-       "No. {version} is a preview, and there is no 1.0 release."
-      ]
-     ]
-    },
-    {
-     "heading": "Limits",
-     "faq": [
-      [
-       "Can it read scanned pages?",
-       "No. There is no OCR."
-      ],
-      [
-       "Can it open RAR, .doc or .ppt files?",
-       "No."
-      ],
-      [
-       "Can it convert PDF to Word with the same layout?",
-       "No. Converting from PDF carries over its text only."
-      ],
-      [
-       "Can it open iPhone photos and videos?",
-       "On a Mac, yes. On Windows and Linux, HEIC photos and H.264 or HEVC video cannot be opened."
-      ],
-      [
-       "Can it recover a forgotten PDF password?",
-       "No. Unlock needs the current password."
-      ]
-     ]
-    }
-   ],
-   "group": "docs"
-  },
-  {
-   "slug": "changelog",
-   "link": "Changelog",
-   "title": "Filewirl Changelog: published preview releases",
-   "description": "What changed in each published Filewirl preview release, with links to the installers, checksums and full notes on GitHub.",
-   "heading": "Changelog",
-   "lede": "Release notes for published versions; the latest version is {version}. Each is a preview for testing.",
-   "type": "WebPage",
-   "sections": [
-    {
-     "heading": "Version 0.7.0, 13 December 2026",
-     "list": [
-      "Cancel now stops AVIF exports and large TAR archives straight away.",
-      "A damaged AVIF picture is refused with a message instead of ending the whole job.",
-      "Icons stored without a transparency channel now open.",
-      "A small file opened straight into a tool no longer vanishes.",
-      "Wirl shows only real actions and shares the whole ring between them.",
-      "One checksum-verified install command each for macOS, Windows and Linux."
-     ],
-     "links": [
-      [
-       "Release 0.7.0 on GitHub",
-       "https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.7.0"
-      ]
-     ]
-    },
-    {
-     "heading": "Version 0.6.0, 11 December 2026",
-     "list": [
-      "Filewirl appears under Open With without taking over any default app.",
-      "Tiled AVIF pictures, as Apple devices save large photos, now open.",
-      "Closing Studio no longer cancels a job that is writing files.",
-      "JPEG photos go into PDFs as they are, keeping the PDF close to the size of the photos.",
-      "Error messages name the file and say what happened."
-     ],
-     "links": [
-      [
-       "Release 0.6.0 on GitHub",
-       "https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.6.0"
-      ]
-     ]
-    }
-   ],
-   "group": "release"
-  }
- ]
+  ]
 }

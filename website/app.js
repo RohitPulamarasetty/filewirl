@@ -512,20 +512,8 @@
     })
     .then((data) => {
       manifest = data;
-      // Fetch each result's picture once the demo is about to be reached, so none is
-      // late when an action is chosen (and the first screen stays light).
-      const near = new IntersectionObserver(
-        (entries) => {
-          if (!entries.some((e) => e.isIntersecting)) return;
-          near.disconnect();
-          Object.values(data.actions).forEach((a) => {
-            const warm = new Image();
-            warm.src = a.preview || a.path;
-          });
-        },
-        { rootMargin: "700px 0px" },
-      );
-      near.observe(scene);
+      // Fetch only the chosen result's preview in pick(). Eagerly warming all
+      // full-size results competes with the hero on short desktop layouts.
       source.querySelector("strong").textContent = data.source.filename;
       document.querySelector("#source-size").textContent =
         `${size(data.source.bytes)} · sample`;

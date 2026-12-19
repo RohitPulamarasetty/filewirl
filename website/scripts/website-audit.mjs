@@ -23,6 +23,7 @@ import { serveBuild } from "./site-server.mjs";
 const web = resolve(import.meta.dirname, "..");
 const engines = { chromium, firefox, webkit };
 const browsers = (process.env.BROWSERS || "chromium,firefox,webkit").split(",");
+const theme = process.env.THEME || "light";
 const widths = (process.env.WIDTHS || "320,360,390,768,1024,1280,1440,1920").split(",").map(Number);
 const heightFor = (w) => (w < 700 ? 800 : 900);
 const temp = await mkdtemp(join(tmpdir(), "filewirl-audit-"));
@@ -235,7 +236,7 @@ try {
     const browser = await engines[name].launch();
     console.log(`\n== ${name} ${browser.version()}`);
     for (const width of widths) {
-      const context = await browser.newContext({ viewport: { width, height: heightFor(width) }, reducedMotion: "no-preference" });
+      const context = await browser.newContext({ viewport: { width, height: heightFor(width) }, reducedMotion: "no-preference", colorScheme: theme });
       for (const path of ["/", ...paths.filter((p) => p !== "/"), "/this-page-does-not-exist"]) {
         const is404 = path === "/this-page-does-not-exist";
         const page = await context.newPage();
@@ -307,10 +308,13 @@ try {
       }
       // Reduced motion: every page, once per browser at 390 and 1280.
       if (width === 390 || width === 1280) {
-        const rm = await browser.newContext({ viewport: { width, height: heightFor(width) }, reducedMotion: "reduce" });
+        const rm = await browser.newContext({ viewport: { width, height: heightFor(width) }, reducedMotion: "reduce", colorScheme: theme });
         for (const path of ["/", ...paths.filter((p) => p !== "/"), "/this-page-does-not-exist"]) {
           const page = await rm.newPage();
-          await page.goto(origin + path, { waitUntil: "networkidle" });
+          // This check measures computed motion after the document and font load,
+          // not background request idleness (WebKit occasionally never emits it).
+          await page.goto(origin + path, { waitUntil: "load", timeout: 60_000 });
+          await page.evaluate(() => document.fonts.ready);
           const height = await page.evaluate(() => document.documentElement.scrollHeight);
           for (let y = 0; y < height; y += 600) await page.evaluate((top) => window.scrollTo(0, top), y);
           await page.waitForTimeout(400);

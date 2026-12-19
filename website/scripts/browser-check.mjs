@@ -150,6 +150,11 @@ try {
         assert.equal(response.status(), 200, slug);
         await ready(page);
         assert.equal(await page.locator("h1").count(), 1, `${slug}: one h1`);
+        const jumpLinks = page.locator('.article-index a[href^="#"]');
+        assert(await jumpLinks.count() >= 2, `${slug}: section navigation present`);
+        for (const href of await jumpLinks.evaluateAll((links) => links.map((a) => a.getAttribute("href")))) {
+          assert.equal(await page.locator(href).count(), 1, `${slug}: ${href} resolves`);
+        }
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${slug} overflows at ${width}px`);
         const audit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
         assert.deepEqual(audit.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) })), [], `${theme} ${slug} accessibility at ${width}px`);
@@ -208,6 +213,8 @@ try {
     await page.evaluate(() => FilewirlAppearance.preference()),
     "system",
   );
+  assert(await page.evaluate(() => [...document.fonts].some(f => f.family.includes("Mona Sans") && !f.family.includes("Fallback") && f.status === "loaded")), "Original webfont must load on first navigation");
+  assert(await page.locator("#hero-title").evaluate(h => h.getBoundingClientRect().height <= parseFloat(getComputedStyle(h).lineHeight) * 2.15), "Desktop hero title must fit two lines");
   const resourceBytes = await page.evaluate(() =>
     performance
       .getEntriesByType("resource")
@@ -215,7 +222,7 @@ try {
   );
   assert(
     resourceBytes < 800_000,
-    `Initial resource transfer exceeded 800KB: ${resourceBytes}`,
+    `Initial resource transfer exceeded 800KB: ${resourceBytes}; ${JSON.stringify(await page.evaluate(() => performance.getEntriesByType("resource").filter(r => r.transferSize > 25000).map(r => [new URL(r.name).pathname, r.transferSize])))}`,
   );
   assert(
     requests.every((url) => url.startsWith(base + "/")),
@@ -369,9 +376,16 @@ try {
   // is the app's own description of the tool.
   const card = page.locator('.tool-card[data-tool="convert"]');
   assert.equal(await card.getAttribute("title"), catalogue.studio_tools.find((t) => t.id === "convert").description);
-  const heights = await page.locator(".tool-card").evaluateAll((els) => new Set(els.filter((e) => e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().height))).size);
-  assert.equal(heights, 1, "Tool cards should share one height");
+  const cardsFit = await page.locator(".tool-card").evaluateAll((els) => els.filter((e) => e.offsetParent).every((e) => e.scrollHeight <= e.clientHeight + 2 && e.scrollWidth <= e.clientWidth + 2));
+  assert(cardsFit, "Compact tool cards must not clip their content");
   assert.equal(await page.locator(".tool-card .tool-operation-icon svg").count(), cards);
+  assert(await page.locator(".tool-card .tool-operation-icon").evaluateAll(els => els.every(e => {
+    const a = e.getBoundingClientRect(), b = e.querySelector("svg").getBoundingClientRect();
+    return Math.abs(a.width - a.height) < 1 && Math.abs(b.width - b.height) < 1 && Math.abs(a.width - b.width) < 1;
+  })), "Operation artwork must fit square icon slots");
+  await card.hover();
+  await page.waitForTimeout(350);
+  assert(await card.evaluate(e => getComputedStyle(e).transform !== "none"), "Card hover lift must be present");
   checks.push(
     "Tool search, availability intersection, empty/reset, linked categories and icon cards",
   );
@@ -583,7 +597,36 @@ try {
   await page.locator("#panel-home").waitFor({ state: "hidden" });
   await tab.press("ArrowRight");
   assert.equal(await page.getByRole("tab", { name: "Home" }).getAttribute("aria-selected"), "true");
-  checks.push("Studio screenshot tabs switch panels by click and keyboard");
+  const homeTab = page.getByRole("tab", { name: "Home" });
+  await homeTab.press("End");
+  await tab.press("Home");
+  await homeTab.press("ArrowRight");
+  await page.getByRole("tab", { name: "Convert images" }).press("End");
+  assert.equal(await page.locator(".showcase-panel:not([hidden])").count(), 1);
+  assert.equal(await tab.getAttribute("aria-selected"), "true");
+  assert.equal(await tab.evaluate((button) => button === document.activeElement), true);
+  const pause = page.locator("[data-slide-pause]");
+  if (await pause.isVisible()) {
+    await pause.click();
+    assert.equal(await pause.getAttribute("aria-label"), "Resume screenshot rotation");
+    const selected = await page.locator("[data-showcase]").getAttribute("data-slide");
+    await page.waitForTimeout(6000);
+    assert.equal(await page.locator("[data-showcase]").getAttribute("data-slide"), selected);
+    await pause.click();
+    assert.equal(await pause.getAttribute("aria-label"), "Pause screenshot rotation");
+  }
+  await page.locator(".showcase-ghost").waitFor({ state: "detached" });
+  assert.equal(await page.locator(".showcase-panel:not([hidden]) .screen").evaluate(el => getComputedStyle(el).animationName), "none");
+  const faqStack = page.locator(".faq-list.has-columns").first();
+  if (await faqStack.count()) {
+    const first = faqStack.locator(".faq-column").first().locator("details").first();
+    const second = faqStack.locator(".faq-column").last().locator("details").nth(1);
+    const before = await second.evaluate(el => el.getBoundingClientRect().top + scrollY);
+    await first.evaluate(el => el.open = true);
+    const after = await second.evaluate(el => el.getBoundingClientRect().top + scrollY);
+    if (await faqStack.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length === 2)) assert(Math.abs(before - after) < 2, "opening one FAQ must not move the other column");
+  }
+  checks.push("Studio screenshot tabs and pause control work by mouse and keyboard");
   await context.close();
   // Installer selection is exercised with download responses, without publishing fixtures.
   for (const [platformId, platformName, extension] of [

@@ -202,74 +202,111 @@ for (const info of document.querySelectorAll(".preview-info")) {
     tab.setAttribute("aria-controls", panel.id);
     panel.setAttribute("role", "tabpanel");
     panel.setAttribute("aria-labelledby", tab.id);
-    tab.addEventListener("click", () => select(index));
+    tab.addEventListener("click", () => { select(index); schedule(); });
     tab.addEventListener("keydown", (event) => {
-      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-      if (step === undefined) return;
+      const next = {
+        ArrowRight: (index + 1) % tabs.length,
+        ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1,
+      }[event.key];
+      if (next === undefined) return;
       event.preventDefault();
-      const next = (index + step + tabs.length) % tabs.length;
       select(next);
+      schedule();
       tabs[next].focus();
     });
     list.append(tab);
     return tab;
   });
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  let current = 0;
-  let fade;
-  const wake = (index) =>
-    panels[index].querySelectorAll("img").forEach((img) => (img.loading = "eager"));
-  const ready = (index) =>
-    Promise.race([
-      panels[index].querySelector("img")?.decode?.().catch(() => {}) ?? Promise.resolve(),
-      new Promise((resolve) => setTimeout(resolve, 600)),
-    ]);
-  // Panels share one grid cell, so switching never moves the page.
-  async function select(next, first = false) {
-    const previous = current;
-    if (!first && next === previous) return;
-    current = next;
+  let current = -1;
+  let fade, ghost, transitionId = 0;
+  const pause = root.querySelector("[data-slide-pause]");
+  let timer, visible = false, hovering = false, focused = false, paused = false;
+  function schedule() {
+    clearTimeout(timer);
+    if (!visible || hovering || focused || paused || reduced.matches || document.hidden) return;
+    timer = setTimeout(() => { select((current + 1) % panels.length); schedule(); }, 5600);
+  }
+  if (pause) {
+    pause.hidden = reduced.matches;
+    pause.addEventListener("click", () => {
+      paused = !paused;
+      pause.textContent = paused ? "Resume" : "Pause";
+      pause.setAttribute("aria-label", paused ? "Resume screenshot rotation" : "Pause screenshot rotation");
+      schedule();
+    });
+  }
+  root.addEventListener("pointerenter", () => { hovering = true; schedule(); });
+  root.addEventListener("pointerleave", () => { hovering = false; schedule(); });
+  root.addEventListener("focusin", () => { focused = true; schedule(); });
+  root.addEventListener("focusout", e => { focused = root.contains(e.relatedTarget); schedule(); });
+  document.addEventListener("visibilitychange", schedule);
+  reduced.addEventListener("change", () => { if (pause) pause.hidden = reduced.matches; schedule(); });
+  if ("IntersectionObserver" in window) {
+    const observer = new IntersectionObserver(entries => {
+      visible = entries.some(e => e.isIntersecting && e.intersectionRatio >= .2);
+      schedule();
+    }, {threshold: [.2]});
+    observer.observe(root);
+  }
+  function select(next) {
+    if (next === current) return;
+    const id = ++transitionId;
     fade?.cancel();
+    ghost?.remove();
+    ghost = null;
+    // Freeze the previous decoded screenshot in place while the next loads.
+    if (current !== -1 && !reduced.matches) {
+      const old = panels[current];
+      const previous = old.querySelector("img");
+      if (previous.complete && previous.naturalWidth && previous.currentSrc) {
+        ghost = old.cloneNode(true);
+        ghost.removeAttribute("id");
+        ghost.removeAttribute("role");
+        ghost.removeAttribute("aria-labelledby");
+        ghost.className = "showcase-ghost";
+        ghost.querySelector(".showcase-caption")?.remove();
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.inert = true;
+        ghost.querySelectorAll("source").forEach(source => source.remove());
+        const image = ghost.querySelector("img");
+        image.removeAttribute("srcset");
+        image.removeAttribute("sizes");
+        image.removeAttribute("fetchpriority");
+        image.src = previous.currentSrc;
+        root.querySelector(".showcase-panels").append(ghost);
+      }
+    }
+    current = next;
+    root.dataset.slide = String(next);
     tabs.forEach((tab, index) => {
       tab.setAttribute("aria-selected", String(index === next));
       tab.tabIndex = index === next ? 0 : -1;
+      panels[index].hidden = index !== next;
     });
-    wake(next);
-    panels[next].hidden = false;
-    if (first || reduced.matches) {
-      panels.forEach((panel, index) => (panel.hidden = index !== next));
-      return;
+    const image = panels[next].querySelector("img");
+    image.loading = "eager";
+    if (ghost) {
+      const overlay = ghost;
+      const ready = image.decode ? image.decode().catch(() => {}) : Promise.resolve();
+      Promise.race([ready, new Promise(resolve => setTimeout(resolve, 1200))]).then(() => {
+        if (id !== transitionId || !overlay.isConnected) return;
+        fade = overlay.animate([{opacity: 1}, {opacity: 0}], {
+          duration: 480, easing: "ease-in-out", fill: "forwards"
+        });
+        fade.finished.catch(() => {}).then(() => {
+          overlay.remove();
+          if (ghost === overlay) ghost = null;
+        });
+      });
     }
-    panels[next].style.zIndex = "2";
-    panels[previous].style.zIndex = "1";
-    panels.forEach((panel, index) => {
-      if (index !== next && index !== previous) panel.hidden = true;
-    });
-    panels[next].style.opacity = "0";
-    await ready(next);
-    if (current !== next) return;
-    panels[next].style.opacity = "";
-    const easing = "cubic-bezier(.2,.8,.2,1)";
-    const out = panels[previous].animate(
-      [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(.985) translateY(-6px)" }],
-      { duration: 380, easing, fill: "forwards" },
-    );
-    fade = panels[next].animate(
-      [{ opacity: 0, transform: "scale(1.02) translateY(12px)", filter: "blur(5px)" }, { opacity: 1, transform: "scale(1) translateY(0)", filter: "blur(0)" }],
-      { duration: 520, easing },
-    );
-    try {
-      await fade.finished;
-    } catch {
-      out.cancel();
-      return;
-    }
-    out.cancel();
-    if (current === next) panels[previous].hidden = true;
-    panels[next].style.zIndex = "";
   }
+  reduced.addEventListener("change", () => { ++transitionId; fade?.cancel(); ghost?.remove(); ghost = null; });
   list.hidden = false;
-  select(0, true);
+  select(0);
+  schedule();
 })();
 
 // ── GitHub stars and downloads: a same-origin file refreshed by a scheduled workflow
@@ -320,3 +357,44 @@ for (const info of document.querySelectorAll(".preview-info")) {
   addEventListener("resize", queue, { passive: true });
   update();
 })();
+
+
+// Independent FAQ stacks: expanding one answer must not stretch its neighbour.
+for (const list of document.querySelectorAll(".faq-list")) {
+  const items = [...list.children].filter(el => el.matches("details"));
+  if (items.length < 4) continue;
+  const split = Math.ceil(items.length / 2);
+  const columns = [document.createElement("div"), document.createElement("div")];
+  columns.forEach(column => { column.className = "faq-column"; list.append(column); });
+  items.forEach((item, index) => columns[index < split ? 0 : 1].append(item));
+  list.classList.add("has-columns");
+}
+
+// The decorative footer texture is only downloaded as the footer approaches.
+const signature = document.querySelector(".footer-signature");
+if (signature) {
+  if ("IntersectionObserver" in window) {
+    const artworkObserver = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        signature.classList.add("art-ready");
+        artworkObserver.disconnect();
+      }
+    }, { rootMargin: "240px" });
+    artworkObserver.observe(signature);
+  } else signature.classList.add("art-ready");
+}
+
+// Some engines leave keyboard-focused links outside the viewport when moving
+// between long sections. Correct only an actually offscreen focus, after
+// native scrolling has had its chance; never scroll for pointer hover.
+document.addEventListener("focusin", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || !target.matches(":focus-visible") || target.matches(".skip-link")) return;
+  requestAnimationFrame(() => {
+    if (document.activeElement !== target) return;
+    const box = target.getBoundingClientRect();
+    if (box.height && box.width && (box.bottom <= 0 || box.top >= innerHeight || box.right <= 0 || box.left >= innerWidth)) {
+      target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    }
+  });
+});

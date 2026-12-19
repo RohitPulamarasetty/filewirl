@@ -7,8 +7,9 @@
     <meta name="description" content="What the Filewirl website and desktop app do with your data: no file uploads, no accounts, and optional website analytics only if you accept them." />
     <title>Privacy — Filewirl Never Uploads Your Files</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
-    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />
     <script src="theme.js"></script>
+    <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
 
@@ -35,7 +36,6 @@
     <meta name="twitter:image" content="https://filewirl.app/assets/og-image.jpg" />
     <meta name="twitter:image:alt" content="Filewirl: all your file tools, 100% offline. Free and open source." />
     <meta name="content-group" content="privacy" />
-    <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="icon" href="/assets/filewirl-48.png" sizes="48x48" type="image/png" />
     <link rel="manifest" href="/site.webmanifest" />
@@ -66,36 +66,36 @@
         <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><span></span></button>
       </nav>
     </header>
-    <main id="main">
+    <main id="main" class="privacy-page">
       <section class="page-hero" aria-labelledby="privacy-title">
         <div class="wrap-wide">
           <p class="eyebrow">Privacy</p>
-          <h1 id="privacy-title">What Filewirl does with your data</h1>
+          <h1 id="privacy-title">Privacy, explained clearly</h1>
           <p class="lede">Your files are processed on your computer. They are never sent to us.</p>
         </div>
       </section>
       <section class="section">
         <div class="wrap-wide">
-          <div class="prose">
-            <h2>The desktop app</h2>
+          <nav class="article-index privacy-index" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#desktop-privacy">Desktop app</a></li><li><a href="#website-privacy">Website analytics</a></li><li><a href="#hosting-privacy">Hosting and downloads</a></li><li><a href="#privacy-questions">Questions</a></li></ul></nav><div class="prose">
+            <h2 id="desktop-privacy">The desktop app</h2>
             <p>Filewirl Studio and Wirl open, convert and save files on your own computer. They have no accounts, no usage tracking, telemetry or crash reporting, and file contents, names and paths are never transmitted.</p>
             <p>The app makes network requests only to check for updates and to download an update you accept. These requests go to the project's release hosting and carry no file information.</p>
-            <h2>This website</h2>
-            <p>The website is static. It has no accounts, forms or cookies of its own, and you cannot upload files to it: conversion happens in the desktop app.</p>
-            <p>If the site's operator has turned on Google Analytics 4, a banner asks every visitor first, wherever they are: the site does not look up your country. Nothing is loaded from Google and nothing is stored until you choose <b>Accept analytics</b>. If you choose <b>No thanks</b>, ignore the banner, or have Do Not Track or Global Privacy Control switched on in your browser, no analytics script runs and nothing is sent.</p>
+            <h2 id="website-privacy">This website</h2>
+            <p>The website has no accounts or file-upload form. File operations happen in the desktop app. Optional website measurement is separate from the app.</p>
+            <p>If Google Analytics 4 is configured, it is off by default. Open <b>Analytics choice</b> in the footer to opt in. The site does not look up your country, and no Google analytics script is loaded unless you accept. Leaving it off, declining, or enabling Do Not Track or Global Privacy Control prevents measurement.</p>
             <h3>What is collected when you accept</h3>
             <ul>
-              <li>A small set of events: a page was viewed and what kind of page it is (tool, documentation, comparison, release and so on); a link to the Download page, an installer or the release list was clicked (with the operating system and file type for an installer); an operating system was chosen on the Download page; an install command was copied; the tool search was used and whether it found anything; and a header or footer link was clicked. What you type in the search box is never sent, and neither are file names, file contents or local paths, which the site never sees. The page address is sent without its query or fragment, except campaign tags (<code>utm_</code>).</li>
+              <li>A small set of events: a page was viewed and what kind of page it is (tool, documentation, comparison, release and so on); a link to the Download page, an installer or the release list was clicked (with the operating system and file type for an installer); an operating system was chosen on the Download page; an install command was copied; the tool search was used and whether it found anything; and a header or footer link was clicked. What you type in the search box is never sent, and neither are file names, file contents or local paths, which the site never sees. The explicitly configured page address excludes queries and fragments, and the referrer is limited to its origin. Google’s automatic measurement settings must be disabled to avoid extra events; see the project’s analytics verification documentation.</li>
               <li>Advertising storage, advertising data, ad personalisation and Google signals are always off (Google Consent Mode).</li>
               <li>Google receives these events together with your IP address and ordinary browser details (browser, device type, screen size, language, the page address and the page you came from) under <a href="https://policies.google.com/privacy" rel="noopener noreferrer">Google's privacy policy</a>.</li>
               <li>Two kinds of cookie on this site, both set by Google's script: <code>_ga</code> and <code>_ga_</code> followed by the property's ID. They hold a random visitor ID and a session counter and last up to two years.</li>
-              <li>One entry in your browser's local storage, <code>filewirl-analytics</code>, holding <code>granted</code> or <code>denied</code>, so the banner does not ask again. It stays on your device and is never sent anywhere.</li>
+              <li>One entry in your browser's local storage, <code>filewirl-analytics</code>, holding <code>granted</code> or <code>denied</code>, to remember your choice. It stays on your device and is never sent anywhere.</li>
             </ul>
             <h3>How to withdraw</h3>
             <p>Choose <b>Analytics choice</b> in the footer, then <b>No thanks</b>. The site then stops sending events straight away, deletes the <code>_ga</code> and <code>_ga_</code> cookies it can see for this website, and does the same in your other open tabs of this site. Turning on Do Not Track or Global Privacy Control also removes them the next time a page loads. Clearing this site's cookies and site data in your browser settings has the same effect. Deleting the cookies does not delete events Google has already received; Google's retention settings and privacy policy govern those, and the site cannot delete them for you.</p>
-            <h2>Hosting and downloads</h2>
+            <h2 id="hosting-privacy">Hosting and downloads</h2>
             <p>The website is served by a hosting provider that keeps ordinary server logs. Downloads come from GitHub Releases, which has its own privacy policy.</p>
-            <h2>Questions</h2>
+            <h2 id="privacy-questions">Questions</h2>
             <p>Open an issue on <a href="https://github.com/RohitPulamarasetty/filewirl/issues" rel="noopener noreferrer">GitHub</a>.</p>
           </div>
         </div>
@@ -106,7 +106,7 @@
       <div class="footer-grid">
         <div class="footer-brand">
           <a class="wordmark" href="/"><img draggable="false" src="assets/filewirl-96.png" alt="" width="34" height="34" /><span>filewirl</span></a>
-          <p>Free, open-source file tools that run on your computer. Nothing is uploaded; originals stay untouched.</p>
+          <p>Free, open-source file tools that run on your computer. Your files. Your computer. Your choice.</p>
         </div>
         <nav class="footer-col" aria-label="Product">
           <h2>Product</h2>
@@ -115,6 +115,11 @@
             <li><a href="/download">Download</a></li>
             <li><a href="/features#guides">Guides</a></li>
             <li><a href="/#wirl">Try Wirl</a></li>
+          </ul>
+        </nav>
+        <nav class="footer-col" aria-label="Resources">
+          <h2>Resources</h2>
+          <ul>
             <li><a href="/docs">Documentation</a></li>
             <li><a href="/faq">Questions</a></li>
             <li><a href="/compare">Compare</a></li>
@@ -141,6 +146,7 @@
           </ul>
         </nav>
       </div>
+      <div class="footer-signature" aria-hidden="true"><span>filewirl</span><img src="/assets/filewirl-192.png" alt="" width="192" height="192" loading="lazy" decoding="async" /></div>
       <div class="footer-bottom">
         <p>Copyright © 2026 Rohit Kumar Pulamarasetty.</p>
         <p>Created by <a href="/about#creator" rel="author">Rohit Kumar Pulamarasetty</a>. <button class="theme-system" type="button">Use system appearance</button></p>

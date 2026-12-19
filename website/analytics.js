@@ -7,10 +7,10 @@
 // open tab. Cookies Google may have set on other domains are not ours to read.
 // Consent Mode v2: the tag is only loaded after Accept (basic mode), and all
 // four signals are set first; the three advertising ones are always denied.
-// One banner for every visitor: the site does not look up the country, so it
-// never loads Google without a yes. See docs/upgrade/analytics-verification.md.
+// No arrival popup: visitors may explicitly enable measurement in the footer.
+// The site does not look up the country and never loads Google without a yes. See docs/upgrade/analytics-verification.md.
 // Events (one per action, never two for one click):
-//   page_view (with content_group; address without query or fragment, except utm_*)
+//   page_view (with content_group; address without query or fragment)
 //   download_click {placement}      a link to the Download page
 //   installer_download {os, format} an installer on GitHub Releases
 //   release_link_click {}           the GitHub releases list or a release page
@@ -72,13 +72,10 @@
   // ?ga_debug=1 marks this tab's hits for GA4 DebugView. Consent still applies.
   const debug = /[?&]ga_debug=1\b/.test(location.search);
   // What page_view reports: no query or fragment, which could hold typed text.
-  const address = () => {
-    const url = new URL(location.origin + location.pathname);
-    for (const [key, value] of new URLSearchParams(location.search)) if (/^utm_[a-z]+$/.test(key)) url.searchParams.set(key, value);
-    return url.href;
-  };
+  const address = () => location.origin + location.pathname;
   const options = () => ({
     page_location: address(),
+    page_referrer: document.referrer ? new URL(document.referrer).origin : "",
     content_group: document.querySelector('meta[name="content-group"]')?.content || "other",
     allow_google_signals: false,
     allow_ad_personalization_signals: false,
@@ -95,7 +92,7 @@
     if (window.gtag) {
       // The tag was loaded earlier in this page and then withdrawn: resume it.
       window.gtag("consent", "update", { ...NO_ADS, analytics_storage: "granted" });
-      window.gtag("config", id, options());
+      window.gtag("config", id, { ...options(), send_page_view: false });
       return;
     }
     window.dataLayer = window.dataLayer || [];
@@ -161,7 +158,7 @@
     banner.className = "consent-banner";
     banner.setAttribute("aria-label", "Analytics choice");
     const p = document.createElement("p");
-    p.append("Allow anonymous website analytics from Google? Files are never involved. ");
+    p.append("Allow optional website analytics from Google? Google receives usage and device information, not your files. ");
     const more = document.createElement("a");
     more.href = "/privacy";
     more.textContent = "Details";
@@ -215,5 +212,5 @@
   }
   if (refused) return;
   if (saved === "granted") load();
-  else if (saved !== "denied") ask();
+  // No automatic prompt. The footer opens the choice when requested.
 })();

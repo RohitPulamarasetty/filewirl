@@ -32,13 +32,14 @@ function render(guide, guides, shell) {
   </head>
   <body>
 ${shell.header}
-    <main id="main">
+    <main id="main" class="task-guide">
       <section class="page-hero" aria-labelledby="guide-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <a href="/features#guides">Guides</a> / <span aria-current="page">${escape(guide.link)}</span></nav>
           <h1 id="guide-title">${escape(guide.heading)}</h1>
           <p class="lede">${escape(guide.lede)}</p>
-          <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <span class="muted">Free and open source. Works offline. No account. No upload.</span></p>
+          <nav class="guide-jumps" aria-label="Jump to guide section"><a href="#steps-title">Steps</a><a href="#guide-details">Details</a><a href="#questions-title">Questions</a><a href="#related-title">Related tasks</a></nav>
+          <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a></p>
         </div>
       </section>
       <section class="section" aria-label="At a glance">
@@ -58,7 +59,7 @@ ${guide.steps.map((step) => `            <li>${escape(step)}</li>`).join("\n")}
           </ol>
         </div>
       </section>
-      <section class="section" aria-label="Good to know">
+      <section class="section" id="guide-details" aria-label="Good to know">
         <div class="wrap-wide guide-details">
 ${guide.details.map(([heading, text]) => `          <div class="prose"><h2>${escape(heading)}</h2><p>${escape(text)}</p></div>`).join("\n")}
         </div>
