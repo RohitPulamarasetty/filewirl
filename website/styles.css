@@ -2863,7 +2863,7 @@ h2 .scribble::after {
 .page-hero::before { background: radial-gradient(65% 110% at 90% 20%, var(--orbit-glow), transparent 75%); }
 .footer-signature { gap: clamp(14px,3vw,48px); }
 .footer-signature span {
-  font-weight: 820; font-stretch: 112%; letter-spacing: -.052em;
+  font-weight: 760; font-stretch: 112%; letter-spacing: -.012em; font-variant-ligatures: none;
   font-size: clamp(3.6rem, 13vw, 13.5rem);
   background: linear-gradient(170deg,var(--footer-ink-top) 25%,var(--footer-ink-bottom));
   color: var(--footer-ink-top); background-clip: text; -webkit-text-fill-color: transparent;
@@ -2916,4 +2916,15 @@ h2 .scribble::after {
   .showcase-controls .tabs { width: 100%; gap: 3px; padding: 4px; }
   .showcase-controls .tabs button { padding: 10px 12px; font-size: .85rem; min-height: 44px; }
   .showcase-caption { min-height: 8.5rem; }
+}
+
+/* Balance the named comparison cards; the general overview spans the remaining row. */
+.editorial-compare .editorial-layout { gap: clamp(18px,2.5vw,32px); }
+.editorial-compare .content-section:has(#s2) .compare-list { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.editorial-compare .content-section:has(#s2) .compare-list li:last-child { grid-column: 1/-1; }
+@media(max-width: 800px) {
+  .editorial-compare .content-section:has(#s2) .compare-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media(max-width: 480px) {
+  .editorial-compare .content-section:has(#s2) .compare-list { grid-template-columns: minmax(0,1fr); }
 }

@@ -267,6 +267,7 @@ for (const info of document.querySelectorAll(".preview-info")) {
         ghost.removeAttribute("role");
         ghost.removeAttribute("aria-labelledby");
         ghost.className = "showcase-ghost";
+        ghost.querySelector(".showcase-caption")?.remove();
         ghost.setAttribute("aria-hidden", "true");
         ghost.inert = true;
         ghost.querySelectorAll("source").forEach(source => source.remove());

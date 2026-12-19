@@ -717,7 +717,7 @@
         {
           "heading": "Compare the essentials",
           "paragraphs": [
-            "Filewirl is built for everyday work across file categories, without uploads or plan-based quotas. The matrix compares the named products as described in their official product and pricing pages. A dash means a limited or unlisted offering, not an accusation about security. Checked 19 December 2026."
+            "Filewirl is built for everyday work across file categories without uploads or plan-based quotas. The matrix compares the named products’ published scope. A tick means the feature is offered, a cross indicates a different product scope, and a dash means limited, unlisted or unverified. Checked 19 December 2026."
           ],
           "table": {
             "matrix": true,
@@ -741,6 +741,56 @@
                 "× Web service",
                 "× Web service",
                 "× PDF-focused"
+              ],
+              [
+                "Image-to-image conversion",
+                "✓ Yes",
+                "— Not listed",
+                "✓ Yes",
+                "— Not listed",
+                "✓ Online",
+                "✓ Online",
+                "— Not listed"
+              ],
+              [
+                "PDF page merging and splitting",
+                "✓ Yes",
+                "✓ Yes",
+                "— Not listed",
+                "✓ Yes",
+                "— Merge listed",
+                "— Not verified",
+                "✓ Yes"
+              ],
+              [
+                "Document and spreadsheet conversion",
+                "✓ Yes",
+                "— PDF-focused",
+                "— Not listed",
+                "— PDF-focused",
+                "✓ Online",
+                "— Document conversion",
+                "— PDF-focused"
+              ],
+              [
+                "Audio and video conversion",
+                "✓ Yes",
+                "— Not listed",
+                "— Not listed",
+                "— Not listed",
+                "✓ Online",
+                "✓ Online",
+                "— Not listed"
+              ],
+              [
+                "Archive creation and extraction",
+                "✓ Yes",
+                "— Not listed",
+                "— Not listed",
+                "— Not listed",
+                "— Archive conversion",
+                "— Not verified",
+                "— Not listed"
               ],
               [
                 "Local desktop file processing",
@@ -792,7 +842,7 @@
           ],
           "cards": [
             [
-              "/features",
+              "/features?category=images",
               "Images",
               "Convert, compress, crop and resize."
             ],
@@ -814,32 +864,32 @@
             [
               "/filewirl-vs-ilovepdf",
               "Filewirl and iLovePDF",
-              "Filewirl brings PDF tools together with image, document, spreadsheet, archive and media tasks in one offline desktop app, with no plan-based quota."
+              "PDF tools plus the rest of your everyday file work."
             ],
             [
               "/filewirl-vs-iloveimg",
               "Filewirl and iLoveIMG",
-              "Filewirl brings image conversion and editing together with PDF, office file, archive and media tools. Process photos and batches locally."
+              "Image conversion and editing, alongside PDFs and other file types."
             ],
             [
               "/filewirl-vs-smallpdf",
               "Filewirl and Smallpdf",
-              "Filewirl merges, splits, compresses and protects PDFs locally, with no plan-based quota, alongside tools for other everyday file types."
+              "PDF organisation and compression without a plan-based quota."
             ],
             [
               "/filewirl-vs-cloudconvert",
               "Filewirl and CloudConvert",
-              "Filewirl covers everyday conversions locally, with no daily credits, cloud uploads or hosted API required."
+              "Everyday conversion on your computer, without daily credits."
             ],
             [
               "/filewirl-vs-pdf24",
               "Filewirl and PDF24",
-              "Filewirl combines PDF work with images, documents, archives, audio and video in one app across macOS, Windows and Linux."
+              "PDF and other file categories in one app for three desktop systems."
             ],
             [
               "/filewirl-vs-freeconvert",
               "Filewirl and FreeConvert",
-              "Filewirl handles everyday file conversions and repeated batches on your own computer, without a daily allowance."
+              "Repeated conversions and batches without a daily allowance."
             ],
             [
               "/offline-file-converters",
@@ -882,7 +932,7 @@
             ],
             [
               "Smallpdf desktop",
-              "https://smallpdf.com/desktop"
+              "https://smallpdf.com/download/windows"
             ],
             [
               "CloudConvert pricing",
@@ -899,6 +949,18 @@
             [
               "PDF24 Creator",
               "https://tools.pdf24.org/en/creator"
+            ],
+            [
+              "iLoveIMG image conversions",
+              "https://www.iloveimg.com/convert-to-jpg"
+            ],
+            [
+              "CloudConvert supported formats",
+              "https://cloudconvert.com/"
+            ],
+            [
+              "FreeConvert audio tools",
+              "https://www.freeconvert.com/audio-converter"
             ]
           ]
         }
