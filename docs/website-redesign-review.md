@@ -185,3 +185,16 @@ poster; aim for under 2 MB per theme, no autoplay, preload=none, captions
 if narration is added, and native controls. Keep the real screenshot tour
 as no-video fallback. Capture and verify on an installed release before
 publishing any moving footage; the website does not advertise a fake video.
+
+Rendered revision 2 was inspected in signed-in Chrome at 1920 and 390 pixels:
+light and dark themes, home, feature directory, compare, centered CTA and
+signature footer. Confirmed no page-level horizontal overflow at the measured
+widths and 90px desktop tool cards. The inspection identified a missing visual
+space in the hero heading, overly tight footer lettering, cascaded card
+underlines, mobile filter clipping and delayed reveal paint. The follow-up
+changes restore the line break and space, relax the wordmark type, remove card
+underlines, wrap filters and keep content visible. Unversioned CSS and JS now
+require revalidation so a cached stylesheet from an earlier deployment cannot
+mask a new visual revision indefinitely. The full cross-browser CI remains a
+merge gate. Local working-copy changes were applied without touching desktop
+code or overwriting unrelated local analytics work.
