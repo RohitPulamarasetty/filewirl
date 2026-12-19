@@ -2902,3 +2902,25 @@ h2 .scribble::after {
 .tour-play[hidden], .showcase .tabs[hidden] { display: none; }
 :root { --band-foot: #101c35; }
 :root[data-theme="light"] { --band-foot: #e6eafa; }
+
+/* Rendered-preview refinements: keep words, controls and type visibly distinct. */
+.hero h1 br { display: initial; }
+.hero h1 { font-size: clamp(2.55rem, 4vw, 5rem); letter-spacing: -.048em; }
+.footer-signature span { font-weight: 730; letter-spacing: -.045em; }
+.editorial-body .prose-wide .compare-list a, .compare-list a::after { text-decoration: none; }
+.directory .availability-note { margin-bottom: 16px; }
+.directory .tool-group { margin-top: 20px; }
+.site-header { background: var(--fw-header); }
+@media (prefers-reduced-motion: no-preference) {
+  .has-reveals .reveal { opacity: 1; translate: none; }
+  .hero-copy > * { animation-name: rise-in; }
+}
+@media (max-width: 1049px) {
+  .hero h1 { font-size: clamp(2.35rem, 6vw, 4.6rem); }
+  .format-browser { flex-wrap: wrap; overflow: visible; }
+}
+@media (max-width: 630px) {
+  .format-browser { gap: 6px; }
+  .format-choice { padding-inline: 10px; font-size: .78rem; }
+  .footer-signature span { font-size: clamp(3rem, 16vw, 6rem); }
+}

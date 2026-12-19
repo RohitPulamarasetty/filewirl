@@ -301,4 +301,3 @@ for (const info of document.querySelectorAll(".preview-info")) {
     })
     .catch(() => {});
 })();
-

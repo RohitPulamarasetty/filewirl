@@ -39,7 +39,7 @@ ${shell.header}
           <h1 id="guide-title">${escape(guide.heading)}</h1>
           <p class="lede">${escape(guide.lede)}</p>
           <nav class="guide-jumps" aria-label="Jump to guide section"><a href="#steps-title">Steps</a><a href="#guide-details">Details</a><a href="#questions-title">Questions</a><a href="#related-title">Related tasks</a></nav>
-          <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <span class="muted">Free and open source. Works offline. No account. No upload.</span></p>
+          <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a></p>
         </div>
       </section>
       <section class="section" aria-label="At a glance">
