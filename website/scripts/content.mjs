@@ -28,12 +28,18 @@ function formatTable(catalogue, capabilities) {
 }
 
 /** Cells are already HTML. The first column heads each row. */
-function table(head, rows) {
+function table(head, rows, matrix = false) {
+  const status = (c) => {
+    const match = c.match(/^([✓×—]) (.+)$/);
+    if (!match) return c;
+    const kind = {"✓":"yes","×":"no","—":"partial"}[match[1]];
+    return `<span class="comparison-status status-${kind}"><b aria-hidden="true">${match[1]}</b><span>${match[2]}</span></span>`;
+  };
   const header = head.map((h) => (h ? `<th scope="col">${escape(h)}</th>` : "<td></td>")).join("");
   const body = rows
-    .map(([first, ...rest]) => `<tr><th scope="row">${first}</th>${rest.map((c, i) => `<td data-label="${escape(head[i + 1])}">${c}</td>`).join("")}</tr>`)
+    .map(([first, ...rest]) => `<tr><th scope="row">${first}</th>${rest.map((c, i) => `<td data-label="${escape(head[i + 1])}">${matrix ? status(c) : c}</td>`).join("")}</tr>`)
     .join("\n              ");
-  return `<div class="table-scroll"><table class="data-table">
+  return `<div class="table-scroll${matrix ? " feature-matrix" : ""}"><table class="data-table">
             <thead><tr>${header}</tr></thead>
             <tbody>
               ${body}
@@ -46,7 +52,7 @@ function section(s, index, catalogue, capabilities, releasePage = false) {
   for (const p of s.paragraphs ?? []) parts.push(`<p>${inline(p)}</p>`);
   if (s.steps) parts.push(`<ol class="steps">${s.steps.map((x) => `<li>${inline(x)}</li>`).join("")}</ol>`);
   if (s.list) parts.push(`<ul>${s.list.map((x) => `<li>${inline(x)}</li>`).join("")}</ul>`);
-  if (s.table) parts.push(table(s.table.head, s.table.rows.map((r) => r.map(inline))));
+  if (s.table) parts.push(table(s.table.head, s.table.rows.map((r) => r.map(inline)), s.table.matrix === true));
   if (s.formats) parts.push(formatTable(catalogue, capabilities));
   if (s.faq) parts.push(`<div class="faq-list">${s.faq.map(([q, a]) => `<details><summary>${escape(q)}</summary><p>${inline(a)}</p></details>`).join("")}</div>`);
   if (s.cards) parts.push(`<ul class="compare-list">${s.cards.map(([href, name, text]) => `<li><a href="${escape(href)}">${escape(name)}</a><p>${escape(text)}</p></li>`).join("")}</ul>`);

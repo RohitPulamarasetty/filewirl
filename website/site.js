@@ -221,13 +221,13 @@ for (const info of document.querySelectorAll(".preview-info")) {
   });
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let current = -1;
-  let fade;
+  let fade, ghost, transitionId = 0;
   const pause = root.querySelector("[data-slide-pause]");
   let timer, visible = false, hovering = false, focused = false, paused = false;
   function schedule() {
     clearTimeout(timer);
     if (!visible || hovering || focused || paused || reduced.matches || document.hidden) return;
-    timer = setTimeout(() => { select((current + 1) % panels.length); schedule(); }, 2000);
+    timer = setTimeout(() => { select((current + 1) % panels.length); schedule(); }, 5600);
   }
   if (pause) {
     pause.hidden = reduced.matches;
@@ -253,23 +253,56 @@ for (const info of document.querySelectorAll(".preview-info")) {
   }
   function select(next) {
     if (next === current) return;
-    const first = current === -1;
+    const id = ++transitionId;
+    fade?.cancel();
+    ghost?.remove();
+    ghost = null;
+    // Freeze the previous decoded screenshot in place while the next loads.
+    if (current !== -1 && !reduced.matches) {
+      const old = panels[current];
+      const previous = old.querySelector("img");
+      if (previous.complete && previous.naturalWidth && previous.currentSrc) {
+        ghost = old.cloneNode(true);
+        ghost.removeAttribute("id");
+        ghost.removeAttribute("role");
+        ghost.removeAttribute("aria-labelledby");
+        ghost.className = "showcase-ghost";
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.inert = true;
+        ghost.querySelectorAll("source").forEach(source => source.remove());
+        const image = ghost.querySelector("img");
+        image.removeAttribute("srcset");
+        image.removeAttribute("sizes");
+        image.removeAttribute("fetchpriority");
+        image.src = previous.currentSrc;
+        root.querySelector(".showcase-panels").append(ghost);
+      }
+    }
     current = next;
     root.dataset.slide = String(next);
-    fade?.cancel();
     tabs.forEach((tab, index) => {
       tab.setAttribute("aria-selected", String(index === next));
       tab.tabIndex = index === next ? 0 : -1;
       panels[index].hidden = index !== next;
     });
-    panels[next].querySelectorAll("img").forEach((img) => (img.loading = "eager"));
-    if (!first && !reduced.matches)
-      fade = panels[next].animate(
-        [{ opacity: 0.35 }, { opacity: 1 }],
-        { duration: 160, easing: "ease-out" },
-      );
+    const image = panels[next].querySelector("img");
+    image.loading = "eager";
+    if (ghost) {
+      const overlay = ghost;
+      const ready = image.decode ? image.decode().catch(() => {}) : Promise.resolve();
+      Promise.race([ready, new Promise(resolve => setTimeout(resolve, 1200))]).then(() => {
+        if (id !== transitionId || !overlay.isConnected) return;
+        fade = overlay.animate([{opacity: 1}, {opacity: 0}], {
+          duration: 480, easing: "ease-in-out", fill: "forwards"
+        });
+        fade.finished.catch(() => {}).then(() => {
+          overlay.remove();
+          if (ghost === overlay) ghost = null;
+        });
+      });
+    }
   }
-  reduced.addEventListener("change", () => fade?.cancel());
+  reduced.addEventListener("change", () => { ++transitionId; fade?.cancel(); ghost?.remove(); ghost = null; });
   list.hidden = false;
   select(0);
   schedule();
@@ -323,3 +356,15 @@ for (const info of document.querySelectorAll(".preview-info")) {
   addEventListener("resize", queue, { passive: true });
   update();
 })();
+
+
+// Independent FAQ stacks: expanding one answer must not stretch its neighbour.
+for (const list of document.querySelectorAll(".faq-list")) {
+  const items = [...list.children].filter(el => el.matches("details"));
+  if (items.length < 4) continue;
+  const split = Math.ceil(items.length / 2);
+  const columns = [document.createElement("div"), document.createElement("div")];
+  columns.forEach(column => { column.className = "faq-column"; list.append(column); });
+  items.forEach((item, index) => columns[index < split ? 0 : 1].append(item));
+  list.classList.add("has-columns");
+}

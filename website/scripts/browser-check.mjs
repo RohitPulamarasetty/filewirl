@@ -601,10 +601,21 @@ try {
     await pause.click();
     assert.equal(await pause.getAttribute("aria-label"), "Resume screenshot rotation");
     const selected = await page.locator("[data-showcase]").getAttribute("data-slide");
-    await page.waitForTimeout(2300);
+    await page.waitForTimeout(6000);
     assert.equal(await page.locator("[data-showcase]").getAttribute("data-slide"), selected);
     await pause.click();
     assert.equal(await pause.getAttribute("aria-label"), "Pause screenshot rotation");
+  }
+  await page.locator(".showcase-ghost").waitFor({ state: "detached" });
+  assert.equal(await page.locator(".showcase-panel:not([hidden]) .screen").evaluate(el => getComputedStyle(el).animationName), "none");
+  const faqStack = page.locator(".faq-list.has-columns").first();
+  if (await faqStack.count()) {
+    const first = faqStack.locator(".faq-column").first().locator("details").first();
+    const second = faqStack.locator(".faq-column").last().locator("details").nth(1);
+    const before = await second.evaluate(el => el.getBoundingClientRect().top + scrollY);
+    await first.evaluate(el => el.open = true);
+    const after = await second.evaluate(el => el.getBoundingClientRect().top + scrollY);
+    if (await faqStack.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length === 2)) assert(Math.abs(before - after) < 2, "opening one FAQ must not move the other column");
   }
   checks.push("Studio screenshot tabs and pause control work by mouse and keyboard");
   await context.close();

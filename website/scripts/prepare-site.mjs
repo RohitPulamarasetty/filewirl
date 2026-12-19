@@ -305,9 +305,11 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
   const text = await readFile(llms, "utf8");
   await writeFile(llms, text.split(new URL(config.origin).origin).join(origin));
 }
+// Only materially edited routes get a date; do not manufacture a new date on each build.
+const changedRoutes = new Set(["/", "/compare", "/filewirl-vs-ilovepdf", "/filewirl-vs-iloveimg", "/filewirl-vs-smallpdf", "/filewirl-vs-cloudconvert", "/filewirl-vs-freeconvert", "/filewirl-vs-pdf24", "/offline-file-converters"]);
 await writeFile(
   resolve(output, "sitemap.xml"),
-  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${pages.map(([, path]) => `<url><loc>${origin + path}</loc></url>`).join("")}</urlset>\n`,
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${pages.map(([, path]) => `<url><loc>${origin + path}</loc>${changedRoutes.has(path) ? "<lastmod>2026-12-19</lastmod>" : ""}</url>`).join("\n")}</urlset>\n`,
 );
 await writeFile(
   resolve(output, "robots.txt"),

@@ -213,3 +213,12 @@ remain. Tablet table rows become labeled blocks and the Wirl demo now requests
 only the selected sample output rather than preloading all full-size outputs.
 The earlier visual revision notes describe superseded design choices, not the
 current design.
+
+## Owner follow-up — 19 December 2026
+
+- Home: retain centered Mona Sans headline and scroll-controlled screenshot sizing; remove re-triggered entrance motion. A decoded previous frame crossfades out in 480 ms, with a 5.6-second reading interval. Pause on hover, focus, explicit pause, background tab and reduced motion. Mobile controls and captions have explicit min-content constraints to address the preceding CI's 320px clipping reports.
+- All routes: theme-specific glow, grid and orbit contrast, small hover responses, independent FAQ stacks, no new downloads/fonts or motion dependencies, and a broader high-contrast gradient footer wordmark. Feature icons use a fixed clipped block rather than inline SVG baseline/shadow.
+- Compare, six named product detail pages and offline alternatives: Filewirl-first scope, source links, factual feature/status matrix with visible words as well as ticks/crosses; no competitor endorsements. A dash is partial or unlisted; cross denotes a difference in the defined named product scope, not a security allegation. No unreleased features are counted.
+- Discovery: 49 canonical routes retained; added explicit last-modified date only for substantially revised homepage/comparison content, clearer machine-readable discovery links, unique descriptions, existing preview crawl exclusion. No ranking guarantees.
+- README: shortened header, reduced badges, theme-aware full-width Studio screenshot, download choices moved up, checksum terminal commands in a disclosure; keep licence, platform limits, release text anchors and developer details.
+- Verified: website generator, static reference check (49 routes, 2269 references, 72 published tools), SEO/structured-data validation (49 graphs), release claims/content check and JS syntax. Local browser run cannot bind loopback (EPERM); use GitHub Actions for all-width cross-browser audit. Latest prior CI passed release claims, security, three browser/theme route audits and visual-review; the other three browser/theme jobs reported phone hero text/control clipping at 320px. New regressions cover rotation and independent FAQ geometry. New cross-browser run remains a merge gate.

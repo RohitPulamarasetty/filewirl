@@ -2817,3 +2817,103 @@ h2 .scribble::after {
   .compare-list a::after { transition: transform .2s var(--ease); }
   .compare-list a:hover::after { transform: translateX(4px); }
 }
+
+/* Stable screenshot rotation and independent editorial rhythm. */
+:root {
+  --hero-pink: #e5487a20; --hero-blue: #3b9bf02b; --hero-grid-opacity: .25;
+  --orbit-ink: #929cff26; --orbit-glow: #5b65d52e;
+  --footer-ink-top: #f3f4ff; --footer-ink-bottom: #a0a9f4;
+  --matrix-green: #a8e8c0; --matrix-red: #f1acaf; --matrix-neutral: #b8bdca;
+  --matrix-brand: #929dff16;
+}
+:root[data-theme="light"] {
+  --hero-pink: #ed82a41c; --hero-blue: #3b9bf018; --hero-grid-opacity: .16;
+  --orbit-ink: #434bb91d; --orbit-glow: #6667d51c;
+  --footer-ink-top: #242a55; --footer-ink-bottom: #5b64b0;
+  --matrix-green: #17633e; --matrix-red: #a2313e; --matrix-neutral: #535c6d;
+  --matrix-brand: #535cd00d;
+}
+.hero::before {
+  background: radial-gradient(60% 55% at 50% 0%, var(--glow), transparent 78%),
+    radial-gradient(36% 32% at 88% 18%, var(--hero-pink), transparent 75%),
+    radial-gradient(40% 38% at 10% 26%, var(--hero-blue), transparent 74%);
+}
+.hero::after { opacity: var(--hero-grid-opacity); }
+.hero-stage .screen { animation: none; }
+.showcase-panels { position: relative; isolation: isolate; }
+.showcase-ghost { position: absolute; inset: 0; pointer-events: none; z-index: 2; min-width: 0; }
+.showcase-caption { min-height: 3.5rem; align-content: start; }
+.showcase-caption span { max-width: 72ch; }
+.faq-list { grid-template-columns: minmax(0, 1fr); }
+.faq-list.has-columns { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.faq-column { min-width: 0; }
+.faq-list details:nth-last-child(-n + 2) { border-bottom: 0; }
+.faq-list details:last-child { border-bottom: 1px solid var(--line); }
+.faq-list details[open] summary { color: var(--accent); }
+.tool-operation-icon { display: block; align-self: start; width: 36px; height: 36px; line-height: 0; overflow: hidden; border-radius: 10px; }
+.tool-operation-icon svg { display: block; margin: 0; filter: none; }
+.page-hero { position: relative; isolation: isolate; overflow: clip; }
+.page-hero::after {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  right: -5%; top: -55%; width: min(62vw, 720px); aspect-ratio: 1;
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle at center, transparent 0 39px, var(--orbit-ink) 40px 41px, transparent 42px 64px);
+  mask-image: radial-gradient(ellipse, #000 0%, transparent 70%);
+}
+.page-hero::before { background: radial-gradient(65% 110% at 90% 20%, var(--orbit-glow), transparent 75%); }
+.footer-signature { gap: clamp(14px,3vw,48px); }
+.footer-signature span {
+  font-weight: 820; font-stretch: 112%; letter-spacing: -.052em;
+  font-size: clamp(3.6rem, 13vw, 13.5rem);
+  background: linear-gradient(170deg,var(--footer-ink-top) 25%,var(--footer-ink-bottom));
+  color: var(--footer-ink-top); background-clip: text; -webkit-text-fill-color: transparent;
+}
+.footer-signature img { width: clamp(44px,10vw,132px); }
+.editorial-compare .editorial-layout { grid-template-columns: minmax(0,1fr); }
+.editorial-compare .article-index { position: static; max-height: none; }
+.editorial-compare .article-index ul { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.editorial-compare .article-shortcuts { display: flex; gap: 18px; flex-wrap: wrap; }
+.feature-matrix .data-table { table-layout: fixed; width: 100%; font-size: .88rem; }
+.feature-matrix .data-table th:first-child { width: 22%; }
+.feature-matrix .data-table th:not(:first-child), .feature-matrix .data-table td { text-align: center; vertical-align: middle; overflow-wrap: anywhere; }
+.feature-matrix .data-table th:nth-child(2), .feature-matrix .data-table td:nth-child(2) { background: var(--matrix-brand); }
+.feature-matrix .data-table thead th:nth-child(2) { color: var(--editorial-accent); box-shadow: inset 0 3px var(--accent); }
+.comparison-status { display: inline-flex; align-items: center; gap: 5px; font-size: .82rem; font-weight: 600; }
+.comparison-status b { font-size: 1.2em; }
+.status-yes { color: var(--matrix-green); }
+.status-no { color: var(--matrix-red); }
+.status-partial { color: var(--matrix-neutral); }
+@media (max-width: 900px) {
+  .feature-matrix .data-table th:first-child { width: auto; font-size: 1rem; }
+  .feature-matrix .data-table td { display: flex; align-items: center; justify-content: space-between; text-align: left; gap: 8px; }
+  .feature-matrix .data-table td::before { font-size: .85rem; }
+  .feature-matrix .data-table td:nth-child(2) { border-radius: 6px; }
+}
+@media (max-width: 700px) {
+  .faq-list.has-columns { grid-template-columns: minmax(0,1fr); gap: 0; }
+  .faq-column:first-child details:last-child { border-bottom: 0; }
+  .showcase-caption { min-height: 6.5rem; }
+  .footer-signature span { font-size: clamp(2.8rem, 13vw, 6rem); }
+  .page-hero::after { opacity: .55; width: 82vw; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .faq-list details[open] > p { animation: answer-in .24s ease-out both; }
+  @keyframes answer-in { from { opacity: .4; } to { opacity: 1; } }
+  .tool-card, .compare-list li { transition: border-color .2s, background-color .2s, box-shadow .2s; }
+  .tool-card:hover { background: color-mix(in srgb, var(--editorial-paper) 95%, var(--accent)); box-shadow: 0 4px 16px var(--orbit-glow); }
+  .footer-col a { transition: color .2s, translate .2s; }
+  .footer-col a:hover { translate: 3px 0; color: var(--accent); }
+}
+
+.tool-card:hover .tool-operation-icon { transform: none; }
+.tool-card:hover .tool-operation-icon .op-icon { transform: scale(.94); }
+/* Prevent min-content sizing from widening the phone showcase or controls. */
+.hero-stage, .showcase, .showcase-panels, .showcase-panel, .showcase-controls { min-inline-size: 0; max-inline-size: 100%; }
+.showcase-caption > * { min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; }
+.showcase-controls .tabs { min-inline-size: 0; width: fit-content; max-inline-size: 100%; }
+@media (max-width: 440px) {
+  .showcase-controls { display: grid; grid-template-columns: minmax(0,1fr); justify-items: center; }
+  .showcase-controls .tabs { width: 100%; gap: 3px; padding: 4px; }
+  .showcase-controls .tabs button { padding: 10px 12px; font-size: .85rem; min-height: 44px; }
+  .showcase-caption { min-height: 8.5rem; }
+}

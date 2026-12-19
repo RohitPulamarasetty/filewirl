@@ -85,8 +85,7 @@ EDITS = [
     (LLMS, "lossy JPEG XL, HEIC on Windows/Linux and offline AI enhancement.", "lossy JPEG XL, certificate signatures, PDF/A and offline AI enhancement."),
 
     # Comparisons, documentation, questions and changelog.
-    (PAGES, "OCR, PDF to Word or signing, or when", "OCR, PDF to Word or certificate signatures, or when"),
-    (PAGES, "Choose Smallpdf for e-signatures, cloud storage", "Choose Smallpdf for signature requests, cloud storage"),
+    (PAGES, "Filewirl {version} is a desktop preview, not a browser or phone app. OCR, certificate signatures and AI background removal are not available in this release.", "Filewirl {version} is a desktop app, not a browser or phone app. OCR, certificate signatures and AI background removal are not available in this release."),
     (PAGES, "Electronic signatures and signature requests.", "Signature requests sent to other people."),
     (PAGES, NOT_NOW, NOT),
     (PAGES, UNSIGNED_NOW, UNSIGNED),
