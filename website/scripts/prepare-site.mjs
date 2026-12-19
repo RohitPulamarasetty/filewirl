@@ -135,6 +135,12 @@ const plain = (t) =>
 for (const [file, path, pageType, crumb, parent, guide] of pages) {
   let html = await readFile(resolve(output, file), "utf8");
   html = html.replace(/\s*<!-- discovery:start -->[\s\S]*?<!-- discovery:end -->/, "");
+  // Discover the same absolute font URL before the synchronous theme script.
+  // The early preload works on a cold navigation as well as a warm cache;
+  // font-display: swap keeps content readable if the font is unavailable.
+  const fontPreload = '<link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin fetchpriority="high" />';
+  html = html.replace(/^ *<link rel="preload" href="\/assets\/fonts\/mona-sans\.woff2"[^>]*>\s*\n/gm, "");
+  html = html.replace(/(    <script src="\/?theme\.js"[^>]*>)/, '    ' + fontPreload + '\n$1');
   const title = plain(html.match(/<title>([^<]*)<\/title>/)[1]);
   const description = plain(
     html.match(/<meta\s+name="description"\s+content="([^"]*)"/)[1],
@@ -284,16 +290,14 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
     meta("name", "twitter:image:alt", socialAlt),
     meta("name", "content-group", guide ? "tool" : GROUPS[path] ?? (path.startsWith("/filewirl-vs-") || path === "/offline-file-converters" ? "compare" : "other")),
     ...(gaId && !preview ? [meta("name", "ga-measurement-id", gaId), '    <script src="/analytics.js" defer></script>'] : []),
-    // The font is needed by every page: fetching it with the HTML keeps the swap from the
-    // metric-matched fallback from moving text late (it caused a 0.057 layout shift on /features).
-    '    <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />',
     '    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />',
-    '    <link rel="icon" href="/assets/filewirl-48.png" sizes="48x48" type="image/png" />',
     '    <link rel="manifest" href="/site.webmanifest" />',
     `    <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": graph })}</script>`,
     "    <!-- discovery:end -->",
     "",
   ].join("\n");
+  html = html.replace(/<link rel="icon" href="(?:\/)?assets\/filewirl-96\.png" type="image\/png" \/>/g, '<link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />');
+  html = html.replace(/<link rel="icon" href="(?:\/)?assets\/filewirl\.ico" sizes="any" \/>/g, '<link rel="icon" href="/favicon.ico" sizes="any" />');
   html = html.replace(/[ \t]*<\/head>/, block + "  </head>");
   await writeFile(resolve(output, file), html);
 }
@@ -304,9 +308,11 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
   const text = await readFile(llms, "utf8");
   await writeFile(llms, text.split(new URL(config.origin).origin).join(origin));
 }
+// Only materially edited routes get a date; do not manufacture a new date on each build.
+const changedRoutes = new Set(["/", "/compare", "/filewirl-vs-ilovepdf", "/filewirl-vs-iloveimg", "/filewirl-vs-smallpdf", "/filewirl-vs-cloudconvert", "/filewirl-vs-freeconvert", "/filewirl-vs-pdf24", "/offline-file-converters"]);
 await writeFile(
   resolve(output, "sitemap.xml"),
-  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${pages.map(([, path]) => `<url><loc>${origin + path}</loc></url>`).join("")}</urlset>\n`,
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${pages.map(([, path]) => `<url><loc>${origin + path}</loc>${changedRoutes.has(path) ? "<lastmod>2026-12-19</lastmod>" : ""}</url>`).join("\n")}</urlset>\n`,
 );
 await writeFile(
   resolve(output, "robots.txt"),

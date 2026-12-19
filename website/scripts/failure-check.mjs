@@ -86,6 +86,8 @@ await run("downloads.json never answers", "downloads.json", () => {}, async (pag
     "verified false": (x) => (x.verified = false),
     "url on another host": (x) => (x.url = "https://evil.example/Filewirl.dmg"),
     "url with query": (x) => (x.url += "?x=1"),
+    "URL tag disagrees with version": (x) => (x.url = x.url.replace("/v0.7.0/", "/v0.6.0/")),
+    "missing artifact": (_x, list) => (list[0] = null),
     "wrong extension": (x) => (x.url = x.url.replace(".dmg", ".exe")),
     "bad checksum": (x) => (x.sha256 = "nope"),
     "zero bytes": (x) => (x.bytes = 0),
@@ -93,7 +95,8 @@ await run("downloads.json never answers", "downloads.json", () => {}, async (pag
   };
   for (const [name, mutate] of Object.entries(variants)) {
     const data = clone();
-    mutate(data.platforms.find((p) => p.id === "macos").artifacts[0]);
+    const artifacts = data.platforms.find((p) => p.id === "macos").artifacts;
+    mutate(artifacts[0], artifacts);
     await run(`artifact ${name} is not offered`, "downloads.json", (r) => r.fulfill(json(data)), async (page) => {
       await page.locator('input[value="macos"]').check({ force: true });
       const hrefs = (await links(page)).filter((h) => /\.dmg|evil|\.exe/.test(h));

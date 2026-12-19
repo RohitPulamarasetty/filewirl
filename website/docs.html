@@ -6,8 +6,9 @@
     <meta name="theme-color" content="#0d0e11" />
     <meta name="description" content="How to install Filewirl, run your first task, where results are saved, which formats work on each system and how to fix common problems." />
     <title>Filewirl Documentation: install, use and troubleshoot</title>
-    <link rel="icon" href="assets/filewirl.ico" sizes="any" />
-    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />
+    <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin fetchpriority="high" />
     <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
@@ -35,9 +36,7 @@
     <meta name="twitter:image" content="https://filewirl.app/assets/og-image.jpg" />
     <meta name="twitter:image:alt" content="Filewirl: all your file tools, 100% offline. Free and open source." />
     <meta name="content-group" content="docs" />
-    <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link rel="icon" href="/assets/filewirl-48.png" sizes="48x48" type="image/png" />
     <link rel="manifest" href="/site.webmanifest" />
     <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://filewirl.app/#website","url":"https://filewirl.app/","name":"Filewirl","inLanguage":"en","publisher":{"@id":"https://filewirl.app/#organization"}},{"@type":"Organization","@id":"https://filewirl.app/#organization","name":"Filewirl","url":"https://filewirl.app/","logo":{"@type":"ImageObject","url":"https://filewirl.app/assets/filewirl-512.png","width":512,"height":512},"founder":{"@id":"https://filewirl.app/about#creator"},"sameAs":["https://github.com/RohitPulamarasetty/filewirl"]},{"@type":"SoftwareApplication","@id":"https://filewirl.app/#software","name":"Filewirl","url":"https://filewirl.app/","description":"Filewirl is a free, open-source desktop app that converts, compresses and edits images, PDFs, documents, spreadsheets, audio, video and archives offline. Files are processed on your computer and never uploaded.","applicationCategory":"UtilitiesApplication","applicationSubCategory":"File conversion and file management","operatingSystem":"macOS, Windows, Linux","softwareRequirements":"Requires macOS 13 Ventura or later. Requires 64-bit Windows 11 (Windows 10 is untested). It installs for your account only and needs no administrator rights. Requires 64-bit x86 Linux with a desktop. The AppImage carries its own web view; the DEB and RPM use your system’s WebKitGTK 4.1 (Ubuntu 22.04, Debian 12 and Fedora 38 or newer). ARM is not supported yet.","softwareVersion":"0.7.0","downloadUrl":"https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl-0.7.0-macos-universal.dmg","installUrl":"https://filewirl.app/download","releaseNotes":"https://github.com/RohitPulamarasetty/filewirl/releases","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"featureList":["Convert, compress, resize and edit images","Merge, split, protect and organise PDFs","Convert documents, slides, spreadsheets and data files","Create and extract ZIP, 7Z and TAR archives","Convert, trim and join audio and video","Works offline; files are never uploaded","Originals are never changed"],"screenshot":"https://filewirl.app/assets/shots/studio-home-light-1600.webp","image":"https://filewirl.app/assets/og-image.jpg","creator":{"@id":"https://filewirl.app/about#creator"},"author":{"@id":"https://filewirl.app/about#creator"},"sameAs":["https://github.com/RohitPulamarasetty/filewirl"]},{"@type":"SoftwareSourceCode","@id":"https://filewirl.app/#source","name":"Filewirl source code","codeRepository":"https://github.com/RohitPulamarasetty/filewirl","license":"https://www.apache.org/licenses/LICENSE-2.0","author":{"@id":"https://filewirl.app/about#creator"}},{"@type":"Person","@id":"https://filewirl.app/about#creator","name":"Rohit Kumar Pulamarasetty","url":"https://filewirl.app/about#creator","sameAs":["https://github.com/RohitPulamarasetty","https://www.linkedin.com/in/rohit-kumar-pulamarasetty/","https://www.instagram.com/rohitpulamarasetty","https://x.com/RPulamarasetty","https://linktr.ee/rohitpulamarasetty"]},{"@type":"WebPage","@id":"https://filewirl.app/docs#webpage","url":"https://filewirl.app/docs","name":"Filewirl Documentation: install, use and troubleshoot","description":"How to install Filewirl, run your first task, where results are saved, which formats work on each system and how to fix common problems.","inLanguage":"en","isPartOf":{"@id":"https://filewirl.app/#website"},"primaryImageOfPage":{"@type":"ImageObject","url":"https://filewirl.app/assets/og-image.jpg","width":1200,"height":630},"breadcrumb":{"@id":"https://filewirl.app/docs#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://filewirl.app/docs#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Filewirl","item":"https://filewirl.app/"},{"@type":"ListItem","position":2,"name":"Docs","item":"https://filewirl.app/docs"}]}]}</script>
     <!-- discovery:end -->
@@ -66,18 +65,26 @@
         <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><span></span></button>
       </nav>
     </header>
-    <main id="main">
-      <section class="page-hero" aria-labelledby="page-title">
+    <main id="main" class="editorial-page editorial-docs">
+      <section class="page-hero illustrated-hero" aria-labelledby="page-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <span aria-current="page">Docs</span></nav>
-          <h1 id="page-title">Filewirl documentation</h1>
-          <p class="lede">Filewirl is a desktop app with 72 tools that process files on your computer. This page covers installing it, using it and fixing common problems.</p>
+          <h1 id="page-title">Get started with Filewirl</h1>
+          <p class="lede">Install the published preview, run your first task with one of 72 tools, check format support and troubleshoot.</p>
+          <img class="file-orbit-art" src="/assets/art/file-orbit-640.webp" srcset="assets/art/file-orbit-320.webp 320w, assets/art/file-orbit-640.webp 640w" sizes="(max-width: 680px) 180px, 320px" width="640" height="427" alt="" loading="lazy" decoding="async" />
         </div>
       </section>
+      <div class="wrap-wide editorial-layout">
+        <nav class="article-index" aria-label="On this page">
+          <h2>On this page</h2>
+          <ul><li><a href="#s0">Install</a></li><li><a href="#s1">Run your first task</a></li><li><a href="#s2">Where results go</a></li><li><a href="#s3">Tools and formats</a></li><li><a href="#s4">Differences between systems</a></li><li><a href="#s5">Troubleshooting</a></li><li><a href="#s6">More</a></li></ul>
+          <div class="article-shortcuts"><a href="/features#guides">Browse task guides</a><a href="/download">Get Filewirl</a></div>
+        </nav>
+        <div class="editorial-body">
       <section class="section content-section" aria-labelledby="s0">
         <div class="wrap-wide prose-wide">
           <h2 id="s0">Install</h2>
-          <ol class="steps"><li>Open the <a href="/download">Download page</a> and choose your computer.</li><li>Run the installer. The preview is not signed with a paid certificate: on macOS use Open Anyway under Privacy &amp; Security; on Windows choose More info, then Run anyway.</li><li>Compare the SHA-256 with the value on the release page if you downloaded the file yourself.</li></ol>
+          <ol class="steps"><li>Choose your operating system on the <a href="/download">Download page</a> and check the system requirements.</li><li>Download only from Filewirl’s official GitHub release. Compare the installer SHA-256 with the release checksum before running it.</li><li>Follow the operating system’s installation prompts. The preview is not signed with a paid certificate; it is not notarized by Apple or signed with a Microsoft certificate. Only approve it if you have verified its source and checksum.</li></ol>
         </div>
       </section>
       <section class="section content-section" aria-labelledby="s1">
@@ -89,7 +96,7 @@
       <section class="section content-section" aria-labelledby="s2">
         <div class="wrap-wide prose-wide">
           <h2 id="s2">Where results go</h2>
-          <p>Filewirl never overwrites a file. If a name is taken, the new file gets a number such as (2). History of what you did stays on your computer.</p>
+          <p>Most tools create a new file instead of overwriting the original. If the name is taken, Filewirl chooses a numbered name. Check the destination and settings before running a task. History stays on your computer.</p>
         </div>
       </section>
       <section class="section content-section" aria-labelledby="s3">
@@ -99,7 +106,7 @@
           <div class="table-scroll"><table class="data-table">
             <thead><tr><th scope="col">Category</th><th scope="col">Tools</th><th scope="col">Opens</th></tr></thead>
             <tbody>
-              <tr><th scope="row"><a href="/features?category=images">Images</a></th><td data-label="Tools">17</td><td data-label="Opens">JPG, PNG, WebP, TIFF, BMP, ICO, GIF, SVG, AVIF, JPEG XL, JPEG 2000, HEIC (macOS)</td></tr>
+              <tr><th scope="row"><a href="/features?category=images">Images</a></th><td data-label="Tools">17</td><td data-label="Opens">JPG, PNG, WebP, TIFF, BMP, ICO, GIF, SVG, AVIF, JPEG XL, JPEG 2000, HEIC (macOS only)</td></tr>
               <tr><th scope="row"><a href="/features?category=pdfs">PDFs</a></th><td data-label="Tools">12</td><td data-label="Opens">PDF</td></tr>
               <tr><th scope="row"><a href="/features?category=documents">Documents and slides</a></th><td data-label="Tools">7</td><td data-label="Opens">PDF, DOCX, DOCM, ODT, RTF, MD, TXT, HTML, EPUB, PPTX, PPTM, ODP, XLSX, XLSM, XLSB, XLS, ODS, CSV, TSV</td></tr>
               <tr><th scope="row"><a href="/features?category=spreadsheets">Spreadsheets</a></th><td data-label="Tools">6</td><td data-label="Opens">XLSX, XLSM, XLSB, XLS, ODS, CSV, TSV, JSON, YAML, TOML, XML</td></tr>
@@ -107,7 +114,7 @@
               <tr><th scope="row"><a href="/features?category=archives">Archives</a></th><td data-label="Tools">4</td><td data-label="Opens">any file, ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, GZ, BZ2, XZ</td></tr>
               <tr><th scope="row"><a href="/features?category=audio">Audio</a></th><td data-label="Tools">4</td><td data-label="Opens">MP3, M4A, AAC, WAV, FLAC, OGG, AIFF, CAF, MP4, MOV, M4V, MKV, WEBM, OPUS</td></tr>
               <tr><th scope="row"><a href="/features?category=video">Video</a></th><td data-label="Tools">7</td><td data-label="Opens">MP4, MOV, M4V, 3GP, MKV, WEBM, AVI, GIF</td></tr>
-              <tr><th scope="row"><a href="/features?category=utilities">File utilities</a></th><td data-label="Tools">11</td><td data-label="Opens">any file, SHA256, SHA512, SHA1, MD5, TXT, CSV, MD, PNG, JPG, JPG, WebP, HEIC (macOS), HEIF, AVIF, TIFF, BMP, GIF</td></tr>
+              <tr><th scope="row"><a href="/features?category=utilities">File utilities</a></th><td data-label="Tools">11</td><td data-label="Opens">any file, SHA256, SHA512, SHA1, MD5, TXT, CSV, MD, PNG, JPG, JPG, WebP, HEIC (macOS only), HEIF, AVIF, TIFF, BMP, GIF</td></tr>
             </tbody>
           </table></div>
         </div>
@@ -130,9 +137,11 @@
           <ul><li><a href="/features#guides">Step-by-step guides</a> for common jobs.</li><li><a href="/faq">Questions and answers</a>.</li><li><a href="/changelog">Changelog</a>.</li><li><a href="https://github.com/RohitPulamarasetty/filewirl/tree/main/docs" target="_blank" rel="noopener noreferrer">Testing guide and developer documentation on GitHub</a>.</li></ul>
         </div>
       </section>
+        </div>
+      </div>
       <section class="section content-section" aria-label="Get Filewirl">
         <div class="wrap-wide">
-          <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <a class="button button-ghost" href="/features">See every tool</a></p>
+          <div class="cta cta-compact"><h2>Your next file task starts here.</h2><p>Free, open-source desktop tools. No file uploads.</p><div class="hero-actions"><a class="button button-primary" href="/download">Download Filewirl</a><a class="button button-ghost action-arrow" href="/features">Explore every tool</a></div></div>
         </div>
       </section>
     </main>
@@ -141,7 +150,7 @@
       <div class="footer-grid">
         <div class="footer-brand">
           <a class="wordmark" href="/"><img draggable="false" src="assets/filewirl-96.png" alt="" width="34" height="34" /><span>filewirl</span></a>
-          <p>Free, open-source file tools that run on your computer. Nothing is uploaded; originals stay untouched.</p>
+          <p>Free, open-source file tools that run on your computer. Your files. Your computer. Your choice.</p>
         </div>
         <nav class="footer-col" aria-label="Product">
           <h2>Product</h2>
@@ -150,6 +159,11 @@
             <li><a href="/download">Download</a></li>
             <li><a href="/features#guides">Guides</a></li>
             <li><a href="/#wirl">Try Wirl</a></li>
+          </ul>
+        </nav>
+        <nav class="footer-col" aria-label="Resources">
+          <h2>Resources</h2>
+          <ul>
             <li><a href="/docs">Documentation</a></li>
             <li><a href="/faq">Questions</a></li>
             <li><a href="/compare">Compare</a></li>
@@ -176,6 +190,7 @@
           </ul>
         </nav>
       </div>
+      <div class="footer-signature" aria-hidden="true"><span>filewirl</span><img src="/assets/filewirl-192.png" alt="" width="192" height="192" loading="lazy" decoding="async" /></div>
       <div class="footer-bottom">
         <p>Copyright © 2026 Rohit Kumar Pulamarasetty.</p>
         <p>Created by <a href="/about#creator" rel="author">Rohit Kumar Pulamarasetty</a>. <button class="theme-system" type="button">Use system appearance</button></p>

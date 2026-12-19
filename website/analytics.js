@@ -1,16 +1,15 @@
 // Optional Google Analytics 4, off unless the build sets GA_MEASUREMENT_ID.
 // Nothing is loaded from Google and nothing is stored before the visitor
 // accepts. Do Not Track and Global Privacy Control count as "no".
-// Withdrawing (No thanks after Accept, or Do Not Track / GPC) sets Google's
+// Withdrawing (Turn off analytics after Accept, or Do Not Track / GPC) sets Google's
 // own "ga-disable-<ID>" switch so no further hit is sent, tells gtag consent is
 // denied, and deletes the _ga and _ga_<ID> cookies from this site, in every
 // open tab. Cookies Google may have set on other domains are not ours to read.
 // Consent Mode v2: the tag is only loaded after Accept (basic mode), and all
 // four signals are set first; the three advertising ones are always denied.
-// One banner for every visitor: the site does not look up the country, so it
-// never loads Google without a yes. See docs/upgrade/analytics-verification.md.
+// Visitors manage consent in the page footer. See docs/upgrade/analytics-verification.md.
 // Events (one per action, never two for one click):
-//   page_view (with content_group; address without query or fragment, except utm_*)
+//   page_view (with content_group and URL pathname)
 //   download_click {placement}      a link to the Download page
 //   installer_download {os, format} an installer on GitHub Releases
 //   release_link_click {}           the GitHub releases list or a release page
@@ -39,6 +38,7 @@
       localStorage.setItem(KEY, v);
     } catch {}
   };
+  let preference = read();
   // Google Analytics' cookies: _ga, _ga_<container>, and the older _gid/_gat*.
   const GA_COOKIE = /^(_ga|_ga_[A-Za-z0-9]+|_gid|_gat(_[A-Za-z0-9_-]+)?)$/;
   const deleteCookies = () => {
@@ -71,31 +71,46 @@
     /\.(dmg|app\.tar\.gz)\b|macos/i.test(text) ? "macos" : /\.(exe|msi)\b|windows|powershell/i.test(text) ? "windows" : /\.(deb|rpm|appimage)\b|linux/i.test(text) ? "linux" : "other";
   // ?ga_debug=1 marks this tab's hits for GA4 DebugView. Consent still applies.
   const debug = /[?&]ga_debug=1\b/.test(location.search);
-  // What page_view reports: no query or fragment, which could hold typed text.
-  const address = () => {
-    const url = new URL(location.origin + location.pathname);
-    for (const [key, value] of new URLSearchParams(location.search)) if (/^utm_[a-z]+$/.test(key)) url.searchParams.set(key, value);
-    return url.href;
-  };
+  // Query parameters, fragments and referrer paths can contain private text.
+  const referrer = document.referrer ? new URL(document.referrer) : null;
+  // The Google tag can also collect automatic events configured in GA4. A
+  // referring page can send a full URL, so skip measurement for such arrivals.
+  const safeReferrer = !referrer || (!referrer.search && !referrer.hash &&
+    (referrer.origin === location.origin || referrer.pathname === "/"));
   const options = () => ({
-    page_location: address(),
+    page_location: location.origin + location.pathname,
+    page_referrer: referrer?.origin ?? "",
     content_group: document.querySelector('meta[name="content-group"]')?.content || "other",
     allow_google_signals: false,
     allow_ad_personalization_signals: false,
     ...(debug ? { debug_mode: true } : {}),
   });
+  function removePrivateAddressParts() {
+    const url = new URL(location.href);
+    const category = url.searchParams.get("category");
+    const knownCategory = [...document.querySelectorAll(".format-choice")].some((item) => item.dataset.category === category);
+    url.search = "";
+    if (url.pathname === "/features" && knownCategory) url.searchParams.set("category", category);
+    const anchor = url.hash.slice(1);
+    const realAnchor = document.getElementById(anchor) || (url.pathname === "/download" && /^(macos|windows|linux)$/.test(anchor));
+    if (!realAnchor) url.hash = "";
+    if (url.href !== location.href) history.replaceState(history.state, "", url);
+  }
   let loaded = false;
   const send = (name, params) => {
     if (loaded && window.gtag) window.gtag("event", name, params);
   };
   const load = () => {
-    if (loaded) return;
+    if (loaded || !safeReferrer) return;
+    // Enhanced measurement can use location.href independently of the options
+    // we pass. Preserve known navigation state and remove arbitrary parameters
+    // before loading the tag. Filters never write their typed text to the URL.
+    removePrivateAddressParts();
     loaded = true;
     window[`ga-disable-${id}`] = false;
     if (window.gtag) {
       // The tag was loaded earlier in this page and then withdrawn: resume it.
       window.gtag("consent", "update", { ...NO_ADS, analytics_storage: "granted" });
-      window.gtag("config", id, options());
       return;
     }
     window.dataLayer = window.dataLayer || [];
@@ -108,6 +123,7 @@
     window.gtag("config", id, options());
     const s = document.createElement("script");
     s.async = true;
+    s.referrerPolicy = "no-referrer";
     s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`;
     document.head.append(s);
   };
@@ -150,21 +166,31 @@
   });
 
   const choose = (v) => {
+    preference = v;
     write(v);
-    banner?.remove();
     if (v === "granted") load();
     else withdraw();
+    if (panel?.isConnected) closeChoice(true);
   };
-  let banner;
+  let panel;
+  let reopen;
+  function closeChoice(restoreFocus = false) {
+    panel?.remove();
+    reopen?.setAttribute("aria-expanded", "false");
+    reopen?.removeAttribute("aria-controls");
+    if (restoreFocus) reopen?.focus();
+  }
   const ask = () => {
-    banner = document.createElement("section");
-    banner.className = "consent-banner";
-    banner.setAttribute("aria-label", "Analytics choice");
+    panel = document.createElement("section");
+    panel.id = "analytics-preferences";
+    panel.className = "analytics-preferences";
+    panel.setAttribute("aria-label", "Analytics preferences");
     const p = document.createElement("p");
-    p.append("Allow anonymous website analytics from Google? Files are never involved. ");
+    const allowed = preference === "granted";
+    p.append(`Website analytics is ${allowed ? "allowed" : "off"}. Google Analytics measures page visits and download clicks if you allow it. `);
     const more = document.createElement("a");
     more.href = "/privacy";
-    more.textContent = "Details";
+    more.textContent = "Privacy details";
     p.append(more);
     const yes = document.createElement("button");
     yes.type = "button";
@@ -174,23 +200,34 @@
     const no = document.createElement("button");
     no.type = "button";
     no.className = "button button-secondary button-small";
-    no.textContent = "No thanks";
+    no.textContent = allowed ? "Turn off analytics" : "No thanks";
     no.addEventListener("click", () => choose("denied"));
-    banner.append(p, no, yes);
-    document.body.append(banner);
+    panel.append(p, no, yes);
+    reopen.parentElement.append(panel);
+    reopen.setAttribute("aria-expanded", "true");
+    reopen.setAttribute("aria-controls", panel.id);
+    no.focus();
+    panel.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeChoice(true);
+    });
   };
   const footer = document.querySelector(".footer-bottom");
   if (footer) {
-    const reopen = document.createElement("button");
+    reopen = document.createElement("button");
     reopen.type = "button";
     reopen.className = "theme-system";
     reopen.textContent = "Analytics choice";
-    // Reopening only asks again; the earlier choice stays in force until a new one is made.
+    reopen.setAttribute("aria-expanded", "false");
     reopen.addEventListener("click", () => {
-      if (!banner?.isConnected) ask();
-      banner?.querySelector("button")?.focus();
+      if (panel?.isConnected) closeChoice(true);
+      else ask();
     });
-    if (!refused) footer.append(reopen);
+    if (!refused) {
+      const preferences = document.createElement("div");
+      preferences.className = "analytics-control";
+      preferences.append(reopen);
+      footer.append(preferences);
+    }
     else {
       // Say why nothing is measured, so an owner testing from a browser that
       // sends Do Not Track or Global Privacy Control is not left guessing.
@@ -202,18 +239,17 @@
   }
   // A choice made in another tab applies here at once.
   addEventListener("storage", (e) => {
-    if (e.key !== KEY) return;
-    banner?.remove();
+    if (e.key !== KEY && e.key !== null) return;
+    preference = e.newValue;
+    closeChoice(panel?.contains(document.activeElement));
     if (e.newValue === "granted" && !refused) load();
     else withdraw();
   });
-  const saved = read();
-  if (refused || saved !== "granted") {
+  if (refused || preference !== "granted") {
     // Not allowed: make sure nothing from an earlier visit is left behind.
     window[`ga-disable-${id}`] = true;
     deleteCookies();
   }
   if (refused) return;
-  if (saved === "granted") load();
-  else if (saved !== "denied") ask();
+  if (preference === "granted") load();
 })();

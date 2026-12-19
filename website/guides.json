@@ -460,7 +460,7 @@
       ],
       "questions": [
         ["Will it open my iPhone video?", "On a Mac, Convert video does, to MP4 or MOV. On Windows and Linux it does not."],
-        ["Is HDR video supported?", "HDR is not tone-mapped, so converted HDR clips can look flat."]
+        ["Is HDR video supported?", "HDR is not tone-mapped, so converted HDR clips can look flat. Play a short exported clip on the target device before converting a whole batch, and check sound as well as picture."]
       ],
       "related": ["audio-converter", "compress-images", "extract-audio-from-video"]
     },

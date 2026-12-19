@@ -13,6 +13,14 @@ Platform status: version 0.7.0 is a public preview for macOS 13 or later (univer
 - [Capability matrix](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/capability-matrix.md): Supported formats, processing evidence and known gaps.
 - [Documentation](https://github.com/RohitPulamarasetty/filewirl/tree/main/docs): Architecture, development and roadmap notes.
 
+## Product facts and discovery
+
+- [Compare](https://filewirl.app/compare): Evidence-linked matrix of offline processing, file-category breadth, desktop platforms and free-plan limits.
+- [Questions and answers](https://filewirl.app/faq): Clear answers about file privacy, supported formats and release limitations.
+- [Published tool catalogue data](https://filewirl.app/features.json): Structured list of released tools and categories.
+- [Published installer metadata](https://filewirl.app/downloads.json): Verified download names, platforms and release versions.
+- Desktop app privacy differs from website analytics; see [Privacy](https://filewirl.app/privacy). The website does not process uploaded files.
+
 ## Capabilities in version 0.7.0
 
 - Images: conversion, compression, target-size encoding, resizing, cropping, rotation, colour adjustments, text/image watermarking, metadata inspection/removal, permanent blurring, pixelation and redaction, colour extraction, ICO generation, GIF frame extraction, combining images into grids and contact sheets, splitting into tiles, and images to PDF. Still AVIF (including tiled), JPEG XL and JPEG 2000 open; images save as still AVIF or lossless JPEG XL. HEIC/HEIF opens and saves on macOS only, through the system codec.
@@ -35,14 +43,14 @@ No accounts, file uploads or telemetry. History is stored only on the user's com
 ## Documentation and comparisons
 
 <!-- pages:start -->
-- [Filewirl and iLovePDF](https://filewirl.app/filewirl-vs-ilovepdf): A dated, factual comparison of Filewirl and iLovePDF: where files are processed, free limits, platforms, and the jobs iLovePDF does better.
-- [Filewirl and iLoveIMG](https://filewirl.app/filewirl-vs-iloveimg): A dated, factual comparison of Filewirl and iLoveIMG for compressing, resizing, converting and editing images, including what iLoveIMG does better.
-- [Filewirl and Smallpdf](https://filewirl.app/filewirl-vs-smallpdf): A dated, factual comparison of Filewirl and Smallpdf: upload and deletion, free use, desktop availability, and where Smallpdf is the better choice.
-- [Filewirl and CloudConvert](https://filewirl.app/filewirl-vs-cloudconvert): A dated, factual comparison of Filewirl and CloudConvert: free allowance, file size, deletion, APIs, and the conversions CloudConvert handles better.
-- [Filewirl and PDF24](https://filewirl.app/filewirl-vs-pdf24): A dated, factual comparison of Filewirl and PDF24 Creator and online tools. PDF24 is free too and has OCR; Filewirl runs on macOS and Linux as well.
-- [Filewirl and FreeConvert](https://filewirl.app/filewirl-vs-freeconvert): A dated, factual comparison of Filewirl and FreeConvert: free minutes, file limits, deletion after upload, and when an online converter is the better tool.
+- [Filewirl and iLovePDF](https://filewirl.app/filewirl-vs-ilovepdf): Compare Filewirl and iLovePDF: offline desktop processing, everyday file tools, free plan limits and supported platforms.
+- [Filewirl and iLoveIMG](https://filewirl.app/filewirl-vs-iloveimg): Compare Filewirl and iLoveIMG: offline desktop processing, everyday file tools, free plan limits and supported platforms.
+- [Filewirl and Smallpdf](https://filewirl.app/filewirl-vs-smallpdf): Compare Filewirl and Smallpdf: offline desktop processing, everyday file tools, free plan limits and supported platforms.
+- [Filewirl and CloudConvert](https://filewirl.app/filewirl-vs-cloudconvert): Compare Filewirl and CloudConvert: offline desktop processing, everyday file tools, free plan limits and supported platforms.
+- [Filewirl and PDF24](https://filewirl.app/filewirl-vs-pdf24): Compare Filewirl and PDF24 Creator: offline desktop processing, everyday file tools, free plan limits and supported platforms.
+- [Filewirl and FreeConvert](https://filewirl.app/filewirl-vs-freeconvert): Compare Filewirl and FreeConvert: offline desktop processing, everyday file tools, free plan limits and supported platforms.
 - [Offline alternatives](https://filewirl.app/offline-file-converters): Free software that converts and edits files on your own computer: Filewirl, PDF24 Creator, PDFsam Basic, HandBrake, ImageMagick and LibreOffice.
-- [Compare](https://filewirl.app/compare): Dated, sourced comparisons of Filewirl with iLovePDF, iLoveIMG, Smallpdf, CloudConvert, PDF24 and FreeConvert, including where each one is better.
+- [Compare](https://filewirl.app/compare): Compare Filewirl with iLovePDF, iLoveIMG, Smallpdf, CloudConvert, FreeConvert and PDF24 Creator on offline processing, file types, platforms and free limits.
 - [Docs](https://filewirl.app/docs): How to install Filewirl, run your first task, where results are saved, which formats work on each system and how to fix common problems.
 - [FAQ](https://filewirl.app/faq): Short answers about Filewirl: whether files are uploaded, what it costs, which systems and formats work, why installers show warnings and what it cannot do.
 - [Changelog](https://filewirl.app/changelog): What changed in each published Filewirl preview release, with links to the installers, checksums and full notes on GitHub.

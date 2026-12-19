@@ -6,8 +6,9 @@
     <meta name="theme-color" content="#0d0e11" />
     <meta name="description" content="Why Filewirl exists, how it keeps your files on your computer, and who builds it. Free and open source (Apache-2.0), created by Rohit Kumar Pulamarasetty." />
     <title>About Filewirl — Your Files. Your Freedom.</title>
-    <link rel="icon" href="assets/filewirl.ico" sizes="any" />
-    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />
+    <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin fetchpriority="high" />
     <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
@@ -35,9 +36,7 @@
     <meta name="twitter:image" content="https://filewirl.app/assets/og-image.jpg" />
     <meta name="twitter:image:alt" content="Filewirl: all your file tools, 100% offline. Free and open source." />
     <meta name="content-group" content="about" />
-    <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link rel="icon" href="/assets/filewirl-48.png" sizes="48x48" type="image/png" />
     <link rel="manifest" href="/site.webmanifest" />
     <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://filewirl.app/#website","url":"https://filewirl.app/","name":"Filewirl","inLanguage":"en","publisher":{"@id":"https://filewirl.app/#organization"}},{"@type":"Organization","@id":"https://filewirl.app/#organization","name":"Filewirl","url":"https://filewirl.app/","logo":{"@type":"ImageObject","url":"https://filewirl.app/assets/filewirl-512.png","width":512,"height":512},"founder":{"@id":"https://filewirl.app/about#creator"},"sameAs":["https://github.com/RohitPulamarasetty/filewirl"]},{"@type":"SoftwareApplication","@id":"https://filewirl.app/#software","name":"Filewirl","url":"https://filewirl.app/","description":"Filewirl is a free, open-source desktop app that converts, compresses and edits images, PDFs, documents, spreadsheets, audio, video and archives offline. Files are processed on your computer and never uploaded.","applicationCategory":"UtilitiesApplication","applicationSubCategory":"File conversion and file management","operatingSystem":"macOS, Windows, Linux","softwareRequirements":"Requires macOS 13 Ventura or later. Requires 64-bit Windows 11 (Windows 10 is untested). It installs for your account only and needs no administrator rights. Requires 64-bit x86 Linux with a desktop. The AppImage carries its own web view; the DEB and RPM use your system’s WebKitGTK 4.1 (Ubuntu 22.04, Debian 12 and Fedora 38 or newer). ARM is not supported yet.","softwareVersion":"0.7.0","downloadUrl":"https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl-0.7.0-macos-universal.dmg","installUrl":"https://filewirl.app/download","releaseNotes":"https://github.com/RohitPulamarasetty/filewirl/releases","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"featureList":["Convert, compress, resize and edit images","Merge, split, protect and organise PDFs","Convert documents, slides, spreadsheets and data files","Create and extract ZIP, 7Z and TAR archives","Convert, trim and join audio and video","Works offline; files are never uploaded","Originals are never changed"],"screenshot":"https://filewirl.app/assets/shots/studio-home-light-1600.webp","image":"https://filewirl.app/assets/og-image.jpg","creator":{"@id":"https://filewirl.app/about#creator"},"author":{"@id":"https://filewirl.app/about#creator"},"sameAs":["https://github.com/RohitPulamarasetty/filewirl"]},{"@type":"SoftwareSourceCode","@id":"https://filewirl.app/#source","name":"Filewirl source code","codeRepository":"https://github.com/RohitPulamarasetty/filewirl","license":"https://www.apache.org/licenses/LICENSE-2.0","author":{"@id":"https://filewirl.app/about#creator"}},{"@type":"Person","@id":"https://filewirl.app/about#creator","name":"Rohit Kumar Pulamarasetty","url":"https://filewirl.app/about#creator","sameAs":["https://github.com/RohitPulamarasetty","https://www.linkedin.com/in/rohit-kumar-pulamarasetty/","https://www.instagram.com/rohitpulamarasetty","https://x.com/RPulamarasetty","https://linktr.ee/rohitpulamarasetty"],"mainEntityOfPage":{"@id":"https://filewirl.app/about#webpage"}},{"@type":"AboutPage","@id":"https://filewirl.app/about#webpage","url":"https://filewirl.app/about","name":"About Filewirl — Your Files. Your Freedom.","description":"Why Filewirl exists, how it keeps your files on your computer, and who builds it. Free and open source (Apache-2.0), created by Rohit Kumar Pulamarasetty.","inLanguage":"en","isPartOf":{"@id":"https://filewirl.app/#website"},"primaryImageOfPage":{"@type":"ImageObject","url":"https://filewirl.app/assets/og-image.jpg","width":1200,"height":630},"breadcrumb":{"@id":"https://filewirl.app/about#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://filewirl.app/about#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Filewirl","item":"https://filewirl.app/"},{"@type":"ListItem","position":2,"name":"About","item":"https://filewirl.app/about"}]}]}</script>
     <!-- discovery:end -->
@@ -70,8 +69,8 @@
       <section class="page-hero" aria-labelledby="about-title">
         <div class="wrap-wide">
           <p class="eyebrow">About</p>
-          <h1 id="about-title">Your files. Your <span class="scribble">freedom.</span></h1>
-          <p class="lede">You shouldn’t have to pay to work with your own files.</p>
+          <h1 id="about-title">Your files should stay yours.</h1>
+          <p class="lede">Filewirl is an independent open-source project for everyday file work.</p>
         </div>
       </section>
 
@@ -79,13 +78,13 @@
         <div class="wrap-wide split">
           <div class="section-head reveal" style="margin-bottom:0">
             <p class="eyebrow">Why Filewirl exists</p>
-            <h2 id="why-title">It’s your file. It shouldn’t <span class="scribble">cost you.</span></h2>
+            <h2 id="why-title">Everyday file work should be simpler.</h2>
           </div>
           <div class="prose prose-large reveal">
             <p>Resizing a photo, merging a PDF or converting a document shouldn’t need an account, a subscription or a trip to someone else’s server with your personal files.</p>
             <p>That’s why Filewirl exists: a simple, <span class="scribble">free, open-source</span> app that brings everyday file tools together, right on your computer.</p>
-            <p>No unnecessary restrictions. No forced uploads. Just the tools you need.</p>
-            <p>I want it to be something <span class="scribble">anyone can use,</span> whatever they do and whatever computer they own. With the open-source community, we can make it even better.</p>
+            <p>The design has two parts: Wirl for quick actions and Studio for tasks that need more settings. Both process files locally, and the published preview is free to use.</p>
+            <p>Filewirl is still a preview. Some formats and operating systems have limitations, and the installers are not yet signed with paid certificates. I document those limitations openly so you can choose the right tool for your work.</p>
           </div>
         </div>
       </section>
@@ -100,7 +99,7 @@
             <h2 id="creator-title">Hey, I’m Rohit.</h2>
             <p class="creator-role">Rohit Kumar Pulamarasetty · Creator of Filewirl</p>
             <div class="prose">
-              <p>I enjoy building things that solve everyday problems.</p>
+              <p>I’m Rohit, the independent developer behind Filewirl. I enjoy building things that solve everyday problems.</p>
               <p>Filewirl started with a simple thought: why should we have to pay, sign up or upload our personal files just to do basic file operations? I wanted something better. Something <span class="scribble">simple, private and accessible to everyone.</span> That’s what I’m building.</p>
               <p>It’s an open-source project, and I’d love for more people to use it, contribute to it and help <span class="scribble">make it better.</span></p>
             </div>
@@ -124,7 +123,7 @@
           </div>
           <div class="prose reveal">
             <p>Filewirl is licensed under Apache-2.0. Report a bug, suggest a tool or send a pull request on GitHub, or read what works and what doesn’t yet in the project documentation.</p>
-            <div class="hero-actions" style="justify-content:flex-start"><a class="button button-primary" href="/download"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg>Download</a><a target="_blank" rel="noopener noreferrer" class="button button-ghost" href="https://github.com/RohitPulamarasetty/filewirl">View on GitHub</a></div>
+            <div class="hero-actions"><a class="button button-primary" href="/download"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg>Download</a><a target="_blank" rel="noopener noreferrer" class="button button-ghost" href="https://github.com/RohitPulamarasetty/filewirl">View on GitHub</a></div>
             <p class="credit">The Earth photograph in the Wirl demo is from NASA’s Apollo 17 mission. <a target="_blank" rel="noopener noreferrer" href="https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17_with_transparent_background.png">Image credit</a>.</p>
           </div>
         </div>
@@ -135,7 +134,7 @@
       <div class="footer-grid">
         <div class="footer-brand">
           <a class="wordmark" href="/"><img draggable="false" src="assets/filewirl-96.png" alt="" width="34" height="34" /><span>filewirl</span></a>
-          <p>Free, open-source file tools that run on your computer. Nothing is uploaded; originals stay untouched.</p>
+          <p>Free, open-source file tools that run on your computer. Your files. Your computer. Your choice.</p>
         </div>
         <nav class="footer-col" aria-label="Product">
           <h2>Product</h2>
@@ -144,6 +143,11 @@
             <li><a href="/download">Download</a></li>
             <li><a href="/features#guides">Guides</a></li>
             <li><a href="/#wirl">Try Wirl</a></li>
+          </ul>
+        </nav>
+        <nav class="footer-col" aria-label="Resources">
+          <h2>Resources</h2>
+          <ul>
             <li><a href="/docs">Documentation</a></li>
             <li><a href="/faq">Questions</a></li>
             <li><a href="/compare">Compare</a></li>
@@ -170,6 +174,7 @@
           </ul>
         </nav>
       </div>
+      <div class="footer-signature" aria-hidden="true"><span>filewirl</span><img src="/assets/filewirl-192.png" alt="" width="192" height="192" loading="lazy" decoding="async" /></div>
       <div class="footer-bottom">
         <p>Copyright © 2026 Rohit Kumar Pulamarasetty.</p>
         <p>Created by <a href="/about#creator" rel="author">Rohit Kumar Pulamarasetty</a>. <button class="theme-system" type="button">Use system appearance</button></p>

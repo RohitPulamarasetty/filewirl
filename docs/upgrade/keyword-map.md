@@ -1,6 +1,6 @@
 # Keyword map (2026-12-16)
 
-206 queries mapped to 49 existing pages. The queries are reasoned from the app's tools and how people name those jobs; **no search volume, difficulty, ranking or click data was available, so every volume cell says "not measured"**. One page answers each intent; supporting queries are phrases for the same page, never new pages. Replace the guesses with Search Console queries once there are impressions.
+210 queries mapped to 49 existing pages. The queries are reasoned from the app's tools and how people name those jobs; **no search volume, difficulty, ranking or click data was available, so every volume cell says "not measured"**. One page answers each intent; supporting queries are phrases for the same page, never new pages. Replace the guesses with Search Console queries once there are impressions.
 
 Priority: P1 core job or decision page, P2 useful, P3 narrow. `website/scripts/claims-check.mjs` checks that queries are unique, that there are at least 200 and that every target exists. Terms that need a missing feature (OCR, RAR, HEIC on Windows, phone app) are only used where the page says the feature is missing.
 
@@ -28,6 +28,10 @@ Every query was compared by script with the visible text of `main` on its target
 | file converter for windows 11 free | Transactional | /download | supporting | Verified installers per system, requirements, first-launch warnings | P1 | not measured |
 | file converter for linux appimage | Transactional | /download | supporting | Verified installers per system, requirements, first-launch warnings | P1 | not measured |
 | offline converter deb rpm | Transactional | /download | supporting | Verified installers per system, requirements, first-launch warnings | P1 | not measured |
+| choose Filewirl AppImage DEB or RPM | Informational | /download | supporting | Difference between the portable AppImage and distribution packages, including WebKitGTK | P2 | not measured |
+| verify Filewirl installer SHA-256 | Informational | /download | supporting | Find the release checksum for the exact filename and compare locally | P2 | not measured |
+| compare offline and online file converter privacy | Commercial | /compare | supporting | Explain where each service processes inputs and how to check format support | P2 | not measured |
+| find Filewirl release installer checksums | Informational | /changelog | supporting | Link to the installer and checksum for each published version | P2 | not measured |
 | who made filewirl | Navigational | /about | primary | Creator and reason for the project | P3 | not measured |
 | filewirl creator | Navigational | /about | supporting | Creator and reason for the project | P3 | not measured |
 | filewirl open source project | Navigational | /about | supporting | Creator and reason for the project | P3 | not measured |

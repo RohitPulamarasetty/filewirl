@@ -97,5 +97,5 @@ Reasons a working setup can still look empty in GA4:
 - **Batching.** After the first page of a visit the next `page_view` is held about 5 s by Google's own batching, and the previous page's `user_engagement` hit is sent when the visitor navigates.
 - **Reports lag.** Realtime shows hits within about a minute; standard reports lag up to a day.
 
-For a direct check, open `https://filewirl.app/?ga_debug=1` in a normal browser without tracking protection, choose **Accept analytics**, and watch **Admin > DebugView** in the GA4 property. `?ga_debug=1` only marks hits with `debug_mode`; it does not skip the consent banner.
+For a direct check, open `https://filewirl.app/?ga_debug=1` in a normal browser, choose **Analytics choice** in the footer and **Accept analytics**, then watch **Admin > DebugView** in the GA4 property. The query marks hits with `debug_mode` after consent.
 
