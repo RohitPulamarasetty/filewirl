@@ -83,12 +83,34 @@ placed={c for row in CATEGORIES for c in row[5]}
 unknown={t['category'] for t in registry}-placed
 if unknown: raise SystemExit(f"No website category for {sorted(unknown)}")
 FILL={'pdf':'pdf-merge','sheet':'sheet','data':'data'}
+TOOL_GUIDES = {
+    'convert':'convert-images', 'compress':'compress-images', 'resize':'resize-images',
+    'crop':'crop-images', 'watermark':'watermark-photos', 'metadata':'remove-photo-metadata',
+    'redact':'blur-and-redact-photos', 'icons':'png-to-ico', 'images-pdf':'images-to-pdf',
+    'pdf-organize':'organize-pdf', 'pdf-merge':'merge-pdf', 'pdf-split':'split-pdf',
+    'pdf-images':'pdf-to-jpg', 'pdf-compress':'compress-pdf', 'pdf-protect':'protect-pdf',
+    'pdf-number':'add-pdf-page-numbers', 'pdf-watermark':'watermark-pdf', 'pdf-unlock':'unlock-pdf',
+    'pdf-text':'pdf-to-text', 'document-convert':'convert-documents',
+    'ebook-convert':'epub-converter', 'slides-convert':'convert-presentations',
+    'sheet-convert':'excel-and-csv', 'data-convert':'json-yaml-converter',
+    'archive-create':'zip-and-7z', 'archive-extract':'zip-and-7z',
+    'audio-convert':'audio-converter', 'video-convert':'video-converter',
+    'video-audio':'extract-audio-from-video', 'checksum':'verify-file-checksum',
+    'duplicates':'find-duplicate-files', 'batch-rename':'batch-rename-files',
+    'qr-create':'qr-code-generator',
+}
+guide_slugs={guide['slug'] for guide in json.loads((root/'website/guides.json').read_text())['guides']}
+if set(TOOL_GUIDES.values())-guide_slugs:
+    raise SystemExit('Tool guide links reference an unpublished guide')
 categories=[]
 for cid,name,fmt,kind,summary,members in CATEGORIES:
     hue=hues.get(kind,hues['convert'])
     tools=[{'id':t['id'],'name':t['title'],'description':t['description'],'status':'source',
             'icon':t['icon'],'icon_svg':svg_for(t['icon'],'row-'+t['id']),'short':NOTES.get(t['id'],t['description'])}
            for t in registry if t['category'] in members]
+    for tool in tools:
+        if tool['id'] in TOOL_GUIDES:
+            tool['guide']=TOOL_GUIDES[tool['id']]
     categories.append({'id':cid,'name':name,'format':fmt,'summary':summary,'tools':tools,'icon':kind,'hue':hue,'icon_svg':svg_for(kind,'category-'+cid)})
 data['categories']=categories
 by_title={t['title'].lower():t for t in data['studio_tools']}
@@ -101,9 +123,13 @@ def card(tool,category):
     # and, only when not yet available, a status. The full description stays in
     # features.json and the title tip.
     badge=f'<span class="tool-badge status-{tool["status"]}">{e(data["statuses"][tool["status"]])}</span>' if tool['status']!='source' else ''
-    return (f'<li class="tool-card" data-tool="{tool["id"]}" data-status="{tool["status"]}" title="{e(tool["description"])}">'
-            f'<span class="tool-operation-icon" aria-hidden="true">{tool["icon_svg"]}</span>'
-            f'<h3>{e(tool["name"])}</h3><p>{e(tool["short"])}</p>'
+    content=(f'<span class="tool-operation-icon" aria-hidden="true">{tool["icon_svg"]}</span>'
+             f'<h3>{e(tool["name"])}</h3><p>{e(tool["short"])}</p>')
+    if tool.get('guide'):
+        content=f'<a class="tool-card-link" href="/{e(tool["guide"])}" aria-label="Read the {e(tool["name"])} guide">{content}</a>'
+    cls='tool-card has-guide' if tool.get('guide') else 'tool-card'
+    return (f'<li class="{cls}" data-tool="{tool["id"]}" data-status="{tool["status"]}" title="{e(tool["description"])}">'
+            +content
             +(f'<span class="tool-meta">{badge}</span>' if badge else '')+'</li>')
 groups=[]
 for c in data['categories']:

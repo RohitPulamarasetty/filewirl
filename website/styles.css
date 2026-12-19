@@ -3191,6 +3191,19 @@ h2 .scribble::after {
 .creator-photo { box-shadow:var(--surface-shadow); border:1px solid var(--visual-edge); }
 .download-page .download-section { background:radial-gradient(ellipse at 80% 15%,var(--wash-blue),transparent 60%),var(--band-b); }
 .download-detail { box-shadow:var(--surface-shadow); background:linear-gradient(135deg,var(--editorial-paper),var(--band-b)); }
+.tool-card.has-guide { display:block; padding:0; }
+.tool-card-link { display:grid; min-height:inherit; grid-template-columns:36px minmax(0,1fr); grid-template-rows:auto auto; align-content:start; column-gap:10px; row-gap:3px; padding:12px; border-radius:inherit; color:inherit; text-decoration:none; }
+.tool-card-link:hover { text-decoration:none; }
+.tool-card-link:focus-visible { outline:3px solid var(--editorial-accent); outline-offset:3px; }
+.tool-card.has-guide:focus-within { border-color:var(--editorial-accent); }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .tool-card { transition:transform .2s var(--ease),border-color .2s,background-color .2s,box-shadow .2s; }
+  .tool-card:hover { transform:translateY(-2px); }
+  .tool-card.has-guide:hover .tool-operation-icon { transform:scale(1.05); }
+}
+.quick-install summary { cursor:pointer; font-weight:700; color:var(--editorial-accent); padding:4px 0; }
+.quick-install summary:focus-visible { outline:3px solid var(--editorial-accent); outline-offset:3px; }
+.quick-install:not([open]) { padding-block:12px; }
 .principle-card,.category-card,.compare-list li { box-shadow:0 6px 20px #0001; }
 @media(max-width:760px) {
   .page-hero.illustrated-hero .wrap-wide { grid-template-columns:minmax(0,1fr); }

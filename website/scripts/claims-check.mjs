@@ -15,6 +15,7 @@ const root = resolve(web, "..");
 const json = async (file) => JSON.parse(await readFile(file, "utf8"));
 const registry = await releasedTools(root);
 const downloads = await json(join(web, "downloads.json"));
+const catalogue = await json(join(web, "features.json"));
 const artifacts = downloads.platforms.flatMap((p) => p.artifacts).filter((a) => a.verified);
 const version = artifacts[0].version;
 const releaseCapabilities = await json(join(web, "release-capabilities.json"));
@@ -61,8 +62,14 @@ try {
   const docs = pages.get("docs.html");
   const expectedHeic = heicPlatforms?.length === 3 ? "HEIC" : `HEIC (${heicPlatforms?.join(", ")} only)`;
   if (!docs.includes(expectedHeic)) bad("docs.html", `format table lacks release-verified ${expectedHeic} support`);
-  const cards = [...features.matchAll(/class="tool-card" data-tool="([^"]+)"/g)].map((m) => m[1]).sort();
+  const cards = [...features.matchAll(/class="tool-card(?: has-guide)?" data-tool="([^"]+)"/g)].map((m) => m[1]).sort();
   assert.deepEqual(cards, registry.map((t) => t.id).sort(), "features page must list exactly the app's tools");
+  for (const category of catalogue.categories)
+    for (const tool of category.tools)
+      if (tool.guide) {
+        assert(pages.has(`${tool.guide}.html`), `Guide for ${tool.id} must be published`);
+        assert(features.includes(`href="/${tool.guide}" aria-label="Read the ${tool.name} guide"`), `Static card for ${tool.id} must link to its guide`);
+      }
   assert(features.includes(`All tools<small>${registry.length}</small>`), "the All tools chip must show the registry count");
 
   // Internal links and fragments in the built site. /download#system is read by download.js.

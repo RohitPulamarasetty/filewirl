@@ -63,8 +63,6 @@
         new URLSearchParams(location.search).get("category") || "all";
       if (!data.categories.some((c) => c.id === category)) category = "all";
       const search = document.querySelector("#tool-search");
-      const reduced = () =>
-        matchMedia("(prefers-reduced-motion: reduce)").matches;
       // The format chips are rendered into the page; they only need behaviour.
       document.querySelectorAll(".format-choice").forEach((button) =>
         button.addEventListener("click", () => {
@@ -93,14 +91,21 @@
         }
       });
       function card(tool, group) {
-        const item = create("li", "tool-card");
+        const item = create("li", tool.guide ? "tool-card has-guide" : "tool-card");
         item.dataset.tool = tool.id;
         item.dataset.status = tool.status;
         item.title = tool.description;
         const mark = create("span", "tool-operation-icon");
         mark.setAttribute("aria-hidden", "true");
         mark.innerHTML = tool.icon_svg ?? "";
-        item.append(mark, create("h3", "", tool.name), create("p", "", tool.short ?? tool.description));
+        const contents = [mark, create("h3", "", tool.name), create("p", "", tool.short ?? tool.description)];
+        if (tool.guide) {
+          const link = create("a", "tool-card-link");
+          link.href = `/${tool.guide}`;
+          link.setAttribute("aria-label", `Read the ${tool.name} guide`);
+          link.append(...contents);
+          item.append(link);
+        } else item.append(...contents);
         if (tool.status !== "source") {
           const meta = create("span", "tool-meta");
           meta.append(create("span", `tool-badge status-${tool.status}`, data.statuses[tool.status]));
@@ -157,14 +162,6 @@
           list.append(...tools.map((tool) => card(tool, group)));
           section.append(heading, list);
           directory.append(section);
-          if (!reduced())
-            section.animate(
-              [
-                { opacity: 0, translate: "0 8px" },
-                { opacity: 1, translate: "0 0" },
-              ],
-              { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" },
-            );
         }
         document.querySelector("#tool-count").textContent =
           `${count} ${count === 1 ? "tool" : "tools"}${query ? ` matching “${search.value.trim()}”` : ""}`;
