@@ -3192,7 +3192,7 @@ h2 .scribble::after {
 .download-page .download-section { background:radial-gradient(ellipse at 80% 15%,var(--wash-blue),transparent 60%),var(--band-b); }
 .download-detail { box-shadow:var(--surface-shadow); background:linear-gradient(135deg,var(--editorial-paper),var(--band-b)); }
 .tool-card.has-guide { display:block; padding:0; }
-.tool-card-link { display:grid; min-height:inherit; grid-template-columns:36px minmax(0,1fr); grid-template-rows:auto auto; align-content:start; column-gap:10px; row-gap:3px; padding:12px; border-radius:inherit; color:inherit; text-decoration:none; }
+.tool-card-link { display:grid; min-height:inherit; grid-template-columns:46px minmax(0,1fr); grid-template-rows:auto auto; align-content:start; column-gap:12px; row-gap:3px; padding:12px; border-radius:inherit; color:inherit; text-decoration:none; }
 .tool-card-link:hover { text-decoration:none; }
 .tool-card-link:focus-visible { outline:3px solid var(--editorial-accent); outline-offset:3px; }
 .tool-card.has-guide:focus-within { border-color:var(--editorial-accent); }

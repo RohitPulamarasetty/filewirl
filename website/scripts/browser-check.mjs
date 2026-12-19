@@ -381,6 +381,11 @@ try {
   assert.equal(await card.getAttribute("title"), catalogue.studio_tools.find((t) => t.id === "convert").description);
   assert.equal(await card.locator("a.tool-card-link").getAttribute("href"), "/convert-images");
   assert.equal(await page.locator(".tool-card-link").count(), catalogue.categories.flatMap(c => c.tools).filter(t => t.guide).length);
+  assert(await page.locator(".tool-card-link").evaluateAll(links => links.every(link => {
+    const icon = link.querySelector(".tool-operation-icon").getBoundingClientRect();
+    const heading = link.querySelector("h3").getBoundingClientRect();
+    return heading.left - icon.right >= 8;
+  })), "Linked card headings need space after their icons");
   const cardsFit = await page.locator(".tool-card").evaluateAll((els) => els.filter((e) => e.offsetParent).every((e) => e.scrollHeight <= e.clientHeight + 2 && e.scrollWidth <= e.clientWidth + 2));
   assert(cardsFit, "Compact tool cards must not clip their content");
   assert.equal(await page.locator(".tool-card .tool-operation-icon svg").count(), cards);
