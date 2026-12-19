@@ -52,3 +52,64 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Browser interaction and accessibility checks
         run: npm test --prefix website
+  visual-review:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        width: [390, 768, 1280, 1920]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - run: npm ci --prefix website --ignore-scripts --no-audit --no-fund
+      - run: npx --prefix website playwright install --with-deps chromium
+      - name: All routes, both themes, viewport screenshot and layout checks
+        env:
+          WIDTHS: ${{ matrix.width }}
+          VIEWPORT_ONLY: "1"
+        run: node website/scripts/review-screenshots.mjs "$PWD" "$RUNNER_TEMP/after"
+      - name: Representative full-page before and after
+        if: github.event_name == 'pull_request' && (matrix.width == 390 || matrix.width == 1920)
+        env:
+          WIDTHS: ${{ matrix.width }}
+          ROUTES: /,/about,/features,/docs,/compare,/changelog,/download,/faq,/merge-pdf,/filewirl-vs-ilovepdf,/privacy
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/before-source" 9a356c52d10ec0f0e5c3bea1ed8ce13e2cbb232d
+          node website/scripts/review-screenshots.mjs "$RUNNER_TEMP/before-source" "$RUNNER_TEMP/before-full"
+          node website/scripts/review-screenshots.mjs "$PWD" "$RUNNER_TEMP/after-full"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: website-visual-${{ matrix.width }}
+          path: |
+            ${{ runner.temp }}/after
+            ${{ runner.temp }}/before-full
+            ${{ runner.temp }}/after-full
+          retention-days: 14
+  cross-browser:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - run: npm ci --prefix website --ignore-scripts --no-audit --no-fund
+      - run: npx --prefix website playwright install --with-deps ${{ matrix.browser }}
+      - name: Cross-browser route families, both themes
+        env:
+          BROWSER: ${{ matrix.browser }}
+          WIDTHS: 390,1280
+          ROUTES: /,/features,/download,/about,/docs,/compare,/faq,/changelog,/merge-pdf,/filewirl-vs-ilovepdf,/privacy,/this-page-does-not-exist
+          NO_SHOTS: "1"
+        run: node website/scripts/review-screenshots.mjs "$PWD" "$RUNNER_TEMP/cross-browser"

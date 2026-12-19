@@ -17,12 +17,17 @@ const registry = await releasedTools(root);
 const downloads = await json(join(web, "downloads.json"));
 const artifacts = downloads.platforms.flatMap((p) => p.artifacts).filter((a) => a.verified);
 const version = artifacts[0].version;
+const releaseCapabilities = await json(join(web, "release-capabilities.json"));
 const origin = (await json(join(web, "site-config.json"))).origin;
 const temp = await mkdtemp(join(tmpdir(), "filewirl-claims-"));
 const dist = join(temp, "site");
 const problems = [];
 const bad = (where, what) => problems.push(`${where}: ${what}`);
 try {
+  const heicPlatforms = releaseCapabilities[version]?.imageFormats?.heic;
+  if (!Array.isArray(heicPlatforms) || !heicPlatforms.length || heicPlatforms.some((p) => !["macOS", "Windows", "Linux"].includes(p))) {
+    bad("release-capabilities.json", `verified HEIC platform support is missing for ${version}`);
+  }
   execFileSync(process.execPath, [join(web, "scripts/prepare-site.mjs"), dist], { env: { ...process.env, VERCEL_ENV: "production", GA_MEASUREMENT_ID: "", SITE_URL: "" }, stdio: "pipe" });
   const files = (await readdir(dist)).filter((f) => f.endsWith(".html"));
   const pages = new Map(await Promise.all(files.map(async (f) => [f, await readFile(join(dist, f), "utf8")])));
@@ -53,6 +58,9 @@ try {
 
   // Tool directory: exactly the registry, once each.
   const features = pages.get("features.html");
+  const docs = pages.get("docs.html");
+  const expectedHeic = heicPlatforms?.length === 3 ? "HEIC" : `HEIC (${heicPlatforms?.join(", ")} only)`;
+  if (!docs.includes(expectedHeic)) bad("docs.html", `format table lacks release-verified ${expectedHeic} support`);
   const cards = [...features.matchAll(/class="tool-card" data-tool="([^"]+)"/g)].map((m) => m[1]).sort();
   assert.deepEqual(cards, registry.map((t) => t.id).sort(), "features page must list exactly the app's tools");
   assert(features.includes(`All tools<small>${registry.length}</small>`), "the All tools chip must show the registry count");

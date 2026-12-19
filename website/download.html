@@ -6,8 +6,9 @@
     <meta name="theme-color" content="#0d0e11" />
     <title>Download Filewirl — macOS, Windows &amp; Linux</title>
     <meta name="description" content="Download the free, open-source Filewirl 0.7.0 preview for macOS 13+, Windows 11 (64-bit) and Linux (AppImage, DEB, RPM). Files are processed offline." />
-    <link rel="icon" href="assets/filewirl.ico" sizes="any" />
-    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />
+    <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin fetchpriority="high" />
     <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <link rel="preload" href="downloads.json" as="fetch" crossorigin="anonymous" />
@@ -37,9 +38,7 @@
     <meta name="twitter:image" content="https://filewirl.app/assets/og-image.jpg" />
     <meta name="twitter:image:alt" content="Filewirl: all your file tools, 100% offline. Free and open source." />
     <meta name="content-group" content="download" />
-    <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link rel="icon" href="/assets/filewirl-48.png" sizes="48x48" type="image/png" />
     <link rel="manifest" href="/site.webmanifest" />
     <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://filewirl.app/#website","url":"https://filewirl.app/","name":"Filewirl","inLanguage":"en","publisher":{"@id":"https://filewirl.app/#organization"}},{"@type":"Organization","@id":"https://filewirl.app/#organization","name":"Filewirl","url":"https://filewirl.app/","logo":{"@type":"ImageObject","url":"https://filewirl.app/assets/filewirl-512.png","width":512,"height":512},"founder":{"@id":"https://filewirl.app/about#creator"},"sameAs":["https://github.com/RohitPulamarasetty/filewirl"]},{"@type":"SoftwareApplication","@id":"https://filewirl.app/#software","name":"Filewirl","url":"https://filewirl.app/","description":"Filewirl is a free, open-source desktop app that converts, compresses and edits images, PDFs, documents, spreadsheets, audio, video and archives offline. Files are processed on your computer and never uploaded.","applicationCategory":"UtilitiesApplication","applicationSubCategory":"File conversion and file management","operatingSystem":"macOS, Windows, Linux","softwareRequirements":"Requires macOS 13 Ventura or later. Requires 64-bit Windows 11 (Windows 10 is untested). It installs for your account only and needs no administrator rights. Requires 64-bit x86 Linux with a desktop. The AppImage carries its own web view; the DEB and RPM use your system’s WebKitGTK 4.1 (Ubuntu 22.04, Debian 12 and Fedora 38 or newer). ARM is not supported yet.","softwareVersion":"0.7.0","downloadUrl":"https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl-0.7.0-macos-universal.dmg","installUrl":"https://filewirl.app/download","releaseNotes":"https://github.com/RohitPulamarasetty/filewirl/releases","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"featureList":["Convert, compress, resize and edit images","Merge, split, protect and organise PDFs","Convert documents, slides, spreadsheets and data files","Create and extract ZIP, 7Z and TAR archives","Convert, trim and join audio and video","Works offline; files are never uploaded","Originals are never changed"],"screenshot":"https://filewirl.app/assets/shots/studio-home-light-1600.webp","image":"https://filewirl.app/assets/og-image.jpg","creator":{"@id":"https://filewirl.app/about#creator"},"author":{"@id":"https://filewirl.app/about#creator"},"sameAs":["https://github.com/RohitPulamarasetty/filewirl"]},{"@type":"SoftwareSourceCode","@id":"https://filewirl.app/#source","name":"Filewirl source code","codeRepository":"https://github.com/RohitPulamarasetty/filewirl","license":"https://www.apache.org/licenses/LICENSE-2.0","author":{"@id":"https://filewirl.app/about#creator"}},{"@type":"Person","@id":"https://filewirl.app/about#creator","name":"Rohit Kumar Pulamarasetty","url":"https://filewirl.app/about#creator","sameAs":["https://github.com/RohitPulamarasetty","https://www.linkedin.com/in/rohit-kumar-pulamarasetty/","https://www.instagram.com/rohitpulamarasetty","https://x.com/RPulamarasetty","https://linktr.ee/rohitpulamarasetty"]},{"@type":"WebPage","@id":"https://filewirl.app/download#webpage","url":"https://filewirl.app/download","name":"Download Filewirl — macOS, Windows & Linux","description":"Download the free, open-source Filewirl 0.7.0 preview for macOS 13+, Windows 11 (64-bit) and Linux (AppImage, DEB, RPM). Files are processed offline.","inLanguage":"en","isPartOf":{"@id":"https://filewirl.app/#website"},"primaryImageOfPage":{"@type":"ImageObject","url":"https://filewirl.app/assets/og-image.jpg","width":1200,"height":630},"breadcrumb":{"@id":"https://filewirl.app/download#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://filewirl.app/download#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Filewirl","item":"https://filewirl.app/"},{"@type":"ListItem","position":2,"name":"Download","item":"https://filewirl.app/download"}]}]}</script>
     <!-- discovery:end -->
@@ -68,12 +67,13 @@
         <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><span></span></button>
       </nav>
     </header>
-    <main id="main">
-      <section class="page-hero" aria-labelledby="download-title">
+    <main id="main" class="download-page">
+      <section class="page-hero illustrated-hero" aria-labelledby="download-title">
         <div class="wrap-wide">
           <p class="eyebrow">Download</p>
           <h1 id="download-title">Download Filewirl</h1>
-          <p class="lede">The offline file converter and toolkit: free and open source, for macOS, Windows and Linux.</p>
+          <p class="lede">Choose an installer for your operating system. Filewirl is free and open source; the published version is a preview.</p>
+          <div class="hero-visual platform-visual" aria-hidden="true"><div class="platform-device"><img src="/assets/filewirl-96.png" width="64" height="64" alt="" /><span>Filewirl</span></div><div class="platform-pills"><span>macOS</span><span>Windows</span><span>Linux</span></div></div>
         </div>
       </section>
       <section class="section download-section" aria-label="Choose a download">
@@ -95,12 +95,16 @@
             <div class="table-scroll"><table class="data-table">
               <thead><tr><th scope="col">System</th><th scope="col">Needs</th><th scope="col">First launch</th></tr></thead>
               <tbody>
-                <tr><th scope="row">macOS</th><td data-label="Needs">macOS 13 or later, Apple silicon or Intel</td><td data-label="First launch">Not notarized: approve it once under Privacy &amp; Security.</td></tr>
-                <tr><th scope="row">Windows</th><td data-label="Needs">64-bit Windows 11 (Windows 10 is untested)</td><td data-label="First launch">Unsigned: SmartScreen may ask you to choose Run anyway.</td></tr>
+                <tr><th scope="row">macOS</th><td data-label="Needs">macOS 13 or later, Apple silicon or Intel</td><td data-label="First launch">Not notarized. Verify the installer before approving it under Privacy &amp; Security.</td></tr>
+                <tr><th scope="row">Windows</th><td data-label="Needs">64-bit Windows 11 (Windows 10 is untested)</td><td data-label="First launch">Unsigned. Verify the installer before approving any SmartScreen prompt.</td></tr>
                 <tr><th scope="row">Linux</th><td data-label="Needs">64-bit x86; AppImage needs no install, DEB and RPM use WebKitGTK 4.1</td><td data-label="First launch">No signature prompt; check the SHA-256.</td></tr>
               </tbody>
             </table></div>
             <p>Every release is a preview. <a href="/docs">Read the documentation</a> or the <a href="/changelog">changelog</a> first.</p>
+            <h3>Choose a Linux package</h3>
+            <p>Use the AppImage to run Filewirl without installing a system package. You may need to mark it executable after downloading. Use the DEB on Debian or Ubuntu, and the RPM on an RPM-based distribution such as Fedora. Check that your distribution supplies WebKitGTK 4.1 before installing a DEB or RPM.</p>
+            <h3>Verify your download</h3>
+            <p>Open the matching version on GitHub Releases and find the SHA-256 checksum for the exact filename. Compare it with a checksum calculated on your computer. If the values differ, discard the file and download it again from the release page. See the <a href="/verify-file-checksum">checksum guide</a> for the verification steps.</p>
           </div>
           <div class="source-note">
             <p><b>Prefer to build it yourself?</b> Filewirl is open source. The repository documents how to build and test it, and the latest source may include work newer than the published installers.</p>
@@ -114,7 +118,7 @@
       <div class="footer-grid">
         <div class="footer-brand">
           <a class="wordmark" href="/"><img draggable="false" src="assets/filewirl-96.png" alt="" width="34" height="34" /><span>filewirl</span></a>
-          <p>Free, open-source file tools that run on your computer. Nothing is uploaded; originals stay untouched.</p>
+          <p>Free, open-source file tools that run on your computer. Your files. Your computer. Your choice.</p>
         </div>
         <nav class="footer-col" aria-label="Product">
           <h2>Product</h2>
@@ -123,6 +127,11 @@
             <li><a href="/download">Download</a></li>
             <li><a href="/features#guides">Guides</a></li>
             <li><a href="/#wirl">Try Wirl</a></li>
+          </ul>
+        </nav>
+        <nav class="footer-col" aria-label="Resources">
+          <h2>Resources</h2>
+          <ul>
             <li><a href="/docs">Documentation</a></li>
             <li><a href="/faq">Questions</a></li>
             <li><a href="/compare">Compare</a></li>
@@ -149,6 +158,7 @@
           </ul>
         </nav>
       </div>
+      <div class="footer-signature" aria-hidden="true"><span>filewirl</span><img src="/assets/filewirl-192.png" alt="" width="192" height="192" loading="lazy" decoding="async" /></div>
       <div class="footer-bottom">
         <p>Copyright © 2026 Rohit Kumar Pulamarasetty.</p>
         <p>Created by <a href="/about#creator" rel="author">Rohit Kumar Pulamarasetty</a>. <button class="theme-system" type="button">Use system appearance</button></p>

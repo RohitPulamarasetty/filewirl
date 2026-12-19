@@ -10,7 +10,15 @@ export async function readGuides(source) {
   return JSON.parse(await readFile(resolve(source, "guides.json"), "utf8"));
 }
 
+const guideThemes = {
+  Images: ["image", "IMG", "PHOTO"],
+  PDF: ["pdf", "PDF", "PDF"],
+  "Documents and data": ["document", "DOC", "DATA"],
+  "Audio, video and archives": ["media", "MEDIA", "FILE"],
+  "Files and utilities": ["utility", "FILE", "FILE"],
+};
 function render(guide, guides, shell) {
+  const [family, input, output] = guideThemes[guide.group] ?? guideThemes["Files and utilities"];
   const related = guide.related.map((slug) => {
     const other = guides.find((g) => g.slug === slug);
     if (!other) throw Error(`${guide.slug} links to a missing guide: ${slug}`);
@@ -32,13 +40,15 @@ function render(guide, guides, shell) {
   </head>
   <body>
 ${shell.header}
-    <main id="main">
-      <section class="page-hero" aria-labelledby="guide-title">
+    <main id="main" class="task-guide guide-${family}">
+      <section class="page-hero illustrated-hero guide-hero" aria-labelledby="guide-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <a href="/features#guides">Guides</a> / <span aria-current="page">${escape(guide.link)}</span></nav>
           <h1 id="guide-title">${escape(guide.heading)}</h1>
           <p class="lede">${escape(guide.lede)}</p>
-          <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <span class="muted">Free and open source. Works offline. No account. No upload.</span></p>
+          <nav class="guide-jumps" aria-label="Jump to guide section"><a href="#steps-title">Steps</a><a href="#guide-details">Details</a><a href="#questions-title">Questions</a><a href="#related-title">Related tasks</a></nav>
+          <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a></p>
+          <div class="hero-visual guide-visual" aria-hidden="true"><div class="guide-file-pair"><span class="visual-file guide-input">${input}</span><span class="guide-connector"><img src="/assets/filewirl-96.png" width="48" height="48" alt="" /></span><span class="visual-file guide-output">${output}</span></div><div class="guide-device-label">On your computer</div></div>
         </div>
       </section>
       <section class="section" aria-label="At a glance">
@@ -58,7 +68,7 @@ ${guide.steps.map((step) => `            <li>${escape(step)}</li>`).join("\n")}
           </ol>
         </div>
       </section>
-      <section class="section" aria-label="Good to know">
+      <section class="section" id="guide-details" aria-label="Good to know">
         <div class="wrap-wide guide-details">
 ${guide.details.map(([heading, text]) => `          <div class="prose"><h2>${escape(heading)}</h2><p>${escape(text)}</p></div>`).join("\n")}
         </div>

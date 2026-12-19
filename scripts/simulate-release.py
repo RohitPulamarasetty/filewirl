@@ -72,6 +72,15 @@ def main():
             "import sys; sys.argv = ['make-downloads-json.py', " + repr(f"v{version}") + "]\n"
             "runpy.run_path('scripts/make-downloads-json.py', run_name='__main__')\n"
         ))
+        # The rehearsal's installer metadata is synthetic; its platform capability
+        # data must likewise be a fixture, never published as verification.
+        # Real release sync still requires an independently verified manifest entry.
+        capabilities_path = copy / "website/release-capabilities.json"
+        capabilities = json.loads(capabilities_path.read_text())
+        if version not in capabilities:
+            capabilities[version] = {"imageFormats": {"heic": ["macOS", "Windows", "Linux"]}}
+            capabilities_path.write_text(json.dumps(capabilities, indent=2) + "\n")
+            print(f"Rehearsal only: synthetic HEIC capabilities for {version}")
         run(sys.executable, "scripts/sync-website-tools.py")
         run("node", "website/scripts/prepare-site.mjs")
         for check in CHECKS:
