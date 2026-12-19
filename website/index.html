@@ -400,32 +400,27 @@
         </div>
       </section>
 
-      <section class="section" aria-labelledby="workflow-title">
-        <div class="wrap-wide">
+      <section class="section local-compare" aria-labelledby="workflow-title">
+        <div class="wrap-wide local-compare-layout">
           <div class="section-head reveal">
-            <h2 id="workflow-title">One file. Two ways to work.</h2>
-            <p>Use Wirl for a quick action, or Studio when you need more settings.</p>
+            <h2 id="workflow-title">Your files.<br><span class="gradient-text">Not someone else’s server.</span></h2>
+            <p>Choose the workflow that fits your files. Filewirl runs locally; many browser-based tools use a hosted service.</p>
+            <a class="button button-primary action-arrow" href="/compare">See the full comparison</a>
           </div>
-          <div class="workflow-grid">
-            <article class="workflow-step reveal">
-              <span class="pr-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h8l4 4v14H6zM14 3v5h5M9 13h6M9 17h6"/></svg></span>
-              <h3>Start with your file</h3>
-              <p>Select the files you want to work with. Processing takes place on your computer, not on a remote server.</p>
-            </article>
-            <article class="workflow-step reveal">
-              <span class="pr-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m13 2-8 12h7l-1 8 8-12h-7z"/></svg></span>
-              <h3>Quick actions in Wirl</h3>
-              <p>Choose a suggested action such as converting an image. More tools brings the same files into Studio.</p>
-              <a href="#wirl">Try the sample demo</a>
-            </article>
-            <article class="workflow-step reveal">
-              <span class="pr-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M12 9h5M12 13h5"/></svg></span>
-              <h3>More control in Studio</h3>
-              <p>Choose a tool, adjust its settings and save the result. Supported formats vary by operating system.</p>
-              <a href="/docs">Read the documentation</a>
-            </article>
+          <div class="local-matrix reveal">
+            <table class="local-table">
+              <caption class="sr-only">Filewirl compared with typical hosted online file tools</caption>
+              <thead><tr><th scope="col">Workflow</th><th scope="col"><img src="/assets/filewirl-96.png" width="28" height="28" alt="" /> Filewirl</th><th scope="col">Hosted online tools</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Processing</th><td><span class="matrix-tick" aria-hidden="true">✓</span> On your computer</td><td>On a remote server</td></tr>
+                <tr><th scope="row">File upload</th><td><span class="matrix-tick" aria-hidden="true">✓</span> Not required</td><td>Typically required</td></tr>
+                <tr><th scope="row">Internet</th><td><span class="matrix-tick" aria-hidden="true">✓</span> Works offline</td><td>Connection needed</td></tr>
+                <tr><th scope="row">Usage</th><td><span class="matrix-tick" aria-hidden="true">✓</span> No plan quotas</td><td>May have free-plan limits</td></tr>
+                <tr><th scope="row">Getting started</th><td>Desktop install</td><td>Open in a browser</td></tr>
+              </tbody>
+            </table>
+            <p class="matrix-note">Hosted tools vary; some also offer local processing or desktop apps. Filewirl has format and file-size limits.</p>
           </div>
-          <div class="section-action"><a class="button button-ghost action-arrow" href="/compare">Compare local and online workflows</a></div>
         </div>
       </section>
 

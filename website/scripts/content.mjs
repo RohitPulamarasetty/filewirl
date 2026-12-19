@@ -65,6 +65,16 @@ function section(s, index, catalogue, capabilities, releasePage = false) {
       </section>`;
 }
 
+// Compact route-specific visual explanations; no extra runtime assets or scripts.
+function editorialVisual(page) {
+  if (page.slug === "docs") return `<figure class="hero-visual docs-visual">
+    <picture><source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-home-dark-960.webp" /><source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-home-light-960.webp" /><img src="assets/shots/studio-home-light-960.webp" width="960" height="521" alt="Studio’s file workspace and tool categories." decoding="async" /></picture>
+    <figcaption>Studio · earlier published preview (v0.3.0)</figcaption></figure>`;
+  if (page.slug === "faq") return `<div class="hero-visual faq-visual" aria-hidden="true"><div class="answer-bubble question-bubble">?</div><div class="answer-bubble reply-bubble">✓</div><span class="answer-line"></span><span class="answer-line"></span></div>`;
+  if (page.slug === "changelog") return `<div class="hero-visual history-visual" aria-hidden="true"><div class="history-track">${page.sections.filter(s => s.heading.startsWith("Version ")).slice(0, 2).map(s => `<span class="history-node">${escape(s.heading.split(",")[0])}</span>`).join("")}</div><img src="/assets/filewirl-96.png" width="72" height="72" alt="" /></div>`;
+  return `<div class="hero-visual compare-visual" aria-hidden="true"><div class="compare-path local-path"><span class="visual-file">File</span><span class="path-arrow">→</span><span class="visual-computer"><img src="/assets/filewirl-96.png" width="40" height="40" alt="" />Local</span></div><div class="compare-path hosted-path"><span class="visual-file">File</span><span class="path-arrow">→</span><span class="visual-cloud">Hosted</span></div></div>`;
+}
+
 function render(page, shell, catalogue, capabilities) {
   const contents = page.sections.map((s, i) => `<li><a href="#s${i}">${escape(s.heading)}</a></li>`).join("");
   const releasePage = page.slug === "changelog";
@@ -86,12 +96,12 @@ function render(page, shell, catalogue, capabilities) {
   <body>
 ${shell.header.replace(new RegExp(`(<a href="/${page.slug}")`), '$1 aria-current="page"')}
     <main id="main" class="editorial-page editorial-${page.slug}">
-      <section class="page-hero${["docs", "compare"].includes(page.slug) ? " illustrated-hero" : ""}" aria-labelledby="page-title">
+      <section class="page-hero illustrated-hero editorial-hero" aria-labelledby="page-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb">${trail.join(" / ")}</nav>
           <h1 id="page-title">${escape(page.heading)}</h1>
           <p class="lede">${inline(page.lede)}</p>
-          ${["docs", "compare"].includes(page.slug) ? `<img class="file-orbit-art" src="/assets/art/file-orbit-640.webp" srcset="assets/art/file-orbit-320.webp 320w, assets/art/file-orbit-640.webp 640w" sizes="(max-width: 680px) 180px, 320px" width="640" height="427" alt="" loading="lazy" decoding="async" />` : ""}
+          ${editorialVisual(page)}
         </div>
       </section>
       <div class="wrap-wide editorial-layout">
@@ -101,7 +111,7 @@ ${shell.header.replace(new RegExp(`(<a href="/${page.slug}")`), '$1 aria-current
           <div class="article-shortcuts"><a href="/features#guides">Browse task guides</a><a href="/download">Get Filewirl</a></div>
         </nav>
         <div class="editorial-body">
-${page.sections.map((s, i) => section(s, i, catalogue, capabilities)).join("\n")}
+${page.sections.map((s, i) => section(s, i, catalogue, capabilities, releasePage && s.heading.startsWith("Version "))).join("\n")}
         </div>
       </div>
       <section class="section content-section" aria-label="Get Filewirl">
