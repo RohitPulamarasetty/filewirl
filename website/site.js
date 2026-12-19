@@ -369,3 +369,17 @@ for (const list of document.querySelectorAll(".faq-list")) {
   items.forEach((item, index) => columns[index < split ? 0 : 1].append(item));
   list.classList.add("has-columns");
 }
+
+// The decorative footer texture is only downloaded as the footer approaches.
+const signature = document.querySelector(".footer-signature");
+if (signature) {
+  if ("IntersectionObserver" in window) {
+    const artworkObserver = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        signature.classList.add("art-ready");
+        artworkObserver.disconnect();
+      }
+    }, { rootMargin: "240px" });
+    artworkObserver.observe(signature);
+  } else signature.classList.add("art-ready");
+}

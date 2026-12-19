@@ -135,6 +135,11 @@ const plain = (t) =>
 for (const [file, path, pageType, crumb, parent, guide] of pages) {
   let html = await readFile(resolve(output, file), "utf8");
   html = html.replace(/\s*<!-- discovery:start -->[\s\S]*?<!-- discovery:end -->/, "");
+  // Preload the original face before CSS discovery. Never rely on a refresh to
+  // replace a fallback; the stylesheet uses font-display: swap.
+  const fontPreload = '<link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />';
+  html = html.replace(/^ *<link rel="preload" href="\/assets\/fonts\/mona-sans\.woff2"[^>]*>\s*\n/gm, "");
+  html = html.replace(/(    <link rel="stylesheet"[^>]*>)/, '    ' + fontPreload + '\n$1');
   const title = plain(html.match(/<title>([^<]*)<\/title>/)[1]);
   const description = plain(
     html.match(/<meta\s+name="description"\s+content="([^"]*)"/)[1],
@@ -284,9 +289,6 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
     meta("name", "twitter:image:alt", socialAlt),
     meta("name", "content-group", guide ? "tool" : GROUPS[path] ?? (path.startsWith("/filewirl-vs-") || path === "/offline-file-converters" ? "compare" : "other")),
     ...(gaId && !preview ? [meta("name", "ga-measurement-id", gaId), '    <script src="/analytics.js" defer></script>'] : []),
-    // The font is needed by every page: fetching it with the HTML keeps the swap from the
-    // metric-matched fallback from moving text late (it caused a 0.057 layout shift on /features).
-    '    <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />',
     '    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />',
     '    <link rel="icon" href="/assets/filewirl-48.png" sizes="48x48" type="image/png" />',
     '    <link rel="manifest" href="/site.webmanifest" />',

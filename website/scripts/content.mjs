@@ -86,11 +86,12 @@ function render(page, shell, catalogue, capabilities) {
   <body>
 ${shell.header.replace(new RegExp(`(<a href="/${page.slug}")`), '$1 aria-current="page"')}
     <main id="main" class="editorial-page editorial-${page.slug}">
-      <section class="page-hero" aria-labelledby="page-title">
+      <section class="page-hero${["docs", "compare"].includes(page.slug) ? " illustrated-hero" : ""}" aria-labelledby="page-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb">${trail.join(" / ")}</nav>
           <h1 id="page-title">${escape(page.heading)}</h1>
           <p class="lede">${inline(page.lede)}</p>
+          ${["docs", "compare"].includes(page.slug) ? `<img class="file-orbit-art" src="/assets/art/file-orbit-640.webp" srcset="assets/art/file-orbit-320.webp 320w, assets/art/file-orbit-640.webp 640w" sizes="(max-width: 680px) 180px, 320px" width="640" height="427" alt="" loading="lazy" decoding="async" />` : ""}
         </div>
       </section>
       <div class="wrap-wide editorial-layout">

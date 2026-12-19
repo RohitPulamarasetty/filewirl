@@ -11,7 +11,7 @@
   src: url("assets/fonts/mona-sans.woff2") format("woff2");
   font-weight: 200 900;
   font-stretch: 75% 125%;
-  font-display: optional;
+  font-display: swap;
 }
 /* Shown until Mona Sans arrives. Scaled to Mona Sans's proportions, so the
    swap neither reflows the page nor changes the size of the largest text. */
@@ -635,7 +635,7 @@ h3 {
   text-transform: uppercase;
 }
 .hero h1 {
-  max-width: 14ch;
+  max-width: min(100%, 23ch);
 }
 .hero .lede {
   max-width: 50ch;
@@ -2906,7 +2906,7 @@ h2 .scribble::after {
 }
 
 .tool-card:hover .tool-operation-icon { transform: none; }
-.tool-card:hover .tool-operation-icon .op-icon { transform: scale(.94); }
+
 /* Prevent min-content sizing from widening the phone showcase or controls. */
 .hero-stage, .showcase, .showcase-panels, .showcase-panel, .showcase-controls { min-inline-size: 0; max-inline-size: 100%; }
 .showcase-caption > * { min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; }
@@ -2927,4 +2927,86 @@ h2 .scribble::after {
 }
 @media(max-width: 480px) {
   .editorial-compare .content-section:has(#s2) .compare-list { grid-template-columns: minmax(0,1fr); }
+}
+
+/* Product art and typography: preserve the original face and center the hero. */
+:root {
+  --hero-pink: #9c456c26;
+  --hero-blue: #376cbd32;
+  --hero-grid-opacity: .12;
+  --orbit-glow: #8794ff24;
+  --art-halo: #5f74bf30;
+  --footer-gradient: radial-gradient(ellipse at 50% 100%, #38314a 0%, #191c25 48%, #101218 88%);
+  --ember-overlay: linear-gradient(180deg, #e7e7ff56, #d7a36b12 48%, #f6c79628);
+}
+:root[data-theme="light"] {
+  --hero-pink: #f1b6b825;
+  --hero-blue: #8cbbeb2a;
+  --hero-grid-opacity: .06;
+  --orbit-glow: #7077bc16;
+  --art-halo: #b8c4ee45;
+  --footer-gradient: radial-gradient(ellipse at 50% 105%, #d5cae4 0%, #eaebf5 52%, #f2f4f8 90%);
+  --ember-overlay: linear-gradient(180deg, #33234866, #30234850 60%, #38264a88);
+}
+.hero h1 { text-wrap: initial; }
+.hero .gradient-text { background-size: 160% 100%; background-position: 100% 0; }
+.page-hero::after { content: none; }
+.page-hero::before { background: radial-gradient(ellipse at 83% 10%, var(--orbit-glow), transparent 70%), linear-gradient(110deg, transparent 48%, var(--hero-blue)); }
+.illustrated-hero .wrap-wide, .illustrated-heading {
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 30%);
+  align-items: center; column-gap: clamp(24px, 5vw, 72px);
+}
+.illustrated-hero .wrap-wide > :not(.file-orbit-art), .illustrated-heading > :not(.file-orbit-art) { grid-column: 1; }
+.file-orbit-art {
+  grid-column: 2; grid-row: 1 / span 3;
+  width: min(100%, 340px); height: auto; justify-self: center;
+  background: radial-gradient(ellipse, var(--art-halo), transparent 70%);
+}
+.illustrated-heading { max-width: none; }
+.tool-cards { gap: 12px; }
+.tool-card {
+  min-height: 108px; padding: 15px 14px;
+  grid-template-columns: 42px minmax(0, 1fr);
+  grid-template-rows: auto auto auto; gap: 4px 11px; align-content: start;
+}
+.tool-card .tool-operation-icon {
+  display: block; width: 42px; height: 42px; aspect-ratio: 1;
+  grid-row: 1 / span 3; align-self: start; overflow: visible; line-height: 0;
+  border-radius: 12px; background: none;
+}
+.tool-card .tool-operation-icon .op-icon {
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  aspect-ratio: 1; display: block; margin: 0; border-radius: 28%;
+  transform-origin: center;
+}
+.tool-card:hover .tool-operation-icon, .tool-card:hover .tool-operation-icon .op-icon { transform: none; }
+.tool-card h3 { font-size: .98rem; }
+.tool-card p { font-size: .87rem; }
+.footer-signature span { font-stretch: 115%; font-weight: 790; letter-spacing: -.025em; }
+.footer-signature.art-ready span {
+  background-image: var(--ember-overlay), url("assets/art/ember-texture.webp"), linear-gradient(150deg, var(--footer-ink-top),var(--footer-ink-bottom));
+  background-size: cover; background-position: center;
+}
+@media (max-width: 680px) {
+  .illustrated-hero .wrap-wide, .illustrated-heading { grid-template-columns: minmax(0, 1fr); }
+  .file-orbit-art { grid-column: 1; grid-row: auto; width: min(180px, 60%); }
+  .illustrated-heading { gap: 16px; }
+  .tool-card { min-height: 96px; padding: 13px 12px; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .tool-card { transition: transform .3s var(--ease), box-shadow .3s var(--ease), border-color .2s, background-color .2s; }
+  .tool-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-soft); }
+  .tool-card:hover .tool-operation-icon .op-icon { transform: rotate(-4deg) scale(1.07); }
+  .file-orbit-art { transition: transform .5s var(--ease); }
+  .file-orbit-art:hover { transform: translateY(-5px) rotate(-2deg); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Scan the true headline instead of swapping in unreadable random letters. */
+  .hero .gradient-text { animation: title-scan 1.2s steps(18,end) both; }
+  @keyframes title-scan { from { background-position: 0 0; } to { background-position: 100% 0; } }
+  .footer-signature.art-ready span { animation: ember-scan 1.8s ease-out both; }
+  @keyframes ember-scan { from { background-position: center 68%; } to { background-position: center; } }
+}
+@media (forced-colors: active) {
+  .footer-signature span, .gradient-text { background: none !important; color: CanvasText; -webkit-text-fill-color: CanvasText; }
 }

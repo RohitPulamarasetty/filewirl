@@ -213,6 +213,8 @@ try {
     await page.evaluate(() => FilewirlAppearance.preference()),
     "system",
   );
+  assert(await page.evaluate(() => [...document.fonts].some(f => f.family.includes("Mona Sans") && !f.family.includes("Fallback") && f.status === "loaded")), "Original webfont must load on first navigation");
+  assert(await page.locator("#hero-title").evaluate(h => h.getBoundingClientRect().height <= parseFloat(getComputedStyle(h).lineHeight) * 2.15), "Desktop hero title must fit two lines");
   const resourceBytes = await page.evaluate(() =>
     performance
       .getEntriesByType("resource")
@@ -377,6 +379,13 @@ try {
   const cardsFit = await page.locator(".tool-card").evaluateAll((els) => els.filter((e) => e.offsetParent).every((e) => e.scrollHeight <= e.clientHeight + 2 && e.scrollWidth <= e.clientWidth + 2));
   assert(cardsFit, "Compact tool cards must not clip their content");
   assert.equal(await page.locator(".tool-card .tool-operation-icon svg").count(), cards);
+  assert(await page.locator(".tool-card .tool-operation-icon").evaluateAll(els => els.every(e => {
+    const a = e.getBoundingClientRect(), b = e.querySelector("svg").getBoundingClientRect();
+    return Math.abs(a.width - a.height) < 1 && Math.abs(b.width - b.height) < 1 && Math.abs(a.width - b.width) < 1;
+  })), "Operation artwork must fit square icon slots");
+  await card.hover();
+  await page.waitForTimeout(350);
+  assert(await card.evaluate(e => getComputedStyle(e).transform !== "none"), "Card hover lift must be present");
   checks.push(
     "Tool search, availability intersection, empty/reset, linked categories and icon cards",
   );

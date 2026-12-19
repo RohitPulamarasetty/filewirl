@@ -9,6 +9,7 @@
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
     <link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />
     <script src="theme.js"></script>
+    <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
     <script src="catalogue.js" defer></script>
@@ -37,7 +38,6 @@
     <meta name="twitter:image" content="https://filewirl.app/assets/og-image.jpg" />
     <meta name="twitter:image:alt" content="Filewirl: all your file tools, 100% offline. Free and open source." />
     <meta name="content-group" content="home" />
-    <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="icon" href="/assets/filewirl-48.png" sizes="48x48" type="image/png" />
     <link rel="manifest" href="/site.webmanifest" />
@@ -402,10 +402,11 @@
 
       <section class="section" id="tools" aria-labelledby="tools-title">
         <div class="wrap-wide">
-          <div class="section-head reveal">
+          <div class="section-head reveal illustrated-heading">
             <p class="eyebrow">One toolkit, every file</p>
             <h2 id="tools-title">Pick a file type. Find the tool.</h2>
             <p>From photos and PDFs to spreadsheets, archives and video.</p>
+            <img class="file-orbit-art" src="/assets/art/file-orbit-640.webp" srcset="assets/art/file-orbit-320.webp 320w, assets/art/file-orbit-640.webp 640w" sizes="(max-width: 680px) 180px, 320px" width="640" height="427" alt="" loading="lazy" decoding="async" />
           </div>
           <div class="category-grid" data-category-index></div>
           <div class="band-actions"><a class="button button-ghost" href="/features">Browse all tools</a></div>
