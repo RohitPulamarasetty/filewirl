@@ -112,10 +112,10 @@ try {
     await v.context.close();
   }
 
-  // 2. Analytics build, first visit: banner, and nothing from Google or storage.
+  // 2. Analytics build, first visit: no popup and nothing from Google or storage.
   {
     const v = await visit(on.base);
-    await banner(v.page).waitFor();
+    assert.equal(await banner(v.page).count(), 0, "no automatic popup");
     assert.deepEqual(v.google, [], "no Google request before a choice");
     assert.equal(await v.page.evaluate(() => localStorage.getItem("filewirl-analytics")), null);
     assert.equal(await v.page.evaluate(() => typeof window.gtag), "undefined");
@@ -126,6 +126,7 @@ try {
     await v.page.goto(on.base + "/download#macos", { waitUntil: "networkidle" });
     assert.deepEqual(v.google, []);
     // 3. Decline.
+    await v.page.getByRole("button", { name: "Analytics choice" }).click();
     await v.page.getByRole("button", { name: "No thanks" }).click();
     assert.equal(await banner(v.page).count(), 0);
     assert.equal(await v.page.evaluate(() => localStorage.getItem("filewirl-analytics")), "denied");
@@ -138,6 +139,7 @@ try {
   // 4. Accept: the tag loads once, under the real CSP, and is remembered.
   {
     const v = await visit(on.base);
+    await v.page.getByRole("button", { name: "Analytics choice" }).click();
     await v.page.getByRole("button", { name: "Accept analytics" }).click();
     await v.page.waitForLoadState("networkidle");
     assert(v.google.some((u) => u.startsWith("https://www.googletagmanager.com/gtag/js?id=G-TEST123456")), "gtag.js requested after Accept");
@@ -158,6 +160,7 @@ try {
   // 5b. Withdrawing: cookies are deleted, no later hit is sent, in this tab and another.
   {
     const v = await visit(on.base);
+    await v.page.getByRole("button", { name: "Analytics choice" }).click();
     await v.page.getByRole("button", { name: "Accept analytics" }).click();
     await v.page.waitForFunction(() => window.__standIn === true);
     const names = async (page) => (await page.evaluate(() => document.cookie)).split(";").map((c) => c.split("=")[0].trim()).filter(Boolean).sort();
@@ -184,6 +187,14 @@ try {
     await other.waitForTimeout(800);
     assert.deepEqual(await names(other), ["unrelated"], "other tab's cookies deleted too");
     assert.equal(await other.evaluate((id) => window["ga-disable-" + id], "G-TEST123456"), true, "other tab disabled");
+    // Re-grant on the same document must not cause a second page_view.
+    await v.page.getByRole("button", { name: "Analytics choice" }).click();
+    await v.page.getByRole("button", { name: "Accept analytics" }).click();
+    const configs = await v.page.evaluate(() => window.dataLayer.filter((a) => a[0] === "config").map((a) => a[2]));
+    assert.equal(configs.length, 2);
+    assert.equal(configs[1].send_page_view, false);
+    await v.page.getByRole("button", { name: "Analytics choice" }).click();
+    await v.page.getByRole("button", { name: "No thanks" }).click();
     // A later visit stays silent and leaves no Google cookie.
     const before = v.google.length;
     await v.page.goto(on.base + "/features", { waitUntil: "networkidle" });
@@ -221,6 +232,7 @@ try {
     const page = await context.newPage();
     const port = new URL(on.base).port;
     await page.goto(`http://www.filewirl.test:${port}/`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Analytics choice" }).click();
     await page.getByRole("button", { name: "Accept analytics" }).click();
     await page.waitForFunction(() => window.__standIn === true);
     const domains = (await context.cookies()).filter((c) => c.name === "_ga").map((c) => c.domain);
@@ -273,7 +285,7 @@ try {
     const config = first.filter((a) => a[0] === "config");
     assert.equal(config.length, 1, "one config, so one page_view");
     assert.equal(config[0][2].content_group, "tool");
-    assert.equal(config[0][2].page_location, on.base + "/features?utm_source=test");
+    assert.equal(config[0][2].page_location, on.base + "/features");
     assert.equal(config[0][2].allow_ad_personalization_signals, false);
     // Stop links navigating, after the site's own handler has seen the click.
     const hold = () => v.page.evaluate(() => addEventListener("click", (e) => e.target.closest("a") && e.preventDefault()));

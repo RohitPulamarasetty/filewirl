@@ -7,7 +7,7 @@
     <meta name="description" content="Convert and pretty-print JSON, YAML, TOML, XML, CSV and JSON Lines on your computer. Output is parsed back to check it. Nothing is uploaded." />
     <title>JSON, YAML, TOML and XML Converter — Offline and Private</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
-    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />
     <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
@@ -66,12 +66,13 @@
         <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><span></span></button>
       </nav>
     </header>
-    <main id="main">
+    <main id="main" class="task-guide">
       <section class="page-hero" aria-labelledby="guide-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <a href="/features#guides">Guides</a> / <span aria-current="page">JSON, YAML and XML converter</span></nav>
           <h1 id="guide-title">Convert and format data files offline</h1>
           <p class="lede">Move configuration or data between formats without pasting it into a website.</p>
+          <nav class="guide-jumps" aria-label="Jump to guide section"><a href="#steps-title">Steps</a><a href="#guide-details">Details</a><a href="#questions-title">Questions</a><a href="#related-title">Related tasks</a></nav>
           <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <span class="muted">Free and open source. Works offline. No account. No upload.</span></p>
         </div>
       </section>
@@ -97,7 +98,7 @@
           </ol>
         </div>
       </section>
-      <section class="section" aria-label="Good to know">
+      <section class="section" id="guide-details" aria-label="Good to know">
         <div class="wrap-wide guide-details">
           <div class="prose"><h2>Private by design</h2><p>Configuration files often contain keys, hostnames and internal names. Filewirl converts them on your computer instead of sending them to an online converter.</p></div>
           <div class="prose"><h2>Checked output</h2><p>Key order is kept, and every converted file is parsed back before it is saved. XML elements and attributes are mapped using a documented structure.</p></div>

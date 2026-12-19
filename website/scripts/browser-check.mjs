@@ -150,6 +150,11 @@ try {
         assert.equal(response.status(), 200, slug);
         await ready(page);
         assert.equal(await page.locator("h1").count(), 1, `${slug}: one h1`);
+        const jumpLinks = page.locator('.article-index a[href^="#"]');
+        assert(await jumpLinks.count() >= 2, `${slug}: section navigation present`);
+        for (const href of await jumpLinks.evaluateAll((links) => links.map((a) => a.getAttribute("href")))) {
+          assert.equal(await page.locator(href).count(), 1, `${slug}: ${href} resolves`);
+        }
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${slug} overflows at ${width}px`);
         const audit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
         assert.deepEqual(audit.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) })), [], `${theme} ${slug} accessibility at ${width}px`);

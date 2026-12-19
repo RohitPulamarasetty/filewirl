@@ -7,7 +7,7 @@
     <meta name="description" content="Save the soundtrack of a video as MP3, WAV, FLAC or Opus on your computer, trim it and set the quality. M4A on a Mac. Nothing is uploaded." />
     <title>Extract Audio from Video Offline — MP4 to MP3, WAV, FLAC</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
-    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />
     <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
@@ -66,12 +66,13 @@
         <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><span></span></button>
       </nav>
     </header>
-    <main id="main">
+    <main id="main" class="task-guide">
       <section class="page-hero" aria-labelledby="guide-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <a href="/features#guides">Guides</a> / <span aria-current="page">Extract audio from video</span></nav>
           <h1 id="guide-title">Save the sound from a video</h1>
           <p class="lede">Keep a lecture, a recording or a song without the picture.</p>
+          <nav class="guide-jumps" aria-label="Jump to guide section"><a href="#steps-title">Steps</a><a href="#guide-details">Details</a><a href="#questions-title">Questions</a><a href="#related-title">Related tasks</a></nav>
           <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <span class="muted">Free and open source. Works offline. No account. No upload.</span></p>
         </div>
       </section>
@@ -97,7 +98,7 @@
           </ol>
         </div>
       </section>
-      <section class="section" aria-label="Good to know">
+      <section class="section" id="guide-details" aria-label="Good to know">
         <div class="wrap-wide guide-details">
           <div class="prose"><h2>What can be read</h2><p>AAC, MP3, Apple Lossless, FLAC and Vorbis soundtracks are decoded on every system, so the sound in most phone videos can be saved. Filewirl does not need to decode the picture. Opus soundtracks use the bundled media engine.</p></div>
           <div class="prose"><h2>Lossy or lossless</h2><p>MP3 and Opus are small and use a bitrate you choose, from 64 to 320 kbps. WAV and FLAC keep every sample but are larger. Saving a lossy soundtrack as FLAC does not bring back detail.</p></div>

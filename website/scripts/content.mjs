@@ -18,7 +18,7 @@ const FORMATS = { jpeg: "JPG", webp: "WebP", jxl: "JPEG XL", jp2: "JPEG 2000", h
 
 function formatTable(catalogue) {
   // From 1.0.0 HEIC no longer needs a Mac.
-  const mac = catalogue.studio_tools.some((t) => t.id === "pdf-sign") ? "HEIC" : FORMATS.heic;
+  const mac = FORMATS.heic; // Published 0.7.0: native macOS decoding and encoding.
   const inputs = new Map(catalogue.studio_tools.map((t) => [t.id, t.input_formats]));
   const rows = catalogue.categories.map((category) => {
     const formats = [...new Set(category.tools.flatMap((t) => inputs.get(t.id)))].map((f) => (f === "heic" ? mac : FORMATS[f]) ?? f.toUpperCase());
@@ -41,7 +41,7 @@ function table(head, rows) {
           </table></div>`;
 }
 
-function section(s, index, catalogue) {
+function section(s, index, catalogue, releasePage = false) {
   const parts = [];
   for (const p of s.paragraphs ?? []) parts.push(`<p>${inline(p)}</p>`);
   if (s.steps) parts.push(`<ol class="steps">${s.steps.map((x) => `<li>${inline(x)}</li>`).join("")}</ol>`);
@@ -51,7 +51,7 @@ function section(s, index, catalogue) {
   if (s.faq) parts.push(`<div class="faq-list">${s.faq.map(([q, a]) => `<details><summary>${escape(q)}</summary><p>${inline(a)}</p></details>`).join("")}</div>`);
   if (s.cards) parts.push(`<ul class="compare-list">${s.cards.map(([href, name, text]) => `<li><a href="${escape(href)}">${escape(name)}</a><p>${escape(text)}</p></li>`).join("")}</ul>`);
   if (s.links) parts.push(`<ul>${s.links.map(([label, href]) => `<li>${inline(`[${label}](${href})`)}</li>`).join("")}</ul>`);
-  return `      <section class="section content-section" aria-labelledby="s${index}">
+  return `      <section class="section content-section${releasePage ? " release-entry" : ""}" aria-labelledby="s${index}">
         <div class="wrap-wide prose-wide">
           <h2 id="s${index}">${escape(s.heading)}</h2>
           ${parts.join("\n          ")}
@@ -60,6 +60,8 @@ function section(s, index, catalogue) {
 }
 
 function render(page, shell, catalogue) {
+  const contents = page.sections.map((s, i) => `<li><a href="#s${i}">${escape(s.heading)}</a></li>`).join("");
+  const releasePage = page.slug === "changelog";
   const trail = [`<a href="/">Filewirl</a>`, ...(page.parent ? [`<a href="${page.parent[1]}">${escape(page.parent[0])}</a>`] : []), `<span aria-current="page">${escape(page.link)}</span>`];
   return `<!doctype html>
 <html lang="en">
@@ -77,7 +79,7 @@ function render(page, shell, catalogue) {
   </head>
   <body>
 ${shell.header.replace(new RegExp(`(<a href="/${page.slug}")`), '$1 aria-current="page"')}
-    <main id="main">
+    <main id="main" class="editorial-page editorial-${page.slug}">
       <section class="page-hero" aria-labelledby="page-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb">${trail.join(" / ")}</nav>
@@ -85,7 +87,16 @@ ${shell.header.replace(new RegExp(`(<a href="/${page.slug}")`), '$1 aria-current
           <p class="lede">${inline(page.lede)}</p>
         </div>
       </section>
-${page.sections.map((s, i) => section(s, i, catalogue)).join("\n")}
+      <div class="wrap-wide editorial-layout">
+        <nav class="article-index" aria-label="On this page">
+          <h2>On this page</h2>
+          <ul>${contents}</ul>
+          <div class="article-shortcuts"><a href="/features#guides">Browse task guides</a><a href="/download">Get Filewirl</a></div>
+        </nav>
+        <div class="editorial-body">
+${page.sections.map((s, i) => section(s, i, catalogue, releasePage)).join("\n")}
+        </div>
+      </div>
       <section class="section content-section" aria-label="Get Filewirl">
         <div class="wrap-wide">
           <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <a class="button button-ghost" href="/features">See every tool</a></p>

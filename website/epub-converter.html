@@ -7,7 +7,7 @@
     <meta name="description" content="Convert an EPUB e-book to PDF, Word, OpenDocument, HTML, Markdown, RTF or text on your computer. No upload. DRM-protected books are refused." />
     <title>EPUB to PDF, Word and Text Converter — Offline</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
-    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />
     <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
@@ -66,12 +66,13 @@
         <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><span></span></button>
       </nav>
     </header>
-    <main id="main">
+    <main id="main" class="task-guide">
       <section class="page-hero" aria-labelledby="guide-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <a href="/features#guides">Guides</a> / <span aria-current="page">EPUB converter</span></nav>
           <h1 id="guide-title">Convert an EPUB e-book on your computer</h1>
           <p class="lede">Read, print or edit an ebook you own in a format your other programs open.</p>
+          <nav class="guide-jumps" aria-label="Jump to guide section"><a href="#steps-title">Steps</a><a href="#guide-details">Details</a><a href="#questions-title">Questions</a><a href="#related-title">Related tasks</a></nav>
           <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <span class="muted">Free and open source. Works offline. No account. No upload.</span></p>
         </div>
       </section>
@@ -97,7 +98,7 @@
           </ol>
         </div>
       </section>
-      <section class="section" aria-label="Good to know">
+      <section class="section" id="guide-details" aria-label="Good to know">
         <div class="wrap-wide guide-details">
           <div class="prose"><h2>Text first</h2><p>Chapters are read in the book's own order and rebuilt with their headings, lists and tables. Pictures are kept in formats that hold them, such as PDF and Word. Markdown and plain text hold none. The look of the original, including its fonts and styling, is not reproduced.</p></div>
           <div class="prose"><h2>DRM</h2><p>A book whose chapters are encrypted cannot be read, and Filewirl will not try to remove that protection. A book that only obfuscates its embedded fonts opens normally.</p></div>

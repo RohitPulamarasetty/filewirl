@@ -7,7 +7,7 @@
     <meta name="description" content="Short answers about Filewirl: whether files are uploaded, what it costs, which systems and formats work, why installers show warnings and what it cannot do." />
     <title>Filewirl FAQ: privacy, price, formats and systems</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
-    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />
     <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
@@ -66,7 +66,7 @@
         <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><span></span></button>
       </nav>
     </header>
-    <main id="main">
+    <main id="main" class="editorial-page editorial-faq">
       <section class="page-hero" aria-labelledby="page-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <span aria-current="page">FAQ</span></nav>
@@ -74,10 +74,17 @@
           <p class="lede">Short, direct answers about Filewirl 0.7.0.</p>
         </div>
       </section>
+      <div class="wrap-wide editorial-layout">
+        <nav class="article-index" aria-label="On this page">
+          <h2>On this page</h2>
+          <ul><li><a href="#s0">The app</a></li><li><a href="#s1">Systems and installing</a></li><li><a href="#s2">Limits</a></li></ul>
+          <div class="article-shortcuts"><a href="/features#guides">Browse task guides</a><a href="/download">Get Filewirl</a></div>
+        </nav>
+        <div class="editorial-body">
       <section class="section content-section" aria-labelledby="s0">
         <div class="wrap-wide prose-wide">
           <h2 id="s0">The app</h2>
-          <div class="faq-list"><details><summary>What is Filewirl?</summary><p>A free, open-source desktop app that converts, compresses and edits images, PDFs, documents, spreadsheets, audio, video and archives on your computer.</p></details><details><summary>Does Filewirl upload my files?</summary><p>No. Files are processed on your computer. The app sends no telemetry; it connects only to check for and download updates.</p></details><details><summary>What does it cost?</summary><p>Nothing. It is open source under Apache-2.0, with no account, daily limit or watermark added by Filewirl.</p></details><details><summary>Is Filewirl safe to use?</summary><p>The source code is public and files stay on your computer. The preview installers are not signed with a paid Apple or Microsoft certificate, so compare the SHA-256 checksum of any file you download yourself.</p></details><details><summary>How many tools are there?</summary><p>72 tools in the app's registry. The Features page lists each one.</p></details><details><summary>Does it work without the internet?</summary><p>Yes. Only update checks and downloading the app itself need a connection.</p></details></div>
+          <div class="faq-list"><details><summary>What is Filewirl?</summary><p>A free, open-source desktop app that converts, compresses and edits images, PDFs, documents, spreadsheets, audio, video and archives on your computer.</p></details><details><summary>Does Filewirl upload my files?</summary><p>No. Files are processed on your computer. The app sends no telemetry; it connects only to check for and download updates.</p></details><details><summary>What does it cost?</summary><p>Nothing. It is open source under Apache-2.0, with no account, daily limit or watermark added by Filewirl.</p></details><details><summary>Is Filewirl safe to use?</summary><p>The source is public and file processing is local, but this is a preview, not a security guarantee. Install only from the official release and verify its SHA-256 checksum.</p></details><details><summary>How many tools are there?</summary><p>72 tools in the app's registry. The Features page lists each one.</p></details><details><summary>Does it work without the internet?</summary><p>Yes. Only update checks and downloading the app itself need a connection.</p></details></div>
         </div>
       </section>
       <section class="section content-section" aria-labelledby="s1">
@@ -92,6 +99,8 @@
           <div class="faq-list"><details><summary>Can it read scanned pages?</summary><p>No. There is no OCR.</p></details><details><summary>Can it open RAR, .doc or .ppt files?</summary><p>No.</p></details><details><summary>Can it convert PDF to Word with the same layout?</summary><p>No. Converting from PDF carries over its text only.</p></details><details><summary>Can it open iPhone photos and videos?</summary><p>On a Mac, yes. On Windows and Linux, HEIC photos and H.264 or HEVC video cannot be opened.</p></details><details><summary>Can it recover a forgotten PDF password?</summary><p>No. Unlock needs the current password.</p></details></div>
         </div>
       </section>
+        </div>
+      </div>
       <section class="section content-section" aria-label="Get Filewirl">
         <div class="wrap-wide">
           <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <a class="button button-ghost" href="/features">See every tool</a></p>

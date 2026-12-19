@@ -7,7 +7,7 @@
     <meta name="description" content="See what a photo records about you, including GPS location, and save a clean copy without it. Nothing is uploaded." />
     <title>Remove EXIF and GPS Data from Photos — Offline</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
-    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />
     <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
@@ -66,12 +66,13 @@
         <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><span></span></button>
       </nav>
     </header>
-    <main id="main">
+    <main id="main" class="task-guide">
       <section class="page-hero" aria-labelledby="guide-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <a href="/features#guides">Guides</a> / <span aria-current="page">Remove photo location data</span></nav>
           <h1 id="guide-title">Remove location and camera data from photos</h1>
           <p class="lede">A picture can say where you live. Check, and strip it before you share.</p>
+          <nav class="guide-jumps" aria-label="Jump to guide section"><a href="#steps-title">Steps</a><a href="#guide-details">Details</a><a href="#questions-title">Questions</a><a href="#related-title">Related tasks</a></nav>
           <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <span class="muted">Free and open source. Works offline. No account. No upload.</span></p>
         </div>
       </section>
@@ -96,7 +97,7 @@
           </ol>
         </div>
       </section>
-      <section class="section" aria-label="Good to know">
+      <section class="section" id="guide-details" aria-label="Good to know">
         <div class="wrap-wide guide-details">
           <div class="prose"><h2>Doing it offline matters</h2><p>Uploading a photo to a website to remove its location hands that website the location first. Filewirl reads and rewrites the file on your computer.</p></div>
           <div class="prose"><h2>Hiding what is visible</h2><p>Metadata is only half of it. Use Redact to black out or pixelate faces, number plates and text in the picture itself.</p></div>

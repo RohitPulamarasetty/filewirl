@@ -7,7 +7,7 @@
     <meta name="description" content="Make photos smaller on your own computer. Choose a quality or a file-size limit, run a whole folder at once and keep every original." />
     <title>Compress Images Offline — Free JPEG, PNG, WebP</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
-    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />
     <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
@@ -66,12 +66,13 @@
         <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><span></span></button>
       </nav>
     </header>
-    <main id="main">
+    <main id="main" class="task-guide">
       <section class="page-hero" aria-labelledby="guide-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <a href="/features#guides">Guides</a> / <span aria-current="page">Compress images</span></nav>
           <h1 id="guide-title">Compress images without uploading them</h1>
           <p class="lede">Reduce the size of one photo or a whole batch to fit an email, a form or a website, without sending it anywhere.</p>
+          <nav class="guide-jumps" aria-label="Jump to guide section"><a href="#steps-title">Steps</a><a href="#guide-details">Details</a><a href="#questions-title">Questions</a><a href="#related-title">Related tasks</a></nav>
           <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <span class="muted">Free and open source. Works offline. No account. No upload.</span></p>
         </div>
       </section>
@@ -96,7 +97,7 @@
           </ol>
         </div>
       </section>
-      <section class="section" aria-label="Good to know">
+      <section class="section" id="guide-details" aria-label="Good to know">
         <div class="wrap-wide guide-details">
           <div class="prose"><h2>Hitting an upload limit</h2><p>Forms often reject anything over a few hundred kilobytes. With a size limit, Filewirl looks for the best quality that fits under the number you type, and measures the finished file rather than estimating it.</p></div>
           <div class="prose"><h2>Which format to pick</h2><p>JPEG is accepted almost everywhere. WebP is usually smaller at similar quality and keeps transparency. AVIF can be smaller still but takes longer to make. PNG is lossless, so photographs saved as PNG stay large.</p></div>

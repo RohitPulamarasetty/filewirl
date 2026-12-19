@@ -63,6 +63,7 @@ if (withAnalytics) {
   assert.ok(/^G-[A-Z0-9]+$/.test(id), "measurement ID in page");
   assert.deepEqual(google, [], "no Google request before consent");
   assert.equal((await context.cookies()).filter((c) => c.name.startsWith("_ga")).length, 0, "no _ga cookies before consent");
+  await page.getByRole("button", { name: "Analytics choice" }).click();
   await page.getByRole("button", { name: "Accept analytics" }).click();
   await page.waitForResponse((r) => /google-analytics\.com\/g\/collect|analytics\.google\.com\/g\/collect/.test(r.url()), { timeout: 20000 }).catch(() => null);
   assert.ok(google.some((u) => u.includes(`gtag/js?id=${id}`)), "gtag.js loaded after Accept");

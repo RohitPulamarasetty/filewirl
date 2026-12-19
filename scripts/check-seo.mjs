@@ -124,7 +124,7 @@ for (const [file, path] of pages) {
 
   // Task pages: enough original text and no sentence copied between pages.
   if (path !== "/" && guides.some((g) => g.slug === path.slice(1))) {
-    const text = plain(body.slice(body.indexOf("<main"), body.indexOf("</main>")));
+    const text = plain(body.slice(body.indexOf("<main"), body.indexOf("</main>")).replace(/<nav class="guide-jumps"[\s\S]*?<\/nav>/g, ""));
     const words = text.split(" ").length;
     assert(words >= 150, `${where}: only ${words} words of content`);
     for (const sentence of text.split(/(?<=[.!?])\s+/).filter((s) => s.split(" ").length >= 9)) {

@@ -7,7 +7,7 @@
     <meta name="description" content="Find identical files by their contents and photos that look alike, and save a CSV report. Filewirl never deletes or moves anything." />
     <title>Find Duplicate Files and Similar Photos Offline</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
-    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />
     <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
@@ -66,12 +66,13 @@
         <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><span></span></button>
       </nav>
     </header>
-    <main id="main">
+    <main id="main" class="task-guide">
       <section class="page-hero" aria-labelledby="guide-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <a href="/features#guides">Guides</a> / <span aria-current="page">Find duplicate files</span></nav>
           <h1 id="guide-title">Find duplicate files without deleting anything</h1>
           <p class="lede">Spot the copies taking up space, then decide yourself what to remove.</p>
+          <nav class="guide-jumps" aria-label="Jump to guide section"><a href="#steps-title">Steps</a><a href="#guide-details">Details</a><a href="#questions-title">Questions</a><a href="#related-title">Related tasks</a></nav>
           <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <span class="muted">Free and open source. Works offline. No account. No upload.</span></p>
         </div>
       </section>
@@ -97,7 +98,7 @@
           </ol>
         </div>
       </section>
-      <section class="section" aria-label="Good to know">
+      <section class="section" id="guide-details" aria-label="Good to know">
         <div class="wrap-wide guide-details">
           <div class="prose"><h2>Report only</h2><p>Nothing is deleted or moved. The CSV lists each group with its name, folder and size, so you can remove copies yourself.</p></div>
           <div class="prose"><h2>How copies are matched</h2><p>Files are grouped by size first, then compared by SHA-256, so two files only count as identical when their contents match. A name or date is never the test.</p></div>

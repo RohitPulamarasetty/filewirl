@@ -7,7 +7,7 @@
     <meta name="description" content="How to install Filewirl, run your first task, where results are saved, which formats work on each system and how to fix common problems." />
     <title>Filewirl Documentation: install, use and troubleshoot</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
-    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />
     <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
@@ -66,18 +66,25 @@
         <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><span></span></button>
       </nav>
     </header>
-    <main id="main">
+    <main id="main" class="editorial-page editorial-docs">
       <section class="page-hero" aria-labelledby="page-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <span aria-current="page">Docs</span></nav>
-          <h1 id="page-title">Filewirl documentation</h1>
-          <p class="lede">Filewirl is a desktop app with 72 tools that process files on your computer. This page covers installing it, using it and fixing common problems.</p>
+          <h1 id="page-title">Get started with Filewirl</h1>
+          <p class="lede">Install the published preview, run your first task with one of 72 tools, check format support and troubleshoot.</p>
         </div>
       </section>
+      <div class="wrap-wide editorial-layout">
+        <nav class="article-index" aria-label="On this page">
+          <h2>On this page</h2>
+          <ul><li><a href="#s0">Install</a></li><li><a href="#s1">Run your first task</a></li><li><a href="#s2">Where results go</a></li><li><a href="#s3">Tools and formats</a></li><li><a href="#s4">Differences between systems</a></li><li><a href="#s5">Troubleshooting</a></li><li><a href="#s6">More</a></li></ul>
+          <div class="article-shortcuts"><a href="/features#guides">Browse task guides</a><a href="/download">Get Filewirl</a></div>
+        </nav>
+        <div class="editorial-body">
       <section class="section content-section" aria-labelledby="s0">
         <div class="wrap-wide prose-wide">
           <h2 id="s0">Install</h2>
-          <ol class="steps"><li>Open the <a href="/download">Download page</a> and choose your computer.</li><li>Run the installer. The preview is not signed with a paid certificate: on macOS use Open Anyway under Privacy &amp; Security; on Windows choose More info, then Run anyway.</li><li>Compare the SHA-256 with the value on the release page if you downloaded the file yourself.</li></ol>
+          <ol class="steps"><li>Choose your operating system on the <a href="/download">Download page</a> and check the system requirements.</li><li>Download only from Filewirl’s official GitHub release. Compare the installer SHA-256 with the release checksum before running it.</li><li>Follow the operating system’s installation prompts. The preview is not notarized by Apple or signed with a Microsoft certificate; only approve it if you have verified its source and checksum.</li></ol>
         </div>
       </section>
       <section class="section content-section" aria-labelledby="s1">
@@ -89,7 +96,7 @@
       <section class="section content-section" aria-labelledby="s2">
         <div class="wrap-wide prose-wide">
           <h2 id="s2">Where results go</h2>
-          <p>Filewirl never overwrites a file. If a name is taken, the new file gets a number such as (2). History of what you did stays on your computer.</p>
+          <p>Most tools create a new file instead of overwriting the original. If the name is taken, Filewirl chooses a numbered name. Check the destination and settings before running a task. History stays on your computer.</p>
         </div>
       </section>
       <section class="section content-section" aria-labelledby="s3">
@@ -130,6 +137,8 @@
           <ul><li><a href="/features#guides">Step-by-step guides</a> for common jobs.</li><li><a href="/faq">Questions and answers</a>.</li><li><a href="/changelog">Changelog</a>.</li><li><a href="https://github.com/RohitPulamarasetty/filewirl/tree/main/docs" target="_blank" rel="noopener noreferrer">Testing guide and developer documentation on GitHub</a>.</li></ul>
         </div>
       </section>
+        </div>
+      </div>
       <section class="section content-section" aria-label="Get Filewirl">
         <div class="wrap-wide">
           <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <a class="button button-ghost" href="/features">See every tool</a></p>

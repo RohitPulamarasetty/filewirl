@@ -3,7 +3,7 @@
   const key = "filewirl-theme";
   const media = matchMedia("(prefers-color-scheme: dark)");
   const valid = (value) => ["light", "dark", "system"].includes(value);
-  const page = { light: "#f4f4f6", dark: "#0d0e11" };
+  const page = { light: "#fbfaf7", dark: "#11151c" };
   let preference = "system";
   try {
     const saved = localStorage.getItem(key);

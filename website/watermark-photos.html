@@ -7,7 +7,7 @@
     <meta name="description" content="Add a text or logo watermark to one photo or a whole batch on your computer. Choose position, size, opacity and margin. Free and offline." />
     <title>Batch Watermark Photos Offline — Add Text or a Logo</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
-    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />
     <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
@@ -66,12 +66,13 @@
         <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><span></span></button>
       </nav>
     </header>
-    <main id="main">
+    <main id="main" class="task-guide">
       <section class="page-hero" aria-labelledby="guide-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <a href="/features#guides">Guides</a> / <span aria-current="page">Watermark photos</span></nav>
           <h1 id="guide-title">Add a watermark to many photos at once</h1>
           <p class="lede">Put your name or logo on a set of pictures before you publish them.</p>
+          <nav class="guide-jumps" aria-label="Jump to guide section"><a href="#steps-title">Steps</a><a href="#guide-details">Details</a><a href="#questions-title">Questions</a><a href="#related-title">Related tasks</a></nav>
           <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <span class="muted">Free and open source. Works offline. No account. No upload.</span></p>
         </div>
       </section>
@@ -97,7 +98,7 @@
           </ol>
         </div>
       </section>
-      <section class="section" aria-label="Good to know">
+      <section class="section" id="guide-details" aria-label="Good to know">
         <div class="wrap-wide guide-details">
           <div class="prose"><h2>Transparency and colour</h2><p>A logo with transparent areas keeps them, and supported RGB colour profiles are kept, so a marked photo looks like the original apart from the mark.</p></div>
           <div class="prose"><h2>Same mark on every photo</h2><p>Text and logo settings apply to the whole batch. A logo is sized as a percentage of each photo's width, so it scales with small and large pictures.</p></div>

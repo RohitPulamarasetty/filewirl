@@ -43,17 +43,12 @@
        [
         "Example free limit",
         "No plan limits",
-        "Merge: 25 files, 100 MB. Compress: 2 files, 200 MB"
+        "Limited processing; see current pricing by tool"
        ],
        [
         "Linux",
         "Yes",
         "No Linux desktop app listed"
-       ],
-       [
-        "Uploaded files",
-        "Nothing is uploaded",
-        "Removed within 2 hours (signed documents are kept longer)"
        ]
       ]
      }
@@ -206,6 +201,10 @@
       [
        "iLoveIMG FAQ",
        "https://www.iloveimg.com/help/faq"
+      ],
+      [
+       "iLoveIMG pricing",
+       "https://www.iloveimg.com/pricing"
       ]
      ]
     }
@@ -254,11 +253,6 @@
         "Price",
         "Free, open source",
         "Free use with limits; paid Pro plan"
-       ],
-       [
-        "Uploaded files",
-        "Nothing is uploaded",
-        "Deleted after one hour unless saved to an account"
        ],
        [
         "Desktop systems",
@@ -362,12 +356,7 @@
        [
         "Free allowance",
         "No allowance to run out",
-        "10 conversions a day, 1 GB per file"
-       ],
-       [
-        "Uploaded files",
-        "Nothing is uploaded",
-        "Deleted within 24 hours at the latest, or sooner with the delete button"
+        "10 credits per day; 1 GB per file; 5 minutes per task"
        ]
       ]
      }
@@ -457,7 +446,7 @@
        [
         "Online tools",
         "None",
-        "Yes; files are deleted no later than one hour after their last use"
+        "Yes, separate browser tools"
        ],
        [
         "OCR",
@@ -505,7 +494,7 @@
      "links": [
       [
        "PDF24 Creator",
-       "https://tools.pdf24.org/en/creator"
+       "https://tools.pdf24.org/en/desktop"
       ],
       [
        "PDF24 online tools",
@@ -563,11 +552,6 @@
         "Paid plans",
         "None",
         "Monthly plans with larger file limits"
-       ],
-       [
-        "Uploaded files",
-        "Nothing is uploaded",
-        "Deleted automatically after 8 hours, or sooner by you"
        ]
       ]
      }
@@ -672,6 +656,15 @@
      }
     },
     {
+     "heading": "What to check before installing",
+     "list": [
+      "Check the tool supports your input format and the output you need. A PDF converter may only extract text, rather than reproduce the original layout.",
+      "Check operating system and architecture support; some media or image formats depend on native codecs.",
+      "Download from the project’s official source. Verify checksums when they are provided and keep a copy of the original file.",
+      "If a hosted service is required for your task, read its current privacy and pricing terms before uploading sensitive documents."
+     ]
+    },
+    {
      "heading": "Honest advice",
      "paragraphs": [
       "Use a specialist when you need depth: HandBrake for video settings, LibreOffice to keep a document's layout while editing it, PDF24 Creator for OCR on Windows. Filewirl is for the everyday jobs in between, without a different program for each."
@@ -717,10 +710,50 @@
    "link": "Compare",
    "title": "Compare Filewirl with online and offline file tools",
    "description": "Dated, sourced comparisons of Filewirl with iLovePDF, iLoveIMG, Smallpdf, CloudConvert, PDF24 and FreeConvert, including where each one is better.",
-   "heading": "How Filewirl compares",
-   "lede": "Filewirl is a desktop app; most of these are web services. Each page says where the other tool is the better choice.",
+   "heading": "Choose the right file tools",
+   "lede": "Filewirl is designed for everyday file jobs on your own computer. See how that approach compares with browser services and other desktop apps.",
    "type": "CollectionPage",
    "sections": [
+    {
+     "heading": "Start with what matters to you",
+     "table": {
+      "head": [
+       "Priority",
+       "Filewirl",
+       "Other options to consider"
+      ],
+      "rows": [
+       [
+        "Work offline",
+        "File processing stays local; no account or subscription",
+        "PDF24 Creator also works offline on Windows. [Source](https://tools.pdf24.org/en/desktop)"
+       ],
+       [
+        "Free use",
+        "No subscription or plan-based quota; hardware and format limits apply",
+        "iLovePDF, iLoveIMG and Smallpdf have limited free plans. [iLovePDF](https://www.ilovepdf.com/pricing) · [iLoveIMG](https://www.iloveimg.com/pricing) · [Smallpdf](https://smallpdf.com/pricing)"
+       ],
+       [
+        "Cloud conversion",
+        "No website upload or hosted API",
+        "CloudConvert offers an API and 10 daily free credits. FreeConvert offers 20 minutes per day, capped at 5 per file. [CloudConvert](https://cloudconvert.com/pricing) · [FreeConvert](https://www.freeconvert.com/pricing)"
+       ],
+       [
+        "Specialist PDF and image jobs",
+        "No OCR, electronic signatures or AI background removal in the published preview",
+        "Smallpdf Pro offers OCR and editing; iLoveIMG offers background removal and upscaling. [Smallpdf](https://smallpdf.com/pricing) · [iLoveIMG](https://www.iloveimg.com/)"
+       ],
+       [
+        "Install and compatibility",
+        "Desktop preview for macOS, Windows and Linux; installers are not commercially signed. [System requirements](/download)",
+        "Browser tools can help when you cannot install an app."
+       ]
+      ]
+     },
+     "paragraphs": [
+      "Pricing and listed capabilities checked 19 December 2026 against the linked provider pages. These are product descriptions, not independent privacy or security audits."
+     ]
+    },
     {
      "heading": "Comparisons",
      "cards": [
@@ -764,7 +797,7 @@
     {
      "heading": "How these pages are written",
      "paragraphs": [
-      "Claims about other products come from their own websites, are linked on each page and carry the date they were read (16 December 2026). No competitor logos are used and no affiliation is implied. If something is out of date, [open an issue](https://github.com/RohitPulamarasetty/filewirl/issues)."
+      "Every detailed comparison links to provider documentation. Earlier checks are dated on those pages. We do not infer retention or security from marketing claims. Products and prices change, so check the original links before deciding. No affiliation is implied. [Report a correction](https://github.com/RohitPulamarasetty/filewirl/issues)."
      ]
     }
    ]
@@ -774,16 +807,16 @@
    "link": "Docs",
    "title": "Filewirl Documentation: install, use and troubleshoot",
    "description": "How to install Filewirl, run your first task, where results are saved, which formats work on each system and how to fix common problems.",
-   "heading": "Filewirl documentation",
-   "lede": "Filewirl is a desktop app with {toolCount} tools that process files on your computer. This page covers installing it, using it and fixing common problems.",
+   "heading": "Get started with Filewirl",
+   "lede": "Install the published preview, run your first task with one of {toolCount} tools, check format support and troubleshoot.",
    "type": "WebPage",
    "sections": [
     {
      "heading": "Install",
      "steps": [
-      "Open the [Download page](/download) and choose your computer.",
-      "Run the installer. The preview is not signed with a paid certificate: on macOS use Open Anyway under Privacy & Security; on Windows choose More info, then Run anyway.",
-      "Compare the SHA-256 with the value on the release page if you downloaded the file yourself."
+      "Choose your operating system on the [Download page](/download) and check the system requirements.",
+      "Download only from Filewirl’s official GitHub release. Compare the installer SHA-256 with the release checksum before running it.",
+      "Follow the operating system’s installation prompts. The preview is not notarized by Apple or signed with a Microsoft certificate; only approve it if you have verified its source and checksum."
      ]
     },
     {
@@ -797,7 +830,7 @@
     {
      "heading": "Where results go",
      "paragraphs": [
-      "Filewirl never overwrites a file. If a name is taken, the new file gets a number such as (2). History of what you did stays on your computer."
+      "Most tools create a new file instead of overwriting the original. If the name is taken, Filewirl chooses a numbered name. Check the destination and settings before running a task. History stays on your computer."
      ]
     },
     {
@@ -883,7 +916,7 @@
       ],
       [
        "Is Filewirl safe to use?",
-       "The source code is public and files stay on your computer. The preview installers are not signed with a paid Apple or Microsoft certificate, so compare the SHA-256 checksum of any file you download yourself."
+       "The source is public and file processing is local, but this is a preview, not a security guarantee. Install only from the official release and verify its SHA-256 checksum."
       ],
       [
        "How many tools are there?",
@@ -950,7 +983,7 @@
    "title": "Filewirl Changelog: published preview releases",
    "description": "What changed in each published Filewirl preview release, with links to the installers, checksums and full notes on GitHub.",
    "heading": "Changelog",
-   "lede": "Release notes for published versions; the latest version is {version}. Each is a preview for testing.",
+   "lede": "Published preview release notes. The current download is {version}; unreleased development work is not listed here.",
    "type": "WebPage",
    "sections": [
     {
@@ -960,7 +993,7 @@
       "A damaged AVIF picture is refused with a message instead of ending the whole job.",
       "Icons stored without a transparency channel now open.",
       "A small file opened straight into a tool no longer vanishes.",
-      "Wirl shows only real actions and shares the whole ring between them.",
+      "Wirl displays only available actions and distributes them around the wheel.",
       "One checksum-verified install command each for macOS, Windows and Linux."
      ],
      "links": [
@@ -968,6 +1001,9 @@
        "Release 0.7.0 on GitHub",
        "https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.7.0"
       ]
+     ],
+     "paragraphs": [
+      "This release is the current downloadable preview. It focuses on reliability, cancellation and safer handling of files that cannot be opened. Installers for all three desktop platforms are linked from the release notes."
      ]
     },
     {
@@ -983,6 +1019,25 @@
       [
        "Release 0.6.0 on GitHub",
        "https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.6.0"
+      ]
+     ],
+     "paragraphs": [
+      "The earlier preview introduced more reliable file opening and error reporting. It is kept here for historical context; use the current download for new installations."
+     ]
+    },
+    {
+     "heading": "Upgrade and report an issue",
+     "paragraphs": [
+      "Check the [download page](/download) for platform requirements and compare the downloaded installer against the published checksum. If a task fails, report the version, your operating system and the steps you took. Use a non-sensitive sample when possible."
+     ],
+     "links": [
+      [
+       "All published releases",
+       "https://github.com/RohitPulamarasetty/filewirl/releases"
+      ],
+      [
+       "Report an issue",
+       "https://github.com/RohitPulamarasetty/filewirl/issues"
       ]
      ]
     }

@@ -7,7 +7,7 @@
     <meta name="description" content="Rename many files with a pattern, numbers, a find-and-replace and a case change, with a preview first. Saves copies unless you choose otherwise." />
     <title>Batch Rename Files Offline — Patterns, Numbers and Preview</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
-    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />
     <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
@@ -66,12 +66,13 @@
         <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><span></span></button>
       </nav>
     </header>
-    <main id="main">
+    <main id="main" class="task-guide">
       <section class="page-hero" aria-labelledby="guide-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <a href="/features#guides">Guides</a> / <span aria-current="page">Batch rename files</span></nav>
           <h1 id="guide-title">Rename many files in one go</h1>
           <p class="lede">Give a folder of photos or documents tidy, numbered names with a preview before anything changes.</p>
+          <nav class="guide-jumps" aria-label="Jump to guide section"><a href="#steps-title">Steps</a><a href="#guide-details">Details</a><a href="#questions-title">Questions</a><a href="#related-title">Related tasks</a></nav>
           <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a> <span class="muted">Free and open source. Works offline. No account. No upload.</span></p>
         </div>
       </section>
@@ -97,7 +98,7 @@
           </ol>
         </div>
       </section>
-      <section class="section" aria-label="Good to know">
+      <section class="section" id="guide-details" aria-label="Good to know">
         <div class="wrap-wide guide-details">
           <div class="prose"><h2>Copies are the default</h2><p>Renamed copies go into a new folder and keep the original's modified date, so photos stay in order and nothing you have changes.</p></div>
           <div class="prose"><h2>Renaming in place</h2><p>If you choose Rename originals, the whole plan is checked for clashes first and applied together, and it is undone if any step fails. Only the names change.</p></div>
