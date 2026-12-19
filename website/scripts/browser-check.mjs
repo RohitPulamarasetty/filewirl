@@ -220,7 +220,7 @@ try {
   );
   assert(
     resourceBytes < 800_000,
-    `Initial resource transfer exceeded 800KB: ${resourceBytes}`,
+    `Initial resource transfer exceeded 800KB: ${resourceBytes}; ${JSON.stringify(await page.evaluate(() => performance.getEntriesByType("resource").filter(r => r.transferSize > 25000).map(r => [new URL(r.name).pathname, r.transferSize])))}`,
   );
   assert(
     requests.every((url) => url.startsWith(base + "/")),

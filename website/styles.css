@@ -2924,3 +2924,19 @@ h2 .scribble::after {
   .format-choice { padding-inline: 10px; font-size: .78rem; }
   .footer-signature span { font-size: clamp(3rem, 16vw, 6rem); }
 }
+
+/* Tablet reading layout: an aside should never squeeze a comparison table. */
+@media (max-width: 1000px) {
+  .editorial-layout, .privacy-page > .section > .wrap-wide { grid-template-columns: minmax(0,1fr); gap: 16px; }
+  .article-index { position: static; max-height: none; overflow: visible; }
+  .article-index ul { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,145px),1fr)); gap: 2px 12px; }
+  .article-shortcuts { display: flex; flex-wrap: wrap; gap: 12px; }
+}
+@media (max-width: 900px) {
+  .editorial-body .table-scroll { border: 0; overflow: visible; }
+  .editorial-body .data-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .editorial-body .data-table, .editorial-body .data-table tbody, .editorial-body .data-table tr, .editorial-body .data-table th, .editorial-body .data-table td { display: block; min-width: 0; }
+  .editorial-body .data-table tr { border: 1px solid var(--editorial-border); border-radius: 12px; margin-bottom: 12px; padding: 6px; }
+  .editorial-body .data-table th, .editorial-body .data-table td { border: 0; padding: 8px 10px; overflow-wrap: anywhere; }
+  .editorial-body .data-table td::before { content: attr(data-label) ": "; font-weight: 650; }
+}
