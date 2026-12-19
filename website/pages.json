@@ -816,7 +816,7 @@
      "steps": [
       "Choose your operating system on the [Download page](/download) and check the system requirements.",
       "Download only from Filewirl’s official GitHub release. Compare the installer SHA-256 with the release checksum before running it.",
-      "Follow the operating system’s installation prompts. The preview is not notarized by Apple or signed with a Microsoft certificate; only approve it if you have verified its source and checksum."
+      "Follow the operating system’s installation prompts. The preview is not signed with a paid certificate; it is not notarized by Apple or signed with a Microsoft certificate. Only approve it if you have verified its source and checksum."
      ]
     },
     {
@@ -983,7 +983,7 @@
    "title": "Filewirl Changelog: published preview releases",
    "description": "What changed in each published Filewirl preview release, with links to the installers, checksums and full notes on GitHub.",
    "heading": "Changelog",
-   "lede": "Published preview release notes. The current download is {version}; unreleased development work is not listed here.",
+   "lede": "See what changed in each release; the latest version is {version}. Each is a preview for testing. Unreleased development work is not listed here.",
    "type": "WebPage",
    "sections": [
     {

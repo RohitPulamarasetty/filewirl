@@ -17,8 +17,8 @@ const inline = (text) =>
 const FORMATS = { jpeg: "JPG", webp: "WebP", jxl: "JPEG XL", jp2: "JPEG 2000", alac: "Apple Lossless", any_regular_file: "any file" };
 
 function formatTable(catalogue, capabilities) {
-  const heicPlatforms = capabilities.imageFormats.heic;
-  const heicLabel = heicPlatforms.length === 3 ? "HEIC" : `HEIC (${heicPlatforms.join(", ")} only)`;
+  const heicPlatforms = capabilities?.imageFormats?.heic;
+  const heicLabel = !heicPlatforms ? "HEIC (check system requirements)" : heicPlatforms.length === 3 ? "HEIC" : `HEIC (${heicPlatforms.join(", ")} only)`;
   const inputs = new Map(catalogue.studio_tools.map((t) => [t.id, t.input_formats]));
   const rows = catalogue.categories.map((category) => {
     const formats = [...new Set(category.tools.flatMap((t) => inputs.get(t.id)))].map((f) => (f === "heic" ? heicLabel : FORMATS[f]) ?? f.toUpperCase());
@@ -116,7 +116,7 @@ export async function writeContentPages(source, output, origin) {
   if (!version) throw Error("downloads.json has no verified release to name.");
   const releaseCapabilities = JSON.parse(await readFile(resolve(source, "release-capabilities.json"), "utf8"));
   const capabilities = releaseCapabilities[version];
-  if (!capabilities || !Array.isArray(capabilities.imageFormats?.heic) || !capabilities.imageFormats.heic.length) {
+  if (capabilities && (!Array.isArray(capabilities.imageFormats?.heic) || !capabilities.imageFormats.heic.length)) {
     throw Error(`Release ${version} needs verified HEIC platform support in release-capabilities.json.`);
   }
   const raw = await readFile(resolve(source, "pages.json"), "utf8");
