@@ -231,3 +231,13 @@ current design.
 - Original generated bitmap artwork: transparent metallic orbit with image, PDF-like, waveform and spreadsheet files, used across homepage, Features, Docs, Compare and Download; photographic fire/ember texture in the footer wordmark requested only near footer. WebP variants (16 KB, 38 KB, 41 KB). No animation library, external asset service or decorative SVG dependency. Separate halo and footer tint values by theme. A one-time stepped headline gradient scan leaves actual text readable; reduced-motion keeps typography and artwork still.
 - Built-in image generation prompts: photoreal macro flames and embers, molten copper, pale gold, iris-blue and white-hot highlights against charcoal; sculptural brushed-chrome orbit with frosted-glass and metal file sheets, photo thumbnail, PDF-like sheet, waveform and spreadsheet grid, transparent background. Original artwork; official logo unchanged.
 - Verification: static links/assets, 49 canonical routes, 49 schema graphs, content and release claims passed; 72 published tools remain. Browser regressions cover first-navigation font, desktop two-line headline, square icon geometry and hover feedback. Local server denied loopback by sandbox; remote CI and preview remain merge gates.
+
+Deployed preview validation: all 49 routes loaded in Chrome at 390px in both
+themes (98 route/theme observations); each had its main heading and one font
+preload without page-width overflow. Desktop screenshots verified the centered
+two-line original type, 42×42 SVG and icon slot, 108px cards, new artwork,
+footer fire texture and matrix. Tablet Docs and 320px homepage also fit.
+First-frame inspection identified delayed CTA visibility from the old hero fade;
+it is removed while retaining the headline scan. Removed doubled catalogue
+group spacing, enlarged the phone footer signature, and added a narrowly scoped
+keyboard focus correction for the prior WebKit offscreen-link report.

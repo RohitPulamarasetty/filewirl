@@ -383,3 +383,18 @@ if (signature) {
     artworkObserver.observe(signature);
   } else signature.classList.add("art-ready");
 }
+
+// Some engines leave keyboard-focused links outside the viewport when moving
+// between long sections. Correct only an actually offscreen focus, after
+// native scrolling has had its chance; never scroll for pointer hover.
+document.addEventListener("focusin", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || !target.matches(":focus-visible") || target.matches(".skip-link")) return;
+  requestAnimationFrame(() => {
+    if (document.activeElement !== target) return;
+    const box = target.getBoundingClientRect();
+    if (box.height && box.width && (box.bottom <= 0 || box.top >= innerHeight || box.right <= 0 || box.left >= innerWidth)) {
+      target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    }
+  });
+});

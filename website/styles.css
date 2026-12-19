@@ -3010,3 +3010,14 @@ h2 .scribble::after {
 @media (forced-colors: active) {
   .footer-signature span, .gradient-text { background: none !important; color: CanvasText; -webkit-text-fill-color: CanvasText; }
 }
+
+/* First paint must never hide the navigation choices or status badge. */
+@media (prefers-reduced-motion: no-preference) {
+  .hero-copy > * { animation: none; }
+  .hero-copy > h1 .gradient-text { animation: title-scan 1.2s steps(18,end) both; }
+}
+.directory .tool-group { margin-block: 0; padding-top: clamp(24px, 3vw, 40px); }
+.directory .tool-group + .tool-group { margin-top: clamp(20px, 2vw, 28px); }
+@media (max-width: 700px) {
+  .footer-signature span { font-size: clamp(3.1rem, 15.5vw, 6rem); }
+}
