@@ -2,6 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { explain } from "./errors";
   import type { Deck } from "./slides";
+  import { validateOfficePackage } from "./officePackage";
 
   /**
    * What a document looks like, drawn on this computer: PDF pages as they are,
@@ -48,6 +49,7 @@
     try {
       const bytes = await invoke<ArrayBuffer>("preview_bytes", { id });
       if (mine !== ticket) return;
+      await validateOfficePackage(bytes, format);
       if (target) {
         const { renderAsync } = await import("docx-preview");
         const sheet = document.createElement("div");
@@ -66,7 +68,7 @@
         if (mine === ticket) deck = read;
       }
     } catch (e) {
-      if (mine === ticket) problem = message(e);
+      if (mine === ticket) problem = e instanceof Error && e.message.startsWith("This ") ? e.message : `The preview of ${name} could not be drawn. ${message(e)}`;
     } finally {
       if (mine === ticket) loading = false;
     }

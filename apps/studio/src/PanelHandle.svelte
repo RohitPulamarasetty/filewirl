@@ -18,6 +18,7 @@
   } = $props();
   import { onMount } from "svelte";
   let dragging = $state(false);
+  let finishDrag: (() => void) | undefined;
   const clamp = (n: number) => Math.max(min, Math.min(max, n));
   function save() {
     try {
@@ -52,12 +53,14 @@
     const end = () => {
       if (!dragging) return;
       dragging = false;
+      finishDrag = undefined;
       save();
       document.body.classList.remove("panel-resizing");
       document.removeEventListener("selectstart", blockSelect);
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("lostpointercapture", end);
     };
+    finishDrag = end;
     handle.addEventListener("pointermove", move);
     handle.addEventListener("lostpointercapture", end);
   }
@@ -79,6 +82,7 @@
       const saved = Number(localStorage.getItem(storageKey));
       if (saved >= min && saved <= max) value = saved;
     } catch {}
+    return () => finishDrag?.();
   });
 </script>
 

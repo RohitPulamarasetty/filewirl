@@ -6,6 +6,7 @@
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import OperationIcon from "./OperationIcon.svelte";
+  import ToolActionBar from "./ToolActionBar.svelte";
   let {
     busy = $bindable(false),
     smoke = false,
@@ -48,9 +49,6 @@
     bytes: number;
     delay_ms?: number;
   };
-  let allFramesButton = $state<HTMLButtonElement>();
-  let previewButton = $state<HTMLButtonElement>();
-  let saveButton = $state<HTMLButtonElement>();
   let previewRun: Promise<void> | null = null;
   let selected = $state<Selection | null>(null);
   let frame = $state(1);
@@ -199,12 +197,12 @@
           frame = selected.info.frames.length;
           await tick();
           if (allFramesSmoke) {
-            allFramesButton?.click();
+            void saveAll();
           } else {
-            previewButton?.click();
+            previewRun = showFrame();
             await previewRun;
             await tick();
-            saveButton?.click();
+            void save();
           }
         }
       } catch (e) {
@@ -280,31 +278,6 @@
                 ? "the previous picture returns"
                 : "the picture stays"}{details.interlaced ? " · interlaced" : ""}
           </p>{/if}
-        <button
-          bind:this={previewButton}
-          onclick={() => {
-            previewRun = showFrame();
-          }}
-          disabled={busy || !valid}
-        >
-          Preview selected frame
-        </button>
-        <button
-          class="choose"
-          bind:this={saveButton}
-          onclick={save}
-          disabled={busy || !valid}
-        >
-          Save selected frame as PNG
-        </button>
-        <button
-          bind:this={allFramesButton}
-          onclick={saveAll}
-          disabled={busy || !selected}
-        >
-          Save all frames as PNG
-        </button>
-        {#if busy}<button onclick={cancel}>Cancel operation</button>{/if}
         <p class="help">
           Saves a new file beside the GIF, with a numbered suffix on conflicts.
           Frame extraction omits animation, comments and source metadata.
@@ -315,8 +288,8 @@
       </section>
     </div>
   {/if}
-  {#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}
-  <p role="status" aria-live="polite">{status}</p>
+  {#if error && !selected}<p class="error" role="alert" use:intoView>{error}</p>{/if}
+  {#if !selected}<p role="status" aria-live="polite">{status}</p>{/if}
   {#if saved.length}<section aria-label="Extracted frames">
       <h2>Saved frames</h2>
       {#each saved as result}<div class="animation-result">
@@ -331,6 +304,7 @@
         </div>{/each}
     </section>{/if}
 </div>
+{#if selected}<ToolActionBar primaryLabel="Save selected frame as PNG" primaryDisabled={!valid} {busy} count={1} outputSummary={`Frame ${frame} of ${selected.info.frames.length} · PNG`} {status} problem={error} problemRole="alert" secondaryLabel="Preview selected frame" secondaryDisabled={!valid} onsecondary={() => { previewRun = showFrame(); }} tertiaryLabel="Save all frames as PNG" ontertiary={() => { void saveAll(); }} onprimary={() => { void save(); }} oncancel={() => { void cancel(); }} cancelAriaLabel="Cancel operation" />{/if}
 
 <style>
   button:not(.choose) {
@@ -343,7 +317,10 @@
   .animation-workspace {
     padding: 24px 30px;
     max-width: 1100px;
-    margin: auto;
+    margin: 0 auto;
+    width: 100%;
+    box-sizing: border-box;
+    flex: 1;
   }
   .animation-summary h2 {
     overflow-wrap: anywhere;

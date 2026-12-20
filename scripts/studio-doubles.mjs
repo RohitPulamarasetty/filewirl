@@ -1,7 +1,7 @@
 // IPC doubles for Studio in a plain browser: the native side is replaced by
 // representative data so layout and screenshots can be checked. Native
 // behaviour is verified in the installed app.
-export function studioDoubles({ preview, welcome = false }) {
+export function studioDoubles({ preview, welcome = false, officeBytes = "" }) {
   localStorage.setItem("filewirl-interface-scale", "1");
   // The one-time welcome shows only when a page asks for it.
   if (!welcome) localStorage.setItem("filewirl-welcomed-v1", "yes");
@@ -26,9 +26,12 @@ export function studioDoubles({ preview, welcome = false }) {
       if (command === "pdf_selection") return docs;
       if (command === "choose_documents" || command === "choose_document_folder") {
         const ext = (args?.extensions ?? ["csv"])[0];
-        const report = (b) => ({ family: "data", format: ext, bytes: b, details: [["Rows", "1,204"]], items: [] });
+        const family = ["docx", "docm", "odt", "rtf", "md", "txt", "html", "pdf"].includes(ext) ? "document" : ["pptx", "pptm", "odp"].includes(ext) ? "presentation" : ["xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv"].includes(ext) ? "spreadsheet" : "data";
+        const details = family === "spreadsheet" ? [["Rows", "1,204"]] : [];
+        const report = (b) => ({ family, format: ext, bytes: b, details, items: [] });
         return { files: [{ id: "d1", name: `quarterly-sales.${ext}`, report: report(48210) }, { id: "d2", name: `regional-targets.${ext}`, report: report(9120) }], rejected: [] };
       }
+      if (command === "preview_bytes" && officeBytes) return Uint8Array.from(atob(officeBytes), (c) => c.charCodeAt(0)).buffer;
       if (command === "pdf_pages") return [];
       if (command === "utility_selection" || command === "file_selection") return [];
       if (command === "animation_selection") return null;

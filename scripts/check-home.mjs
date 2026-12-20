@@ -38,6 +38,8 @@ try {
       await context.addInitScript(() => {
         const file = (id, name) => ({ id, name, info: { format: "png", width: 640, height: 480, bytes: 1000, alpha: true, icc: false, editable: true } });
         window.__choice = { kind: "chosen", files: [file("a", "beach.png"), file("b", "tower.png")], pdfs: 2, skipped: ["notes.txt"] };
+        window.__pdfSelection = [];
+        const pdf = (id, name) => ({ id, name, info: { pages: 1, version: "1.7", bytes: 1000, title: null, author: null, subject: null, keywords: null, creator: null, producer: null, xmp: false, outlines: false, forms: false, tagged: false, protected: false, links: false, sizes: [[595, 842, 0]] } });
         try { localStorage.setItem("filewirl-welcomed-v1", "yes"); } catch {}
         window.__TAURI_INTERNALS__ = {
           metadata: { currentWindow: { label: "studio" }, currentWebview: { label: "studio" } },
@@ -46,10 +48,13 @@ try {
           invoke: async (command, args) => {
             (window.__calls ??= []).push([command, args]);
             if (command === "subscribe_image_drop") { window.__dropUpdates = args.updates; return null; }
+            if (command === "subscribe_pdf_drop") { window.__pdfDropUpdates = args.updates; return null; }
+            if (command === "enable_pdf_drop") { if (args.enabled && window.__pdfSelection.length && !window.__pdfDelivered) { window.__pdfDelivered = true; window.__pdfDropUpdates?.onmessage?.({ state: "accepted", choice: { documents: window.__pdfSelection, rejected: [] } }); } return null; }
             if (command === "selection") return { files: [], smoke: false, checksum: false, host_settings: true };
-            if (command === "choose_any_files") return window.__choice;
+            if (command === "choose_any_files") { window.__pdfSelection = [pdf("p1", "report.pdf"), pdf("p2", "notes.pdf")]; window.__pdfDelivered = false; return window.__choice; }
             if (command === "compatible_image_tools") return ["convert", "compress", "resize", "combine", "images-pdf", "metadata", "crop", "split"];
-            if (command === "pdf_selection" || command === "file_selection" || command === "utility_selection") return [];
+            if (command === "pdf_selection") return window.__pdfSelection;
+            if (command === "file_selection" || command === "utility_selection") return [];
             if (command === "history_list") return { enabled: true, retention_days: 30, available: true, entries: [
               { id: "h1", at_ms: Date.now() - 120000, operation: "compress", title: "Compress images", files: 4, failed: 0, cancelled: false, input_formats: ["jpeg"], output_formats: ["jpeg"], input_bytes: 10, output_bytes: 5, folder: null, outputs: [], settings: null },
             ] };
@@ -146,11 +151,12 @@ try {
       await page.getByRole("button", { name: "Choose files", exact: true }).click();
       await page.getByRole("heading", { name: "Suggested for these 2 images", exact: true }).waitFor();
       await page.getByText("2 PDFs from the same selection are ready in PDF tools.").waitFor();
-      await page.getByText("notes.txt was left out: it’s damaged or not a supported type.").waitFor();
+      await page.locator("p:visible").filter({ hasText: "notes.txt was left out: it’s damaged or not a supported type." }).first().waitFor();
       await noOverflow(page, `Mixed selection ${width} ${theme}`);
       await axe(page);
       await page.getByRole("button", { name: "Open PDFs", exact: true }).click();
-      await page.getByRole("heading", { name: "Organise PDF pages", exact: true, level: 1 }).waitFor();
+      await page.getByRole("heading", { name: "PDF tools", exact: true, level: 1 }).waitFor();
+      await page.getByRole("list", { name: "Selected PDFs" }).getByRole("listitem").first().waitFor();
       // Images stay selected when the user returns to image tools.
       await page.keyboard.press("Control+2");
       await page.getByRole("heading", { name: "Suggested for these 2 images", exact: true }).waitFor();

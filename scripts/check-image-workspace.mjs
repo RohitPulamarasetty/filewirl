@@ -391,7 +391,7 @@ try {
                 const docs = (window.__pdfDocs ??= []);
                 window.__pdfCalls ??= [];
                 window.__pdfCalls.push([command, command === "save_pdf" ? structuredClone(args.request) : structuredClone(args ?? null)]);
-                const make = (id, name, pages) => ({ id, name, info: { pages, version: "1.7", bytes: 120000 * pages, title: name === "report.pdf" ? "Quarterly report" : null, author: null, subject: null, keywords: null, creator: "Writer", producer: null, xmp: true, outlines: name === "report.pdf", forms: false, tagged: false, protected: name === "locked.pdf", links: false, sizes: Array.from({ length: pages }, (_, i) => (i === 1 ? [842, 595, 0] : [595, 842, 0])) } });
+                const make = (id, name, pages) => ({ id, name, info: { pages, version: "1.7", bytes: 120000 * pages, title: name === "report.pdf" ? "Quarterly report" : null, author: null, subject: null, keywords: null, creator: "Writer", producer: null, xmp: true, outlines: name === "report.pdf", forms: false, tagged: false, protected: name === "locked.pdf", links: false, labels: name === "report.pdf" ? ["i", "ii", "Intro", "1"] : undefined, sizes: Array.from({ length: pages }, (_, i) => (i === 1 ? [842, 595, 0] : [595, 842, 0])) } });
                 if (command === "pdf_selection") return structuredClone(docs);
                 if (command === "choose_pdfs") {
                   const next = args.append ? [...docs] : [];
@@ -2257,7 +2257,7 @@ try {
       const pdfSettings=page.getByRole("region",{name:"PDF settings"});
       if(!(await pdfSettings.isVisible())) await page.getByRole("button",{name:"Choose images",exact:true}).click();
       await page.getByRole("button",{name:"Create PDF",exact:true}).waitFor();
-      await page.waitForFunction(()=>!document.querySelector('.pdf-settings .run')?.disabled);
+      await page.waitForFunction(()=>!!window.__pdfLayouts?.length && !document.querySelector('.tool-action-bar .primary')?.disabled);
       const pdfItems=page.locator(".pdf-order-item");
       await pdfItems.nth(1).dragTo(pdfItems.nth(0));
       await page.waitForFunction(()=>window.__pdfLayouts.at(-1).items[0].id==="second");
@@ -2271,7 +2271,7 @@ try {
       await margin.fill("");
       assert(await page.getByRole("button",{name:"Create PDF",exact:true}).isDisabled());
       await margin.fill("12");
-      await page.waitForFunction(()=>!document.querySelector('.pdf-settings .run')?.disabled);
+      await page.waitForFunction(()=>!!window.__pdfLayouts?.length && !document.querySelector('.tool-action-bar .primary')?.disabled);
       await page.getByRole("button",{name:"Create PDF",exact:true}).click();
       await page.getByRole("button",{name:"Open PDF",exact:true}).click();
       assert.equal(await page.evaluate(()=>window.__opened),"pdf-token");
@@ -2306,6 +2306,12 @@ try {
       await page.getByRole('button',{name:'Focus preview',exact:true}).click();
       assert(!(await page.getByRole('region',{name:'Image settings',exact:true}).isVisible()));
       await page.getByRole('button',{name:'Exit focus',exact:true}).click();
+      const settingsToggle = page.getByRole('button', { name: 'Hide settings', exact: true });
+      await settingsToggle.click();
+      assert(!(await page.getByRole('region', { name: 'Image settings', exact: true }).isVisible()));
+      assert(await page.getByRole('region', { name: 'Selected images', exact: true }).isVisible());
+      await page.getByRole('button', { name: 'Show settings', exact: true }).click();
+      assert.equal(await page.getByRole('textbox', { name: 'Watermark text', exact: true }).inputValue(), 'Keep my settings');
       if(width>1100){
         const handle=page.getByRole('separator',{name:'File panel width',exact:true});
         await handle.focus();const before=Number(await handle.getAttribute('aria-valuenow'));
@@ -2359,6 +2365,16 @@ try {
         assert.equal(shown,'175');
       }
       const ordering=page.locator('.file-list .file-item strong');
+      const activeFile = page.getByRole('region', { name: 'Selected images' })
+        .locator('.file-item').filter({ hasText: 'earth.png' });
+      const earthMark = page.getByRole('checkbox', { name: 'Select earth.png for removal', exact: true });
+      const smallerMark = page.getByRole('checkbox', { name: 'Select smaller.png for removal', exact: true });
+      await earthMark.check();
+      await smallerMark.click({ modifiers: ['Shift'] });
+      assert(await earthMark.isChecked());
+      assert(await smallerMark.isChecked());
+      await page.getByRole('button', { name: 'Deselect all', exact: true }).click();
+      assert.equal(await activeFile.getAttribute('aria-pressed'), 'true');
       await page.getByRole('button',{name:'Move smaller.png earlier',exact:true}).click();
       assert.equal(await ordering.first().textContent(),'smaller.png');
       await page.getByRole('checkbox',{name:'Select smaller.png for removal',exact:true}).check();
@@ -2382,9 +2398,16 @@ try {
         await page.waitForFunction(()=>[...document.querySelectorAll('[role="status"]')].some(el=>el.checkVisibility()&&el.textContent.includes('Edit preview ready')));
         assert.equal(await zoomBox.inputValue(),'150',"A finished preview keeps the zoom the user chose while it was running");
         // With no zoom chosen meanwhile, a new preview still opens fitted.
-        await page.getByRole('button',{name:'Fit',exact:true}).click();
+        const fitButton = page.getByRole('button',{name:'Fit',exact:true});
+        await fitButton.click();
+        await zoomBox.focus();
+        await zoomBox.press('Tab');
+        assert.equal(await fitButton.getAttribute('aria-pressed'), 'true', 'Visiting the zoom field preserves Fit');
+        await zoomBox.fill('');
+        await zoomBox.press('Tab');
+        assert.equal(await fitButton.getAttribute('aria-pressed'), 'true', 'Clearing a draft leaves the current zoom in place');
         await page.getByRole('button',{name:/Preview selected image|Update edit preview/}).click();
-        await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>/Update edit preview|Preview selected image/.test(b.textContent||'')&&!b.disabled)&&window.__previewActive===0);
+        await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>/Update edit preview|Preview selected image/.test(b.getAttribute('aria-label')||b.textContent||'')&&!b.disabled)&&window.__previewActive===0);
         assert.equal(await page.getByRole('button',{name:'Fit',exact:true}).getAttribute('class').then(c=>/active/.test(c||'')),true);
       }
       // Blur and redact: areas are drawn per image on the original and travel with each request.
@@ -2429,7 +2452,7 @@ try {
         await page.locator(".redact-style", { hasText: "Blur" }).click();
         assert(await page.getByRole("radio", { name: /^Blur/ }).isChecked());
         assert(!(await run.isDisabled()));
-        await page.locator("button.preview-edit").click();
+        await page.getByRole("button", { name: /Preview selected image|Update edit preview/ }).click();
         await page.waitForFunction(() => window.__editRequests.at(-1)?.options.redactions?.length === 1);
         const previewed = await page.evaluate(() => window.__editRequests.at(-1).options.redactions[0]);
         assert.equal(previewed.style, "blur");
@@ -2471,10 +2494,12 @@ try {
         await pages.getByRole("listitem").last().scrollIntoViewIfNeeded();
         await page.waitForFunction(() => document.querySelectorAll(".pdf-pages .pdf-paper img").length === 6);
         assert(await page.evaluate(() => window.__pdfDrawn.every((r) => r.pages.length <= 8 && r.maxEdge === 240)));
-        await pages.getByRole("button", { name: "Page 2: page 2 of report.pdf, A4", exact: true }).click();
+        await pages.getByRole("button", { name: "Page 2: source page 2 of report.pdf, PDF label ii, A4", exact: true }).click();
         await page.getByRole("button", { name: "Rotate right", exact: true }).click();
         await pages.getByRole("button", { name: "Move page 1 later", exact: true }).first().click();
         await pages.getByRole("button", { name: "Remove page 4", exact: true }).click();
+        assert.equal(await page.getByRole("textbox", { name: "Select pages by number" }).inputValue(), "1");
+        await pages.getByRole("button", { name: /^Page 1: source page 2 .* PDF label ii/ }).waitFor();
         await axe();
         await noOverflow();
         await page.getByRole("button", { name: "Save PDF", exact: true }).click();
@@ -2496,21 +2521,29 @@ try {
         // Undo and redo the last edit, then drag the last page to the front.
         await page.getByRole("button", { name: "Undo", exact: true }).click();
         assert.equal(await pages.getByRole("listitem").count(), 6);
+        assert.equal(await page.getByRole("textbox", { name: "Select pages by number" }).inputValue(), "1");
+        assert.equal(await page.locator(".pdf-saved:visible").count(), 0);
         await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+z" : "Control+Shift+z");
         assert.equal(await pages.getByRole("listitem").count(), 5);
-        const cards = pages.getByRole("listitem");
-        await pages.evaluate((el) => el.scrollIntoView({ block: "center" }));
-        const from = await cards.nth(4).boundingBox();
-        const to = await cards.nth(0).boundingBox();
-        await page.mouse.move(from.x + from.width / 2, from.y + 30);
+        const lastPage = pages.getByRole("button", { name: /^Page 5:/ });
+        await lastPage.scrollIntoViewIfNeeded();
+        const from = await lastPage.boundingBox();
+        const to = await pages.getByRole("button", { name: /^Page 1:/ }).boundingBox();
+        const visible = await pages.boundingBox();
+        const fromY = Math.min(from.y + from.height / 2, visible.y + visible.height - 15);
+        const toY = Math.max(to.y + 12, visible.y + 9);
+        await page.mouse.move(from.x + from.width / 2, fromY);
         await page.mouse.down();
-        await page.mouse.move(from.x + from.width / 2 - 20, from.y + 30, { steps: 3 });
-        await page.mouse.move(to.x + 8, to.y + 30, { steps: 6 });
+        await page.mouse.move(from.x + from.width / 2 - 20, fromY, { steps: 3 });
+        await page.mouse.move(to.x + 8, toY, { steps: 6 });
+        await page.locator(".pdf-page-card.insert-before").first().evaluate((el) => {
+          if (el.dataset.index !== "0") throw Error("Expected to drop before the first page");
+        });
         await page.locator(".pdf-page-card.insert-before").first().waitFor();
         await page.mouse.up();
-        await pages.getByRole("button", { name: /^Page 1: page 2 of appendix\.pdf/ }).waitFor();
+        await pages.getByRole("button", { name: /^Page 1: source page 2 of appendix\.pdf/ }).waitFor();
         await page.getByRole("button", { name: "Undo", exact: true }).click();
-        await pages.getByRole("button", { name: /^Page 1: page 2 of report\.pdf/ }).waitFor();
+        await pages.getByRole("button", { name: /^Page 1: source page 2 of report\.pdf/ }).waitFor();
         // A closer look at one page, with keyboard paging.
         await pages.getByRole("button", { name: /^Page 3:/ }).dblclick();
         const preview = page.getByRole("dialog", { name: "Page 3 preview" });
@@ -2520,6 +2553,30 @@ try {
         await axe();
         await page.keyboard.press("Escape");
         await preview.waitFor({ state: "detached" });
+        assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")?.startsWith("Page 3:")), true);
+        const tools = page.getByRole("group", { name: "Page tools" });
+        const openPdfFiles = async () => {
+          const toggle = page.locator(".pdf-files-toggle");
+          if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+        };
+        for (const [name, region] of [["Files (2)", "Chosen PDFs"], ["Settings", "PDF settings"]]) {
+          const toggle = name.startsWith("Files") ? page.locator(".pdf-files-toggle") : tools.getByRole("button", { name, exact: true });
+          if (name.startsWith("Files")) {
+            assert.equal(await page.getByRole("region", { name: region, exact: true }).count(), 0);
+            await toggle.click();
+            await page.getByRole("region", { name: region, exact: true }).waitFor();
+          }
+          await toggle.click();
+          assert.equal(await page.getByRole("region", { name: region, exact: true }).count(), 0);
+          await toggle.click();
+          await page.getByRole("region", { name: region, exact: true }).waitFor();
+        }
+        await page.getByRole("button", { name: "Larger page thumbnails" }).click();
+        assert(await page.getByRole("button", { name: "Larger page thumbnails" }).isDisabled());
+        await page.getByRole("button", { name: "Smaller page thumbnails" }).click();
+        if (process.env.FILEWIRL_CAPTURE_DIR) {
+          await page.screenshot({ path: resolve(process.env.FILEWIRL_CAPTURE_DIR, `pdf-organise-${width}-${theme}.png`) });
+        }
         // Switch tools from the breadcrumb; the same documents stay chosen.
         const switchTool = async (name) => {
           await page.getByRole("combobox", { name: "PDF tool" }).click();
@@ -2527,11 +2584,13 @@ try {
           await page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
         };
         await switchTool("Merge PDFs");
+        await openPdfFiles();
         await page.getByRole("button", { name: "Move appendix.pdf earlier", exact: true }).click();
         await page.getByRole("button", { name: "Merge PDFs", exact: true }).click();
         await page.getByRole("status").getByText("ready", { exact: false }).waitFor();
         assert.deepEqual((await lastSave()).pages.map((r) => [r.document, r.first, r.last]), [["pdf-b", 1, 2], ["pdf-a", 1, 4]]);
         await switchTool("Split PDF");
+        await openPdfFiles();
         await page.getByRole("button", { name: "report.pdf", exact: true }).click();
         await page.getByRole("radio", { name: "Ranges" }).check();
         await page.getByRole("textbox", { name: "Ranges" }).fill("1-2, 9");
@@ -2661,6 +2720,15 @@ try {
         await noOverflow();
         await page.getByRole("button", { name: "Remove appendix.pdf", exact: true }).click();
         assert.equal(await page.evaluate(() => window.__pdfDocs.length), 2);
+        await switchTool("Organise PDF pages");
+        const positions = page.getByRole("textbox", { name: "Select pages by number" });
+        await positions.fill("1–3");
+        await positions.press("Enter");
+        await page.getByRole("button", { name: "Remove", exact: true }).click();
+        await page.getByRole("button", { name: "+ Add PDFs", exact: true }).click();
+        await pages.getByRole("button", { name: /^Page 5: source page 2 of appendix[.]pdf/ }).waitFor();
+        assert.equal(await pages.getByRole("listitem").count(), 5, "Adding a PDF cannot restore deleted pages from an existing PDF");
+        assert.equal(await pages.getByRole("button", { name: /of report[.]pdf/ }).count(), 0);
         // Image tools never offer PDF tools for images.
         assert.equal(await page.evaluate(() => window.__pdfCalls.some(([c]) => c === "compatible_image_tools")), false);
       }

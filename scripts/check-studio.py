@@ -328,7 +328,7 @@ def main():
         with Image.open(animation_source) as reference, Image.open(extracted["output"]) as decoded:
             reference.seek(3); expected=reference.convert("RGBA"); actual=decoded.convert("RGBA")
             assert actual.size==expected.size
-            assert all(a[3]==b[3] and (a[3]==0 or a==b) for a,b in zip(actual.get_flattened_data(),expected.get_flattened_data()))
+            assert all(a[3]==b[3] and (a[3]==0 or a==b) for a,b in zip(actual.getdata(),expected.getdata()))
         assert digest(animation_source)==animation_before
         print("Native animation selection → frame preview → Save button → worker: explicit last frame matches independent Pillow; measured bytes and original preserved.")
         original_group=animation_source.with_name(animation_source.stem+"-frames")
@@ -344,7 +344,7 @@ def main():
                 reference.seek(n);expected=reference.convert("RGBA")
                 with Image.open(folder / record["file"]) as decoded:
                     actual=decoded.convert("RGBA");assert actual.size==expected.size
-                    assert all(a[3]==b[3] and (a[3]==0 or a==b) for a,b in zip(actual.get_flattened_data(),expected.get_flattened_data()))
+                    assert all(a[3]==b[3] and (a[3]==0 or a==b) for a,b in zip(actual.getdata(),expected.getdata()))
                 assert record["index"]==n and record["delay_ms"]==n*10
         assert {file.name:digest(file) for file in original_group.iterdir()}==before_group
         assert digest(animation_source)==animation_before

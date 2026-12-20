@@ -14,6 +14,21 @@ Scope: `Wirl.svelte`, `wirl.ts`, `crates/core/src/wirl.rs`, the desktop host
 2. **A single video or audio encode reported "501 of 1000".** It now shows a
    percentage. A batch can no longer show one more than its total.
 
+## Category handoff
+
+More tools opens a matching Studio catalogue for a single file type. Mixed
+selections open an **Opened files** workspace with named files, category
+shortcuts and compatible tools. Selecting a tool keeps the files available,
+including PDF tools that use the Documents workspace. Selected file paths stay
+in the native host, and catalogue entries use filenames and detected formats.
+The host preserves order within each file group and admits duplicate paths only
+once. Unknown regular files remain available to general file utilities.
+
+Studio opens a specific tool when a Wirl action or an explicit launch names it.
+Opening a catalogue or selecting a tool does not process the files. File manager
+open events on macOS and plain Studio launches on Windows and Linux follow the
+same catalogue route.
+
 ## Added actions
 
 Selections that offered little more than ZIP, now with Windows/Linux and macOS
@@ -41,8 +56,7 @@ actions come first. They are under More tools.
 - Suggestions depend on format, family, count and available encoders.
 - Quick actions process directly. Studio opens only for actions that need
   settings, for More tools, and from a failed result.
-- Hand-off keeps order and routes by tool (`hand_off_routes_by_tool_and_keeps_order`).
-  The macOS wheel asks for resize, crop and compress settings in its own dialogs.
+- The macOS wheel asks for resize, crop and compress settings in its own dialogs.
 
 ## macOS items, changed 17 December
 

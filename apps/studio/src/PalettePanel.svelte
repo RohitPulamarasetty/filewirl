@@ -12,6 +12,7 @@
     loading,
     supported,
     savedAvailable,
+    showAction = true,
     onextract,
   } = $props<{
     open?: boolean;
@@ -23,6 +24,7 @@
     loading: boolean;
     supported: boolean;
     savedAvailable: boolean;
+    showAction?: boolean;
     onextract: () => void;
   }>();
 </script>
@@ -31,14 +33,14 @@
   <summary>Colour palette</summary>
   <Segmented label="Palette source" bind:value={source} {disabled} options={[{ value: "original", label: "Original" }, ...(savedAvailable ? [{ value: "saved", label: "Saved copy" }] : [])]} />
   <div class="input-row"><span aria-hidden="true">Palette size</span><ChoiceSelect label="Palette size" bind:value={colours} disabled={disabled} options={[...([1, 3, 5, 8, 12, 16]).map((count) => ({ value: count, label: `${count} colours` }))]} /></div>
-  <button
+  {#if showAction}<button
     class="choose watermark-picker"
     bind:this={extractButton}
     onclick={onextract}
     disabled={disabled || !supported}
   >
     {loading ? "Extracting…" : "Extract palette"}
-  </button>
+  </button>{/if}
   {#if result}
     {#if !result.colours.length}<p class="help" role="status">
         This image has no visible colours.

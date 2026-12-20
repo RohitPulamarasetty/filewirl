@@ -91,7 +91,7 @@ try {
   };
   const run = async () => {
     await page.evaluate(() => (window.__run = null));
-    await settings.locator("button.run").click();
+    await page.locator(".tool-action-bar button.primary").click();
     await page.waitForFunction(() => window.__run);
     return page.evaluate(() => window.__run.options);
   };
@@ -146,15 +146,17 @@ try {
   // A long settings panel keeps its action on screen.
   await open("Edit a table", "csv");
   await page.evaluate(() => scrollTo(0, 0));
-  const action = await settings.locator("button.run").boundingBox();
+  const action = await page.locator(".tool-action-bar button.primary").boundingBox();
   assert.ok(action.y + action.height <= 720, `action below the window at ${action.y}`);
-  // The sticky run bar sits inside the rounded panel; it used to overhang its edge by 4 px.
+  // The shared action bar is anchored under the workspace, outside the scrolling settings panel,
+  // and never covers the panel's own controls.
   const bar = await page.evaluate(() => {
-    const b = document.querySelector(".pdf-settings .run-bar").getBoundingClientRect();
-    const q = document.querySelector(".pdf-settings").getBoundingClientRect();
-    return { left: b.left - q.left, right: q.right - b.right, bottom: q.bottom - b.bottom };
+    const b = document.querySelector(".tool-action-bar").getBoundingClientRect();
+    const q = document.querySelector("[aria-label=Settings]").getBoundingClientRect();
+    return { inWindow: b.bottom <= innerHeight + 0.5 && b.left >= -0.5 && b.right <= innerWidth + 0.5, coversPanel: b.top < q.bottom - 1 && b.bottom > q.top && b.left < q.right && b.right > q.left };
   });
-  assert.ok(bar.left >= -0.5 && bar.right >= -0.5 && bar.bottom >= -0.5, `the run bar overhangs its panel ${JSON.stringify(bar)}`);
+  assert.ok(bar.inWindow, `the action bar leaves the window ${JSON.stringify(bar)}`);
+  assert.ok(!bar.coversPanel, `the action bar covers the settings panel ${JSON.stringify(bar)}`);
 
   // Video: only writable formats, a keyboard trim bar and honest quality.
   await open("Convert video", "mp4");
@@ -185,7 +187,7 @@ try {
   assert.equal(sent.quality, "balanced");
   assert.equal("video_bitrate" in sent, false);
   await chooseOption(settings.getByRole("radiogroup", { name: "Quality" }), "custom");
-  assert.equal(await settings.locator("button.run").isDisabled(), true, "a custom bitrate is required");
+  assert.equal(await page.locator(".tool-action-bar button.primary").isDisabled(), true, "a custom bitrate is required");
   await settings.getByLabel("Bitrate (kbps)").fill("4000");
   sent = await run();
   assert.deepEqual([sent.quality, sent.video_bitrate], ["high", 4000]);
@@ -231,7 +233,7 @@ try {
   assert.equal((await run()).start, 0.1);
   await chooseOption(settings.getByLabel("Save", { exact: true }), "many");
   await settings.getByLabel("Pictures per second").fill("60");
-  assert.equal(await settings.locator("button.run").isDisabled(), true, "not silently lowered to 30");
+  assert.equal(await page.locator(".tool-action-bar button.primary").isDisabled(), true, "not silently lowered to 30");
 
   // Aspect ratio is sent with how to reach it, and only when chosen.
   await open("Convert video", "mkv");
@@ -277,7 +279,7 @@ try {
   await page.evaluate(() => (window.__count = 1));
   await open("Edit audio tags", "mp3", "id3 tags");
   await page.waitForFunction(() => [...document.querySelectorAll("input")].some((i) => i.value === "Old"));
-  assert.equal(await settings.locator("button.run").isDisabled(), true);
+  assert.equal(await page.locator(".tool-action-bar button.primary").isDisabled(), true);
   await settings.getByLabel("Title").fill("New");
   await settings.getByLabel("Artist", { exact: true }).fill("");
   assert.deepEqual((await run()).tags, { title: "New", artist: "" });
@@ -311,7 +313,7 @@ try {
   assert.equal((await run()).part_bytes, 2000 * 1048576);
   await size.fill("0");
   assert.equal(await size.getAttribute("aria-invalid"), "true");
-  assert(await settings.locator("button.run").isDisabled());
+  assert(await page.locator(".tool-action-bar button.primary").isDisabled());
 
   // A stepper moves by buttons and keys, explains a bad value and resets.
   await open("Split CSV", "csv");
@@ -322,7 +324,7 @@ try {
   await rows.fill("0");
   assert.equal(await rows.getAttribute("aria-invalid"), "true");
   await settings.getByText("Use 1 to 100,000,000.", { exact: true }).waitFor();
-  assert(await settings.locator("button.run").isDisabled(), "never silently raised");
+  assert(await page.locator(".tool-action-bar button.primary").isDisabled(), "never silently raised");
   await settings.getByRole("button", { name: "Reset Rows per file to 1000" }).click();
   assert.equal(await rows.inputValue(), "1000");
 

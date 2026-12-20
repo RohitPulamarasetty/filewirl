@@ -16,6 +16,7 @@
   import Stepper from "./controls/Stepper.svelte";
   import ColorField from "./controls/ColorField.svelte";
   import { requestPreview } from "./previewClient";
+  import ToolActionBar from "./ToolActionBar.svelte";
   import { arrangeLabel, labelInk, moveIds, parseHex, zoomAround, type Layout } from "./combine";
 
   type FileItem = { id: string; name: string; info: { width: number; height: number; editable: boolean; format: string; bytes?: number } };
@@ -472,12 +473,6 @@
         </details>
       </fieldset>
 
-      {#if !formValid}<p class="error" role="alert">Check the size, spacing and file name values.</p>{/if}
-      <button class="run" disabled={!ready || busy} onclick={combine}>{busy ? "Combining…" : `Combine ${ordered.length} images`}</button>
-      {#if busy}
-        <button class="cancel" onclick={cancel}>Cancel</button>
-        {#if total}<progress value={completed} max={total} aria-label="Images placed"></progress>{/if}
-      {/if}
       {#if saved}
         <div class="combine-saved" role="group" aria-label="Saved image">
           <strong>{saved.name}</strong>
@@ -489,6 +484,7 @@
       <p class="help">Originals are never changed and existing files are never replaced. Metadata such as GPS location is not copied.</p>
     </section>
   </div>
+  <ToolActionBar primaryLabel={`Combine ${ordered.length} images`} primaryDisabled={!ready} {busy} count={ordered.length} outputSummary={`${format.toUpperCase()} · ${saveTo === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Check the size, spacing and file name values." : error} progress={completed} progressMax={total} progressLabel="Images placed" onprimary={combine} oncancel={cancel} />
 {/if}
 {#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}
 <p class="sr-only" role="status" aria-live="polite">{status}</p>

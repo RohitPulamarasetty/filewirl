@@ -27,6 +27,7 @@
     annotationKinds, changedValues, clampRect, engineRanges, fillable, onPage, pagesFor, picturedKinds, placeAction, redactAreas, rgb, startValue,
   } from "./pdfEdit";
   import type { PdfSaved } from "./PdfToolsWorkspace.svelte";
+  import ToolActionBar from "./ToolActionBar.svelte";
 
   type Doc = { id: string; name: string; info: { pages: number; bytes: number } };
   type Info = { pages: { width: number; height: number; rotate: number }[]; digitally_signed: boolean; protected: boolean; xfa: "none" | "hybrid" | "only"; fields: Field[] };
@@ -621,12 +622,7 @@
       {/if}
     </Advanced>
   </fieldset>
-  <div class="run-bar">
-    {#if problem}<p class="help pdf-problem" id="edit-problem">{problem}</p>{/if}
-    <button class="run" disabled={!!problem || busy} onclick={save}>{busy ? "Working…" : runLabel}</button>
-    {#if busy}<button class="cancel" onclick={cancel}>Cancel</button>{/if}
-    {#if busy && total > 1}<progress value={completed} max={total} aria-label="Pages processed"></progress>{/if}
-  </div>
+  {#if problem}<p class="help pdf-problem" id="edit-problem">{problem}</p>{/if}
   {#if saved}
     <div class="pdf-saved" bind:this={savedCard}>
       <strong>{saved.name}</strong>
@@ -636,5 +632,7 @@
       <button onclick={() => access("reveal_result")}>Show in folder</button>
     </div>
   {/if}
-  <p class="pdf-status" role="status" aria-live="polite">{status}</p>
 </section>
+<div class="pdf-action-area">
+  <ToolActionBar primaryLabel={runLabel} primaryDisabled={!!problem || !info || info.xfa === "only"} {busy} count={1} outputSummary={saved?.name ?? ""} {status} {problem} progress={completed} progressMax={busy && total > 1 ? total : 0} progressLabel="Pages processed" onprimary={save} oncancel={cancel} />
+</div>

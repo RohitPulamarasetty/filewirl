@@ -924,18 +924,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     alert.runModal()
   }
   /// Hands files to Studio as an open-documents event, the same path as
-  /// Finder's Open With; Studio admits them like a drop and suggests tools.
+  /// Finder's Open With; Studio opens the matching catalogue or chosen tool.
   /// An open-documents event cannot name a tool, so one is left as a short-lived
   /// note in Studio's own data folder. The note holds no file names.
   private func openInStudio(_ files: [URL], tool: String? = nil) {
     guard let studioURL else { return }
-    if let tool, let identifier = Bundle(url: studioURL)?.bundleIdentifier,
+    if let identifier = Bundle(url: studioURL)?.bundleIdentifier,
       let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
     {
       let folder = support.appendingPathComponent(identifier, isDirectory: true)
-      // Without the note Studio still opens the files and suggests tools.
+      // An explicit catalogue request replaces any unconsumed tool request.
       try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-      try? JSONSerialization.data(withJSONObject: ["tool": tool])
+      let destination: Any = tool.map { $0 as Any } ?? NSNull()
+      try? JSONSerialization.data(withJSONObject: ["tool": destination])
         .write(to: folder.appendingPathComponent("handoff.json"), options: .atomic)
     }
     Task {

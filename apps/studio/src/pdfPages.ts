@@ -19,6 +19,8 @@ export type PdfInfo = {
   links: boolean;
   /** `[width, height, rotate]` in points, before rotation. */
   sizes: [number, number, number][];
+  /** Explicit PDF navigation labels, where defined in the source. */
+  labels?: (string | null)[];
 };
 export type PdfDocument = { id: string; name: string; info: PdfInfo };
 export type PdfPage = {
@@ -26,6 +28,7 @@ export type PdfPage = {
   doc: string;
   /** 1-based page number in its document. */
   page: number;
+  label?: string;
   /** Rotation the page already has. */
   base: number;
   /** Rotation added here, clockwise. */
@@ -41,11 +44,39 @@ export function pagesOf(doc: PdfDocument): PdfPage[] {
     key: `${doc.id}:${i + 1}:${serial++}`,
     doc: doc.id,
     page: i + 1,
+    label: doc.info.labels?.[i] ?? undefined,
     base,
     rotate: 0,
     width,
     height,
   }));
+}
+
+export function copyPage(page: PdfPage): PdfPage {
+  return { ...page, key: `${page.doc}:${page.page}:${serial++}` };
+}
+
+/** Document selection can change independently of edits to its pages. */
+export function syncBoard(board: PdfPage[], previous: PdfDocument[], documents: PdfDocument[]): PdfPage[] {
+  const before = new Set(previous.map((doc) => doc.id));
+  const retained = new Set(documents.map((doc) => doc.id));
+  return [
+    ...board.filter((page) => retained.has(page.doc)),
+    ...documents.filter((doc) => !before.has(doc.id)).flatMap(pagesOf),
+  ];
+}
+
+/** A compact set of current positions; source identities are deliberately irrelevant. */
+export function positionsOf(pages: PdfPage[], selected: ReadonlySet<string>): string {
+  const ranges: [number, number][] = [];
+  pages.forEach((page, index) => {
+    if (!selected.has(page.key)) return;
+    const position = index + 1;
+    const last = ranges.at(-1);
+    if (last && last[1] + 1 === position) last[1] = position;
+    else ranges.push([position, position]);
+  });
+  return ranges.map(([first, last]) => first === last ? String(first) : `${first}–${last}`).join(", ");
 }
 
 /** Width and height as the page will appear after all rotation. */

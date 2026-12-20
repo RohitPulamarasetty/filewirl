@@ -1,0 +1,44 @@
+# Product redesign progress
+
+## 2026-12-19 verification note
+
+- The worktree starts with extensive uncommitted Studio, core and website changes. No existing work was reset or staged. The registry still has 87 tools and all individual verification gates remain open.
+- The Studio type check and production web build passed. Core library tests passed (278). The full workspace suite reaches a HEIF output validation failure in `every_existing_static_format_routes_into_lossless_or_explicit_jpeg_pdfs` on this sandboxed macOS host; `sysctlbyname` for `kern.hv_vmm_present` is denied. Do not report full CI green.
+- Six AAC/M4A tests initially failed because the installed `afconvert` binary rejects `aac` and `alac`. System encoder capability now probes a real short WAV encode, excludes unavailable outputs and avoids the broken Apple route. The codec report and capability-specific tests use that result. The system AAC tests continue to exercise encoding on hosts that have it; a separate assertion checks advertised formats against real encoder availability.
+- Local browser scripts cannot bind to `127.0.0.1` in this environment (`EPERM`). The installed native Studio inspected through its window is version 0.7.0, not this 1.0.0 worktree. No current UI screenshot, responsive/browser pass, Windows/Linux run or per-tool output sign-off was obtained here.
+- Git staging is blocked by `.git/index.lock: Operation not permitted` in the current read-only Git metadata mount. No commit or PR was created in this session.
+
+Updated 2026-12-17. This is a resume log, not a release sign-off. The 87 individual tool gates in `product-tool-tracker.json` remain open until each tool's settings, rendered states and actual output have been checked.
+
+## Implemented so far
+
+- `product-redesign-plan.md` defines the adaptive workspace architecture and phases. `product-tool-tracker.json` contains one registry-derived entry per tool with a workspace type, settings rows from the backend test matrix, owner and explicit verification fields. `scripts/check-product-coverage.py` checks registry drift and reports every incomplete tool; `--strict` is intended as a final gate.
+- The non-image/PDF workspace has a compact input dock that expands for file management, a wider preview stage, narrower inspector, backend-aware format choices for several pure conversions and a shared bottom `ToolActionBar`. The DOCX preview validates Office package structure before rendering; a real minimal DOCX is used for the visual fixture.
+- The image workspace has compact file context above the stage, a collapsible file area, conversion choices that exclude a single source format for pure conversion, and the shared action bar. The PDF workspace has compact file context, an expandable file tray and bottom actions. Specialist combine, split, images-to-PDF, animation and checksum workspaces have their processing controls moved to the same bar.
+- Prior functional changes remain in the worktree: Wirl handoff routing by actual file types, PDF page-label preservation through edits, settings error handling, preview zoom/pan, and website privacy/claims improvements.
+- Website has explicit published-release capability metadata, improved shared content/404 treatment and a corrected accessibility audit. Final v1 app screenshots are intentionally pending the completed app.
+
+## Evidence gathered
+
+- Studio Svelte type check: 0 errors and warnings. Production web build completed.
+- All 87 tools opened at three browser widths in the shared shell check before the last specialist-action migration. This is an opening check, not individual tool verification.
+- A native macOS development bundle was built and signed locally. `scripts/check-studio.py` passed after updating removed Pillow API calls; it independently read output pixels, dimensions and hashes and checked source preservation across its image, animation and checksum cases.
+- A current 1.0.0 engine paired with the installed 0.7.0 open-format `filewirl-media` executable passed the offline sweep: 87/87 tools, 76/76 damaged-input cases, originals unchanged. The media executable is a verification dependency here, not yet a newly packaged 1.0.0 artifact.
+- The backend settings matrix checked 204 rows: 200 verified and no failures. Four need optional local codecs or readers: three H.264/HEVC MP4 cases require an FFmpeg build with an H.264 encoder, and JXL readback requires libjxl. These remain open in the individual tool tracker.
+- PDF page preservation tests generated and read actual PDFs. Visual sweeps reported zero measured overflow findings for PDF and representative file workspaces; inspected screenshots show the document stage now uses the available area and a genuine DOCX preview renders.
+- The latest image/PDF interaction suite passed Chromium at 1160, 760 and 360 pixels in both themes after the specialist-action migration. A broader 87-tool state sweep on the preceding build exposed dark-mode error contrast, keyboard access to two scroll regions, palette/animation error visibility and animation overflow at 360 pixels. The shared danger token, scroll targets and palette error placement have been corrected in the current build; a focused rerun is pending. The earlier sweep is diagnostic evidence, not a clean full pass.
+- Website test suite, SEO validation and 390px Chromium audit passed with the published 0.7.0 claim gate. No website deployment or release publication occurred.
+
+## Remaining work, in phase order
+
+1. Complete the focused visual rerun, then repeat the 87-tool state sweep on the current build. Inspect all specialist workspaces at small and large sizes and resolve any remaining error visibility or action placement issues.
+2. Implement a reusable capability descriptor and migrate all tool setting dependencies from scattered ID branches. Inventory frontend fields against backend options for every tool. Verify no-op and mixed-format conversions across all categories.
+3. Individually audit all 87 tools with genuine fixtures: empty, loaded, advanced, preview, processing, success and error states; light/dark, small/large and keyboard; read back outputs. Record evidence and bugs per tracker entry. This has not been completed by shared-component checks.
+4. Complete native Wirl/Studio window navigation and repeated handoff verification. The desktop UI automation currently targets Windows/Linux; a macOS window inspection workflow is still needed.
+5. Build and test the optional media engine for full open-format audio/video coverage. Windows and Linux native runs remain pending. Measure startup, CPU, RAM and package size against a same-machine pre-redesign baseline.
+6. Finish website page-by-page visual review, replace old product screenshots with final app captures, verify truthful v1 claims and rerun full accessibility/SEO/privacy suites.
+7. Run all security, dependency and packaging checks, review staged files, push a focused PR and resolve CI. Prepare v1.0.0 artifacts without publishing a release.
+
+## Known verification limits
+
+The browser doubles validate layout and interaction contracts, not native file output. The macOS native smoke suite covers specific workflows, not all 87 tools. No Windows or Linux run, final v1 package, complete before/after performance result, or public release is claimed. A raw ZIP error seen in an older screenshot came from an invalid test DOCX; real malformed Office files are now validated and shown a controlled message, and a real DOCX fixture renders in the browser audit.

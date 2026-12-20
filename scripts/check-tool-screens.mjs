@@ -41,7 +41,7 @@ const base = `http://127.0.0.1:${server.address().port}`;
 if (shots) await mkdir(shots, { recursive: true });
 
 const sizes = [["normal", window_.width, window_.height], ["min", window_.minWidth, window_.minHeight]];
-const runs = 'button.run:visible, .utility-actions button.choose:visible, .animation-workspace button.run:visible';
+const runs = '.tool-action-bar button.primary:visible, button.run:visible, .utility-actions button.choose:visible';
 const problems = [];
 let browser;
 

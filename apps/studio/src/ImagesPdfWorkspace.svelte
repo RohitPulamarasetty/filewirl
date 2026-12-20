@@ -18,6 +18,7 @@
   import { invoke, Channel } from "@tauri-apps/api/core";
   import ImageThumbnail from "./ImageThumbnail.svelte";
   import { requestPreview } from "./previewClient";
+  import ToolActionBar from "./ToolActionBar.svelte";
   import { untrack, tick } from "svelte";
   type FileItem={id:string;name:string;info:{width:number;height:number;editable:boolean;format:string}};
   type Placement={input_index:number;x:number;y:number;width:number;height:number;clip:number[]};
@@ -32,7 +33,7 @@
   let pages=$state<Page[]>([]),layoutError=$state(""),error=$state(""),status=$state(""),saved=$state<Saved|null>(null),stage=$state("");
   let completed=$state(0),total=$state(0),planning=$state(false),dragged=$state<string|null>(null),pageIndex=$state(0);
   let previews=$state<Record<string,string>>({});let ticket=0;let plannedSignature=$state("");
-  let makeButton=$state<HTMLButtonElement>();let smokeStarted=false;let savedSignature=$state("");
+  let smokeStarted=false;let savedSignature=$state("");
   $effect(()=>{const ids=files.map((f:FileItem)=>f.id);untrack(()=>{order=[...order.filter(id=>ids.includes(id)),...ids.filter((id:string)=>!order.includes(id))];removed=removed.filter(id=>ids.includes(id));});});
   const ordered:FileItem[]=$derived(order.filter(id=>!removed.includes(id)).map(id=>files.find((f:FileItem)=>f.id===id)).filter((f):f is FileItem=>!!f));
   const items=$derived(ordered.map(f=>({id:f.id,rotate:rotations[f.id]??0})));
@@ -55,7 +56,7 @@
     void (async()=>{for(const id of ids){if(controller.signal.aborted)break;try{const src=await requestPreview(id,edge,controller.signal);if(src&&!controller.signal.aborted)previews={...previews,[id]:src};}catch{}}})();
     return()=>controller.abort();
   });
-  $effect(()=>{if(smoke&&valid&&!smokeStarted){smokeStarted=true;void tick().then(()=>makeButton?.click());}});
+  $effect(()=>{if(smoke&&valid&&!smokeStarted){smokeStarted=true;void tick().then(()=>make());}});
   function move(id:string,offset:number){if(busy)return;const list=[...order],index=list.indexOf(id),next=index+offset;if(next<0||next>=list.length)return;[list[index],list[next]]=[list[next],list[index]];order=list;status="Image order updated.";}
   function drop(id:string){if(!dragged||busy)return;const list=order.filter(x=>x!==dragged),target=list.indexOf(id);list.splice(target,0,dragged);order=list;dragged=null;status="Image order updated.";}
   function resetSettings(){paper="a4";orientation="auto";margin=10;fit="fit";columns=1;rows=1;gap=5;customWidth=210;customHeight=297;dpi=96;alignment="center";background="#ffffff";separate=false;lossy=false;quality=85;pageNumbers=false;title="";author="";mode=startDestination();directory=outputDefault.folder??directory;}
@@ -115,13 +116,10 @@
       {#if mode==="folder"}<button class="crop-reset" onclick={folder}>{directory?`Change ${directory.name}`:"Choose output folder"}</button>{/if}
       <p class="help">Originals and existing files are never replaced. Source EXIF/GPS data is omitted. SVG text uses Filewirl Sans; outline text before import to keep exact lettering.</p>
     </fieldset>
-      {#if !formValid}<p class="error" role="alert">Enter valid page dimensions, spacing and quality values.</p>{/if}
-      {#if layoutError}<p class="error" role="alert">{layoutError}</p>{/if}
-      <button class="run" bind:this={makeButton} disabled={!valid||busy} onclick={make}>{busy?"Creating PDF…":separate?"Create individual PDFs":"Create PDF"}</button>
-      {#if busy}<button class="cancel" onclick={cancel}>Cancel operation</button>{/if}
       {#if saved}<div class="pdf-saved"><strong>{saved.name}</strong>{#if savedSignature!==signature}<p>Saved with earlier settings. Create another PDF to apply your changes.</p>{/if}<p>{saved.pages} page{saved.pages===1?"":"s"} · {formatBytes(saved.bytes)} · {saved.files} PDF{saved.files===1?"":"s"}</p><button onclick={()=>access("open_result")}>{saved.directory?"Open folder":"Open PDF"}</button><button onclick={()=>access("reveal_result")}>Show in folder</button></div>{/if}
     </section>
   </div>
+  <ToolActionBar primaryLabel={separate ? "Create individual PDFs" : "Create PDF"} primaryDisabled={!valid} {busy} count={ordered.length} outputSummary={`${separate ? "Individual PDFs" : "One PDF"} · ${mode === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Enter valid page dimensions, spacing and quality values." : layoutError || error} progress={completed} progressMax={total} progressLabel="Images prepared" onprimary={make} oncancel={cancel} cancelAriaLabel="Cancel operation" />
 {/if}
 {#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}<p class="pdf-status" role="status" aria-live="polite">{status}</p>
 {#if busy&&["reading","encoding"].includes(stage)&&total>0}<progress class="pdf-progress" value={completed} max={total} aria-label="Images prepared"></progress>{/if}

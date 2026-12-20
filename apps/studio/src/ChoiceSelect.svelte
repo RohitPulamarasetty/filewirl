@@ -51,7 +51,7 @@
   let search = $state<HTMLInputElement>();
   let open = $state(false),
     query = $state(""),
-    active = $state(0),
+    active = $state(-1),
     left = $state(0),
     top = $state(0),
     width = $state(160),
@@ -89,10 +89,8 @@
     const placeBelow = below >= 250 || below >= above;
     height = Math.max(80, Math.min(320, placeBelow ? below : above));
     top = placeBelow ? box.bottom + 6 : Math.max(12, box.top - height - 6);
-    active = Math.max(
-      0,
-      options.findIndex((o) => o.value === value),
-    );
+    const current = options.findIndex((option) => option.value === value && !option.disabled);
+    active = current >= 0 ? current : options.findIndex((option) => !option.disabled);
     open = true;
     await tick();
     if (searchable) search?.focus();
@@ -100,7 +98,7 @@
   }
   function close() {
     open = false;
-    trigger?.focus();
+    trigger?.focus({ preventScroll: true });
   }
   function choose(option: Option) {
     if (option.disabled) return;
@@ -116,11 +114,15 @@
     );
   }
   function move(step: number) {
+    const start = active >= 0 && active < visible.length ? active : step > 0 ? -1 : 0;
     for (let i = 0; i < visible.length; i++) {
-      active = (active + step + visible.length) % visible.length;
-      if (!visible[active].disabled) break;
+      const next = (start + step * (i + 1) + visible.length) % visible.length;
+      if (!visible[next].disabled) {
+        active = next;
+        scrollActive();
+        break;
+      }
     }
-    scrollActive();
   }
   let typed = "",
     timer: ReturnType<typeof setTimeout>;
@@ -138,9 +140,12 @@
       ].includes(e.key)
     ) {
       if (e.key === "Tab") {
-        open = false;
+        // The search field is portalled. Tab must continue from the trigger's
+        // position in the form, even when the search field has focus.
+        if (open) close();
         return;
       }
+      if (e.key === "Escape" && !open) return;
       if (e.key === " " && e.target === search) return;
       e.preventDefault();
       e.stopPropagation();
@@ -155,11 +160,11 @@
       if (e.key === "ArrowDown") move(1);
       else if (e.key === "ArrowUp") move(-1);
       else if (e.key === "Home") {
-        active = 0;
+        active = visible.findIndex((option) => !option.disabled);
         scrollActive();
       } else if (e.key === "End") {
-        active = visible.length - 1;
-        scrollActive();
+        active = -1;
+        move(-1);
       } else if (visible[active]) choose(visible[active]);
     } else if (
       e.key.length === 1 &&
@@ -181,9 +186,16 @@
       }
     }
   }
-  onMount(() => {
+  onMount(() => () => clearTimeout(timer));
+
+  $effect(() => {
+    if (!open) return;
+    if (disabled) {
+      open = false;
+      return;
+    }
     const outside = (e: PointerEvent) => {
-      if (open && !inside(e.target)) open = false;
+      if (!inside(e.target)) open = false;
     };
     // WebKit also fires resize without the window changing size (for example when
     // a scrollbar appears); closing then would drop the list under the pointer.
@@ -194,7 +206,7 @@
     // it, it would be left floating over the wrong place, so it closes, as a
     // native menu does. Scrolling the list itself is fine.
     const scrolled = (e: Event) => {
-      if (!open || inside(e.target)) return;
+      if (inside(e.target)) return;
       // Only when the control itself has moved: a scroll that leaves it in place
       // (such as the browser revealing the highlighted option) changes nothing.
       const r = trigger.getBoundingClientRect();
@@ -207,7 +219,6 @@
       window.removeEventListener("pointerdown", outside);
       window.removeEventListener("resize", resize);
       window.removeEventListener("scroll", scrolled, true);
-      clearTimeout(timer);
     };
   });
 </script>
@@ -222,7 +233,7 @@
     aria-haspopup="listbox"
     aria-expanded={open}
     aria-controls={`${id}-options`}
-    aria-activedescendant={open && !searchable && visible.length
+    aria-activedescendant={open && !searchable && visible[active]
       ? `${id}-${active}`
       : undefined}
     {disabled}
@@ -250,13 +261,16 @@
           bind:this={search}
           type="search"
           aria-label={`Search ${label.toLowerCase()}`}
-          bind:value={query}
-          oninput={() => (active = 0)}
+          value={query}
+          oninput={(event) => {
+            query = event.currentTarget.value;
+            active = visible.findIndex((option) => !option.disabled);
+          }}
           onkeydown={keys}
           role="combobox"
           aria-expanded="true"
           aria-controls={`${id}-options`}
-          aria-activedescendant={visible.length ? `${id}-${active}` : undefined}
+          aria-activedescendant={visible[active] ? `${id}-${active}` : undefined}
           placeholder="Find an option…"
         />{/if}
       <div id={`${id}-options`} role="listbox" aria-label={label}>
@@ -273,7 +287,7 @@
                 aria-selected={value === option.value}
                 aria-disabled={option.disabled ?? false}
                 class:highlighted={index === active}
-                onpointermove={() => (active = index)}
+                onpointermove={() => { if (!option.disabled) active = index; }}
               >
                 <span class="choice-text"
                   ><span>{option.label}</span>{#if option.description}<small

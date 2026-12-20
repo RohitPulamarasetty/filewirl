@@ -115,12 +115,14 @@ async function payloads() {
   // Presses the run button and records the call it makes.
   const run = async (name, command, confirm, files) => {
     const before = await count();
-    await settings().locator("button.run").click();
+    const action = page.locator(".files-tools:visible .tool-action-bar button.primary");
+    if (await action.count()) await action.click();
+    else await page.locator(".pdf-tool-view:visible .tool-action-bar button.primary").click();
     if (confirm) await page.getByRole("button", { name: confirm, exact: true }).click();
     await page.waitForFunction(([n, c]) => window.__calls.length > n && window.__calls.at(-1).command === c, [before, command]);
     const call = await page.evaluate(() => window.__calls.at(-1));
     recorded.push({ name, ...call, ...(files && { files }) });
-    await page.waitForFunction(() => ![...document.querySelectorAll("button.run")].some((b) => b.offsetParent && b.textContent.includes("Working")));
+    await page.waitForFunction(() => ![...document.querySelectorAll("button.run, .tool-action-bar button.primary")].some((b) => b.offsetParent && b.textContent.includes("Working")));
   };
   const took = async (name, work) => {
     const before = await count();
@@ -318,7 +320,7 @@ async function payloads() {
     const clear = page.locator(".selection-bar:visible").getByRole("button", { name: "Clear" });
     if (await clear.count()) await clear.click();
     await page.getByRole("button", { name: /^(Choose files|Use a list of lines)$/ }).click();
-    await files().locator("button.run").waitFor();
+    await page.locator(".files-tools:visible .tool-action-bar button.primary").waitFor();
   };
   let chosen;
   const pick = async (title, ...formats) => {
@@ -443,7 +445,7 @@ try {
     await page.goto(`http://127.0.0.1:${server.address().port}`);
     await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
     const settings = () => page.locator(".pdf-settings:visible");
-    const run = () => settings().locator("button.run");
+    const run = () => page.locator(".pdf-tool-view:visible .tool-action-bar button.primary");
     const open = async (title) => {
       await page.keyboard.press("Control+k");
       await page.getByRole("combobox", { name: "Find the right tool" }).last().fill(title);
@@ -587,7 +589,7 @@ try {
       await page.getByRole("button", { name: "Choose files" }).click();
     };
     const save = async () => {
-      await files().locator("button.run").click();
+      await page.locator(".files-tools:visible .tool-action-bar button.primary").click();
       await page.waitForFunction(() => window.__calls.at(-1)?.command === "run_file_tool");
       return (await last()).args;
     };

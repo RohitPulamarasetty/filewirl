@@ -14,6 +14,7 @@
   import Stepper from "./controls/Stepper.svelte";
   import ColorField from "./controls/ColorField.svelte";
   import { requestPreview } from "./previewClient";
+  import ToolActionBar from "./ToolActionBar.svelte";
   import { tileSpan } from "./split";
 
   type FileItem = { id: string; name: string; info: { width: number; height: number; editable: boolean; format: string; bytes?: number } };
@@ -242,12 +243,6 @@
         </details>
       </fieldset>
 
-      {#if !formValid}<p class="error" role="alert">Check the column, row, tile size and folder name values.</p>{/if}
-      <button class="run" disabled={!ready || busy} onclick={split}>{busy ? "Splitting…" : plan ? `Split into ${plan.tiles.length} tiles` : "Split image"}</button>
-      {#if busy}
-        <button class="cancel" onclick={cancel}>Cancel</button>
-        {#if total}<progress value={completed} max={total} aria-label="Tiles saved"></progress>{/if}
-      {/if}
       {#if saved}
         <div class="combine-saved" role="group" aria-label="Saved tiles">
           <strong>{saved.name}</strong>
@@ -259,6 +254,7 @@
       <p class="help">The original is never changed and existing files are never replaced. Metadata such as GPS location is not copied.</p>
     </section>
   </div>
+  <ToolActionBar primaryLabel={plan ? `Split into ${plan.tiles.length} tiles` : "Split image"} primaryDisabled={!ready} {busy} count={1} outputSummary={`${format.toUpperCase()} · ${saveTo === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Check the column, row, tile size and folder name values." : error} progress={completed} progressMax={total} progressLabel="Tiles saved" onprimary={split} oncancel={cancel} />
 {/if}
 {#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}
 <p class="sr-only" role="status" aria-live="polite">{status}</p>

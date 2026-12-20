@@ -21,6 +21,7 @@
   import TextPreview from "./TextPreview.svelte";
   import DocumentPreview from "./DocumentPreview.svelte";
   import ArchiveTree from "./ArchiveTree.svelte";
+  import ToolActionBar from "./ToolActionBar.svelte";
   import registry from "./toolRegistry.json";
   import { formatBytes } from "./pdfPages";
   import { type FileFamily, extensionsFor, familyForReport, formatLabel, parseTime } from "./files";
@@ -94,6 +95,7 @@
   let total = $state(0);
   let saved = $state<FileSaved | null>(null);
   let savedCard = $state<HTMLElement | null>(null);
+  let filesExpanded = $state(false);
   let drops: Channel<DropUpdate> | undefined;
 
   // Settings ------------------------------------------------------------------------
@@ -320,6 +322,7 @@
     "file-report": "csv",
     "file-hashes": "sha256",
   };
+  const pureConverters = ["document-convert", "sheet-convert", "data-convert", "archive-convert", "subtitle-convert"];
   // Each tool opens with its own sensible format.
   $effect(() => {
     const id = tool;
@@ -334,6 +337,14 @@
       const fallbacks = id.startsWith("audio") || id === "video-audio" ? ["mp3", "opus", "flac", "wav"] : id.startsWith("video") ? ["webm", "mkv"] : [];
       to = [defaults[id], ...fallbacks].find((f) => f && list.includes(f)) ?? list[0];
     }
+  });
+  // Pick an actual conversion when all selected sources share a format.
+  $effect(() => {
+    if (!pureConverters.includes(tool) || toTouched || !files.length || !targets.length) return;
+    const source = files[0].report.format;
+    if (!files.every((file) => file.report.format === source) || to !== source) return;
+    const alternate = targets.find((format) => format !== source);
+    if (alternate) to = alternate;
   });
   // Added audio keeps the video's own container when it can be written.
   $effect(() => {
@@ -507,6 +518,8 @@
   const problem = $derived.by(() => {
     if (!current) return "Choose a tool.";
     if (!files.length && !(typedCodes && qrText.trim())) return "Choose files to start.";
+    if (pureConverters.includes(tool) && files.length && files.every((file) => file.report.format === to))
+      return `Choose a different output format to convert ${files.length === 1 ? "this file" : "these files"}.`;
     if (["csv-merge", "sheet-merge", "document-merge", "audio-merge", "video-merge", "file-join"].includes(tool) && files.length < 2)
       return "Add at least two files to combine.";
     if (tool === "duplicates" && files.length < 2) return "Add at least two files, or a folder, to look for duplicates.";
@@ -893,7 +906,9 @@
     const slides = arriving && family.id === "documents" && files.length > 0 && files.every((f) => familyForReport(f.report.family).id === "presentations");
     arriving = false;
     // A tool that reads any file stays where it was opened.
-    if (slides || (family.id !== "utilities" && !(current && readsAll) && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id || current?.input_formats.includes(f.report.format)))) {
+    if (slides || (family.id !== "utilities" && !(current && readsAll) && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id
+      || (family.id === "video" && ["srt", "vtt", "ass", "ssa"].includes(f.report.format))
+      || current?.input_formats.includes(f.report.format)))) {
       onfamily?.(familyForReport(files[0].report.family));
     }
   }
@@ -1354,10 +1369,25 @@
       {/snippet}
     </DropStart>
   {:else}
-    <div class="pdf-tools files-tools" class:hovering={dropHover}>
+    <div class="pdf-tools files-tools" class:with-preview={browsable || mediaFile || textFile || previewTools.includes(tool)} class:hovering={dropHover}>
       {#if dropHover}<div class="pdf-drop-veil" aria-hidden="true"><span>Drop to add {dropHover > 1 ? `${dropHover} files` : "the file"}</span></div>{/if}
-      <section class="pdf-documents files-list" aria-label="Chosen files">
-        <div class="section-title">Files · {files.length}</div>
+      <section class="pdf-documents files-list" class:expanded={filesExpanded} aria-label="Chosen files">
+        <div class="files-dock-head">
+          <div><strong>Input files</strong><span>{plural(files.length, "file")}</span></div>
+          <div class="files-dock-actions">
+            <button type="button" class="text-link" onclick={() => (filesExpanded = !filesExpanded)} aria-expanded={filesExpanded} aria-controls="files-management">{filesExpanded ? "Hide files" : `Manage files (${files.length})`}</button>
+            <button type="button" class="text-link" onclick={() => choose(true)} disabled={busy || choosing}>Add</button>
+          </div>
+        </div>
+        {#if !filesExpanded}
+          <div class="files-compact" aria-label="Current files">
+            {#each files.slice(0, 2) as file (file.id)}
+              <span class="file-chip" title={file.name}><b>{file.report.format.toUpperCase()}</b><span>{file.name}</span><small>{formatBytes(file.report.bytes)}</small></span>
+            {/each}
+            {#if files.length > 2}<span class="files-more">+{files.length - 2} more</span>{/if}
+          </div>
+        {/if}
+        <div id="files-management" hidden={!filesExpanded}>
         {#if ordered}<p class="help">{tool === "video-add-audio" ? "One video and one audio file." : "Combined from top to bottom."}</p>{/if}
         <ul>
           {#each files as file, i (file.id)}
@@ -1385,6 +1415,10 @@
             </li>
           {/each}
         </ul>
+        </div>
+      </section>
+      {#if browsable || mediaFile || textFile || previewTools.includes(tool)}
+        <section class="files-preview" aria-label="File preview">
         {#if browsable}
           <div class="table-preview">
             <div class="section-title">Contents</div>
@@ -1459,7 +1493,8 @@
             {/if}
           </div>
         {/if}
-      </section>
+        </section>
+      {/if}
 
       <section class="pdf-settings" aria-label="Settings">
         <div class="settings-head">
@@ -1843,12 +1878,6 @@
             </Advanced>
           {/if}
         </fieldset>
-        <div class="run-bar">
-          {#if problem && files.length}<p class="help pdf-problem" id="files-problem">{problem}</p>{/if}
-          <button class="run" disabled={!!problem || busy} onclick={confirmRun}>{busy ? "Working…" : runLabel}</button>
-          {#if busy}<button class="cancel" onclick={cancel}>Cancel</button>{/if}
-          {#if busy && total > 1}<progress value={completed} max={total} aria-label="Progress"></progress>{#if stage === "encoding" && previewKinds.includes(tool) && total === 1000}<span class="help">{Math.floor(completed / 10)}%</span>{/if}{/if}
-        </div>
         {#if saved}
           <div class="pdf-saved" bind:this={savedCard}>
             <strong>{saved.outputs.length === 1 ? saved.outputs[0].name : `${saved.outputs.length} results`}</strong>
@@ -1879,6 +1908,7 @@
           </div>
         {/if}
       </section>
+      <ToolActionBar primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={files.length} outputSummary={to ? `Output · ${formatLabel(to)}` : ""} {status} problem={files.length ? problem : ""} progress={completed} progressMax={busy && total > 1 ? total : 0} progressLabel={stage === "encoding" && previewKinds.includes(tool) && total === 1000 ? `${Math.floor(completed / 10)}%` : ""} onprimary={confirmRun} oncancel={cancel} />
     </div>
   {/if}
 {/if}
@@ -1886,4 +1916,23 @@
 
 <style>
   .set-aside { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 0 30px 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; color: var(--muted); }
+  .pdf-tools.files-tools, .pdf-tools.files-tools.with-preview { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); grid-template-rows: auto minmax(0, 1fr) auto; min-height: max(480px, calc(100dvh - 156px)); align-items: stretch; }
+  .files-list { grid-column: 1 / -1; padding: 12px 16px; max-height: none; overflow: visible; }
+  .files-list.expanded { max-height: min(42vh, 390px); overflow: auto; }
+  .files-dock-head, .files-dock-head > div { display: flex; align-items: center; gap: 10px; }
+  .files-dock-head { justify-content: space-between; min-width: 0; }
+  .files-dock-head strong { font-size: var(--t-sm); }
+  .files-dock-head span { color: var(--muted); font-size: var(--t-sm); }
+  .files-dock-actions { flex: none; }
+  .files-compact { display: flex; gap: 8px; align-items: center; min-width: 0; padding-top: 10px; overflow: hidden; }
+  .file-chip { display: flex; gap: 8px; align-items: center; min-width: 0; max-width: 44%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; font-size: var(--t-sm); }
+  .file-chip b { flex: none; color: var(--accent); font-size: var(--t-xs); }
+  .file-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-chip small, .files-more { flex: none; color: var(--muted); white-space: nowrap; font-size: var(--t-xs); }
+  .files-preview { grid-column: 1; min-width: 0; }
+  .pdf-settings { grid-column: 2; min-width: 0; }
+  .pdf-tools.files-tools:not(.with-preview) .pdf-settings { grid-column: 1 / -1; justify-self: center; width: min(100%, 720px); }
+  .pdf-tools.files-tools.with-preview > :is(.files-preview, .pdf-settings) { max-height: none; overflow: auto; }
+  :global(.files-tools > .tool-action-bar) { grid-column: 1 / -1; }
+  @media (max-width: 760px) { .pdf-tools.files-tools, .pdf-tools.files-tools.with-preview { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto; min-height: 0; } .files-preview, .pdf-settings { grid-column: 1; } .file-chip { max-width: 65%; } .file-chip:nth-child(2) { display: none; } }
 </style>

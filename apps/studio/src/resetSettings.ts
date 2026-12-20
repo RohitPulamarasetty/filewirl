@@ -12,6 +12,8 @@ export const SETTING_KEYS = [
   "filewirl-nav-width",
   "filewirl-file-width",
   "filewirl-settings-width",
+  "filewirl-pdf-files-width",
+  "filewirl-pdf-settings-width",
   "filewirl-combine-settings",
   "filewirl-split-settings",
   "filewirl-recent-formats",

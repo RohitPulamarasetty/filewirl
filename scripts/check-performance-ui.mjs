@@ -38,6 +38,8 @@ async function open(browser, { saved = "automatic", cpus = 8, memory = 16 * 1024
     const view = () => ({ mode, workers: mode === "resource-saver" ? 1 : Math.min(cpus, 4), preview_edge: mode === "resource-saver" ? 1024 : 2048, cpus, total_memory: memory, available_memory: memory / 2 });
     window.__calls = [];
     let folder = null;
+    let historyEnabled = true;
+    let notifications = { completed: true, batch: true, failed: true, update: true };
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: "studio" }, currentWebview: { label: "studio" } },
       transformCallback: () => 1,
@@ -55,9 +57,20 @@ async function open(browser, { saved = "automatic", cpus = 8, memory = 16 * 1024
         if (command === "default_folder_choose") return { folder: (folder = { id: "f1", name: "Results" }), missing: null };
         if (command === "default_folder_clear") folder = null;
         if (command === "temporary_clear") return { items: 2, bytes: 3_000_000 };
+        if (command === "notification_get") return { supported: true, preferences: notifications };
+        if (command === "notification_set") {
+          if (!args.preferences.completed) await new Promise((resolve) => { window.__finishNotification = resolve; });
+          if (window.__rejectSetting) throw "Notifications could not be saved.";
+          notifications = args.preferences;
+          return;
+        }
         if (command === "selection") return { files: [], smoke: false, checksum: false, host_settings: true };
         if (command === "pdf_selection") return [];
-        if (command === "history_list") return { enabled: true, retention_days: 30, available: true, entries: [] };
+        if (command === "history_list") return { enabled: historyEnabled, retention_days: 30, available: true, entries: [] };
+        if (command === "history_configure") {
+          if (window.__rejectSetting) throw "History could not be saved.";
+          historyEnabled = args.enabled;
+        }
         return null;
       },
     };
@@ -154,6 +167,30 @@ try {
     await sent;
     assert.equal(await page.evaluate(() => localStorage.getItem("filewirl-theme")), null);
     assert.equal(await page.evaluate(() => localStorage.getItem("filewirl-favourite-tools")), '["convert"]');
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  {
+    const { page, context, errors } = await open(browser);
+    const completed = page.getByRole("checkbox", { name: "Processing completed" });
+    const batch = page.getByRole("checkbox", { name: "Batch completed" });
+    await completed.click();
+    await page.waitForFunction(() => !!window.__finishNotification);
+    await batch.waitFor();
+    assert.equal(await batch.isDisabled(), true, "A pending save cannot overwrite other notification choices");
+    await page.evaluate(() => window.__finishNotification());
+    await batch.and(page.locator(":enabled")).waitFor();
+    assert.equal(await completed.isChecked(), false);
+
+    await page.evaluate(() => { window.__rejectSetting = true; });
+    await completed.click();
+    await page.getByRole("alert").getByText("Notifications could not be saved.").waitFor();
+    assert.equal(await completed.isChecked(), false);
+    const history = page.getByRole("checkbox", { name: "Keep", exact: true });
+    await history.click();
+    await page.getByRole("alert").getByText("History could not be saved.").waitFor();
+    assert.equal(await history.isChecked(), true);
     assert.deepEqual(errors, []);
     await context.close();
   }

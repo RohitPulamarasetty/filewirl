@@ -473,6 +473,52 @@ def wirl():
     check("wirl", work, ["--wirl", folder / "photo.png"])
 
 
+def wirl_handoff():
+    with tempfile.TemporaryDirectory(prefix="filewirl-handoff-") as temporary:
+        folder = Path(temporary)
+        report = folder / "Quarterly report.pdf"
+        photo = folder / "Second file.png"
+        pdf(report)
+        png(photo)
+        originals = {path: path.read_bytes() for path in folder.iterdir()}
+
+        def work(window, mixed):
+            end = time.time() + 45
+            while not window.switch_to_window_with("More tools"):
+                if time.time() > end:
+                    raise RuntimeError("the Wirl menu never appeared")
+                time.sleep(1)
+            window.keys("6")
+            heading = "Opened files" if mixed else "PDF tools"
+            end = time.time() + 45
+            while not window.switch_to_window_with(heading):
+                if time.time() > end:
+                    raise RuntimeError(f"Studio never opened {heading}")
+                time.sleep(1)
+            window.watch_errors()
+            window.until(heading, VISIBLE_H1.replace("return ", "return (") + f") === {json.dumps(heading)}")
+            if mixed:
+                window.until("both file groups", """return [...document.querySelectorAll('.opened-file-group li')]
+                    .map(row => row.textContent.trim()).join('|') === 'Quarterly report.pdf|Second file.png'""")
+                window.js("""[...document.querySelectorAll('.opened-file-group button')]
+                    .find(b => b.textContent.trim() === 'View PDF tools').setAttribute('data-handoff-pdf', '')""")
+                window.click("button[data-handoff-pdf]")
+            window.until("the selected PDF", """return document.querySelector('[aria-label="Selected PDFs"]')
+                ?.textContent.includes('Quarterly report.pdf')""")
+            window.click('.catalog-open[aria-label="Split PDF"]')
+            window.until("Split PDF with existing input", """return [...document.querySelectorAll('h1')]
+                .some(h => h.offsetParent && h.textContent.trim() === 'Split PDF')
+                && [...document.querySelectorAll('.pdf-tool-view')]
+                    .some(e => e.offsetParent && e.textContent.includes('Quarterly report.pdf'))""")
+            if set(folder.iterdir()) != set(originals) or any(path.read_bytes() != body for path, body in originals.items()):
+                raise RuntimeError("opening a tool wrote or modified files")
+            if window.errors():
+                raise RuntimeError("script errors during the handoff")
+
+        check("wirl-pdf-category", lambda window: work(window, False), ["--wirl", report])
+        check("wirl-mixed-category", lambda window: work(window, True), ["--wirl", report, photo])
+
+
 def webview_debugging(on):
     """WebView2 ignores per-user overrides in elevated processes, as CI's are."""
     import winreg
@@ -508,6 +554,7 @@ try:
     for tool, names, steps, suffix, verify in new_tools.JOBS:
         job(tool, names, suffix, name=f"new-{tool}", prepare=steps, verify=verify)
     wirl()
+    wirl_handoff()
 finally:
     if driver:
         driver.terminate()

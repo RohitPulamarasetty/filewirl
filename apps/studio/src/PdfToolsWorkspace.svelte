@@ -18,6 +18,7 @@
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { onMount, tick, untrack } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
+  import ToolActionBar from "./ToolActionBar.svelte";
   import PdfStampPreview from "./PdfStampPreview.svelte";
   import PdfEditor from "./PdfEditor.svelte";
   import {
@@ -37,15 +38,18 @@
     type PdfPage,
     type PdfRun,
     compressionLevels,
+    copyPage,
     formatBytes,
     moveKeys,
     pagesIn,
     pagesOf,
     paperName,
     parseRanges,
+    positionsOf,
     rangeKeys,
     shown,
     splitParts,
+    syncBoard,
     toRuns,
   } from "./pdfPages";
 
@@ -80,6 +84,8 @@
   let {
     mode,
     active: shown_ = true,
+    browsing = false,
+    catalogSelection = $bindable({ names: [], problems: [], status: "" }),
     busy = $bindable(false),
     onsaved,
     pages,
@@ -91,6 +97,8 @@
     /** Pages understood from search (“delete pages 2 to 5”). Selected for review; nothing is removed. */
     pages?: string;
     active?: boolean;
+    browsing?: boolean;
+    catalogSelection?: { names: string[]; problems: string[]; status: string };
     busy?: boolean;
     onsaved?: (record: PdfSaveRecord) => void;
   } = $props();
@@ -112,6 +120,7 @@
   let activeId = $state("");
   let docPages = $state<PdfPage[]>([]);
   let selected = $state<string[]>([]);
+  const selectedKeys = $derived(new Set(selected));
   let anchor = $state("");
   let mergeOrder = $state<string[]>([]);
   let locked = $state<{ id: string; name: string; password: string; error: string; opening: boolean }[]>([]);
@@ -130,6 +139,13 @@
     { value: 300, label: "High", note: "300 ppi · sharp enough to print" },
   ];
   let pickText = $state("");
+  let pickError = $state("");
+  let filesOpen = $state(false);
+  let settingsOpen = $state(true);
+  const thumbnailSizes = [96, 128, 168] as const;
+  let thumbnailSize = $state(1);
+  let viewportWidth = $state(window.innerWidth);
+  const thumbnailBox = $derived(Math.round(thumbnailSizes[thumbnailSize] * Math.max(1, Math.min(1.75, viewportWidth / 1440))));
   let metadata = $state<"keep" | "remove" | "set">("keep");
   let details = $state({ title: "", author: "", subject: "", keywords: "" });
   let compress = $state(true);
@@ -191,6 +207,14 @@
   let error = $state("");
   let notices = $state<string[]>([]);
   let status = $state("");
+  $effect(() => {
+    if (!browsing) return;
+    catalogSelection = {
+      names: [...documents.map((doc) => doc.name), ...locked.map((doc) => doc.name)],
+      problems: [...(error ? [error] : []), ...notices],
+      status: choosing ? status : "",
+    };
+  });
   let stage = $state("");
   let completed = $state(0);
   let total = $state(0);
@@ -221,30 +245,32 @@
           for (const key of [...wanted]) if (key.startsWith(`${doc}:`)) wanted.delete(key);
           continue;
         }
+        if (preview?.loading) {
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          continue;
+        }
         const pages = [...wanted]
           .filter((k) => k.startsWith(`${doc}:`))
           .slice(0, 8)
           .map((k) => Number(k.slice(doc.length + 1)));
         try {
           const drawn = await invoke<Picture[]>("pdf_pages", { id: doc, pages, maxEdge: 240 });
-          const next = { ...pictures };
-          for (const p of drawn) {
-            next[pictureKey(doc, p.page)] = p.picture;
-            wanted.delete(pictureKey(doc, p.page));
+          const returned = new Map(drawn.map((p) => [p.page, p.picture]));
+          for (const page of pages) {
+            if (!returned.has(page) && returned.size) continue;
+            const key = pictureKey(doc, page);
+            if (documents.some((d) => d.id === doc)) pictures[key] = returned.get(page) ?? "";
+            wanted.delete(key);
           }
-          if (!drawn.length) for (const p of pages) wanted.delete(pictureKey(doc, p));
-          pictures = next;
         } catch (e) {
           if (String(e).includes("still drawing")) {
             await new Promise((r) => setTimeout(r, 150));
             continue;
           }
-          const next = { ...pictures };
           for (const p of pages) {
-            next[pictureKey(doc, p)] = "";
+            if (documents.some((d) => d.id === doc)) pictures[pictureKey(doc, p)] = "";
             wanted.delete(pictureKey(doc, p));
           }
-          pictures = next;
         }
       }
     } finally {
@@ -279,18 +305,22 @@
 
   // Documents -------------------------------------------------------------------
   function sync(next: PdfDocument[]) {
-    const ids = next.map((d) => d.id);
-    const known = new Set(board.map((p) => p.doc));
-    board = [
-      ...board.filter((p) => ids.includes(p.doc)),
-      ...next.filter((d) => !known.has(d.id)).flatMap(pagesOf),
-    ];
-    mergeOrder = [...mergeOrder.filter((id) => ids.includes(id)), ...ids.filter((id) => !mergeOrder.includes(id))];
-    selected = selected.filter((key) => board.some((p) => p.key === key) || docPages.some((p) => p.key === key));
+    const ids = new Set(next.map((d) => d.id));
+    const before = new Set(documents.map((d) => d.id));
+    const changed = ids.size !== before.size || [...ids].some((id) => !before.has(id));
+    if (changed) {
+      const nextBoard = syncBoard(board, documents, next);
+      if (mode === "pdf-organize") updateSelection(selected, anchor, nextBoard);
+      board = nextBoard;
+      for (const key of Object.keys(pictures)) {
+        if (!ids.has(key.slice(0, key.lastIndexOf(":")))) delete pictures[key];
+      }
+      past = [];
+      future = [];
+    }
+    mergeOrder = [...mergeOrder.filter((id) => ids.has(id)), ...[...ids].filter((id) => !before.has(id))];
     documents = next;
-    if (!ids.includes(activeId)) activeId = ids[ids.length - 1] ?? "";
-    past = [];
-    future = [];
+    if (!ids.has(activeId)) activeId = next.at(-1)?.id ?? "";
   }
   function accept(choice: Choice) {
     const before = new Set(documents.map((d) => d.id));
@@ -378,8 +408,7 @@
   });
   function resetDocument(doc: PdfDocument | undefined) {
     docPages = doc ? pagesOf(doc) : [];
-    selected = [];
-    pickText = "";
+    if (mode !== "pdf-organize") updateSelection([], "");
     rangeText = doc ? `1-${Math.min(doc.info.pages, 3)}` : "";
     if (doc && pages) {
       pickText = pages;
@@ -388,8 +417,10 @@
       // Select once the page board shows this document.
       void tick().then(() => { if (boardMode) selectPages(); });
     }
-    past = [];
-    future = [];
+    if (mode !== "pdf-organize") {
+      past = [];
+      future = [];
+    }
     if (doc) {
       details = {
         title: doc.info.title ?? "",
@@ -401,15 +432,21 @@
   }
   $effect(() => {
     metadata = mode === "pdf-properties" ? "set" : "keep";
+    untrack(() => {
+      past = [];
+      future = [];
+      docPages = current ? pagesOf(current) : [];
+      updateSelection([], "");
+    });
     compress = true;
     saved = null;
     error = "";
     notices = [];
     status = "";
-    preview = null;
+    untrack(closePreview);
   });
 
-  let drops: Channel<DropUpdate> | null = null;
+  let drops = $state.raw<Channel<DropUpdate> | null>(null);
   onMount(() => {
     // A handed or dropped PDF can arrive first; this older list must not wipe it.
     void invoke<PdfDocument[]>("pdf_selection").then((list) => { if (!documents.length) sync(list); }).catch(() => {});
@@ -431,14 +468,18 @@
       }
     };
     void invoke("subscribe_pdf_drop", { updates: drops }).catch(() => {});
+    const updateWidth = () => (viewportWidth = window.innerWidth);
+    window.addEventListener("resize", updateWidth);
     window.addEventListener("keydown", shortcut);
     return () => {
+      window.removeEventListener("resize", updateWidth);
       window.removeEventListener("keydown", shortcut);
+      cancelDrag();
       void invoke("enable_pdf_drop", { enabled: false }).catch(() => {});
     };
   });
   $effect(() => {
-    const enabled = shown_ && !busy && !choosing;
+    const enabled = (shown_ || browsing) && !busy && !choosing;
     if (!drops) return;
     void invoke("enable_pdf_drop", { enabled }).catch(() => {});
     if (!enabled) dropHover = 0;
@@ -483,7 +524,7 @@
   let confirmClear = $state(false);
   async function clearAll() {
     if (busy || choosing) return;
-    if (past.length && !saved && !confirmClear) {
+    if (boardMode && edited && !saved && !confirmClear) {
       confirmClear = true;
       status = "Your page changes aren't saved yet. Choose Discard and clear to drop them.";
       return;
@@ -502,11 +543,15 @@
     }
   }
   async function remove(id: string) {
+    if (busy || choosing) return;
+    choosing = true;
     try {
       sync(await invoke<PdfDocument[]>("remove_pdf", { id }));
       saved = null;
     } catch (e) {
       error = explain(e);
+    } finally {
+      choosing = false;
     }
   }
   async function folder() {
@@ -518,95 +563,123 @@
   }
 
   // Page board editing, with undo ------------------------------------------------
-  type Snapshot = { board: PdfPage[]; docPages: PdfPage[] };
+  type Snapshot = { pages: PdfPage[]; selected: string[]; anchor: string };
   let past = $state<Snapshot[]>([]);
   let future = $state<Snapshot[]>([]);
   const view = $derived(mode === "pdf-organize" ? board : docPages);
-  function setView(next: PdfPage[], message: string) {
-    past = [...past.slice(-99), { board, docPages }];
-    future = [];
+  const edited = $derived.by(() => {
+    if (mode !== "pdf-organize") return view.some((page) => page.rotate !== 0);
+    if (view.length !== documents.reduce((total, doc) => total + doc.info.pages, 0)) return true;
+    let index = 0;
+    for (const doc of documents) {
+      for (let page = 1; page <= doc.info.pages; page++, index++) {
+        const item = view[index];
+        if (item.doc !== doc.id || item.page !== page || item.rotate !== 0) return true;
+      }
+    }
+    return false;
+  });
+  const snapshot = (): Snapshot => ({ pages: view, selected, anchor });
+  function updateSelection(keys: string[], nextAnchor: string, pages = view) {
+    const available = new Set(pages.map((p) => p.key));
+    selected = keys.filter((key) => available.has(key));
+    anchor = available.has(nextAnchor) ? nextAnchor : "";
+    pickText = positionsOf(pages, new Set(selected));
+    pickError = "";
+    if (mode === "pdf-extract") saved = null;
+  }
+  function applyView(next: PdfPage[], keys: string[], nextAnchor: string, message: string) {
     if (mode === "pdf-organize") board = next;
     else docPages = next;
+    updateSelection(keys, nextAnchor, next);
     saved = null;
     status = message;
+  }
+  function setView(next: PdfPage[], message: string, keys = selected, nextAnchor = anchor) {
+    if (view.length === next.length && view.every((page, index) => page === next[index])) return;
+    past = [...past.slice(-99), snapshot()];
+    future = [];
+    applyView(next, keys, nextAnchor, message);
   }
   function undo() {
     const last = past.at(-1);
     if (!last) return;
-    future = [...future, { board, docPages }];
+    future = [...future, snapshot()];
     past = past.slice(0, -1);
-    ({ board, docPages } = last);
-    status = "Undone.";
+    applyView(last.pages, last.selected, last.anchor, "Undone.");
   }
   function redo() {
     const next = future.at(-1);
     if (!next) return;
-    past = [...past, { board, docPages }];
+    past = [...past, snapshot()];
     future = future.slice(0, -1);
-    ({ board, docPages } = next);
-    status = "Redone.";
+    applyView(next.pages, next.selected, next.anchor, "Redone.");
   }
   const targets = (key?: string) =>
-    key && !selected.includes(key) ? [key] : view.filter((p) => selected.includes(p.key)).map((p) => p.key);
+    key && !selectedKeys.has(key) ? [key] : selected;
   function turn(keys: string[], degrees: number) {
     if (!keys.length) return;
+    const turning = new Set(keys);
     setView(
-      view.map((p) => (keys.includes(p.key) ? { ...p, rotate: (p.rotate + degrees + 360) % 360 } : p)),
+      view.map((p) => (turning.has(p.key) ? { ...p, rotate: (p.rotate + degrees + 360) % 360 } : p)),
       `${plural(keys.length, "page")} rotated ${degrees > 0 ? "right" : "left"}.`,
     );
   }
   function discard(keys: string[]) {
     if (!keys.length || keys.length >= view.length) return;
-    setView(view.filter((p) => !keys.includes(p.key)), `${plural(keys.length, "page")} removed. Your original is unchanged.`);
-    selected = selected.filter((k) => !keys.includes(k));
+    const removed = new Set(keys);
+    setView(view.filter((p) => !removed.has(p.key)), `${plural(keys.length, "page")} removed.`);
   }
   function duplicate(keys: string[]) {
+    if (!keys.length || view.length + keys.length > 50000) return;
+    const copies = new Set(keys);
     const list: PdfPage[] = [];
-    let n = 0;
     for (const p of view) {
       list.push(p);
-      if (keys.includes(p.key)) list.push({ ...p, key: `${p.key}+${Date.now()}-${n++}` });
+      if (copies.has(p.key)) list.push(copyPage(p));
     }
     setView(list, `${plural(keys.length, "page")} duplicated.`);
   }
   function moveBy(keys: string[], offset: number) {
-    const first = view.findIndex((p) => keys.includes(p.key));
-    const rest = view.filter((p) => !keys.includes(p.key)).length;
+    const moving = new Set(keys);
+    const first = view.findIndex((p) => moving.has(p.key));
+    const rest = view.length - moving.size;
     const to = Math.max(0, Math.min(rest, first + offset));
     if (to === first) return;
     setView(moveKeys(view, keys, to), `Moved to position ${to + 1}.`);
   }
   function click(event: MouseEvent, key: string) {
+    if (event.detail > 1) return;
     if (suppressClick) {
       suppressClick = false;
       return;
     }
-    if (event.shiftKey && anchor) selected = [...new Set([...selected, ...rangeKeys(view, anchor, key)])];
-    else if (event.metaKey || event.ctrlKey || mode === "pdf-extract")
-      selected = selected.includes(key) ? selected.filter((k) => k !== key) : [...selected, key];
-    else selected = selected.length === 1 && selected[0] === key ? [] : [key];
-    anchor = key;
-    saved = null;
+    const add = event.metaKey || event.ctrlKey;
+    if (event.shiftKey && anchor) {
+      const range = rangeKeys(view, anchor, key);
+      updateSelection(add ? [...new Set([...selected, ...range])] : range, anchor);
+    } else if (add || mode === "pdf-extract") {
+      updateSelection(selectedKeys.has(key) ? selected.filter((k) => k !== key) : [...selected, key], key);
+    } else {
+      updateSelection(selected.length === 1 && selected[0] === key ? [] : [key], key);
+    }
   }
   function selectPages() {
     if (!current) return;
-    // Organise shows one combined board labelled “Page 1, Page 2…”, so numbers
-    // are positions there; single-document tools use the document's own pages.
-    const positions = mode === "pdf-organize";
-    const ranges = parseRanges(pickText, positions ? view.length : current.info.pages);
-    if (typeof ranges === "string") {
-      error = ranges;
+    if (!pickText.trim()) {
+      updateSelection([], "");
       return;
     }
-    const numbers = pagesIn(ranges);
-    selected = positions
-      ? view.filter((_, i) => numbers.includes(i + 1)).map((p) => p.key)
-      : view.filter((p) => p.doc === current.id && numbers.includes(p.page)).map((p) => p.key);
-    error = "";
+    const ranges = parseRanges(pickText, view.length);
+    if (typeof ranges === "string") {
+      pickError = ranges;
+      return;
+    }
+    const keys = pagesIn(ranges).map((position) => view[position - 1].key);
+    updateSelection(keys, keys[0]);
   }
   function resetBoard() {
-    setView(mode === "pdf-organize" ? documents.flatMap(pagesOf) : current ? pagesOf(current) : [], "Pages reset to the original order.");
-    selected = [];
+    setView(mode === "pdf-organize" ? documents.flatMap(pagesOf) : current ? pagesOf(current) : [], "Pages reset to the original order.", [], "");
   }
   function moveDocument(id: string, offset: number) {
     const list = [...mergeOrder];
@@ -621,72 +694,152 @@
 
   // Pointer reordering: works the same in every system webview -------------------
   let list = $state<HTMLElement | null>(null);
-  let drag = $state<{ keys: string[]; x: number; y: number; moving: boolean; at: number; key: string } | null>(null);
+  let drag = $state<{ keys: string[]; x: number; y: number; moving: boolean; at: number; pointer: number; clientX: number; clientY: number } | null>(null);
+  let dragFrame: number | null = null;
   let suppressClick = false;
   function pointerDown(event: PointerEvent, key: string) {
-    if (event.button !== 0 || busy || !boardMode || (event.target as Element).closest(".pdf-page-actions")) return;
-    drag = { keys: targets(key), x: event.clientX, y: event.clientY, moving: false, at: -1, key };
+    if (event.button !== 0 || !event.isPrimary || drag || busy || mode !== "pdf-organize" || !(event.target as Element).closest(".pdf-sheet")) return;
+    drag = { keys: targets(key), x: event.clientX, y: event.clientY, moving: false, at: -1, pointer: event.pointerId, clientX: event.clientX, clientY: event.clientY };
     window.addEventListener("pointermove", pointerMove);
-    window.addEventListener("pointerup", pointerUp, { once: true });
+    window.addEventListener("pointerup", pointerUp);
+    window.addEventListener("pointercancel", pointerCancel);
+    window.addEventListener("blur", cancelDrag);
   }
   function pointerMove(event: PointerEvent) {
-    if (!drag || !list) return;
+    if (!drag || !list || drag.pointer !== event.pointerId) return;
     if (!drag.moving && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
-    if (!drag.moving) drag.keys = targets(drag.key);
+    drag.clientX = event.clientX;
+    drag.clientY = event.clientY;
     drag.moving = true;
-    let best = { index: view.length, distance: Infinity };
-    list.querySelectorAll<HTMLElement>("[data-index]").forEach((card) => {
-      const r = card.getBoundingClientRect();
-      const d = Math.hypot(event.clientX - (r.left + r.width / 2), event.clientY - (r.top + r.height / 2));
-      if (d < best.distance) {
-        const index = Number(card.dataset.index);
-        best = { index: event.clientX > r.left + r.width / 2 ? index + 1 : index, distance: d };
-      }
-    });
-    drag.at = best.index;
+    updateDrop();
+    dragFrame ??= requestAnimationFrame(scrollWhileDragging);
   }
-  function pointerUp() {
-    window.removeEventListener("pointermove", pointerMove);
+  function updateDrop() {
+    if (!drag || !list) return;
+    const { clientX, clientY } = drag;
+    const area = list.getBoundingClientRect();
+    if (clientX < area.left || clientX > area.right || clientY < area.top || clientY > area.bottom) {
+      drag.at = -1;
+      return;
+    }
+    // Read card geometry rather than the element under the pointer: during a
+    // drag the lifted card and its controls can obscure the intended target.
+    const cards = [...list.querySelectorAll<HTMLElement>(".pdf-page-card[data-index]")];
+    const direct = cards.find((card) => {
+      const box = card.getBoundingClientRect();
+      return clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom;
+    });
+    const nearest = direct ?? cards.reduce<HTMLElement | null>((best, card) => {
+      const box = card.getBoundingClientRect();
+      const distance = Math.hypot(Math.max(box.left - clientX, 0, clientX - box.right), Math.max(box.top - clientY, 0, clientY - box.bottom));
+      if (!best) return card;
+      const old = best.getBoundingClientRect();
+      const oldDistance = Math.hypot(Math.max(old.left - clientX, 0, clientX - old.right), Math.max(old.top - clientY, 0, clientY - old.bottom));
+      return distance < oldDistance ? card : best;
+    }, null);
+    if (!nearest) { drag.at = -1; return; }
+    const box = nearest.getBoundingClientRect();
+    drag.at = Number(nearest.dataset.index) + Number(clientX >= box.left + box.width / 2);
+  }
+  function scrollWhileDragging() {
+    dragFrame = null;
+    if (!drag?.moving || !list) return;
+    const { left, right, top, bottom } = list.getBoundingClientRect();
+    const { clientX, clientY } = drag;
+    if (clientX >= left && clientX <= right && clientY >= top && clientY <= bottom) {
+      const edge = 28;
+      const speed = clientY < top + edge ? clientY - top - edge : clientY > bottom - edge ? clientY - bottom + edge : 0;
+      if (speed) {
+        list.scrollTop += speed;
+        updateDrop();
+      }
+    }
+    dragFrame = requestAnimationFrame(scrollWhileDragging);
+  }
+  function pointerUp(event: PointerEvent) {
+    if (drag?.pointer !== event.pointerId) return;
     if (drag?.moving && drag.at >= 0) {
       const keys = drag.keys;
-      const before = view.slice(0, drag.at).filter((p) => !keys.includes(p.key)).length;
+      const moving = new Set(keys);
+      const before = view.slice(0, drag.at).filter((p) => !moving.has(p.key)).length;
       suppressClick = true;
       setTimeout(() => (suppressClick = false), 0);
       if (mode === "pdf-organize") setView(moveKeys(view, keys, before), `${plural(keys.length, "page")} moved to position ${before + 1}.`);
     }
+    cancelDrag();
+  }
+  function pointerCancel(event: PointerEvent) {
+    if (drag?.pointer === event.pointerId) cancelDrag();
+  }
+  function cancelDrag() {
     drag = null;
+    if (dragFrame !== null) cancelAnimationFrame(dragFrame);
+    dragFrame = null;
+    window.removeEventListener("pointermove", pointerMove);
+    window.removeEventListener("pointerup", pointerUp);
+    window.removeEventListener("pointercancel", pointerCancel);
+    window.removeEventListener("blur", cancelDrag);
   }
 
   // Large page preview -------------------------------------------------------------
-  let preview = $state<{ index: number; picture: string; loading: boolean } | null>(null);
+  let preview = $state<{ key: string; picture: string; loading: boolean } | null>(null);
+  let previewRequest = 0;
+  let previewTrigger: HTMLElement | null = null;
+  const previewIndex = $derived(preview ? view.findIndex((page) => page.key === preview?.key) : -1);
+  const previewPage = $derived(view[previewIndex]);
+  function closePreview() {
+    previewRequest++;
+    preview = null;
+    const trigger = previewTrigger;
+    previewTrigger = null;
+    if (trigger) void tick().then(() => {
+      if (!preview && shown_ && trigger.isConnected) trigger.focus({ preventScroll: true });
+    });
+  }
+  function modal(node: HTMLDialogElement) {
+    node.showModal();
+    node.querySelector<HTMLButtonElement>(".pdf-lightbox-close")?.focus();
+    return { destroy: () => node.close() };
+  }
+  $effect(() => {
+    if (preview && (!previewPage || !shown_)) untrack(closePreview);
+  });
   async function open(index: number) {
     const page = view[index];
     if (!page) return;
-    preview = { index, picture: "", loading: true };
+    if (!preview && document.activeElement instanceof HTMLElement) previewTrigger = document.activeElement;
+    const request = ++previewRequest;
+    const fallback = pictures[pictureKey(page.doc, page.page)] ?? "";
+    preview = { key: page.key, picture: fallback, loading: true };
     const edge = Math.min(2048, Math.round(Math.min(window.innerHeight - 160, 1200) * (window.devicePixelRatio || 1)));
-    try {
-      const [drawn] = await invoke<Picture[]>("pdf_pages", { id: page.doc, pages: [page.page], maxEdge: Math.max(320, edge) });
-      if (preview?.index === index) preview = { index, picture: drawn?.picture ?? "", loading: false };
-    } catch {
-      if (preview?.index === index) preview = { index, picture: pictures[pictureKey(page.doc, page.page)] ?? "", loading: false };
+    while (previewRequest === request) {
+      try {
+        const [drawn] = await invoke<Picture[]>("pdf_pages", { id: page.doc, pages: [page.page], maxEdge: Math.max(320, edge) });
+        if (previewRequest === request) preview = { key: page.key, picture: drawn?.picture ?? fallback, loading: false };
+        return;
+      } catch (e) {
+        if (String(e).includes("still drawing")) {
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          continue;
+        }
+        if (previewRequest === request) preview = { key: page.key, picture: fallback, loading: false };
+        return;
+      }
     }
-    await tick();
-    document.querySelector<HTMLElement>(".pdf-lightbox-close")?.focus();
   }
-  const previewPage = $derived(preview ? view[preview.index] : undefined);
+  function previewKeys(event: KeyboardEvent) {
+    if (event.key === "ArrowRight" && previewIndex < view.length - 1) void open(previewIndex + 1);
+    else if (event.key === "ArrowLeft" && previewIndex > 0) void open(previewIndex - 1);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
 
   function shortcut(event: KeyboardEvent) {
-    if (!shown_ || busy) return;
+    if (!shown_ || busy || event.defaultPrevented || preview || !list || !(event.target instanceof Node) ||
+        (!list.contains(event.target) && !(event.target instanceof Element && event.target.closest(".pdf-board-toolbar")))) return;
     const field = (event.target as Element)?.closest?.("input, textarea, select, [contenteditable]");
     const command = event.metaKey || event.ctrlKey;
-    if (preview) {
-      if (event.key === "Escape") preview = null;
-      else if (event.key === "ArrowRight" && preview.index < view.length - 1) void open(preview.index + 1);
-      else if (event.key === "ArrowLeft" && preview.index > 0) void open(preview.index - 1);
-      else return;
-      event.preventDefault();
-      return;
-    }
     if (field || !boardMode) return;
     const key = event.key.toLowerCase();
     if (command && key === "z") {
@@ -698,12 +851,12 @@
       redo();
     } else if (command && key === "a") {
       event.preventDefault();
-      selected = view.map((p) => p.key);
+      updateSelection(view.map((p) => p.key), anchor);
     } else if ((event.key === "Delete" || event.key === "Backspace") && mode === "pdf-organize" && selected.length) {
       event.preventDefault();
       discard(selected);
     } else if (event.key === "Escape" && selected.length) {
-      selected = [];
+      updateSelection([], "");
     }
   }
 
@@ -724,7 +877,7 @@
       case "pdf-merge":
         return mergeOrder.flatMap((id) => whole(documents.find((d) => d.id === id)));
       case "pdf-extract":
-        return toRuns(docPages.filter((p) => selected.includes(p.key)));
+        return toRuns(docPages.filter((p) => selectedKeys.has(p.key)));
       case "pdf-rotate":
         return toRuns(docPages);
       default:
@@ -1013,6 +1166,7 @@
   </span>
 {/snippet}
 
+<div class="pdf-tool-view" data-board={shown_ && boardMode && !!documents.length}>
 <section class="heading">
   <div>
     <span class="heading-icon"><OperationIcon kind={tool?.icon ?? "pdf"} size={36} /></span>
@@ -1048,9 +1202,18 @@
     {#snippet actions()}<button class="choose" onclick={() => choose(false)} disabled={choosing}>{choosing ? "Reading…" : single ? "Choose PDF" : "Choose PDFs"}</button>{/snippet}
   </DropStart>
 {:else}
-  <div class="pdf-tools" class:single class:editing class:hovering={dropHover}>
+  <div class="pdf-tools" class:single class:editing class:hovering={dropHover} class:page-workspace={boardMode}
+    style:--pdf-paper={`${thumbnailBox}px`}>
     {#if dropHover}<div class="pdf-drop-veil" aria-hidden="true"><span>Drop to add {dropHover > 1 ? `${dropHover} files` : "the file"}</span></div>{/if}
-    <section class="pdf-documents" aria-label="Chosen PDFs">
+    <div class="pdf-file-context">
+      <div class="pdf-file-summary">
+        <span class="pdf-file-summary-count">{documents.length} {documents.length === 1 ? "PDF" : "PDFs"}</span>
+        <span class="pdf-file-summary-name" title={current?.name ?? documents[0]?.name}>{documents.length === 1 ? documents[0].name : `${documents[0].name} and ${documents.length - 1} more`}</span>
+        <span class="pdf-file-summary-pages">{plural(documents.reduce((sum, doc) => sum + doc.info.pages, 0), "page")}</span>
+      </div>
+      <button class="secondary pdf-files-toggle" aria-expanded={filesOpen} aria-controls="pdf-files-panel" onclick={() => (filesOpen = !filesOpen)}>{filesOpen ? "Close files" : `Files (${documents.length})`}</button>
+    </div>
+    <section id="pdf-files-panel" class="pdf-documents" aria-label="Chosen PDFs" hidden={!filesOpen}>
       <div class="section-title">{single ? "PDF" : `PDFs · ${documents.length}`}</div>
       {#if mode === "pdf-merge"}<p class="help">Combined from top to bottom.</p>{/if}
       <ul>
@@ -1058,9 +1221,9 @@
           <li class="pdf-document" class:current={single && doc.id === current?.id} style:--doc={hue(doc.id)}>
             {#if single && documents.length > 1}
               <button class="pdf-document-pick" aria-pressed={doc.id === current?.id} onclick={() => (activeId = doc.id)} disabled={busy}>
-                <span class="pdf-document-name">{doc.name}</span>
+                <span class="pdf-document-name" title={doc.name}>{doc.name}</span>
               </button>
-            {:else}<span class="pdf-document-name">{doc.name}</span>{/if}
+            {:else}<span class="pdf-document-name" title={doc.name}>{doc.name}</span>{/if}
             <small>
               {plural(doc.info.pages, "page")} · {formatBytes(doc.info.bytes)}{#if doc.info.protected} · <span class="pdf-badge">Unlocked</span>{/if}
             </small>
@@ -1069,7 +1232,7 @@
                 <button aria-label={`Move ${doc.name} earlier`} title="Move earlier" disabled={busy || i === 0} onclick={() => moveDocument(doc.id, -1)}>↑</button>
                 <button aria-label={`Move ${doc.name} later`} title="Move later" disabled={busy || i === mergeOrder.length - 1} onclick={() => moveDocument(doc.id, 1)}>↓</button>
               {/if}
-              <button aria-label={`Remove ${doc.name}`} title="Remove from this task" disabled={busy} onclick={() => remove(doc.id)}>×</button>
+              <button aria-label={`Remove ${doc.name}`} title="Remove from this task" disabled={busy || choosing} onclick={() => remove(doc.id)}>×</button>
             </div>
           </li>
         {/each}
@@ -1190,8 +1353,12 @@
           </div>
         {/if}
       {:else}
-        <div class="pdf-board-toolbar" role="toolbar" aria-label="Page tools">
-          <span>{plural(view.length, "page")}{selected.length ? ` · ${selected.length} selected` : ""}</span>
+        <div class="pdf-board-toolbar" role="group" aria-label="Page tools">
+          <div class="pdf-board-head">
+            <h2>{plural(view.length, "page")}<small>{selected.length ? ` · ${selected.length} selected` : ""}</small></h2>
+            <button aria-expanded={settingsOpen} aria-controls="pdf-settings-panel" onclick={() => (settingsOpen = !settingsOpen)}>Settings</button>
+          </div>
+          <div class="pdf-board-actions">
           <button onclick={undo} disabled={busy || !past.length} title={`Undo (${modKey} Z)`} aria-label="Undo">↶</button>
           <button onclick={redo} disabled={busy || !future.length} title={`Redo (Shift ${modKey} Z)`} aria-label="Redo">↷</button>
           {#if selected.length}
@@ -1200,26 +1367,32 @@
               <button onclick={() => turn(targets(), 90)} disabled={busy}>Rotate right</button>
             {/if}
             {#if mode === "pdf-organize"}
-              <button onclick={() => duplicate(targets())} disabled={busy}>Duplicate</button>
+              <button onclick={() => duplicate(targets())} disabled={busy || view.length + selected.length > 50000}>Duplicate</button>
               <button onclick={() => discard(targets())} disabled={busy || selected.length >= view.length}>Remove</button>
             {/if}
-            <button onclick={() => (selected = [])} disabled={busy}>Clear selection</button>
+            <button onclick={() => updateSelection([], "")} disabled={busy}>Clear selection</button>
           {:else}
             {#if mode === "pdf-rotate"}
               <button onclick={() => turn(view.map((p) => p.key), -90)} disabled={busy}>Rotate all left</button>
               <button onclick={() => turn(view.map((p) => p.key), 90)} disabled={busy}>Rotate all right</button>
             {/if}
-            <button onclick={() => (selected = view.map((p) => p.key))} disabled={busy}>Select all</button>
+            <button onclick={() => updateSelection(view.map((p) => p.key), anchor)} disabled={busy}>Select all</button>
           {/if}
+          <button onclick={() => open(Math.max(0, view.findIndex((p) => selectedKeys.has(p.key))))} disabled={busy || !view.length}>Preview page</button>
+          {#if mode !== "pdf-extract"}<button onclick={resetBoard} disabled={busy || !edited}>Reset pages</button>{/if}
           <form class="pdf-pick" onsubmit={(e) => { e.preventDefault(); selectPages(); }}>
-            <label>Select<input bind:value={pickText} placeholder="1-3, 8" disabled={busy} aria-label="Select pages by number" /></label>
+            <label>Positions<input bind:value={pickText} oninput={() => (pickError = "")} placeholder="1–3, 8" disabled={busy} aria-label="Select pages by number"
+              aria-invalid={!!pickError} aria-describedby={pickError ? "pdf-pick-error" : undefined} /></label>
+            <button type="submit" disabled={busy}>Select</button>
           </form>
-          {#if mode !== "pdf-extract"}<button onclick={resetBoard} disabled={busy || !past.length}>Reset</button>{/if}
+          </div>
+          {#if pickError}<p id="pdf-pick-error" role="alert">{pickError}</p>{/if}
         </div>
-        <ul class="pdf-pages" class:dragging={drag?.moving} bind:this={list} aria-label="Pages in output order">
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex: the scrolling page board needs a keyboard scroll target -->
+        <ul class="pdf-pages" class:dragging={drag?.moving} bind:this={list} tabindex="0" aria-label="Pages in output order">
           {#each view as page, i (page.key)}
             {@const size = shown(page)}
-            {@const picked = selected.includes(page.key)}
+            {@const picked = selectedKeys.has(page.key)}
             <li
               class="pdf-page-card"
               class:picked
@@ -1234,43 +1407,45 @@
               <button
                 class="pdf-sheet"
                 aria-pressed={picked}
-                aria-label={`Page ${i + 1}: page ${page.page} of ${docName(page.doc)}, ${paperName(page.width, page.height)}${size.turn ? `, turned ${size.turn}°` : ""}`}
+                aria-label={`Page ${i + 1}: source page ${page.page} of ${docName(page.doc)}${page.label !== undefined ? `, PDF label ${page.label || "blank"}` : ""}, ${paperName(page.width, page.height)}${size.turn ? `, turned ${size.turn}°` : ""}`}
                 onclick={(e) => click(e, page.key)}
                 ondblclick={() => open(i)}
-                onkeydown={(e) => { if (e.key === " " && !e.repeat) { e.preventDefault(); void open(i); } }}
                 disabled={busy}
               >
-                {@render sheet(page.doc, page.page, size.width, size.height, page.rotate, 100)}
+                {@render sheet(page.doc, page.page, size.width, size.height, page.rotate, thumbnailBox - 16)}
                 {#if page.rotate}<em class="pdf-turned" aria-hidden="true">↻ {page.rotate}°</em>{/if}
               </button>
               <span class="pdf-page-label">
                 <b>{i + 1}</b>
-                {#if documents.length > 1 || page.page !== i + 1}<small>{#if documents.length > 1}<i aria-hidden="true"></i>{/if}p.{page.page}</small>{/if}
+                <small title={docName(page.doc)}><i aria-hidden="true"></i>Source {page.page}</small>
               </span>
+              {#if page.label !== undefined}<small class="pdf-logical-label" title={page.label}>Label {page.label || "blank"}</small>{/if}
               {#if mode !== "pdf-extract"}
                 <div class="pdf-page-actions">
-                  <button aria-label={`Rotate page ${i + 1} left`} title="Rotate left" onclick={() => turn(targets(page.key), -90)} disabled={busy}>↺</button>
-                  <button aria-label={`Rotate page ${i + 1} right`} title="Rotate right" onclick={() => turn(targets(page.key), 90)} disabled={busy}>↻</button>
+                  <button aria-label={`Rotate page ${i + 1} left`} title="Rotate left" onclick={() => turn([page.key], -90)} disabled={busy}>↺</button>
+                  <button aria-label={`Rotate page ${i + 1} right`} title="Rotate right" onclick={() => turn([page.key], 90)} disabled={busy}>↻</button>
                   {#if mode === "pdf-organize"}
-                    <button aria-label={`Move page ${i + 1} earlier`} title="Move earlier" onclick={() => moveBy(targets(page.key), -1)} disabled={busy || i === 0}>←</button>
-                    <button aria-label={`Move page ${i + 1} later`} title="Move later" onclick={() => moveBy(targets(page.key), 1)} disabled={busy || i === view.length - 1}>→</button>
-                    <button aria-label={`Remove page ${i + 1}`} title="Remove" onclick={() => discard(targets(page.key))} disabled={busy || view.length === 1}>×</button>
+                    <button aria-label={`Move page ${i + 1} earlier`} title="Move earlier" onclick={() => moveBy([page.key], -1)} disabled={busy || i === 0}>←</button>
+                    <button aria-label={`Move page ${i + 1} later`} title="Move later" onclick={() => moveBy([page.key], 1)} disabled={busy || i === view.length - 1}>→</button>
+                    <button aria-label={`Remove page ${i + 1}`} title="Remove" onclick={() => discard([page.key])} disabled={busy || view.length === 1}>×</button>
                   {/if}
                 </div>
               {/if}
             </li>
           {/each}
         </ul>
-        <p class="help">
-          {mode === "pdf-extract"
-            ? "Click pages to keep them. Shift-click selects a range."
-            : "Click to select, ⌘ or Ctrl-click to add, Shift-click for a range."}
-          {mode === "pdf-organize" ? " Drag to reorder." : ""} Double-click a page to look closer.
-        </p>
+        <div class="pdf-board-footer">
+          <span>Double-click a page to preview.{mode === "pdf-organize" ? " Drag to reorder." : ""}</span>
+          <div class="pdf-thumbnail-controls" role="group" aria-label="Page thumbnail size">
+            <button aria-label="Smaller page thumbnails" disabled={thumbnailSize === 0} onclick={() => thumbnailSize--}>−</button>
+            <span>{["Small", "Medium", "Large"][thumbnailSize]}</span>
+            <button aria-label="Larger page thumbnails" disabled={thumbnailSize === thumbnailSizes.length - 1} onclick={() => thumbnailSize++}>+</button>
+          </div>
+        </div>
       {/if}
     </section>
 
-    <section class="pdf-settings" aria-label="PDF settings">
+    <section id="pdf-settings-panel" class="pdf-settings" aria-label="PDF settings" hidden={boardMode && !settingsOpen}>
       <div class="settings-head">
         <h2 class="inspector-title">Settings</h2>
         <button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button>
@@ -1281,7 +1456,7 @@
           {#if splitMode === "chunks"}
             <Stepper label="Pages per file" bind:value={splitSize} min={1} max={5000} defaultValue={2} />
           {:else if splitMode === "ranges"}
-            <TextField label="Ranges" bind:value={rangeText} placeholder="1-3, 4-6, 9" help="Each range becomes its own PDF." invalid={typeof ranges === "string"} describedby="pdf-problem" />
+            <TextField label="Ranges" bind:value={rangeText} placeholder="1-3, 4-6, 9" help="Each range becomes its own PDF." invalid={typeof ranges === "string"} describedby="files-problem" />
           {/if}
           <p class="help">{plural(parts.length, "file")}{parts.length > 1 ? ", saved together in a new folder" : ""}.</p>
         {/if}
@@ -1290,7 +1465,7 @@
           <PresetChoice label="Resolution" bind:value={dpi} presets={resolutions} min={36} max={600} unit="ppi" />
           <Segmented label="Pages to save" bind:value={imagePages} options={[{ value: "all", label: "All pages" }, { value: "ranges", label: "Choose pages" }]} />
           {#if imagePages === "ranges"}
-            <TextField label="Pages" bind:value={rangeText} placeholder="1-3, 8" invalid={typeof ranges === "string"} describedby="pdf-problem" />
+            <TextField label="Pages" bind:value={rangeText} placeholder="1-3, 8" invalid={typeof ranges === "string"} describedby="files-problem" />
           {/if}
           <p class="help">{plural(outputPages, "image")}{outputPages > 1 ? ", saved together in a new folder" : ""}.</p>
         {/if}
@@ -1313,7 +1488,7 @@
           <Toggle label="Leave the first page bare" bind:checked={skipFirst} />
           <Segmented label="Pages with text" bind:value={markPages} options={[{ value: "all", label: "All pages" }, { value: "ranges", label: "Choose pages" }]} />
           {#if markPages === "ranges"}
-            <TextField label="Pages" bind:value={rangeText} placeholder="1-3, 8" invalid={typeof ranges === "string"} describedby="pdf-problem" />
+            <TextField label="Pages" bind:value={rangeText} placeholder="1-3, 8" invalid={typeof ranges === "string"} describedby="files-problem" />
           {/if}
         {/if}
         {#if mode === "pdf-merge"}
@@ -1323,14 +1498,14 @@
           <Toggle label="Keep bookmarks" bind:checked={bookmarks} />
         {/if}
         {#if mode === "pdf-protect"}
-          <TextField label="Password" type="password" autocomplete="new-password" bind:value={password} invalid={new TextEncoder().encode(password).length > 127} describedby="pdf-problem" />
-          <TextField label="Confirm" type="password" autocomplete="new-password" bind:value={confirm} invalid={!!confirm && password !== confirm} describedby="pdf-problem" />
+          <TextField label="Password" type="password" autocomplete="new-password" bind:value={password} invalid={new TextEncoder().encode(password).length > 127} describedby="files-problem" />
+          <TextField label="Confirm" type="password" autocomplete="new-password" bind:value={confirm} invalid={!!confirm && password !== confirm} describedby="files-problem" />
         {/if}
         {#if mode === "pdf-number"}
           <div class="input-row"><span aria-hidden="true">Style</span><ChoiceSelect label="Style" bind:value={numberStyle} options={[{ value: "{n}", label: "3" }, { value: "Page {n}", label: "Page 3" }, { value: "{n} / {total}", label: "3 / 12" }, { value: "Page {n} of {total}", label: "Page 3 of 12" }, { value: "- {n} -", label: "- 3 -" }, { value: "custom", label: "Custom…" }]} /></div>
           {#if numberStyle !== "custom"}<p class="help">Shown as page 3 of 12 would look.</p>{/if}
           {#if numberStyle === "custom"}
-            <TextField label="Format" bind:value={numberCustom} maxlength={MAX_FORMAT} placeholder={"Page {n} of {total}"} help={"{n} is the page number and {total} the last number."} invalid={!numberCustom.includes("{n}")} describedby="pdf-problem" />
+            <TextField label="Format" bind:value={numberCustom} maxlength={MAX_FORMAT} placeholder={"Page {n} of {total}"} help={"{n} is the page number and {total} the last number."} invalid={!numberCustom.includes("{n}")} describedby="files-problem" />
           {/if}
           <AnchorPicker label="Position" ids={stampPositions.map(([value]) => value)} bind:value={numberPosition} />
           <SliderField label="Size" min={6} max={48} bind:value={numberSize} defaultValue={11} unit="pt" />
@@ -1339,7 +1514,7 @@
           <Toggle label="Don’t number the first page" bind:checked={skipFirst} />
         {/if}
         {#if mode === "pdf-watermark"}
-          <TextField label="Text" bind:value={markText} maxlength={MAX_WATERMARK} placeholder="DRAFT" invalid={!markText.trim()} describedby="pdf-problem" />
+          <TextField label="Text" bind:value={markText} maxlength={MAX_WATERMARK} placeholder="DRAFT" invalid={!markText.trim()} describedby="files-problem" />
           <SliderField label="Size" min={12} max={200} bind:value={markSize} defaultValue={60} unit="pt" />
           <SliderField label="Opacity" min={5} max={100} bind:value={markOpacity} defaultValue={25} unit="%" />
           <ColorField label="Colour" bind:value={markColour} defaultValue="#808080" />
@@ -1347,7 +1522,7 @@
           <Toggle label="Diagonal" bind:checked={() => markDiagonal && canTurn, (v) => (markDiagonal = v)} disabledReason={canTurn ? "" : "Diagonal applies to the centre position only."} />
           <Segmented label="Pages to watermark" bind:value={markPages} options={[{ value: "all", label: "All pages" }, { value: "ranges", label: "Choose pages" }]} />
           {#if markPages === "ranges"}
-            <TextField label="Pages" bind:value={rangeText} placeholder="1-3, 8" invalid={typeof ranges === "string"} describedby="pdf-problem" />
+            <TextField label="Pages" bind:value={rangeText} placeholder="1-3, 8" invalid={typeof ranges === "string"} describedby="files-problem" />
           {/if}
         {/if}
         {#if mode === "pdf-properties"}
@@ -1383,16 +1558,10 @@
             <Segmented label="Document details" bind:value={metadata} options={[{ value: "keep", label: "Keep" }, { value: "remove", label: "Remove" }]} />
           {/if}
           {#if mode === "pdf-organize" || mode === "pdf-merge" || mode === "pdf-extract" || mode === "pdf-split"}
-            <p class="help">Links, form fields and accessibility tags of the kept pages stay. Anything that can’t be carried over, such as attachments or page labels, is listed after saving.</p>
+            <p class="help">The saved PDF keeps the page labels of the source pages you use. The result lists anything that couldn’t be carried over.</p>
           {/if}
         </Advanced>
       </fieldset>
-      <div class="run-bar">
-        {#if problem && documents.length}<p class="help pdf-problem" id="pdf-problem">{problem}</p>{/if}
-        <button class="run" disabled={!!problem || busy} onclick={save}>{busy ? "Working…" : runLabel}</button>
-        {#if busy}<button class="cancel" onclick={cancel}>Cancel</button>{/if}
-        {#if busy && stage === "writing" && total > 1}<progress value={completed} max={total} aria-label="Files written"></progress>{/if}
-      </div>
       {#if saved}
         <div class="pdf-saved" bind:this={savedCard}>
           <strong>{saved.name}</strong>
@@ -1421,18 +1590,23 @@
       {/if}
     </section>
     {/if}
+    {#if !editing}
+      <div class="pdf-action-area">
+        <ToolActionBar primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={documents.length} outputSummary={saved?.name ?? (mode === "pdf-merge" ? `${plural(view.length, "page")} in the result` : "")} {status} {problem} progress={stage === "writing" ? completed : 0} progressMax={stage === "writing" && total > 1 ? total : 0} progressLabel="Files written" onprimary={save} oncancel={cancel} />
+      </div>
+    {/if}
   </div>
 {/if}
 {#if preview && previewPage}
   {@const size = shown(previewPage)}
-  <div class="pdf-lightbox" role="dialog" aria-modal="true" aria-label={`Page ${preview.index + 1} preview`}>
-    <button class="pdf-lightbox-backdrop" aria-label="Close preview" tabindex="-1" onclick={() => (preview = null)}></button>
+  <dialog class="pdf-lightbox" use:modal aria-label={`Page ${previewIndex + 1} preview`} onkeydown={previewKeys}
+    oncancel={(event) => { event.preventDefault(); closePreview(); }}>
     <figure>
-      <div class="pdf-lightbox-page" style:aspect-ratio={`${size.width} / ${size.height}`}>
+      <div class="pdf-lightbox-page" style:--pdf-page-ratio={size.width / size.height}>
         {#if preview.picture}
           <img
             src={preview.picture}
-            alt={`Page ${preview.index + 1}`}
+            alt={`Page ${previewIndex + 1}`}
             style:width={previewPage.rotate % 180 ? `${(size.height / size.width) * 100}%` : "100%"}
             style:height={previewPage.rotate % 180 ? `${(size.width / size.height) * 100}%` : "100%"}
             style:transform={`translate(-50%, -50%) rotate(${previewPage.rotate}deg)`}
@@ -1440,12 +1614,278 @@
         {:else}<span class="pdf-lightbox-wait">{preview.loading ? "Drawing the page…" : "This page couldn't be drawn."}</span>{/if}
       </div>
       <figcaption>
-        <button aria-label="Previous page" disabled={preview.index === 0} onclick={() => open(preview!.index - 1)}>‹</button>
-        <span>Page {preview.index + 1} of {view.length}<small>{docName(previewPage.doc)} · p.{previewPage.page}</small></span>
-        <button aria-label="Next page" disabled={preview.index >= view.length - 1} onclick={() => open(preview!.index + 1)}>›</button>
-        <button class="pdf-lightbox-close" onclick={() => (preview = null)}>Close</button>
+        <button aria-label="Previous page" disabled={previewIndex === 0} onclick={() => open(previewIndex - 1)}>‹</button>
+        <span>Page {previewIndex + 1} of {view.length}<small>{docName(previewPage.doc)} · Source page {previewPage.page}{previewPage.label !== undefined ? ` · Label ${previewPage.label || "blank"}` : ""}</small></span>
+        <button aria-label="Next page" disabled={previewIndex >= view.length - 1} onclick={() => open(previewIndex + 1)}>›</button>
+        <button class="pdf-lightbox-close" onclick={closePreview}>Close</button>
       </figcaption>
     </figure>
-  </div>
+  </dialog>
 {/if}
-<p class="pdf-status" role="status" aria-live="polite">{status}</p>
+{#if editing && (documents.length || status)}
+  <p class="pdf-status" class:workspace-status={boardMode && !!documents.length} role="status">{status || (boardMode ? "Ready" : "")}</p>
+{/if}
+</div>
+
+<style>
+  .pdf-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 312px);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
+    min-width: 0;
+    border-block: 1px solid var(--hairline);
+  }
+  .pdf-tools > section { border: 0; border-radius: 0; }
+  .pdf-tools > [hidden] { display: none; }
+  .pdf-file-context,
+  .pdf-tools .pdf-documents,
+  .pdf-action-area { grid-column: 1 / -1; }
+  .pdf-file-context { grid-row: 1; }
+  .pdf-tools .pdf-documents { grid-row: 2; }
+  .pdf-tools .pdf-board,
+  .pdf-tools .pdf-settings { grid-row: 3; }
+  .pdf-action-area { grid-row: 4; }
+  .pdf-file-context {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-3);
+    min-width: 0;
+    min-height: 56px;
+    padding: var(--s-2) var(--s-4);
+    border-bottom: 1px solid var(--hairline);
+    background: var(--surface);
+  }
+  .pdf-file-summary { display: flex; align-items: baseline; gap: var(--s-2); min-width: 0; }
+  .pdf-file-summary-count { flex: none; color: var(--ink); font-size: var(--t-sm); font-weight: 700; }
+  .pdf-file-summary-name { overflow: hidden; color: var(--muted); font-size: var(--t-sm); text-overflow: ellipsis; white-space: nowrap; }
+  .pdf-file-summary-pages { flex: none; color: var(--muted); font-size: var(--t-xs); }
+  .pdf-files-toggle { flex: none; min-height: 34px; }
+  .pdf-tools .pdf-documents:not([hidden]) {
+    max-height: min(34vh, 300px);
+    overflow: auto;
+    border-bottom: 1px solid var(--hairline);
+    background: var(--fw-sidebar, var(--hover));
+  }
+  .pdf-tools .pdf-documents ul { grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); }
+  .pdf-tools .pdf-board { min-width: 0; }
+  .pdf-tools .pdf-settings { min-width: 0; border-left: 1px solid var(--hairline); }
+  .pdf-action-area { position: sticky; bottom: 0; z-index: 6; min-width: 0; }
+  .page-workspace {
+    align-items: stretch;
+    gap: 0;
+    min-width: 0;
+    padding: 0;
+    border-block: 1px solid var(--hairline);
+  }
+  .page-workspace > section {
+    border: 0;
+    border-radius: 0;
+  }
+  .page-workspace > [hidden] {
+    display: none;
+  }
+  .page-workspace .pdf-documents,
+  .page-workspace .pdf-settings {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .page-workspace .pdf-documents {
+    background: var(--fw-sidebar, var(--hover));
+  }
+  .pdf-document-name {
+    display: block;
+  }
+  .page-workspace .pdf-board {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    min-block-size: 0;
+    padding: 0;
+    background: var(--fw-page, var(--paper));
+  }
+  .pdf-board-toolbar {
+    display: grid;
+    gap: var(--s-2);
+    margin: 0;
+    padding: var(--s-3) var(--s-4);
+    border-bottom: 1px solid var(--hairline);
+    background: var(--surface);
+  }
+  .pdf-board-head,
+  .pdf-board-actions,
+  .pdf-board-footer,
+  .pdf-thumbnail-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2);
+  }
+  .pdf-board-head h2 {
+    flex: 1;
+    margin: 0;
+    font-size: var(--t-sm);
+    white-space: nowrap;
+  }
+  .pdf-board-head small {
+    color: var(--muted);
+    font-size: inherit;
+    font-weight: 500;
+  }
+  .pdf-board-head button[aria-expanded="true"] {
+    background: var(--hover);
+  }
+  .pdf-board-actions {
+    gap: var(--s-1);
+  }
+  .pdf-board-toolbar button {
+    min-height: 32px;
+  }
+  :global(.studio) .pdf-board-toolbar button {
+    min-height: 32px;
+  }
+  .pdf-board-toolbar form {
+    margin-left: auto;
+  }
+  .pdf-board-toolbar p {
+    margin: 0;
+    color: var(--danger);
+  }
+  .page-workspace .pdf-pages {
+    flex: 1;
+    align-content: start;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--pdf-paper)), 1fr));
+    gap: var(--s-3);
+    min-height: 0;
+    padding: var(--s-3);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .page-workspace .pdf-sheet {
+    height: calc(var(--pdf-paper) * 1.2 - 16px);
+  }
+  :global(.studio) .pdf-page-actions button {
+    min-height: 24px;
+  }
+  .pdf-page-label {
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: center;
+    font-size: var(--t-xs);
+  }
+  .pdf-logical-label {
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: var(--t-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pdf-board-footer {
+    justify-content: space-between;
+    padding: var(--s-2) var(--s-4);
+    border-top: 1px solid var(--hairline);
+    background: var(--surface);
+    color: var(--muted);
+    font-size: var(--t-xs);
+  }
+  .pdf-thumbnail-controls {
+    flex-wrap: nowrap;
+    margin-left: auto;
+  }
+  .pdf-thumbnail-controls span {
+    min-width: 5ch;
+    text-align: center;
+  }
+  .pdf-thumbnail-controls button {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    color: var(--ink);
+  }
+  .workspace-status {
+    min-height: 35px;
+    margin: 0;
+    padding: 8px var(--s-4);
+    background: var(--surface);
+    color: var(--muted);
+    font-size: var(--t-xs);
+    overflow-wrap: anywhere;
+  }
+  .pdf-lightbox {
+    inset: 0;
+    width: fit-content;
+    height: fit-content;
+    max-width: 100%;
+    max-height: 100%;
+    margin: auto;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+  }
+  .pdf-lightbox::backdrop {
+    background: rgb(10 12 20 / 72%);
+  }
+  .pdf-lightbox-page {
+    width: min(calc(min(76dvh, 1200px) * var(--pdf-page-ratio)), calc(100vw - 56px));
+    height: auto;
+    aspect-ratio: var(--pdf-page-ratio);
+  }
+  .pdf-lightbox figcaption {
+    max-width: calc(100vw - 48px);
+  }
+  .pdf-lightbox figcaption span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  @media (min-height: 610px) and (min-width: 761px) {
+    :global(main:has(.pdf-tool-view[data-board="true"])) {
+      height: 100dvh;
+      overflow: hidden;
+    }
+    :global(main > div:has(> div > .pdf-tool-view[data-board="true"])),
+    :global(main > div > div:has(> .pdf-tool-view[data-board="true"])),
+    .pdf-tool-view[data-board="true"] {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .pdf-tool-view[data-board="true"] > :global(.heading) {
+      flex-shrink: 0;
+    }
+    .pdf-tool-view[data-board="true"] > .page-workspace {
+      flex: 1;
+      min-height: 0;
+    }
+    .page-workspace .pdf-settings:not([hidden]) {
+      display: flex;
+      flex-direction: column;
+    }
+    .page-workspace .pdf-settings fieldset {
+      flex-shrink: 0;
+    }
+  }
+
+  @media (min-width: 761px) {
+    .page-workspace:has(.pdf-settings[hidden]) { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 760px), (max-height: 609px) {
+    .pdf-tools { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
+    .pdf-tools .pdf-settings { grid-row: 4; }
+    .pdf-action-area { grid-row: 5; }
+    .pdf-tools .pdf-settings { border-left: 0; border-top: 1px solid var(--hairline); }
+    .pdf-file-summary-pages { display: none; }
+    .page-workspace .pdf-pages {
+      flex: auto;
+      max-height: 65vh;
+    }
+  }
+</style>

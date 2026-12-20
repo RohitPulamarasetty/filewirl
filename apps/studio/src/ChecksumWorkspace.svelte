@@ -1,5 +1,6 @@
 <script lang="ts">
   import { intoView } from "./intoView";
+  import ToolActionBar from "./ToolActionBar.svelte";
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   let { busy = $bindable(false), smoke = false } = $props<{
@@ -22,7 +23,6 @@
   let percent = $state<number | undefined>();
   let expected = $state("");
   let comparison = $state("");
-  let runButton = $state<HTMLButtonElement>();
   const sizes = (n: number) =>
     new Intl.NumberFormat(undefined, {
       style: "unit",
@@ -135,7 +135,7 @@
         files = await invoke<FileItem[]>("utility_selection");
         if (smoke) {
           await tick();
-          runButton?.click();
+          void run();
         }
       } catch {
         error = "Open Studio from the desktop app to choose local files.";
@@ -214,24 +214,6 @@
       </button>
     </div>
   {/if}
-  <div class="checksum-controls">
-    <div>
-      <p role="status">{status}</p>
-      {#if busy}<progress
-          aria-label="Checksum progress"
-          max="100"
-          value={percent}
-        ></progress>{/if}
-    </div>
-    {#if busy}<button onclick={cancel}>Cancel</button>{:else}<button
-        class="choose"
-        bind:this={runButton}
-        onclick={run}
-        disabled={!files.length || choosing}
-      >
-        Calculate SHA-256
-      </button>{/if}
-  </div>
   {#each failures as failure}<p class="error" role="alert">
       {failure.name}: {failure.message}
     </p>{/each}
@@ -267,3 +249,4 @@
       Select a checksum to copy it with ⌘C or Ctrl+C.
     </p>{/if}
 </section>
+<ToolActionBar primaryLabel="Calculate SHA-256" primaryDisabled={!files.length || choosing} {busy} count={files.length} outputSummary="SHA-256 · No file changes" {status} problem={error} progress={percent} progressMax={100} progressLabel="Checksum progress" onprimary={run} oncancel={cancel} />
