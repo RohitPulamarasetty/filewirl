@@ -73,7 +73,7 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
+  const settings = page.getByRole("complementary", { name: "Settings", exact: true });
   const saveAs = settings.getByLabel("Save as");
   const open = async (title, format, query = title) => {
     await page.keyboard.press("Control+k");
@@ -85,15 +85,20 @@ try {
     else await page.getByRole("option", { name: new RegExp(`^\\s*${title}`) }).click();
     await page.getByRole("heading", { name: title, exact: true, level: 1 }).waitFor();
     await page.evaluate((f) => (window.__format = f), format);
-    const choose = page.getByRole("button", { name: /^(Choose files|\+ Add files)$/ }).first();
+    const choose = page.getByRole("button", { name: /^(Choose files|\+? ?Add files)$/ }).first();
     await choose.click();
+    // Under 980px the settings are a drawer opened from the workspace.
+    if ((page.viewportSize()?.width ?? 1280) < 980) await page.locator(".tw-settings-open").click();
     await settings.waitFor();
   };
   const run = async () => {
     await page.evaluate(() => (window.__run = null));
     await page.locator(".tool-action-bar button.primary").click();
     await page.waitForFunction(() => window.__run);
-    return page.evaluate(() => window.__run.options);
+    const options = await page.evaluate(() => window.__run.options);
+    // The result replaces the form; go back to the settings before the next change.
+    await page.getByRole("button", { name: "Change settings and run again" }).click();
+    return options;
   };
 
   const advanced = () => settings.locator("summary", { hasText: "Advanced" }).click();
@@ -167,7 +172,7 @@ try {
   await settings.getByText("can be saved only from MP4, MOV or M4V").waitFor();
   // A file the tool can't read is named in a notice inside the page's margins.
   await page.evaluate(() => (window.__format = "csv"));
-  await page.getByRole("button", { name: "+ Add files" }).click();
+  await page.getByRole("button", { name: /^\+? ?Add files$/ }).click();
   const notice = page.locator(".set-aside");
   await notice.waitFor();
   const [box, title] = [await notice.boundingBox(), await page.locator("section.heading:visible .heading-icon").boundingBox()];
@@ -346,8 +351,8 @@ try {
   await open("Convert audio", "wav");
   await advanced();
   const spill = await page.evaluate(() => {
-    const panel = document.querySelector(".pdf-settings").getBoundingClientRect();
-    return [...document.querySelectorAll(".pdf-settings :is(input, button, label, .segmented, .preset-card)")]
+    const panel = document.querySelector(".tw-settings").getBoundingClientRect();
+    return [...document.querySelectorAll(".tw-settings :is(input, button, label, .segmented, .preset-card)")]
       .filter((el) => { const box = el.getBoundingClientRect(); return box.width > 1 && (box.right > panel.right + 1 || box.left < panel.left - 1); })
       .map((el) => el.outerHTML.slice(0, 80));
   });
