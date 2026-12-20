@@ -145,3 +145,22 @@ Exceptions: `checksum` and `animation` were rebuilt this round (R). `archive-tes
 - Processing views with per-file progress, cancel and retry are the existing ones; no new failure states were added or fabricated.
 - The native (Tauri) desktop build was not run in this pass; only `vite build`.
 - Nothing has been merged, released or deployed.
+
+## Round 4: docked workspace (composition change, not a repaint)
+
+Earlier rounds kept the floating-card composition (header, tray card, stage card, settings card, footer card). This round replaced it. Every tool now uses one full-bleed docked layout defined in `apps/studio/src/ui/studio.css` (loaded last):
+
+- Header band (44px tile, 22px title) with a hairline under it.
+- Full-width file strip under the header; it expands into the file manager.
+- Preview on a quiet canvas surface, with a flush right inspector (no card radius or shadow, 52px head, sentence-case section titles, pill segmented controls, quiet Advanced rows).
+- One output dock at the bottom edge: summary block (state glyph, "N files → FORMAT", destination or problem line), optional progress, secondary and primary actions. States: idle, busy (spinner and in-place progress), problem, done (drawn check). Under 760px the summary stacks above full-width buttons. PDF editor boards and Verify and GIF frames use the same dock.
+- File manager: grid (thumbnail cards with selection check, order badge, hover actions) and list views; long lists (over 60) stay windowed rows. A layout bug where a windowed list stretched every row to the full list height was fixed (it broke selecting rows in the 300 file check).
+- Notifications: kinds `success`, `info`, `warning`, `error`, `processing`, `partial`; one toast per `key` updates in place; optional real progress and actions (Run again). Only the tool dock feeds them, from the real busy, problem and finished state (no timers, no fake progress). Stack sits above the dock and never covers the primary button.
+- Result view: check and ring draw only after a real save; each output has a type tile, size and Open or Show.
+- Resize handle now sits above the rail so the 7px target is grabbable across its full width.
+
+Checks changed to follow the layout, not weakened: `check-file-settings` (settings is a `complementary` landmark; the result replaces the form so each run is followed by "Change settings and run again"; under 980px the settings open as a drawer), `check-image-workspace` is still stale (see below).
+
+Verified in this round: svelte-check 0 errors; `check-file-manager`, `check-file-settings`, `check-panel-resize`, `check-dropdowns`, `check-search`, `check-home` pass; geometry and screenshots of all 87 tools in light at 1440x900 were reviewed on contact sheets, plus selected tools in dark.
+
+Open: `check-image-workspace.mjs` still targets the pre-workspace image editor DOM and fails; Tauri desktop build not run; narrow-width (390) and dark contact sheets were only spot reviewed after this round; Home, All tools, History and About were not redesigned further in this round.

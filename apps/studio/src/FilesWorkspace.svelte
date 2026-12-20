@@ -1685,7 +1685,6 @@
             <TextField label="Length of each part" bind:value={segment} placeholder={segmentDefault} inputmode="decimal" error={typeof segmentSeconds === "number" && segmentSeconds >= 1 && segmentSeconds <= 36000 ? "" : "Write 1 second to 10 hours, such as 90 or 1:30."} help={`Seconds or minutes:seconds. The last part holds what remains, and all parts go in a new folder.${tool === "video-split" ? " The video is re-encoded so cuts fall exactly on time." : ""}`} />
           {/if}
           {#if tool === "video-split" || tool === "video-merge"}
-            <h3 class="set-title">Quality</h3>
             <PresetCards label="Quality" bind:value={videoQuality} options={qualityCards} />
             <Toggle label="Remove sound" bind:checked={videoMute} />
             <div class="input-row"><span aria-hidden="true">Resolution</span><ChoiceSelect label="Resolution" bind:value={videoSize} options={[{ value: "best", label: tool === "video-merge" ? "Same as the first video" : "Keep original" }, ...["2160p", "1080p", "720p", "480p"].map((size) => ({ value: size, label: `Up to ${size === "2160p" ? "4K" : size}` }))]} /></div>
@@ -1711,7 +1710,6 @@
           {/if}
           {#if tool === "video-convert" && fullVideo}
             {#if to !== "gif"}
-              <h3 class="set-title">Quality</h3>
             <PresetCards label="Quality" bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") advancedOpen = true; }} options={[...qualityCards, { value: "custom", label: "Custom bitrate", note: "Set under Advanced" }]} />
               <Toggle label="Remove sound" bind:checked={videoMute} />
             {:else}

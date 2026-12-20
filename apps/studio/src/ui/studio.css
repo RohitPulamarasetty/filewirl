@@ -255,3 +255,21 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 .tw-result .tw-again { height: 40px; background: var(--fw-accent); color: var(--fw-on-accent); border: 0; font-weight: 620; }
 .tw-result .tw-again:hover { filter: brightness(1.06); }
 @media (prefers-reduced-motion: reduce) { .tw-check .ring, .tw-check .tick { animation: none; stroke-dashoffset: 0; } }
+
+/* Group legends read as titles, not shouted labels */
+.studio :is(.tw-panel-body, .pdf-settings) legend { padding: 0; margin-bottom: var(--s-2); font-size: var(--t-sm); font-weight: 650; letter-spacing: 0; text-transform: none; color: var(--fw-ink); }
+.studio :is(.tw-panel-body, .pdf-settings) .edit-group { padding: 0; border: 0; border-radius: 0; background: none; }
+.studio :is(.tw-panel-body, .pdf-settings) .edit-group + .edit-group { margin-top: var(--s-5); padding-top: var(--s-5); border-top: 1px solid var(--hairline); }
+.studio :is(.tw-panel-body, .pdf-settings) .edit-group > legend, .studio .pdf-settings .edit-group legend, .studio .pdf-settings .set-title, .studio .inspector .set-title { font-size: var(--t-sm); font-weight: 650; letter-spacing: 0; text-transform: none; color: var(--fw-ink); padding: 0; }
+.studio :is(.tw-panel-body, .pdf-settings) .edit-group > legend::after { display: none; }
+/* Fields in a group sit close together; the form's own rhythm separates groups */
+.studio :is(.tw-panel-body, .pdf-settings) .edit-group { gap: var(--s-3); }
+.studio :is(.tw-panel-body, .pdf-settings) :is(.form-field, .field):not(.inline) + :is(.form-field, .field):not(.inline) { margin-top: 0; }
+
+/* Fields: label above control, tight, one rhythm in every settings surface */
+.studio :is(.tw-panel-body, .pdf-settings) .field.inline { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); padding: var(--s-3) 0; min-height: 0; }
+.studio :is(.tw-panel-body, .pdf-settings) .field.inline > .field-control { width: 100%; }
+.studio :is(.tw-panel-body, .pdf-settings) .field.inline:has(> .field-control > :is(input[type=checkbox], .toggle, [role=switch])), .studio :is(.tw-panel-body, .pdf-settings) .field.inline:has(> .toggle) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.studio :is(.tw-panel-body, .pdf-settings) .edit-group .field.inline { padding: var(--s-2) 0; border-bottom: 0; }
+.studio .tw .pdf-settings > .settings-head, .studio .tw .pdf-settings > .panel-head { margin-inline: calc(var(--s-5) * -1); padding-inline: var(--s-5) var(--s-4); }
+.studio :is(.tw-panel-body, .pdf-settings) .edit-group { gap: 0; }
