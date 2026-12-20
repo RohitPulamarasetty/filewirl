@@ -1452,8 +1452,6 @@
         {#if textFile}
           <div class="table-preview">
             <div class="section-title">Preview</div>
-            {#if readable.length > 1}
-            {/if}
             {#if drawn(textFile.report.format)}
               {#key textFile.id}
                 <DocumentPreview id={textFile.id} name={textFile.name} format={textFile.report.format} password={textFile.report.format === "pdf" ? password : ""} />
@@ -1466,8 +1464,6 @@
         {#if previewTools.includes(tool)}
           <div class="table-preview">
             <div class="section-title">Preview</div>
-            {#if files.length > 1}
-            {/if}
             {#if tablePreviewError}
               <p class="help" role="status">{tablePreviewError}</p>
             {:else if tablePreview}

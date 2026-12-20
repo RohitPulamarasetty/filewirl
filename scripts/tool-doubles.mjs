@@ -147,7 +147,8 @@ export function toolDoubles() {
       return nextCallback;
     },
     unregisterCallback: (id) => callbacks.delete(id),
-    convertFileSrc: (id, scheme) => `${scheme}://localhost/${encodeURIComponent(id)}`,
+    // FILEWIRL_PLAYABLE=1 (check-tool-screens) supplies a real, playable recording here.
+    convertFileSrc: (id, scheme) => window.__playable?.(id) ?? `${scheme}://localhost/${encodeURIComponent(id)}`,
     invoke: async (command, args) => {
       native.calls.push(command);
       if (command.startsWith("plugin:webview")) throw Error("no native zoom here");

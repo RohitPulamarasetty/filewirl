@@ -43,6 +43,10 @@
   let stillBusy = $state(false);
   let playerSeconds = $state(0);
   let position = $state(0);
+  let playing = $state(false);
+  let volume = $state(1);
+  let muted = $state(false);
+  let stage = $state<HTMLElement | null>(null);
 
   const source = $derived.by(() => {
     try {
@@ -128,6 +132,26 @@
     event.preventDefault();
     set(from + by);
   }
+  function toggle() {
+    if (!player) return;
+    if (player.paused) {
+      // Playback stays inside the chosen range when trimming.
+      if (mode === "trim" && (player.currentTime < startAt || player.currentTime >= endAt - 0.05)) player.currentTime = startAt;
+      void player.play().catch(() => {});
+    } else player.pause();
+  }
+  function tick() {
+    position = player?.currentTime ?? 0;
+    if (mode === "trim" && player && !player.paused && endAt < seconds && position >= endAt) { player.pause(); player.currentTime = endAt; }
+  }
+  function skip(by: number) { seek(Math.max(0, Math.min(seconds, position + by))); }
+  function fullscreen() { if (document.fullscreenElement) void document.exitFullscreen(); else void stage?.requestFullscreen?.(); }
+  function waveSeek(e: MouseEvent) {
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    if (seconds) seek(Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)) * seconds);
+  }
+  $effect(() => { if (player) { player.volume = volume; player.muted = muted; } });
+  const percent = (t: number) => (seconds ? Math.max(0, Math.min(100, (t / seconds) * 100)) : 0);
   const wave = $derived(facts?.peaks.map((p, i) => `M${i} ${50 - (p / 255) * 48}V${50 + (p / 255) * 48 + 0.5}`).join("") ?? "");
 </script>
 
@@ -135,13 +159,16 @@
   {#if picture}
     <img src={source} alt={name} />
   {:else if !unplayable}
-    {#if video}
-      <!-- A person's own file has no caption track to offer. -->
-      <!-- svelte-ignore a11y_media_has_caption -->
-      <video bind:this={player} src={source} controls preload="metadata" playsinline aria-label={name} onloadedmetadata={loaded} ontimeupdate={() => (position = player?.currentTime ?? 0)} onerror={() => (unplayable = true)}></video>
-    {:else}
-      <audio bind:this={player} src={source} controls preload="metadata" aria-label={name} onloadedmetadata={loaded} ontimeupdate={() => (position = player?.currentTime ?? 0)} onerror={() => (unplayable = true)}></audio>
-    {/if}
+    <div class="stage" class:video class:audio={!video} bind:this={stage}>
+      {#if video}
+        <!-- A person's own file has no caption track to offer. -->
+        <!-- svelte-ignore a11y_media_has_caption, a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+        <video bind:this={player} src={source} preload="metadata" playsinline aria-label={name} onclick={toggle} onloadedmetadata={loaded} ontimeupdate={tick} onplay={() => (playing = true)} onpause={() => (playing = false)} onended={() => (playing = false)} onerror={() => (unplayable = true)}></video>
+        {#if !playing}<button type="button" class="big-play" onclick={toggle} aria-label="Play"><svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></button>{/if}
+      {:else}
+        <audio bind:this={player} src={source} preload="metadata" aria-label={name} onloadedmetadata={loaded} ontimeupdate={tick} onplay={() => (playing = true)} onpause={() => (playing = false)} onended={() => (playing = false)} onerror={() => (unplayable = true)}></audio>
+      {/if}
+    </div>
   {:else}
     {#if still}<img src={`data:image/jpeg;base64,${still}`} alt={`Frame of ${name} at ${clockTime(round(position))}`} />{/if}
     <p class="help" role="status">
@@ -153,6 +180,10 @@
   {/if}
 
   {#if wave}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the seek bar below is the keyboard route -->
+    <div class="wave-card" class:tall={!video} onclick={waveSeek}>
+    {#if seconds && mode === "trim"}<span class="band" style={`left:${percent(startAt)}%;width:${percent(endAt) - percent(startAt)}%`}></span>{/if}
+    {#if seconds}<span class="playhead" style={`left:${percent(position)}%`}></span>{/if}
     <svg class="waveform" viewBox={`0 0 ${facts!.peaks.length} 100`} preserveAspectRatio="none" aria-hidden="true">
       <path d={wave} />
       {#if mode === "trim" && seconds}
@@ -160,6 +191,25 @@
         <rect class="cut" x={(endAt / seconds) * facts!.peaks.length} y="0" width={(1 - endAt / seconds) * facts!.peaks.length} height="100" />
       {/if}
     </svg>
+    </div>
+  {/if}
+
+  {#if seconds > 0 && !unplayable && !picture}
+    <div class="transport" role="group" aria-label="Playback">
+      <button type="button" class="play" onclick={toggle} aria-label={playing ? "Pause" : "Play"} aria-pressed={playing}>
+        {#if playing}<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>{:else}<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>{/if}
+      </button>
+      {#if !video}<button type="button" class="skip" onclick={() => skip(-10)} aria-label="Back 10 seconds" title="Back 10 seconds">−10</button>{/if}
+      <span class="clock" aria-hidden="true">{clockTime(round(position))} / {clockTime(round(seconds))}</span>
+      <input class="seek" type="range" min="0" max={seconds} step="0.1" value={position} aria-label="Seek" aria-valuetext={`${clockTime(round(position))} of ${clockTime(round(seconds))}`} oninput={(e) => seek(e.currentTarget.valueAsNumber)}
+        style={`--from:${mode === "trim" ? percent(startAt) : 0}%;--to:${mode === "trim" ? percent(endAt) : 100}%;--at:${percent(position)}%`} />
+      {#if !video}<button type="button" class="skip" onclick={() => skip(10)} aria-label="Forward 10 seconds" title="Forward 10 seconds">+10</button>{/if}
+      <button type="button" class="mute" onclick={() => (muted = !muted)} aria-label={muted ? "Unmute" : "Mute"} aria-pressed={muted}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>{#if muted}<path d="M16 9.5l5 5M21 9.5l-5 5"/>{:else}<path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>{/if}</svg>
+      </button>
+      <input class="vol" type="range" min="0" max="1" step="0.05" bind:value={volume} aria-label="Volume" style={`--at:${volume * 100}%`} />
+      {#if video}<button type="button" class="mute" onclick={fullscreen} aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>{/if}
+    </div>
   {/if}
 
   {#if seconds > 0 && unplayable && video && (mode === "play" || mode === "result")}
@@ -194,16 +244,37 @@
 </div>
 
 <style>
-  .media-preview { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-  video, img { display: block; width: 100%; max-height: 320px; object-fit: contain; background: #000; border-radius: 8px; }
-  audio { width: 100%; }
-  .waveform { width: 100%; height: 48px; }
-  .waveform path { stroke: currentColor; stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0.55; }
-  .waveform .cut { fill: currentColor; opacity: 0.15; }
+  .media-preview { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  img { display: block; width: 100%; max-height: 340px; object-fit: contain; background: #0b0e17; border-radius: var(--r-md, 10px); }
+  .stage.video { position: relative; border-radius: var(--r-md, 10px); overflow: hidden; background: #0b0e17; }
+  .stage video { display: block; width: 100%; max-height: min(46vh, 420px); object-fit: contain; cursor: pointer; }
+  .stage:fullscreen video { max-height: 100vh; height: 100%; }
+  .big-play { position: absolute; inset: 0; margin: auto; width: 64px; height: 64px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(11 14 23 / .6); color: #fff; backdrop-filter: blur(6px); cursor: pointer; transition: transform var(--t-quick, 120ms), background var(--t-quick, 120ms); }
+  .big-play:hover { background: rgb(11 14 23 / .8); transform: scale(1.05); }
+  .wave-card { position: relative; height: 56px; padding: 4px 0; border-radius: var(--r-md, 10px); background: color-mix(in srgb, var(--fw-accent) 6%, var(--fw-panel)); border: 1px solid var(--card-border, var(--hairline)); overflow: hidden; cursor: pointer; color: var(--fw-accent); }
+  .wave-card.tall { height: 150px; padding: 10px 0; }
+  .band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--fw-accent) 14%, transparent); border-inline: 2px solid var(--fw-accent); pointer-events: none; }
+  .playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--fw-ink); pointer-events: none; transition: left 80ms linear; }
+  .waveform { position: relative; width: 100%; height: 100%; }
+  .waveform path { stroke: currentColor; stroke-width: 1.4; vector-effect: non-scaling-stroke; opacity: 0.7; }
+  .waveform .cut { fill: var(--fw-panel); opacity: 0.7; }
+  .transport { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border: 1px solid var(--card-border, var(--hairline)); border-radius: var(--r-md, 10px); background: var(--fw-panel); }
+  .transport button { display: inline-grid; place-items: center; min-width: 34px; height: 34px; padding: 0 6px; border: 0; border-radius: var(--r-sm, 8px); background: transparent; color: var(--fw-ink); font-size: var(--t-xs, 12px); font-weight: 600; cursor: pointer; transition: background var(--t-quick, 120ms); }
+  .transport button:hover { background: var(--hover); }
+  .transport .play { background: var(--fw-accent); color: var(--fw-on-accent, #fff); border-radius: 50%; width: 36px; height: 36px; }
+  .transport .play:hover { background: var(--fw-accent); filter: brightness(1.08); }
+  .clock { flex: none; font-variant-numeric: tabular-nums; font-size: var(--t-xs, 12px); color: var(--fw-muted); }
+  .seek, .vol { appearance: none; height: 6px; border-radius: 999px; outline-offset: 4px; cursor: pointer; }
+  .seek { flex: 1 1 120px; min-width: 60px; background: linear-gradient(to right, var(--hover) 0 var(--from), color-mix(in srgb, var(--fw-accent) 30%, var(--hover)) var(--from) var(--to), var(--hover) var(--to) 100%); }
+  .vol { flex: 0 0 72px; background: linear-gradient(to right, var(--fw-accent) var(--at), var(--hover) var(--at)); }
+  .seek::-webkit-slider-thumb, .vol::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--fw-panel); background: var(--fw-accent); box-shadow: var(--elev-1); }
+  .seek::-moz-range-thumb, .vol::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--fw-panel); background: var(--fw-accent); }
   .trim { border: 0; margin: 0; padding: 0; min-width: 0; }
-  .trim legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
+  .trim legend { padding: 0; margin-bottom: 6px; font-weight: 600; font-size: var(--t-sm, 13px); }
   .trim-row { display: flex; align-items: center; gap: 8px; }
   .trim-row input { flex: 1; min-width: 0; }
   .trim-row .value { min-width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }
-  .trim-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .trim-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  @media (prefers-reduced-motion: reduce) { .playhead, .big-play { transition: none; } }
+  @media (max-width: 520px) { .vol { display: none; } }
 </style>

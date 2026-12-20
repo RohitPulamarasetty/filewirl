@@ -26,7 +26,30 @@ const only = process.env.FILEWIRL_ONLY?.split(",");
 const engine = ["webkit", "firefox"].includes(process.env.FILEWIRL_TEST_BROWSER) ? process.env.FILEWIRL_TEST_BROWSER : "chromium";
 const launcher = { chromium, firefox, webkit }[engine];
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
+let playable = null;
+if (process.env.FILEWIRL_PLAYABLE) {
+  // A short real WebM, recorded from a canvas, so the player, seek bar and trim band can be driven.
+  const maker = await chromium.launch();
+  const page = await maker.newPage();
+  const b64 = await page.evaluate(async () => {
+    const canvas = document.createElement("canvas"); canvas.width = 640; canvas.height = 360;
+    const g = canvas.getContext("2d"); let n = 0;
+    const draw = setInterval(() => { g.fillStyle = `hsl(${(n++ * 4) % 360} 55% 38%)`; g.fillRect(0, 0, 640, 360); g.fillStyle = "#fff"; g.font = "48px sans-serif"; g.fillText(String(n), 40, 200); }, 33);
+    const rec = new MediaRecorder(canvas.captureStream(30), { mimeType: "video/webm" }); const parts = [];
+    rec.ondataavailable = (e) => parts.push(e.data);
+    const done = new Promise((r) => (rec.onstop = r)); rec.start(); setTimeout(() => rec.stop(), 1500); await done; clearInterval(draw);
+    const buf = new Uint8Array(await new Blob(parts).arrayBuffer()); let bin = ""; for (const x of buf) bin += String.fromCharCode(x); return btoa(bin);
+  });
+  await maker.close();
+  playable = Buffer.from(b64, "base64");
+}
 const server = createServer(async (req, res) => {
+  if (playable && req.url === "/__playable.webm") {
+    const range = /bytes=(\d*)-(\d*)/.exec(req.headers.range ?? "");
+    const from = range?.[1] ? Number(range[1]) : 0, to = range?.[2] ? Number(range[2]) : playable.length - 1;
+    res.writeHead(range ? 206 : 200, { "content-type": "video/webm", "accept-ranges": "bytes", "content-length": to - from + 1, ...(range ? { "content-range": `bytes ${from}-${to}/${playable.length}` } : {}) });
+    return res.end(playable.subarray(from, to + 1));
+  }
   try {
     const path = resolve(web, "." + new URL(req.url, "http://localhost").pathname.replace(/^\/$/, "/index.html"));
     if (!path.startsWith(web + sep) || !types[extname(path)] || !(await stat(path)).isFile()) throw Error();
@@ -133,6 +156,8 @@ try {
     for (const theme of ["light", "dark"]) {
       const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, reducedMotion: "reduce", locale: "en-US" });
       await context.addInitScript(toolDoubles);
+      // FILEWIRL_PLAYABLE=1 points every media id at a real recording served below.
+      if (playable) await context.addInitScript(() => { window.__playable = () => "/__playable.webm"; });
       const page = await context.newPage();
       let errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
