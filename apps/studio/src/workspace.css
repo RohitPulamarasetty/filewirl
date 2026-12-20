@@ -54,7 +54,7 @@
 @media (max-width: 760px) { .studio .heading.tool-identity { padding-inline: 14px; } .studio .files-tools { padding-inline: 12px; } .studio .tool-action-bar { margin-inline: 12px; } }
 
 /* ── Motion: views and panels arrive, they do not appear ── */
-@keyframes view-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes view-in { from { opacity: 0; } to { opacity: 1; } }
 .studio .files-tools, .studio .pdf-tools, .studio .heading.tool-identity { animation: view-in var(--t-base) var(--ease-out) backwards; }
 @media (prefers-reduced-motion: reduce) { .studio .files-tools, .studio .pdf-tools, .studio .heading.tool-identity { animation: none; } }
 
@@ -73,10 +73,39 @@
 .studio .merge-more { align-content: center; min-width: 64px; color: var(--fw-muted); font-weight: 650; }
 
 /* ── Image workspace: the same card composition as the other families ── */
-.studio .workbench .inspector { margin: 0 0 12px 8px; border: 1px solid var(--card-border); border-radius: var(--r-lg); box-shadow: var(--elev-1); background: var(--card); overflow: hidden; }
-.studio .workbench .inspector > .panel-head { margin: 0; padding-inline: 16px; }
-.studio .workbench .inspector .inspector-scroll { padding-inline: 16px; }
-.studio .workbench .preview-area { padding-inline: 4px; }
-.studio .workbench { padding: 8px 24px 0; box-sizing: border-box; }
-@media (max-width: 900px) { .studio .workbench { padding-inline: 12px; } }
+@media (min-width: 1101px) {
+  .studio .workbench .inspector { margin: 0 0 12px 8px; border: 1px solid var(--card-border); border-radius: var(--r-lg); box-shadow: var(--elev-1); background: var(--card); overflow: hidden; }
+  .studio .workbench .inspector > .panel-head { margin: 0; padding-inline: 16px; }
+  .studio .workbench .inspector .inspector-scroll { padding-inline: 16px; }
+  .studio .workbench .preview-area { padding-inline: 4px; }
+  .studio .workbench { padding: 8px 24px 0; box-sizing: border-box; }
+}
 .studio :is(.workbench, .pdf-tools) .tool-action-bar { margin-inline: 0; }
+.studio .heading.tool-identity { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.studio .heading.tool-identity > div { min-width: 0; max-width: 100%; }
+.studio .tool-action-bar { width: auto; box-sizing: border-box; }
+
+/* ── History ── */
+.studio .history { padding: 16px 24px 24px; display: grid; gap: 14px; align-content: start; }
+.studio .history-toolbar { padding: 12px; border: 1px solid var(--card-border); border-radius: var(--r-lg); background: var(--card); box-shadow: var(--elev-1); }
+.studio .history-empty { display: grid; justify-items: center; gap: 10px; padding: 56px 24px; border: 1px dashed var(--card-border); border-radius: var(--r-xl); background: color-mix(in srgb, var(--fw-accent) 4%, var(--card)); text-align: center; animation: m-rise var(--m-slow, 240ms) var(--m-ease, ease-out) backwards; }
+.studio .history-empty > svg { padding: 14px; width: 68px; height: 68px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--fw-accent) 10%, var(--fw-panel)); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--card-border); box-sizing: border-box; }
+.studio .history-empty h2 { margin: 6px 0 0; font-size: var(--t-xl, 20px); letter-spacing: -0.02em; }
+.studio .history-empty p { margin: 0; max-width: 46ch; color: var(--fw-muted); line-height: 1.55; }
+.studio .history-enable { min-height: var(--ctl-h-lg); padding: 0 22px; border-radius: var(--r-md); margin-top: 6px; }
+.studio .history-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.studio .history-facts li { padding: 4px 12px; border-radius: var(--r-pill); background: var(--hover); color: var(--fw-muted); font-size: var(--t-xs); font-weight: 600; }
+.studio main > .heading:not(.tool-identity) { padding-inline: 32px 24px; }
+@media (max-width: 760px) { .studio main > .heading:not(.tool-identity) { padding-inline: 14px; } }
+/* Short windows give the room to the work: the header collapses to a screen-reader heading */
+@media (max-height: 700px) {
+  }
+@media (max-height: 700px) { .studio .tool-action-bar { margin-block: 0 8px; } }
+/* Below the wide layout the image stage keeps every pixel; the tool name stays in the breadcrumb */
+@media (max-width: 1100px) {
+  .studio main:has(.workbench) .heading.tool-identity { position: absolute; width: max-content; max-width: 100%; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; padding: 0; }
+}
+.studio .pdf-board { min-width: 0; max-width: 100%; }
+.studio .merge-groups { grid-template-columns: minmax(0, 1fr); }
+.studio .merge-group { overflow: hidden; }
+@media (max-width: 760px) { .studio .pdf-tools:not(.page-workspace) { grid-template-columns: minmax(0, 1fr); } .studio .merge-groups { padding-inline: 8px; } .studio .pdf-board { padding-inline: 0; } }

@@ -66,3 +66,19 @@ Updated 2026-12-17. This is a resume log, not a release sign-off. The 87 individ
 ## Known verification limits
 
 The browser doubles validate layout and interaction contracts, not native file output. The macOS native smoke suite covers specific workflows, not all 87 tools. No Windows or Linux run, final v1 package, complete before/after performance result, or public release is claimed. A raw ZIP error seen in an older screenshot came from an invalid test DOCX; real malformed Office files are now validated and shown a controlled message, and a real DOCX fixture renders in the browser audit.
+
+## 2026-12-20 shared workspace layer and motion
+
+Built and committed:
+
+- `workspace.css`: one tool header, panel heads (`PanelHead.svelte`), a single settings grammar (stacked label, full-width control, hairline groups), the floating Output footer and a Merge view that shows the merged document as pages grouped by source file. Image, PDF and file tools use the same composition.
+- `motion.css`: 120-240 ms ease-out motion for file chips and rows (Svelte transitions), tray opening, accordions, buttons, toggles, segmented controls, cards, dialogs and toasts. All of it is switched off under `prefers-reduced-motion`.
+- History: a framed toolbar and an explanatory empty state with a "Turn on history" action.
+
+Constraints found while verifying:
+
+- The image stage measures its pointer maths from layout, so it is not animated, and its tool header is hidden at 1100 px and narrower (the name stays in the breadcrumb). An accordion height transition and an animated page entrance both broke the redaction drag at 1050 px; both were removed.
+
+Checks run: svelte-check 0 errors; every-tool 87/87 at three widths; image workspace suite at 1160 and 1050 px, light and dark; tool-screens subsets (video, data, archive, PDF merge/split, images, combine, split) clean at 1160x780 and 360x480.
+
+Not done: the expanded file manager is still per-workspace (no shared multi-select/bulk component), no spreadsheet grid preview, no output preview before saving for tools without an engine preview, Home/All tools/Settings were restyled only through shared tokens, Firefox/WebKit and the Tauri desktop build were not run, and the full 87-tool sweep was not repeated after this change.

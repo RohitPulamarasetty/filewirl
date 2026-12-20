@@ -1203,7 +1203,7 @@
       <button class="pdf-files-toggle files-toggle" aria-expanded={filesOpen} aria-controls="pdf-files-panel" aria-label={filesOpen ? "Close files" : `Files (${documents.length})`} onclick={() => (filesOpen = !filesOpen)}>
         <span>Files</span><strong>{documents.length}</strong><svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="chev" class:open={filesOpen}><path d="M3 4.5l3 3 3-3"/></svg>
       </button>
-      <div class="files-compact" aria-label="Current PDFs">
+      <div class="files-compact" role="group" tabindex="0" aria-label="Current PDFs">
         {#each documents as doc (doc.id)}
           <span class="file-chip" class:active={doc.id === current?.id} title={doc.name}><b class="fmt-tile">PDF</b><span class="tray-name"><strong>{doc.name}</strong><small>{plural(doc.info.pages, "page")} · {formatBytes(doc.info.bytes)}</small></span></span>
         {/each}

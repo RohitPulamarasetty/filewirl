@@ -1,5 +1,7 @@
 <script lang="ts">
   import { intoView } from "./intoView";
+  import { flip } from "svelte/animate";
+  import { fly, scale } from "svelte/transition";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
   import Toggle from "./controls/Toggle.svelte";
@@ -1387,12 +1389,12 @@
           </div>
         </div>
         {#if !filesExpanded}
-          <div class="files-compact" aria-label="Current files">
+          <div class="files-compact" role="group" tabindex="0" aria-label="Current files">
             {#each files as file (file.id)}
               {#if selectable && files.length > 1}
-                <button type="button" class="file-chip" class:active={file.id === activePreviewId} aria-pressed={file.id === activePreviewId} title={`Preview ${file.name}`} onclick={() => pickPreview(file.id)}><b class="fmt-tile">{file.report.format.toUpperCase().slice(0, 4)}</b><span class="tray-name"><strong>{file.name}</strong><small>{formatBytes(file.report.bytes)}{file.report.details[0] ? ` · ${file.report.details[0][1]}` : ""}</small></span></button>
+                <button type="button" class="file-chip" in:scale={{ duration: 180, start: 0.92 }} class:active={file.id === activePreviewId} aria-pressed={file.id === activePreviewId} title={`Preview ${file.name}`} onclick={() => pickPreview(file.id)}><b class="fmt-tile">{file.report.format.toUpperCase().slice(0, 4)}</b><span class="tray-name"><strong>{file.name}</strong><small>{formatBytes(file.report.bytes)}{file.report.details[0] ? ` · ${file.report.details[0][1]}` : ""}</small></span></button>
               {:else}
-                <span class="file-chip active" title={file.name}><b class="fmt-tile">{file.report.format.toUpperCase().slice(0, 4)}</b><span class="tray-name"><strong>{file.name}</strong><small>{formatBytes(file.report.bytes)}{file.report.details[0] ? ` · ${file.report.details[0][1]}` : ""}</small></span></span>
+                <span class="file-chip active" in:scale={{ duration: 180, start: 0.92 }} title={file.name}><b class="fmt-tile">{file.report.format.toUpperCase().slice(0, 4)}</b><span class="tray-name"><strong>{file.name}</strong><small>{formatBytes(file.report.bytes)}{file.report.details[0] ? ` · ${file.report.details[0][1]}` : ""}</small></span></span>
               {/if}
             {/each}
           </div>
@@ -1401,7 +1403,7 @@
         {#if ordered}<p class="help">{tool === "video-add-audio" ? "One video and one audio file." : "Combined from top to bottom."}</p>{/if}
         <ul>
           {#each files as file, i (file.id)}
-            <li class="pdf-document file-entry">
+            <li class="pdf-document file-entry" animate:flip={{ duration: 200 }} in:fly={{ y: 8, duration: 180 }}>
               <span class="pdf-document-name">{file.name}</span>
               <small>{file.report.format.toUpperCase()} · {formatBytes(file.report.bytes)}</small>
               <div class="pdf-document-actions">

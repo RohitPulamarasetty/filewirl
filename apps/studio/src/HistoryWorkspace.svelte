@@ -242,7 +242,9 @@
     <div class="history-empty">
       <svg viewBox="0 0 20 20" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.4 10a6.6 6.6 0 1 0 1.9-4.7" /><path d="M3.2 3.6v3.2h3.2M10 6.6V10l2.4 1.6" /></svg>
       <h2>{view.enabled ? "Nothing here yet" : "History is off"}</h2>
-      <p>{view.enabled ? "Files you create will be listed here, so you can open them again or repeat the same settings." : "Turn on Keep history in History settings to list future work here."}</p>
+      <p>{view.enabled ? "Files you create will be listed here, so you can open them again or repeat the same settings." : "Keep history lists your recent work here so you can open it again or repeat the same settings. It stays on this computer."}</p>
+      {#if !view.enabled}<button class="primary history-enable" onclick={() => configure(true, view!.retention_days)}>Turn on history</button>{/if}
+      <ul class="history-facts" aria-label="What history keeps"><li>Tool, date and file names</li><li>Sizes and results</li><li>Never the files themselves</li></ul>
     </div>
   {:else if view && !visible.length}
     <p class="history-empty-filter" role="status">No history matches these filters. <button class="text-link" onclick={resetFilters}>Show everything</button></p>
