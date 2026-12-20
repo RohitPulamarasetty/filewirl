@@ -1,5 +1,13 @@
 # Product redesign progress
 
+## 2026-12-20 session (branch `app/product-overhaul`)
+
+- Repository reconciled: branch cut from `origin/main` (website PRs #144/#145 merged there); the earlier uncommitted application work was committed in three logical commits; website, README and website docs were left uncommitted and untouched. A full pre-change snapshot exists as `refs/backup/pre-overhaul-2026-12-20`.
+- Baseline on this host (macOS, Chromium via Playwright): Studio type check 0 errors; production build ok; core library tests 278 pass; `pdf_preserve` 3 pass; Tauri crate 111 pass (2 ignored); every-tool open check 87/87; image workspace, panel resize, search, dropdown, PDF page/model and handed-file checks pass. Localhost binding works here, unlike the 2026-12-19 session.
+- Defects found by the full 87-tool screen sweep and fixed: action-bar secondary buttons clipped at 360 px (a global `white-space: nowrap` outranked the scoped rule); palette drop failures invisible with no files loaded; the palette test double ignored fail/hang modes. Stale `check-file-settings` updated for the action bar.
+- UX fixes: image workspace shows one file area at a time (compact strip, or the list with its own Collapse control); PDF list modes now dock the action bar at the window bottom. Re-verified with the screen sweep over all 17 image and all 22 PDF-family tools and the image workspace suite at 1160/760/360 px in both themes.
+- Not done and not claimed: the full 87-tool sweep has not been re-run after these layout changes (image and PDF subsets only); Firefox and WebKit were not run this session; no desktop build was run; no per-tool output validation was repeated; the 87 tracker gates remain open. Known visible issues: the preview shifts ~15 px when the status line appears; the video workspace caption sits behind the action bar at 1160x780; tablet (760 px) layout stacks a tall file list above a small preview.
+
 ## 2026-12-19 verification note
 
 - The worktree starts with extensive uncommitted Studio, core and website changes. No existing work was reset or staged. The registry still has 87 tools and all individual verification gates remain open.
