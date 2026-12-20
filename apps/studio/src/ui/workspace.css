@@ -216,3 +216,9 @@ main .pdf-tool-view:has(> .tw) { display: contents; }
 .tw-body.custom > .pdf-preview .pdf-page { height: 100%; width: auto !important; max-width: 100% !important; max-height: 100%; justify-self: center; box-shadow: var(--elev-2); }
 .tw-body.custom > .pdf-preview .preview-toolbar { display: flex; justify-content: space-between; font-size: var(--t-xs); font-weight: 600; letter-spacing: .04em; color: var(--fw-muted); }
 .tw-body.custom > .pdf-preview > .help { text-align: center; margin: 0; }
+
+/* Utilities with a single working surface (frames, checksums) use one full-width pane. */
+.tw-body.custom > :is(.animation-workspace, .checksum-workspace) { grid-column: 1 / -1; grid-row: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; border-radius: var(--r-lg); background: var(--fw-panel); box-shadow: var(--elev-1); padding: var(--s-5); margin: 0; }
+.tw-body.custom:has(> :is(.animation-workspace, .checksum-workspace)) { grid-template-columns: minmax(0, 1fr); }
+.tw-body.custom > :is(.animation-workspace, .checksum-workspace) { max-width: none !important; width: auto !important; justify-self: stretch; }
+.tw-header-actions { margin-left: auto; align-self: center; }

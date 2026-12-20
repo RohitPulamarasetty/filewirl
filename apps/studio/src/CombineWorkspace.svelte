@@ -4,6 +4,10 @@
   import SliderField from "./SliderField.svelte";
   import { imageInputs } from "./files";
   import { isMac } from "./interfaceScale";
+  import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import ToolHeader from "./workspace/ToolHeader.svelte";
+  import FileTray from "./workspace/FileTray.svelte";
+  import type { ManagerItem } from "./FileManager.svelte";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import { invoke, Channel } from "@tauri-apps/api/core";
@@ -311,8 +315,21 @@
   const bytes = (n: number) => n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`;
   const presets: [string, string][] = [["row", "Row"], ["column", "Column"], ["grid", "Grid"], ["sheet", "Contact sheet"]];
   const swatches = ["#ffffff", "#f2f2f4", "#16181d", "#000000"];
+  let trayOpen = $state(false);
+  const trayItems = $derived<ManagerItem[]>(ordered.map((f: FileItem) => ({ id: f.id, name: f.name, kind: f.info.format.toUpperCase(), meta: `${f.info.width} × ${f.info.height}` })));
+  function moveTo(id: string, to: number) {
+    if (busy) return;
+    const shown = ordered.map((f: FileItem) => f.id);
+    const from = shown.indexOf(id);
+    if (from < 0 || to < 0 || to >= shown.length || from === to) return;
+    const list = order.filter((x) => shown.includes(x));
+    list.splice(to, 0, ...list.splice(list.indexOf(id), 1));
+    order = [...list, ...order.filter((x) => !shown.includes(x))];
+    status = "Image order updated.";
+  }
 </script>
 
+{#if !files.length}
 <section class="heading combine-heading">
   <div>
     <span class="heading-icon"><OperationIcon kind="combine" size={36} /></span>
@@ -321,44 +338,29 @@
   </div>
   {#if files.length}<div class="selection-bar"><span class="selection-count">{files.length} {files.length===1?"image":"images"} selected</span>{#if onclear}<button class="text-link" onclick={onclear} disabled={busy}>Clear</button>{/if}<button class="secondary" onclick={() => onchoose(true)} disabled={busy}>+ Add images</button></div>{/if}
 </section>
-
-{#if !files.length}
   <DropStart icon="combine" title="Drop two or more images" label="Choose images" {hovering} note={imageInputs(isMac).join(" · ")}>
     {#snippet actions()}<button class="choose" onclick={() => onchoose(false)}>Choose images</button>{/snippet}
   </DropStart>
 {:else}
-  <div class="combine-workspace">
-    <section class="combine-images" aria-labelledby="combine-images-title">
-      <header>
-        <h2 id="combine-images-title">Images <span>{ordered.length}</span></h2>
-        <ChoiceSelect label="Arrange images" value="" quiet disabled={busy || ordered.length < 2}
-          options={[{ value: "", label: "Sort" }, { value: "az", label: "Name A–Z" }, { value: "za", label: "Name Z–A" }, { value: "reverse", label: "Reverse order" }]}
-          onchange={(v) => { if (v === "az") sortByName(); else if (v === "za") sortByName(true); else if (v === "reverse") { order = [...order].reverse(); status = "Order reversed."; } }} />
-      </header>
-      <ol class="combine-list" bind:this={list} aria-describedby="combine-order-help">
-        {#each ordered as file, i (file.id)}
-          <li data-index={i} class:dragging={drag?.moving && drag.id === file.id} class:drop-before={drag?.moving && drag.at === i && drag.id !== file.id}
-            class:drop-after={drag?.moving && drag.at === ordered.length && i === ordered.length - 1}>
-            <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-            <div class="combine-item" role="group" aria-roledescription="sortable image" tabindex="0" data-combine-id={file.id}
-              aria-label={`Image ${i + 1} of ${ordered.length}: ${file.name}, ${file.info.width} by ${file.info.height}`}
-              onpointerdown={(e) => pointerDown(e, file.id)} onkeydown={(e) => itemKey(e, file.id)}>
-              <span class="combine-grip" aria-hidden="true"><svg viewBox="0 0 8 14" width="8" height="14"><circle cx="2" cy="3" r="1.1"/><circle cx="6" cy="3" r="1.1"/><circle cx="2" cy="7" r="1.1"/><circle cx="6" cy="7" r="1.1"/><circle cx="2" cy="11" r="1.1"/><circle cx="6" cy="11" r="1.1"/></svg></span>
-              <ImageThumbnail id={file.id} available={file.info.editable} />
-              <span class="combine-name">{file.name}<small>{file.info.editable ? `${file.info.width} × ${file.info.height}` : "Colour profile not supported"}</small></span>
-              <span class="combine-actions">
-                <button title="Move earlier" aria-label={`Move ${file.name} earlier`} disabled={busy || i === 0} onclick={() => move(file.id, -1)}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 10 4-4 4 4"/></svg></button>
-                <button title="Move later" aria-label={`Move ${file.name} later`} disabled={busy || i === ordered.length - 1} onclick={() => move(file.id, 1)}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
-                <button title="Remove from sheet" aria-label={`Remove ${file.name} from the sheet`} disabled={busy} onclick={() => remove(file.id)}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m4.5 4.5 7 7m0-7-7 7"/></svg></button>
-              </span>
-            </div>
-          </li>
-        {/each}
-      </ol>
-      <p id="combine-order-help" class="help">Drag to reorder. With the keyboard, Option or Alt plus an arrow key moves the focused image.</p>
-      {#if removed.length}<button class="text-button" onclick={() => { removed = []; status = "Removed images restored."; }} disabled={busy}>Restore {removed.length} removed</button>{/if}
-    </section>
-
+  <ToolWorkspace hasStage={true} hovering={hovering} settingsTitle="Combine settings">
+    {#snippet wsHeader()}<ToolHeader icon="combine" title="Combine images" description="Join photos side by side, stacked, in a grid or as a labelled contact sheet." />{/snippet}
+    {#snippet wsNotices()}{#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}{/snippet}
+    {#snippet wsTray()}
+      <FileTray items={trayItems} activeId="" bind:expanded={trayOpen} total={`${ordered.length} ${ordered.length === 1 ? "image" : "images"}`} ordered={true} busy={busy} selectable={false} canReplace={false}
+        note="Drag to reorder. Images appear on the sheet in this order."
+        onmove={moveTo} onremove={(ids) => { removed = [...removed, ...ids]; }} onadd={() => onchoose(true)} onclear={onclear}>
+        {#snippet extra()}
+          <div class="pdf-turn" role="group" aria-label="Sort images">
+            <span>Sort</span>
+            <button type="button" disabled={busy || ordered.length < 2} onclick={() => sortByName()}>Name A–Z</button>
+            <button type="button" disabled={busy || ordered.length < 2} onclick={() => sortByName(true)}>Name Z–A</button>
+            <button type="button" disabled={busy || ordered.length < 2} onclick={() => { order = [...order].reverse(); status = "Order reversed."; }}>Reverse</button>
+            {#if removed.length}<button type="button" class="pdf-restore" disabled={busy} onclick={() => { removed = []; status = "Removed images restored."; }}>Restore {removed.length} removed</button>{/if}
+          </div>
+        {/snippet}
+      </FileTray>
+    {/snippet}
+    {#snippet wsBody()}
     <section class="combine-preview" aria-label="Combined image preview">
       <div class="combine-toolbar">
         <span class="combine-dimensions">{#if sheet}{sheet.width.toLocaleString()} × {sheet.height.toLocaleString()} px{:else}Preview{/if}</span>
@@ -483,8 +485,11 @@
       {/if}
       <p class="help">Originals are never changed and existing files are never replaced. Metadata such as GPS location is not copied.</p>
     </section>
-  </div>
+      <div class="pdf-action-area">
   <ToolActionBar primaryLabel={`Combine ${ordered.length} images`} primaryDisabled={!ready} {busy} count={ordered.length} outputSummary={`${format.toUpperCase()} · ${saveTo === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Check the size, spacing and file name values." : error} progress={completed} progressMax={total} progressLabel="Images placed" onprimary={combine} oncancel={cancel} />
+      </div>
+    {/snippet}
+  </ToolWorkspace>
 {/if}
-{#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}
+{#if !files.length&&error}<p class="error" role="alert" use:intoView>{error}</p>{/if}
 <p class="sr-only" role="status" aria-live="polite">{status}</p>

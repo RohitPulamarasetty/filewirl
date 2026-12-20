@@ -1,6 +1,8 @@
 <script lang="ts">
   import { intoView } from "./intoView";
   import ToolActionBar from "./ToolActionBar.svelte";
+  import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import ToolHeader from "./workspace/ToolHeader.svelte";
   import DropStart from "./DropStart.svelte";
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
@@ -144,23 +146,19 @@
     })();
   });
 </script>
+{#snippet headerActions()}<button class="secondary" onclick={choose} disabled={busy || choosing}>{choosing ? "Opening chooser…" : "Choose files"}</button>{/snippet}
 
-<section class="heading">
-  <div>
-    <p class="eyebrow">FILE UTILITIES / SHA-256</p>
-    <h1 tabindex="-1">Verify a file</h1>
-    <p>Calculate a checksum. Compare it with a trusted source.</p>
-  </div>
-  {#if files.length}<button class="choose" onclick={choose} disabled={busy || choosing}>
-    {choosing ? "Opening chooser…" : "+ Choose files"}
-  </button>{/if}
-</section>
-{#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
 {#if !files.length}
+<section class="heading"><div><p class="eyebrow">FILE UTILITIES / SHA-256</p><h1 tabindex="-1">Verify a file</h1><p>Calculate a checksum. Compare it with a trusted source.</p></div></section>
+{#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
   <DropStart icon="checksum" title="Drop files here" label="Choose files to verify" text="or choose from your computer. A checksum proves a file is exactly the one you expect." note="Any file type · up to 100 at a time">
     {#snippet actions()}<button class="choose" onclick={choose} disabled={choosing}>{choosing ? "Opening chooser…" : "Choose files"}</button>{/snippet}
   </DropStart>
 {:else}
+  <ToolWorkspace hasStage={true} settingsTitle="Verify">
+    {#snippet wsHeader()}<ToolHeader icon="checksum" title="Verify a file" description="Calculate a checksum. Compare it with a trusted source." actions={headerActions} />{/snippet}
+    {#snippet wsNotices()}{#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}{/snippet}
+    {#snippet wsBody()}
 <section class="checksum-workspace" aria-label="SHA-256 workspace">
   {#if files.length}
     <div class="section-title">
@@ -234,5 +232,9 @@
       Select a checksum to copy it with ⌘C or Ctrl+C.
     </p>{/if}
 </section>
+      <div class="pdf-action-area">
+  <ToolActionBar primaryLabel="Calculate SHA-256" primaryDisabled={!files.length || choosing} {busy} count={files.length} outputSummary="SHA-256 · No file changes" {status} problem={error} progress={percent} progressMax={100} progressLabel="Checksum progress" onprimary={run} oncancel={cancel} />
+      </div>
+    {/snippet}
+  </ToolWorkspace>
 {/if}
-{#if files.length}<ToolActionBar primaryLabel="Calculate SHA-256" primaryDisabled={!files.length || choosing} {busy} count={files.length} outputSummary="SHA-256 · No file changes" {status} problem={error} progress={percent} progressMax={100} progressLabel="Checksum progress" onprimary={run} oncancel={cancel} />{/if}

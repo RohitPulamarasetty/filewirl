@@ -1,6 +1,8 @@
 <script lang="ts">
   import { intoView } from "./intoView";
   import Stepper from "./controls/Stepper.svelte";
+  import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import ToolHeader from "./workspace/ToolHeader.svelte";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import { onMount, tick } from "svelte";
@@ -211,20 +213,7 @@
     })();
   });
 </script>
-
-<section class="heading">
-  <div>
-    <span class="heading-icon"><OperationIcon kind="frames" size={36} /></span>
-    <h1 tabindex="-1">Extract GIF frames</h1>
-    <p>Choose a frame. Keep its composited appearance in a new PNG.</p>
-  </div>
-  {#if selected}<div class="selection-bar">
-      <button class="secondary" onclick={choose} disabled={busy}>Choose another GIF</button>
-    </div>{/if}
-</section>
-{#if !selected}<DropStart icon="frames" title="Choose a GIF" label="Choose a GIF" text="Inspect its frames and timing. New PNGs are saved; the original stays as it is." note="GIF only · up to 200 frames, 12 million canvas pixels and 100 million composited pixels. Unsupported visual extensions and colour profiles are rejected.">
-    {#snippet actions()}<button class="choose" onclick={choose} disabled={busy}>Choose GIF</button>{/snippet}
-  </DropStart>{/if}
+{#snippet animationBody()}
 <div class="animation-workspace">
   {#if selected}
     <section class="animation-summary" aria-label="Animation information">
@@ -304,7 +293,27 @@
         </div>{/each}
     </section>{/if}
 </div>
-{#if selected}<ToolActionBar primaryLabel="Save selected frame as PNG" primaryDisabled={!valid} {busy} count={1} outputSummary={`Frame ${frame} of ${selected.info.frames.length} · PNG`} {status} problem={error} problemRole="alert" secondaryLabel="Preview selected frame" secondaryDisabled={!valid} onsecondary={() => { previewRun = showFrame(); }} tertiaryLabel="Save all frames as PNG" ontertiary={() => { void saveAll(); }} onprimary={() => { void save(); }} oncancel={() => { void cancel(); }} cancelAriaLabel="Cancel operation" />{/if}
+{/snippet}
+{#snippet headerActions()}<button class="secondary" onclick={choose} disabled={busy}>Choose another GIF</button>{/snippet}
+
+{#if !selected}
+<section class="heading"><div><span class="heading-icon"><OperationIcon kind="frames" size={36} /></span><h1 tabindex="-1">Extract GIF frames</h1><p>Choose a frame. Keep its composited appearance in a new PNG.</p></div></section>
+{#if !selected}<DropStart icon="frames" title="Choose a GIF" label="Choose a GIF" text="Inspect its frames and timing. New PNGs are saved; the original stays as it is." note="GIF only · up to 200 frames, 12 million canvas pixels and 100 million composited pixels. Unsupported visual extensions and colour profiles are rejected.">
+    {#snippet actions()}<button class="choose" onclick={choose} disabled={busy}>Choose GIF</button>{/snippet}
+  </DropStart>{/if}
+{@render animationBody()}
+{:else}
+  <ToolWorkspace hasStage={true} settingsTitle="Frame">
+    {#snippet wsHeader()}<ToolHeader icon="frames" title="Extract GIF frames" description="Choose a frame. Keep its composited appearance in a new PNG." actions={headerActions} />{/snippet}
+    {#snippet wsBody()}
+      {@render animationBody()}
+      <div class="pdf-action-area">
+  <ToolActionBar primaryLabel="Save selected frame as PNG" primaryDisabled={!valid} {busy} count={1} outputSummary={`Frame ${frame} of ${selected!.info.frames.length} · PNG`} {status} problem={error} problemRole="alert" secondaryLabel="Preview selected frame" secondaryDisabled={!valid} onsecondary={() => { previewRun = showFrame(); }} tertiaryLabel="Save all frames as PNG" ontertiary={() => { void saveAll(); }} onprimary={() => { void save(); }} oncancel={() => { void cancel(); }} cancelAriaLabel="Cancel operation" />
+      </div>
+    {/snippet}
+  </ToolWorkspace>
+{/if}
+
 
 <style>
   button:not(.choose) {

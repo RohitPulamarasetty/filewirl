@@ -4,6 +4,10 @@
   import SliderField from "./SliderField.svelte";
   import { imageInputs } from "./files";
   import { isMac } from "./interfaceScale";
+  import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import ToolHeader from "./workspace/ToolHeader.svelte";
+  import FileTray from "./workspace/FileTray.svelte";
+  import type { ManagerItem } from "./FileManager.svelte";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import { invoke, Channel } from "@tauri-apps/api/core";
@@ -161,6 +165,7 @@
   const stem = $derived(file?.name.replace(/\.[^.]+$/, "") ?? "image");
 </script>
 
+{#if !file}
 <section class="heading combine-heading">
   <div>
     <span class="heading-icon"><OperationIcon kind="split" size={36} /></span>
@@ -169,13 +174,17 @@
   </div>
   {#if files.length}<div class="selection-bar">{#if onclear}<button class="text-link" onclick={onclear} disabled={busy}>Clear</button>{/if}<button class="secondary" onclick={() => onchoose(false)} disabled={busy}>Choose another image</button></div>{/if}
 </section>
-
-{#if !file}
   <DropStart icon="split" title="Drop an image to split" label="Choose an image" {hovering} note={imageInputs(isMac).join(" · ")}>
     {#snippet actions()}<button class="choose" onclick={() => onchoose(false)}>Choose image</button>{/snippet}
   </DropStart>
 {:else}
-  <div class="combine-workspace split-workspace">
+  <ToolWorkspace hasStage={true} hovering={hovering} settingsTitle="Split settings">
+    {#snippet wsHeader()}<ToolHeader icon="split" title="Split image" description="Cut one image into a grid or fixed-size tiles, saved together in a new folder." />{/snippet}
+    {#snippet wsNotices()}{#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}{/snippet}
+    {#snippet wsTray()}
+      <FileTray items={[{ id: file.id, name: file.name, kind: file.info.format.toUpperCase(), meta: `${file.info.width} × ${file.info.height}` }]} activeId={file.id} total="" busy={busy} selectable={false} canReplace={false} onmove={() => {}} onremove={() => onclear?.()} onadd={() => onchoose(false)} onclear={() => onclear?.()} />
+    {/snippet}
+    {#snippet wsBody()}
     <section class="combine-preview" aria-label="Tile preview">
       <div class="combine-toolbar">
         <span class="combine-dimensions">{file.name} · {file.info.width.toLocaleString()} × {file.info.height.toLocaleString()} px</span>
@@ -253,8 +262,11 @@
       {/if}
       <p class="help">The original is never changed and existing files are never replaced. Metadata such as GPS location is not copied.</p>
     </section>
-  </div>
+      <div class="pdf-action-area">
   <ToolActionBar primaryLabel={plan ? `Split into ${plan.tiles.length} tiles` : "Split image"} primaryDisabled={!ready} {busy} count={1} outputSummary={`${format.toUpperCase()} · ${saveTo === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Check the column, row, tile size and folder name values." : error} progress={completed} progressMax={total} progressLabel="Tiles saved" onprimary={split} oncancel={cancel} />
+      </div>
+    {/snippet}
+  </ToolWorkspace>
 {/if}
-{#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}
+{#if !file&&error}<p class="error" role="alert" use:intoView>{error}</p>{/if}
 <p class="sr-only" role="status" aria-live="polite">{status}</p>
