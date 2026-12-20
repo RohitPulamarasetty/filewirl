@@ -6,6 +6,7 @@
    * panel grows by animating grid rows, so the header stays still and the stage
    * below simply gives up height - nothing jumps.
    */
+  import type { Snippet } from "svelte";
   import FileManager, { type ManagerItem } from "../FileManager.svelte";
   import { flip } from "svelte/animate";
   import { scale } from "svelte/transition";
@@ -22,6 +23,8 @@
     canReplace = true,
     takesFolders = false,
     note = "",
+    confirming = false,
+    extra,
     onactivate,
     onmove,
     onremove,
@@ -41,6 +44,8 @@
     canReplace?: boolean;
     takesFolders?: boolean;
     note?: string;
+    confirming?: boolean;
+    extra?: Snippet;
     onactivate?: (id: string) => void;
     onmove: (id: string, to: number) => void;
     onremove: (ids: string[]) => void;
@@ -86,7 +91,7 @@
       </button>
       {#if takesFolders && onaddfolder}<button type="button" class="tw-icon-btn" onclick={onaddfolder} disabled={busy || choosing} aria-label="Add folder" title="Add folder">
         <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.4 1.5h5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z" /></svg></button>{/if}
-      <button type="button" class="tw-icon-btn" onclick={onclear} disabled={busy || choosing} aria-label="Clear all files" title="Clear all">
+      <button type="button" class="tw-icon-btn" class:confirm={confirming} onclick={onclear} onblur={() => {}} disabled={busy || choosing} aria-label={confirming ? "Discard and clear" : "Clear all files"} title={confirming ? "Discard and clear" : "Clear all"}>
         <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8h5l.5-8" /></svg></button>
     </div>
   </div>
@@ -94,6 +99,7 @@
     <div class="tw-tray-inner" id="files-management">
       {#if everOpened}
         <FileManager {items} {activeId} {ordered} {busy} {canReplace} {note} {onactivate} {onmove} {onremove} {onreplace} />
+        {#if extra}{@render extra()}{/if}
       {/if}
     </div>
   </div>

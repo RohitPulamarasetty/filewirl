@@ -71,7 +71,7 @@ for (const tool of registry) {
     await page.locator("main button.choose:visible").filter({ hasText: /^(Choose (files|images|image|PDFs|PDF|GIF)|Use a list of lines)$/ }).first().click({ timeout: 4000 }).catch(() => {});
     await page.waitForTimeout(500);
     Object.assign(row, await page.evaluate(survey));
-    const toggle = page.locator("button.files-toggle, button.image-file-context-toggle, button.pdf-files-toggle").first();
+    const toggle = page.locator("button.tw-tray-toggle, button.image-file-context-toggle, button.pdf-files-toggle").first();
     row.manager = "none";
     if (await toggle.count()) {
       await toggle.click().catch(() => {});

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import ToolHeader from "./workspace/ToolHeader.svelte";
+  import FileTray from "./workspace/FileTray.svelte";
   import PanelHead from "./PanelHead.svelte";
   import FileManager, { type ManagerItem } from "./FileManager.svelte";
   import { intoView } from "./intoView";
@@ -1185,13 +1188,7 @@
 {/snippet}
 
 <div class="pdf-tool-view" data-board={shown_ && boardMode && !!documents.length}>
-<section class="heading tool-identity">
-  <div>
-    <span class="heading-icon"><OperationIcon kind={tool?.icon ?? "pdf"} size={36} /></span>
-    <h1 tabindex="-1">{tool?.title ?? "PDF tools"}</h1>
-    <p>{tool?.description}</p>
-  </div>
-</section>
+{#snippet attention()}
 {#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
 {#each notices as notice}<div class="error" role="alert">{notice}</div>{/each}
 {#each locked as entry (entry.id)}
@@ -1208,44 +1205,46 @@
   </form>
 {/each}
 
+{/snippet}
 {#if !documents.length}
+<section class="heading tool-identity">
+  <div>
+    <span class="heading-icon"><OperationIcon kind={tool?.icon ?? "pdf"} size={36} /></span>
+    <h1 tabindex="-1">{tool?.title ?? "PDF tools"}</h1>
+    <p>{tool?.description}</p>
+  </div>
+</section>
+{@render attention()}
   <DropStart icon={tool?.icon ?? "pdf"} title={single ? "Drop a PDF here" : "Drop PDFs here"} label="Choose PDFs" hovering={!!dropHover} note="Up to 1 GB and 50,000 pages per PDF · Protected PDFs open with their password">
     {#snippet actions()}<button class="choose" onclick={() => choose(false)} disabled={choosing}>{choosing ? "Reading…" : single ? "Choose PDF" : "Choose PDFs"}</button>{/snippet}
   </DropStart>
 {:else}
-  <div class="pdf-tools" class:single class:editing class:hovering={dropHover} class:page-workspace={boardMode}
-    style:--pdf-paper={`${thumbnailBox}px`}>
-    {#if dropHover}<div class="pdf-drop-veil" aria-hidden="true"><span>Drop to add {dropHover > 1 ? `${dropHover} files` : "the file"}</span></div>{/if}
-    <div class="pdf-file-context">
-      <button class="pdf-files-toggle files-toggle" aria-expanded={filesOpen} aria-controls="pdf-files-panel" aria-label={filesOpen ? "Close files" : `Files (${documents.length})`} onclick={() => (filesOpen = !filesOpen)}>
-        <span>Files</span><strong>{documents.length}</strong><svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="chev" class:open={filesOpen}><path d="M3 4.5l3 3 3-3"/></svg>
-      </button>
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex: the strip scrolls sideways, so it needs a keyboard stop -->
-      <div class="files-compact" role="group" tabindex="0" aria-label="Current PDFs">
-        {#each documents as doc (doc.id)}
-          <span class="file-chip" class:active={doc.id === current?.id} title={doc.name}><b class="fmt-tile">PDF</b><span class="tray-name"><strong>{doc.name}</strong><small>{plural(doc.info.pages, "page")} · {formatBytes(doc.info.bytes)}</small></span></span>
-        {/each}
-      </div>
-      <div class="files-dock-actions">
-        <button type="button" class="tray-icon tray-add" onclick={() => choose(true)} disabled={busy || choosing} aria-label={choosing ? "Opening chooser…" : "Add PDFs"} title="Add PDFs"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg><span>Add PDFs</span></button>
-        <button type="button" class="tray-icon" onclick={clearAll} onblur={() => (confirmClear = false)} disabled={busy || choosing} aria-label={confirmClear ? "Discard and clear" : "Clear all PDFs"} title={confirmClear ? "Discard and clear" : "Clear all"} class:confirm={confirmClear}><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8h5l.5-8"/></svg></button>
-      </div>
-    </div>
-    <section id="pdf-files-panel" class="pdf-documents" aria-label="Chosen PDFs" hidden={!filesOpen}>
-      <div class="section-title">{single ? "PDF" : `PDFs · ${documents.length}`}</div>
-      {#if mode === "pdf-merge"}<p class="help">Combined from top to bottom.</p>{/if}
-      {#if filesOpen}
-        <FileManager
-          items={managerItems}
-          activeId={single ? current?.id : ""}
-          ordered={mode === "pdf-merge"}
-          busy={busy || choosing}
-          onactivate={(id) => { if (single) activeId = id; }}
-          onmove={moveDocumentTo}
-          onremove={removeMany}
-        />
-      {/if}
-      {#if current && single}
+  <ToolWorkspace hasStage={true} hovering={!!dropHover} hoverCount={dropHover} settingsTitle="Settings">
+    {#snippet wsHeader()}
+      <ToolHeader icon={tool?.icon ?? "pdf"} title={tool?.title ?? "PDF tools"} description={tool?.description ?? ""} />
+    {/snippet}
+    {#snippet wsNotices()}{@render attention()}{/snippet}
+    {#snippet wsTray()}
+      <FileTray
+        items={managerItems}
+        activeId={single ? current?.id : ""}
+        bind:expanded={filesOpen}
+        total={formatBytes(documents.reduce((sum, d) => sum + d.info.bytes, 0))}
+        ordered={mode === "pdf-merge"}
+        busy={busy || choosing}
+        {choosing}
+        selectable={single && documents.length > 1}
+        canReplace={false}
+        note={mode === "pdf-merge" ? "Combined from top to bottom." : ""}
+        confirming={confirmClear}
+        onactivate={(id) => { if (single) activeId = id; }}
+        onmove={moveDocumentTo}
+        onremove={removeMany}
+        onadd={() => choose(true)}
+        onclear={clearAll}
+      >
+        {#snippet extra()}
+          {#if current && single}
         <dl class="pdf-facts">
           <div><dt>Page size</dt><dd>{paperName(current.info.sizes[0][0], current.info.sizes[0][1])}</dd></div>
           <div><dt>Version</dt><dd>PDF {current.info.version}</dd></div>
@@ -1255,8 +1254,10 @@
           {#if current.info.tagged}<div><dt>Accessibility tags</dt><dd>Yes</dd></div>{/if}
         </dl>
       {/if}
-    </section>
-
+        {/snippet}
+      </FileTray>
+    {/snippet}
+    {#snippet wsBody()}
     {#if editing}
       {#if current}
         {#key `${current.id}:${mode}:${editorReset}`}
@@ -1606,7 +1607,8 @@
         <ToolActionBar primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={documents.length} outputSummary={saved?.name ?? (mode === "pdf-merge" ? `${plural(view.length, "page")} in the result` : "")} {status} {problem} progress={stage === "writing" ? completed : 0} progressMax={stage === "writing" && total > 1 ? total : 0} progressLabel="Files written" onprimary={save} oncancel={cancel} />
       </div>
     {/if}
-  </div>
+    {/snippet}
+  </ToolWorkspace>
 {/if}
 {#if preview && previewPage}
   {@const size = shown(previewPage)}
@@ -1864,42 +1866,6 @@
     flex-direction: column;
   }
   .pdf-tool-view > .pdf-tools { flex: 1; }
-
-  @media (min-height: 610px) and (min-width: 761px) {
-    :global(main:has(.pdf-tool-view[data-board="true"])) {
-      height: 100dvh;
-      overflow: hidden;
-    }
-    :global(main:has(.pdf-tool-view[data-board="true"] .fm)) {
-      overflow-x: hidden;
-      overflow-y: auto;
-    }
-    :global(main > div:has(> div > .pdf-tool-view[data-board="true"])),
-    :global(main > div > div:has(> .pdf-tool-view[data-board="true"])),
-    .pdf-tool-view[data-board="true"] {
-      display: flex;
-      flex: 1;
-      flex-direction: column;
-      min-height: 0;
-    }
-    .pdf-tool-view[data-board="true"] > :global(.heading) {
-      flex-shrink: 0;
-    }
-    .pdf-tool-view[data-board="true"] > .page-workspace {
-      flex: 1;
-      min-height: 0;
-    }
-    /* An open file manager takes room from the board; the board keeps a usable height and the page scrolls instead. */
-    .pdf-tool-view[data-board="true"] > .page-workspace:has(:global(.fm)) { min-height: auto; }
-    .pdf-tool-view[data-board="true"] > .page-workspace:has(:global(.fm)) .pdf-board { min-height: 400px; }
-    .page-workspace .pdf-settings:not([hidden]) {
-      display: flex;
-      flex-direction: column;
-    }
-    .page-workspace .pdf-settings fieldset {
-      flex-shrink: 0;
-    }
-  }
 
   @media (min-width: 761px) {
     .page-workspace:has(.pdf-settings[hidden]) { grid-template-columns: minmax(0, 1fr); }

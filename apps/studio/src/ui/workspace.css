@@ -4,7 +4,7 @@
  */
 main:has(.tw) { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
 main:has(.tw) > :not(.topbar):not(dialog) { display: contents; }
-.tw { position: relative; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; flex: 1; min-height: 0; height: calc(100dvh - 53px); padding: 0 var(--s-5) var(--s-4); gap: var(--s-3); }
+.tw { position: relative; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; flex: 1; min-height: 0; height: calc(100dvh - 53px); max-height: calc(100dvh - 53px); padding: 0 var(--s-5) var(--s-4); gap: var(--s-3); }
 .tw > * { min-width: 0; }
 
 /* Header */
@@ -147,7 +147,7 @@ main:has(.tw) > :not(.topbar):not(dialog) { display: contents; }
   .tw.solo .tw-body { justify-items: stretch; }
 }
 @media (max-width: 760px) { .tw { padding-inline: var(--s-3); } .tw-pick { display: none; } .tw-header p { white-space: normal; } .tool-action-bar { flex-wrap: wrap; } }
-@media (max-height: 560px) { main:has(.tw) { height: auto; overflow: visible; } .tw { height: auto; min-height: 100dvh; } .tw-pane-body, .tw-panel-body { max-height: 70vh; } }
+@media (max-height: 560px) { main:has(.tw) { height: auto; overflow: visible; } .tw { height: auto; max-height: none; min-height: 100dvh; } .tw-pane-body, .tw-panel-body { max-height: 70vh; } }
 
 /* Media in the stage: the picture takes the free height, transport sits under it */
 .tw-pane-body:has(.media-preview) { display: grid; padding: var(--s-3); }
@@ -164,3 +164,41 @@ main:has(.tw) > :not(.topbar):not(dialog) { display: contents; }
 .tw-pane-body .table-preview:has(> .editor) { display: grid; min-height: 0; height: 100%; }
 .tw-pane-body .table-preview > .editor.editor { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
 .tw-pane-body .table-preview > .editor.editor .body.body { max-height: none; height: 100%; font-family: var(--font-mono); }
+
+/* Custom body: the PDF page board, settings and action area adopt the same panes */
+.tw-body.custom { grid-template-columns: minmax(0, 1fr) var(--tw-settings, clamp(300px, 27vw, 380px)); grid-template-rows: minmax(0, 1fr) auto; row-gap: var(--s-3); }
+.tw-body.custom:has(> .pdf-settings[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.tw-body.custom > :is(.pdf-board, .pdf-editor-board) { grid-column: 1; grid-row: 1; }
+.tw-body.custom > .pdf-settings { grid-column: 2; grid-row: 1; }
+.tw-body.custom:has(> .pdf-settings[hidden]) > .pdf-settings { display: none; }
+.tw-body.custom > .pdf-action-area { grid-column: 1 / -1; grid-row: 2; }
+.tw-body.custom > :is(.pdf-board, .pdf-editor-board, .pdf-settings) { min-height: 0; max-height: none; height: auto; margin: 0; overflow: auto; overscroll-behavior: contain; border: 0; border-radius: var(--r-lg); background: var(--fw-panel); box-shadow: var(--elev-1); padding: var(--s-4); }
+.tw-body.custom > .pdf-board { background: color-mix(in srgb, var(--fw-sunken) 38%, var(--fw-panel)); align-content: start; }
+.tw-body.custom > .pdf-settings { display: grid; gap: var(--s-4); align-content: start; }
+.tw-body.custom > .pdf-settings fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: var(--s-4); }
+.tw-body.custom > .pdf-settings .input-row { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+.tw-body.custom > .pdf-settings .input-row > span:first-child { font-size: var(--t-xs); font-weight: 600; color: var(--fw-muted); }
+.tw-body.custom > .pdf-action-area { padding: 0; margin: 0; background: none; border: 0; box-shadow: none; position: static; }
+.tw-body.custom > .pdf-action-area > .tool-action-bar { margin: 0; }
+.tw-body.custom .panel-head { display: none; }
+.tw-body.custom > .pdf-settings > .panel-head { display: flex; }
+.pdf-facts { margin: 0; padding: var(--s-3) var(--s-4); display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px var(--s-4); border-top: 1px solid var(--hairline); font-size: var(--t-xs); }
+.pdf-facts div { display: flex; justify-content: space-between; gap: 8px; }
+.pdf-facts dt { color: var(--fw-muted); } .pdf-facts dd { margin: 0; font-weight: 580; }
+@media (max-width: 980px) {
+  .tw-body.custom, .tw-body.custom:has(> .pdf-settings[hidden]) { grid-template-columns: minmax(0, 1fr); }
+  .tw-body.custom > .pdf-settings { position: fixed; z-index: 60; top: 0; right: 0; bottom: 0; width: min(400px, 92vw); border-radius: 0; box-shadow: var(--elev-pop); transform: translateX(105%); transition: transform var(--dur-tray) var(--ease); background: var(--fw-panel); display: grid; }
+  .tw-body.custom > .pdf-settings[hidden] { display: grid; }
+  .tw.drawer-open .tw-body.custom > .pdf-settings { transform: none; }
+}
+
+/* Explicit rows: optional regions (notices, footer) must never shift the body out of its 1fr row. */
+.tw > .tw-header { grid-row: 1; }
+.tw > .tw-notices { grid-row: 2; }
+.tw > .tw-tray { grid-row: 3; }
+.tw > .tw-body { grid-row: 4; }
+.tw > .tool-action-bar { grid-row: 5; }
+.tw > .tw-veil { grid-row: 1 / -1; grid-column: 1; }
+
+/* The PDF wrapper must not add a flex layer around the workspace; the workspace sizes itself to the window. */
+main .pdf-tool-view:has(> .tw) { display: contents; }
