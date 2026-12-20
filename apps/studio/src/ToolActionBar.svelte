@@ -44,14 +44,27 @@
     ontertiary?: () => void;
     oncancel?: () => void;
   } = $props();
+
+  // After a run ends cleanly the button shows a short confirmation before it returns to its label.
+  let finished = $state(false);
+  let wasBusy = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    if (busy) { wasBusy = true; finished = false; clearTimeout(timer); }
+    else if (wasBusy) {
+      wasBusy = false;
+      if (!problem) { finished = true; timer = setTimeout(() => (finished = false), 1800); }
+    }
+    return () => clearTimeout(timer);
+  });
 </script>
 
 <div class="tool-action-bar" role="group" aria-label="Tool actions">
   <div class="action-context" aria-live="polite">
-    <strong>{count === 1 ? "1 file" : `${count} files`}</strong>
-    {#if outputSummary}<span class="output-summary">{outputSummary}</span>{/if}
+    <strong class="sr-only">{count === 1 ? "1 file" : `${count} files`}</strong>
+    {#if outputSummary}<span class="output-summary">{#each outputSummary.split(" · ") as part}<span class="chip">{part}</span>{/each}</span>{/if}
     {#if problem}<span class="action-problem" role={problemRole} id="files-problem">{problem}</span>{/if}
-    {#if status}<span class="action-status" role="status">{status}</span>{/if}
+    {#if status}<span class="action-status" class:quiet={!busy && !problem} role="status">{status}</span>{/if}
     {#if busy && progressMax > 0}
       <progress value={progress} max={progressMax} aria-label={progressLabel || "Processing progress"}></progress>
       {#if progressLabel}<span>{progressLabel}</span>{/if}
@@ -61,7 +74,7 @@
     {#if !busy && secondaryLabel && onsecondary}<button type="button" class="secondary" aria-label={secondaryAriaLabel || secondaryLabel} disabled={secondaryDisabled} onclick={onsecondary}>{secondaryLabel}</button>{/if}
     {#if !busy && tertiaryLabel && ontertiary}<button type="button" class="secondary" disabled={tertiaryDisabled} onclick={ontertiary}>{tertiaryLabel}</button>{/if}
     {#if busy && oncancel}<button type="button" class="secondary" aria-label={cancelAriaLabel} onclick={() => { oncancel?.(); }}>Cancel</button>{/if}
-    <button type="button" class="primary" disabled={primaryDisabled || busy} onclick={onprimary}>{busy ? "Working…" : primaryLabel}</button>
+    <button type="button" class="primary" aria-label={finished ? primaryLabel : undefined} class:is-busy={busy} class:is-done={finished} disabled={primaryDisabled || busy} onclick={onprimary}>{#if busy}<span class="spin" aria-hidden="true"></span>Working…{:else if finished}<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="M3.5 8.5l3 3 6-7"/></svg>Done{:else}{primaryLabel}{/if}</button>
   </div>
 </div>
 
@@ -80,6 +93,6 @@
   button:active:not(:disabled) { transform: translateY(1px); }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button:disabled { cursor: not-allowed; opacity: .55; }
-  @media (max-width: 620px) { .tool-action-bar { align-items: stretch; flex-direction: column; gap: 8px; } .action-buttons { width: 100%; flex-wrap: wrap; } .tool-action-bar .action-buttons button { flex: 1 1 0; min-width: 0; padding-inline: 8px; white-space: normal; } .tool-action-bar .action-buttons button.primary { flex-basis: 100%; } }
+  @media (max-width: 620px) { .tool-action-bar { align-items: stretch; flex-direction: column; flex-wrap: nowrap; gap: 8px; } .action-context { flex: 0 0 auto; } .action-buttons { width: 100%; flex-wrap: wrap; } .tool-action-bar .action-buttons button { flex: 1 1 0; min-width: 0; padding-inline: 8px; white-space: normal; } .tool-action-bar .action-buttons button.primary { flex: 2 1 0; } }
   @media (prefers-reduced-motion: reduce) { button:active:not(:disabled) { transform: none; } }
 </style>

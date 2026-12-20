@@ -80,7 +80,7 @@ try {
   });
   for (const width of process.env.FILEWIRL_UI_WIDTHS?.split(",").map(
     Number,
-  ) ?? [1160, 1050, 360]) // 760 px is the tablet drawer layout, covered by check-tablet.mjs
+  ) ?? [1160, 1050]) // 360-900 px use a settings drawer/sheet over the stage: see check-tablet.mjs
     for (const theme of ["light", "dark"]) {
       const context = await browser.newContext({
         viewport: { width, height: width <= 1050 ? 580 : 850 },
@@ -550,16 +550,18 @@ try {
       await page.locator(".image-stage img").waitFor();
       // Up to tablet width settings are a drawer over the preview: closed on arrival, opened here so the
       // settings checks run unchanged, and closed again while the pointer works on the stage.
-      const isDrawer = width > 640 && width <= 900;
+      const isDrawer = width <= 900;
       globalThis.__drawer = !isDrawer ? { show: async () => {}, hide: async () => {} } : {
         show: async () => { const b = page.getByRole("button", { name: "Show settings", exact: true }); if (await b.isVisible()) await b.click(); },
-        hide: async () => { const b = page.getByRole("button", { name: "Hide settings", exact: true }); if (await b.isVisible()) await b.click(); },
+        hide: async () => { const d = page.getByRole("button", { name: "Done", exact: true }); if (await d.isVisible()) { await d.click(); return; } const b = page.getByRole("button", { name: "Hide settings", exact: true }); if (await b.isVisible()) await b.click(); },
       };
       assert.equal(await page.locator("#image-inspector").isVisible(), !isDrawer, "the tablet drawer starts closed");
       await globalThis.__drawer.show();
       // A short batch starts as the compact strip; the full list opens on request.
       assert.equal(await page.locator('.file-list .file-item').first().isVisible(), false, "a short batch starts compact");
+      await globalThis.__drawer.hide();
       await page.locator("button.image-file-context-toggle").click();
+      await globalThis.__drawer.show();
       // Filmstrips deliberately load thumbnails only when they enter the viewport.
       await page.locator('.file-list .file-item').last().scrollIntoViewIfNeeded();
       await page.locator('.file-list .file-item').first().scrollIntoViewIfNeeded();
@@ -575,7 +577,7 @@ try {
         await page.locator(".file-list .file-glyph").evaluateAll((elements) =>
           elements.every((element) => {
             const bounds = element.getBoundingClientRect();
-            return bounds.width <= 40 && bounds.height <= 40;
+            return bounds.width <= 64 && bounds.height <= 64;
           }),
         ),
         "Thumbnails stay within the compact file list",
@@ -592,12 +594,12 @@ try {
         ),
       );
       const webpMode = page.getByRole("radiogroup", {
-        name: "WebP compression",
+        name: "Compression",
         exact: true,
       });
       await chooseOption(webpMode, "lossy");
-      await page.getByRole("radiogroup", { name: "WebP quality" }).getByRole("radio", { name: "Custom" }).check();
-      const webpQuality = page.getByRole("slider", { name: /WebP quality/ });
+      await page.getByRole("radiogroup", { name: "Quality" }).getByRole("radio", { name: "Custom" }).check();
+      const webpQuality = page.getByRole("slider", { name: /^Quality/ });
       await webpQuality.evaluate((el) => {
         el.value = "35";
         el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -818,8 +820,8 @@ try {
       );
       await page.getByRole("combobox", { name: "Search output format" }).press("Escape");
       await chooseFormat(page, "AVIF");
-      await page.getByRole("radiogroup", { name: "AVIF quality" }).getByRole("radio", { name: "Custom" }).check();
-      await page.getByRole("slider", { name: /AVIF quality/ }).waitFor();
+      await page.getByRole("radiogroup", { name: "Quality" }).getByRole("radio", { name: "Custom" }).check();
+      await page.getByRole("slider", { name: /^Quality/ }).waitFor();
       assert.equal(
         JSON.parse(await page.evaluate(() => localStorage.getItem("filewirl-recent-formats")))[0],
         "avif",
@@ -830,8 +832,8 @@ try {
       // HEIC is offered where the browser reports macOS, with its own quality.
       if (/Mac/.test(await page.evaluate(() => navigator.userAgent))) {
         await chooseFormat(page, "HEIC");
-        await page.getByRole("radiogroup", { name: "HEIC quality" }).getByRole("radio", { name: "Custom" }).check();
-        await page.getByRole("slider", { name: /HEIC quality/ }).waitFor();
+        await page.getByRole("radiogroup", { name: "Quality" }).getByRole("radio", { name: "Custom" }).check();
+        await page.getByRole("slider", { name: /^Quality/ }).waitFor();
       }
       await chooseFormat(page, "WebP");
       await chooseFormat(page, "ICO");
@@ -2153,7 +2155,7 @@ try {
         .getByRole("button", { name: "Choose images", exact: true })
         .click();
       await chooseOption(page
-        .getByRole("radiogroup", { name: "WebP compression", exact: true }), "lossy");
+        .getByRole("radiogroup", { name: "Compression", exact: true }), "lossy");
       await page
         .getByRole("switch", { name: "Set a size limit", exact: true })
         .check();
@@ -2637,7 +2639,7 @@ try {
         await page.getByText("2,480 × 3,509 px", { exact: false }).waitFor();
         await page.getByRole("radio", { name: "JPEG", exact: true }).check();
         await openAdvanced(page);
-        await page.getByRole("slider", { name: "JPEG quality" }).fill("75");
+        await page.getByRole("slider", { name: "Quality" }).fill("75");
         await page.getByRole("radio", { name: "Choose pages" }).check();
         await page.getByRole("textbox", { name: "Pages", exact: true }).fill("2-3, 9");
         await page.getByText("“9” is outside pages 1–4.").waitFor();

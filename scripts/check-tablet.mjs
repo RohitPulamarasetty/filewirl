@@ -28,7 +28,7 @@ let checked = 0;
 for (const engine of engines) {
   const browser = await launchers[engine].launch({ headless: true });
   try {
-    for (const theme of ["light", "dark"]) for (const [width, height] of [[760, 800], [680, 760]]) {
+    for (const theme of ["light", "dark"]) for (const [width, height] of [[760, 800], [680, 760], [360, 640]]) {
       const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, reducedMotion: "reduce" });
       await context.addInitScript(toolDoubles);
       const page = await context.newPage();

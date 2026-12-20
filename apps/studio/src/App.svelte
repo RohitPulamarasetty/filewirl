@@ -197,16 +197,16 @@
     { value: "ico", label: "ICO", group: "Icons", description: "Windows and website icons.", keywords: "icon favicon" },
   ];
   const formatHelp: Record<Format, string> = {
-    webp: "Lossless pixels by default, with optional lossy RGB compression.",
-    png: "Lossless pixels with transparency.",
-    jpeg: "Smaller photos with adjustable quality and a chosen background.",
-    avif: "Modern, very small files with transparency. Saved in sRGB, without EXIF.",
-    jxl: "Lossless 8-bit JPEG XL with transparency. Saved in sRGB, without EXIF.",
-    heic: "Small photos with transparency, written by macOS. Saved in sRGB, without EXIF.",
-    tiff: "Single-page, lossless 8-bit TIFF with supported colour profiles.",
-    bmp: "Lossless sRGB bitmap. Profiled images need explicit sRGB conversion.",
-    ico: "PNG-compressed icon images, up to 256 pixels. Profiled sources need explicit sRGB conversion.",
-    gif: "Single-frame GIF: up to 256 colours and binary transparency. Colours may change.",
+    webp: "Small files for the web, with transparency.",
+    png: "Sharp, exact pixels with transparency.",
+    jpeg: "Small photo files. Quality is adjustable.",
+    avif: "Very small files with transparency.",
+    jxl: "Exact pixels with transparency, in a modern format.",
+    heic: "Small photos with transparency. Made by macOS.",
+    tiff: "Exact pixels for print and archives.",
+    bmp: "Plain uncompressed pictures.",
+    ico: "Icons up to 256 px.",
+    gif: "Up to 256 colours. Colours may change.",
   };
   const exportBlocked = $derived(
     ((format === "bmp" || format === "ico" || format === "gif" || format === "avif" || format === "jxl" || format === "heic") &&
@@ -1200,7 +1200,7 @@
     showingEdit = false;
     files = picked;
     // On a tablet-width window the preview keeps the full width and settings open as a drawer on request.
-    if (firstFiles && matchMedia("(min-width: 641px) and (max-width: 900px)").matches) settingsCollapsed = true;
+    if (firstFiles && matchMedia("(max-width: 900px)").matches) settingsCollapsed = true;
     // A short batch starts as the compact strip; a long one opens the list so order and selection are visible.
     if (fromHome || firstFiles) filesCollapsed = picked.length <= 4;
     const pickedIds = new Set(picked.map((file) => file.id));
@@ -2798,7 +2798,7 @@
       {/key}
     </div>{/if}
     {#if !imagePdf && !combineImages && !splitImage && !home && !allTools && !settings && !utilities && !animations && !pdfTools && !filesView}
-      <section class="heading">
+      <section class="heading" class:tool-identity={!!selectedTool && !needsTool && !activity}>
         <div>
           {#if selectedTool && !needsTool && !activity}<span class="heading-icon"><OperationIcon kind={selectedTool.icon} size={36} /></span>{/if}
           <h1 tabindex="-1">{activity ? "History" : needsTool?"Images":selectedTool?.title??"Image tools"}</h1>
@@ -2808,7 +2808,7 @@
               : needsTool?(files.length?"Choose what to do with your selection.":"Convert, refine and create. All on your computer."):selectedTool?.description??"Edit, compare, and save new copies."}
           </p>
         </div>
-        {#if files.length&&!activity}<div class="selection-bar">
+        {#if files.length&&!activity&&needsTool}<div class="selection-bar">
           {#if needsTool}<button class="selection-summary" aria-expanded={selectionOpen} aria-controls="selection-details" onclick={()=>selectionOpen=!selectionOpen}>
             <span class="selection-stack" aria-hidden="true">{#each files.slice(0,3) as file (file.id)}<ImageThumbnail id={file.id}/>{/each}</span>
             <span>{files.length} {files.length===1?"image":"images"} selected</span><span class="chevron" aria-hidden="true">{selectionOpen?"▴":"▾"}</span>
@@ -2866,7 +2866,7 @@
             <div class="file-panel-head">
               <div class="section-title">
                 <h2>Files <span>{files.length}</span></h2>
-                <button class="text-link" onclick={() => choose(true)} disabled={busy || choosing}>Add</button>
+                <button class="text-link" onclick={() => choose(true)} disabled={busy || choosing} aria-label={choosing ? "Opening chooser…" : "Add images"}>Add</button>
                 <button class="text-link" onclick={clear} disabled={busy || choosing}>Clear</button>
                 <button class="text-link image-file-collapse" onclick={() => { filesCollapsed = true; }} aria-expanded="true" aria-controls="image-files" disabled={busy || choosing}>Collapse</button>
               </div>
@@ -2928,18 +2928,23 @@
                 {#each files.slice(0, 3) as file (file.id)}
                   <button class:active={file.id === selectedId} aria-label={`Preview ${file.name}`} aria-pressed={file.id === selectedId} title={file.name} onclick={() => (selectedId = file.id)} disabled={busy || choosing}>
                     <ImageThumbnail id={file.id} available={file.info.editable} />
-                    <span>{file.name}</span>
+                    <span class="tray-name"><strong>{file.name}</strong><small>{file.info.format.toUpperCase()} · {file.info.width} × {file.info.height}</small></span>
                   </button>
                 {/each}
                 {#if files.length > 3}<button class="image-file-context-more" onclick={() => { filesCollapsed = false; }} aria-label={`Show ${files.length - 3} more files`}>+{files.length - 3}</button>{/if}
               </div>
+              <div class="tray-actions">
+                <button class="tray-icon" onclick={() => choose(true)} disabled={busy || choosing} aria-label={choosing ? "Opening chooser…" : "Add images"} title="Add images"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
+                <button class="tray-icon" onclick={clear} disabled={busy || choosing} aria-label="Clear all images" title="Clear all"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8h5l.5-8"/></svg></button>
+              </div>
             </div>{/if}
             <div class="workspace-actions">
               {#if !focusPreview}
-                <button onclick={() => { settingsCollapsed = !settingsCollapsed; }} aria-expanded={!settingsCollapsed} aria-controls="image-inspector">{settingsCollapsed ? "Show settings" : "Hide settings"}</button>
+                <button class="stage-icon" onclick={() => { settingsCollapsed = !settingsCollapsed; }} aria-expanded={!settingsCollapsed} aria-controls="image-inspector" aria-label={settingsCollapsed ? "Show settings" : "Hide settings"} title={settingsCollapsed ? "Show settings" : "Hide settings"}><svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 5h7M13 5h2M3 13h2M8 13h7"/><circle cx="11.5" cy="5" r="1.6"/><circle cx="6.5" cy="13" r="1.6"/></svg></button>
               {/if}
-              <button onclick={() => { focusPreview = !focusPreview; }} aria-pressed={focusPreview}>{focusPreview ? "Exit focus" : "Focus preview"}</button>
+              <button class="stage-icon" onclick={() => { focusPreview = !focusPreview; }} aria-pressed={focusPreview} aria-label={focusPreview ? "Exit focus" : "Focus preview"} title={focusPreview ? "Exit focus" : "Focus preview"}><svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{#if focusPreview}<path d="M7 3v4H3M11 3v4h4M7 15v-4H3M11 15v-4h4"/>{:else}<path d="M3 7V3h4M15 7V3h-4M3 11v4h4M15 11v4h-4"/>{/if}</svg></button>
             </div>
+            <div class="stage-frame">
             <div class="preview-toolbar" class:reserved={!(output || currentEdit)} inert={!(output || currentEdit)}>
                 <div
                   class="view-switch"
@@ -3108,6 +3113,7 @@
             {#if inputPreview && (!(cropping || redacting) || after || comparing) && !previewLoading}
               <PreviewZoom bind:zoom={previewZoom} {fitPercent} oncenter={() => { previewPan = { x: 0.5, y: 0.5 }; }} />
             {/if}
+            </div>
             <div class="image-caption">
               <strong>
                 {comparing
@@ -3169,10 +3175,11 @@
           </section>
           <PanelHandle label="Settings panel width" bind:value={settingsWidth} min={280} max={440} initial={312} reverse storageKey="filewirl-settings-width"/>
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Escape closes the tablet settings drawer -->
-          <section class="inspector" id="image-inspector" aria-label="Image settings" onkeydown={(e) => { if (e.key === "Escape" && !settingsCollapsed && matchMedia("(min-width: 641px) and (max-width: 900px)").matches) { settingsCollapsed = true; e.stopPropagation(); } }}>
+          <section class="inspector" id="image-inspector" aria-label="Image settings" onkeydown={(e) => { if (e.key === "Escape" && !settingsCollapsed && matchMedia("(max-width: 900px)").matches) { settingsCollapsed = true; e.stopPropagation(); } }}>
             <div class="settings-head">
               <h2 class="inspector-title">Settings</h2>
               <button class="text-link" onclick={resetImageSettings} disabled={busy}>Reset</button>
+              <button class="sheet-done" onclick={() => { settingsCollapsed = true; }}>Done</button>
             </div>
             <!-- svelte-ignore a11y_no_noninteractive_tabindex: the independently scrolling settings region needs a keyboard scroll target -->
             <div class="inspector-scroll" role="region" tabindex="0" aria-label="Image settings controls">
@@ -3199,6 +3206,7 @@
               <!-- The metadata tool shows what it is named for before the output format. -->
               {#if imageToolId === "metadata"}{@render metadataSection()}<hr />{/if}
               <div hidden={!["all","convert","compress","icons","metadata"].includes(imageToolId)}>
+              <h3 class="set-title">Format</h3>
               <FormatPicker bind:value={format} formats={conversionOutputChoices} describe={false} />
               <p class="help">{formatHelp[format]}</p>
               {#if exportBlocked}<p class="error">
@@ -3222,21 +3230,15 @@
                 <Toggle label="Allow enlargement" bind:checked={allowUpscale} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />
               {/if}
               {#if format === "webp"}
-                <Segmented label="WebP compression" bind:value={webpCompression} onchange={() => (webpChosen = true)} options={[{ value: "lossless", label: "Lossless" }, { value: "lossy", label: "Lossy (smaller)" }]} />
-                {#if webpCompression === "lossy"}<PresetChoice label="WebP quality" bind:value={webpQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />
-                  <p class="help">
-                    Lossy WebP changes colours slightly to save space;
-                    transparency stays exact. Images can be up to 16,383 pixels
-                    on each side. Use Preview to compare the file size.
-                  </p>
-                {:else}<p class="help">
-                    Retains every decoded pixel value. Quality settings apply
-                    only to lossy RGB.
-                  </p>{/if}
+                <h3 class="set-title">Compression</h3>
+                <Segmented label="Compression" hideLabel bind:value={webpCompression} onchange={() => (webpChosen = true)} options={[{ value: "lossless", label: "Lossless" }, { value: "lossy", label: "Smaller file" }]} />
+                {#if webpCompression === "lossy"}<PresetChoice label="Quality" bind:value={webpQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />
+                  <p class="help">Colours change slightly to save space. Use Preview to compare sizes.</p>
+                {:else}<p class="help">Keeps every pixel exactly. Files are larger.</p>{/if}
               {/if}
-              {#if format === "avif"}<PresetChoice label="AVIF quality" bind:value={avifQuality} presets={qualityPresets(55, 70, 85)} min={1} max={100} />{/if}
-              {#if format === "heic"}<PresetChoice label="HEIC quality" bind:value={heicQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />{/if}
-              {#if format === "jpeg"}<PresetChoice label="JPEG quality" bind:value={quality} presets={qualityPresets(70, 85, 93)} min={1} max={100} />{/if}
+              {#if format === "avif"}<h3 class="set-title">Compression</h3><PresetChoice label="Quality" bind:value={avifQuality} presets={qualityPresets(55, 70, 85)} min={1} max={100} />{/if}
+              {#if format === "heic"}<h3 class="set-title">Compression</h3><PresetChoice label="Quality" bind:value={heicQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />{/if}
+              {#if format === "jpeg"}<h3 class="set-title">Compression</h3><PresetChoice label="Quality" bind:value={quality} presets={qualityPresets(70, 85, 93)} min={1} max={100} />{/if}
               {#if targetSupported}
                 <Toggle label="Set a size limit" bind:checked={targetEnabled} />
                 {#if targetEnabled}
@@ -3536,15 +3538,10 @@
               {/if}
               </details>
               <div class="policy" hidden={imageToolId==="palette"}>
-                {metadataKept
-                  ? `Keep EXIF: ${metadataLabels}. Other metadata removed.`
-                  : "EXIF/XMP removed."}
-                {colourPolicy === "srgb"
-                  ? "Colours converted to sRGB."
-                  : "Supported RGB colour profiles retained."}
-                {format === "jpeg"
-                  ? "JPEG re-encodes your image."
-                  : "Orientation is normalized."}
+                <div class="policy-row"><span>Metadata</span><strong>{metadataKept ? `Kept: ${metadataLabels}` : "Removed for privacy"}</strong></div>
+                <details class="policy-details"><summary>Details</summary>
+                  <p>{metadataKept ? `Keeping ${metadataLabels}; other metadata is removed.` : "Camera, location and editing details are removed."} {colourPolicy === "srgb" ? "Colours are converted to sRGB." : "Supported colour profiles are kept."} {format === "jpeg" ? "JPEG saves a re-encoded copy." : "Rotation is applied to the pixels."}</p>
+                </details>
               </div>
             </fieldset>
             {#if flattenBlocked}<p class="error">
