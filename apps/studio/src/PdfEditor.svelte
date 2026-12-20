@@ -37,12 +37,12 @@
     mode,
     doc,
     busy = $bindable(false),
+    error = $bindable(""),
     onsaved,
     onreset,
-  }: { mode: string; doc: Doc; busy?: boolean; onsaved: (saved: PdfSaved) => void; onreset: () => void } = $props();
+  }: { mode: string; doc: Doc; busy?: boolean; error?: string; onsaved: (saved: PdfSaved) => void; onreset: () => void } = $props();
 
   let info = $state<Info | null>(null);
-  let error = $state("");
   let status = $state("");
   let page = $state(1);
   let pictures = $state<Record<number, string>>({});
@@ -473,12 +473,12 @@
   {/if}
 </section>
 
-<section class="pdf-settings" aria-label="PDF settings">
+<!-- svelte-ignore a11y_no_noninteractive_tabindex: the settings pane scrolls, so it needs a keyboard stop -->
+<section class="pdf-settings" tabindex="0" aria-label="PDF settings">
   <div class="settings-head">
     <h2 class="inspector-title">Settings</h2>
     <button class="text-link" onclick={onreset} disabled={busy}>Reset</button>
   </div>
-  {#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
   {#if info?.digitally_signed}<div class="edit-warning" role="alert">This PDF has a digital signature. Saving a changed copy means that signature will no longer verify.</div>{/if}
   {#if info?.xfa === "only"}<div class="edit-warning" role="alert">This is an XFA form, which only some Adobe software can show or fill. Filewirl can't edit it.</div>{/if}
   {#if info?.xfa === "hybrid" && mode === "pdf-fill"}<div class="edit-warning">This form also carries an XFA copy. Filling removes that copy and keeps the ordinary fields.</div>{/if}

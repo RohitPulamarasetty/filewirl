@@ -222,3 +222,21 @@ main .pdf-tool-view:has(> .tw) { display: contents; }
 .tw-body.custom:has(> :is(.animation-workspace, .checksum-workspace)) { grid-template-columns: minmax(0, 1fr); }
 .tw-body.custom > :is(.animation-workspace, .checksum-workspace) { max-width: none !important; width: auto !important; justify-self: stretch; }
 .tw-header-actions { margin-left: auto; align-self: center; }
+
+/* Accessibility fixes found by the sweep */
+.tw-pick { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tw-pick::-webkit-scrollbar { display: none; }
+.tw-tile { background: color-mix(in srgb, var(--c) 12%, var(--fw-panel)); color: color-mix(in srgb, var(--c) 50%, var(--fw-ink)); }
+/* A hidden or closed settings pane must not keep its controls in the tab order. */
+.tw.settings-hidden .tw-settings { visibility: hidden; transition: opacity var(--dur-toggle) var(--ease), visibility 0s linear var(--dur-toggle); }
+@media (max-width: 980px) {
+  .tw:not(.solo) .tw-settings:not(.open) { visibility: hidden; transition: transform var(--dur-tray) var(--ease), visibility 0s linear var(--dur-tray); }
+  .tw:not(.solo) .tw-settings.open { visibility: visible; transition: transform var(--dur-tray) var(--ease); }
+  .tw-body.custom > .pdf-settings { visibility: hidden; }
+  .tw.drawer-open .tw-body.custom > .pdf-settings { visibility: visible; }
+}
+
+/* Narrow windows: panes shrink to the window instead of growing to their content. */
+.tw-pane { grid-template-columns: minmax(0, 1fr); }
+.tw-pane-body, .tw-pane-body > * { min-width: 0; max-width: 100%; }
+.tw-pane-body .editor .bar { flex-wrap: wrap; }

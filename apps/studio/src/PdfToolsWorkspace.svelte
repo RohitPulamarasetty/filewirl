@@ -147,6 +147,7 @@
   let pickError = $state("");
   let filesOpen = $state(false);
   let settingsOpen = $state(true);
+  let editorError = $state("");
   const thumbnailSizes = [96, 128, 168] as const;
   let thumbnailSize = $state(1);
   let viewportWidth = $state(window.innerWidth);
@@ -1189,6 +1190,7 @@
 
 <div class="pdf-tool-view" data-board={shown_ && boardMode && !!documents.length}>
 {#snippet attention()}
+{#if editorError}<div class="error" role="alert" use:intoView>{editorError}</div>{/if}
 {#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
 {#each notices as notice}<div class="error" role="alert">{notice}</div>{/each}
 {#each locked as entry (entry.id)}
@@ -1261,11 +1263,12 @@
     {#if editing}
       {#if current}
         {#key `${current.id}:${mode}:${editorReset}`}
-          <PdfEditor {mode} doc={current} bind:busy onsaved={recordEdit} onreset={() => editorReset++} />
+          <PdfEditor {mode} doc={current} bind:busy bind:error={editorError} onsaved={recordEdit} onreset={() => editorReset++} />
         {/key}
       {/if}
     {:else}
-    <section class="pdf-board" aria-label={mode === "pdf-split" ? "Split preview" : "Pages"}>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex: the page board scrolls, so it needs a keyboard stop -->
+    <section class="pdf-board" tabindex="0" aria-label={mode === "pdf-split" ? "Split preview" : "Pages"}>
       {#if mode === "pdf-merge"}
         <div class="merge-groups" aria-label="Merged document, in order">
           <PanelHead title="Merged document" kind="contents" meta={`${plural(outputPages, "page")} · ${plural(documents.length, "file")}`} />
@@ -1460,7 +1463,8 @@
       {/if}
     </section>
 
-    <section id="pdf-settings-panel" class="pdf-settings" aria-label="PDF settings" hidden={boardMode && !settingsOpen}>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex: the settings pane scrolls, so it needs a keyboard stop -->
+    <section id="pdf-settings-panel" class="pdf-settings" tabindex="0" aria-label="PDF settings" hidden={boardMode && !settingsOpen}>
       <PanelHead title="Settings" kind="settings"><button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button></PanelHead>
       <fieldset disabled={busy}>
         {#if mode === "pdf-split"}
