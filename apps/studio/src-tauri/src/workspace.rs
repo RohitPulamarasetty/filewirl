@@ -395,6 +395,7 @@ struct ResultFile {
 }
 #[derive(Serialize)]
 struct Failure {
+    input_id: String,
     name: String,
     message: String,
 }
@@ -717,12 +718,22 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
         _ => {}
     }
 }
-/// Files handed to Studio by the operating system. While another screen is
-/// open they take the same route as a second launch, which leaves it; before
-/// the page is listening they wait until it accepts drops.
+/// Open-document events follow the same category handoff as a second launch.
+/// The automated installed-app smoke path still exercises native drop admission.
 #[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
 fn open_paths(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
     let state = app.state::<Workspace>();
+    if state.smoke_receipt.is_none() {
+        wirl::dispatch(
+            app,
+            handoff::Launch {
+                mode: handoff::Mode::Studio,
+                tool: None,
+                files: paths,
+            },
+        );
+        return;
+    }
     let Some(webview) = app.get_webview_window("studio") else {
         *state.pending_open_paths.lock().unwrap() = Some(paths);
         return;
@@ -736,15 +747,6 @@ fn open_paths(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
             &tauri::DragDropEvent::Drop {
                 paths,
                 position: tauri::PhysicalPosition::new(0., 0.),
-            },
-        );
-    } else if wirl::listening(app) {
-        wirl::dispatch(
-            app,
-            handoff::Launch {
-                mode: handoff::Mode::Studio,
-                tool: None,
-                files: paths,
             },
         );
     } else {
@@ -1425,6 +1427,7 @@ async fn hash_files(
                     })
                 }
                 Ok(_) => result.failures.push(Failure {
+                    input_id: file.id,
                     name: file.name,
                     message: "The engine returned an invalid checksum.".into(),
                 }),
@@ -1434,6 +1437,7 @@ async fn hash_files(
                         break;
                     }
                     result.failures.push(Failure {
+                        input_id: file.id,
                         name: file.name,
                         message,
                     });
@@ -2385,6 +2389,7 @@ async fn run_job(
                         || !done.output.is_file()
                     {
                         return Outcome::Failed(Failure {
+                            input_id: file.id,
                             name: file.name,
                             message: "The output location could not be validated.".into(),
                         });
@@ -2421,6 +2426,7 @@ async fn run_job(
                         Outcome::Cancelled
                     } else {
                         Outcome::Failed(Failure {
+                            input_id: file.id,
                             name: file.name,
                             message,
                         })

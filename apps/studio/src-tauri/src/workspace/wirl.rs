@@ -16,7 +16,7 @@ const GATHER: Duration = Duration::from_millis(400);
 pub(super) struct Hub {
     arriving: Mutex<(u64, Vec<Launch>)>,
     /// Waiting for the Studio page to take it.
-    waiting: Mutex<Option<Launch>>,
+    waiting: Mutex<std::collections::VecDeque<Launch>>,
     updates: Mutex<Option<Channel<()>>>,
     session: Mutex<Session>,
 }
@@ -57,16 +57,6 @@ impl Session {
         self.offer(files);
         true
     }
-}
-
-/// Whether Studio's page is ready to be handed files.
-pub(super) fn listening(app: &AppHandle) -> bool {
-    app.state::<Workspace>()
-        .wirl
-        .updates
-        .lock()
-        .unwrap()
-        .is_some()
 }
 
 /// Queues a launch; launches that arrive together are handled as one.
@@ -148,8 +138,9 @@ fn to_studio(app: &AppHandle, launch: Launch) {
         return;
     }
     let state = app.state::<Workspace>();
-    *state.wirl.waiting.lock().unwrap() = Some(launch);
-    if let Some(updates) = &*state.wirl.updates.lock().unwrap() {
+    let updates = state.wirl.updates.lock().unwrap();
+    state.wirl.waiting.lock().unwrap().push_back(launch);
+    if let Some(updates) = &*updates {
         let _ = updates.send(());
     }
 }
@@ -250,7 +241,7 @@ pub(super) fn dismiss(app: &AppHandle) {
     let studio = app
         .get_webview_window("studio")
         .is_some_and(|w| w.is_visible().unwrap_or(true));
-    let waiting = state.wirl.waiting.lock().unwrap().is_some();
+    let waiting = !state.wirl.waiting.lock().unwrap().is_empty();
     if studio || waiting || crate::tray::holds_studio(app) {
         let _ = window.destroy();
     } else {
@@ -426,6 +417,7 @@ fn perform(
                     // Stopping on request is not a failure of the file.
                     Err(_) if job.cancelled() => break,
                     Err(message) => run.failures.push(Failure {
+                        input_id: String::new(),
                         name: display_name(file),
                         message,
                     }),
@@ -525,6 +517,7 @@ fn perform(
         Ok(made) => run.made = made,
         Err(_) if job.cancelled() => {}
         Err(message) => run.failures.push(Failure {
+            input_id: String::new(),
             name: display_name(first),
             message,
         }),
@@ -659,21 +652,53 @@ pub(super) fn wirl_close(app: AppHandle) {
 
 #[tauri::command]
 pub(super) fn subscribe_handoff(state: State<'_, Workspace>, updates: Channel<()>) {
-    if state.wirl.waiting.lock().unwrap().is_some() {
+    let mut channel = state.wirl.updates.lock().unwrap();
+    if !state.wirl.waiting.lock().unwrap().is_empty() {
         let _ = updates.send(());
     }
-    *state.wirl.updates.lock().unwrap() = Some(updates);
+    *channel = Some(updates);
+}
+
+#[derive(Serialize)]
+struct HandoffInput {
+    name: String,
+    format: String,
+    category: &'static str,
+}
+
+fn catalog_input(path: &std::path::Path, format: String) -> HandoffInput {
+    use filewirl_core::files::FileFamily;
+    let category = match filewirl_core::files::family(&format) {
+        FileFamily::Image => "images",
+        FileFamily::Pdf => "pdf",
+        FileFamily::Document => "documents",
+        FileFamily::Presentation => "presentations",
+        FileFamily::Spreadsheet => "spreadsheets",
+        FileFamily::Data => "data",
+        FileFamily::Archive => "archives",
+        FileFamily::Audio => "audio",
+        FileFamily::Video => "video",
+        FileFamily::Other if matches!(format.as_str(), "srt" | "vtt" | "ass" | "ssa") => "video",
+        FileFamily::Other => "utilities",
+    };
+    HandoffInput {
+        name: display_name(path),
+        format,
+        category,
+    }
 }
 
 #[derive(Serialize)]
 pub(super) struct Handoff {
     tool: Option<String>,
-    /// Images now selected, in order; absent when none were handed over.
     files: Option<Vec<Selected>>,
-    /// PDFs and other files waiting for their workspace.
     pdfs: usize,
     others: usize,
     skipped: Vec<String>,
+    /// Ordered inputs for tool discovery. Raw paths stay in the host.
+    inputs: Vec<HandoffInput>,
+    /// Another launch arrived while this one was waiting.
+    more: bool,
 }
 
 /// Which workspace receives the files: the tool decides, else each file's kind.
@@ -693,49 +718,140 @@ fn route(tool: Option<&str>, files: &[PathBuf]) -> SortedPaths {
     sorted
 }
 
+/// Classify the files using the engine's format detection, retaining order for
+/// both the catalogue and each native workspace.
+struct CatalogSelection {
+    images: Vec<Selected>,
+    pdfs: Vec<PathBuf>,
+    generic: Vec<PathBuf>,
+    inputs: Vec<HandoffInput>,
+    skipped: Vec<String>,
+}
+
+fn catalog_selection(paths: &[PathBuf]) -> CatalogSelection {
+    use filewirl_core::files::{FileFamily, detect_format, family};
+
+    let mut selection = CatalogSelection {
+        images: Vec::new(),
+        pdfs: Vec::new(),
+        generic: Vec::new(),
+        inputs: Vec::new(),
+        skipped: Vec::new(),
+    };
+    let mut seen = HashSet::new();
+    for path in paths {
+        let admitted = path.canonicalize().ok().filter(|p| p.is_file());
+        let Some(path) = admitted else {
+            selection.skipped.push(display_name(path));
+            continue;
+        };
+        if !seen.insert(path.clone()) {
+            continue;
+        }
+        // A numbered part can contain the original file's signature.
+        let numbered = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(rules::numbered_part);
+        let format = if numbered {
+            "file".into()
+        } else {
+            match detect_format(&path) {
+                Ok(format) => format,
+                Err(_) => {
+                    selection.skipped.push(display_name(&path));
+                    continue;
+                }
+            }
+        };
+        match family(&format) {
+            FileFamily::Pdf => selection.pdfs.push(path.clone()),
+            FileFamily::Image => match selected(path.clone()) {
+                Ok(file) => selection.images.push(file),
+                Err(_) => {
+                    selection.skipped.push(display_name(&path));
+                    continue;
+                }
+            },
+            _ => {}
+        }
+        selection.inputs.push(catalog_input(&path, format));
+        // Some PDF operations and all generic utilities use the Files workspace.
+        selection.generic.push(path);
+    }
+    selection
+}
+
 /// Loads the waiting files as a new selection. `None` when nothing waits; an
 /// error leaves them waiting for the page to try again.
 #[tauri::command]
 pub(super) async fn accept_handoff(app: AppHandle) -> Result<Option<Handoff>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Workspace>();
-        let Some(launch) = state.wirl.waiting.lock().unwrap().clone() else {
-            return Ok(None);
-        };
-        if state.inner.lock().unwrap().active.is_some() || state.choosing.load(Ordering::Acquire) {
+        if state.choosing.swap(true, Ordering::AcqRel) {
             return Err("Busy.".to_owned());
         }
-        state.wirl.waiting.lock().unwrap().take();
-        let mut sorted = route(launch.tool.as_deref(), &launch.files);
-        let mut images = Vec::new();
-        for path in &sorted.images {
-            // One unreadable image is named; the rest still open.
-            match selected(path.clone()) {
-                Ok(file) => images.push(file),
-                Err(_) => sorted.skipped.push(display_name(path)),
-            }
+        let _chooser = pdf::ChooserReset(&state.choosing);
+        if state.inner.lock().unwrap().active.is_some() {
+            return Err("Busy.".to_owned());
         }
-        let (pdfs, others) = (sorted.pdfs.len(), sorted.others.len());
+        let Some(launch) = state.wirl.waiting.lock().unwrap().pop_front() else {
+            return Ok(None);
+        };
+        let browse = launch.tool.is_none();
+        let (admitted, others) = if browse {
+            let selection = catalog_selection(&launch.files);
+            let others = selection
+                .inputs
+                .iter()
+                .filter(|input| !matches!(input.category, "images" | "pdf"))
+                .count();
+            (selection, others)
+        } else {
+            let mut sorted = route(launch.tool.as_deref(), &launch.files);
+            let mut images = Vec::new();
+            for path in &sorted.images {
+                match selected(path.clone()) {
+                    Ok(file) => images.push(file),
+                    Err(_) => sorted.skipped.push(display_name(path)),
+                }
+            }
+            let others = sorted.others.len();
+            (
+                CatalogSelection {
+                    images,
+                    pdfs: sorted.pdfs,
+                    generic: sorted.others,
+                    inputs: Vec::new(),
+                    skipped: sorted.skipped,
+                },
+                others,
+            )
+        };
+        let pdfs = admitted.pdfs.len();
         let mut inner = state.inner.lock().unwrap();
-        let files = (!images.is_empty()).then(|| {
-            inner.files = images;
+        let files = (browse || !admitted.images.is_empty()).then(|| {
+            inner.files = admitted.images;
             inner.files.clone()
         });
-        if pdfs > 0 {
+        if browse || pdfs > 0 {
             inner.pdfs.clear();
             inner.pdf_locked.clear();
-            *state.pending_pdf_paths.lock().unwrap() = Some(sorted.pdfs);
+            *state.pending_pdf_paths.lock().unwrap() = (pdfs > 0).then_some(admitted.pdfs);
         }
-        if others > 0 {
+        if browse || others > 0 {
             inner.documents.clear();
-            *state.pending_file_paths.lock().unwrap() = Some(sorted.others);
+            *state.pending_file_paths.lock().unwrap() =
+                (!admitted.generic.is_empty()).then_some(admitted.generic);
         }
         Ok(Some(Handoff {
             tool: launch.tool,
             files,
             pdfs,
             others,
-            skipped: sorted.skipped,
+            skipped: admitted.skipped,
+            inputs: admitted.inputs,
+            more: !state.wirl.waiting.lock().unwrap().is_empty(),
         }))
     })
     .await
@@ -830,6 +946,65 @@ mod tests {
         assert_eq!(zip.others, paths);
         assert!(zip.images.is_empty() && zip.pdfs.is_empty());
         assert_eq!(route(Some("resize"), &paths[..2]).images, paths[..2]);
+    }
+
+    #[test]
+    fn handoff_catalog_keeps_input_order_and_detects_file_types() {
+        let folder = tempfile::tempdir().unwrap();
+        let write = |name: &str, contents: &[u8]| {
+            let path = folder.path().join(name);
+            std::fs::write(&path, contents).unwrap();
+            path
+        };
+        let picture = folder.path().join("写真.png");
+        image::RgbImage::from_pixel(4, 2, image::Rgb([25, 50, 100]))
+            .save(&picture)
+            .unwrap();
+        let paths = vec![
+            write("starts.csv", b"a,b\n"),
+            picture,
+            write("report.bin", b"%PDF-1.4\n"),
+            write("speaker.wav", b"RIFF\0\0\0\0WAVE"),
+            write("presentation.pptx", b"file"),
+            write("doc.docx", b"file"),
+            write("end.zip", b"PK\x03\x04"),
+            write("movie.mp4", b"video"),
+            write("movie.mp4.001", b"%PDF-1.4\n"),
+            write("caption.srt", b"subtitle"),
+            folder.path().join("removed.txt"),
+        ];
+        let mut with_duplicate = paths.clone();
+        with_duplicate.push(paths[1].clone());
+        let actual = catalog_selection(&with_duplicate);
+        assert_eq!(
+            actual
+                .inputs
+                .iter()
+                .map(|input| input.category)
+                .collect::<Vec<_>>(),
+            [
+                "spreadsheets",
+                "images",
+                "pdf",
+                "audio",
+                "presentations",
+                "documents",
+                "archives",
+                "video",
+                "utilities",
+                "video"
+            ],
+        );
+        assert_eq!(actual.images[0].name, "写真.png");
+        assert_eq!(actual.pdfs, [paths[2].canonicalize().unwrap()]);
+        assert_eq!(
+            actual.generic,
+            paths[..10]
+                .iter()
+                .map(|p| p.canonicalize().unwrap())
+                .collect::<Vec<_>>(),
+        );
+        assert_eq!(actual.skipped, ["removed.txt"]);
     }
 
     /// Every quick action Wirl offers, through the real worker. Needs the
