@@ -1300,6 +1300,14 @@
       : files.filter((f) => textInputs.includes(f.report.format)),
   );
   const textFile = $derived(readable.find((f) => f.id === textId) ?? readable[0]);
+  /** The file the preview shows; the tray highlights it and a click on another file chip switches to it. */
+  const selectable = $derived(!!mediaFile || !!textFile || previewTools.includes(tool));
+  const activePreviewId = $derived(mediaFile?.id ?? textFile?.id ?? (previewTools.includes(tool) ? previewFile?.id : undefined));
+  function pickPreview(id: string) {
+    if (mediaFile) mediaId = id;
+    if (textFile) textId = id;
+    if (previewTools.includes(tool)) { previewFileId = id; previewSheet = ""; }
+  }
   const resultText = $derived(
     saved?.outputs.length === 1 && !saved.outputs[0].directory && textOutput.test(saved.outputs[0].name)
       ? saved.outputs[0]
@@ -1319,12 +1327,6 @@
       <h1 tabindex="-1">{current.title}</h1>
       <p>{current.description}</p>
     </div>
-    {#if files.length}<div class="selection-bar">
-      <span class="selection-count">{plural(files.length, "file")} selected</span>
-      <button class="text-link" onclick={clearAll} disabled={busy || choosing}>Clear</button>
-      <button class="choose" onclick={() => choose(true)} disabled={busy || choosing}>+ Add files</button>
-      {#if takesFolders}<button class="choose secondary" onclick={() => chooseFolder(true)} disabled={busy || choosing}>+ Add folder</button>{/if}
-    </div>{/if}
   </section>
   {#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
   {#each notices as notice}<div class="error" role="alert">{notice}</div>{/each}
@@ -1374,18 +1376,24 @@
       <!-- svelte-ignore a11y_no_noninteractive_tabindex: the expanded list scrolls and needs a keyboard scroll target -->
       <section class="pdf-documents files-list" class:expanded={filesExpanded} aria-label="Chosen files" tabindex={filesExpanded ? 0 : undefined}>
         <div class="files-dock-head">
-          <div><strong>Input files</strong><span>{plural(files.length, "file")}</span></div>
+          <button type="button" class="files-toggle" onclick={() => (filesExpanded = !filesExpanded)} aria-expanded={filesExpanded} aria-controls="files-management" aria-label={filesExpanded ? "Hide files" : `Manage files (${files.length})`}>
+            <span>Files</span><strong>{files.length}</strong><svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="chev" class:open={filesExpanded}><path d="M3 4.5l3 3 3-3"/></svg>
+          </button>
           <div class="files-dock-actions">
-            <button type="button" class="text-link" onclick={() => (filesExpanded = !filesExpanded)} aria-expanded={filesExpanded} aria-controls="files-management">{filesExpanded ? "Hide files" : `Manage files (${files.length})`}</button>
-            <button type="button" class="text-link" onclick={() => choose(true)} disabled={busy || choosing}>Add</button>
+            <button type="button" class="tray-icon" onclick={() => choose(true)} disabled={busy || choosing} aria-label={choosing ? "Opening chooser…" : "Add files"} title="Add files"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
+            {#if takesFolders}<button type="button" class="tray-icon" onclick={() => chooseFolder(true)} disabled={busy || choosing} aria-label="Add folder" title="Add folder"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.4 1.5h5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></svg></button>{/if}
+            <button type="button" class="tray-icon" onclick={clearAll} disabled={busy || choosing} aria-label="Clear all files" title="Clear all"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8h5l.5-8"/></svg></button>
           </div>
         </div>
         {#if !filesExpanded}
           <div class="files-compact" aria-label="Current files">
-            {#each files.slice(0, 2) as file (file.id)}
-              <span class="file-chip" title={file.name}><b>{file.report.format.toUpperCase()}</b><span>{file.name}</span><small>{formatBytes(file.report.bytes)}</small></span>
+            {#each files as file (file.id)}
+              {#if selectable && files.length > 1}
+                <button type="button" class="file-chip" class:active={file.id === activePreviewId} aria-pressed={file.id === activePreviewId} title={`Preview ${file.name}`} onclick={() => pickPreview(file.id)}><b class="fmt-tile">{file.report.format.toUpperCase().slice(0, 4)}</b><span class="tray-name"><strong>{file.name}</strong><small>{formatBytes(file.report.bytes)}{file.report.details[0] ? ` · ${file.report.details[0][1]}` : ""}</small></span></button>
+              {:else}
+                <span class="file-chip active" title={file.name}><b class="fmt-tile">{file.report.format.toUpperCase().slice(0, 4)}</b><span class="tray-name"><strong>{file.name}</strong><small>{formatBytes(file.report.bytes)}{file.report.details[0] ? ` · ${file.report.details[0][1]}` : ""}</small></span></span>
+              {/if}
             {/each}
-            {#if files.length > 2}<span class="files-more">+{files.length - 2} more</span>{/if}
           </div>
         {/if}
         <div id="files-management" hidden={!filesExpanded}>
@@ -1434,7 +1442,6 @@
           <div class="table-preview">
             <div class="section-title">Preview</div>
             {#if files.length > 1}
-              <div class="input-row"><span aria-hidden="true">File</span><ChoiceSelect label="File" value={mediaFile.id} onchange={(v) => (mediaId = String(v))} options={[...(files).map((f) => ({ value: f.id, label: f.name }))]} /></div>
               {#if mediaMode !== "play"}<p class="help">The times you set apply to every chosen file.</p>{/if}
             {/if}
             {#key mediaFile.id}
@@ -1446,7 +1453,6 @@
           <div class="table-preview">
             <div class="section-title">Preview</div>
             {#if readable.length > 1}
-              <div class="input-row"><span aria-hidden="true">File</span><ChoiceSelect label="File" value={textFile.id} onchange={(v) => (textId = String(v))} options={[...(readable).map((f) => ({ value: f.id, label: f.name }))]} /></div>
             {/if}
             {#if drawn(textFile.report.format)}
               {#key textFile.id}
@@ -1461,7 +1467,6 @@
           <div class="table-preview">
             <div class="section-title">Preview</div>
             {#if files.length > 1}
-              <div class="input-row"><span aria-hidden="true">File</span><ChoiceSelect label="File" bind:value={previewFileId} onchange={() => (previewSheet = "")} options={[...(files).map((f) => ({ value: f.id, label: f.name }))]} /></div>
             {/if}
             {#if tablePreviewError}
               <p class="help" role="status">{tablePreviewError}</p>
@@ -1673,6 +1678,7 @@
             <TextField label="Length of each part" bind:value={segment} placeholder={segmentDefault} inputmode="decimal" error={typeof segmentSeconds === "number" && segmentSeconds >= 1 && segmentSeconds <= 36000 ? "" : "Write 1 second to 10 hours, such as 90 or 1:30."} help={`Seconds or minutes:seconds. The last part holds what remains, and all parts go in a new folder.${tool === "video-split" ? " The video is re-encoded so cuts fall exactly on time." : ""}`} />
           {/if}
           {#if tool === "video-split" || tool === "video-merge"}
+            <h3 class="set-title">Quality</h3>
             <PresetCards label="Quality" bind:value={videoQuality} options={qualityCards} />
             <Toggle label="Remove sound" bind:checked={videoMute} />
             <div class="input-row"><span aria-hidden="true">Resolution</span><ChoiceSelect label="Resolution" bind:value={videoSize} options={[{ value: "best", label: tool === "video-merge" ? "Same as the first video" : "Keep original" }, ...["2160p", "1080p", "720p", "480p"].map((size) => ({ value: size, label: `Up to ${size === "2160p" ? "4K" : size}` }))]} /></div>
@@ -1687,23 +1693,25 @@
             <p class="help">{multi ? "Filled fields are set on every file; empty ones are left as they are." : "Empty a field to remove that tag."} Copies are saved and the sound isn’t re-encoded.</p>
           {/if}
           {#if (tool === "audio-convert" && !manyIntoOne) || tool === "video-audio" || tool === "video-convert"}
+            <h3 class="set-title">Trim</h3>
             <div class="field-grid">
               <TextField label="Start" placeholder="0:00" bind:value={start} inputmode="decimal" invalid={startSeconds === "invalid"} describedby="files-problem" />
               <TextField label="End" placeholder="End" bind:value={end} inputmode="decimal" invalid={endSeconds === "invalid" || (typeof startSeconds === "number" && typeof endSeconds === "number" && endSeconds <= startSeconds)} describedby="files-problem" />
             </div>
           {/if}
           {#if videoWriters.includes(tool) || tool === "video-frames"}
-            <p class="help">Phone video (H.264 or HEVC) opens through your computer's own decoders, or through FFmpeg if you have installed it. Settings, under Advanced, lists what this computer can do.</p>
+            <details class="help-details"><summary>Which videos open?</summary><p>Phone video (H.264 or HEVC) opens through your computer's own decoders, or through FFmpeg if you have installed it. Settings, under Advanced, lists what this computer can do.</p></details>
           {/if}
           {#if tool === "video-convert" && fullVideo}
             {#if to !== "gif"}
-              <PresetCards label="Quality" bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") advancedOpen = true; }} options={[...qualityCards, { value: "custom", label: "Custom bitrate", note: "Set under Advanced" }]} />
+              <h3 class="set-title">Quality</h3>
+            <PresetCards label="Quality" bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") advancedOpen = true; }} options={[...qualityCards, { value: "custom", label: "Custom bitrate", note: "Set under Advanced" }]} />
               <Toggle label="Remove sound" bind:checked={videoMute} />
             {:else}
               <p class="help">GIFs are saved up to 480p at 12 frames per second unless you change it under Advanced.</p>
             {/if}
             <div class="input-row"><span aria-hidden="true">Resolution</span><ChoiceSelect label="Resolution" bind:value={videoSize} options={[{ value: "best", label: to === "gif" ? "Up to 480p" : "Keep original" }, ...["2160p", "1080p", "720p", "480p"].map((size) => ({ value: size, label: `Up to ${size === "2160p" ? "4K" : size}` }))]} /></div>
-            <p class="help">Sizes are limits: a video is never enlarged.</p>
+            <p class="help">Videos are never enlarged.</p>
           {/if}
           {#if tool === "video-frames"}
             <Segmented label="Save" bind:value={frameMode} options={[{ value: "one", label: "One picture" }, { value: "many", label: "A series" }]} />
@@ -1719,7 +1727,7 @@
           {/if}
           {#if tool === "video-convert" && !fullVideo}
             <div class="input-row"><span aria-hidden="true">Quality</span><ChoiceSelect label="Quality" bind:value={preset} options={[{ value: "2160p", label: "4K (H.264)" }, { value: "1080p", label: "1080p (H.264)" }, { value: "720p", label: "720p (H.264)" }, { value: "540p", label: "540p (H.264)" }, { value: "480p", label: "480p (H.264)" }, { value: "hevc-1080p", label: "1080p HEVC (smaller)" }, { value: "hevc-2160p", label: "4K HEVC (smaller)" }, { value: "hevc-best", label: "Best HEVC" }, { value: "best", label: "Best quality" }, { value: "medium", label: "Medium quality" }, { value: "small", label: "Smallest file" }, ...(to === "mov" ? [{ value: "prores", label: "ProRes 422" }] : [])]} /></div>
-            <p class="help">Sizes are limits: a video is never enlarged.</p>
+            <p class="help">Videos are never enlarged.</p>
           {/if}
           {#if tool === "audio-convert" || tool === "audio-merge" || tool === "audio-split" || tool === "video-audio"}
             {#if ["m4a", "aac", "mp3", "opus"].includes(to)}
@@ -1911,7 +1919,7 @@
           </div>
         {/if}
       </section>
-      <ToolActionBar primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={files.length} outputSummary={to ? `Output · ${formatLabel(to)}` : ""} {status} problem={files.length ? problem : ""} progress={completed} progressMax={busy && total > 1 ? total : 0} progressLabel={stage === "encoding" && previewKinds.includes(tool) && total === 1000 ? `${Math.floor(completed / 10)}%` : ""} onprimary={confirmRun} oncancel={cancel} />
+      <ToolActionBar primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={files.length} outputSummary={to ? formatLabel(to) : ""} {status} problem={files.length ? problem : ""} progress={completed} progressMax={busy && total > 1 ? total : 0} progressLabel={stage === "encoding" && previewKinds.includes(tool) && total === 1000 ? `${Math.floor(completed / 10)}%` : ""} onprimary={confirmRun} oncancel={cancel} />
     </div>
   {/if}
 {/if}

@@ -79,6 +79,7 @@
 <p class="help">{tree.files} {tree.files === 1 ? "file" : "files"} · {formatBytes(tree.size)} unpacked. Tick items to extract only those.</p>
 {#if entries.length > 8}<input class="archive-find" type="search" aria-label="Find in the archive" placeholder="Find a file or folder…" bind:value={query} />{/if}
 {#if needle && !rows.length}<p class="help" role="status">Nothing in this archive has that name.</p>{/if}
+<div class="archive-head" aria-hidden="true"><span>Name</span><span>{picked.length ? `${picked.length} chosen` : "All included"} · Size</span></div>
 <ul class="archive-tree" aria-label="Contents of the archive">
   {#each rows.slice(0, LIMIT) as { node, depth } (node.path)}
     <li style={`padding-left: ${depth * 18}px`}>
@@ -97,4 +98,5 @@
 
 <style>
   .archive-find { width: 100%; margin: 0 0 8px; }
+  .archive-head { display: flex; justify-content: space-between; padding: 6px 4px; margin-bottom: 2px; border-bottom: 1px solid var(--card-border); color: var(--fw-muted); font-size: var(--t-xs); font-weight: 600; letter-spacing: .02em; }
 </style>

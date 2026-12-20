@@ -1167,19 +1167,12 @@
 {/snippet}
 
 <div class="pdf-tool-view" data-board={shown_ && boardMode && !!documents.length}>
-<section class="heading">
+<section class="heading tool-identity">
   <div>
     <span class="heading-icon"><OperationIcon kind={tool?.icon ?? "pdf"} size={36} /></span>
     <h1 tabindex="-1">{tool?.title ?? "PDF tools"}</h1>
     <p>{tool?.description}</p>
   </div>
-  {#if documents.length}<div class="selection-bar">
-    <span class="selection-count">{documents.length} {documents.length === 1 ? "PDF" : "PDFs"} selected</span>
-    <button class="text-link" onclick={clearAll} onblur={() => (confirmClear = false)} disabled={busy || choosing}>{confirmClear ? "Discard and clear" : "Clear"}</button>
-    <button class="choose" onclick={() => choose(true)} disabled={busy || choosing}>
-      {single ? "Add another PDF" : "+ Add PDFs"}
-    </button>
-  </div>{/if}
 </section>
 {#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
 {#each notices as notice}<div class="error" role="alert">{notice}</div>{/each}
@@ -1206,12 +1199,18 @@
     style:--pdf-paper={`${thumbnailBox}px`}>
     {#if dropHover}<div class="pdf-drop-veil" aria-hidden="true"><span>Drop to add {dropHover > 1 ? `${dropHover} files` : "the file"}</span></div>{/if}
     <div class="pdf-file-context">
-      <div class="pdf-file-summary">
-        <span class="pdf-file-summary-count">{documents.length} {documents.length === 1 ? "PDF" : "PDFs"}</span>
-        <span class="pdf-file-summary-name" title={current?.name ?? documents[0]?.name}>{documents.length === 1 ? documents[0].name : `${documents[0].name} and ${documents.length - 1} more`}</span>
-        <span class="pdf-file-summary-pages">{plural(documents.reduce((sum, doc) => sum + doc.info.pages, 0), "page")}</span>
+      <button class="pdf-files-toggle files-toggle" aria-expanded={filesOpen} aria-controls="pdf-files-panel" aria-label={filesOpen ? "Close files" : `Files (${documents.length})`} onclick={() => (filesOpen = !filesOpen)}>
+        <span>Files</span><strong>{documents.length}</strong><svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="chev" class:open={filesOpen}><path d="M3 4.5l3 3 3-3"/></svg>
+      </button>
+      <div class="files-compact" aria-label="Current PDFs">
+        {#each documents as doc (doc.id)}
+          <span class="file-chip" class:active={doc.id === current?.id} title={doc.name}><b class="fmt-tile">PDF</b><span class="tray-name"><strong>{doc.name}</strong><small>{plural(doc.info.pages, "page")} · {formatBytes(doc.info.bytes)}</small></span></span>
+        {/each}
       </div>
-      <button class="secondary pdf-files-toggle" aria-expanded={filesOpen} aria-controls="pdf-files-panel" onclick={() => (filesOpen = !filesOpen)}>{filesOpen ? "Close files" : `Files (${documents.length})`}</button>
+      <div class="files-dock-actions">
+        <button type="button" class="tray-icon" onclick={() => choose(true)} disabled={busy || choosing} aria-label={choosing ? "Opening chooser…" : "Add PDFs"} title="Add PDFs"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
+        <button type="button" class="tray-icon" onclick={clearAll} onblur={() => (confirmClear = false)} disabled={busy || choosing} aria-label={confirmClear ? "Discard and clear" : "Clear all PDFs"} title={confirmClear ? "Discard and clear" : "Clear all"} class:confirm={confirmClear}><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8h5l.5-8"/></svg></button>
+      </div>
     </div>
     <section id="pdf-files-panel" class="pdf-documents" aria-label="Chosen PDFs" hidden={!filesOpen}>
       <div class="section-title">{single ? "PDF" : `PDFs · ${documents.length}`}</div>
