@@ -2755,7 +2755,7 @@ try {
         await positions.fill("1–3");
         await positions.press("Enter");
         await page.getByRole("button", { name: "Remove", exact: true }).click();
-        await page.getByRole("button", { name: "+ Add PDFs", exact: true }).click();
+        await page.getByRole("button", { name: "Add PDFs", exact: true }).click();
         await pages.getByRole("button", { name: /^Page 5: source page 2 of appendix[.]pdf/ }).waitFor();
         assert.equal(await pages.getByRole("listitem").count(), 5, "Adding a PDF cannot restore deleted pages from an existing PDF");
         assert.equal(await pages.getByRole("button", { name: /of report[.]pdf/ }).count(), 0);

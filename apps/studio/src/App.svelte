@@ -2866,9 +2866,9 @@
             <div class="file-panel-head">
               <div class="section-title">
                 <h2>Files <span>{files.length}</span></h2>
-                <button class="text-link" onclick={() => choose(true)} disabled={busy || choosing} aria-label={choosing ? "Opening chooser…" : "Add images"}>Add</button>
-                <button class="text-link" onclick={clear} disabled={busy || choosing}>Clear</button>
-                <button class="text-link image-file-collapse" onclick={() => { filesCollapsed = true; }} aria-expanded="true" aria-controls="image-files" disabled={busy || choosing}>Collapse</button>
+                <button type="button" class="tray-icon" onclick={() => choose(true)} disabled={busy || choosing} aria-label={choosing ? "Opening chooser…" : "Add images"} title="Add images"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
+                <button type="button" class="tray-icon" onclick={clear} disabled={busy || choosing} aria-label="Clear all images" title="Clear all"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8h5l.5-8"/></svg></button>
+                <button type="button" class="tray-icon image-file-collapse" onclick={() => { filesCollapsed = true; }} aria-expanded="true" aria-controls="image-files" aria-label="Collapse files" title="Collapse" disabled={busy || choosing}><svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5l3-3 3 3"/></svg></button>
               </div>
               <div class="file-batch-actions">
                 <button onclick={() => { markedFiles = markedFiles.length === files.length ? [] : files.map((file) => file.id); markAnchor = ""; }} disabled={busy || choosing}>
@@ -2924,7 +2924,8 @@
               <button class="image-file-context-toggle" onclick={() => { filesCollapsed = !filesCollapsed; }} aria-expanded="false" aria-controls="image-files" disabled={busy || choosing}>
                 <span>Files</span><strong>{files.length}</strong><span aria-hidden="true">⌄</span>
               </button>
-              <div class="image-file-context-items">
+              <!-- svelte-ignore a11y_no_noninteractive_tabindex: the strip scrolls sideways, so it needs a keyboard stop -->
+              <div class="image-file-context-items" role="group" aria-label="Current images" tabindex="0">
                 {#each files.slice(0, 3) as file (file.id)}
                   <button class:active={file.id === selectedId} aria-label={`Preview ${file.name}`} aria-pressed={file.id === selectedId} title={file.name} onclick={() => (selectedId = file.id)} disabled={busy || choosing}>
                     <ImageThumbnail id={file.id} available={file.info.editable} />

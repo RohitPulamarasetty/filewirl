@@ -168,7 +168,7 @@
 .studio main > div > div > .error[role="alert"]:not(:first-child), .studio main .failure-card { border-radius: var(--r-md); border: 1px solid color-mix(in srgb, #ad3030 30%, transparent); background: color-mix(in srgb, #ad3030 7%, var(--fw-panel)); color: var(--fw-ink); animation: result-in var(--t-base) var(--ease-out); }
 .studio .statusbar { display: none; }
 .studio main:has(.tool-action-bar) .statusbar { display: block; }
-.studio .file-panel-head .section-title { flex-wrap: nowrap; }
+.studio .file-panel-head .section-title { flex-wrap: wrap; row-gap: 4px; }
 .studio .file-panel-head .text-link { padding: 0 8px; }
 .studio .file-row .file-item small { white-space: normal; }
 .studio .stage-frame > .comparison-controls { position: absolute; z-index: 4; top: 56px; left: 50%; translate: -50% 0; width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 3px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--fw-panel) 94%, transparent); backdrop-filter: blur(8px); box-shadow: var(--elev-2); }
