@@ -46,7 +46,8 @@
 @media (max-width: 900px) {
   .settings-layout { grid-template-columns: minmax(0, 1fr); padding: var(--s-4); gap: var(--s-4); }
   .settings-nav { position: static; flex-direction: row; overflow-x: auto; gap: 4px; padding-bottom: 4px; }
-  .settings-nav h1, .settings-sub { display: none; }
+  .settings-sub { display: none; }
+  .settings-nav h1 { flex: none; font-size: var(--t-xl); align-self: center; margin-right: var(--s-3); }
   .settings-tab { width: auto; white-space: nowrap; padding: 8px 12px; flex: none; }
   .pref-group > .pref-row { flex-direction: column; align-items: flex-start; gap: var(--s-3); }
   .pref-group > .pref-row > :not(:first-child) { align-self: flex-start; }

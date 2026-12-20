@@ -60,6 +60,7 @@
             aria-label={item.title}
             aria-current={item.current ? "page" : undefined}
             data-tip={collapsed ? item.title : undefined}
+            title={collapsed ? item.title : undefined}
             {disabled}
             onclick={() => onnavigate(item.index)}
           >

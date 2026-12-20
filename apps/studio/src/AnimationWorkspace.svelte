@@ -3,6 +3,7 @@
   import Stepper from "./controls/Stepper.svelte";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
+  import FileTray from "./workspace/FileTray.svelte";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import { onMount, tick } from "svelte";
@@ -215,86 +216,58 @@
 </script>
 {#snippet animationBody()}
 <div class="animation-workspace">
-  {#if selected}
-    <section class="animation-summary" aria-label="Animation information">
-      <h2>{selected.name}</h2>
-      <p>
-        {selected.info.width} × {selected.info.height} · {size(selected.bytes)} ·
-        {selected.info.frames.length} frames
-      </p>
-      <p>
-        {+(selected.info.duration_ms / 1000).toFixed(2)} s per loop · {selected.info
-          .loop_count === null
-          ? "Play once"
-          : selected.info.loop_count === 0
-            ? "Repeat forever"
-            : `${selected.info.loop_count} repeats`}
-      </p>
-      <p class="help">
-        Delays are stored GIF timings. Players may lengthen short delays. Frame
-        numbers start at 1.
-      </p>
-    </section>
-    <div class="animation-grid">
-      <section class="animation-preview" aria-label="Selected frame preview">
-        {#if preview}<img
-            src={preview}
-            alt={`Composited frame ${previewIndex + 1} of ${selected.name}`}
-          />{:else}<p>
-            Preview a selected frame to inspect its appearance.
-          </p>{/if}
-        {#if preview && previewIndex !== frame - 1}<p class="help">
-            Showing frame {previewIndex + 1}. Preview the selected frame to
-            update.
-          </p>{/if}
-        <p class="help">
-          Preview limited to 2048 px. Saved PNGs use the full canvas size.
-        </p>
-      </section>
-      <section
-        class="animation-controls"
-        aria-label="Frame extraction settings"
-      >
-        <Stepper label="Frame number" min={1} max={selected.info.frames.length} defaultValue={1} bind:value={frame} disabled={busy} />
-        {#if details}<p>
-            {details.delay_ms} ms · {details.width} × {details.height} at {details.left},
-            {details.top}
-          </p>
-          <p class="help">
-            After this frame: {details.disposal === 2
-              ? "its area is cleared"
-              : details.disposal === 3
-                ? "the previous picture returns"
-                : "the picture stays"}{details.interlaced ? " · interlaced" : ""}
-          </p>{/if}
-        <p class="help">
-          Saves a new file beside the GIF, with a numbered suffix on conflicts.
-          Frame extraction omits animation, comments and source metadata.
-          Playback uses a transparent canvas; background disposal clears to
-          transparency. All-frame export creates one folder with PNGs and a
-          frames.json timing manifest, up to 512 MiB.
-        </p>
-      </section>
-    </div>
-  {/if}
   {#if error && !selected}<p class="error" role="alert" use:intoView>{error}</p>{/if}
   {#if !selected}<p role="status" aria-live="polite">{status}</p>{/if}
-  {#if saved.length}<section aria-label="Extracted frames">
-      <h2>Saved frames</h2>
-      {#each saved as result}<div class="animation-result">
-          <span>
-            {result.name}<small>
-              {result.frames ? `${result.frames} frames · ` : ""}{result.width} ×
-              {result.height} · {size(result.bytes)}
-            </small>
-          </span><button onclick={() => reveal(result.id)}>
-            Reveal {result.name}
-          </button>
-        </div>{/each}
-    </section>{/if}
 </div>
 {/snippet}
-{#snippet headerActions()}<button class="secondary" onclick={choose} disabled={busy}>Choose another GIF</button>{/snippet}
+{#snippet animationStage()}
+  {#if selected}
+  <section class="pdf-board anim-board" aria-label="Selected frame preview" tabindex="0">
+    <header class="panel-head"><h2 class="panel-title">Frame {frame} of {selected.info.frames.length}</h2><span class="panel-meta" title={selected.name}>{selected.name}</span></header>
+    <div class="anim-facts" aria-label="Animation information">
+      <span class="chip">{selected.info.width} × {selected.info.height}</span>
+      <span class="chip">{size(selected.bytes)}</span>
+      <span class="chip">{selected.info.frames.length} frames</span>
+      <span class="chip">{+(selected.info.duration_ms / 1000).toFixed(2)} s per loop</span>
+      <span class="chip">{selected.info.loop_count === null ? "Play once" : selected.info.loop_count === 0 ? "Repeat forever" : `${selected.info.loop_count} repeats`}</span>
+    </div>
+    <figure class="animation-preview anim-stage">
+      {#if preview}<img src={preview} alt={`Composited frame ${previewIndex + 1} of ${selected.name}`} />
+      {:else}<p>Preview a selected frame to inspect its appearance.</p>{/if}
+      <figcaption>
+        {#if preview && previewIndex !== frame - 1}Showing frame {previewIndex + 1}. Preview the selected frame to update. {/if}Preview limited to 2048 px. Saved PNGs use the full canvas size.
+      </figcaption>
+    </figure>
+    <label class="anim-scrub"><span>Frame</span>
+      <input type="range" min="1" max={selected.info.frames.length} step="1" bind:value={frame} disabled={busy} aria-label="Choose a frame" />
+      <output>{frame} / {selected.info.frames.length}</output>
+    </label>
+    {#if saved.length}<section class="anim-saved" aria-label="Extracted frames">
+      <h3>Saved frames</h3>
+      {#each saved as result}<div class="animation-result">
+          <span>{result.name}<small>{result.frames ? `${result.frames} frames · ` : ""}{result.width} × {result.height} · {size(result.bytes)}</small></span>
+          <button onclick={() => reveal(result.id)}>Reveal {result.name}</button>
+        </div>{/each}
+    </section>{/if}
+  </section>
+  <section class="pdf-settings anim-panel" tabindex="0" aria-label="Frame extraction settings">
+    <header class="panel-head"><h2 class="panel-title">Frame</h2></header>
+    <Stepper label="Frame number" min={1} max={selected.info.frames.length} defaultValue={1} bind:value={frame} disabled={busy} />
+    {#if details}
+      <dl class="anim-details">
+        <div><dt>Delay</dt><dd>{details.delay_ms} ms</dd></div>
+        <div><dt>Size</dt><dd>{details.width} × {details.height}</dd></div>
+        <div><dt>Position</dt><dd>{details.left}, {details.top}</dd></div>
+        <div><dt>Afterwards</dt><dd>{details.disposal === 2 ? "Its area is cleared" : details.disposal === 3 ? "The previous picture returns" : "The picture stays"}{details.interlaced ? " · interlaced" : ""}</dd></div>
+      </dl>
+    {/if}
+    <p class="help">Delays are stored GIF timings. Players may lengthen short delays. Frame numbers start at 1.</p>
+    <p class="help">Saves a new file beside the GIF, with a numbered suffix on conflicts. Frame extraction omits animation, comments and source metadata. Playback uses a transparent canvas; background disposal clears to transparency. All-frame export creates one folder with PNGs and a frames.json timing manifest, up to 512 MiB.</p>
+    <p class="tw-assure">Processed on this device. Your original GIF is never changed.</p>
+  </section>
+  {/if}
+{/snippet}
+{#snippet headerActions()}{/snippet}
 
 {#if !selected}
 <section class="heading"><div><span class="heading-icon"><OperationIcon kind="frames" size={36} /></span><h1 tabindex="-1">Extract GIF frames</h1><p>Choose a frame. Keep its composited appearance in a new PNG.</p></div></section>
@@ -305,108 +278,34 @@
 {:else}
   <ToolWorkspace hasStage={true} settingsTitle="Frame">
     {#snippet wsHeader()}<ToolHeader icon="frames" title="Extract GIF frames" description="Choose a frame. Keep its composited appearance in a new PNG." actions={headerActions} />{/snippet}
+    {#snippet wsTray()}<FileTray items={[{ id: "gif", name: selected!.name, kind: "GIF", meta: `${selected!.info.width} × ${selected!.info.height} · ${selected!.info.frames.length} frames` }]} activeId="gif" total={size(selected!.bytes)} busy={busy} selectable={false} canReplace={false} onmove={() => {}} onremove={() => {}} onadd={choose} onclear={() => {}} />{/snippet}
     {#snippet wsBody()}
-      {@render animationBody()}
-      <div class="pdf-action-area">
+      {@render animationStage()}
+    {/snippet}
+    {#snippet wsFooter()}
   <ToolActionBar primaryLabel="Save selected frame as PNG" primaryDisabled={!valid} {busy} count={1} outputSummary={`Frame ${frame} of ${selected!.info.frames.length} · PNG`} {status} problem={error} problemRole="alert" secondaryLabel="Preview selected frame" secondaryDisabled={!valid} onsecondary={() => { previewRun = showFrame(); }} tertiaryLabel="Save all frames as PNG" ontertiary={() => { void saveAll(); }} onprimary={() => { void save(); }} oncancel={() => { void cancel(); }} cancelAriaLabel="Cancel operation" />
-      </div>
     {/snippet}
   </ToolWorkspace>
 {/if}
 
 
 <style>
-  button:not(.choose) {
-    background: var(--surface);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 9px 12px;
-  }
-  .animation-workspace {
-    padding: 24px 30px;
-    max-width: 1100px;
-    margin: 0 auto;
-    width: 100%;
-    box-sizing: border-box;
-    flex: 1;
-  }
-  .animation-summary h2 {
-    overflow-wrap: anywhere;
-    font-size: 18px;
-  }
-  .animation-summary p {
-    margin: 8px 0;
-  }
-  .animation-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 260px;
-    gap: 24px;
-    margin-top: 24px;
-  }
-  .animation-preview {
-    min-height: 240px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 16px;
-    background: var(--surface);
-  }
-  .animation-preview img {
-    width: 100%;
-    max-height: 420px;
-    object-fit: contain;
-  }
-  .animation-controls {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  .animation-result {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    justify-content: space-between;
-    padding: 14px 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .animation-result span {
-    overflow-wrap: anywhere;
-    min-width: 0;
-  }
-  small {
-    display: block;
-    margin-top: 5px;
-  }
-  @media (max-width: 640px) {
-    .animation-workspace {
-      padding: 16px;
-    }
-    .animation-result {
-      flex-wrap: wrap;
-    }
-    .animation-result button {
-      width: 100%;
-    }
-    button {
-      min-height: 44px;
-    }
-  }
-  @media (max-width: 850px) {
-    .animation-grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .animation-workspace {
-      padding: 20px;
-    }
-    .animation-preview {
-      min-height: 180px;
-    }
-    .animation-controls {
-      max-width: 420px;
-    }
-  }
+  .animation-workspace { padding: var(--s-4); }
+  .anim-facts { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: var(--s-3) 0; }
+  .anim-facts .chip { padding: 3px 10px; border-radius: var(--r-pill); background: var(--fw-selection); color: var(--fw-accent); font-size: var(--t-xs); font-weight: 600; }
+  .anim-stage { margin: 0; min-height: 260px; display: grid; place-items: center; gap: var(--s-2); padding: var(--s-4); border-radius: var(--r-lg); background-color: var(--fw-sunken); background-image: conic-gradient(rgb(128 128 128 / .14) 25%, transparent 0 50%, rgb(128 128 128 / .14) 0 75%, transparent 0); background-size: 16px 16px; }
+  .anim-stage img { max-width: 100%; max-height: 46vh; object-fit: contain; image-rendering: auto; }
+  .anim-stage p { margin: 0; color: var(--fw-muted); }
+  .anim-stage figcaption { color: var(--fw-muted); font-size: var(--t-xs); text-align: center; }
+  .anim-scrub { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); margin-top: var(--s-3); font-size: var(--t-xs); font-weight: 600; color: var(--fw-muted); }
+  .anim-scrub output { font-variant-numeric: tabular-nums; color: var(--fw-ink); }
+  .anim-scrub input { width: 100%; accent-color: var(--fw-accent); }
+  .anim-details { display: grid; gap: 0; margin: var(--s-3) 0; }
+  .anim-details > div { display: flex; justify-content: space-between; gap: var(--s-3); padding: 8px 0; border-bottom: 1px solid var(--hairline); font-size: var(--t-sm); }
+  .anim-details dt { color: var(--fw-muted); }
+  .anim-details dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+  .anim-saved h3 { margin: var(--s-4) 0 var(--s-2); font-size: var(--t-sm); }
+  .animation-result { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--hairline); }
+  .animation-result span { overflow-wrap: anywhere; min-width: 0; }
+  small { display: block; margin-top: 4px; color: var(--fw-muted); }
 </style>

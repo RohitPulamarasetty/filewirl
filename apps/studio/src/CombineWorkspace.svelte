@@ -410,7 +410,8 @@
       </p>
     </section>
 
-    <section class="combine-settings" aria-label="Combine settings">
+    <section class="combine-settings pdf-settings" tabindex="0" aria-label="Combine settings">
+      <header class="panel-head"><h2 class="panel-title">Settings</h2></header>
       <fieldset disabled={busy}>
         <legend class="sr-only">Arrangement</legend>
         <div class="combine-presets" role="radiogroup" aria-label="Arrangement">
@@ -485,9 +486,9 @@
       {/if}
       <p class="help">Originals are never changed and existing files are never replaced. Metadata such as GPS location is not copied.</p>
     </section>
-      <div class="pdf-action-area">
+    {/snippet}
+    {#snippet wsFooter()}
   <ToolActionBar primaryLabel={`Combine ${ordered.length} images`} primaryDisabled={!ready} {busy} count={ordered.length} outputSummary={`${format.toUpperCase()} · ${saveTo === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Check the size, spacing and file name values." : error} progress={completed} progressMax={total} progressLabel="Images placed" onprimary={combine} oncancel={cancel} />
-      </div>
     {/snippet}
   </ToolWorkspace>
 {/if}

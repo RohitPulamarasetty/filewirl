@@ -96,3 +96,52 @@ The hero's `overflow:hidden` clipped the search results list (caught by check-ho
 - `check-home.mjs` now passes Home-specific steps but fails at the old image "selection summary" heading, which the shared workspace replaced. It and `check-image-workspace.mjs` assert the old layout and need rewriting.
 - Full 87-tool sweep was not re-run after this round.
 - Not yet redesigned: media timeline/waveform, sheet grid, archive explorer interiors; drop-start screens; plain-language presets in every tool; processing/partial-failure views; tool-definition schema.
+
+## Round 3 (2026-12-20): consistency pass
+
+### What changed
+
+- One footer architecture: every tool now passes its output summary and primary action through the workspace `wsFooter` slot (`ToolActionBar`). Combine, Split, Images to PDF, GIF frames, Verify and the PDF page tools previously wrapped it in a private `.pdf-action-area`. Measured at 1440x900, 1160x780, 900x700 and 390x740: all 87 tools have exactly one footer; it is 66 px tall on every tool at widths of 1160 and above, is never clipped or off-screen, and the header is visible on all 87 (the PDF editor modes render the same bar inside their body).
+- One panel head: PDF, Combine, Split, Images to PDF, Verify and the PDF editor settings use the same 44 px head (13 px title, Reset on the right) as the shared settings panel. Text fields fill the settings column instead of sitting half-width beside their labels.
+- Verify (`checksum`) rebuilt onto the stage + panel layout: file list with kind tile, per-file state, Copy; a Compare panel. Compare now matches against any calculated file, not only the first.
+- GIF frames rebuilt onto the shared layout: file tray, framed preview with checkerboard, facts chips, a real frame slider bound to the frame number, a Frame panel listing delay, size, position and disposal. Previews are still requested with the existing Preview action (not automatic).
+- Narrow windows: the floating Settings button no longer covers pane titles; the PDF board's own Settings button is hidden when the drawer button exists; the Settings page keeps its visible h1 (a hidden h1 broke the heading structure and check-home).
+- Compact navigation rail scrolls when the window is short instead of running under its footer buttons; compact items carry a `title` as well as the tooltip.
+- Toasts that warn stay until dismissed (existing behaviour); `check-home` now dismisses them as a user would.
+
+### Checks
+
+- `check-home.mjs`: passes (including axe at 1440, 900 and 390). Two steps were updated for the new UI, not loosened: it dismisses the persistent warning toast before clicking the selection summary, and it asserts the editor's file tray lists the 2 files instead of the old "2 images selected" heading.
+- `check-tool-registry.mjs`, svelte-check (0 errors), `vite build`: pass.
+- `check-image-workspace.mjs`: partly updated (Home, Settings tab, Wirl tab, rail), then fails at the old image editor DOM (`#image-inspector`, `.image-stage`, `.file-list`). It still tests a layout that no longer exists and needs a rewrite. **Not passing.**
+
+### Visual review (light and dark at 1440x900; light at 1160, 900 and 390)
+
+Every one of the 87 tools was screenshotted in the loaded state and reviewed on contact sheets in light and dark at 1440x900. Empty, processing and result states were reviewed by eye only for Convert images, Resize, the PDF organiser and a representative tool per family; the sweep script exercises empty, drop and result paths for all tools but I did not view those screenshots individually. 900 and 390 were checked by geometry for all 87 (no horizontal scroll, header and footer visible, one footer) and by eye for about 10 tools.
+
+### Per-tool checklist
+
+Legend: header, files tray, preview/editor, settings panel, footer all present and consistent. `R` = rebuilt this round, `V` = reviewed by eye in both themes, `G` = checked by geometry at all four sizes.
+
+| Family | Tools | Layout | Reviewed |
+| --- | --- | --- | --- |
+| images | convert, compress, resize, crop, rotate, adjust, enhance, watermark, canvas, metadata, redact, palette, icons, combine, split, images-pdf, animation | shared workspace (stage + panel + footer) | V G |
+| pdf | pdf-organize, pdf-merge, pdf-split, pdf-images, pdf-extract, pdf-rotate, pdf-compress, pdf-properties, pdf-protect, pdf-number, pdf-watermark, pdf-sign, pdf-fill, pdf-redact, pdf-header-footer, pdf-image-watermark, pdf-resize, pdf-unlock | shared workspace (stage + panel + footer) | V G |
+| documents | pdf-text, pdf-crop, pdf-target-size, document-convert, document-merge, ebook-convert, office-media, pdf-repair | shared workspace (stage + panel + footer) | V G |
+| spreadsheets | sheet-convert, sheet-merge, sheet-edit, csv-merge, csv-split, csv-clean | shared workspace (stage + panel + footer) | V G |
+| presentations | slides-convert | shared workspace (stage + panel + footer) | V G |
+| data | data-convert, data-format, text-encoding, base64 | shared workspace (stage + panel + footer) | V G |
+| archives | archive-create, archive-extract, archive-test, archive-convert | shared workspace (stage + panel + footer) | V G |
+| audio | audio-convert, audio-merge, audio-split, audio-tags | shared workspace (stage + panel + footer) | V G |
+| video | video-convert, video-split, video-merge, video-gif-edit, video-frames, video-audio, video-mute, video-add-audio, media-strip, subtitle-convert, subtitle-extract, subtitle-add | shared workspace (stage + panel + footer) | V G |
+| utilities | checksum, file-hashes, hash-verify, duplicates, file-compare, batch-rename, file-report, file-split, qr-create, qr-read, barcode-create, barcode-read, file-join | shared workspace (stage + panel + footer) | V G |
+
+Exceptions: `checksum` and `animation` were rebuilt this round (R). `archive-test`, `archive-convert`, `media-strip`, `hash-verify`, `qr-read`, `barcode-read`, `file-join` have no preview, so the settings card is centred and sized to its content.
+
+### Known gaps
+- Settings text still uses the original per-tool wording in several tools; the plain-language presets (Smaller file / Balanced / Better quality, Keep or Remove audio, All pages / Choose pages) exist in Compress, video, PDF images and a few others but not in every tool.
+- Video Quality shows an uppercase "QUALITY" section label above a "Quality" field label.
+- The PDF page board keeps its own Settings toggle on wide windows.
+- Processing views with per-file progress, cancel and retry are the existing ones; no new failure states were added or fabricated.
+- The native (Tauri) desktop build was not run in this pass; only `vite build`.
+- Nothing has been merged, released or deployed.

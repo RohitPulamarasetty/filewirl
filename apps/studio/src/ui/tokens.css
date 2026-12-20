@@ -86,6 +86,7 @@
   --fw-header: #0d111ef2;
   --fw-success: #4fd39a;
   --fw-danger: #ff8f8f;
+  --fw-on-danger: #2a0b0b;
   --fw-warning: #f2c46d;
   --violet: #a28bff;
   --focus: #8d9bff;
@@ -113,6 +114,7 @@
   --fw-header: #f4f5faf2;
   --fw-success: #0b7a4b;
   --fw-danger: #c2272d;
+  --fw-on-danger: #ffffff;
   --fw-warning: #95600b;
   --violet: #7764e8;
   --focus: #6173f4;

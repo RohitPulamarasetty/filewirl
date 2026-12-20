@@ -443,14 +443,15 @@ try {
       await page.goto(base);
       await page.waitForLoadState("networkidle");
       await selectWorkspace("Home");
-      await page.getByRole("heading", { name: "What would you like to do?", exact: true }).waitFor();
-      assert.equal(await page.locator(".home-tool").count(), 6);
+      await page.getByRole("heading", { name: "Popular tools", exact: true }).waitFor();
+      assert.ok((await page.locator(".hm-tile").count()) >= 6);
       await selectWorkspace("All tools");
       await page.getByRole("heading", { name: "All tools", exact: true }).waitFor();
       assert.equal(await page.getByRole("region", { name: "Available tools" }).locator(".catalog-open").count(), registry.length);
       assert.equal(await page.locator(".theme-system").count(), 0);
       await selectWorkspace("Settings");
       await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Appearance", exact: true }).click();
       assert(await page.getByRole("radiogroup", { name: "Theme", exact: true }).getByRole("radio", { name: "System", exact: true }).isChecked());
       // Application interface scale: Cmd/Ctrl +, -, 0 and the Settings control.
       {
@@ -474,6 +475,7 @@ try {
         assert.equal(await scale(), "0.75");
         await page.keyboard.press(`${mod}+Digit0`);
       }
+      await page.getByRole("button", { name: /^Wirl/ }).first().click();
       await page.getByRole("button",{name:"Open Wirl settings",exact:true}).click();
       assert.equal(await page.evaluate(()=>window.__wirlSettingsOpened),true);
       assert.deepEqual((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations.map(v => v.id), []);

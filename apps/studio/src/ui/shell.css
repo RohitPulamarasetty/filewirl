@@ -97,3 +97,7 @@
   .studio:not(.sidebar-collapsed) > main { margin-left: 0; }
 }
 @keyframes scrim-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Short windows: a compact rail scrolls its list instead of letting it run under the footer buttons (tooltips give way to scrolling). */
+@media (max-height: 900px) { .rail.compact .rail-nav { gap: var(--s-2); } .rail.compact .rail-item { min-height: 32px; height: 34px; padding-block: 0; } }
+@media (max-height: 900px) { .rail.compact .rail-nav { overflow-y: auto; overflow-x: hidden; } }

@@ -118,7 +118,7 @@
     </section>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the settings pane scrolls, so it needs a keyboard stop -->
     <section class="pdf-settings" tabindex="0" aria-label="PDF settings"><fieldset disabled={busy}>
-      <div class="settings-head"><h2 class="inspector-title">Page layout</h2><button class="text-link" type="button" onclick={resetSettings}>Reset</button></div>
+      <div class="settings-head"><h2 class="inspector-title">Settings</h2><button class="text-link" type="button" onclick={resetSettings}>Reset</button></div>
       <Segmented label="Export" bind:value={separate} options={[{ value: false, label: "One combined PDF" }, { value: true, label: "Individual PDFs in a folder" }]} />
       <div class="input-row"><span aria-hidden="true">Page size</span><ChoiceSelect label="Page size" bind:value={paper} options={[{ value: "a4", label: "A4" }, { value: "a3", label: "A3" }, { value: "a5", label: "A5" }, { value: "letter", label: "Letter" }, { value: "legal", label: "Legal" }, { value: "image", label: "Original image dimensions" }, { value: "custom", label: "Custom size" }]} /></div>
       {#if paper==="custom"}<div class="field-grid"><Stepper compact label="Page width (mm)" min={1} max={5080} step={0.1} bind:value={customWidth}/><Stepper compact label="Page height (mm)" min={1} max={5080} step={0.1} bind:value={customHeight}/></div>{/if}
@@ -141,9 +141,9 @@
     </fieldset>
       {#if saved}<div class="pdf-saved"><strong>{saved.name}</strong>{#if savedSignature!==signature}<p>Saved with earlier settings. Create another PDF to apply your changes.</p>{/if}<p>{saved.pages} page{saved.pages===1?"":"s"} · {formatBytes(saved.bytes)} · {saved.files} PDF{saved.files===1?"":"s"}</p><button onclick={()=>access("open_result")}>{saved.directory?"Open folder":"Open PDF"}</button><button onclick={()=>access("reveal_result")}>Show in folder</button></div>{/if}
     </section>
-      <div class="pdf-action-area">
+    {/snippet}
+    {#snippet wsFooter()}
   <ToolActionBar primaryLabel={separate ? "Create individual PDFs" : "Create PDF"} primaryDisabled={!valid} {busy} count={ordered.length} outputSummary={`${separate ? "Individual PDFs" : "One PDF"} · ${mode === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Enter valid page dimensions, spacing and quality values." : layoutError || error} progress={completed} progressMax={total} progressLabel="Images prepared" onprimary={make} oncancel={cancel} cancelAriaLabel="Cancel operation" />
-      </div>
     {/snippet}
   </ToolWorkspace>
 {/if}

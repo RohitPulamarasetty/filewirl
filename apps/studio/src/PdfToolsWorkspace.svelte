@@ -1606,10 +1606,10 @@
       {/if}
     </section>
     {/if}
+    {/snippet}
+    {#snippet wsFooter()}
     {#if !editing}
-      <div class="pdf-action-area">
         <ToolActionBar primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={documents.length} outputSummary={saved?.name ?? (mode === "pdf-merge" ? `${plural(view.length, "page")} in the result` : "")} {status} {problem} progress={stage === "writing" ? completed : 0} progressMax={stage === "writing" && total > 1 ? total : 0} progressLabel="Files written" onprimary={save} oncancel={cancel} />
-      </div>
     {/if}
     {/snippet}
   </ToolWorkspace>

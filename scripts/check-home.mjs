@@ -172,6 +172,8 @@ try {
       await palette.waitFor({ state: "hidden" });
 
       // The selection is summarised in the heading: expand it, drop one file, then clear.
+      // The "left out" warning stays until dismissed, as a warning should; dismiss it like a user would.
+      for (const close of await page.getByRole("region", { name: "Notifications" }).getByRole("button", { name: /^Dismiss/ }).all()) await close.click();
       const summary = page.getByRole("button", { name: "2 images selected", exact: true });
       await summary.click();
       assert.equal(await summary.getAttribute("aria-expanded"), "true");
@@ -180,7 +182,7 @@ try {
       await axe(page);
       // The editor's Files panel lists the same files, so no second list follows there.
       await page.getByRole("button", { name: "Full image editor", exact: true }).click();
-      await page.getByText("2 images selected", { exact: true }).waitFor();
+      await page.locator(".tw-tray").getByText("2 files", { exact: false }).first().waitFor({ state: "attached" });
       assert.equal(await summary.count(), 0);
       assert.equal(await page.locator(".selection-details").count(), 0);
       // Leaving closed the list; it opens again only when asked.

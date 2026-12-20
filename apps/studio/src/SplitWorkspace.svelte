@@ -215,7 +215,8 @@
       <p class="combine-note">{#if plan}{plan.tiles.length} tiles · {plan.columns} × {plan.rows} · each {spanText}{/if}</p>
     </section>
 
-    <section class="combine-settings" aria-label="Split settings">
+    <section class="combine-settings pdf-settings" tabindex="0" aria-label="Split settings">
+      <header class="panel-head"><h2 class="panel-title">Settings</h2></header>
       <fieldset disabled={busy}>
         <legend class="sr-only">Split settings</legend>
         <Segmented label="Split by" bind:value={mode} options={[{ value: "grid", label: "Grid" }, { value: "size", label: "Tile size" }]} />
@@ -262,9 +263,9 @@
       {/if}
       <p class="help">The original is never changed and existing files are never replaced. Metadata such as GPS location is not copied.</p>
     </section>
-      <div class="pdf-action-area">
+    {/snippet}
+    {#snippet wsFooter()}
   <ToolActionBar primaryLabel={plan ? `Split into ${plan.tiles.length} tiles` : "Split image"} primaryDisabled={!ready} {busy} count={1} outputSummary={`${format.toUpperCase()} · ${saveTo === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Check the column, row, tile size and folder name values." : error} progress={completed} progressMax={total} progressLabel="Tiles saved" onprimary={split} oncancel={cancel} />
-      </div>
     {/snippet}
   </ToolWorkspace>
 {/if}
