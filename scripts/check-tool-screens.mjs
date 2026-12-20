@@ -8,12 +8,12 @@
 //
 //   node scripts/check-tool-screens.mjs
 //   FILEWIRL_SHOTS=/tmp/screens FILEWIRL_ONLY=convert,pdf-merge node scripts/check-tool-screens.mjs
-//   FILEWIRL_TEST_BROWSER=webkit …
+//   FILEWIRL_TEST_BROWSER=webkit|firefox …  FILEWIRL_SIZES=tablet …
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { mkdir, readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep, join } from "node:path";
-import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
+import { chromium, firefox, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 import { toolDoubles } from "./tool-doubles.mjs";
 
@@ -23,7 +23,8 @@ const registry = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRe
 const window_ = JSON.parse(await readFile(resolve(root, "apps/studio/src-tauri/tauri.conf.json"), "utf8")).app.windows[0];
 const shots = process.env.FILEWIRL_SHOTS && resolve(process.env.FILEWIRL_SHOTS);
 const only = process.env.FILEWIRL_ONLY?.split(",");
-const engine = process.env.FILEWIRL_TEST_BROWSER === "webkit" ? "webkit" : "chromium";
+const engine = ["webkit", "firefox"].includes(process.env.FILEWIRL_TEST_BROWSER) ? process.env.FILEWIRL_TEST_BROWSER : "chromium";
+const launcher = { chromium, firefox, webkit }[engine];
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
 const server = createServer(async (req, res) => {
   try {
@@ -40,7 +41,9 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
 if (shots) await mkdir(shots, { recursive: true });
 
-const sizes = [["normal", window_.width, window_.height], ["min", window_.minWidth, window_.minHeight]];
+const allSizes = [["normal", window_.width, window_.height], ["tablet", 760, 800], ["min", window_.minWidth, window_.minHeight]];
+// FILEWIRL_SIZES=tablet,min limits a run to some of them.
+const sizes = allSizes.filter(([name]) => !process.env.FILEWIRL_SIZES || process.env.FILEWIRL_SIZES.split(",").includes(name));
 const runs = '.tool-action-bar button.primary:visible, button.run:visible, .utility-actions button.choose:visible';
 const problems = [];
 let browser;
@@ -125,7 +128,7 @@ async function keyboard(page, where) {
 }
 
 try {
-  browser = await (engine === "webkit" ? webkit : chromium).launch({ headless: true });
+  browser = await launcher.launch({ headless: true });
   for (const [sizeName, width, height] of sizes)
     for (const theme of ["light", "dark"]) {
       const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, reducedMotion: "reduce", locale: "en-US" });

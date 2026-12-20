@@ -66,13 +66,13 @@
 </div>
 
 <style>
-  .tool-action-bar { position: sticky; bottom: 0; z-index: 8; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--surface); box-shadow: 0 -8px 24px rgb(0 0 0 / .06); }
-  .action-context { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 12px; min-width: 0; color: var(--muted); font-size: var(--t-sm, 13px); }
+  .tool-action-bar { position: sticky; bottom: 0; z-index: 8; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; min-width: 0; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--surface); box-shadow: 0 -8px 24px rgb(0 0 0 / .06); }
+  .action-context { flex: 1 1 240px; display: flex; align-items: center; flex-wrap: wrap; gap: 5px 12px; min-width: 0; color: var(--muted); font-size: var(--t-sm, 13px); }
   .action-context strong { color: var(--ink); font-weight: 650; white-space: nowrap; }
   .output-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .action-problem { color: var(--danger, #ad3030); }
   progress { width: min(140px, 35vw); height: 5px; accent-color: var(--accent); }
-  .action-buttons { display: flex; align-items: center; gap: 8px; flex: none; }
+  .action-buttons { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; flex: 0 1 auto; max-width: 100%; }
   button { min-height: 38px; padding: 0 16px; border-radius: 8px; font: inherit; font-weight: 650; cursor: pointer; }
   button.primary { min-width: 128px; border: 1px solid var(--accent); background: var(--accent); color: white; }
   .tool-action-bar .action-buttons button.secondary { border: 1px solid var(--line); background: var(--surface); color: var(--ink); overflow: hidden; overflow-wrap: anywhere; white-space: normal; line-height: 1.25; padding-block: 6px; }
