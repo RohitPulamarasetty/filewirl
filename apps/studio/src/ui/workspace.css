@@ -34,6 +34,7 @@ main:has(.tw) > :not(.topbar):not(dialog):not(.tw) { display: contents; }
 .tw-tray-toggle:hover { background: var(--hover); }
 .tw-stack { display: flex; flex: none; }
 .tw-tile { --c: var(--cat-utilities); display: grid; place-items: center; width: 32px; height: 32px; margin-left: calc(var(--i) * -9px); border-radius: 9px; overflow: hidden; background: color-mix(in srgb, var(--c) 16%, var(--fw-panel)); color: var(--c); font-size: 9.5px; font-weight: 700; letter-spacing: 0.02em; box-shadow: 0 0 0 2px var(--fw-panel); z-index: calc(3 - var(--i)); position: relative; font-family: var(--font-mono); }
+.tw-tile:not(:first-child) { font-size: 0; }
 .tw-tile img { width: 100%; height: 100%; object-fit: cover; }
 .tw-tile[data-kind="PDF"] { --c: var(--cat-pdf); }
 .tw-tile:is([data-kind="DOCX"], [data-kind="DOC"], [data-kind="ODT"], [data-kind="RTF"], [data-kind="MD"], [data-kind="HTML"], [data-kind="EPUB"], [data-kind="TXT"]) { --c: var(--cat-documents); }
@@ -240,3 +241,7 @@ main .pdf-tool-view:has(> .tw) { display: contents; }
 .tw-pane { grid-template-columns: minmax(0, 1fr); }
 .tw-pane-body, .tw-pane-body > * { min-width: 0; max-width: 100%; }
 .tw-pane-body .editor .bar { flex-wrap: wrap; }
+
+/* Media: the picture takes what the window gives; the timeline dock stays in view */
+.tw-pane-body > .table-preview:has(> .media-preview) { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.tw-pane-body > .table-preview > .media-preview { flex: 1 1 auto; }

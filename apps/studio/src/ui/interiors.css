@@ -1,0 +1,60 @@
+/*
+ * Tool interiors: previews and inspectors that live in the stage.
+ * One grammar: an info strip on top, a framed surface that fills the stage, details beneath.
+ */
+.tw-pane-body > .table-preview { display: flex; flex-direction: column; gap: var(--s-3); min-height: 0; }
+.tw-pane-body > .table-preview > p.help { margin: 0; padding: 6px 12px; align-self: flex-start; border-radius: var(--r-pill); background: var(--hover); color: var(--fw-muted); font-size: var(--t-xs); font-weight: 540; }
+
+/* Spreadsheet grid */
+.studio .tw-pane-body .table-scroll { flex: 1 1 auto; max-height: none; min-height: 220px; border: 0; border-radius: var(--r-lg); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); }
+.studio .table-scroll table { font-size: var(--t-sm); border-collapse: separate; border-spacing: 0; }
+.studio .table-scroll th, .studio .table-scroll td { padding: 8px 14px; border: 0; border-bottom: 1px solid var(--hairline); border-right: 1px solid color-mix(in srgb, var(--hairline) 60%, transparent); white-space: nowrap; }
+.studio .table-scroll thead th { position: sticky; top: 0; z-index: 2; background: color-mix(in srgb, var(--fw-accent) 7%, var(--fw-raised)); color: var(--fw-muted); font-size: var(--t-xs); font-weight: 600; text-align: center; padding: 5px 14px; }
+.studio .table-scroll tbody th[scope="col"] { background: color-mix(in srgb, var(--fw-accent) 9%, var(--fw-panel)); font-weight: 650; text-align: left; color: var(--fw-ink); }
+.studio .table-scroll td.rowno, .studio .table-scroll .corner { position: sticky; left: 0; z-index: 1; width: 44px; min-width: 44px; text-align: center; color: var(--fw-muted); font-size: var(--t-xs); background: color-mix(in srgb, var(--fw-accent) 5%, var(--fw-raised)); }
+.studio .table-scroll thead .corner { z-index: 3; }
+.studio .table-scroll tbody tr:nth-child(even) td:not(.rowno) { background: color-mix(in srgb, var(--fw-ink) 2.2%, transparent); }
+.studio .table-scroll tbody tr:hover td:not(.rowno), .studio .table-scroll tbody tr:hover th { background: color-mix(in srgb, var(--fw-accent) 9%, transparent); }
+.studio .table-scroll td.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); font-size: var(--t-xs); }
+.studio .sheet-tabs { margin: 0; gap: 4px; padding: 3px; align-self: flex-start; border-radius: var(--r-md); background: var(--hover); }
+.studio .sheet-tabs button { border: 0; border-radius: var(--r-sm); padding: 5px 14px; background: transparent; color: var(--fw-muted); font-size: var(--t-sm); font-weight: 560; transition: background var(--dur-hover), color var(--dur-hover), box-shadow var(--dur-hover); }
+.studio .sheet-tabs button:hover { color: var(--fw-ink); }
+.studio .sheet-tabs button.on { background: var(--fw-panel); color: var(--fw-accent); box-shadow: var(--elev-1); border: 0; font-weight: 650; }
+
+/* Archive explorer */
+.studio .archive-find { width: 100%; box-sizing: border-box; min-height: 38px; padding: 0 14px; border-radius: var(--r-md); }
+.studio .archive-head { display: flex; justify-content: space-between; padding: 8px 14px; border-radius: var(--r-md) var(--r-md) 0 0; background: color-mix(in srgb, var(--fw-accent) 7%, var(--fw-raised)); color: var(--fw-muted); font-size: var(--t-xs); font-weight: 620; letter-spacing: .04em; text-transform: uppercase; }
+.studio .tw-pane-body .archive-tree { max-height: none; flex: 1 1 auto; min-height: 180px; margin: -12px 0 0; padding: 4px; border-radius: 0 0 var(--r-lg) var(--r-lg); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); }
+.studio .archive-tree li { min-height: 36px; border-radius: var(--r-sm); padding-right: 12px; transition: background var(--dur-hover); }
+.studio .archive-tree li:hover { background: var(--hover); }
+.studio .archive-tree li.on { background: color-mix(in srgb, var(--fw-accent) 10%, transparent); }
+.studio .archive-tree .glyph { color: var(--fw-muted); }
+.studio .archive-tree .glyph.folder { color: var(--cat-archives); fill: color-mix(in srgb, var(--cat-archives) 16%, transparent); }
+.studio .archive-tree label span { font-size: var(--t-md); }
+.studio .archive-tree small { font-size: var(--t-xs); font-variant-numeric: tabular-nums; opacity: 1; color: var(--fw-muted); }
+
+/* Document and slide preview: pages sit on a quiet desk */
+.studio .tw-pane-body .document-preview { flex: 1 1 auto; border-radius: var(--r-lg); background: color-mix(in srgb, var(--fw-ink) 4%, var(--fw-sunken)); box-shadow: inset 0 0 0 1px var(--hairline); padding: var(--s-5); }
+.studio .document-preview .page, .studio .document-preview .slide { border-radius: 6px; box-shadow: 0 1px 2px rgb(10 15 40 / .12), 0 8px 24px rgb(10 15 40 / .1); }
+.studio .document-preview .number { font-size: var(--t-xs); color: var(--fw-muted); }
+
+/* Settings panel footer: the same promise on every tool */
+.tw-assure { display: flex; align-items: center; gap: 8px; margin: var(--s-6) 0 0; padding: 10px 12px; border-radius: var(--r-md); background: color-mix(in srgb, var(--fw-accent) 6%, transparent); color: var(--fw-muted); font-size: var(--t-xs); line-height: 1.4; }
+.tw-assure svg { flex: none; color: var(--fw-accent); }
+
+/* Settings rhythm: one gap between a section title and its first control */
+.studio .tw-panel-body .set-title { margin: var(--s-6) 0 var(--s-2); font-size: var(--t-xs); }
+.studio .tw-panel-body .set-title:first-child { margin-top: var(--s-1); }
+.studio .tw-panel-body .field { margin-block: var(--s-2); }
+.studio .tw-panel-body .field-grid { gap: var(--s-1) var(--s-3); }
+.studio .tw-panel-body .field-grid > .field { margin-block: 0; }
+
+/* Stage content fills the pane; an unplayable audio file shows a centred note */
+.tw-pane-body > .table-preview { height: 100%; }
+.media-preview > p.help:first-child { flex: 1 1 auto; display: grid; place-items: center; text-align: center; margin: 0; padding: var(--s-6); border-radius: var(--r-lg); background: var(--hover); color: var(--fw-muted); }
+
+/* Hidden or empty sections must not leave grid gaps: lay settings out as block flow so margins collapse */
+.studio .tw-panel-body > fieldset { display: block; gap: 0; }
+.studio .tw-panel-body > fieldset > * { margin-block: 0; }
+.studio .tw-panel-body > fieldset > * + * { margin-top: var(--s-3); }
+.studio .tw-panel-body > fieldset > hr { margin-top: var(--s-3); border: 0; border-top: 1px solid var(--hairline); }

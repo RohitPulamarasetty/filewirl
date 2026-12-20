@@ -58,8 +58,8 @@
   let everOpened = $state(false);
   $effect(() => { if (expanded) everOpened = true; });
   const active = $derived(items.find((i) => i.id === activeId) ?? items[0]);
-  const rest = $derived(items.length - 1);
-  const label = $derived(items.length === 1 ? active?.name : `${active?.name}${rest > 0 ? ` and ${rest} more` : ""}`);
+  const named = $derived(!(selectable && items.length > 1));
+  const label = $derived(items.length === 1 ? active?.name : named ? `${active?.name} and ${items.length - 1} more` : `${items.length} files`);
 </script>
 
 <section class="tw-tray" class:open={expanded} aria-label="Chosen files">
@@ -70,7 +70,7 @@
           <b class="tw-tile" style={`--i:${i}`} data-kind={item.kind}>{#if item.thumb}<img src={item.thumb} alt="" />{:else}{item.kind.slice(0, 4)}{/if}</b>
         {/each}
       </span>
-      <span class="tw-tray-text"><strong title={label}>{label}</strong><small>{items.length === 1 ? active?.meta : `${items.length} files${total ? ` · ${total}` : ""}`}</small></span>
+      <span class="tw-tray-text"><strong title={label}>{label}</strong><small>{items.length === 1 ? active?.meta : named ? `${items.length} files${total ? ` · ${total}` : ""}` : total || ""}</small></span>
       <svg class="tw-chev" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>
     </button>
 

@@ -179,6 +179,7 @@
     </p>
   {/if}
 
+  <div class="dock" class:bare={!wave && !(seconds > 0)}>
   {#if wave}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the seek bar below is the keyboard route -->
     <div class="wave-card" class:tall={!video} onclick={waveSeek}>
@@ -236,6 +237,8 @@
     </fieldset>
   {/if}
 
+  </div>
+
   {#if mode === "result" && facts?.details.length}
     <dl class="file-facts">
       {#each facts.details as [label, value]}<div><dt>{label}</dt><dd>{value}</dd></div>{/each}
@@ -244,15 +247,20 @@
 </div>
 
 <style>
-  .media-preview { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-  img { display: block; width: 100%; max-height: 340px; object-fit: contain; background: #0b0e17; border-radius: var(--r-md, 10px); }
-  .stage.video { position: relative; border-radius: var(--r-md, 10px); overflow: hidden; background: #0b0e17; }
-  .stage video { display: block; width: 100%; max-height: min(38vh, 340px); object-fit: contain; cursor: pointer; }
+  .media-preview { display: flex; flex-direction: column; gap: 12px; min-width: 0; height: 100%; min-height: 0; }
+  img { display: block; width: 100%; flex: 1 1 220px; min-height: 160px; max-height: none; object-fit: contain; background: #0b0e17; border-radius: var(--r-lg, 14px); }
+  .stage.video { position: relative; flex: 1 1 260px; min-height: 200px; border-radius: var(--r-lg, 14px); overflow: hidden; background: #0b0e17; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), var(--elev-2); }
+  .stage video { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; cursor: pointer; }
   .stage:fullscreen video { max-height: 100vh; height: 100%; }
+  .dock { display: grid; gap: 10px; padding: 12px; border-radius: var(--r-lg, 14px); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); flex: none; }
+  .dock.bare { display: none; }
+  .dock .transport { border: 0; background: transparent; padding: 0; }
+  .dock .wave-card { border: 0; }
   .big-play { position: absolute; inset: 0; margin: auto; width: 64px; height: 64px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(11 14 23 / .6); color: #fff; backdrop-filter: blur(6px); cursor: pointer; transition: transform var(--t-quick, 120ms), background var(--t-quick, 120ms); }
   .big-play:hover { background: rgb(11 14 23 / .8); transform: scale(1.05); }
   .wave-card { position: relative; height: 56px; padding: 4px 0; border-radius: var(--r-md, 10px); background: color-mix(in srgb, var(--fw-accent) 6%, var(--fw-panel)); border: 1px solid var(--card-border, var(--hairline)); overflow: hidden; cursor: pointer; color: var(--fw-accent); }
   .wave-card.tall { height: 150px; padding: 10px 0; }
+  .stage.audio { display: none; }
   .band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--fw-accent) 14%, transparent); border-inline: 2px solid var(--fw-accent); pointer-events: none; }
   .playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--fw-ink); pointer-events: none; transition: left 80ms linear; }
   .waveform { position: relative; width: 100%; height: 100%; }
