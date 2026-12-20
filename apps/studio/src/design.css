@@ -4659,3 +4659,19 @@ body.panel-resizing * {
   .image-workspace .inspector { border-inline-start: 0; }
   .image-workspace .inspector-scroll { overflow: visible; }
 }
+
+/* Status lines under a preview share one reserved slot, so the stage never jumps when they appear. */
+.studio .preview-notes { min-height: 2.75rem; display: grid; align-content: start; gap: 4px; }
+.studio .preview-notes > p, .studio .preview-notes > div { margin: 0; }
+/* The view switch keeps its place before a preview exists, so the stage does not drop when one arrives. */
+.studio .preview-toolbar.reserved { visibility: hidden; }
+
+/* ── One tool header for every family ───────────────────────────────────────
+   Same height, type sizes and padding whether the tool is an image, PDF, video or data tool. */
+@media (min-width: 761px) {
+  .studio main .heading { padding: 14px 24px 12px; gap: 16px; align-items: center; }
+  .studio main .heading .eyebrow { display: none; }
+  .studio main .heading h1 { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -.6px; }
+  .studio main .heading p:last-child { margin: 3px 0 0; font-size: 13px; line-height: 1.4; }
+  .studio main .heading > div { gap: 4px 12px; }
+}

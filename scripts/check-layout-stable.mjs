@@ -1,0 +1,64 @@
+// The stage and the settings stay where they are when a status line appears under the preview
+// (preview requested, settings changed, result saved). Runs in Chromium, Firefox and WebKit.
+//
+//   node scripts/check-layout-stable.mjs
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFile, stat } from "node:fs/promises";
+import { resolve, extname, sep } from "node:path";
+import { chromium, firefox, webkit } from "../website/node_modules/playwright/index.mjs";
+import { toolDoubles } from "./tool-doubles.mjs";
+
+const root = resolve(import.meta.dirname, "..");
+const web = resolve(root, "apps/studio/dist");
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
+const server = createServer(async (req, res) => {
+  try {
+    const path = resolve(web, "." + new URL(req.url, "http://x").pathname.replace(/^\/$/, "/index.html"));
+    if (!path.startsWith(web + sep) || !types[extname(path)] || !(await stat(path)).isFile()) throw Error();
+    res.writeHead(200, { "content-type": types[extname(path)] });
+    res.end(await readFile(path));
+  } catch { res.writeHead(404); res.end(); }
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const base = `http://127.0.0.1:${server.address().port}`;
+const engines = process.env.FILEWIRL_TEST_BROWSER ? [process.env.FILEWIRL_TEST_BROWSER] : ["chromium", "firefox", "webkit"];
+const launchers = { chromium, firefox, webkit };
+let checked = 0;
+for (const engine of engines) {
+  const browser = await launchers[engine].launch({ headless: true });
+  try {
+    for (const [width, height] of [[1160, 780], [760, 800]]) {
+      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
+      await context.addInitScript(toolDoubles);
+      const page = await context.newPage();
+      await page.goto(base);
+      await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
+      await page.evaluate(() => (window.__tool = "convert"));
+      await page.keyboard.press("Control+k");
+      await page.getByRole("combobox", { name: "Find the right tool" }).last().fill("Convert images");
+      await page.keyboard.press("Enter");
+      await page.getByRole("heading", { level: 1, name: "Convert images" }).waitFor();
+      await page.locator("main button.choose:visible").first().click();
+      await page.locator(".image-stage").first().waitFor();
+      await page.waitForTimeout(500);
+      const measure = () => page.evaluate(() => {
+        const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.top * 10) / 10, Math.round(b.height * 10) / 10]; };
+        return { stage: r(".image-stage"), settings: r(".inspector"), bar: r(".tool-action-bar") };
+      });
+      const before = await measure();
+      await page.getByRole("button", { name: /Preview selected image|Update edit preview/ }).click();
+      await page.getByText(/Preview only\. Nothing saved|Settings changed/).first().waitFor({ timeout: 4000 });
+      await page.waitForTimeout(300);
+      const after = await measure();
+      for (const key of ["stage", "settings", "bar"]) {
+        assert.deepEqual(after[key]?.[0], before[key]?.[0], `${engine} ${width}px: ${key} moved from ${before[key]} to ${after[key]}`);
+      }
+      assert(Math.abs(after.stage[1] - before.stage[1]) <= 1, `${engine} ${width}px: the stage changed height ${before.stage} → ${after.stage}`);
+      await context.close();
+      checked++;
+    }
+  } finally { await browser.close(); }
+}
+server.close();
+console.log(`The layout holds still when status lines appear (${checked} engine and width combinations: ${engines.join(", ")}).`);

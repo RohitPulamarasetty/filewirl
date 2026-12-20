@@ -1371,7 +1371,8 @@
   {:else}
     <div class="pdf-tools files-tools" class:with-preview={browsable || mediaFile || textFile || previewTools.includes(tool)} class:hovering={dropHover}>
       {#if dropHover}<div class="pdf-drop-veil" aria-hidden="true"><span>Drop to add {dropHover > 1 ? `${dropHover} files` : "the file"}</span></div>{/if}
-      <section class="pdf-documents files-list" class:expanded={filesExpanded} aria-label="Chosen files">
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex: the expanded list scrolls and needs a keyboard scroll target -->
+      <section class="pdf-documents files-list" class:expanded={filesExpanded} aria-label="Chosen files" tabindex={filesExpanded ? 0 : undefined}>
         <div class="files-dock-head">
           <div><strong>Input files</strong><span>{plural(files.length, "file")}</span></div>
           <div class="files-dock-actions">
@@ -1418,7 +1419,8 @@
         </div>
       </section>
       {#if browsable || mediaFile || textFile || previewTools.includes(tool)}
-        <section class="files-preview" aria-label="File preview">
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex: the scrolling preview needs a keyboard scroll target -->
+        <section class="files-preview" aria-label="File preview" tabindex="0">
         {#if browsable}
           <div class="table-preview">
             <div class="section-title">Contents</div>
@@ -1496,7 +1498,8 @@
         </section>
       {/if}
 
-      <section class="pdf-settings" aria-label="Settings">
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex: the scrolling settings need a keyboard scroll target -->
+      <section class="pdf-settings" aria-label="Settings" tabindex="0">
         <div class="settings-head">
           <h2 class="inspector-title">Settings</h2>
           <button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button>
@@ -1912,7 +1915,7 @@
     </div>
   {/if}
 {/if}
-<p class="pdf-status" role="status" aria-live="polite">{status}</p>
+<p class="pdf-status sr-only" role="status" aria-live="polite">{status}</p>
 
 <style>
   .set-aside { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 0 30px 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; color: var(--muted); }
@@ -1935,4 +1938,24 @@
   .pdf-tools.files-tools.with-preview > :is(.files-preview, .pdf-settings) { max-height: none; overflow: auto; }
   :global(.files-tools > .tool-action-bar) { grid-column: 1 / -1; }
   @media (max-width: 760px) { .pdf-tools.files-tools, .pdf-tools.files-tools.with-preview { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto; min-height: 0; } .files-preview, .pdf-settings { grid-column: 1; } .file-chip { max-width: 65%; } .file-chip:nth-child(2) { display: none; } }
+
+  /* Master layout: on a window of ordinary size the workspace fills it. The preview and the settings
+     scroll on their own, and the action bar stays at the bottom edge instead of under long content. */
+  @media (min-width: 761px) and (min-height: 560px) {
+    :global(main:has(> div > div > .files-tools)) { height: 100dvh; overflow: hidden; }
+    :global(main > div:has(> div > .files-tools)),
+    :global(main > div > div:has(> .files-tools)) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+    :global(main > div > div:has(> .files-tools) > :not(.files-tools)) { flex: none; }
+    .pdf-tools.files-tools, .pdf-tools.files-tools.with-preview { flex: 1; min-height: 0; }
+    :global(.files-tools.with-preview > section) { max-height: none; }
+    :global(.files-tools > section) { overflow: auto; overscroll-behavior: contain; }
+    .pdf-tools.files-tools { padding-bottom: 0; gap: 16px; }
+    /* The loaded files read as one slim row: label, a few files, then the actions. */
+    :global(.files-list:not(.expanded)) { display: flex; align-items: center; gap: 12px; padding: 8px 14px; }
+    :global(.files-list:not(.expanded) .files-dock-head) { display: contents; }
+    :global(.files-list:not(.expanded) .files-dock-head > div:first-child) { flex: none; display: flex; gap: 8px; align-items: baseline; }
+    :global(.files-list:not(.expanded) .files-dock-head > div:last-child) { order: 3; margin-left: auto; }
+    :global(.files-list:not(.expanded) .files-compact) { order: 2; flex: 1; padding-top: 0; min-width: 0; }
+    :global(.files-tools > .tool-action-bar) { margin: 0 -24px; }
+  }
 </style>

@@ -2938,7 +2938,7 @@
               {/if}
               <button onclick={() => { focusPreview = !focusPreview; }} aria-pressed={focusPreview}>{focusPreview ? "Exit focus" : "Focus preview"}</button>
             </div>
-            {#if output || currentEdit}<div class="preview-toolbar">
+            <div class="preview-toolbar" class:reserved={!(output || currentEdit)} inert={!(output || currentEdit)}>
                 <div
                   class="view-switch"
                   aria-label="Preview version"
@@ -2980,7 +2980,7 @@
                       Compare
                     </button>{/if}
                 </div>
-            </div>{/if}
+            </div>
             {#if comparing && selected && activeCopy && selected.info.width===activeCopy.width && selected.info.height===activeCopy.height}<div class="comparison-controls"><button aria-pressed={!wipeComparison} onclick={()=>wipeComparison=false}>Side by side</button><button aria-pressed={wipeComparison} onclick={()=>wipeComparison=true}>Before / after slider</button>{#if wipeComparison}<label>Reveal edited<input aria-label="Reveal edited image" type="range" min="0" max="100" bind:value={comparisonSplit}/></label>{/if}</div>{/if}
             <div
               class="image-stage"
@@ -3125,6 +3125,7 @@
                     : `${selected?.info.width} × ${selected?.info.height} · ${sizes(selected?.info.bytes ?? 0)}`}
               </span>
             </div>
+            <div class="preview-notes">
             {#if selected?.info.format === "ico"}<p class="icon-note">
                 Using the largest of {selected.info.icon_images?.length ?? 1} ICO
                 images ({selected.info.width} × {selected.info.height}). Other
@@ -3162,6 +3163,7 @@
                   Show in folder
                 </button>
               </div>{/if}
+            </div>
           </section>
           <PanelHandle label="Settings panel width" bind:value={settingsWidth} min={280} max={440} initial={312} reverse storageKey="filewirl-settings-width"/>
           <section class="inspector" id="image-inspector" aria-label="Image settings">
