@@ -4,6 +4,10 @@
   import { imageInputs } from "./files";
   import { isMac } from "./interfaceScale";
   import { formatBytes } from "./pdfPages";
+  import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import ToolHeader from "./workspace/ToolHeader.svelte";
+  import FileTray from "./workspace/FileTray.svelte";
+  import type { ManagerItem } from "./FileManager.svelte";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import OperationIcon from "./OperationIcon.svelte";
@@ -64,21 +68,38 @@
   async function make(){if(!valid||busy)return;const exportingSignature=signature;busy=true;error="";status="Preparing your PDF…";stage="waiting";completed=0;total=ordered.length;const progress=new Channel<{stage:string;completed?:number;total?:number}>();progress.onmessage=p=>{stage=p.stage;completed=p.completed??completed;total=p.total??total;status=stage==="validating"?"Checking the PDF and its images…":stage==="committing"?"Saving the verified result…":stage==="waiting"?"Waiting for another job…":`Preparing images · ${completed} of ${total}`;};try{saved=await invoke<Saved>("create_image_pdf",{items,options,outputDirectoryId:mode==="folder"?directory?.id:null,progress});savedSignature=exportingSignature;onsaved?.(saved);status=`${saved.pages} page${saved.pages===1?"":"s"} ready. Originals unchanged.`;}catch(e){error=explain(e);status="No new result was published. Your originals are unchanged.";}finally{busy=false;stage="";}}
   async function cancel(){status="Stopping at a safe checkpoint…";await invoke("cancel_job");}
   async function access(action:string){if(!saved)return;try{await invoke(action,{id:saved.id});}catch(e){error=explain(e);}}
+  let trayOpen=$state(false);
+  const trayItems=$derived<ManagerItem[]>(ordered.map((f:FileItem)=>({id:f.id,name:f.name,kind:f.info.format.toUpperCase(),meta:`${f.info.width} × ${f.info.height}${rotations[f.id]?` · turned ${rotations[f.id]}°`:""}`,thumb:previews[f.id]})));
+  function moveTo(id:string,to:number){if(busy)return;const shown=ordered.map((f:FileItem)=>f.id);const from=shown.indexOf(id);if(from<0||to<0||to>=shown.length)return;const target=shown[to];const list=[...order];list.splice(list.indexOf(target)+(from<to?1:0)-0,0,...list.splice(list.indexOf(id),1));order=list;status="Image order updated.";}
 </script>
-<section class="heading"><div><span class="heading-icon"><OperationIcon kind="pdf" size={36} /></span><h1 tabindex="-1">Images to PDF</h1><p>Arrange your images. Choose a page style. Save a new document.</p></div>{#if files.length}<div class="selection-bar"><span class="selection-count">{files.length} {files.length===1?"image":"images"} selected</span>{#if onclear}<button class="text-link" onclick={onclear} disabled={busy}>Clear</button>{/if}<button class="choose" onclick={()=>onchoose(true)} disabled={busy}>+ Add images</button></div>{/if}</section>
+
 {#if !files.length}
+  <section class="heading"><div><span class="heading-icon"><OperationIcon kind="pdf" size={36} /></span><h1 tabindex="-1">Images to PDF</h1><p>Arrange your images. Choose a page style. Save a new document.</p></div></section>
   <DropStart icon="pdf" title="Drop images here" label="Choose images" {hovering} note={`One document from any mix of ${imageInputs(isMac).join(", ")}.`}>
     {#snippet actions()}<button class="choose" onclick={()=>onchoose(false)}>Choose images</button>{/snippet}
   </DropStart>
 {:else}
-  <div class="pdf-workspace">
-    <section class="pdf-order" aria-label="PDF image order"><div class="section-title">IMAGES · {ordered.length}</div><p class="help">Drag to reorder, or use the arrow buttons.</p>
-      {#each ordered as file,i (file.id)}<div class="pdf-order-item" draggable={!busy} ondragstart={e=>{dragged=file.id;if(e.dataTransfer){e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",file.id);}}} ondragend={()=>dragged=null} ondragover={e=>{e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect="move";}} ondrop={e=>{e.preventDefault();drop(file.id);}} role="group" aria-label={`Image ${i+1}: ${file.name}`}>
-        <ImageThumbnail id={file.id} available={file.info.editable}/><span class="pdf-file-name">{file.name}<small>{file.info.width} × {file.info.height}</small></span>
-        <div class="pdf-order-actions"><button title="Move earlier" aria-label={`Move ${file.name} earlier`} disabled={busy||i===0} onclick={()=>move(file.id,-1)}>↑</button><button title="Move later" aria-label={`Move ${file.name} later`} disabled={busy||i===ordered.length-1} onclick={()=>move(file.id,1)}>↓</button><button title="Rotate clockwise" aria-label={`Rotate ${file.name}`} disabled={busy} onclick={()=>rotations={...rotations,[file.id]:((rotations[file.id]??0)+90)%360}}>↻</button><button title="Remove from PDF" aria-label={`Remove ${file.name} from PDF`} disabled={busy} onclick={()=>{removed=[...removed,file.id];}}>×</button></div>
-      </div>{/each}
-      {#if removed.length}<button class="crop-reset" onclick={()=>removed=[]} disabled={busy}>Restore removed images</button>{/if}
-    </section>
+  <ToolWorkspace hasStage={true} hovering={hovering} settingsTitle="Page layout">
+    {#snippet wsHeader()}<ToolHeader icon="pdf" title="Images to PDF" description="Arrange your images. Choose a page style. Save a new document." />{/snippet}
+    {#snippet wsNotices()}{#if busy&&["reading","encoding"].includes(stage)&&total>0}<progress class="pdf-progress" value={completed} max={total} aria-label="Images prepared"></progress>{/if}{#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}{/snippet}
+    {#snippet wsTray()}
+      <FileTray items={trayItems} activeId="" bind:expanded={trayOpen} total={`${ordered.length} ${ordered.length===1?"image":"images"}`} ordered={true} busy={busy} selectable={false} canReplace={false}
+        note="Drag to reorder. The first image becomes the first page."
+        onmove={moveTo} onremove={(ids)=>{removed=[...removed,...ids];}} onadd={()=>onchoose(true)} onclear={onclear}>
+        {#snippet extra()}
+          <div class="pdf-turn" role="group" aria-label="Turn images">
+            <span>Turn an image</span>
+            {#each ordered as file (file.id)}
+              <button type="button" disabled={busy} title={`Rotate ${file.name} clockwise`} aria-label={`Rotate ${file.name}`} onclick={()=>rotations={...rotations,[file.id]:((rotations[file.id]??0)+90)%360}}>
+                <ImageThumbnail id={file.id} available={file.info.editable}/><b>↻ {rotations[file.id]??0}°</b>
+              </button>
+            {/each}
+            {#if removed.length}<button type="button" class="pdf-restore" onclick={()=>removed=[]} disabled={busy}>Restore {removed.length} removed</button>{/if}
+          </div>
+        {/snippet}
+      </FileTray>
+    {/snippet}
+    {#snippet wsBody()}
     <section class="pdf-preview" aria-label="PDF layout preview">
       <div class="preview-toolbar"><span>LAYOUT PREVIEW</span><span>{pages.length} page{pages.length===1?"":"s"}</span></div>
       {#if page}<div class="pdf-page" style:aspect-ratio={`${page.width}/${page.height}`} style:max-width={`min(520px, calc(65vh * ${page.width/page.height}))`} style:background={background}>
@@ -118,8 +139,10 @@
     </fieldset>
       {#if saved}<div class="pdf-saved"><strong>{saved.name}</strong>{#if savedSignature!==signature}<p>Saved with earlier settings. Create another PDF to apply your changes.</p>{/if}<p>{saved.pages} page{saved.pages===1?"":"s"} · {formatBytes(saved.bytes)} · {saved.files} PDF{saved.files===1?"":"s"}</p><button onclick={()=>access("open_result")}>{saved.directory?"Open folder":"Open PDF"}</button><button onclick={()=>access("reveal_result")}>Show in folder</button></div>{/if}
     </section>
-  </div>
+      <div class="pdf-action-area">
   <ToolActionBar primaryLabel={separate ? "Create individual PDFs" : "Create PDF"} primaryDisabled={!valid} {busy} count={ordered.length} outputSummary={`${separate ? "Individual PDFs" : "One PDF"} · ${mode === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Enter valid page dimensions, spacing and quality values." : layoutError || error} progress={completed} progressMax={total} progressLabel="Images prepared" onprimary={make} oncancel={cancel} cancelAriaLabel="Cancel operation" />
+      </div>
+    {/snippet}
+  </ToolWorkspace>
 {/if}
-{#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}<p class="pdf-status" role="status" aria-live="polite">{status}</p>
-{#if busy&&["reading","encoding"].includes(stage)&&total>0}<progress class="pdf-progress" value={completed} max={total} aria-label="Images prepared"></progress>{/if}
+{#if !files.length&&error}<p class="error" role="alert" use:intoView>{error}</p>{/if}<p class="sr-only" role="status" aria-live="polite">{status}</p>

@@ -3,7 +3,7 @@
  * The stage and settings scroll on their own; the footer never leaves the bottom edge.
  */
 main:has(.tw) { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
-main:has(.tw) > :not(.topbar):not(dialog) { display: contents; }
+main:has(.tw) > :not(.topbar):not(dialog):not(.tw) { display: contents; }
 .tw { position: relative; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; flex: 1; min-height: 0; height: calc(100dvh - 53px); max-height: calc(100dvh - 53px); padding: 0 var(--s-5) var(--s-4); gap: var(--s-3); }
 .tw > * { min-width: 0; }
 
@@ -202,3 +202,17 @@ main:has(.tw) > :not(.topbar):not(dialog) { display: contents; }
 
 /* The PDF wrapper must not add a flex layer around the workspace; the workspace sizes itself to the window. */
 main .pdf-tool-view:has(> .tw) { display: contents; }
+
+/* Images to PDF: turning and restoring images lives in the expanded tray. */
+.pdf-turn { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-3) var(--s-4); border-top: 1px solid var(--hairline); font-size: var(--t-xs); color: var(--fw-muted); }
+.pdf-turn > span { font-weight: 600; margin-right: var(--s-2); }
+.pdf-turn button { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 3px; border: 1px solid var(--hairline); border-radius: 999px; background: var(--fw-panel); color: var(--fw-ink); font-size: var(--t-xs); }
+.pdf-turn button .file-glyph { width: 24px; height: 24px; border-radius: 50%; overflow: hidden; }
+.pdf-turn button .file-glyph img { width: 100%; height: 100%; object-fit: cover; }
+.pdf-turn .pdf-restore { padding: 4px 10px; color: var(--fw-accent); }
+.tw-body.custom > .pdf-preview { grid-column: 1; grid-row: 1; }
+.tw-body.custom > .pdf-preview { min-height: 0; overflow: auto; border-radius: var(--r-lg); background: color-mix(in srgb, var(--fw-sunken) 38%, var(--fw-panel)); box-shadow: var(--elev-1); padding: var(--s-4); display: grid; align-content: start; justify-items: center; gap: var(--s-3); }
+.tw-body.custom > .pdf-preview { grid-template-rows: auto minmax(0, 1fr) auto auto; justify-items: stretch; }
+.tw-body.custom > .pdf-preview .pdf-page { height: 100%; width: auto !important; max-width: 100% !important; max-height: 100%; justify-self: center; box-shadow: var(--elev-2); }
+.tw-body.custom > .pdf-preview .preview-toolbar { display: flex; justify-content: space-between; font-size: var(--t-xs); font-weight: 600; letter-spacing: .04em; color: var(--fw-muted); }
+.tw-body.custom > .pdf-preview > .help { text-align: center; margin: 0; }

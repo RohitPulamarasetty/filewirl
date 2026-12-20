@@ -46,6 +46,11 @@
   import PdfToolsWorkspace, { type PdfSaveRecord } from "./PdfToolsWorkspace.svelte";
   import FilesWorkspace, { type FileSaveRecord } from "./FilesWorkspace.svelte";
   import PanelHead from "./PanelHead.svelte";
+  import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import ToolHeader from "./workspace/ToolHeader.svelte";
+  import FileTray from "./workspace/FileTray.svelte";
+  import SettingsPanel from "./workspace/SettingsPanel.svelte";
+  import type { ManagerItem } from "./FileManager.svelte";
   import ToolActionBar from "./ToolActionBar.svelte";
   import { fileFamilies, familyForCategory, familyForIndex, formatLabel, imageInputs } from "./files";
   import HistoryWorkspace, { type HistoryEntry, type HistoryView } from "./HistoryWorkspace.svelte";
@@ -2426,6 +2431,33 @@
     const categories = tools.filter((t) => ![4, 10, 1].includes(t.index));
     return [{ items: home_.map(item) }, { caption: "Categories", items: categories.map(item) }, { caption: "Library", items: library.map(item) }];
   });
+  /* The image workspace shows once images are chosen and a tool is picked. */
+  const imageWorkspace = $derived(!needsTool && !activity && files.length > 0);
+  let trayOpen = $state(false);
+  let thumbs = $state<Record<string, string>>({});
+  const thumbRequested = new Set<string>();
+  $effect(() => {
+    if (!imageWorkspace) return;
+    const controller = new AbortController();
+    const wanted = files.filter((f) => f.info.editable && !thumbRequested.has(f.id)).slice(0, 80);
+    void (async () => {
+      for (const f of wanted) {
+        if (controller.signal.aborted) return;
+        thumbRequested.add(f.id);
+        const uri = await requestPreview(f.id, 96, controller.signal, true).catch(() => null);
+        if (uri) thumbs[f.id] = uri;
+      }
+    })();
+    return () => controller.abort();
+  });
+  const imageManagerItems = $derived<ManagerItem[]>(files.map((f) => ({
+    id: f.id,
+    name: f.name,
+    kind: f.info.format.toUpperCase(),
+    meta: `${f.info.width} × ${f.info.height}${f.info.bytes ? ` · ${sizes(f.info.bytes)}` : ""}`,
+    thumb: thumbs[f.id],
+    status: results.some((r) => r.input_id === f.id) ? "done" : failures.some((x) => x.input_id === f.id) ? "failed" : "ready",
+  })));
 </script>
 
 
@@ -2698,6 +2730,18 @@
       {/key}
     </div>{/if}
     {#if !imagePdf && !combineImages && !splitImage && !home && !allTools && !settings && !utilities && !animations && !pdfTools && !filesView}
+      {#snippet imgNotices()}
+      {#if error && !(imageToolId === "palette" && !needsTool && files.length && !activity)}<div role="alert" use:intoView class="error">{error}</div>{/if}
+      {#if !activity&&(waitingPdfs||waitingFiles||skippedNote)&&!home}<div class="selection-groups" role="status">
+          {#if waitingFiles}<p><OperationIcon kind="document" size={22}/><span>{waitingFiles === 1 ? "1 other file" : `${waitingFiles} other files`} from the same selection {waitingFiles === 1 ? "is" : "are"} ready in the file tools.</span><button class="secondary" onclick={openFiles} disabled={busy||utilityBusy||choosing}>Open {waitingFiles === 1 ? "file" : "files"}</button></p>{/if}
+          {#if waitingPdfs}<p><OperationIcon kind="pdf" size={22}/><span>{waitingPdfs === 1 ? "1 PDF" : `${waitingPdfs} PDFs`} from the same selection {waitingPdfs === 1 ? "is" : "are"} ready in PDF tools.</span><button class="secondary" onclick={()=>{ navigateTool(6); pdfMode = ""; }} disabled={busy||utilityBusy||choosing}>Open {waitingPdfs === 1 ? "PDF" : "PDFs"}</button></p>{/if}
+          {#if skippedNote}<p><span>{skippedNote}</span><button class="text-link" onclick={()=>(skippedNote="")}>Dismiss</button></p>{/if}
+        </div>{/if}
+      {#each failures as failure}<div role="alert" class="error">
+          <strong>{failure.name}</strong> — {failure.message}
+        </div>{/each}
+      {/snippet}
+      {#if !imageWorkspace}
       <section class="heading" class:tool-identity={!!selectedTool && !needsTool && !activity}>
         <div>
           {#if selectedTool && !needsTool && !activity}<span class="heading-icon"><OperationIcon kind={selectedTool.icon} size={36} /></span>{/if}
@@ -2719,6 +2763,7 @@
           </button>
         </div>{/if}
       </section>
+      {/if}
       {#if files.length&&!activity&&needsTool&&selectionOpen}<ul id="selection-details" class="selection-details" aria-label="Selected images">
         {#each files as file (file.id)}<li>
           <ImageThumbnail id={file.id}/>
@@ -2727,12 +2772,7 @@
           <button class="selection-remove" aria-label={`Remove ${file.name} from the selection`} title="Remove from selection (the file stays on your computer)" onclick={()=>removeFile(file.id)} disabled={busy||choosing}>×</button>
         </li>{/each}
       </ul>{/if}
-      {#if error && !(imageToolId === "palette" && !needsTool && files.length && !activity)}<div role="alert" use:intoView class="error">{error}</div>{/if}
-      {#if !activity&&(waitingPdfs||waitingFiles||skippedNote)&&!home}<div class="selection-groups" role="status">
-          {#if waitingFiles}<p><OperationIcon kind="document" size={22}/><span>{waitingFiles === 1 ? "1 other file" : `${waitingFiles} other files`} from the same selection {waitingFiles === 1 ? "is" : "are"} ready in the file tools.</span><button class="secondary" onclick={openFiles} disabled={busy||utilityBusy||choosing}>Open {waitingFiles === 1 ? "file" : "files"}</button></p>{/if}
-          {#if waitingPdfs}<p><OperationIcon kind="pdf" size={22}/><span>{waitingPdfs === 1 ? "1 PDF" : `${waitingPdfs} PDFs`} from the same selection {waitingPdfs === 1 ? "is" : "are"} ready in PDF tools.</span><button class="secondary" onclick={()=>{ navigateTool(6); pdfMode = ""; }} disabled={busy||utilityBusy||choosing}>Open {waitingPdfs === 1 ? "PDF" : "PDFs"}</button></p>{/if}
-          {#if skippedNote}<p><span>{skippedNote}</span><button class="text-link" onclick={()=>(skippedNote="")}>Dismiss</button></p>{/if}
-        </div>{/if}
+      {#if !imageWorkspace}{@render imgNotices()}{/if}
       {#if needsTool&&!activity&&suggestedTools.length}<section class="suggested-tools" aria-labelledby="suggested-heading"><h2 id="suggested-heading">Suggested for {files.length === 1 ? "this image" : `these ${files.length} images`}</h2><div class="home-chips">{#each suggestedTools as tool (tool.id)}<button class="recent-chip" disabled={busy||utilityBusy||choosing||checkingTools} onclick={()=>{noteUse(tool.id);activateImageTool(tool.id);}}><OperationIcon kind={tool.icon} size={20} />{tool.title}</button>{/each}</div></section>{/if}
       {#if needsTool&&!activity}<div class="category-intro"><button class="preview-edit" onclick={()=>{remember();needsTool=false;imageToolId="all";if(matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;}}>Full image editor</button><p>Choose a focused tool below, or combine edits in one workspace.</p></div><ToolCatalog bind:query={imageQuery} category="images" allowed={allowedTools} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>
       {:else if activity}
@@ -2761,90 +2801,31 @@
           {#snippet actions()}<button class="choose" onclick={() => choose()} disabled={choosing}>{choosing ? "Reading…" : "Choose images"}</button>{/snippet}
         </DropStart>
       {:else}
-        <div class="workbench">
-          <section class="file-list" id="image-files" aria-label="Selected images">
-            <div class="file-panel-head">
-              <div class="section-title">
-                <h2>Files <span>{files.length}</span></h2>
-                <button type="button" class="tray-icon tray-add" onclick={() => choose(true)} disabled={busy || choosing} aria-label={choosing ? "Opening chooser…" : "Add images"} title="Add images"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg><span>Add images</span></button>
-                <button type="button" class="tray-icon" onclick={clear} disabled={busy || choosing} aria-label="Clear all images" title="Clear all"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8h5l.5-8"/></svg></button>
-                <button type="button" class="tray-icon image-file-collapse" onclick={() => { filesCollapsed = true; }} aria-expanded="true" aria-controls="image-files" aria-label="Collapse files" title="Collapse" disabled={busy || choosing}><svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5l3-3 3 3"/></svg></button>
-              </div>
-              <div class="file-batch-actions">
-                <button onclick={() => { markedFiles = markedFiles.length === files.length ? [] : files.map((file) => file.id); markAnchor = ""; }} disabled={busy || choosing}>
-                  {markedFiles.length === files.length ? "Deselect all" : "Select all"}
-                </button>
-                <button onclick={removeMarked} disabled={busy || choosing || !markedFiles.length}>
-                  Remove {markedFiles.length ? `(${markedFiles.length})` : "selected"}
-                </button>
-              </div>
-            </div>
-            <div class="file-rows">
-              {#each files as file (file.id)}
-                <div class="file-row" class:marked={markedFiles.includes(file.id)}
-                  draggable={!busy && !choosing}
-                  ondragstart={() => { draggedFile = file.id; }}
-                  ondragend={() => { draggedFile = ""; }}
-                  ondragover={(event) => { if (draggedFile) event.preventDefault(); }}
-                  ondrop={(event) => { if (draggedFile) { event.preventDefault(); reorderFile(draggedFile, file.id); draggedFile = ""; } }}
-                  role="group" aria-label={file.name}>
-                  <input class="file-mark" type="checkbox" aria-label={`Select ${file.name} for removal`}
-                    checked={markedFiles.includes(file.id)} disabled={busy || choosing}
-                    onclick={(event) => markFile(file.id, event.currentTarget.checked, event.shiftKey)} />
-                  <button class="file-item" class:selected={file.id === selectedId}
-                    title={`${file.name} · ${file.info.format.toUpperCase()} · ${file.info.width} × ${file.info.height}`}
-                    aria-pressed={file.id === selectedId}
-                    onclick={(event) => {
-                      if (!busy && !choosing && (event.shiftKey || event.metaKey || event.ctrlKey)) {
-                        markFile(file.id, event.shiftKey || !markedFiles.includes(file.id), event.shiftKey);
-                      } else if (file.id !== selectedId) selectedId = file.id;
-                    }}>
-                    <ImageThumbnail id={file.id} available={file.info.editable} />
-                    <span>
-                      <strong>{file.name}</strong>
-                      <small>{file.info.width} × {file.info.height} · {sizes(file.info.bytes)}</small>
-                    </span>
-                    {#if results.some((result) => result.input_id === file.id)}
-                      <span class="done" aria-label="Completed">✓</span>
-                    {:else if failures.some((failure) => failure.input_id === file.id)}
-                      <span class="file-failed" aria-label="Failed">!</span>
-                    {/if}
-                  </button>
-                  <div class="file-order">
-                    <button aria-label={`Move ${file.name} earlier`} disabled={busy || choosing || file.id === files[0]?.id} onclick={() => moveImage(file.id, -1)}>↑</button>
-                    <button aria-label={`Move ${file.name} later`} disabled={busy || choosing || file.id === files[files.length - 1]?.id} onclick={() => moveImage(file.id, 1)}>↓</button>
-                  </div>
-                </div>
-              {/each}
-            </div>
-          </section>
-          <PanelHandle label="File panel width" bind:value={fileWidth} min={200} max={360} initial={240} storageKey="filewirl-file-width"/>
+        <ToolWorkspace hasStage={true} settingsTitle="Settings">
+          {#snippet wsHeader()}
+            <ToolHeader icon={selectedTool?.icon ?? "convert"} title={selectedTool?.title ?? "Image tools"} description={selectedTool?.description ?? ""} />
+          {/snippet}
+          {#snippet wsNotices()}{@render imgNotices()}{/snippet}
+          {#snippet wsTray()}
+            <FileTray
+              items={imageManagerItems}
+              activeId={selectedId}
+              bind:expanded={trayOpen}
+              total={sizes(files.reduce((sum, f) => sum + (f.info.bytes || 0), 0))}
+              ordered={true}
+              busy={busy || choosing}
+              {choosing}
+              selectable={files.length > 1}
+              canReplace={false}
+              onactivate={(id) => { if (id !== selectedId) selectedId = id; }}
+              onmove={(id, to) => { const at = files.findIndex((f) => f.id === id); const target = files[to]; if (at >= 0 && target) reorderFile(id, target.id); }}
+              onremove={(ids) => { markedFiles = ids; removeMarked(); }}
+              onadd={() => choose(true)}
+              onclear={clear}
+            />
+          {/snippet}
+          {#snippet wsStage()}
           <section class="preview-area" aria-label="Image preview">
-            {#if filesCollapsed}<div class="image-file-context" aria-label="Loaded images">
-              <button class="image-file-context-toggle" onclick={() => { filesCollapsed = !filesCollapsed; }} aria-expanded="false" aria-controls="image-files" disabled={busy || choosing}>
-                <span>Files</span><strong>{files.length}</strong><span aria-hidden="true">⌄</span>
-              </button>
-              <!-- svelte-ignore a11y_no_noninteractive_tabindex: the strip scrolls sideways, so it needs a keyboard stop -->
-              <div class="image-file-context-items" role="group" aria-label="Current images" tabindex="0">
-                {#each files.slice(0, 3) as file (file.id)}
-                  <button class:active={file.id === selectedId} aria-label={`Preview ${file.name}`} aria-pressed={file.id === selectedId} title={file.name} onclick={() => (selectedId = file.id)} disabled={busy || choosing}>
-                    <ImageThumbnail id={file.id} available={file.info.editable} />
-                    <span class="tray-name"><strong>{file.name}</strong><small>{file.info.format.toUpperCase()} · {file.info.width} × {file.info.height}</small></span>
-                  </button>
-                {/each}
-                {#if files.length > 3}<button class="image-file-context-more" onclick={() => { filesCollapsed = false; }} aria-label={`Show ${files.length - 3} more files`}>+{files.length - 3}</button>{/if}
-              </div>
-              <div class="tray-actions">
-                <button class="tray-icon" onclick={() => choose(true)} disabled={busy || choosing} aria-label={choosing ? "Opening chooser…" : "Add images"} title="Add images"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
-                <button class="tray-icon" onclick={clear} disabled={busy || choosing} aria-label="Clear all images" title="Clear all"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8h5l.5-8"/></svg></button>
-              </div>
-            </div>{/if}
-            <div class="workspace-actions">
-              {#if !focusPreview}
-                <button class="stage-icon" onclick={() => { settingsCollapsed = !settingsCollapsed; }} aria-expanded={!settingsCollapsed} aria-controls="image-inspector" aria-label={settingsCollapsed ? "Show settings" : "Hide settings"} title={settingsCollapsed ? "Show settings" : "Hide settings"}><svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 5h7M13 5h2M3 13h2M8 13h7"/><circle cx="11.5" cy="5" r="1.6"/><circle cx="6.5" cy="13" r="1.6"/></svg></button>
-              {/if}
-              <button class="stage-icon" onclick={() => { focusPreview = !focusPreview; }} aria-pressed={focusPreview} aria-label={focusPreview ? "Exit focus" : "Focus preview"} title={focusPreview ? "Exit focus" : "Focus preview"}><svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{#if focusPreview}<path d="M7 3v4H3M11 3v4h4M7 15v-4H3M11 15v-4h4"/>{:else}<path d="M3 7V3h4M15 7V3h-4M3 11v4h4M15 11v4h-4"/>{/if}</svg></button>
-            </div>
             <div class="stage-frame">
             <div class="preview-toolbar" class:reserved={!(output || currentEdit)} inert={!(output || currentEdit)}>
                 <div
@@ -3074,18 +3055,12 @@
               </div>{/if}
             </div>
           </section>
-          <PanelHandle label="Settings panel width" bind:value={settingsWidth} min={280} max={440} initial={312} reverse storageKey="filewirl-settings-width"/>
-          <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Escape closes the tablet settings drawer -->
-          <section class="inspector" id="image-inspector" aria-label="Image settings" onkeydown={(e) => { if (e.key === "Escape" && !settingsCollapsed && matchMedia("(max-width: 900px)").matches) { settingsCollapsed = true; e.stopPropagation(); } }}>
-            <PanelHead title="Settings" kind="settings">
-              <button class="text-link" onclick={resetImageSettings} disabled={busy}>Reset</button>
-              <button class="sheet-done" onclick={() => { settingsCollapsed = true; }}>Done</button>
-            </PanelHead>
-            <!-- svelte-ignore a11y_no_noninteractive_tabindex: the independently scrolling settings region needs a keyboard scroll target -->
-            <div class="inspector-scroll" role="region" tabindex="0" aria-label="Image settings controls">
-            {#if files.some(f => f.info.format === "svg")}<p class="help svg-policy">
-              SVGs become images at their natural size (96 DPI) before edits. Text uses Filewirl Sans; outline text first to keep exact lettering. Linked/embedded images, external resources, scripts and animation are unsupported.
-            </p>{/if}
+          {/snippet}
+          {#snippet wsSettings()}
+            <SettingsPanel title="Settings" onreset={resetImageSettings} {busy}>
+              {#if files.some(f => f.info.format === "svg")}<p class="help svg-policy">
+                SVGs become images at their natural size (96 DPI) before edits. Text uses Filewirl Sans; outline text first to keep exact lettering. Linked/embedded images, external resources, scripts and animation are unsupported.
+              </p>{/if}
             <fieldset disabled={busy}>
               <legend class="sr-only">Image settings</legend>
               {#snippet metadataSection()}
@@ -3448,8 +3423,9 @@
                 Profiled transparency cannot be flattened safely yet. Choose PNG
                 or WebP.
               </p>{/if}
-            </div>
-          </section>
+            </SettingsPanel>
+          {/snippet}
+          {#snippet wsFooter()}
             <ToolActionBar
               count={files.length}
               outputSummary={imageToolId === "palette" ? "Colour palette · Preview only" : `${formatLabels[format]} · ${outputMode === 'folder' ? 'Chosen folder' : 'Original folder'}`}
@@ -3467,14 +3443,14 @@
               cancelAriaLabel="Cancel operation"
               {busy}
             />
-        </div>
+          {/snippet}
+        </ToolWorkspace>
       {/if}
-      {#each failures as failure}<div role="alert" class="error">
-          <strong>{failure.name}</strong> — {failure.message}
-        </div>{/each}
+      {#if !imageWorkspace}
       <footer class="statusbar" class:status-hidden={activity}>
         <span role="status" aria-live="polite">{status}</span>
       </footer>
+      {/if}
     {/if}
   </main>
   <Onboarding />
