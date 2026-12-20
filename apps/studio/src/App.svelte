@@ -2558,8 +2558,8 @@
         {dropCount}
         formats={homeFormats}
         {tryRequests}
-        tools={favouriteTools.length ? favouriteTools : popularTools}
-        toolsHeading={favouriteTools.length ? "Your favourites" : "Popular tools"}
+        tools={popularTools.filter((t) => !favouriteTools.some((f) => f.id === t.id))}
+        favourites={favouriteTools}
         families={homeFamilies}
         recent={recentRuns}
         release={pendingRelease() ? { name: pendingRelease()!.name, tag: pendingRelease()!.tag, current: updates.result?.current } : null}
