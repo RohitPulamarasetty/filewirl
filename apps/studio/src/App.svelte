@@ -3471,31 +3471,32 @@
       </button>
     </header>
     <div class="about-body">
-      <section class="about-identity" aria-label="This version">
-        <img src={logo} width="64" height="64" alt="Filewirl" />
-        <div>
+      <section class="about-hero" aria-label="This version">
+        <div class="about-aurora" aria-hidden="true"><i></i><i></i></div>
+        <img src={logo} width="88" height="88" alt="Filewirl" />
+        <div class="about-hero-text">
           <p class="about-name">Filewirl <span>Studio</span></p>
           <p class="about-tagline">All your file tools. One app.</p>
-          <p class="about-version">Version <span class="mono">{updates.version || appVersion}</span></p>
+          <p class="about-chips"><span class="about-chip">Version <span class="mono">{updates.version || appVersion}</span></span><span class="about-chip ok"><i aria-hidden="true"></i>Works offline</span><span class="about-chip">Apache-2.0</span></p>
         </div>
-        <UpdatePanel variant="about" />
-        <nav class="about-links" aria-label="Filewirl links">
-          {#each [["website","Website"],["source","Source code"],["issues","Report a problem"],["releases","Release notes"]] as [page,label] (page)}
-            <button class="link" onclick={async()=>{try{await openPage(page as "website");}catch(e){error=message(e);}}}>{label}</button>
-          {/each}
-        </nav>
+        <div class="about-update-slot"><UpdatePanel variant="about" /></div>
       </section>
-      <section class="about-detail">
-        <ul class="about-points" aria-label="How Filewirl treats your files">
-          <li><strong>Works offline</strong><span>Files never leave this computer. Nothing is uploaded.</span></li>
-          <li><strong>Originals stay untouched</strong><span>Results are saved as new copies, never over your files.</span></li>
-          <li><strong>No account, no tracking</strong><span>No sign-in, no daily limits, no analytics.</span></li>
-        </ul>
+      <ul class="about-points" aria-label="How Filewirl treats your files">
+        <li><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5a7 7 0 0 1 14 0M8 15.500a4 4 0 0 1 8 0M12 19h.01M3 3l18 18"/></svg><div><strong>Works offline</strong><span>Files never leave this computer. Nothing is uploaded.</span></div></li>
+        <li><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="11" height="14" rx="2"/><path d="M5 7v11a3 3 0 0 0 3 3h8"/></svg><div><strong>Originals stay untouched</strong><span>Results are saved as new copies, never over your files.</span></div></li>
+        <li><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.500 3 8 7 10 4-2 7-5.500 7-10V6zM9 12l2 2 4-4"/></svg><div><strong>No account, no tracking</strong><span>No sign-in, no daily limits, no analytics.</span></div></li>
+      </ul>
+      <section class="about-grid">
         <div class="about-card">
           <h3>Open source</h3>
           <p>Filewirl is free software under the Apache-2.0 license. The name and logo are covered by separate branding terms.</p>
-          <p class="legal">Copyright © 2026 Rohit Kumar Pulamarasetty.</p>
-          <p class="about-creator">Created by <a
+          <div class="about-actions">
+            <button class="secondary" aria-pressed={!!licenses && licenseTitle !== "Third-party notices"} onclick={() => showLicenses(false)}>Software license</button>
+            <button class="secondary" aria-pressed={!!licenses && licenseTitle === "Third-party notices"} onclick={() => showLicenses(true)}>Third-party notices</button>
+          </div>
+<div class="about-credit">
+          <h4>Created by</h4>
+          <p class="about-creator"><a
             href="https://filewirl.app/about#creator"
             onclick={async (event) => {
               event.preventDefault();
@@ -3504,14 +3505,21 @@
               } catch (e) {
                 error = message(e);
               }
-            }}>Rohit Kumar Pulamarasetty</a>.</p>
-          <div class="about-actions">
-            <button class="secondary" aria-pressed={!!licenses && licenseTitle !== "Third-party notices"} onclick={() => showLicenses(false)}>Software license</button>
-            <button class="secondary" aria-pressed={!!licenses && licenseTitle === "Third-party notices"} onclick={() => showLicenses(true)}>Third-party notices</button>
-          </div>
-          {#if licenses}<textarea class="licenses" aria-label={licenseTitle} readonly value={licenses}></textarea>{/if}
+            }}>Rohit Kumar Pulamarasetty</a></p>
         </div>
+          <p class="legal">Copyright © 2026 Rohit Kumar Pulamarasetty.</p>
+        </div>
+        <div class="about-card">
+          <h3>Links</h3>
+          <nav class="about-linklist" aria-label="Filewirl links">
+            {#each [["website","Website","Product pages and downloads"],["source","Source code","Read or build Filewirl yourself"],["issues","Report a problem","Open an issue with details"],["releases","Release notes","What changed in each version"]] as [page,label,hint] (page)}
+              <button onclick={async()=>{try{await openPage(page as "website");}catch(e){error=message(e);}}}><span><strong>{label}</strong><small>{hint}</small></span><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
+            {/each}
+          </nav>
+        </div>
+
       </section>
+      {#if licenses}<section class="about-card about-licenses"><h3>{licenseTitle}</h3><textarea class="licenses" aria-label={licenseTitle} readonly value={licenses}></textarea></section>{/if}
     </div>
   </dialog>
     <ConfirmDialog />
