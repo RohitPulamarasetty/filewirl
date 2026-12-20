@@ -41,6 +41,7 @@
   import NavIcon from "./NavIcon.svelte";
   import Sidebar from "./shell/Sidebar.svelte";
   import Home from "./pages/Home.svelte";
+  import TopBar, { type Crumb } from "./shell/TopBar.svelte";
   import { applyScale, clampScale, isMac, maxScale, minScale, modKey, savedScale, scaleShortcut, stepScale } from "./interfaceScale";
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
   import PdfToolsWorkspace, { type PdfSaveRecord } from "./PdfToolsWorkspace.svelte";
@@ -1460,6 +1461,34 @@
     historyVersion;
     void invoke<HistoryView>("history_list").then((view) => { recentRuns = view?.entries?.slice(0, 3) ?? []; }).catch(() => { recentRuns = []; });
   });
+  const crumbs = $derived.by((): Crumb[] => {
+    if (home) return [{ label: "Home" }];
+    if (allTools) return [{ label: mixedHandoff ? "Opened files" : "All tools" }];
+    if (settings) return [{ label: "Settings" }];
+    if (activity) return [{ label: tools.find((t) => t.index === 1)?.title ?? "History" }];
+    if (utilities) return [{ label: "File utilities", title: "All file utilities", disabled: utilityBusy, onclick: () => { remember(); navigateTool(2); } }, { label: "Verify a file" }];
+    if (filesView) {
+      if (!filesTool) return [{ label: filesFamily.title }];
+      return [
+        { label: filesFamily.title, title: `All ${filesFamily.title.toLowerCase()} tools`, disabled: utilityBusy, onclick: () => { remember(); filesTool = ""; } },
+        { label: "", switcher: { label: `${filesFamily.title} tool`, value: filesTool, disabled: utilityBusy, options: toolRegistry.filter((t) => t.categories.includes(filesFamily.category)).map((t) => ({ value: t.id, label: t.title })), onchange: (id) => { remember(); filesTool = id; } } },
+      ];
+    }
+    if (pdfTools) {
+      if (!pdfMode) return [{ label: "PDF" }];
+      return [
+        { label: "PDF", title: "All PDF tools", disabled: utilityBusy, onclick: () => { remember(); pdfMode = ""; } },
+        { label: "", switcher: { label: "PDF tool", value: pdfMode, disabled: utilityBusy, options: toolRegistry.filter((t) => t.category === "pdf").map((t) => ({ value: t.id, label: t.title })), onchange: (id) => { remember(); pdfMode = id; } } },
+      ];
+    }
+    const special = imagePdf || combineImages || splitImage || animations;
+    const root: Crumb = { label: "Images", title: "All image tools", disabled: busy || utilityBusy || choosing, onclick: () => { if (!needsTool || special) { remember(); navigateTool(0, false); needsTool = true; } } };
+    if (needsTool && !special) return [{ label: "Images" }];
+    if (files.length && !special) {
+      return [root, { label: "", switcher: { label: "Image tool", value: imageToolId, searchable: true, disabled: busy || choosing, options: toolSwitchOptions, onchange: (id) => { if (id === "all") { remember(); imageToolId = "all"; } else activateImageTool(id); } } }];
+    }
+    return [root, { label: imagePdf ? "Images to PDF" : combineImages ? "Combine images" : splitImage ? "Split image" : animations ? "Extract GIF frames" : selectedTool?.title ?? "Image editor" }];
+  });
   const homeFamilies = $derived([
     { to: "images" as Destination, title: "Images", icon: "image", sample: "Convert, compress, resize, crop", count: toolsIn("images").length },
     { to: "pdf" as Destination, title: "PDF", icon: "pdf", sample: "Merge, split, organise, protect", count: toolsIn("pdf").length },
@@ -2501,41 +2530,19 @@
   <CommandPalette bind:open={searchOpen} disabled={busy || utilityBusy || choosing} selected={selectedFormats} onselect={activateImageTool} onnavigate={go} />
   <PanelHandle label="Navigation width" bind:value={navWidth} min={192} max={280} initial={216} storageKey="filewirl-nav-width"/>
   <main id="workspace">
-    <header class="topbar">
-      <button
-        bind:this={navigationButton}
-        class="sidebar-toggle"
-        aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-        title={`Toggle sidebar (${modKey} \\)`}
-        aria-controls="studio-navigation"
-        aria-expanded={!sidebarCollapsed}
-        onclick={toggleSidebar}
-      >
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 20 20"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.5"
-          aria-hidden="true"
-        >
-          <rect x="2" y="3" width="16" height="14" rx="3" /><path d="M7 3v14" />
-        </svg>
-      </button>
-      <div class="history-actions"><button aria-label="Go back" title={`Go back (${modKey} [)`} onclick={()=>travel()} disabled={!history.length||busy||utilityBusy||choosing}><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button><button aria-label="Go forward" title={`Go forward (${modKey} ])`} onclick={()=>travel(true)} disabled={!future.length||busy||utilityBusy||choosing}><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button></div>
-      <nav class="breadcrumb" aria-label="Location">
-        {#if home}<span aria-current="page">Home</span>
-        {:else if allTools}<span aria-current="page">{mixedHandoff ? "Opened files" : "All tools"}</span>
-        {:else if settings}<span aria-current="page">Settings</span>
-        {:else if activity}<span aria-current="page">{tools.find(t=>t.index===1)?.title}</span>
-        {:else if utilities}<button class="crumb" title="All file utilities" onclick={()=>{remember();navigateTool(2);}} disabled={utilityBusy}>File utilities</button><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><span aria-current="page">Verify a file</span>
-        {:else if filesView}{#if filesTool}<button class="crumb" title={`All ${filesFamily.title.toLowerCase()} tools`} onclick={()=>{remember();filesTool="";}} disabled={utilityBusy}>{filesFamily.title}</button><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><span class="crumb-switch" aria-current="page"><ChoiceSelect label={`${filesFamily.title} tool`} value={filesTool} quiet disabled={utilityBusy} options={toolRegistry.filter(t=>t.categories.includes(filesFamily.category)).map(t=>({value:t.id,label:t.title}))} onchange={id=>{remember();filesTool=id;}}/></span>{:else}<span aria-current="page">{filesFamily.title}</span>{/if}
-        {:else if pdfTools}{#if pdfMode}<button class="crumb" title="All PDF tools" onclick={()=>{remember();pdfMode="";}} disabled={utilityBusy}>PDF</button><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><span class="crumb-switch" aria-current="page"><ChoiceSelect label="PDF tool" value={pdfMode} quiet disabled={utilityBusy} options={toolRegistry.filter(t=>t.category==="pdf").map(t=>({value:t.id,label:t.title}))} onchange={id=>{remember();pdfMode=id;}}/></span>{:else}<span aria-current="page">PDF</span>{/if}
-        {:else}<button class="crumb" title="All image tools" onclick={()=>{if(!needsTool||imagePdf||combineImages||splitImage||animations){remember();navigateTool(0,false);needsTool=true;}}} disabled={busy||utilityBusy||choosing}>Images</button>{#if !needsTool||imagePdf||combineImages||splitImage||animations}<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>{#if files.length&&!imagePdf&&!combineImages&&!splitImage&&!animations}<span class="crumb-switch" aria-current="page"><ChoiceSelect label="Image tool" value={imageToolId} searchable quiet disabled={busy||choosing} options={toolSwitchOptions} onchange={id=>{if(id==='all'){remember();imageToolId='all';}else activateImageTool(id);}}/></span>{:else}<span aria-current="page">{imagePdf?"Images to PDF":combineImages?"Combine images":splitImage?"Split image":animations?"Extract GIF frames":selectedTool?.title??"Image editor"}</span>{/if}{/if}{/if}
-      </nav>
-      {#if handoffTaking}<span class="handoff-progress" role="status">Opening selected files…</span>{/if}
-    </header>
+    <TopBar
+      {crumbs}
+      collapsed={sidebarCollapsed}
+      {modKey}
+      canBack={!!history.length && !busy && !utilityBusy && !choosing}
+      canForward={!!future.length && !busy && !utilityBusy && !choosing}
+      onToggle={toggleSidebar}
+      onBack={() => travel()}
+      onForward={() => travel(true)}
+      bind:toggleButton={navigationButton}
+    >
+      {#snippet status()}{#if handoffTaking}<span class="handoff-progress" role="status">Opening selected files…</span>{/if}{/snippet}
+    </TopBar>
     {#if utilities || utilityOpened}
       <div hidden={!utilities}>
         <ChecksumWorkspace bind:busy={utilityBusy} smoke={checksumSmoke} />

@@ -43,6 +43,7 @@
     subtitles: "#7c3aed",
     duplicates: "#4f46e5",
     rename: "#ca8a04",
+    compare: "#0ea5e9",
     workflow: "#7c3aed",
     background: "#059669",
     ocr: "#0f766e",
@@ -245,6 +246,10 @@
       <rect x="5" y="5" width="9" height="9" rx="1.8" stroke-opacity=".6" />
       <rect x="10" y="10" width="9" height="9" rx="1.8" fill="#fff" stroke="none" />
       <path d="M12.6 13.6h3.8M12.6 15.8h3.8" stroke="var(--op)" stroke-width="1.4" />
+    {:else if kind === "compare"}
+      <rect x="3.6" y="5" width="7.4" height="14" rx="1.8" stroke-opacity=".6" />
+      <rect x="13" y="5" width="7.4" height="14" rx="1.8" />
+      <path d="M5.8 9.4h3M5.8 12.2h3M15.2 9.4h3M15.2 12.2h3M15.2 15h1.6" />
     {:else if kind === "rename"}
       <rect x="4.8" y="8.4" width="14.4" height="7.2" rx="1.8" stroke-opacity=".6" />
       <path d="M7.6 12h4" stroke-width="2" />

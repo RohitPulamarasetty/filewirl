@@ -1,5 +1,7 @@
 # Website improvements (2026-12-16)
 
+The product-wide redesign is tracked in [website-redesign-tracker.md](website-redesign-tracker.md). The published website remains tied to v0.7.0 until v1.0.0 release approval.
+
 Branch `worktree-agent-ad52562cee9c59a89`. Nothing was deployed, pushed or submitted anywhere.
 
 ## Fixed: claims that did not match the published app
@@ -47,3 +49,17 @@ Fixed:
 External links: 34 checked, all answered 200 except LinkedIn, which answers 999 to scripts.
 
 `scripts/check-release-claims.mjs` (workflow `claims.yml`) fails on tool totals that disagree with the registry and `upcoming-tools.json`, on unreleased features in README or installation steps outside a "not released" section, on a tool that is neither in the published tag nor listed as upcoming, and on release notes without the right status.
+
+## v1.0.0 candidate follow-up (2026-12-17)
+
+The public site still describes the 72 tools and installers in v0.7.0. The candidate adds 15 tools behind the existing publication gate. Shared page layouts now use smaller top sections, a single accent background, quieter borders, and a consistent reading measure. Comparison tables retain their labelled rows on small screens. The download page explains how to choose a Linux package and verify a checksum. The comparisons and changelog link readers to release-specific requirements and evidence.
+
+| Finding | Cause | Correction and regression evidence |
+| --- | --- | --- |
+| FW-WEB-01, medium | A rapid Studio screenshot-tab change could leave two panels painted or an old panel mid-transition while the selected tab had moved. | Activate one panel synchronously, fade only the active panel and cancel its animation on the next switch. The browser test exercises rapid changes, Home, End and arrow keys. |
+| FW-WEB-02, minor | Tapping outside the mobile navigation left it covering the page. | Close on an outside pointer action. The browser test also exercises Escape and navigation. |
+| FW-WEB-03, medium | Corrupt installer metadata could throw on an empty entry or offer a URL for a release different from the version shown. | Skip empty entries and require the installer tag to match its listed version. The failure suite covers both cases and existing download fallbacks. |
+| FW-WEB-04, high | The deployed Google tag could report query and campaign values in automatic events despite the URL provided in the configuration. | Keep analytics off until footer opt-in, remove unknown URL parameters and anchors before the tag loads, and skip launches where the incoming referrer contains details that could be exposed. A local run of the real tag intercepted one page view and one download-click request with sanitized addresses. The analytics suite covers consent, withdrawal, cross-tab state and tracking blockers. [Analytics evidence](analytics-verification.md). |
+| FW-WEB-05, minor | Four pages lacked enough task guidance in the static content audit. | Added download and checksum guidance, comparison criteria, workflow-specific format checks and changelog links to the matching installer. All 49 pages pass the content and metadata checks. |
+
+Before-and-after captures cover home, features, downloads, docs, a comparison, a task guide and privacy in desktop light and mobile dark. They show the local website build and the existing published product captures. Candidate product captures need the release gate before they can replace those currently shown to visitors. No deployment or GA4 property change was made in this pass.
