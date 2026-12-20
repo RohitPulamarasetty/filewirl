@@ -19,8 +19,7 @@
 @media (prefers-reduced-motion: reduce) { :root { --t-quick: 0ms; --t-base: 0ms; } }
 
 /* ── Tool identity lives in the top bar; the page heading is for assistive tech only ── */
-.studio main:has(.tool-action-bar) .heading.tool-identity,
-.studio main:has(.files-tools, .pdf-tools.files-tools) > div > div > .heading {
+.studio main:has(.image-workspace-hidden-heading) .heading.tool-identity {
   position: absolute; left: 0; top: 0; width: max-content; max-width: 100%; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none;
 }
 .studio main:has(.tool-action-bar) .statusbar { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
@@ -241,7 +240,7 @@
 .studio .files-tools .files-preview { background: var(--card); border: 1px solid var(--card-border); border-radius: var(--r-lg); box-shadow: var(--elev-1); }
 .studio .files-tools .pdf-settings { background: var(--card); border: 1px solid var(--card-border); border-radius: var(--r-lg); box-shadow: var(--elev-1); padding: 16px; animation: panel-in var(--t-base) var(--ease-out); }
 .studio .files-tools .pdf-settings .settings-head { margin-bottom: 8px; }
-@media (min-width: 761px) and (min-height: 560px) { .studio .files-tools .tool-action-bar { margin: 0 -24px; } }
+
 .studio .help-details { margin-top: 10px; font-size: var(--t-xs); color: var(--fw-muted); }
 .studio .help-details summary { cursor: pointer; width: max-content; padding: 2px 0; }
 .studio .help-details p { margin: 6px 0 0; line-height: 1.45; }
@@ -289,3 +288,26 @@
 .studio .empty-footer { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 18px; border: 1px solid var(--card-border); border-radius: var(--r-lg); background: var(--card); box-shadow: var(--elev-1); color: var(--fw-muted); font-size: var(--t-sm); }
 .studio .empty-footer button { min-height: var(--ctl-h-lg); padding: 0 22px; border: 0; border-radius: var(--r-md); background: color-mix(in srgb, var(--fw-accent) 30%, var(--fw-panel)); color: color-mix(in srgb, var(--fw-on-accent, #fff) 85%, transparent); font-weight: 650; opacity: .7; }
 @media (max-width: 900px) { .studio .empty-shell { grid-template-columns: minmax(0, 1fr); } .studio .empty-settings { display: none; } .studio .tool-empty { padding-inline: 12px; } }
+
+/* ── About: a compact product card ── */
+dialog.about.about[open] { display: grid; grid-template-columns: 72px minmax(0, 1fr); column-gap: 18px; row-gap: 14px; align-items: center; width: min(580px, calc(100vw - 32px)); padding: 28px; text-align: left; border-radius: var(--r-xl); animation: dialog-in var(--t-base) var(--ease-out); }
+dialog.about.about > * { grid-column: 1 / -1; min-width: 0; }
+dialog.about.about > img { grid-column: 1; grid-row: 1 / span 3; width: 72px; height: 72px; margin: 0; }
+dialog.about.about > h2 { grid-column: 2; margin: 0; font-size: var(--t-xl); text-align: left; }
+dialog.about.about > .about-tagline { grid-column: 2; margin: -8px 0 0; text-align: left; }
+dialog.about.about > .about-version { grid-column: 2; justify-self: start; margin: -4px 0 0; padding: 2px 10px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--fw-accent) 12%, transparent); color: var(--accent-ink); font-weight: 600; }
+dialog.about.about .about-points { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+dialog.about.about .about-points li { padding: 6px 12px; border: 1px solid var(--card-border); border-radius: var(--r-pill); background: var(--card); font-size: var(--t-xs); }
+dialog.about.about .about-links { justify-content: flex-start; gap: 8px; margin: 0; }
+dialog.about.about .about-links button.link { min-height: 34px; padding: 0 14px; border: 1px solid var(--card-border); border-radius: var(--r-md); background: var(--card); color: var(--fw-ink); font-weight: 600; text-decoration: none; transition: background var(--t-quick), border-color var(--t-quick); }
+dialog.about.about .about-links button.link:hover { background: var(--hover); border-color: var(--fw-accent); text-decoration: none; }
+dialog.about.about .about-creator, dialog.about.about .legal { margin: 0; text-align: left; }
+dialog.about.about .about-update, dialog.about.about .about-update p { text-align: left; }
+dialog.about.about .about-actions { justify-content: flex-start; }
+@media (max-width: 480px) { dialog.about.about[open] { grid-template-columns: 56px minmax(0, 1fr); column-gap: 12px; padding: 20px; } dialog.about.about > img { width: 56px; height: 56px; } }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
+
+/* ── A faint indigo wash under the top bar gives the canvas depth without competing with content ── */
+.studio > main { background: radial-gradient(900px 280px at 85% 0, color-mix(in srgb, var(--fw-accent) 7%, transparent), transparent 72%); }
+dialog.about.about > button:not(.close) { width: fit-content; min-width: 160px; margin: 0; justify-self: start; border-radius: var(--r-md); }
+dialog.about.about > button:not(.close) + button:not(.close) { margin-top: -6px; }

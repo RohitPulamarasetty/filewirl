@@ -21,6 +21,7 @@
   import TextPreview from "./TextPreview.svelte";
   import DocumentPreview from "./DocumentPreview.svelte";
   import ArchiveTree from "./ArchiveTree.svelte";
+  import PanelHead from "./PanelHead.svelte";
   import ToolActionBar from "./ToolActionBar.svelte";
   import registry from "./toolRegistry.json";
   import { formatBytes } from "./pdfPages";
@@ -1431,7 +1432,7 @@
         <section class="files-preview" aria-label="File preview" tabindex="0">
         {#if browsable}
           <div class="table-preview">
-            <div class="section-title">Contents</div>
+            <PanelHead title="Contents" kind="contents" meta={files[0]?.name} />
             {#if listing}<p class="help" role="status">Reading the archive…</p>
             {:else if listProblem}<p class="help" role="status">{listProblem}</p>
             {:else if entries.length}<ArchiveTree {entries} bind:picked disabled={busy} />{/if}
@@ -1440,7 +1441,7 @@
         {/if}
         {#if mediaFile}
           <div class="table-preview">
-            <div class="section-title">Preview</div>
+            <PanelHead title="Preview" meta={mediaFile.name} />
             {#if files.length > 1}
               {#if mediaMode !== "play"}<p class="help">The times you set apply to every chosen file.</p>{/if}
             {/if}
@@ -1451,7 +1452,7 @@
         {/if}
         {#if textFile}
           <div class="table-preview">
-            <div class="section-title">Preview</div>
+            <PanelHead title="Preview" meta={textFile.name} />
             {#if drawn(textFile.report.format)}
               {#key textFile.id}
                 <DocumentPreview id={textFile.id} name={textFile.name} format={textFile.report.format} password={textFile.report.format === "pdf" ? password : ""} />
@@ -1463,7 +1464,7 @@
         {/if}
         {#if previewTools.includes(tool)}
           <div class="table-preview">
-            <div class="section-title">Preview</div>
+            <PanelHead title="Preview" meta={previewFile?.name} />
             {#if tablePreviewError}
               <p class="help" role="status">{tablePreviewError}</p>
             {:else if tablePreview}
@@ -1501,10 +1502,7 @@
 
       <!-- svelte-ignore a11y_no_noninteractive_tabindex: the scrolling settings need a keyboard scroll target -->
       <section class="pdf-settings" aria-label="Settings" tabindex="0">
-        <div class="settings-head">
-          <h2 class="inspector-title">Settings</h2>
-          <button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button>
-        </div>
+        <PanelHead title="Settings" kind="settings"><button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button></PanelHead>
         <fieldset disabled={busy}>
           {#if targets.length && !["base64", "csv-split", "video-gif-edit", "archive-test", "qr-create", "barcode-create"].includes(tool)}
             <div class="input-row"><span aria-hidden="true">{tool === "file-hashes" ? "Checksum" : "Save as"}</span><ChoiceSelect label={tool === "file-hashes" ? "Checksum" : "Save as"} bind:value={to} onchange={() => (toTouched = true)} options={targets.map((f) => ({ value: f, label: formatLabel(f) }))} /></div>

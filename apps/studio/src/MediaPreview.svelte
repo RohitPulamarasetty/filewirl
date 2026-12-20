@@ -247,7 +247,7 @@
   .media-preview { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   img { display: block; width: 100%; max-height: 340px; object-fit: contain; background: #0b0e17; border-radius: var(--r-md, 10px); }
   .stage.video { position: relative; border-radius: var(--r-md, 10px); overflow: hidden; background: #0b0e17; }
-  .stage video { display: block; width: 100%; max-height: min(46vh, 420px); object-fit: contain; cursor: pointer; }
+  .stage video { display: block; width: 100%; max-height: min(38vh, 340px); object-fit: contain; cursor: pointer; }
   .stage:fullscreen video { max-height: 100vh; height: 100%; }
   .big-play { position: absolute; inset: 0; margin: auto; width: 64px; height: 64px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(11 14 23 / .6); color: #fff; backdrop-filter: blur(6px); cursor: pointer; transition: transform var(--t-quick, 120ms), background var(--t-quick, 120ms); }
   .big-play:hover { background: rgb(11 14 23 / .8); transform: scale(1.05); }

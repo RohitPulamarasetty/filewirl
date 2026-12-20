@@ -43,6 +43,7 @@
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
   import PdfToolsWorkspace, { type PdfSaveRecord } from "./PdfToolsWorkspace.svelte";
   import FilesWorkspace, { type FileSaveRecord } from "./FilesWorkspace.svelte";
+  import PanelHead from "./PanelHead.svelte";
   import ToolActionBar from "./ToolActionBar.svelte";
   import { fileFamilies, familyForCategory, familyForIndex, formatLabel, imageInputs } from "./files";
   import HistoryWorkspace, { type HistoryEntry, type HistoryView } from "./HistoryWorkspace.svelte";
@@ -3177,11 +3178,10 @@
           <PanelHandle label="Settings panel width" bind:value={settingsWidth} min={280} max={440} initial={312} reverse storageKey="filewirl-settings-width"/>
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Escape closes the tablet settings drawer -->
           <section class="inspector" id="image-inspector" aria-label="Image settings" onkeydown={(e) => { if (e.key === "Escape" && !settingsCollapsed && matchMedia("(max-width: 900px)").matches) { settingsCollapsed = true; e.stopPropagation(); } }}>
-            <div class="settings-head">
-              <h2 class="inspector-title">Settings</h2>
+            <PanelHead title="Settings" kind="settings">
               <button class="text-link" onclick={resetImageSettings} disabled={busy}>Reset</button>
               <button class="sheet-done" onclick={() => { settingsCollapsed = true; }}>Done</button>
-            </div>
+            </PanelHead>
             <!-- svelte-ignore a11y_no_noninteractive_tabindex: the independently scrolling settings region needs a keyboard scroll target -->
             <div class="inspector-scroll" role="region" tabindex="0" aria-label="Image settings controls">
             {#if files.some(f => f.info.format === "svg")}<p class="help svg-policy">

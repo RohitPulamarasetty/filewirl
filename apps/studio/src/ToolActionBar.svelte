@@ -61,7 +61,8 @@
 
 <div class="tool-action-bar" role="group" aria-label="Tool actions">
   <div class="action-context" aria-live="polite">
-    <strong class="sr-only">{count === 1 ? "1 file" : `${count} files`}</strong>
+    {#if outputSummary || count > 0}<span class="out-label"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v9m0 0-3.5-3.5M10 12l3.5-3.5M4 16h12"/></svg>Output</span>{/if}
+    <strong class="count-chip">{count === 1 ? "1 file" : `${count} files`}</strong>
     {#if outputSummary}<span class="output-summary">{#each outputSummary.split(" · ") as part}<span class="chip">{part}</span>{/each}</span>{/if}
     {#if problem}<span class="action-problem" role={problemRole} id="files-problem">{problem}</span>{/if}
     {#if status}<span class="action-status" class:quiet={!busy && !problem} role="status">{status}</span>{/if}

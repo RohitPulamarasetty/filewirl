@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PanelHead from "./PanelHead.svelte";
   import { intoView } from "./intoView";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
@@ -1257,20 +1258,26 @@
     {:else}
     <section class="pdf-board" aria-label={mode === "pdf-split" ? "Split preview" : "Pages"}>
       {#if mode === "pdf-merge"}
-        <ol class="pdf-merge-preview" aria-label="Merge order">
+        <div class="merge-groups" aria-label="Merged document, in order">
+          <PanelHead title="Merged document" kind="contents" meta={`${plural(outputPages, "page")} · ${plural(documents.length, "file")}`} />
           {#each mergeOrder as id, i (id)}
             {@const doc = documents.find((d) => d.id === id)}
             {#if doc}
-              {@const [w, h, r] = doc.info.sizes[0]}
-              <li class="pdf-stack" style:--doc={hue(id)}>
-                <span class="pdf-stack-cover">{@render sheet(id, 1, r % 180 ? h : w, r % 180 ? w : h, 0, 96)}</span>
-                <strong><b>{i + 1}</b> {doc.name}</strong>
-                <small>{plural(doc.info.pages, "page")}</small>
-              </li>
+              {@const start = mergeOrder.slice(0, i).reduce((n, other) => n + (documents.find((d) => d.id === other)?.info.pages ?? 0), 0)}
+              <section class="merge-group" style:--doc={hue(id)}>
+                <header><b class="merge-no">{i + 1}</b><strong title={doc.name}>{doc.name}</strong><span>{plural(doc.info.pages, "page")} · pages {start + 1}–{start + doc.info.pages} of the result</span></header>
+                <ol class="merge-pages">
+                  {#each Array.from({ length: Math.min(doc.info.pages, 18) }, (_, k) => k + 1) as pg (pg)}
+                    {@const [w, h, r] = doc.info.sizes[pg - 1] ?? doc.info.sizes[0]}
+                    <li><span class="merge-sheet">{@render sheet(id, pg, r % 180 ? h : w, r % 180 ? w : h, 0, 84)}</span><small>{start + pg}</small></li>
+                  {/each}
+                  {#if doc.info.pages > 18}<li class="merge-more">+{doc.info.pages - 18}<small>more pages</small></li>{/if}
+                </ol>
+              </section>
             {/if}
           {/each}
-        </ol>
-        <p class="help">The merged PDF has {outputPages} pages. To arrange single pages, use Organise PDF pages.</p>
+        </div>
+        <p class="help">To arrange single pages, use Organise PDF pages.</p>
         {#if documents.some((d) => d.info.outlines || d.info.forms || d.info.tagged)}<p class="help">Bookmarks, form fields and accessibility tags come with their pages. Anything that can’t be carried over is listed after saving.</p>{/if}
       {:else if mode === "pdf-split"}
         <ol class="pdf-parts" aria-label="Files that will be created">
@@ -1445,10 +1452,7 @@
     </section>
 
     <section id="pdf-settings-panel" class="pdf-settings" aria-label="PDF settings" hidden={boardMode && !settingsOpen}>
-      <div class="settings-head">
-        <h2 class="inspector-title">Settings</h2>
-        <button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button>
-      </div>
+      <PanelHead title="Settings" kind="settings"><button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button></PanelHead>
       <fieldset disabled={busy}>
         {#if mode === "pdf-split"}
           <Segmented label="Split into" bind:value={splitMode} options={[{ value: "every", label: "Every page" }, { value: "chunks", label: "Groups" }, { value: "ranges", label: "Ranges" }]} />

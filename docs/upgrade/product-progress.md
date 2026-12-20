@@ -1,5 +1,21 @@
 # Product redesign progress
 
+## 2026-12-20 course correction (branch `app/product-overhaul`)
+
+The earlier passes mostly adjusted existing layouts. This pass rebuilt presentation pieces that every tool shares. Evidence is from the running built app (Playwright/Chromium with native doubles), not from the packaged desktop app.
+
+Rebuilt and verified by screenshot:
+- **Empty state, all tools** (`DropStart.svelte`): the empty workspace is now the loaded layout with nothing in it: file bar (0 files), a drop area that fills the workspace with format chips and drag-over ring, a skeleton settings column ("appears once you add files") and a disabled footer. The visible tool header (icon, title, description) now shows until files load on every tool, instead of only some. Used by image, PDF, file-tool, combine, split, animation, checksum and images-to-PDF workspaces.
+- **Media player** (`MediaPreview.svelte`): native controls replaced by a custom transport (play/pause, clock, seek bar that shows the trim range, mute and volume, full screen for video, ±10 s for audio), a waveform card with a live playhead, click-to-seek and the trim band. Playback stays inside the trim range. Checked against a real recorded WebM served to the sweep (`FILEWIRL_PLAYABLE=1`), not only stills.
+- **Text/data preview** (`TextPreview.svelte`): editor view with line numbers, JSON highlighting in both themes, size/line count, copy, and a real validity verdict (`JSON.parse` on the whole file; a partial preview says "Partial preview" rather than claiming validity). It also renders saved results.
+- **File chips** select the previewed file (media, text, table previews); the redundant "File" dropdowns were removed; the active chip is highlighted (the first chip was hard-coded as active before).
+- **Archive contents** read as a table: column header, folder/file icons, hover and chosen rows.
+- **Image file panel** header uses icon actions; the compact strip is a keyboard stop.
+- **About** is a compact product card (logo, version pill, privacy points, link buttons); content unchanged.
+- Fixed a regression from the earlier uncommitted work: the visually hidden tool heading overflowed at 390 px and made PDF tools scroll sideways.
+
+Not done, stated plainly: Merge PDFs still shows file covers, not the grouped page grid in the reference; no output-before-save preview was added for tools without an engine preview (data tools show the source, validated, and the saved result afterwards); the Home, All tools, History and Settings pages were reviewed and left as they were because they already match the references closely; sidebar and tray animations were not re-timed; no desktop (Tauri) build, Windows or Linux run; Firefox and WebKit not run. The per-tool tracker gates in `product-tool-tracker.json` stay open.
+
 ## 2026-12-20 session (branch `app/product-overhaul`)
 
 - Repository reconciled: branch cut from `origin/main` (website PRs #144/#145 merged there); the earlier uncommitted application work was committed in three logical commits; website, README and website docs were left uncommitted and untouched. A full pre-change snapshot exists as `refs/backup/pre-overhaul-2026-12-20`.

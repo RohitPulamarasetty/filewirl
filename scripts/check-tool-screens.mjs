@@ -64,7 +64,7 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
 if (shots) await mkdir(shots, { recursive: true });
 
-const allSizes = [["normal", window_.width, window_.height], ["tablet", 760, 800], ["min", window_.minWidth, window_.minHeight]];
+const allSizes = [["normal", window_.width, window_.height], ["tablet", 760, 800], ["min", window_.minWidth, window_.minHeight], ["wide", 1440, 900]];
 // FILEWIRL_SIZES=tablet,min limits a run to some of them.
 const sizes = allSizes.filter(([name]) => !process.env.FILEWIRL_SIZES || process.env.FILEWIRL_SIZES.split(",").includes(name));
 const runs = '.tool-action-bar button.primary:visible, button.run:visible, .utility-actions button.choose:visible';
@@ -259,7 +259,7 @@ try {
             }
           }
         } catch (e) {
-          problems.push(`${where}: ${e.message.split("\n")[0]}`);
+          problems.push(`${where}: ${e.message.split("\n").slice(0, 4).join(" | ") + (process.env.FILEWIRL_STACK ? " @ " + String(e.stack).split("\n").find((l) => l.includes("check-tool-screens")) : "")}`);
         } finally {
           for (const e of errors) problems.push(`${where}: ${e}`);
         }

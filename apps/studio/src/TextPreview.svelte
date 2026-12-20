@@ -90,7 +90,7 @@
   .copy { margin-inline-start: auto; min-height: 26px; padding: 0 10px; border: 0; border-radius: var(--r-xs, 6px); background: transparent; color: var(--fw-ink, var(--ink)); font: inherit; font-weight: 600; cursor: pointer; transition: background var(--t-quick, 120ms); }
   .verdict + .copy { margin-inline-start: 0; }
   .copy:hover { background: var(--press, var(--hover)); }
-  .body { max-height: min(46vh, 380px); overflow: auto; color: var(--fw-ink, var(--ink)); font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .body { max-height: min(60vh, 560px); overflow: auto; color: var(--fw-ink, var(--ink)); font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   ol { margin: 0; padding: 8px 0; list-style: none; counter-reset: ln; min-width: max-content; }
   li { counter-increment: ln; display: block; padding: 0 14px 0 0; white-space: pre; }
   li::before { content: counter(ln); display: inline-block; width: 3.4em; margin-right: 12px; padding-right: 10px; text-align: right; color: var(--fw-muted, var(--muted)); opacity: .65; border-right: 1px solid var(--card-border, var(--line)); user-select: none; font-variant-numeric: tabular-nums; }

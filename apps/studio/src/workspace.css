@@ -1,0 +1,82 @@
+/*
+ * Filewirl Studio - the shared workspace layer.
+ *
+ * One composition for every tool family: a persistent tool header, a file tray, the main surface
+ * (preview / contents / pages), a settings column and an output footer. Image, PDF and file tools
+ * all pass through these rules, so only their content differs. Tokens only.
+ */
+
+/* ── Tool header: always visible, one size, one structure ── */
+.studio main .heading.tool-identity { position: static; clip-path: none; overflow: visible; width: auto; height: auto; pointer-events: auto; white-space: normal; }
+.studio .heading.tool-identity { display: flex; align-items: center; gap: 14px; margin: 0; padding: 16px 24px 4px; background: none; border: 0; }
+.studio .heading.tool-identity > div { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; row-gap: 1px; align-items: center; min-width: 0; }
+.studio .heading.tool-identity .heading-icon { grid-row: 1 / span 2; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-md); background: color-mix(in srgb, var(--fw-accent) 10%, var(--fw-panel)); box-shadow: inset 0 0 0 1px var(--card-border), var(--elev-1); }
+.studio .heading.tool-identity .heading-icon :is(svg, .op-icon) { width: 30px; height: 30px; }
+.studio .heading.tool-identity h1 { margin: 0; font-size: 22px; font-weight: 680; letter-spacing: -0.02em; line-height: 1.2; }
+.studio .heading.tool-identity p { margin: 0; color: var(--fw-muted); font-size: var(--t-sm); line-height: 1.4; max-width: 72ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── Surfaces: every panel is the same card with the same head ── */
+.studio .files-tools { gap: 12px; padding: 10px 24px 0; }
+.studio .pdf-tools:not(.files-tools) { padding-inline: 24px; }
+.studio .files-tools .files-preview, .studio .files-tools .pdf-settings, .studio .pdf-tools .pdf-documents, .studio .pdf-tools .pdf-settings { border-radius: var(--r-lg); }
+.studio .files-tools .files-preview { padding: 0; overflow: auto; }
+.studio .files-tools .files-preview > .table-preview { padding: 0 16px 16px; }
+.studio .panel-head, .studio .settings-head { display: flex; align-items: center; gap: 10px; min-height: 48px; margin: 0 -16px 12px; padding: 0 16px; border-bottom: 1px solid var(--card-border); }
+.studio .files-tools .files-preview .panel-head { margin-inline: -16px; }
+.studio .panel-icon { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--fw-accent) 11%, transparent); color: var(--accent-ink); }
+.studio .panel-title { margin: 0; font-size: var(--t-md, 15px); font-weight: 650; letter-spacing: -0.01em; text-transform: none; color: var(--fw-ink); }
+.studio .panel-meta { flex: 0 1 auto; margin-inline-start: auto; min-width: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 10px; border-radius: var(--r-pill); background: var(--hover); color: var(--fw-muted); font-size: var(--t-xs); text-align: right; }
+.studio .panel-actions { margin-inline-start: auto; display: flex; gap: 4px; }
+.studio .panel-head .text-link { min-height: 30px; padding: 0 10px; border-radius: var(--r-sm); color: var(--fw-muted); font-weight: 600; text-decoration: none; transition: background var(--t-quick), color var(--t-quick); }
+.studio .panel-head .text-link:hover:not(:disabled) { background: var(--hover); color: var(--fw-ink); }
+.studio .section-title { text-transform: none; letter-spacing: 0; }
+
+/* ── Settings: one grammar - a labelled group, its control full width, its explanation under it ── */
+.studio .pdf-settings fieldset, .studio .inspector fieldset { display: grid; gap: 0; }
+.studio .pdf-settings .input-row, .studio .inspector .input-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 14px 0; border-bottom: 1px solid color-mix(in srgb, var(--card-border) 70%, transparent); margin: 0; }
+.studio .pdf-settings .input-row > span:first-child, .studio .inspector .input-row > span:first-child { font-size: var(--t-sm); font-weight: 600; color: var(--fw-ink); }
+.studio .pdf-settings .input-row > .choice-select, .studio .inspector .input-row > .choice-select { max-width: 100%; width: 100%; }
+.studio .pdf-settings .segmented, .studio .inspector .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; }
+.studio .pdf-settings .segmented label, .studio .inspector .segmented label { justify-content: center; text-align: center; transition: background var(--t-quick), color var(--t-quick), box-shadow var(--t-quick); }
+.studio .pdf-settings .field, .studio .inspector .field { margin-block: 0; padding: 14px 0; border-bottom: 1px solid color-mix(in srgb, var(--card-border) 70%, transparent); }
+.studio .pdf-settings .set-title, .studio .inspector .set-title { margin: 18px 0 2px; padding: 0; color: var(--fw-muted); font-size: var(--t-xs); font-weight: 650; letter-spacing: .07em; text-transform: uppercase; }
+.studio .pdf-settings .help, .studio .inspector .help { margin: 0; color: var(--fw-muted); font-size: var(--t-xs); line-height: 1.5; }
+.studio .pdf-settings .edit-group { margin: 14px 0 0; padding: 12px 14px; border: 1px solid var(--card-border); border-radius: var(--r-md); background: color-mix(in srgb, var(--hover) 50%, transparent); }
+.studio .pdf-settings .edit-group legend { padding: 0 6px; font-size: var(--t-xs); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--fw-muted); }
+
+/* ── Output footer: a floating bar that says what will be made, then offers the one primary action ── */
+.studio .tool-action-bar { margin: 12px 24px 16px; border: 1px solid var(--card-border); border-radius: var(--r-lg); background: var(--card); box-shadow: var(--elev-2); }
+.studio .tool-action-bar .out-label { display: inline-flex; align-items: center; gap: 6px; color: var(--fw-ink); font-weight: 650; }
+.studio .tool-action-bar .out-label svg { color: var(--accent-ink); }
+.studio .tool-action-bar .output-summary { display: inline-flex; align-items: center; gap: 6px; }
+.studio .tool-action-bar .count-chip { padding: 2px 10px; border-radius: var(--r-pill); background: var(--hover); color: var(--fw-muted); font-size: var(--t-xs); font-weight: 600; }
+.studio .tool-action-bar button.primary { box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--fw-accent) 70%, transparent); }
+@media (max-width: 760px) { .studio .heading.tool-identity { padding-inline: 14px; } .studio .files-tools { padding-inline: 12px; } .studio .tool-action-bar { margin-inline: 12px; } }
+
+/* ── Motion: views and panels arrive, they do not appear ── */
+@keyframes view-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.studio .files-tools, .studio .pdf-tools, .studio .heading.tool-identity { animation: view-in var(--t-base) var(--ease-out) backwards; }
+@media (prefers-reduced-motion: reduce) { .studio .files-tools, .studio .pdf-tools, .studio .heading.tool-identity { animation: none; } }
+
+/* ── Merge: the result as pages, grouped by the file each comes from ── */
+.studio .merge-groups { display: grid; gap: 14px; padding: 0 16px 16px; }
+.studio .merge-groups > .panel-head { margin-inline: -16px; }
+.studio .merge-group { padding: 12px; border: 1px solid var(--card-border); border-radius: var(--r-md); background: color-mix(in srgb, var(--doc) 5%, var(--fw-panel)); animation: card-in var(--t-base) var(--ease-out) backwards; }
+.studio .merge-group > header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; min-width: 0; }
+.studio .merge-no { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--doc); color: #fff; font-size: var(--t-xs); }
+.studio .merge-group > header strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-sm); }
+.studio .merge-group > header span:last-child { margin-inline-start: auto; flex: none; color: var(--fw-muted); font-size: var(--t-xs); }
+.studio .merge-pages { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.studio .merge-pages li { display: grid; justify-items: center; gap: 4px; }
+.studio .merge-sheet { display: block; border-radius: 3px; box-shadow: var(--elev-1); background: #fff; }
+.studio .merge-pages small { color: var(--fw-muted); font-size: var(--t-2xs); font-variant-numeric: tabular-nums; }
+.studio .merge-more { align-content: center; min-width: 64px; color: var(--fw-muted); font-weight: 650; }
+
+/* ── Image workspace: the same card composition as the other families ── */
+.studio .workbench .inspector { margin: 0 0 12px 8px; border: 1px solid var(--card-border); border-radius: var(--r-lg); box-shadow: var(--elev-1); background: var(--card); overflow: hidden; }
+.studio .workbench .inspector > .panel-head { margin: 0; padding-inline: 16px; }
+.studio .workbench .inspector .inspector-scroll { padding-inline: 16px; }
+.studio .workbench .preview-area { padding-inline: 4px; }
+.studio .workbench { padding: 8px 24px 0; box-sizing: border-box; }
+@media (max-width: 900px) { .studio .workbench { padding-inline: 12px; } }
+.studio :is(.workbench, .pdf-tools) .tool-action-bar { margin-inline: 0; }
