@@ -15,4 +15,5 @@ import './ui/home.css';
 import './ui/catalog.css';
 import './ui/about.css';
 import './ui/workspace.css';
+import './ui/settings.css';
 mount(App, { target: document.getElementById('app')! });

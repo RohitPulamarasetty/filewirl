@@ -2604,26 +2604,28 @@
       <section class="heading"><div><h1 tabindex="-1">All tools</h1><p>Every tool Filewirl offers today. Search by task or format, or filter by file type.</p></div></section>
       <ToolCatalog layout="all" onselect={activateImageTool} onopen={(family)=>{remember();navigateTool(family==="images"?0:family==="pdf"?6:fileFamilies.find(f=>f.id===family)?.index??2);}} disabled={busy||utilityBusy||choosing} bind:query={catalogQuery} bind:group={catalogGroup} bind:filter={catalogFilter}/>
     {:else if settings}
-      <section class="heading"><div><h1 tabindex="-1">Settings</h1>
-        <p>Everything stays on this computer.</p></div></section>
       <div class="settings-layout">
         <nav class="settings-nav" aria-label="Settings sections">
-          {#each [["general","General"],["appearance","Appearance"],["output","Files and output"],["performance","Performance"],["wirl","Wirl and startup"],["privacy","Privacy and history"],["updates","Updates"],["shortcuts","Keyboard shortcuts"],["advanced","Advanced"]] as [id,label]}
-            <a href={`#pref-${id}`} aria-current={settingsSection===id?"true":undefined} onclick={(e)=>{e.preventDefault();settingsSection=id;document.getElementById(`pref-${id}`)?.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});}}>{label}</a>
+          <h1 tabindex="-1">Settings</h1>
+          <p class="settings-sub">Everything stays on this computer.</p>
+          {#each [["general","General","M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6"],["appearance","Appearance","M12 3a9 9 0 1 0 9 9c0-.5-.4-1-1-1a4 4 0 0 1-4-4c0-.6-.5-1-1-1-.7-.2-2-3-3-3z"],["output","Files and output","M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"],["performance","Performance","M4 17a8 8 0 1 1 16 0M12 17l4-5"],["wirl","Wirl and startup","M13 3 5 14h6l-1 7 8-11h-6z"],["privacy","Privacy and history","M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.500 7-10V6zm-3 9 2 2 4-4"],["updates","Updates","M20 12a8 8 0 1 1-2.500-5.800M20 4v5h-5"],["shortcuts","Keyboard shortcuts","M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8"],["advanced","Advanced","M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4"]] as [id,label,icon]}
+            <button class="settings-tab" aria-current={settingsSection===id?"page":undefined} onclick={()=>{settingsSection=id;}}>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icon}/></svg>{label}
+            </button>
           {/each}
         </nav>
         <section class="preferences" aria-label="Studio settings">
-          <section class="pref-group" aria-labelledby="pref-general"><h2 id="pref-general">General</h2>
+          <section class="pref-group" id="pref-general-panel" hidden={settingsSection!=="general"} aria-labelledby="pref-general"><h2 id="pref-general">General</h2>
             <div class="pref-row"><div><strong>Find any tool</strong><p>Search understands everyday requests, such as “make this photo smaller” or “word to pdf”.</p></div>
               <button class="secondary" onclick={()=>{searchOpen=true;}}><kbd>{modKey}</kbd> <kbd>K</kbd> Search</button></div>
             <div class="pref-row"><div><strong>Favourite and recent tools</strong><p>{toolPrefs.favourites.length} favourite{toolPrefs.favourites.length===1?"":"s"} and {toolPrefs.recent.length} recently used, shown on Home.</p></div>
               <button class="secondary" disabled={!toolPrefs.favourites.length&&!toolPrefs.recent.length} onclick={async()=>{if(await ask({title:"Forget favourites and recent tools?",body:"Your files and History are not affected.",action:"Forget",danger:true}))resetToolPrefs();}}>Reset</button></div>
           </section>
-          <section class="pref-group" aria-labelledby="pref-appearance"><h2 id="pref-appearance">Appearance</h2>
+          <section class="pref-group" id="pref-appearance-panel" hidden={settingsSection!=="appearance"} aria-labelledby="pref-appearance"><h2 id="pref-appearance">Appearance</h2>
             <div class="pref-row"><div><strong id="pref-theme">Theme</strong><p>{appearance === "system" ? "Following your computer’s appearance." : `Always ${appearance}.`}</p></div>
-              <div class="segmented" role="radiogroup" aria-labelledby="pref-theme">
+              <div class="theme-cards" role="radiogroup" aria-labelledby="pref-theme">
                 {#each [["system","System"],["light","Light"],["dark","Dark"]] as [value,label]}
-                  <label><input type="radio" name="appearance-preference" {value} checked={appearance===value} onchange={(event) => changeAppearance(value as AppearancePreference, event.currentTarget)}/>{label}</label>
+                  <label class={`theme-card t-${value}`}><input type="radio" name="appearance-preference" {value} checked={appearance===value} onchange={(event) => changeAppearance(value as AppearancePreference, event.currentTarget)}/><span class="theme-prev" aria-hidden="true"><i></i><i></i><i></i></span><span>{label}</span></label>
                 {/each}
               </div></div>
             <div class="pref-row"><div><strong>Interface size</strong><p>Text, controls and panels scale together. {modKey} + and {modKey} − also work; {modKey} 0 resets.</p></div>
@@ -2639,7 +2641,7 @@
                 <label><input type="radio" name="sidebar-preference" checked={sidebarCollapsed} onchange={()=>{if(!sidebarCollapsed)toggleSidebar();}}/>Icons</label>
               </div></div>
           </section>
-          <section class="pref-group" aria-labelledby="pref-output"><h2 id="pref-output">Files and output</h2>
+          <section class="pref-group" id="pref-output-panel" hidden={settingsSection!=="output"} aria-labelledby="pref-output"><h2 id="pref-output">Files and output</h2>
             <div class="pref-row"><div><strong>Where new files go</strong><p>{outputDefault.folder ? `Studio tools start with the folder “${outputDefault.folder.name}”. Wirl’s quick actions still save beside the originals.` : "Beside the originals, unless you choose a folder here or in a tool."} A name that’s taken gets a number; existing files are never replaced.</p>{#if outputDefault.missing}<p class="pref-note">The saved folder “{outputDefault.missing}” is not there, so files go beside the originals.</p>{/if}</div>
               <div class="pref-actions">
                 <button class="secondary" disabled={busy||utilityBusy} onclick={()=>changeOutputDefault(chooseOutputDefault)}>Choose folder…</button>
@@ -2647,15 +2649,15 @@
               </div></div>
             <div class="pref-row"><div><strong>Originals</strong><p>Every tool writes new files and checks them before saving. Only Rename files can change an original’s name, and only after you confirm.</p></div></div>
           </section>
-          <section class="pref-group" aria-labelledby="pref-performance"><h2 id="pref-performance">Performance</h2>
+          <section class="pref-group" id="pref-performance-panel" hidden={settingsSection!=="performance"} aria-labelledby="pref-performance"><h2 id="pref-performance">Performance</h2>
             <PerformancePanel />
           </section>
-          <section class="pref-group" aria-labelledby="pref-wirl"><h2 id="pref-wirl">Wirl and startup</h2>
+          <section class="pref-group" id="pref-wirl-panel" hidden={settingsSection!=="wirl"} aria-labelledby="pref-wirl"><h2 id="pref-wirl">Wirl and startup</h2>
             <div class="pref-row"><div><strong>Wirl</strong><p>{onMac ? "Quick actions from the menu bar and Finder: when Wirl appears, its quality preset, and whether Filewirl starts when you log in." : "Quick actions for selected files, opened from your file manager’s menu."}</p></div>
               {#if hostSettings}<button class="secondary" onclick={async()=>{try{await invoke("open_wirl_settings");}catch(e){error=message(e);}}}>Open Wirl settings</button>{:else if onMac}<p class="pref-note">Available in the Filewirl app, or from the Wirl menu-bar icon.</p>{/if}</div>
             <DesktopSettings />
           </section>
-          <section class="pref-group" aria-labelledby="pref-privacy"><h2 id="pref-privacy">Privacy and history</h2>
+          <section class="pref-group" id="pref-privacy-panel" hidden={settingsSection!=="privacy"} aria-labelledby="pref-privacy"><h2 id="pref-privacy">Privacy and history</h2>
             <div class="pref-row"><div><strong>Offline by design</strong><p>Files are processed on this computer. Nothing is uploaded and there is no usage tracking.</p></div></div>
             <div class="pref-row"><div><strong>History</strong><p>{settingsHistory ? (settingsHistory.enabled ? `On, kept for ${settingsHistory.retention_days ? `${settingsHistory.retention_days} days` : "until cleared"} · ${settingsHistory.entries.length} ${settingsHistory.entries.length === 1 ? "entry" : "entries"}` : "Off. Nothing new is recorded.") : "A private list of what you made, on this computer."}</p></div>
               <div class="pref-actions">
@@ -2664,13 +2666,13 @@
               </div></div>
             {#if historySettingsError}<p class="pref-note" role="alert">{historySettingsError}</p>{/if}
           </section>
-          <section class="pref-group" aria-labelledby="pref-updates"><h2 id="pref-updates">Updates</h2>
+          <section class="pref-group" id="pref-updates-panel" hidden={settingsSection!=="updates"} aria-labelledby="pref-updates"><h2 id="pref-updates">Updates</h2>
             <UpdatePanel variant="settings" />
           </section>
-          <section class="pref-group" aria-labelledby="pref-shortcuts"><h2 id="pref-shortcuts">Keyboard shortcuts</h2>
+          <section class="pref-group" id="pref-shortcuts-panel" hidden={settingsSection!=="shortcuts"} aria-labelledby="pref-shortcuts"><h2 id="pref-shortcuts">Keyboard shortcuts</h2>
             <dl class="pref-shortcuts"><dt>Find a tool</dt><dd><kbd>{modKey}</kbd><kbd>K</kbd></dd><dt>Home · Images · PDF · File utilities · History</dt><dd><kbd>{modKey}</kbd><kbd>1–5</kbd></dd><dt>Show or hide the sidebar</dt><dd><kbd>{modKey}</kbd><kbd>\</kbd></dd><dt>Back · Forward</dt><dd><kbd>{modKey}</kbd><kbd>[</kbd> · <kbd>{modKey}</kbd><kbd>]</kbd></dd><dt>Interface size</dt><dd><kbd>{modKey}</kbd><kbd>+</kbd> · <kbd>{modKey}</kbd><kbd>−</kbd> · <kbd>{modKey}</kbd><kbd>0</kbd></dd></dl>
           </section>
-          <section class="pref-group" aria-labelledby="pref-advanced"><h2 id="pref-advanced">Advanced</h2>
+          <section class="pref-group" id="pref-advanced-panel" hidden={settingsSection!=="advanced"} aria-labelledby="pref-advanced"><h2 id="pref-advanced">Advanced</h2>
             <div class="pref-row"><div><strong>Audio and video encoders</strong><p>{writable || "WAV and FLAC are always built in. Other formats depend on this installation."}</p></div></div>
             {#if codecs.length}
               <div class="pref-row"><div><strong>Phone video: H.264, HEVC and AAC</strong>
