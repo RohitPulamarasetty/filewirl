@@ -54,6 +54,8 @@
   import { updates, loadUpdates, dismissRelease, remindLater, openPage, pendingRelease, megabytes } from "./updates.svelte";
   import UpdatePanel from "./UpdatePanel.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
+  import Toaster from "./Toaster.svelte";
+  import { notify } from "./toast.svelte";
   import { ask } from "./dialog.svelte";
   import { chooseOutputDefault, clearOutputDefault, loadOutputDefault, outputDefault } from "./outputDefault.svelte";
   import { resetAllSettings } from "./resetSettings";
@@ -153,6 +155,7 @@
   let skippedNote = $state("");
   function noteSkipped(names: string[]) {
     skippedNote = !names.length ? "" : `${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""} ${names.length === 1 ? "was left out: it’s damaged" : "were left out: they’re damaged"} or not a supported type.`;
+    if (names.length) notify("warning", names.length === 1 ? "1 file was left out" : `${names.length} files were left out`, skippedNote, "skipped");
   }
   let dropSmoke = $state(false);
   let dropState = $state<"idle" | "hover" | "loading">("idle");
@@ -852,31 +855,26 @@
       codecs = Array.isArray(list) ? list : [];
     } catch { codecs = []; }
   }
-  let preferenceNote = $state("");
   async function changeOutputDefault(change: () => Promise<void>) {
-    preferenceNote = "";
     try {
       await change();
       outputFolder = outputDefault.folder;
       outputMode = outputFolder ? "folder" : "originals";
     } catch (e) {
-      preferenceNote = message(e);
+      notify("error", "That output setting could not be changed", message(e), "pref");
     }
   }
   async function clearTemporary() {
-    preferenceNote = "";
     try {
       const done = await invoke<{ items: number; bytes: number }>("temporary_clear");
-      preferenceNote = done.items
-        ? `Removed ${done.items} temporary ${done.items === 1 ? "item" : "items"} (${megabytes(done.bytes)}).`
-        : "There was nothing to remove.";
+      if (done.items) notify("success", `Removed ${done.items} temporary ${done.items === 1 ? "item" : "items"}`, megabytes(done.bytes), "pref");
+      else notify("info", "There was nothing to remove", undefined, "pref");
     } catch (e) {
-      preferenceNote = message(e);
+      notify("error", "Temporary files could not be cleared", message(e), "pref");
     }
   }
   let diagnosticsText = $state("");
   async function copyDiagnostics() {
-    preferenceNote = "";
     diagnosticsText = diagnostics({
       version: updates.version,
       system: navigator.userAgent,
@@ -887,19 +885,18 @@
     });
     try {
       await navigator.clipboard.writeText(diagnosticsText);
-      preferenceNote = "Diagnostics copied. It holds no file names or folders.";
+      notify("success", "Diagnostics copied", "It holds no file names or folders.", "pref");
     } catch {
-      preferenceNote = "Select the text below to copy it.";
+      notify("info", "Select the text below to copy it", undefined, "pref");
     }
   }
   async function resetSettingsToDefaults() {
     if (!(await ask({ title: "Reset all settings?", body: "Appearance, layout, output folder, performance, notifications and update choices return to their defaults. Studio reloads and lets go of the open files. History, favourites and your files stay.", action: "Reset", danger: true }))) return;
-    preferenceNote = "";
     try {
       await resetAllSettings();
       location.reload();
     } catch (e) {
-      preferenceNote = message(e);
+      notify("error", "Settings could not be reset", message(e), "pref");
     }
   }
   const routes = (list: string[]) => (list.length ? list.join("; ") : "nothing on this computer");
@@ -2757,7 +2754,6 @@
               <button class="secondary" onclick={copyDiagnostics}>Copy</button></div>
             <div class="pref-row"><div><strong>Reset settings</strong><p>Back to the defaults. History, favourites and your files stay.</p></div>
               <button class="secondary" disabled={busy||utilityBusy} onclick={resetSettingsToDefaults}>Reset…</button></div>
-            {#if preferenceNote}<p class="pref-note" role="status">{preferenceNote}</p>{/if}
             {#if diagnosticsText}<textarea readonly rows="6" style="width:100%;box-sizing:border-box" aria-label="Diagnostics text" value={diagnosticsText}></textarea>{/if}
           </section>
         </section>
@@ -3635,6 +3631,7 @@
         value={licenses}></textarea>{/if}
   </dialog>
     <ConfirmDialog />
+    <Toaster />
 </div>
 
 {#if dropState !== "idle"}
