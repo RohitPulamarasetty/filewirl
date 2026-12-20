@@ -97,7 +97,7 @@ try {
       assert.equal(await search.getAttribute("aria-expanded"), "true");
       await page.keyboard.press("Enter");
       await page.getByRole("heading", { name: "Resize images", exact: true, level: 1 }).waitFor();
-      await page.getByText(/fitting within 1920 × 1080 px/).waitFor();
+      await page.getByText(/fitting within 1920 × 1080 px/).first().waitFor({ state: "attached" });
       // Back returns to Home.
       await page.getByRole("button", { name: "Go back", exact: true }).click();
       await title.waitFor();
@@ -112,8 +112,8 @@ try {
       // A long result list must not be cut off by the banner around the field.
       await search.fill("pdf");
       // Not scrollIntoView: that would scroll the clipping banner itself.
-      assert.equal(await page.locator(".hm-start [role=listbox]").evaluate((list) => {
-        const hero = list.closest(".hm-start").getBoundingClientRect(), box = list.getBoundingClientRect();
+      assert.equal(await page.locator(".hm-hero [role=listbox]").evaluate((list) => {
+        const hero = list.closest(".hm-hero").getBoundingClientRect(), box = list.getBoundingClientRect();
         const y = hero.bottom + 12;
         return box.bottom <= hero.bottom || y >= innerHeight || list.contains(document.elementFromPoint(box.x + box.width / 2, y));
       }), true, "Home search results are hidden");

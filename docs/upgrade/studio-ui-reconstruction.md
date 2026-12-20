@@ -78,3 +78,21 @@ frame are still the earlier components.
 - `App.svelte` is still the large controller for the image tools; only its template was moved onto
   the shared workspace.
 - Nothing has been merged, released or deployed.
+
+## Round 2 (2026-12-20): pages rebuilt
+
+| Page | State | Notes |
+| --- | --- | --- |
+| Home | Rebuilt | Gradient hero restored (status chip, title, intelligent search, example chips). Below it: Continue, drop zone, Favourites (only when set), Popular tools (favourites excluded), file types, privacy strip. No tool is listed twice. |
+| Settings | Rebuilt | Tabbed page with icon navigation and one topic at a time; visual theme cards. Setting logic is unchanged. |
+| History | Rebuilt layout | Summary strip (tasks, files, tools, space saved), aligned toolbar and lists, fixed detail facts list. |
+| About | Rebuilt | Branded hero with real logo, version, update status; privacy points; links list; licensing and credit; licence viewer. |
+| Top bar | Restyled only | Not extracted into a component. |
+
+Checks run after this round: svelte-check (0 errors), vite build, check-search, check-dropdowns, check-panel-resize, check-file-manager, and check-tool-screens on 14 representative tools at 1160x780 and 360x480.
+The hero's `overflow:hidden` clipped the search results list (caught by check-home); the clip now applies to the aurora layer only.
+
+### Still open
+- `check-home.mjs` now passes Home-specific steps but fails at the old image "selection summary" heading, which the shared workspace replaced. It and `check-image-workspace.mjs` assert the old layout and need rewriting.
+- Full 87-tool sweep was not re-run after this round.
+- Not yet redesigned: media timeline/waveform, sheet grid, archive explorer interiors; drop-start screens; plain-language presets in every tool; processing/partial-failure views; tool-definition schema.
