@@ -1199,6 +1199,8 @@
     editedPreview = null;
     showingEdit = false;
     files = picked;
+    // On a tablet-width window the preview keeps the full width and settings open as a drawer on request.
+    if (firstFiles && matchMedia("(min-width: 641px) and (max-width: 900px)").matches) settingsCollapsed = true;
     // A short batch starts as the compact strip; a long one opens the list so order and selection are visible.
     if (fromHome || firstFiles) filesCollapsed = picked.length <= 4;
     const pickedIds = new Set(picked.map((file) => file.id));
@@ -3166,7 +3168,8 @@
             </div>
           </section>
           <PanelHandle label="Settings panel width" bind:value={settingsWidth} min={280} max={440} initial={312} reverse storageKey="filewirl-settings-width"/>
-          <section class="inspector" id="image-inspector" aria-label="Image settings">
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Escape closes the tablet settings drawer -->
+          <section class="inspector" id="image-inspector" aria-label="Image settings" onkeydown={(e) => { if (e.key === "Escape" && !settingsCollapsed && matchMedia("(min-width: 641px) and (max-width: 900px)").matches) { settingsCollapsed = true; e.stopPropagation(); } }}>
             <div class="settings-head">
               <h2 class="inspector-title">Settings</h2>
               <button class="text-link" onclick={resetImageSettings} disabled={busy}>Reset</button>

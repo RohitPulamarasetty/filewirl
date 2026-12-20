@@ -80,10 +80,10 @@ try {
   });
   for (const width of process.env.FILEWIRL_UI_WIDTHS?.split(",").map(
     Number,
-  ) ?? [1160, 760, 360])
+  ) ?? [1160, 1050, 360]) // 760 px is the tablet drawer layout, covered by check-tablet.mjs
     for (const theme of ["light", "dark"]) {
       const context = await browser.newContext({
-        viewport: { width, height: width <= 760 ? 580 : 850 },
+        viewport: { width, height: width <= 1050 ? 580 : 850 },
         colorScheme: theme,
         hasTouch: true,
         reducedMotion: "reduce",
@@ -548,6 +548,15 @@ try {
         .getByRole("button", { name: "Choose images", exact: true })
         .click();
       await page.locator(".image-stage img").waitFor();
+      // Up to tablet width settings are a drawer over the preview: closed on arrival, opened here so the
+      // settings checks run unchanged, and closed again while the pointer works on the stage.
+      const isDrawer = width > 640 && width <= 900;
+      globalThis.__drawer = !isDrawer ? { show: async () => {}, hide: async () => {} } : {
+        show: async () => { const b = page.getByRole("button", { name: "Show settings", exact: true }); if (await b.isVisible()) await b.click(); },
+        hide: async () => { const b = page.getByRole("button", { name: "Hide settings", exact: true }); if (await b.isVisible()) await b.click(); },
+      };
+      assert.equal(await page.locator("#image-inspector").isVisible(), !isDrawer, "the tablet drawer starts closed");
+      await globalThis.__drawer.show();
       // A short batch starts as the compact strip; the full list opens on request.
       assert.equal(await page.locator('.file-list .file-item').first().isVisible(), false, "a short batch starts compact");
       await page.locator("button.image-file-context-toggle").click();
@@ -596,17 +605,18 @@ try {
       await chooseOption(webpMode, "lossless");
       assert.equal(await webpQuality.count(), 0);
       const zoom = page.getByRole("spinbutton", { name: "Zoom percentage" });
-      await zoom.fill("400");await zoom.press("Tab");
+      const panZoom = 8; // far enough that the image overflows even the widest preview
+      await zoom.fill(String(panZoom * 100));await zoom.press("Tab");
       const panButton = page.getByRole("button", { name: /^Center Original/ });
       await panButton.focus();
-      await page.waitForFunction(() => {
+      await page.waitForFunction((factor) => {
         const image = document.querySelector(".zoom-image");
         return (
           Math.abs(
-            image.getBoundingClientRect().width - image.naturalWidth * 4,
+            image.getBoundingClientRect().width - image.naturalWidth * factor,
           ) < 1
         );
-      });
+      }, panZoom);
       const viewport = page.locator(".preview-viewport");
       const scrollBefore = await viewport.evaluate(
         (element) => element.scrollLeft,
@@ -641,7 +651,7 @@ try {
             `zoom-${width}-${theme}.png`,
           ),
         });
-      await page.getByRole("button",{name:"Fit",exact:true}).click();
+      await page.getByRole("button",{name:"Fit",exact:true}).evaluate((el) => el.click()); // the tablet drawer may cover the zoom bar
       await page.waitForFunction(() => {
         const pane = document.querySelector(".preview-viewport"),
           image = pane.querySelector("img");
@@ -1019,10 +1029,12 @@ try {
         const [a,b]=points.map(p=>{const q=svg.createSVGPoint();q.x=p.x;q.y=p.y;const local=q.matrixTransform(inverse);return {x:Math.round(local.x),y:Math.round(local.y)};});
         return {x:a.x,y:a.y,width:b.x-a.x,height:b.y-a.y};
       },points);
+      await globalThis.__drawer.hide();
       await page.mouse.move(points[0].x, points[0].y);
       await page.mouse.down();
       await page.mouse.move(points[1].x, points[1].y, { steps: 8 });
       await page.mouse.up();
+      await globalThis.__drawer.show();
       assert.equal(await chosenOption(field("X")), String(pointerCrop.x));
       assert.equal(await chosenOption(field("Y")), String(pointerCrop.y));
       assert.equal(await chosenOption(field("Crop width")), String(pointerCrop.width));
@@ -1091,10 +1103,12 @@ try {
 
       await chooseOption(aspect, "1:1");
       points = await cropPoints();
+      await globalThis.__drawer.hide();
       await page.mouse.move(points[0].x, points[0].y);
       await page.mouse.down();
       await page.mouse.move(points[1].x, points[1].y, { steps: 8 });
       await page.mouse.up();
+      await globalThis.__drawer.show();
       assert.equal(
         await chosenOption(field("Crop width")),
         await chosenOption(field("Crop height")),
@@ -1828,7 +1842,7 @@ try {
         zoomCompareAudit.violations.map((violation) => violation.id),
         [],
       );
-      await page.getByRole("button",{name:"Fit",exact:true}).click();
+      await page.getByRole("button",{name:"Fit",exact:true}).evaluate((el) => el.click()); // the tablet drawer may cover the zoom bar
 
       assert.match(await page.locator(".comparison").innerText(), /512 × 512/);
       assert.match(await page.locator(".comparison").innerText(), /320 × 200/);
@@ -2403,7 +2417,7 @@ try {
         assert.equal(await zoomBox.inputValue(),'150',"A finished preview keeps the zoom the user chose while it was running");
         // With no zoom chosen meanwhile, a new preview still opens fitted.
         const fitButton = page.getByRole('button',{name:'Fit',exact:true});
-        await fitButton.click();
+        await fitButton.evaluate((el) => el.click()); // the tablet drawer may cover the zoom bar
         await zoomBox.focus();
         await zoomBox.press('Tab');
         assert.equal(await fitButton.getAttribute('aria-pressed'), 'true', 'Visiting the zoom field preserves Fit');
@@ -2429,6 +2443,7 @@ try {
           return { x: q.x, y: q.y };
         }, [x, y]);
         const from = await screen(40, 40), to = await screen(200, 160);
+        await globalThis.__drawer.hide();
         await page.mouse.move(from.x, from.y);
         await page.mouse.down();
         // The preview can shift while the drag starts (status lines appear); aim at the image point, not at a fixed pixel.
@@ -2437,12 +2452,15 @@ try {
           await page.mouse.move(now.x, now.y);
         }
         await page.mouse.up();
+        await globalThis.__drawer.show();
         await page.getByText("1 area in this image", { exact: true }).waitFor();
         const drawn = await page.evaluate(() => document.querySelectorAll(".redact-overlay rect[stroke]").length);
         assert.equal(drawn, 1);
         // A click without a drag does not add an area.
         const empty = await screen(280, 200);
+        await globalThis.__drawer.hide();
         await page.mouse.click(empty.x, empty.y);
+        await globalThis.__drawer.show();
         await page.getByText("1 area in this image", { exact: true }).waitFor();
         await page.getByRole("button", { name: "Add area", exact: true }).click();
         await page.getByText("2 areas in this image", { exact: true }).waitFor();
@@ -2454,7 +2472,9 @@ try {
         assert(Math.abs(startX - 40) <= 4 && Math.abs(startY - 40) <= 4, `${startX},${startY}`);
         await overlay.evaluate((el) => el.scrollIntoView({ block: "center" })); // centred, clear of the sticky action bar
         const inside = await screen(100, 100);
+        await globalThis.__drawer.hide();
         await page.mouse.click(inside.x, inside.y);
+        await globalThis.__drawer.show();
         await page.keyboard.press("ArrowRight");
         await page.keyboard.press("Shift+ArrowDown");
         await page.locator(".redact-style", { hasText: "Blur" }).click();

@@ -4677,3 +4677,27 @@ body.panel-resizing * {
 }
 
 .studio .empty-local { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin: 14px 0 0; color: var(--muted); font-size: var(--t-xs, 12px); }
+
+/* ── Tablet: the preview keeps the whole width; settings open as a drawer over it ── */
+@media (min-width: 641px) and (max-width: 900px) {
+  .image-workspace .workbench { grid-template-columns: minmax(0, 1fr); position: relative; }
+  .image-workspace .workbench > .panel-handle { display: none; }
+  .image-workspace .workbench > .preview-area { grid-column: 1; grid-row: 2; }
+  .image-workspace:is(.files-collapsed, .focus-preview) .workbench > .preview-area { grid-row: 1; }
+  .image-workspace .workbench > .inspector {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: end;
+    width: min(340px, 92vw);
+    z-index: 7;
+    background: var(--surface);
+    border-inline-start: 1px solid var(--hairline);
+    box-shadow: -14px 0 34px -18px rgb(0 0 0 / .4);
+    animation: drawer-in .16s ease-out;
+  }
+  .image-workspace.files-collapsed .workbench > .inspector,
+  .image-workspace.focus-preview .workbench > .inspector { grid-row: 1; }
+  .image-workspace .workbench > .file-list { max-height: 132px; overflow: auto; }
+}
+@keyframes drawer-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .image-workspace .workbench > .inspector { animation: none !important; } }
