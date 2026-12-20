@@ -273,3 +273,10 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 .studio :is(.tw-panel-body, .pdf-settings) .edit-group .field.inline { padding: var(--s-2) 0; border-bottom: 0; }
 .studio .tw .pdf-settings > .settings-head, .studio .tw .pdf-settings > .panel-head { margin-inline: calc(var(--s-5) * -1); padding-inline: var(--s-5) var(--s-4); }
 .studio :is(.tw-panel-body, .pdf-settings) .edit-group { gap: 0; }
+
+/* Under 980px the inspector is a drawer, so the stage takes the whole row */
+@media (max-width: 980px) {
+  .tw-body, .tw-body.custom { grid-template-columns: minmax(0, 1fr); }
+  .tw.solo .tw-body { padding: var(--s-4); }
+}
+@media (max-width: 760px) { .tw-tray-toggle { max-width: none; flex: 1 1 0; min-width: 0; } .tw-tray-text { min-width: 0; } .tw-tray-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; } }
