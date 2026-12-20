@@ -280,3 +280,7 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
   .tw.solo .tw-body { padding: var(--s-4); }
 }
 @media (max-width: 760px) { .tw-tray-toggle { max-width: none; flex: 1 1 0; min-width: 0; } .tw-tray-text { min-width: 0; } .tw-tray-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; } }
+
+/* Contrast: tinted chips use text mixed toward the page ink so they read on their wash in both themes */
+.tw-out-tile { color: color-mix(in srgb, var(--fw-accent) 55%, var(--fw-ink)); }
+.toast-actions button { color: color-mix(in srgb, var(--tone) 50%, var(--fw-ink)); }
