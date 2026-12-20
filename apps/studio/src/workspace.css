@@ -109,3 +109,61 @@
 .studio .merge-groups { grid-template-columns: minmax(0, 1fr); }
 .studio .merge-group { overflow: hidden; }
 @media (max-width: 760px) { .studio .pdf-tools:not(.page-workspace) { grid-template-columns: minmax(0, 1fr); } .studio .merge-groups { padding-inline: 8px; } .studio .pdf-board { padding-inline: 0; } }
+
+/* ── Shared file manager: beats the older per-workspace list rules ── */
+.studio .files-list.expanded ul.fm-list, .studio .pdf-documents ul.fm-list { display: block; margin: 0; padding: 0; grid-template-columns: none; }
+.studio .files-list.expanded .fm-row { display: flex; }
+.studio .files-tools .files-list.expanded { max-height: none; overflow: visible; }
+.studio .files-list.expanded .files-dock-head { padding-bottom: 8px; }
+
+/* ── Spreadsheet grid preview ── */
+.studio .table-scroll { max-height: min(60vh, 520px); overflow: auto; border: 1px solid var(--card-border); border-radius: var(--r-md); background: var(--card); }
+.studio table.grid { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.studio table.grid th, .studio table.grid td { padding: 6px 12px; border-right: 1px solid color-mix(in srgb, var(--card-border) 75%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--card-border) 75%, transparent); white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.studio table.grid tbody tr:nth-child(even) td:not(.rowno) { background: color-mix(in srgb, var(--hover) 55%, transparent); }
+.studio table.grid tbody tr:hover td:not(.rowno) { background: color-mix(in srgb, var(--fw-accent) 8%, transparent); }
+.studio table.grid td.num { text-align: right; }
+.studio table.grid thead th { position: sticky; top: 0; z-index: 2; padding: 3px 12px; background: var(--hover); color: var(--fw-muted); font-size: var(--t-2xs); font-weight: 600; text-align: center; letter-spacing: .04em; }
+.studio table.grid tbody th[scope="col"] { position: sticky; top: 24px; z-index: 1; background: color-mix(in srgb, var(--fw-accent) 8%, var(--fw-panel)); font-weight: 650; }
+.studio table.grid .corner, .studio table.grid .rowno { position: sticky; left: 0; z-index: 1; width: 40px; min-width: 40px; padding-inline: 8px; background: var(--hover); color: var(--fw-muted); font-size: var(--t-2xs); text-align: center; }
+.studio table.grid thead .corner { z-index: 3; }
+
+/* ── Settings: the section list stays under the top bar, and choices are selectable cards ── */
+@media (min-width: 901px) { .studio .settings-nav { position: sticky; top: 68px; align-self: start; } }
+.studio .preferences section, .studio .preferences [id] { scroll-margin-top: 72px; }
+.studio .preferences fieldset label:has(> input[type="radio"]) { padding: 12px 14px; border: 1px solid var(--card-border); border-radius: var(--r-md); background: var(--card); transition: border-color var(--m-fast, 120ms), background var(--m-fast, 120ms), box-shadow var(--m-base, 180ms); }
+.studio .preferences fieldset label:has(> input[type="radio"]):hover { background: var(--hover); }
+.studio .preferences fieldset label:has(> input[type="radio"]:checked) { border-color: var(--fw-accent); background: color-mix(in srgb, var(--fw-accent) 7%, var(--card)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fw-accent) 14%, transparent); }
+.studio .preferences fieldset label:has(> input[type="radio"]:focus-visible) { outline: 2px solid var(--fw-accent); outline-offset: 2px; }
+.studio .preferences fieldset { width: 100%; max-width: none; } .studio .preferences fieldset label:has(> input[type="radio"]) { width: 100%; box-sizing: border-box; }
+
+/* ── Settings: every section has an icon tile, in the list and on its card ── */
+.studio .settings-nav a, .studio .preferences h2[id^="pref-"] { --ic: none; }
+.studio .settings-nav a::before, .studio .preferences h2[id^="pref-"]::after { content: ""; flex: none; width: 18px; height: 18px; background: currentColor; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
+.studio .settings-nav a { display: flex; align-items: center; gap: 10px; }
+.studio .preferences h2[id^="pref-"] { position: relative; display: flex; align-items: center; gap: 12px; margin: 0 0 6px; font-size: var(--t-lg); font-weight: 650; letter-spacing: -0.01em; text-transform: none; color: var(--fw-ink); }
+.studio .preferences h2[id^="pref-"]::before { content: ""; flex: none; width: 36px; height: 36px; border-radius: var(--r-md); background: color-mix(in srgb, var(--fw-accent) 12%, var(--fw-panel)); box-shadow: inset 0 0 0 1px var(--card-border); }
+.studio .preferences h2[id^="pref-"]::before { order: -2; }
+.studio .preferences h2[id^="pref-"]::after { order: -1; margin-left: -39px; margin-right: 9px; color: var(--accent-ink); }
+.studio .settings-nav a[href="#pref-general"], .studio .preferences h2#pref-general { --ic: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22black%22%20stroke-width=%221.7%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Ccircle%20cx=%2212%22%20cy=%2212%22%20r=%223%22/%3E%3Cpath%20d=%22M12%202v3M12%2019v3M2%2012h3M19%2012h3M4.9%204.9l2.1%202.1M17%2017l2.1%202.1M4.9%2019.1L7%2017M17%207l2.1-2.1%22/%3E%3C/svg%3E"); }
+.studio .settings-nav a[href="#pref-appearance"], .studio .preferences h2#pref-appearance { --ic: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22black%22%20stroke-width=%221.7%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Cpath%20d=%22M21%2012.8A9%209%200%201%201%2011.2%203a7%207%200%200%200%209.8%209.8z%22/%3E%3C/svg%3E"); }
+.studio .settings-nav a[href="#pref-output"], .studio .preferences h2#pref-output { --ic: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22black%22%20stroke-width=%221.7%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Cpath%20d=%22M3%207a2%202%200%200%201%202-2h4l2%202h8a2%202%200%200%201%202%202v8a2%202%200%200%201-2%202H5a2%202%200%200%201-2-2z%22/%3E%3C/svg%3E"); }
+.studio .settings-nav a[href="#pref-performance"], .studio .preferences h2#pref-performance { --ic: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22black%22%20stroke-width=%221.7%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Cpath%20d=%22M4%2018a8%208%200%201%201%2016%200%22/%3E%3Cpath%20d=%22M12%2018l4-6%22/%3E%3C/svg%3E"); }
+.studio .settings-nav a[href="#pref-wirl"], .studio .preferences h2#pref-wirl { --ic: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22black%22%20stroke-width=%221.7%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Cpath%20d=%22M13%202L4%2014h7l-1%208%209-12h-7z%22/%3E%3C/svg%3E"); }
+.studio .settings-nav a[href="#pref-privacy"], .studio .preferences h2#pref-privacy { --ic: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22black%22%20stroke-width=%221.7%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Cpath%20d=%22M12%203l8%203v6c0%205-3.4%208-8%209-4.6-1-8-4-8-9V6z%22/%3E%3Cpath%20d=%22M9%2012l2%202%204-4%22/%3E%3C/svg%3E"); }
+.studio .settings-nav a[href="#pref-updates"], .studio .preferences h2#pref-updates { --ic: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22black%22%20stroke-width=%221.7%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Cpath%20d=%22M20%2011a8%208%200%200%200-14-4L4%209M4%204v5h5M4%2013a8%208%200%200%200%2014%204l2-2M20%2020v-5h-5%22/%3E%3C/svg%3E"); }
+.studio .settings-nav a[href="#pref-shortcuts"], .studio .preferences h2#pref-shortcuts { --ic: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22black%22%20stroke-width=%221.7%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Crect%20x=%222.5%22%20y=%226%22%20width=%2219%22%20height=%2212%22%20rx=%222%22/%3E%3Cpath%20d=%22M6%2010h.01M10%2010h.01M14%2010h.01M18%2010h.01M7%2014h10%22/%3E%3C/svg%3E"); }
+.studio .settings-nav a[href="#pref-advanced"], .studio .preferences h2#pref-advanced { --ic: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22black%22%20stroke-width=%221.7%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Cpath%20d=%22M4%206h10M18%206h2M4%2012h4M12%2012h8M4%2018h12M20%2018h0%22/%3E%3Ccircle%20cx=%2216%22%20cy=%226%22%20r=%222%22/%3E%3Ccircle%20cx=%2210%22%20cy=%2212%22%20r=%222%22/%3E%3Ccircle%20cx=%2218%22%20cy=%2218%22%20r=%222%22/%3E%3C/svg%3E"); }
+
+/* ── Tray: a named, tinted "Add files" action next to the count, like the reference ── */
+.studio .tray-icon.tray-add { width: auto; gap: 8px; padding: 0 14px 0 12px; border: 1px solid color-mix(in srgb, var(--fw-accent) 28%, transparent); background: color-mix(in srgb, var(--fw-accent) 10%, var(--fw-panel)); color: var(--accent-ink); font-size: var(--t-sm); font-weight: 650; box-shadow: var(--elev-1); }
+.studio .tray-icon.tray-add:hover:not(:disabled) { background: color-mix(in srgb, var(--fw-accent) 16%, var(--fw-panel)); color: var(--accent-ink); transform: translateY(-1px); }
+.studio .file-panel-head .tray-add { width: 32px; padding: 0; gap: 0; }
+.studio .file-panel-head .tray-add span { display: none; }
+@media (max-width: 760px) { .studio .files-dock-actions .tray-add span { display: none; } .studio .files-dock-actions .tray-add { width: 36px; padding: 0; } }
+.studio .tray-icon.tray-add { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; white-space: nowrap; height: 36px; }
+@media (min-width: 1101px) {
+  .studio .workbench .file-list { margin: 0 8px 12px 0; border: 1px solid var(--card-border); border-radius: var(--r-lg); background: var(--card); box-shadow: var(--elev-1); overflow: hidden; }
+}
+.studio .file-panel-head .section-title { flex-wrap: nowrap; gap: 4px; }
+.studio .file-panel-head .section-title .tray-icon { flex: none; }

@@ -2621,7 +2621,7 @@ try {
         assert.deepEqual((await lastSave()).pages.map((r) => [r.document, r.first, r.last]), [["pdf-b", 1, 2], ["pdf-a", 1, 4]]);
         await switchTool("Split PDF");
         await openPdfFiles();
-        await page.getByRole("button", { name: "report.pdf", exact: true }).click();
+        await page.getByRole("button", { name: "Preview report.pdf", exact: true }).click();
         await page.getByRole("radio", { name: "Ranges" }).check();
         await page.getByRole("textbox", { name: "Ranges" }).fill("1-2, 9");
         await page.getByText("“9” is outside pages 1–4.").waitFor();

@@ -1,0 +1,44 @@
+/* Base typography and element defaults for Studio. Tokens live in tokens.css. */
+html { -webkit-text-size-adjust: 100%; }
+body {
+  font-family: var(--font);
+  font-size: var(--t-md);
+  line-height: var(--lh-body);
+  letter-spacing: var(--track-body);
+  font-feature-settings: normal;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+h1, h2, h3, .heading h1, .home-title { letter-spacing: var(--track-title); line-height: var(--lh-tight); text-wrap: balance; }
+h1 { font-size: var(--t-2xl); font-weight: 640; }
+h2 { font-size: var(--t-lg); font-weight: 620; }
+h3 { font-size: var(--t-md); font-weight: 600; }
+.heading h1 { font-size: var(--t-2xl); font-weight: 640; letter-spacing: var(--track-title); }
+small, .helper { font-size: var(--t-xs); }
+p { text-wrap: pretty; }
+button, input, select, textarea { font: inherit; letter-spacing: inherit; }
+code, kbd, samp, pre, .mono, .hash { font-family: var(--font-mono); font-feature-settings: "calt" 0; letter-spacing: 0; }
+.num, .tabular, time, [data-num] { font-variant-numeric: tabular-nums; }
+kbd { font-size: 0.86em; }
+.studio { background: var(--fw-page); }
+::selection { background: color-mix(in srgb, var(--fw-accent) 30%, transparent); }
+
+/* Scrollbars: slim, theme aware */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--fw-ink) 22%, transparent) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--fw-ink) 20%, transparent); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--fw-ink) 34%, transparent); background-clip: content-box; border: 3px solid transparent; }
+
+/* Focus: one visible ring everywhere */
+.studio :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: none; }
+
+/* The canvas: a quiet cool wash, not a gradient background. */
+.studio > main {
+  background:
+    radial-gradient(1000px 360px at 90% -10%, var(--canvas-glow), transparent 72%),
+    var(--fw-page);
+}
+
+/* Disabled controls read as disabled in both themes */
+button:disabled, [aria-disabled="true"] { opacity: 0.5; }

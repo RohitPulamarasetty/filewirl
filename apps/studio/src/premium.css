@@ -308,6 +308,5 @@ dialog.about.about .about-actions { justify-content: flex-start; }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
 
 /* ── A faint indigo wash under the top bar gives the canvas depth without competing with content ── */
-.studio > main { background: radial-gradient(900px 280px at 85% 0, color-mix(in srgb, var(--fw-accent) 7%, transparent), transparent 72%); }
 dialog.about.about > button:not(.close) { width: fit-content; min-width: 160px; margin: 0; justify-self: start; border-radius: var(--r-md); }
 dialog.about.about > button:not(.close) + button:not(.close) { margin-top: -6px; }

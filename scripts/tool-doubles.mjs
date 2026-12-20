@@ -107,14 +107,15 @@ export function toolDoubles() {
     if (tool === "hash-verify") formats = ["sha256", "mp4", "zip"];
     if (tool === "file-join") formats = ["001", "002", "003"];
     if (tool === "data-convert" || tool === "data-format") formats = ["json", "json"];
-    return {
-      files: formats.map((f, i) => ({
-        id: `f${i}`,
-        name: tool === "file-join" ? `holiday-film.mp4.${f}` : `${stems[i]}.${f}`,
-        report: { family: family(f), format: f, bytes: [48_210_400, 912_000, 4_380_000][i], details: details(family(f)), items: family(f) === "archive" ? ["photos/", "photos/harbour.jpg", "notes.txt"] : [] },
-      })),
-      rejected: [],
-    };
+    // check-file-manager.mjs sets window.__manyFiles to load hundreds of files.
+    if (window.__manyFiles) formats = Array.from({ length: window.__manyFiles }, () => format);
+    const files = formats.map((f, i) => ({
+      id: `f${i}`,
+      name: window.__manyFiles ? `scan-${String(i + 1).padStart(4, "0")}.${f}` : tool === "file-join" ? `holiday-film.mp4.${f}` : `${stems[i]}.${f}`,
+      report: { family: family(f), format: f, bytes: [48_210_400, 912_000, 4_380_000][i % 3], details: details(family(f)), items: family(f) === "archive" ? ["photos/", "photos/harbour.jpg", "notes.txt"] : [] },
+    }));
+    window.__docList = files;
+    return { files, rejected: [] };
   };
   const pdf = (id, name, pages) => ({ id, name, info: { pages, version: "1.7", bytes: 120_000 * pages, title: "Annual report 2026", author: "Alex Morgan", subject: null, keywords: null, creator: null, producer: "Example writer", xmp: false, outlines: true, forms: true, tagged: false, protected: false, links: true, sizes: Array.from({ length: pages }, () => [595, 842, 0]) } });
   const pdfs = [pdf("p1", "annual-report-2026-with-appendices-and-signatures.pdf", 12), pdf("p2", "appendix.pdf", 2)];
@@ -191,6 +192,8 @@ export function toolDoubles() {
       if (command === "signature_list") return [];
       if (command === "save_pdf") return run(args, saved);
       if (command === "save_pdf_edit") return run(args, { saved, warnings: ["This PDF has a digital signature. The saved copy changes the document, so that signature will no longer verify."] });
+      if (command === "remove_document") { window.__docList = (window.__docList ?? []).filter((f) => f.id !== args.id); return window.__docList; }
+      if (command === "clear_documents") { window.__docList = []; return null; }
       if (command === "choose_documents") return choose(chosen(tool(), args.extensions));
       if (command === "choose_document_folder") return choose(chosen(tool(), args.extensions));
       if (command === "document_pages") return { total: 3, pages: [1, 2].map((page) => ({ page, width: 595, height: 842, picture: sheetOfPaper(page) })) };

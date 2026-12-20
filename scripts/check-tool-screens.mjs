@@ -205,11 +205,12 @@ try {
           await shot("loaded");
           await check("loaded");
           // The file section opened: the same screen with the managed list.
-          const toggle = page.locator("button.files-toggle:visible, button.image-file-context-toggle:visible").first();
+          const toggle = page.locator("button.tw-tray-toggle:visible, button.image-file-context-toggle:visible").first();
           if (process.env.FILEWIRL_SHOTS && await toggle.count()) {
             await toggle.click(); await page.waitForTimeout(260);
             await shot("expanded");
-            await toggle.click(); await page.waitForTimeout(260);
+            // The image panel's own "Collapse" button replaces the strip toggle while it is open.
+            await page.locator("button.tw-tray-toggle:visible, button.image-file-collapse:visible").first().click(); await page.waitForTimeout(260);
           }
           await page.evaluate(toBottom);
           await page.waitForTimeout(80);

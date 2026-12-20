@@ -1,0 +1,99 @@
+/*
+ * Application shell: navigation rail and top bar.
+ * The rail's width is the only thing that animates; labels cross-fade in place
+ * (they never wrap or reflow), so the workspace simply gains the freed width.
+ */
+.studio { --rail-open: var(--nav-width, 232px); --rail-compact: 64px; }
+.rail {
+  position: sticky; top: 0; align-self: flex-start; height: 100vh; flex: none;
+  width: var(--rail-open); min-height: 0;
+  display: flex; flex-direction: column; gap: var(--s-3);
+  padding: var(--s-4) var(--s-3) var(--s-3);
+  background: color-mix(in srgb, var(--fw-panel) 72%, var(--fw-page));
+  border-right: 1px solid var(--hairline);
+  overflow: hidden; z-index: 20;
+  transition: width var(--dur-sidebar) var(--ease), padding var(--dur-sidebar) var(--ease);
+}
+.rail.compact { width: var(--rail-compact); padding-inline: var(--s-2); }
+.rail-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 40px; padding-inline: 4px; }
+.rail-brand { display: flex; align-items: center; gap: 10px; color: var(--fw-ink); text-decoration: none; min-width: 0; border-radius: var(--r-sm); }
+.rail-brand img { width: 30px; height: 30px; flex: none; border-radius: 8px; }
+.rail-wordmark { display: grid; line-height: 1.05; white-space: nowrap; transition: opacity var(--dur-sidebar) var(--ease); }
+.rail-wordmark strong { font-size: 19px; font-weight: 680; letter-spacing: -0.035em; }
+.rail-wordmark em { font-style: normal; font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--fw-muted); font-weight: 560; margin-top: 3px; }
+.rail.compact .rail-head { justify-content: center; padding-inline: 0; }
+.rail.compact .rail-wordmark { opacity: 0; width: 0; overflow: hidden; }
+.rail.compact .rail-brand { gap: 0; }
+.rail-close { display: none; }
+
+.rail-item, .rail-search {
+  position: relative; display: flex; align-items: center; gap: 12px; width: 100%;
+  height: 36px; padding: 0 10px; border: 0; border-radius: var(--r-md);
+  background: transparent; color: var(--fw-muted); text-align: left; font-size: var(--t-sm); font-weight: 520;
+  white-space: nowrap; cursor: pointer;
+  transition: background var(--dur-hover) var(--ease), color var(--dur-hover) var(--ease), transform var(--dur-press) var(--ease);
+}
+.rail-item:hover:not(:disabled), .rail-search:hover:not(:disabled) { background: var(--hover); color: var(--fw-ink); }
+.rail-item:active:not(:disabled) { transform: scale(0.985); }
+.rail-item.active { background: var(--fw-selection); color: var(--fw-ink); font-weight: 600; }
+.rail-item.active .rail-icon { color: var(--fw-accent); }
+/* The active marker grows from the centre rather than snapping in. */
+.rail-item::before {
+  content: ""; position: absolute; left: -12px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0;
+  background: var(--fw-accent); transform: scaleY(0); transition: transform var(--dur-toggle) var(--ease);
+}
+.rail-item.active::before { transform: scaleY(1); }
+.rail.compact .rail-item::before { left: -8px; }
+.rail-icon { display: grid; place-items: center; width: 20px; height: 20px; flex: none; }
+.rail-icon svg { width: 18px; height: 18px; }
+.rail-search { background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--fw-muted); }
+.rail-search:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.rail-search kbd { margin-left: auto; font-size: 11px; padding: 2px 6px; border-radius: 6px; background: var(--hover); color: var(--fw-muted); }
+.rail-label { transition: opacity var(--dur-sidebar) var(--ease); }
+.rail.compact .rail-label { opacity: 0; pointer-events: none; position: absolute; width: 0; overflow: hidden; }
+.rail.compact :is(.rail-item, .rail-search) { padding: 0; justify-content: center; gap: 0; }
+.rail-count { margin-left: auto; font-size: 11px; font-variant-numeric: tabular-nums; min-width: 20px; text-align: center; padding: 1px 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--fw-accent) 16%, transparent); color: var(--fw-accent); font-weight: 600; }
+
+.rail-nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: var(--s-3); margin-inline: -4px; padding-inline: 4px; }
+.rail-group { display: grid; gap: 2px; }
+.rail-caption { margin: 6px 10px 2px; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--fw-muted); font-weight: 600; }
+.rail-rule { display: none; margin: 4px 8px; border: 0; border-top: 1px solid var(--hairline); }
+.rail.compact .rail-caption { display: none; }
+.rail.compact .rail-rule { display: block; }
+.rail-foot { display: grid; gap: 2px; padding-top: var(--s-2); border-top: 1px solid var(--hairline); }
+.rail-version { margin: 6px 10px 0; font-size: 11px; color: var(--fw-muted); font-family: var(--font-mono); }
+.rail.compact .rail-version { display: none; }
+
+/* Tooltips for the compact rail: hover and keyboard focus, never clipped by the rail */
+.rail [data-tip]::after {
+  content: attr(data-tip); position: fixed; left: calc(var(--rail-compact) + 6px); transform: translate(-4px, 0);
+  padding: 5px 9px; border-radius: var(--r-xs); background: var(--fw-ink); color: var(--fw-page);
+  font-size: var(--t-xs); font-weight: 560; white-space: nowrap; pointer-events: none; opacity: 0; z-index: 60;
+  transition: opacity var(--dur-hover) var(--ease), transform var(--dur-hover) var(--ease);
+}
+.rail.compact { overflow: visible; }
+.rail.compact .rail-nav { overflow: visible; }
+.rail [data-tip]:is(:hover, :focus-visible)::after { opacity: 1; transform: none; transition-delay: 220ms; }
+
+/* The width handle sits on the rail edge; it is pointless while compact. */
+.sidebar-collapsed > .panel-handle { display: none; }
+
+/* ── Top bar ── */
+.topbar { min-height: 52px; padding: 0 var(--s-6) 0 var(--s-3); gap: var(--s-1); background: color-mix(in srgb, var(--fw-page) 90%, transparent); border-bottom: 1px solid var(--hairline); }
+.sidebar-toggle, .history-actions button { width: 32px; height: 32px; border-radius: var(--r-sm); color: var(--fw-muted); transition: background var(--dur-hover), color var(--dur-hover); }
+.sidebar-toggle:hover:not(:disabled), .history-actions button:hover:not(:disabled) { background: var(--hover); color: var(--fw-ink); }
+.breadcrumb { font-size: var(--t-sm); font-weight: 520; }
+.breadcrumb [aria-current="page"] { font-weight: 620; letter-spacing: -0.01em; }
+
+/* ── Small windows: the rail becomes an overlay drawer ── */
+@media (max-width: 850px) {
+  .rail:not(.compact) { position: fixed; left: 0; top: 0; width: min(284px, calc(100vw - 48px)); box-shadow: var(--elev-pop); z-index: 50; }
+  .rail:not(.compact) .rail-close { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--fw-muted); }
+  .studio:not(.sidebar-collapsed) > main { margin-left: var(--rail-compact); }
+  .nav-scrim { display: block; position: fixed; inset: 0; z-index: 40; border: 0; background: rgb(8 10 24 / 0.45); cursor: default; animation: scrim-in var(--dur-dialog) var(--ease); }
+}
+@media (max-width: 640px) {
+  .rail.compact { display: none; }
+  .studio:not(.sidebar-collapsed) > main { margin-left: 0; }
+}
+@keyframes scrim-in { from { opacity: 0; } to { opacity: 1; } }

@@ -1,4 +1,10 @@
 <script lang="ts">
+  import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import ToolHeader from "./workspace/ToolHeader.svelte";
+  import FileTray from "./workspace/FileTray.svelte";
+  import PreviewStage from "./workspace/PreviewStage.svelte";
+  import SettingsPanel from "./workspace/SettingsPanel.svelte";
+  import ResultView from "./workspace/ResultView.svelte";
   import { intoView } from "./intoView";
   import { flip } from "svelte/animate";
   import { fly, scale } from "svelte/transition";
@@ -24,6 +30,7 @@
   import DocumentPreview from "./DocumentPreview.svelte";
   import ArchiveTree from "./ArchiveTree.svelte";
   import PanelHead from "./PanelHead.svelte";
+  import FileManager, { type ManagerItem } from "./FileManager.svelte";
   import ToolActionBar from "./ToolActionBar.svelte";
   import registry from "./toolRegistry.json";
   import { formatBytes } from "./pdfPages";
@@ -969,6 +976,30 @@
       error = explain(e);
     }
   }
+  const managerItems = $derived<ManagerItem[]>(files.map((f) => ({
+    id: f.id,
+    name: f.name,
+    kind: f.report.format.toUpperCase(),
+    meta: `${f.report.format.toUpperCase()} · ${formatBytes(f.report.bytes)}${f.report.items.length ? ` · ${plural(f.report.items.length, "item")}` : ""}`,
+  })));
+  const columnLetter = (n: number): string => (n >= 26 ? columnLetter(Math.floor(n / 26) - 1) : "") + String.fromCharCode(65 + (n % 26));
+  async function removeMany(ids: string[]) { for (const id of ids) await remove(id); }
+  function moveTo(id: string, to: number) {
+    const from = files.findIndex((f) => f.id === id);
+    if (from < 0 || to < 0 || to >= files.length || from === to) return;
+    const next = [...files];
+    next.splice(to, 0, ...next.splice(from, 1));
+    opened = [...next, ...setAside];
+  }
+  async function replaceFile(id: string) {
+    const at = files.findIndex((f) => f.id === id);
+    const before = new Set(files.map((f) => f.id));
+    await choose(true);
+    const added = files.find((f) => !before.has(f.id));
+    if (!added || at < 0) return;
+    await remove(id);
+    moveTo(added.id, at);
+  }
   function move(id: string, by: number) {
     const from = files.findIndex((f) => f.id === id);
     const to_ = from + by;
@@ -1321,9 +1352,13 @@
   );
   const ordered = $derived(["document-merge", "sheet-merge", "csv-merge", "audio-merge", "video-merge", "video-add-audio"].includes(tool) || (combine && multi));
   const takesFolders = $derived(family.id === "utilities" || tool === "archive-create");
+  const hasStage = $derived(!!(browsable || mediaFile || textFile || previewTools.includes(tool)));
+  const stageTitle = $derived(browsable ? "Contents" : "Preview");
+  const stageMeta = $derived(browsable ? (files[0]?.name ?? "") : (mediaFile?.name ?? textFile?.name ?? previewFile?.name ?? ""));
 </script>
 
 {#if current}
+  {#if !files.length}
   <section class="heading">
     <div>
       <span class="heading-icon"><OperationIcon kind={current.icon} size={36} /></span>
@@ -1340,6 +1375,7 @@
     </div>
   {/if}
 
+  {/if}
   {#if !files.length && typedCodes}
     <section class="tool-empty pdf-start qr-start" aria-label={tool === "qr-create" ? "Make a QR code" : "Make a barcode"}>
       {#if dropHover}<div class="pdf-drop-veil" aria-hidden="true"><span>Drop to add {dropHover > 1 ? `${dropHover} files` : "the file"}</span></div>{/if}
@@ -1374,67 +1410,45 @@
       {/snippet}
     </DropStart>
   {:else}
-    <div class="pdf-tools files-tools" class:with-preview={browsable || mediaFile || textFile || previewTools.includes(tool)} class:hovering={dropHover}>
-      {#if dropHover}<div class="pdf-drop-veil" aria-hidden="true"><span>Drop to add {dropHover > 1 ? `${dropHover} files` : "the file"}</span></div>{/if}
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex: the expanded list scrolls and needs a keyboard scroll target -->
-      <section class="pdf-documents files-list" class:expanded={filesExpanded} aria-label="Chosen files" tabindex={filesExpanded ? 0 : undefined}>
-        <div class="files-dock-head">
-          <button type="button" class="files-toggle" onclick={() => (filesExpanded = !filesExpanded)} aria-expanded={filesExpanded} aria-controls="files-management" aria-label={filesExpanded ? "Hide files" : `Manage files (${files.length})`}>
-            <span>Files</span><strong>{files.length}</strong><svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="chev" class:open={filesExpanded}><path d="M3 4.5l3 3 3-3"/></svg>
-          </button>
-          <div class="files-dock-actions">
-            <button type="button" class="tray-icon" onclick={() => choose(true)} disabled={busy || choosing} aria-label={choosing ? "Opening chooser…" : "Add files"} title="Add files"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
-            {#if takesFolders}<button type="button" class="tray-icon" onclick={() => chooseFolder(true)} disabled={busy || choosing} aria-label="Add folder" title="Add folder"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.4 1.5h5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></svg></button>{/if}
-            <button type="button" class="tray-icon" onclick={clearAll} disabled={busy || choosing} aria-label="Clear all files" title="Clear all"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8h5l.5-8"/></svg></button>
-          </div>
-        </div>
-        {#if !filesExpanded}
-          <div class="files-compact" role="group" tabindex="0" aria-label="Current files">
-            {#each files as file (file.id)}
-              {#if selectable && files.length > 1}
-                <button type="button" class="file-chip" in:scale={{ duration: 180, start: 0.92 }} class:active={file.id === activePreviewId} aria-pressed={file.id === activePreviewId} title={`Preview ${file.name}`} onclick={() => pickPreview(file.id)}><b class="fmt-tile">{file.report.format.toUpperCase().slice(0, 4)}</b><span class="tray-name"><strong>{file.name}</strong><small>{formatBytes(file.report.bytes)}{file.report.details[0] ? ` · ${file.report.details[0][1]}` : ""}</small></span></button>
-              {:else}
-                <span class="file-chip active" in:scale={{ duration: 180, start: 0.92 }} title={file.name}><b class="fmt-tile">{file.report.format.toUpperCase().slice(0, 4)}</b><span class="tray-name"><strong>{file.name}</strong><small>{formatBytes(file.report.bytes)}{file.report.details[0] ? ` · ${file.report.details[0][1]}` : ""}</small></span></span>
-              {/if}
-            {/each}
+    <ToolWorkspace hasStage={hasStage} hovering={!!dropHover} hoverCount={dropHover}>
+      {#snippet wsHeader()}
+        <ToolHeader icon={current.icon} title={current.title} description={current.description} />
+      {/snippet}
+      {#snippet wsNotices()}
+        {#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
+        {#each notices as notice}<div class="error" role="alert">{notice}</div>{/each}
+        {#if setAside.length}
+          <div class="set-aside" role="status">
+            <span>{setAside.length === 1 ? `${setAside[0].name} isn’t` : `${setAside.length} files aren’t`} a format this tool reads ({readsLabel}).</span>
+            {#each setAside.slice(0, 5) as file (file.id)}<button class="text-link" onclick={() => remove(file.id)} disabled={busy || choosing} title="Remove from the list; the file stays on your computer">Remove {file.name}</button>{/each}
           </div>
         {/if}
-        <div id="files-management" hidden={!filesExpanded}>
-        {#if ordered}<p class="help">{tool === "video-add-audio" ? "One video and one audio file." : "Combined from top to bottom."}</p>{/if}
-        <ul>
-          {#each files as file, i (file.id)}
-            <li class="pdf-document file-entry" animate:flip={{ duration: 200 }} in:fly={{ y: 8, duration: 180 }}>
-              <span class="pdf-document-name">{file.name}</span>
-              <small>{file.report.format.toUpperCase()} · {formatBytes(file.report.bytes)}</small>
-              <div class="pdf-document-actions">
-                {#if ordered}
-                  <button aria-label={`Move ${file.name} earlier`} title="Move earlier" disabled={busy || i === 0} onclick={() => move(file.id, -1)}>↑</button>
-                  <button aria-label={`Move ${file.name} later`} title="Move later" disabled={busy || i === files.length - 1} onclick={() => move(file.id, 1)}>↓</button>
-                {/if}
-                <button aria-label={`Remove ${file.name}`} title="Remove from this task" disabled={busy} onclick={() => remove(file.id)}>×</button>
-              </div>
-              {#if file.report.details.length}
-                <dl class="file-facts">
-                  {#each file.report.details as [label, value]}<div><dt>{label}</dt><dd>{value}</dd></div>{/each}
-                </dl>
-              {/if}
-              {#if file.report.items.length}
-                <details class="file-items">
-                  <summary>{plural(file.report.items.length, "item")}</summary>
-                  <ul>{#each file.report.items.slice(0, 200) as item}<li>{item}</li>{/each}</ul>
-                </details>
-              {/if}
-            </li>
-          {/each}
-        </ul>
-        </div>
-      </section>
-      {#if browsable || mediaFile || textFile || previewTools.includes(tool)}
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex: the scrolling preview needs a keyboard scroll target -->
-        <section class="files-preview" aria-label="File preview" tabindex="0">
+      {/snippet}
+      {#snippet wsTray()}
+        <FileTray
+          items={managerItems}
+          activeId={activePreviewId}
+          bind:expanded={filesExpanded}
+          total={formatBytes(files.reduce((sum, f) => sum + f.report.bytes, 0))}
+          {ordered}
+          {busy}
+          {choosing}
+          selectable={selectable && files.length > 1}
+          {takesFolders}
+          note={ordered ? (tool === "video-add-audio" ? "One video and one audio file." : "Combined from top to bottom.") : ""}
+          onactivate={pickPreview}
+          onmove={moveTo}
+          onremove={removeMany}
+          onreplace={replaceFile}
+          onadd={() => choose(true)}
+          onaddfolder={() => chooseFolder(true)}
+          onclear={clearAll}
+        />
+      {/snippet}
+      {#snippet wsStage()}
+        <PreviewStage title={stageTitle} meta={stageMeta}>
         {#if browsable}
           <div class="table-preview">
-            <PanelHead title="Contents" kind="contents" meta={files[0]?.name} />
             {#if listing}<p class="help" role="status">Reading the archive…</p>
             {:else if listProblem}<p class="help" role="status">{listProblem}</p>
             {:else if entries.length}<ArchiveTree {entries} bind:picked disabled={busy} />{/if}
@@ -1443,7 +1457,6 @@
         {/if}
         {#if mediaFile}
           <div class="table-preview">
-            <PanelHead title="Preview" meta={mediaFile.name} />
             {#if files.length > 1}
               {#if mediaMode !== "play"}<p class="help">The times you set apply to every chosen file.</p>{/if}
             {/if}
@@ -1454,7 +1467,6 @@
         {/if}
         {#if textFile}
           <div class="table-preview">
-            <PanelHead title="Preview" meta={textFile.name} />
             {#if drawn(textFile.report.format)}
               {#key textFile.id}
                 <DocumentPreview id={textFile.id} name={textFile.name} format={textFile.report.format} password={textFile.report.format === "pdf" ? password : ""} />
@@ -1466,7 +1478,6 @@
         {/if}
         {#if previewTools.includes(tool)}
           <div class="table-preview">
-            <PanelHead title="Preview" meta={previewFile?.name} />
             {#if tablePreviewError}
               <p class="help" role="status">{tablePreviewError}</p>
             {:else if tablePreview}
@@ -1482,10 +1493,11 @@
                 <!-- A scrollable table must be reachable by keyboard so it can be scrolled without a mouse. -->
                 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
                 <div class="table-scroll" role="region" aria-label="First rows of the table" tabindex="0">
-                  <table>
+                  <table class="grid">
+                    <thead aria-hidden="true"><tr><th class="corner"></th>{#each tablePreview.rows[0] as _, c}<th class="letter">{columnLetter(c)}</th>{/each}</tr></thead>
                     <tbody>
                       {#each tablePreview.rows as row, r}
-                        <tr>{#each row as cell}{#if r === 0 && header && tool !== "sheet-merge"}<th scope="col">{cell}</th>{:else}<td>{cell}</td>{/if}{/each}</tr>
+                        <tr><td class="rowno" aria-hidden="true">{r + 1}</td>{#each row as cell}{#if r === 0 && header && tool !== "sheet-merge"}<th scope="col">{cell}</th>{:else}<td class:num={/^-?[\d.,]+%?$/.test(cell.trim()) && cell.trim() !== ""}>{cell}</td>{/if}{/each}</tr>
                       {/each}
                     </tbody>
                   </table>
@@ -1499,12 +1511,11 @@
             {/if}
           </div>
         {/if}
-        </section>
-      {/if}
-
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex: the scrolling settings need a keyboard scroll target -->
-      <section class="pdf-settings" aria-label="Settings" tabindex="0">
-        <PanelHead title="Settings" kind="settings"><button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button></PanelHead>
+        </PreviewStage>
+      {/snippet}
+      {#snippet wsSettings()}
+        <SettingsPanel onreset={resetSettings} {busy}>
+          <div hidden={!!saved} class="tw-form">
         <fieldset disabled={busy}>
           {#if targets.length && !["base64", "csv-split", "video-gif-edit", "archive-test", "qr-create", "barcode-create"].includes(tool)}
             <div class="input-row"><span aria-hidden="true">{tool === "file-hashes" ? "Checksum" : "Save as"}</span><ChoiceSelect label={tool === "file-hashes" ? "Checksum" : "Save as"} bind:value={to} onchange={() => (toTouched = true)} options={targets.map((f) => ({ value: f, label: formatLabel(f) }))} /></div>
@@ -1885,38 +1896,40 @@
             </Advanced>
           {/if}
         </fieldset>
-        {#if saved}
-          <div class="pdf-saved" bind:this={savedCard}>
-            <strong>{saved.outputs.length === 1 ? saved.outputs[0].name : `${saved.outputs.length} results`}</strong>
-            <p>{formatBytes(saved.outputs.reduce((s, o) => s + o.bytes, 0))}{saved.outputs.some((o) => o.directory) ? " · folder" : ""}{sizeChange ? ` · ${sizeChange}` : ""}</p>
-            {#if resultMedia}
-              {#key resultMedia.id}
-                <MediaPreview id={resultMedia.id} name={resultMedia.name} video={resultMedia.video} picture={resultMedia.picture} mode="result" {active} />
-              {/key}
-            {/if}
-            {#if resultDocument?.format}
-              {#key resultDocument.id}<DocumentPreview id={resultDocument.id} name={resultDocument.name} format={resultDocument.format} />{/key}
-            {:else if resultText}<TextPreview id={resultText.id} name={resultText.name} />{/if}
-            {#each saved.notices as notice}<p class="help">{notice}</p>{/each}
-            {#if saved.preview?.length && (tool === "duplicates" || tool === "archive-test")}
-              <ul class="files-results duplicates-list">{#each saved.preview.slice(0, 100) as [file, note]}<li><span>{file}</span><small>{note}</small></li>{/each}</ul>
-            {/if}
-            {#if saved.outputs.length === 1}
-              <button onclick={() => access("open_result", saved!.outputs[0].id)}>{saved.outputs[0].directory ? "Open folder" : "Open"}</button>
-              <button onclick={() => access("reveal_result", saved!.outputs[0].id)}>Show in folder</button>
-            {:else}
-              <ul class="files-results">
-                {#each saved.outputs.slice(0, 50) as output (output.id)}
-                  <li><span title={output.name}>{output.name}</span><button onclick={() => access("open_result", output.id)}>Open</button><button onclick={() => access("reveal_result", output.id)}>Show</button></li>
-                {/each}
-              </ul>
-              {#if saved.outputs.length > 50}<p class="help">And {saved.outputs.length - 50} more, saved in the same place.</p>{/if}
-            {/if}
           </div>
-        {/if}
-      </section>
+          {#if saved}
+            <div bind:this={savedCard}>
+              <ResultView
+                outputs={saved.outputs}
+                size={`${formatBytes(saved.outputs.reduce((s, o) => s + o.bytes, 0))}${saved.outputs.some((o) => o.directory) ? " · folder" : ""}`}
+                change={sizeChange ?? ""}
+                notices={saved.notices}
+                onopen={(id) => access("open_result", id)}
+                onreveal={(id) => access("reveal_result", id)}
+                onagain={() => (saved = null)}
+              >
+                {#snippet preview()}
+                  {#if resultMedia}
+                    {#key resultMedia.id}
+                      <MediaPreview id={resultMedia.id} name={resultMedia.name} video={resultMedia.video} picture={resultMedia.picture} mode="result" {active} />
+                    {/key}
+                  {/if}
+                  {#if resultDocument?.format}
+                    {#key resultDocument.id}<DocumentPreview id={resultDocument.id} name={resultDocument.name} format={resultDocument.format} />{/key}
+                  {:else if resultText}<TextPreview id={resultText.id} name={resultText.name} />{/if}
+                  {#if saved?.preview?.length && (tool === "duplicates" || tool === "archive-test")}
+                    <ul class="files-results duplicates-list">{#each saved.preview.slice(0, 100) as [file, note]}<li><span>{file}</span><small>{note}</small></li>{/each}</ul>
+                  {/if}
+                {/snippet}
+              </ResultView>
+            </div>
+          {/if}
+        </SettingsPanel>
+      {/snippet}
+      {#snippet wsFooter()}
       <ToolActionBar primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={files.length} outputSummary={to ? formatLabel(to) : ""} {status} problem={files.length ? problem : ""} progress={completed} progressMax={busy && total > 1 ? total : 0} progressLabel={stage === "encoding" && previewKinds.includes(tool) && total === 1000 ? `${Math.floor(completed / 10)}%` : ""} onprimary={confirmRun} oncancel={cancel} />
-    </div>
+      {/snippet}
+    </ToolWorkspace>
   {/if}
 {/if}
 <p class="pdf-status sr-only" role="status" aria-live="polite">{status}</p>
@@ -1935,7 +1948,6 @@
   .file-chip { display: flex; gap: 8px; align-items: center; min-width: 0; max-width: 44%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; font-size: var(--t-sm); }
   .file-chip b { flex: none; color: var(--accent); font-size: var(--t-xs); }
   .file-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .file-chip small, .files-more { flex: none; color: var(--muted); white-space: nowrap; font-size: var(--t-xs); }
   .files-preview { grid-column: 1; min-width: 0; }
   .pdf-settings { grid-column: 2; min-width: 0; }
   .pdf-tools.files-tools:not(.with-preview) .pdf-settings { grid-column: 1 / -1; justify-self: center; width: min(100%, 720px); }

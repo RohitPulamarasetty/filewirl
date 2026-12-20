@@ -4265,7 +4265,7 @@ body.panel-resizing * {
   color: var(--danger, #c0392b);
 }
 .slider-field.disabled {
-  opacity: 0.55;
+  opacity: 0.64;
 }
 
 /* Page editor: sign, fill, redact, watermark, resize, header and footer */

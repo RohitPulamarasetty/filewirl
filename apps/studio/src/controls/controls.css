@@ -23,7 +23,7 @@
 .studio .field-control { min-width: 0; max-width: 100%; }
 .studio .field-help { margin: 0; font-size: var(--t-xs); line-height: 1.45; color: var(--muted); }
 .studio .field-error { margin: 0; font-size: var(--t-xs); line-height: 1.45; color: var(--fw-danger, #c0392b); }
-.studio .field.disabled :is(.field-label, .field-control) { opacity: 0.55; }
+.studio .field.disabled :is(.field-label, .field-control) { opacity: 0.64; }
 .studio [aria-invalid="true"]:is(input, textarea) { border-color: var(--fw-danger, #c0392b); }
 
 .studio .field-reset {
@@ -134,7 +134,7 @@
 .studio .range-track input[type="range"]::-moz-range-progress { background: transparent; }
 .studio .range-track input[type="range"]::-webkit-slider-thumb { pointer-events: auto; }
 .studio .range-track input[type="range"]::-moz-range-thumb { pointer-events: auto; }
-.studio .range-field.disabled { opacity: 0.55; }
+.studio .range-field.disabled { opacity: 0.64; }
 .studio .range-values { display: flex; justify-content: space-between; font-size: var(--t-xs); font-variant-numeric: tabular-nums; color: var(--muted); }
 
 /* Narrow panels: boxes shrink with their column instead of spilling out. */

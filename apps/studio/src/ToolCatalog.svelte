@@ -157,6 +157,12 @@
       .slice(0, 5),
   );
   const toggle = toggleFavourite;
+  /** Grid or list; the choice is remembered on this computer. */
+  let view = $state<"grid" | "list">((() => { try { return localStorage.getItem("filewirl-catalog-view") === "list" ? "list" : "grid"; } catch { return "grid"; } })());
+  function setView(next: "grid" | "list") {
+    view = next;
+    try { localStorage.setItem("filewirl-catalog-view", next); } catch {}
+  }
   function select(id: string, params?: SearchParams) {
     if (disabled) return;
     noteUse(id);
@@ -186,6 +192,14 @@
         label: v,
       }))}
     />
+    <div class="view-toggle" role="group" aria-label="Layout">
+      <button aria-label="Grid view" title="Grid view" aria-pressed={view === "grid"} onclick={() => setView("grid")}>
+        <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1.2" /><rect x="9" y="2" width="5" height="5" rx="1.2" /><rect x="2" y="9" width="5" height="5" rx="1.2" /><rect x="9" y="9" width="5" height="5" rx="1.2" /></svg>
+      </button>
+      <button aria-label="List view" title="List view" aria-pressed={view === "list"} onclick={() => setView("list")}>
+        <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" /></svg>
+      </button>
+    </div>
   </div>
   <div class="catalog-groups" aria-label={layout === "all" ? "File types" : "Tool categories"}>
     {#each groups as value}<button
@@ -212,7 +226,7 @@
             Open {section.name}<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h9m-3.5-3.5L12.5 8 9 11.5" /></svg>
           </button>{/if}
       </header>{/if}
-    <div class="catalog-grid">
+    <div class="catalog-grid" class:list={view === "list"}>
       {#each section.tools as tool (tool.id)}<article class="catalog-tool" style={`--op:${operationHue[tool.icon] ?? "var(--accent)"}`}>
           <button
             class="catalog-open"

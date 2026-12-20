@@ -1,0 +1,73 @@
+<script lang="ts">
+  /*
+   * The one tool-workspace layout. Every tool family composes it:
+   *
+   *   header   tool identity and tool-level actions
+   *   notices  errors and set-aside files (optional)
+   *   tray     collapsible file tray
+   *   stage    preview / editor surface (optional; tools without one centre the settings)
+   *   settings contextual settings, or the result after a run
+   *   footer   persistent output summary and primary action
+   *
+   * Wide windows: stage and settings side by side, settings collapsible so the
+   * preview can take the full width. Narrow windows: settings become a drawer.
+   */
+  import type { Snippet } from "svelte";
+  let {
+    wsHeader: header,
+    wsNotices: notices,
+    wsTray: tray,
+    wsStage: stage,
+    wsSettings: settings,
+    wsFooter: footer,
+    hasStage = true,
+    hovering = false,
+    hoverCount = 0,
+    settingsTitle = "Settings",
+  }: {
+    wsHeader: Snippet;
+    wsNotices?: Snippet;
+    wsTray?: Snippet;
+    wsStage?: Snippet;
+    wsSettings: Snippet;
+    wsFooter: Snippet;
+    hasStage?: boolean;
+    hovering?: boolean;
+    hoverCount?: number;
+    settingsTitle?: string;
+  } = $props();
+  let hidden = $state(false);
+  let drawer = $state(false);
+  const showStage = $derived(hasStage && !!stage);
+  function closeOnEscape(e: KeyboardEvent) { if (e.key === "Escape" && drawer) { drawer = false; } }
+</script>
+
+<svelte:window onkeydown={closeOnEscape} />
+
+<div class="tw" class:solo={!showStage} class:settings-hidden={hidden && showStage} class:hovering>
+  {@render header()}
+  {#if notices}<div class="tw-notices">{@render notices()}</div>{/if}
+  {#if tray}{@render tray()}{/if}
+  <div class="tw-body">
+    {#if showStage}
+      <div class="tw-stage">
+        {@render stage!()}
+        <button class="tw-settings-open" onclick={() => (drawer = true)} aria-haspopup="dialog">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 6h8M15 6h2M3 14h2M9 14h8" /><circle cx="13" cy="6" r="2" /><circle cx="7" cy="14" r="2" /></svg>{settingsTitle}
+        </button>
+      </div>
+    {/if}
+    {#if drawer}<button class="tw-scrim" aria-label={`Close ${settingsTitle.toLowerCase()}`} tabindex="-1" onclick={() => (drawer = false)}></button>{/if}
+    <aside class="tw-settings" class:open={drawer} aria-label={settingsTitle}>
+      {#if showStage}
+        <button class="tw-edge" onclick={() => (hidden = !hidden)} aria-expanded={!hidden} aria-label={hidden ? "Show settings" : "Hide settings"} title={hidden ? "Show settings" : "Hide settings"}>
+          <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={hidden ? "M7.5 2.5 4 6l3.5 3.5" : "M4.5 2.5 8 6l-3.5 3.5"} /></svg>
+        </button>
+        <button class="tw-drawer-close" onclick={() => (drawer = false)} aria-label="Close settings">×</button>
+      {/if}
+      {@render settings()}
+    </aside>
+  </div>
+  {@render footer()}
+  {#if hovering}<div class="tw-veil" aria-hidden="true"><span>Drop to add {hoverCount > 1 ? `${hoverCount} files` : "the file"}</span></div>{/if}
+</div>

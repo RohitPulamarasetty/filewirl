@@ -1,5 +1,6 @@
 <script lang="ts">
   import PanelHead from "./PanelHead.svelte";
+  import FileManager, { type ManagerItem } from "./FileManager.svelte";
   import { intoView } from "./intoView";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
@@ -682,6 +683,22 @@
   function resetBoard() {
     setView(mode === "pdf-organize" ? documents.flatMap(pagesOf) : current ? pagesOf(current) : [], "Pages reset to the original order.", [], "");
   }
+  const managerItems = $derived<ManagerItem[]>((mode === "pdf-merge" ? mergeOrder.map((id) => documents.find((d) => d.id === id)).filter((d) => !!d) : documents).map((doc) => ({
+    id: doc.id,
+    name: doc.name,
+    kind: "PDF",
+    meta: `${plural(doc.info.pages, "page")} · ${formatBytes(doc.info.bytes)}${doc.info.protected ? " · Unlocked" : ""}`,
+  })));
+  async function removeMany(ids: string[]) { for (const id of ids) await remove(id); }
+  function moveDocumentTo(id: string, to: number) {
+    const list = [...mergeOrder];
+    const from = list.indexOf(id);
+    if (from < 0 || to < 0 || to >= list.length || from === to) return;
+    list.splice(to, 0, ...list.splice(from, 1));
+    mergeOrder = list;
+    saved = null;
+    status = `${docName(id)} is now file ${to + 1}.`;
+  }
   function moveDocument(id: string, offset: number) {
     const list = [...mergeOrder];
     const from = list.indexOf(id);
@@ -1203,40 +1220,31 @@
       <button class="pdf-files-toggle files-toggle" aria-expanded={filesOpen} aria-controls="pdf-files-panel" aria-label={filesOpen ? "Close files" : `Files (${documents.length})`} onclick={() => (filesOpen = !filesOpen)}>
         <span>Files</span><strong>{documents.length}</strong><svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="chev" class:open={filesOpen}><path d="M3 4.5l3 3 3-3"/></svg>
       </button>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex: the strip scrolls sideways, so it needs a keyboard stop -->
       <div class="files-compact" role="group" tabindex="0" aria-label="Current PDFs">
         {#each documents as doc (doc.id)}
           <span class="file-chip" class:active={doc.id === current?.id} title={doc.name}><b class="fmt-tile">PDF</b><span class="tray-name"><strong>{doc.name}</strong><small>{plural(doc.info.pages, "page")} · {formatBytes(doc.info.bytes)}</small></span></span>
         {/each}
       </div>
       <div class="files-dock-actions">
-        <button type="button" class="tray-icon" onclick={() => choose(true)} disabled={busy || choosing} aria-label={choosing ? "Opening chooser…" : "Add PDFs"} title="Add PDFs"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
+        <button type="button" class="tray-icon tray-add" onclick={() => choose(true)} disabled={busy || choosing} aria-label={choosing ? "Opening chooser…" : "Add PDFs"} title="Add PDFs"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg><span>Add PDFs</span></button>
         <button type="button" class="tray-icon" onclick={clearAll} onblur={() => (confirmClear = false)} disabled={busy || choosing} aria-label={confirmClear ? "Discard and clear" : "Clear all PDFs"} title={confirmClear ? "Discard and clear" : "Clear all"} class:confirm={confirmClear}><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8h5l.5-8"/></svg></button>
       </div>
     </div>
     <section id="pdf-files-panel" class="pdf-documents" aria-label="Chosen PDFs" hidden={!filesOpen}>
       <div class="section-title">{single ? "PDF" : `PDFs · ${documents.length}`}</div>
       {#if mode === "pdf-merge"}<p class="help">Combined from top to bottom.</p>{/if}
-      <ul>
-        {#each mode === "pdf-merge" ? mergeOrder.map((id) => documents.find((d) => d.id === id)).filter((d) => !!d) : documents as doc, i (doc.id)}
-          <li class="pdf-document" class:current={single && doc.id === current?.id} style:--doc={hue(doc.id)}>
-            {#if single && documents.length > 1}
-              <button class="pdf-document-pick" aria-pressed={doc.id === current?.id} onclick={() => (activeId = doc.id)} disabled={busy}>
-                <span class="pdf-document-name" title={doc.name}>{doc.name}</span>
-              </button>
-            {:else}<span class="pdf-document-name" title={doc.name}>{doc.name}</span>{/if}
-            <small>
-              {plural(doc.info.pages, "page")} · {formatBytes(doc.info.bytes)}{#if doc.info.protected} · <span class="pdf-badge">Unlocked</span>{/if}
-            </small>
-            <div class="pdf-document-actions">
-              {#if mode === "pdf-merge"}
-                <button aria-label={`Move ${doc.name} earlier`} title="Move earlier" disabled={busy || i === 0} onclick={() => moveDocument(doc.id, -1)}>↑</button>
-                <button aria-label={`Move ${doc.name} later`} title="Move later" disabled={busy || i === mergeOrder.length - 1} onclick={() => moveDocument(doc.id, 1)}>↓</button>
-              {/if}
-              <button aria-label={`Remove ${doc.name}`} title="Remove from this task" disabled={busy || choosing} onclick={() => remove(doc.id)}>×</button>
-            </div>
-          </li>
-        {/each}
-      </ul>
+      {#if filesOpen}
+        <FileManager
+          items={managerItems}
+          activeId={single ? current?.id : ""}
+          ordered={mode === "pdf-merge"}
+          busy={busy || choosing}
+          onactivate={(id) => { if (single) activeId = id; }}
+          onmove={moveDocumentTo}
+          onremove={removeMany}
+        />
+      {/if}
       {#if current && single}
         <dl class="pdf-facts">
           <div><dt>Page size</dt><dd>{paperName(current.info.sizes[0][0], current.info.sizes[0][1])}</dd></div>
@@ -1673,7 +1681,6 @@
     border-bottom: 1px solid var(--hairline);
     background: var(--fw-sidebar, var(--hover));
   }
-  .pdf-tools .pdf-documents ul { grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); }
   .pdf-tools .pdf-board { min-width: 0; }
   .pdf-tools .pdf-settings { min-width: 0; border-left: 1px solid var(--hairline); }
   .pdf-action-area { position: sticky; bottom: 0; z-index: 6; min-width: 0; }
@@ -1863,6 +1870,10 @@
       height: 100dvh;
       overflow: hidden;
     }
+    :global(main:has(.pdf-tool-view[data-board="true"] .fm)) {
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
     :global(main > div:has(> div > .pdf-tool-view[data-board="true"])),
     :global(main > div > div:has(> .pdf-tool-view[data-board="true"])),
     .pdf-tool-view[data-board="true"] {
@@ -1878,6 +1889,9 @@
       flex: 1;
       min-height: 0;
     }
+    /* An open file manager takes room from the board; the board keeps a usable height and the page scrolls instead. */
+    .pdf-tool-view[data-board="true"] > .page-workspace:has(:global(.fm)) { min-height: auto; }
+    .pdf-tool-view[data-board="true"] > .page-workspace:has(:global(.fm)) .pdf-board { min-height: 400px; }
     .page-workspace .pdf-settings:not([hidden]) {
       display: flex;
       flex-direction: column;
