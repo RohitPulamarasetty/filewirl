@@ -1950,6 +1950,7 @@
     :global(.files-tools.with-preview > section) { max-height: none; }
     :global(.files-tools > section) { overflow: auto; overscroll-behavior: contain; }
     .pdf-tools.files-tools { padding-bottom: 0; gap: 16px; }
+    .set-aside { margin-inline: 24px; }
     /* The loaded files read as one slim row: label, a few files, then the actions. */
     :global(.files-list:not(.expanded)) { display: flex; align-items: center; gap: 12px; padding: 8px 14px; }
     :global(.files-list:not(.expanded) .files-dock-head) { display: contents; }
