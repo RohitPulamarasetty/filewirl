@@ -685,7 +685,9 @@ pub fn media_codecs(engine: Option<&Path>) -> Vec<CodecSupport> {
             match id {
                 "aac" => {
                     decode.push("macOS (afconvert)".into());
-                    encode.push("macOS (afconvert)".into());
+                    if super::media::system_audio_encoder_available("aac") {
+                        encode.push("macOS (afconvert)".into());
+                    }
                 }
                 _ => {
                     decode.push("macOS (AVFoundation), in Convert video only".into());

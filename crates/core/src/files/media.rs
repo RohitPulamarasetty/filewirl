@@ -49,6 +49,57 @@ pub fn system_media_available() -> bool {
         && Path::new("/usr/bin/avconvert").exists()
 }
 
+/// Recent macOS installations can include afconvert while omitting its AAC
+/// and ALAC encoders. Check the actual encoder before advertising a route.
+pub(crate) fn system_audio_encoder_available(to: &str) -> bool {
+    use std::sync::OnceLock;
+    static AAC: OnceLock<bool> = OnceLock::new();
+    static ALAC: OnceLock<bool> = OnceLock::new();
+    let probe = || {
+        if !system_media_available() {
+            return false;
+        }
+        let Ok(dir) = tempfile::tempdir() else {
+            return false;
+        };
+        let input = dir.path().join("probe.wav");
+        let output = dir.path().join("probe.m4a");
+        // A tenth of a second of silent PCM, long enough for encoders that
+        // reject empty or single-frame recordings.
+        let mut wav = b"RIFF".to_vec();
+        wav.extend_from_slice(&8_856u32.to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&44_100u32.to_le_bytes());
+        wav.extend_from_slice(&88_200u32.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&8_820u32.to_le_bytes());
+        wav.resize(wav.len() + 8_820, 0);
+        if std::fs::write(&input, wav).is_err() {
+            return false;
+        }
+        Command::new("/usr/bin/afconvert")
+            .args(["-f", "m4af", "-d", to])
+            .arg(&input)
+            .arg(&output)
+            .output()
+            .is_ok_and(|result| {
+                result.status.success()
+                    && output.metadata().is_ok_and(|file| file.len() > 0)
+                    && open_audio(&output).is_ok()
+            })
+    };
+    match to {
+        "aac" => *AAC.get_or_init(probe),
+        "alac" => *ALAC.get_or_init(probe),
+        _ => system_media_available(),
+    }
+}
+
 /// Filewirl's own media engine (a minimal LGPL FFmpeg build), shipped beside
 /// this program. Nothing on PATH is ever used.
 pub fn media_engine() -> Option<PathBuf> {
@@ -120,12 +171,12 @@ pub fn audio_outputs_with(engine: Option<&Path>) -> Vec<&'static str> {
             "mp3" => has("libmp3lame"),
             "opus" => has("libopus"),
             "m4a" | "aac" => {
-                system
+                system_audio_encoder_available("aac")
                     || super::system_video::pick_aac(&encoders).is_some()
                     || super::system_video::system_ffmpeg()
                         .is_some_and(|f| super::system_video::pick_aac(&f.encoders()).is_some())
             }
-            "alac" => system || has("alac"),
+            "alac" => system_audio_encoder_available("alac") || has("alac"),
             "aiff" => system || has("pcm_s16be"),
             _ => system,
         })
@@ -137,20 +188,22 @@ pub fn audio_outputs_with(engine: Option<&Path>) -> Vec<&'static str> {
 /// AAC encoder. The second value names the AAC encoder to use.
 fn audio_encoder(to: &str) -> Result<(PathBuf, Option<&'static str>), Error> {
     use super::system_video::{pick_aac, system_ffmpeg};
-    let engine = media_engine().ok_or_else(|| {
-        Error::CodecUnavailable("Filewirl's media engine isn't installed.".into())
-    })?;
     if !matches!(to, "m4a" | "aac") {
+        let engine = media_engine().ok_or_else(|| {
+            Error::CodecUnavailable("Filewirl's media engine isn't installed.".into())
+        })?;
         return Ok((engine, None));
     }
-    if let Some(name) = pick_aac(&engine_encoders(&engine)) {
-        return Ok((engine, Some(name)));
+    if let Some(engine) = media_engine() {
+        if let Some(name) = pick_aac(&engine_encoders(&engine)) {
+            return Ok((engine, Some(name)));
+        }
     }
     system_ffmpeg()
         .and_then(|f| pick_aac(&f.encoders()).map(|name| (f.path.clone(), Some(name))))
         .ok_or_else(|| {
             Error::CodecUnavailable(
-                "Saving AAC needs an AAC encoder, and this computer has none Filewirl can use. macOS has one built in; elsewhere, installing FFmpeg adds it.".into(),
+                "Saving AAC needs an AAC encoder, and this computer has none Filewirl can use. Installing FFmpeg with AAC encoding can add it.".into(),
             )
         })
 }
@@ -1214,7 +1267,11 @@ fn encode_audio(
         }
     }
     // macOS keeps using its own encoders; the engine fills the gaps.
-    if !system_media_available() || matches!(to, "mp3" | "opus") {
+    if !system_media_available()
+        || (matches!(to, "m4a" | "aac") && !system_audio_encoder_available("aac"))
+        || (to == "alac" && !system_audio_encoder_available("alac"))
+        || matches!(to, "mp3" | "opus")
+    {
         let mut staged = ctx.stage(input)?;
         let extension = extension_for(to);
         // The staged name has no extension, so name the container explicitly.
@@ -2245,7 +2302,7 @@ mod tests {
     }
     #[test]
     fn saves_m4a_from_a_low_rate_recording() {
-        if !system_media_available() {
+        if !system_audio_encoder_available("aac") {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
@@ -2261,7 +2318,7 @@ mod tests {
     fn m4a_keeps_the_sample_rate_at_low_bitrates() {
         // Apple's encoder, left alone, wrote 64 kbps stereo at 32 kHz and
         // 32 kbps at 12 kHz, with no word to the person.
-        if !system_media_available() {
+        if !system_audio_encoder_available("aac") {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
@@ -2289,7 +2346,7 @@ mod tests {
     }
     #[test]
     fn aac_above_48_khz_says_it_was_lowered() {
-        if !system_media_available() {
+        if !system_audio_encoder_available("aac") {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
@@ -2315,7 +2372,7 @@ mod tests {
     fn m4a_decodes_without_the_encoders_priming_and_padding() {
         // afconvert's file starts with 2,112 frames of priming and ends with
         // padding; its iTunSMPB tag says how long the recording really is.
-        if !system_media_available() {
+        if !system_audio_encoder_available("aac") {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
@@ -3096,6 +3153,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let src = tone(dir.path(), "tone.wav", 44_100, 2, 1.0);
         for to in ["m4a", "alac", "aiff", "caf", "aac"] {
+            if matches!(to, "m4a" | "aac" | "alac")
+                && !system_audio_encoder_available(if to == "alac" { "alac" } else { "aac" })
+            {
+                continue;
+            }
             let done = run(&request(
                 "audio-convert",
                 vec![src.clone()],
@@ -3119,6 +3181,24 @@ mod tests {
                 0.01
             };
             assert!((seconds - 1.0).abs() < slack, "{to} {seconds}");
+        }
+    }
+
+    #[test]
+    fn advertised_system_audio_formats_have_working_encoders() {
+        if !system_media_available() {
+            return;
+        }
+        let outputs = available_audio_outputs();
+        for (format, encoder) in [("m4a", "aac"), ("aac", "aac"), ("alac", "alac")] {
+            if outputs.contains(&format) {
+                assert!(
+                    system_audio_encoder_available(encoder) || audio_encoder(format).is_ok(),
+                    "{format}"
+                );
+            } else {
+                assert!(!system_audio_encoder_available(encoder), "{format}");
+            }
         }
     }
 }

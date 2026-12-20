@@ -6,7 +6,7 @@
 //! then committed without replacing any existing file. Protected documents
 //! open only with a password the user supplies; their outputs are written
 //! without protection unless new protection is requested.
-use crate::{Cancellation, Error, codec, naming, output};
+use crate::{Cancellation, Error, codec, naming, output, pdf_page_labels};
 use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId, SaveOptions, dictionary};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -255,6 +255,9 @@ pub struct PdfDocumentInfo {
     /// Pages with links or other annotations.
     #[serde(default)]
     pub links: bool,
+    /// Explicit PDF navigation labels by source page, empty for ordinary numbering.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<Option<String>>,
     /// Visible `[width, height, rotate]` per page, in points before rotation.
     pub sizes: Vec<(f32, f32, u16)>,
 }
@@ -542,6 +545,7 @@ fn describe(source: &Source) -> PdfDocumentInfo {
             .pages
             .iter()
             .any(|&id| doc.get_dictionary(id).is_ok_and(|page| page.has(b"Annots"))),
+        labels: pdf_page_labels::display(doc, source.pages.len()),
         sizes,
     }
 }
@@ -874,6 +878,7 @@ fn validate_metadata(edit: &PdfMetadataEdit) -> Result<(), Error> {
 /// Builds a document from scratch out of the picked pages.
 fn assemble(
     sources: &[Source],
+    labels: &[pdf_page_labels::Labels<'_>],
     picks: &[Pick],
     options: &PdfWriteOptions,
     cancel: &Cancellation,
@@ -975,7 +980,7 @@ fn assemble(
             }
         })
         .collect();
-    let notes = crate::pdf_carry::carry(
+    let mut notes = crate::pdf_carry::carry(
         &mut dest,
         &mut parts,
         &crate::pdf_carry::Choices {
@@ -983,7 +988,20 @@ fn assemble(
             bookmark_per_file: options.bookmark_per_file,
         },
     );
+    carry_labels(&mut dest, labels, picks, &mut notes)?;
     Ok((dest, notes))
+}
+
+fn carry_labels(
+    dest: &mut Document,
+    labels: &[pdf_page_labels::Labels<'_>],
+    picks: &[Pick],
+    notes: &mut Vec<String>,
+) -> Result<(), Error> {
+    if pdf_page_labels::carry(dest, labels, picks).map_err(|_| Error::InvalidOutput)? {
+        notes.push("Some PDF page labels could not be read.".into());
+    }
+    Ok(())
 }
 
 /// Reorders, rotates or keeps every page of one document in its own file, so
@@ -1352,13 +1370,24 @@ fn organize(
         })
     };
     stage("assembling");
+    let labels: Vec<_> = sources
+        .iter()
+        .map(|source| pdf_page_labels::Labels::read(&source.doc, source.pages.len()))
+        .collect();
     let (doc, notes) = if is_whole_document(&sources, &picks) {
-        (
-            rearrange(&sources[picks[0].0], &picks, &request.options)?,
-            Vec::new(),
-        )
+        let mut doc = rearrange(&sources[picks[0].0], &picks, &request.options)?;
+        let mut notes = Vec::new();
+        if picks
+            .iter()
+            .enumerate()
+            .any(|(position, pick)| position != pick.1)
+        {
+            carry_labels(&mut doc, &labels, &picks, &mut notes)?;
+            doc.prune_objects();
+        }
+        (doc, notes)
     } else {
-        assemble(&sources, &picks, &request.options, cancel)?
+        assemble(&sources, &labels, &picks, &request.options, cancel)?
     };
     cancel.check()?;
     stage("compressing");
@@ -1394,6 +1423,10 @@ fn split(
         .ok_or_else(|| options_error("Choose how to split the PDF."))?;
     let sources = load_all(request, cancel, progress)?;
     let source = &sources[0];
+    let labels = [pdf_page_labels::Labels::read(
+        &source.doc,
+        source.pages.len(),
+    )];
     let parts = split_parts(split, source.pages.len())?;
     let directory = output_directory(request, &source.path)?;
     let stem = output_stem(&request.options, &source.path, "")?;
@@ -1403,7 +1436,7 @@ fn split(
     let notes = std::cell::RefCell::new(BTreeSet::new());
     let build = |&(first, last): &(usize, usize)| -> Result<(Vec<u8>, usize), Error> {
         let picks: Vec<Pick> = (first..=last).map(|page| (0, page, 0)).collect();
-        let (doc, dropped) = assemble(&sources, &picks, &request.options, cancel)?;
+        let (doc, dropped) = assemble(&sources, &labels, &picks, &request.options, cancel)?;
         notes.borrow_mut().extend(dropped);
         let (bytes, recompressed) = save(doc, &request.options, cancel)?;
         images.set(images.get() + recompressed);

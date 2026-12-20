@@ -809,7 +809,6 @@ pub(crate) fn carry(dest: &mut Document, parts: &mut [Part], choices: &Choices) 
                 !names.is_empty(),
                 "named destinations used from outside the file",
             ),
-            (catalog.has(b"PageLabels"), "page labels"),
         ] {
             if present {
                 notes.insert(what.into());

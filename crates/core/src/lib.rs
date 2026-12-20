@@ -35,6 +35,7 @@ mod pdf_carry;
 mod pdf_edit;
 mod pdf_header;
 mod pdf_images;
+mod pdf_page_labels;
 mod pdf_render;
 pub mod pdf_stamp;
 mod pdf_tools;

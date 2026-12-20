@@ -261,7 +261,7 @@ fn a_bitrate_the_encoder_lowers_is_reported() {
         ..to(format)
     };
     // Studio's default quality must still save a voice recording as M4A.
-    if system_media_available() {
+    if system_media_available() && super::media::system_audio_encoder_available("aac") {
         let done = run(&request("audio-convert", vec![src.clone()], high("m4a"))).unwrap();
         assert!(done.outputs[0].bytes < 256_000 * 2 / 8);
         assert!(done.notices.iter().any(|n| n.contains("256 kbps")));
