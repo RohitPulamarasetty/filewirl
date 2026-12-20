@@ -1,6 +1,7 @@
 <script lang="ts">
   import { intoView } from "./intoView";
   import ToolActionBar from "./ToolActionBar.svelte";
+  import DropStart from "./DropStart.svelte";
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   let { busy = $bindable(false), smoke = false } = $props<{
@@ -150,22 +151,17 @@
     <h1 tabindex="-1">Verify a file</h1>
     <p>Calculate a checksum. Compare it with a trusted source.</p>
   </div>
-  <button class="choose" onclick={choose} disabled={busy || choosing}>
+  {#if files.length}<button class="choose" onclick={choose} disabled={busy || choosing}>
     {choosing ? "Opening chooser…" : "+ Choose files"}
-  </button>
+  </button>{/if}
 </section>
 {#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
+{#if !files.length}
+  <DropStart icon="checksum" title="Drop files here" label="Choose files to verify" text="or choose from your computer. A checksum proves a file is exactly the one you expect." note="Any file type · up to 100 at a time">
+    {#snippet actions()}<button class="choose" onclick={choose} disabled={choosing}>{choosing ? "Opening chooser…" : "Choose files"}</button>{/snippet}
+  </DropStart>
+{:else}
 <section class="checksum-workspace" aria-label="SHA-256 workspace">
-  <div class="checksum-intro">
-    <span class="hash-mark" aria-hidden="true">#</span>
-    <div>
-      <h2>A fingerprint for any file.</h2>
-      <p>
-        Images, documents, videos, archives — the same file produces the same
-        checksum. Calculation stays offline and leaves the file untouched.
-      </p>
-    </div>
-  </div>
   {#if files.length}
     <div class="section-title">
       <span>SELECTED FILES · {files.length}</span><button
@@ -201,17 +197,6 @@
             </label>{/if}
         </article>
       {/each}
-    </div>
-  {:else}
-    <div class="checksum-empty">
-      <h2>Start with a file.</h2>
-      <p>
-        Choose one file or a batch of up to 100. No file-size limit imposed by
-        the checksum tool.
-      </p>
-      <button class="choose" onclick={choose} disabled={choosing}>
-        Choose files
-      </button>
     </div>
   {/if}
   {#each failures as failure}<p class="error" role="alert">
@@ -249,4 +234,5 @@
       Select a checksum to copy it with ⌘C or Ctrl+C.
     </p>{/if}
 </section>
-<ToolActionBar primaryLabel="Calculate SHA-256" primaryDisabled={!files.length || choosing} {busy} count={files.length} outputSummary="SHA-256 · No file changes" {status} problem={error} progress={percent} progressMax={100} progressLabel="Checksum progress" onprimary={run} oncancel={cancel} />
+{/if}
+{#if files.length}<ToolActionBar primaryLabel="Calculate SHA-256" primaryDisabled={!files.length || choosing} {busy} count={files.length} outputSummary="SHA-256 · No file changes" {status} problem={error} progress={percent} progressMax={100} progressLabel="Checksum progress" onprimary={run} oncancel={cancel} />{/if}
