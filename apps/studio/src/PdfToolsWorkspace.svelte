@@ -1845,6 +1845,16 @@
     overflow-wrap: anywhere;
   }
 
+  /* Short documents lists still seat the action bar at the window's bottom edge; long ones scroll and the bar sticks. */
+  :global(main > div:has(> div > .pdf-tool-view)),
+  :global(main > div > div:has(> .pdf-tool-view)),
+  .pdf-tool-view {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+  .pdf-tool-view > .pdf-tools { flex: 1; }
+
   @media (min-height: 610px) and (min-width: 761px) {
     :global(main:has(.pdf-tool-view[data-board="true"])) {
       height: 100dvh;

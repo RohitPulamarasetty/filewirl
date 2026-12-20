@@ -548,6 +548,9 @@ try {
         .getByRole("button", { name: "Choose images", exact: true })
         .click();
       await page.locator(".image-stage img").waitFor();
+      // A short batch starts as the compact strip; the full list opens on request.
+      assert.equal(await page.locator('.file-list .file-item').first().isVisible(), false, "a short batch starts compact");
+      await page.locator("button.image-file-context-toggle").click();
       // Filmstrips deliberately load thumbnails only when they enter the viewport.
       await page.locator('.file-list .file-item').last().scrollIntoViewIfNeeded();
       await page.locator('.file-list .file-item').first().scrollIntoViewIfNeeded();
@@ -2309,6 +2312,7 @@ try {
       const settingsToggle = page.getByRole('button', { name: 'Hide settings', exact: true });
       await settingsToggle.click();
       assert(!(await page.getByRole('region', { name: 'Image settings', exact: true }).isVisible()));
+      if (!(await page.getByRole('region', { name: 'Selected images', exact: true }).isVisible())) await page.locator('button.image-file-context-toggle').click();
       assert(await page.getByRole('region', { name: 'Selected images', exact: true }).isVisible());
       await page.getByRole('button', { name: 'Show settings', exact: true }).click();
       assert.equal(await page.getByRole('textbox', { name: 'Watermark text', exact: true }).inputValue(), 'Keep my settings');
@@ -2419,7 +2423,7 @@ try {
         const run = page.getByRole("button", { name: "Export image", exact: true });
         assert(await run.isDisabled(), "Redaction needs at least one area");
         await page.getByText("Draw at least one area to continue.", { exact: true }).waitFor();
-        await overlay.scrollIntoViewIfNeeded();
+        await overlay.evaluate((el) => el.scrollIntoView({ block: "center" })); // centred, clear of the sticky action bar
         const screen = (x, y) => overlay.evaluate((svg, [x, y]) => {
           const q = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM());
           return { x: q.x, y: q.y };
@@ -2427,7 +2431,11 @@ try {
         const from = await screen(40, 40), to = await screen(200, 160);
         await page.mouse.move(from.x, from.y);
         await page.mouse.down();
-        await page.mouse.move(to.x, to.y, { steps: 6 });
+        // The preview can shift while the drag starts (status lines appear); aim at the image point, not at a fixed pixel.
+        for (let step = 1; step <= 6; step++) {
+          const now = await screen(40 + (160 * step) / 6, 40 + (120 * step) / 6);
+          await page.mouse.move(now.x, now.y);
+        }
         await page.mouse.up();
         await page.getByText("1 area in this image", { exact: true }).waitFor();
         const drawn = await page.evaluate(() => document.querySelectorAll(".redact-overlay rect[stroke]").length);
@@ -2444,7 +2452,7 @@ try {
         const box = () => page.locator(".redact-overlay rect[stroke]").first().evaluate((r) => [+r.getAttribute("x"), +r.getAttribute("y")]);
         const [startX, startY] = await box();
         assert(Math.abs(startX - 40) <= 4 && Math.abs(startY - 40) <= 4, `${startX},${startY}`);
-        await overlay.scrollIntoViewIfNeeded();
+        await overlay.evaluate((el) => el.scrollIntoView({ block: "center" })); // centred, clear of the sticky action bar
         const inside = await screen(100, 100);
         await page.mouse.click(inside.x, inside.y);
         await page.keyboard.press("ArrowRight");

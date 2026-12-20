@@ -1197,12 +1197,13 @@
   function acceptImages(picked: FileItem[]) {
     if (picked.map((f) => f.id).join() === files.map((f) => f.id).join())
       return;
-    const fromHome=home||allTools;
+    const fromHome=home||allTools, firstFiles=!files.length;
     clearPreviewCache();
     editedPreview = null;
     showingEdit = false;
     files = picked;
-    if (fromHome) filesCollapsed = picked.length <= 2;
+    // A short batch starts as the compact strip; a long one opens the list so order and selection are visible.
+    if (fromHome || firstFiles) filesCollapsed = picked.length <= 4;
     const pickedIds = new Set(picked.map((file) => file.id));
     markedFiles = markedFiles.filter((id) => pickedIds.has(id));
     if (!pickedIds.has(markAnchor)) markAnchor = "";
@@ -2869,6 +2870,7 @@
                 <h2>Files <span>{files.length}</span></h2>
                 <button class="text-link" onclick={() => choose(true)} disabled={busy || choosing}>Add</button>
                 <button class="text-link" onclick={clear} disabled={busy || choosing}>Clear</button>
+                <button class="text-link image-file-collapse" onclick={() => { filesCollapsed = true; }} aria-expanded="true" aria-controls="image-files" disabled={busy || choosing}>Collapse</button>
               </div>
               <div class="file-batch-actions">
                 <button onclick={() => { markedFiles = markedFiles.length === files.length ? [] : files.map((file) => file.id); markAnchor = ""; }} disabled={busy || choosing}>
@@ -2920,9 +2922,9 @@
           </section>
           <PanelHandle label="File panel width" bind:value={fileWidth} min={200} max={360} initial={240} storageKey="filewirl-file-width"/>
           <section class="preview-area" aria-label="Image preview">
-            <div class="image-file-context" aria-label="Loaded images">
-              <button class="image-file-context-toggle" onclick={() => { filesCollapsed = !filesCollapsed; }} aria-expanded={!filesCollapsed} aria-controls="image-files" disabled={busy || choosing}>
-                <span>Files</span><strong>{files.length}</strong><span aria-hidden="true">{filesCollapsed ? "⌄" : "⌃"}</span>
+            {#if filesCollapsed}<div class="image-file-context" aria-label="Loaded images">
+              <button class="image-file-context-toggle" onclick={() => { filesCollapsed = !filesCollapsed; }} aria-expanded="false" aria-controls="image-files" disabled={busy || choosing}>
+                <span>Files</span><strong>{files.length}</strong><span aria-hidden="true">⌄</span>
               </button>
               <div class="image-file-context-items">
                 {#each files.slice(0, 3) as file (file.id)}
@@ -2933,7 +2935,7 @@
                 {/each}
                 {#if files.length > 3}<button class="image-file-context-more" onclick={() => { filesCollapsed = false; }} aria-label={`Show ${files.length - 3} more files`}>+{files.length - 3}</button>{/if}
               </div>
-            </div>
+            </div>{/if}
             <div class="workspace-actions">
               {#if !focusPreview}
                 <button onclick={() => { settingsCollapsed = !settingsCollapsed; }} aria-expanded={!settingsCollapsed} aria-controls="image-inspector">{settingsCollapsed ? "Show settings" : "Hide settings"}</button>
