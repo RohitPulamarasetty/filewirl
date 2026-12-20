@@ -42,3 +42,7 @@ kbd { font-size: 0.86em; }
 
 /* Disabled controls read as disabled in both themes */
 button:disabled, [aria-disabled="true"] { opacity: 0.5; }
+
+/* History: align toolbar and lists with the page heading */
+.history { width: 100%; box-sizing: border-box; padding-inline: var(--s-8) !important; }
+.history-empty { padding-block: var(--s-10) !important; }

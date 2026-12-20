@@ -93,8 +93,8 @@
 .studio .history-empty h2 { margin: 6px 0 0; font-size: var(--t-xl, 20px); letter-spacing: -0.02em; }
 .studio .history-empty p { margin: 0; max-width: 46ch; color: var(--fw-muted); line-height: 1.55; }
 .studio .history-enable { min-height: var(--ctl-h-lg); padding: 0 22px; border-radius: var(--r-md); margin-top: 6px; }
-.studio .history-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
-.studio .history-facts li { padding: 4px 12px; border-radius: var(--r-pill); background: var(--hover); color: var(--fw-muted); font-size: var(--t-xs); font-weight: 600; }
+.studio .history-keeps { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.studio .history-keeps li { padding: 4px 12px; border-radius: var(--r-pill); background: var(--hover); color: var(--fw-muted); font-size: var(--t-xs); font-weight: 600; }
 .studio main > .heading:not(.tool-identity) { padding-inline: 32px 24px; }
 @media (max-width: 760px) { .studio main > .heading:not(.tool-identity) { padding-inline: 14px; } }
 /* Short windows give the room to the work: the header collapses to a screen-reader heading */
