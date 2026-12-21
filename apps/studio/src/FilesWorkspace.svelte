@@ -1329,7 +1329,7 @@
   const textOutput = /\.(json|xml|ya?ml|toml|txt|md|html|csv|tsv|sha1|sha256|sha512|md5)$/i;
   let textId = $state("");
   // Tools that only list, rename, hash or cut files never need the contents drawn.
-  const namesOnly = ["batch-rename", "duplicates", "file-report", "file-hashes", "hash-verify", "file-split", "file-join", "checksum"];
+  const namesOnly = ["archive-create", "batch-rename", "duplicates", "file-report", "file-hashes", "hash-verify", "file-split", "file-join", "checksum"];
   const readable = $derived(
     previewTools.includes(tool) || previewKinds.includes(tool) || namesOnly.includes(tool)
       ? []
@@ -1358,7 +1358,7 @@
   // Tools with nothing to draw still get a stage: an overview of what will be processed.
   const hasStage = true;
   const stageTitle = $derived(browsable ? "Contents" : realStage ? "Preview" : "Overview");
-  const stageMeta = $derived(browsable ? (files[0]?.name ?? "") : (mediaFile?.name ?? textFile?.name ?? previewFile?.name ?? ""));
+  const stageMeta = $derived(browsable ? (files[0]?.name ?? "") : realStage ? (mediaFile?.name ?? textFile?.name ?? previewFile?.name ?? "") : "");
 </script>
 
 {#if current}
