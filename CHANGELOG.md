@@ -17,7 +17,7 @@ Review builds are labelled 1.0.0-beta.1 (built with `FILEWIRL_RELEASE=1.0.0-beta
 - The website lists the tools that are not yet released, labelled "Coming in 1.0.0".
 
 ### Fixed in 1.0.0-beta.1
-- Merge PDFs counts the pages of every file in its summary, not only the first.
+- Merge PDFs counts the pages of every file in its summary, not just one of them.
 - The sidebar shows the pre-release label of the build.
 - Choosing or dropping PDFs on Home no longer opens Organise PDFs by itself, and a mixed selection now asks which files to work on, as Wirl's More tools does.
 - After a PDF or file tool had been opened, Settings, Home and other pages could be laid out wrongly.
