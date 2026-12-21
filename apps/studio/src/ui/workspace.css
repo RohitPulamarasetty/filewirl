@@ -2,8 +2,10 @@
  * Tool workspace. Layout: header / tray / [stage | settings] / footer, filling the window.
  * The stage and settings scroll on their own; the footer never leaves the bottom edge.
  */
-main:has(.tw) { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
-main:has(.tw) > :not(.topbar):not(dialog):not(.tw) { display: contents; }
+/* Only a workspace on screen counts: tools keep theirs mounted but hidden, and that must not
+   reshape Settings, Home or the catalogue. */
+main:has(.tw:not([hidden] *)) { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+main:has(.tw:not([hidden] *)) > :not(.topbar):not(dialog):not(.tw):not([hidden]) { display: contents; }
 .tw { position: relative; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; flex: 1; min-height: 0; height: calc(100dvh - 53px); max-height: calc(100dvh - 53px); padding: 0 var(--s-5) var(--s-4); gap: var(--s-3); }
 .tw > * { min-width: 0; }
 
@@ -148,7 +150,7 @@ main:has(.tw) > :not(.topbar):not(dialog):not(.tw) { display: contents; }
   .tw.solo .tw-body { justify-items: stretch; }
 }
 @media (max-width: 760px) { .tw { padding-inline: var(--s-3); } .tw-pick { display: none; } .tw-header p { white-space: normal; } .tool-action-bar { flex-wrap: wrap; } }
-@media (max-height: 560px) { main:has(.tw) { height: auto; overflow: visible; } .tw { height: auto; max-height: none; min-height: 100dvh; } .tw-pane-body, .tw-panel-body { max-height: 70vh; } }
+@media (max-height: 560px) { main:has(.tw:not([hidden] *)) { height: auto; overflow: visible; } .tw { height: auto; max-height: none; min-height: 100dvh; } .tw-pane-body, .tw-panel-body { max-height: 70vh; } }
 
 /* Media in the stage: the picture takes the free height, transport sits under it */
 .tw-pane-body:has(.media-preview) { display: grid; padding: var(--s-3); }

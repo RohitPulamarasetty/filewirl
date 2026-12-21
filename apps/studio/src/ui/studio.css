@@ -65,7 +65,7 @@
 .tw-panel-body { padding: var(--s-5); gap: 0; }
 .tw-panel-body > fieldset, .tw-panel-body > fieldset > * { margin: 0; }
 .tw-panel-body fieldset { gap: var(--s-5); }
-.tw-edge { left: -11px; width: 22px; background: var(--fw-panel); box-shadow: var(--elev-1); }
+.tw-edge { left: -12px; width: 24px; background: var(--fw-panel); box-shadow: var(--elev-1); }
 
 /* Edge-to-edge custom bodies (PDF boards, editors, Verify, GIF frames) follow the same split */
 .tw-body.custom { row-gap: 0; background: var(--fw-canvas); }

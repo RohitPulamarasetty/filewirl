@@ -195,6 +195,18 @@ try {
         assert.deepEqual(await page.evaluate(() => window.__calls.at(-1)), ["open_author_page", {}]);
         await page.keyboard.press("Escape");
       }
+      // A tool left mounted in the background must not reshape other pages.
+      await page.keyboard.press("Control+1");
+      await title.waitFor();
+      await page.keyboard.press("Control+k");
+      await search.fill("merge pdfs");
+      await page.keyboard.press("Enter");
+      await page.getByRole("heading", { name: "Merge PDFs", exact: true, level: 1 }).waitFor();
+      await page.keyboard.press("Control+k");
+      await palette.getByRole("combobox").fill("settings");
+      await page.keyboard.press("Enter");
+      await page.getByRole("heading", { name: "Settings", exact: true, level: 1 }).waitFor();
+      assert.equal(await page.locator(".settings-layout").evaluate((el) => getComputedStyle(el).display), "grid");
       assert.deepEqual(errors, []);
       await context.close();
     }
