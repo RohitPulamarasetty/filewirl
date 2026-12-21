@@ -2,6 +2,8 @@
 
 > **Status:** not published.
 
+Review builds are labelled 1.0.0-beta.1.
+
 Filewirl for **macOS, Windows and Linux**: free, offline tools for images, PDFs, documents, spreadsheets, archives, audio and video. **Studio** is the full app, now with 87 tools (0.7.0 had 72); **Wirl** is a quick-action wheel for the files you have picked. Nothing is uploaded and there is no account.
 
 ### New since 0.7.0

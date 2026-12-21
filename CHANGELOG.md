@@ -10,6 +10,17 @@ The published release is 0.7.0. Nothing above the 0.7.0 heading has a published 
 
 Everything below is new since 0.7.0. The [release notes](docs/release-notes-1.0.0.md) describe it for users.
 
+Review builds are labelled 1.0.0-beta.1 (built with `FILEWIRL_RELEASE=1.0.0-beta.1`); 1.0.0 itself is not released.
+
+### Added in 1.0.0-beta.1
+- A quiet, optional "Buy me a coffee" note on Home, only after something has been saved and at most every three days, with "Not now" and "Don't show again"; a Support card in About and on the website.
+- The website lists the tools that are not yet released, labelled "Coming in 1.0.0".
+
+### Fixed in 1.0.0-beta.1
+- Choosing or dropping PDFs on Home no longer opens Organise PDFs by itself, and a mixed selection now asks which files to work on, as Wirl's More tools does.
+- After a PDF or file tool had been opened, Settings, Home and other pages could be laid out wrongly.
+- Success notifications close within six seconds.
+
 ### Added
 - 15 new tools, for 87 in all: Sign and add to PDF (a visual signature, never a certificate one), Fill PDF form, Redact PDF (marked pages become pictures), Headers and footers, Image watermark on PDF, Resize PDF pages, Compress PDF to a size, Repair PDF, Add audio to video, Remove media metadata, Convert subtitles (with retiming), Extract subtitles, Add subtitles to video, Make barcodes and Read barcodes.
 - Image size targets for AVIF, loudness normalisation, video speed, and folder totals and largest files in File information.
