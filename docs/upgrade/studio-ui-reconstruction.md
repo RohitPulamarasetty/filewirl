@@ -191,3 +191,28 @@ Open: `check-image-workspace.mjs` still targets the pre-workspace image editor D
 - Dark and 390px contact sheets for all 87 tools were only spot-reviewed.
 - Per-family purpose-built interiors (audio waveform, video timeline, spreadsheet grid, JSON/text editor) are not built; text/data previews still leave empty canvas below the content.
 - Home, All tools, History and About were reviewed visually but not redesigned further in this round.
+
+## Round 6: interiors, narrow windows and pages
+
+**Build hygiene**: the 87-tool sweep now runs against a copy of the build (`FILEWIRL_STUDIO_WEB=<copy of dist>`), so interface work and rebuilds no longer wait for it. The standalone Studio bundle is built by `scripts/build-studio-macos.sh` into its own directory.
+
+**Changed**
+- Audio has a recording header (tile, name, length) over a centred waveform and transport; the column scrolls instead of overflowing when the pane is short.
+- Text, JSON and data previews fill the stage with the note in the footer; a preview that cannot be drawn (documents, slides) shows its own "still processed normally" state instead of an empty page.
+- Video that this window cannot play shows the engine's still frame filling the stage with a scrubber card beneath it.
+- QR and barcode creators use the docked workspace (content editor with a live character count, options in the settings pane, the save action in the footer) instead of a centred card.
+- Rename files: the table of new names is the stage. Name-only tools (rename, duplicates, file information, checksum lists, split/join, verify) no longer draw a content preview of the first file.
+- Narrow windows: the Settings button has its own strip above the stage and no longer covers the preview header or page controls.
+- Settings page keeps one frame (the section list no longer shifts between sections); settings fields no longer stack legacy padding.
+- GIF frame panel: grid rows keep their natural height, so the Frame number stepper no longer overlaps the details.
+- Single-choice "source" selectors in image metadata and palette are hidden until a saved copy exists. About: update card and sidebar highlight fixed (earlier in this round). History: output line spacing.
+
+**Tests changed (not weakened)**: `check-new-tools.mjs` file-tool section now targets the docked settings pane and footer, and clears files through the tray's "Clear all files". Its PDF "Sign and add" section still targets the retired `.pdf-settings` container and fails at that point; the barcode and QR section before it passes. This is stale test wiring and has not been repaired.
+
+**Verified**: svelte-check 0 errors; the standalone Studio release bundle builds (Rust release build, registry sync check, notices check) and its process stays running for 8 seconds when launched. Screenshots reviewed: all 87 tools at 390px dark, plus spot checks of audio, video, PDF, GIF, rename, history with entries and settings sections.
+
+**Not verified / open**
+- Rendering inside the Tauri window was not inspected; only the process start was confirmed. Native file choosers and drag-and-drop were not exercised.
+- A video timeline with frame thumbnails and a spreadsheet grid editor beyond the existing table preview are not built.
+- Light 390px contact sheets for all 87 tools and dark 1280 sheets were only spot-reviewed.
+- Per-tool checklist: every tool opens, shows a stage, settings pane and footer, but purpose-built interiors exist for audio, video (when playable), PDF pages, images, archives, tables, text/data, documents and slides, and Overview stages for the rest.
