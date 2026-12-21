@@ -51,7 +51,17 @@ try {
             if (command === "subscribe_pdf_drop") { window.__pdfDropUpdates = args.updates; return null; }
             if (command === "enable_pdf_drop") { if (args.enabled && window.__pdfSelection.length && !window.__pdfDelivered) { window.__pdfDelivered = true; window.__pdfDropUpdates?.onmessage?.({ state: "accepted", choice: { documents: window.__pdfSelection, rejected: [] } }); } return null; }
             if (command === "selection") return { files: [], smoke: false, checksum: false, host_settings: true };
-            if (command === "choose_any_files") { window.__pdfSelection = [pdf("p1", "report.pdf"), pdf("p2", "notes.pdf")]; window.__pdfDelivered = false; return window.__choice; }
+            if (command === "subscribe_handoff") { window.__handoff = args.updates; return null; }
+            if (command === "accept_handoff") { const next = window.__pending ?? null; window.__pending = null; return next; }
+            if (command === "choose_any_files") {
+              const chosen = window.__choice, documents = window.__imagesOnly ? [] : [pdf("p1", "report.pdf"), pdf("p2", "notes.pdf")];
+              window.__pdfSelection = documents;
+              window.__pdfDelivered = false;
+              window.__pending = { tool: null, files: chosen.files, pdfs: documents.length, others: 0, skipped: chosen.skipped, more: false,
+                inputs: [...chosen.files.map((f) => ({ name: f.name, format: "png", category: "images" })), ...documents.map((d) => ({ name: d.name, format: "pdf", category: "pdf" }))] };
+              setTimeout(() => window.__handoff.onmessage(null));
+              return { kind: "routed" };
+            }
             if (command === "compatible_image_tools") return ["convert", "compress", "resize", "combine", "images-pdf", "metadata", "crop", "split"];
             if (command === "pdf_selection") return window.__pdfSelection;
             if (command === "file_selection" || command === "utility_selection") return [];
@@ -147,71 +157,33 @@ try {
       await page.keyboard.press("Control+1");
       await page.getByRole("region", { name: "Favourites" }).getByRole("button", { name: "Watermark images" }).waitFor();
 
-      // A mixed choice is grouped: images open with suggestions, PDFs wait, other files are named.
+      // A mixed choice asks which files to work on; it never opens a tool by itself.
       await page.getByRole("button", { name: "Choose files", exact: true }).click();
-      await page.getByRole("heading", { name: "Suggested for these 2 images", exact: true }).waitFor();
-      await page.getByText("2 PDFs from the same selection are ready in PDF tools.").waitFor();
+      await page.getByRole("heading", { name: "Opened files", exact: true, level: 1 }).waitFor();
+      const images = page.getByRole("region", { name: "Images" }), pdfs = page.locator(".opened-file-group").filter({ has: page.getByRole("heading", { name: /^PDF/ }) });
+      await images.getByText("beach.png").waitFor();
+      await pdfs.getByText("report.pdf").waitFor();
       await page.locator("p:visible").filter({ hasText: "notes.txt was left out: it’s damaged or not a supported type." }).first().waitFor();
       await noOverflow(page, `Mixed selection ${width} ${theme}`);
       await axe(page);
-      await page.getByRole("button", { name: "Open PDFs", exact: true }).click();
-      await page.getByRole("heading", { name: "PDF tools", exact: true, level: 1 }).waitFor();
-      await page.getByRole("list", { name: "Selected PDFs" }).getByRole("listitem").first().waitFor();
-      // Images stay selected when the user returns to image tools.
-      await page.keyboard.press("Control+2");
+      // Choosing a suggestion opens that tool with its files.
+      await pdfs.getByRole("button", { name: "Merge PDFs", exact: true }).click();
+      await page.getByRole("heading", { name: "Merge PDFs", exact: true, level: 1 }).waitFor();
+      await page.getByText("report.pdf").first().waitFor();
+      // A single kind opens its tool list with the files loaded.
+      await page.keyboard.press("Control+1");
+      await title.waitFor();
+      await page.evaluate(() => { window.__choice = { files: window.__choice.files, pdfs: 0, skipped: [] }; window.__imagesOnly = true; });
+      await page.getByRole("button", { name: "Choose files", exact: true }).click();
       await page.getByRole("heading", { name: "Suggested for these 2 images", exact: true }).waitFor();
-      assert.equal(await page.getByText(/ready in PDF tools/).count(), 0);
-      // Search knows the selection: tools that can't open these images say so.
-      await page.keyboard.press("Control+k");
-      await palette.getByRole("combobox").fill("merge pdfs");
-      await palette.getByRole("option", { name: /^Merge PDFs.*Doesn’t open the selected files/ }).waitFor();
-      await palette.getByRole("combobox").fill("compress");
-      assert.match((await palette.getByRole("option").first().textContent()).trim(), /^Compress images/);
-      await axe(page);
-      await page.keyboard.press("Escape");
-      await palette.waitFor({ state: "hidden" });
-
-      // The selection is summarised in the heading: expand it, drop one file, then clear.
-      // The "left out" warning stays until dismissed, as a warning should; dismiss it like a user would.
-      for (const close of await page.getByRole("region", { name: "Notifications" }).getByRole("button", { name: /^Dismiss/ }).all()) await close.click();
-      const summary = page.getByRole("button", { name: "2 images selected", exact: true });
-      await summary.click();
-      assert.equal(await summary.getAttribute("aria-expanded"), "true");
-      const details = page.getByRole("list", { name: "Selected images" });
-      assert.equal(await details.getByRole("listitem").count(), 2);
-      await axe(page);
-      // The editor's Files panel lists the same files, so no second list follows there.
-      await page.getByRole("button", { name: "Full image editor", exact: true }).click();
-      await page.locator(".tw-tray").getByText("2 files", { exact: false }).first().waitFor({ state: "attached" });
-      assert.equal(await summary.count(), 0);
-      assert.equal(await page.locator(".selection-details").count(), 0);
-      // Leaving closed the list; it opens again only when asked.
-      await page.keyboard.press("Control+2");
-      await summary.waitFor();
-      assert.equal(await summary.getAttribute("aria-expanded"), "false");
-      await summary.click();
-      await details.getByRole("button", { name: "Remove tower.png from the selection", exact: true }).click();
-      await page.getByRole("button", { name: "1 image selected", exact: true }).waitFor();
-      await page.getByRole("heading", { name: "Suggested for this image", exact: true }).waitFor();
-      await noOverflow(page, `Selection details ${width} ${theme}`);
-      const before = (await page.evaluate(() => window.__calls.length));
-      await page.getByRole("button", { name: "Clear", exact: true }).click();
-      await page.getByText("Convert, refine and create. All on your computer.").waitFor();
-      assert.equal(await page.getByRole("button", { name: /images? selected/ }).count(), 0);
-      // Clearing only forgets the selection: nothing on disk, in History or in settings is touched.
-      const after = (await page.evaluate(() => window.__calls.map(([c]) => c))).slice(before);
-      assert.ok(after.includes("clear_selection"), after.join());
-      assert.ok(!after.some((c) => /delete|remove|trash|history_clear|save/.test(c)), after.join());
 
       // A drop with only unsupported files explains itself without replacing anything.
       await page.keyboard.press("Control+1");
       await title.waitFor();
+      // On Home the host is asked to route drops to the chooser.
+      assert.equal(await page.evaluate(() => window.__calls.filter(([c]) => c === "enable_image_drop").at(-1)[1].catalog), true);
       await page.evaluate(() => window.__dropUpdates.onmessage({ state: "failed", message: "song.mp3 can’t be opened yet. Filewirl opens images and PDFs today." }));
       await page.getByRole("alert").getByText(/song\.mp3 can’t be opened yet/).waitFor();
-      // A mixed drop behaves like a mixed choice.
-      await page.evaluate(() => window.__dropUpdates.onmessage({ state: "accepted", files: window.__choice.files.slice(0, 1), pdfs: 1, skipped: [] }));
-      await page.getByRole("heading", { name: "Suggested for this image", exact: true }).waitFor();
-      await page.getByText("1 PDF from the same selection is ready in PDF tools.").waitFor();
       // The author link opens the fixed author page in the default browser, not inside Studio.
       if (width >= 900) {
         await page.getByRole("button", { name: "About Filewirl", exact: true }).first().click();

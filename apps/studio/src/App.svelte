@@ -1286,9 +1286,9 @@
       noteSkipped(update.skipped ?? []);
       waitingPdfs = 0;
       waitingFiles = update.others ?? 0;
-      // The PDF workspace collects the dropped documents once it opens.
-      remember();
-      activateImageTool("pdf-organize");
+      // The PDF workspace collects the dropped documents; the person picks the tool.
+      navigateTool(6);
+      pdfMode = "";
       return;
     }
     if (update.state === "accepted") {
@@ -1320,6 +1320,7 @@
     void invoke("enable_image_drop", {
       enabled: !settings && !animations && !utilities && !pdfTools && !filesView && !activity && !busy && !utilityBusy,
       append: combineImages && files.length > 0,
+      catalog: home || allTools,
     }).catch(() => {
       error = "Native image drops could not start. Use Choose images.";
     });
@@ -1337,33 +1338,17 @@
     }
   }
   /** Home's universal chooser: images open the image tools, PDFs the page organiser. */
+  /** The host hands the chosen files to the same route Wirl's More tools uses. */
   async function chooseAny() {
     choosing = true;
     error = "";
-    let pdfs = false, others = false;
     try {
-      const picked = await invoke<{ kind: "chosen"; files: FileItem[]; pdfs: number; others: number; skipped: string[] } | { kind: "cancelled" }>("choose_any_files");
-      if (picked.kind === "chosen") {
-        noteSkipped(picked.skipped);
-        waitingFiles = picked.others;
-        if (picked.files.length) {
-          acceptImages(picked.files);
-          waitingPdfs = picked.pdfs;
-        } else {
-          waitingPdfs = 0;
-          pdfs = picked.pdfs > 0;
-          others = !pdfs && picked.others > 0;
-        }
-      }
+      await invoke("choose_any_files");
     } catch (e) {
       error = message(e);
     } finally {
       choosing = false;
     }
-    // The PDF workspace collects the chosen documents once it opens.
-    if (pdfs) activateImageTool("pdf-organize");
-    // The Files workspace collects the chosen files once it opens.
-    if (others) { waitingFiles = 0; openFiles(); }
   }
   type HandoffCategory = Exclude<Destination, "home" | "all" | "history" | "settings">;
   type HandoffInput = { name: string; format: string; category: HandoffCategory };

@@ -167,7 +167,15 @@ export function toolDoubles() {
       if (command === "video_outputs") return ["mp4", "mov", "m4v", "webm", "mkv", "gif"];
       if (command === "system_video_outputs") return ["mp4", "mov", "m4v"];
       if (command === "choose_images") return choose(window.__tool === "split" ? images.slice(0, 1) : images);
-      if (command === "choose_any_files") return choose({ kind: "chosen", files: images, pdfs: 0, others: 0, skipped: [] });
+      // The host hands chosen files to the same route Wirl's More tools uses.
+      if (command === "subscribe_handoff") { native.handoff = args.updates; return null; }
+      if (command === "accept_handoff") { const next = native.pending ?? null; native.pending = null; return next; }
+      if (command === "choose_any_files") {
+        if (native.choose === "hang") return choose();
+        native.pending = { tool: null, files: images, pdfs: 0, others: 0, skipped: [], inputs: images.map((f) => ({ name: f.name, format: f.info.format, category: "images" })), more: false };
+        setTimeout(() => native.handoff?.onmessage(null));
+        return { kind: "routed" };
+      }
       if (command === "choose_watermark") return image("w", "studio-logo.png", "png", 480, 200);
       if (command === "compatible_image_tools") return ["convert", "compress", "resize", "crop", "rotate", "adjust", "enhance", "watermark", "canvas", "metadata", "redact", "palette", "icons", "combine", "split", "images-pdf"];
       if (command === "preview_image") return scene(args.id === "b" ? 450 : 800, args.id === "b" ? 600 : 533, args.id === "b" ? 1 : args.id === "c" ? 2 : 0);

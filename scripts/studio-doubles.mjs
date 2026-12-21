@@ -18,7 +18,13 @@ export function studioDoubles({ preview, welcome = false, officeBytes = "" }) {
       // No native zoom here: the preview falls back to CSS zoom.
       if (command.startsWith("plugin:webview")) throw Error("no native zoom in the audit");
       if (command === "selection") return { files: [], smoke: false, checksum: false, host_settings: true };
-      if (command === "choose_any_files") return { kind: "chosen", files, pdfs: 0, skipped: [] };
+      if (command === "subscribe_handoff") { window.__handoff = args.updates; return null; }
+      if (command === "accept_handoff") { const next = window.__pending ?? null; window.__pending = null; return next; }
+      if (command === "choose_any_files") {
+        window.__pending = { tool: null, files, pdfs: 0, others: 0, skipped: [], inputs: files.map((f) => ({ name: f.name, format: "png", category: "images" })), more: false };
+        setTimeout(() => window.__handoff?.onmessage(null));
+        return { kind: "routed" };
+      }
       if (command === "choose_images") return files;
       if (command === "compatible_image_tools") return ["convert", "compress", "resize", "crop", "rotate", "adjust", "watermark", "canvas", "metadata", "redact", "palette", "icons", "combine", "split", "images-pdf"];
       if (command === "preview_image" || command === "preview_edits") return preview;

@@ -307,6 +307,8 @@ struct Workspace {
     drop_enabled: AtomicBool,
     /// Multi-image tools add dropped images to the selection instead of replacing it.
     drop_append: AtomicBool,
+    /// Home and All tools route a drop to the tool chooser, like Wirl's More tools.
+    drop_catalog: AtomicBool,
     drop_updates: Mutex<Option<Channel<ImageDropUpdate>>>,
     drop_cancel: Mutex<Option<Arc<Cancellation>>>,
     pdf_drop_enabled: AtomicBool,
@@ -518,7 +520,11 @@ fn enable_image_drop(
     state: State<'_, Workspace>,
     enabled: bool,
     append: Option<bool>,
+    catalog: Option<bool>,
 ) {
+    state
+        .drop_catalog
+        .store(catalog.unwrap_or(false), Ordering::Release);
     state
         .drop_append
         .store(append.unwrap_or(false), Ordering::Release);
@@ -626,6 +632,13 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
                 let _ = updates.send(ImageDropUpdate::Failed {
                     message: "Drop at least one image.".into(),
                 });
+                return;
+            }
+            // The installed-app smoke run checks native admission, so it stays here.
+            if state.drop_catalog.load(Ordering::Acquire) && state.smoke_receipt.is_none() {
+                drop(inner);
+                open_catalog(window.app_handle(), paths.clone());
+                let _ = updates.send(ImageDropUpdate::Leave);
                 return;
             }
             // Mixed drops are grouped, not refused: images open here, PDFs
@@ -948,19 +961,11 @@ fn store_images(
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum AnyChoice {
-    /// Images become the selection; `pdfs` more wait for the PDF workspace.
-    Chosen {
-        files: Vec<Selected>,
-        pdfs: usize,
-        /// Documents, sheets, audio and other files, waiting for the Files workspace.
-        others: usize,
-        skipped: Vec<String>,
-    },
+    /// The choice was handed to the tool chooser.
+    Routed,
     Cancelled,
 }
-/// One chooser for every supported file. Images and PDFs open different
-/// workspaces, so a mixed choice is grouped: images become the selection and
-/// PDFs wait for the PDF workspace, which the page offers to open.
+/// One chooser for every supported file.
 #[tauri::command]
 async fn choose_any_files(
     app: tauri::AppHandle,
@@ -979,8 +984,9 @@ async fn choose_any_files(
     if state.inner.lock().unwrap().active.is_some() {
         return Err("Finish or cancel the current operation first.".into());
     }
+    let picker = app.clone();
     let paths = tauri::async_runtime::spawn_blocking(move || {
-        studio_picker(&app)
+        studio_picker(&picker)
             .add_filter("Supported files", &SUPPORTED_EXTENSIONS)
             .add_filter(
                 "Images",
@@ -1006,38 +1012,22 @@ async fn choose_any_files(
     if sorted.images.is_empty() && sorted.pdfs.is_empty() && sorted.others.is_empty() {
         return Err(unsupported_message(&sorted.skipped));
     }
-    let others = sorted.others.len();
-    if others > 0 {
-        *state.pending_file_paths.lock().unwrap() = Some(sorted.others);
-    }
-    let pdfs = sorted.pdfs.len();
-    let skipped = sorted.skipped;
-    if pdfs > 0 {
-        *state.pending_pdf_paths.lock().unwrap() = Some(sorted.pdfs);
-    }
-    if sorted.images.is_empty() {
-        return Ok(AnyChoice::Chosen {
-            files: Vec::new(),
-            pdfs,
-            others,
-            skipped,
-        });
-    }
-    let paths = sorted.images;
-    let files = tauri::async_runtime::spawn_blocking(move || {
-        paths
-            .into_iter()
-            .map(selected)
-            .collect::<Result<Vec<_>, String>>()
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    store_images(&state, files, false).map(|files| AnyChoice::Chosen {
-        files,
-        pdfs,
-        others,
-        skipped,
-    })
+    // The hand-off is refused while the chooser is marked open.
+    drop(_reset);
+    open_catalog(&app, paths);
+    Ok(AnyChoice::Routed)
+}
+/// The one route for files that arrive without a tool: each kind opens its
+/// compatible tools, and a mixed selection asks instead of guessing.
+fn open_catalog(app: &tauri::AppHandle, files: Vec<PathBuf>) {
+    wirl::dispatch(
+        app,
+        handoff::Launch {
+            mode: handoff::Mode::Studio,
+            tool: None,
+            files,
+        },
+    );
 }
 /// Dropped or chosen paths grouped by what can open them.
 struct SortedPaths {
