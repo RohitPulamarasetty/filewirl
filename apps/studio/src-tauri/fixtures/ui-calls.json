@@ -82,10 +82,10 @@
 {"name":"video-convert: webm at 1.5×","command":"run_file_tool","args":{"tool":"video-convert","ids":["f0"],"options":{"to":"webm","preset":"best","quality":"balanced","speed":1.5},"outputDirectoryId":null,"progress":"__CHANNEL__:1"},"files":["webm"]},
 {"name":"video-convert: webm at 2×","command":"run_file_tool","args":{"tool":"video-convert","ids":["f0"],"options":{"to":"webm","preset":"best","quality":"balanced","speed":2},"outputDirectoryId":null,"progress":"__CHANNEL__:1"},"files":["webm"]},
 {"name":"barcode-create: typed EAN-13","command":"run_file_tool","args":{"tool":"barcode-create","ids":[],"options":{"size":1024,"symbology":"ean13","show_text":true,"text":"400638133393","to":"png"},"outputDirectoryId":"d1","progress":"__CHANNEL__:1"}},
-{"name":"barcode-create: a list without printed text","command":"run_file_tool","args":{"tool":"barcode-create","ids":["f0"],"options":{"size":1024,"symbology":"ean13","show_text":false,"to":"png"},"outputDirectoryId":"d1","progress":"__CHANNEL__:1"},"files":["txt"]},
-{"name":"barcode-read: text","command":"run_file_tool","args":{"tool":"barcode-read","ids":["f0"],"options":{"to":"txt"},"outputDirectoryId":"d1","progress":"__CHANNEL__:1"},"files":["png"]},
-{"name":"subtitle-convert: to VTT, shifted","command":"run_file_tool","args":{"tool":"subtitle-convert","ids":["f0"],"options":{"to":"vtt","offset":1.5},"outputDirectoryId":"d1","progress":"__CHANNEL__:1"},"files":["srt"]},
-{"name":"subtitle-extract: SRT","command":"run_file_tool","args":{"tool":"subtitle-extract","ids":["f0"],"options":{"to":"srt"},"outputDirectoryId":"d1","progress":"__CHANNEL__:1"},"files":["mkv"]},
+{"name":"barcode-create: a list without printed text","command":"run_file_tool","args":{"tool":"barcode-create","ids":["f0"],"options":{"size":1024,"symbology":"ean13","show_text":false,"to":"png"},"outputDirectoryId":null,"progress":"__CHANNEL__:1"},"files":["txt"]},
+{"name":"barcode-read: text","command":"run_file_tool","args":{"tool":"barcode-read","ids":["f0"],"options":{"to":"txt"},"outputDirectoryId":null,"progress":"__CHANNEL__:1"},"files":["png"]},
+{"name":"subtitle-convert: to VTT, shifted","command":"run_file_tool","args":{"tool":"subtitle-convert","ids":["f0"],"options":{"to":"vtt","offset":1.5},"outputDirectoryId":null,"progress":"__CHANNEL__:1"},"files":["srt"]},
+{"name":"subtitle-extract: SRT","command":"run_file_tool","args":{"tool":"subtitle-extract","ids":["f0"],"options":{"to":"srt"},"outputDirectoryId":null,"progress":"__CHANNEL__:1"},"files":["mkv"]},
 {"name":"subtitle-add: with a language","command":"run_file_tool","args":{"tool":"subtitle-add","ids":["f0","f1"],"options":{"to":"webm","language":"eng"},"outputDirectoryId":null,"progress":"__CHANNEL__:1"},"files":["webm","srt"]},
 {"name":"pdf-repair","command":"run_file_tool","args":{"tool":"pdf-repair","ids":["f0"],"options":{},"outputDirectoryId":null,"progress":"__CHANNEL__:1"},"files":["pdf"]}
 ]

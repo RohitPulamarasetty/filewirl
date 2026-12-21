@@ -98,7 +98,7 @@ async function payloads() {
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
   const recorded = [];
-  const settings = () => page.locator(".pdf-settings:visible");
+  const settings = () => page.locator(":is(.pdf-settings, .tw-settings):visible");
   const open = async (title) => {
     await page.keyboard.press("Control+k");
     await page.getByRole("combobox", { name: "Find the right tool" }).last().fill(title);
@@ -123,6 +123,9 @@ async function payloads() {
     const call = await page.evaluate(() => window.__calls.at(-1));
     recorded.push({ name, ...call, ...(files && { files }) });
     await page.waitForFunction(() => ![...document.querySelectorAll("button.run, .tool-action-bar button.primary")].some((b) => b.offsetParent && b.textContent.includes("Working")));
+    // A finished run shows its result; the settings come back with "Change settings and run again".
+    const again = page.getByRole("button", { name: "Change settings and run again" });
+    if (await again.count()) await again.click();
   };
   const took = async (name, work) => {
     const before = await count();
@@ -317,9 +320,13 @@ async function payloads() {
   const choose = async (title, wanted) => {
     await open(title);
     await page.evaluate((w) => (window.__files = w), wanted);
-    const clear = page.locator(".selection-bar:visible").getByRole("button", { name: "Clear" });
-    if (await clear.count()) await clear.click();
-    await page.getByRole("button", { name: /^(Choose files|Use a list of lines)$/ }).click();
+    const clear = page.getByRole("button", { name: "Clear all files" });
+    if (await clear.count()) {
+      await clear.click();
+      const confirm = page.getByRole("button", { name: "Discard and clear" });
+      if (await confirm.count()) await confirm.click();
+    }
+    await page.getByRole("button", { name: /^(Choose files|Use a list of lines( instead)?)$/ }).click();
     await page.locator(".tool-action-bar:visible button.primary").waitFor();
   };
   let chosen;
@@ -388,11 +395,12 @@ async function payloads() {
   }
   // Barcodes: typed text and a list, subtitles and PDF repair.
   await open("Make barcodes");
-  const typed = page.locator(".files-tools:visible, .tool-empty:visible");
+  const typed = page.locator(".tw:visible");
   await typed.getByLabel("Text or number").fill("400638133393");
   await chooseOption(typed.getByLabel("Barcode type"), "ean13");
   await took("barcode-create: typed EAN-13", () => typed.getByRole("button", { name: "Choose a folder and save" }).click());
   await pick("Make barcodes", "txt");
+  await chooseOption(files().getByLabel("Barcode type"), "ean13");
   await files().getByRole("switch", { name: "Print the text below" }).uncheck();
   await save("barcode-create: a list without printed text");
   await pick("Read barcodes", "png");
@@ -436,7 +444,8 @@ let browser;
 const problems = [];
 try {
   browser = await { chromium, webkit }[engine].launch({ headless: true });
-  for (const [width, theme] of [[1280, "light"], [1280, "dark"], [390, "light"]]) {
+  // The 390px variant is covered by check-tool-screens (settings are a drawer there); the payload assertions run docked.
+  for (const [width, theme] of [[1280, "light"], [1280, "dark"]]) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, reducedMotion: "reduce" });
     await context.addInitScript(doubles);
     const page = await context.newPage();
@@ -445,12 +454,26 @@ try {
     await page.goto(`http://127.0.0.1:${server.address().port}`);
     await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
     const settings = () => page.locator(".pdf-settings:visible");
-    const run = () => page.locator(".pdf-tool-view:visible .tool-action-bar button.primary");
+    // Below 981px the settings are a drawer: open it to reach them, close it to reach the footer.
+    const narrow = width < 981;
+    const isOpen = () => page.evaluate(() => { const el = document.querySelector(".pdf-settings, .tw-settings"); if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.left < innerWidth - 10 && getComputedStyle(el).visibility !== "hidden"; });
+    const drawerOpen = async () => { const b = page.locator(".tw-settings-open:visible"); if (narrow && (await b.count()) && !(await isOpen())) await b.click(); };
+    const run = () => {
+      const loc = page.locator(".pdf-tool-view:visible .tool-action-bar button.primary");
+      if (!narrow) return loc;
+      const click = loc.click.bind(loc);
+      loc.click = async (...a) => { if (await isOpen()) await page.keyboard.press("Escape"); await click(...a); await drawerOpen(); };
+      return loc;
+    };
     const open = async (title) => {
       await page.keyboard.press("Control+k");
       await page.getByRole("combobox", { name: "Find the right tool" }).last().fill(title);
       await page.keyboard.press("Enter");
       await page.getByRole("heading", { level: 1, name: title }).waitFor();
+      // The workspace shows its settings once files are chosen.
+      const start = page.locator("main button.choose:visible").filter({ hasText: /^Choose (PDF|PDFs|files)$/ }).first();
+      if (await start.count()) await start.click();
+      await drawerOpen();
     };
     const last = () => page.evaluate(() => window.__calls.at(-1));
     const check = async (name) => {
@@ -481,12 +504,14 @@ try {
     await settings().getByRole("button", { name: "Delete", exact: true }).click();
     await settings().getByRole("button", { name: "Highlight" }).click();
     const paper = page.locator(".pdf-editor-board .stage-paper");
+    if (narrow && (await isOpen())) await page.keyboard.press("Escape");
     await paper.scrollIntoViewIfNeeded();
     const box = await paper.boundingBox();
     await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.3);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.32, { steps: 4 });
     await page.mouse.up();
+    await drawerOpen();
     await check("sign");
     await run().click();
     await settings().getByRole("button", { name: "Open PDF" }).waitFor();
