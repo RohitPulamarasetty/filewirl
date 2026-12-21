@@ -27,3 +27,9 @@
 .catalog-grid.list .catalog-open small { -webkit-line-clamp: 1; line-clamp: 1; }
 .catalog-grid.list .catalog-open .op-icon { width: 30px; height: 30px; }
 @media (max-width: 760px) { .tool-catalog { padding-inline: var(--s-4); } .catalog-grid.list .catalog-open > span:not(.catalog-arrow) { grid-template-columns: 1fr; } }
+
+/* Narrow windows: the search gets its own line so its hint is readable. */
+@media (max-width: 560px) {
+  .studio .catalog-search { flex-wrap: wrap; }
+  .studio .catalog-search > .search-field { flex: 1 0 100%; }
+}

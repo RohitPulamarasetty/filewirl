@@ -101,3 +101,10 @@
 /* Short windows: a compact rail scrolls its list instead of letting it run under the footer buttons (tooltips give way to scrolling). */
 @media (max-height: 900px) { .rail.compact .rail-nav { gap: var(--s-2); } .rail.compact .rail-item { min-height: 32px; height: 34px; padding-block: 0; } }
 @media (max-height: 900px) { .rail.compact .rail-nav { overflow-y: auto; overflow-x: hidden; } }
+
+/* Ordinary laptop heights: tighter rows, so History is on screen without scrolling the rail. */
+@media (max-height: 900px) {
+  .rail:not(.compact) .rail-item { min-height: 30px; height: 31px; padding-block: 0; }
+  .rail:not(.compact) .rail-nav { gap: var(--s-2); }
+  .rail:not(.compact) .rail-group { gap: 1px; }
+}

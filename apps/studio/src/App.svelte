@@ -825,6 +825,8 @@
     if (!aboutDialog) return;
     if (!aboutDialog.open) aboutDialog.show();
     aboutOpen = true;
+    // On narrow windows the navigation is a drawer over the page: get it out of the way.
+    if (matchMedia("(max-width: 850px)").matches) sidebarCollapsed = true;
     void tick().then(() => document.getElementById("about-title")?.focus());
   }
   let aboutOpen = $state(false);
@@ -2516,7 +2518,7 @@
     disabled={busy || utilityBusy || choosing}
     navigationBusy={busy || utilityBusy}
     {dark}
-    settingsCurrent={settings}
+    settingsCurrent={settings && !aboutOpen}
     aboutCurrent={aboutOpen}
     version={appVersion}
     {logo}
@@ -2627,6 +2629,17 @@
               <button class="secondary" onclick={()=>{searchOpen=true;}}><kbd>{modKey}</kbd> <kbd>K</kbd> Search</button></div>
             <div class="pref-row"><div><strong>Favourite and recent tools</strong><p>{toolPrefs.favourites.length} favourite{toolPrefs.favourites.length===1?"":"s"} and {toolPrefs.recent.length} recently used, shown on Home.</p></div>
               <button class="secondary" disabled={!toolPrefs.favourites.length&&!toolPrefs.recent.length} onclick={async()=>{if(await ask({title:"Forget favourites and recent tools?",body:"Your files and History are not affected.",action:"Forget",danger:true}))resetToolPrefs();}}>Reset</button></div>
+            <h3 class="pref-sub">At a glance</h3>
+            <div class="pref-glance">
+              {#each [
+                ["appearance", "Appearance", `${appearance === "system" ? "System" : appearance === "dark" ? "Dark" : "Light"} · ${Math.round(interfaceScale * 100)}%`],
+                ["output", "New files go", outputDefault.folder ? outputDefault.folder.name : "Beside the originals"],
+                ["privacy", "History", settingsHistory ? (settingsHistory.enabled ? "On, kept on this computer" : "Off") : "Kept on this computer"],
+                ["shortcuts", "Keyboard", `${modKey} K finds any tool`],
+              ] as [id, label, value] (id)}
+                <button type="button" onclick={() => (settingsSection = id)}><span>{label}</span><strong title={value}>{value}</strong></button>
+              {/each}
+            </div>
           </section>
           <section class="pref-group" id="pref-appearance-panel" hidden={settingsSection!=="appearance"} aria-labelledby="pref-appearance"><h2 id="pref-appearance">Appearance</h2>
             <div class="pref-row"><div><strong id="pref-theme">Theme</strong><p>{appearance === "system" ? "Following your computer’s appearance." : `Always ${appearance}.`}</p></div>
