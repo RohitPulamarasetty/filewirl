@@ -397,6 +397,28 @@
     return first.map((v, i) => (header && v.trim() ? v : `Column ${i + 1}`));
   });
   // A different table or sheet starts with every column kept.
+  // Values typed into the table, keyed "row:column" (both counted from 1). They belong to one file and sheet.
+  let cellEdits = $state<Record<string, string>>({});
+  let editingCell = $state("");
+  const canEditCells = $derived(tool === "sheet-edit" && files.length === 1);
+  const tableKey = $derived(`${previewFile?.id ?? ""}|${tablePreview?.sheet ?? ""}`);
+  $effect(() => {
+    void tableKey;
+    cellEdits = {};
+    editingCell = "";
+  });
+  const changedCells = $derived(Object.keys(cellEdits).length);
+  function commitCell(key: string, original: string, value: string) {
+    if (editingCell !== key) return;
+    editingCell = "";
+    if (value === original) delete cellEdits[key];
+    else {
+      cellEdits[key] = value;
+      // The edit belongs to the sheet on screen, so that is the sheet that gets saved.
+      if (tablePreview && tablePreview.sheets.length > 1) sheetName = tablePreview.sheet;
+    }
+  }
+  const focusInput = (node: HTMLInputElement) => { node.focus(); node.select(); };
   $effect(() => {
     void [previewFileId, tablePreview?.sheet, header];
     hiddenCols = [];
@@ -406,6 +428,11 @@
   /** The edit the settings describe, in the form the engine reads. */
   function editOptions() {
     const e: Record<string, unknown> = {};
+    if (canEditCells && changedCells)
+      e.cells = Object.entries(cellEdits).map(([key, value]) => {
+        const [row, column] = key.split(":").map(Number);
+        return { row, column, value };
+      });
     const kept = editColumns.map((_, i) => i).filter((i) => !hiddenCols.includes(i));
     // Named by what to leave out: the editor lists only the first columns.
     if (hiddenCols.length) e.drop_columns = hiddenCols.map((i) => `#${i + 1}`);
@@ -454,7 +481,7 @@
   });
   // A result belongs to the settings that made it; changing them clears it.
   $effect(() => {
-    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, symbology, barcodeText, subtitleLanguage, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace, segment, speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, loudness, loudnessCustom, keepTitleArtist, keepCover, audioMode, addedGain, originalGain, offset, loopAudio, targetKB, minQuality, gifWidth, gifSpeed, gifFps, gifColors, JSON.stringify(tags), picked];
+    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, symbology, barcodeText, subtitleLanguage, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace, segment, speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, loudness, loudnessCustom, keepTitleArtist, keepCover, audioMode, addedGain, originalGain, offset, loopAudio, targetKB, minQuality, gifWidth, gifSpeed, gifFps, gifColors, JSON.stringify(tags), picked, JSON.stringify(cellEdits)];
     saved = null;
   });
   // Settings belong to the task they were set for. This runs before a search's
@@ -1507,14 +1534,34 @@
               {/if}
               <p class="help">{plural(tablePreview.total_rows, "row")} × {plural(tablePreview.total_columns, "column")}{tablePreview.delimiter ? ` · split by ${tablePreview.delimiter === "tab" ? "tab" : tablePreview.delimiter}` : ""}{tablePreview.total_rows > tablePreview.rows.length || tablePreview.total_columns > (tablePreview.rows[0]?.length ?? 0) ? ` · first ${tablePreview.rows.length} rows shown` : ""}</p>
               {#if tablePreview.rows.length}
+                {#if canEditCells}
+                  <div class="cell-bar">
+                    <span role="status">{changedCells ? `${plural(changedCells, "cell")} changed` : "Click a cell to change its value."}</span>
+                    {#if changedCells}<button type="button" class="text-link" onclick={() => (cellEdits = {})} disabled={busy}>Undo changes</button>{/if}
+                    {#if tablePreview.total_rows > tablePreview.rows.length}<span class="cell-note">Rows below the ones shown are saved unchanged.</span>{/if}
+                  </div>
+                {/if}
                 <!-- A scrollable table must be reachable by keyboard so it can be scrolled without a mouse. -->
                 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
                 <div class="table-scroll" role="region" aria-label="First rows of the table" tabindex="0">
-                  <table class="grid">
+                  <table class="grid" class:editable={canEditCells}>
                     <thead aria-hidden="true"><tr><th class="corner"></th>{#each tablePreview.rows[0] as _, c}<th class="letter">{columnLetter(c)}</th>{/each}</tr></thead>
                     <tbody>
                       {#each tablePreview.rows as row, r}
-                        <tr><td class="rowno" aria-hidden="true">{r + 1}</td>{#each row as cell}{#if r === 0 && header && tool !== "sheet-merge"}<th scope="col">{cell}</th>{:else}<td class:num={/^-?[\d.,]+%?$/.test(cell.trim()) && cell.trim() !== ""}>{cell}</td>{/if}{/each}</tr>
+                        <tr><td class="rowno" aria-hidden="true">{r + 1}</td>{#each row as original, c}
+                          {@const key = `${r + 1}:${c + 1}`}
+                          {@const cell = canEditCells && key in cellEdits ? cellEdits[key] : original}
+                          <svelte:element this={r === 0 && header && tool !== "sheet-merge" ? "th" : "td"} scope={r === 0 && header ? "col" : undefined} class:num={r > 0 && /^-?[\d.,]+%?$/.test(cell.trim()) && cell.trim() !== ""} class:changed={canEditCells && key in cellEdits}>
+                            {#if !canEditCells}{cell}
+                            {:else if editingCell === key}
+                              <input class="cell-input" aria-label={`Row ${r + 1}, column ${columnLetter(c)}`} value={cell} use:focusInput
+                                onblur={(e) => commitCell(key, original, e.currentTarget.value)}
+                                onkeydown={(e) => { if (e.key === "Enter") commitCell(key, original, e.currentTarget.value); else if (e.key === "Escape") { e.stopPropagation(); editingCell = ""; } }} />
+                            {:else}
+                              <button type="button" class="cell-button" disabled={busy} onclick={() => (editingCell = key)} aria-label={`Row ${r + 1}, column ${columnLetter(c)}: ${cell || "empty"}. Edit`}>{cell}</button>
+                            {/if}
+                          </svelte:element>
+                        {/each}</tr>
                       {/each}
                     </tbody>
                   </table>

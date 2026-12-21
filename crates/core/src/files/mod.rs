@@ -46,7 +46,10 @@ mod subtitles;
 mod table_edit;
 mod workbook;
 pub use sheet::{TablePreview, table_preview};
-pub use table_edit::{Filter as TableFilter, Rename as TableRename, Sort as TableSort, TableEdit};
+pub use table_edit::{
+    CellEdit as TableCell, Filter as TableFilter, Rename as TableRename, Sort as TableSort,
+    TableEdit,
+};
 mod system_video;
 mod utilities;
 pub use system_video::{CodecSupport, media_codecs};

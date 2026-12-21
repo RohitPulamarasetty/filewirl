@@ -18,6 +18,9 @@ use std::path::Path;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct TableEdit {
+    /// Values typed over single cells, applied before every other step. Rows
+    /// and columns are counted from 1, as they appear in the file.
+    pub cells: Vec<CellEdit>,
     /// Columns to keep, in this order, by header name or `#3` for the third column.
     pub columns: Option<Vec<String>>,
     /// Columns to leave out; every other column is kept.
@@ -47,6 +50,13 @@ pub struct TableEdit {
     /// Neutralise cells that spreadsheet programs would run as formulas when a
     /// CSV or TSV is opened. On by default; see [`neutralise`].
     pub protect_formulas: Option<bool>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CellEdit {
+    pub row: usize,
+    pub column: usize,
+    pub value: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -313,6 +323,20 @@ pub(crate) fn apply(
     for r in &mut rows {
         r.resize(width, String::new());
     }
+    for c in &edit.cells {
+        let cell = c
+            .row
+            .checked_sub(1)
+            .and_then(|r| rows.get_mut(r))
+            .and_then(|r| c.column.checked_sub(1).and_then(|i| r.get_mut(i)))
+            .ok_or_else(|| {
+                Error::InvalidOptions(format!(
+                    "There's no cell at row {}, column {}.",
+                    c.row, c.column
+                ))
+            })?;
+        cell.clone_from(&c.value);
+    }
     let names: Option<Vec<String>> = (header && !rows.is_empty()).then(|| rows[0].clone());
     let body_start = usize::from(names.is_some());
     let col = |r: &str| column_index(names.as_deref(), r);
@@ -541,6 +565,11 @@ pub(crate) fn edit_table(ctx: &Context, done: &mut FileToolCompleted) -> Result<
     let header = opts.header.unwrap_or(true);
     let settings = ReadSettings::from_options(opts)?;
     let total = ctx.inputs().len();
+    if total > 1 && !edit.cells.is_empty() {
+        return Err(Error::InvalidOptions(
+            "Cell edits belong to one file. Edit a single file.".into(),
+        ));
+    }
     for (i, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
         ctx.step("editing", i, total);
@@ -947,5 +976,28 @@ mod tests {
         assert_eq!(number("1,234,567.5"), Some(1_234_567.5));
         assert_eq!(number("1,5"), None);
         assert_eq!(number("12,34"), None);
+    }
+
+    #[test]
+    fn typed_cells_replace_values_first_and_reject_missing_cells() {
+        let rows = || {
+            vec![
+                vec!["a".to_string(), "b".to_string()],
+                vec!["1".to_string(), "2".to_string()],
+            ]
+        };
+        let edit = |row, column| TableEdit {
+            cells: vec![CellEdit {
+                row,
+                column,
+                value: " 9 ".into(),
+            }],
+            ..TableEdit::default()
+        };
+        let (out, _) = apply(rows(), &edit(2, 2), true, true, false, false).unwrap();
+        assert_eq!(out[1], vec!["1", "9"]);
+        for (row, column) in [(0, 1), (3, 1), (1, 3), (1, 0)] {
+            assert!(apply(rows(), &edit(row, column), true, false, false, false).is_err());
+        }
     }
 }

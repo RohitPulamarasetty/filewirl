@@ -417,3 +417,13 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 .studio .anim-panel > .field.inline { min-height: min-content; align-self: start; padding-top: 0; }
 .studio .anim-panel { grid-auto-rows: min-content; grid-template-rows: none; align-content: start; overflow: auto; }
 .studio .tw-body.custom > .pdf-settings { grid-auto-rows: min-content; }
+
+/* Table editor: values are typed straight into the preview. */
+.studio .cell-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: var(--t-xs, 12px); color: var(--fw-muted); margin-bottom: 8px; }
+.studio .cell-bar > span:first-child { font-weight: 600; color: var(--fw-ink); }
+.studio table.grid.editable :is(td, th):not(.rowno):not(.corner):not(.letter) { padding: 0; }
+.studio .cell-button { display: block; width: 100%; min-height: 30px; padding: 6px 12px; border: 0; background: transparent; color: inherit; font: inherit; text-align: inherit; cursor: text; white-space: nowrap; }
+.studio .cell-button:hover { background: var(--hover); }
+.studio .cell-button:focus-visible { outline: 2px solid var(--fw-accent); outline-offset: -2px; }
+.studio td.changed, .studio th.changed { background: color-mix(in srgb, var(--fw-accent) 16%, transparent); box-shadow: inset 3px 0 0 var(--fw-accent); }
+.studio .cell-input { width: 100%; min-width: 90px; min-height: 30px; box-sizing: border-box; padding: 5px 11px; border: 2px solid var(--fw-accent); border-radius: 4px; background: var(--fw-panel); color: var(--fw-ink); font: inherit; }
