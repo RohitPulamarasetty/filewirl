@@ -127,8 +127,7 @@
 
 /* Narrow windows: the floating Settings button gets its own corner of each pane head */
 @media (max-width: 980px) {
-  .tw-stage .tw-pane-head, .tw-body.custom > :not(.pdf-settings) > .panel-head { padding-right: 124px; }
-  .tw-stage .table-preview > :first-child, .tw-stage .tw-pane > header { padding-right: 124px; box-sizing: border-box; }
+  .tw-body.custom > :not(.pdf-settings) > .panel-head { padding-right: 124px; }
   .pdf-board-head > button[aria-controls="pdf-settings-panel"] { display: none; }
 }
 @media (max-width: 980px) { .tw-pane-bar { padding-right: 128px; } .tw-pane-bar > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }

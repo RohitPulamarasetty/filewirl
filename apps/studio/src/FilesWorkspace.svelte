@@ -1532,7 +1532,7 @@
                   {/each}
                 </div>
               {/if}
-              <p class="help">{plural(tablePreview.total_rows, "row")} × {plural(tablePreview.total_columns, "column")}{tablePreview.delimiter ? ` · split by ${tablePreview.delimiter === "tab" ? "tab" : tablePreview.delimiter}` : ""}{tablePreview.total_rows > tablePreview.rows.length || tablePreview.total_columns > (tablePreview.rows[0]?.length ?? 0) ? ` · first ${tablePreview.rows.length} rows shown` : ""}</p>
+              <p class="help">{plural(tablePreview.total_rows, "row")} × {plural(tablePreview.total_columns, "column")}{tablePreview.delimiter ? ` · split by ${({ ",": "commas", ";": "semicolons", "|": "pipes", tab: "tabs", "\t": "tabs" } as Record<string, string>)[tablePreview.delimiter] ?? tablePreview.delimiter}` : ""}{tablePreview.total_rows > tablePreview.rows.length || tablePreview.total_columns > (tablePreview.rows[0]?.length ?? 0) ? ` · first ${tablePreview.rows.length} rows shown` : ""}</p>
               {#if tablePreview.rows.length}
                 {#if canEditCells}
                   <div class="cell-bar">
@@ -1893,7 +1893,7 @@
           {#if hasAdvanced}
             <Advanced bind:open={advancedOpen}>
               {#if readsSettings.includes(tool) && csvLike}
-                <div class="input-row"><span aria-hidden="true">Columns split by</span><ChoiceSelect label="Columns split by" bind:value={inputDelim} options={[{ value: "auto", label: `Automatic${tablePreview?.delimiter ? ` (${tablePreview.delimiter === "tab" ? "tab" : tablePreview.delimiter})` : ""}` }, ...delimiters.slice(0, 2), { value: "tab", label: "Tab" }, delimiters[2]]} /></div>
+                <div class="input-row"><span aria-hidden="true">Columns split by</span><ChoiceSelect label="Columns split by" bind:value={inputDelim} options={[{ value: "auto", label: `Automatic${tablePreview?.delimiter ? ` (${({ ",": "commas", ";": "semicolons", "|": "pipes", tab: "tabs", "\t": "tabs" } as Record<string, string>)[tablePreview.delimiter] ?? tablePreview.delimiter})` : ""}` }, ...delimiters.slice(0, 2), { value: "tab", label: "Tab" }, delimiters[2]]} /></div>
                 <div class="input-row"><span aria-hidden="true">Text encoding</span><ChoiceSelect label="Text encoding" bind:value={readEncoding} options={[{ value: "auto", label: "Automatic" }, ...encodings]} /></div>
               {/if}
               {#if tool === "sheet-edit" && (to === "csv" || to === "tsv")}

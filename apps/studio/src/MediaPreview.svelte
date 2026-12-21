@@ -188,7 +188,7 @@
 
   <div class="dock" class:bare={!wave && !(seconds > 0)}>
   {#if video && !picture && seconds > 0}
-    <Filmstrip {id} {seconds} {position} start={startAt} end={endAt} trim={mode === "trim"} {disabled} onseek={seek} onstart={setStart} onend={setEnd} />
+    <Filmstrip {id} src={unplayable ? "" : source} {seconds} {position} start={startAt} end={endAt} trim={mode === "trim"} {disabled} onseek={seek} onstart={setStart} onend={setEnd} />
   {/if}
   {#if wave}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the seek bar below is the keyboard route -->

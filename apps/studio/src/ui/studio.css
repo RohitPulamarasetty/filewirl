@@ -430,7 +430,10 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 
 /* Video: the picture keeps room; the timeline and audio track stack compactly beneath it. */
 .studio .tw-pane-body .media-preview > img, .studio .tw-pane-body .media-preview > .stage.video { min-height: 170px; }
-.studio .tw-pane-body .media-preview:has(.filmstrip) { height: auto; min-height: 100%; }
+/* Rows are sized by their content, so the timeline can never ride up over the picture (WebKit). */
+.studio .tw-pane-body .media-preview:has(.filmstrip) { height: auto; min-height: 100%; grid-template-rows: minmax(190px, 1fr); grid-auto-rows: max-content; }
+.studio .tw-pane-body .media-preview:has(.filmstrip) > .stage.video { height: 100%; min-height: 190px; overflow: hidden; }
+.studio .tw-pane-body .media-preview:has(.filmstrip) > .stage.video video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .studio .media-preview .filmstrip ~ .wave-card { height: 34px; }
 .studio .tw-pane-body .media-preview:has(.filmstrip) .dock { gap: 8px; padding: 10px 12px; }
 
@@ -455,3 +458,20 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 }
 @keyframes arrive-soft { from { opacity: 0; } }
 @keyframes cell-flash { from { background: color-mix(in srgb, var(--fw-accent) 48%, transparent); } }
+
+/* Short windows: let the picture give up height so the timeline stays in view. */
+@media (max-height: 720px) {
+  .studio .tw-pane-body .media-preview:has(.filmstrip) { grid-template-rows: minmax(130px, 1fr); }
+  .studio .tw-pane-body .media-preview:has(.filmstrip) > .stage.video { min-height: 130px; }
+}
+
+/* The files a category page was handed: quiet chips, not a bulleted list. */
+.studio .opened-file-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--s-3, 12px); padding: 0; max-height: 72px; overflow: auto; list-style: none; }
+.studio .opened-file-list li { max-width: 260px; padding: 3px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--hairline); border-radius: var(--r-pill); background: var(--fw-panel); font-size: var(--t-xs); color: var(--fw-muted); }
+/* Tool descriptions get a second line before they are cut. */
+@media (min-width: 981px) { .studio .tw-header p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; } }
+@media (max-width: 980px) {
+  .studio .tw-stage { padding-top: 40px; }
+  .studio .tw-settings-open { top: 4px; }
+  .studio .tw-stage .tw-pane > header { padding-top: 4px; }
+}
