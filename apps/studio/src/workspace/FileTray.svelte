@@ -87,7 +87,7 @@
 
     <div class="tw-tray-actions">
       <button type="button" class="tw-btn" onclick={onadd} disabled={busy || choosing}>
-        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>{choosing ? "Opening chooser…" : "Add files"}
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg><span class="tw-add-label">{choosing ? "Opening chooser…" : "Add files"}</span>
       </button>
       {#if takesFolders && onaddfolder}<button type="button" class="tw-icon-btn" onclick={onaddfolder} disabled={busy || choosing} aria-label="Add folder" title="Add folder">
         <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.4 1.5h5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z" /></svg></button>{/if}

@@ -475,3 +475,23 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
   .studio .tw-settings-open { top: 4px; }
   .studio .tw-stage .tw-pane > header { padding-top: 4px; }
 }
+
+/* Choices wrap to a new row before their words collide or break mid-word. */
+.studio .segmented label { flex: 1 0 auto; max-width: 100%; }
+.studio .preset-cards { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); }
+.studio .preset-card strong { overflow-wrap: normal; word-break: normal; hyphens: none; }
+/* Phone-width windows: keep the file count readable, the footer buttons apart and the page preview visible. */
+@media (max-width: 520px) {
+  .studio .tw-add-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .studio .tw .tool-action-bar .ab-actions { flex-wrap: wrap; width: 100%; }
+  .studio .tw .tool-action-bar .ab-actions button { flex: 1 1 auto; min-width: max-content; }
+  .studio .tw-body.custom > .pdf-preview { grid-template-rows: auto minmax(200px, 1fr) auto auto; }
+  .studio .tw-body.custom > .pdf-preview > .help { display: none; }
+}
+.studio .tw-body.custom > .pdf-settings .segmented { display: flex; flex-wrap: wrap; }
+.studio .tw-body.custom > .pdf-settings .segmented label { flex: 1 0 auto; min-width: max-content; overflow-wrap: normal; white-space: nowrap; }
+@media (max-width: 520px) {
+  .studio .tw .tool-action-bar .ab-actions button.secondary { flex: 1 1 0; min-width: max-content; height: 36px; min-height: 36px; padding: 0 var(--s-2); font-size: var(--t-xs); }
+  .studio .tw .tool-action-bar .ab-actions button.primary { flex-basis: 100%; }
+}
+.studio .tw-body.custom > .pdf-preview > .pdf-page-controls { margin-top: 6px; }
