@@ -164,3 +164,30 @@ Checks changed to follow the layout, not weakened: `check-file-settings` (settin
 Verified in this round: svelte-check 0 errors; `check-file-manager`, `check-file-settings`, `check-panel-resize`, `check-dropdowns`, `check-search`, `check-home` pass; geometry and screenshots of all 87 tools in light at 1440x900 were reviewed on contact sheets, plus selected tools in dark.
 
 Open: `check-image-workspace.mjs` still targets the pre-workspace image editor DOM and fails; Tauri desktop build not run; narrow-width (390) and dark contact sheets were only spot reviewed after this round; Home, All tools, History and About were not redesigned further in this round.
+
+## Round 5: stages for every tool, honest status, rewritten image check
+
+**Changed**
+- Tools with no canvas of their own (archive test/convert, QR and barcode read, and similar) now get an **Overview** stage: what the tool does, the chosen files as cards, and the four steps. It shows only facts the app has (file names, counts, the tool's description). It is not a preview of any result.
+- The footer dock is status-first: a problem and the running status are both shown, a cancel is not reported as an error, and the dock is a polite live region.
+- Toasts no longer repeat what the dock says (processing and success carry a title only). A partial failure offers "Run again", a failure offers "Try again". Motion is off under reduced motion.
+- Short windows (height ≤ 700px) tighten the header band and the file strip so the canvas keeps its room. Controls scrolled into view clear the sticky panel head and the dock.
+- Narrow windows: a "files selected" summary on a family page wraps instead of pushing past the edge; segmented options wrap as whole segments.
+- Hidden settings keep their re-open handle reachable (it was covered by the preview).
+- The Before / After / Compare switch sits above the picture, so drawing and cropping can start anywhere on the image.
+
+**Check rewrite** (`scripts/check-image-workspace.mjs`)
+- Ported from the old file list / inspector / sidebar DOM to the docked workspace (file strip + file manager, settings pane, rail). No assertion was dropped. Where the new design changes a contract the assertion states the new contract:
+  - the page no longer scrolls vertically at any size (panes scroll inside the dock), so the old "short windows scroll the page" expectation became "never";
+  - "Focus preview" was folded into the settings edge toggle; the check hides and restores the settings pane and asserts the typed value survives;
+  - PDF page tools keep their settings docked (no hide handle on that layout); the check asserts the pane stays.
+- Passes at 1160 and 1050 wide, light and dark.
+- `check-panel-resize` had a race (aiming at the handle while the panel was still easing); it now waits for the handle to settle. Eight consecutive passes.
+
+**Verified now**: svelte-check 0 errors; image workspace, home, search, dropdowns, panel resize, file manager, file settings and tool registry checks pass.
+
+**Not verified / still open**
+- Full 87-tool screen sweep on this build and the Tauri desktop build are recorded below once they finish.
+- Dark and 390px contact sheets for all 87 tools were only spot-reviewed.
+- Per-family purpose-built interiors (audio waveform, video timeline, spreadsheet grid, JSON/text editor) are not built; text/data previews still leave empty canvas below the content.
+- Home, All tools, History and About were reviewed visually but not redesigned further in this round.
