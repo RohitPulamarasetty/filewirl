@@ -409,7 +409,7 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
   .studio .tw-settings-open { top: 6px; right: 8px; }
 }
 /* A centred audio column scrolls instead of overflowing upward when the pane is short. */
-.studio .media-preview:has(.audio-hero) { justify-content: flex-start; overflow-y: auto; }
+.studio .media-preview:has(.audio-hero) { justify-content: flex-start; overflow: visible; height: auto; min-height: 100%; }
 .studio .media-preview:has(.audio-hero) > :first-child { margin-top: auto; }
 .studio .media-preview:has(.audio-hero) > :last-child { margin-bottom: auto; }
 
