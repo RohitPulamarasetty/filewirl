@@ -97,6 +97,11 @@ try {
       await page.getByRole("button", { name: "Choose image", exact: true }).click();
       // The understood 3 × 3 grid, drawn from the engine's own plan.
       await page.locator(".split-tile").nth(8).waitFor();
+      // Below 981px the settings are a drawer: open it to reach them, close it to reach the footer.
+      const drawer = page.locator(".tw-settings-open:visible");
+      const openSettings = async () => { if (await drawer.count() && !(await page.locator(".tw-scrim").count())) await drawer.click(); };
+      const closeSettings = async () => { if (await page.locator(".tw-scrim").count()) await page.keyboard.press("Escape"); };
+      await openSettings();
       const planOf = () => page.evaluate(() => { const call = window.__calls.filter((c) => c[0] === "split_layout").at(-1); return window.__plan(call[1].id, call[1].options); });
       const drawn = async () => {
         const zoom = await page.locator(".split-stage").evaluate((e, w) => parseFloat(e.style.width) / w, (await planOf()).width);
@@ -122,7 +127,7 @@ try {
       await page.getByRole("spinbutton", { name: "Tile height (px)", exact: true }).fill("1");
       await page.locator(".combine-placeholder [role=alert]").waitFor();
       assert.match(await page.locator(".combine-placeholder").textContent(), /10000 files/);
-      assert.equal(await page.locator(".combine-settings .run").isDisabled(), true);
+      assert.equal(await page.locator(".tool-action-bar button.primary").isDisabled(), true);
       await page.locator(".segmented label", { hasText: "Grid" }).click();
       await page.getByRole("button", { name: "Split into 9 tiles", exact: true }).waitFor();
       // Lossy formats reveal quality and the colour behind transparency.
@@ -162,11 +167,13 @@ try {
       }
       await page.getByLabel("Colour behind transparent areas", { exact: true }).waitFor();
       // Another selected image can be split instead.
+      await closeSettings();
       await page.getByRole("combobox", { name: "Image to split" }).click();
       await page.getByRole("option", { name: "logo.png" }).click();
       await page.waitForFunction(() => window.__calls.filter((c) => c[0] === "split_layout").at(-1)[1].id === "b");
       await page.getByRole("combobox", { name: "Image to split" }).click();
       await page.getByRole("option", { name: "poster.png" }).click();
+      await openSettings();
       // Advanced settings stay collapsed until asked for.
       assert.equal(await page.locator(".combine-advanced").evaluate((d) => d.open), false);
       await page.locator(".combine-advanced summary").click();
@@ -180,7 +187,9 @@ try {
         await page.screenshot({ path: join(process.env.FILEWIRL_CAPTURE_DIR, `split-${width}-${theme}.png`) });
       }
       // Export, History and cancellation.
+      await closeSettings();
       await page.getByRole("button", { name: "Split into 9 tiles", exact: true }).click();
+      await openSettings();
       await page.locator(".combine-saved").waitFor();
       const saved = await page.evaluate(() => window.__saves.at(-1));
       assert.equal(saved.id, "a");
@@ -190,10 +199,11 @@ try {
       assert.equal(record.outputs[0].id, "out");
       await page.evaluate(() => (window.__hold = true));
       await page.locator(".segmented label", { hasText: "PNG" }).click();
-      await page.waitForFunction(() => !document.querySelector(".combine-settings .run").disabled);
+      await page.waitForFunction(() => !document.querySelector(".tool-action-bar button.primary").disabled);
+      await closeSettings();
       await page.getByRole("button", { name: "Split into 9 tiles", exact: true }).click();
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
-      await page.locator(".combine-workspace ~ .error").waitFor();
+      await page.getByRole("alert").filter({ hasText: "Cancelled" }).first().waitFor();
       assert.equal(await page.evaluate(() => window.__cancelled), true);
       assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem("filewirl-split-settings"))).columns, 3);
       assert.deepEqual(errors, []);
