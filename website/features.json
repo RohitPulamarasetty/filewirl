@@ -2,7 +2,8 @@
   "schema": 1,
   "availability": "Every tool listed here is in Filewirl 0.7.0 for macOS, Windows and Linux. Tools that depend on the system, such as HEIC (macOS only) and MP4, say so.",
   "statuses": {
-    "source": "In 0.7.0"
+    "source": "In 0.7.0",
+    "upcoming": "Coming in 1.0.0"
   },
   "categories": [
     {
@@ -292,6 +293,60 @@
           "guide": "watermark-pdf"
         },
         {
+          "id": "pdf-sign",
+          "name": "Sign and add to PDF",
+          "description": "Draw, type or upload a signature, and add text, pictures, highlights and notes.",
+          "status": "upcoming",
+          "icon": "pdf-pages",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-sign\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#e04f2c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-sign)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"5.2\" width=\"6\" height=\"7.6\" rx=\"1.1\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"13\" y=\"5.2\" width=\"6\" height=\"7.6\" rx=\"1.1\" stroke-opacity=\".6\" /> <rect x=\"9\" y=\"13.6\" width=\"6\" height=\"5.4\" rx=\"1.1\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M11.8 9h1.6\" stroke-opacity=\".9\" /></g></svg>",
+          "short": "Draw, type or upload a signature, and add text, pictures, highlights and notes."
+        },
+        {
+          "id": "pdf-fill",
+          "name": "Fill PDF form",
+          "description": "Fill text boxes, ticks and lists in a PDF form, and optionally flatten it.",
+          "status": "upcoming",
+          "icon": "document",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-fill\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#2563eb\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-fill)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7.5 4.8h6.2l3.8 3.8v10.1a.9.9 0 0 1-.9.9H7.5a.9.9 0 0 1-.9-.9V5.7a.9.9 0 0 1 .9-.9Z\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M13.5 4.9v3.9h3.9\" stroke=\"#2563eb\" stroke-width=\"1.2\" /> <path d=\"M9.2 11.2h5.6M9.2 13.8h5.6M9.2 16.4h3.2\" stroke=\"#2563eb\" stroke-width=\"1.3\" /></g></svg>",
+          "short": "Fill text boxes, ticks and lists in a PDF form, and optionally flatten it."
+        },
+        {
+          "id": "pdf-redact",
+          "name": "Redact PDF",
+          "description": "Permanently remove what is under marked areas. Marked pages become pictures.",
+          "status": "upcoming",
+          "icon": "redact",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-redact\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#b45309\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-redact)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"5.4\" width=\"14.4\" height=\"13.2\" rx=\"2\" stroke-opacity=\".55\" /> <rect x=\"8.4\" y=\"8.8\" width=\"3.6\" height=\"3.2\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"12\" y=\"8.8\" width=\"3.6\" height=\"3.2\" fill=\"#fff\" fill-opacity=\".55\" stroke=\"none\" /> <rect x=\"8.4\" y=\"12\" width=\"3.6\" height=\"3.2\" fill=\"#fff\" fill-opacity=\".55\" stroke=\"none\" /> <rect x=\"12\" y=\"12\" width=\"3.6\" height=\"3.2\" fill=\"#fff\" stroke=\"none\" /></g></svg>",
+          "short": "Permanently remove what is under marked areas. Marked pages become pictures."
+        },
+        {
+          "id": "pdf-header-footer",
+          "name": "Headers and footers",
+          "description": "Add running text, page numbers or the date to the top and bottom of pages.",
+          "status": "upcoming",
+          "icon": "text",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-header-footer\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#475569\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-header-footer)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 7.2V5.8h12v1.4M12 5.8v12.4M9.6 18.2h4.8\" stroke-width=\"2\" /></g></svg>",
+          "short": "Add running text, page numbers or the date to the top and bottom of pages."
+        },
+        {
+          "id": "pdf-image-watermark",
+          "name": "Image watermark on PDF",
+          "description": "Put a faint logo or picture on every page or a chosen range.",
+          "status": "upcoming",
+          "icon": "watermark",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-image-watermark\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#7c4ff0\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-image-watermark)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 5s4.8 4.9 4.8 8.1a4.8 4.8 0 0 1-9.6 0C7.2 9.9 12 5 12 5Z\" fill=\"#fff\" fill-opacity=\".38\" /> <path d=\"M10.3 13.6a1.9 1.9 0 0 0 1.9 1.8\" /></g></svg>",
+          "short": "Put a faint logo or picture on every page or a chosen range."
+        },
+        {
+          "id": "pdf-resize",
+          "name": "Resize PDF pages",
+          "description": "Change pages to A4, US Letter or another size, scaling the content to suit.",
+          "status": "upcoming",
+          "icon": "resize",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-resize\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0b8fd6\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-resize)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5.5\" y=\"10\" width=\"8.5\" height=\"8.5\" rx=\"1.6\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M5.5 7.3V6.5a1 1 0 0 1 1-1h.8M17.5 16.7v.8a1 1 0 0 1-1 1h-.8M10.5 5.5h2M18.5 10.5v3\" stroke-opacity=\".6\" /> <path d=\"m12 12 6-6m-3.6 0H18v3.6\" /></g></svg>",
+          "short": "Change pages to A4, US Letter or another size, scaling the content to suit."
+        },
+        {
           "id": "pdf-unlock",
           "name": "Unlock PDF",
           "description": "Save a copy without its password, using the password you know.",
@@ -330,6 +385,15 @@
           "icon": "crop",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-crop\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#e0820a\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-crop)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9\" y=\"9\" width=\"6\" height=\"6\" fill=\"#fff\" fill-opacity=\".4\" stroke=\"none\" /> <path d=\"M8.5 4.8v10.7h10.7M4.8 8.5h10.7v10.7\" /></g></svg>",
           "short": "Trim margins from every page or a chosen range."
+        },
+        {
+          "id": "pdf-target-size",
+          "name": "Compress PDF to a size",
+          "description": "Make a PDF fit a size limit for email or uploads, lowering picture quality if needed.",
+          "status": "upcoming",
+          "icon": "compress",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-target-size\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0f9f6e\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-target-size)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9.4\" y=\"9.4\" width=\"5.2\" height=\"5.2\" rx=\"1.2\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m5.5 5.5 2.6 2.6m0-2.4v2.4H5.7M18.5 5.5l-2.6 2.6m0-2.4v2.4h2.4M5.5 18.5l2.6-2.6m0 2.4v-2.4H5.7M18.5 18.5l-2.6-2.6m0 2.4v-2.4h2.4\" /></g></svg>",
+          "short": "Make a PDF fit a size limit for email or uploads, lowering picture quality if needed."
         },
         {
           "id": "document-convert",
@@ -378,6 +442,15 @@
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-slides-convert\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#2563eb\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-slides-convert)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7.5 4.8h6.2l3.8 3.8v10.1a.9.9 0 0 1-.9.9H7.5a.9.9 0 0 1-.9-.9V5.7a.9.9 0 0 1 .9-.9Z\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M13.5 4.9v3.9h3.9\" stroke=\"#2563eb\" stroke-width=\"1.2\" /> <path d=\"M9.2 11.2h5.6M9.2 13.8h5.6M9.2 16.4h3.2\" stroke=\"#2563eb\" stroke-width=\"1.3\" /></g></svg>",
           "short": "Save slides as PDF, Word, Markdown or text, with speaker notes.",
           "guide": "convert-presentations"
+        },
+        {
+          "id": "pdf-repair",
+          "name": "Repair PDF",
+          "description": "Rebuild a damaged PDF and save the pages that can still be read.",
+          "status": "upcoming",
+          "icon": "pdf",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-repair\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#d92d20\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-repair)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8.5 4.8h5.2l3.8 3.8v10.1a.9.9 0 0 1-.9.9H8.5a.9.9 0 0 1-.9-.9V5.7a.9.9 0 0 1 .9-.9Z\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M13.5 4.9v3.9h3.9\" stroke=\"#d92d20\" stroke-width=\"1.2\" /> <rect x=\"4.4\" y=\"11.6\" width=\"10.6\" height=\"5.6\" rx=\"1.4\" fill=\"#d92d20\" stroke=\"#fff\" stroke-width=\"1.2\" /> <path d=\"M6.4 15.8v-2.8h1a.9.9 0 0 1 0 1.8h-1M9.6 15.8V13h.6a1.4 1.4 0 0 1 0 2.8ZM13.6 13h-1.4v2.8M12.2 14.4h1.1\" stroke-width=\"1\" /></g></svg>",
+          "short": "Rebuild a damaged PDF and save the pages that can still be read."
         }
       ],
       "icon": "document",
@@ -665,6 +738,51 @@
           "icon": "video",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-video-mute\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#6d28d9\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-video-mute)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.6\" y=\"6.4\" width=\"11\" height=\"11.2\" rx=\"2\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m15.6 10.6 3.8-2.2v7.2l-3.8-2.2\" /> <path d=\"m8.8 9.6 3.4 2.4-3.4 2.4Z\" fill=\"#6d28d9\" stroke=\"#6d28d9\" stroke-width=\"1\" /></g></svg>",
           "short": "Save a silent copy of a video without re-encoding the picture."
+        },
+        {
+          "id": "video-add-audio",
+          "name": "Add audio to video",
+          "description": "Replace a video's sound or mix in music, without re-encoding the picture.",
+          "status": "upcoming",
+          "icon": "audio",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-video-add-audio\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0d9488\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-video-add-audio)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5.4 10.6v2.8M8.4 8.2v7.6M11.4 5.6v12.8M14.4 8.8v6.4M17.4 7.4v9.2M20 10.8v2.4\" stroke-width=\"2\" /></g></svg>",
+          "short": "Replace a video's sound or mix in music, without re-encoding the picture."
+        },
+        {
+          "id": "media-strip",
+          "name": "Remove media metadata",
+          "description": "Save copies of audio and video without tags, location and other details.",
+          "status": "upcoming",
+          "icon": "metadata",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-media-strip\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#39486a\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-media-strip)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 18.8s-5-4.7-5-8.3a5 5 0 0 1 10 0c0 3.6-5 8.3-5 8.3Z\" fill=\"#fff\" fill-opacity=\".3\" /> <circle cx=\"12\" cy=\"10.5\" r=\"1.7\" fill=\"#fff\" stroke=\"none\" /> <path d=\"m5.6 5.6 12.8 12.8\" stroke=\"#ff7b7f\" stroke-width=\"2\" /></g></svg>",
+          "short": "Save copies of audio and video without tags, location and other details."
+        },
+        {
+          "id": "subtitle-convert",
+          "name": "Convert subtitles",
+          "description": "Change SRT, VTT and ASS subtitle files, or move their timing.",
+          "status": "upcoming",
+          "icon": "subtitles",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-subtitle-convert\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#7c3aed\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-subtitle-convert)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.6\" y=\"6\" width=\"14.8\" height=\"12\" rx=\"2.2\" /> <path d=\"M7.4 14.6h3.4M13 14.6h3.6M7.4 11.8h6.2\" stroke-width=\"1.6\" /></g></svg>",
+          "short": "Change SRT, VTT and ASS subtitle files, or move their timing."
+        },
+        {
+          "id": "subtitle-extract",
+          "name": "Extract subtitles",
+          "description": "Save a video's subtitle tracks as SRT, VTT or ASS files.",
+          "status": "upcoming",
+          "icon": "subtitles",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-subtitle-extract\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#7c3aed\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-subtitle-extract)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.6\" y=\"6\" width=\"14.8\" height=\"12\" rx=\"2.2\" /> <path d=\"M7.4 14.6h3.4M13 14.6h3.6M7.4 11.8h6.2\" stroke-width=\"1.6\" /></g></svg>",
+          "short": "Save a video's subtitle tracks as SRT, VTT or ASS files."
+        },
+        {
+          "id": "subtitle-add",
+          "name": "Add subtitles to video",
+          "description": "Put subtitle files into a video, without re-encoding it.",
+          "status": "upcoming",
+          "icon": "subtitles",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-subtitle-add\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#7c3aed\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-subtitle-add)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.6\" y=\"6\" width=\"14.8\" height=\"12\" rx=\"2.2\" /> <path d=\"M7.4 14.6h3.4M13 14.6h3.6M7.4 11.8h6.2\" stroke-width=\"1.6\" /></g></svg>",
+          "short": "Put subtitle files into a video, without re-encoding it."
         }
       ],
       "icon": "video",
@@ -721,7 +839,7 @@
           "description": "See whether two files are identical, and what changed in text.",
           "status": "source",
           "icon": "compare",
-          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-file-compare\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#5b5bf0\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-file-compare)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5.5\" y=\"6\" width=\"6\" height=\"7.5\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".35\" stroke=\"none\" /> <rect x=\"12.5\" y=\"10.5\" width=\"6\" height=\"7.5\" rx=\"1.4\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M13.5 6.2h2.2a1.8 1.8 0 0 1 1.8 1.8v.6m0 0-1.3-1.2m1.3 1.2 1.2-1.2\" /> <path d=\"M10.5 17.8H8.3a1.8 1.8 0 0 1-1.8-1.8v-.6m0 0 1.3 1.2m-1.3-1.2-1.2 1.2\" /></g></svg>",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-file-compare\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0ea5e9\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-file-compare)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3.6\" y=\"5\" width=\"7.4\" height=\"14\" rx=\"1.8\" stroke-opacity=\".6\" /> <rect x=\"13\" y=\"5\" width=\"7.4\" height=\"14\" rx=\"1.8\" /> <path d=\"M5.8 9.4h3M5.8 12.2h3M15.2 9.4h3M15.2 12.2h3M15.2 15h1.6\" /></g></svg>",
           "short": "See whether two files are identical, and what changed in text."
         },
         {
@@ -770,6 +888,24 @@
           "icon": "qr",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-qr-read\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#1f2937\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-qr-read)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"5\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <rect x=\"13.4\" y=\"5\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <rect x=\"5\" y=\"13.4\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.6\" /> <path d=\"M13.6 13.6h2v2h-2zM17 17h2v2h-2zM17 13.6h2M13.6 17.2v1.8\" fill=\"#fff\" stroke-width=\"1.4\" /></g></svg>",
           "short": "Find QR codes in photos and screenshots and save their text."
+        },
+        {
+          "id": "barcode-create",
+          "name": "Make barcodes",
+          "description": "Turn a number or text into a barcode: EAN, UPC, Code 128, Data Matrix and more.",
+          "status": "upcoming",
+          "icon": "barcode",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-barcode-create\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#1f2937\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-barcode-create)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5.6 6.5v11M10 6.5v11M15.4 6.5v11M18.4 6.5v11\" stroke-width=\"1.3\" /> <path d=\"M7.8 6.5v11M12.8 6.5v11\" stroke-width=\"2.4\" /></g></svg>",
+          "short": "Turn a number or text into a barcode: EAN, UPC, Code 128, Data Matrix and more."
+        },
+        {
+          "id": "barcode-read",
+          "name": "Read barcodes",
+          "description": "Find barcodes in photos and screenshots and save their numbers or text.",
+          "status": "upcoming",
+          "icon": "barcode",
+          "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-barcode-read\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#1f2937\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-barcode-read)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5.6 6.5v11M10 6.5v11M15.4 6.5v11M18.4 6.5v11\" stroke-width=\"1.3\" /> <path d=\"M7.8 6.5v11M12.8 6.5v11\" stroke-width=\"2.4\" /></g></svg>",
+          "short": "Find barcodes in photos and screenshots and save their numbers or text."
         },
         {
           "id": "file-join",
@@ -2583,7 +2719,7 @@
         "txt"
       ],
       "animation": "any",
-      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-file-compare\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#5b5bf0\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-file-compare)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5.5\" y=\"6\" width=\"6\" height=\"7.5\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".35\" stroke=\"none\" /> <rect x=\"12.5\" y=\"10.5\" width=\"6\" height=\"7.5\" rx=\"1.4\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M13.5 6.2h2.2a1.8 1.8 0 0 1 1.8 1.8v.6m0 0-1.3-1.2m1.3 1.2 1.2-1.2\" /> <path d=\"M10.5 17.8H8.3a1.8 1.8 0 0 1-1.8-1.8v-.6m0 0 1.3 1.2m-1.3-1.2-1.2 1.2\" /></g></svg>",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-file-compare\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0ea5e9\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-file-compare)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3.6\" y=\"5\" width=\"7.4\" height=\"14\" rx=\"1.8\" stroke-opacity=\".6\" /> <rect x=\"13\" y=\"5\" width=\"7.4\" height=\"14\" rx=\"1.8\" /> <path d=\"M5.8 9.4h3M5.8 12.2h3M15.2 9.4h3M15.2 12.2h3M15.2 15h1.6\" /></g></svg>",
       "output": "Text"
     },
     {

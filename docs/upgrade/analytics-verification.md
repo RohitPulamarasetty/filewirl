@@ -47,3 +47,12 @@ The real tag configured on the public website was also exercised against a local
 3. Confirm Google signals is off, set data retention, and accept Google's data processing terms.
 4. Keep the privacy page in step with the retention chosen, and take legal advice if the consent policy is to change.
 5. Optional, only with legal advice: Vercel > project > Analytics > Enable, add `/_vercel/insights/script.js` behind the same consent choice, and describe it on the privacy page. Nothing in the repository loads it today.
+
+## What these numbers cannot include
+
+Analytics is off until a visitor accepts, and stays off under Do Not Track or
+Global Privacy Control. Brave, other tracker blockers and many extensions block
+Google's tag even after acceptance. Visit and download-click counts are therefore
+a lower bound of unknown size, and are not worked around. For download totals use
+GitHub's release asset counts, which are aggregated by GitHub, include automated
+downloads, and need nothing on the visitor's device.

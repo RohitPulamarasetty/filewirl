@@ -10,11 +10,13 @@ FORMAT_LABELS={'webp':'WebP','jxl':'JPEG XL','jp2':'JPEG 2000','heic':'HEIC (mac
 from pathlib import Path
 root=Path(__file__).resolve().parent.parent
 registry=json.loads((root/'apps/studio/src/toolRegistry.json').read_text())
-# Tools no published release has yet stay off the site (see website/upcoming-tools.json).
+# Tools no published release has yet are listed as upcoming, never as available
+# (see website/upcoming-tools.json).
 def version_of(text): return tuple(int(n) for n in text.split('.'))
 published=version_of(json.loads((root/'website/downloads.json').read_text())['platforms'][0]['artifacts'][0]['version'])
 upcoming=json.loads((root/'website/upcoming-tools.json').read_text())
 hidden={i for v,ids in upcoming.items() if published<version_of(v) for i in ids}
+everything=registry
 registry=[t for t in registry if t['id'] not in hidden]
 # From 1.0.0 HEIC and phone video no longer need a Mac.
 if published>=(1,0,0): FORMAT_LABELS['heic']='HEIC'
@@ -80,7 +82,7 @@ if published>=(1,0,0):
      'video-convert':'Convert, compress, resize, crop, rotate or trim video, or make a GIF.',
      'video-audio':'Save the soundtrack of a video as MP3, WAV, FLAC, Opus or M4A.'})
 placed={c for row in CATEGORIES for c in row[5]}
-unknown={t['category'] for t in registry}-placed
+unknown={t['category'] for t in everything}-placed
 if unknown: raise SystemExit(f"No website category for {sorted(unknown)}")
 FILL={'pdf':'pdf-merge','sheet':'sheet','data':'data'}
 TOOL_GUIDES = {
@@ -105,14 +107,15 @@ if set(TOOL_GUIDES.values())-guide_slugs:
 categories=[]
 for cid,name,fmt,kind,summary,members in CATEGORIES:
     hue=hues.get(kind,hues['convert'])
-    tools=[{'id':t['id'],'name':t['title'],'description':t['description'],'status':'source',
+    tools=[{'id':t['id'],'name':t['title'],'description':t['description'],'status':'upcoming' if t['id'] in hidden else 'source',
             'icon':t['icon'],'icon_svg':svg_for(t['icon'],'row-'+t['id']),'short':NOTES.get(t['id'],t['description'])}
-           for t in registry if t['category'] in members]
+           for t in everything if t['category'] in members]
     for tool in tools:
         if tool['id'] in TOOL_GUIDES:
             tool['guide']=TOOL_GUIDES[tool['id']]
     categories.append({'id':cid,'name':name,'format':fmt,'summary':summary,'tools':tools,'icon':kind,'hue':hue,'icon_svg':svg_for(kind,'category-'+cid)})
 data['categories']=categories
+data['statuses']['upcoming']='Coming in 1.0.0'
 by_title={t['title'].lower():t for t in data['studio_tools']}
 path.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n')
 e=html.escape
@@ -153,4 +156,4 @@ s=p.read_text()
 s=re.sub(r'(data-stat="tools">)\d+',lambda m:m[1]+str(total),s)
 s=re.sub(r'(data-stat="categories">)\d+',lambda m:m[1]+str(len(data['categories'])),s)
 p.write_text(s)
-print(f'Website lists the {total} tools of the app registry in {len(categories)} categories.')
+print(f'Website lists {total} released and {len(hidden)} upcoming tools in {len(categories)} categories.')

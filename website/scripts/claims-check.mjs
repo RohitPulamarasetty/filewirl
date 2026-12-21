@@ -48,7 +48,8 @@ try {
     // Unreleased work must not be advertised.
     const before1 = older(version, "1.0.0") ? [/libheif/i, /Media Foundation/i, /FFmpeg you have installed|installed FFmpeg/i, /--allow-edit/i] : [];
     for (const term of [...before1, /after 0\.\d\.\d/i, ...ahead.map((v) => new RegExp(`\\b${v.replaceAll(".", "\\.")}\\b`)), ...hidden])
-      if (term.test(html)) bad(file, `mentions unreleased work: ${term}`);
+      // The one exception: directory cards labelled as not yet released.
+      if (term.test(html.replace(/<li class="tool-card[^"]*" data-tool="[^"]+" data-status="upcoming"[\s\S]*?<\/li>/g, ""))) bad(file, `mentions unreleased work: ${term}`);
     // Versions named as Filewirl's own.
     if (file !== "changelog.html")
       for (const [, named] of text.matchAll(/(?:Filewirl|version) (\d+\.\d+\.\d+)/gi)) if (named !== version) bad(file, `names version ${named}, published is ${version}`);
@@ -62,8 +63,12 @@ try {
   const docs = pages.get("docs.html");
   const expectedHeic = heicPlatforms?.length === 3 ? "HEIC" : `HEIC (${heicPlatforms?.join(", ")} only)`;
   if (!docs.includes(expectedHeic)) bad("docs.html", `format table lacks release-verified ${expectedHeic} support`);
-  const cards = [...features.matchAll(/class="tool-card(?: has-guide)?" data-tool="([^"]+)"/g)].map((m) => m[1]).sort();
-  assert.deepEqual(cards, registry.map((t) => t.id).sort(), "features page must list exactly the app's tools");
+  const cards = [...features.matchAll(/class="tool-card(?: has-guide)?" data-tool="([^"]+)" data-status="([^"]+)"/g)];
+  const byStatus = (status) => cards.filter((m) => m[2] === status).map((m) => m[1]).sort();
+  const everything = JSON.parse(await readFile(resolve(import.meta.dirname, "../../apps/studio/src/toolRegistry.json"), "utf8"));
+  const released = new Set(registry.map((t) => t.id));
+  assert.deepEqual(byStatus("source"), [...released].sort(), "features page offers exactly the released tools");
+  assert.deepEqual(byStatus("upcoming"), everything.map((t) => t.id).filter((id) => !released.has(id)).sort(), "unreleased tools are listed only as upcoming");
   for (const category of catalogue.categories)
     for (const tool of category.tools)
       if (tool.guide) {

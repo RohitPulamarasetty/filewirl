@@ -1468,6 +1468,7 @@ h3 {
   background: var(--raised);
   color: var(--fw-warning);
 }
+.tool-badge.status-upcoming,
 .tool-badge.status-planned {
   background: var(--raised);
   color: var(--muted);
@@ -3287,4 +3288,30 @@ h2 .scribble::after {
 .footer-signature.in-view span { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .footer-col a { transition: none; }
+}
+
+.support-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px 24px;
+  padding: 26px 30px;
+  border: 1px solid var(--strong);
+  border-radius: 22px;
+  background: var(--surface);
+}
+.support-card > svg {
+  flex: none;
+  color: var(--accent);
+}
+.support-card > div {
+  flex: 1 1 280px;
+}
+.support-card h2 {
+  margin: 0 0 4px;
+  font-size: 1.35rem;
+}
+.support-card p {
+  margin: 0;
+  color: var(--muted);
 }
