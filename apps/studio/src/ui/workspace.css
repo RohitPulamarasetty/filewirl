@@ -163,8 +163,8 @@ main:has(.tw) > :not(.topbar):not(dialog):not(.tw) { display: contents; }
 /* Editor-like text and data previews fill the stage */
 .tw-pane-body:has(.table-preview > .editor) { padding: 0; display: grid; }
 .tw-pane-body .table-preview:has(> .editor) { display: grid; min-height: 0; height: 100%; }
-.tw-pane-body .table-preview > .editor.editor { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
-.tw-pane-body .table-preview > .editor.editor .body.body { max-height: none; height: 100%; font-family: var(--font-mono); }
+.tw-pane-body .table-preview > .editor.editor { display: flex; flex-direction: column; height: 100%; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
+.tw-pane-body .table-preview > .editor.editor .body.body { max-height: none; flex: 1 1 0; min-height: 0; font-family: var(--font-mono); }
 
 /* Custom body: the PDF page board, settings and action area adopt the same panes */
 .tw-body.custom { grid-template-columns: minmax(0, 1fr) var(--tw-settings, clamp(300px, 27vw, 380px)); grid-template-rows: minmax(0, 1fr) auto; row-gap: var(--s-3); }
