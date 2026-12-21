@@ -233,6 +233,7 @@ try {
       await page.waitForFunction(() => window.__calls.some(([c, a]) => c === "enable_pdf_drop" && a.enabled));
     }
     await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Wirl and startup", exact: true }).click();
     await page.getByRole("checkbox", { name: "Batch completed" }).uncheck();
     assert.equal(await page.evaluate(() => window.__calls.findLast(([c]) => c === "notification_set")[1].preferences.batch), false);
     await page.getByRole("checkbox", { name: "Add" }).waitFor();
