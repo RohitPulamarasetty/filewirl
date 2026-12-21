@@ -148,9 +148,9 @@
     {/if}
   {/if}
   {#if loading}<p class="help" role="status">Drawing the preview…</p>{/if}
-  {#if problem}<p class="help" role="status">{problem}</p>{/if}
+  {#if problem}<div class="doc-problem" role="status"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 14h6M10 17h4"/></svg><p>{problem}</p><small>The file is still processed normally.</small></div>{/if}
 </div>
-{#if kind !== "pages" || format !== "pdf"}
+{#if !problem && (kind !== "pages" || format !== "pdf")}
   <p class="help">An approximate preview. Fonts and some effects can differ from the original app.</p>
 {/if}
 

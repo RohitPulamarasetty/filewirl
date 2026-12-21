@@ -1360,7 +1360,7 @@
 </script>
 
 {#if current}
-  {#if !files.length}
+  {#if !files.length && !typedCodes}
   <section class="heading">
     <div>
       <span class="heading-icon"><OperationIcon kind={current.icon} size={36} /></span>
@@ -1368,6 +1368,8 @@
       <p>{current.description}</p>
     </div>
   </section>
+  {/if}
+  {#if !files.length}
   {#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
   {#each notices as notice}<div class="error" role="alert">{notice}</div>{/each}
   {#if setAside.length}
@@ -1379,13 +1381,26 @@
 
   {/if}
   {#if !files.length && typedCodes}
-    <section class="tool-empty pdf-start qr-start" aria-label={tool === "qr-create" ? "Make a QR code" : "Make a barcode"}>
-      {#if dropHover}<div class="pdf-drop-veil" aria-hidden="true"><span>Drop to add {dropHover > 1 ? `${dropHover} files` : "the file"}</span></div>{/if}
-      <div class="empty-drop">
-        <OperationIcon kind={current.icon} size={64} />
-        <h2>{tool === "qr-create" ? "Make a QR code" : "Make a barcode"}</h2>
-        <p>{tool === "qr-create" ? "Type a link or any text. Phones scan it offline; nothing is sent anywhere." : "Type the text or number to put in the bars. Nothing is sent anywhere."}</p>
-        <label class="qr-text">{tool === "qr-create" ? "Text or link" : "Text or number"}<textarea bind:value={qrText} rows="3" maxlength={tool === "qr-create" ? 2900 : 1000} placeholder={tool === "qr-create" ? "https://example.com" : "4006381333931"} disabled={busy}></textarea></label>
+    <ToolWorkspace hasStage={true} hovering={!!dropHover} hoverCount={dropHover}>
+      {#snippet wsHeader()}
+        <ToolHeader icon={current.icon} title={current.title} description={current.description} />
+      {/snippet}
+      {#snippet wsStage()}
+        <PreviewStage title="Content" meta={tool === "qr-create" ? "Link or text" : "Text or number"}>
+          <div class="qr-editor">
+            <label for="qr-text-input">{tool === "qr-create" ? "Text or link" : "Text or number"}</label>
+            <textarea id="qr-text-input" bind:value={qrText} rows="8" maxlength={tool === "qr-create" ? 2900 : 1000} placeholder={tool === "qr-create" ? "https://example.com" : "4006381333931"} disabled={busy}></textarea>
+            <div class="qr-editor-foot">
+              <span class="qr-count" aria-live="polite">{qrText.length.toLocaleString()} / {(tool === "qr-create" ? 2900 : 1000).toLocaleString()} characters</span>
+              <button class="text-link" onclick={() => choose(false)} disabled={choosing || busy}>Use a list of lines instead</button>
+            </div>
+            <p class="qr-hint">{tool === "qr-create" ? "Phones scan it offline; nothing is sent anywhere." : "Nothing is sent anywhere."} A list makes one {tool === "qr-create" ? "QR code" : "barcode"} per line, saved together in a new folder.</p>
+            {#if saved}<p class="help" role="status">Saved {saved.outputs[0]?.name}. <button class="link-button" onclick={() => access("reveal_result", saved!.outputs[0].id)}>Show in folder</button></p>{/if}
+          </div>
+        </PreviewStage>
+      {/snippet}
+      {#snippet wsSettings()}
+        <SettingsPanel onreset={resetSettings} {busy}>
         <div class="qr-options">
           <Segmented label="Save as" bind:value={to} disabled={busy} options={targets.map((f) => ({ value: f, label: formatLabel(f) }))} />
           <Segmented label={tool === "barcode-create" ? "Width" : "Size"} bind:value={qrSize} disabled={busy} options={[{ value: 512, label: "512 px" }, { value: 1024, label: "1024 px" }, { value: 2048, label: "2048 px", title: "For print" }]} />
@@ -1396,14 +1411,12 @@
             <Toggle label="Print the text below" bind:checked={barcodeText} />
           {/if}
         </div>
-        <div class="empty-actions">
-          <button class="choose" onclick={saveTypedQr} disabled={!qrText.trim() || busy}>{busy ? "Saving…" : "Choose a folder and save"}</button>
-          <button class="choose secondary" onclick={() => choose(false)} disabled={choosing || busy}>Use a list of lines</button>
-        </div>
-        <small>A list makes one {tool === "qr-create" ? "QR code" : "barcode"} per line, saved together in a new folder.</small>
-        {#if saved}<p class="help" role="status">Saved {saved.outputs[0]?.name}. <button class="link-button" onclick={() => access("reveal_result", saved!.outputs[0].id)}>Show in folder</button></p>{/if}
-      </div>
-    </section>
+        </SettingsPanel>
+      {/snippet}
+      {#snippet wsFooter()}
+        <ToolActionBar primaryLabel="Choose a folder and save" primaryDisabled={!qrText.trim()} {busy} count={qrText.trim() ? 1 : 0} outputSummary={to ? formatLabel(to) : ""} status={qrText.trim() ? status : "Type something to turn into a code."} problem="" onprimary={saveTypedQr} oncancel={cancel} />
+      {/snippet}
+    </ToolWorkspace>
   {:else if !files.length}
     <DropStart icon={current.icon} title="Drop files here" label="Choose files" hovering={!!dropHover} note={`Opens ${current.input_formats.includes("any_regular_file") ? "any file" : current.input_formats.map((f) => f.toUpperCase()).join(", ")}`}>
       {#snippet actions()}

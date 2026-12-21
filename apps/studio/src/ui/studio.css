@@ -349,3 +349,20 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 .studio .about-update-slot .about-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
 .studio .about-update-slot .about-actions :is(button.primary, button.secondary) { min-height: 38px; padding: 0 var(--s-4); font-size: var(--t-sm); font-weight: 620; border-radius: var(--r-md); }
 .studio .about-update-slot .update-status { font-size: var(--t-sm); color: var(--fw-ink); }
+
+/* Typed QR / barcode: a roomy text editor as the stage, options in the inspector */
+.qr-editor { display: grid; gap: var(--s-3); align-content: start; height: 100%; }
+.qr-editor > label { font-weight: 650; font-size: var(--t-sm); }
+.qr-editor textarea { width: 100%; min-height: 220px; resize: vertical; padding: var(--s-4); border-radius: var(--r-lg); border: 1px solid var(--hairline); background: var(--fw-panel); color: var(--fw-ink); font: 15px/1.6 var(--font-mono, ui-monospace, monospace); box-shadow: inset 0 1px 2px color-mix(in srgb, var(--fw-ink) 6%, transparent); }
+.qr-editor textarea:focus-visible { outline: 2px solid var(--fw-accent); outline-offset: 2px; }
+.qr-editor-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
+.qr-count { font-size: var(--t-xs); color: var(--fw-muted); font-variant-numeric: tabular-nums; }
+.qr-hint { margin: 0; font-size: var(--t-xs); color: var(--fw-muted); }
+.tw-settings .qr-options { display: grid; gap: var(--s-4); }
+
+/* A preview that cannot be drawn says so plainly, centred, and the file is still processed */
+.studio .document-preview:has(.doc-problem) { display: grid; place-items: center; min-height: 320px; }
+.doc-problem { display: grid; justify-items: center; gap: var(--s-2); max-width: 420px; padding: var(--s-6); text-align: center; color: var(--fw-muted); }
+.doc-problem svg { color: var(--fw-accent); opacity: .8; }
+.doc-problem p { margin: 0; color: var(--fw-ink); font-size: var(--t-sm); }
+.doc-problem small { font-size: var(--t-xs); }

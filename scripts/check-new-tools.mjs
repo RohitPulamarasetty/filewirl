@@ -115,7 +115,7 @@ async function payloads() {
   // Presses the run button and records the call it makes.
   const run = async (name, command, confirm, files) => {
     const before = await count();
-    const action = page.locator(".files-tools:visible .tool-action-bar button.primary");
+    const action = page.locator(".tool-action-bar:visible button.primary");
     if (await action.count()) await action.click();
     else await page.locator(".pdf-tool-view:visible .tool-action-bar button.primary").click();
     if (confirm) await page.getByRole("button", { name: confirm, exact: true }).click();
@@ -313,14 +313,14 @@ async function payloads() {
   await protect("protect: owner password and permissions");
 
   // File tools.
-  const files = () => page.locator(".files-tools:visible .pdf-settings");
+  const files = () => page.locator(".tw-settings:visible");
   const choose = async (title, wanted) => {
     await open(title);
     await page.evaluate((w) => (window.__files = w), wanted);
     const clear = page.locator(".selection-bar:visible").getByRole("button", { name: "Clear" });
     if (await clear.count()) await clear.click();
     await page.getByRole("button", { name: /^(Choose files|Use a list of lines)$/ }).click();
-    await page.locator(".files-tools:visible .tool-action-bar button.primary").waitFor();
+    await page.locator(".tool-action-bar:visible button.primary").waitFor();
   };
   let chosen;
   const pick = async (title, ...formats) => {
@@ -580,16 +580,20 @@ try {
     assert.equal((await last()).args.request.options.protect.owner_password, "owner-only");
 
     // File tools.
-    const files = () => page.locator(".files-tools:visible .pdf-settings");
+    const files = () => page.locator(".tw-settings:visible");
     const choose = async (title, wanted) => {
       await open(title);
       await page.evaluate((w) => (window.__files = w), wanted);
-      const clear = page.locator(".selection-bar:visible").getByRole("button", { name: "Clear" });
-      if (await clear.count()) await clear.click();
+      const clear = page.getByRole("button", { name: "Clear all files" });
+      if (await clear.count()) {
+        await clear.click();
+        const confirm = page.getByRole("button", { name: "Discard and clear" });
+        if (await confirm.count()) await confirm.click();
+      }
       await page.getByRole("button", { name: "Choose files" }).click();
     };
     const save = async () => {
-      await page.locator(".files-tools:visible .tool-action-bar button.primary").click();
+      await page.locator(".tool-action-bar:visible button.primary").click();
       await page.waitForFunction(() => window.__calls.at(-1)?.command === "run_file_tool");
       return (await last()).args;
     };
