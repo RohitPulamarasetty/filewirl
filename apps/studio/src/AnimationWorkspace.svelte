@@ -235,7 +235,7 @@
       {#if preview}<img src={preview} alt={`Composited frame ${previewIndex + 1} of ${selected.name}`} />
       {:else}<p>Preview a selected frame to inspect its appearance.</p>{/if}
       <figcaption>
-        {#if preview && previewIndex !== frame - 1}Showing frame {previewIndex + 1}. Preview the selected frame to update. {/if}Preview limited to 2048 px. Saved PNGs use the full canvas size.
+        {#if preview && previewIndex !== frame - 1}<span class="anim-stale">Showing frame {previewIndex + 1}. Preview the selected frame to update.</span> {/if}<span>Preview limited to 2048 px. Saved PNGs use the full canvas size.</span>
       </figcaption>
     </figure>
     <label class="anim-scrub"><span>Frame</span>

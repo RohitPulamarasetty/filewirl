@@ -57,6 +57,7 @@
   let overIndex = $state(-1);
   let announce = $state("");
   let view = $state<"grid" | "list">("grid");
+  const calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const ids = $derived(new Set(items.map((i) => i.id)));
   const chosen = $derived(picked.filter((id) => ids.has(id)));
@@ -174,8 +175,8 @@
           ondrop={(e) => { e.preventDefault(); drop(index); }}
           ondragend={() => { dragId = ""; overIndex = -1; }}
           onkeydown={(e) => key(e, item, index)}
-          animate:flip={{ duration: windowed ? 0 : 200 }}
-          in:fly={{ y: windowed ? 0 : 6, duration: windowed ? 0 : 160 }}
+          animate:flip={{ duration: windowed || calm ? 0 : 200 }}
+          in:fly={{ y: windowed || calm ? 0 : 6, duration: windowed || calm ? 0 : 160 }}
         >
           <input class="fm-check" type="checkbox" aria-label={`Select ${item.name}`} checked={chosen.includes(item.id)} onclick={(e) => toggle(item.id, (e as MouseEvent).shiftKey)} disabled={busy} />
           {#if ordered}<span class="fm-no" aria-hidden="true">{index + 1}</span>{/if}
@@ -205,7 +206,7 @@
   .fm-bar { display: flex; align-items: center; gap: var(--s-3); min-height: 44px; padding: 4px 6px 4px var(--s-3); border-radius: var(--r-md); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline); transition: background var(--dur-toggle) var(--ease), box-shadow var(--dur-toggle) var(--ease); }
   .fm-bar.active { background: color-mix(in srgb, var(--fw-accent) 10%, var(--fw-panel)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fw-accent) 36%, transparent); }
   .fm-all { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--t-sm); font-weight: 620; cursor: pointer; }
-  .fm-warn-count { padding: 2px 10px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--fw-warning) 16%, transparent); color: var(--fw-warning); font-size: var(--t-xs); font-weight: 650; }
+  .fm-warn-count { padding: 2px 10px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--fw-warning) 16%, transparent); color: color-mix(in srgb, var(--fw-warning) 55%, var(--fw-ink)); font-size: var(--t-xs); font-weight: 650; }
   .fm-spacer { flex: 1; }
   .fm-bulk { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
   .fm-btn { min-height: 32px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-sm); background: transparent; box-shadow: inset 0 0 0 1px var(--hairline-strong); color: var(--fw-ink); font-size: var(--t-xs); font-weight: 620; cursor: pointer; transition: background var(--dur-hover) var(--ease); }
@@ -230,16 +231,16 @@
   .fm-row[draggable="true"] { cursor: grab; }
   .fm-no { flex: none; width: 22px; color: var(--fw-muted); font-size: var(--t-xs); font-weight: 650; font-variant-numeric: tabular-nums; text-align: center; }
   .fm-main { flex: 1 1 auto; display: flex; align-items: center; gap: var(--s-3); min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
-  .fm-tile { display: grid; place-items: center; flex: none; width: 44px; height: 44px; overflow: hidden; border-radius: var(--r-sm); background: color-mix(in srgb, var(--fw-accent) 10%, var(--fw-panel)); color: var(--fw-accent); font-size: 10px; box-shadow: inset 0 0 0 1px var(--hairline); }
+  .fm-tile { display: grid; place-items: center; flex: none; width: 44px; height: 44px; overflow: hidden; border-radius: var(--r-sm); background: color-mix(in srgb, var(--fw-accent) 10%, var(--fw-panel)); color: color-mix(in srgb, var(--fw-accent) 55%, var(--fw-ink)); font-size: 10px; box-shadow: inset 0 0 0 1px var(--hairline); }
   .fm-tile img { width: 100%; height: 100%; object-fit: cover; }
   .fm-text { display: grid; min-width: 0; gap: 1px; }
   .fm-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-sm); font-weight: 620; }
   .fm-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fw-muted); font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
   .fm-row.bad .fm-text small { color: var(--fw-warning); }
   .fm-status { flex: none; padding: 2px 10px; border-radius: var(--r-pill); background: var(--hover); font-size: var(--t-xs); font-weight: 650; }
-  .fm-status[data-status="done"] { background: color-mix(in srgb, var(--fw-success) 16%, transparent); color: var(--fw-success); }
-  .fm-status[data-status="failed"] { background: color-mix(in srgb, var(--fw-danger) 14%, transparent); color: var(--fw-danger); }
-  .fm-status[data-status="working"] { background: var(--accent-wash, var(--hover)); color: var(--fw-accent); }
+  .fm-status[data-status="done"] { background: color-mix(in srgb, var(--fw-success) 16%, transparent); color: color-mix(in srgb, var(--fw-success) 55%, var(--fw-ink)); }
+  .fm-status[data-status="failed"] { background: color-mix(in srgb, var(--fw-danger) 14%, transparent); color: color-mix(in srgb, var(--fw-danger) 55%, var(--fw-ink)); }
+  .fm-status[data-status="working"] { background: var(--accent-wash, var(--hover)); color: color-mix(in srgb, var(--fw-accent) 55%, var(--fw-ink)); }
   .fm-actions { display: flex; gap: 2px; flex: none; opacity: 0; transition: opacity var(--dur-hover); }
   .fm-row:hover .fm-actions, .fm-row:focus-within .fm-actions, .fm-row.chosen .fm-actions { opacity: 1; }
   .fm-actions button { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: var(--r-sm); background: none; color: var(--fw-muted); cursor: pointer; }

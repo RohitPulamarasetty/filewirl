@@ -284,3 +284,53 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 /* Contrast: tinted chips use text mixed toward the page ink so they read on their wash in both themes */
 .tw-out-tile { color: color-mix(in srgb, var(--fw-accent) 55%, var(--fw-ink)); }
 .toast-actions button { color: color-mix(in srgb, var(--tone) 50%, var(--fw-ink)); }
+
+/* Overview for tools with nothing to draw: what will be processed, in plain terms */
+.ov { display: grid; gap: var(--s-5); align-content: start; padding-top: var(--s-2); }
+.ov-lead { margin: 0; max-width: 56ch; font-size: var(--t-lg); line-height: 1.45; color: var(--fw-ink); font-weight: 560; letter-spacing: -.01em; }
+.ov-files { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s-3); }
+.ov-files li { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-lg); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); }
+.ov-tile { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 14px; overflow: hidden; background: var(--accent-wash); color: color-mix(in srgb, var(--fw-accent) 60%, var(--fw-ink)); font-size: 11px; font-weight: 750; letter-spacing: .03em; }
+.ov-tile img { width: 100%; height: 100%; object-fit: cover; }
+.ov-text { display: grid; min-width: 0; gap: 2px; }
+.ov-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-md); font-weight: 620; }
+.ov-text small { color: var(--fw-muted); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.ov-more { margin: 0; color: var(--fw-muted); font-size: var(--t-sm); }
+.ov-steps { list-style: none; margin: var(--s-4) 0 0; padding: var(--s-5) 0 0; border-top: 1px solid var(--hairline); display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s-4); }
+.ov-steps li { display: flex; gap: var(--s-3); align-items: flex-start; }
+.ov-steps b { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-wash); color: color-mix(in srgb, var(--fw-accent) 60%, var(--fw-ink)); font-size: var(--t-sm); }
+.ov-steps span { display: grid; gap: 2px; }
+.ov-steps strong { font-size: var(--t-md); font-weight: 620; }
+.ov-steps small { color: var(--fw-muted); font-size: var(--t-sm); }
+
+/* A chosen-files summary on a family page wraps instead of pushing past a narrow window */
+.heading > div.selection-bar { flex-wrap: wrap; max-width: 100%; min-width: 0; }
+.heading > div.selection-bar .selection-count { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.studio main { overflow-x: clip; }
+
+/* Segmented options never break a word; when they cannot share a row they wrap as whole segments */
+.studio .segmented { flex-wrap: wrap; }
+.studio .segmented label { flex: 1 1 auto; white-space: nowrap; padding: 0 var(--s-3); text-align: center; }
+
+/* Hidden settings keep their re-open handle on the edge */
+.tw.settings-hidden .tw-edge { visibility: visible; }
+@media (min-width: 981px) { .tw-settings { position: relative; z-index: 5; } .tw-edge { z-index: 6; } }
+.tw.settings-hidden .tw-settings { overflow: visible; }
+.tw.settings-hidden .tw-edge { right: 8px; }
+
+/* The Before / After / Compare switch sits above the picture, never over it, so drawing and cropping start anywhere on the image */
+.studio .stage-frame > .preview-toolbar, .studio .stage-frame > .comparison-controls { position: static; translate: none; align-self: center; margin: 0 0 var(--s-3); flex: none; }
+.studio .stage-frame > .comparison-controls { margin-top: calc(var(--s-1) * -1); }
+
+/* Controls scrolled into view (keyboard focus, find) clear the sticky panel head and the footer dock */
+.tw-settings, .tw-panel, .tw-panel-body, .tw-stage { scroll-padding-block: 64px 120px; }
+@media (max-height: 700px) { .tw-tray.open .tw-tray-inner { max-height: 26vh; } }
+
+/* Short windows: the header band and file strip tighten so the canvas keeps its room */
+@media (max-height: 700px) {
+  .tw-header { padding-block: 10px 8px; gap: var(--s-3); }
+  .tw-header h1 { font-size: 18px; }
+  .tw-header p { display: none; }
+  .tw-header-icon { zoom: .72; }
+  .tw-tray-bar { min-height: 52px; padding-block: 6px; }
+}

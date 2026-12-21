@@ -549,26 +549,29 @@ try {
       await page
         .getByRole("button", { name: "Choose images", exact: true })
         .click();
-      await page.locator(".image-stage img").waitFor();
-      // Up to tablet width settings are a drawer over the preview: closed on arrival, opened here so the
+      await page.locator(".image-stage img, .tw-stage img").first().waitFor();
+      // Up to 980px the settings are a drawer over the preview: closed on arrival, opened here so the
       // settings checks run unchanged, and closed again while the pointer works on the stage.
-      const isDrawer = width <= 900;
+      const isDrawer = width <= 980;
       globalThis.__drawer = !isDrawer ? { show: async () => {}, hide: async () => {} } : {
-        show: async () => { const b = page.getByRole("button", { name: "Show settings", exact: true }); if (await b.isVisible()) await b.click(); },
-        hide: async () => { const d = page.getByRole("button", { name: "Done", exact: true }); if (await d.isVisible()) { await d.click(); return; } const b = page.getByRole("button", { name: "Hide settings", exact: true }); if (await b.isVisible()) await b.click(); },
+        show: async () => { const b = page.locator(".tw-settings-open"); if (await b.isVisible()) await b.click(); },
+        hide: async () => { const d = page.locator(".tw-drawer-close"); if (await d.isVisible()) await d.click(); },
       };
-      assert.equal(await page.locator("#image-inspector").isVisible(), !isDrawer, "the tablet drawer starts closed");
+      assert.equal(await page.locator(".tw-settings").isVisible(), !isDrawer, "the narrow drawer starts closed");
       await globalThis.__drawer.show();
-      // A short batch starts as the compact strip; the full list opens on request.
-      assert.equal(await page.locator('.file-list .file-item').first().isVisible(), false, "a short batch starts compact");
+      // A short batch starts as the compact strip; the full file manager opens on request.
+      assert.equal(await page.locator(".fm-row").first().isVisible(), false, "a short batch starts compact");
       await globalThis.__drawer.hide();
-      await page.locator("button.image-file-context-toggle").click();
+      await page.locator(".tw-tray-toggle").click();
+      await page.locator(".fm-row").first().waitFor();
+      // Cards are the default view; the compact list keeps thumbnails small.
+      await page.getByRole("button", { name: "List", exact: true }).click();
       await globalThis.__drawer.show();
-      // Filmstrips deliberately load thumbnails only when they enter the viewport.
-      await page.locator('.file-list .file-item').last().scrollIntoViewIfNeeded();
-      await page.locator('.file-list .file-item').first().scrollIntoViewIfNeeded();
+      // Thumbnails deliberately load only when they enter the viewport.
+      await page.locator(".fm-row").last().scrollIntoViewIfNeeded();
+      await page.locator(".fm-row").first().scrollIntoViewIfNeeded();
       await page.waitForFunction(
-        () => document.querySelectorAll(".file-list .file-glyph img").length === 2,
+        () => document.querySelectorAll(".fm-row .fm-tile img").length === 2,
       );
       assert.equal(
         await page.evaluate(() => window.__previewMaximum),
@@ -576,7 +579,7 @@ try {
         "Foreground previews and thumbnails share admission",
       );
       assert.ok(
-        await page.locator(".file-list .file-glyph").evaluateAll((elements) =>
+        await page.locator(".fm-row .fm-tile").evaluateAll((elements) =>
           elements.every((element) => {
             const bounds = element.getBoundingClientRect();
             return bounds.width <= 64 && bounds.height <= 64;
@@ -599,6 +602,8 @@ try {
         name: "Compression",
         exact: true,
       });
+      // The file strip was opened for the thumbnail checks; close it so the settings have the room.
+      if (await page.locator(".fm-row:visible").first().isVisible()) await page.locator(".tw-tray-toggle:visible").first().click();
       await chooseOption(webpMode, "lossy");
       await page.getByRole("radiogroup", { name: "Quality" }).getByRole("radio", { name: "Custom" }).check();
       const webpQuality = page.getByRole("slider", { name: /^Quality/ });
@@ -756,7 +761,9 @@ try {
       await chooseOption(page
         .getByRole("radiogroup", { name: "Rotation", exact: true }), "0");
       await page.getByRole("button", { name: "Before", exact: true }).click();
-      await page.locator(".file-item").nth(1).click();
+      if ((await page.locator(".tw-tray-toggle:visible").first().getAttribute("aria-expanded")) !== "true") await page.locator(".tw-tray-toggle:visible").first().click();
+      await page.locator(".tw-tray.open .fm-row .fm-main").nth(1).click();
+      await page.locator(".tw-tray-toggle:visible").first().click(); // give the canvas its room back
       await page
         .getByRole("button", { name: "Preview selected image", exact: true })
         .click();
@@ -774,7 +781,9 @@ try {
         2,
         "Trial numbering matches the selected image's batch position",
       );
-      await page.locator(".file-item").nth(0).click();
+      if ((await page.locator(".tw-tray-toggle:visible").first().getAttribute("aria-expanded")) !== "true") await page.locator(".tw-tray-toggle:visible").first().click();
+      await page.locator(".tw-tray.open .fm-row .fm-main").nth(0).click();
+      await page.locator(".tw-tray-toggle:visible").first().click();
       await chooseFormat(page, "PNG");
       const pngEffort = page.getByRole("radiogroup", {
         name: "PNG compression",
@@ -934,7 +943,7 @@ try {
         (await page.locator('input[type="color"]').count()) > 0,
         true,
       );
-      await page.locator(".inspector").evaluate((element) => {
+      await page.locator(".tw-panel-body").evaluate((element) => {
         element.scrollTop = 0;
       });
       if (process.env.FILEWIRL_CAPTURE_DIR)
@@ -1636,12 +1645,12 @@ try {
         await page.evaluate(
           () => document.documentElement.scrollHeight > innerHeight,
         ),
-        width <= 640 || page.viewportSize().height <= 680,
-        "Narrow or short windows scroll naturally; roomy desktop settings scroll beside the preview",
+        false,
+        "The docked workspace fills the window at every size: the page never scrolls, the settings and the preview scroll inside their own panes",
       );
       assert.equal(
         await page
-          .locator(".sidebar")
+          .locator(".rail")
           .evaluate((el) => Math.round(el.getBoundingClientRect().top)),
         0,
       );
@@ -1674,7 +1683,7 @@ try {
       );
       await drop({ state: "failed", message: "Choose supported images." });
       assert.equal(
-        await page.locator(".file-item").count(),
+        await page.locator(".fm-row").count(),
         2,
         "An invalid drop must preserve the existing selection",
       );
@@ -1684,7 +1693,7 @@ try {
         .click();
       await page.locator(".native-drop").waitFor({ state: "hidden" });
       assert.equal(await page.evaluate(() => window.__dropCancels), 1);
-      assert.equal(await page.locator(".file-item").count(), 2);
+      assert.equal(await page.locator(".fm-row").count(), 2);
       await drop({ state: "loading" });
       await drop({
         state: "accepted",
@@ -1801,7 +1810,7 @@ try {
         ],
       });
 
-      assert.equal(await page.locator(".file-item").count(), 1);
+      assert.equal(await page.locator(".fm-row").count(), 1);
       assert.equal(
         await page
           .getByRole("switch", { name: "Crop image", exact: true })
@@ -1812,7 +1821,7 @@ try {
         .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
         .analyze();
       assert.deepEqual(
-        droppedAudit.violations.map((v) => v.id),
+        droppedAudit.violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join()}`),
         [],
       );
       await page.evaluate(() => {
@@ -1872,7 +1881,7 @@ try {
         await page.evaluate(
           () => document.documentElement.scrollHeight > innerHeight,
         ),
-        width <= 640 || page.viewportSize().height <= 680,
+        false,
       );
       if (process.env.FILEWIRL_CAPTURE_DIR) {
         await page.screenshot({
@@ -1954,6 +1963,7 @@ try {
         theme === "light" ? "dark" : "light",
       );
       await selectWorkspace("Settings");
+      await page.getByRole("button", { name: "Appearance", exact: true }).click();
       await page.getByRole("radiogroup", { name: "Theme", exact: true }).locator("label", { hasText: "System" }).click();
       assert.equal(
         await page.evaluate(() => StudioAppearance.preference()),
@@ -2005,6 +2015,7 @@ try {
       );
       await page.emulateMedia({ reducedMotion: "reduce" });
       await selectWorkspace("Settings");
+      await page.getByRole("button", { name: "Appearance", exact: true }).click();
       await page.getByRole("radiogroup", { name: "Theme", exact: true }).locator("label", { hasText: "System" }).click();
       assert.equal(
         await page.evaluate(() => StudioAppearance.preference()),
@@ -2014,9 +2025,7 @@ try {
       await page
         .getByRole("button", { name: "Choose GIF", exact: true })
         .click();
-      await page
-        .getByRole("heading", { name: "motion.gif", exact: true })
-        .waitFor();
+      await page.locator(".tw-tray").getByText("motion.gif").first().waitFor();
       const frameNumber = page.getByRole("spinbutton", {
         name: "Frame number",
         exact: true,
@@ -2237,7 +2246,7 @@ try {
                 () => document.documentElement.scrollWidth > innerWidth,
               ),
               false,
-              `Workspace ${key} overflows at ${size.width}px`,
+              `Workspace ${key} overflows at ${size.width}px: ${await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && getComputedStyle(e).position !== "fixed" && !e.closest(".tw-settings, .rail, .toaster")).slice(0, 6).map((e) => e.tagName + "." + String(e.className).slice(0, 40) + " " + Math.round(e.getBoundingClientRect().right)).join(" | "))}`,
             );
           }
           await page.keyboard.press("Control+2");
@@ -2275,11 +2284,20 @@ try {
       assert.equal(await catalog.locator(".catalog-open").count(),1);
       await catalog.getByRole("button",{name:"Images to PDF",exact:true}).click();
       await page.getByRole("heading",{name:"Images to PDF",exact:true}).waitFor();
+      await page.setViewportSize({ width, height: 850 }); // the narrow-window contracts were checked above
       const pdfSettings=page.getByRole("region",{name:"PDF settings"});
-      if(!(await pdfSettings.isVisible())) await page.getByRole("button",{name:"Choose images",exact:true}).click();
+      await pdfSettings.or(page.getByRole("button",{name:"Choose images",exact:true})).first().waitFor();
+      if(!(await pdfSettings.isVisible())) {
+        if (await page.locator(".tw-settings-open:visible").first().isVisible()) await page.locator(".tw-settings-open:visible").first().click();
+        else await page.getByRole("button",{name:"Choose images",exact:true}).click();
+      }
       await page.getByRole("button",{name:"Create PDF",exact:true}).waitFor();
       await page.waitForFunction(()=>!!window.__pdfLayouts?.length && !document.querySelector('.tool-action-bar .primary')?.disabled);
-      const pdfItems=page.locator(".pdf-order-item");
+      // Order is managed in the file strip: open it, switch to the list and drag a row.
+      if (await page.locator(".tw-scrim:visible").count()) await page.keyboard.press("Escape");
+      if (!(await page.locator(".fm-row:visible").first().isVisible())) await page.locator(".tw-tray-toggle:visible").first().click();
+      await page.getByRole("button", { name: "List", exact: true }).click();
+      const pdfItems=page.locator(".fm-row:visible");
       await pdfItems.nth(1).dragTo(pdfItems.nth(0));
       await page.waitForFunction(()=>window.__pdfLayouts.at(-1).items[0].id==="second");
       await page.getByRole("button",{name:"Move smaller.png later",exact:true}).click();
@@ -2324,21 +2342,22 @@ try {
       await page.getByRole('button',{name:'Go back',exact:true}).click();
       assert.equal(await page.getByRole('textbox',{name:'Watermark text',exact:true}).inputValue(),'Keep my settings');
       assert(await page.getByRole('button',{name:'Export 2 images',exact:true}).isVisible());
-      await page.getByRole('button',{name:'Focus preview',exact:true}).click();
-      assert(!(await page.getByRole('region',{name:'Image settings',exact:true}).isVisible()));
-      await page.getByRole('button',{name:'Exit focus',exact:true}).click();
+      // Focus preview was folded into the settings edge toggle: hiding the settings gives the preview the full width.
+      const settingsPane = page.getByRole('complementary', { name: 'Settings', exact: true });
       const settingsToggle = page.getByRole('button', { name: 'Hide settings', exact: true });
       await settingsToggle.click();
-      assert(!(await page.getByRole('region', { name: 'Image settings', exact: true }).isVisible()));
-      if (!(await page.getByRole('region', { name: 'Selected images', exact: true }).isVisible())) await page.locator('button.image-file-context-toggle').click();
-      assert(await page.getByRole('region', { name: 'Selected images', exact: true }).isVisible());
+      await settingsPane.waitFor({ state: 'hidden' });
+      assert(await page.locator('.tw-tray:visible').first().isVisible(), 'The file strip stays while settings are hidden');
       await page.getByRole('button', { name: 'Show settings', exact: true }).click();
+      await settingsPane.waitFor();
       assert.equal(await page.getByRole('textbox', { name: 'Watermark text', exact: true }).inputValue(), 'Keep my settings');
       if(width>1100){
-        const handle=page.getByRole('separator',{name:'File panel width',exact:true});
+        const expand = page.getByRole('button', { name: 'Expand sidebar', exact: true });
+        if (await expand.isVisible()) await expand.click();
+        const handle=page.getByRole('separator',{name:'Navigation width',exact:true});
         await handle.focus();const before=Number(await handle.getAttribute('aria-valuenow'));
         await page.keyboard.press('ArrowRight');assert.equal(Number(await handle.getAttribute('aria-valuenow')),before+10);
-        await handle.dblclick();assert.equal(await handle.getAttribute('aria-valuenow'),'240');
+        await handle.dblclick();assert.equal(await handle.getAttribute('aria-valuenow'),'216');
       }
       await page.getByRole('radiogroup',{name:'Text position',exact:true}).getByRole('radio',{name:'Top left',exact:true}).click();
       await page.keyboard.press('ArrowRight');
@@ -2386,21 +2405,23 @@ try {
         }
         assert.equal(shown,'175');
       }
-      const ordering=page.locator('.file-list .file-item strong');
-      const activeFile = page.getByRole('region', { name: 'Selected images' })
-        .locator('.file-item').filter({ hasText: 'earth.png' });
-      const earthMark = page.getByRole('checkbox', { name: 'Select earth.png for removal', exact: true });
-      const smallerMark = page.getByRole('checkbox', { name: 'Select smaller.png for removal', exact: true });
+      // The file strip is the manager: open it as a list, select with the checkbox and shift, reorder and remove.
+      if (!(await page.locator('.fm-row:visible').first().isVisible())) await page.locator('.tw-tray-toggle:visible').first().click();
+      await page.getByRole('button', { name: 'List', exact: true }).click();
+      const ordering=page.locator('.fm-row:visible .fm-text strong');
+      const activeFile = page.locator('.fm-row:visible').filter({ hasText: 'earth.png' });
+      const earthMark = page.getByRole('checkbox', { name: 'Select earth.png', exact: true });
+      const smallerMark = page.getByRole('checkbox', { name: 'Select smaller.png', exact: true });
       await earthMark.check();
       await smallerMark.click({ modifiers: ['Shift'] });
       assert(await earthMark.isChecked());
       assert(await smallerMark.isChecked());
-      await page.getByRole('button', { name: 'Deselect all', exact: true }).click();
-      assert.equal(await activeFile.getAttribute('aria-pressed'), 'true');
+      await page.getByRole('button', { name: 'Clear selection', exact: true }).click();
+      assert.equal(await activeFile.getAttribute('aria-current'), 'true');
       await page.getByRole('button',{name:'Move smaller.png earlier',exact:true}).click();
       assert.equal(await ordering.first().textContent(),'smaller.png');
-      await page.getByRole('checkbox',{name:'Select smaller.png for removal',exact:true}).check();
-      await page.getByRole('button',{name:'Remove (1)',exact:true}).click();
+      await page.getByRole('checkbox',{name:'Select smaller.png',exact:true}).check();
+      await page.getByRole('button',{name:'Remove from task',exact:true}).click();
       assert.equal(await ordering.count(),1);
       assert.equal(await ordering.first().textContent(),'earth.png');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
@@ -2434,6 +2455,8 @@ try {
       }
       // Blur and redact: areas are drawn per image on the original and travel with each request.
       {
+        // The file strip is closed while drawing so the picture keeps its place.
+        if (await page.locator('.fm-row:visible').first().isVisible()) await page.locator('.tw-tray-toggle:visible').first().click();
         await page.getByRole("combobox", { name: "Image tool", exact: true }).click();
         await page.getByRole("option", { name: "Blur and redact", exact: true }).click();
         const overlay = page.locator(".redact-overlay");
@@ -2446,6 +2469,9 @@ try {
           const q = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM());
           return { x: q.x, y: q.y };
         }, [x, y]);
+        // Let the picture and the panels settle (the tray just closed) before measuring where to drag.
+        await page.waitForFunction(() => [...document.querySelectorAll('.image-stage img')].every((i) => i.complete && i.naturalWidth > 0));
+        await page.waitForTimeout(500);
         const from = await screen(40, 40), to = await screen(200, 160);
         await globalThis.__drawer.hide();
         await page.mouse.move(from.x, from.y);
@@ -2587,22 +2613,20 @@ try {
         await preview.waitFor({ state: "detached" });
         assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")?.startsWith("Page 3:")), true);
         const tools = page.getByRole("group", { name: "Page tools" });
+        const trayToggle = page.locator(".tw-tray-toggle:visible").first();
         const openPdfFiles = async () => {
-          const toggle = page.locator(".pdf-files-toggle");
-          if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+          if (await trayToggle.getAttribute("aria-expanded") === "false") await trayToggle.click();
+          await page.locator(".fm-row:visible").first().waitFor();
         };
-        for (const [name, region] of [["Files (2)", "Chosen PDFs"], ["Settings", "PDF settings"]]) {
-          const toggle = name.startsWith("Files") ? page.locator(".pdf-files-toggle") : tools.getByRole("button", { name, exact: true });
-          if (name.startsWith("Files")) {
-            assert.equal(await page.getByRole("region", { name: region, exact: true }).count(), 0);
-            await toggle.click();
-            await page.getByRole("region", { name: region, exact: true }).waitFor();
-          }
-          await toggle.click();
-          assert.equal(await page.getByRole("region", { name: region, exact: true }).count(), 0);
-          await toggle.click();
-          await page.getByRole("region", { name: region, exact: true }).waitFor();
-        }
+        // The file strip opens into the file manager and closes again; the settings dock hides and returns.
+        assert.equal(await page.locator(".fm-row:visible").count(), 0);
+        await trayToggle.click();
+        await page.locator(".fm-row:visible").first().waitFor();
+        assert.equal(await page.locator(".fm-row:visible").count(), 2);
+        await trayToggle.click();
+        await page.locator(".fm-row").first().waitFor({ state: "hidden" });
+        // Page tools keep their settings docked beside the board (no hide handle on this layout).
+        await page.getByRole("region", { name: "PDF settings", exact: true }).waitFor();
         await page.getByRole("button", { name: "Larger page thumbnails" }).click();
         assert(await page.getByRole("button", { name: "Larger page thumbnails" }).isDisabled());
         await page.getByRole("button", { name: "Smaller page thumbnails" }).click();
@@ -2757,7 +2781,7 @@ try {
         await positions.fill("1–3");
         await positions.press("Enter");
         await page.getByRole("button", { name: "Remove", exact: true }).click();
-        await page.getByRole("button", { name: "Add PDFs", exact: true }).click();
+        await page.getByRole("button", { name: "Add files", exact: true }).click();
         await pages.getByRole("button", { name: /^Page 5: source page 2 of appendix[.]pdf/ }).waitFor();
         assert.equal(await pages.getByRole("listitem").count(), 5, "Adding a PDF cannot restore deleted pages from an existing PDF");
         assert.equal(await pages.getByRole("button", { name: /of report[.]pdf/ }).count(), 0);

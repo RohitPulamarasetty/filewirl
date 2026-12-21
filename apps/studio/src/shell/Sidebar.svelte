@@ -74,7 +74,7 @@
   </nav>
 
   <div class="rail-foot">
-    <button class="rail-item" aria-label={`Switch to ${dark ? "light" : "dark"} appearance`} data-tip={collapsed ? (dark ? "Light theme" : "Dark theme") : undefined} onclick={ontheme}>
+    <button class="rail-item theme-toggle" aria-label={`Switch to ${dark ? "light" : "dark"} appearance`} data-tip={collapsed ? (dark ? "Light theme" : "Dark theme") : undefined} onclick={ontheme}>
       <span class="rail-icon">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           {#if dark}<g><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></g>

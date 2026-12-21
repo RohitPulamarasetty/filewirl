@@ -1352,8 +1352,10 @@
   );
   const ordered = $derived(["document-merge", "sheet-merge", "csv-merge", "audio-merge", "video-merge", "video-add-audio"].includes(tool) || (combine && multi));
   const takesFolders = $derived(family.id === "utilities" || tool === "archive-create");
-  const hasStage = $derived(!!(browsable || mediaFile || textFile || previewTools.includes(tool)));
-  const stageTitle = $derived(browsable ? "Contents" : "Preview");
+  const realStage = $derived(!!(browsable || mediaFile || textFile || previewTools.includes(tool)));
+  // Tools with nothing to draw still get a stage: an overview of what will be processed.
+  const hasStage = true;
+  const stageTitle = $derived(browsable ? "Contents" : realStage ? "Preview" : "Overview");
   const stageMeta = $derived(browsable ? (files[0]?.name ?? "") : (mediaFile?.name ?? textFile?.name ?? previewFile?.name ?? ""));
 </script>
 
@@ -1509,6 +1511,23 @@
             {:else}
               <p class="help" role="status">Reading the table…</p>
             {/if}
+          </div>
+        {/if}
+        {#if !realStage}
+          <div class="ov">
+            <p class="ov-lead">{current.description}</p>
+            <ul class="ov-files">
+              {#each managerItems.slice(0, 24) as item (item.id)}
+                <li><span class="ov-tile">{#if item.thumb}<img src={item.thumb} alt="" />{:else}{item.kind.slice(0, 4)}{/if}</span><span class="ov-text"><strong title={item.name}>{item.name}</strong><small>{item.warning ?? item.meta}</small></span></li>
+              {/each}
+            </ul>
+            {#if managerItems.length > 24}<p class="ov-more">And {managerItems.length - 24} more.</p>{/if}
+            <ol class="ov-steps" aria-label="How this works">
+              <li><b>1</b><span><strong>Choose</strong><small>{managerItems.length === 1 ? "One file is ready" : `${managerItems.length} files are ready`}</small></span></li>
+              <li><b>2</b><span><strong>Set it up</strong><small>Options are on the right</small></span></li>
+              <li><b>3</b><span><strong>Run on this device</strong><small>Nothing is uploaded</small></span></li>
+              <li><b>4</b><span><strong>Keep your originals</strong><small>Results are saved as new files</small></span></li>
+            </ol>
           </div>
         {/if}
         </PreviewStage>
