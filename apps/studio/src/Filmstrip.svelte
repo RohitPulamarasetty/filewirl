@@ -1,0 +1,97 @@
+<!--
+  A video timeline drawn from real frames: the media engine makes one still per
+  tile, one after another. Dragging scrubs, and in trim mode the two handles set
+  the kept range. Keyboard users have the same control in the range fields
+  beneath it, so the pointer surface itself stays out of the tab order.
+-->
+<script lang="ts">
+  import { invoke } from "@tauri-apps/api/core";
+  import { clockTime } from "./files";
+
+  let { id, seconds, position, start = 0, end = 0, trim = false, disabled = false, onseek, onstart, onend } = $props<{
+    id: string; seconds: number; position: number; start?: number; end?: number; trim?: boolean; disabled?: boolean;
+    onseek: (t: number) => void; onstart?: (t: number) => void; onend?: (t: number) => void;
+  }>();
+
+  const TILES = 10;
+  let frames = $state<(string | null)[]>([]);
+  let strip: HTMLDivElement | undefined = $state();
+  let drag: "start" | "end" | "head" | null = null;
+  let hover = $state<number | null>(null);
+
+  $effect(() => {
+    const file = id;
+    const length = seconds;
+    frames = Array(TILES).fill(null);
+    if (!(length > 0)) return;
+    let live = true;
+    void (async () => {
+      for (let i = 0; i < TILES && live; i++) {
+        const at = Math.min(((i + 0.5) / TILES) * length, Math.max(0, length - 0.1));
+        const reply = await invoke<{ frame: string | null }>("media_preview", { id: file, at, waveform: false }).catch(() => null);
+        if (live) frames[i] = reply?.frame ?? "";
+      }
+    })();
+    return () => (live = false);
+  });
+
+  const percent = (t: number) => (seconds ? Math.max(0, Math.min(100, (t / seconds) * 100)) : 0);
+  const timeAt = (x: number) => {
+    const box = strip!.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (x - box.left) / box.width)) * seconds;
+  };
+  function move(t: number) {
+    if (drag === "start") onstart?.(t);
+    else if (drag === "end") onend?.(t);
+    else if (drag === "head") onseek(t);
+  }
+  function down(e: PointerEvent) {
+    if (disabled || !seconds || e.button !== 0) return;
+    const handle = (e.target as HTMLElement).dataset.handle;
+    drag = handle === "start" || handle === "end" ? handle : "head";
+    strip!.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    move(timeAt(e.clientX));
+  }
+  function over(e: PointerEvent) {
+    hover = seconds ? timeAt(e.clientX) : null;
+    if (drag) move(timeAt(e.clientX));
+  }
+</script>
+
+<div class="filmstrip" class:trimming={trim} aria-hidden="true" bind:this={strip} onpointerdown={down} onpointermove={over}
+  onpointerup={() => (drag = null)} onpointercancel={() => (drag = null)} onpointerleave={() => (hover = null)}>
+  <div class="tiles">
+    {#each frames as frame}
+      <span class="tile" class:loading={frame === null}>{#if frame}<img src={`data:image/jpeg;base64,${frame}`} alt="" draggable="false" />{/if}</span>
+    {/each}
+  </div>
+  {#if trim}
+    <span class="shade" style={`left:0;width:${percent(start)}%`}></span>
+    <span class="shade" style={`left:${percent(end)}%;width:${100 - percent(end)}%`}></span>
+    <span class="kept" style={`left:${percent(start)}%;width:${percent(end) - percent(start)}%`}></span>
+    <span class="handle" data-handle="start" style={`left:${percent(start)}%`}></span>
+    <span class="handle end" data-handle="end" style={`left:${percent(end)}%`}></span>
+  {/if}
+  <span class="head" style={`left:${percent(position)}%`}></span>
+  {#if hover !== null}<span class="tip" style={`left:${percent(hover)}%`}>{clockTime(Math.round(hover * 10) / 10)}</span>{/if}
+</div>
+
+<style>
+  .filmstrip { position: relative; height: 62px; margin-inline: 8px; touch-action: none; user-select: none; cursor: pointer; }
+  .tiles { display: flex; height: 100%; overflow: hidden; border-radius: var(--r-md, 10px); background: #05070d; box-shadow: inset 0 0 0 1px var(--hairline); }
+  .tile { flex: 1 1 0; min-width: 0; height: 100%; border-right: 1px solid rgb(255 255 255 / .08); }
+  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; animation: arrive 220ms var(--ease, ease); }
+  .tile.loading { background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / .08) 50%, transparent 70%) 0 0 / 200% 100%; animation: shimmer 1.2s linear infinite; }
+  .shade { position: absolute; top: 0; bottom: 0; background: rgb(5 7 13 / .68); pointer-events: none; }
+  .kept { position: absolute; top: 0; bottom: 0; border-block: 3px solid var(--fw-accent); box-sizing: border-box; pointer-events: none; }
+  .handle { position: absolute; top: 0; bottom: 0; width: 14px; margin-left: -12px; border-radius: 8px 0 0 8px; background: var(--fw-accent); cursor: ew-resize; transition: filter 120ms; }
+  .handle.end { margin-left: -2px; border-radius: 0 8px 8px 0; }
+  .handle::after { content: ""; position: absolute; inset: 20px 6px; border-radius: 2px; background: var(--fw-on-accent, #fff); opacity: .85; pointer-events: none; }
+  .handle:hover { filter: brightness(1.15); }
+  .head { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--fw-ink); box-shadow: 0 0 0 1px rgb(0 0 0 / .35); pointer-events: none; }
+  .tip { position: absolute; bottom: calc(100% + 8px); translate: -50% 0; padding: 2px 8px; border-radius: 6px; background: var(--fw-ink); color: var(--fw-page); font-size: var(--t-xs, 12px); font-variant-numeric: tabular-nums; pointer-events: none; z-index: 2; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  @keyframes arrive { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .tile img, .tile.loading { animation: none; } }
+</style>

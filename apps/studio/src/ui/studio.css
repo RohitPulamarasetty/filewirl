@@ -427,3 +427,9 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 .studio .cell-button:focus-visible { outline: 2px solid var(--fw-accent); outline-offset: -2px; }
 .studio td.changed, .studio th.changed { background: color-mix(in srgb, var(--fw-accent) 16%, transparent); box-shadow: inset 3px 0 0 var(--fw-accent); }
 .studio .cell-input { width: 100%; min-width: 90px; min-height: 30px; box-sizing: border-box; padding: 5px 11px; border: 2px solid var(--fw-accent); border-radius: 4px; background: var(--fw-panel); color: var(--fw-ink); font: inherit; }
+
+/* Video: the picture keeps room; the timeline and audio track stack compactly beneath it. */
+.studio .tw-pane-body .media-preview > img, .studio .tw-pane-body .media-preview > .stage.video { min-height: 170px; }
+.studio .tw-pane-body .media-preview:has(.filmstrip) { height: auto; min-height: 100%; }
+.studio .media-preview .filmstrip ~ .wave-card { height: 34px; }
+.studio .tw-pane-body .media-preview:has(.filmstrip) .dock { gap: 8px; padding: 10px 12px; }
