@@ -408,3 +408,8 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 .studio .media-preview:has(.audio-hero) { justify-content: flex-start; overflow-y: auto; }
 .studio .media-preview:has(.audio-hero) > :first-child { margin-top: auto; }
 .studio .media-preview:has(.audio-hero) > :last-child { margin-bottom: auto; }
+
+/* The GIF panel is a grid inside a fixed-height pane: its fields keep their natural height instead of being squeezed. */
+.studio .anim-panel > .field.inline { min-height: min-content; align-self: start; padding-top: 0; }
+.studio .anim-panel { grid-auto-rows: min-content; grid-template-rows: none; align-content: start; overflow: auto; }
+.studio .tw-body.custom > .pdf-settings { grid-auto-rows: min-content; }
