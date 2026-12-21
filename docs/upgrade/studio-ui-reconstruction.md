@@ -245,8 +245,9 @@ Open: `check-image-workspace.mjs` still targets the pre-workspace image editor D
 
 **Screenshot review after the sweep**: every tool's loaded screen was reviewed at 1160 wide (light and dark between them), success screens at 1160 light and loaded screens at 360 dark. It found what the automated rules missed, now fixed: a collided export choice in Images to PDF, a word broken mid-way in Compress PDF, and at phone width overlapping GIF footer buttons, cut-off file counts and a tiny page preview. The full 87-tool sweep passed again on the fixed build (1160, 760, 360 and 1440 wide). `check-split-image` and `check-image-workspace` each failed once in a batch run and passed when rerun alone.
 
+**Drag-and-drop from Finder** (same kind of build, screen control): a CSV dropped on Home opened Spreadsheets with it selected; a PNG dropped there was added and the converter named it as unreadable with a Remove action; a second CSV dropped into the open tool was added to the files. Only CSV and PNG were dragged, and no folder.
+
 **Not verified**
 - Not every tool, state, size and theme combination was looked at by eye.
-- Drag-and-drop from Finder: it needs full-screen control, which was not taken.
 - Windows and Linux windows.
 - Free-text editing of documents or JSON is not offered: no tool saves typed text.
