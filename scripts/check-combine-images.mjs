@@ -109,7 +109,13 @@ try {
       await page.getByRole("heading", { name: "Combine images", exact: true }).waitFor();
       assert.equal(await page.getByRole("button", { name: "Choose images", exact: true }).isVisible(), true);
       await page.getByRole("button", { name: "Choose images", exact: true }).click();
-      const list = page.locator(".combine-list li");
+      // The files live in the shared tray; below 981px the settings are a drawer.
+      await page.locator(".tw-tray-toggle").click();
+      const list = page.locator(".fm-row");
+      const orderOf = () => list.evaluateAll((els) => els.map((e) => e.dataset.id));
+      const drawer = page.locator(".tw-settings-open:visible");
+      const openSettings = async () => { if (await drawer.count() && !(await page.locator(".tw-scrim").count())) await drawer.click(); };
+      const closeSettings = async () => { if (await page.locator(".tw-scrim").count()) await page.keyboard.press("Escape"); };
       await list.nth(2).waitFor();
       assert.equal(await list.count(), 3);
       // Drops add to the selection while combining.
@@ -122,23 +128,20 @@ try {
       assert.deepEqual(cells, sheet.cells.map((c) => [c.x, c.y, c.width, c.height]));
       assert.match(await page.locator(".combine-dimensions").textContent(), new RegExp(`${sheet.width.toLocaleString("en-US")} × ${sheet.height.toLocaleString("en-US")}`));
       // Keyboard reordering and removal.
-      await page.locator('[data-combine-id="a"]').focus();
+      await page.locator('.fm-row[data-id="a"]').focus();
       await page.keyboard.press("Alt+ArrowDown");
-      assert.deepEqual(await page.locator(".combine-item").evaluateAll((els) => els.map((e) => e.dataset.combineId)), ["b", "a", "c"]);
-      await page.getByRole("button", { name: "Remove forest.png from the sheet", exact: true }).click({ force: true });
+      assert.deepEqual(await orderOf(), ["b", "a", "c"]);
+      await page.getByRole("button", { name: "Remove forest.png", exact: true }).click({ force: true });
       assert.equal(await list.count(), 2);
       await page.getByRole("button", { name: /^Restore 1 removed$/ }).click();
       assert.equal(await list.count(), 3);
       // Pointer drag: move the last image to the top.
       if (width >= 900) {
-        const from = await page.locator('[data-combine-id="c"] .combine-name').boundingBox();
-        const to = await page.locator('[data-combine-id="b"]').boundingBox();
-        await page.mouse.move(from.x + 10, from.y + from.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(from.x + 10, to.y + 4, { steps: 8 });
-        await page.mouse.up();
-        assert.deepEqual(await page.locator(".combine-item").evaluateAll((els) => els.map((e) => e.dataset.combineId)), ["c", "b", "a"]);
+        await page.locator('.fm-row[data-id="c"] .fm-main').dragTo(page.locator('.fm-row[data-id="b"]'), { targetPosition: { x: 10, y: 4 } });
+        assert.deepEqual(await orderOf(), ["c", "b", "a"]);
       }
+      await page.locator(".tw-tray-toggle").click();
+      await openSettings();
       // Contact sheet: grid with labels in the preview.
       await page.locator(".combine-presets label", { hasText: "Contact sheet" }).click();
       await page.locator(".combine-label").first().waitFor();
@@ -154,6 +157,7 @@ try {
       assert.equal(await page.locator(".combine-viewport.checker").count(), 0);
       await page.getByRole("slider", { name: /^Quality/ }).waitFor();
       // Zoom: buttons, keyboard and fit.
+      await closeSettings();
       await page.getByRole("button", { name: "100%", exact: true }).click();
       assert.equal(await page.locator(".combine-zoom output").textContent(), "100%");
       await page.locator(".combine-viewport").focus();
@@ -161,6 +165,7 @@ try {
       assert.equal(await page.locator(".combine-zoom output").textContent(), "80%");
       await page.keyboard.press("Digit0");
       assert.equal(await page.getByRole("button", { name: "Fit", exact: true }).getAttribute("aria-pressed"), "true");
+      await openSettings();
       // Advanced settings stay collapsed until asked for.
       assert.equal(await page.locator(".combine-advanced").evaluate((d) => d.open), false);
       await page.locator(".combine-advanced summary").click();
@@ -174,7 +179,9 @@ try {
         await page.screenshot({ path: join(process.env.FILEWIRL_CAPTURE_DIR, `combine-${width}-${theme}.png`) });
       }
       // Export, History and cancellation.
+      await closeSettings();
       await page.getByRole("button", { name: "Combine 3 images", exact: true }).click();
+      await openSettings();
       await page.locator(".combine-saved").waitFor();
       const saved = await page.evaluate(() => window.__saves.at(-1));
       assert.deepEqual(saved.ids, width >= 900 ? ["c", "b", "a"] : ["b", "a", "c"]);
@@ -187,10 +194,11 @@ try {
       await page.evaluate(() => (window.__hold = true));
       await page.locator('.segmented label', { hasText: "PNG" }).click();
       await page.getByRole("button", { name: "Combine 3 images", exact: true }).waitFor();
-      await page.waitForFunction(() => !document.querySelector(".combine-settings .run").disabled);
+      await page.waitForFunction(() => !document.querySelector(".tool-action-bar button.primary").disabled);
+      await closeSettings();
       await page.getByRole("button", { name: "Combine 3 images", exact: true }).click();
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
-      await page.locator(".combine-workspace ~ .error").waitFor();
+      await page.getByRole("alert").filter({ hasText: "Cancelled" }).first().waitFor();
       assert.equal(await page.evaluate(() => window.__cancelled), true);
       // Settings are remembered locally for next time.
       assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem("filewirl-combine-settings"))).layout, "grid");
