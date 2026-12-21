@@ -227,3 +227,26 @@ Open: `check-image-workspace.mjs` still targets the pre-workspace image editor D
 - No video timeline with frame thumbnails and no spreadsheet cell editor beyond the table preview.
 - Light 390px contact sheets for all 87 tools and dark 1280 sheets were spot-reviewed, not exhaustively.
 - Per-tool checklist: all 87 open to a stage, settings pane and footer with the lifecycle states exercised by the sweep. Purpose-built interiors: audio, video (when playable), PDF pages and editor, images, archives, tables, text/data, documents and slides, QR/barcode typed start, rename table. Every other tool uses the Overview stage.
+
+## Round 7 (2026-12-21): editors, timeline and native inspection
+
+**Added**
+- Table editor: single cells are typed straight into the preview and saved into a new file. The engine gained `TableEdit.cells` (rows and columns counted from 1, bounds checked, one file only, Rust test). Rows below the preview are saved unchanged; editing a cell selects the shown sheet.
+- Video timeline: real frames, draggable trim handles, scrubbing and hover time. Frames come from the window's own decoder when it can play the video (the bundled media engine has no H.264 decoder); otherwise from the engine; with neither, a plain track.
+- Text viewer: find with match navigation, line wrap, and a formatted JSON view that changes the view only, never the file.
+- Settings "At a glance", History visible in the rail at laptop heights, one highlighted rail page, handed-file chips on category pages, two-line tool descriptions, soft arrival motion.
+
+**Checks**: `check-split-image`, `check-combine-images` and `check-wirl` were ported to the current layout without dropping assertions, so the earlier "still stale" note no longer applies.
+
+**Native inspection (release build, macOS, ad-hoc signed, background control)**
+- Exercised: native file dialog with format filtering; Open With handing a file to the app; real audio playback with a moving playhead; saving WAV to M4A (8 s output); editing a CSV cell and saving (new file has the value); originals unchanged in both; real H.264 playback, timeline frames, trim-handle drag; window resize to the drawer layout; dark and light rendering.
+- Found and fixed natively: black timeline tiles, the timeline overlapping the picture (WebKit grid sizing), a narrow-window width and gap fault, a bulleted file list on category pages.
+- The media engine used for the video pass was copied from the installed Filewirl app into the test bundle; this local build does not build its own.
+
+**Screenshot review after the sweep**: every tool's loaded screen was reviewed at 1160 wide (light and dark between them), success screens at 1160 light and loaded screens at 360 dark. It found what the automated rules missed, now fixed: a collided export choice in Images to PDF, a word broken mid-way in Compress PDF, and at phone width overlapping GIF footer buttons, cut-off file counts and a tiny page preview. The full 87-tool sweep passed again on the fixed build (1160, 760, 360 and 1440 wide). `check-split-image` and `check-image-workspace` each failed once in a batch run and passed when rerun alone.
+
+**Not verified**
+- Not every tool, state, size and theme combination was looked at by eye.
+- Drag-and-drop from Finder: it needs full-screen control, which was not taken.
+- Windows and Linux windows.
+- Free-text editing of documents or JSON is not offered: no tool saves typed text.
