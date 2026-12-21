@@ -275,7 +275,7 @@
                       · {size(entry.output_bytes)}{#if saving(entry)}{" · "}<em>{saving(entry)}</em>{/if}
                     </span>
                     {#if first}<span class="history-file" class:missing={!first.available}>
-                        {first.name}{#if entry.outputs.length > 1} and {entry.outputs.length - 1} more{/if}{#if !first.available} · moved or deleted{/if}
+                        {first.name}{#if entry.outputs.length > 1}{" and "}{entry.outputs.length - 1} more{/if}{#if !first.available} · moved or deleted{/if}
                       </span>{/if}
                   </span>
                   <time datetime={new Date(entry.at_ms).toISOString()}>{time.format(entry.at_ms)}</time>
