@@ -2453,7 +2453,7 @@
   });
   const navGroups = $derived.by(() => {
     const isCurrent = (tool: (typeof tools)[number]) =>
-      tool.index === 4 ? home : tool.index === 10 ? allTools : !home && !allTools && !settings && (tool.index === 2 ? utilities || (filesView && filesIndex === 2) : tool.index === 1 ? activity : tool.index === 6 ? pdfTools : familyForIndex(tool.index) ? filesView && filesIndex === tool.index : !utilities && !activity && !pdfTools && !filesView);
+      !aboutOpen && (tool.index === 4 ? home : tool.index === 10 ? allTools : !home && !allTools && !settings && (tool.index === 2 ? utilities || (filesView && filesIndex === 2) : tool.index === 1 ? activity : tool.index === 6 ? pdfTools : familyForIndex(tool.index) ? filesView && filesIndex === tool.index : !utilities && !activity && !pdfTools && !filesView));
     const item = (tool: (typeof tools)[number]) => ({ index: tool.index, title: tool.title, icon: tool.icon, current: isCurrent(tool), count: tool.index === 0 ? files.length : tool.index === 1 ? results.length : 0 });
     const home_ = tools.filter((t) => t.index === 4 || t.index === 10);
     const library = tools.filter((t) => t.index === 1);

@@ -334,3 +334,18 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
   .tw-header-icon { zoom: .72; }
   .tw-tray-bar { min-height: 52px; padding-block: 6px; }
 }
+
+/* Text and data previews fill the stage; the "first 64 KB" note sits under the editor instead of floating in empty space */
+.tw-pane-body .table-preview:has(> .editor) { grid-template-rows: minmax(0, 1fr) auto; align-content: stretch; }
+.tw-pane-body .table-preview:has(> .editor) > p.help { margin: 0; padding: 8px 14px; border-radius: 0; background: color-mix(in srgb, var(--fw-accent) 6%, var(--fw-panel)); border-top: 1px solid var(--hairline); color: var(--fw-muted); font-size: var(--t-xs); }
+
+/* Audio: one centred column (recording, waveform, transport), not stretched rows */
+.studio .media-preview:has(.audio-hero) { display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+.studio .media-preview:has(.audio-hero) > * { flex: none; }
+.studio .media-preview:has(.audio-hero) > .dock { width: 100%; }
+
+/* About: the update card is one surface with full-size actions */
+.studio .about-update-slot .about-update { padding: 0; border: 0; background: none; box-shadow: none; display: grid; gap: var(--s-3); }
+.studio .about-update-slot .about-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
+.studio .about-update-slot .about-actions :is(button.primary, button.secondary) { min-height: 38px; padding: 0 var(--s-4); font-size: var(--t-sm); font-weight: 620; border-radius: var(--r-md); }
+.studio .about-update-slot .update-status { font-size: var(--t-sm); color: var(--fw-ink); }

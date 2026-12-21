@@ -156,6 +156,12 @@
 </script>
 
 <div class="media-preview" role="group" aria-label={`Preview of ${name}`}>
+  {#if !video && !picture}
+    <div class="audio-hero">
+      <span class="audio-tile" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg></span>
+      <div class="audio-meta"><strong title={name}>{name}</strong><small>{seconds > 0 ? `${clockTime(round(seconds))} long` : "Reading the recording…"}{mode === "trim" && seconds > 0 ? ` · keeping ${clockTime(round(endAt - startAt))}` : ""}</small></div>
+    </div>
+  {/if}
   {#if picture}
     <img src={source} alt={name} />
   {:else if !unplayable}
@@ -261,6 +267,13 @@
   .wave-card { position: relative; height: 56px; padding: 4px 0; border-radius: var(--r-md, 10px); background: color-mix(in srgb, var(--fw-accent) 6%, var(--fw-panel)); border: 1px solid var(--card-border, var(--hairline)); overflow: hidden; cursor: pointer; color: var(--fw-accent); }
   .wave-card.tall { height: 150px; padding: 10px 0; }
   .stage.audio { display: none; }
+  .audio-hero { display: flex; align-items: center; gap: 16px; padding: 4px 2px; min-width: 0; }
+  .audio-tile { flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 18px; color: #fff; background: linear-gradient(145deg, #5b6cf0, #8b5cf6); box-shadow: 0 10px 22px -10px color-mix(in srgb, var(--fw-accent) 70%, transparent); }
+  .audio-meta { display: grid; gap: 2px; min-width: 0; }
+  .audio-meta strong { font-size: var(--t-lg, 17px); font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .audio-meta small { color: var(--fw-muted); font-size: var(--t-sm, 13px); font-variant-numeric: tabular-nums; }
+  .media-preview:has(.audio-hero) { justify-content: center; max-width: 760px; margin-inline: auto; width: 100%; }
+  .media-preview:has(.audio-hero) > .help { margin: 0; align-self: flex-start; padding: 6px 12px; border-radius: 999px; background: var(--hover); font-size: var(--t-xs, 12px); color: var(--fw-muted); }
   .band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--fw-accent) 14%, transparent); border-inline: 2px solid var(--fw-accent); pointer-events: none; }
   .playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--fw-ink); pointer-events: none; transition: left 80ms linear; }
   .waveform { position: relative; width: 100%; height: 100%; }
