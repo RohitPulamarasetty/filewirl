@@ -289,6 +289,8 @@ async function payloads() {
   // Bookmarks, on and off, for each tool that offers them.
   for (const title of ["Merge PDFs", "Split PDF", "Organise PDF pages", "Extract PDF pages"]) {
     await open(title);
+    // The summary counts the pages of every file being merged.
+    if (title === "Merge PDFs") await page.locator(".tool-action-bar:visible").getByText("6 pages in the result").waitFor({ timeout: 3000 });
     if (title === "Extract PDF pages") await page.getByRole("button", { name: /^Page 1: / }).click();
     await run(`${title}: keeps bookmarks`, "save_pdf");
     if (title === "Merge PDFs") {

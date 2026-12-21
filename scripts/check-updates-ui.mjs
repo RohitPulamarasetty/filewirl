@@ -84,6 +84,8 @@ async function open(browser, { welcomed, mode, scenario = {}, width = 1280 }) {
 }
 const calls = (page, name) => page.evaluate((n) => window.__calls.filter(([c]) => c === n).map(([, a]) => a), name);
 const pane = (page) => page.getByRole("region", { name: "Studio settings" });
+/** The sidebar names the build the host reports, so a pre-release is not shown as the release. */
+const sidebarVersion = (page) => page.locator(".rail-version").getByText("Version 0.1.0", { exact: true }).waitFor({ state: "attached", timeout: 3000 });
 const settings = async (page) => {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Updates", exact: true }).click();
@@ -111,6 +113,7 @@ try {
       assert.equal(await page.getByRole("dialog", { name: "Welcome to Filewirl" }).count(), 0, "a skipped welcome is not shown again");
       assert.equal(await page.evaluate(() => localStorage.getItem("filewirl-update-mode")), null, "skipping changes no preference");
       // Re-openable from Settings.
+      await sidebarVersion(page);
       await settings(page);
       await page.getByRole("button", { name: "Advanced", exact: true }).first().click();
       await page.getByRole("button", { name: "Show welcome", exact: true }).click();

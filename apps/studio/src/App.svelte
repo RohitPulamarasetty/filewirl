@@ -2505,7 +2505,7 @@
     {dark}
     settingsCurrent={settings && !aboutOpen}
     aboutCurrent={aboutOpen}
-    version={appVersion}
+    version={updates.version || appVersion}
     {logo}
     {modKey}
     onnavigate={navigateTool}

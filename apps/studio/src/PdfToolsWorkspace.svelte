@@ -1609,7 +1609,7 @@
     {/snippet}
     {#snippet wsFooter()}
     {#if !editing}
-        <ToolActionBar primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={documents.length} outputSummary={saved?.name ?? (mode === "pdf-merge" ? `${plural(view.length, "page")} in the result` : "")} {status} {problem} progress={stage === "writing" ? completed : 0} progressMax={stage === "writing" && total > 1 ? total : 0} progressLabel="Files written" onprimary={save} oncancel={cancel} />
+        <ToolActionBar primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={documents.length} outputSummary={saved?.name ?? (mode === "pdf-merge" ? `${plural(documents.reduce((total, doc) => total + doc.info.pages, 0), "page")} in the result` : "")} {status} {problem} progress={stage === "writing" ? completed : 0} progressMax={stage === "writing" && total > 1 ? total : 0} progressLabel="Files written" onprimary={save} oncancel={cancel} />
     {/if}
     {/snippet}
   </ToolWorkspace>
