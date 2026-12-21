@@ -1328,8 +1328,10 @@
     (["md", "markdown", "html", "txt"].includes(format) && ["documents", "presentations"].includes(family.id));
   const textOutput = /\.(json|xml|ya?ml|toml|txt|md|html|csv|tsv|sha1|sha256|sha512|md5)$/i;
   let textId = $state("");
+  // Tools that only list, rename, hash or cut files never need the contents drawn.
+  const namesOnly = ["batch-rename", "duplicates", "file-report", "file-hashes", "hash-verify", "file-split", "file-join", "checksum"];
   const readable = $derived(
-    previewTools.includes(tool) || previewKinds.includes(tool)
+    previewTools.includes(tool) || previewKinds.includes(tool) || namesOnly.includes(tool)
       ? []
       : files.filter((f) => textInputs.includes(f.report.format)),
   );
@@ -1526,7 +1528,21 @@
             {/if}
           </div>
         {/if}
-        {#if !realStage}
+        {#if !realStage && tool === "batch-rename"}
+          <div class="ov rename-stage">
+            <p class="ov-lead">{renameProblem || (renamePreview.length ? `${plural(renamePreview.length, "file")} will be named like this.` : "Type a pattern to see the new names before anything is renamed.")}</p>
+            {#if renamePreview.length}
+              <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+              <div class="rename-preview" role="region" aria-label="Preview of new names" tabindex="0">
+                <table>
+                  <thead><tr><th scope="col">Now</th><th scope="col">Becomes</th></tr></thead>
+                  <tbody>{#each renamePreview.slice(0, 200) as [before, after]}<tr class:same={before === after}><td>{before}</td><td>{after}</td></tr>{/each}</tbody>
+                </table>
+                {#if renamePreview.length > 200}<p class="help">And {renamePreview.length - 200} more.</p>{/if}
+              </div>
+            {/if}
+          </div>
+        {:else if !realStage}
           <div class="ov">
             <p class="ov-lead">{current.description}</p>
             <ul class="ov-files">
@@ -1822,16 +1838,6 @@
               <TextField label="Replace with" bind:value={replaceWith} />
             </div>
             <Segmented label="How to rename" bind:value={inPlace} options={[{ value: false, label: "Make renamed copies" }, { value: true, label: "Rename originals" }]} />
-            {#if renamePreview.length}
-              <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-              <div class="rename-preview" role="region" aria-label="Preview of new names" tabindex="0">
-                <table>
-                  <thead><tr><th scope="col">Now</th><th scope="col">Becomes</th></tr></thead>
-                  <tbody>{#each renamePreview.slice(0, 200) as [before, after]}<tr class:same={before === after}><td>{before}</td><td>{after}</td></tr>{/each}</tbody>
-                </table>
-                {#if renamePreview.length > 200}<p class="help">And {renamePreview.length - 200} more.</p>{/if}
-              </div>
-            {/if}
           {/if}
           {#if !(tool === "batch-rename" && inPlace)}
             <Segmented label="Save to" bind:value={destination} options={saveTo} />

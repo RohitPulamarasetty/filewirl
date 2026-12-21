@@ -40,7 +40,9 @@
 
 <details bind:open class="metadata-panel">
   <summary>Image metadata</summary>
-  <Segmented label="Inspect version" bind:value={source} {disabled} options={[{ value: "original", label: "Original" }, ...(savedAvailable ? [{ value: "saved", label: "Saved copy" }] : [])]} />
+  {#if savedAvailable}
+    <Segmented label="Inspect version" bind:value={source} {disabled} options={[{ value: "original", label: "Original" }, ...(savedAvailable ? [{ value: "saved", label: "Saved copy" }] : [])]} />
+  {/if}
   <button
     class="watermark-picker secondary"
     bind:this={inspectButton}
