@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SupportNote from "../SupportNote.svelte";
   /*
    * Home: start work quickly. One search, one drop target, then what the person
    * actually does next - continue a recent task, reuse favourite tools, or browse
@@ -173,6 +174,8 @@
       {/each}
     </ul>
   </section>
+
+  <SupportNote ready={!locked && recent.some((run: HistoryEntry) => !run.failed && !run.cancelled)} />
 
   <ul class="hm-promises" aria-label="How Filewirl handles your files">
     <li><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10a7 7 0 1 0 14 0 7 7 0 0 0-14 0M3.5 7.5h13M3.5 12.5h13M10 3c-2.2 2-2.2 12 0 14M10 3c2.2 2 2.2 12 0 14" /><path d="m3 3 14 14" /></svg><span><strong>Works offline</strong> Nothing is uploaded.</span></li>

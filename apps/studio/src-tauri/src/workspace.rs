@@ -2205,6 +2205,15 @@ async fn split_image(
 const AUTHOR_PAGE: &str = "https://filewirl.app/about#creator";
 #[tauri::command]
 async fn open_author_page() -> Result<(), String> {
+    open_fixed_page(AUTHOR_PAGE).await
+}
+const SUPPORT_PAGE: &str = "https://www.buymeacoffee.com/rohitpulamarasetty";
+#[tauri::command]
+async fn open_support_page() -> Result<(), String> {
+    open_fixed_page(SUPPORT_PAGE).await
+}
+/// Opens one of the addresses written here; the page never supplies one.
+async fn open_fixed_page(page: &'static str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let program = "/usr/bin/open";
     #[cfg(target_os = "windows")]
@@ -2213,7 +2222,7 @@ async fn open_author_page() -> Result<(), String> {
     let program = "xdg-open";
     let status = tauri::async_runtime::spawn_blocking(move || {
         std::process::Command::new(program)
-            .arg(AUTHOR_PAGE)
+            .arg(page)
             .status()
     })
     .await
@@ -2223,7 +2232,7 @@ async fn open_author_page() -> Result<(), String> {
     if status.success() || cfg!(target_os = "windows") {
         Ok(())
     } else {
-        Err(format!("Your browser could not open. Visit {AUTHOR_PAGE}"))
+        Err(format!("Your browser could not open. Visit {page}"))
     }
 }
 #[tauri::command]
@@ -3105,6 +3114,7 @@ pub fn start() {
             open_result,
             open_wirl_settings,
             open_author_page,
+            open_support_page,
             app_version,
             audio_outputs,
             video_outputs,

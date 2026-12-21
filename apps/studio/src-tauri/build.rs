@@ -60,6 +60,7 @@ fn main() {
             "open_result",
             "open_wirl_settings",
             "open_author_page",
+            "open_support_page",
             "app_version",
             "audio_outputs",
             "video_outputs",

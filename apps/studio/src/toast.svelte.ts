@@ -56,5 +56,5 @@ export function dismissKey(key: string) {
 export function lifetime(t: Toast): number {
   if (t.kind !== "success" && t.kind !== "info") return 0;
   const words = `${t.title} ${t.body ?? ""}`.trim().split(/\s+/).length;
-  return Math.min(12000, Math.max(4500, 2500 + words * 330));
+  return Math.min(6000, Math.max(4500, 2500 + words * 330));
 }

@@ -3522,7 +3522,11 @@
             {/each}
           </nav>
         </div>
-
+        <div class="about-card about-support">
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h11v5.5A4.5 4.5 0 0 1 11.500 19h-2A4.500 4.500 0 0 1 5 14.500zM16 10.500h1.500a2.500 2.500 0 0 1 0 5H16M8 3.500c-.8 1 .8 1.800 0 2.800m4-2.800c-.8 1 .8 1.800 0 2.800"/></svg>
+          <div><h3>Support Filewirl</h3><p>Filewirl is free. If it helps you, you can buy its creator a coffee. This opens in your browser.</p></div>
+          <button class="primary" onclick={async()=>{try{await invoke("open_support_page");}catch(e){error=message(e);}}}>Buy me a coffee</button>
+        </div>
       </section>
       {#if licenses}<section class="about-card about-licenses"><h3>{licenseTitle}</h3><textarea class="licenses" aria-label={licenseTitle} readonly value={licenses}></textarea></section>{/if}
     </div>
