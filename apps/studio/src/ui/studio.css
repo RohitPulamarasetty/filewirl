@@ -113,7 +113,7 @@
 .tw .tool-action-bar .ab-format { color: var(--fw-accent); font-weight: 650; }
 .tw .tool-action-bar .ab-detail { font-size: var(--t-sm); color: var(--fw-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tw .tool-action-bar .ab-detail.action-problem { color: var(--fw-danger); white-space: normal; font-weight: 560; }
-.tw .tool-action-bar .ab-detail.quiet { opacity: .85; }
+.tw .tool-action-bar .ab-detail.quiet { opacity: 1; }
 .tw .tool-action-bar .ab-actions { display: flex; align-items: center; gap: var(--s-3); flex: none; }
 .tw .tool-action-bar button { height: 44px; min-height: 44px; padding: 0 var(--s-5); border-radius: var(--r-md); font-size: var(--t-md); font-weight: 620; letter-spacing: -.005em; transition: background var(--dur-hover) var(--ease), box-shadow var(--dur-hover) var(--ease), transform var(--dur-press) var(--ease), opacity var(--dur-toggle); }
 .tw .tool-action-bar button.primary { min-width: 160px; padding: 0 var(--s-8); box-shadow: 0 1px 0 rgb(255 255 255 / .18) inset, 0 8px 18px -8px color-mix(in srgb, var(--fw-accent) 70%, transparent); }

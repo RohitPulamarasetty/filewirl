@@ -178,7 +178,7 @@ try {
           await page.getByRole("heading", { level: 1, name: tool.title }).waitFor({ timeout: 5000 });
           await page.waitForTimeout(80);
         };
-        const chooser = () => page.locator("main button.choose:visible").filter({ hasText: /^(Choose (files|images|image|PDFs|PDF|GIF)|Use a list of lines)$/ }).first();
+        const chooser = () => page.locator("main :is(button.choose, button.text-link):visible").filter({ hasText: /^(Choose (files|images|image|PDFs|PDF|GIF)|Use a list of lines( instead)?)$/ }).first();
         const load = async () => {
           if (tool.id === "qr-create") await page.getByLabel("Text or link").fill("https://example.com");
           if (tool.id === "barcode-create") await page.getByLabel("Text or number").fill("4006381333931");
