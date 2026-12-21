@@ -319,7 +319,11 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 .tw.settings-hidden .tw-edge { right: 8px; }
 
 /* The Before / After / Compare switch sits above the picture, never over it, so drawing and cropping start anywhere on the image */
-.studio .stage-frame > .preview-toolbar, .studio .stage-frame > .comparison-controls { position: static; translate: none; align-self: center; margin: 0 0 var(--s-3); flex: none; }
+.studio .stage-frame { position: relative; }
+/* The Before / Edit preview / Compare switch floats over the top edge of the picture frame, so showing it never moves the picture; only its buttons take clicks. */
+.studio .stage-frame > .preview-toolbar, .studio .stage-frame > .comparison-controls { position: absolute; top: 8px; left: 50%; translate: -50% 0; margin: 0; z-index: 3; pointer-events: none; }
+.studio .stage-frame > .preview-toolbar > *, .studio .stage-frame > .comparison-controls > * { pointer-events: auto; }
+.studio .stage-frame > .preview-toolbar:not(:has(button)), .studio .stage-frame > .comparison-controls:not(:has(button)) { display: none; }
 .studio .stage-frame > .comparison-controls { margin-top: calc(var(--s-1) * -1); }
 
 /* Controls scrolled into view (keyboard focus, find) clear the sticky panel head and the footer dock */
