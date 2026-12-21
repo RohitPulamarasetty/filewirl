@@ -207,12 +207,23 @@ Open: `check-image-workspace.mjs` still targets the pre-workspace image editor D
 - GIF frame panel: grid rows keep their natural height, so the Frame number stepper no longer overlaps the details.
 - Single-choice "source" selectors in image metadata and palette are hidden until a saved copy exists. About: update card and sidebar highlight fixed (earlier in this round). History: output line spacing.
 
-**Tests changed (not weakened)**: `check-new-tools.mjs` file-tool section now targets the docked settings pane and footer, and clears files through the tray's "Clear all files". Its PDF "Sign and add" section still targets the retired `.pdf-settings` container and fails at that point; the barcode and QR section before it passes. This is stale test wiring and has not been repaired.
+- Archive creation uses the Overview stage; the Overview no longer shows a file name that is not the subject.
+- The Before / Edit preview / Compare switch floats over the picture frame, so a preview appearing no longer moves the picture (`check-layout-stable` caught the 56px jump).
+- Light theme: footer detail text meets contrast (the dimming opacity was removed).
 
-**Verified**: svelte-check 0 errors; the standalone Studio release bundle builds (Rust release build, registry sync check, notices check) and its process stays running for 8 seconds when launched. Screenshots reviewed: all 87 tools at 390px dark, plus spot checks of audio, video, PDF, GIF, rename, history with entries and settings sections.
+**Tests ported, not weakened** (each asserts the same behaviour against the docked DOM): `check-new-tools` (settings pane, "Change settings and run again" after a result, "Clear all files", typed codes in the docked workspace; the PDF sections run at 1280 wide, light and dark; the 390px drawer variant is covered by `check-tool-screens`; four recorded folder ids in `ui-calls.json` became `null` because Reset now clears the folder), `check-tool-screens` (typed-code link), `check-updates-ui`, `check-performance-ui` (Settings sections; the cleanup result is a notification), `check-toasts`, `check-tablet` (drawer button and pane). All pass.
+
+**Still stale (legacy DOM, not ported)**: `check-split-image` and `check-combine-images` target the old combine/split file list (`.combine-list`, `.combine-item`, `.combine-settings .run`) that the shared file manager replaced. Reordering is covered by `check-file-manager`; the combine/split geometry, zoom, preset and saved-state assertions in those two scripts are NOT currently exercised.
+
+**Verified**
+- Full 87-tool screen sweep (layout, overflow, axe, drop targets, loading/error/success states) at 1160, 760, 360 and 1440 wide in light and dark: clean, run on a copy of the build so development continued. Two small commits after that copy (archive creation overview, overview caption) were re-run on their nine tools: clean.
+- svelte-check 0 errors. `check-image-workspace` (1160 and 1050, light and dark), `check-layout-stable` (Chromium, Firefox, WebKit), `check-tablet` (three engines), `check-toasts` (three engines), home, search, dropdowns, file manager, file settings, panel resize, tool registry, new-tools, updates, performance, handed-files.
+- Rust `ui_contract` tests pass against the updated fixture.
+- The standalone Studio release bundle builds from the final source (`scripts/build-studio-macos.sh`: release build, registry sync, notices check, svelte-check) and its process stays running for 8 seconds when launched. Ad-hoc signed development bundle only.
+- Screenshots reviewed: all 87 tools at 390px dark (before the last narrow-window fixes), plus the families named above in light and dark.
 
 **Not verified / open**
-- Rendering inside the Tauri window was not inspected; only the process start was confirmed. Native file choosers and drag-and-drop were not exercised.
-- A video timeline with frame thumbnails and a spreadsheet grid editor beyond the existing table preview are not built.
-- Light 390px contact sheets for all 87 tools and dark 1280 sheets were only spot-reviewed.
-- Per-tool checklist: every tool opens, shows a stage, settings pane and footer, but purpose-built interiors exist for audio, video (when playable), PDF pages, images, archives, tables, text/data, documents and slides, and Overview stages for the rest.
+- Rendering inside the Tauri window was not inspected; only process start was confirmed. Native file choosers, drag-and-drop and real audio/video playback in the system web view were not exercised (the browser doubles cannot play these formats, so the fallback states are what was reviewed).
+- No video timeline with frame thumbnails and no spreadsheet cell editor beyond the table preview.
+- Light 390px contact sheets for all 87 tools and dark 1280 sheets were spot-reviewed, not exhaustively.
+- Per-tool checklist: all 87 open to a stage, settings pane and footer with the lifecycle states exercised by the sweep. Purpose-built interiors: audio, video (when playable), PDF pages and editor, images, archives, tables, text/data, documents and slides, QR/barcode typed start, rename table. Every other tool uses the Overview stage.
