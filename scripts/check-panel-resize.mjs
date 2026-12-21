@@ -88,7 +88,15 @@ for (const name of which) {
 
     // 4. Rapid repeated drags leave no stuck state.
     for (let k = 0; k < 15; k++) {
-      const b = await handle.boundingBox();
+      // The panel eases to its new width after each drag; aim at the handle once it has settled.
+      let b = await handle.boundingBox();
+      for (let i = 0; i < 20; i++) {
+        await page.waitForTimeout(40);
+        const next = await handle.boundingBox();
+        const settled = Math.abs(next.x - b.x) < 0.5;
+        b = next;
+        if (settled) break;
+      }
       await page.mouse.move(b.x + 3, b.y + 100);
       await page.mouse.down();
       await page.mouse.move(b.x + 3 + (k % 2 ? -20 : 20), b.y + 300);
