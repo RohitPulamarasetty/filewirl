@@ -86,6 +86,7 @@ const calls = (page, name) => page.evaluate((n) => window.__calls.filter(([c]) =
 const pane = (page) => page.getByRole("region", { name: "Studio settings" });
 const settings = async (page) => {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
   await page.getByRole("heading", { name: "Updates", exact: true }).waitFor();
 };
 
@@ -111,6 +112,7 @@ try {
       assert.equal(await page.evaluate(() => localStorage.getItem("filewirl-update-mode")), null, "skipping changes no preference");
       // Re-openable from Settings.
       await settings(page);
+      await page.getByRole("button", { name: "Advanced", exact: true }).first().click();
       await page.getByRole("button", { name: "Show welcome", exact: true }).click();
       await welcome.waitFor();
       await page.getByRole("button", { name: "Get started", exact: true }).click();

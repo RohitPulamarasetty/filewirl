@@ -81,6 +81,7 @@ async function open(browser, { saved = "automatic", cpus = 8, memory = 16 * 1024
   await page.goto(base);
   await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Performance", exact: true }).click();
   await page.getByRole("group", { name: "Performance" }).waitFor();
   return { page, context, errors };
 }
@@ -148,12 +149,16 @@ try {
   // The other settings: default folder, temporary files, diagnostics, reset.
   {
     const { page, context, errors } = await open(browser);
+    await page.getByRole("button", { name: "Files and output", exact: true }).first().click();
     await page.getByRole("button", { name: "Choose folder…" }).click();
     await page.getByText("Studio tools start with the folder “Results”").waitFor();
     await page.getByRole("button", { name: "Beside originals" }).click();
     await page.getByText("Beside the originals, unless you choose a folder").waitFor();
+    await page.getByRole("button", { name: "Advanced", exact: true }).first().click();
     await page.getByRole("button", { name: "Clear", exact: true }).click();
-    await page.getByText("Removed 2 temporary items (3.0 MB).").waitFor();
+    // The result is announced as a notification: what was removed, then how much.
+    await page.getByText("Removed 2 temporary items", { exact: true }).waitFor();
+    await page.getByText("3.0 MB", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Copy", exact: true }).click();
     const report = await page.getByRole("textbox", { name: "Diagnostics text" }).inputValue();
     assert.match(report, /^Filewirl 0\.1\.0\nSystem: .*\nProcessing: automatic, 8 processors, 16 GB memory/);
@@ -173,6 +178,7 @@ try {
 
   {
     const { page, context, errors } = await open(browser);
+    await page.getByRole("button", { name: "Wirl and startup", exact: true }).first().click();
     const completed = page.getByRole("checkbox", { name: "Processing completed" });
     const batch = page.getByRole("checkbox", { name: "Batch completed" });
     await completed.click();
@@ -187,6 +193,7 @@ try {
     await completed.click();
     await page.getByRole("alert").getByText("Notifications could not be saved.").waitFor();
     assert.equal(await completed.isChecked(), false);
+    await page.getByRole("button", { name: "Privacy and history", exact: true }).first().click();
     const history = page.getByRole("checkbox", { name: "Keep", exact: true });
     await history.click();
     await page.getByRole("alert").getByText("History could not be saved.").waitFor();
