@@ -41,6 +41,7 @@ for (const engine of engines) {
       // Settings is a sidebar entry; below the wide layout the sidebar may be collapsed.
       if (!(await page.getByRole("button", { name: "Settings", exact: true }).first().isVisible())) await page.locator("button.sidebar-toggle").click();
       await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+      await page.getByRole("button", { name: "Advanced", exact: true }).first().click();
       await page.getByRole("button", { name: "Copy", exact: true }).waitFor();
       await page.evaluate(() => { Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => {} }, configurable: true }); });
       await page.getByRole("button", { name: "Copy", exact: true }).click();
