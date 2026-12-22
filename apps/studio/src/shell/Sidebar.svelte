@@ -41,10 +41,10 @@
     </button>
   </div>
 
-  <button class="rail-search" onclick={onsearch} aria-keyshortcuts={modKey === "⌘" ? "Meta+K" : "Control+K"} aria-label="Search tools" data-tip={collapsed ? `Search  ${modKey}K` : undefined}>
+  <button class="rail-search" onclick={onsearch} aria-keyshortcuts={modKey === "⌘" ? "Meta+K" : "Control+K"} aria-label="Search tools" data-tip={collapsed ? `Search  ${modKey === "⌘" ? "⌘K" : "Ctrl K"}` : undefined}>
     <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.6" /><path d="m13 13 4 4" /></svg>
     <span class="rail-label">Search</span>
-    <kbd class="rail-label" aria-hidden="true">{modKey}K</kbd>
+    <kbd class="rail-label" aria-hidden="true">{modKey === "⌘" ? "⌘K" : "Ctrl K"}</kbd>
   </button>
 
   <!-- While work runs every item is disabled; the list must stay scrollable by keyboard. -->

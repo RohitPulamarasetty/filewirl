@@ -59,7 +59,7 @@
 .studio .stage-field.tick { display: grid; place-items: center; font-size: 1.8cqw; cursor: pointer; }
 
 /* Inspector: what can be added */
-.mark-tools { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.mark-tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px; }
 .mark-tools > span { grid-column: 1 / -1; font-size: var(--t-sm); font-weight: 620; color: var(--fw-ink); }
 .studio .mark-tools button { display: grid; justify-items: center; align-content: center; gap: 5px; min-width: 0; height: 58px; padding: 4px 2px; border: 1px solid var(--hairline); border-radius: var(--r-md); background: var(--fw-panel); color: var(--fw-ink); cursor: pointer; transition: background var(--dur-hover) var(--ease), border-color var(--dur-hover) var(--ease); }
 .studio .mark-tools button:hover:not(:disabled) { background: var(--hover); border-color: var(--hairline-strong); }
