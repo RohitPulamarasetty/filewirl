@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Draw the picture behind the icons in the Filewirl disk image.
 
-It shows where to drag the app and what to do if macOS says it cannot verify it
-(the preview is not notarized yet). Usage: make-dmg-background.py OUTPUT.png
+It shows where to drag the app. With --unnotarized (test builds) it also says what
+macOS will ask. Usage: make-dmg-background.py OUTPUT.png [--unnotarized]
 The window is 660x420 points; the image is drawn at 2x so it stays sharp.
 """
 import sys
@@ -35,7 +35,7 @@ def font(size, bold=False):
     return ImageFont.load_default()
 
 
-def main(output):
+def main(output, unnotarized):
     image = Image.new("RGB", (WIDTH * SCALE, HEIGHT * SCALE), (244, 245, 250))
     draw = ImageDraw.Draw(image)
 
@@ -47,22 +47,28 @@ def main(output):
     y = 180 * SCALE
     draw.line((250 * SCALE, y, 400 * SCALE, y), fill=(92, 106, 220), width=5 * SCALE // 2)
     draw.polygon([(412 * SCALE, y), (392 * SCALE, y - 12 * SCALE), (392 * SCALE, y + 12 * SCALE)], fill=(92, 106, 220))
-    # Panel for the first-launch note.
+    if unnotarized:
+        first_launch(draw, text)
+    else:
+        text((WIDTH / 2, 330), "Then open Filewirl from Applications. It lives in the menu bar.", 13, (70, 74, 92), anchor="ma")
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
+    image.save(output, dpi=(72 * SCALE, 72 * SCALE), optimize=True)
+
+
+def first_launch(draw, text):
     draw.rounded_rectangle((36 * SCALE, 276 * SCALE, (WIDTH - 36) * SCALE, 392 * SCALE), radius=14 * SCALE, fill=(255, 255, 255), outline=(214, 217, 232), width=2)
     text((54, 288), "Opening it the first time", 13, (28, 30, 40), bold=True)
     lines = [
-        "macOS may say it can’t verify Filewirl, because this preview isn’t",
-        "notarized yet. Nothing is wrong. Choose Done, then open",
+        "macOS may say it can’t verify Filewirl, because this test build isn’t",
+        "notarized. Choose Done; if you trust where you got it, open",
         "System Settings → Privacy & Security, scroll to Security and",
         "choose Open Anyway next to Filewirl. You only do this once.",
     ]
     for i, line in enumerate(lines):
         text((54, 312 + i * 18), line, 12, (70, 74, 92))
-    Path(output).parent.mkdir(parents=True, exist_ok=True)
-    image.save(output, dpi=(72 * SCALE, 72 * SCALE), optimize=True)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3) or sys.argv[2:] not in ([], ["--unnotarized"]):
         raise SystemExit(__doc__)
-    main(sys.argv[1])
+    main(sys.argv[1], len(sys.argv) == 3)

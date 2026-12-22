@@ -19,7 +19,7 @@ def run(*args):
     return subprocess.run(list(map(str, args)), check=True, capture_output=True)
 
 
-def styled_image(payload, stage, image):
+def styled_image(payload, stage, image, distribution):
     """Lay the window out with a picture saying where to drag the app and how to
     approve the first launch, using dmgbuild (pip install dmgbuild), which writes the
     Finder layout itself instead of scripting Finder. Best effort: if dmgbuild is
@@ -28,15 +28,16 @@ def styled_image(payload, stage, image):
         import dmgbuild
 
         background = stage / "background.png"
-        run(sys.executable, Path(__file__).with_name("make-dmg-background.py"), background)
+        run(sys.executable, Path(__file__).with_name("make-dmg-background.py"), background, *([] if distribution else ["--unnotarized"]))
         dmgbuild.build_dmg(
             str(image),
             "Filewirl",
             settings={
                 "format": "UDZO",
-                "files": [str(payload / "Filewirl.app"), str(payload / "Read me.txt")],
+                "files": [str(payload / "Filewirl.app")],
                 "symlinks": {"Applications": "/Applications"},
                 "background": str(background),
+                "icon": str(payload / "Filewirl.app/Contents/Resources/filewirl.icns"),
                 "window_rect": ((200, 120), (660, 420)),
                 "default_view": "icon-view",
                 "show_toolbar": False,
@@ -45,7 +46,7 @@ def styled_image(payload, stage, image):
                 "show_sidebar": False,
                 "icon_size": 96,
                 "text_size": 12,
-                "icon_locations": {"Filewirl.app": (170, 180), "Applications": (490, 180), "Read me.txt": (590, 70)},
+                "icon_locations": {"Filewirl.app": (170, 180), "Applications": (490, 180)},
             },
         )
         return True
@@ -79,7 +80,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--development", action="store_true", required=True, help="Explicitly package the ad-hoc-signed, unnotarized development app")
+    kind = parser.add_mutually_exclusive_group(required=True)
+    kind.add_argument("--development", action="store_true", help="Explicitly package the ad-hoc-signed, unnotarized development app")
+    kind.add_argument("--distribution", action="store_true", help="Package a Developer ID signed, notarized and stapled app; refuses anything else")
     args = parser.parse_args()
     if sys.platform != "darwin":
         parser.error("macOS is required.")
@@ -89,6 +92,8 @@ def main():
     if output.suffix.lower() != ".dmg" or app in output.parents:
         parser.error("Choose a .dmg output outside the input app.")
     info = verify(app)
+    if args.distribution:
+        run(Path(__file__).with_name("sign-macos.sh"), "verify", app)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".filewirl-dmg-", dir=output.parent) as temporary:
         stage = Path(temporary)
@@ -96,22 +101,8 @@ def main():
         payload.mkdir()
         run("ditto", app, payload / "Filewirl.app")
         (payload / "Applications").symlink_to("/Applications", target_is_directory=True)
-        (payload / "Read me.txt").write_text(
-            "Filewirl\n\n"
-            "Drag Filewirl.app into Applications, then open it from there.\n"
-            "Filewirl stays in the menu bar; choose Open Studio for the workspace.\n"
-            "Enable Start Filewirl when I log in in Settings if desired.\n\n"
-            "Filewirl is ad-hoc signed, not Developer ID signed or notarized.\n"
-            "macOS will say it cannot verify the app. Choose Done, then open System Settings,\n"
-            "Privacy & Security, scroll to Security and choose Open Anyway. Once only.\n"
-            "Requires macOS 13 or later. Supports Apple silicon and Intel.\n"
-            "Experimental Shift-drag is opt-in.\n\n"
-            "All processing is offline. Originals remain untouched.\n"
-            "License and third-party notices are included inside the app.\n"
-            "Source: https://github.com/RohitPulamarasetty/filewirl\n"
-        )
         image = stage / "Filewirl.dmg"
-        if not styled_image(payload, stage, image):
+        if not styled_image(payload, stage, image, args.distribution):
             run("hdiutil", "create", "-volname", "Filewirl", "-srcfolder", payload, "-format", "UDZO", image)
         run("hdiutil", "verify", image)
         mount = stage / "mounted"
@@ -123,8 +114,10 @@ def main():
             verify(mount / "Filewirl.app")
             if os.readlink(mount / "Applications") != "/Applications":
                 raise ValueError("The installer Applications shortcut is invalid.")
-            if not (mount / "Read me.txt").is_file():
-                raise ValueError("The Read me file is missing.")
+            # People get the app and the shortcut, nothing else.
+            extra = {p.name for p in mount.iterdir() if not p.name.startswith(".")} - {"Filewirl.app", "Applications"}
+            if extra:
+                raise ValueError(f"Unexpected files in the disk image: {sorted(extra)}")
         finally:
             if attached:
                 run("hdiutil", "detach", mount)
@@ -132,7 +125,7 @@ def main():
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         size = image.stat().st_size
         os.link(image, output)  # atomic no-clobber commit on the same volume
-    print(json.dumps({"file": output.name, "sha256": digest, "bytes": size, "app_version": info["CFBundleShortVersionString"], "architecture": "Apple silicon & Intel", "development": True, "notarized": False}))
+    print(json.dumps({"file": output.name, "sha256": digest, "bytes": size, "app_version": info["CFBundleShortVersionString"], "architecture": "Apple silicon & Intel", "development": args.development, "app_notarized": args.distribution}))
 
 
 if __name__ == "__main__":

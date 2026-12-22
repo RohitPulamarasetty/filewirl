@@ -5,6 +5,9 @@
 ; - Send to: one process receives every file, in order.
 
 !macro NSIS_HOOK_POSTINSTALL
+  ; Up to 0.7.0 no publisher was set, so the installer kept its notes under "github".
+  DeleteRegKey HKCU "Software\github\${PRODUCTNAME}"
+  DeleteRegKey /ifempty HKCU "Software\github"
   WriteRegStr HKCU "Software\Classes\*\shell\FilewirlWirl" "" "Quick actions with Filewirl"
   WriteRegStr HKCU "Software\Classes\*\shell\FilewirlWirl" "Icon" '"$INSTDIR\${MAINBINARYNAME}.exe",0'
   WriteRegStr HKCU "Software\Classes\*\shell\FilewirlWirl" "MultiSelectModel" "Player"

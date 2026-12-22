@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Shown by software centres (GNOME Software, KDE Discover). -->
+<component type="desktop-application">
+  <id>io.github.rohitpulamarasetty.filewirl.studio</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>Filewirl Studio</name>
+  <summary>Offline tools for everyday files</summary>
+  <description>
+    <p>Convert, compress, edit and organise images, PDFs, documents, spreadsheets, archives, audio and video on your own computer. Files are never uploaded, and originals are never changed.</p>
+  </description>
+  <launchable type="desktop-id">Filewirl Studio.desktop</launchable>
+  <developer id="io.github.rohitpulamarasetty"><name>Rohit Kumar Pulamarasetty</name></developer>
+  <url type="homepage">https://filewirl.app</url>
+  <url type="bugtracker">https://github.com/RohitPulamarasetty/filewirl/issues</url>
+  <url type="vcs-browser">https://github.com/RohitPulamarasetty/filewirl</url>
+  <screenshots>
+    <screenshot type="default"><caption>Studio Home</caption><image>https://filewirl.app/assets/shots/studio-home-light-1600.webp</image></screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1"/>
+</component>

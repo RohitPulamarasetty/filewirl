@@ -82,11 +82,36 @@ jobs:
           codesign --force --sign - "$APP"
           codesign --verify --deep --strict "$APP"
 
-      # Developer ID signing and notarization run only when the owner has added
-      # the Apple secrets. Without them the draft carries an ad-hoc signed
-      # development bundle and says so in its notes.
-      - name: Developer ID signing and notarization
+      # Developer ID signing and notarization need the owner's Apple secrets
+      # (docs/signing.md). A test build (0.8.0-rc.1) may go without them and says
+      # so; a final version is refused, and so is a half-configured set.
+      - name: Are the Apple credentials configured?
         id: apple
+        env:
+          RELEASE: ${{ inputs.release }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          have=0; missing=()
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_TEAM_ID APPLE_APP_PASSWORD; do
+            if [[ -n "${!name}" ]]; then have=$((have + 1)); else missing+=("$name"); fi
+          done
+          if (( have == 6 )); then
+            echo "notarized=true" >> "$GITHUB_OUTPUT"
+          elif (( have > 0 )); then
+            echo "::error::Apple signing is half configured. Missing: ${missing[*]}"; exit 1
+          elif [[ "$RELEASE" != *-* ]]; then
+            echo "::error::$RELEASE is a final version and must be signed and notarized. Add the Apple secrets, or build $RELEASE-rc.1 for testing."; exit 1
+          else
+            echo "notarized=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No Apple secrets: this test build is ad-hoc signed and not notarized."
+          fi
+      - name: Sign and notarize the app
+        if: steps.apple.outputs.notarized == 'true'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -95,44 +120,63 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
-          if [[ -z "$APPLE_CERTIFICATE" || -z "$APPLE_SIGNING_IDENTITY" || -z "$APPLE_ID" || -z "$APPLE_TEAM_ID" || -z "$APPLE_APP_PASSWORD" ]]; then
-            echo "notarized=false" >> "$GITHUB_OUTPUT"
-            echo "Apple signing secrets are not set; keeping the ad-hoc signed development bundle."
-            exit 0
-          fi
+          umask 077
           KEYCHAIN="$RUNNER_TEMP/release.keychain-db"
           KEYCHAIN_PASSWORD=$(uuidgen)
-          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security set-keychain-settings -lut 7200 "$KEYCHAIN"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           security import "$RUNNER_TEMP/certificate.p12" -k "$KEYCHAIN" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security list-keychains -d user -s "$KEYCHAIN"
+          rm -f "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          xcrun notarytool store-credentials filewirl-release --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --keychain "$KEYCHAIN"
+          export APPLE_NOTARY_PROFILE=filewirl-release APPLE_NOTARY_KEYCHAIN="$KEYCHAIN"
           APP="$RUNNER_TEMP/filewirl-desktop/Filewirl.app"
-          STUDIO="$APP/Contents/Resources/Filewirl Studio.app"
-          # Inside out: notarization rejects any executable left ad-hoc signed.
-          MEDIA="$APP/Contents/MacOS/filewirl-media"
-          [[ -f "$MEDIA" ]] && codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$MEDIA"
-          for bundle in "$APP/Contents/MacOS/filewirl-engine" "$STUDIO" "$APP"; do
-            codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$bundle"
-          done
-          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/notarize.zip"
-          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
-          xcrun stapler staple "$APP"
-          echo "notarized=true" >> "$GITHUB_OUTPUT"
+          scripts/sign-macos.sh app "$APP"
+          scripts/sign-macos.sh notarize "$APP"
+          scripts/sign-macos.sh verify "$APP"
 
       - name: Package the disk image
         env:
           RELEASE: ${{ inputs.release }}
+          NOTARIZED: ${{ steps.apple.outputs.notarized }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: |
           mkdir -p "$RUNNER_TEMP/release"
-          # dmgbuild and Pillow lay out the disk image window (best effort; the
-          # packager falls back to a plain image if they cannot run).
+          DMG="$RUNNER_TEMP/release/Filewirl-$RELEASE-macos-universal.dmg"
           python3 -m venv "$RUNNER_TEMP/dmgvenv"
-          "$RUNNER_TEMP/dmgvenv/bin/pip" install --quiet dmgbuild==2.0.0 pillow || true
-          "$RUNNER_TEMP/dmgvenv/bin/python" scripts/package-macos.py --development "$RUNNER_TEMP/filewirl-desktop/Filewirl.app" \
-            "$RUNNER_TEMP/release/Filewirl-$RELEASE-macos-universal.dmg"
+          "$RUNNER_TEMP/dmgvenv/bin/pip" install --quiet dmgbuild==2.0.0 pillow==12.0.0
+          KIND=--development; [[ "$NOTARIZED" == true ]] && KIND=--distribution
+          "$RUNNER_TEMP/dmgvenv/bin/python" scripts/package-macos.py "$KIND" "$RUNNER_TEMP/filewirl-desktop/Filewirl.app" "$DMG"
+          if [[ "$NOTARIZED" == true ]]; then
+            # The image is what people download, so it gets its own signature and ticket.
+            export APPLE_NOTARY_PROFILE=filewirl-release APPLE_NOTARY_KEYCHAIN="$RUNNER_TEMP/release.keychain-db"
+            scripts/sign-macos.sh image "$DMG"
+            scripts/sign-macos.sh notarize "$DMG"
+            scripts/sign-macos.sh verify "$DMG"
+          fi
+      # What a person does: open the image, copy the app out, start it.
+      - name: Install from the disk image and start the app
+        env:
+          RELEASE: ${{ inputs.release }}
+          NOTARIZED: ${{ steps.apple.outputs.notarized }}
+        run: |
+          DMG="$RUNNER_TEMP/release/Filewirl-$RELEASE-macos-universal.dmg"
+          hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/image" "$DMG" > /dev/null
+          mkdir -p "$RUNNER_TEMP/installed"
+          ditto "$RUNNER_TEMP/image/Filewirl.app" "$RUNNER_TEMP/installed/Filewirl.app"
+          hdiutil detach "$RUNNER_TEMP/image" > /dev/null
+          APP="$RUNNER_TEMP/installed/Filewirl.app"
+          diff -r "$RUNNER_TEMP/filewirl-desktop/Filewirl.app" "$APP"
+          [[ "$NOTARIZED" != true ]] || scripts/sign-macos.sh verify "$APP"
+          test "$(plutil -extract FilewirlRelease raw -o - "$APP/Contents/Info.plist")" = "$RELEASE"
+          "$APP/Contents/MacOS/filewirl-engine" --version
+          "$APP/Contents/MacOS/Filewirl" & pid=$!
+          sleep 10
+          kill -0 "$pid" || { echo "::error::Filewirl stopped right after starting."; exit 1; }
+          kill "$pid"
 
       - name: Is an update key configured?
         id: update
@@ -159,9 +203,11 @@ jobs:
           printf '%s\n' "$MINISIGN_KEY" > "$RUNNER_TEMP/update.key"
           export MINISIGN_SECRET_KEY_FILE="$RUNNER_TEMP/update.key"
           scripts/package-update-macos.sh "$RUNNER_TEMP/filewirl-desktop/Filewirl.app" "$RELEASE" "$RUNNER_TEMP/release" darwin-aarch64 darwin-x86_64
-      - name: Remove the signing key
+      - name: Remove the signing keys
         if: always()
-        run: rm -f "$RUNNER_TEMP/update.key" "$RUNNER_TEMP/certificate.p12"
+        run: |
+          rm -f "$RUNNER_TEMP/update.key" "$RUNNER_TEMP/certificate.p12"
+          security delete-keychain "$RUNNER_TEMP/release.keychain-db" 2>/dev/null || true
 
       - name: Verify the archive against the committed public key
         if: steps.update.outputs.enabled == 'true'
