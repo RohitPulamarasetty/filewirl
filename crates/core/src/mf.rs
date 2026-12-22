@@ -317,7 +317,27 @@ fn pair(value: u64) -> (u32, u32) {
     ((value >> 32) as u32, value as u32)
 }
 
-const LAYOUTS: [Layout; 3] = [Layout::Yuy2, Layout::Nv12, Layout::P010];
+/// The layouts to ask for, best first. For HEVC the decoder's own come first,
+/// 10-bit before 8-bit: Windows also offers to turn 10-bit pictures into YUY2,
+/// but gets their colours wrong.
+fn layouts(hevc: bool) -> [Layout; 3] {
+    if hevc {
+        [Layout::P010, Layout::Nv12, Layout::Yuy2]
+    } else {
+        [Layout::Yuy2, Layout::Nv12, Layout::P010]
+    }
+}
+
+fn is_hevc(reader: &IMFSourceReader) -> bool {
+    let stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
+    // SAFETY: plain attribute calls on interfaces the caller owns.
+    unsafe {
+        reader
+            .GetNativeMediaType(stream, 0)
+            .and_then(|kind| kind.GetGUID(&MF_MT_SUBTYPE))
+            .is_ok_and(|kind| kind == MFVideoFormat_HEVC)
+    }
+}
 
 fn subtype(layout: Layout) -> GUID {
     match layout {
@@ -369,7 +389,7 @@ impl VideoReader {
         let stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
         let mut refusal = None;
         let mut opened = None;
-        for layout in LAYOUTS {
+        for layout in layouts(is_hevc(&open_reader(&runtime, path)?)) {
             let reader = open_reader(&runtime, path)?;
             let out = new_type(&runtime)?;
             // SAFETY: plain attribute calls on interfaces this function owns.
@@ -743,7 +763,7 @@ mod tests {
             "hevc-1080.mp4",
             "hevc-hdr.mp4",
         ] {
-            for layout in LAYOUTS {
+            for layout in layouts(true) {
                 let reader = open_reader(&runtime, &clips.join(name)).unwrap();
                 let out = new_type(&runtime).unwrap();
                 // SAFETY: plain calls on interfaces this test owns.
@@ -758,6 +778,13 @@ mod tests {
                         reader.SetCurrentMediaType(stream, None, &out)
                     );
                 }
+            }
+            match VideoReader::open(&clips.join(name), Span::default()) {
+                Ok(r) => println!(
+                    "{name} opened as {:?}: {}x{}, {} rows of {} bytes, {}",
+                    r.layout, r.width, r.height, r.rows, r.stride, r.matrix
+                ),
+                Err(why) => println!("{name} did not open: {why}"),
             }
         }
     }
