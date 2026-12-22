@@ -13,7 +13,7 @@ Done: the Ed25519 key pair exists, `apps/studio/src-tauri/updater/filewirl-updat
 
 1. Owner (done): generate the key and set the two secrets (above); commit the `.pub`.
 2. Merge to main. Run **Desktop packages** on main with `profile=open` (Windows, Linux; creates draft `candidate-<sha>`).
-3. Run **Release (draft)** on the same commit with `release=<version>` and `media_engine` ticked (macOS DMG and update archive; creates draft `v<version>`).
+3. Run **Release (draft)** on the same commit with `release=<version>` and `media_engine` ticked, plus `unnotarized` while there is no Developer ID (macOS DMG and update archive; creates draft `v<version>`).
 4. Run **Release (add Windows and Linux)** with `release=<version>` and `candidate=candidate-<sha>`. It refuses mismatched commits, signs the Windows installer and Linux AppImage, writes one `latest.json` and one `SHA256SUMS.txt`, and uploads them to the draft.
 Run the joining workflow from the commit that was built: if main has moved (bot commits update the website counters), dispatch it from a temporary branch at that commit. Write `docs/release-notes-<version>.md` first; it becomes the release notes and the update feed notes.
 5. Install each platform from the draft, then publish it as a pre-release and run `scripts/make-downloads-json.py v<version>` for the website.
@@ -66,6 +66,13 @@ Free routes that are not available yet, and what is prepared:
 The notarization and Windows workflows in sections 2 and 4 stay in the
 repository and run only when their secrets exist, so nothing else waits for
 them.
+
+### Decision for 0.8.0 (22 December 2026)
+
+The owner chose to release 0.8.0 without Apple notarization and to apply to
+SignPath Foundation for Windows. Until SignPath approves, the Windows installer
+is unsigned too. Every download page, the disk image and the release notes say
+so, and no installer changes a security setting.
 
 ## Order of work
 
@@ -139,9 +146,10 @@ with its private key as a `.p12`, and create an app-specific password.
 | `APPLE_TEAM_ID` | Team ID from the membership page |
 | `APPLE_APP_PASSWORD` | The app-specific password |
 
-All six are needed together. `release.yml` refuses a half-configured set, and
-refuses to build a final version when none are set. Only a test version such as
-`0.8.0-rc.1` may be built with the ad-hoc signature, and its draft notes say so.
+All six are needed together, and `release.yml` refuses a half-configured set.
+With none set it builds test versions such as `0.8.0-rc.1`, and a final version
+only when the owner ticks **unnotarized**. Either way the app is ad-hoc signed,
+and the disk image and release notes say it is not notarized.
 
 With the six secrets, the workflow uses `scripts/sign-macos.sh` to sign every
 program inside out with the hardened runtime and a secure timestamp, notarize
@@ -194,7 +202,7 @@ Conditions and how Filewirl stands:
 | --- | --- |
 | OSI licence, no commercial dual licensing, no proprietary code | Apache-2.0; bundled licences are in the repository |
 | Actively maintained, with functionality described on the download page | Appears met |
-| **Already released in the form to be signed** | **Not met: no Windows release exists** |
+| Already released in the form to be signed | Met: the Windows installer has been public since 0.6.0 |
 | Maintainers own the repository and build scripts; builds are automated and verifiable | GitHub Actions builds the NSIS installer |
 | Multi-factor authentication on GitHub and SignPath | Owner to confirm |
 | Authors, Reviewers and Approvers roles named; every signing request approved by hand | To do |

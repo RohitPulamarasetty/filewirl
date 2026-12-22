@@ -15,6 +15,10 @@ on:
         description: Bundle the open-formats media engine. Tick only once its redistribution review is done.
         type: boolean
         default: false
+      unnotarized:
+        description: Release a final version without Apple notarization. The notes and the disk image say so.
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -84,11 +88,13 @@ jobs:
 
       # Developer ID signing and notarization need the owner's Apple secrets
       # (docs/signing.md). A test build (0.8.0-rc.1) may go without them and says
-      # so; a final version is refused, and so is a half-configured set.
+      # so; a final version needs the owner to tick "unnotarized", and a
+      # half-configured set is always refused.
       - name: Are the Apple credentials configured?
         id: apple
         env:
           RELEASE: ${{ inputs.release }}
+          UNNOTARIZED: ${{ inputs.unnotarized }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -104,11 +110,11 @@ jobs:
             echo "notarized=true" >> "$GITHUB_OUTPUT"
           elif (( have > 0 )); then
             echo "::error::Apple signing is half configured. Missing: ${missing[*]}"; exit 1
-          elif [[ "$RELEASE" != *-* ]]; then
-            echo "::error::$RELEASE is a final version and must be signed and notarized. Add the Apple secrets, or build $RELEASE-rc.1 for testing."; exit 1
+          elif [[ "$RELEASE" != *-* && "$UNNOTARIZED" != true ]]; then
+            echo "::error::$RELEASE is a final version. Add the Apple secrets, tick unnotarized to release it without them, or build $RELEASE-rc.1 for testing."; exit 1
           else
             echo "notarized=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No Apple secrets: this test build is ad-hoc signed and not notarized."
+            echo "::notice::No Apple secrets: this build is ad-hoc signed and not notarized."
           fi
       - name: Sign and notarize the app
         if: steps.apple.outputs.notarized == 'true'

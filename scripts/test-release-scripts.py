@@ -154,10 +154,10 @@ class InstallerTests(unittest.TestCase):
         script = text.split("id: apple\n", 1)[1].split("run: |\n", 1)[1].split("      - name:", 1)[0]
         names = ["CERTIFICATE", "CERTIFICATE_PASSWORD", "SIGNING_IDENTITY", "ID", "TEAM_ID", "APP_PASSWORD"]
 
-        def outcome(release, count):
+        def outcome(release, count, unnotarized="false"):
             with tempfile.TemporaryDirectory() as folder:
                 out = Path(folder) / "out"
-                env = {"PATH": os.environ["PATH"], "RELEASE": release, "GITHUB_OUTPUT": str(out)}
+                env = {"PATH": os.environ["PATH"], "RELEASE": release, "UNNOTARIZED": unnotarized, "GITHUB_OUTPUT": str(out)}
                 env.update({f"APPLE_{n}": "x" if i < count else "" for i, n in enumerate(names)})
                 code = subprocess.run(["bash", "-e", "-c", script], env=env, capture_output=True).returncode
                 return code, out.read_text().strip() if out.exists() else ""
@@ -166,6 +166,9 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(outcome("0.8.0-rc.1", 0), (0, "notarized=false"))
         self.assertEqual(outcome("0.8.0", 0)[0], 1)
         self.assertEqual(outcome("0.8.0-rc.1", 3)[0], 1)
+        # Only the owner's explicit choice lets a final version through, and it is still recorded as not notarized.
+        self.assertEqual(outcome("0.8.0", 0, "true"), (0, "notarized=false"))
+        self.assertEqual(outcome("0.8.0", 3, "true")[0], 1)
 
 
 PINNED = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"

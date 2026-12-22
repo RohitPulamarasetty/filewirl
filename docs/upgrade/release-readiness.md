@@ -1,7 +1,8 @@
 # Release readiness: 0.8.0
 
-22 December 2026. **Decision: do not publish yet.** The code is a release
-candidate; the signing gate cannot pass, and some checks need a person.
+22 December 2026. **Decision by the owner: release without Apple notarization
+or a Windows certificate, and say so everywhere.** The other gates still have
+to pass on the commit that is built.
 
 ## Gates
 
@@ -12,8 +13,8 @@ candidate; the signing gate cannot pass, and some checks need a person.
 | Real files through every tool | Pass on a Mac | See below |
 | Interface checks | Pass in Chromium; toasts, tablet and layout also in Firefox and WebKit | `scripts/run-ui-checks.sh`. The app's native side is a stand-in there |
 | Packaged macOS app | Pass, Apple silicon | `test-installed-app.py`, 13 of 13 |
-| macOS Developer ID signature and notarization | **Blocked** | No certificate on the build Mac and no Apple secrets in the repository |
-| Windows Authenticode signature | **Blocked** | No certificate |
+| macOS Developer ID signature and notarization | **Not met, accepted by the owner** | No budget for an Apple membership; the app is ad-hoc signed |
+| Windows Authenticode signature | **Not met, accepted by the owner** | No certificate; SignPath Foundation is the free route |
 | Windows and Linux packages | See the pull request's checks | GitHub runners, not physical desktops |
 | Website | Ready, not deployed | Lists the 15 new tools as upcoming until 0.8.0 is published |
 
@@ -60,8 +61,8 @@ holds a locked folder and a link loop.
 
 ## For the owner
 
-1. Get an Apple Developer ID and, if wanted, a Windows certificate; add the
-   secrets named in [signing](../signing.md).
-2. Run the release steps there, install each package from the draft, then
-   publish.
-3. Deploy the website after publishing.
+1. Send the SignPath Foundation application; [signing](../signing.md) lists what
+   follows if it is accepted.
+2. An Apple Developer ID, if there is ever a budget for one.
+3. Publishing 0.8.0 updates the website, README and install commands
+   (`website-release-sync.yml`).
