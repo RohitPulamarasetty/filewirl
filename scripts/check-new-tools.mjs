@@ -506,9 +506,13 @@ async function payloads() {
   await context.close();
 
   // Pictures differ from one browser to another and dragged boxes by a pixel,
-  // so pictures are stored as a marker and box numbers are not compared.
+  // so pictures are stored as a marker, box numbers are not compared and pen
+  // strokes are compared to a hundredth of the page.
   const stored = JSON.parse(JSON.stringify(recorded, (key, value) => (typeof value === "string" && /^iVBOR/.test(value) ? "<png>" : value)));
-  const shape = (value) => JSON.stringify(value, (key, v) => (["x", "y", "width", "height"].includes(key) && typeof v === "number" ? "n" : v));
+  const shape = (value) => JSON.stringify(value, (key, v) => {
+    if (key === "strokes") return v.map((stroke) => stroke.map((point) => point.map((n) => n.toFixed(2))));
+    return ["x", "y", "width", "height"].includes(key) && typeof v === "number" ? "n" : v;
+  });
   const fixture = resolve(root, "apps/studio/src-tauri/fixtures/ui-calls.json");
   if (process.env.FILEWIRL_WRITE_CALLS) await writeFile(fixture, "[\n" + stored.map((c) => JSON.stringify(c)).join(",\n") + "\n]\n");
   const kept = JSON.parse(await readFile(fixture, "utf8"));
