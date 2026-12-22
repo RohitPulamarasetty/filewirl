@@ -79,7 +79,7 @@ EDITS = [
     (LLMS, "soundtracks can be saved from video; GIF and frame export.",
      "soundtracks can be saved from video; GIF and frame export; sound can be added to a video; subtitles can be converted, extracted and added; media metadata can be removed."),
     (LLMS, "Public builds cannot write H.264 or HEVC video, and on Windows and Linux cannot read it either, which includes most phone recordings.",
-     "Filewirl ships no H.264 or HEVC codec of its own: macOS and Windows use the system's, and Linux an installed FFmpeg."),
+     "Filewirl ships no H.264 or HEVC codec of its own: macOS and Windows use the system's (HEVC on Windows needs Microsoft's extension), and Linux an installed FFmpeg."),
     (LLMS, "splitting and joining large files.", "splitting and joining large files, and making and reading barcodes."),
     (LLMS, "lossy JPEG XL, HEIC on Windows/Linux and offline AI enhancement.", "lossy JPEG XL, certificate signatures, PDF/A and offline AI enhancement."),
 
@@ -94,7 +94,7 @@ EDITS = [
     (PAGES, "On Windows and Linux, H.264 and HEVC video, which includes most phone recordings, cannot be opened. WebM and MKV work.",
      "H.264 and HEVC video, which includes most phone recordings, opens on Windows through Windows' own decoders or an installed FFmpeg, and on Linux through an installed FFmpeg."),
     (PAGES, "Saving M4A, AAC, Apple Lossless, AIFF and CAF uses macOS encoders.",
-     "Saving Apple Lossless, AIFF and CAF uses macOS encoders. M4A and AAC can also be saved on Windows, and on Linux with an installed FFmpeg."),
+     "Apple Lossless, AIFF and CAF can be saved on every system. Saving M4A and AAC uses the encoder in macOS or Windows, and on Linux an installed FFmpeg."),
     (PAGES, "The preview installers are not signed", "The installers are not signed"),
     (PAGES, "\"On a Mac, yes. On Windows and Linux, HEIC photos and H.264 or HEVC video cannot be opened.\"",
      "\"On a Mac, yes. On Linux, with libheif and FFmpeg installed. On Windows, video usually opens (HEVC needs Microsoft's extension); HEIC photos need Microsoft's HEIF and HEVC extensions.\""),
@@ -102,7 +102,7 @@ EDITS = [
     (PAGES, "What changed in each published Filewirl preview release,", "What changed in each published Filewirl release,"),
     (PAGES, "the latest version is {version}. Each is a preview for testing.", "the latest version is {version}. Versions before 0.8.0 were previews."),
     (PAGES, "\"heading\": \"Version 0.7.0, 13 December 2026\",",
-     "\"heading\": \"Version 0.8.0, {date}\",\n     \"list\": [\"15 new tools, 87 in all: sign, fill, redact, resize and repair PDFs, headers and footers, image watermarks, size targets, subtitles, adding sound to video, removing media metadata and barcodes.\", \"HEIC opens on Linux, and phone video (H.264 or HEVC) on Windows and Linux, through what the computer has.\", \"Merging and splitting PDFs keeps bookmarks, form fields and links.\", \"One consistent set of controls on every settings screen.\"],\n     \"links\": [[\"Release 0.8.0 on GitHub\", \"https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.8.0\"]]\n    },\n    {\n     \"heading\": \"Version 0.7.0, 13 December 2026\","),
+     "\"heading\": \"Version 0.8.0, {date}\",\n     \"list\": [\"15 new tools, 87 in all: sign, fill, redact, resize and repair PDFs, headers and footers, image watermarks, size targets, subtitles, adding sound to video, removing media metadata and barcodes.\", \"HEIC opens on Linux, and phone video (H.264 or HEVC) in every video tool, through what the computer has.\", \"Merging and splitting PDFs keeps bookmarks, form fields and links.\", \"One consistent set of controls on every settings screen.\"],\n     \"links\": [[\"Release 0.8.0 on GitHub\", \"https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.8.0\"]]\n    },\n    {\n     \"heading\": \"Version 0.7.0, 13 December 2026\","),
 
     # Task pages that described what 0.7.0 could not do.
     (GUIDE, "\"link\": \"HEIC to JPG on Mac\"", "\"link\": \"HEIC to JPG\""),
@@ -129,7 +129,7 @@ EDITS = [
     (GUIDE, "On a Mac, Convert video does, to MP4 or MOV. On Windows and Linux it does not.",
      "Usually. A Mac and Windows open it themselves (HEVC on Windows needs Microsoft's extension), and Linux needs FFmpeg installed."),
     (GUIDE, "M4A, AAC, ALAC, AIFF and CAF use Apple's system encoders on a Mac, so they are not guaranteed elsewhere.",
-     "M4A and AAC use the system's encoder on a Mac and on Windows, or an installed FFmpeg. ALAC, AIFF and CAF need a Mac."),
+     "M4A and AAC use the system's encoder on a Mac and on Windows, or an installed FFmpeg on Linux. ALAC, AIFF and CAF can be saved on every system."),
     (GUIDE, "Merging keeps the pages and their content. Bookmarks, fillable form fields and accessibility tags from the sources are not carried into the new file.",
      "Merging keeps bookmarks, form fields, accessibility tags and internal links. Attachments, scripts and page labels are left out, and Filewirl lists what it could not carry over."),
     (GUIDE, "[\"Can I ask for a target size such as 2 MB?\", \"No. You can choose lossless or one of three picture levels only. If the result is still too large, pick the next level down and check that text is readable.\"]",
@@ -151,7 +151,7 @@ EDITS = [
     (GUIDE, "Save MP3, WAV, FLAC or Opus on any system, and M4A on a Mac.", "Save MP3, WAV, FLAC or Opus on any system, and M4A on a Mac or Windows."),
     (GUIDE, "trim it and set the quality. M4A on a Mac. Nothing is uploaded.", "trim it and set the quality. M4A on a Mac or Windows. Nothing is uploaded."),
     (GUIDE, "MP3, WAV, FLAC and Opus on every system; M4A, AAC, ALAC, AIFF and CAF use macOS system encoders and are not guaranteed elsewhere",
-     "MP3, WAV, FLAC and Opus on every system; M4A and AAC on macOS and Windows, or with an installed FFmpeg; ALAC, AIFF and CAF on macOS"),
+     "MP3, WAV, FLAC, Opus, ALAC, AIFF and CAF on every system; M4A and AAC on macOS and Windows, and on Linux with an installed FFmpeg"),
 
     # The keyword map follows the pages.
     ("docs/upgrade/keyword-map.md", "210 queries mapped to 49 existing pages.", "228 queries mapped to 55 existing pages."),

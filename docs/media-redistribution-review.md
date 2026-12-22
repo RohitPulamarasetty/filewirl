@@ -38,8 +38,8 @@ unavailable when its codec is missing.
 
 | Codec | macOS | Windows | Linux |
 | --- | --- | --- | --- |
-| H.264, HEVC: open | AVFoundation, through `avconvert`, in Convert video only | Media Foundation (`crates/core/src/mf.rs`): frames are decoded to uncompressed pictures and fed to the bundled engine. HEVC needs Microsoft's HEVC Video Extensions, or a device maker's equivalent, to be installed | An FFmpeg the person installed |
-| H.264: save | VideoToolbox, through `avconvert`, in Convert video only | Media Foundation, through the bundled engine's `h264_mf` | An FFmpeg the person installed, with `libx264` or `libopenh264` |
+| H.264, HEVC: open | AVFoundation (`crates/core/src/avf.rs`): frames are decoded to uncompressed pictures and fed to the bundled engine; `avconvert` for a plain conversion | Media Foundation (`crates/core/src/mf.rs`): frames are decoded to uncompressed pictures and fed to the bundled engine. HEVC needs Microsoft's HEVC Video Extensions, or a device maker's equivalent, to be installed | An FFmpeg the person installed |
+| H.264: save | VideoToolbox, through `avconvert` size presets | Media Foundation, through the bundled engine's `h264_mf` | An FFmpeg the person installed, with `libx264` or `libopenh264` |
 | HEVC: save, in Convert video only | VideoToolbox presets | Media Foundation, through `hevc_mf`, when Windows or the graphics driver has an encoder that passes a short test; otherwise an installed FFmpeg | An FFmpeg the person installed, with `libx265` |
 | ProRes: save, in Convert video only | VideoToolbox preset | An FFmpeg the person installed | An FFmpeg the person installed |
 | HEIC pictures: open and save | ImageIO | Windows Imaging Component, with Microsoft's HEIF and HEVC extensions | The system's libheif with its HEVC plugins |

@@ -15,7 +15,7 @@ Filewirl for **macOS, Windows and Linux**: free, offline tools for images, PDFs,
 **More you can do**
 
 - HEIC and HEIF open and save on Linux through the system's libheif. On Windows they use Windows' own codec, which needs Microsoft's HEIF Image Extensions and HEVC Video Extensions.
-- H.264 and HEVC phone video opens on Windows and Linux through what the computer has. Windows also saves MP4, MOV, M4V, M4A and AAC; Linux does with an installed FFmpeg that can.
+- H.264 and HEVC phone video opens in every video tool. macOS and Windows open it themselves (HEVC on Windows needs Microsoft's extension); Linux uses an installed FFmpeg. On a Mac, MP4 can now be cropped, turned, sped up, muted and joined without FFmpeg. Windows also saves MP4, MOV, M4V, M4A and AAC; Linux does with an installed FFmpeg that can.
 - Convert video can save HEVC, and ProRes in MOV, wherever the computer has an encoder for them. It tries the encoder before offering it. CAF sound is saved on every system.
 - Target sizes for AVIF, loudness normalisation, video speed, and folder totals in File information.
 - Merging, splitting and extracting PDF pages keep bookmarks, form fields, tags and links.
@@ -46,7 +46,7 @@ Filewirl for **macOS, Windows and Linux**: free, offline tools for images, PDFs,
 - Redaction removes marked areas only; check the saved file. A visual signature does not prove who signed.
 - PDF repair cannot bring back lost data. Barcode reading needs a sharp, straight picture. Picture subtitles cannot be turned into text.
 - Windows and Linux are tested by automated checks on virtual machines, not by hand on physical desktops ([testing guide](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/testing-guide.md)). Wayland and ARM Linux are untested.
-- HEIC on Linux needs libheif and an HEVC plugin, and on Windows Microsoft's HEIF Image Extensions and HEVC Video Extensions. Video formats also depend on the computer: HEVC on Windows needs Microsoft's extension, Linux uses an installed FFmpeg, and ProRes outside a Mac needs an installed FFmpeg. AVIF works everywhere and is as small as HEIC.
+- HEIC on Linux needs libheif and an HEVC plugin, and on Windows Microsoft's HEIF Image Extensions and HEVC Video Extensions. Video formats also depend on the computer: HEVC on Windows needs Microsoft's extension, Linux uses an installed FFmpeg, and ProRes outside a Mac needs an installed FFmpeg. On a Mac without FFmpeg, MP4 has size presets but no quality, bitrate or target size. HDR video is saved as standard 8-bit without tone mapping. AVIF works everywhere and is as small as HEIC.
 - Wirl on macOS suggests only some of the new tools; the rest are in Studio.
 - Converting from PDF carries over text only. Word and PowerPoint previews are approximate; `.doc` and `.ppt` are not read.
 - Spreadsheets past 20 million cells or 256 MB of text are refused.

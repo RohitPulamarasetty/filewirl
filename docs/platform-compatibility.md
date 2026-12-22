@@ -24,7 +24,7 @@ No physical Windows or Linux computer has been used by anyone. No test used phys
 | In-app update | Staging, verification and install helper unit-tested; upgrade script run in CI | CI run (`Update upgrade`, windows-latest) | CI run (`Update upgrade`, ubuntu-22.04) |
 | Installation commands | CI run | CI run | CI run on eight distribution jobs |
 | Media: open engine formats (WebM, MKV, Opus, MP3, FLAC, WAV, Vorbis, MJPEG) | Real run, decode and encode measured separately | CI run | CI run |
-| Media: H.264, HEVC, AAC | Only through Apple's converter or an installed FFmpeg; open engine has none (`docs/media-compatibility.md`) | Through Media Foundation in CI only; not hand-measured | Only with an installed FFmpeg; not measured |
+| Media: H.264, HEVC, AAC | Through Apple's AVFoundation and converter, or an installed FFmpeg; the open engine has none (`docs/media-compatibility.md`) | Through Media Foundation in CI only; not hand-measured | Only with an installed FFmpeg; not measured |
 | Signing | Ad-hoc only; Gatekeeper rejects the app until the user approves it (checked on the published DMG) | Unsigned; SmartScreen will warn | Unsigned |
 
 ## Limits that apply to every row

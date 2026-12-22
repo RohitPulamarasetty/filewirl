@@ -12,7 +12,7 @@ Not ready for a stable (1.0) release. Reasons that need no code:
 
 1. Downloads are unsigned or ad-hoc signed; macOS and Windows warn on first run, and the owner has no budget for certificates (`docs/signing.md`).
 2. No physical Windows or Linux desktop has run the app; their results are GitHub runner results (`docs/platform-compatibility.md`).
-3. H.264, HEVC and AAC are not available in Filewirl's open engine on any platform, and their patent position has not had legal review (`docs/media-compatibility.md`).
+3. H.264, HEVC and AAC are not in Filewirl's own engine: they come from macOS, Windows or an installed FFmpeg, so Linux without FFmpeg can't open phone video. Their patent position has not had legal review (`docs/media-compatibility.md`).
 
 Technical state is good enough to keep shipping pre-releases.
 
