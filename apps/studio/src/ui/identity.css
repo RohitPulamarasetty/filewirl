@@ -1,0 +1,53 @@
+/*
+ * Category identity. Each tool family has one colour, taken from the tokens of
+ * both themes, carried by the sidebar, the page header, the file strip and the
+ * action dock so that where you are is visible at a glance. Colour is used for
+ * washes, edges and icons only; text stays in the ink tokens for contrast.
+ */
+[data-cat="image"] { --cat: var(--cat-images); }
+[data-cat="pdf"] { --cat: var(--cat-pdf); }
+[data-cat="documents"] { --cat: var(--cat-documents); }
+[data-cat="presentations"] { --cat: var(--cat-presentations); }
+[data-cat="spreadsheets"] { --cat: var(--cat-spreadsheets); }
+[data-cat="data"] { --cat: var(--cat-data); }
+[data-cat="archives"] { --cat: var(--cat-archives); }
+[data-cat="audio"] { --cat: var(--cat-audio); }
+[data-cat="video"] { --cat: var(--cat-video); }
+[data-cat="utilities"] { --cat: var(--cat-utilities); }
+[data-cat] { --tint: var(--cat, var(--fw-accent)); }
+
+/* Sidebar: category icons keep their colour, and the current one gets a soft wash. */
+.studio .rail-item[data-cat] .rail-icon { color: color-mix(in srgb, var(--tint) 82%, var(--fw-ink)); }
+.studio .rail-item[data-cat].active { background: linear-gradient(90deg, color-mix(in srgb, var(--tint) 18%, var(--fw-panel)), color-mix(in srgb, var(--tint) 7%, var(--fw-panel))); }
+.studio .rail-item[data-cat]::before { background: var(--tint); }
+
+/* Tool and page headers: a quiet wash of the family colour from the top edge. */
+.studio .tw-header {
+  position: relative;
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--tint) 16%, transparent), transparent 55%),
+    linear-gradient(180deg, color-mix(in srgb, var(--tint) 6%, var(--fw-panel)), var(--fw-panel));
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--tint) 24%, var(--hairline));
+}
+.studio .tw-header-icon { filter: drop-shadow(0 8px 14px color-mix(in srgb, var(--tint) 34%, transparent)); }
+.studio .tw-header h1 { letter-spacing: -0.028em; }
+.studio main > section.heading:not(.tool-identity) h1 {
+  background: linear-gradient(100deg, var(--fw-ink) 45%, color-mix(in srgb, var(--tint) 62%, var(--fw-ink)));
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+
+/* File strip and action dock carry the same colour. */
+.studio .tw-tray { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--tint) 70%, transparent), inset 0 -1px 0 var(--hairline); }
+.studio .tw .tool-action-bar { box-shadow: 0 -1px 0 color-mix(in srgb, var(--tint) 26%, var(--hairline)), var(--dock-shadow); }
+
+/* History figures and Settings summary read as cards, not boxes of text. */
+.studio .history-stats li { position: relative; overflow: hidden; }
+.studio .history-stats li::after {
+  content: ""; position: absolute; inset: 0 0 auto; height: 3px;
+  background: linear-gradient(90deg, var(--fw-accent-strong), color-mix(in srgb, var(--cat-presentations) 80%, transparent));
+}
+
+@media (forced-colors: active) {
+  .studio main > section.heading h1 { -webkit-text-fill-color: CanvasText; background: none; }
+  .studio .history-stats li::after { display: none; }
+}

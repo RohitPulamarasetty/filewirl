@@ -2516,7 +2516,7 @@
   />
   <CommandPalette bind:open={searchOpen} disabled={busy || utilityBusy || choosing} selected={selectedFormats} onselect={activateImageTool} onnavigate={go} />
   <PanelHandle label="Navigation width" bind:value={navWidth} min={192} max={280} initial={216} storageKey="filewirl-nav-width"/>
-  <main id="workspace">
+  <main id="workspace" data-cat={navGroups.flatMap((g) => g.items).find((i) => i.current)?.icon}>
     <TopBar
       {crumbs}
       collapsed={sidebarCollapsed}
