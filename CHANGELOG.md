@@ -52,12 +52,13 @@ Until it is published, builds made from this source are release candidates (`FIL
 - 15 new tools, for 87 in all: Sign and add to PDF (a visual signature, never a certificate one), Fill PDF form, Redact PDF (marked pages become pictures), Headers and footers, Image watermark on PDF, Resize PDF pages, Compress PDF to a size, Repair PDF, Add audio to video, Remove media metadata, Convert subtitles (with retiming), Extract subtitles, Add subtitles to video, Make barcodes and Read barcodes.
 - Image size targets for AVIF, loudness normalisation, video speed, and folder totals and largest files in File information.
 - Studio sliders (quality, size, opacity, volume, spacing, padding, strength, sharpen, noise) now sit beside an exact number box with a unit and a reset button; the track does not move while you drag.
-- HEIC opens and saves on Linux and Windows through the computer's own libheif (nothing bundled). Verified on Ubuntu, Debian and Fedora (with RPM Fusion's libheif-freeworld) and Windows; openSUSE opens HEIC with Packman's FFmpeg but has no HEVC encoder to save it.
+- HEIC opens and saves on Windows through Windows' own codec (it needs Microsoft's HEIF Image Extensions and HEVC Video Extensions) and on Linux through the computer's libheif. Nothing is bundled. Verified on Windows 11, Ubuntu, Debian and Fedora (with RPM Fusion's libheif-freeworld); openSUSE opens HEIC with Packman's FFmpeg but has no HEVC encoder to save it.
 - Website: `?ga_debug=1` for Google Analytics DebugView (consent still required), a note when your browser's privacy signal turns analytics off, and live checks for Analytics, Lighthouse and axe on https://filewirl.app.
 - `pdf protect --allow-edit` (let a reader change, comment on, fill and rearrange the protected PDF) and `--colour` for `pdf number` and `pdf watermark`.
 - `docs/tool-settings-verification.md`: every setting of every tool, measured with an independent reader, and `scripts/test-settings-matrix.py` to repeat it.
 - Phone video (H.264 or HEVC, usually with AAC sound) opens in Convert video, Split video, Join videos and Save frames on Windows and Linux, through what the computer has. On Windows that is Media Foundation, Windows' own decoders (HEVC needs Microsoft's HEVC Video Extensions). Anywhere, it is an FFmpeg you have installed, found at run time and never shipped or downloaded. Sideways phone video is turned upright.
 - Windows saves MP4, MOV and M4V with Windows' own H.264 and AAC encoders, and M4A and AAC sound the same way. With an installed FFmpeg that has an H.264 encoder, Linux saves them too.
+- Convert video saves HEVC on Windows and Linux, and ProRes in MOV, wherever the computer has an encoder. Windows' encoder is tried on a few frames before it is offered. CAF sound is saved on every system.
 - Settings, under Advanced, lists for H.264, HEVC and AAC which route opens and saves each on this computer.
 - Test videos (H.264, HEVC, sideways H.264) and tests that run them through every video tool; CI runs them on Linux against an installed FFmpeg and on Windows against Media Foundation.
 - `docs/tool-verification.md`: what was verified for each tool 0.7.0 has, on which system, and the known limits.
@@ -65,6 +66,9 @@ Until it is published, builds made from this source are release candidates (`FIL
 - Wirl offers actions for subtitle files, split parts and damaged PDFs, and more on macOS.
 
 ### Changed
+- Studio has separately designed light and dark palettes, used by every screen.
+- Home shows your latest task with ways to continue it, earlier tasks, a drop area and the tools you use, in place of separate cards.
+- Settings and About show the Buy Me a Coffee and GitHub Sponsors buttons. The note at the bottom of Home appears at most once every three days and can be turned off for good.
 - Every Studio settings screen uses one shared set of controls.
 - Merging, splitting and extracting PDF pages keep bookmarks, form fields, tags and internal links; anything still left out is listed.
 - When a codec cannot be opened on this computer, the message names the codec and what would add it, instead of a general refusal.
@@ -72,6 +76,8 @@ Until it is published, builds made from this source are release candidates (`FIL
 - The redistribution review, notices and docs no longer say AAC is "not taken on". Filewirl's own sound decoder has always read AAC-LC (symphonia, MPL-2.0); the documents now say so, say what the licence does and does not cover, and mark the AAC patent question as undecided.
 
 ### Fixed
+- A run that failed could show a green Done button, and a Finished notification when you were on another page.
+- On Linux, HEIC was offered when libheif was installed without its HEVC decoder.
 - Indenting deeply nested JSON could run for minutes; archive conversion had no total size limit; a converter writing many errors could hang a job; sparse files in TAR archives were dropped.
 - Wirl on Windows and Linux lost a selection made while an action was running.
 - Typing in the preview zoom box while the picture's fit size changed (a layout change, such as switching to Side by side) no longer has your digits added to a stale number: typing 175 could become 59175 and show 800. The box now keeps what you type while it has focus.

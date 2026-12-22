@@ -21,8 +21,8 @@ child process; it is not linked into the app.
 
 Codecs compiled in. Decode: VP8, VP9, MP3, FLAC, Vorbis, Opus, ALAC, PCM, MJPEG,
 PNG, GIF and text subtitles. Encode: VP9, MP3, Opus, FLAC, ALAC, PCM, MJPEG,
-PNG, GIF. On Windows only, the build also contains FFmpeg's `h264_mf` and
-`aac_mf` encoders, which are thin wrappers that hand the work to Windows'
+PNG, GIF. On Windows only, the build also contains FFmpeg's `h264_mf`,
+`hevc_mf` and `aac_mf` encoders, which are thin wrappers that hand the work to Windows'
 own Media Foundation encoders (see "Codecs the operating system provides"
 below). Not present in any platform's engine: a decoder for H.264, HEVC, AAC,
 MPEG-2, MPEG-4, AC-3 or ProRes, and an encoder of FFmpeg's own for H.264,
@@ -40,7 +40,9 @@ unavailable when its codec is missing.
 | --- | --- | --- | --- |
 | H.264, HEVC: open | AVFoundation, through `avconvert`, in Convert video only | Media Foundation (`crates/core/src/mf.rs`): frames are decoded to uncompressed pictures and fed to the bundled engine. HEVC needs Microsoft's HEVC Video Extensions, or a device maker's equivalent, to be installed | An FFmpeg the person installed |
 | H.264: save | VideoToolbox, through `avconvert`, in Convert video only | Media Foundation, through the bundled engine's `h264_mf` | An FFmpeg the person installed, with `libx264` or `libopenh264` |
-| HEVC: save | VideoToolbox presets in Convert video only | Not offered | Not offered |
+| HEVC: save, in Convert video only | VideoToolbox presets | Media Foundation, through `hevc_mf`, when Windows or the graphics driver has an encoder that passes a short test; otherwise an installed FFmpeg | An FFmpeg the person installed, with `libx265` |
+| ProRes: save, in Convert video only | VideoToolbox preset | An FFmpeg the person installed | An FFmpeg the person installed |
+| HEIC pictures: open and save | ImageIO | Windows Imaging Component, with Microsoft's HEIF and HEVC extensions | The system's libheif with its HEVC plugins |
 | AAC: open | Filewirl's own decoder (below); `afconvert` | Filewirl's own decoder; Media Foundation for HE-AAC and other streams it cannot read | Filewirl's own decoder; an installed FFmpeg for other streams |
 | AAC: save | `afconvert` | Media Foundation, through `aac_mf` | An FFmpeg the person installed |
 
