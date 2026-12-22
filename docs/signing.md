@@ -41,7 +41,7 @@ instead, all free:
 | minisign signature on update archives, checked inside Studio against the key compiled into the app | releases, `latest.json` | Updates only install if they come from the project's key | Does not change Gatekeeper or SmartScreen |
 | GitHub build-provenance attestation of every release file (`release-desktop.yml`, `actions/attest-build-provenance`) | from the next release | `gh attestation verify <file> -R RohitPulamarasetty/filewirl` proves this repository's workflow released those exact bytes at a given commit | Not a code signature; the macOS and Windows warnings stay |
 | Key rotation and revocation path | `docs/updates.md` | A way to move to a new update key | Cannot rescue installs that only trust a leaked key |
-| Honest download page, README, DMG "Read me" and installer notes | website, repository, DMG | Say plainly that the app is ad-hoc signed or unsigned and how the system will react | |
+| Honest download page, README and release notes (installers carry no Read me) | website, repository | Say plainly that the app is ad-hoc signed or unsigned and how the system will react | |
 
 Free routes that are not available yet, and what is prepared:
 
@@ -57,7 +57,8 @@ Free routes that are not available yet, and what is prepared:
   download; Filewirl does not remove, edit or bypass the quarantine attribute
   or any Gatekeeper setting anywhere (searched: no `xattr` use in the
   repository). Anyone who downloads the DMG with a browser sees Gatekeeper's
-  prompt and has to choose Open Anyway, as the DMG's Read me explains.
+  prompt and has to choose Open Anyway, as the download page and the text on
+  the disk image window explain.
 * **Linux:** no signing is needed to run. A GPG signature per file is optional
   and needs a key the owner generates; the attestation and checksums cover
   verification in the meantime.
@@ -138,14 +139,24 @@ with its private key as a `.p12`, and create an app-specific password.
 | `APPLE_TEAM_ID` | Team ID from the membership page |
 | `APPLE_APP_PASSWORD` | The app-specific password |
 
-If any of these except the certificate password is missing, `release.yml`
-silently keeps the ad-hoc signature and says so in the draft notes.
+All six are needed together. `release.yml` refuses a half-configured set, and
+refuses to build a final version when none are set. Only a test version such as
+`0.8.0-rc.1` may be built with the ad-hoc signature, and its draft notes say so.
+
+With the six secrets, the workflow uses `scripts/sign-macos.sh` to sign every
+program inside out with the hardened runtime and a secure timestamp, notarize
+and staple the app and the disk image, and check the result with `codesign`,
+`stapler` and `spctl`. No program asks for an entitlement.
+`scripts/package-macos.py --distribution` refuses an app that fails those
+checks. Signing with a real Developer ID and notarization have **not run yet**:
+there is no certificate. What has been tested is the hardened runtime with an
+ad-hoc signature, and that the checks refuse such an app.
 
 ## 3. Release workflow
 
 `release.yml` builds a universal app, signs its helpers inside out, packages a
 DMG, and writes an update archive and feed only when the update key is
-configured. It creates a draft and has never run. The open-formats media engine
+configured. It creates a draft. The open-formats media engine
 is included only when its box is ticked, after the redistribution review in
 [MEDIA-ENGINE.md](../assets/licenses/MEDIA-ENGINE.md). Windows and Linux
 candidates come from the Desktop packages workflow with the `open` profile.
@@ -153,7 +164,25 @@ candidates come from the Desktop packages workflow with the `open` profile.
 - [ ] Bundle identifiers still end in `.dev`. Choose final ones before the
   first signed release: the updater refuses an identifier change.
 
-## 4. Windows: SignPath Foundation
+## 4. Windows
+
+### With a certificate of your own
+
+**Desktop packages** signs every program, the installer and the uninstaller
+through `scripts/sign-windows.ps1` when it is started by hand and these secrets
+exist. It then checks each signature, its timestamp, the publisher and the
+version. A pull request build uses a throwaway certificate only to exercise the
+same path; that build is never released.
+
+| Secret | Value |
+| --- | --- |
+| `WINDOWS_CERTIFICATE` | The `.pfx` file, base64 encoded |
+| `WINDOWS_CERTIFICATE_PASSWORD` | Its password |
+
+Without them the installer is unsigned and must be described that way. A
+signature names the publisher; it does not promise that SmartScreen stays quiet.
+
+### SignPath Foundation
 
 Free signing for open-source projects, at SignPath's discretion
 ([terms](https://signpath.org/terms.html), [apply](https://signpath.org/apply)).

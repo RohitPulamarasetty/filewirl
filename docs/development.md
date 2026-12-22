@@ -86,7 +86,7 @@ the input app and keeps the shared build cache outside the checkout. On Apple si
 AVIF support uses for its x86-64 assembly.
 
 `python3 scripts/package-macos.py /path/to/universal/Filewirl.app /path/to/Filewirl.dmg --development`
-creates a new disk image with the Applications shortcut and development notice.
+creates a new disk image that holds only the app and the Applications shortcut.
 It verifies both architecture slices, signatures and bundled notices, verifies
 the image, and mounts it read-only to validate the packaged app before committing
 without replacing an existing output. The printed JSON records its size and SHA-256.

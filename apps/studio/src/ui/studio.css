@@ -69,7 +69,7 @@
 
 /* Edge-to-edge custom bodies (PDF boards, editors, Verify, GIF frames) follow the same split */
 .tw-body.custom { row-gap: 0; background: var(--fw-canvas); }
-.tw-body.custom > :is(.pdf-board, .pdf-editor-board, .pdf-preview, .animation-workspace, .checksum-workspace) { border-radius: 0; box-shadow: none; background: transparent; padding: var(--s-5) var(--pad-x); }
+.tw-body.custom > :is(.pdf-board, .pdf-editor-board, .pdf-preview, .combine-preview, .animation-workspace, .checksum-workspace) { border-radius: 0; box-shadow: none; background: transparent; padding: var(--s-5) var(--pad-x); }
 .tw-body.custom > .pdf-settings { border-radius: 0; box-shadow: inset 1px 0 0 var(--hairline); background: var(--fw-panel); padding: 0 var(--s-5) var(--s-5); }
 .tw .panel-head, .tw .settings-head { margin-inline: calc(var(--s-5) * -1); padding-inline: var(--s-5) var(--s-4); min-height: 52px; margin-bottom: var(--s-4); }
 .tw .panel-head .panel-title, .tw .panel-head h2, .tw .settings-head h2, .tw .settings-head .inspector-title { font-size: var(--t-md); font-weight: 650; }
@@ -492,3 +492,13 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 .studio .opened-file-group .opened-file-list { margin: 0 0 var(--s-4); padding: 0; }
 .studio .opened-file-group .home-chips { margin: 0; padding: 0; }
 @media (max-width: 760px) { .studio .opened-file-group { margin-inline: 18px; padding: var(--s-4); } }
+
+/* Layout tiles: the drawing and its name share one centre line. */
+.studio .tw .combine-presets label { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
+.studio .tw .combine-presets label > span { width: 100%; text-align: center; }
+/* Page numbers to select: the same field as everywhere else. */
+.studio .pdf-pick input { width: 96px; min-height: 34px; padding: 0 var(--s-3); border: 1px solid var(--hairline-strong); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--t-xs); }
+.studio .pdf-pick input[aria-invalid="true"] { border-color: var(--danger); }
+/* Every disclosure in Settings starts on the same edge as its neighbours. */
+.studio .tw .tw-panel-body details > summary { padding-inline: 0; }
+.studio .tw .tw-panel-body details > summary::before { margin-inline: 2px var(--s-1); }
