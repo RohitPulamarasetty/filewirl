@@ -21,6 +21,8 @@
     "allow-preview-image",
     "allow-choose-images",
     "allow-choose-any-files",
+    "allow-choose-any-folder",
+    "allow-cancel-handoff",
     "allow-choose-watermark",
     "allow-choose-output-directory",
     "allow-default-folder-get",

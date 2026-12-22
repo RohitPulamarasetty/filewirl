@@ -456,7 +456,7 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 }
 
 /* The files a category page was handed: quiet chips, not a bulleted list. */
-.studio .opened-file-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--s-3, 12px); padding: 0; max-height: 72px; overflow: auto; list-style: none; }
+.studio .opened-file-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--s-3, 12px); padding: 0; list-style: none; }
 /* Under a page heading the list lines up with the heading's text. */
 .studio .opened-file-list[aria-label] { padding-inline: 24px; }
 @media (max-width: 760px) { .studio .opened-file-list[aria-label] { padding-inline: 18px; } }
@@ -488,3 +488,10 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
   .studio .tw .tool-action-bar .ab-actions button.primary { flex-basis: 100%; }
 }
 .studio .tw-body.custom > .pdf-preview > .pdf-page-controls { margin-top: 6px; }
+
+/* Opened files: one card for each kind, its files and what can be done with them. */
+.studio .opened-file-group { margin: var(--s-4) 24px 0; padding: var(--s-5); border: 0; border-radius: var(--r-lg); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline); }
+.studio .opened-file-group .catalog-section { margin: 0 0 var(--s-3); padding: 0; border: 0; }
+.studio .opened-file-group .opened-file-list { margin: 0 0 var(--s-4); padding: 0; }
+.studio .opened-file-group .home-chips { margin: 0; padding: 0; }
+@media (max-width: 760px) { .studio .opened-file-group { margin-inline: 18px; padding: var(--s-4); } }

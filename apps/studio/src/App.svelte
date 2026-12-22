@@ -41,6 +41,7 @@
   import NavIcon from "./NavIcon.svelte";
   import Sidebar from "./shell/Sidebar.svelte";
   import Home from "./pages/Home.svelte";
+  import { formatBytes } from "./pdfPages";
   import TopBar, { type Crumb } from "./shell/TopBar.svelte";
   import { applyScale, clampScale, isMac, maxScale, minScale, modKey, savedScale, scaleShortcut, stepScale } from "./interfaceScale";
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
@@ -1354,11 +1355,11 @@
   }
   /** Home's universal chooser: images open the image tools, PDFs the page organiser. */
   /** The host hands the chosen files to the same route Wirl's More tools uses. */
-  async function chooseAny() {
+  async function chooseAny(folder = false) {
     choosing = true;
     error = "";
     try {
-      await invoke("choose_any_files");
+      await invoke(folder ? "choose_any_folder" : "choose_any_files");
     } catch (e) {
       error = message(e);
     } finally {
@@ -1367,7 +1368,11 @@
   }
   type HandoffCategory = Exclude<Destination, "home" | "all" | "history" | "settings">;
   type HandoffInput = { name: string; format: string; category: HandoffCategory };
-  type Handoff = { tool: string | null; files: FileItem[] | null; pdfs: number; others: number; skipped: string[]; inputs: HandoffInput[]; more: boolean };
+  type Handoff = { tool: string | null; files: FileItem[] | null; pdfs: number; others: number; skipped: string[]; inputs: HandoffInput[]; folders?: { name: string; files: number; bytes: number }[]; problems?: string[]; more: boolean };
+  /** How far a large selection or folder has been read; a total of 0 means still counting. */
+  let opening = $state<{ completed: number; total: number } | null>(null);
+  let openedFolders = $state<NonNullable<Handoff["folders"]>>([]);
+  const openedFrom = $derived(openedFolders.length ? `From ${openedFolders.map((f) => `${f.name} (${f.files.toLocaleString()} ${f.files === 1 ? "file" : "files"}, ${formatBytes(f.bytes)})`).join(", ")}.` : "");
   let handoffWaiting = $state(false), handoffTaking = $state(false), handoffRevision = $state(0);
   let receivedHandoff = $state<Handoff>();
   let handedInputs = $state<HandoffInput[]>([]);
@@ -1397,7 +1402,7 @@
       tool.categories.includes(category) && matches.includes(tool.id)
       && (category !== "images" || allowedTools?.includes(tool.id))
       && (tool.id !== "pdf-merge" || group.length > 1),
-    ).slice(0, 3);
+    ).slice(0, 5);
   }
   /** Files and a tool handed over by Wirl, a file manager or a second launch. */
   $effect(() => {
@@ -1414,11 +1419,14 @@
   async function takeHandoff() {
     handoffTaking = true;
     try {
-      receivedHandoff = await invoke<Handoff | null>("accept_handoff") ?? undefined;
+      const progress = new Channel<{ completed: number; total: number }>();
+      progress.onmessage = (p) => { opening = p; };
+      receivedHandoff = await invoke<Handoff | null>("accept_handoff", { progress }) ?? undefined;
     } catch {
       setTimeout(() => { handoffWaiting = true; }, 1000);
     } finally {
       handoffTaking = false;
+      opening = null;
     }
   }
   async function showHandoff(handed: Handoff) {
@@ -1430,6 +1438,11 @@
       handoffRevision++;
       pdfCatalogSelection = { names: [], problems: [], status: "" };
       noteSkipped(handed.skipped);
+      openedFolders = handed.folders ?? [];
+      if (handed.problems?.length) {
+        skippedNote = [handed.problems.join(" "), skippedNote].filter(Boolean).join(" ");
+        notify("warning", handed.inputs.length ? "Some of the folder was left out" : "The folder wasn’t opened", handed.problems.join(" "), "folder");
+      }
       handedInputs = handed.inputs;
       if (handed.files) acceptImages(handed.files);
       if (handed.tool) {
@@ -1439,7 +1452,7 @@
         if (first && handedInputs.every((file) => file.category === first)) {
           if (first === "images") needsTool = true;
           go(first, "", false);
-        } else if (first || handed.skipped.length) {
+        } else if (first || handed.skipped.length || handed.problems?.length) {
           navigateTool(20, false);
         }
       }
@@ -2637,7 +2650,7 @@
       onForward={() => travel(true)}
       bind:toggleButton={navigationButton}
     >
-      {#snippet status()}{#if handoffTaking}<span class="handoff-progress" role="status">Opening selected files…</span>{/if}{/snippet}
+      {#snippet status()}{#if handoffTaking}<span class="handoff-progress" role="status">{opening?.total ? `Reading ${opening.completed.toLocaleString()} of ${opening.total.toLocaleString()} files…` : opening ? `Looking in the folder… ${opening.completed.toLocaleString()} files` : "Opening selected files…"}</span>{#if opening}<button class="text-link" onclick={() => void invoke("cancel_handoff")}>Cancel</button>{/if}{/if}{/snippet}
     </TopBar>
     {#if utilities || utilityOpened}
       <div hidden={!utilities}>
@@ -2669,7 +2682,8 @@
         {error}
         totalTools={toolRegistry.length}
         {relativeTime}
-        onchoose={chooseAny}
+        onchoose={() => chooseAny()}
+        onfolder={() => chooseAny(true)}
         onselect={activateImageTool}
         onnavigate={go}
         ontry={tryRequest}
@@ -2680,7 +2694,7 @@
         ondismiss={dismissRelease}
       />
     {:else if allTools && mixedHandoff}
-      <section class="heading"><div><h1 tabindex="-1">Opened files</h1>{#if handoffGroups.length}<p>Choose a file type to see its tools.</p>{/if}</div>
+      <section class="heading"><div><h1 tabindex="-1">Opened files</h1>{#if handoffGroups.length}<p>{openedFrom || "Choose a file type to see its tools."}</p>{/if}</div>
         {#if handoffGroups.length && !handoffGroups.some(([category]) => category === "utilities")}<button class="secondary" onclick={() => go("utilities")}>Use all files in File utilities</button>{/if}
       </section>
       {#if skippedNote}<p class="catalog-notice" role="status">{skippedNote}</p>{/if}
@@ -2693,7 +2707,7 @@
             <p>{group.length} {group.length === 1 ? "file" : "files"}</p>
             <button class="catalog-more" onclick={() => go(category)} disabled={busy || utilityBusy || choosing}>View {family?.title ?? category} tools</button>
           </header>
-          <ul class="opened-file-list">{#each group as file}<li title={file.name}>{file.name}</li>{/each}</ul>
+          <ul class="opened-file-list">{#each group.slice(0, 12) as file}<li title={file.name}>{file.name}</li>{/each}{#if group.length > 12}<li class="more">and {(group.length - 12).toLocaleString()} more</li>{/if}</ul>
           <div class="home-chips">
             {#each handoffSuggestions(category, group) as tool (tool.id)}
               <button class="recent-chip" disabled={busy || utilityBusy || choosing} onclick={() => { noteUse(tool.id); activateImageTool(tool.id); }}>

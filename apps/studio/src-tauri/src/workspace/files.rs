@@ -2,12 +2,10 @@
 //! archives, audio and video. As with PDFs, the renderer refers to files by
 //! opaque ids; paths stay native, and every read and write runs in the engine
 //! worker.
+use super::folders::MAX_FILES;
 use super::pdf::ChooserReset;
 use super::*;
 use filewirl_core::files::{FileReport, FileToolOptions, FileToolRequest, OPEN_EXTENSIONS};
-
-/// At most this many files are open in the Files workspace at once.
-const MAX_FILES: usize = 1000;
 
 #[derive(Clone, Serialize)]
 pub(super) struct OpenFile {
@@ -92,7 +90,8 @@ pub(super) async fn add_files(
     let mut files = if append { current } else { Vec::new() };
     let mut rejected = Vec::new();
     let mut pending = Vec::new();
-    let mut roots = std::collections::HashMap::new();
+    // Files that arrived in a folder before this workspace opened.
+    let mut roots = std::mem::take(&mut *state.folder_roots.lock().unwrap());
     for path in paths {
         let Ok(path) = path.canonicalize() else {
             rejected.push(FileRejected {
@@ -102,20 +101,12 @@ pub(super) async fn add_files(
             continue;
         };
         if path.is_dir() {
-            // A folder adds the regular files inside it, recursively. Hidden
-            // files and links are skipped, so nothing outside the folder is
-            // reached and nothing the person can't see is processed.
-            let mut found = Vec::new();
-            if !folder_files(&path, &mut found, MAX_FILES + 1, 0) {
-                rejected.push(FileRejected {
-                    name: file_name(&path),
-                    message: format!(
-                        "This folder holds more than {MAX_FILES} files. Choose a smaller folder."
-                    ),
-                });
-                continue;
-            }
-            for file in found {
+            let opened = folders::open(vec![path.clone()], |_| true).unwrap_or_default();
+            rejected.extend(opened.problems.into_iter().map(|message| FileRejected {
+                name: file_name(&path),
+                message,
+            }));
+            for file in opened.files {
                 if !files.iter().any(|d| d.path == file) && !pending.contains(&file) {
                     roots.insert(file.clone(), path.clone());
                     pending.push(file);
@@ -180,43 +171,6 @@ pub(super) async fn add_files(
     }
     inner.documents = files.clone();
     Ok(FileChoice { files, rejected })
-}
-
-/// Regular, visible files below `folder`, depth first and sorted by name.
-/// Returns false once `limit` files are found.
-fn folder_files(
-    folder: &std::path::Path,
-    found: &mut Vec<PathBuf>,
-    limit: usize,
-    depth: usize,
-) -> bool {
-    if depth > 32 {
-        return true;
-    }
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return true;
-    };
-    let mut entries: Vec<_> = entries.filter_map(Result::ok).collect();
-    entries.sort_by_key(|e| e.file_name());
-    for entry in entries {
-        if entry.file_name().to_string_lossy().starts_with('.') {
-            continue;
-        }
-        let Ok(kind) = entry.file_type() else {
-            continue;
-        };
-        if kind.is_dir() {
-            if !folder_files(&entry.path(), found, limit, depth + 1) {
-                return false;
-            }
-        } else if kind.is_file() {
-            found.push(entry.path());
-            if found.len() >= limit {
-                return false;
-            }
-        }
-    }
-    true
 }
 
 /// Opens the folder chooser; every visible file inside is added.

@@ -697,8 +697,24 @@ pub(super) struct Handoff {
     skipped: Vec<String>,
     /// Ordered inputs for tool discovery. Raw paths stay in the host.
     inputs: Vec<HandoffInput>,
+    /// Folders that were opened, and what kept others from opening.
+    folders: Vec<folders::FolderFound>,
+    problems: Vec<String>,
     /// Another launch arrived while this one was waiting.
     more: bool,
+}
+
+/// How far opening a selection has come. A total of zero means still counting.
+#[derive(Clone, Serialize)]
+pub(super) struct Opening {
+    completed: usize,
+    total: usize,
+}
+
+/// Stops opening a selection. Nothing from it is kept.
+#[tauri::command]
+pub(super) fn cancel_handoff(state: State<'_, Workspace>) {
+    state.folder_cancel.store(true, Ordering::Release);
 }
 
 /// Which workspace receives the files: the tool decides, else each file's kind.
@@ -728,7 +744,11 @@ struct CatalogSelection {
     skipped: Vec<String>,
 }
 
-fn catalog_selection(paths: &[PathBuf]) -> CatalogSelection {
+/// `None` when `going`, told how many files are done, asks to stop.
+fn catalog_selection(
+    paths: &[PathBuf],
+    mut going: impl FnMut(usize) -> bool,
+) -> Option<CatalogSelection> {
     use filewirl_core::files::{FileFamily, detect_format, family};
 
     let mut selection = CatalogSelection {
@@ -739,7 +759,10 @@ fn catalog_selection(paths: &[PathBuf]) -> CatalogSelection {
         skipped: Vec::new(),
     };
     let mut seen = HashSet::new();
-    for path in paths {
+    for (done, path) in paths.iter().enumerate() {
+        if !going(done) {
+            return None;
+        }
         let admitted = path.canonicalize().ok().filter(|p| p.is_file());
         let Some(path) = admitted else {
             selection.skipped.push(display_name(path));
@@ -779,13 +802,16 @@ fn catalog_selection(paths: &[PathBuf]) -> CatalogSelection {
         // Some PDF operations and all generic utilities use the Files workspace.
         selection.generic.push(path);
     }
-    selection
+    Some(selection)
 }
 
 /// Loads the waiting files as a new selection. `None` when nothing waits; an
 /// error leaves them waiting for the page to try again.
 #[tauri::command]
-pub(super) async fn accept_handoff(app: AppHandle) -> Result<Option<Handoff>, String> {
+pub(super) async fn accept_handoff(
+    app: AppHandle,
+    progress: Channel<Opening>,
+) -> Result<Option<Handoff>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Workspace>();
         if state.choosing.swap(true, Ordering::AcqRel) {
@@ -799,8 +825,33 @@ pub(super) async fn accept_handoff(app: AppHandle) -> Result<Option<Handoff>, St
             return Ok(None);
         };
         let browse = launch.tool.is_none();
+        state.folder_cancel.store(false, Ordering::Release);
+        let mut told = std::time::Instant::now();
+        let mut going = |completed: usize, total: usize| {
+            if told.elapsed() > std::time::Duration::from_millis(80) {
+                told = std::time::Instant::now();
+                let _ = progress.send(Opening { completed, total });
+            }
+            !state.folder_cancel.load(Ordering::Acquire)
+        };
+        // An archive keeps its folders; every other tool works on the files.
+        let opened = if launch.tool.as_deref() == Some("archive-create") {
+            folders::Opened {
+                files: launch.files,
+                ..Default::default()
+            }
+        } else {
+            match folders::open(launch.files, |found| going(found, 0)) {
+                Some(opened) => opened,
+                None => return Ok(None),
+            }
+        };
         let (admitted, others) = if browse {
-            let selection = catalog_selection(&launch.files);
+            let total = opened.files.len();
+            let Some(selection) = catalog_selection(&opened.files, |done| going(done, total))
+            else {
+                return Ok(None);
+            };
             let others = selection
                 .inputs
                 .iter()
@@ -808,7 +859,7 @@ pub(super) async fn accept_handoff(app: AppHandle) -> Result<Option<Handoff>, St
                 .count();
             (selection, others)
         } else {
-            let mut sorted = route(launch.tool.as_deref(), &launch.files);
+            let mut sorted = route(launch.tool.as_deref(), &opened.files);
             let mut images = Vec::new();
             for path in &sorted.images {
                 match selected(path.clone()) {
@@ -828,6 +879,7 @@ pub(super) async fn accept_handoff(app: AppHandle) -> Result<Option<Handoff>, St
                 others,
             )
         };
+        *state.folder_roots.lock().unwrap() = opened.roots;
         let pdfs = admitted.pdfs.len();
         let mut inner = state.inner.lock().unwrap();
         let files = (browse || !admitted.images.is_empty()).then(|| {
@@ -851,6 +903,8 @@ pub(super) async fn accept_handoff(app: AppHandle) -> Result<Option<Handoff>, St
             others,
             skipped: admitted.skipped,
             inputs: admitted.inputs,
+            folders: opened.folders,
+            problems: opened.problems,
             more: !state.wirl.waiting.lock().unwrap().is_empty(),
         }))
     })
@@ -975,7 +1029,8 @@ mod tests {
         ];
         let mut with_duplicate = paths.clone();
         with_duplicate.push(paths[1].clone());
-        let actual = catalog_selection(&with_duplicate);
+        let actual = catalog_selection(&with_duplicate, |_| true).unwrap();
+        assert!(catalog_selection(&with_duplicate, |done| done < 3).is_none());
         assert_eq!(
             actual
                 .inputs

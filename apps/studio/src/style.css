@@ -2130,14 +2130,14 @@ input[type="checkbox"],input[type="radio"] { accent-color:var(--accent);width:15
   display: flex;
   flex-wrap: wrap;
   gap: 6px 18px;
-  max-block-size: 8rem;
-  overflow: auto;
   padding-inline-start: 25px;
 }
 .opened-file-list li {
   max-inline-size: 100%;
   overflow-wrap: anywhere;
 }
+
+.opened-file-list li.more { color: var(--muted); }
 
 .handoff-progress {
   margin-inline-start: auto;

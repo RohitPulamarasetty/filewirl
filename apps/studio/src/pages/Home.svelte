@@ -31,6 +31,7 @@
     totalTools,
     relativeTime,
     onchoose,
+    onfolder,
     onselect,
     onnavigate,
     ontry,
@@ -57,6 +58,7 @@
     totalTools: number;
     relativeTime: (ms: number) => string;
     onchoose: () => void;
+    onfolder: () => void;
     onselect: (id: string, params?: SearchParams) => void;
     onnavigate: (to: Destination, query?: string) => void;
     ontry: (request: string) => void;
@@ -128,10 +130,10 @@
         </svg>
       </div>
       <div class="hm-drop-copy">
-        <strong>Drop any supported file</strong>
+        <strong>Drop files or a folder</strong>
         <span>We sort files by type and suggest the right tools.</span>
       </div>
-      <button class="choose" onclick={onchoose} disabled={locked}>Choose files</button>
+      <div class="hm-choose"><button class="choose" onclick={onchoose} disabled={locked}>Choose files</button><button class="secondary" onclick={onfolder} disabled={locked}>Choose a folder</button></div>
       <ul class="hm-formats" aria-label="Supported file types">{#each formats as format (format)}<li>{format}</li>{/each}</ul>
     </section>
   </div>

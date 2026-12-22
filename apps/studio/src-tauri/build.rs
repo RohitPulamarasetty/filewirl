@@ -41,6 +41,8 @@ fn main() {
             "preview_image",
             "choose_images",
             "choose_any_files",
+            "choose_any_folder",
+            "cancel_handoff",
             "choose_watermark",
             "choose_output_directory",
             "default_folder_get",

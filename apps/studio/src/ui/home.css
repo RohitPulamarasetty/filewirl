@@ -51,7 +51,7 @@
 .hm-drop-copy { grid-area: copy; display: grid; gap: 2px; align-self: end; }
 .hm-drop-copy strong { font-size: var(--t-lg); font-weight: 650; }
 .hm-drop-copy span { font-size: var(--t-sm); color: var(--fw-muted); }
-.hm-drop .choose { grid-area: btn; justify-self: start; align-self: start; margin-top: var(--s-1); }
+.hm-choose { grid-area: btn; display: flex; flex-wrap: wrap; gap: var(--s-2); align-self: start; margin-top: var(--s-1); }
 .hm-formats { grid-area: fmt; display: flex; flex-wrap: wrap; gap: 4px; margin: var(--s-2) 0 0; padding: 0; list-style: none; }
 .hm-formats li { font-family: var(--font-mono); font-size: 10.5px; padding: 2px 7px; border-radius: 5px; background: var(--hover); color: var(--fw-muted); }
 

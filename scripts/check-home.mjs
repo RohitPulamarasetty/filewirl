@@ -52,7 +52,14 @@ try {
             if (command === "enable_pdf_drop") { if (args.enabled && window.__pdfSelection.length && !window.__pdfDelivered) { window.__pdfDelivered = true; window.__pdfDropUpdates?.onmessage?.({ state: "accepted", choice: { documents: window.__pdfSelection, rejected: [] } }); } return null; }
             if (command === "selection") return { files: [], smoke: false, checksum: false, host_settings: true };
             if (command === "subscribe_handoff") { window.__handoff = args.updates; return null; }
-            if (command === "accept_handoff") { const next = window.__pending ?? null; window.__pending = null; return next; }
+            if (command === "accept_handoff") { if (window.__slow) { args.progress.onmessage({ completed: 120, total: 800 }); await new Promise((r) => (window.__stop = r)); window.__slow = false; window.__pending = null; } const next = window.__pending ?? null; window.__pending = null; return next; }
+            if (command === "choose_any_folder") {
+              const inputs = Array.from({ length: 40 }, (_, i) => ({ name: `take ${i + 1}.wav`, format: "wav", category: "audio" })).concat({ name: "lyrics.txt", format: "txt", category: "documents" });
+              window.__pending = { tool: null, files: null, pdfs: 0, others: 41, skipped: [], more: false, inputs, folders: [{ name: "Album", files: 41, bytes: 52_428_800 }], problems: ["One folder inside Album couldn’t be opened."] };
+              setTimeout(() => window.__handoff.onmessage(null));
+              return { kind: "routed" };
+            }
+            if (command === "cancel_handoff") { window.__stop?.(); return null; }
             if (command === "choose_any_files") {
               const chosen = window.__choice, documents = window.__imagesOnly ? [] : [pdf("p1", "report.pdf"), pdf("p2", "notes.pdf")];
               window.__pdfSelection = documents;
@@ -176,6 +183,26 @@ try {
       await page.evaluate(() => { window.__choice = { files: window.__choice.files, pdfs: 0, skipped: [] }; window.__imagesOnly = true; });
       await page.getByRole("button", { name: "Choose files", exact: true }).click();
       await page.getByRole("heading", { name: "Suggested for these 2 images", exact: true }).waitFor();
+
+      // A folder opens the same way, says what it held and what was left out.
+      await page.keyboard.press("Control+1");
+      await title.waitFor();
+      await page.getByRole("button", { name: "Choose a folder", exact: true }).click();
+      await page.getByRole("heading", { name: "Opened files", exact: true, level: 1 }).waitFor();
+      await page.getByText("From Album (41 files, 50 MB).").waitFor();
+      await page.locator("p:visible").filter({ hasText: "One folder inside Album couldn’t be opened." }).first().waitFor();
+      await page.getByText("and 28 more", { exact: true }).waitFor();
+      await noOverflow(page, `Opened folder ${width} ${theme}`);
+      await axe(page);
+      // Reading a large one shows how far it is and can be stopped.
+      await page.keyboard.press("Control+1");
+      await title.waitFor();
+      await page.evaluate(() => (window.__slow = true));
+      await page.getByRole("button", { name: "Choose a folder", exact: true }).click();
+      await page.getByText("Reading 120 of 800 files…").waitFor();
+      await page.getByRole("banner").or(page.locator("main")).first().getByRole("button", { name: "Cancel", exact: true }).click();
+      await page.getByText("Reading 120 of 800 files…").waitFor({ state: "detached" });
+      await title.waitFor();
 
       // A drop with only unsupported files explains itself without replacing anything.
       await page.keyboard.press("Control+1");

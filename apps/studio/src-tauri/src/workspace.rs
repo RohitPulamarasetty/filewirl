@@ -22,6 +22,7 @@ use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
 mod files;
+mod folders;
 use crate::updater::{self, Updater};
 use crate::updates::*;
 mod pdf;
@@ -302,6 +303,10 @@ struct Workspace {
     pending_pdf_paths: Mutex<Option<Vec<PathBuf>>>,
     /// Documents, sheets, audio and other files waiting for the Files workspace.
     pending_file_paths: Mutex<Option<Vec<PathBuf>>>,
+    /// The opened folder each waiting file came from, so results keep its layout.
+    folder_roots: Mutex<HashMap<PathBuf, PathBuf>>,
+    /// Set to stop reading a folder that was opened.
+    folder_cancel: AtomicBool,
     file_drop_enabled: AtomicBool,
     file_drop_updates: Mutex<Option<Channel<files::FileDropUpdate>>>,
     drop_enabled: AtomicBool,
@@ -643,7 +648,10 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
             }
             // Mixed drops are grouped, not refused: images open here, PDFs
             // wait for the PDF workspace and other files are named.
-            let sorted = sort_paths(paths);
+            // A folder dropped on an open tool stands for the files inside it.
+            let opened = folders::open(paths.clone(), |_| true).unwrap_or_default();
+            let mut sorted = sort_paths(&opened.files);
+            sorted.skipped.extend(opened.problems);
             let others = sorted.others.len();
             if others > 0 {
                 *state.pending_file_paths.lock().unwrap() = Some(sorted.others.clone());
@@ -1015,6 +1023,32 @@ async fn choose_any_files(
     // The hand-off is refused while the chooser is marked open.
     drop(_reset);
     open_catalog(&app, paths);
+    Ok(AnyChoice::Routed)
+}
+/// A whole folder, opened through the same route as files.
+#[tauri::command]
+async fn choose_any_folder(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+) -> Result<AnyChoice, String> {
+    if state.choosing.swap(true, Ordering::AcqRel) {
+        return Err("A chooser is already open.".into());
+    }
+    let reset = pdf::ChooserReset(&state.choosing);
+    if state.inner.lock().unwrap().active.is_some() {
+        return Err("Finish or cancel the current operation first.".into());
+    }
+    let picker = app.clone();
+    let folder =
+        tauri::async_runtime::spawn_blocking(move || studio_picker(&picker).blocking_pick_folder())
+            .await
+            .map_err(|_| "The chooser could not open.")?;
+    let Some(folder) = folder.and_then(|f| f.into_path().ok()) else {
+        return Ok(AnyChoice::Cancelled);
+    };
+    // The hand-off is refused while the chooser is marked open.
+    drop(reset);
+    open_catalog(&app, vec![folder]);
     Ok(AnyChoice::Routed)
 }
 /// The one route for files that arrive without a tool: each kind opens its
@@ -3093,6 +3127,8 @@ pub fn start() {
             preview_image,
             choose_images,
             choose_any_files,
+            choose_any_folder,
+            wirl::cancel_handoff,
             choose_watermark,
             choose_output_directory,
             settings::default_folder_get,
