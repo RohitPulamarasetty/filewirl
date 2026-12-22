@@ -2044,8 +2044,8 @@ input[type="checkbox"],input[type="radio"] { accent-color:var(--accent);width:15
   padding: 0 16px;
   border: 0;
   border-radius: var(--r-sm);
-  background: var(--fw-accent);
-  color: var(--fw-on-accent);
+  background: var(--fill);
+  color: var(--on-fill);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -2082,7 +2082,7 @@ input[type="checkbox"],input[type="radio"] { accent-color:var(--accent);width:15
   font-size: 13px;
 }
 .update-note p { flex: 1; margin: 0; }
-.update-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--fw-accent); flex: none; }
+.update-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--fill); flex: none; }
 .update-note .close-note { width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 18px; }
 .update-note .close-note:hover { background: var(--press); }
 @media (max-width: 640px) {

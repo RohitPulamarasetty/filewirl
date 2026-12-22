@@ -340,14 +340,14 @@
   .transport { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border: 1px solid var(--card-border, var(--hairline)); border-radius: var(--r-md, 10px); background: var(--fw-panel); }
   .transport button { display: inline-grid; place-items: center; min-width: 34px; height: 34px; padding: 0 6px; border: 0; border-radius: var(--r-sm, 8px); background: transparent; color: var(--fw-ink); font-size: var(--t-xs, 12px); font-weight: 600; cursor: pointer; transition: background var(--t-quick, 120ms); }
   .transport button:hover { background: var(--hover); }
-  .transport .play { background: var(--fw-accent); color: var(--fw-on-accent, #fff); border-radius: 50%; width: 36px; height: 36px; }
-  .transport .play:hover { background: var(--fw-accent); filter: brightness(1.08); }
+  .transport .play { background: var(--fill); color: var(--on-fill); border-radius: 50%; width: 36px; height: 36px; }
+  .transport .play:hover { background: var(--fill); filter: brightness(1.08); }
   .clock { flex: none; font-variant-numeric: tabular-nums; font-size: var(--t-xs, 12px); color: var(--fw-muted); }
   .seek, .vol { appearance: none; height: 6px; border-radius: 999px; outline-offset: 4px; cursor: pointer; }
   .seek { flex: 1 1 120px; min-width: 60px; background: linear-gradient(to right, var(--hover) 0 var(--from), color-mix(in srgb, var(--fw-accent) 30%, var(--hover)) var(--from) var(--to), var(--hover) var(--to) 100%); }
   .vol { flex: 0 0 72px; background: linear-gradient(to right, var(--fw-accent) var(--at), var(--hover) var(--at)); }
-  .seek::-webkit-slider-thumb, .vol::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--fw-panel); background: var(--fw-accent); box-shadow: var(--elev-1); }
-  .seek::-moz-range-thumb, .vol::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--fw-panel); background: var(--fw-accent); }
+  .seek::-webkit-slider-thumb, .vol::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--fw-panel); background: var(--fill); box-shadow: var(--elev-1); }
+  .seek::-moz-range-thumb, .vol::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--fw-panel); background: var(--fill); }
   .trim { border: 0; margin: 0; padding: 0; min-width: 0; }
   .trim legend { padding: 0; margin-bottom: 6px; font-weight: 600; font-size: var(--t-sm, 13px); }
   .trim-row { display: flex; align-items: center; gap: 8px; }

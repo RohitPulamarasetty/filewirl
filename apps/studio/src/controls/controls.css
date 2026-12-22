@@ -71,7 +71,7 @@
   transition: transform var(--dur-2) var(--ease);
 }
 .studio input[type="checkbox"][role="switch"]:checked,
-.studio .pref-switch input[type="checkbox"]:checked { background: var(--fw-accent); }
+.studio .pref-switch input[type="checkbox"]:checked { background: var(--fill); }
 .studio input[type="checkbox"][role="switch"]:checked::after,
 .studio .pref-switch input[type="checkbox"]:checked::after { transform: translateX(16px); }
 
@@ -92,7 +92,7 @@
 .studio .stepper,
 .studio .colour-field,
 .studio .size-field { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
-.studio .stepper-box { display: inline-flex; align-items: stretch; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); overflow: hidden; background: color-mix(in srgb, var(--fw-sunken) 55%, var(--fw-panel)); }
+.studio .stepper-box { display: inline-flex; align-items: stretch; border: 1px solid var(--field-line); border-radius: var(--r-sm); overflow: hidden; background: var(--field); }
 .studio .stepper-box:focus-within { border-color: var(--fw-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fw-accent) 28%, transparent); }
 .studio .stepper-box.invalid { border-color: var(--fw-danger, #c0392b); }
 .studio .stepper-box button { flex: none; width: 28px; min-height: 32px; padding: 0; border: 0; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
@@ -125,7 +125,7 @@
 .studio .range-track::before,
 .studio .range-fill { content: ""; position: absolute; top: 12px; height: 4px; border-radius: var(--r-pill); }
 .studio .range-track::before { left: 0; right: 0; background: color-mix(in srgb, var(--fw-ink) 16%, transparent); }
-.studio .range-fill { background: var(--fw-accent); z-index: 1; }
+.studio .range-fill { background: var(--fill); z-index: 1; }
 .studio .range-track input[type="range"] { position: absolute; inset: 0; z-index: 2; width: 100%; height: 28px; margin: 0; background: transparent; pointer-events: none; }
 .studio .range-track input[type="range"]::-webkit-slider-runnable-track { background: transparent; }
 .studio .range-track input[type="range"]::-moz-range-track,

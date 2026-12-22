@@ -99,3 +99,7 @@
 .studio .tw .tw-panel-body details.primary-edits[open] { border: 0; padding: 0; margin: 0; }
 .studio .tw .tw-panel-body details.primary-edits[open] > summary { display: none; }
 .studio .tw .tw-panel-body details.primary-edits > div > hr:first-of-type { display: none; }
+
+/* A colour box and its HEX value take most of a row, so a long name goes above them */
+.studio .tw :is(.tw-panel-body, .pdf-settings) .field.inline:not(.field-grid *):has(> .field-control > .colour-field) { grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .field.inline:not(.field-grid *) > .field-control:has(> .colour-field) { width: 100%; justify-content: flex-start; }

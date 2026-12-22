@@ -147,9 +147,9 @@
   .tile.loading { background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / .08) 50%, transparent 70%) 0 0 / 200% 100%; animation: shimmer 1.2s linear infinite; }
   .shade { position: absolute; top: 0; bottom: 0; background: rgb(5 7 13 / .68); pointer-events: none; }
   .kept { position: absolute; top: 0; bottom: 0; border-block: 3px solid var(--fw-accent); box-sizing: border-box; pointer-events: none; }
-  .handle { position: absolute; top: 0; bottom: 0; width: 14px; margin-left: -12px; border-radius: 8px 0 0 8px; background: var(--fw-accent); cursor: ew-resize; transition: filter 120ms; }
+  .handle { position: absolute; top: 0; bottom: 0; width: 14px; margin-left: -12px; border-radius: 8px 0 0 8px; background: var(--fill); cursor: ew-resize; transition: filter 120ms; }
   .handle.end { margin-left: -2px; border-radius: 0 8px 8px 0; }
-  .handle::after { content: ""; position: absolute; inset: 20px 6px; border-radius: 2px; background: var(--fw-on-accent, #fff); opacity: .85; pointer-events: none; }
+  .handle::after { content: ""; position: absolute; inset: 20px 6px; border-radius: 2px; background: var(--on-fill); opacity: .85; pointer-events: none; }
   .handle:hover { filter: brightness(1.15); }
   .head { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--fw-ink); box-shadow: 0 0 0 1px rgb(0 0 0 / .35); pointer-events: none; }
   .mark { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: var(--fw-panel); box-shadow: 0 0 0 1px rgb(0 0 0 / .4); pointer-events: none; }

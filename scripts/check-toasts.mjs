@@ -11,7 +11,7 @@ import { chromium, firefox, webkit } from "../website/node_modules/playwright/in
 import { toolDoubles } from "./tool-doubles.mjs";
 
 const root = resolve(import.meta.dirname, "..");
-const web = resolve(root, "apps/studio/dist");
+const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
 const server = createServer(async (req, res) => {
   try {

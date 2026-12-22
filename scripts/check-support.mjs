@@ -70,7 +70,7 @@ try {
     assert.equal(await t.note.count(), 0, "asked twice within three days");
     await t.context.close();
   }
-  for (const [button, check] of [["Not now", (s) => s.next > Date.now() + 13 * DAY], ["Don’t show again", (s) => s.never === true], ["Buy me a coffee", (s) => s.next > Date.now() + 80 * DAY], ["GitHub Sponsors", (s) => s.next > Date.now() + 80 * DAY]]) {
+  for (const [button, check] of [["Not now", (s) => s.next > Date.now() + 2 * DAY], ["Don’t show again", (s) => s.never === true], ["Buy me a coffee", (s) => s.next > Date.now() + 80 * DAY], ["GitHub Sponsors", (s) => s.next > Date.now() + 80 * DAY]]) {
     t = await open({ state: due });
     await t.note.getByRole("button", { name: button }).click();
     await t.note.waitFor({ state: "detached" });
@@ -89,7 +89,7 @@ try {
     const box = panel.getByRole("checkbox", { name: "Show", exact: true });
     assert.equal(await box.isChecked(), false, "Settings ignores the refusal");
     await box.check();
-    assert.ok((await t.page.evaluate(() => JSON.parse(localStorage.getItem("filewirl-support-v1")).next)) > Date.now() + 13 * DAY);
+    assert.ok((await t.page.evaluate(() => JSON.parse(localStorage.getItem("filewirl-support-v1")).next)) > Date.now() + 2 * DAY);
     await box.uncheck();
     assert.equal(await t.page.evaluate(() => JSON.parse(localStorage.getItem("filewirl-support-v1")).never), true);
     const found = (await new AxeBuilder({ page: t.page }).include("#pref-general-panel").withTags(["wcag2a", "wcag2aa"]).analyze()).violations;

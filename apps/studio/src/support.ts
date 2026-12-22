@@ -5,7 +5,7 @@
 const KEY = "filewirl-support-v1";
 const DAY = 86_400_000;
 /** Wait after first use, between showings, after Dismiss and after supporting. */
-const AFTER = { first: 2, shown: 3, dismissed: 14, supported: 90 } as const;
+const AFTER = { first: 2, shown: 3, dismissed: 3, supported: 90 } as const;
 type State = { never?: boolean; next?: number };
 
 function read(): State | null {

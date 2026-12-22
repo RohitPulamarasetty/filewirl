@@ -148,8 +148,8 @@ h2 {
   padding: 0 var(--s-4);
   border: 0;
   border-radius: var(--r-sm);
-  background: var(--fw-accent);
-  color: var(--fw-on-accent);
+  background: var(--fill);
+  color: var(--on-fill);
   font-size: var(--t-sm);
   font-weight: 620;
   letter-spacing: -0.005em;
@@ -161,17 +161,17 @@ h2 {
 }
 .dark .run,
 .dark .choose {
-  background: var(--fw-accent);
-  color: var(--fw-on-accent);
+  background: var(--fill);
+  color: var(--on-fill);
 }
 .choose:hover:not(:disabled),
 .run:hover:not(:disabled) {
-  background: var(--fw-accent-strong);
+  background: var(--fill-hover);
   border-color: transparent;
-  color: var(--fw-on-accent);
+  color: var(--on-fill);
 }
 .dark :is(.choose, .run):hover:not(:disabled) {
-  background: color-mix(in srgb, var(--fw-accent) 86%, white);
+  background: var(--fill-hover);
 }
 .choose:active:not(:disabled),
 .run:active:not(:disabled) {
@@ -194,9 +194,9 @@ h2 {
 
 /* ── Form controls ──────────────────────────────────────────────────────── */
 .studio :is(select, input[type="number"], input[type="text"], input[type="search"], input[type="password"], textarea) {
-  border: 1px solid var(--hairline-strong);
+  border: 1px solid var(--field-line);
   border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--fw-sunken) 55%, var(--fw-panel));
+  background: var(--field);
   color: var(--ink);
   min-height: 34px;
   transition:
@@ -229,14 +229,14 @@ h2 {
   content: "";
   width: 9px;
   height: 5px;
-  border: 2px solid var(--fw-on-accent);
+  border: 2px solid var(--on-fill);
   border-top: 0;
   border-right: 0;
   transform: translateY(-1px) rotate(-45deg) scale(0);
   transition: transform var(--dur-2) var(--ease-spring);
 }
 .studio input[type="checkbox"]:checked {
-  background: var(--fw-accent);
+  background: var(--fill);
   border-color: var(--fw-accent);
 }
 .studio input[type="checkbox"]:checked::after {
@@ -262,12 +262,12 @@ h2 {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--fw-on-accent);
+  background: var(--on-fill);
   transform: scale(0);
   transition: transform var(--dur-2) var(--ease-spring);
 }
 .studio input[type="radio"]:checked {
-  background: var(--fw-accent);
+  background: var(--fill);
   border-color: var(--fw-accent);
 }
 .studio input[type="radio"]:checked::after {
@@ -297,7 +297,7 @@ h2 {
 .studio input[type="range"]::-moz-range-progress {
   height: 4px;
   border-radius: var(--r-pill);
-  background: var(--fw-accent);
+  background: var(--fill);
 }
 .studio input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -3075,7 +3075,7 @@ h1[tabindex="-1"]:focus,
   right: 6px;
   height: 2px;
   border-radius: 2px;
-  background: var(--fw-accent);
+  background: var(--fill);
 }
 .combine-list li.drop-before::before { top: -1px; }
 .combine-list li.drop-after::after { bottom: -1px; }
@@ -4008,7 +4008,7 @@ h1[tabindex="-1"]:focus,
   font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 999px;
   border: 1px solid var(--line, rgba(127, 127, 127, 0.3)); background: transparent; color: inherit; cursor: pointer;
 }
-.sheet-tabs button.on { background: var(--accent); border-color: var(--accent); color: var(--fw-on-accent); }
+.sheet-tabs button.on { background: var(--accent); border-color: var(--accent); color: var(--on-fill); }
 .sheet-tabs button:focus-visible, .table-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .table-scroll {
   max-height: 280px; overflow: auto; margin-top: 6px; border-radius: 8px;
@@ -4099,7 +4099,7 @@ h1[tabindex="-1"]:focus,
   padding: 0 var(--s-3);
   border-color: var(--hairline-strong);
   border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--fw-sunken) 55%, var(--fw-panel));
+  background: var(--field);
   font-weight: 500;
 }
 .studio .choice-select > button:disabled {

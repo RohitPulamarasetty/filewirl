@@ -15,9 +15,8 @@ dialog.about-sheet[open] { animation: about-in var(--dur-dialog) var(--ease); }
 .about-hero { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(260px, 340px); align-items: center; gap: var(--s-6); padding: var(--s-8); border-radius: 28px; background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); }
 .about-aurora { position: absolute; inset: 0; z-index: -1; }
 .about-aurora i { position: absolute; border-radius: 50%; filter: blur(60px); }
-.about-aurora i:nth-child(1) { width: 55%; height: 140%; left: -10%; top: -50%; background: #8b7cf6; opacity: .45; }
-.about-aurora i:nth-child(2) { width: 45%; height: 120%; right: -8%; top: -30%; background: #5b9bf5; opacity: .32; }
-:root:not([data-theme="light"]) .about-aurora i { opacity: .2; }
+.about-aurora i:nth-child(1) { width: 55%; height: 140%; left: -10%; top: -50%; background: var(--hero-indigo); opacity: var(--hero-strength); }
+.about-aurora i:nth-child(2) { width: 45%; height: 120%; right: -8%; top: -30%; background: var(--hero-blue); opacity: var(--hero-strength); }
 .about-hero > img { border-radius: 22px; box-shadow: 0 10px 30px color-mix(in srgb, var(--fw-accent) 30%, transparent); }
 .about-name { margin: 0; font-size: clamp(30px, 3.6vw, 42px); font-weight: 700; letter-spacing: -0.04em; line-height: 1.05; }
 .about-name span { color: var(--fw-muted); font-weight: 500; }
@@ -43,7 +42,7 @@ dialog.about-sheet[open] { animation: about-in var(--dur-dialog) var(--ease); }
 .about-card .about-creator a:hover { text-decoration: underline; }
 .about-card.about-support { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); }
 .about-support > svg { flex: none; color: var(--fw-accent); }
-.about-support > div:not(.support-choices) { flex: 1 1 260px; display: grid; gap: var(--s-1); }
+.about-support > div:first-of-type { flex: 1 1 260px; display: grid; gap: var(--s-1); }
 .about-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .about-actions [aria-pressed="true"] { background: var(--fw-selection); color: var(--fw-accent); }
 .about-linklist { display: grid; margin: 0 calc(var(--s-3) * -1); }
@@ -61,4 +60,3 @@ dialog.about-sheet[open] { animation: about-in var(--dur-dialog) var(--ease); }
 .about-credit h4 { margin: 0; font-size: var(--t-xs); font-weight: 620; letter-spacing: .06em; text-transform: uppercase; color: var(--fw-muted); }
 .about-credit p { font-size: var(--t-sm) !important; }
 .about-card .about-credit .about-creator { font-size: var(--t-xl) !important; }
-.support-choices { display: flex; flex-wrap: wrap; gap: var(--s-2); }

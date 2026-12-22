@@ -664,8 +664,8 @@
     font-size: var(--t-sm);
   }
   .history-detail-actions .primary {
-    background: var(--fw-accent);
-    color: var(--fw-on-accent);
+    background: var(--fill);
+    color: var(--on-fill);
   }
   .history-detail-actions .danger {
     background: var(--hover);

@@ -101,7 +101,7 @@
   .crop-edge:is(.left, .right)::after { width: 7px; height: 34px; }
   .crop-edge.top { top: 0; } .crop-edge.bottom { bottom: 0; } .crop-edge.left { left: 0; } .crop-edge.right { right: 0; }
   .crop-edge:focus-visible { outline: none !important; box-shadow: none !important; }
-  .crop-edge:focus-visible::after { background: var(--fw-accent); box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--fw-accent); }
+  .crop-edge:focus-visible::after { background: var(--fill); box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--fw-accent); }
   .crop-corner { width: 16px; height: 16px; border: 4px solid #fff; filter: drop-shadow(0 0 1px var(--fw-accent)) drop-shadow(0 1px 2px rgb(0 0 0 / .4)); }
   .crop-corner.top { top: 0; border-bottom: 0; } .crop-corner.bottom { bottom: 0; border-top: 0; }
   .crop-corner.left { left: 0; border-right: 0; } .crop-corner.right { right: 0; border-left: 0; }

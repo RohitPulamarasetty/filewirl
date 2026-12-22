@@ -62,70 +62,116 @@
   --cat-video: #5b62ea;
   --cat-utilities: #5f6b85;
 
-  --hairline: color-mix(in srgb, var(--fw-ink) 9%, transparent);
-  --hairline-strong: color-mix(in srgb, var(--fw-ink) 16%, transparent);
-  --hover: color-mix(in srgb, var(--fw-ink) 5.5%, transparent);
-  --press: color-mix(in srgb, var(--fw-ink) 9%, transparent);
   --ring: 0 0 0 2px var(--fw-page), 0 0 0 4px var(--focus);
   --fw-duration: var(--dur-toggle);
 }
 
-/* ── Dark (default until the page resolves a theme) ── */
+/*
+ * Colour. Each theme is its own palette, planned in layers from back to front,
+ * so a surface can always be told from the one behind it:
+ *
+ *   chrome   sidebar and top bar
+ *   page     what pages sit on
+ *   canvas   the backdrop behind a preview
+ *   panel    cards, file lists, settings
+ *   raised   something on a card: a hovered row, a track, a code block
+ *   overlay  menus, dialogs, notifications
+ *   field    where a person types or picks
+ *
+ * Indigo has two jobs that need different values: --fw-accent is for words and
+ * icons, --fill is for solid buttons and switches, always with --on-fill on it.
+ */
 :root {
-  --fw-page: #0d111e;
-  --fw-panel: #141a2d;
-  --fw-raised: #1b2340;
-  --fw-sunken: #0a0d18;
-  --fw-ink: #e8ecfb;
-  --fw-muted: #98a2c3;
-  --fw-line: #262f4c;
-  --fw-accent: #a0abff;
-  --fw-accent-strong: #5d6bee;
-  --fw-on-accent: #0a0d26;
-  --fw-selection: #232d57;
-  --fw-header: #0d111ef2;
-  --fw-success: #4fd39a;
-  --fw-danger: #ff8f8f;
+  --chrome: #0c0f18;
+  --fw-page: #11151f;
+  --fw-canvas: #0b0e16;
+  --fw-panel: #1a1f2d;
+  --fw-raised: #252c3d;
+  --fw-overlay: #202637;
+  --fw-sunken: #121723;
+  --field: #121723;
+  --field-line: #46516d;
+  --fw-ink: #eef1f8;
+  --fw-muted: #a3adc4;
+  --fw-line: #2c3447;
+  --fw-accent: #94aaff;
+  --fw-accent-strong: #b0c0ff;
+  --fw-on-accent: #0b1230;
+  --fill: #4a62ee;
+  --fill-hover: #5068f2;
+  --fill-top: #5a6ff2;
+  --on-fill: #ffffff;
+  --fill-glow: rgb(74 98 238 / 0.5);
+  --fw-selection: #27325a;
+  --fw-header: #0c0f18f2;
+  --fw-success: #5bd6a0;
+  --fw-danger: #ff9a94;
   --fw-on-danger: #2a0b0b;
-  --fw-warning: #f2c46d;
-  --violet: #a28bff;
-  --focus: #8d9bff;
-  --chrome: #0a0d18;
-  --canvas-glow: rgb(110 124 255 / 0.1);
-  --elev-1: 0 1px 2px rgb(0 0 0 / 0.28), 0 0 0 1px var(--hairline);
-  --elev-2: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 28px -14px rgb(0 0 0 / 0.6), 0 0 0 1px var(--hairline);
-  --elev-pop: 0 26px 60px -22px rgb(0 0 0 / 0.75), 0 2px 8px rgb(0 0 0 / 0.3), 0 0 0 1px var(--hairline-strong);
-  --cat-images: #5aa3ff; --cat-pdf: #ff7a73; --cat-documents: #6f99ff; --cat-presentations: #b394ff;
-  --cat-spreadsheets: #4cc786; --cat-data: #c58bff; --cat-archives: #3cc8bb; --cat-audio: #3fd0c8;
-  --cat-video: #8f95ff; --cat-utilities: #94a0bd;
+  --fw-warning: #f3c76f;
+  --violet: #b3a1ff;
+  --focus: #9db0ff;
+  --hairline: rgb(196 210 255 / 0.1);
+  --hairline-strong: rgb(196 210 255 / 0.18);
+  --hover: rgb(196 210 255 / 0.07);
+  --press: rgb(196 210 255 / 0.12);
+  --canvas-glow: rgb(86 118 255 / 0.13);
+  --canvas-glow-2: rgb(54 160 220 / 0.07);
+  --hero-base: linear-gradient(180deg, #1b2236, #161b2a);
+  --hero-blue: #2f6fe0; --hero-indigo: #4c50d8; --hero-violet: #7a4fd0;
+  --hero-strength: 0.5;
+  --edge-light: inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --elev-1: var(--edge-light), 0 0 0 1px var(--hairline), 0 1px 3px rgb(0 0 0 / 0.35);
+  --elev-2: var(--edge-light), 0 0 0 1px var(--hairline-strong), 0 14px 30px -14px rgb(0 0 0 / 0.75);
+  --elev-pop: var(--edge-light), 0 0 0 1px var(--hairline-strong), 0 30px 70px -20px rgb(0 0 0 / 0.85), 0 4px 14px rgb(0 0 0 / 0.4);
+  --cat-images: #62a8ff; --cat-pdf: #ff857d; --cat-documents: #83a4ff; --cat-presentations: #bb9dff;
+  --cat-spreadsheets: #56cc8f; --cat-data: #cd97ff; --cat-archives: #48cfc1; --cat-audio: #45cfe0;
+  --cat-video: #9c9dff; --cat-utilities: #a4afc9;
 }
 :root[data-theme="light"] {
-  --fw-page: #f4f5fa;
+  --chrome: #edf1fa;
+  --fw-page: #f7f9fd;
+  --fw-canvas: #e8edf8;
   --fw-panel: #ffffff;
-  --fw-raised: #edeff8;
-  --fw-sunken: #e5e8f3;
-  --fw-ink: #131735;
-  --fw-muted: #565e7d;
-  --fw-line: #dde1ef;
-  --fw-accent: #4654d8;
-  --fw-accent-strong: #3947c6;
+  --fw-raised: #eff3fb;
+  --fw-overlay: #ffffff;
+  --fw-sunken: #e6ebf6;
+  --field: #ffffff;
+  --field-line: #b3bdd6;
+  --fw-ink: #111733;
+  --fw-muted: #525c78;
+  --fw-line: #dce2ef;
+  --fw-accent: #3d50d6;
+  --fw-accent-strong: #2f40bb;
   --fw-on-accent: #ffffff;
-  --fw-selection: #e8ebff;
-  --fw-header: #f4f5faf2;
-  --fw-success: #0b7a4b;
-  --fw-danger: #c2272d;
+  --fill: #4356e0;
+  --fill-hover: #3647c8;
+  --fill-top: #5468ee;
+  --on-fill: #ffffff;
+  --fill-glow: rgb(67 86 224 / 0.42);
+  --fw-selection: #e3e9ff;
+  --fw-header: #f7f9fdf2;
+  --fw-success: #0a7547;
+  --fw-danger: #bd2430;
   --fw-on-danger: #ffffff;
-  --fw-warning: #95600b;
-  --violet: #7764e8;
-  --focus: #6173f4;
-  --chrome: #eceef7;
-  --canvas-glow: rgb(98 112 240 / 0.09);
-  --elev-1: 0 1px 2px rgb(19 23 53 / 0.05), 0 0 0 1px var(--hairline);
-  --elev-2: 0 1px 2px rgb(19 23 53 / 0.05), 0 12px 30px -16px rgb(19 23 53 / 0.22), 0 0 0 1px var(--hairline);
-  --elev-pop: 0 26px 60px -26px rgb(19 23 53 / 0.34), 0 2px 8px rgb(19 23 53 / 0.06), 0 0 0 1px var(--hairline-strong);
-  --cat-images: #2b7de0; --cat-pdf: #d8433f; --cat-documents: #3b6fe0; --cat-presentations: #7c4de6;
-  --cat-spreadsheets: #178a4a; --cat-data: #8a3fd1; --cat-archives: #0c8277; --cat-audio: #0c928c;
-  --cat-video: #4f56e0; --cat-utilities: #55617c;
+  --fw-warning: #8a5808;
+  --violet: #6f57dc;
+  --focus: #5468ee;
+  --hairline: rgb(24 38 92 / 0.1);
+  --hairline-strong: rgb(24 38 92 / 0.18);
+  --hover: rgb(38 58 140 / 0.06);
+  --press: rgb(38 58 140 / 0.11);
+  --canvas-glow: rgb(96 128 255 / 0.16);
+  --canvas-glow-2: rgb(168 130 255 / 0.12);
+  --hero-base: linear-gradient(180deg, #ffffff, #f3f6ff);
+  --hero-blue: #7fb4ff; --hero-indigo: #98a2ff; --hero-violet: #c5a8ff;
+  --hero-strength: 0.62;
+  --edge-light: 0 0 0 0 transparent;
+  --elev-1: 0 0 0 1px var(--hairline), 0 1px 2px rgb(24 38 92 / 0.06), 0 4px 12px -8px rgb(24 38 92 / 0.12);
+  --elev-2: 0 0 0 1px var(--hairline-strong), 0 2px 4px rgb(24 38 92 / 0.05), 0 16px 32px -18px rgb(24 38 92 / 0.32);
+  --elev-pop: 0 0 0 1px var(--hairline-strong), 0 30px 70px -28px rgb(24 38 92 / 0.45), 0 4px 14px rgb(24 38 92 / 0.08);
+  --cat-images: #1f74d8; --cat-pdf: #d23c38; --cat-documents: #3566d6; --cat-presentations: #7a49e0;
+  --cat-spreadsheets: #138146; --cat-data: #8739cf; --cat-archives: #0a7c72; --cat-audio: #0a7f93;
+  --cat-video: #5053de; --cat-utilities: #55617c;
 }
 
 /* Reduced motion and Resource saver switch durations off, as before. */

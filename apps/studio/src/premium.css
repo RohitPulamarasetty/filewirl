@@ -93,7 +93,7 @@
 .studio .tool-action-bar .action-buttons button { min-height: var(--ctl-h-lg); border-radius: var(--r-md); transition: background var(--t-quick), transform var(--t-quick), box-shadow var(--t-quick), filter var(--t-quick); }
 .studio .tool-action-bar button.primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 148px; box-shadow: 0 1px 0 rgb(255 255 255 / .18) inset, 0 6px 16px -8px var(--fw-accent); }
 .studio .tool-action-bar button.primary.is-busy { opacity: 1; background-image: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / .22) 50%, transparent 70%); background-size: 200% 100%; animation: sheen 1.3s linear infinite; }
-.studio .tool-action-bar button.primary.is-done { background: #15703c; border-color: #15703c; }
+.studio .tool-action-bar button.primary.is-done { background: var(--fw-success); border-color: var(--fw-success); }
 .studio .tool-action-bar button.primary .tick { stroke-dasharray: 16; stroke-dashoffset: 16; animation: draw var(--t-base) var(--ease-out) forwards; }
 .studio .tool-action-bar .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgb(255 255 255 / .35); border-top-color: #fff; animation: spin .7s linear infinite; }
 @keyframes sheen { to { background-position: -200% 0; } }
@@ -155,13 +155,13 @@
 .studio .file-row:hover .file-order, .studio .file-row:focus-within .file-order { opacity: 1; }
 .studio .file-row .file-order button { width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--r-xs); background: var(--fw-panel); font-size: 11px; }
 .studio .file-row .done, .studio .file-row .file-failed { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; }
-.studio .file-row .done { background: color-mix(in srgb, #1f8a4c 18%, transparent); color: #1f8a4c; }
-.studio .file-row .file-failed { background: color-mix(in srgb, #ad3030 18%, transparent); color: #ad3030; }
+.studio .file-row .done { background: color-mix(in srgb, var(--fw-success) 18%, transparent); color: var(--fw-success); }
+.studio .file-row .file-failed { background: color-mix(in srgb, var(--fw-danger) 18%, transparent); color: var(--fw-danger); }
 
 /* ── Results: one designed card, failures never shout ── */
-.studio .result-note { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--r-md); background: color-mix(in srgb, #1f8a4c 9%, var(--fw-panel)); border: 1px solid color-mix(in srgb, #1f8a4c 28%, transparent); animation: result-in var(--t-base) var(--ease-out); font-size: var(--t-sm); }
+.studio .result-note { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--r-md); background: color-mix(in srgb, var(--fw-success) 9%, var(--fw-panel)); border: 1px solid color-mix(in srgb, var(--fw-success) 28%, transparent); animation: result-in var(--t-base) var(--ease-out); font-size: var(--t-sm); }
 @keyframes result-in { from { opacity: 0; transform: translateY(6px) scale(.985); } to { opacity: 1; transform: none; } }
-.studio main > div > div > .error[role="alert"]:not(:first-child), .studio main .failure-card { border-radius: var(--r-md); border: 1px solid color-mix(in srgb, #ad3030 30%, transparent); background: color-mix(in srgb, #ad3030 7%, var(--fw-panel)); color: var(--fw-ink); animation: result-in var(--t-base) var(--ease-out); }
+.studio main > div > div > .error[role="alert"]:not(:first-child), .studio main .failure-card { border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--fw-danger) 30%, transparent); background: color-mix(in srgb, var(--fw-danger) 7%, var(--fw-panel)); color: var(--fw-ink); animation: result-in var(--t-base) var(--ease-out); }
 .studio .statusbar { display: none; }
 .studio main:has(.tool-action-bar) .statusbar { display: block; }
 .studio .file-panel-head .section-title { flex-wrap: wrap; row-gap: 4px; }
@@ -173,7 +173,7 @@
 .studio .preview-zoom button.active, .studio .preview-zoom button[aria-pressed="true"],
 .studio .image-file-context-toggle strong, .studio .file-panel-head h2 span,
 .studio .stage-icon[aria-pressed="true"], .studio .stage-icon[aria-expanded="true"] { color: var(--accent-ink); }
-:root:not([data-theme="light"]) .studio .tool-action-bar button.primary.is-done { background: #5fd49a; border-color: #5fd49a; color: #05230f; }
+:root:not([data-theme="light"]) .studio .tool-action-bar button.primary.is-done { background: var(--fw-success); border-color: var(--fw-success); color: #05230f; }
 
 /* ── Phone: controls return to the flow; the preview keeps a fixed, generous height ── */
 @media (max-width: 640px) {
@@ -197,7 +197,7 @@
   .studio .tool-action-bar .output-summary { flex-wrap: nowrap; overflow: hidden; }
 }
 
-.studio .sheet-done { display: none; align-items: center; justify-content: center; min-height: 32px; line-height: 1; padding: 0 14px; border: 0; border-radius: var(--r-pill); background: var(--fw-accent); color: var(--fw-on-accent, #fff); font-weight: 650; }
+.studio .sheet-done { display: none; align-items: center; justify-content: center; min-height: 32px; line-height: 1; padding: 0 14px; border: 0; border-radius: var(--r-pill); background: var(--fill); color: var(--on-fill); font-weight: 650; }
 @media (min-width: 641px) and (max-width: 900px) { .studio .sheet-done { display: inline-flex; } }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
 
@@ -252,7 +252,7 @@
 .studio .pdf-tools .pdf-file-context .files-dock-actions { display: flex; gap: 2px; margin-inline-start: auto; }
 .studio .pdf-file-context .file-chip.active { border-color: var(--fw-accent); background: color-mix(in srgb, var(--fw-accent) 7%, transparent); }
 .studio .pdf-file-context .file-chip:nth-child(1):not(.active) { border-color: var(--card-border); background: transparent; }
-.studio .tray-icon.confirm { color: #ad3030; background: color-mix(in srgb, #ad3030 10%, transparent); }
+.studio .tray-icon.confirm { color: var(--fw-danger); background: color-mix(in srgb, var(--fw-danger) 10%, transparent); }
 .studio .pdf-tools .pdf-documents { background: var(--card); border: 1px solid var(--card-border); border-radius: var(--r-lg); box-shadow: var(--elev-1); }
 .studio .pdf-tools .pdf-settings, .studio .pdf-tools .pdf-board { border-radius: var(--r-lg); }
 .studio .file-chip { display: flex; align-items: center; text-align: left; }
@@ -283,7 +283,7 @@
 .studio .skeleton-group b.tall { height: 56px; }
 .studio .empty-settings p { margin: 0; color: var(--fw-muted); font-size: var(--t-xs); line-height: 1.5; }
 .studio .empty-footer { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 18px; border: 1px solid var(--card-border); border-radius: var(--r-lg); background: var(--card); box-shadow: var(--elev-1); color: var(--fw-muted); font-size: var(--t-sm); }
-.studio .empty-footer button { min-height: var(--ctl-h-lg); padding: 0 22px; border: 0; border-radius: var(--r-md); background: color-mix(in srgb, var(--fw-accent) 30%, var(--fw-panel)); color: color-mix(in srgb, var(--fw-on-accent, #fff) 85%, transparent); font-weight: 650; opacity: .7; }
+.studio .empty-footer button { min-height: var(--ctl-h-lg); padding: 0 22px; border: 0; border-radius: var(--r-md); background: color-mix(in srgb, var(--fw-accent) 30%, var(--fw-panel)); color: color-mix(in srgb, var(--on-fill) 85%, transparent); font-weight: 650; opacity: .7; }
 @media (max-width: 900px) { .studio .empty-shell { grid-template-columns: minmax(0, 1fr); } .studio .empty-settings { display: none; } .studio .tool-empty { padding-inline: 12px; } }
 
 /* ── About: a compact product card ── */
