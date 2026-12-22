@@ -68,7 +68,13 @@ try {
     await shot("look");
     // A burst of changes ends in one preview of the last state.
     let count = await previews();
-    for (const value of [10, 20, 30, 40]) await set("Temperature", value);
+    // Sent from inside the page: a busy computer must not stretch the burst.
+    await settings.getByRole("slider", { name: "Temperature" }).evaluate((slider) => {
+      for (const value of [10, 20, 30, 40]) {
+        slider.value = value;
+        slider.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    });
     sent = (await refreshed(count)).adjustments;
     assert.equal(sent.temperature, 40);
     assert.equal(await previews(), count + 1);
