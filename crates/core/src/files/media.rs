@@ -194,10 +194,10 @@ fn audio_encoder(to: &str) -> Result<(PathBuf, Option<&'static str>), Error> {
         })?;
         return Ok((engine, None));
     }
-    if let Some(engine) = media_engine() {
-        if let Some(name) = pick_aac(&engine_encoders(&engine)) {
-            return Ok((engine, Some(name)));
-        }
+    if let Some(engine) = media_engine()
+        && let Some(name) = pick_aac(&engine_encoders(&engine))
+    {
+        return Ok((engine, Some(name)));
     }
     system_ffmpeg()
         .and_then(|f| pick_aac(&f.encoders()).map(|name| (f.path.clone(), Some(name))))
