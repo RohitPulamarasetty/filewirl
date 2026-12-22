@@ -30,7 +30,7 @@ try {
     bad("release-capabilities.json", `verified HEIC platform support is missing for ${version}`);
   }
   execFileSync(process.execPath, [join(web, "scripts/prepare-site.mjs"), dist], { env: { ...process.env, VERCEL_ENV: "production", GA_MEASUREMENT_ID: "", SITE_URL: "" }, stdio: "pipe" });
-  const files = (await readdir(dist)).filter((f) => f.endsWith(".html"));
+  const files = (await readdir(dist, { recursive: true })).filter((f) => f.endsWith(".html")).map((f) => f.replaceAll("\\", "/"));
   const pages = new Map(await Promise.all(files.map(async (f) => [f, await readFile(join(dist, f), "utf8")])));
   const llms = await readFile(join(dist, "llms.txt"), "utf8");
   // Versions that have release notes but no published installer, and the tools
@@ -43,7 +43,10 @@ try {
   const changelog = pages.get("changelog.html");
   if (!changelog.includes(`Version ${version},`)) bad("changelog", `no entry for the published release ${version}`);
 
+  // A reference page for a tool that is not out yet says so, and may name it.
+  const announced = (file, html) => file.startsWith("tools/") && html.includes('class="tool-soon"');
   for (const [file, html] of [...pages, ["llms.txt", llms]]) {
+    if (announced(file, html)) continue;
     const text = html.replace(/<script[\s\S]*?<\/script>|<svg[\s\S]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ");
     // Unreleased work must not be advertised.
     const before1 = older(version, "1.0.0") ? [/libheif/i, /Media Foundation/i, /FFmpeg you have installed|installed FFmpeg/i, /--allow-edit/i] : [];

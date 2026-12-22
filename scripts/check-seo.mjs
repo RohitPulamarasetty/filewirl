@@ -24,6 +24,8 @@ const pages = [
   ["privacy.html", "/privacy"],
   ...guides.map((g) => [`${g.slug}.html`, `/${g.slug}`]),
   ...content.map((g) => [`${g.slug}.html`, `/${g.slug}`]),
+  // One reference page per tool.
+  ...JSON.parse(await read("features.json")).categories.flatMap((c) => c.tools).map((t) => t.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")).map((s) => [`tools/${s}.html`, `/tools/${s}`]),
 ];
 const plain = (html) =>
   html
@@ -152,7 +154,9 @@ const robots = await read("robots.txt");
 assert(/^User-agent: \*\nAllow: \/\nSitemap: /.test(robots) && !/Disallow: \/\s*$/m.test(robots), "robots.txt allows crawling and names the sitemap");
 assert(robots.includes(`Sitemap: ${origin}/sitemap.xml`));
 const llms = await read("llms.txt");
-for (const [, path] of pages) if (path !== "/privacy") assert(llms.includes(`](${origin}${path === "/about" ? "/about#creator" : path})`), `llms.txt does not link ${path}`);
+// Tools that are not released yet are not offered to answer engines.
+const unreleased = new Set(await Promise.all(pages.filter(([f]) => f.startsWith("tools/")).map(async ([f, path]) => ((await read(f)).includes('class="tool-soon"') ? path : null))));
+for (const [, path] of pages) if (path !== "/privacy" && !unreleased.has(path)) assert(llms.includes(`](${origin}${path === "/about" ? "/about#creator" : path})`), `llms.txt does not link ${path}`);
 // The flat vercel.json must keep clean URLs and not redirect crawlers away.
 const vercel = JSON.parse(await read("vercel.json"));
 assert.equal(vercel.cleanUrls, true);

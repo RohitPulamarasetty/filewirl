@@ -3315,3 +3315,13 @@ h2 .scribble::after {
   margin: 0;
   color: var(--muted);
 }
+
+/* Tool reference pages (/tools/…). */
+.tool-hero-icon svg { width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 14px 30px -14px var(--group); }
+.tool-hero-icon { display: inline-block; margin-block: 18px 6px; }
+.tool-soon { display: inline-block; padding: 10px 16px; border: 1px solid var(--group); border-radius: 12px; }
+.tool-list { margin: 0; padding-left: 1.2em; display: grid; gap: 10px; line-height: 1.6; }
+.tool-faq h3 { margin: 0 0 6px; font-size: 1.05rem; }
+.tool-faq p { margin: 0 0 22px; line-height: 1.6; }
+.tool-related { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); list-style: none; padding: 0; }
+.tool-hero .breadcrumb { order: -1; }

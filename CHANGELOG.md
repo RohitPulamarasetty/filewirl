@@ -16,6 +16,11 @@ Review builds are labelled 1.0.0-beta.1 (built with `FILEWIRL_RELEASE=1.0.0-beta
 - A quiet, optional "Buy me a coffee" note on Home, only after something has been saved and at most every three days, with "Not now" and "Don't show again"; a Support card in About and on the website.
 - The website lists the tools that are not yet released, labelled "Coming in 1.0.0".
 
+### Website and project, after the first beta.1 review
+- A reference page for each of the 87 tools under `/tools/`, with formats, steps, limits and questions; unreleased tools are labelled.
+- Site icons are full-bleed squares, so search results and phones no longer frame them in white.
+- GitHub funding links (GitHub Sponsors and Buy Me a Coffee).
+
 ### Fixed in 1.0.0-beta.1
 - Merge PDFs counts the pages of every file in its summary, not just one of them.
 - The sidebar shows the pre-release label of the build.

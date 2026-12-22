@@ -16,7 +16,7 @@ execFileSync(process.execPath, [join(web, "scripts/prepare-site.mjs"), dist], { 
 const origin = JSON.parse(await readFile(join(web, "site-config.json"), "utf8")).origin;
 const problems = [];
 const bad = (page, msg) => problems.push(`${page}: ${msg}`);
-const pages = (await readdir(dist)).filter((f) => f.endsWith(".html") && f !== "404.html");
+const pages = (await readdir(dist, { recursive: true })).filter((f) => f.endsWith(".html") && f !== "404.html").map((f) => f.replaceAll("\\", "/"));
 const titles = new Map(), descriptions = new Map();
 let graphs = 0;
 for (const file of pages) {

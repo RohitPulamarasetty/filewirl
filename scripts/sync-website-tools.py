@@ -43,7 +43,12 @@ def svg_for(kind,uid=None):
             f'<rect width="24" height="24" rx="6.5" fill="{fill}"/><rect width="24" height="24" rx="6.5" fill="url(#op-sheen-{uid})"/>'
             f'<rect x=".5" y=".5" width="23" height="23" rx="6" fill="none" stroke="#fff" stroke-opacity=".16"/>'
             f'<g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">{body}</g></svg>')
+OUTPUTS={'video-mute':'A silent copy of the video','checksum':'A match or mismatch result','batch-rename':'Renamed copies, or renamed files',
+    'file-split':'Numbered parts','file-join':'The rejoined file','resize':'New image copies','crop':'New image copies','rotate':'New image copies',
+    'adjust':'New image copies','enhance':'New image copies','watermark':'New image copies','canvas':'New image copies','redact':'New image copies',
+    'metadata':'A report, or new copies without metadata','palette':'Colour values on screen','video-add-audio':'A new video','media-strip':'Copies without tags'}
 def output_for(tool):
+    if tool['id'] in OUTPUTS: return OUTPUTS[tool['id']]
     if tool.get('output_formats'):
         return ', '.join(FORMAT_LABELS.get(f,f.upper()) for f in tool['output_formats'])
     if tool['id'] in ('archive-extract','office-media'): return 'A new folder'
@@ -108,7 +113,8 @@ categories=[]
 for cid,name,fmt,kind,summary,members in CATEGORIES:
     hue=hues.get(kind,hues['convert'])
     tools=[{'id':t['id'],'name':t['title'],'description':t['description'],'status':'upcoming' if t['id'] in hidden else 'source',
-            'icon':t['icon'],'icon_svg':svg_for(t['icon'],'row-'+t['id']),'short':NOTES.get(t['id'],t['description'])}
+            'icon':t['icon'],'icon_svg':svg_for(t['icon'],'row-'+t['id']),'short':NOTES.get(t['id'],t['description']),
+            'inputs':t.get('input_formats') or [],'output':output_for(t)}
            for t in everything if t['category'] in members]
     for tool in tools:
         if tool['id'] in TOOL_GUIDES:
@@ -121,6 +127,8 @@ path.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n')
 e=html.escape
 def ready(c):
     return sum(1 for t in c['tools'] if t['status']=='source')
+def slug(name):
+    return re.sub(r'[^a-z0-9]+','-',name.lower()).strip('-')
 def card(tool,category):
     # Uniform cards: icon, name, one short line and a footer with the category
     # and, only when not yet available, a status. The full description stays in
@@ -130,6 +138,8 @@ def card(tool,category):
              f'<h3>{e(tool["name"])}</h3><p>{e(tool["short"])}</p>')
     if tool.get('guide'):
         content=f'<a class="tool-card-link" href="/{e(tool["guide"])}" aria-label="Read the {e(tool["name"])} guide">{content}</a>'
+    else:
+        content=f'<a class="tool-card-link" href="/tools/{slug(tool["name"])}" aria-label="About {e(tool["name"])}">{content}</a>'
     cls='tool-card has-guide' if tool.get('guide') else 'tool-card'
     return (f'<li class="{cls}" data-tool="{tool["id"]}" data-status="{tool["status"]}" title="{e(tool["description"])}">'
             +content
