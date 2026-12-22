@@ -24,7 +24,7 @@ fn capabilities_are_machine_readable_and_truthful() {
     // HEIC output depends on the system encoder: macOS always has one, Linux
     // when libheif is installed. Nothing else may vary between machines.
     let routes = v["capabilities"].as_array().unwrap();
-    let heic = routes.iter().any(|route| route["output_format"] == "heic");
+    let heic = routes.iter().any(|route| route["output_format"] == "heif");
     assert!(heic || !cfg!(target_os = "macos"));
     assert_eq!(routes.len(), 9 + usize::from(heic));
     let webp = v["capabilities"]
