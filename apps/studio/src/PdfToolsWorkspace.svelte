@@ -858,7 +858,12 @@
   async function open(index: number) {
     const page = view[index];
     if (!page) return;
-    if (!preview && document.activeElement instanceof HTMLElement) previewTrigger = document.activeElement;
+    // The page opened with a click may not hold the focus (WebKit), so go back to its own button.
+    if (!preview) {
+      const card = list?.querySelectorAll<HTMLElement>(".pdf-page-card")[index];
+      const focused = document.activeElement;
+      previewTrigger = card?.contains(focused) ? (focused as HTMLElement) : (card?.querySelector<HTMLElement>("button.pdf-sheet, .pdf-sheet button, button") ?? null);
+    }
     const request = ++previewRequest;
     if (page.blank) {
       preview = { key: page.key, picture: "", loading: false };
@@ -891,8 +896,10 @@
   }
 
   function shortcut(event: KeyboardEvent) {
-    if (!shown_ || busy || event.defaultPrevented || preview || !list || !(event.target instanceof Node) ||
-        (!list.contains(event.target) && !(event.target instanceof Element && event.target.closest(".pdf-board-toolbar")))) return;
+    // The board itself counts: WebKit does not focus a clicked button, so after a
+    // click on Undo or Rotate the keys arrive at the board around it.
+    const inside = event.target instanceof Element && !!list && event.target.closest(".pdf-board")?.contains(list);
+    if (!shown_ || busy || event.defaultPrevented || preview || !inside) return;
     const field = (event.target as Element)?.closest?.("input, textarea, select, [contenteditable]");
     const command = event.metaKey || event.ctrlKey;
     if (field || !boardMode) return;
