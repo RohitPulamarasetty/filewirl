@@ -142,7 +142,7 @@
   {
     "id": "adjust",
     "title": "Adjust colours",
-    "description": "Change brightness, contrast, colour and warmth, or apply a ready-made style.",
+    "description": "Change brightness, contrast and warmth, or apply a ready-made style.",
     "group": "Edit",
     "category": "images",
     "categories": [
@@ -485,7 +485,7 @@
   {
     "id": "pdf-merge",
     "title": "Merge PDFs",
-    "description": "Combine PDFs into one document in any order, with blank pages between if you print two-sided.",
+    "description": "Combine PDFs into one document in any order.",
     "group": "PDF",
     "category": "pdf",
     "categories": [
@@ -502,7 +502,7 @@
   {
     "id": "pdf-split",
     "title": "Split PDF",
-    "description": "Save every page, every few pages, chosen ranges, chapters or parts under a size as new PDFs.",
+    "description": "Split by pages, ranges, chapters or file size into new PDFs.",
     "group": "PDF",
     "category": "pdf",
     "categories": [
@@ -1840,7 +1840,7 @@
   {
     "id": "file-compare",
     "title": "Compare files",
-    "description": "See whether two files are identical, and what changed in text, documents or PDFs.",
+    "description": "See if two files match, and what changed in text, documents or PDFs.",
     "group": "Utilities",
     "category": "utilities",
     "categories": [
@@ -1859,7 +1859,7 @@
   {
     "id": "batch-rename",
     "title": "Rename files",
-    "description": "Rename many files with a pattern, numbers, dates and find and replace, with a preview first.",
+    "description": "Rename many files with a pattern or find and replace. Preview first.",
     "group": "Utilities",
     "category": "utilities",
     "categories": [

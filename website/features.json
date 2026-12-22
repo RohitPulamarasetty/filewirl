@@ -139,11 +139,11 @@
         {
           "id": "adjust",
           "name": "Adjust colours",
-          "description": "Change brightness, contrast, colour and warmth, or apply a ready-made style.",
+          "description": "Change brightness, contrast and warmth, or apply a ready-made style.",
           "status": "source",
           "icon": "adjust",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-adjust\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#d9468f\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-adjust)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"6\" /> <path d=\"M12 6a6 6 0 0 1 0 12Z\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M12 3.6v.6M12 19.8v.6M3.6 12h.6M19.8 12h.6\" stroke-opacity=\".55\" /></g></svg>",
-          "short": "Change brightness, contrast, colour and warmth, or apply a ready-made style.",
+          "short": "Change brightness, contrast and warmth, or apply a ready-made style.",
           "inputs": [
             "jpeg",
             "png",
@@ -446,11 +446,11 @@
         {
           "id": "pdf-merge",
           "name": "Merge PDFs",
-          "description": "Combine PDFs into one document in any order, with blank pages between if you print two-sided.",
+          "description": "Combine PDFs into one document in any order.",
           "status": "source",
           "icon": "pdf-merge",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-merge\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#c2410c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-merge)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"5\" width=\"5.8\" height=\"7.4\" rx=\"1.1\" stroke-opacity=\".7\" /> <rect x=\"13.4\" y=\"5\" width=\"5.8\" height=\"7.4\" rx=\"1.1\" stroke-opacity=\".7\" /> <path d=\"M7.7 12.4v1.4a2 2 0 0 0 2 2H12m4.3-3.4v1.4a2 2 0 0 1-2 2H12m0 0v3.4m-1.6-1.6L12 19.4l1.6-1.6\" /></g></svg>",
-          "short": "Combine PDFs into one document in any order, with blank pages between if you print two-sided.",
+          "short": "Combine PDFs into one document in any order.",
           "inputs": [
             "pdf"
           ],
@@ -460,11 +460,11 @@
         {
           "id": "pdf-split",
           "name": "Split PDF",
-          "description": "Save every page, every few pages, chosen ranges, chapters or parts under a size as new PDFs.",
+          "description": "Split by pages, ranges, chapters or file size into new PDFs.",
           "status": "source",
           "icon": "pdf-split",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-split\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#be185d\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-split)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9\" y=\"4.6\" width=\"6\" height=\"7.4\" rx=\"1.1\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M12 12v1.6m0 0-4.2 2.4m4.2-2.4 4.2 2.4\" /> <rect x=\"4.6\" y=\"15.4\" width=\"4.6\" height=\"4\" rx=\".9\" stroke-opacity=\".75\" /> <rect x=\"14.8\" y=\"15.4\" width=\"4.6\" height=\"4\" rx=\".9\" stroke-opacity=\".75\" /></g></svg>",
-          "short": "Save every page, every few pages, chosen ranges, chapters or parts under a size as new PDFs.",
+          "short": "Split by pages, ranges, chapters or file size into new PDFs.",
           "inputs": [
             "pdf"
           ],
@@ -1555,11 +1555,11 @@
         {
           "id": "file-compare",
           "name": "Compare files",
-          "description": "See whether two files are identical, and what changed in text, documents or PDFs.",
+          "description": "See if two files match, and what changed in text, documents or PDFs.",
           "status": "source",
           "icon": "compare",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-file-compare\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0ea5e9\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-file-compare)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3.6\" y=\"5\" width=\"7.4\" height=\"14\" rx=\"1.8\" stroke-opacity=\".6\" /> <rect x=\"13\" y=\"5\" width=\"7.4\" height=\"14\" rx=\"1.8\" /> <path d=\"M5.8 9.4h3M5.8 12.2h3M15.2 9.4h3M15.2 12.2h3M15.2 15h1.6\" /></g></svg>",
-          "short": "See whether two files are identical, and what changed in text, documents or PDFs.",
+          "short": "See if two files match, and what changed in text, documents or PDFs.",
           "inputs": [
             "any_regular_file"
           ],
@@ -1568,11 +1568,11 @@
         {
           "id": "batch-rename",
           "name": "Rename files",
-          "description": "Rename many files with a pattern, numbers, dates and find and replace, with a preview first.",
+          "description": "Rename many files with a pattern or find and replace. Preview first.",
           "status": "source",
           "icon": "rename",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-batch-rename\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#ca8a04\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-batch-rename)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"8.4\" width=\"14.4\" height=\"7.2\" rx=\"1.8\" stroke-opacity=\".6\" /> <path d=\"M7.6 12h4\" stroke-width=\"2\" /> <path d=\"M15 6.2v11.6M13.6 6.2h2.8M13.6 17.8h2.8\" /></g></svg>",
-          "short": "Rename many files with a pattern, numbers, dates and find and replace, with a preview first.",
+          "short": "Rename many files with a pattern or find and replace. Preview first.",
           "inputs": [
             "any_regular_file"
           ],
@@ -1853,7 +1853,7 @@
     {
       "id": "adjust",
       "title": "Adjust colours",
-      "description": "Change brightness, contrast, colour and warmth, or apply a ready-made style.",
+      "description": "Change brightness, contrast and warmth, or apply a ready-made style.",
       "group": "Edit",
       "category": "images",
       "categories": [
@@ -2222,7 +2222,7 @@
     {
       "id": "pdf-merge",
       "title": "Merge PDFs",
-      "description": "Combine PDFs into one document in any order, with blank pages between if you print two-sided.",
+      "description": "Combine PDFs into one document in any order.",
       "group": "PDF",
       "category": "pdf",
       "categories": [
@@ -2241,7 +2241,7 @@
     {
       "id": "pdf-split",
       "title": "Split PDF",
-      "description": "Save every page, every few pages, chosen ranges, chapters or parts under a size as new PDFs.",
+      "description": "Split by pages, ranges, chapters or file size into new PDFs.",
       "group": "PDF",
       "category": "pdf",
       "categories": [
@@ -3481,7 +3481,7 @@
     {
       "id": "file-compare",
       "title": "Compare files",
-      "description": "See whether two files are identical, and what changed in text, documents or PDFs.",
+      "description": "See if two files match, and what changed in text, documents or PDFs.",
       "group": "Utilities",
       "category": "utilities",
       "categories": [
@@ -3502,7 +3502,7 @@
     {
       "id": "batch-rename",
       "title": "Rename files",
-      "description": "Rename many files with a pattern, numbers, dates and find and replace, with a preview first.",
+      "description": "Rename many files with a pattern or find and replace. Preview first.",
       "group": "Utilities",
       "category": "utilities",
       "categories": [

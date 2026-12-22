@@ -85,7 +85,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
         (
             "adjust",
             "Adjust colours",
-            "Change brightness, contrast, colour and warmth, or apply a ready-made style.",
+            "Change brightness, contrast and warmth, or apply a ready-made style.",
             "Edit",
             "adjust",
             "photo editor grayscale exposure contrast saturation colour color white balance warmth tint vibrance highlights shadows sepia black and white filter",
@@ -189,7 +189,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
         (
             "pdf-merge",
             "Merge PDFs",
-            "Combine PDFs into one document in any order, with blank pages between if you print two-sided.",
+            "Combine PDFs into one document in any order.",
             "PDF",
             "pdf-merge",
             "pdf merge combine join append documents blank page double sided",
@@ -197,7 +197,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
         (
             "pdf-split",
             "Split PDF",
-            "Save every page, every few pages, chosen ranges, chapters or parts under a size as new PDFs.",
+            "Split by pages, ranges, chapters or file size into new PDFs.",
             "PDF",
             "pdf-split",
             "pdf split separate divide break pages ranges chapters size limit email",
@@ -637,7 +637,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
         (
             "file-compare",
             "Compare files",
-            "See whether two files are identical, and what changed in text, documents or PDFs.",
+            "See if two files match, and what changed in text, documents or PDFs.",
             "Utilities",
             "compare",
             "compare diff difference identical same changed two files text side by side changes word docx pdf versions",
@@ -645,7 +645,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
         (
             "batch-rename",
             "Rename files",
-            "Rename many files with a pattern, numbers, dates and find and replace, with a preview first.",
+            "Rename many files with a pattern or find and replace. Preview first.",
             "Utilities",
             "rename",
             "rename batch bulk names numbering sequence prefix suffix replace lowercase spaces dashes underscore sort date",
