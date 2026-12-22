@@ -2,9 +2,8 @@
   /*
    * The one tool-workspace layout. Every tool family composes it:
    *
-   *   header   tool identity and tool-level actions
+   *   top      tool identity on the left, the file tray beside it (one row when it fits)
    *   notices  errors and set-aside files (optional)
-   *   tray     collapsible file tray
    *   stage    preview / editor surface (optional; tools without one centre the settings)
    *   settings contextual settings, or the result after a run
    *   footer   persistent output summary and primary action
@@ -56,9 +55,11 @@
 {/snippet}
 
 <div class="tw" class:solo={!showStage && !body} class:custom={!!body} class:drawer-open={drawer} class:settings-hidden={hidden && showStage} class:hovering>
-  {@render header()}
+  <div class="tw-top" class:with-files={!!tray}>
+    {@render header()}
+    {#if tray}{@render tray()}{/if}
+  </div>
   {#if notices}<div class="tw-notices">{@render notices()}</div>{/if}
-  {#if tray}{@render tray()}{/if}
   <div class="tw-body" class:custom={!!body}>
     {#if body}
       {@render body()}

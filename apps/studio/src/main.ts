@@ -19,4 +19,5 @@ import './ui/settings.css';
 import './ui/interiors.css';
 import './ui/studio.css';
 import './ui/identity.css';
+import './ui/frame.css';
 mount(App, { target: document.getElementById('app')! });

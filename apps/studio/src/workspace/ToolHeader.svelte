@@ -5,7 +5,7 @@
   let { icon, title, description, actions }: { icon: string; title: string; description: string; actions?: Snippet } = $props();
 </script>
 
-<header class="tw-header">
+<header class="tw-header" title={description}>
   <span class="tw-header-icon"><OperationIcon kind={icon} size={40} /></span>
   <div class="tw-header-text">
     <h1 tabindex="-1">{title}</h1>

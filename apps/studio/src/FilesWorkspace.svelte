@@ -1598,12 +1598,6 @@
               {/each}
             </ul>
             {#if managerItems.length > 24}<p class="ov-more">And {managerItems.length - 24} more.</p>{/if}
-            <ol class="ov-steps" aria-label="How this works">
-              <li><b>1</b><span><strong>Choose</strong><small>{managerItems.length === 1 ? "One file is ready" : `${managerItems.length} files are ready`}</small></span></li>
-              <li><b>2</b><span><strong>Set it up</strong><small>Options are on the right</small></span></li>
-              <li><b>3</b><span><strong>Run on this device</strong><small>Nothing is uploaded</small></span></li>
-              <li><b>4</b><span><strong>Keep your originals</strong><small>Results are saved as new files</small></span></li>
-            </ol>
           </div>
         {/if}
         </PreviewStage>

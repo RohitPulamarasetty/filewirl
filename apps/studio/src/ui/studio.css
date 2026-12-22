@@ -296,12 +296,6 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 .ov-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-md); font-weight: 620; }
 .ov-text small { color: var(--fw-muted); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
 .ov-more { margin: 0; color: var(--fw-muted); font-size: var(--t-sm); }
-.ov-steps { list-style: none; margin: var(--s-4) 0 0; padding: var(--s-5) 0 0; border-top: 1px solid var(--hairline); display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s-4); }
-.ov-steps li { display: flex; gap: var(--s-3); align-items: flex-start; }
-.ov-steps b { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-wash); color: color-mix(in srgb, var(--fw-accent) 60%, var(--fw-ink)); font-size: var(--t-sm); }
-.ov-steps span { display: grid; gap: 2px; }
-.ov-steps strong { font-size: var(--t-md); font-weight: 620; }
-.ov-steps small { color: var(--fw-muted); font-size: var(--t-sm); }
 
 /* A chosen-files summary on a family page wraps instead of pushing past a narrow window */
 .heading > div.selection-bar { flex-wrap: wrap; max-width: 100%; min-width: 0; }

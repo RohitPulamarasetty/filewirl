@@ -80,16 +80,19 @@
   });
   $effect(() => () => dismissKey(runKey));
   const parts = $derived(outputSummary ? outputSummary.split(" · ") : []);
+  // A disabled button with a reason is something still to do; a problem while the button works is a failure.
+  const needs = $derived(!!problem && !busy && primaryDisabled);
   const headline = $derived(count > 0 ? (count === 1 ? "1 file" : `${count} files`) : "Output");
 </script>
 
 {#snippet glyph()}
   {#if busy}<span class="ab-spin" aria-hidden="true"></span>
+  {:else if needs}<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 9.4v4.2M10 6.5v.1"/></svg>
   {:else if problem}<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 6v4.5M10 13.6v.1"/></svg>
   {:else if finished}<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="ring" cx="10" cy="10" r="7.5"/><path class="tick" d="M6.6 10.4l2.4 2.4 4.6-5.2"/></svg>
   {:else}<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5v9m0 0-3.5-3.5M10 12.5l3.5-3.5M4.5 16.5h11"/></svg>{/if}
 {/snippet}
-<div class="tool-action-bar" class:is-busy={busy} class:is-problem={!!problem && !busy} class:is-done={finished} role="group" aria-label="Tool actions">
+<div class="tool-action-bar" class:is-busy={busy} class:is-needs={needs} class:is-problem={!!problem && !busy && !needs} class:is-done={finished} role="group" aria-label="Tool actions">
   <div class="ab-summary" role="status" aria-live="polite">
     <span class="ab-glyph">{@render glyph()}</span>
     <div class="ab-text">

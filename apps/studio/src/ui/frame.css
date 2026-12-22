@@ -1,0 +1,63 @@
+/*
+ * The working frame every tool shares, loaded last.
+ *
+ *   top        tool identity | files            one row, so the work area starts near the top
+ *   stage      preview or editor
+ *   inspector  settings on one even rhythm
+ *   dock       what will be made, what is missing, and the action
+ *
+ * Spacing between settings is owned here by one flex gap. Controls add no
+ * margins of their own inside an inspector.
+ */
+
+/* ── Top row ───────────────────────────────────────────────────────── */
+.tw > .tw-top { grid-row: 1; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.studio .tw-top .tw-header { gap: var(--s-3); padding: 12px var(--pad-x); }
+.studio .tw-top .tw-header h1 { font-size: 18px; font-weight: 680; }
+.studio .tw-top .tw-header-icon { zoom: .84; }
+@media (min-width: 981px) {
+  .studio .tw-top.with-files { grid-template-columns: fit-content(40%) minmax(0, 1fr); }
+  .studio .tw-top.with-files .tw-header { min-height: 60px; padding-block: 8px; padding-right: var(--s-5); align-items: center; }
+  .studio .tw-top.with-files:has(.tw-tray.open) .tw-header { align-items: start; padding-top: 12px; }
+  /* With files in, the description has done its job; it stays for assistive technology and as a tooltip. */
+  .studio .tw-top.with-files .tw-header p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .studio .tw-top.with-files .tw-header h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .studio .tw-top.with-files .tw-tray { box-shadow: inset 1px 0 0 var(--hairline), inset 0 -1px 0 color-mix(in srgb, var(--family) 24%, var(--hairline)); border-bottom: 0; }
+  .studio .tw-top.with-files .tw-tray-bar { min-height: 60px; padding: 6px var(--s-5) 6px var(--s-3); }
+  .studio .tw-top.with-files .tw-tile { width: 36px; height: 36px; border-radius: 10px; }
+  .studio .tw-top.with-files .tw-tray.open .tw-tray-inner { padding-inline: var(--s-4); }
+}
+@media (max-width: 980px) {
+  .studio .tw-top.with-files .tw-header { padding-block: 8px; }
+  .studio .tw-top.with-files .tw-header p { display: none; }
+  .studio .tw-top.with-files .tw-tray-bar { min-height: 52px; padding-block: 5px; }
+}
+
+/* ── Inspector rhythm ──────────────────────────────────────────────── */
+.studio .tw .tw-panel-body > fieldset,
+.studio .tw .tw-form fieldset:not(.edit-group),
+.studio .tw-body.custom > .pdf-settings > fieldset { display: flex; flex-direction: column; align-items: stretch; gap: 18px; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) > fieldset > *:empty { display: none; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) > fieldset > * { margin-block: 0; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .field,
+.studio .tw :is(.tw-panel-body, .pdf-settings) .field.inline { margin-block: 0; padding-block: 0; border: 0; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .edit-group { display: flex; flex-direction: column; gap: 14px; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .edit-group > legend { margin-bottom: 10px; float: left; width: 100%; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) > fieldset > .set-title { margin-top: 6px; margin-bottom: -6px; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) > fieldset > :is(.help, .field-help) { margin-top: -8px; }
+.studio .tw-body.custom > .pdf-settings > fieldset > .field:first-child { padding-top: 0; }
+.studio .tw .tw-panel-body { padding: 18px var(--s-5) var(--s-6); }
+.studio .tw :is(.tw-panel-body, .pdf-settings) :is(.segmented) { width: 100%; box-sizing: border-box; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .segmented label { padding-inline: 8px; font-size: 12.5px; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .toggle-row { min-height: 28px; }
+
+/* ── Dock ──────────────────────────────────────────────────────────── */
+.studio .tw .tool-action-bar { min-height: 64px; padding-block: 10px; }
+.studio .tw .tool-action-bar button { height: 40px; min-height: 40px; }
+.studio .tw .tool-action-bar .ab-glyph { width: 38px; height: 38px; border-radius: 12px; }
+.studio .tw .tool-action-bar.is-needs .ab-detail.action-problem { color: var(--fw-ink); font-weight: 520; }
+.studio .tw .tool-action-bar.is-needs .ab-detail.action-problem + .quiet { display: none; }
+
+/* An empty notices row takes no space. */
+.studio .tw > .tw-notices:not(:has(*)) { display: none; }
+.studio .tw .tw-panel-body .field-control > :is(select, .choice-select, .choice), .studio .tw .tw-panel-body .input-row > :not(span) { width: 100%; max-width: none; }
