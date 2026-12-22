@@ -63,7 +63,8 @@ case "$COMMAND" in
     ID=$(plutil -extract id raw -o - "$WORK/result.json" 2>/dev/null || true)
     if [[ "$STATUS" != Accepted ]]; then
       echo "Apple did not accept $(basename "$TARGET"): $STATUS" >&2
-      [[ -n "$ID" ]] && xcrun notarytool log "$ID" "${AUTH[@]}" >&2 || cat "$WORK/result.json" >&2
+      cat "$WORK/result.json" >&2
+      if [[ -n "$ID" ]]; then xcrun notarytool log "$ID" "${AUTH[@]}" >&2 || true; fi
       exit 1
     fi
     xcrun stapler staple "$TARGET"
@@ -75,8 +76,9 @@ case "$COMMAND" in
       codesign --verify --deep --strict "$TARGET"
       programs "$TARGET" | while IFS= read -r file; do
         info=$(codesign -dvv "$file" 2>&1)
-        grep -q 'flags=.*runtime' <<<"$info" && grep -q '^Authority=Developer ID Application' <<<"$info" && grep -q '^Timestamp=' <<<"$info" ||
-          { echo "Not fully signed: $file" >&2; exit 1; }
+        for wanted in 'flags=.*runtime' '^Authority=Developer ID Application' '^Timestamp='; do
+          if ! grep -q "$wanted" <<<"$info"; then echo "Not fully signed ($wanted): $file" >&2; exit 1; fi
+        done
       done
       xcrun stapler validate "$TARGET"
       spctl --assess --type execute --verbose=2 "$TARGET"

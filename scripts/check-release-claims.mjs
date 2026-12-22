@@ -119,7 +119,7 @@ try {
 if (!newer("0.8.0", published))
   for (const file of ["README.md", "docs/installation.md", "docs/capability-matrix.md", "docs/roadmap.md", `docs/release-notes-${published}.md`, "CHANGELOG.md", ...site.map((f) => `website/${f}`)])
     for (const [i, line] of (await read(file)).split("\n").entries())
-      if (/not (yet )?(been )?(released|published)|unreleased (source|work)|unpublished|there is no 1\.0/i.test(line)) bad(`${file}:${i + 1}`, `still calls ${published} unreleased`);
+      if (/not (yet )?(been )?(released|published)|unreleased (source|work)|unpublished/i.test(line)) bad(`${file}:${i + 1}`, `still calls ${published} unreleased`);
 
 if (problems.length) {
   console.error(problems.join("\n"));

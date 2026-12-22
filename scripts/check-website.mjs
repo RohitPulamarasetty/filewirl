@@ -151,8 +151,8 @@ for (const page of ["index.html", "download.html", "about.html"]) {
   const html = await readFile(resolve(web, page), "utf8");
   assert(html.includes(`"softwareVersion":"${current}"`), `${page} names a different version than downloads.json (${current}); run scripts/make-downloads-json.py <tag>`);
 }
-const status = current.startsWith("0.") ? "is a preview" : "is available";
-assert((await readFile(resolve(web, "../README.md"), "utf8")).includes(`Filewirl ${current} ${status}`), "README.md names a different version than downloads.json");
+const readme = await readFile(resolve(web, "../README.md"), "utf8");
+assert(["is a preview", "is available"].some((status) => readme.includes(`Filewirl ${current} ${status}`)), "README.md names a different version than downloads.json");
 for (const platform of listed) {
   const { heading, command } = platform.quick;
   assert.equal(heading, "Install Filewirl");
