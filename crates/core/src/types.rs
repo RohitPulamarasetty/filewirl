@@ -1047,6 +1047,9 @@ pub enum Error {
 /// but the system didn't refuse anything: the file itself is broken.
 fn io_message(error: &std::io::Error) -> String {
     use std::io::ErrorKind as Kind;
+    if let Some(message) = error.raw_os_error().and_then(system_refusal) {
+        return message.into();
+    }
     match error.kind() {
         Kind::InvalidData | Kind::UnexpectedEof if error.raw_os_error().is_none() => {
             "This file is damaged or incomplete and can't be read."
@@ -1062,6 +1065,39 @@ fn io_message(error: &std::io::Error) -> String {
         _ => return format!("File access failed: {error}"),
     }
     .into()
+}
+/// Refusals with a remedy of their own on this system.
+fn system_refusal(code: i32) -> Option<&'static str> {
+    // macOS answers EPERM, not EACCES, when its privacy settings refuse a folder.
+    #[cfg(target_os = "macos")]
+    if code == libc::EPERM {
+        return Some(
+            "macOS did not allow access to this folder. Allow Filewirl in System Settings, Privacy & Security, Files and Folders, or choose another folder. Your files are unchanged.",
+        );
+    }
+    #[cfg(windows)]
+    match code {
+        // ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+        32 | 33 => {
+            return Some("Another program is using this file. Close it there and try again.");
+        }
+        // ERROR_FILENAME_EXCED_RANGE
+        206 => {
+            return Some(
+                "The file name or folder path is too long for Windows. Use a shorter name or a folder nearer the drive.",
+            );
+        }
+        // ERROR_CLOUD_FILE_*: provider not running, authentication failed, network
+        // unavailable, unsuccessful, request aborted, provider terminated, timeout
+        362 | 386 | 388 | 389 | 393 | 404 | 426 => {
+            return Some(
+                "This file is stored online and could not be fetched. Open OneDrive (or the app that syncs it), choose Always keep on this device, and try again.",
+            );
+        }
+        _ => {}
+    }
+    let _ = code;
+    None
 }
 /// Decoder internals ("failed to fill whole buffer") mean nothing to someone
 /// holding a broken picture.
@@ -1111,5 +1147,37 @@ impl From<image::ImageError> for Error {
         } else {
             Self::Codec(error)
         }
+    }
+}
+
+#[cfg(test)]
+mod access_messages {
+    use super::Error;
+    fn said(code: i32) -> String {
+        Error::from(std::io::Error::from_raw_os_error(code)).to_string()
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_privacy_refusal_names_the_setting_and_a_file_permission_does_not() {
+        assert!(said(libc::EPERM).contains("Files and Folders"));
+        assert!(said(libc::EACCES).starts_with("Access was refused."));
+    }
+    #[cfg(windows)]
+    #[test]
+    fn locked_long_and_online_only_files_each_have_a_remedy() {
+        assert!(said(32).contains("Another program"));
+        assert!(said(33).contains("Another program"));
+        assert!(said(206).contains("too long"));
+        assert!(said(362).contains("OneDrive"));
+        assert!(said(388).contains("OneDrive"));
+        assert!(said(5).starts_with("Access was refused."));
+        // Thread-mode codes sit among the cloud ones and are not about files.
+        assert!(!said(400).contains("OneDrive"));
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn a_refused_folder_says_so() {
+        assert!(said(libc::EACCES).starts_with("Access was refused."));
+        assert!(said(libc::EROFS).contains("can only be read"));
     }
 }
