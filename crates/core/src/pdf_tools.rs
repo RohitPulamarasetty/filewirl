@@ -737,6 +737,161 @@ fn remap(
     Ok(())
 }
 
+/// Drops the pictures and drawings a page lists but never draws. Many PDFs
+/// share one list between all pages, so without this an extracted page would
+/// carry the pictures of the pages left out. When anything that could name one
+/// can't be read with certainty, the whole list stays.
+fn drop_unused_drawings(doc: &Document, page: &mut Dictionary) {
+    let Some(resources) = page
+        .get(b"Resources")
+        .and_then(|r| doc.dereference(r))
+        .and_then(|(_, r)| r.as_dict())
+        .ok()
+        .cloned()
+    else {
+        return;
+    };
+    let Some(drawings) = resources
+        .get(b"XObject")
+        .and_then(|x| doc.dereference(x))
+        .and_then(|(_, x)| x.as_dict())
+        .ok()
+    else {
+        return;
+    };
+    let Some(content) = content_naming_drawings(doc, page, &resources, drawings) else {
+        return;
+    };
+    let used = names(&content);
+    let mut kept = drawings.clone();
+    for (name, _) in drawings.iter() {
+        // Names with other characters can only be written escaped.
+        let plain = name
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.+*".contains(b));
+        if plain && !used.contains(name.as_slice()) {
+            kept.remove(name);
+        }
+    }
+    if kept.len() < drawings.len() {
+        let mut resources = resources;
+        resources.set("XObject", kept);
+        page.set("Resources", resources);
+    }
+}
+
+/// Every `/Name` in page content.
+fn names(content: &[u8]) -> HashSet<&[u8]> {
+    content
+        .split(|b| b.is_ascii_whitespace() || b"\0()<>[]{}%".contains(b))
+        .flat_map(|word| word.split(|&b| b == b'/').skip(1))
+        .collect()
+}
+
+/// Everything that can draw from a page's own list: its content, and any
+/// drawing, annotation or glyph that has no list of its own.
+fn content_naming_drawings(
+    doc: &Document,
+    page: &Dictionary,
+    resources: &Dictionary,
+    drawings: &Dictionary,
+) -> Option<Vec<u8>> {
+    let mut text = Vec::new();
+    let read = |object: &Object| -> Option<Vec<u8>> {
+        let stream = doc.dereference(object).ok()?.1.as_stream().ok()?;
+        let mut bytes = if stream.dict.has(b"Filter") {
+            stream.decompressed_content_with_limit(64 << 20).ok()?
+        } else {
+            stream.content.clone()
+        };
+        bytes.push(b'\n');
+        Some(bytes)
+    };
+    if let Ok(contents) = page.get(b"Contents") {
+        match doc.dereference(contents).ok()?.1 {
+            Object::Array(parts) => {
+                for part in parts {
+                    text.extend(read(part)?);
+                }
+            }
+            Object::Null => {}
+            _ => text.extend(read(contents)?),
+        }
+    }
+    let bare = |object: &Object| {
+        doc.dereference(object)
+            .ok()
+            .and_then(|(_, o)| o.as_stream().ok())
+            .is_some_and(|s| !s.dict.has(b"Resources"))
+    };
+    let is_form = |object: &Object| {
+        doc.dereference(object)
+            .ok()
+            .and_then(|(_, o)| o.as_stream().ok())
+            .is_some_and(|s| {
+                s.dict.get(b"Subtype").and_then(Object::as_name).ok() == Some(&b"Form"[..])
+            })
+    };
+    let dict = |object: &Object| -> Option<Dictionary> {
+        doc.dereference(object).ok()?.1.as_dict().ok().cloned()
+    };
+    let annotations = page
+        .get(b"Annots")
+        .and_then(|a| doc.dereference(a))
+        .and_then(|(_, a)| a.as_array())
+        .cloned()
+        .unwrap_or_default();
+    for annotation in &annotations {
+        let Some(looks) = dict(annotation).and_then(|a| dict(a.get(b"AP").ok()?)) else {
+            continue;
+        };
+        for (_, look) in looks.iter() {
+            if bare(look) {
+                text.extend(read(look)?);
+            } else if let Some(states) = dict(look) {
+                for (_, state) in states.iter().filter(|(_, s)| bare(s)) {
+                    text.extend(read(state)?);
+                }
+            }
+        }
+    }
+    let fonts = resources.get(b"Font").ok().and_then(dict);
+    for (_, font) in fonts.iter().flat_map(|f| f.iter()) {
+        let Some(font) = dict(font) else { continue };
+        if font.get(b"Subtype").and_then(Object::as_name).ok() == Some(&b"Type3"[..])
+            && !font.has(b"Resources")
+        {
+            let glyphs = font.get(b"CharProcs").ok().and_then(dict)?;
+            for (_, glyph) in glyphs.iter() {
+                text.extend(read(glyph)?);
+            }
+        }
+    }
+    // Forms with no list of their own draw from this one, once they are drawn.
+    let mut waiting: Vec<_> = drawings
+        .iter()
+        .filter(|(_, drawing)| is_form(drawing) && bare(drawing))
+        .collect();
+    loop {
+        let used = names(&text);
+        let (drawn, rest): (Vec<_>, Vec<_>) = waiting
+            .into_iter()
+            .partition(|(name, _)| used.contains(name.as_slice()));
+        if drawn.is_empty() {
+            break;
+        }
+        for (_, form) in drawn {
+            text.extend(read(form)?);
+        }
+        waiting = rest;
+    }
+    // Names may be written with #xx escapes; then any of them could be meant.
+    if names(&text).iter().any(|name| name.contains(&b'#')) {
+        return None;
+    }
+    Some(text)
+}
+
 /// Page index to output page, and every copied object's new id.
 type Imported = (HashMap<usize, ObjectId>, HashMap<ObjectId, ObjectId>);
 
@@ -759,7 +914,9 @@ fn import_pages(
         let id = source.pages[index];
         let new = *map.entry(id).or_insert_with(|| dest.new_object_id());
         if let std::collections::hash_map::Entry::Vacant(slot) = pages.entry(id) {
-            slot.insert(Object::Dictionary(page_dict(doc, id)?));
+            let mut page = page_dict(doc, id)?;
+            drop_unused_drawings(doc, &mut page);
+            slot.insert(Object::Dictionary(page));
             stack.push(id);
         }
         result.insert(index, new);
@@ -1903,6 +2060,102 @@ mod tests {
         let mut bytes = Vec::new();
         doc.save_to(&mut bytes).unwrap();
         bytes
+    }
+
+    /// Pages sharing one list of drawings, as many programs write them. Page 1
+    /// draws a picture, page 2 a form with no list of its own that draws
+    /// another, page 3 nothing.
+    fn shared_list(first: &[u8]) -> Vec<u8> {
+        let mut doc = Document::load_mem(&picture_pdf(20)).unwrap();
+        let page = *doc.get_pages().values().next().unwrap();
+        let list = doc.get_dictionary(page).unwrap().get(b"Resources").unwrap();
+        let picture = list
+            .as_dict()
+            .unwrap()
+            .get(b"XObject")
+            .unwrap()
+            .as_dict()
+            .unwrap()
+            .get(b"Im1")
+            .unwrap()
+            .clone();
+        let copy = doc.dereference(&picture).unwrap().1.clone();
+        let second = doc.add_object(copy);
+        let form = doc.add_object(Stream::new(
+            dictionary! { "Type" => "XObject", "Subtype" => "Form",
+            "BBox" => vec![0.into(), 0.into(), 1.into(), 1.into()] },
+            b"/Im1x Do".to_vec(),
+        ));
+        let shared = doc.add_object(dictionary! { "XObject" => dictionary! {
+        "Im1" => picture, "Im1x" => second, "Fm1" => form } });
+        let root = doc.get_dictionary(page).unwrap().get(b"Parent").unwrap();
+        let root = root.as_reference().unwrap();
+        let mut kids = Vec::new();
+        for content in [first, b"q /Fm1 Do Q", b"q Q"] {
+            let content = doc.add_object(Stream::new(dictionary! {}, content.to_vec()));
+            kids.push(Object::Reference(doc.add_object(dictionary! {
+                "Type" => "Page", "Parent" => root, "Contents" => content,
+                "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+                "Resources" => shared,
+            })));
+        }
+        let node = doc.get_object_mut(root).unwrap().as_dict_mut().unwrap();
+        node.set("Kids", kids);
+        node.set("Count", 3);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        bytes
+    }
+
+    fn drawings(part: &Path) -> Vec<String> {
+        let doc = Document::load(part).unwrap();
+        let page = *doc.get_pages().values().next().unwrap();
+        let list = page_dict(&doc, page).unwrap();
+        let list = doc.dereference(list.get(b"Resources").unwrap()).unwrap().1;
+        let list = list.as_dict().unwrap().get(b"XObject").unwrap();
+        let mut names: Vec<String> = doc
+            .dereference(list)
+            .unwrap()
+            .1
+            .as_dict()
+            .unwrap()
+            .iter()
+            .map(|(name, _)| String::from_utf8_lossy(name).into_owned())
+            .collect();
+        names.sort();
+        let stored = doc.objects.values().filter(|o| {
+            o.as_stream()
+                .is_ok_and(|s| s.dict.has(b"Subtype") && s.dict.has(b"Type"))
+        });
+        assert_eq!(stored.count(), names.len(), "unlisted drawings were kept");
+        names
+    }
+
+    #[test]
+    fn separated_pages_leave_other_pages_pictures_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        for (first, wanted) in [
+            (&b"q /Im1 Do Q"[..], [&["Im1"][..], &["Fm1", "Im1x"], &[]]),
+            // An escaped name can't be matched safely: that page keeps the list.
+            (
+                b"q /Im#31 Do Q",
+                [&["Fm1", "Im1", "Im1x"], &["Fm1", "Im1x"], &[]],
+            ),
+        ] {
+            let input = write(dir.path(), "shared.pdf", &shared_list(first));
+            let out = tempfile::tempdir().unwrap();
+            let mut request = request(PdfToolOperation::PdfSplit, vec![input]);
+            request.split = Some(PdfSplit::EveryPage);
+            request.output_dir = Some(out.path().to_owned());
+            let done = edit_pdfs(&request, &Cancellation::default(), &quiet).unwrap();
+            let mut parts: Vec<_> = fs::read_dir(&done.output)
+                .unwrap()
+                .map(|f| f.unwrap().path())
+                .collect();
+            parts.sort();
+            let found: Vec<_> = parts.iter().map(|p| drawings(p)).collect();
+            assert_eq!(found, wanted);
+        }
     }
 
     fn text_of(doc: &Document, page: ObjectId) -> String {
