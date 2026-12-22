@@ -235,8 +235,14 @@ class WebView2Window(Window):
     def switch_to_window_with(self, text):
         for page in self.browser.contexts[0].pages:
             self.page = page
-            if text in (self.js("return document.body.innerText") or ""):
-                return True
+            try:
+                if text in (self.js("return document.body.innerText") or ""):
+                    return True
+            except RuntimeError as problem:
+                # The Wirl menu can close between being listed and being read. If the
+                # app itself is gone, no window is ever found and the caller says so.
+                if "has been closed" not in str(problem):
+                    raise
         return False
 
     def shot(self, name):
@@ -370,8 +376,8 @@ def job(tool, names, expect_suffix, name=None, prepare=None, verify=None):
                 raise RuntimeError(f"{name} was changed")
         if any(n.startswith(".filewirl") for n in listing(folder)):
             raise RuntimeError("a temporary file was left behind")
-        if window.errors():
-            raise RuntimeError("script errors during the job")
+        if errors := window.errors():
+            raise RuntimeError(f"script errors during the job: {errors}")
 
     check(name or f"job-{tool}", work, ["--open", tool, *(folder / n for n in names)])
 
@@ -531,8 +537,8 @@ def wirl_handoff():
                     .some(e => [...e.children].some(c => c.offsetParent) && e.textContent.includes('Quarterly report.pdf'))""")
             if set(folder.iterdir()) != set(originals) or any(path.read_bytes() != body for path, body in originals.items()):
                 raise RuntimeError("opening a tool wrote or modified files")
-            if window.errors():
-                raise RuntimeError("script errors during the handoff")
+            if errors := window.errors():
+                raise RuntimeError(f"script errors during the handoff: {errors}")
 
         check("wirl-pdf-category", lambda window: work(window, False), ["--wirl", report])
         check("wirl-mixed-category", lambda window: work(window, True), ["--wirl", report, photo])
