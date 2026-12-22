@@ -283,7 +283,7 @@
       {@render animationStage()}
     {/snippet}
     {#snippet wsFooter()}
-  <ToolActionBar primaryLabel="Save selected frame as PNG" primaryDisabled={!valid} {busy} count={1} outputSummary={`Frame ${frame} of ${selected!.info.frames.length} · PNG`} {status} problem={error} problemRole="alert" secondaryLabel="Preview selected frame" secondaryDisabled={!valid} onsecondary={() => { previewRun = showFrame(); }} tertiaryLabel="Save all frames as PNG" ontertiary={() => { void saveAll(); }} onprimary={() => { void save(); }} oncancel={() => { void cancel(); }} cancelAriaLabel="Cancel operation" />
+  <ToolActionBar failure={error} primaryLabel="Save selected frame as PNG" primaryDisabled={!valid} {busy} count={1} outputSummary={`Frame ${frame} of ${selected!.info.frames.length} · PNG`} {status} problem={error} problemRole="alert" secondaryLabel="Preview selected frame" secondaryDisabled={!valid} onsecondary={() => { previewRun = showFrame(); }} tertiaryLabel="Save all frames as PNG" ontertiary={() => { void saveAll(); }} onprimary={() => { void save(); }} oncancel={() => { void cancel(); }} cancelAriaLabel="Cancel operation" />
     {/snippet}
   </ToolWorkspace>
 {/if}

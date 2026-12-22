@@ -1001,5 +1001,5 @@
   {/if}
 </section>
 <div class="pdf-action-area">
-  <ToolActionBar primaryLabel={runLabel} primaryDisabled={!!problem || !info || info.xfa === "only"} {busy} count={1} outputSummary={saved?.name ?? ""} {status} {problem} progress={completed} progressMax={busy && total > 1 ? total : 0} progressLabel="Pages processed" onprimary={save} oncancel={cancel} />
+  <ToolActionBar failure={error} primaryLabel={runLabel} primaryDisabled={!!problem || !info || info.xfa === "only"} {busy} count={1} outputSummary={saved?.name ?? ""} {status} {problem} progress={completed} progressMax={busy && total > 1 ? total : 0} progressLabel="Pages processed" onprimary={save} oncancel={cancel} />
 </div>

@@ -12,6 +12,7 @@
     progressMax = 0,
     progressLabel = "",
     partialNote = "",
+    failure = "",
     secondaryLabel = "",
     secondaryDisabled = false,
     tertiaryLabel = "",
@@ -36,6 +37,8 @@
     progressLabel?: string;
     /** Set by a tool whose finished run had files that failed: shown as a partial result, not a success. */
     partialNote?: string;
+    /** Why the last run failed, when the tool shows the message itself. The bar must not call that run done. */
+    failure?: string;
     secondaryLabel?: string;
     secondaryDisabled?: boolean;
     tertiaryLabel?: string;
@@ -52,13 +55,14 @@
   import { untrack } from "svelte";
   import { notify, dismissKey } from "./toast.svelte";
   let finished = $state(false);
+  const stopped = $derived([problem, failure, status].some((text) => /\b(stopped|stopping|cancell?ed)\b/i.test(text)));
   let wasBusy = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     if (busy) { wasBusy = true; finished = false; clearTimeout(timer); }
     else if (wasBusy) {
       wasBusy = false;
-      if (!untrack(() => problem)) { finished = true; timer = setTimeout(() => (finished = false), 1800); }
+      if (!untrack(() => problem || failure || stopped)) { finished = true; timer = setTimeout(() => (finished = false), 1800); }
     }
     return () => clearTimeout(timer);
   });
@@ -76,8 +80,9 @@
       else notify("processing", "Working on " + what, undefined, runKey, progressMax > 0 ? { progress: { value: progress, max: progressMax } } : {});
     } else if (toasted) {
       toasted = false;
-      if (problem && /^(cancel|stopped)/i.test(problem)) dismissKey(runKey); // a choice, not a failure: the dock says it
-      else if (problem) notify("error", "That didn’t finish", problem, runKey, primaryDisabled ? {} : { actions: [{ label: "Try again", run: onprimary }] });
+      if (stopped) dismissKey(runKey); // a choice, not a failure: the dock says it
+      else if (failure && !problem && onScreen()) dismissKey(runKey); // the tool's own message is in view
+      else if (problem || failure) notify("error", "That didn’t finish", problem || failure, runKey, primaryDisabled ? {} : { actions: [{ label: "Try again", run: onprimary }] });
       else if (partialNote) notify("partial", "Finished with some problems", partialNote, runKey, primaryDisabled ? {} : { actions: [{ label: "Run again", run: onprimary }] });
       else if (onScreen()) dismissKey(runKey);
       else notify("success", "Finished " + what, undefined, runKey);

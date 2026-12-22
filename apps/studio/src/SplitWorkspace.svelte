@@ -265,7 +265,7 @@
     </section>
     {/snippet}
     {#snippet wsFooter()}
-  <ToolActionBar primaryLabel={plan ? `Split into ${plan.tiles.length} tiles` : "Split image"} primaryDisabled={!ready} {busy} count={1} outputSummary={`${format.toUpperCase()} · ${saveTo === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Check the column, row, tile size and folder name values." : error} progress={completed} progressMax={total} progressLabel="Tiles saved" onprimary={split} oncancel={cancel} />
+  <ToolActionBar failure={error} primaryLabel={plan ? `Split into ${plan.tiles.length} tiles` : "Split image"} primaryDisabled={!ready} {busy} count={1} outputSummary={`${format.toUpperCase()} · ${saveTo === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Check the column, row, tile size and folder name values." : error} progress={completed} progressMax={total} progressLabel="Tiles saved" onprimary={split} oncancel={cancel} />
     {/snippet}
   </ToolWorkspace>
 {/if}

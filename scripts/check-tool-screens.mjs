@@ -75,6 +75,13 @@ let browser;
 function measure() {
   const found = [];
   if (document.documentElement.scrollWidth > innerWidth + 1) found.push(`page scrolls sideways by ${document.documentElement.scrollWidth - innerWidth}px`);
+  // Settings scroll down only. A sideways bar means something in them is too wide.
+  for (const el of document.querySelectorAll(".tw-panel-body, .pdf-settings"))
+    if (el.clientWidth && el.scrollWidth > el.clientWidth + 1) {
+      const edge = el.getBoundingClientRect().left + el.clientLeft + el.clientWidth;
+      const wide = [...el.querySelectorAll("*")].find((c) => c.getBoundingClientRect().right > edge + 1);
+      found.push(`settings scroll sideways by ${el.scrollWidth - el.clientWidth}px (${wide?.tagName.toLowerCase()}.${wide?.className})`);
+    }
   const shown = (el) => {
     const r = el.getBoundingClientRect();
     return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== "hidden" && !el.closest(".sr-only, [inert], dialog:not([open])");
@@ -251,6 +258,7 @@ try {
               const message = page.getByRole("alert").filter({ hasText: "The disk is full" }).first();
               const seen = await message.evaluate((el) => { const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return el.contains(top); }, null, { timeout: 2000 }).catch(() => false);
               if (!seen) problems.push(`${where}: the failure message is not in view after running`);
+              if (await page.locator(".tool-action-bar .is-done").count()) problems.push(`${where}: a failed run is shown as done`);
             }
             await check(state, mode !== "hang" || sizeName === "normal");
             if (mode !== "hang") {

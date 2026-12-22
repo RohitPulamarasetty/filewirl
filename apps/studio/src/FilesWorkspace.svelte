@@ -1567,7 +1567,7 @@
         </SettingsPanel>
       {/snippet}
       {#snippet wsFooter()}
-        <ToolActionBar primaryLabel="Choose a folder and save" primaryDisabled={!qrText.trim()} {busy} count={qrText.trim() ? 1 : 0} outputSummary={to ? formatLabel(to) : ""} status={qrText.trim() ? status : "Type something to turn into a code."} problem="" onprimary={saveTypedQr} oncancel={cancel} />
+        <ToolActionBar failure={error} primaryLabel="Choose a folder and save" primaryDisabled={!qrText.trim()} {busy} count={qrText.trim() ? 1 : 0} outputSummary={to ? formatLabel(to) : ""} status={qrText.trim() ? status : "Type something to turn into a code."} problem="" onprimary={saveTypedQr} oncancel={cancel} />
       {/snippet}
     </ToolWorkspace>
   {:else if !files.length}
@@ -2185,7 +2185,7 @@
         </SettingsPanel>
       {/snippet}
       {#snippet wsFooter()}
-      <ToolActionBar primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={files.length} outputSummary={to ? formatLabel(to) : ""} {status} problem={files.length ? problem : ""} progress={completed} progressMax={busy && total > 1 ? total : 0} progressLabel={stage === "encoding" && previewKinds.includes(tool) && total === 1000 ? `${Math.floor(completed / 10)}%` : ""} onprimary={confirmRun} oncancel={cancel} />
+      <ToolActionBar failure={error} primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={files.length} outputSummary={to ? formatLabel(to) : ""} {status} problem={files.length ? problem : ""} progress={completed} progressMax={busy && total > 1 ? total : 0} progressLabel={stage === "encoding" && previewKinds.includes(tool) && total === 1000 ? `${Math.floor(completed / 10)}%` : ""} onprimary={confirmRun} oncancel={cancel} />
       {/snippet}
     </ToolWorkspace>
   {/if}

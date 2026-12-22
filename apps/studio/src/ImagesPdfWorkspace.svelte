@@ -146,7 +146,7 @@
     </section>
     {/snippet}
     {#snippet wsFooter()}
-  <ToolActionBar primaryLabel={separate ? "Create individual PDFs" : "Create PDF"} primaryDisabled={!valid} {busy} count={ordered.length} outputSummary={`${separate ? "Individual PDFs" : "One PDF"} · ${mode === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Enter valid page dimensions, spacing and quality values." : layoutError || error} progress={completed} progressMax={total} progressLabel="Images prepared" onprimary={make} oncancel={cancel} cancelAriaLabel="Cancel operation" />
+  <ToolActionBar failure={error} primaryLabel={separate ? "Create individual PDFs" : "Create PDF"} primaryDisabled={!valid} {busy} count={ordered.length} outputSummary={`${separate ? "Individual PDFs" : "One PDF"} · ${mode === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Enter valid page dimensions, spacing and quality values." : layoutError || error} progress={completed} progressMax={total} progressLabel="Images prepared" onprimary={make} oncancel={cancel} cancelAriaLabel="Cancel operation" />
     {/snippet}
   </ToolWorkspace>
 {/if}

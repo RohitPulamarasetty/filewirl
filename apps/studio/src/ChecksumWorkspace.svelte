@@ -195,7 +195,7 @@
 </section>
     {/snippet}
     {#snippet wsFooter()}
-  <ToolActionBar primaryLabel="Calculate SHA-256" primaryDisabled={!files.length || choosing} {busy} count={files.length} outputSummary="SHA-256 · No file changes" {status} problem={error} progress={percent} progressMax={100} progressLabel="Checksum progress" onprimary={run} oncancel={cancel} />
+  <ToolActionBar failure={error} primaryLabel="Calculate SHA-256" primaryDisabled={!files.length || choosing} {busy} count={files.length} outputSummary="SHA-256 · No file changes" {status} problem={error} progress={percent} progressMax={100} progressLabel="Checksum progress" onprimary={run} oncancel={cancel} />
     {/snippet}
   </ToolWorkspace>
 {/if}
@@ -220,7 +220,7 @@
   :global(:root[data-theme="light"]) .ck-file.bad .ck-state { color: color-mix(in srgb, var(--fw-danger) 78%, #000); }
   .ck-compare { display: grid; gap: var(--s-3); }
   .ck-compare label { font-size: var(--t-sm); font-weight: 600; }
-  .ck-compare input { font-family: var(--font-mono); font-size: var(--t-xs); }
+  .ck-compare input { width: 100%; box-sizing: border-box; min-height: 38px; padding: 0 12px; border: 1px solid var(--field-line); border-radius: var(--r-sm); background: var(--field); color: var(--fw-ink); font-family: var(--font-mono); font-size: var(--t-xs); }
   .ck-help { margin: 0; color: var(--fw-muted); font-size: var(--t-xs); line-height: 1.5; }
   .ck-compare button { justify-self: start; }
   .ck-result { margin: 0; min-height: 1.4em; font-size: var(--t-sm); font-weight: 560; color: var(--fw-muted); }
