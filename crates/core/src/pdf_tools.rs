@@ -56,6 +56,23 @@ pub enum PdfSplit {
     Ranges {
         ranges: Vec<[u32; 2]>,
     },
+    /// One file per top-level bookmark, named after it.
+    Bookmarks,
+    /// As many whole pages per file as stay under this size.
+    MaxSize {
+        bytes: u64,
+    },
+}
+
+/// An empty page added while organising.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PdfBlankPage {
+    /// 0-based position in the finished document.
+    pub at: u32,
+    /// Points, 36 to 14400.
+    pub width: f32,
+    pub height: f32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -196,6 +213,9 @@ pub struct PdfToolRequest {
     pub inputs: Vec<PathBuf>,
     #[serde(default)]
     pub pages: Vec<PdfPageRun>,
+    /// Empty pages to add, in the order they appear.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blanks: Vec<PdfBlankPage>,
     #[serde(default)]
     pub split: Option<PdfSplit>,
     #[serde(default)]
@@ -218,6 +238,7 @@ impl PdfToolRequest {
             operation,
             inputs,
             pages: Vec::new(),
+            blanks: Vec::new(),
             split: None,
             options: PdfWriteOptions::default(),
             output_dir: None,
@@ -260,6 +281,9 @@ pub struct PdfDocumentInfo {
     pub labels: Vec<Option<String>>,
     /// Visible `[width, height, rotate]` per page, in points before rotation.
     pub sizes: Vec<(f32, f32, u16)>,
+    /// Title and first page of each part a split by bookmarks makes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chapters: Vec<(String, u32)>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PdfInspection {
@@ -547,6 +571,10 @@ fn describe(source: &Source) -> PdfDocumentInfo {
             .any(|&id| doc.get_dictionary(id).is_ok_and(|page| page.has(b"Annots"))),
         labels: pdf_page_labels::display(doc, source.pages.len()),
         sizes,
+        chapters: crate::pdf_carry::chapters(doc, &source.pages)
+            .into_iter()
+            .map(|(title, page)| (title, page as u32 + 1))
+            .collect(),
     }
 }
 
@@ -1049,6 +1077,62 @@ fn rearrange(
     Ok(doc)
 }
 
+fn validate_blanks(blanks: &[PdfBlankPage], pages: usize) -> Result<(), Error> {
+    if pages + blanks.len() > MAX_PDF_PAGES {
+        return Err(Error::InvalidOptions(format!(
+            "A PDF can have up to {MAX_PDF_PAGES} pages."
+        )));
+    }
+    let sized = |v: f32| (36.0..=14_400.0).contains(&v);
+    if blanks.iter().any(|b| !sized(b.width) || !sized(b.height)) {
+        return Err(options_error("A blank page must be 36 to 14400 points."));
+    }
+    // In order, each no further than the end of the pages placed before it.
+    let placed = blanks
+        .iter()
+        .enumerate()
+        .all(|(i, b)| b.at as usize <= pages + i && (i == 0 || blanks[i - 1].at < b.at));
+    if !placed {
+        return Err(options_error("A blank page is out of place."));
+    }
+    Ok(())
+}
+
+/// Adds empty pages to a document whose page tree is one flat list.
+fn insert_blanks(doc: &mut Document, blanks: &[PdfBlankPage]) -> Result<(), Error> {
+    let root = doc
+        .catalog()
+        .and_then(|c| c.get(b"Pages"))
+        .and_then(Object::as_reference)
+        .map_err(|_| Error::InvalidOutput)?;
+    let ids: Vec<ObjectId> = blanks
+        .iter()
+        .map(|b| {
+            doc.add_object(dictionary! {
+                "Type" => "Page",
+                "Parent" => root,
+                "Resources" => Dictionary::new(),
+                "MediaBox" => vec![0.into(), 0.into(), b.width.into(), b.height.into()],
+            })
+        })
+        .collect();
+    let node = doc
+        .get_object_mut(root)
+        .and_then(Object::as_dict_mut)
+        .map_err(|_| Error::InvalidOutput)?;
+    let mut kids = node
+        .get(b"Kids")
+        .and_then(Object::as_array)
+        .map_err(|_| Error::InvalidOutput)?
+        .clone();
+    for (blank, id) in blanks.iter().zip(ids) {
+        kids.insert(blank.at as usize, Object::Reference(id));
+    }
+    node.set("Count", kids.len() as i64);
+    node.set("Kids", kids);
+    Ok(())
+}
+
 /// Total size of the sources that contribute pages.
 fn used_bytes(sources: &[Source], picks: &[Pick]) -> u64 {
     let used: BTreeSet<usize> = picks.iter().map(|p| p.0).collect();
@@ -1296,6 +1380,9 @@ pub(crate) fn split_parts(split: &PdfSplit, count: usize) -> Result<Vec<(usize, 
                 })
                 .collect::<Result<_, _>>()?
         }
+        PdfSplit::Bookmarks | PdfSplit::MaxSize { .. } => {
+            return Err(options_error("Choose pages by number here."));
+        }
     };
     if parts.len() > MAX_SPLIT_PARTS {
         return Err(Error::InvalidOptions(format!(
@@ -1354,6 +1441,7 @@ fn organize(
 ) -> Result<PdfToolCompleted, Error> {
     let sources = load_all(request, cancel, progress)?;
     let picks = expand_runs(&request.pages, &sources)?;
+    validate_blanks(&request.blanks, picks.len())?;
     let first = &sources[picks[0].0].path;
     let directory = output_directory(request, first)?;
     let merged = picks.iter().any(|p| p.0 != picks[0].0);
@@ -1374,7 +1462,7 @@ fn organize(
         .iter()
         .map(|source| pdf_page_labels::Labels::read(&source.doc, source.pages.len()))
         .collect();
-    let (doc, notes) = if is_whole_document(&sources, &picks) {
+    let (mut doc, mut notes) = if is_whole_document(&sources, &picks) {
         let mut doc = rearrange(&sources[picks[0].0], &picks, &request.options)?;
         let mut notes = Vec::new();
         if picks
@@ -1389,18 +1477,32 @@ fn organize(
     } else {
         assemble(&sources, &labels, &picks, &request.options, cancel)?
     };
+    let mut sizes = expected(&sources, &picks)?;
+    if !request.blanks.is_empty() {
+        insert_blanks(&mut doc, &request.blanks)?;
+        let mut labelled = picks.clone();
+        for blank in &request.blanks {
+            sizes.insert(blank.at as usize, (blank.width, blank.height, 0));
+            labelled.insert(blank.at as usize, (usize::MAX, 0, 0));
+        }
+        let before = notes.len();
+        carry_labels(&mut doc, &labels, &labelled, &mut notes)?;
+        if notes[..before].contains(notes.last().unwrap_or(&String::new())) {
+            notes.truncate(before);
+        }
+    }
     cancel.check()?;
     stage("compressing");
     let (bytes, images) = save(doc, &request.options, cancel)?;
     stage("validating");
-    verify(&bytes, &expected(&sources, &picks)?, &request.options)?;
+    verify(&bytes, &sizes, &request.options)?;
     unchanged(&sources)?;
     stage("saving");
     let output = output::commit(&bytes, first, &directory, "pdf", Some(&stem), cancel)?;
     Ok(PdfToolCompleted {
         output,
         files: 1,
-        pages: picks.len() as u32,
+        pages: sizes.len() as u32,
         bytes: bytes.len() as u64,
         directory: false,
         source_bytes: used_bytes(&sources, &picks),
@@ -1427,60 +1529,122 @@ fn split(
         &source.doc,
         source.pages.len(),
     )];
-    let parts = split_parts(split, source.pages.len())?;
+    let count = source.pages.len();
+    let width = count.to_string().len();
+    // Name endings for parts that aren't named by their pages.
+    let mut titles = Vec::new();
+    // Splitting by size finds each part while writing.
+    let (parts, limit) = match split {
+        PdfSplit::MaxSize { bytes } => {
+            if *bytes < MIN_PART_BYTES {
+                return Err(options_error("Use at least 50 KB per file."));
+            }
+            (Vec::new(), Some(*bytes))
+        }
+        PdfSplit::Bookmarks => {
+            let (parts, names) = chapter_parts(source)?;
+            titles = names;
+            (parts, None)
+        }
+        _ => (split_parts(split, count)?, None),
+    };
     let directory = output_directory(request, &source.path)?;
     let stem = output_stem(&request.options, &source.path, "")?;
-    let width = source.pages.len().to_string().len();
-    let total = parts.len();
     let images = std::cell::Cell::new(0);
     let notes = std::cell::RefCell::new(BTreeSet::new());
-    let build = |&(first, last): &(usize, usize)| -> Result<(Vec<u8>, usize), Error> {
+    let build = |(first, last): (usize, usize)| -> Result<(Vec<u8>, u32), Error> {
+        cancel.check()?;
         let picks: Vec<Pick> = (first..=last).map(|page| (0, page, 0)).collect();
         let (doc, dropped) = assemble(&sources, &labels, &picks, &request.options, cancel)?;
         notes.borrow_mut().extend(dropped);
-        let (bytes, recompressed) = save(doc, &request.options, cancel)?;
-        images.set(images.get() + recompressed);
-        verify(&bytes, &expected(&sources, &picks)?, &request.options)?;
-        Ok((bytes, picks.len()))
+        save(doc, &request.options, cancel)
     };
-    if total == 1 {
-        progress(PdfToolProgress {
-            stage: "writing".into(),
-            completed: 0,
-            total,
-        });
-        let (bytes, pages) = build(&parts[0])?;
-        unchanged(&sources)?;
+    let part_name = |index: usize, part: (usize, usize)| {
         let mut name = stem.clone();
-        name.push(part_suffix(parts[0], width));
-        let output = output::commit(&bytes, &source.path, &directory, "pdf", Some(&name), cancel)?;
-        return Ok(PdfToolCompleted {
-            output,
-            files: 1,
-            pages: pages as u32,
-            bytes: bytes.len() as u64,
-            directory: false,
-            source_bytes: source.bytes,
-            images_recompressed: images.get(),
-            notes: notes.take().into_iter().collect(),
-        });
-    }
+        match titles.get(index) {
+            Some(title) => {
+                let digits = titles.len().to_string().len().max(2);
+                name.push(format!("-{:0digits$}{title}", index + 1));
+            }
+            None => name.push(part_suffix(part, width)),
+        }
+        name
+    };
+    let total = if limit.is_some() { count } else { parts.len() };
     let stage = tempfile::Builder::new()
         .prefix(".filewirl-pdf-")
         .tempdir_in(&directory)?;
-    let mut bytes_total = 0;
-    let mut pages_total = 0;
+    let (mut files, mut bytes_total, mut pages_total) = (0, 0, 0);
     let mut names = HashSet::new();
-    for (index, part) in parts.iter().enumerate() {
+    let mut next = 0;
+    // How many pages fitted last time: the first guess for the next part.
+    let mut guess = limit.map_or(1, |limit| {
+        (limit as u128 * count as u128 / u128::from(source.bytes.max(1))).clamp(1, count as u128)
+            as usize
+    });
+    while if limit.is_some() {
+        next < count
+    } else {
+        files < parts.len()
+    } {
         cancel.check()?;
         progress(PdfToolProgress {
-            stage: "writing".into(),
-            completed: index,
+            stage: if limit.is_some() {
+                "fitting"
+            } else {
+                "writing"
+            }
+            .into(),
+            completed: if limit.is_some() { next } else { files },
             total,
         });
-        let (bytes, pages) = build(part)?;
-        let mut name = stem.clone();
-        name.push(part_suffix(*part, width));
+        let (part, (bytes, recompressed)) = match limit {
+            None => (parts[files], build(parts[files])?),
+            Some(limit) => {
+                let (pages, result) = fit(count - next, guess, limit, &|pages| {
+                    build((next, next + pages - 1))
+                })?;
+                if result.0.len() as u64 > limit {
+                    notes.borrow_mut().insert(format!(
+                        "Page {} is larger than the size you chose on its own.",
+                        next + 1
+                    ));
+                }
+                guess = pages;
+                let part = (next, next + pages - 1);
+                next += pages;
+                if files >= MAX_SPLIT_PARTS {
+                    return Err(Error::InvalidOptions(format!(
+                        "Split into up to {MAX_SPLIT_PARTS} files at a time."
+                    )));
+                }
+                (part, result)
+            }
+        };
+        images.set(images.get() + recompressed);
+        let picks: Vec<Pick> = (part.0..=part.1).map(|page| (0, page, 0)).collect();
+        verify(&bytes, &expected(&sources, &picks)?, &request.options)?;
+        let name = part_name(files, part);
+        let done = if limit.is_some() {
+            next == count
+        } else {
+            parts.len() == 1
+        };
+        if files == 0 && done {
+            unchanged(&sources)?;
+            let output =
+                output::commit(&bytes, &source.path, &directory, "pdf", Some(&name), cancel)?;
+            return Ok(PdfToolCompleted {
+                output,
+                files: 1,
+                pages: picks.len() as u32,
+                bytes: bytes.len() as u64,
+                directory: false,
+                source_bytes: source.bytes,
+                images_recompressed: images.get(),
+                notes: notes.take().into_iter().collect(),
+            });
+        }
         // Repeated ranges get a counter so no part overwrites another.
         let mut file = name.clone();
         let mut attempt = 1;
@@ -1497,14 +1661,15 @@ fn split(
         handle.write_all(&bytes)?;
         handle.sync_all()?;
         bytes_total += bytes.len() as u64;
-        pages_total += pages;
+        pages_total += picks.len();
+        files += 1;
     }
     progress(PdfToolProgress {
         stage: "validating".into(),
         completed: total,
         total,
     });
-    if output::staged_count(stage.path())? != total {
+    if output::staged_count(stage.path())? != files {
         return Err(Error::InvalidOutput);
     }
     unchanged(&sources)?;
@@ -1513,7 +1678,7 @@ fn split(
     let output = output::commit_directory(stage, &directory, &folder, cancel)?;
     Ok(PdfToolCompleted {
         output,
-        files: total as u32,
+        files: files as u32,
         pages: pages_total as u32,
         bytes: bytes_total,
         directory: true,
@@ -1521,6 +1686,98 @@ fn split(
         images_recompressed: images.get(),
         notes: notes.take().into_iter().collect(),
     })
+}
+
+/// The smallest size a split by size accepts.
+const MIN_PART_BYTES: u64 = 50 * 1024;
+
+type Built = (Vec<u8>, u32);
+
+/// The most pages, up to `available`, whose file stays within `limit`, with
+/// that file. A single page over the limit is returned as it is.
+fn fit(
+    available: usize,
+    guess: usize,
+    limit: u64,
+    build: &dyn Fn(usize) -> Result<Built, Error>,
+) -> Result<(usize, Built), Error> {
+    let mut best: Option<(usize, Built)> = None;
+    // `low` pages are known to fit, `high` pages are known not to.
+    let (mut low, mut high) = (0, available + 1);
+    let mut size = guess.clamp(1, available);
+    loop {
+        let built = build(size)?;
+        if built.0.len() as u64 <= limit {
+            low = size;
+            best = Some((size, built));
+        } else if size == 1 {
+            return Ok((1, built));
+        } else {
+            high = size;
+        }
+        if high - low <= 1 {
+            break;
+        }
+        // Grow quickly while nothing has been too large yet.
+        size = if high > available {
+            (low * 2).clamp(low + 1, available)
+        } else {
+            low + (high - low) / 2
+        };
+    }
+    best.ok_or(Error::InvalidOutput)
+}
+
+type NamedParts = (Vec<(usize, usize)>, Vec<String>);
+
+/// One part per top-level bookmark, with the pages before the first one as
+/// their own part, and the file-name ending of each.
+fn chapter_parts(source: &Source) -> Result<NamedParts, Error> {
+    let mut starts = crate::pdf_carry::chapters(&source.doc, &source.pages);
+    if starts.is_empty() {
+        return Err(options_error(
+            "This PDF has no bookmarks to split at. Split by pages instead.",
+        ));
+    }
+    if starts[0].1 > 0 {
+        starts.insert(0, (String::new(), 0));
+    }
+    if starts.len() > MAX_SPLIT_PARTS {
+        return Err(Error::InvalidOptions(format!(
+            "Split into up to {MAX_SPLIT_PARTS} files at a time."
+        )));
+    }
+    let ends = starts
+        .iter()
+        .skip(1)
+        .map(|c| c.1 - 1)
+        .chain([source.pages.len() - 1]);
+    let parts = starts.iter().map(|c| c.1).zip(ends).collect();
+    let titles = starts.iter().map(|c| title_ending(&c.0)).collect();
+    Ok((parts, titles))
+}
+
+/// A bookmark title as the end of a file name, or nothing if none is left.
+fn title_ending(title: &str) -> String {
+    let clean: String = title
+        .chars()
+        .map(|c| {
+            if c.is_control() || r#"\/:*?"<>|"#.contains(c) {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    let mut name = String::new();
+    for word in clean.split_whitespace() {
+        if name.len() + word.len() > 80 {
+            break;
+        }
+        name.push(if name.is_empty() { '-' } else { ' ' });
+        name.push_str(word);
+    }
+    name.trim_end_matches(['.', ' ']).to_owned()
 }
 
 fn part_suffix((first, last): (usize, usize), width: usize) -> String {
@@ -1802,6 +2059,144 @@ mod tests {
         req.split = Some(PdfSplit::Every { pages: 2 });
         let parts = edit_pdfs(&req, &Cancellation::default(), &quiet).unwrap();
         assert_eq!((parts.files, parts.pages), (2, 3));
+    }
+
+    fn with_chapters(pages: usize, chapters: &[(&str, usize)]) -> Vec<u8> {
+        let mut doc = Document::load_mem(&sample(pages, "C")).unwrap();
+        let ids: Vec<ObjectId> = doc.get_pages().into_values().collect();
+        let root = doc.new_object_id();
+        let items: Vec<ObjectId> = chapters.iter().map(|_| doc.new_object_id()).collect();
+        for (i, (title, page)) in chapters.iter().enumerate() {
+            let mut item = dictionary! {
+                "Title" => Object::string_literal(*title),
+                "Parent" => root,
+                "Dest" => vec![ids[*page].into(), "Fit".into()],
+            };
+            if let Some(next) = items.get(i + 1) {
+                item.set("Next", *next);
+            }
+            doc.objects.insert(items[i], item.into());
+        }
+        doc.objects.insert(
+            root,
+            dictionary! { "Type" => "Outlines", "First" => items[0], "Last" => *items.last().unwrap() }
+                .into(),
+        );
+        doc.catalog_mut().unwrap().set("Outlines", root);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        bytes
+    }
+
+    #[test]
+    fn split_at_bookmarks_names_each_part() {
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = with_chapters(5, &[("One: a/b", 1), ("Two", 3)]);
+        let a = write(dir.path(), "a.pdf", &bytes);
+        let info = inspect_pdfs(
+            &request(PdfToolOperation::PdfInspect, vec![a.clone()]),
+            &Cancellation::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            info.documents[0].chapters,
+            [("One: a/b".to_owned(), 2), ("Two".to_owned(), 4)]
+        );
+        let mut req = request(PdfToolOperation::PdfSplit, vec![a]);
+        req.split = Some(PdfSplit::Bookmarks);
+        let done = edit_pdfs(&req, &Cancellation::default(), &quiet).unwrap();
+        assert_eq!((done.files, done.pages), (3, 5));
+        for (name, pages) in [
+            ("a-01.pdf", 1),
+            ("a-02-One a b.pdf", 2),
+            ("a-03-Two.pdf", 2),
+        ] {
+            let part = Document::load(done.output.join(name)).unwrap();
+            assert_eq!(part.get_pages().len(), pages, "{name}");
+        }
+        let plain = write(dir.path(), "plain.pdf", &sample(2, "P"));
+        let mut req = request(PdfToolOperation::PdfSplit, vec![plain]);
+        req.split = Some(PdfSplit::Bookmarks);
+        assert!(edit_pdfs(&req, &Cancellation::default(), &quiet).is_err());
+    }
+
+    #[test]
+    fn split_by_size_fills_each_file_without_passing_the_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut doc = Document::load_mem(&sample(9, "S")).unwrap();
+        // Pages of about 30 KB that don't compress; the last is over the limit.
+        let mut seed = 7u32;
+        for (i, id) in doc.get_pages().into_values().enumerate() {
+            let size = if i == 8 { 120_000 } else { 30_000 };
+            let noise: Vec<u8> = (0..size)
+                .map(|_| {
+                    seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    (seed >> 24) as u8
+                })
+                .collect();
+            let stream = doc.add_object(Stream::new(dictionary! {}, noise));
+            doc.get_object_mut(id)
+                .and_then(Object::as_dict_mut)
+                .unwrap()
+                .set("PieceInfo", stream);
+        }
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        let a = write(dir.path(), "a.pdf", &bytes);
+        let mut req = request(PdfToolOperation::PdfSplit, vec![a]);
+        let limit = 100 * 1024;
+        req.split = Some(PdfSplit::MaxSize { bytes: limit });
+        let done = edit_pdfs(&req, &Cancellation::default(), &quiet).unwrap();
+        assert_eq!((done.files, done.pages), (4, 9), "3 + 3 + 2 + 1 pages");
+        assert_eq!(done.notes.len(), 1, "{:?}", done.notes);
+        let over = fs::read_dir(&done.output)
+            .unwrap()
+            .filter(|e| e.as_ref().unwrap().metadata().unwrap().len() > limit)
+            .count();
+        assert_eq!(over, 1, "only the page that is too large by itself");
+        req.split = Some(PdfSplit::MaxSize {
+            bytes: 10 * 1024 * 1024,
+        });
+        let one = edit_pdfs(&req, &Cancellation::default(), &quiet).unwrap();
+        assert!(!one.directory && one.pages == 9);
+        req.split = Some(PdfSplit::MaxSize { bytes: 10 });
+        assert!(edit_pdfs(&req, &Cancellation::default(), &quiet).is_err());
+    }
+
+    #[test]
+    fn blank_pages_land_where_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "a.pdf", &sample(3, "A"));
+        let blank = |at| PdfBlankPage {
+            at,
+            width: 300.0,
+            height: 400.0,
+        };
+        for pages in [
+            vec![PdfPageRun(0, 1, 3, 0)],
+            vec![PdfPageRun(0, 1, 1, 0), PdfPageRun(0, 1, 2, 0)],
+        ] {
+            let mut req = request(PdfToolOperation::PdfOrganize, vec![a.clone()]);
+            req.pages = pages;
+            req.blanks = vec![blank(0), blank(2), blank(5)];
+            let done = edit_pdfs(&req, &Cancellation::default(), &quiet).unwrap();
+            assert_eq!(done.pages, 6);
+            let out = Document::load(&done.output).unwrap();
+            let ids: Vec<ObjectId> = out.get_pages().into_values().collect();
+            let sizes: Vec<f32> = ids
+                .iter()
+                .map(|&id| page_size(&out, &page_dict(&out, id).unwrap()).0)
+                .collect();
+            for (i, width) in sizes.iter().enumerate() {
+                assert_eq!(*width == 300.0, [0, 2, 5].contains(&i), "{sizes:?}");
+            }
+        }
+        let mut req = request(PdfToolOperation::PdfOrganize, vec![a]);
+        req.pages = vec![PdfPageRun(0, 1, 3, 0)];
+        for blanks in [vec![blank(4)], vec![blank(1), blank(1)]] {
+            req.blanks = blanks;
+            assert!(edit_pdfs(&req, &Cancellation::default(), &quiet).is_err());
+        }
     }
 
     #[test]

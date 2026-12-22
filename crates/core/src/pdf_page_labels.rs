@@ -278,15 +278,23 @@ pub(crate) fn carry(
     let mut has_label = false;
     let mut malformed = false;
     for (position, &(source, page, _)) in picks.iter().enumerate() {
-        let labels = &input[source];
-        malformed |= labels.malformed;
-        let explicit = labels.at(page);
-        has_label |= explicit.is_some();
-        let label = explicit.unwrap_or(Label {
-            prefix: None,
-            style: Some(Style::Decimal),
-            number: position as i64 + 1,
-        });
+        let label = if let Some(labels) = input.get(source) {
+            malformed |= labels.malformed;
+            let explicit = labels.at(page);
+            has_label |= explicit.is_some();
+            explicit.unwrap_or(Label {
+                prefix: None,
+                style: Some(Style::Decimal),
+                number: position as i64 + 1,
+            })
+        } else {
+            // An inserted blank page has no label of its own.
+            Label {
+                prefix: None,
+                style: None,
+                number: 1,
+            }
+        };
         if !current.is_some_and(|(start, rule)| rule.offset(position - start) == label) {
             ranges.push(Object::Integer(position as i64));
             ranges.push(Object::Dictionary(label.dictionary()));

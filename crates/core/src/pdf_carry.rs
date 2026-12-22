@@ -160,6 +160,47 @@ fn destination(
     Some(out)
 }
 
+/// Where the document's chapters start: the title and 0-based page of each
+/// top-level bookmark, in page order. A lone bookmark around the whole book
+/// gives way to the ones inside it.
+pub(crate) fn chapters(doc: &Document, pages: &[ObjectId]) -> Vec<(String, usize)> {
+    let Some(first) = doc
+        .catalog()
+        .ok()
+        .and_then(|c| dict(doc, c, b"Outlines"))
+        .and_then(|o| o.get(b"First").ok())
+    else {
+        return Vec::new();
+    };
+    let part = Part {
+        doc,
+        name: String::new(),
+        pages: pages.iter().map(|&id| (id, id)).collect(),
+        map: HashMap::new(),
+    };
+    let names = named_destinations(doc);
+    let mut top = marks(&part, &names, Some(first), &mut HashSet::new(), 0, &mut 0);
+    if let [only] = &mut top[..]
+        && !only.children.is_empty()
+    {
+        top = std::mem::take(&mut only.children);
+    }
+    let index: HashMap<ObjectId, usize> =
+        pages.iter().enumerate().map(|(i, &id)| (id, i)).collect();
+    let mut found: Vec<(String, usize)> = top
+        .iter()
+        .filter_map(|mark| {
+            let page = mark.dest.as_ref()?.first()?.as_reference().ok()?;
+            let title = lopdf::decode_text_string(&mark.title).unwrap_or_default();
+            let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+            Some((title, *index.get(&page)?))
+        })
+        .collect();
+    found.sort_by_key(|c| c.1);
+    found.dedup_by_key(|c| c.1);
+    found
+}
+
 struct Mark {
     title: Object,
     dest: Option<Vec<Object>>,
