@@ -31,6 +31,9 @@ import openpyxl  # noqa: E402
 parser = argparse.ArgumentParser()
 parser.add_argument("--engine", required=True)
 parser.add_argument("--markdown")
+# Also: awkward file names, a second run into the same folder, a folder that
+# cannot be written to, and empty input.
+parser.add_argument("--edges", action="store_true")
 args = parser.parse_args()
 ENGINE = args.engine
 
@@ -43,9 +46,49 @@ def run(*a):
     return subprocess.run([ENGINE, *map(str, a)], capture_output=True, text=True, timeout=180)
 
 
+def snapshot(folder):
+    return {p.relative_to(folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in folder.rglob("*") if p.is_file()}
+
+
+edge_failures = []
+edge_runs = 0
+
+
+def edges(a, out):
+    """The same command again must add to the folder, never replace; a locked folder must be refused."""
+    global edge_runs
+    edge_runs += 1
+    label = " ".join(str(part.name if isinstance(part, Path) else part) for part in a)[:90]
+    # A folder of their own, so the checks that count results are not disturbed.
+    out = Path(tempfile.mkdtemp(dir=work))
+    run(*a, "--output-dir", out)
+    before = snapshot(out)
+    again = run(*a, "--output-dir", out)
+    after = snapshot(out)
+    if any(after.get(name) != digest for name, digest in before.items()):
+        edge_failures.append(f"second run replaced a file: {label}")
+    elif again.returncode == 0 and len(after) <= len(before):
+        edge_failures.append(f"second run reported success but added nothing: {label}")
+    elif "panicked" in again.stderr:
+        edge_failures.append(f"second run crashed: {label}")
+    if platform.system() != "Windows":
+        locked = Path(tempfile.mkdtemp(dir=work))
+        locked.chmod(0o500)
+        refused = run(*a, "--output-dir", locked)
+        locked.chmod(0o700)
+        if "panicked" in refused.stderr or refused.returncode < 0:
+            edge_failures.append(f"locked folder crashed: {label}")
+        elif refused.returncode == 0:
+            edge_failures.append(f"locked folder reported success: {label}")
+        elif list(locked.iterdir()):
+            edge_failures.append(f"locked folder left files: {label}")
+
+
 def new(*a, count=1, folder=None):
     out = folder or Path(tempfile.mkdtemp(dir=work))
     done = run(*a, "--output-dir", out)
+    if args.edges and done.returncode == 0:
+        edges(a, out)
     assert done.returncode == 0, (done.stderr or done.stdout).strip()[:200]
     made = sorted(out.iterdir())
     assert not [p for p in made if p.name.startswith(".filewirl-")], "staging file left behind"
@@ -86,12 +129,13 @@ def streams(path):
 
 
 # Fixtures
-a = src / "a.png"; base.picture(a)
-b = src / "b.png"; base.picture(b, seed=9)
+odd = lambda name: src / (f"{name} 'q' & ünï #1 " + "long" * 20 if args.edges else name)
+a = Path(f"{odd('a')}.png"); base.picture(a)
+b = Path(f"{odd('b')}.png"); base.picture(b, seed=9)
 doc = src / "report.docx"; base.docx(doc, ["Hello sweep", "Second line"])
-two = src / "two.pdf"; base.pdf(two, ["Alpha page", "Beta page", "Gamma page"])
+two = Path(f"{odd('two')}.pdf"); base.pdf(two, ["Alpha page", "Beta page", "Gamma page"])
 other = src / "other.pdf"; base.pdf(other, ["Delta page"])
-table = src / "table.csv"; table.write_text("name,qty\n b ,2\na,1\na,1\n\n", encoding="utf-8")
+table = Path(f"{odd('table')}.csv"); table.write_text("name,qty\n b ,2\na,1\na,1\n\n", encoding="utf-8")
 table2 = src / "table2.csv"; table2.write_text("qty,name\n3,c\n", encoding="utf-8")
 data = src / "data.json"; data.write_text('{"a":1,"b":["x","y"]}', encoding="utf-8")
 note = src / "note.txt"; note.write_bytes("café\r\n".encode("cp1252"))
@@ -433,6 +477,27 @@ for entry in registry:
     else:
         refusals[name] = "pass"
 
+if args.edges:
+    for entry in registry:
+        formats = entry.get("input_formats") or []
+        if not formats or formats[0] == "any_regular_file" or entry["id"] == "qr-create":
+            continue
+        nothing = Path(tempfile.mkdtemp(dir=work)) / f"empty.{formats[0].replace('jpeg', 'jpg')}"
+        nothing.write_bytes(b"")
+        name = entry["id"]
+        if name.startswith("pdf-") and name != "pdf-repair":
+            command = ["pdf", "compress", nothing]
+        elif run("tool", "--list").stdout.find(f"\n{name} ") >= 0:
+            command = ["tool", name, *([nothing, tone] if name == "video-add-audio" else [nothing])]
+        else:
+            command = ["convert", nothing, "--to", "png"]
+        out = Path(tempfile.mkdtemp(dir=work))
+        done = run(*command, "--output-dir", out)
+        if done.returncode < 0 or "panicked" in done.stderr:
+            edge_failures.append(f"empty input crashed: {name}")
+        # An empty text file is a valid one, and the archive check reports the damage.
+        elif done.returncode == 0 and name not in ("archive-create", "base64", "text-encoding", "archive-test"):
+            edge_failures.append(f"empty input accepted: {name} wrote {[p.name for p in out.iterdir()]}")
 changed = [p.name for p, digest in originals.items() if hashlib.sha256(p.read_bytes()).hexdigest() != digest]
 version = run("--version").stdout.strip()
 passed = sum(v == "pass" for v in results.values())
@@ -446,8 +511,12 @@ for name, value in bad_inputs.items():
     print(f"  {name}: {value}")
 print("originals unchanged" if not changed else f"ORIGINALS CHANGED: {changed}")
 
+if args.edges:
+    print(f"edge cases: {edge_runs} commands repeated and locked, {len(edge_failures)} problems")
+    for line in edge_failures:
+        print(f"  {line}")
 if args.markdown:
     rows = "\n".join(f"| `{n}` | {v} | {refusals.get(n, 'n/a')} |" for n, v in results.items())
     Path(args.markdown).write_text(
         f"{version} on {platform.platform()}\n\n| Tool | Valid input | Damaged input |\n| --- | --- | --- |\n{rows}\n", encoding="utf-8")
-sys.exit(1 if passed != len(results) or bad_inputs or changed else 0)
+sys.exit(1 if passed != len(results) or bad_inputs or changed or edge_failures else 0)

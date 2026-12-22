@@ -791,8 +791,21 @@ pub(crate) fn csv_merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
             delim = d;
         }
         marked |= bom;
+        if rows.is_empty() {
+            done.notices.push(format!(
+                "{} has no rows, so nothing came from it.",
+                display_name(input)
+            ));
+            continue;
+        }
         tables.push(rows);
     }
+    if tables.is_empty() {
+        return Err(Error::InvalidInput(
+            "The chosen files have no rows to merge.".into(),
+        ));
+    }
+    let used = tables.len();
     let mut out: Vec<Vec<String>> = Vec::new();
     if header {
         let mut bodies = Vec::new();
@@ -838,10 +851,11 @@ pub(crate) fn csv_merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
         .unwrap_or_else(|| "Merged".into());
     let ext = if delim == b'\t' { "tsv" } else { "csv" };
     ctx.publish(done, &bytes, &ctx.inputs()[0], ext, Some(&name))?;
+    let count = out.len().saturating_sub(usize::from(header));
     done.notices.push(format!(
-        "{} rows from {} files.",
-        out.len().saturating_sub(usize::from(header)),
-        ctx.inputs().len()
+        "{count} row{} from {used} file{}.",
+        if count == 1 { "" } else { "s" },
+        if used == 1 { "" } else { "s" }
     ));
     Ok(())
 }
@@ -917,6 +931,12 @@ pub(crate) fn csv_clean(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
         ctx.step("converting", index, total);
         let (rows, delim, marked) = read_table(input)?;
         let before = rows.len();
+        if before == 0 {
+            return Err(Error::InvalidInput(format!(
+                "{} has no rows to clean.",
+                display_name(input)
+            )));
+        }
         let mut seen = std::collections::HashSet::new();
         let (mut empty, mut repeated) = (0, 0);
         let mut out = Vec::new();
@@ -1255,6 +1275,30 @@ mod tests {
             "a;b\n1;x\n2;y\n"
         );
     }
+    #[test]
+    fn empty_tables_are_refused_or_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let empty = write(dir.path(), "empty.csv", b"");
+        let full = write(dir.path(), "full.csv", b"a\n1\n");
+        for tool in ["csv-merge", "csv-clean"] {
+            let error = run(&request(tool, vec![empty.clone()], Default::default())).unwrap_err();
+            assert!(error.to_string().contains("no rows"), "{tool}: {error}");
+        }
+        let merged = run(&request("csv-merge", vec![full, empty], Default::default())).unwrap();
+        assert_eq!(
+            merged.notices,
+            [
+                "empty.csv has no rows, so nothing came from it.",
+                "1 row from 1 file."
+            ]
+        );
+        assert_eq!(
+            std::fs::read_dir(dir.path()).unwrap().count(),
+            3,
+            "only the one merge wrote a file"
+        );
+    }
+
     #[test]
     fn base64_encoding_streams_across_block_boundaries() {
         use base64::Engine;
