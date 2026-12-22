@@ -283,13 +283,21 @@ fn sample(path: &Path) {
         .unwrap()
         .set("Annots", widgets);
     let outlines = doc.new_object_id();
-    let item = doc.add_object(dictionary! {"Title" => text("Start"), "Parent" => outlines,
-    "Dest" => vec![pages[0].into(), "Fit".into()]});
+    let (item, last) = (doc.new_object_id(), doc.new_object_id());
+    for (id, title, page, side, other) in [
+        (item, "Start", pages[0], "Next", last),
+        (last, "End", pages[2], "Prev", item),
+    ] {
+        let mut entry = dictionary! {"Title" => text(title), "Parent" => outlines,
+        "Dest" => vec![page.into(), "Fit".into()]};
+        entry.set(side, other);
+        doc.objects.insert(id, Object::Dictionary(entry));
+    }
     doc.objects.insert(
         outlines,
         Object::Dictionary(
-            dictionary! {"Type" => "Outlines", "First" => item, "Last" => item,
-            "Count" => 1},
+            dictionary! {"Type" => "Outlines", "First" => item, "Last" => last,
+            "Count" => 2},
         ),
     );
     let catalog = doc.add_object(dictionary! {
@@ -575,12 +583,29 @@ fn check_save(name: &str, request: &Value, saved: &Value, output: &Path) {
     let options = &request["options"];
     let keeps = options["bookmarks"] == true;
     if request["mode"] == "split" {
-        assert_eq!(saved["files"], 3, "{name}");
-        let marked = std::fs::read_dir(output)
+        let mut parts: Vec<PathBuf> = std::fs::read_dir(output)
             .unwrap()
-            .filter(|f| !bookmarks(&f.as_ref().unwrap().path()).is_empty())
-            .count();
-        assert_eq!(marked, usize::from(keeps), "{name}");
+            .map(|f| f.unwrap().path())
+            .collect();
+        parts.sort();
+        let counts: Vec<usize> = parts
+            .iter()
+            .map(|part| geometry(part, None).pages.len())
+            .collect();
+        match request["split"]["kind"].as_str().unwrap() {
+            "bookmarks" => {
+                assert_eq!(counts, [2, 1], "{name}");
+                for (part, end) in parts.iter().zip(["-01-Start.pdf", "-02-End.pdf"]) {
+                    assert!(part.to_str().unwrap().ends_with(end), "{name}: {part:?}");
+                }
+            }
+            // The photograph alone is over the limit; the rest fits together.
+            "max_size" => assert_eq!(counts, [1, 2], "{name}"),
+            _ => assert_eq!(counts, [1, 1, 1], "{name}"),
+        }
+        assert_eq!(saved["files"], parts.len(), "{name}");
+        let marked = parts.iter().filter(|p| !bookmarks(p).is_empty()).count();
+        assert_eq!(marked, if keeps { 2 } else { 0 }, "{name}");
         return;
     }
     let password = options["protect"]["password"].as_str();
@@ -590,11 +615,16 @@ fn check_save(name: &str, request: &Value, saved: &Value, output: &Path) {
         .iter()
         .map(|r| r["last"].as_u64().unwrap() - r["first"].as_u64().unwrap() + 1)
         .sum();
+    let blanks = request["blanks"].as_array().unwrap();
     assert_eq!(
-        geometry(output, password).pages.len() as u64,
-        pages,
+        geometry(output, password).pages.len(),
+        pages as usize + blanks.len(),
         "{name}"
     );
+    for blank in blanks {
+        let at = blank["at"].as_u64().unwrap() as usize;
+        assert_eq!(words(output, None)[at].trim(), "", "{name}");
+    }
     if let Some(protect) = options["protect"].as_object() {
         assert!(
             runner::inspect_pdf(output, None, &ActiveJob::default()).is_err(),
@@ -619,6 +649,29 @@ fn check_save(name: &str, request: &Value, saved: &Value, output: &Path) {
     if options["bookmark_per_file"] == true {
         for file in ["agreement", "appendix"] {
             assert!(titles.iter().any(|t| t.starts_with(file)), "{titles:?}");
+        }
+    }
+    if options["stamp"]["watermark"]["tile"] == true {
+        // Repeated marks reach every quarter of every page.
+        let folder = tempfile::tempdir().unwrap();
+        let plain = folder.path().join("plain.pdf");
+        sample(&plain);
+        for page in 1..=3 {
+            let (before, after) = (draw(&plain, None, page), draw(output, None, page));
+            let (w, h) = after.dimensions();
+            let mut quarters = [0; 4];
+            for (x, y, pixel) in after.enumerate_pixels() {
+                if before.get_pixel(x, y) != pixel {
+                    quarters[usize::from(x * 2 > w) + 2 * usize::from(y * 2 > h)] += 1;
+                }
+            }
+            assert!(quarters.iter().all(|&n| n > 100), "{name}: {quarters:?}");
+        }
+    }
+    if options["stamp"]["page_numbers"]["digits"] == 6 {
+        for (page, text) in words(output, None).iter().enumerate() {
+            let number = format!("ACME-{:06}", 120 + page);
+            assert!(text.contains(&number), "{name}: {text:?}");
         }
     }
     let stamp = &options["stamp"]["header_footer"];
@@ -787,9 +840,35 @@ fn check_tool(name: &str, args: &Value, done: &Value, output: &Path) {
             );
             assert!(seconds(output).0 > 1.5, "{name}");
         }
+        "pdf-crop" => {
+            let page = &geometry(output, None).pages[0];
+            let mm = 72. / 25.4;
+            assert!((page.width - (595. - 20. * mm)).abs() < 1., "{name}");
+            assert!((page.height - (842. - 30. * mm)).abs() < 1., "{name}");
+        }
         "video-convert" => {
-            let speed = options["speed"].as_f64().unwrap();
-            let length = seconds(output).0;
+            let speed = options["speed"].as_f64().unwrap_or(1.);
+            let (length, found) = seconds(output);
+            if options["crop"].is_array() {
+                let clip = Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../../crates/core/tests/fixtures/codecs/h264-aac.mp4");
+                let size = |facts: &filewirl_core::files::MediaPreview| -> (u32, u32) {
+                    facts
+                        .details
+                        .iter()
+                        .find_map(|(_, value)| {
+                            let (w, rest) = value.split_once(" × ")?;
+                            let end = rest.find(|c: char| !c.is_ascii_digit());
+                            Some((
+                                w.parse().ok()?,
+                                rest[..end.unwrap_or(rest.len())].parse().ok()?,
+                            ))
+                        })
+                        .unwrap()
+                };
+                let (w, h) = size(&seconds(&clip).1);
+                assert_eq!(size(&found), (w - 56, h - 24), "{name}");
+            }
             assert!((length - 2. / speed).abs() < 0.25, "{name}: {length}");
         }
         "barcode-create" => {
@@ -856,10 +935,32 @@ fn text_of(tool: &str, inputs: &[&Path], options: Value) -> String {
 }
 
 #[test]
-fn every_screen_request_runs_and_writes_what_was_asked() {
+fn every_pdf_screen_request_runs_and_writes_what_was_asked() {
+    run_requests(|call| call["command"] != "run_file_tool");
+}
+
+// File tools are independent of one another, so they run in two halves.
+#[test]
+fn every_media_screen_request_runs_and_writes_what_was_asked() {
+    run_requests(|call| call["command"] == "run_file_tool" && is_media(call));
+}
+
+#[test]
+fn every_other_file_screen_request_runs_and_writes_what_was_asked() {
+    run_requests(|call| call["command"] == "run_file_tool" && !is_media(call));
+}
+
+fn is_media(call: &Value) -> bool {
+    let tool = call["args"]["tool"].as_str().unwrap();
+    tool.starts_with("video-") || tool.starts_with("audio-")
+}
+
+fn run_requests(wanted: impl Fn(&Value) -> bool) {
     if !install_engine() {
         return;
     }
+    let calls: Vec<Value> = calls().into_iter().filter(wanted).collect();
+    assert!(!calls.is_empty());
     let data = tempfile::tempdir().unwrap();
     let inputs = tempfile::tempdir().unwrap();
     let chosen = tempfile::tempdir().unwrap();
@@ -937,7 +1038,7 @@ fn every_screen_request_runs_and_writes_what_was_asked() {
     let picture = STANDARD.encode(mark());
     let mut kept = String::new();
     let mut ran = 0;
-    for call in calls() {
+    for call in &calls {
         let name = call["name"].as_str().unwrap().to_owned();
         let command = call["command"].as_str().unwrap();
         let mut args = call["args"].clone();
@@ -1014,5 +1115,5 @@ fn every_screen_request_runs_and_writes_what_was_asked() {
         }
         ran += 1;
     }
-    assert_eq!(ran, calls().len());
+    assert_eq!(ran, calls.len());
 }

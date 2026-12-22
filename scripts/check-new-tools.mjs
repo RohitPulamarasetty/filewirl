@@ -43,7 +43,7 @@ function doubles() {
   paint.fillText("Sample agreement", 60, 90);
   for (let i = 0; i < 18; i++) paint.fillRect(60, 130 + i * 28, 300 + ((i * 53) % 170), 8);
   const picture = canvas.toDataURL();
-  const info = { pages: 3, version: "1.7", bytes: 360000, title: null, author: null, subject: null, keywords: null, creator: null, producer: null, xmp: false, outlines: true, forms: true, tagged: false, protected: false, links: false, sizes: Array.from({ length: 3 }, () => [595, 842, 0]) };
+  const info = { pages: 3, version: "1.7", bytes: 360000, title: null, author: null, subject: null, keywords: null, creator: null, producer: null, xmp: false, outlines: true, forms: true, tagged: false, protected: false, links: false, chapters: [["Start", 1], ["End", 3]], sizes: Array.from({ length: 3 }, () => [595, 842, 0]) };
   const widget = (y, option = null) => ({ page: 1, rect: { x: 0.1, y, width: 0.4, height: 0.03 }, option });
   const field = (name, kind, extra) => ({ name, kind, value: null, options: [], read_only: false, required: false, multiline: false, editable: false, multi_select: false, max_length: null, widgets: [widget(0.2)], ...extra });
   window.__calls = [];
@@ -319,6 +319,29 @@ async function payloads() {
     await run(`${title}: without bookmarks`, "save_pdf");
   }
 
+  // Other ways to split, blank pages, repeated watermarks and Bates numbers.
+  await open("Split PDF");
+  await settings().getByRole("radio", { name: "Bookmarks", exact: true }).check();
+  await run("Split PDF: at bookmarks", "save_pdf");
+  await settings().getByRole("radio", { name: "File size", exact: true }).check();
+  await box("Largest file").fill("0.4");
+  await run("Split PDF: by file size", "save_pdf");
+  await open("Organise PDF pages");
+  await page.getByRole("button", { name: /^Page 2: / }).first().click();
+  await page.getByRole("button", { name: "Insert blank page" }).click();
+  await run("Organise PDF pages: with a blank page", "save_pdf");
+  await open("Watermark PDF");
+  await toggle("Repeat over the page").check();
+  await settings().getByRole("radio", { name: "Angle", exact: true }).check();
+  await settings().getByRole("slider", { name: "Angle" }).fill("30");
+  await settings().getByRole("radio", { name: "Under the page" }).check();
+  await run("Watermark PDF: repeated, turned, under the page", "save_pdf");
+  await open("Add page numbers");
+  await chooseOption(settings().getByRole("combobox", { name: "Style", exact: true }), "bates");
+  await box("Before the number").fill("ACME-");
+  await box("Start at").fill("120");
+  await run("Add page numbers: Bates", "save_pdf");
+
   // Owner password and permissions.
   await open("Protect PDF");
   const protect = async (name) => {
@@ -413,6 +436,15 @@ async function payloads() {
       await save(`video-convert: ${format} at ${speed}`);
     }
   }
+  await pick("Convert video", "webm");
+  await chooseOption(files().getByLabel("Save as"), "webm");
+  await more();
+  await files().getByRole("switch", { name: "Crop the picture" }).check();
+  for (const [side, px] of [["Top", 8], ["Bottom", 16], ["Left", 32], ["Right", 24]]) await files().getByRole("spinbutton", { name: side, exact: true }).fill(String(px));
+  await save("video-convert: cropped");
+  await pick("Crop PDF", "pdf");
+  for (const [side, mm] of [["Top", 10], ["Bottom", 20], ["Left", 15], ["Right", 5]]) await files().getByRole("spinbutton", { name: side, exact: true }).fill(String(mm));
+  await save("pdf-crop: every side");
   // Barcodes: typed text and a list, subtitles and PDF repair.
   await open("Make barcodes");
   const typed = page.locator(".tw:visible");
