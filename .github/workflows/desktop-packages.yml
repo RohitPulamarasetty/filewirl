@@ -15,6 +15,7 @@ on:
     paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/build.rs", "apps/studio/src-tauri/windows/**", "apps/studio/src-tauri/linux/**", "apps/studio/src-tauri/tauri.bundle.conf.json", "apps/studio/src-tauri/icons/**", "scripts/sign-windows.ps1", "scripts/check-update-upgrade.py", "scripts/test-installed-app.py", "scripts/test-desktop-ui.py", "scripts/desktop_new_tools.py", "scripts/sweep-all-tools.py", "scripts/test-settings.py", "VERSION"]
 permissions:
   contents: write # draft releases for internal installers
+  actions: read # SignPath reads the unsigned installer this run uploaded
 concurrency:
   group: desktop-packages-${{ github.ref }}
   cancel-in-progress: true
@@ -143,6 +144,42 @@ jobs:
           ls -l out
           test -n "$(ls out)"
           (cd out && sha256sum * > SHA256SUMS.txt)
+      # Off until SignPath Foundation accepts the project and the owner adds these
+      # settings (docs/signing.md). It signs the installer; every request waits
+      # for the owner's approval on SignPath. Only runs started by hand ask.
+      - name: Upload the unsigned installer for SignPath
+        id: unsigned
+        if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unsigned-windows-installer
+          path: out/*-setup.exe
+          if-no-files-found: error
+          retention-days: 3
+      - name: Ask SignPath for a signature
+        if: steps.unsigned.outputs.artifact-id
+        uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: signed
+      - name: Check the SignPath signature
+        if: steps.unsigned.outputs.artifact-id
+        shell: pwsh
+        run: |
+          $signed = @(Get-ChildItem signed -Recurse -Filter *-setup.exe)
+          if ($signed.Count -ne 1) { throw "Expected one signed installer, got $($signed.Count)" }
+          $signature = Get-AuthenticodeSignature $signed[0].FullName
+          if ($signature.Status -ne 'Valid') { throw "$($signature.Status): $($signature.StatusMessage)" }
+          if ($signature.SignerCertificate.Subject -notmatch 'SignPath Foundation') { throw "Unexpected signer: $($signature.SignerCertificate.Subject)" }
+          if (-not $signature.TimeStamperCertificate) { throw 'No timestamp' }
+          Copy-Item $signed[0].FullName (Join-Path out $signed[0].Name) -Force
+          $lines = Get-ChildItem out -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
+          [IO.File]::WriteAllText((Join-Path $PWD 'out/SHA256SUMS.txt'), ($lines -join "`n") + "`n")
       - name: Smoke test the Linux package
         if: runner.os == 'Linux'
         run: |

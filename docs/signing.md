@@ -46,9 +46,9 @@ instead, all free:
 Free routes that are not available yet, and what is prepared:
 
 * **Windows:** SignPath Foundation signs open-source projects for free when it
-  accepts the application. The draft `docs/code-signing-policy.md` and
-  section 4 below are ready; the application itself needs the owner's accounts.
-  Until it is accepted SmartScreen will warn, and Filewirl says so.
+  accepts the application, which the owner sent on 22 December 2026. The draft
+  `docs/code-signing-policy.md` and section 4 below are ready. Until it is
+  accepted SmartScreen will warn, and Filewirl says so.
 * **macOS:** there is no free way to get a Developer ID or notarization.
   A free Apple ID can sign apps only for the owner's own devices. The ad-hoc
   signature gives the bundle a consistent identity and nothing more. The
@@ -215,10 +215,19 @@ whether `filewirl-media.exe`, which this repository builds from unmodified
 FFmpeg sources, may be signed or must ship unsigned inside the installer. Ask
 in the application.
 
-Once accepted, the [GitHub action](https://docs.signpath.io/trusted-build-systems/github)
-`signpath/github-action-submit-signing-request` signs an uploaded artifact. All
-earlier jobs must run on GitHub-hosted runners. No workflow consumes these yet;
-the names are proposals:
+The owner applied on 22 December 2026. **There is no answer yet, so nothing is
+signed.** The **Desktop packages** workflow already has the steps: started by
+hand, with the settings below present, it uploads the unsigned installer, sends
+it to SignPath through the pinned
+[GitHub action](https://docs.signpath.io/trusted-build-systems/github), waits up
+to 30 minutes for the owner's approval there, and refuses the result unless
+Windows reports a valid, timestamped signature by SignPath Foundation. Without
+the settings the steps are skipped. They have **not run yet**, because they
+need a SignPath project.
+
+They sign the installer. The programs inside it stay unsigned until a second
+request before packaging is added, which depends on what SignPath allows for
+`filewirl-media.exe`.
 
 | Name | Kind |
 | --- | --- |
