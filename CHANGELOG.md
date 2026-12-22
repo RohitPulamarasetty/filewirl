@@ -13,7 +13,7 @@ Everything below is new since 0.7.0. The [release notes](docs/release-notes-0.8.
 Until it is published, builds made from this source are release candidates (`FILEWIRL_RELEASE=0.8.0-rc.N`).
 
 ### Added in 0.8.0
-- A quiet, optional "Buy me a coffee" note on Home, only after something has been saved and at most every three days, with "Not now" and "Don't show again"; a Support card in About and on the website.
+- A quiet, optional "Buy me a coffee" note on Home, only after something has been saved and at most every three days, with "Not now" and "Don't show again"; support links (Buy Me a Coffee and GitHub Sponsors) in Settings, About and on the website, and a switch in Settings for the note.
 
 - Merging or cleaning an empty CSV is refused instead of writing an empty result.
 

@@ -43,7 +43,7 @@ dialog.about-sheet[open] { animation: about-in var(--dur-dialog) var(--ease); }
 .about-card .about-creator a:hover { text-decoration: underline; }
 .about-card.about-support { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); }
 .about-support > svg { flex: none; color: var(--fw-accent); }
-.about-support > div { flex: 1 1 260px; display: grid; gap: var(--s-1); }
+.about-support > div:not(.support-choices) { flex: 1 1 260px; display: grid; gap: var(--s-1); }
 .about-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .about-actions [aria-pressed="true"] { background: var(--fw-selection); color: var(--fw-accent); }
 .about-linklist { display: grid; margin: 0 calc(var(--s-3) * -1); }
@@ -61,3 +61,4 @@ dialog.about-sheet[open] { animation: about-in var(--dur-dialog) var(--ease); }
 .about-credit h4 { margin: 0; font-size: var(--t-xs); font-weight: 620; letter-spacing: .06em; text-transform: uppercase; color: var(--fw-muted); }
 .about-credit p { font-size: var(--t-sm) !important; }
 .about-card .about-credit .about-creator { font-size: var(--t-xl) !important; }
+.support-choices { display: flex; flex-wrap: wrap; gap: var(--s-2); }

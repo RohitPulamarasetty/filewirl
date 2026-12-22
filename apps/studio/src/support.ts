@@ -1,5 +1,5 @@
 /**
- * The optional "buy me a coffee" note. Nothing is sent anywhere: the only state
+ * The optional support note. Nothing is sent anywhere: the only state
  * is when it may next appear, or that it never should, kept on this computer.
  */
 const KEY = "filewirl-support-v1";
@@ -41,6 +41,16 @@ export function claimSupportNote(now = Date.now()) {
 
 export function postponeSupportNote(reason: "dismissed" | "supported", now = Date.now()) {
   write({ next: now + AFTER[reason] * DAY });
+}
+
+export function supportNoteAllowed() {
+  const state = read();
+  return !!state && !state.never;
+}
+
+/** Turning the note back on starts a full wait, so it never appears at once. */
+export function allowSupportNote(on: boolean, now = Date.now()) {
+  write(on ? { next: now + AFTER.dismissed * DAY } : { never: true });
 }
 
 export function silenceSupportNote() {

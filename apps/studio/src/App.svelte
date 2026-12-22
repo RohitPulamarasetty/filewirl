@@ -66,6 +66,7 @@
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import Toaster from "./Toaster.svelte";
   import { notify } from "./toast.svelte";
+  import { allowSupportNote, supportNoteAllowed } from "./support";
   import { ask } from "./dialog.svelte";
   import { chooseOutputDefault, clearOutputDefault, loadOutputDefault, outputDefault } from "./outputDefault.svelte";
   import { resetAllSettings } from "./resetSettings";
@@ -165,9 +166,9 @@
   }
   /** Files in the last selection that Filewirl cannot open. */
   let skippedNote = $state("");
-  function noteSkipped(names: string[]) {
+  function noteSkipped(names: string[], announce = true) {
     skippedNote = !names.length ? "" : `${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""} ${names.length === 1 ? "was left out: it’s damaged" : "were left out: they’re damaged"} or not a supported type.`;
-    if (names.length) notify("warning", names.length === 1 ? "1 file was left out" : `${names.length} files were left out`, skippedNote, "skipped");
+    if (names.length && announce) notify("warning", names.length === 1 ? "1 file was left out" : `${names.length} files were left out`, skippedNote, "skipped");
   }
   let dropSmoke = $state(false);
   let dropState = $state<"idle" | "hover" | "loading">("idle");
@@ -845,6 +846,12 @@
   }
   /** Settings: the section in view and History's current state. */
   let settingsSection = $state("general");
+  let supportNote = $state(supportNoteAllowed());
+  // "Don’t show again" on the note itself changes the same choice.
+  $effect(() => { if (settings) supportNote = supportNoteAllowed(); });
+  async function openSupport(place: "coffee" | "sponsors") {
+    try { await invoke("open_support_page", { place }); } catch (e) { error = message(e); }
+  }
   let settingsHistory = $state<HistoryView | null>(null);
   let savingHistory = $state(false);
   let historySettingsError = $state("");
@@ -1437,11 +1444,13 @@
       await tick();
       handoffRevision++;
       pdfCatalogSelection = { names: [], problems: [], status: "" };
-      noteSkipped(handed.skipped);
+      // The next page shows the note itself unless it is a tool or the Images page.
+      const announce = !!handed.tool || (handed.inputs.length > 0 && handed.inputs.every((file) => file.category === "images"));
+      noteSkipped(handed.skipped, announce);
       openedFolders = handed.folders ?? [];
       if (handed.problems?.length) {
         skippedNote = [handed.problems.join(" "), skippedNote].filter(Boolean).join(" ");
-        notify("warning", handed.inputs.length ? "Some of the folder was left out" : "The folder wasn’t opened", handed.problems.join(" "), "folder");
+        if (announce) notify("warning", handed.inputs.length ? "Some of the folder was left out" : "The folder wasn’t opened", handed.problems.join(" "), "folder");
       }
       handedInputs = handed.inputs;
       if (handed.files) acceptImages(handed.files);
@@ -2750,6 +2759,14 @@
                 <button type="button" onclick={() => (settingsSection = id)}><span>{label}</span><strong title={value}>{value}</strong></button>
               {/each}
             </div>
+            <h3 class="pref-sub">Support Filewirl</h3>
+            <div class="pref-row"><div><strong>Help keep Filewirl free</strong><p>Optional, and nothing is locked either way. Both links open in your browser.</p></div>
+              <div class="support-choices">
+                <button class="secondary" onclick={()=>openSupport("coffee")}>Buy me a coffee</button>
+                <button class="secondary" onclick={()=>openSupport("sponsors")}>GitHub Sponsors</button>
+              </div></div>
+            <div class="pref-row"><div><strong>Support note</strong><p>A short note on Home after you save something, days apart. Your choice is kept on this computer.</p></div>
+              <label class="pref-switch"><input type="checkbox" checked={supportNote} onchange={(event)=>{allowSupportNote(event.currentTarget.checked);supportNote=supportNoteAllowed();event.currentTarget.checked=supportNote;}}/> Show</label></div>
           </section>
           <section class="pref-group" id="pref-appearance-panel" hidden={settingsSection!=="appearance"} aria-labelledby="pref-appearance"><h2 id="pref-appearance">Appearance</h2>
             <div class="pref-row"><div><strong id="pref-theme">Theme</strong><p>{appearance === "system" ? "Following your computer’s appearance." : `Always ${appearance}.`}</p></div>
@@ -3676,8 +3693,11 @@
         </div>
         <div class="about-card about-support">
           <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h11v5.5A4.5 4.5 0 0 1 11.500 19h-2A4.500 4.500 0 0 1 5 14.500zM16 10.500h1.500a2.500 2.500 0 0 1 0 5H16M8 3.500c-.8 1 .8 1.800 0 2.800m4-2.800c-.8 1 .8 1.800 0 2.800"/></svg>
-          <div><h3>Support Filewirl</h3><p>Filewirl is free. If it helps you, you can buy its creator a coffee. This opens in your browser.</p></div>
-          <button class="primary" onclick={async()=>{try{await invoke("open_support_page");}catch(e){error=message(e);}}}>Buy me a coffee</button>
+          <div><h3>Support Filewirl</h3><p>Filewirl is free. If it helps you, you can support its creator. Both links open in your browser.</p></div>
+          <div class="support-choices">
+            <button class="primary" onclick={()=>openSupport("coffee")}>Buy me a coffee</button>
+            <button class="secondary" onclick={()=>openSupport("sponsors")}>GitHub Sponsors</button>
+          </div>
         </div>
       </section>
       {#if licenses}<section class="about-card about-licenses"><h3>{licenseTitle}</h3><textarea class="licenses" aria-label={licenseTitle} readonly value={licenses}></textarea></section>{/if}

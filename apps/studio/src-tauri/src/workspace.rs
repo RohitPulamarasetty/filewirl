@@ -2241,10 +2241,21 @@ const AUTHOR_PAGE: &str = "https://filewirl.app/about#creator";
 async fn open_author_page() -> Result<(), String> {
     open_fixed_page(AUTHOR_PAGE).await
 }
-const SUPPORT_PAGE: &str = "https://www.buymeacoffee.com/rohitpulamarasetty";
+const COFFEE_PAGE: &str = "https://www.buymeacoffee.com/rohitpulamarasetty";
+const SPONSORS_PAGE: &str = "https://github.com/sponsors/RohitPulamarasetty/";
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum SupportPlace {
+    Coffee,
+    Sponsors,
+}
 #[tauri::command]
-async fn open_support_page() -> Result<(), String> {
-    open_fixed_page(SUPPORT_PAGE).await
+async fn open_support_page(place: SupportPlace) -> Result<(), String> {
+    open_fixed_page(match place {
+        SupportPlace::Coffee => COFFEE_PAGE,
+        SupportPlace::Sponsors => SPONSORS_PAGE,
+    })
+    .await
 }
 /// Opens one of the addresses written here; the page never supplies one.
 async fn open_fixed_page(page: &'static str) -> Result<(), String> {

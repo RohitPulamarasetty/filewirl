@@ -35,8 +35,8 @@ try {
       window.__TAURI_INTERNALS__ = {
         metadata: { currentWindow: { label: "studio" }, currentWebview: { label: "studio" } },
         transformCallback: () => 1, unregisterCallback: () => {},
-        invoke: async (command) => {
-          window.__calls.push(command);
+        invoke: async (command, args) => {
+          window.__calls.push(command === "open_support_page" ? `support:${args.place}` : command);
           if (command === "selection") return { files: [], smoke: false, checksum: false, host_settings: true };
           if (command === "history_list") return { enabled: true, retention_days: 30, available: true, entries: saved ? [{ id: "h", at_ms: Date.now() - 1000, operation: "compress", title: "Compress images", files: 1, failed: 0, cancelled: false, input_formats: ["png"], output_formats: ["png"], input_bytes: 2, output_bytes: 1, folder: null, outputs: [], settings: null }] : [] };
           if (command.endsWith("_selection")) return [];
@@ -70,12 +70,37 @@ try {
     assert.equal(await t.note.count(), 0, "asked twice within three days");
     await t.context.close();
   }
-  for (const [button, check] of [["Not now", (s) => s.next > Date.now() + 13 * DAY], ["Don’t show again", (s) => s.never === true], ["Buy me a coffee", (s) => s.next > Date.now() + 80 * DAY]]) {
+  for (const [button, check] of [["Not now", (s) => s.next > Date.now() + 13 * DAY], ["Don’t show again", (s) => s.never === true], ["Buy me a coffee", (s) => s.next > Date.now() + 80 * DAY], ["GitHub Sponsors", (s) => s.next > Date.now() + 80 * DAY]]) {
     t = await open({ state: due });
     await t.note.getByRole("button", { name: button }).click();
     await t.note.waitFor({ state: "detached" });
     assert.ok(check(await t.page.evaluate(() => JSON.parse(localStorage.getItem("filewirl-support-v1")))), button);
-    assert.equal(await t.page.evaluate(() => window.__calls.includes("open_support_page")), button === "Buy me a coffee");
+    const place = { "Buy me a coffee": "coffee", "GitHub Sponsors": "sponsors" }[button];
+    assert.deepEqual(await t.page.evaluate(() => window.__calls.filter((c) => c.startsWith("support:"))), place ? [`support:${place}`] : []);
+    await t.context.close();
+  }
+  // Settings and About offer both links, and the note's choice can be changed back.
+  for (const theme of ["light", "dark"]) {
+    t = await open({ state: { never: true }, theme });
+    await t.page.getByRole("button", { name: "Settings", exact: true }).click();
+    const panel = t.page.locator("#pref-general-panel");
+    await panel.getByRole("button", { name: "Buy me a coffee" }).click();
+    await panel.getByRole("button", { name: "GitHub Sponsors" }).click();
+    const box = panel.getByRole("checkbox", { name: "Show", exact: true });
+    assert.equal(await box.isChecked(), false, "Settings ignores the refusal");
+    await box.check();
+    assert.ok((await t.page.evaluate(() => JSON.parse(localStorage.getItem("filewirl-support-v1")).next)) > Date.now() + 13 * DAY);
+    await box.uncheck();
+    assert.equal(await t.page.evaluate(() => JSON.parse(localStorage.getItem("filewirl-support-v1")).never), true);
+    const found = (await new AxeBuilder({ page: t.page }).include("#pref-general-panel").withTags(["wcag2a", "wcag2aa"]).analyze()).violations;
+    assert.deepEqual(found.map((v) => v.id), [], `settings ${theme}`);
+    if (process.env.SHOTS) await t.page.screenshot({ path: `${process.env.SHOTS}/settings-${theme}.png` });
+    await t.page.getByRole("button", { name: "About Filewirl" }).click();
+    const about = t.page.getByRole("dialog");
+    await about.getByRole("button", { name: "Buy me a coffee" }).click();
+    await about.getByRole("button", { name: "GitHub Sponsors" }).click();
+    if (process.env.SHOTS) await t.page.screenshot({ path: `${process.env.SHOTS}/about-${theme}.png` });
+    assert.deepEqual(await t.page.evaluate(() => window.__calls.filter((c) => c.startsWith("support:"))), ["support:coffee", "support:sponsors", "support:coffee", "support:sponsors"]);
     await t.context.close();
   }
   console.log("Support note contracts passed.");

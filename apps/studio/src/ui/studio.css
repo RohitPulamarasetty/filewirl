@@ -502,3 +502,8 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 /* Every disclosure in Settings starts on the same edge as its neighbours. */
 .studio .tw .tw-panel-body details > summary { padding-inline: 0; }
 .studio .tw .tw-panel-body details > summary::before { margin-inline: 2px var(--s-1); }
+.pref-sub + .pref-row { border-top-left-radius: var(--r-lg); border-top-right-radius: var(--r-lg); }
+
+/* Opened files and category pages: notices and groups share the heading's edges. */
+.studio main { --edge: clamp(16px, 2.4vw, 32px); }
+.studio main .catalog-notice, .studio main .opened-file-group { margin-inline: var(--edge); }

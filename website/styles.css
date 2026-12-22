@@ -3300,6 +3300,11 @@ h2 .scribble::after {
   border-radius: 22px;
   background: var(--surface);
 }
+.support-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 .support-card > svg {
   flex: none;
   color: var(--accent);

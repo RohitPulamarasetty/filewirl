@@ -214,3 +214,5 @@ Filewirl's own code is [Apache-2.0](LICENSE). Bundled projects, including FFmpeg
 ## Creator
 
 Created by [Rohit Kumar Pulamarasetty](https://github.com/RohitPulamarasetty) ([about](https://filewirl.app/about#creator)). If something breaks or feels awkward, please say so.
+
+Filewirl is free, and nothing is locked. If it helps you, you can support it through [Buy Me a Coffee](https://www.buymeacoffee.com/rohitpulamarasetty) or [GitHub Sponsors](https://github.com/sponsors/RohitPulamarasetty/).

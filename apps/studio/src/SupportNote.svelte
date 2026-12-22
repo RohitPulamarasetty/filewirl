@@ -18,9 +18,9 @@
     shown = claimSupportNote();
   });
 
-  async function support() {
+  async function support(place: "coffee" | "sponsors") {
     try {
-      await invoke("open_support_page");
+      await invoke("open_support_page", { place });
       postponeSupportNote("supported");
       shown = false;
     } catch (e) {
@@ -40,9 +40,10 @@
 {#if shown && ready}
   <aside class="support-note" aria-label="Support Filewirl" transition:slide={{ duration: calm ? 0 : 220 }}>
     <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h11v5.5A4.5 4.5 0 0 1 11.500 19h-2A4.500 4.500 0 0 1 5 14.500zM16 10.500h1.500a2.500 2.500 0 0 1 0 5H16M8 3.500c-.8 1 .8 1.800 0 2.800m4-2.800c-.8 1 .8 1.800 0 2.800" /></svg>
-    <p><strong>Is Filewirl saving you time?</strong> It is free and open source. A coffee helps keep it that way.</p>
+    <p><strong>Is Filewirl saving you time?</strong> It is free and open source. If you like, you can help keep it that way.</p>
     <div class="support-actions">
-      <button type="button" class="secondary" onclick={support}>Buy me a coffee</button>
+      <button type="button" class="secondary" onclick={() => support("coffee")}>Buy me a coffee</button>
+      <button type="button" class="secondary" onclick={() => support("sponsors")}>GitHub Sponsors</button>
       <button type="button" class="text-link" onclick={dismiss}>Not now</button>
       <button type="button" class="text-link" onclick={never}>Don’t show again</button>
     </div>
