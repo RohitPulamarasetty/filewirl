@@ -24,7 +24,9 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
+let shot = 0;
 const axe = async (page, where) => {
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/wirl-${String(shot++).padStart(2, "0")}.png` });
   const found = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations;
   assert.deepEqual(found.map((v) => v.id), [], `${where}: ${JSON.stringify(found.map((v) => v.nodes.map((n) => n.target)))}`);
 };
