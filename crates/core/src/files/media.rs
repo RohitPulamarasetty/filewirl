@@ -1810,8 +1810,8 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
     }) {
         return super::video::convert(ctx, done, &to);
     }
-    // A WebM, MKV or AVI that Apple's converter cannot open goes through the
-    // engine first: it writes a temporary Motion JPEG movie (applying trim,
+    // A WebM, MKV or AVI that Apple's converter cannot open, and any video with
+    // settings it cannot apply, goes through the engine first: it writes a temporary Motion JPEG movie (applying trim,
     // crop, rotate, flip, shape, frame rate and mute), which Apple's converter
     // then saves as H.264 and AAC. `quality` and `video_bitrate` are Apple's
     // presets' business, so they are not applied on this route.
@@ -1824,28 +1824,14 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         || o.mute == Some(true)
         || o.aspect.is_some()
         || o.speed.is_some_and(|s| s != 1.0);
-    let any_system_input = ctx
-        .inputs()
-        .iter()
-        .any(|i| detect_format(i).is_ok_and(|f| VIDEO_READS.contains(&f.as_str())));
-    let bridge = engine.is_some()
-        && !system_reads
-        && !quality_or_bitrate
-        && !(engine_settings && any_system_input);
+    let bridge = engine.is_some() && (!system_reads || engine_settings) && !quality_or_bitrate;
     if wants_settings && !bridge {
         return Err(Error::CodecUnavailable(if engine.is_some() {
             // The engine is here; it just has no encoder for this container.
-            if quality_or_bitrate && !system_reads && !engine_settings {
-                format!(
-                    "This computer saves {} with Apple's video converter, which has no quality or bitrate setting for this file. Choose a size preset instead, save as WebM or MKV, or install FFmpeg.",
-                    to.to_uppercase()
-                )
-            } else {
-                format!(
-                    "This computer saves {} with its own video engine, which can't apply those settings. Save as WebM or MKV to use them, or turn them off.",
-                    to.to_uppercase()
-                )
-            }
+            format!(
+                "This computer saves {} with Apple's video converter, which has no quality, bitrate or target size setting. Choose a size preset instead, save as WebM or MKV, or install FFmpeg.",
+                to.to_uppercase()
+            )
         } else {
             "Those video settings need Filewirl's media engine and, for MP4, MOV or M4V on a Mac, an installed FFmpeg too.".into()
         }));
@@ -1862,7 +1848,7 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         ctx.step("encoding", i, total);
         let format = detect_format(input)?;
         let mut copy = None;
-        if !VIDEO_READS.contains(&format.as_str()) {
+        if !VIDEO_READS.contains(&format.as_str()) || engine_settings {
             if !bridge {
                 return Err(Error::CodecUnavailable(format!(
                     "{} is {}; the system video engine reads MP4, MOV and M4V.",
@@ -1872,7 +1858,14 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
             }
             copy = Some(super::video::movie_for_apple(ctx, input)?);
         }
+        #[cfg(target_os = "macos")]
+        let holder = match copy {
+            None => super::system_video::relabelled(input, ctx.cancel)?,
+            Some(_) => None,
+        };
         let read = copy.as_ref().map_or(input.as_path(), |c| c.path());
+        #[cfg(target_os = "macos")]
+        let read = holder.as_ref().map_or(read, |h| h.path.as_path());
         let target = match avconvert(ctx, read, preset, &to, copy.is_none()) {
             Ok(target) => target,
             // Apple's converter refuses some files that are fine (HEVC stored as
@@ -3046,8 +3039,7 @@ mod tests {
         if crate::files::system_video::system_ffmpeg().is_none() {
             let error = bitrate.unwrap_err().to_string();
             assert!(
-                error.contains("Apple's video converter")
-                    && error.contains("no quality or bitrate"),
+                error.contains("Apple's video converter") && error.contains("no quality, bitrate"),
                 "{error}"
             );
         }

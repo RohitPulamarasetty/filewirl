@@ -6,6 +6,8 @@ pub use animation::{
     extract_animation_frame, extract_animation_frames, extract_animation_frames_with_progress,
     inspect_animation, preview_animation_frame,
 };
+#[cfg(target_os = "macos")]
+mod avf;
 mod codec;
 mod combine;
 pub mod dpi;
@@ -15,6 +17,7 @@ mod modern;
 pub mod resources;
 mod split;
 mod system_codec;
+mod system_frames;
 pub use combine::*;
 pub use split::*;
 pub mod colour;

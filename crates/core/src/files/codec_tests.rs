@@ -109,6 +109,244 @@ fn a_still_from_phone_video_has_the_right_colours_and_size() {
     }
 }
 
+/// 1080 rows are stored as 1088 and HD colours use another matrix than small
+/// video, and HDR is 10-bit: each has gone wrong separately from the tiny clips.
+#[test]
+fn hd_and_hdr_phone_video_keep_their_colours_to_the_last_row() {
+    if !engine_present() {
+        return;
+    }
+    for (codec, file, size) in [
+        ("h264", "h264-1080.mp4", (1920, 1080)),
+        ("hevc", "hevc-1080.mp4", (1920, 1080)),
+        ("hevc", "hevc-hdr.mp4", (640, 360)),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let source = copy(dir.path(), file);
+        let still = FileToolOptions {
+            start: Some(0.0),
+            ..options("png")
+        };
+        let Some(done) = attempt(codec, "video-frames", vec![source.clone()], still) else {
+            continue;
+        };
+        let picture = image::open(&done.outputs[0].path).unwrap().to_rgb8();
+        assert_eq!(picture.dimensions(), size, "{file}");
+        for y in [4, size.1 - 3] {
+            let (left, right) = (
+                picture.get_pixel(size.0 / 4, y).0,
+                picture.get_pixel(size.0 * 3 / 4, y).0,
+            );
+            println!("{file} row {y}: {left:?} {right:?}");
+            if file == "hevc-hdr.mp4" {
+                // HDR is brought into ordinary range differently on each system.
+                assert!(left[0] > left[2] + 60, "{file} row {y}: {left:?}");
+                assert!(right[2] > right[0] + 60, "{file} row {y}: {right:?}");
+                continue;
+            }
+            for (seen, wanted) in [(left, [200u8, 40, 40]), (right, [40, 40, 200])] {
+                assert!(
+                    seen.iter().zip(wanted).all(|(a, b)| a.abs_diff(b) <= 9),
+                    "{file} row {y}: {seen:?} should be close to {wanted:?}"
+                );
+            }
+        }
+        let done = run(&request("video-convert", vec![source], options("webm"))).unwrap();
+        let path = &done.outputs[0].path;
+        let converted = video::clip(path, path).unwrap();
+        assert_eq!((converted.width, converted.height), size, "{file}");
+        assert!((converted.seconds - 1.0).abs() < 0.2, "{file}");
+    }
+}
+
+/// Only the part asked for is decoded; it must be the right part.
+#[test]
+fn part_of_a_phone_video_is_the_right_part() {
+    if !engine_present() {
+        return;
+    }
+    // The white square's centre moves 2.8 pixels a frame, 25 frames a second.
+    let square = |path: &Path| {
+        let image = image::open(path).unwrap().to_rgb8();
+        let lit: Vec<u32> = (0..image.width())
+            .filter(|x| image.get_pixel(*x, 48).0.iter().all(|v| *v > 170))
+            .collect();
+        f64::from(lit.iter().sum::<u32>()) / lit.len() as f64
+    };
+    for (codec, file) in [("h264", "h264-aac.mp4"), ("hevc", "hevc-aac.mp4")] {
+        let dir = tempfile::tempdir().unwrap();
+        let source = copy(dir.path(), file);
+        let still = FileToolOptions {
+            start: Some(1.0),
+            ..options("png")
+        };
+        let Some(done) = attempt(codec, "video-frames", vec![source.clone()], still) else {
+            continue;
+        };
+        let at = square(&done.outputs[0].path);
+        assert!((at - 80.0).abs() < 5.0, "{codec} still at 1 s: {at}");
+
+        let clip_options = FileToolOptions {
+            start: Some(0.8),
+            end: Some(1.6),
+            ..options("webm")
+        };
+        let done = run(&request(
+            "video-convert",
+            vec![source.clone()],
+            clip_options,
+        ))
+        .unwrap();
+        let path = done.outputs[0].path.clone();
+        let part = video::clip(&path, &path).unwrap();
+        assert!(
+            (part.seconds - 0.8).abs() < 0.12,
+            "{codec} {}",
+            part.seconds
+        );
+        assert!(part.sound, "{codec}");
+        let first = FileToolOptions {
+            start: Some(0.0),
+            ..options("png")
+        };
+        let done = run(&request("video-frames", vec![path], first)).unwrap();
+        let at = square(&done.outputs[0].path);
+        assert!((at - 66.0).abs() < 6.0, "{codec} clip from 0.8 s: {at}");
+
+        let preview =
+            super::media_preview::media_preview(&source, Some(1.0), false, &Default::default())
+                .unwrap();
+        assert!(preview.frame.is_some(), "{codec} has no preview picture");
+    }
+}
+
+/// Phone video in, edited MP4 out: what most people do with it.
+#[test]
+fn phone_video_is_cropped_turned_muted_and_joined_as_mp4() {
+    let Some(engine) = media_engine() else {
+        return;
+    };
+    if !video_outputs_with(Some(&engine)).contains(&"mp4") {
+        return;
+    }
+    for (codec, file) in [("h264", "h264-aac.mp4"), ("hevc", "hevc-aac.mp4")] {
+        let dir = tempfile::tempdir().unwrap();
+        let source = copy(dir.path(), file);
+        let edited = FileToolOptions {
+            rotate: Some(90),
+            mute: Some(true),
+            start: Some(0.5),
+            end: Some(1.5),
+            ..options("mp4")
+        };
+        let Some(done) = attempt(codec, "video-convert", vec![source.clone()], edited) else {
+            continue;
+        };
+        let path = &done.outputs[0].path;
+        let turned = video::clip(path, path).unwrap();
+        assert_eq!((turned.width, turned.height), (96, 160), "{codec}");
+        assert!(!turned.sound, "{codec} should be silent");
+        assert!(
+            (turned.seconds - 1.0).abs() < 0.15,
+            "{codec} {}",
+            turned.seconds
+        );
+
+        let done = run(&request(
+            "video-merge",
+            vec![source.clone(), source],
+            options("mp4"),
+        ))
+        .unwrap();
+        let path = &done.outputs[0].path;
+        let joined = video::clip(path, path).unwrap();
+        assert!(
+            (joined.seconds - 4.0).abs() < 0.4,
+            "{codec} {}",
+            joined.seconds
+        );
+        assert!(joined.sound, "{codec}");
+    }
+}
+
+/// Phone codecs also arrive in MKV, with sound the engine reads itself, beside
+/// open video, and in files with the wrong ending.
+#[test]
+fn phone_codecs_open_in_other_containers_and_pairings() {
+    let Some(engine) = media_engine() else {
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let make = |name: &str, args: &[&str]| {
+        let path = dir.path().join(name);
+        let made = std::process::Command::new(&engine)
+            .args(["-v", "error", "-y"])
+            .args(args)
+            .arg(&path)
+            .status()
+            .unwrap();
+        assert!(made.success(), "{name}");
+        path
+    };
+    let phone = copy(dir.path(), "h264-aac.mp4");
+    let phone = phone.to_str().unwrap();
+    let hevc = copy(dir.path(), "hevc-aac.mp4");
+    let hevc = hevc.to_str().unwrap();
+    // Any sound will do; it only has to survive.
+    let opus = make(
+        "two.wav",
+        &["-f", "s16le", "-ar", "8000", "-ac", "1", "-i", phone],
+    );
+    let opus = opus.to_str().unwrap();
+    let mut files = vec![
+        ("h264", make("h264.mkv", &["-i", phone, "-c", "copy"])),
+        ("hevc", make("hevc.mkv", &["-i", hevc, "-c", "copy"])),
+        (
+            "h264",
+            make(
+                "opus.mkv",
+                &[
+                    "-i", phone, "-i", opus, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a",
+                    "libopus",
+                ],
+            ),
+        ),
+    ];
+    // VP9, which the engine opens, beside AAC, which it doesn't.
+    let vp9 = run(&request(
+        "video-convert",
+        vec![PathBuf::from(phone)],
+        options("webm"),
+    ));
+    if let Ok(vp9) = vp9 {
+        let vp9 = vp9.outputs[0].path.to_str().unwrap().to_string();
+        files.push((
+            "aac",
+            make(
+                "vp9-aac.mkv",
+                &[
+                    "-i", &vp9, "-i", phone, "-map", "0:v", "-map", "1:a", "-c", "copy",
+                ],
+            ),
+        ));
+    }
+    if cfg!(target_os = "macos") {
+        let misnamed = dir.path().join("clip.video");
+        std::fs::copy(phone, &misnamed).unwrap();
+        files.push(("h264", misnamed));
+    }
+    for (codec, source) in files {
+        let name = source.file_name().unwrap().to_string_lossy().into_owned();
+        let Some(done) = attempt(codec, "video-convert", vec![source], options("webm")) else {
+            continue;
+        };
+        let path = &done.outputs[0].path;
+        let converted = video::clip(path, path).unwrap();
+        assert_eq!((converted.width, converted.height), (160, 96), "{name}");
+        assert!(converted.sound, "{name} lost its sound");
+    }
+}
+
 #[test]
 fn sideways_phone_video_is_turned_upright() {
     if !engine_present() {
@@ -187,9 +425,11 @@ fn phone_video_converts_splits_and_joins() {
         // MP4 is offered only where this computer can write it.
         let engine = media_engine().unwrap();
         if video_outputs_with(Some(&engine)).contains(&"mp4") {
-            // A quality choice sends the job to the engine route, not the Mac's presets.
+            // A quality choice sends the job to the engine route. A Mac without
+            // FFmpeg saves with Apple's presets, which have no quality setting.
+            let engine_writes = video::writes_with_engine_or_ffmpeg(&engine, "mp4");
             let balanced = FileToolOptions {
-                quality: Some("balanced".into()),
+                quality: engine_writes.then(|| "balanced".into()),
                 ..options("mp4")
             };
             let done = run(&request("video-convert", vec![source], balanced)).unwrap();

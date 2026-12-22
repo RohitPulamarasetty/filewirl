@@ -12,6 +12,7 @@
 //! starting there. Without them, every function here reports "unavailable".
 //! The interface objects themselves are called through their method tables,
 //! so they need no further imports.
+use crate::system_frames::{Layout, Span, Stop, Timeline};
 use std::ffi::c_void;
 use std::io::Write;
 use std::path::Path;
@@ -21,18 +22,17 @@ use windows::Win32::Media::MediaFoundation::{
     MF_ACCESSMODE_READ, MF_FILE_ACCESSMODE, MF_FILE_FLAGS, MF_FILE_OPENMODE, MF_FILEFLAGS_NONE,
     MF_MT_AUDIO_BITS_PER_SAMPLE, MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND,
     MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE,
-    MF_MT_PIXEL_ASPECT_RATIO, MF_MT_SUBTYPE, MF_OPENMODE_FAIL_IF_NOT_EXIST,
-    MF_SOURCE_READER_ALL_STREAMS, MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING,
-    MF_SOURCE_READER_FIRST_AUDIO_STREAM, MF_SOURCE_READER_FIRST_VIDEO_STREAM,
-    MF_SOURCE_READERF_ENDOFSTREAM, MF_VERSION, MFAudioFormat_AAC, MFAudioFormat_PCM,
-    MFMediaType_Audio, MFMediaType_Video, MFSTARTUP_FULL, MFT_CATEGORY_AUDIO_DECODER,
-    MFT_CATEGORY_VIDEO_DECODER, MFT_CATEGORY_VIDEO_ENCODER, MFT_ENUM_FLAG_ASYNCMFT,
-    MFT_ENUM_FLAG_FIELDOFUSE, MFT_ENUM_FLAG_HARDWARE, MFT_ENUM_FLAG_LOCALMFT,
-    MFT_ENUM_FLAG_SYNCMFT, MFT_REGISTER_TYPE_INFO, MFVideoFormat_H264, MFVideoFormat_HEVC,
-    MFVideoFormat_YUY2,
+    MF_MT_PIXEL_ASPECT_RATIO, MF_MT_SUBTYPE, MF_MT_VIDEO_NOMINAL_RANGE, MF_MT_YUV_MATRIX,
+    MF_OPENMODE_FAIL_IF_NOT_EXIST, MF_SOURCE_READER_ALL_STREAMS,
+    MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, MF_SOURCE_READER_FIRST_AUDIO_STREAM,
+    MF_SOURCE_READER_FIRST_VIDEO_STREAM, MF_SOURCE_READERF_ENDOFSTREAM, MF_VERSION,
+    MFAudioFormat_AAC, MFAudioFormat_PCM, MFMediaType_Audio, MFMediaType_Video, MFSTARTUP_FULL,
+    MFT_CATEGORY_AUDIO_DECODER, MFT_CATEGORY_VIDEO_DECODER, MFT_CATEGORY_VIDEO_ENCODER,
+    MFT_ENUM_FLAG_ASYNCMFT, MFT_ENUM_FLAG_FIELDOFUSE, MFT_ENUM_FLAG_HARDWARE,
+    MFT_ENUM_FLAG_LOCALMFT, MFT_ENUM_FLAG_SYNCMFT, MFT_REGISTER_TYPE_INFO, MFVideoFormat_H264,
+    MFVideoFormat_HEVC, MFVideoFormat_NV12, MFVideoFormat_P010, MFVideoFormat_YUY2,
 };
-#[cfg(test)]
-use windows::Win32::Media::MediaFoundation::{MFVideoFormat_NV12, MFVideoFormat_P010};
+use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::{
     COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize,
 };
@@ -301,8 +301,29 @@ fn new_type(runtime: &Runtime) -> Result<IMFMediaType, Failure> {
     }
 }
 
+/// Moves to the last key picture at or before `span`'s start.
+fn seek(reader: &IMFSourceReader, span: Span) -> Result<(), Failure> {
+    if span.from() <= 0.0 {
+        return Ok(());
+    }
+    let position = PROPVARIANT::from((span.from() * 1e7) as i64);
+    // SAFETY: the null GUID means 100-nanosecond units, as the value is.
+    unsafe { reader.SetCurrentPosition(&GUID::zeroed(), &position) }
+        .map_err(|e| format!("Windows couldn't go to that time: {e}"))
+}
+
 fn pair(value: u64) -> (u32, u32) {
     ((value >> 32) as u32, value as u32)
+}
+
+const LAYOUTS: [Layout; 3] = [Layout::Yuy2, Layout::Nv12, Layout::P010];
+
+fn subtype(layout: Layout) -> GUID {
+    match layout {
+        Layout::Yuy2 => MFVideoFormat_YUY2,
+        Layout::Nv12 => MFVideoFormat_NV12,
+        Layout::P010 => MFVideoFormat_P010,
+    }
 }
 
 /// The first video track, opened for decoding to uncompressed frames.
@@ -312,45 +333,57 @@ pub(crate) struct VideoReader {
     pub height: u32,
     pub rate: (u32, u32),
     pub aspect: (u32, u32),
+    pub layout: Layout,
+    /// The colour matrix, by the media engine's name for it.
+    pub matrix: &'static str,
+    /// Whether brightness uses the whole 0–255 range, as some phones record.
+    pub full_range: bool,
+    span: Span,
     stride: usize,
+    /// Rows in the first plane, padding included: the colour plane follows.
+    rows: usize,
     _runtime: Runtime,
 }
 
-/// The reason a video stopped being read.
-pub(crate) enum Stop {
-    /// The reader asked to stop (cancelled, or its consumer went away).
-    Stopped,
-    Failed(Failure),
-}
-
 impl VideoReader {
-    pub(crate) fn open(path: &Path) -> Result<Self, Failure> {
+    pub(crate) fn open(path: &Path, span: Span) -> Result<Self, Failure> {
         let runtime = Runtime::start()?;
-        let reader = open_reader(&runtime, path)?;
         let stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
-        let out = new_type(&runtime)?;
+        let mut refusal = None;
+        let mut opened = None;
+        for layout in LAYOUTS {
+            let reader = open_reader(&runtime, path)?;
+            let out = new_type(&runtime)?;
+            // SAFETY: plain attribute calls on interfaces this function owns.
+            unsafe {
+                reader
+                    .SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false)
+                    .map_err(|e| e.to_string())?;
+                reader
+                    .SetStreamSelection(stream, true)
+                    .map_err(|_| "This file has no video track Windows can open.".to_string())?;
+                out.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)
+                    .map_err(|e| e.to_string())?;
+                out.SetGUID(&MF_MT_SUBTYPE, &subtype(layout))
+                    .map_err(|e| e.to_string())?;
+                match reader.SetCurrentMediaType(stream, None, &out) {
+                    Ok(()) => {
+                        opened = Some((reader, layout));
+                        break;
+                    }
+                    Err(e) => refusal = Some(e.code().0 as u32),
+                }
+            }
+        }
+        let Some((reader, layout)) = opened else {
+            return Err(format!(
+                "Windows has no decoder that opens this video ({:#010x}). For HEVC, Microsoft's \"HEVC Video Extensions\" provide one.",
+                refusal.unwrap_or_default()
+            ));
+        };
+        seek(&reader, span)?;
         // SAFETY: plain attribute calls on interfaces this function owns.
         unsafe {
-            reader
-                .SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false)
-                .map_err(|e| e.to_string())?;
-            reader
-                .SetStreamSelection(stream, true)
-                .map_err(|_| "This file has no video track Windows can open.".to_string())?;
-            out.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)
-                .map_err(|e| e.to_string())?;
-            // Packed 4:2:2 rows are a plain width × 2 bytes plus a stride, with
-            // no separate planes to locate.
-            out.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_YUY2)
-                .map_err(|e| e.to_string())?;
-            reader
-                .SetCurrentMediaType(stream, None, &out)
-                .map_err(|e| {
-                    format!(
-                        "Windows has no decoder that opens this video ({:#010x}). For HEVC, Microsoft's \"HEVC Video Extensions\" provide one.",
-                        e.code().0 as u32
-                    )
-                })?;
             let current = reader
                 .GetCurrentMediaType(stream)
                 .map_err(|e| e.to_string())?;
@@ -374,41 +407,60 @@ impl VideoReader {
             if width == 0 || height == 0 || width > 16_384 || height > 16_384 {
                 return Err("The video's size isn't one Filewirl can handle.".into());
             }
-            // The stride may be negative (bottom-up); packed YUY2 is top-down.
+            let native = reader.GetNativeMediaType(stream, 0).ok();
+            let told = |key: &GUID| {
+                [Some(&current), native.as_ref()]
+                    .into_iter()
+                    .flatten()
+                    .find_map(|t| t.GetUINT32(key).ok())
+            };
+            // Unlabelled video follows the usual rule: HD is BT.709.
+            let matrix = match told(&MF_MT_YUV_MATRIX) {
+                Some(1) => "bt709",
+                Some(2) => "bt601",
+                Some(3) => "smpte240m",
+                Some(4 | 5) => "bt2020",
+                _ if width.min(height) >= 720 => "bt709",
+                _ => "bt601",
+            };
+            // Only planes straight from the decoder keep the file's range.
+            let full_range = layout != Layout::Yuy2 && told(&MF_MT_VIDEO_NOMINAL_RANGE) == Some(1);
+            // The stride may be negative (bottom-up); YUV pictures are top-down.
             let stride = current
                 .GetUINT32(&MF_MT_DEFAULT_STRIDE)
                 .map(|s| (s as i32).unsigned_abs() as usize)
-                .unwrap_or(width as usize * 2)
-                .max(width as usize * 2);
+                .unwrap_or(0)
+                .max(layout.row(width));
             Ok(Self {
                 reader,
                 width,
                 height,
                 rate,
                 aspect,
+                layout,
+                matrix,
+                full_range,
+                span,
                 stride,
+                rows: height as usize,
                 _runtime: runtime,
             })
         }
     }
 
-    /// Writes every frame as packed YUY2 rows, holding a constant frame rate:
-    /// a frame missing from the timeline repeats the one before, and a frame
-    /// that arrives early is dropped. `go` is asked before each frame; return
-    /// `false` to stop. Returns how many frames were written.
+    /// Writes every frame in this reader's layout, without padding, at a
+    /// constant frame rate. `go` is asked before each frame; return `false` to
+    /// stop. Returns how many frames were written.
     pub(crate) fn pump(
         &mut self,
         sink: &mut dyn Write,
         go: &mut dyn FnMut() -> bool,
     ) -> Result<u64, Stop> {
         let stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
-        let row = self.width as usize * 2;
-        let fps = f64::from(self.rate.0) / f64::from(self.rate.1);
-        let mut frame = Vec::with_capacity(row * self.height as usize);
-        let mut previous: Vec<u8> = Vec::new();
-        let mut written = 0u64;
-        let mut start: Option<i64> = None;
-        let mut have = false;
+        let row = self.layout.row(self.width);
+        let (colour_row, colour_rows) = self.layout.colour(self.width, self.height);
+        let mut frame = Vec::with_capacity(row * self.height as usize + colour_row * colour_rows);
+        let mut timeline = Timeline::new(self.rate);
         loop {
             if !go() {
                 return Err(Stop::Stopped);
@@ -454,7 +506,8 @@ impl VideoReader {
                             && w - self.width < 64
                             && h - self.height < 64 =>
                     {
-                        self.stride = stride.max(row);
+                        self.stride = stride.max(self.layout.row(w));
+                        self.rows = h as usize;
                     }
                     _ => {
                         return Err(Stop::Failed(
@@ -463,7 +516,13 @@ impl VideoReader {
                     }
                 }
             }
-            if let Some(sample) = sample {
+            // Pictures before the start are only needed to decode the ones after.
+            let seconds = time as f64 / 1e7;
+            let half = f64::from(self.rate.1) / f64::from(self.rate.0) / 2.0;
+            if sample.is_some() && self.span.end.is_some_and(|end| seconds >= end) {
+                return Ok(timeline.written());
+            }
+            if let Some(sample) = sample.filter(|_| seconds + half >= self.span.from()) {
                 // SAFETY: the buffer is locked only while its bytes are copied.
                 unsafe {
                     let buffer = sample
@@ -474,13 +533,22 @@ impl VideoReader {
                     buffer
                         .Lock(&mut data, None, Some(&mut length))
                         .map_err(|e| Stop::Failed(e.to_string()))?;
-                    let ok = (length as usize) >= self.stride * (self.height as usize - 1) + row
-                        && !data.is_null();
+                    let colour_start = self.stride * self.rows;
+                    let needed = if colour_rows == 0 {
+                        self.stride * (self.height as usize - 1) + row
+                    } else {
+                        colour_start + self.stride * (colour_rows - 1) + colour_row
+                    };
+                    let ok = (length as usize) >= needed && !data.is_null();
                     if ok {
                         let bytes = std::slice::from_raw_parts(data, length as usize);
                         frame.clear();
                         for y in 0..self.height as usize {
                             frame.extend_from_slice(&bytes[y * self.stride..y * self.stride + row]);
+                        }
+                        for y in 0..colour_rows {
+                            let at = colour_start + y * self.stride;
+                            frame.extend_from_slice(&bytes[at..at + colour_row]);
                         }
                     }
                     let _ = buffer.Unlock();
@@ -490,25 +558,13 @@ impl VideoReader {
                         ));
                     }
                 }
-                let origin = *start.get_or_insert(time);
-                let seconds = (time - origin).max(0) as f64 / 1e7;
-                let slot = (seconds * fps).round() as u64;
-                if have && slot < written {
-                    // Arrived early for its place on the timeline: drop it.
-                    continue;
+                timeline.place(seconds, &mut frame, sink)?;
+                if self.span.single {
+                    return Ok(timeline.written());
                 }
-                // A gap on the timeline repeats the picture before it.
-                while have && written < slot {
-                    sink.write_all(&previous).map_err(|_| Stop::Stopped)?;
-                    written += 1;
-                }
-                sink.write_all(&frame).map_err(|_| Stop::Stopped)?;
-                written += 1;
-                std::mem::swap(&mut previous, &mut frame);
-                have = true;
             }
             if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
-                return Ok(written);
+                return Ok(timeline.written());
             }
         }
     }
@@ -519,6 +575,7 @@ impl VideoReader {
 /// `None` when the file has no audio Windows can open.
 pub(crate) fn decode_audio(
     path: &Path,
+    span: Span,
     out: &mut dyn Write,
     go: &mut dyn FnMut() -> bool,
 ) -> Result<Option<(u32, u32)>, Stop> {
@@ -562,16 +619,28 @@ pub(crate) fn decode_audio(
             "The sound's format isn't one Filewirl can handle.".into(),
         ));
     }
+    seek(&reader, span).map_err(Stop::Failed)?;
+    let bytes_at = |seconds: f64| {
+        (seconds.max(0.0) * f64::from(rate)).round() as usize * channels as usize * 2
+    };
     loop {
         if !go() {
             return Err(Stop::Stopped);
         }
         let mut flags = 0u32;
+        let mut time = 0i64;
         let mut sample: Option<IMFSample> = None;
         // SAFETY: out-pointers are locals that outlive the call.
         unsafe {
             reader
-                .ReadSample(stream, 0, None, Some(&mut flags), None, Some(&mut sample))
+                .ReadSample(
+                    stream,
+                    0,
+                    None,
+                    Some(&mut flags),
+                    Some(&mut time),
+                    Some(&mut sample),
+                )
                 .map_err(|e| Stop::Failed(format!("Windows stopped decoding: {e}")))?;
         }
         if let Some(sample) = sample {
@@ -585,13 +654,23 @@ pub(crate) fn decode_audio(
                 buffer
                     .Lock(&mut data, None, Some(&mut length))
                     .map_err(|e| Stop::Failed(e.to_string()))?;
+                let begins = time as f64 / 1e7;
+                let length = length as usize;
+                let first = bytes_at(span.from() - begins).min(length);
+                let last = span
+                    .end
+                    .map_or(length, |end| bytes_at(end - begins).min(length))
+                    .max(first);
                 let written = if data.is_null() {
                     Ok(())
                 } else {
-                    out.write_all(std::slice::from_raw_parts(data, length as usize))
+                    out.write_all(&std::slice::from_raw_parts(data, length)[first..last])
                 };
                 let _ = buffer.Unlock();
                 written.map_err(|_| Stop::Stopped)?;
+                if span.end.is_some_and(|end| begins >= end) {
+                    return Ok(Some((rate, channels)));
+                }
             }
         }
         if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
@@ -627,23 +706,24 @@ mod tests {
         };
         let clips = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/codecs");
         let stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
-        for name in ["h264-aac.mp4", "hevc-aac.mp4"] {
-            for (format, sub) in [
-                ("YUY2", MFVideoFormat_YUY2),
-                ("NV12", MFVideoFormat_NV12),
-                ("P010", MFVideoFormat_P010),
-            ] {
+        for name in [
+            "h264-aac.mp4",
+            "hevc-aac.mp4",
+            "hevc-1080.mp4",
+            "hevc-hdr.mp4",
+        ] {
+            for layout in LAYOUTS {
                 let reader = open_reader(&runtime, &clips.join(name)).unwrap();
                 let out = new_type(&runtime).unwrap();
                 // SAFETY: plain calls on interfaces this test owns.
                 unsafe {
                     out.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video).unwrap();
-                    out.SetGUID(&MF_MT_SUBTYPE, &sub).unwrap();
+                    out.SetGUID(&MF_MT_SUBTYPE, &subtype(layout)).unwrap();
                     let native = reader
                         .GetNativeMediaType(stream, 0)
                         .and_then(|t| t.GetGUID(&MF_MT_SUBTYPE));
                     println!(
-                        "{name} ({native:?}) as {format}: {:?}",
+                        "{name} ({native:?}) as {layout:?}: {:?}",
                         reader.SetCurrentMediaType(stream, None, &out)
                     );
                 }

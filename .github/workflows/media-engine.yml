@@ -2,7 +2,8 @@ name: Media engine
 # Builds the open-formats engine, the only profile a release may carry, and
 # checks both what it contains and that the processing tests pass with it. It
 # also runs the H.264, HEVC and AAC routes: an FFmpeg installed from the
-# distribution on Linux, and Media Foundation on Windows. Nothing from those
+# distribution on Linux, Media Foundation on Windows and AVFoundation on macOS.
+# Nothing from those
 # installs is part of the engine or of Filewirl.
 on:
   push:
@@ -12,6 +13,8 @@ on:
       - "scripts/check-media-engine.py"
       - "crates/core/src/files/**"
       - "crates/core/src/mf.rs"
+      - "crates/core/src/avf.rs"
+      - "crates/core/src/system_frames.rs"
       - "crates/core/src/system_codec.rs"
       - "crates/core/src/system_codec/**"
       - "crates/core/src/modern.rs"
@@ -25,6 +28,8 @@ on:
       - "scripts/check-media-engine.py"
       - "crates/core/src/files/**"
       - "crates/core/src/mf.rs"
+      - "crates/core/src/avf.rs"
+      - "crates/core/src/system_frames.rs"
       - "crates/core/src/system_codec.rs"
       - "crates/core/src/system_codec/**"
       - "crates/core/src/modern.rs"
@@ -60,6 +65,38 @@ jobs:
         run: FILEWIRL_MEDIA_ENGINE="$RUNNER_TEMP/media-engine/filewirl-media" cargo test --locked -p filewirl-core --lib codec_tests -- --nocapture
       - name: Every media test again with the installed FFmpeg present
         run: FILEWIRL_MEDIA_ENGINE="$RUNNER_TEMP/media-engine/filewirl-media" cargo test --locked -p filewirl-core --lib media
+  # A Mac with nothing installed: Apple's own decoders feed the engine.
+  open-macos:
+    name: Open-formats engine (macOS, AVFoundation)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Restore the media engine
+        id: media
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            media-engine
+            media-sources
+          key: media-macos-open-${{ hashFiles('scripts/build-media-engine.sh') }}
+      - name: Build the open-formats engine
+        if: steps.media.outputs.cache-hit != 'true'
+        run: |
+          command -v nasm || brew install nasm
+          FILEWIRL_MEDIA_PROFILE=open scripts/build-media-engine.sh media-engine media-sources
+      - name: The engine matches the open profile
+        run: python3 scripts/check-media-engine.py media-engine/filewirl-media open
+      - name: Phone video through AVFoundation
+        env:
+          FILEWIRL_SYSTEM_FFMPEG: "off"
+          FILEWIRL_REQUIRE_CODEC_ROUTES: h264,hevc,save-hevc,save-prores
+        run: |
+          export FILEWIRL_MEDIA_ENGINE="$PWD/media-engine/filewirl-media"
+          cargo test --locked -p filewirl-core --lib codec_tests -- --nocapture
+          cargo test --locked -p filewirl-core --lib media
   open-windows:
     name: Open-formats engine (Windows, Media Foundation)
     runs-on: windows-latest
@@ -138,7 +175,9 @@ jobs:
     env:
       FILEWIRL_SYSTEM_FFMPEG: "off"
       FILEWIRL_REQUIRE_HEIC: "1"
-      FILEWIRL_REQUIRE_CODEC_ROUTES: h264,hevc,save-hevc
+      # Not save-hevc: this image lists an HEVC encoder that fails when used, so
+      # Filewirl correctly doesn't offer it here.
+      FILEWIRL_REQUIRE_CODEC_ROUTES: h264,hevc
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

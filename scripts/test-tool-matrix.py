@@ -327,7 +327,9 @@ def main():
                 else:
                     passed += 1
     # Refusals that are correct: nothing to extract, or a codec the open engine leaves out.
-    limits = [f for f in failures if "no embedded pictures" in f[2] or "uses a video format this tool can't read" in f[2] or "open media engine doesn't include" in f[2]]
+    limits = [f for f in failures if "no embedded pictures" in f[2] or "uses a video format this tool can't read" in f[2] or "open media engine doesn't include" in f[2]
+              # The AVI fixture is DivX-style MPEG-4, which neither system's own decoder opens.
+              or f[1] == "avi" and "own decoders" in f[2]]
     failures = [f for f in failures if f not in limits]
     for name, fmt, reason in limits:
         print(f"LIMIT {name:17} {fmt}")

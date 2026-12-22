@@ -2019,25 +2019,37 @@ def _():
 
 @row("video-convert", "mute / rotate / flip / crop / fps / bitrate / aspect / quality to MP4 (system engine)", "n/a", "each", needs_system=True)
 def _():
-    v = make_mp4("sys.mp4", seconds=1)
-    problems = []
-    for opts in [{"mute": True}, {"rotate": 90}, {"flip": "horizontal"}, {"crop": [10, 10, 10, 10]}, {"fps": 10}, {"video_bitrate": 500}, {"aspect": "1:1"}, {"quality": "high"}]:
+    v = make_mp4("sys.mp4", seconds=2)
+    before = probe(v)["video"]
+    width, height = before["size"]
+    size = lambda **o: probe(one("video-convert", [v], "mp4", **o))["video"]["size"]
+    got = {"rotate": size(rotate=90), "crop": size(crop=[10, 20, 30, 40]), "aspect": size(aspect="1:1", fit="crop")}
+    assert got == {"rotate": (height, width), "crop": (width - 60, height - 40), "aspect": (height, height)}, got
+    muted = probe(one("video-convert", [v], "mp4", mute=True))
+    assert muted["audio"] is None and muted["video"]["codec"] == "h264", muted
+    from PIL import ImageOps
+    flipped = probe(one("video-convert", [v], "mp4", flip="horizontal"))["video"]["first"]
+    assert mean_difference(flipped, ImageOps.mirror(before["first"])) < mean_difference(flipped, before["first"]), "not mirrored"
+    slow = probe(one("video-convert", [v], "mp4", fps=10, start=0.5, end=1.5))
+    assert 9 <= slow["video"]["frames"] <= 11 and abs(slow["seconds"] - 1.0) < 0.15, slow
+    for opts in [{"video_bitrate": 500}, {"quality": "high"}, {"target_bytes": 1_000_000}]:
         text = refused("tool", "video-convert", v, "--to", "mp4", "--options", json.dumps(opts))
-        if "own video engine" not in text:
-            problems.append((opts, text[:80]))
-    assert not problems, problems
-    return "each is refused with 'Save as WebM or MKV to use them, or turn them off' and nothing written", "message text, empty output folder"
+        assert "Apple's video converter" in text and "FFmpeg" in text, text
+    return f"{got}; mute, flip, 10 fps and trim applied; quality, bitrate and target size are refused with the reason", "PyAV size, frames, audio streams, mirrored first frame; message text"
 
 
 @row("video-frames / video-audio / video-mute", "MP4 input on macOS (system engine)", "-", "mp4 source", needs_system=True)
 def _():
-    v = make_mp4("sys.mp4", seconds=2)
-    limit = refused("tool", "video-frames", v, "--to", "png")
-    assert "H.264" in limit and "FFmpeg" in limit, limit
+    # Small, because this clip has no colour label and unlabelled HD means BT.709.
+    v = make_mp4("sys-small.mp4", seconds=2, size=(640, 360))
+    still = one("video-frames", [v], "png", start=0)
+    with Image.open(still) as picture:
+        diff = mean_difference(picture.convert("RGB"), frame_of(v))
+        assert picture.size == probe(v)["video"]["size"] and diff < 8, (picture.size, diff)
     s = probe(one("video-audio", [v], "m4a", start=0, end=1))
     assert s["video"] is None and abs(s["seconds"] - 1) < 0.2
     assert probe(one("video-mute", [v]))["audio"] is None
-    return "audio extract and mute read an H.264 MP4 through the system; video-frames cannot (open engine, no H.264) and says so, naming installed FFmpeg as the way", "PyAV; message text"
+    return f"a still (difference {diff:.1f}), audio extract and mute all read an H.264 MP4 through the system", "PyAV; picture difference"
 
 
 # ---- media routes found in the v1.0 audit (MP4 from WebM, MKV and AVI; split and merge; HEVC tags; Opus; Vorbis)
@@ -2177,7 +2189,7 @@ def _():
     got.update(crop=c, rotate=r, aspect=a, fps_frames=f["frames"], mute="no audio", trim=round(t["seconds"], 2))
     for opts in [{"quality": "smaller"}, {"video_bitrate": 500}]:
         text = refused("tool", "video-convert", v, "--to", "mp4", "--options", json.dumps(opts))
-        assert "Apple's video converter" in text and "no quality or bitrate setting" in text, text
+        assert "Apple's video converter" in text and "no quality, bitrate" in text, text
     return f"{got}; quality and video_bitrate are refused (Apple's converter has neither) with the reason", "PyAV size, frame count, audio streams, duration; message text"
 
 
@@ -2217,18 +2229,19 @@ def _():
     assert info["video"]["codec"] == "h264" and info["audio"] and abs(info["seconds"] - 5.0) < 0.3, info
     tidy(out.parent)
     h = make_mp4("m3.mp4", seconds=2, size=(640, 360))
-    text = refused("tool", "video-merge", h, h, "--to", "mp4")
-    assert "FFmpeg" in text and "H.264" in text, text
-    return f"two WebM files joined to {info['seconds']:.2f} s of H.264 + AAC; H.264 inputs refused naming H.264 and FFmpeg", "PyAV; message text"
+    phone = probe(one("video-merge", [h, h], "mp4"))
+    assert phone["video"]["codec"] == "h264" and phone["audio"] and abs(phone["seconds"] - 4.0) < 0.3, phone
+    return f"two WebM files joined to {info['seconds']:.2f} s and two H.264 MP4 files to {phone['seconds']:.2f} s of H.264 + AAC", "PyAV codecs and duration"
 
 
 @row("video-convert", "HEVC stored as hev1 (system engine)", "-", "x265 MP4 tagged hev1", needs_system=True)
 def _():
     h = make_hevc("hev1.mp4")
-    text = refused("tool", "video-convert", h, "--to", "mp4")
-    assert "hev1" in text and "hvc1" in text and "FFmpeg" in text, text
-    assert "may be damaged" not in text, text
-    return "refused saying the tag is the problem (hev1, not hvc1), that the file is not necessarily damaged, and what to do", "message text; nothing left behind"
+    info = probe(one("video-convert", [h], "mp4"))
+    diff = mean_difference(info["video"]["first"], frame_of(h))
+    assert info["video"]["codec"] == "h264" and diff < 12, (info["video"]["codec"], diff)
+    one("video-frames", [h], "png")
+    return f"opens and converts to H.264 (first frame difference {diff:.1f}), and gives a still", "PyAV codec, first frame against the source"
 
 
 @row("audio-convert", "bitrate against the file's real rate (opus)", "128", "32, 64, 128, 256", needs_media=True)
