@@ -75,3 +75,6 @@
 
 /* The zoom bar floats over the picture, so it is a solid surface and not a tint of what is under it */
 .studio .stage-frame > .preview-zoom, .studio .preview-zoom { opacity: 1; background: var(--fw-overlay); box-shadow: 0 0 0 1px var(--hairline), var(--elev-pop); }
+
+/* Settings scroll down only: labels wrap, so WebKitGTK's rounding never earns a sideways bar */
+.studio .tw :is(.tw-panel-body, .pdf-settings) { overflow-x: hidden; }
