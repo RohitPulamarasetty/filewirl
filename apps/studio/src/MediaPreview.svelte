@@ -8,7 +8,7 @@
   import Filmstrip from "./Filmstrip.svelte";
   import type { Snippet } from "svelte";
   import { invoke, convertFileSrc } from "@tauri-apps/api/core";
-  import { clockTime, parseTime } from "./files";
+  import { clockTime, exactTime, parseTime } from "./files";
   import RangeField from "./controls/RangeField.svelte";
 
   type Facts = { seconds: number | null; details: [string, string][]; frame: string | null; peaks: number[] };
@@ -23,6 +23,9 @@
     end = $bindable(""),
     active = true,
     disabled = false,
+    marks = [],
+    onmark,
+    length = $bindable(0),
     overlay,
   }: {
     id: string;
@@ -37,6 +40,12 @@
     end?: string;
     active?: boolean;
     disabled?: boolean;
+    /** Times where the recording is divided, drawn on the timeline. */
+    marks?: number[];
+    /** Adds a division at a time; shows the "Split here" button. */
+    onmark?: (t: number) => void;
+    /** The length in seconds, once it is known. */
+    length?: number;
     /** Drawn exactly over the picture; gets its size in pixels. */
     overlay?: Snippet<[number, number]>;
   } = $props();
@@ -46,6 +55,8 @@
   let facts = $state<Facts | null>(null);
   let still = $state<string | null>(null);
   let stillBusy = $state(false);
+  /** A still was asked for and answered, so a missing picture is final. */
+  let stillTried = $state(false);
   let playerSeconds = $state(0);
   let position = $state(0);
   let playing = $state(false);
@@ -72,12 +83,19 @@
   });
   const seconds = $derived(playerSeconds || facts?.seconds || 0);
 
+  $effect(() => { length = seconds; });
+  /** One picture of the video, or a hundredth of a second when the rate is unknown. */
+  const frame = $derived.by(() => {
+    const rate = Number(/([\d.]+)/.exec(facts?.details.find(([label]) => label === "Frame rate")?.[1] ?? "")?.[1]);
+    return rate > 0 ? 1 / rate : 1 / 25;
+  });
   // A different file starts over.
   $effect(() => {
     const file = id;
     unplayable = false;
     facts = null;
     still = null;
+    stillTried = false;
     playerSeconds = 0;
     playerSize = null;
     position = 0;
@@ -96,7 +114,7 @@
       void invoke<Facts>("media_preview", { id: file, at, waveform: false })
         .then((r) => { if (file === id) still = r?.frame ?? null; })
         .catch(() => { if (file === id) still = null; })
-        .finally(() => (stillBusy = false));
+        .finally(() => { stillBusy = false; if (file === id) stillTried = true; });
     }, 200);
     return () => clearTimeout(timer);
   });
@@ -124,24 +142,25 @@
     return typeof t === "number" ? Math.min(t, seconds) : seconds;
   });
   const round = (t: number) => Math.round(t * 10) / 10;
+  const exact = (t: number) => Math.round(t * 100) / 100;
   function seek(t: number) {
     position = t;
     if (player && !unplayable) player.currentTime = t;
   }
   function setStart(t: number) {
-    const value = round(Math.max(0, Math.min(t, endAt - 0.1)));
-    start = value > 0 ? clockTime(value) : "";
+    const value = exact(Math.max(0, Math.min(t, endAt - 0.1)));
+    start = value > 0 ? exactTime(value) : "";
     seek(value);
   }
   function setEnd(t: number) {
-    const value = round(Math.min(seconds, Math.max(t, startAt + 0.1)));
-    end = value < seconds - 0.05 ? clockTime(value) : "";
+    const value = exact(Math.min(seconds, Math.max(t, startAt + 0.1)));
+    end = value < seconds - 0.005 ? exactTime(value) : "";
     seek(value);
   }
   /** A single frame's time may be zero, which is shown as empty. */
   function pickFrame(t: number) {
-    const value = round(Math.max(0, Math.min(t, seconds || t)));
-    start = value > 0 ? clockTime(value) : "";
+    const value = exact(Math.max(0, Math.min(t, seconds || t)));
+    start = value > 0 ? exactTime(value) : "";
   }
   /** Five-second jumps on Page Up and Page Down, the same in every browser. */
   function jump(event: KeyboardEvent, from: number, set: (t: number) => void) {
@@ -163,6 +182,8 @@
     if (mode === "trim" && player && !player.paused && endAt < seconds && position >= endAt) { player.pause(); player.currentTime = endAt; }
   }
   function skip(by: number) { seek(Math.max(0, Math.min(seconds, position + by))); }
+  /** One picture back or forward, with the video held still. */
+  function step(by: number) { player?.pause(); skip(by * frame); }
   function fullscreen() { if (document.fullscreenElement) void document.exitFullscreen(); else void stage?.requestFullscreen?.(); }
   function waveSeek(e: MouseEvent) {
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -203,20 +224,21 @@
     <p class="help" role="status">
       {#if !video}This window can’t play this audio format. You can still process it.
       {:else if still}This window can’t play this format, so you’re seeing still frames made by Filewirl’s media engine.
-      {:else if stillBusy}Making a still frame…
+      {:else if stillBusy || !stillTried}Making a still frame…
       {:else}No preview: this window can’t play this format, and no still frame could be made. You can still process it.{/if}
     </p>
   {/if}
 
   <div class="dock" class:bare={!wave && !(seconds > 0)}>
   {#if video && !picture && seconds > 0}
-    <Filmstrip {id} src={unplayable ? "" : source} {seconds} {position} start={startAt} end={endAt} trim={mode === "trim"} {disabled} onseek={seek} onstart={setStart} onend={setEnd} />
+    <Filmstrip {id} src={unplayable ? "" : source} {seconds} {position} start={startAt} end={endAt} trim={mode === "trim"} {marks} {disabled} onseek={seek} onstart={setStart} onend={setEnd} />
   {/if}
   {#if wave}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the seek bar below is the keyboard route -->
     <div class="wave-card" class:tall={!video} onclick={waveSeek}>
     {#if seconds && mode === "trim"}<span class="band" style={`left:${percent(startAt)}%;width:${percent(endAt) - percent(startAt)}%`}></span>{/if}
     {#if seconds}<span class="playhead" style={`left:${percent(position)}%`}></span>{/if}
+    {#if seconds}{#each marks as mark}<span class="mark" style={`left:${percent(mark)}%`}></span>{/each}{/if}
     <svg class="waveform" viewBox={`0 0 ${facts!.peaks.length} 100`} preserveAspectRatio="none" aria-hidden="true">
       <path d={wave} />
       {#if mode === "trim" && seconds}
@@ -232,7 +254,8 @@
       <button type="button" class="play" onclick={toggle} aria-label={playing ? "Pause" : "Play"} aria-pressed={playing}>
         {#if playing}<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>{:else}<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>{/if}
       </button>
-      {#if !video}<button type="button" class="skip" onclick={() => skip(-10)} aria-label="Back 10 seconds" title="Back 10 seconds">−10</button>{/if}
+      {#if !video}<button type="button" class="skip" onclick={() => skip(-10)} aria-label="Back 10 seconds" title="Back 10 seconds">−10</button>
+      {:else if mode !== "result"}<button type="button" class="skip" onclick={() => step(-1)} aria-label="Previous frame" title="Previous frame"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M16 6v12l-8-6zM6 6h2v12H6z"/></svg></button><button type="button" class="skip" onclick={() => step(1)} aria-label="Next frame" title="Next frame"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 6v12l8-6zM16 6h2v12h-2z"/></svg></button>{/if}
       <span class="clock" aria-hidden="true">{clockTime(round(position))} / {clockTime(round(seconds))}</span>
       <input class="seek" type="range" min="0" max={seconds} step="0.1" value={position} aria-label="Seek" aria-valuetext={`${clockTime(round(position))} of ${clockTime(round(seconds))}`} oninput={(e) => seek(e.currentTarget.valueAsNumber)}
         style={`--from:${mode === "trim" ? percent(startAt) : 0}%;--to:${mode === "trim" ? percent(endAt) : 100}%;--at:${percent(position)}%`} />
@@ -248,10 +271,13 @@
   {#if seconds > 0 && unplayable && video && (mode === "play" || mode === "result")}
     <label class="trim-row">Look at<input type="range" min="0" max={seconds} step="0.1" value={position} aria-valuetext={clockTime(round(position))} oninput={(e) => (position = e.currentTarget.valueAsNumber)} /><span class="value">{clockTime(round(position))}</span></label>
   {/if}
+  {#if seconds > 0 && onmark}
+    <div class="trim-actions"><button type="button" onclick={() => onmark?.(exact(position))} {disabled}>Split here</button><span class="help">{marks.length ? `${marks.length + 1} parts` : "Move the playhead, then split."}</span></div>
+  {/if}
   {#if seconds > 0 && mode === "trim"}
     <fieldset class="trim" {disabled}>
-      <legend>Trim · {clockTime(round(endAt - startAt))} of {clockTime(round(seconds))}</legend>
-      <RangeField min={0} max={seconds} step={0.1} start={startAt} end={endAt} startLabel="Trim start" endLabel="Trim end" format={(t) => clockTime(round(t))} onstart={setStart} onend={setEnd} onkey={jump} {disabled} />
+      <legend>Trim · {exactTime(endAt - startAt)} of {clockTime(round(seconds))}</legend>
+      <RangeField min={0} max={seconds} step={0.1} start={startAt} end={endAt} startLabel="Trim start" endLabel="Trim end" format={exactTime} onstart={setStart} onend={setEnd} onkey={jump} {disabled} />
       {#if !unplayable}
         <div class="trim-actions">
           <button type="button" onclick={() => setStart(player?.currentTime ?? 0)}>Start at playhead</button>
@@ -263,7 +289,7 @@
     <fieldset class="trim" {disabled}>
       <legend>Frame</legend>
       {#if seconds > 0}
-        <label class="trim-row">At<input type="range" min="0" max={seconds} step="0.1" value={startAt} aria-label="Frame time" aria-valuetext={clockTime(round(startAt))} oninput={(e) => { pickFrame(e.currentTarget.valueAsNumber); seek(e.currentTarget.valueAsNumber); }} /><span class="value">{clockTime(round(startAt))}</span></label>
+        <label class="trim-row">At<input type="range" min="0" max={seconds} step="0.1" value={startAt} aria-label="Frame time" aria-valuetext={exactTime(startAt)} oninput={(e) => { pickFrame(e.currentTarget.valueAsNumber); seek(e.currentTarget.valueAsNumber); }} /><span class="value">{exactTime(startAt)}</span></label>
       {/if}
       {#if !unplayable}<div class="trim-actions"><button type="button" onclick={() => pickFrame(player?.currentTime ?? 0)}>Use the frame on screen</button></div>{/if}
     </fieldset>
@@ -307,6 +333,7 @@
   .media-preview:has(.audio-hero) > .help { margin: 0; align-self: flex-start; padding: 6px 12px; border-radius: 999px; background: var(--hover); font-size: var(--t-xs, 12px); color: var(--fw-muted); }
   .band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--fw-accent) 14%, transparent); border-inline: 2px solid var(--fw-accent); pointer-events: none; }
   .playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--fw-ink); pointer-events: none; transition: left 80ms linear; }
+  .mark { position: absolute; z-index: 1; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--fw-ink); opacity: .55; pointer-events: none; }
   .waveform { position: relative; width: 100%; height: 100%; }
   .waveform path { stroke: currentColor; stroke-width: 1.4; vector-effect: non-scaling-stroke; opacity: 0.7; }
   .waveform .cut { fill: var(--fw-panel); opacity: 0.7; }
@@ -326,7 +353,10 @@
   .trim-row { display: flex; align-items: center; gap: 8px; }
   .trim-row input { flex: 1; min-width: 0; }
   .trim-row .value { min-width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }
-  .trim-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .trim-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+  .trim-actions .help { margin: 0; }
+  .trim-actions button { min-height: 32px; padding: 0 12px; border: 1px solid var(--card-border, var(--hairline)); border-radius: var(--r-md, 10px); background: var(--fw-panel); color: var(--fw-ink); font: inherit; font-size: var(--t-sm, 13px); font-weight: 600; cursor: pointer; transition: background var(--t-quick, 120ms); }
+  .trim-actions button:hover:not(:disabled) { background: var(--hover); }
   @media (prefers-reduced-motion: reduce) { .playhead, .big-play { transition: none; } }
   @media (max-width: 520px) { .vol { display: none; } }
 </style>

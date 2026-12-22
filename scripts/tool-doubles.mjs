@@ -235,6 +235,7 @@ export function toolDoubles() {
       if (command === "preview_table") return { sheets: ["Sales", "Targets"], sheet: "Sales", rows: [["Region", "Channel", "Revenue", "Target", "Owner", "Updated", "Notes", "Status"], ...Array.from({ length: 8 }, (_, i) => ["North", "Retail", `${48210 + i}`, "50000", "A. Rao", "2026-05-02", "Carried over", "Open"])], total_rows: 1204, total_columns: 8, delimiter: null, notices: [] };
       if (command === "media_preview") return { seconds: 92.5, details: [["Duration", "01:32"], ["Picture", "1920 × 1080"]], frame: scene(640, 360).split(",")[1], peaks: Array.from({ length: 200 }, (_, i) => 30 + ((i * 37) % 220)) };
       if (command === "run_file_tool") {
+        if (!args.options.preview) native.ran = JSON.parse(JSON.stringify(args));
         const options = args.options ?? {};
         if (options.preview) {
           if (args.tool === "audio-tags") return { outputs: [], source_bytes: 0, notices: [], preview: [["title", "Harbour at dawn"], ["artist", "The Lighthouse Keepers"], ["album", "Coast"], ["date", "2026"], ["track", "3"]] };

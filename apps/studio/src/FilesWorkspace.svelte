@@ -36,7 +36,7 @@
   import ToolActionBar from "./ToolActionBar.svelte";
   import registry from "./toolRegistry.json";
   import { formatBytes } from "./pdfPages";
-  import { type FileFamily, extensionsFor, familyForReport, formatLabel, parseTime } from "./files";
+  import { type FileFamily, clockTime, exactTime, extensionsFor, familyForReport, formatLabel, parseTime } from "./files";
 
   type Report = { family: string; format: string; bytes: number; details: [string, string][]; items: string[] };
   export type OpenFile = { id: string; name: string; report: Report };
@@ -260,6 +260,34 @@
   let listNotices = $state<string[]>([]);
   const segmentDefault = $derived(tool === "audio-split" ? "10:00" : "1:00");
   const segmentSeconds = $derived(parseTime(segment || segmentDefault));
+  let splitBy = $state<"length" | "parts" | "points">("length");
+  let equalParts = $state(2);
+  /** Times where a new part starts. */
+  let cuts = $state<number[]>([]);
+  let cutText = $state("");
+  /** How long the file in the preview is; 0 until known. */
+  let mediaLength = $state(0);
+  const splitTool = $derived(tool === "audio-split" || tool === "video-split");
+  /** Where the parts begin, drawn on the timeline. */
+  const splitMarks = $derived.by((): number[] => {
+    if (!splitTool || !mediaLength) return [];
+    if (splitBy === "points") return cuts.filter((t) => t < mediaLength);
+    if (splitBy === "parts") return Array.from({ length: Math.max(0, equalParts - 1) }, (_, i) => ((i + 1) * mediaLength) / equalParts);
+    if (typeof segmentSeconds !== "number" || segmentSeconds < 1) return [];
+    const count = Math.ceil((mediaLength - 0.1) / segmentSeconds) - 1;
+    return count > 200 ? [] : Array.from({ length: Math.max(0, count) }, (_, i) => (i + 1) * segmentSeconds);
+  });
+  /** Adds a split point; false when it is too near the start, the end or another. */
+  function addCut(t: number) {
+    if (!(t >= 0.1) || (mediaLength && t > mediaLength - 0.1) || cuts.some((c) => Math.abs(c - t) < 0.1) || cuts.length >= 499) return false;
+    cuts = [...cuts, t].sort((a, b) => a - b);
+    return true;
+  }
+  function typeCut() {
+    const t = parseTime(cutText);
+    if (typeof t === "number" && addCut(t)) cutText = "";
+    else status = "Write a time inside the recording, away from the other split points.";
+  }
   // Loudness, metadata removal, added audio and PDF size targets.
   let loudness = $state<"off" | "-14" | "-16" | "-23" | "custom">("off");
   let loudnessCustom = $state(-18);
@@ -271,6 +299,8 @@
   let offset = $state(0);
   let loopAudio = $state(false);
   let targetKB = $state(1000);
+  /** The largest size of a converted video, in megabytes. */
+  let videoTargetMB = $state(25);
   let minQuality = $state(30);
   const targetBytes = $derived(Math.round(targetKB * 1000));
   const loudnessTools = ["audio-convert", "audio-merge", "video-audio"];
@@ -492,7 +522,7 @@
   });
   // A result belongs to the settings that made it; changing them clears it.
   $effect(() => {
-    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCropOn, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, symbology, barcodeText, subtitleLanguage, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace, segment, speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, loudness, loudnessCustom, keepTitleArtist, keepCover, audioMode, addedGain, originalGain, offset, loopAudio, targetKB, minQuality, gifWidth, gifSpeed, gifFps, gifColors, JSON.stringify(tags), picked, JSON.stringify(cellEdits)];
+    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCropOn, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, symbology, barcodeText, subtitleLanguage, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace, segment, speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, loudness, loudnessCustom, keepTitleArtist, keepCover, audioMode, addedGain, originalGain, offset, loopAudio, targetKB, minQuality, gifWidth, gifSpeed, gifFps, gifColors, JSON.stringify(tags), picked, splitBy, equalParts, cuts, videoTargetMB, JSON.stringify(cellEdits)];
     saved = null;
   });
   // Settings belong to the task they were set for. This runs before a search's
@@ -613,7 +643,9 @@
     if (destination === "folder" && !directory) return "Choose an output folder.";
     if (["video-split", "video-merge", "audio-tags"].includes(tool) && !engineReady)
       return "This needs Filewirl's media engine, which this build doesn't include.";
-    if ((tool === "audio-split" || tool === "video-split") && (typeof segmentSeconds !== "number" || segmentSeconds < 1 || segmentSeconds > 36000))
+    if (splitTool && splitBy === "points" && !cuts.length) return "Add at least one split point.";
+    if (splitTool && splitBy === "points" && files.length === 1 && mediaLength && cuts.some((t) => t >= mediaLength)) return "Remove the split points past the end.";
+    if (splitTool && splitBy === "length" && (typeof segmentSeconds !== "number" || segmentSeconds < 1 || segmentSeconds > 36000))
       return "Write the length of each part, such as 90 or 1:30.";
     if (tool === "audio-tags" && !Object.keys(tagChanges()).length) return "Change at least one tag.";
     if (tool === "archive-extract" && listing) return "Reading the archive…";
@@ -621,6 +653,7 @@
       const rate = Number(videoBitrate);
       if (!Number.isFinite(rate) || rate < 100 || rate > 100000) return "Enter a bitrate from 100 to 100,000 kbps under Advanced.";
     }
+    if (tool === "video-convert" && fullVideo && to !== "gif" && videoQuality === "size" && !(videoTargetMB >= 0.1 && videoTargetMB <= 100_000)) return "Choose a size from 100 KB to 100 GB.";
     if (tool === "video-convert" && !engineReady && !systemMedia)
       return "Video tools need Filewirl's media engine, which this build doesn't include.";
     if (tool === "video-frames" && !engineReady)
@@ -628,6 +661,11 @@
     return "";
   });
 
+  function splitOptions(o: Record<string, unknown>) {
+    if (splitBy === "points") o.cuts = [...cuts];
+    else if (splitBy === "parts") o.parts = equalParts;
+    else o.segment = segmentSeconds;
+  }
   function options() {
     const o: Record<string, unknown> = {};
     if (tool === "qr-create") {
@@ -722,7 +760,7 @@
         if (password) o.password = password;
         break;
       case "audio-split":
-        o.segment = segmentSeconds;
+        splitOptions(o);
         if (["m4a", "aac", "mp3", "opus"].includes(to)) o.bitrate = audioQuality === "custom" ? bitrate : audioBitrates[audioQuality];
         break;
       case "audio-tags":
@@ -730,9 +768,9 @@
         break;
       case "video-split":
       case "video-merge":
-        if (tool === "video-split") o.segment = segmentSeconds;
+        if (tool === "video-split") splitOptions(o);
         o.preset = videoSize;
-        o.quality = videoQuality === "custom" ? "balanced" : videoQuality;
+        o.quality = ["custom", "size"].includes(videoQuality) ? "balanced" : videoQuality;
         if (videoMute) o.mute = true;
         if (tool === "video-merge" && videoFps !== "keep") o.fps = Number(videoFps);
         break;
@@ -843,7 +881,8 @@
           o.preset = videoSize;
           if (to !== "gif") {
             // A custom bitrate sets the picture; the sound stays at high quality.
-            o.quality = videoQuality === "custom" ? "high" : videoQuality;
+            if (videoQuality === "size") o.target_bytes = Math.round(videoTargetMB * 1_000_000);
+            else o.quality = videoQuality === "custom" ? "high" : videoQuality;
             if (videoMute) o.mute = true;
             if (videoQuality === "custom") o.video_bitrate = Math.round(Number(videoBitrate));
           }
@@ -1134,6 +1173,11 @@
     renames = {};
     cropMm = { top: 0, right: 0, bottom: 0, left: 0 };
     segment = "";
+    splitBy = "length";
+    equalParts = 2;
+    cuts = [];
+    cutText = "";
+    videoTargetMB = 25;
     loudness = "off";
     loudnessCustom = -18;
     keepTitleArtist = false;
@@ -1529,7 +1573,7 @@
               {#if mediaMode !== "play"}<p class="help">The times you set apply to every chosen file.</p>{/if}
             {/if}
             {#key mediaFile.id}
-              <MediaPreview id={mediaFile.id} name={mediaFile.name} video={mediaFile.report.family === "video"} mode={mediaMode} bind:start bind:end {active} disabled={busy} overlay={crops ? videoFrame : undefined} />
+              <MediaPreview id={mediaFile.id} name={mediaFile.name} video={mediaFile.report.family === "video"} mode={mediaMode} bind:start bind:end bind:length={mediaLength} marks={splitMarks} onmark={splitTool && splitBy === "points" ? (t) => { if (!addCut(t)) status = "Move the playhead away from the start, the end and other split points."; } : undefined} {active} disabled={busy} overlay={crops ? videoFrame : undefined} />
             {/key}
           </div>
         {/if}
@@ -1795,7 +1839,24 @@
             <p class="help">Reads every file without unpacking it, and saves a short text report. The archive isn’t changed or repaired.</p>
           {/if}
           {#if tool === "audio-split" || tool === "video-split"}
-            <TextField label="Length of each part" bind:value={segment} placeholder={segmentDefault} inputmode="decimal" error={typeof segmentSeconds === "number" && segmentSeconds >= 1 && segmentSeconds <= 36000 ? "" : "Write 1 second to 10 hours, such as 90 or 1:30."} help={`Seconds or minutes:seconds. The last part holds what remains, and all parts go in a new folder.${tool === "video-split" ? " The video is re-encoded so cuts fall exactly on time." : ""}`} />
+            <Segmented label="Split by" bind:value={splitBy} options={[{ value: "length", label: "Length" }, { value: "parts", label: "Equal parts" }, { value: "points", label: "Split points" }]} />
+            {#if splitBy === "parts"}
+              <Stepper label="Number of parts" bind:value={equalParts} min={2} max={100} defaultValue={2} help={mediaLength ? `Each part of ${mediaFile?.name ?? "the file"} lasts about ${clockTime(mediaLength / equalParts)}.` : ""} />
+            {:else if splitBy === "points"}
+              <form class="cut-add" onsubmit={(e) => { e.preventDefault(); typeCut(); }}>
+                <TextField label="Add a split point" bind:value={cutText} placeholder="Such as 1:30" inputmode="decimal" invalid={parseTime(cutText) === "invalid"} />
+                <button type="submit" disabled={typeof parseTime(cutText) !== "number"}>Add</button>
+              </form>
+              {#if cuts.length}
+                <ul class="cut-list" aria-label="Split points">
+                  {#each cuts as t (t)}<li><span>{exactTime(t)}</span><button type="button" aria-label={`Remove the split point at ${exactTime(t)}`} onclick={() => (cuts = cuts.filter((c) => c !== t))}>×</button></li>{/each}
+                </ul>
+              {/if}
+              <p class="help">{files.length > 1 ? "Every file is split at these times." : "Use “Split here” under the preview, or type a time."}</p>
+            {:else}
+            <TextField label="Length of each part" bind:value={segment} placeholder={segmentDefault} inputmode="decimal" error={typeof segmentSeconds === "number" && segmentSeconds >= 1 && segmentSeconds <= 36000 ? "" : "Write 1 second to 10 hours, such as 90 or 1:30."} help={`Seconds or minutes:seconds. The last part holds what remains.`} />
+            {/if}
+            <p class="help">The parts go in a new folder.{tool === "video-split" ? " The video is re-encoded so cuts fall exactly on time." : ""}</p>
           {/if}
           {#if tool === "video-split" || tool === "video-merge"}
             <PresetCards label="Quality" bind:value={videoQuality} options={qualityCards} />
@@ -1823,7 +1884,12 @@
           {/if}
           {#if tool === "video-convert" && fullVideo}
             {#if to !== "gif"}
-            <PresetCards label="Quality" bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") advancedOpen = true; }} options={[...qualityCards, { value: "custom", label: "Custom bitrate", note: "Set under Advanced" }]} />
+            <PresetCards label="Quality" bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") advancedOpen = true; }} options={[...qualityCards, { value: "size", label: "Target size", note: "Never larger than you choose" }, { value: "custom", label: "Custom bitrate", note: "Set under Advanced" }]} />
+              {#if videoQuality === "size"}
+                <SizeField label="Largest size" bind:value={videoTargetMB} units={[{ id: "KB", factor: 0.001 }, { id: "MB", factor: 1 }]} min={0.1} max={100000} help={files.length > 1 ? "For each video. 1 MB is 1,000,000 bytes." : "1 MB is 1,000,000 bytes."} />
+                <Segmented label="Common sizes" hideLabel bind:value={videoTargetMB} options={[{ value: 10, label: "10 MB" }, { value: 25, label: "25 MB", title: "Fits most email" }, { value: 100, label: "100 MB" }]} />
+                <p class="help">Long videos may be encoded more than once to fit. A smaller resolution looks clearer at small sizes.</p>
+              {/if}
               <Toggle label="Remove sound" bind:checked={videoMute} />
             {:else}
               <p class="help">GIFs are saved up to 480p at 12 frames per second unless you change it under Advanced.</p>
@@ -2040,6 +2106,15 @@
 <p class="pdf-status sr-only" role="status" aria-live="polite">{status}</p>
 
 <style>
+  .cut-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+  .cut-add button { min-height: 36px; padding: 0 14px; border: 1px solid var(--card-border, var(--hairline)); border-radius: var(--r-md, 10px); background: var(--fw-panel); color: var(--fw-ink); font: inherit; font-size: var(--t-sm, 13px); font-weight: 600; cursor: pointer; }
+  .cut-add button:hover:not(:disabled) { background: var(--hover); }
+  .cut-add button:disabled { color: var(--fw-muted); cursor: default; }
+  .cut-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .cut-list li { display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; border: 1px solid var(--card-border, var(--hairline)); border-radius: 999px; font-size: var(--t-sm, 13px); font-variant-numeric: tabular-nums; }
+  .cut-list button { min-width: 28px; min-height: 28px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--fw-muted); cursor: pointer; }
+  .cut-list button:hover { background: var(--hover); color: var(--fw-ink); }
+
   .set-aside { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 0 30px 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; color: var(--muted); }
   .pdf-tools.files-tools, .pdf-tools.files-tools.with-preview { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); grid-template-rows: auto minmax(0, 1fr) auto; min-height: max(480px, calc(100dvh - 156px)); align-items: stretch; }
   .files-list { grid-column: 1 / -1; padding: 12px 16px; max-height: none; overflow: visible; }

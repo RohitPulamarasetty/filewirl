@@ -870,6 +870,34 @@ fn check_tool(name: &str, args: &Value, done: &Value, output: &Path) {
                 assert_eq!(size(&found), (w - 56, h - 24), "{name}");
             }
             assert!((length - 2. / speed).abs() < 0.25, "{name}: {length}");
+            if let Some(target) = options["target_bytes"].as_u64() {
+                assert!(bytes.len() as u64 <= target, "{name}: {}", bytes.len());
+            }
+        }
+        "audio-split" | "video-split" => {
+            let whole = if args["tool"] == "audio-split" {
+                3.
+            } else {
+                2.
+            };
+            let expected: Vec<f64> = if let Some(length) = options["segment"].as_f64() {
+                vec![length; (whole / length) as usize]
+            } else if let Some(parts) = options["parts"].as_u64() {
+                vec![whole / parts as f64; parts as usize]
+            } else {
+                assert_eq!(options["cuts"], json!([0.5, 1.25]), "{name}");
+                vec![0.5, 0.75, whole - 1.25]
+            };
+            let mut parts: Vec<_> = std::fs::read_dir(output)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .collect();
+            parts.sort();
+            assert_eq!(parts.len(), expected.len(), "{name}");
+            for (part, expected) in parts.iter().zip(expected) {
+                let length = seconds(part).0;
+                assert!((length - expected).abs() < 0.12, "{name}: {length}");
+            }
         }
         "barcode-create" => {
             // A typed code is one picture; a list is a folder of them.

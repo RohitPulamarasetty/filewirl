@@ -442,6 +442,26 @@ async function payloads() {
   await files().getByRole("switch", { name: "Crop the picture" }).check();
   for (const [side, px] of [["Top", 8], ["Bottom", 16], ["Left", 32], ["Right", 24]]) await files().getByRole("spinbutton", { name: side, exact: true }).fill(String(px));
   await save("video-convert: cropped");
+  await pick("Convert video", "webm");
+  await chooseOption(files().getByLabel("Save as"), "webm");
+  await files().getByRole("radio", { name: /Target size/ }).check();
+  await files().getByRole("spinbutton", { name: /Largest size/ }).fill("0.2");
+  await save("video-convert: under 200 KB");
+  for (const [title, tool, format, saveAs] of [["Split audio", "audio-split", "wav", "wav"], ["Split video", "video-split", "webm", "webm"]]) {
+    await pick(title, format);
+    await chooseOption(files().getByLabel("Save as"), saveAs);
+    await files().getByLabel("Length of each part", { exact: true }).fill("1");
+    await save(`${tool}: every second`);
+    await radio("Split by", "Equal parts");
+    await files().getByRole("spinbutton", { name: /Number of parts/ }).fill("4");
+    await save(`${tool}: four equal parts`);
+    await radio("Split by", "Split points");
+    for (const time of ["1.25", "0:00.5"]) {
+      await files().getByLabel("Add a split point", { exact: true }).fill(time);
+      await files().getByRole("button", { name: "Add", exact: true }).click();
+    }
+    await save(`${tool}: at chosen times`);
+  }
   await pick("Crop PDF", "pdf");
   for (const [side, mm] of [["Top", 10], ["Bottom", 20], ["Left", 15], ["Right", 5]]) await files().getByRole("spinbutton", { name: side, exact: true }).fill(String(mm));
   await save("pdf-crop: every side");

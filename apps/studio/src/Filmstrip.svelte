@@ -10,8 +10,8 @@
   import { invoke } from "@tauri-apps/api/core";
   import { clockTime } from "./files";
 
-  let { id, src = "", seconds, position, start = 0, end = 0, trim = false, disabled = false, onseek, onstart, onend } = $props<{
-    id: string; src?: string; seconds: number; position: number; start?: number; end?: number; trim?: boolean; disabled?: boolean;
+  let { id, src = "", seconds, position, start = 0, end = 0, trim = false, marks = [], disabled = false, onseek, onstart, onend } = $props<{
+    id: string; src?: string; seconds: number; position: number; start?: number; end?: number; trim?: boolean; marks?: number[]; disabled?: boolean;
     onseek: (t: number) => void; onstart?: (t: number) => void; onend?: (t: number) => void;
   }>();
 
@@ -130,6 +130,7 @@
     <span class="handle" data-handle="start" style={`left:${percent(start)}%`}></span>
     <span class="handle end" data-handle="end" style={`left:${percent(end)}%`}></span>
   {/if}
+  {#each marks as mark}<span class="mark" style={`left:${percent(mark)}%`}></span>{/each}
   <span class="head" style={`left:${percent(position)}%`}></span>
   {#if hover !== null}<span class="tip" style={`left:${percent(hover)}%`}>{clockTime(Math.round(hover * 10) / 10)}</span>{/if}
 </div>
@@ -151,6 +152,7 @@
   .handle::after { content: ""; position: absolute; inset: 20px 6px; border-radius: 2px; background: var(--fw-on-accent, #fff); opacity: .85; pointer-events: none; }
   .handle:hover { filter: brightness(1.15); }
   .head { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--fw-ink); box-shadow: 0 0 0 1px rgb(0 0 0 / .35); pointer-events: none; }
+  .mark { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: var(--fw-panel); box-shadow: 0 0 0 1px rgb(0 0 0 / .4); pointer-events: none; }
   .tip { position: absolute; bottom: calc(100% + 8px); translate: -50% 0; padding: 2px 8px; border-radius: 6px; background: var(--fw-ink); color: var(--fw-page); font-size: var(--t-xs, 12px); font-variant-numeric: tabular-nums; pointer-events: none; z-index: 2; }
   @keyframes shimmer { to { background-position: -200% 0; } }
   @keyframes arrive { from { opacity: 0; } }

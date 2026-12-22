@@ -203,6 +203,10 @@ pub struct FileToolOptions {
     pub silence_seconds: Option<f64>,
     /// Length in seconds of each part when splitting audio or video.
     pub segment: Option<f64>,
+    /// How many equal parts to split audio or video into, 2 to 100.
+    pub parts: Option<u16>,
+    /// Times in seconds where splitting starts a new part, in order.
+    pub cuts: Option<Vec<f64>>,
     /// Audio tags to set; an empty value removes the tag.
     pub tags: Option<std::collections::BTreeMap<String, String>>,
     /// Video aspect ratio, such as `16:9` or `1:1`.
@@ -234,7 +238,7 @@ pub struct FileToolOptions {
     pub show_text: Option<bool>,
     /// Three-letter language of subtitles added to a video.
     pub language: Option<String>,
-    /// Largest size in bytes a compressed PDF may have.
+    /// Largest size in bytes a compressed PDF or a converted video may have.
     pub target_bytes: Option<u64>,
     /// Lowest picture quality, 20 to 95, a target size may use.
     pub min_quality: Option<u8>,
@@ -681,12 +685,13 @@ fn tool_settings(tool: &str) -> Option<Vec<&'static str>> {
         "archive-test" => &["password"],
         "audio-convert" => &["combine"],
         "audio-merge" | "video-audio" => &[],
-        "audio-split" => &["segment", "bitrate"],
+        "audio-split" => &["segment", "parts", "cuts", "bitrate"],
         "audio-tags" => &["tags"],
         "video-convert" => &[
             "preset",
             "quality",
             "video_bitrate",
+            "target_bytes",
             "mute",
             "fps",
             "rotate",
@@ -698,7 +703,7 @@ fn tool_settings(tool: &str) -> Option<Vec<&'static str>> {
             "end",
             "speed",
         ],
-        "video-split" => &["segment", "preset", "quality", "mute"],
+        "video-split" => &["segment", "parts", "cuts", "preset", "quality", "mute"],
         "video-merge" => &["preset", "quality", "mute", "fps"],
         "video-gif-edit" => &["size", "speed", "fps", "colors"],
         "video-frames" => &["preset", "start", "end", "fps"],

@@ -31,7 +31,7 @@ mod edit;
 mod gapless;
 mod loudness;
 pub(crate) use add_audio::run as add_audio;
-pub(crate) use edit::{segment, split as audio_split, tags as audio_tags};
+pub(crate) use edit::{Parts, split as audio_split, tags as audio_tags};
 
 pub(crate) const AUDIO_READS: &[&str] = &[
     "mp3", "m4a", "aac", "wav", "flac", "ogg", "aiff", "caf", "mp4", "mov", "m4v", "mkv", "webm",
@@ -1780,6 +1780,7 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         || o.flip.is_some()
         || o.fps.is_some()
         || o.video_bitrate.is_some()
+        || o.target_bytes.is_some()
         || o.quality.is_some()
         || o.mute == Some(true)
         || o.aspect.is_some()
@@ -1806,7 +1807,8 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
     // crop, rotate, flip, shape, frame rate and mute), which Apple's converter
     // then saves as H.264 and AAC. `quality` and `video_bitrate` are Apple's
     // presets' business, so they are not applied on this route.
-    let quality_or_bitrate = o.video_bitrate.is_some() || o.quality.is_some();
+    let quality_or_bitrate =
+        o.video_bitrate.is_some() || o.quality.is_some() || o.target_bytes.is_some();
     let engine_settings = o.crop.is_some()
         || o.rotate.is_some()
         || o.flip.is_some()

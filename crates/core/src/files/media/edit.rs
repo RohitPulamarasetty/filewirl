@@ -189,7 +189,7 @@ pub(super) fn change_speed(
 
 /// Cut each recording into parts of a chosen length, in a new folder.
 pub(crate) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
-    let seconds = segment(ctx)?;
+    let chosen = Parts::chosen(ctx)?;
     let to = ctx.target().unwrap_or_else(|| "wav".into());
     if !available_audio_outputs().contains(&to.as_str()) {
         return Err(Error::InvalidOptions(format!(
@@ -210,6 +210,18 @@ pub(crate) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
     for input in ctx.inputs() {
         ctx.cancel.check()?;
         let (from, _decoded) = decodable(input, ctx.cancel)?;
+        // Only a decode tells how long some recordings really are.
+        let starts = if let Parts::Every(_) = chosen {
+            Vec::new()
+        } else {
+            let mut d = open_audio(&from)?;
+            let mut frames = 0u64;
+            while let Some(samples) = d.next()?.map(<[f32]>::len) {
+                ctx.cancel.check()?;
+                frames += (samples / d.channels) as u64;
+            }
+            chosen.starts(&display_name(input), frames as f64 / f64::from(d.rate))?
+        };
         let mut d = open_audio(&from)?;
         let bits: u16 = if d.bits > 16 && to != "m4a" && to != "aac" {
             24
@@ -242,7 +254,7 @@ pub(crate) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
             ctx.cancel.check()?;
             let block = block.to_vec();
             let (rate, channels) = (d.rate, d.channels);
-            let length = (seconds * f64::from(rate)).round() as u64;
+            let frame = |seconds: f64| (seconds * f64::from(rate)).round() as u64;
             let mut at = 0;
             while at < block.len() {
                 if current.is_none() {
@@ -260,7 +272,12 @@ pub(crate) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
                         bits,
                     )?;
                     current = Some((writer, stage));
-                    room = length;
+                    room = match &chosen {
+                        Parts::Every(length) => frame(*length),
+                        _ => starts
+                            .get(number as usize)
+                            .map_or(u64::MAX, |next| frame(*next) - total),
+                    };
                 }
                 let frames = (((block.len() - at) / channels) as u64).min(room);
                 let end = at + frames as usize * channels;
@@ -290,11 +307,85 @@ pub(crate) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
     Ok(())
 }
 
-pub(crate) fn segment(ctx: &Context) -> Result<f64, Error> {
-    ctx.options()
-        .segment
-        .filter(|s| (1.0..=36_000.0).contains(s))
-        .ok_or_else(|| Error::InvalidOptions("Choose parts of 1 second to 10 hours.".into()))
+/// How a recording or video is divided.
+pub(crate) enum Parts {
+    /// Parts of this many seconds; the last holds what remains.
+    Every(f64),
+    /// This many parts of equal length.
+    Equal(u16),
+    /// A new part at each of these times.
+    At(Vec<f64>),
+}
+
+impl Parts {
+    /// The one way of splitting that was asked for.
+    pub(crate) fn chosen(ctx: &Context) -> Result<Self, Error> {
+        let o = ctx.options();
+        match (o.segment, o.parts, &o.cuts) {
+            (Some(s), None, None) if (1.0..=36_000.0).contains(&s) => Ok(Self::Every(s)),
+            (Some(_), None, None) => Err(Error::InvalidOptions(
+                "Choose parts of 1 second to 10 hours.".into(),
+            )),
+            (None, Some(n), None) if (2..=100).contains(&n) => Ok(Self::Equal(n)),
+            (None, Some(_), None) => Err(Error::InvalidOptions("Choose 2 to 100 parts.".into())),
+            (None, None, Some(cuts)) => {
+                let mut before = 0.0;
+                for &cut in cuts {
+                    if !(cut.is_finite() && cut - before >= 0.1 - 1e-9) {
+                        return Err(Error::InvalidOptions(
+                            "Put the split points in order, at least a tenth of a second apart."
+                                .into(),
+                        ));
+                    }
+                    before = cut;
+                }
+                if cuts.is_empty() || cuts.len() as u64 >= MAX_PARTS {
+                    return Err(Error::InvalidOptions(format!(
+                        "Choose 1 to {} split points.",
+                        MAX_PARTS - 1
+                    )));
+                }
+                Ok(Self::At(cuts.clone()))
+            }
+            _ => Err(Error::InvalidOptions(
+                "Split by length, by number of parts, or at chosen times.".into(),
+            )),
+        }
+    }
+
+    /// Where each part starts in something this many seconds long.
+    pub(crate) fn starts(&self, name: &str, seconds: f64) -> Result<Vec<f64>, Error> {
+        let starts: Vec<f64> = match self {
+            // A last sliver under a tenth of a second isn't worth a file.
+            Self::Every(length) => {
+                let parts = ((seconds - 0.1) / length).ceil().max(1.0);
+                if parts > MAX_PARTS as f64 {
+                    return Err(Error::InvalidOptions(format!(
+                        "That would make more than {MAX_PARTS} parts. Choose longer parts."
+                    )));
+                }
+                (0..parts as u32).map(|n| f64::from(n) * length).collect()
+            }
+            Self::Equal(parts) => {
+                let length = seconds / f64::from(*parts);
+                if length < 0.1 {
+                    return Err(Error::InvalidOptions(format!(
+                        "{name} is too short for {parts} parts."
+                    )));
+                }
+                (0..*parts).map(|n| f64::from(n) * length).collect()
+            }
+            Self::At(cuts) => {
+                if let Some(late) = cuts.iter().find(|c| **c > seconds - 0.05) {
+                    return Err(Error::InvalidOptions(format!(
+                        "{name} is {seconds:.1} seconds long, so it can't be split at {late:.1} seconds."
+                    )));
+                }
+                std::iter::once(0.0).chain(cuts.iter().copied()).collect()
+            }
+        };
+        Ok(starts)
+    }
 }
 
 // Tags ----------------------------------------------------------------------------
@@ -564,6 +655,50 @@ mod tests {
             .collect();
         assert_eq!(seconds, [2.0, 2.0, 1.5]);
         assert_eq!(std::fs::read_dir(folder).unwrap().count(), 3);
+    }
+
+    #[test]
+    fn splits_into_equal_parts_and_at_chosen_times() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = bursts(dir.path(), "long.wav", &[(true, 6.0)]);
+        let split = |options: FileToolOptions| {
+            run(&request("audio-split", vec![src.clone()], options)).map(|done| {
+                let folder = done.outputs[0].path.clone();
+                let count = std::fs::read_dir(&folder).unwrap().count();
+                (1..=count)
+                    .map(|n| length(&folder.join(format!("long part {n:03}.wav"))))
+                    .collect::<Vec<f64>>()
+            })
+        };
+        let equal = FileToolOptions {
+            parts: Some(4),
+            ..wav()
+        };
+        assert_eq!(split(equal).unwrap(), [1.5; 4]);
+        let at = |cuts: &[f64]| FileToolOptions {
+            cuts: Some(cuts.to_vec()),
+            ..wav()
+        };
+        assert_eq!(split(at(&[0.5, 4.0])).unwrap(), [0.5, 3.5, 2.0]);
+        // Past the end, out of order, none, and two ways at once.
+        for options in [
+            at(&[1.0, 9.0]),
+            at(&[4.0, 1.0]),
+            at(&[0.0]),
+            at(&[f64::NAN]),
+            at(&[]),
+            FileToolOptions {
+                segment: Some(2.0),
+                ..at(&[1.0])
+            },
+            FileToolOptions {
+                parts: Some(1),
+                ..wav()
+            },
+            wav(),
+        ] {
+            assert!(split(options).is_err());
+        }
     }
 
     #[test]

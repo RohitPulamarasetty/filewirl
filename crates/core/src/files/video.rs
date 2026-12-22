@@ -36,6 +36,9 @@ enum Quality {
 struct Plan {
     height: Option<u32>,
     quality: Quality,
+    /// Picture and sound rates in kilobits per second, worked out from a
+    /// target size.
+    rates: Option<(u32, u32)>,
 }
 
 /// The size menu is shared with the macOS system presets.
@@ -66,7 +69,11 @@ fn plan(preset: Option<&str>, quality: Option<&str>) -> Result<Plan, Error> {
             ));
         }
     };
-    Ok(Plan { height, quality })
+    Ok(Plan {
+        height,
+        quality,
+        rates: None,
+    })
 }
 
 /// Crop, rotate, flip, frame rate and size, in the order people expect.
@@ -258,6 +265,11 @@ fn encoder_args(
             "Choose a video bitrate from 100 to 100,000 kbps.".into(),
         ));
     }
+    let bitrate = plan.rates.map(|r| r.0).or(bitrate);
+    let sound = |kbps: &str| {
+        plan.rates
+            .map_or_else(|| kbps.to_string(), |r| format!("{}k", r.1))
+    };
     let pick = |a: &'static str, b: &'static str, c: &'static str| match plan.quality {
         Quality::Smaller => a,
         Quality::Balanced => b,
@@ -289,7 +301,7 @@ fn encoder_args(
             Some(b) => add(&["-b:v", &format!("{b}k")]),
             None => add(&["-crf", pick("40", "33", "26"), "-b:v", "0"]),
         }
-        add(&["-c:a", "libopus", "-b:a", "96k"]);
+        add(&["-c:a", "libopus", "-b:a", &sound("96k")]);
     } else {
         if !mpeg {
             return Err(Error::CodecUnavailable(format!(
@@ -355,7 +367,7 @@ fn encoder_args(
             }
         }
         let aac = pick_aac(encoders).unwrap_or("aac");
-        add(&["-c:a", aac, "-b:a", pick("96k", "128k", "192k")]);
+        add(&["-c:a", aac, "-b:a", &sound(pick("96k", "128k", "192k"))]);
         if aac == "aac_mf" {
             // Windows' AAC encoder takes 44.1 or 48 kHz, in one or two channels.
             add(&["-ar", "48000", "-ac", "2"]);
@@ -732,7 +744,24 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
         ));
     }
     let o = ctx.options();
-    let plan = plan(o.preset.as_deref(), o.quality.as_deref())?;
+    let mut plan = plan(o.preset.as_deref(), o.quality.as_deref())?;
+    if let Some(target) = o.target_bytes {
+        if to == "gif" {
+            return Err(Error::InvalidOptions(
+                "A target size works for video, not for GIF.".into(),
+            ));
+        }
+        if o.video_bitrate.is_some() || o.quality.is_some() {
+            return Err(Error::InvalidOptions(
+                "Choose a target size, or a quality or bitrate, not both.".into(),
+            ));
+        }
+        if !(100_000..=100_000_000_000).contains(&target) {
+            return Err(Error::InvalidOptions(
+                "Choose a size from 100 KB to 100 GB.".into(),
+            ));
+        }
+    }
     let total = ctx.inputs().len();
     for input in ctx.inputs() {
         ctx.cancel.check()?;
@@ -750,6 +779,29 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
             (Vec::new(), trim_args(ctx))
         };
         let staged = ctx.stage(input)?;
+        if let Some(target) = o.target_bytes {
+            fit(
+                ctx,
+                done,
+                &mut plan,
+                &Fit {
+                    job: &job,
+                    input,
+                    before: &before,
+                    trim: &options,
+                    output: staged.path(),
+                    to,
+                    lines,
+                    seconds,
+                    target,
+                },
+            )?;
+            verify(ctx, staged.path(), to)?;
+            note_dropped_tracks(done, input, to);
+            let name = if total == 1 { o.name.clone() } else { None };
+            ctx.publish_stage(done, staged, input, to, name.as_deref())?;
+            continue;
+        }
         if to == "gif" {
             let mut chain = filters(ctx, Some(plan.height.unwrap_or(480)))?;
             chain.insert(0, SQUARE_PIXELS.into());
@@ -790,6 +842,117 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
         ctx.publish_stage(done, staged, input, to, name.as_deref())?;
     }
     Ok(())
+}
+
+/// One video to be saved under a size.
+struct Fit<'a> {
+    job: &'a Job,
+    input: &'a Path,
+    before: &'a [String],
+    trim: &'a [String],
+    output: &'a Path,
+    to: &'a str,
+    lines: u32,
+    seconds: f64,
+    target: u64,
+}
+
+/// The least the picture gets; below this nothing is recognisable.
+const LEAST_VIDEO_KBPS: f64 = 60.0;
+
+/// Encode at the rate that fills `target`, then again at a lower one while the
+/// file is still too large. A video is never saved over the size asked for.
+fn fit(ctx: &Context, done: &mut FileToolCompleted, plan: &mut Plan, f: &Fit) -> Result<(), Error> {
+    let name = display_name(f.input);
+    if f.seconds <= 0.0 {
+        return Err(Error::InvalidInput(format!(
+            "{name} doesn't say how long it is, so a size can't be worked out. Choose a quality instead."
+        )));
+    }
+    let o = ctx.options();
+    let clip = clip(&f.job.reads[0], f.input).ok();
+    let silent = o.mute == Some(true) || clip.as_ref().is_some_and(|c| !c.sound);
+    // Filling a large target from a smaller file only adds weight.
+    let whole = o.start.is_none() && o.end.is_none() && speed(ctx)?.is_none();
+    let aim = if whole {
+        f.target.min(std::fs::metadata(f.input)?.len())
+    } else {
+        f.target
+    };
+    // Two percent goes to the container.
+    let kbps = |bytes: u64| bytes as f64 * 8.0 * 0.98 / f.seconds / 1000.0;
+    let sound = if silent {
+        0.0
+    } else if pick_aac(&f.job.encoders) == Some("aac_mf") && matches!(f.to, "mp4" | "mov" | "m4v") {
+        96.0 // the least Windows' AAC encoder takes
+    } else {
+        (kbps(aim) * 0.15).clamp(32.0, 128.0)
+    };
+    let least = ((LEAST_VIDEO_KBPS + sound) * 1000.0 * f.seconds / 8.0 / 0.98).ceil();
+    let too_small = |least: f64| {
+        Error::InvalidOptions(format!(
+            "{name} is too long to fit in {}. The smallest it can be is about {}. Choose a larger size, or trim it.",
+            size_text(f.target as f64),
+            size_text(least)
+        ))
+    };
+    if kbps(f.target) < LEAST_VIDEO_KBPS + sound {
+        return Err(too_small(least));
+    }
+    let mut picture = (kbps(aim) - sound).clamp(LEAST_VIDEO_KBPS, 100_000.0);
+    let mut size = 0;
+    for _ in 0..5 {
+        plan.rates = Some((picture as u32, sound.max(32.0) as u32));
+        let mut options = f.trim.to_vec();
+        options.extend(video_args(ctx, f.job, f.to, plan, f.lines)?);
+        encode(
+            ctx,
+            f.job,
+            f.input,
+            &[(f.before.to_vec(), f.job.reads[0].as_path())],
+            &options,
+            f.output,
+            f.seconds,
+        )?;
+        size = std::fs::metadata(f.output)?.len();
+        if size <= f.target {
+            if let Some(clip) = clip {
+                let lines = f64::from(clip.width.min(clip.height));
+                let shown = plan.height.map_or(lines, |h| lines.min(f64::from(h)));
+                let pixels =
+                    f64::from(clip.width) * f64::from(clip.height) * (shown / lines).powi(2);
+                let rate = o.fps.or(clip.fps).unwrap_or(30.0);
+                // Under a fiftieth of a bit per pixel, blocks are plain to see.
+                if picture * 1000.0 / (pixels * rate) < 0.02 && shown > 360.0 {
+                    done.notices.push(format!(
+                        "{name} fits, but very little is left for each picture. A smaller resolution would look clearer at this size."
+                    ));
+                }
+            }
+            return Ok(());
+        }
+        if picture <= LEAST_VIDEO_KBPS {
+            break;
+        }
+        // Take the overshoot off the picture, and a little more.
+        let over = (size - f.target) as f64 * 8.0 / f.seconds / 1000.0;
+        picture = (picture - over * 1.1)
+            .min(picture * 0.93)
+            .max(LEAST_VIDEO_KBPS);
+    }
+    Err(Error::InvalidOptions(format!(
+        "{name} came out at {} at best, over the {} you chose. Choose a smaller resolution or a larger size.",
+        size_text(size as f64),
+        size_text(f.target as f64)
+    )))
+}
+
+fn size_text(bytes: f64) -> String {
+    if bytes >= 1e6 {
+        format!("{:.1} MB", bytes / 1e6)
+    } else {
+        format!("{:.0} KB", (bytes / 1e3).ceil())
+    }
 }
 
 /// The size, in short-side lines, a picture is brought to before Apple's
@@ -961,7 +1124,7 @@ pub(crate) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
         return split_with_apple(ctx, done, &to);
     }
     let to = join_target(ctx)?;
-    let length = super::media::segment(ctx)?;
+    let chosen = super::media::Parts::chosen(ctx)?;
     let o = ctx.options();
     if o.start.is_some() || o.end.is_some() {
         return Err(Error::InvalidOptions(
@@ -980,21 +1143,19 @@ pub(crate) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
                 display_name(input)
             )));
         }
-        // A last sliver under a tenth of a second isn't worth a file.
-        let parts = ((seconds - 0.1) / length).ceil().max(1.0) as u32;
-        if parts > 500 {
-            return Err(Error::InvalidOptions(
-                "That would make more than 500 parts. Choose longer parts.".into(),
-            ));
-        }
+        let starts = chosen.starts(&display_name(input), seconds)?;
         let folder = ctx.stage_directory(input)?;
-        for n in 0..parts {
+        for (n, start) in starts.iter().enumerate() {
             ctx.cancel.check()?;
             let path = folder
                 .path()
                 .join(format!("{} part {:03}.{to}", stem(input), n + 1));
-            let seek = vec!["-ss".to_string(), format!("{:.3}", f64::from(n) * length)];
-            let mut options = vec!["-t".to_string(), format!("{length:.3}")];
+            let seek = vec!["-ss".to_string(), format!("{start:.3}")];
+            // The last part runs to the end.
+            let mut options = match starts.get(n + 1) {
+                Some(next) => vec!["-t".to_string(), format!("{:.3}", next - start)],
+                None => Vec::new(),
+            };
             options.extend(video_args(ctx, &job, &to, &plan, lines)?);
             encode(
                 ctx,
@@ -1006,7 +1167,7 @@ pub(crate) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
                 0.0,
             )?;
             verify(ctx, &path, &to)?;
-            ctx.step("encoding", (n + 1) as usize, parts as usize);
+            ctx.step("encoding", n + 1, starts.len());
         }
         ctx.publish_directory(done, folder, input, &format!("{} parts", stem(input)))?;
     }
@@ -1031,7 +1192,7 @@ fn apple_target(ctx: &Context) -> Option<String> {
 /// opens. `quality`, `video_bitrate` and settings the engine applies to
 /// a source Apple opens itself are refused: they cannot be honoured here.
 fn split_with_apple(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> Result<(), Error> {
-    let length = super::media::segment(ctx)?;
+    let chosen = super::media::Parts::chosen(ctx)?;
     let o = ctx.options();
     if o.start.is_some() || o.end.is_some() {
         return Err(Error::InvalidOptions(
@@ -1079,22 +1240,21 @@ fn split_with_apple(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> Re
                 display_name(input)
             )));
         }
-        let parts = ((seconds - 0.1) / length).ceil().max(1.0) as u32;
-        if parts > 500 {
-            return Err(Error::InvalidOptions(
-                "That would make more than 500 parts. Choose longer parts.".into(),
-            ));
-        }
+        let starts = chosen.starts(&display_name(input), seconds)?;
         let folder = ctx.stage_directory(input)?;
-        for n in 0..parts {
+        for (n, start) in starts.iter().enumerate() {
             ctx.cancel.check()?;
             let part = super::media::avconvert_range(
                 ctx,
                 read,
                 preset,
                 to,
-                Some(f64::from(n) * length),
-                Some(length),
+                Some(*start),
+                Some(
+                    starts
+                        .get(n + 1)
+                        .map_or(seconds - start, |next| next - start),
+                ),
             )?;
             let info = super::media::mp4_info(part.path()).map_err(|_| Error::InvalidOutput)?;
             if info.seconds <= 0.0 {
@@ -1197,6 +1357,7 @@ pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
         let plan = Plan {
             height: apple_prescale(o.preset.as_deref()),
             quality: Quality::Balanced,
+            rates: None,
         };
         super::media::preset(o.preset.as_deref(), &to)?;
         (plan, job)
@@ -1647,6 +1808,34 @@ mod tests {
             assert!((seconds - 1.0).abs() < 0.15, "{seconds}");
         }
 
+        for (name, chosen, expected) in [
+            (
+                "equal",
+                FileToolOptions {
+                    parts: Some(4),
+                    ..options()
+                },
+                vec![0.5; 4],
+            ),
+            (
+                "points",
+                FileToolOptions {
+                    cuts: Some(vec![0.4, 1.6]),
+                    ..options()
+                },
+                vec![0.4, 1.2, 0.4],
+            ),
+        ] {
+            let done = run(&request("video-split", vec![video.clone()], chosen)).unwrap();
+            let folder = &done.outputs[0].path;
+            for (n, seconds) in expected.iter().enumerate() {
+                let part = folder.join(format!("clip part {:03}.{to}", n + 1));
+                let found = clip(&part, &part).unwrap().seconds;
+                assert!((found - seconds).abs() < 0.1, "{name} {n}: {found}");
+            }
+            assert_eq!(std::fs::read_dir(folder).unwrap().count(), expected.len());
+        }
+
         let done = run(&request(
             "video-merge",
             vec![video.clone(), parts[0].clone()],
@@ -1711,6 +1900,79 @@ mod tests {
         ["-c:v", video, "-pix_fmt", "yuv420p", "-b:v", "400k"]
             .map(String::from)
             .to_vec()
+    }
+
+    #[test]
+    fn a_target_size_is_never_exceeded() {
+        let Some(engine) = media_engine() else {
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        // Four seconds of moving noise, the hardest thing to compress.
+        let mut seed = 7u32;
+        for n in 0..100u32 {
+            image::RgbImage::from_fn(320, 180, |x, y| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let grain = (seed >> 25) as u8;
+                image::Rgb([
+                    grain + (x / 3) as u8,
+                    grain + (y / 2) as u8,
+                    grain + n as u8,
+                ])
+            })
+            .save(dir.path().join(format!("n{n:03}.png")))
+            .unwrap();
+        }
+        let to = if engine_encoders(&engine).iter().any(|e| e == "libvpx-vp9") {
+            "webm"
+        } else {
+            "mp4"
+        };
+        let video = dir.path().join(format!("noise.{to}"));
+        let mut args = encoder_args_for_test(to);
+        args.truncate(4);
+        args.extend(["-b:v", "8000k", "-an", "-f", container(to)].map(String::from));
+        run_engine(
+            &dir.path().join("n%03d.png"),
+            &args,
+            Some(&video),
+            &Default::default(),
+        )
+        .unwrap();
+        let original = std::fs::read(&video).unwrap();
+        let fitted = |target: u64, more: FileToolOptions| {
+            run(&request(
+                "video-convert",
+                vec![video.clone()],
+                FileToolOptions {
+                    to: Some(to.into()),
+                    target_bytes: Some(target),
+                    ..more
+                },
+            ))
+        };
+        for target in [400_000, 1_000_000] {
+            let done = fitted(target, Default::default()).unwrap();
+            let bytes = done.outputs[0].bytes;
+            assert!(bytes <= target, "{bytes} for {target}");
+            assert!(bytes > target / 2, "{bytes} leaves {target} mostly unused");
+            let kept = clip(&done.outputs[0].path, &video).unwrap();
+            assert_eq!((kept.width, kept.height), (320, 180));
+            assert!((kept.seconds - 4.0).abs() < 0.2);
+        }
+        // Not possible, not both, and not for GIF.
+        assert!(fitted(1_000, Default::default()).is_err());
+        assert!(
+            fitted(
+                400_000,
+                FileToolOptions {
+                    quality: Some("high".into()),
+                    ..Default::default()
+                }
+            )
+            .is_err()
+        );
+        assert_eq!(std::fs::read(&video).unwrap(), original);
     }
 
     #[test]

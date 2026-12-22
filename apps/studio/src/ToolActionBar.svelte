@@ -49,6 +49,7 @@
   } = $props();
 
   // After a run ends cleanly the button shows a short confirmation before it returns to its label.
+  import { untrack } from "svelte";
   import { notify, dismissKey } from "./toast.svelte";
   let finished = $state(false);
   let wasBusy = false;
@@ -57,7 +58,7 @@
     if (busy) { wasBusy = true; finished = false; clearTimeout(timer); }
     else if (wasBusy) {
       wasBusy = false;
-      if (!problem) { finished = true; timer = setTimeout(() => (finished = false), 1800); }
+      if (!untrack(() => problem)) { finished = true; timer = setTimeout(() => (finished = false), 1800); }
     }
     return () => clearTimeout(timer);
   });
