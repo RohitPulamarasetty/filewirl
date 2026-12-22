@@ -1640,7 +1640,7 @@
   </dialog>
 {/if}
 {#if editing && (documents.length || status)}
-  <p class="pdf-status" class:workspace-status={boardMode && !!documents.length} role="status">{status || (boardMode ? "Ready" : "")}</p>
+  <p class="pdf-status sr-only" role="status">{status || (boardMode ? "Ready" : "")}</p>
 {/if}
 </div>
 

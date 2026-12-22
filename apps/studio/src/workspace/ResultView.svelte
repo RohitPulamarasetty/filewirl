@@ -11,6 +11,7 @@
     change = "",
     notices = [],
     preview,
+    openLabel = "Open",
     onopen,
     onreveal,
     onagain,
@@ -20,6 +21,7 @@
     change?: string;
     notices?: string[];
     preview?: Snippet;
+    openLabel?: string;
     onopen: (id: string) => void;
     onreveal: (id: string) => void;
     onagain: () => void;
@@ -45,7 +47,7 @@
         <span class="tw-out-tile" aria-hidden="true">{output.directory ? "DIR" : ext(output.name)}</span>
         <span class="tw-out-text"><strong class="tw-out-name" title={output.name}>{output.name}</strong><small>{output.directory ? "Folder" : sizeOf(output.bytes)}</small></span>
         <span class="tw-out-actions">
-          <button class="tw-btn" onclick={() => onopen(output.id)}>{output.directory ? "Open folder" : "Open"}</button>
+          <button class="tw-btn" onclick={() => onopen(output.id)}>{output.directory ? "Open folder" : openLabel}</button>
           <button class="tw-btn" onclick={() => onreveal(output.id)} aria-label={`Show ${output.name} in its folder`} title="Show in folder">Show</button>
         </span>
       </li>

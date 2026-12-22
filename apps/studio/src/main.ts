@@ -20,4 +20,5 @@ import './ui/interiors.css';
 import './ui/studio.css';
 import './ui/identity.css';
 import './ui/frame.css';
+import './ui/pdf-editor.css';
 mount(App, { target: document.getElementById('app')! });

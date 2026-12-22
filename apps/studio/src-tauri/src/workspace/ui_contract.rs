@@ -438,6 +438,9 @@ fn check_edit(name: &str, request: &Value, source: &Path, output: &Path) {
             let notes = annotations(output, password, 1);
             for item in items {
                 match item["kind"].as_str().unwrap() {
+                    // The engine's own reader passes over slanted words; the
+                    // page change above and pdf_edit.rs cover them.
+                    "text" if item["angle"].as_f64().is_some_and(|a| a % 90.0 != 0.0) => {}
                     "text" => {
                         let text = item["text"].as_str().unwrap();
                         assert!(written.contains(text), "{name}: {text} not in {written}");
@@ -445,6 +448,7 @@ fn check_edit(name: &str, request: &Value, source: &Path, output: &Path) {
                     "image" => {}
                     "note" => assert!(notes.iter().any(|a| a == "Text"), "{name}: {notes:?}"),
                     "rectangle" => assert!(notes.iter().any(|a| a == "Square"), "{name}"),
+                    "ellipse" => assert!(notes.iter().any(|a| a == "Circle"), "{name}"),
                     kind => assert!(
                         notes.iter().any(
                             |a| a.eq_ignore_ascii_case(&kind.replace("strikeout", "StrikeOut"))

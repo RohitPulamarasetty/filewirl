@@ -7,7 +7,9 @@ export type Scope = "page" | "all" | "range";
 export type Spread = { page: number; scope: Scope; range: string };
 export type MarkKind =
   | "signature" | "initials" | "image" | "text" | "date"
-  | "highlight" | "underline" | "strikeout" | "rectangle" | "note";
+  | "highlight" | "underline" | "strikeout" | "rectangle" | "ellipse" | "line" | "arrow" | "ink" | "note";
+/** A point as fractions: of the page, or of a mark's own box. */
+export type Point = [number, number];
 export type Mark = Spread & {
   key: number;
   kind: MarkKind;
@@ -23,12 +25,28 @@ export type Mark = Spread & {
   /** Points; 0 fits the box. */
   size: number;
   opacity: number;
+  /** Degrees clockwise about the centre, for pictures and text. */
+  angle?: number;
+  align?: "left" | "center" | "right";
+  bold?: boolean;
+  italic?: boolean;
+  /** Line thickness in points. */
+  stroke?: number;
+  /** Strokes of ink, or a line's two ends, as fractions of `rect`. */
+  strokes?: Point[][];
+  /** The lines of text a mark covers, as fractions of `rect`. */
+  parts?: Rect[];
 };
+export type Word = { text: string; rect: Rect; line: number };
 export type Area = Spread & { key: number; rect: Rect };
 
 export const MAX_ITEMS = 500;
 export const picturedKinds: MarkKind[] = ["signature", "initials", "image"];
-export const annotationKinds: MarkKind[] = ["highlight", "underline", "strikeout", "rectangle", "note"];
+export const annotationKinds: MarkKind[] = ["highlight", "underline", "strikeout", "rectangle", "ellipse", "line", "arrow", "ink", "note"];
+/** Kinds that follow words on the page. */
+export const wordKinds: MarkKind[] = ["highlight", "underline", "strikeout"];
+export const strokedKinds: MarkKind[] = ["rectangle", "ellipse", "line", "arrow", "ink"];
+export const defaultStroke = 1.5;
 
 export const rgb = (hex: string): [number, number, number] =>
   [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) || 0) as [number, number, number];
@@ -64,6 +82,50 @@ export function engineRanges(all: boolean, text: string, count: number): [number
   return parseRanges(text, count) as [number, number][] | string;
 }
 
+/** The box around some rectangles, and each as a fraction of it. */
+export function within(rects: Rect[]): { rect: Rect; parts: Rect[] } {
+  const x = Math.min(...rects.map((r) => r.x)), y = Math.min(...rects.map((r) => r.y));
+  const right = Math.max(...rects.map((r) => r.x + r.width)), bottom = Math.max(...rects.map((r) => r.y + r.height));
+  const rect = clampRect({ x, y, width: right - x, height: bottom - y });
+  return { rect, parts: rects.map((r) => ({ x: (r.x - rect.x) / rect.width, y: (r.y - rect.y) / rect.height, width: r.width / rect.width, height: r.height / rect.height })) };
+}
+/** The box around some strokes, and their points as fractions of it. */
+export function strokesWithin(strokes: Point[][]): { rect: Rect; strokes: Point[][] } {
+  const points = strokes.flat();
+  let [left, top, right, bottom] = [1, 1, 0, 0];
+  for (const [x, y] of points) [left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x), Math.max(bottom, y)];
+  // A flat line keeps its place in the middle of the smallest box.
+  const wide = Math.max(0.01, right - left), tall = Math.max(0.008, bottom - top);
+  const rect = clampRect({ x: left - (wide - (right - left)) / 2, y: top - (tall - (bottom - top)) / 2, width: wide, height: tall });
+  return { rect, strokes: strokes.map((s) => s.map(([x, y]) => [(x - rect.x) / rect.width, (y - rect.y) / rect.height])) };
+}
+const unit = (v: number) => Math.min(1, Math.max(0, v));
+const onto = (r: Rect, [x, y]: Point): Point => [unit(r.x + x * r.width), unit(r.y + y * r.height)];
+
+/**
+ * The words between two points, as someone dragging over text expects: from the
+ * word nearest the start to the word nearest the end. One rectangle per line,
+ * or nothing when either point is away from text.
+ */
+export function wordsBetween(words: Word[], from: Point, to: Point): Rect[] {
+  const nearest = ([x, y]: Point) => {
+    let best = -1, distance = 0.02;
+    words.forEach(({ rect: r }, i) => {
+      const away = Math.hypot(Math.max(r.x - x, 0, x - r.x - r.width), Math.max(r.y - y, 0, y - r.y - r.height));
+      if (away < distance) [best, distance] = [i, away];
+    });
+    return best;
+  };
+  const [a, b] = [nearest(from), nearest(to)];
+  if (a < 0 || b < 0) return [];
+  const lines = new Map<number, Rect[]>();
+  for (const word of words.slice(Math.min(a, b), Math.max(a, b) + 1)) lines.set(word.line, [...(lines.get(word.line) ?? []), word.rect]);
+  return [...lines.values()].map((rects) => {
+    const x = Math.min(...rects.map((r) => r.x)), y = Math.min(...rects.map((r) => r.y));
+    return { x, y, width: Math.max(...rects.map((r) => r.x + r.width)) - x, height: Math.max(...rects.map((r) => r.y + r.height)) - y };
+  });
+}
+
 const base64 = (url: string) => url.slice(url.indexOf(",") + 1);
 
 /**
@@ -84,19 +146,31 @@ export function placeAction(marks: Mark[], count: number) {
       let at = pictures.indexOf(data);
       if (at < 0) at = pictures.push(data) - 1;
       item = { kind: "image", rect, source: { path: String(at) }, opacity: mark.opacity, remove_white: mark.removeWhite };
+      if (mark.angle) item.angle = mark.angle;
       if (mark.recolour) item.ink = color;
     } else if (mark.kind === "text" || mark.kind === "date") {
       if (!mark.text.trim()) return "Enter the text, or delete the empty box.";
       item = { kind: "text", rect, text: mark.text.trim(), color, opacity: mark.opacity };
       if (mark.size) item.size = mark.size;
+      if (mark.angle) item.angle = mark.angle;
+      if (mark.align && mark.align !== "left") item.align = mark.align;
+      if (mark.bold) item.bold = true;
+      if (mark.italic) item.italic = true;
     } else if (mark.kind === "note") {
       if (!mark.text.trim()) return "Write the note, or delete it.";
       item = { kind: "note", x: rect.x, y: rect.y, contents: mark.text.trim(), color };
-    } else if (mark.kind === "rectangle") {
-      item = { kind: "rectangle", rect, color, contents: mark.text };
+    } else if (mark.kind === "rectangle" || mark.kind === "ellipse") {
+      item = { kind: mark.kind, rect, color, contents: mark.text };
+    } else if (mark.kind === "line" || mark.kind === "arrow") {
+      const [from, to] = mark.strokes![0].map((p) => onto(rect, p));
+      item = { kind: "line", from, to, arrow: mark.kind === "arrow", color, contents: mark.text };
+    } else if (mark.kind === "ink") {
+      item = { kind: "ink", strokes: mark.strokes!.map((s) => s.map((p) => onto(rect, p))), color, contents: mark.text };
     } else {
-      item = { kind: mark.kind, rects: [rect], color, contents: mark.text };
+      const rects = mark.parts?.map((p) => clampRect({ x: rect.x + p.x * rect.width, y: rect.y + p.y * rect.height, width: p.width * rect.width, height: p.height * rect.height })) ?? [rect];
+      item = { kind: mark.kind, rects, color, contents: mark.text };
     }
+    if (mark.stroke && mark.stroke !== defaultStroke) item.width = mark.stroke;
     for (const page of pages) items.push({ ...item, page });
     if (items.length > MAX_ITEMS) return `That is more than ${MAX_ITEMS} placements. Use fewer pages, or save in parts.`;
   }

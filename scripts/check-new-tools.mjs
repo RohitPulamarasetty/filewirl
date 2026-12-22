@@ -195,6 +195,24 @@ async function payloads() {
   await settings().getByLabel("Opacity, exact value").fill("60");
   await run("place: dates and sized text", "save_pdf_edit");
   await clearMarks();
+  for (const kind of ["Line", "Arrow", "Ellipse"]) {
+    await button(kind).click();
+    await button("Add in the middle of the page").click();
+  }
+  await button("Pen").click();
+  const sheet = await page.locator(".pdf-editor-board .stage-paper").boundingBox();
+  await page.mouse.move(sheet.x + 40, sheet.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(sheet.x + 90, sheet.y + 80, { steps: 1 });
+  await page.mouse.up();
+  await button("Text").click();
+  await box("Text").fill("Approved by\nAda");
+  await radio("Alignment", "Centre");
+  await toggle("Bold").check();
+  await toggle("Italic").check();
+  await settings().getByRole("spinbutton", { name: "Turn" }).fill("30");
+  await run("place: shapes, pen and turned lines of text", "save_pdf_edit");
+  await clearMarks();
   for (const kind of ["Highlight", "Underline", "Strike out", "Rectangle"]) {
     await button(kind).click();
     await button("Add in the middle of the page").click();
@@ -576,6 +594,7 @@ try {
 
     // An XFA-only form is refused with a reason.
     await page.evaluate(() => (window.__xfa = "only"));
+    await settings().getByRole("button", { name: "Change settings and run again" }).click();
     await settings().getByRole("button", { name: "Reset" }).click();
     await settings().getByText("This is an XFA form").waitFor();
     assert.ok(await run().isDisabled());

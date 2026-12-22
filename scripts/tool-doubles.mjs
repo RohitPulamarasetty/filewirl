@@ -47,6 +47,20 @@ export function toolDoubles() {
     g.fillRect(width * 0.19, height * 0.38, width * 0.08, height * 0.05);
     return canvas.toDataURL();
   };
+  const prose = [["Prepared for Alex Morgan, account 4482 1190, by the finance team.", 136], ["Questions go to alex.morgan@example.org or to the front desk.", 158], ["Alex Morgan signs the last page.", 180]];
+  /** The words drawn on every sheet, where they are drawn. */
+  const wordsOfPaper = () => {
+    const g = document.createElement("canvas").getContext("2d");
+    g.font = "13px sans-serif";
+    return prose.flatMap(([text, y], line) => {
+      let at = 0;
+      return text.split(" ").map((word) => {
+        const x = 60 + g.measureText(text.slice(0, at)).width;
+        at += word.length + 1;
+        return { text: word, line, rect: { x: x / 595, y: (y - 12) / 842, width: g.measureText(word).width / 595, height: 16 / 842 } };
+      });
+    });
+  };
   const sheetOfPaper = (page) => {
     const canvas = document.createElement("canvas");
     canvas.width = 595;
@@ -57,8 +71,10 @@ export function toolDoubles() {
     g.fillStyle = "#222";
     g.font = "26px sans-serif";
     g.fillText(`Annual report · page ${page}`, 60, 90);
+    g.font = "13px sans-serif";
+    for (const [text, y] of prose) g.fillText(text, 60, y);
     g.fillStyle = "#777";
-    for (let i = 0; i < 22; i++) g.fillRect(60, 130 + i * 28, 300 + ((i * 53 + page * 31) % 170), 8);
+    for (let i = 3; i < 22; i++) g.fillRect(60, 130 + i * 28, 300 + ((i * 53 + page * 31) % 170), 8);
     return canvas.toDataURL();
   };
 
@@ -152,6 +168,7 @@ export function toolDoubles() {
     convertFileSrc: (id, scheme) => window.__playable?.(id) ?? `${scheme}://localhost/${encodeURIComponent(id)}`,
     invoke: async (command, args) => {
       native.calls.push(command);
+      if (command.startsWith("save_")) native.last = JSON.parse(JSON.stringify(args));
       if (command.startsWith("plugin:webview")) throw Error("no native zoom here");
       if (command === "subscribe_image_drop") native.drops.image = args.updates;
       if (command === "subscribe_file_drop") native.drops.file = args.updates;
@@ -197,7 +214,15 @@ export function toolDoubles() {
       if (command === "choose_pdfs") return choose({ documents: ["pdf-merge", "pdf-organize"].includes(tool()) ? pdfs : pdfs.slice(0, 1), rejected: [] });
       if (command === "pdf_pages") return args.pages.map((page) => ({ page, width: 595, height: 842, picture: sheetOfPaper(page) }));
       if (command === "pdf_edit_info") return { pages: Array.from({ length: 12 }, () => ({ width: 595, height: 842, rotate: 0 })), digitally_signed: true, protected: false, xfa: "none", fields };
-      if (command === "signature_list") return [];
+      if (command === "pdf_edit_text") {
+        const words = wordsOfPaper();
+        if (args.page) return { words, matches: [], truncated: false, pages_without_text: [] };
+        const wanted = args.find.kind === "email" ? ["alex.morgan@example.org"] : args.find.query.toLowerCase().split(" ");
+        const hits = words.flatMap((_, i) => (wanted.every((w, n) => words[i + n]?.text.toLowerCase().startsWith(w)) ? [words.slice(i, i + wanted.length)] : []));
+        return { words: [], truncated: false, pages_without_text: [12], matches: [1, 2, 3].flatMap((page) => hits.map((hit) => ({ page, text: hit.map((w) => w.text).join(" "), rects: [{ ...hit[0].rect, width: hit.at(-1).rect.x + hit.at(-1).rect.width - hit[0].rect.x }] }))) };
+      }
+      if (command === "signature_save") return (window.__kept = [{ id: "s1", kind: args.kind, data: args.data }]);
+      if (command === "signature_list") return window.__kept ?? [];
       if (command === "save_pdf") return run(args, saved);
       if (command === "save_pdf_edit") return run(args, { saved, warnings: ["This PDF has a digital signature. The saved copy changes the document, so that signature will no longer verify."] });
       if (command === "remove_document") { window.__docList = (window.__docList ?? []).filter((f) => f.id !== args.id); return window.__docList; }

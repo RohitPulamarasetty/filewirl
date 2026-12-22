@@ -61,3 +61,18 @@
 /* An empty notices row takes no space. */
 .studio .tw > .tw-notices:not(:has(*)) { display: none; }
 .studio .tw .tw-panel-body .field-control > :is(select, .choice-select, .choice), .studio .tw .tw-panel-body .input-row > :not(span) { width: 100%; max-width: none; }
+
+/* A number or a colour shares its row with its label; help goes underneath. */
+.studio .tw :is(.tw-panel-body, .pdf-settings) .field.inline:not(.field-grid *):has(> .field-control > :is(.stepper, .colour-field, .size-field)) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .field.inline:not(.field-grid *):has(> .field-control > :is(.stepper, .colour-field, .size-field)) > .field-control { width: auto; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .field.inline > :is(.field-help, .field-error) { grid-column: 1 / -1; margin: 0; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .colour-field { flex-wrap: nowrap; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .form-label { margin: 0; gap: 8px; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .form-label textarea { width: 100%; max-width: 100%; resize: vertical; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .edit-actions { margin: 0; }
+.studio .tw fieldset[hidden] { display: none !important; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .edit-warning { margin: 0; padding: 12px 14px; line-height: 1.5; }
+.studio .tw .pdf-settings > .settings-head { margin-bottom: 0; }
+.edit-warning details { margin-top: 8px; } .edit-warning summary { cursor: pointer; font-weight: 620; }
+.studio .tw .pdf-settings :is(input[type=text], input[type=password], textarea) { min-height: 38px; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .slider-field { margin-block: 0; }
