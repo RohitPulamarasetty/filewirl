@@ -53,6 +53,8 @@ def call(method, path, body=None, timeout=90):
                 return json.load(response)["value"]
         except urllib.error.HTTPError as error:
             raise RuntimeError(f"{method} {path}: {error.read()[:300]!r}") from None
+        except TimeoutError:
+            raise RuntimeError(f"{method} {path}: no answer in {timeout} seconds") from None
         except (ConnectionError, urllib.error.URLError, http.client.HTTPException) as error:
             # tauri-driver can reuse a connection its browser driver has closed;
             # the request never arrives, so sending it again is safe.
@@ -500,7 +502,8 @@ def wirl_handoff():
                     raise RuntimeError("the Wirl menu never appeared")
                 time.sleep(1)
             try:
-                window.keys("6")
+                # Numbers follow the visible actions, and the last one is More tools.
+                window.keys(window.js("return [...document.querySelectorAll('.seg .key')].pop().textContent.trim()"))
             except Exception as problem:
                 # The menu can close on the press, before the release is sent.
                 if "no such window" not in str(problem):
@@ -525,7 +528,7 @@ def wirl_handoff():
             window.until("Split PDF with existing input", """return [...document.querySelectorAll('h1')]
                 .some(h => h.offsetParent && h.textContent.trim() === 'Split PDF')
                 && [...document.querySelectorAll('.pdf-tool-view')]
-                    .some(e => e.offsetParent && e.textContent.includes('Quarterly report.pdf'))""")
+                    .some(e => [...e.children].some(c => c.offsetParent) && e.textContent.includes('Quarterly report.pdf'))""")
             if set(folder.iterdir()) != set(originals) or any(path.read_bytes() != body for path, body in originals.items()):
                 raise RuntimeError("opening a tool wrote or modified files")
             if window.errors():

@@ -118,6 +118,9 @@ try {
     assert.ok(labels.every((w) => w < 118), `a label is too wide: ${labels}`);
     assert.equal(await page.locator(".disc").evaluate((e) => getComputedStyle(e).animationName), "none", "reduced motion");
     await axe(page, `wirl ${theme}`);
+    // The packaged-app test (test-desktop-ui.py) opens Studio with the last number shown.
+    const keys = await page.locator(".seg .key").allTextContents();
+    assert.deepEqual(keys.map((k) => k.trim()), keys.map((_, i) => String(i + 1)));
     await page.keyboard.press("5");
     assert.equal(await page.evaluate(() => window.__calls.some(([c]) => c === "wirl_run" || c === "wirl_open_studio")), false, "no fifth position");
     await page.keyboard.press("2");
@@ -281,6 +284,9 @@ try {
     await page.getByText(handoff.pdfs ? pdf.name : handoff.others ? sheet.name : photo.name, { exact: true }).first().waitFor();
     assert.equal(await page.evaluate(() => window.__calls.some(([command]) => /^choose_|^run_|^save_pdf/.test(command))), false);
     if (handoff.pdfs) {
+      // The packaged-app test (test-desktop-ui.py) finds the open tool this way.
+      assert.ok(await page.evaluate((name) => [...document.querySelectorAll(".pdf-tool-view")]
+        .some((e) => [...e.children].some((c) => c.offsetParent) && e.textContent.includes(name)), pdf.name));
       await page.getByTitle("All PDF tools").click();
       await catalog.getByRole("button", { name: "Extract PDF text", exact: true }).first().click();
       await page.getByRole("heading", { name: "Extract PDF text", exact: true, level: 1 }).waitFor();
