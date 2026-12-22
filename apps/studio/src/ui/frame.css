@@ -92,3 +92,12 @@
 .studio .tw :is(.tw-panel-body, .pdf-settings) details.edit-disclosure[open] > summary { margin-bottom: 0; }
 .studio .tw :is(.tw-panel-body, .pdf-settings) details.edit-disclosure[open]::details-content { display: contents; }
 .studio .tw .crop-reset { display: inline-grid; place-items: center; width: 100%; min-height: 36px; margin: 0; padding: 0 var(--s-3); border-radius: var(--r-md); color: var(--fw-ink); font-size: var(--t-sm); text-decoration: none; box-shadow: inset 0 0 0 1px var(--hairline); }
+
+/* Image settings are grouped in plain wrappers; each keeps the same rhythm. */
+.studio .tw .tw-panel-body :is(fieldset, details.edit-disclosure) > div:not([hidden]):not([class]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); align-content: start; }
+.studio .tw .tw-panel-body :is(fieldset, details.edit-disclosure) > div:not([hidden]):not([class]) > * { margin-block: 0; }
+.studio .tw .tw-panel-body :is(fieldset, details.edit-disclosure) > div:not([hidden]):not([class]) > .set-title { margin-top: var(--s-2); margin-bottom: calc(var(--s-2) * -1); }
+/* One tool's own settings need no second heading to open them. */
+.studio .tw .tw-panel-body details.primary-edits[open] { border: 0; padding: 0; margin: 0; }
+.studio .tw .tw-panel-body details.primary-edits[open] > summary { display: none; }
+.studio .tw .tw-panel-body details.primary-edits > div > hr:first-of-type { display: none; }

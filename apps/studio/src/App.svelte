@@ -74,7 +74,9 @@
   import Onboarding from "./Onboarding.svelte";
   import { showWelcome } from "./welcome.svelte";
   import { loadPerformance, performance as performanceState } from "./performance.svelte";
-  import { invoke, Channel } from "@tauri-apps/api/core";
+  import { invoke as native, Channel } from "@tauri-apps/api/core";
+  import LookPicker from "./LookPicker.svelte";
+  import { NEUTRAL, sameTone, type Tone } from "./imageLooks";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import logo from "../../../assets/brand/filewirl-192.png";
   type GifTransparency =
@@ -446,6 +448,8 @@
     watermarkMargin = $state(24);
   let watermarkAnchor = $state("bottom_right"),
     watermarkColour = $state("#ffffff");
+  let watermarkAngle = $state(0), watermarkRepeat = $state(false), watermarkGap = $state(80);
+  let imageMarkAngle = $state(0), imageMarkRepeat = $state(false), imageMarkGap = $state(80);
   const watermarkValid = $derived(
     !textWatermarkEnabled ||
       (watermarkText.trim().length > 0 &&
@@ -479,12 +483,16 @@
   let sharpen = $state(0);
   let denoise = $state(0);
   let autoLevels = $state(false);
+  let temperature = $state(0), tint = $state(0), vibrance = $state(0);
+  let highlights = $state(0), shadows = $state(0), sepia = $state(0);
+  let straighten = $state(0);
+  const tone = $derived<Tone>({ exposure, contrast, highlights, shadows, temperature, tint, saturation, vibrance, sepia, grayscale });
+  function setTone(next: Tone) {
+    ({ exposure, contrast, highlights, shadows, temperature, tint, saturation, vibrance, sepia, grayscale } = next);
+  }
   let background = $state("#ffffff");
   function resetAdjustments() {
-    grayscale = false;
-    exposure = 0;
-    contrast = 0;
-    saturation = 0;
+    setTone(NEUTRAL);
     sharpen = 0;
     denoise = 0;
     autoLevels = false;
@@ -694,7 +702,7 @@
   $effect(() => { if (!allowUpscale && resize && resizeMode === "percent" && percent > 100) resizeAdvanced = true; });
   /** How a tool opens: other tools' edits are switched off. */
   function applyToolDefaults(id: string) {
-    resize=false;cropping=false;redacting=false;redactSelected=null;rotate=0;flipH=false;flipV=false;
+    resize=false;cropping=false;redacting=false;redactSelected=null;rotate=0;straighten=0;flipH=false;flipV=false;
     adjusting=false;canvasEnabled=false;borderEnabled=false;textWatermarkEnabled=false;imageWatermarkEnabled=false;dpiEnabled=false;dpi=300;
     metadataPolicy={authorship:false,camera:false,capture_time:false,location:false};metadataOpen=false;paletteOpen=false;
     format="webp";webpChosen=false;webpCompression=photoSelection?"lossy":"lossless";if(photoSelection)webpQuality=80;targetEnabled=false;allowDownscale=false;colourPolicy="preserve";
@@ -961,6 +969,7 @@
           anchor: imageMarkAnchor,
           margin: imageMarkMargin,
           allow_upscale: imageMarkUpscale,
+          layout: { angle: imageMarkAngle, repeat_gap: imageMarkRepeat ? imageMarkGap : null },
         }
       : null,
     text_watermark: textWatermarkEnabled
@@ -971,6 +980,7 @@
           anchor: watermarkAnchor,
           margin: watermarkMargin,
           colour: rgba(watermarkColour).slice(0, 3),
+          layout: { angle: watermarkAngle, repeat_gap: watermarkRepeat ? watermarkGap : null },
         }
       : null,
     canvas: canvasEnabled
@@ -993,6 +1003,7 @@
           sharpen,
           denoise,
           auto_levels: autoLevels,
+          temperature, tint, vibrance, highlights, shadows, sepia,
         }
       : {},
     background: [1, 3, 5].map((i) => parseInt(background.slice(i, i + 2), 16)),
@@ -1033,6 +1044,7 @@
     keep_aspect: !resize || resizeMode !== "exact",
     allow_upscale: (resize || format === "ico") && allowUpscale,
     rotate,
+    straighten: Math.round(straighten * 10),
     flip_horizontal: flipH,
     flip_vertical: flipV,
     target_bytes: targetSupported && targetEnabled ? targetBytes : null,
@@ -1049,6 +1061,9 @@
         files.findIndex((file) => file.id === selectedId),
       ),
   });
+  /** What the shown results were made with. */
+  let savedWith = $state("");
+  const saveSignature = $derived(JSON.stringify({ format, options: imageOptions, redactAreas, watermark: imageWatermarkEnabled ? watermarkImage?.id : null }));
   const editSignature = $derived(
     JSON.stringify({
       id: selectedId,
@@ -1624,6 +1639,78 @@
       error = message(e);
     }
   }
+  /*
+   * Editing tools refresh their preview by themselves shortly after a change,
+   * through the same engine that saves the file. It never blocks the controls:
+   * any other work stops it first.
+   */
+  const PREVIEWS_ITSELF = ["rotate", "adjust", "enhance", "watermark", "canvas"];
+  /** Larger pictures are previewed on request only. */
+  const AUTO_PIXELS = 40_000_000;
+  let refreshing = $state(false);
+  let autoRun: { stop: AbortController; done: Promise<void> } | null = null;
+  const changesPicture = $derived(
+    rotate !== 0 || straighten !== 0 || flipH || flipV || canvasEnabled || borderEnabled || textWatermarkEnabled || imageWatermarkEnabled ||
+      (adjusting && (!sameTone(tone, NEUTRAL) || sharpen > 0 || denoise > 0 || autoLevels)),
+  );
+  const previewsItself = $derived(
+    PREVIEWS_ITSELF.includes(imageToolId) && !!selected?.info.editable && selected.info.width * selected.info.height <= AUTO_PIXELS,
+  );
+  async function stopRefresh() {
+    const running = autoRun;
+    if (!running) return;
+    running.stop.abort();
+    await native("cancel_job").catch(() => {});
+    await running.done;
+  }
+  /** Commands that run beside a refreshing preview; anything else stops it first. */
+  const BESIDE = ["compatible_image_tools", "history_list", "enable_image_drop", "keep_images", "cancel_job", "reveal_result"];
+  async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+    if (autoRun && !BESIDE.includes(command)) await stopRefresh();
+    return native<T>(command, args);
+  }
+  $effect(() => {
+    const signature = editSignature;
+    if (!imageWorkspace || !previewsItself || busy || choosing) return;
+    // The saved copy already shows these settings.
+    if (output && savedWith === saveSignature) return;
+    if (!changesPicture) {
+      untrack(() => { if (showingEdit) { showingEdit = false; after = false; comparing = false; } });
+      return;
+    }
+    if (!settingsValid || flattenBlocked || exportBlocked || untrack(() => editedSignature === signature && !!currentEdit)) return;
+    const timer = setTimeout(() => void refreshPreview(), 300);
+    return () => { clearTimeout(timer); void stopRefresh(); };
+  });
+  async function refreshPreview() {
+    await stopRefresh();
+    if (busy || choosing || !selected) return;
+    const id = selected.id, signature = editSignature, stop = new AbortController();
+    const args = { id, format, options: $state.snapshot(previewOptions), attachments: { watermark_id: imageWatermarkEnabled ? watermarkImage?.id : null }, progress: new Channel<unknown>() };
+    refreshing = true;
+    const work = (async () => {
+      try {
+        const result = await runPreviewOperation(() => native<EditedPreview>("preview_edits", args), stop.signal);
+        if (stop.signal.aborted || selectedId !== id) return;
+        const first = !currentEdit;
+        editedPreview = result;
+        editedSignature = signature;
+        showingEdit = true;
+        if (first) after = true;
+        status = "Edit preview ready. Nothing saved.";
+        if (error === refreshProblem) error = "";
+        refreshProblem = "";
+      } catch (e) {
+        // Shown in place, where a wrong setting (such as text that doesn't fit) can be fixed.
+        if (!stop.signal.aborted) error = refreshProblem = message(e);
+      }
+    })();
+    const run = { stop, done: work };
+    autoRun = run;
+    await work;
+    if (autoRun === run) { autoRun = null; refreshing = false; }
+  }
+  let refreshProblem = "";
   async function previewEdits() {
     if (
       busy ||
@@ -1635,6 +1722,7 @@
     )
       return;
     busy = true;
+    await stopRefresh();
     editingPreview = true;
     error = "";
     // A new preview opens fitted, unless the user picks a zoom while it is being made.
@@ -1702,6 +1790,8 @@
     )
       return;
     busy = true;
+    savedWith = saveSignature;
+    await stopRefresh();
     comparing = false;
     error = "";
     results = [];
@@ -1887,11 +1977,11 @@
       watermarkMargin,
       watermarkAnchor,
       watermarkColour,
+      watermarkAngle, watermarkRepeat, watermarkGap,
+      imageMarkAngle, imageMarkRepeat, imageMarkGap,
+      tone: { ...tone },
+      straighten,
       adjusting,
-      grayscale,
-      exposure,
-      contrast,
-      saturation,
       sharpen,
       denoise,
       autoLevels,
@@ -1966,10 +2056,11 @@
     watermarkAnchor = v.watermarkAnchor;
     watermarkColour = v.watermarkColour;
     adjusting = v.adjusting;
-    grayscale = v.grayscale;
-    exposure = v.exposure;
-    contrast = v.contrast;
-    saturation = v.saturation;
+    // History kept these one by one before looks existed.
+    const older = Object.fromEntries(Object.entries(v).filter(([key]) => key in NEUTRAL)) as Partial<Tone>;
+    setTone({ ...NEUTRAL, ...older, ...v.tone });
+    straighten = v.straighten ?? 0;
+    ({ watermarkAngle = 0, watermarkRepeat = false, watermarkGap = 80, imageMarkAngle = 0, imageMarkRepeat = false, imageMarkGap = 80 } = v);
     sharpen = v.sharpen ?? 0;
     denoise = v.denoise ?? 0;
     autoLevels = v.autoLevels ?? false;
@@ -2235,6 +2326,7 @@
               anchor: string;
               margin: number;
               allow_upscale: boolean;
+              layout?: { angle: number; repeat_gap: number | null };
             };
             text_watermark?: {
               text: string;
@@ -2243,6 +2335,7 @@
               anchor: string;
               margin: number;
               colour: number[];
+              layout?: { angle: number; repeat_gap: number | null };
             };
             canvas?: {
               width: number;
@@ -2259,7 +2352,7 @@
               sharpen?: number;
               denoise?: number;
               auto_levels?: boolean;
-            };
+            } & Partial<Tone>;
             background?: number[];
             width?: number;
             height?: number;
@@ -2267,6 +2360,7 @@
             keep_aspect: boolean;
             allow_upscale: boolean;
             rotate: number;
+            straighten?: number;
             flip_horizontal: boolean;
             flip_vertical: boolean;
           };
@@ -2336,6 +2430,9 @@
             imageMarkAnchor = mark.anchor;
             imageMarkMargin = mark.margin;
             imageMarkUpscale = mark.allow_upscale;
+            imageMarkAngle = mark.layout?.angle ?? 0;
+            imageMarkRepeat = !!mark.layout?.repeat_gap;
+            imageMarkGap = mark.layout?.repeat_gap ?? 80;
           }
           if (value.text_watermark) {
             const mark = value.text_watermark;
@@ -2345,6 +2442,9 @@
             watermarkOpacity = mark.opacity;
             watermarkAnchor = mark.anchor;
             watermarkMargin = mark.margin;
+            watermarkAngle = mark.layout?.angle ?? 0;
+            watermarkRepeat = !!mark.layout?.repeat_gap;
+            watermarkGap = mark.layout?.repeat_gap ?? 80;
             watermarkColour =
               "#" +
               mark.colour.map((v) => v.toString(16).padStart(2, "0")).join("");
@@ -2374,10 +2474,8 @@
           }
           if (value.adjustments) {
             adjusting = true;
-            grayscale = value.adjustments.grayscale;
-            exposure = value.adjustments.exposure / 10;
-            contrast = value.adjustments.contrast;
-            saturation = value.adjustments.saturation;
+            const known = Object.fromEntries(Object.entries(value.adjustments).filter(([key]) => key in NEUTRAL)) as Partial<Tone>;
+            setTone({ ...NEUTRAL, ...known, exposure: value.adjustments.exposure / 10 });
             sharpen = value.adjustments.sharpen ?? 0;
             denoise = value.adjustments.denoise ?? 0;
             autoLevels = value.adjustments.auto_levels ?? false;
@@ -2400,6 +2498,7 @@
           percent = value.resize_percent ?? 50;
           allowUpscale = value.allow_upscale;
           rotate = value.rotate;
+          straighten = (value.straighten ?? 0) / 10;
           flipH = value.flip_horizontal;
           flipV = value.flip_vertical;
         }
@@ -3042,9 +3141,11 @@
                 class="edit-preview-note"
                 role="status"
               >
-                {editStale
-                  ? "Settings changed. Update the edit preview."
-                  : "Preview only. Nothing saved."}
+                {refreshing
+                  ? "Updating the preview…"
+                  : editStale
+                    ? "Settings changed. Update the edit preview."
+                    : "Preview only. Nothing saved."}
                 {#if currentEdit.webp_compression === "lossy"}
                   Lossy WebP · quality {currentEdit.quality}.{/if}
               </p>{/if}
@@ -3287,15 +3388,30 @@
               <details class="edit-disclosure" class:primary-edits={imageToolId!=="all"} bind:open={moreEditsOpen} hidden={!["all","adjust","enhance","watermark","canvas"].includes(imageToolId)}>
                 <summary>{imageToolId==="all"?"More image edits":selectedTool?.title??"Edit settings"}</summary>
               <div hidden={!["all","adjust","enhance"].includes(imageToolId)}>
-              <Toggle label="Adjust colours" bind:checked={adjusting} disabledReason={colourBlocked ? "This colour profile cannot be adjusted yet." : ""} />
+              {#if imageToolId === "all" || colourBlocked}<Toggle label="Adjust colours" bind:checked={adjusting} disabledReason={colourBlocked ? "This colour profile cannot be adjusted yet." : ""} />{/if}
               {#if adjusting}
-                <Toggle label="Grayscale" bind:checked={grayscale} />
+                {#snippet detail()}
+                  <h3 class="set-title">Detail</h3>
+                  <Toggle label="Auto levels" bind:checked={autoLevels} help="Stretches the tones to full black and white." />
+                  <SliderField label="Sharpen" min={0} max={100} bind:value={sharpen} defaultValue={0} />
+                  <SliderField label="Reduce noise" min={0} max={100} bind:value={denoise} defaultValue={0} />
+                {/snippet}
+                {#if imageToolId === "enhance"}{@render detail()}{/if}
+                <h3 class="set-title">Looks</h3>
+                <LookPicker {tone} onpick={setTone} />
+                <h3 class="set-title">Light</h3>
                 <SliderField label="Exposure" min={-5} max={5} step={0.1} bind:value={exposure} defaultValue={0} unit="EV" />
                 <SliderField label="Contrast" min={-100} max={100} bind:value={contrast} defaultValue={0} />
+                <SliderField label="Highlights" min={-100} max={100} bind:value={highlights} defaultValue={0} />
+                <SliderField label="Shadows" min={-100} max={100} bind:value={shadows} defaultValue={0} />
+                <h3 class="set-title">Colour</h3>
+                <SliderField label="Temperature" min={-100} max={100} bind:value={temperature} defaultValue={0} valuetext={(v) => (v ? `${Math.abs(v)} ${v > 0 ? "warmer" : "cooler"}` : "unchanged")} />
+                <SliderField label="Tint" min={-100} max={100} bind:value={tint} defaultValue={0} valuetext={(v) => (v ? `${Math.abs(v)} ${v > 0 ? "pinker" : "greener"}` : "unchanged")} />
                 <SliderField label="Saturation" min={-100} max={100} bind:value={saturation} defaultValue={0} disabledReason={grayscale ? "Grayscale removes all colour." : ""} />
-                <Toggle label="Auto levels" bind:checked={autoLevels} />
-                <SliderField label="Sharpen" min={0} max={100} bind:value={sharpen} defaultValue={0} />
-                <SliderField label="Reduce noise" min={0} max={100} bind:value={denoise} defaultValue={0} />
+                <SliderField label="Vibrance" min={-100} max={100} bind:value={vibrance} defaultValue={0} disabledReason={grayscale ? "Grayscale removes all colour." : ""} />
+                <SliderField label="Sepia" min={0} max={100} bind:value={sepia} defaultValue={0} />
+                <Toggle label="Grayscale" bind:checked={grayscale} />
+                {#if imageToolId !== "enhance"}{@render detail()}{/if}
                 <button
                   class="crop-reset"
                   type="button"
@@ -3303,10 +3419,6 @@
                 >
                   Reset adjustments
                 </button>
-                <p class="help">
-                  Applies to the saved copy. Compare it with your original after
-                  processing.
-                </p>
               {/if}
               </div>
               <div hidden={!["all","canvas"].includes(imageToolId)}>
@@ -3346,8 +3458,14 @@
                 </label>
                 <Stepper label="Text size (px)" min={8} max={512} defaultValue={32} bind:value={watermarkSize} />
                 <SliderField label="Text opacity" min={1} max={100} bind:value={watermarkOpacity} defaultValue={80} unit="%" />
-                <AnchorPicker label="Text position" bind:value={watermarkAnchor} />
-                <Stepper label="Text margin (px)" min={0} max={16384} defaultValue={24} bind:value={watermarkMargin} />
+                <SliderField label="Text angle" min={-180} max={180} bind:value={watermarkAngle} defaultValue={0} unit="°" />
+                <Toggle label="Repeat text over the picture" bind:checked={watermarkRepeat} />
+                {#if watermarkRepeat}
+                  <SliderField label="Text spacing" min={10} max={1000} step={10} bind:value={watermarkGap} defaultValue={80} unit="px" />
+                {:else}
+                  <AnchorPicker label="Text position" bind:value={watermarkAnchor} />
+                  <Stepper label="Text margin (px)" min={0} max={16384} defaultValue={24} bind:value={watermarkMargin} />
+                {/if}
                 <ColorField label="Text colour" bind:value={watermarkColour} defaultValue="#ffffff" />
                 <p class="help">
                   Uses the included Filewirl Sans font. Up to eight lines. Text
@@ -3372,8 +3490,14 @@
                   </p>{/if}
                 <SliderField label="Image width" min={1} max={100} bind:value={imageMarkWidth} defaultValue={20} unit="%" />
                 <SliderField label="Image opacity" min={1} max={100} bind:value={imageMarkOpacity} defaultValue={80} unit="%" />
-                <AnchorPicker label="Watermark position" bind:value={imageMarkAnchor} />
-                <Stepper label="Image margin (px)" min={0} max={16384} defaultValue={24} bind:value={imageMarkMargin} />
+                <SliderField label="Image angle" min={-180} max={180} bind:value={imageMarkAngle} defaultValue={0} unit="°" />
+                <Toggle label="Repeat image over the picture" bind:checked={imageMarkRepeat} />
+                {#if imageMarkRepeat}
+                  <SliderField label="Image spacing" min={10} max={1000} step={10} bind:value={imageMarkGap} defaultValue={80} unit="px" />
+                {:else}
+                  <AnchorPicker label="Watermark position" bind:value={imageMarkAnchor} />
+                  <Stepper label="Image margin (px)" min={0} max={16384} defaultValue={24} bind:value={imageMarkMargin} />
+                {/if}
                 <Toggle label="Enlarge watermark if needed" bind:checked={imageMarkUpscale} />
                 <p class="help">
                   Fits within the chosen percentage of the finished image width
@@ -3401,6 +3525,8 @@
               </div>
               <div hidden={!["all","rotate"].includes(imageToolId)}>
               <Segmented label="Rotation" bind:value={rotate} options={[{ value: 0, label: "None" }, { value: 90, label: "90° right" }, { value: 180, label: "180°" }, { value: 270, label: "90° left" }]} />
+              <SliderField label="Straighten" min={-45} max={45} step={0.1} bind:value={straighten} defaultValue={0} unit="°" disabledReason={colourBlocked ? "This colour profile cannot be straightened yet." : ""} valuetext={(v) => (v ? `${Math.abs(v)} degrees ${v > 0 ? "right" : "left"}` : "level")} />
+              {#if straighten}<p class="help">The picture keeps its shape; the corners are trimmed so none are empty.</p>{/if}
               <div class="flips">
                 <Toggle label="Flip left to right" bind:checked={flipH} />
                 <Toggle label="Flip top to bottom" bind:checked={flipV} />
@@ -3451,7 +3577,7 @@
               problemRole={imageToolId === "palette" ? "alert" : "status"}
               primaryLabel={imageToolId === 'palette' ? 'Extract colours' : imageToolId === 'all' ? `Create ${files.length === 1 ? 'new copy' : `${files.length} new copies`}` : imageToolId === 'compress' ? 'Compress images' : imageToolId === 'convert' ? 'Convert images' : `Export ${files.length === 1 ? 'image' : `${files.length} images`}`}
               primaryDisabled={imageToolId === "palette" ? choosing || !selected?.info.editable : choosing || flattenBlocked || exportBlocked || !optionsValid}
-              secondaryLabel={imageToolId === "palette" ? "" : editStale ? "Update preview" : "Preview"}
+              secondaryLabel={imageToolId === "palette" || (previewsItself && !refreshProblem) ? "" : editStale ? "Update preview" : "Preview"}
               secondaryDisabled={choosing || flattenBlocked || exportBlocked || !settingsValid}
               secondaryAriaLabel={editStale ? "Update edit preview" : "Preview selected image"}
               onprimary={() => { if (imageToolId === "palette") void extractPalette(); else void run(); }}

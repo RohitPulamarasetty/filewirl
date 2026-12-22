@@ -196,7 +196,7 @@ export function toolDoubles() {
       if (command === "choose_watermark") return image("w", "studio-logo.png", "png", 480, 200);
       if (command === "compatible_image_tools") return ["convert", "compress", "resize", "crop", "rotate", "adjust", "enhance", "watermark", "canvas", "metadata", "redact", "palette", "icons", "combine", "split", "images-pdf"];
       if (command === "preview_image") return scene(args.id === "b" ? 450 : 800, args.id === "b" ? 600 : 533, args.id === "b" ? 1 : args.id === "c" ? 2 : 0);
-      if (command === "preview_edits") return run(args, { input_id: args.id, width: 1600, height: 1067, bytes: 812_000, image: scene(800, 533), metadata_retained: [] });
+      if (command === "preview_edits") return (native.previews = [...(native.previews ?? []), args]), run(args, { input_id: args.id, width: 1600, height: 1067, bytes: 812_000, image: scene(800, 533), metadata_retained: [] });
       if (command === "run_job")
         return run(args, { cancelled: false, failures: [{ name: "coast-road.webp", message: "This file changed after it was chosen." }], results: args.ids.slice(0, 2).map((id, i) => ({ id: `r${i}`, name: `harbour-at-dawn-${i + 1}.webp`, input_name: images[i].name, input_id: id, bytes: 412_000, width: 1600, height: 1067 })) });
       if (command === "inspect_image_metadata")

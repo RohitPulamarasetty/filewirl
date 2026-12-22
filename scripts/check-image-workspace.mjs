@@ -81,7 +81,7 @@ try {
   for (const width of process.env.FILEWIRL_UI_WIDTHS?.split(",").map(
     Number,
   ) ?? [1160, 1050]) // 360-900 px use a settings drawer/sheet over the stage: see check-tablet.mjs
-    for (const theme of ["light", "dark"]) {
+    for (const theme of process.env.FILEWIRL_UI_THEMES?.split(",") ?? ["light", "dark"]) {
       const context = await browser.newContext({
         viewport: { width, height: width <= 1050 ? 580 : 850 },
         colorScheme: theme,
@@ -1216,7 +1216,7 @@ try {
         await page.evaluate(
           () => window.__cropRequests.at(-1).options.adjustments,
         ),
-        { grayscale: true, exposure: 12, contrast: -25, saturation: 40, sharpen: 0, denoise: 0, auto_levels: false },
+        { grayscale: true, exposure: 12, contrast: -25, saturation: 40, sharpen: 0, denoise: 0, auto_levels: false, temperature: 0, tint: 0, vibrance: 0, highlights: 0, shadows: 0, sepia: 0 },
       );
       // The slider explains an impossible number and settles on the limit.
       await field("Exposure, exact value").fill("6");
@@ -1327,6 +1327,7 @@ try {
           anchor: "center",
           margin: 4,
           colour: [255, 255, 255],
+          layout: { angle: 0, repeat_gap: null },
         },
       );
       await field("Text opacity, exact value").fill("0");
@@ -1383,6 +1384,7 @@ try {
         anchor: "top_left",
         margin: 8,
         allow_upscale: true,
+        layout: { angle: 0, repeat_gap: null },
       });
       assert(!JSON.stringify(watermarkRequest).includes("path"));
       await field("Image width, exact value").fill("0");
@@ -2373,8 +2375,16 @@ try {
       assert.deepEqual((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations.map(v=>v.id),[]);
       await page.keyboard.press('Escape');
       assert(await picker.evaluate(el=>el===document.activeElement));
+      // Editing tools preview by themselves after a change; there is no button to press.
+      assert.equal(await page.getByRole('button',{name:/Preview selected image|Update edit preview/}).count(),0);
       await page.evaluate(()=>window.__sameSizePreview=true);
-      await page.getByRole('button',{name:/Preview selected image|Update edit preview/}).click();
+      const changeText=async(value)=>{
+        const asked=await page.evaluate(()=>window.__editRequests.length);
+        await page.getByRole('spinbutton',{name:'Text opacity, exact value',exact:true}).evaluate((el,v)=>{el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));},value);
+        await page.waitForFunction(n=>window.__editRequests.length>n,asked);
+      };
+      await changeText('71');
+      await page.getByText('Preview only. Nothing saved.').waitFor();
       await page.getByRole('button',{name:'Compare',exact:true}).click();
       await page.getByRole('button',{name:'Before / after slider',exact:true}).click();
       await page.getByRole('slider',{name:'Reveal edited image',exact:true}).fill('25');
@@ -2436,7 +2446,7 @@ try {
       {
         const zoomBox=page.getByRole('spinbutton',{name:'Zoom percentage',exact:true});
         await page.evaluate(()=>{window.__holdEditPreview=true;});
-        await page.getByRole('button',{name:/Preview selected image|Update edit preview/}).click();
+        await changeText('72');
         await page.waitForFunction(()=>!!window.__releaseEditPreview);
         await zoomBox.fill('150');
         await zoomBox.press('Tab');
@@ -2453,8 +2463,8 @@ try {
         await zoomBox.fill('');
         await zoomBox.press('Tab');
         assert.equal(await fitButton.getAttribute('aria-pressed'), 'true', 'Clearing a draft leaves the current zoom in place');
-        await page.getByRole('button',{name:/Preview selected image|Update edit preview/}).click();
-        await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>/Update edit preview|Preview selected image/.test(b.getAttribute('aria-label')||b.textContent||'')&&!b.disabled)&&window.__previewActive===0);
+        await changeText('73');
+        await page.waitForFunction(()=>window.__previewActive===0);
         assert.equal(await page.getByRole('button',{name:'Fit',exact:true}).getAttribute('class').then(c=>/active/.test(c||'')),true);
       }
       // Blur and redact: areas are drawn per image on the original and travel with each request.
