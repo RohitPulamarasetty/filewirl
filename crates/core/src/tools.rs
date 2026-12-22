@@ -255,7 +255,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Add page numbers",
             "Number pages, like 3, Page 3 of 12 or a Bates number, in any corner.",
             "PDF",
-            "pdf-pages",
+            "pdf-number",
             "pdf page numbers numbering paginate footer header bates count stamp legal",
         ),
         (
@@ -271,7 +271,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Sign and add to PDF",
             "Draw, type or upload a signature, and add text, pictures, highlights and notes.",
             "PDF",
-            "pdf-pages",
+            "pdf-sign",
             "pdf sign signature initials date fill and sign add text image picture annotate highlight underline strikeout rectangle note stamp",
         ),
         (
@@ -279,7 +279,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Fill PDF form",
             "Fill text boxes, ticks and lists in a PDF form, and optionally flatten it.",
             "PDF",
-            "document",
+            "pdf-form",
             "pdf form fill forms fields checkbox flatten acroform application",
         ),
         (

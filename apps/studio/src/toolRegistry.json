@@ -628,7 +628,7 @@
     "categories": [
       "pdf"
     ],
-    "icon": "pdf-pages",
+    "icon": "pdf-number",
     "keywords": "pdf page numbers numbering paginate footer header bates count stamp legal",
     "input_formats": [
       "pdf"
@@ -662,7 +662,7 @@
     "categories": [
       "pdf"
     ],
-    "icon": "pdf-pages",
+    "icon": "pdf-sign",
     "keywords": "pdf sign signature initials date fill and sign add text image picture annotate highlight underline strikeout rectangle note stamp",
     "input_formats": [
       "pdf"
@@ -679,7 +679,7 @@
     "categories": [
       "pdf"
     ],
-    "icon": "document",
+    "icon": "pdf-form",
     "keywords": "pdf form fill forms fields checkbox flatten acroform application",
     "input_formats": [
       "pdf"

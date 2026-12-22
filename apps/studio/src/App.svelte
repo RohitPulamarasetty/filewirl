@@ -1403,12 +1403,14 @@
   function toolsForFiles(formats: string[]) {
     return toolRegistry.filter((tool) => tool.input_formats.some((format) => format === "any_regular_file" || formats.includes(format))).map((tool) => tool.id);
   }
+  /** Tools that need at least two files, so one file never suggests them. */
+  const joinsFiles = new Set(["pdf-merge", "document-merge", "sheet-merge", "csv-merge", "audio-merge", "video-merge", "combine", "file-compare", "duplicates"]);
   function handoffSuggestions(category: HandoffCategory, group: HandoffInput[]) {
     const matches = toolsForFiles(group.map((file) => file.format));
     return toolRegistry.filter((tool) =>
       tool.categories.includes(category) && matches.includes(tool.id)
       && (category !== "images" || allowedTools?.includes(tool.id))
-      && (tool.id !== "pdf-merge" || group.length > 1),
+      && (group.length > 1 || !joinsFiles.has(tool.id)),
     ).slice(0, 5);
   }
   /** Files and a tool handed over by Wirl, a file manager or a second launch. */

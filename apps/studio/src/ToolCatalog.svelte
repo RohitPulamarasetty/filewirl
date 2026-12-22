@@ -58,17 +58,26 @@
     "pdf-extract": "Arrange",
     "pdf-images": "Convert",
     "pdf-rotate": "Arrange",
+    "pdf-resize": "Arrange",
+    "pdf-crop": "Arrange",
     "pdf-compress": "Optimise",
+    "pdf-target-size": "Optimise",
+    "pdf-repair": "Optimise",
+    "pdf-sign": "Fill and sign",
+    "pdf-fill": "Fill and sign",
+    "pdf-redact": "Security",
     "pdf-protect": "Security",
     "pdf-unlock": "Security",
     "pdf-properties": "Details",
     "pdf-number": "Edit",
     "pdf-watermark": "Edit",
+    "pdf-image-watermark": "Edit",
+    "pdf-header-footer": "Edit",
   };
   /** Cross-format tools sit with conversions on the other category's page. */
   const subOf = (t: CatalogTool) =>
-    category && t.category !== category ? (t.id === "office-media" ? "Extract" : "Convert") : (pdfSub[t.id] ?? t.group);
-  const subOrder = ["Arrange", "Convert", "Optimise", "Edit", "Create", "Privacy", "Security", "Details", "Documents", "Presentations", "Spreadsheets", "Data", "Archives", "Audio", "Video", "Extract", "Utilities"];
+    category === "pdf" && pdfSub[t.id] ? pdfSub[t.id] : category && t.category !== category ? (t.id === "office-media" ? "Extract" : "Convert") : (pdfSub[t.id] ?? t.group);
+  const subOrder = ["Arrange", "Convert", "Optimise", "Fill and sign", "Edit", "Create", "Privacy", "Security", "Details", "Documents", "Presentations", "Spreadsheets", "Data", "Archives", "Audio", "Video", "Extract", "Utilities"];
   /** Shelves group subgroups so no section is a lone card. */
   const shelves: Record<Family, { name: string; note: string; subs: string[] }[]> = {
     images: [
@@ -78,10 +87,11 @@
       { name: "Privacy", note: "Hide what you don’t want to share", subs: ["Privacy"] },
     ],
     pdf: [
-      { name: "Arrange pages", note: "Reorder, combine, split and turn pages", subs: ["Arrange"] },
-      { name: "Convert and optimise", note: "Page images and smaller files", subs: ["Convert", "Optimise"] },
-      { name: "Stamp pages", note: "Page numbers and watermarks", subs: ["Edit"] },
-      { name: "Protect and describe", note: "Passwords and document details", subs: ["Security", "Details"] },
+      { name: "Arrange pages", note: "Reorder, combine, split, turn and size pages", subs: ["Arrange"] },
+      { name: "Fill and sign", note: "Forms, a visual signature, text and dates", subs: ["Fill and sign"] },
+      { name: "Convert and optimise", note: "Page images, smaller and repaired files", subs: ["Convert", "Optimise"] },
+      { name: "Stamp pages", note: "Page numbers, headers and watermarks", subs: ["Edit"] },
+      { name: "Protect and describe", note: "Redaction, passwords and document details", subs: ["Security", "Details"] },
     ],
     documents: [{ name: "Documents and e-books", note: "Convert, combine and extract", subs: ["Documents", "Convert", "Extract"] }],
     presentations: [{ name: "Presentations", note: "Slides as PDF, Word or text, with notes", subs: ["Presentations", "Convert", "Extract"] }],
@@ -146,8 +156,13 @@
     // cross-listed ones included, sits on that category's shelves.
     const present = category ? [category as Family] : [...new Set(visible.map(familyOf))];
     const owner = (t: CatalogTool) => (category ? (category as Family) : familyOf(t));
+    // A tool with no shelf of its own goes on the last one, so none is ever hidden.
+    const shelfOf = (f: Family, t: CatalogTool) => {
+      const at = shelves[f].findIndex((s) => s.subs.includes(subOf(t)));
+      return at < 0 ? shelves[f].length - 1 : at;
+    };
     return present
-      .flatMap((f) => shelves[f].map((s) => ({ key: `${f}-${s.name}`, name: s.name, note: s.note, tools: visible.filter((t) => owner(t) === f && s.subs.includes(subOf(t))) })))
+      .flatMap((f) => shelves[f].map((s, i) => ({ key: `${f}-${s.name}`, name: s.name, note: s.note, tools: visible.filter((t) => owner(t) === f && shelfOf(f, t) === i) })))
       .filter((s) => s.tools.length);
   });
   const recentTools = $derived(

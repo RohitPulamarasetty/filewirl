@@ -24,6 +24,7 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
 let shot = 0;
+const registry = JSON.parse(await readFile(resolve(import.meta.dirname, "../apps/studio/src/toolRegistry.json"), "utf8"));
 const axe = async (page) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/home-${String(shot++).padStart(2, "0")}.png` });
   const found = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations;
@@ -57,7 +58,7 @@ try {
             if (command === "accept_handoff") { if (window.__slow) { args.progress.onmessage({ completed: 120, total: 800 }); await new Promise((r) => (window.__stop = r)); window.__slow = false; window.__pending = null; } const next = window.__pending ?? null; window.__pending = null; return next; }
             if (command === "choose_any_folder") {
               const inputs = Array.from({ length: 40 }, (_, i) => ({ name: `take ${i + 1}.wav`, format: "wav", category: "audio" })).concat({ name: "lyrics.txt", format: "txt", category: "documents" });
-              window.__pending = { tool: null, files: null, pdfs: 0, others: 41, skipped: [], more: false, inputs, folders: [{ name: "Album", files: 41, bytes: 52_428_800 }], problems: ["One folder inside Album couldn’t be opened."] };
+              window.__pending = { tool: null, files: null, pdfs: 0, others: 41, skipped: [], more: false, inputs, folders: [{ name: "Album", files: 41, bytes: 52_428_800 }], problems: ["The folder “Private” inside Album couldn’t be opened."] };
               setTimeout(() => window.__handoff.onmessage(null));
               return { kind: "routed" };
             }
@@ -89,6 +90,18 @@ try {
       await title.waitFor();
       // Category pages list their own tools and genuine cross-format ones
       // only (regression: Images once listed audio, video and document tools).
+      // Every registered tool is on its category's page (regression: six PDF
+      // tools, signing among them, had no shelf and never appeared).
+      if (width >= 1400) for (const [category, name] of [["images", "Images"], ["pdf", "PDF"], ["documents", "Documents"], ["presentations", "Presentations"], ["spreadsheets", "Spreadsheets"], ["data", "Data and text"], ["archives", "Archives"], ["audio", "Audio"], ["video", "Video"], ["utilities", "File utilities"]]) {
+        await page.getByRole("navigation", { name: "File tools" }).getByRole("button", { name, exact: true }).click();
+        const catalog = page.getByRole("region", { name: "Available tools" }).filter({ visible: true });
+        await catalog.first().waitFor();
+        const shown = await catalog.locator(".catalog-tool strong").evaluateAll((all) => all.map((e) => e.firstChild.textContent.trim()));
+        const missing = registry.filter((t) => t.categories.includes(category) && !shown.includes(t.title)).map((t) => t.title);
+        assert.deepEqual(missing, [], `missing from the ${name} page`);
+        assert.equal(new Set(shown).size, shown.length, `${name} lists a tool twice`);
+        if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/page-${category}-${theme}.png` });
+      }
       if (width >= 900) for (const [page_, own, foreign] of [
         ["Images", ["Convert images", "Images to PDF", "PDF to images"], ["Convert audio", "Convert video", "Convert documents", "Create an archive", "Convert data files", "Verify a file", "Merge PDFs"]],
         ["PDF", ["Merge PDFs", "Images to PDF"], ["Convert images", "Convert audio", "Create an archive"]],
@@ -192,7 +205,7 @@ try {
       await page.getByRole("button", { name: "Choose a folder", exact: true }).click();
       await page.getByRole("heading", { name: "Opened files", exact: true, level: 1 }).waitFor();
       await page.getByText("From Album (41 files, 50 MB).").waitFor();
-      await page.locator("p:visible").filter({ hasText: "One folder inside Album couldn’t be opened." }).first().waitFor();
+      await page.locator("p:visible").filter({ hasText: "The folder “Private” inside Album couldn’t be opened." }).first().waitFor();
       await page.getByText("and 28 more", { exact: true }).waitFor();
       await noOverflow(page, `Opened folder ${width} ${theme}`);
       await axe(page);

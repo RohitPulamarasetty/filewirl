@@ -39,7 +39,8 @@ enum Stop {
 struct Walk<'a> {
     found: Vec<PathBuf>,
     bytes: u64,
-    unreadable: usize,
+    /// Folders that could not be read, or lie too deep.
+    unreadable: Vec<PathBuf>,
     /// Called with the files found so far; false stops the search.
     going: &'a mut dyn FnMut(usize) -> bool,
 }
@@ -50,7 +51,7 @@ impl Walk<'_> {
             return Err(Stop::Cancelled);
         }
         let Ok(entries) = std::fs::read_dir(folder) else {
-            self.unreadable += 1;
+            self.unreadable.push(folder.to_path_buf());
             return Ok(());
         };
         let mut entries: Vec<_> = entries.filter_map(Result::ok).collect();
@@ -64,7 +65,7 @@ impl Walk<'_> {
             };
             if kind.is_dir() {
                 if depth == MAX_DEPTH {
-                    self.unreadable += 1;
+                    self.unreadable.push(entry.path());
                 } else {
                     self.folder(&entry.path(), depth + 1)?;
                 }
@@ -99,7 +100,7 @@ pub(super) fn open(paths: Vec<PathBuf>, mut going: impl FnMut(usize) -> bool) ->
         let mut walk = Walk {
             found: Vec::new(),
             bytes: 0,
-            unreadable: 0,
+            unreadable: Vec::new(),
             going: &mut count,
         };
         match walk.folder(&root, 0) {
@@ -112,17 +113,23 @@ pub(super) fn open(paths: Vec<PathBuf>, mut going: impl FnMut(usize) -> bool) ->
             }
             Ok(()) => {}
         }
-        match (walk.unreadable, walk.found.len()) {
-            (0, 0) => opened
+        match walk.unreadable.as_slice() {
+            [] if walk.found.is_empty() => opened
                 .problems
                 .push(format!("{name} has no files to open.")),
-            (0, _) => {}
-            (1, _) => opened
-                .problems
-                .push(format!("One folder inside {name} couldn’t be opened.")),
-            (n, _) => opened
-                .problems
-                .push(format!("{n} folders inside {name} couldn’t be opened.")),
+            [] => {}
+            [only] if *only == root => opened.problems.push(format!(
+                "{name} couldn’t be opened. Check that you have permission to read it."
+            )),
+            [only] => opened.problems.push(format!(
+                "The folder “{}” inside {name} couldn’t be opened.",
+                display_name(only)
+            )),
+            [first, rest @ ..] => opened.problems.push(format!(
+                "The folder “{}” and {} more inside {name} couldn’t be opened.",
+                display_name(first),
+                rest.len()
+            )),
         }
         if walk.found.is_empty() {
             continue;
@@ -191,6 +198,36 @@ mod tests {
         let empty = open(vec![top.join("empty")], |_| true).unwrap();
         assert!(empty.files.is_empty());
         assert_eq!(empty.problems, ["empty has no files to open."]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_locked_folder_is_named() {
+        use std::os::unix::fs::PermissionsExt;
+        let lock = |path: &std::path::Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let top = dir.path().canonicalize().unwrap().join("Trip");
+        let private = top.join("Private");
+        std::fs::create_dir_all(&private).unwrap();
+        std::fs::write(top.join("a.txt"), "a").unwrap();
+        lock(&private, 0o000);
+        if std::fs::read_dir(&private).is_ok() {
+            return; // root reads everything
+        }
+        let inside = open(vec![top.clone()], |_| true).unwrap();
+        let itself = open(vec![private.clone()], |_| true).unwrap();
+        lock(&private, 0o700);
+        assert_eq!(inside.files, [top.join("a.txt")]);
+        assert_eq!(
+            inside.problems,
+            ["The folder “Private” inside Trip couldn’t be opened."]
+        );
+        assert_eq!(
+            itself.problems,
+            ["Private couldn’t be opened. Check that you have permission to read it."]
+        );
     }
 
     #[test]
