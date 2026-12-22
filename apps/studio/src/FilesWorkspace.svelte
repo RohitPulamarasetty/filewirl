@@ -339,7 +339,8 @@
   /** HEVC and ProRes, where an encoder on this computer can save them. */
   let videoCodecs = $state<string[]>([]);
   void invoke<string[]>("video_codecs").then((list) => { if (Array.isArray(list)) videoCodecs = list; }).catch(() => {});
-  /** Whether the engine does this conversion, with all its settings. */
+  /** Whether the engine writes this format itself, so quality and size can be set.
+   *  Crop, rotate and the like work either way: a Mac's converter is handed the edited picture. */
   const fullVideo = $derived(engineReady && !systemVideo.includes(to));
   const codecChoices = $derived([
     { value: "h264", label: "H.264", title: "Plays everywhere" },
@@ -350,9 +351,9 @@
   const codec = $derived(choosesCodec && codecChoices.some((c) => c.value === videoCodec) ? videoCodec : "h264");
   const videoSizes = $derived(codec === "hevc" ? ["2160p", "1080p"] : ["2160p", "1080p", "720p", "480p"]);
   /** Formats offered for the current tool, without those this computer can't encode. */
-  /** macOS converts only MP4, MOV and M4V itself, so other videos can't use its formats. */
+  /** Without the engine, macOS converts only MP4, MOV and M4V, so other videos can't use its formats. */
   const systemCannotRead = $derived(
-    tool === "video-convert" && systemVideo.length > 0 && files.some((f) => !["mp4", "mov", "m4v"].includes(f.report.format)),
+    tool === "video-convert" && !engineReady && systemVideo.length > 0 && files.some((f) => !["mp4", "mov", "m4v"].includes(f.report.format)),
   );
   const targets = $derived(
     (current?.output_formats ?? []).filter(
@@ -915,6 +916,11 @@
             if (videoMute) o.mute = true;
             if (videoQuality === "custom") o.video_bitrate = Math.round(Number(videoBitrate));
           }
+        } else {
+          o.preset = preset;
+          if (engineReady && videoMute) o.mute = true;
+        }
+        if (engineReady) {
           if (videoFps !== "keep") o.fps = Number(videoFps);
           if (speed !== "1" && to !== "gif") o.speed = Number(speed);
           if (videoRotate !== "0") o.rotate = Number(videoRotate);
@@ -922,7 +928,7 @@
           if (aspect !== "keep") { o.aspect = aspect; o.fit = aspectFit; }
           const c = [videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left].map((v) => Math.max(0, Math.floor(v || 0)));
           if (videoCropOn && c.some((v) => v > 0)) o.crop = c;
-        } else o.preset = preset;
+        }
         if (typeof startSeconds === "number") o.start = startSeconds;
         if (typeof endSeconds === "number") o.end = endSeconds;
         break;
@@ -1441,7 +1447,7 @@
       (readsSettings.includes(tool) && csvLike) ||
       (tool === "sheet-edit" && (to === "csv" || to === "tsv")) ||
       tool === "text-encoding" || (textTarget && writesText.includes(tool)) ||
-      (tool === "video-convert" && fullVideo) ||
+      (tool === "video-convert" && engineReady) ||
       ["audio-convert", "audio-merge", "video-audio", "qr-create", "barcode-create", "batch-rename", "audio-tags", "video-merge", "video-gif-edit"].includes(tool) ||
       (tool === "audio-split" && audioQuality === "custom"),
   );
@@ -1481,7 +1487,7 @@
   const ordered = $derived(["document-merge", "sheet-merge", "csv-merge", "audio-merge", "video-merge", "video-add-audio"].includes(tool) || (combine && multi));
   const takesFolders = $derived(family.id === "utilities" || tool === "archive-create");
   const realStage = $derived(!!(browsable || mediaFile || textFile || previewTools.includes(tool)));
-  const crops = $derived(tool === "video-convert" && fullVideo && videoCropOn);
+  const crops = $derived(tool === "video-convert" && engineReady && videoCropOn);
   /** Pixels as fractions of the video, and back. */
   const videoEdges = (w: number, h: number): Edges => ({ top: (Number(videoCrop.top) || 0) / h, right: (Number(videoCrop.right) || 0) / w, bottom: (Number(videoCrop.bottom) || 0) / h, left: (Number(videoCrop.left) || 0) / w });
   // Tools with nothing to draw still get a stage: an overview of what will be processed.
@@ -1848,7 +1854,7 @@
           {#if tool === "file-report" && multi}
             <p class="help">With several files the result also lists the total size, the ten largest files and folder totals. Only the chosen files are counted.</p>
           {/if}
-          {#if tool === "video-convert" && fullVideo && to !== "gif"}
+          {#if tool === "video-convert" && engineReady && to !== "gif"}
             <Segmented label="Speed" bind:value={speed} options={[{ value: "0.5", label: "0.5×" }, { value: "0.75", label: "0.75×" }, { value: "1", label: "1×" }, { value: "1.25", label: "1.25×" }, { value: "1.5", label: "1.5×" }, { value: "2", label: "2×" }]} help="Sound keeps its pitch." />
           {/if}
           {#if loudnessTools.includes(tool)}
@@ -1985,6 +1991,7 @@
           {/if}
           {#if tool === "video-convert" && !fullVideo}
             <div class="input-row"><span aria-hidden="true">Quality</span><ChoiceSelect label="Quality" bind:value={preset} options={[{ value: "2160p", label: "4K (H.264)" }, { value: "1080p", label: "1080p (H.264)" }, { value: "720p", label: "720p (H.264)" }, { value: "540p", label: "540p (H.264)" }, { value: "480p", label: "480p (H.264)" }, { value: "hevc-1080p", label: "1080p HEVC (smaller)" }, { value: "hevc-2160p", label: "4K HEVC (smaller)" }, { value: "hevc-best", label: "Best HEVC" }, { value: "best", label: "Best quality" }, { value: "medium", label: "Medium quality" }, { value: "small", label: "Smallest file" }, ...(to === "mov" ? [{ value: "prores", label: "ProRes 422" }] : [])]} /></div>
+            {#if engineReady}<Toggle label="Remove sound" bind:checked={videoMute} />{/if}
             <p class="help">Videos are never enlarged.</p>
           {/if}
           {#if tool === "audio-convert" || tool === "audio-merge" || tool === "audio-split" || tool === "video-audio"}
@@ -2075,11 +2082,11 @@
               {#if tool === "text-encoding" || (textTarget && writesText.includes(tool))}
                 <Segmented label="Line endings" bind:value={lineEndings} options={[{ value: "lf", label: "LF", title: "macOS and Linux" }, { value: "crlf", label: "CRLF", title: "Windows" }, ...(tool === "text-encoding" ? [{ value: "keep", label: "Keep" }] : [])]} help="LF suits macOS and Linux; CRLF suits Windows." />
               {/if}
-              {#if (tool === "video-convert" && fullVideo) || tool === "video-merge"}
+              {#if (tool === "video-convert" && engineReady) || tool === "video-merge"}
                 <div class="input-row"><span aria-hidden="true">Frame rate</span><ChoiceSelect label="Frame rate" bind:value={videoFps} options={[{ value: "keep", label: to === "gif" ? "12 per second" : tool === "video-merge" ? "Same as the first video" : "Keep original" }, ...[10, 15, 24, 30, 60].map((rate) => ({ value: String(rate), label: `${rate} per second` }))]} /></div>
               {/if}
-              {#if tool === "video-convert" && fullVideo}
-                {#if to !== "gif" && codec !== "prores"}
+              {#if tool === "video-convert" && engineReady}
+                {#if fullVideo && to !== "gif" && codec !== "prores"}
                   {#if videoQuality === "custom"}<TextField label="Bitrate (kbps)" bind:value={videoBitrate} inputmode="numeric" placeholder="Such as 4000" error={videoBitrate && !(Number(videoBitrate) >= 100 && Number(videoBitrate) <= 100000) ? "Use 100 to 100,000 kbps." : ""} />{/if}
                   <p class="help">The codec follows the format you save as. The result lists the codecs that were written.</p>
                 {/if}

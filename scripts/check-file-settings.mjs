@@ -167,10 +167,9 @@ try {
   // Video: only writable formats, a keyboard trim bar and honest quality.
   await open("Convert video", "mp4");
   assert.deepEqual(await offeredOptions(saveAs), ["mp4", "webm", "mkv", "gif"]);
-  // macOS reads only its own formats, so MP4 is not offered for an MKV.
+  // The engine hands other videos to a Mac's converter, so an MKV can become an MP4.
   await open("Convert video", "mkv");
-  assert.deepEqual(await offeredOptions(saveAs), ["webm", "mkv", "gif"]);
-  await settings.getByText("can be saved only from MP4, MOV or M4V").waitFor();
+  assert.deepEqual(await offeredOptions(saveAs), ["mp4", "webm", "mkv", "gif"]);
   // A file the tool can't read is named in a notice inside the page's margins.
   await page.evaluate(() => (window.__format = "csv"));
   await page.getByRole("button", { name: /^\+? ?Add files$/ }).click();
@@ -187,6 +186,7 @@ try {
   await page.keyboard.press("ArrowRight");
   await preview.getByRole("slider", { name: "Trim end" }).focus();
   await page.keyboard.press("PageDown");
+  await chooseOption(saveAs, "webm");
   let sent = await run();
   assert.equal(sent.start, 5.1);
   assert.equal(sent.end, 85);

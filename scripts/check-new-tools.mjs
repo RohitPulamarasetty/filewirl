@@ -492,13 +492,15 @@ async function payloads() {
   await pick("Repair PDF", "pdf");
   await save("pdf-repair");
 
-  // Where the system converter writes MP4, the screen offers no speed for it.
+  // Where the system converter writes MP4, the picture can still be edited, but
+  // the converter has no quality or target size to set.
   await page.evaluate(() => (window.__system = ["mp4"]));
   await page.reload();
   await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
   await page.evaluate(() => (window.__system = ["mp4"]));
   await pick("Convert video", "mp4");
-  assert.equal(await page.getByRole("radiogroup", { name: "Speed" }).count(), 0);
+  assert.equal(await page.getByRole("radiogroup", { name: "Speed" }).count(), 1);
+  assert.equal(await page.getByText("Target size", { exact: true }).count(), 0);
 
   assert.deepEqual(errors, []);
   await context.close();
