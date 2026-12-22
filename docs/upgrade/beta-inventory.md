@@ -1,7 +1,7 @@
 # 1.0.0-beta.1 tool verification
 
 Measured on macOS (Apple silicon) with the release engine and the open media engine taken from the installed 0.7.0 app.
-Windows and Linux were not run. Sources: `sweep-all-tools.py`, `test-tool-matrix.py`, `test-settings-matrix.py`, `test-tool-limits.py`.
+Windows and Linux were not run. The settings column was measured again on 2026-12-22 with a debug engine after the tool upgrades (215 verified, 0 failed, 4 unverified for want of FFmpeg or a JPEG XL reader). Sources: `sweep-all-tools.py`, `test-tool-matrix.py`, `test-settings-matrix.py`, `test-tool-limits.py`.
 
 `n/r` means that harness has no case for the tool; it does not mean the check passed.
 
@@ -11,10 +11,10 @@ Windows and Linux were not run. Sources: `sweep-all-tools.py`, `test-tool-matrix
 | `compress` | pass, pass | none | 4 / 0 | pass |
 | `resize` | pass, pass | none | 5 / 0 | pass |
 | `crop` | pass, pass | none | 1 / 0 | pass |
-| `rotate` | pass, pass | none | 2 / 0 | pass |
-| `adjust` | pass, pass | none | 4 / 0 | pass |
+| `rotate` | pass, pass | none | 3 / 0 | pass |
+| `adjust` | pass, pass | none | 8 / 0 | pass |
 | `enhance` | pass, pass | none | 3 / 0 | pass |
-| `watermark` | pass, pass | none | 7 / 0 | pass |
+| `watermark` | pass, pass | none | 8 / 0 | pass |
 | `canvas` | pass, pass | none | 4 / 0 | pass |
 | `metadata` | pass, pass | none | 1 / 0 | pass |
 | `redact` | pass, pass | none | 3 / 0 | pass |
@@ -26,15 +26,15 @@ Windows and Linux were not run. Sources: `sweep-all-tools.py`, `test-tool-matrix
 | `animation` | pass, pass | none | 1 / 0 | pass |
 | `pdf-organize` | pass, pass | none | 2 / 0 | pass |
 | `pdf-merge` | pass, pass | none | 2 / 0 | pass |
-| `pdf-split` | pass, pass | none | 1 / 0 | pass |
+| `pdf-split` | pass, pass | none | 2 / 0 | pass |
 | `pdf-images` | pass, pass | none | 1 / 0 | pass |
 | `pdf-extract` | pass, pass | none | 1 / 0 | pass |
 | `pdf-rotate` | pass, pass | none | 1 / 0 | pass |
-| `pdf-compress` | pass, pass | none | 2 / 0 | pass |
+| `pdf-compress` | pass, pass | none | 1 / 1 | pass |
 | `pdf-properties` | pass, pass | none | 1 / 0 | pass |
-| `pdf-protect` | pass, pass | none | 2 / 0 | pass |
-| `pdf-number` | pass, pass | none | 2 / 0 | pass |
-| `pdf-watermark` | pass, pass | none | 2 / 0 | pass |
+| `pdf-protect` | pass, pass | none | 1 / 1 | pass |
+| `pdf-number` | pass, pass | none | 3 / 1 | pass |
+| `pdf-watermark` | pass, pass | none | 3 / 1 | pass |
 | `pdf-sign` | pass, pass | none | 1 / 0 | pass |
 | `pdf-fill` | pass, pass | none | 1 / 0 | pass |
 | `pdf-redact` | pass, pass | none | 2 / 0 | pass |
@@ -56,7 +56,7 @@ Windows and Linux were not run. Sources: `sweep-all-tools.py`, `test-tool-matrix
 | `csv-split` | pass, pass | none | 1 / 0 | pass |
 | `csv-clean` | pass, pass | none | 1 / 0 | pass |
 | `slides-convert` | pass, pass | none | 1 / 0 | pass |
-| `data-convert` | pass, pass | none | 4 / 0 | pass |
+| `data-convert` | pass, pass | none | 2 / 2 | pass |
 | `data-format` | pass, pass | none | n/r | pass |
 | `text-encoding` | pass, pass | none | 1 / 0 | pass |
 | `base64` | pass, n/a | none | 1 / 0 | pass |
@@ -66,25 +66,25 @@ Windows and Linux were not run. Sources: `sweep-all-tools.py`, `test-tool-matrix
 | `archive-convert` | pass, pass | none | 1 / 0 | pass |
 | `audio-convert` | pass, pass | none | 16 / 0 | pass |
 | `audio-merge` | pass, pass | none | 1 / 0 | pass |
-| `audio-split` | pass, pass | none | 1 / 0 | pass |
+| `audio-split` | pass, pass | none | 2 / 0 | pass |
 | `audio-tags` | pass, pass | none | 1 / 0 | pass |
-| `video-convert` | pass, pass | none | 17 / 1 | pass |
-| `video-split` | pass, pass | none | 2 / 0 | pass |
-| `video-merge` | pass, pass | none | 2 / 0 | pass |
+| `video-convert` | pass, pass | none | 18 / 2 | pass |
+| `video-split` | pass, pass | none | 3 / 1 | pass |
+| `video-merge` | pass, pass | none | 2 / 1 | pass |
 | `video-gif-edit` | pass, pass | none | 1 / 0 | pass |
-| `video-frames` | pass, pass | none | 1 / 0 | pass |
-| `video-audio` | pass, pass | none | 1 / 0 | pass |
-| `video-mute` | pass, pass | none | 1 / 0 | pass |
+| `video-frames` | pass, pass | none | 2 / 1 | pass |
+| `video-audio` | pass, pass | none | 2 / 0 | pass |
+| `video-mute` | pass, pass | none | 2 / 0 | pass |
 | `video-add-audio` | pass, pass | none | 1 / 0 | pass |
 | `media-strip` | pass, pass | none | 1 / 0 | pass |
 | `checksum` | pass, n/a | none | 1 / 0 | pass |
 | `file-hashes` | pass, n/a | none | 1 / 0 | pass |
 | `hash-verify` | pass, pass | sha256, sha512, sha1, md5 | 1 / 0 | pass |
 | `duplicates` | pass, n/a | none | 1 / 0 | pass |
-| `file-compare` | pass, n/a | none | 1 / 0 | pass |
-| `batch-rename` | pass, n/a | none | 2 / 0 | pass |
+| `file-compare` | pass, n/a | none | 3 / 0 | pass |
+| `batch-rename` | pass, n/a | none | 3 / 0 | pass |
 | `file-report` | pass, n/a | none | 1 / 0 | pass |
-| `file-split` | pass, n/a | none | n/r | pass |
+| `file-split` | pass, n/a | none | 1 / 0 | pass |
 | `qr-create` | pass, n/a | none | 1 / 0 | pass |
 | `qr-read` | pass, pass | heic, heif | 1 / 0 | pass |
 | `barcode-create` | pass, pass | none | 1 / 0 | pass |
@@ -93,7 +93,7 @@ Windows and Linux were not run. Sources: `sweep-all-tools.py`, `test-tool-matrix
 | `subtitle-extract` | pass, pass | mp4, mov, m4v | 1 / 0 | pass |
 | `subtitle-add` | pass, pass | none | 1 / 0 | pass |
 | `pdf-repair` | pass, pass | none | 1 / 0 | pass |
-| `file-join` | pass, n/a | none | n/r | pass |
+| `file-join` | pass, n/a | none | 1 / 0 | pass |
 
 ## Unverified settings
 

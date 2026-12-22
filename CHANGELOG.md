@@ -18,6 +18,16 @@ Review builds are labelled 1.0.0-beta.1 (built with `FILEWIRL_RELEASE=1.0.0-beta
 
 - Merging or cleaning an empty CSV is refused instead of writing an empty result.
 
+### Tool upgrades in 1.0.0-beta.1
+- PDF: a page editor for signing, filling, marking and redacting, with search to redact; blank pages; splitting by bookmarks or file size; watermarks repeated over the page; Bates numbers; a crop frame.
+- Images: ready-made looks, white balance, vibrance, highlights, shadows, sepia and straightening; watermarks at any angle or repeated.
+- Audio and video: split at points you mark or into equal parts; a target size for video; frame stepping.
+- Spreadsheets, slides and documents: the whole sheet with search, selection and totals; slide thumbnails and speaker notes; go to a page.
+- Data and files: highlighting and the line of an error; changes side by side, also in the wording of Word files and PDFs; duplicate groups; more ways to rename.
+- Home opens whole folders, chosen or dropped, with progress and Cancel. Links and hidden files are left out, and results keep the folder's layout in file tools.
+- Fixed: a success message could replace an error before it was read.
+- Fixed: on a Mac, undo and redo of PDF pages did nothing after a button had been clicked.
+
 ### Website and project, after the first beta.1 review
 - A reference page for each of the 87 tools under `/tools/`, with formats, steps, limits and questions; unreleased tools are labelled.
 - Site icons are full-bleed squares, so search results and phones no longer frame them in white.

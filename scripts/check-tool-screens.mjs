@@ -341,4 +341,4 @@ async function fill(page, id) {
 }
 
 assert.deepEqual(problems, []);
-console.log(`${registry.length} tool screens are clean at ${sizes.map(([, w, h]) => `${w}×${h}`).join(" and ")} in ${engine}.`);
+console.log(`${registry.filter((t) => !only || only.includes(t.id)).length} tool screens are clean at ${sizes.map(([, w, h]) => `${w}×${h}`).join(" and ")} in ${engine}.`);

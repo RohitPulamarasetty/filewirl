@@ -978,7 +978,9 @@
   // The engine plans every rename, so the preview is exactly what will happen.
   let previewTicket = 0;
   $effect(() => {
-    if (tool !== "batch-rename" || !files.length || busy) { renamePreview = []; renameProblem = ""; return; }
+    if (tool !== "batch-rename" || !files.length) { renamePreview = []; renameProblem = ""; return; }
+    // The list stays up during a run, so nothing jumps when it ends.
+    if (busy) return;
     const ticket = ++previewTicket;
     const ids = files.map((f) => f.id);
     const opts = { ...renameOptions(), preview: true };
