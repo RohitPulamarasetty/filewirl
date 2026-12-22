@@ -178,7 +178,8 @@ pub fn audio_outputs_with(engine: Option<&Path>) -> Vec<&'static str> {
             }
             "alac" => system_audio_encoder_available("alac") || has("alac"),
             "aiff" => system || has("pcm_s16be"),
-            _ => system,
+            "caf" => system || has("pcm_s16le"),
+            _ => false,
         })
         .collect()
 }
@@ -225,6 +226,7 @@ fn engine_args(to: &str, bits: u16, bitrate: Option<u32>, aac: &str) -> Vec<Stri
         "m4a" | "aac" => vec![aac.into(), "-b:a".into(), rate(256)],
         "alac" => vec!["alac".into()],
         "aiff" => vec![if bits == 24 { "pcm_s24be" } else { "pcm_s16be" }.into()],
+        "caf" => vec![if bits == 24 { "pcm_s24le" } else { "pcm_s16le" }.into()],
         _ => return Vec::new(),
     };
     std::iter::once("-c:a".to_string()).chain(codec).collect()
@@ -1161,7 +1163,7 @@ fn container_for(to: &str) -> &str {
     match to {
         "m4a" | "alac" => "ipod",
         "aac" => "adts",
-        "mp3" | "opus" | "flac" => to,
+        "mp3" | "opus" | "flac" | "caf" => to,
         _ => "aiff",
     }
 }
@@ -1734,8 +1736,10 @@ fn avconvert_failure(input: &Path, preset: &str, reason: &str) -> String {
 /// What decides whether Convert video runs on the engine or on Apple's converter.
 struct Route {
     engine: bool,
-    /// A preset only Apple's converter has (HEVC, ProRes).
-    apple_only: bool,
+    /// An HEVC or ProRes preset, which the bundled engine can't encode itself.
+    special: bool,
+    /// An FFmpeg installed on this computer encodes that preset.
+    special_with_ffmpeg: bool,
     /// The bundled engine can write the target.
     writes: bool,
     system: bool,
@@ -1748,8 +1752,13 @@ struct Route {
 }
 
 fn engine_does_it(r: &Route) -> bool {
+    if r.special {
+        // Apple's converter has these presets; elsewhere, and for settings or
+        // files Apple's can't take, an encoder on this computer does the work.
+        return r.engine
+            && (!r.system || (r.special_with_ffmpeg && (r.wants_settings || !r.system_reads)));
+    }
     r.engine
-        && !r.apple_only
         && (r.writes
             || !r.system
             || (r.writes_with_ffmpeg && (r.wants_settings || !r.system_reads)))
@@ -1759,11 +1768,9 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
     validate(ctx)?;
     let to = ctx.target().unwrap_or_else(|| "mp4".into());
     let o = ctx.options();
-    // The media engine does everything except Apple's HEVC and ProRes presets.
-    let apple_only = o
-        .preset
-        .as_deref()
-        .is_some_and(|p| p.starts_with("hevc") || p == "prores");
+    let special = super::video::special_preset(o.preset.as_deref());
+    let special_with_ffmpeg =
+        special && super::video::ffmpeg_writes_preset(o.preset.as_deref(), &to);
     // An engine without that format leaves it to macOS, which has its own
     // encoder for the same codec; elsewhere the engine explains the refusal.
     // Settings only the engine applies go to it (and to an FFmpeg installed
@@ -1793,7 +1800,8 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         .all(|i| detect_format(i).is_ok_and(|f| VIDEO_READS.contains(&f.as_str())));
     if engine_does_it(&Route {
         engine: engine.is_some(),
-        apple_only,
+        special,
+        special_with_ffmpeg,
         writes,
         system: system_media_available(),
         writes_with_ffmpeg,
@@ -1870,7 +1878,9 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
             // Apple's converter refuses some files that are fine (HEVC stored as
             // hev1, for one). An FFmpeg installed on this computer can still do
             // that one, so it gets the chance before the person is told no.
-            Err(Error::InvalidInput(_)) if copy.is_none() && writes_with_ffmpeg && !apple_only => {
+            Err(Error::InvalidInput(_))
+                if copy.is_none() && writes_with_ffmpeg && (!special || special_with_ffmpeg) =>
+            {
                 let request = super::FileToolRequest {
                     inputs: vec![input.clone()],
                     ..ctx.request.clone()
@@ -2400,7 +2410,8 @@ mod tests {
     fn convert_video_routes_to_the_engine_when_apple_cannot_read_the_input() {
         let base = Route {
             engine: true,
-            apple_only: false,
+            special: false,
+            special_with_ffmpeg: false,
             writes: false,
             system: true,
             writes_with_ffmpeg: true,
@@ -2428,7 +2439,8 @@ mod tests {
         }));
         // Apple-only presets and a missing engine never use it.
         assert!(!engine_does_it(&Route {
-            apple_only: true,
+            special: true,
+            special_with_ffmpeg: false,
             system_reads: false,
             ..base
         }));

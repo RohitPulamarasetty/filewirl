@@ -19,7 +19,7 @@ OPEN_ENCODERS = set(
 
 # Thin wrappers around the operating system's own encoders (Windows Media
 # Foundation). They carry no codec: the encoder is Windows'.
-SYSTEM_WRAPPER_ENCODERS = {"h264_mf", "aac_mf"}
+SYSTEM_WRAPPER_ENCODERS = {"h264_mf", "hevc_mf", "aac_mf"}
 
 
 def ask(engine, option):

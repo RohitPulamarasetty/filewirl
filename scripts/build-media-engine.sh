@@ -68,7 +68,7 @@ PLATFORM=()
 # FFmpeg's wrapper source needs its Direct3D 11 header support to compile.
 # macOS and Linux get no equivalent here; see docs/media-redistribution-review.md.
 case "$(uname -s)" in
-  MINGW*|MSYS*) PLATFORM+=(--enable-mediafoundation --enable-d3d11va --enable-encoder=h264_mf,aac_mf) ;;
+  MINGW*|MSYS*) PLATFORM+=(--enable-mediafoundation --enable-d3d11va --enable-encoder=h264_mf,hevc_mf,aac_mf) ;;
 esac
 if [[ "$PROFILE" == extended ]]; then
   DECODERS+=,h264,hevc,mpeg4,mpeg2video,prores,aac,ac3,mov_text

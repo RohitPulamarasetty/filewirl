@@ -131,6 +131,23 @@ pub(crate) fn pick_h264(encoders: &[String]) -> Option<&'static str> {
         .find(|name| encoders.iter().any(|e| e == name))
 }
 
+/// The HEVC encoder to use. Windows' is listed by any FFmpeg with the wrapper,
+/// so it counts only when Windows really has one.
+pub(crate) fn pick_hevc(encoders: &[String]) -> Option<&'static str> {
+    ["hevc_videotoolbox", "libx265", "hevc_mf"]
+        .into_iter()
+        .find(|name| {
+            encoders.iter().any(|e| e == name)
+                && (*name != "hevc_mf" || media_foundation_encodes_hevc())
+        })
+}
+
+pub(crate) fn pick_prores(encoders: &[String]) -> Option<&'static str> {
+    ["prores_ks", "prores_aw"]
+        .into_iter()
+        .find(|name| encoders.iter().any(|e| e == name))
+}
+
 pub(crate) fn pick_aac(encoders: &[String]) -> Option<&'static str> {
     AAC_ENCODERS
         .into_iter()
@@ -337,6 +354,25 @@ pub(crate) fn media_foundation_decodes(codec: &str) -> bool {
     #[cfg(not(windows))]
     {
         let _ = codec;
+        false
+    }
+}
+
+/// Whether Windows lists an HEVC encoder that runs without a graphics card's
+/// help, which is what the engine asks it for.
+pub(crate) fn media_foundation_encodes_hevc() -> bool {
+    #[cfg(windows)]
+    {
+        static CACHE: OnceLock<bool> = OnceLock::new();
+        if cfg!(debug_assertions)
+            && std::env::var_os("FILEWIRL_MEDIA_FOUNDATION").is_some_and(|v| v == "off")
+        {
+            return false;
+        }
+        *CACHE.get_or_init(crate::mf::can_encode_hevc)
+    }
+    #[cfg(not(windows))]
+    {
         false
     }
 }
@@ -709,11 +745,14 @@ pub fn media_codecs(engine: Option<&Path>) -> Vec<CodecSupport> {
         let encoder_names = |names: &[String]| match id {
             "h264" => pick_h264(names).is_some(),
             "aac" => pick_aac(names).is_some(),
-            _ => false,
+            _ => pick_hevc(names).is_some(),
         };
         if encoder_names(&own_encoders) {
             let mut routes = Vec::new();
-            if own_encoders.iter().any(|e| e == "h264_mf" || e == "aac_mf") {
+            if own_encoders
+                .iter()
+                .any(|e| matches!(e.as_str(), "h264_mf" | "aac_mf" | "hevc_mf"))
+            {
                 routes.push("Windows Media Foundation, through Filewirl's media engine");
             }
             if own_encoders.iter().any(|e| e == "h264_videotoolbox") {
@@ -733,7 +772,7 @@ pub fn media_codecs(engine: Option<&Path>) -> Vec<CodecSupport> {
                 encode.push(ffmpeg_label(f));
             }
         }
-        if decode.is_empty() || (encode.is_empty() && id != "hevc") {
+        if decode.is_empty() || encode.is_empty() {
             notes.push(
                 match (cfg!(windows), cfg!(target_os = "macos")) {
                     (true, _) => "Installing FFmpeg (for example with winget) adds more routes.",
@@ -744,7 +783,7 @@ pub fn media_codecs(engine: Option<&Path>) -> Vec<CodecSupport> {
             );
         }
         if id == "hevc" {
-            notes.push("Saving HEVC is offered only as a macOS Convert video preset.".into());
+            notes.push("Convert video saves HEVC as MP4, MOV or M4V.".into());
         }
         decode.dedup();
         report.push(CodecSupport {
@@ -781,7 +820,7 @@ pub(crate) fn cannot_open(input: &Path, codec: &str) -> String {
     } else if cfg!(target_os = "macos") {
         "On this Mac, Convert video to MP4 or MOV opens it with Apple's converter. For other video tools, install FFmpeg (for example `brew install ffmpeg`) and Filewirl will use it."
     } else {
-        "Install FFmpeg from your distribution (for example `sudo apt install ffmpeg`) and Filewirl will use it."
+        "Install FFmpeg from your distribution (for example `sudo apt install ffmpeg`) and Filewirl will use it. Fedora's own build leaves this format out; the full one is in RPM Fusion."
     };
     format!(
         "{} uses {name}, which Filewirl's open media engine doesn't include. {help}",
@@ -849,6 +888,14 @@ mod tests {
         assert_eq!(pick_h264(&list(&["mpeg4", "aac"])), None);
         assert_eq!(pick_aac(&list(&["aac_mf", "aac"])), Some("aac"));
         assert_eq!(pick_aac(&list(&["libmp3lame"])), None);
+        assert_eq!(pick_hevc(&list(&["hevc_mf", "libx265"])), Some("libx265"));
+        assert_eq!(pick_hevc(&list(&["libx264"])), None);
+        #[cfg(not(windows))]
+        assert_eq!(pick_hevc(&list(&["hevc_mf"])), None);
+        assert_eq!(
+            pick_prores(&list(&["prores_aw", "prores_ks"])),
+            Some("prores_ks")
+        );
     }
 
     #[test]

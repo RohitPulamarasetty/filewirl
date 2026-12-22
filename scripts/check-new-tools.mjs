@@ -79,6 +79,7 @@ function doubles() {
       if (command === "audio_outputs") return ["wav", "flac", "mp3", "opus", "m4a"];
       if (command === "video_outputs") return ["mp4", "mov", "webm", "mkv", "gif"];
       if (command === "system_video_outputs") return window.__system ?? [];
+      if (command === "video_codecs") return ["hevc", "prores"];
       if (command === "media_preview") return { seconds: 90, details: [["Duration", "01:30"]], frame: null, peaks: [10, 200, 90] };
       if (command === "run_file_tool") return { outputs: [{ id: "o2", name: "result", bytes: 1000, directory: false }], source_bytes: 4_000_000, notices: [] };
       return null;

@@ -12,6 +12,10 @@ on:
       - "scripts/check-media-engine.py"
       - "crates/core/src/files/**"
       - "crates/core/src/mf.rs"
+      - "crates/core/src/system_codec.rs"
+      - "crates/core/src/system_codec/**"
+      - "crates/core/src/modern.rs"
+      - "crates/core/tests/modern.rs"
       - "crates/core/tests/fixtures/codecs/**"
       - "crates/core/Cargo.toml"
       - ".github/workflows/media-engine.yml"
@@ -21,6 +25,10 @@ on:
       - "scripts/check-media-engine.py"
       - "crates/core/src/files/**"
       - "crates/core/src/mf.rs"
+      - "crates/core/src/system_codec.rs"
+      - "crates/core/src/system_codec/**"
+      - "crates/core/src/modern.rs"
+      - "crates/core/tests/modern.rs"
       - "crates/core/tests/fixtures/codecs/**"
       - "crates/core/Cargo.toml"
       - ".github/workflows/media-engine.yml"
@@ -48,7 +56,7 @@ jobs:
         run: sudo apt-get install -y --no-install-recommends ffmpeg && /usr/bin/ffmpeg -hide_banner -version | head -1
       - name: Phone video through the installed FFmpeg
         env:
-          FILEWIRL_REQUIRE_CODEC_ROUTES: h264,hevc
+          FILEWIRL_REQUIRE_CODEC_ROUTES: h264,hevc,save-hevc,save-prores
         run: FILEWIRL_MEDIA_ENGINE="$RUNNER_TEMP/media-engine/filewirl-media" cargo test --locked -p filewirl-core --lib codec_tests -- --nocapture
       - name: Every media test again with the installed FFmpeg present
         run: FILEWIRL_MEDIA_ENGINE="$RUNNER_TEMP/media-engine/filewirl-media" cargo test --locked -p filewirl-core --lib media
@@ -104,3 +112,50 @@ jobs:
         run: |
           export FILEWIRL_MEDIA_ENGINE="$PWD/media-engine/filewirl-media.exe"
           cargo test --locked -p filewirl-core --lib codec_tests -- --nocapture
+      - name: Test programs for Windows 11
+        run: |
+          mkdir programs
+          cargo test --locked -p filewirl-core --lib --test modern --no-run --message-format=json \
+            | python3 -c "import json,shutil,sys; [shutil.copy(m['executable'], 'programs/' + m['target']['name'] + '.exe') for m in map(json.loads, sys.stdin) if m.get('executable') and m.get('profile', {}).get('test')]"
+          cp media-engine/filewirl-media.exe programs/ && ls -l programs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-codec-programs
+          path: programs
+          retention-days: 3
+  # Windows Server has no HEVC or HEIF codec. This Windows 11 image has the
+  # ones Microsoft ships, so phone photos and video are really opened and saved
+  # by Windows here. It is an Arm computer: the first run is a native build, the
+  # second is the same x64 build people install, under Windows' own emulation.
+  windows-11:
+    name: Phone photos and video on Windows 11
+    needs: open-windows
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      FILEWIRL_SYSTEM_FFMPEG: "off"
+      FILEWIRL_REQUIRE_HEIC: "1"
+      FILEWIRL_REQUIRE_CODEC_ROUTES: h264,hevc,save-hevc
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-codec-programs
+          path: programs
+      - name: Native build
+        run: |
+          export FILEWIRL_MEDIA_ENGINE="$PWD/programs/filewirl-media.exe"
+          cargo test --locked -p filewirl-core --test modern heic -- --nocapture
+          cargo test --locked -p filewirl-core --lib codec_tests -- --nocapture
+      - name: The x64 build
+        if: always()
+        working-directory: crates/core
+        run: |
+          export FILEWIRL_MEDIA_ENGINE="$GITHUB_WORKSPACE/programs/filewirl-media.exe"
+          "$GITHUB_WORKSPACE/programs/modern.exe" heic --nocapture
+          "$GITHUB_WORKSPACE/programs/filewirl_core.exe" codec_tests --nocapture

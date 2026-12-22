@@ -26,9 +26,10 @@ use windows::Win32::Media::MediaFoundation::{
     MF_SOURCE_READER_FIRST_AUDIO_STREAM, MF_SOURCE_READER_FIRST_VIDEO_STREAM,
     MF_SOURCE_READERF_ENDOFSTREAM, MF_VERSION, MFAudioFormat_AAC, MFAudioFormat_PCM,
     MFMediaType_Audio, MFMediaType_Video, MFSTARTUP_FULL, MFT_CATEGORY_AUDIO_DECODER,
-    MFT_CATEGORY_VIDEO_DECODER, MFT_ENUM_FLAG, MFT_ENUM_FLAG_ASYNCMFT, MFT_ENUM_FLAG_FIELDOFUSE,
-    MFT_ENUM_FLAG_HARDWARE, MFT_ENUM_FLAG_LOCALMFT, MFT_ENUM_FLAG_SYNCMFT, MFT_REGISTER_TYPE_INFO,
-    MFVideoFormat_H264, MFVideoFormat_HEVC, MFVideoFormat_YUY2,
+    MFT_CATEGORY_VIDEO_DECODER, MFT_CATEGORY_VIDEO_ENCODER, MFT_ENUM_FLAG_ASYNCMFT,
+    MFT_ENUM_FLAG_FIELDOFUSE, MFT_ENUM_FLAG_HARDWARE, MFT_ENUM_FLAG_LOCALMFT,
+    MFT_ENUM_FLAG_SYNCMFT, MFT_REGISTER_TYPE_INFO, MFVideoFormat_H264, MFVideoFormat_HEVC,
+    MFVideoFormat_YUY2,
 };
 use windows::Win32::System::Com::{
     COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize,
@@ -169,9 +170,6 @@ impl Drop for Runtime {
 /// Whether Windows lists a decoder for this kind of stream. A listed decoder
 /// can still refuse a particular file; opening it reports that.
 pub(crate) fn can_decode(kind: Kind) -> bool {
-    let Ok(runtime) = Runtime::start() else {
-        return false;
-    };
     let (category, major, sub) = match kind {
         Kind::H264 => (
             MFT_CATEGORY_VIDEO_DECODER,
@@ -189,31 +187,50 @@ pub(crate) fn can_decode(kind: Kind) -> bool {
             MFAudioFormat_AAC,
         ),
     };
+    let flags = MFT_ENUM_FLAG_SYNCMFT.0
+        | MFT_ENUM_FLAG_ASYNCMFT.0
+        | MFT_ENUM_FLAG_HARDWARE.0
+        | MFT_ENUM_FLAG_LOCALMFT.0
+        | MFT_ENUM_FLAG_FIELDOFUSE.0;
     let info = MFT_REGISTER_TYPE_INFO {
         guidMajorType: major,
         guidSubtype: sub,
     };
-    let flags = MFT_ENUM_FLAG(
-        MFT_ENUM_FLAG_SYNCMFT.0
-            | MFT_ENUM_FLAG_ASYNCMFT.0
-            | MFT_ENUM_FLAG_HARDWARE.0
-            | MFT_ENUM_FLAG_LOCALMFT.0
-            | MFT_ENUM_FLAG_FIELDOFUSE.0,
-    );
+    listed(category, flags, &info, std::ptr::null())
+}
+
+/// Whether Windows lists an HEVC encoder that needs no graphics hardware, the
+/// kind the media engine's `hevc_mf` asks for by default.
+pub(crate) fn can_encode_hevc() -> bool {
+    let info = MFT_REGISTER_TYPE_INFO {
+        guidMajorType: MFMediaType_Video,
+        guidSubtype: MFVideoFormat_HEVC,
+    };
+    listed(
+        MFT_CATEGORY_VIDEO_ENCODER,
+        MFT_ENUM_FLAG_SYNCMFT.0,
+        std::ptr::null(),
+        &info,
+    )
+}
+
+/// Whether Windows has a transform of this category for these stream types.
+fn listed(
+    category: GUID,
+    flags: i32,
+    input: *const MFT_REGISTER_TYPE_INFO,
+    output: *const MFT_REGISTER_TYPE_INFO,
+) -> bool {
+    let Ok(runtime) = Runtime::start() else {
+        return false;
+    };
     let mut list: *mut *mut c_void = std::ptr::null_mut();
     let mut count = 0u32;
     // SAFETY: `list` receives a CoTaskMem array of `count` activation objects
     // that this function releases and frees.
-    // SAFETY: as above.
     unsafe {
-        let listed = (runtime.api.enumerate)(
-            category,
-            flags.0 as u32,
-            &info,
-            std::ptr::null(),
-            &mut list,
-            &mut count,
-        );
+        let listed =
+            (runtime.api.enumerate)(category, flags as u32, input, output, &mut list, &mut count);
         if listed.is_err() {
             return false;
         }

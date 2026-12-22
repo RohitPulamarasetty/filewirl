@@ -3,7 +3,8 @@
 //! validated number, so nothing typed by a person reaches the engine's syntax.
 use super::media::{engine_decoders, engine_encoders, media_engine, mp4_info, run_program};
 use super::system_video::{
-    self, SystemFfmpeg, clean_command, pick_aac, pick_h264, streams, system_ffmpeg,
+    self, SystemFfmpeg, clean_command, pick_aac, pick_h264, pick_hevc, pick_prores, streams,
+    system_ffmpeg,
 };
 use super::{Context, FileToolCompleted, display_name, stem};
 use crate::Error;
@@ -23,6 +24,13 @@ pub(crate) const ENGINE_READS: &[&str] = &["mp4", "mov", "m4v", "3gp", "mkv", "w
 pub(crate) const ENGINE_WRITES: &[&str] = &["mp4", "mov", "m4v", "webm", "mkv", "gif"];
 pub(crate) const JOIN_WRITES: &[&str] = &["mp4", "mov", "m4v", "webm", "mkv"];
 pub(crate) const FRAME_WRITES: &[&str] = &["jpg", "png"];
+const INSTALL_FFMPEG: &str = if cfg!(windows) {
+    "Install FFmpeg (for example `winget install ffmpeg`)"
+} else if cfg!(target_os = "macos") {
+    "Install FFmpeg (for example `brew install ffmpeg`)"
+} else {
+    "Install FFmpeg from your distribution (for example `sudo apt install ffmpeg`)"
+};
 /// The most pictures one "every frame" run writes.
 const MAX_FRAMES: u32 = 3000;
 
@@ -33,7 +41,67 @@ enum Quality {
     High,
 }
 
+/// What the picture is saved as. `Usual` is the container's own choice: H.264
+/// (or MPEG-4) in MP4, MOV and M4V, VP9 in WebM.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Codec {
+    Usual,
+    Hevc,
+    ProRes,
+}
+
+impl Codec {
+    /// Whether a program with these encoders can write the codec into `to`.
+    fn written_by(self, encoders: &[String], to: &str) -> bool {
+        match self {
+            Self::Usual => true,
+            Self::Hevc => {
+                matches!(to, "mp4" | "mov" | "m4v")
+                    && pick_hevc(encoders).is_some()
+                    && pick_aac(encoders).is_some()
+            }
+            Self::ProRes => to == "mov" && pick_prores(encoders).is_some(),
+        }
+    }
+
+    fn of(preset: Option<&str>) -> Self {
+        match preset {
+            Some(p) if p.starts_with("hevc") => Self::Hevc,
+            Some("prores") => Self::ProRes,
+            _ => Self::Usual,
+        }
+    }
+}
+
+/// Whether the preset names HEVC or ProRes.
+pub(crate) fn special_preset(preset: Option<&str>) -> bool {
+    Codec::of(preset) != Codec::Usual
+}
+
+/// Whether an FFmpeg installed on this computer writes this preset into `to`.
+pub(crate) fn ffmpeg_writes_preset(preset: Option<&str>, to: &str) -> bool {
+    system_ffmpeg().is_some_and(|f| f.writes(to) && Codec::of(preset).written_by(&f.encoders(), to))
+}
+
+/// The extra picture codecs Convert video can save here (`hevc`, `prores`),
+/// through the system's encoders or an FFmpeg the person installed.
+pub fn video_codecs_with(engine: Option<&Path>) -> Vec<&'static str> {
+    // Without the engine only Apple's own converter runs.
+    let system = super::system_media_available();
+    let own = engine.map(engine_encoders).unwrap_or_default();
+    [("hevc", Codec::Hevc), ("prores", Codec::ProRes)]
+        .into_iter()
+        .filter(|(preset, codec)| {
+            system
+                || (engine.is_some()
+                    && (codec.written_by(&own, "mov") || ffmpeg_writes_preset(Some(preset), "mov")))
+        })
+        .map(|(preset, _)| preset)
+        .collect()
+}
+
 struct Plan {
+    codec: Codec,
     height: Option<u32>,
     quality: Quality,
     /// Picture and sound rates in kilobits per second, worked out from a
@@ -41,8 +109,18 @@ struct Plan {
     rates: Option<(u32, u32)>,
 }
 
-/// The size menu is shared with the macOS system presets.
+/// A plan for a tool that writes the container's usual codec.
 fn plan(preset: Option<&str>, quality: Option<&str>) -> Result<Plan, Error> {
+    if special_preset(preset) {
+        return Err(Error::InvalidOptions(
+            "HEVC and ProRes are offered by Convert video.".into(),
+        ));
+    }
+    convert_plan(preset, quality)
+}
+
+/// The size menu is shared with the macOS system presets.
+fn convert_plan(preset: Option<&str>, quality: Option<&str>) -> Result<Plan, Error> {
     let (height, implied) = match preset.unwrap_or("best") {
         "best" => (None, Quality::High),
         "medium" => (None, Quality::Balanced),
@@ -52,6 +130,9 @@ fn plan(preset: Option<&str>, quality: Option<&str>) -> Result<Plan, Error> {
         "720p" => (Some(720), Quality::Balanced),
         "540p" => (Some(540), Quality::Balanced),
         "480p" => (Some(480), Quality::Balanced),
+        "hevc-1080p" => (Some(1080), Quality::Balanced),
+        "hevc-2160p" => (Some(2160), Quality::Balanced),
+        "hevc-best" | "prores" => (None, Quality::High),
         other => {
             return Err(Error::InvalidOptions(format!(
                 "{other} isn't a video size Filewirl offers here."
@@ -70,6 +151,7 @@ fn plan(preset: Option<&str>, quality: Option<&str>) -> Result<Plan, Error> {
         }
     };
     Ok(Plan {
+        codec: Codec::of(preset),
         height,
         quality,
         rates: None,
@@ -252,6 +334,29 @@ pub(crate) fn writes_with_engine_or_ffmpeg(engine: &Path, to: &str) -> bool {
     engine_or_ffmpeg_outputs(engine).contains(&to)
 }
 
+/// Why HEVC or ProRes can't be saved, and what would add it.
+fn cannot_write(codec: Codec, to: &str) -> Error {
+    match codec {
+        Codec::ProRes if to != "mov" => Error::InvalidOptions("ProRes is saved as MOV.".into()),
+        Codec::Hevc if !matches!(to, "mp4" | "mov" | "m4v") => {
+            Error::InvalidOptions("HEVC is saved as MP4, MOV or M4V.".into())
+        }
+        Codec::ProRes => Error::CodecUnavailable(format!(
+            "Saving ProRes needs an encoder this computer doesn't have. {INSTALL_FFMPEG} to add it, or choose H.264."
+        )),
+        _ => Error::CodecUnavailable(if cfg!(windows) {
+            format!(
+                "Saving HEVC needs an encoder this computer doesn't have. Install Microsoft's \"HEVC Video Extensions\" from the Microsoft Store, or {}, or choose H.264.",
+                "install FFmpeg (for example `winget install ffmpeg`)"
+            )
+        } else {
+            format!(
+                "Saving HEVC needs an encoder this computer doesn't have. {INSTALL_FFMPEG} to add it, or choose H.264."
+            )
+        }),
+    }
+}
+
 fn encoder_args(
     ctx: &Context,
     encoders: &[String],
@@ -277,6 +382,57 @@ fn encoder_args(
     };
     let mut args: Vec<String> = Vec::new();
     let mut add = |list: &[&str]| args.extend(list.iter().map(|s| (*s).to_string()));
+    if plan.codec == Codec::ProRes {
+        let encoder = pick_prores(encoders).ok_or_else(|| cannot_write(Codec::ProRes, to))?;
+        add(&["-c:v", encoder]);
+        if encoder != "prores_aw" {
+            // "standard" is ProRes 422, the kind Apple's converter saves.
+            add(&["-profile:v", "standard"]);
+        }
+        add(&["-vendor", "apl0", "-c:a", "pcm_s16le"]);
+        return Ok(args);
+    }
+    let lines = plan.height.map_or(source_height, |h| h.min(source_height));
+    if plan.codec == Codec::Hevc {
+        let encoder = pick_hevc(encoders).ok_or_else(|| cannot_write(Codec::Hevc, to))?;
+        add(&["-c:v", encoder]);
+        if encoder == "libx265" {
+            add(&["-preset", "medium", "-x265-params", "log-level=error"]);
+        }
+        match bitrate {
+            Some(b) => add(&[
+                "-b:v",
+                &format!("{b}k"),
+                "-maxrate",
+                &format!("{}k", b + b / 2),
+                "-bufsize",
+                &format!("{}k", b * 2),
+            ]),
+            None if encoder == "libx265" => add(&["-crf", pick("32", "27", "21")]),
+            // System encoders work from a rate; HEVC needs about 60% of H.264's.
+            None => {
+                let full: f64 = match plan.quality {
+                    Quality::Smaller => 1500.0,
+                    Quality::Balanced => 3000.0,
+                    Quality::High => 6000.0,
+                };
+                let b = (full * (f64::from(lines) / 1080.0).powf(1.5)).clamp(200.0, 30_000.0);
+                add(&["-b:v", &format!("{}k", b as u32)]);
+            }
+        }
+        if encoder == "hevc_videotoolbox" {
+            add(&["-allow_sw", "1"]);
+        }
+        // Apple's players open HEVC only with this tag.
+        add(&["-tag:v", "hvc1"]);
+        let aac = pick_aac(encoders).unwrap_or("aac");
+        add(&["-c:a", aac, "-b:a", &sound(pick("96k", "128k", "192k"))]);
+        if aac == "aac_mf" {
+            add(&["-ar", "48000", "-ac", "2"]);
+        }
+        add(&["-movflags", "+faststart"]);
+        return Ok(args);
+    }
     let mpeg = h264(encoders).is_some() || encoders.iter().any(|e| e == "mpeg4");
     // MKV holds either family; without the MPEG one it is VP9 and Opus.
     // Where the only H.264 encoder is Windows' (whose output the bundled engine
@@ -332,7 +488,6 @@ fn encoder_args(
             }
             // The system encoders work from a bitrate, scaled to the picture.
             Some(encoder) => {
-                let lines = plan.height.map_or(source_height, |h| h.min(source_height));
                 let full: f64 = match plan.quality {
                     Quality::Smaller => 2500.0,
                     Quality::Balanced => 5000.0,
@@ -444,6 +599,10 @@ fn missing_codecs(input: &Path, decoders: &[String], sound: bool) -> Vec<String>
 ///
 /// When none can, the error says what is missing on this computer.
 fn job(ctx: &Context, inputs: &[&Path], to: Option<&str>) -> Result<Job, Error> {
+    job_for(ctx, inputs, to, Codec::Usual)
+}
+
+fn job_for(ctx: &Context, inputs: &[&Path], to: Option<&str>, codec: Codec) -> Result<Job, Error> {
     let engine = media_engine().ok_or_else(|| {
         Error::CodecUnavailable("This needs Filewirl's media engine, which isn't installed.".into())
     })?;
@@ -451,7 +610,10 @@ fn job(ctx: &Context, inputs: &[&Path], to: Option<&str>) -> Result<Job, Error> 
     let writable = engine_video_outputs(&engine);
     let video_container = matches!(to, Some("mp4" | "mov" | "m4v" | "webm" | "mkv"));
     let sound = video_container && ctx.options().mute != Some(true);
-    let bundled_writes = to.is_none_or(|t| matches!(t, "jpg" | "png") || writable.contains(&t));
+    let bundled_writes = to.is_none_or(|t| {
+        matches!(t, "jpg" | "png")
+            || (writable.contains(&t) && codec.written_by(&engine_encoders(&engine), t))
+    });
     let missing: Vec<Vec<String>> = inputs
         .iter()
         .map(|i| missing_codecs(i, &decoders, sound))
@@ -499,7 +661,7 @@ fn job(ctx: &Context, inputs: &[&Path], to: Option<&str>) -> Result<Job, Error> 
     // An FFmpeg installed on this computer does the whole job.
     if let Some(ffmpeg) = system_ffmpeg() {
         let opens = missing.iter().flatten().all(|c| ffmpeg.can_decode(c));
-        if opens && to.is_none_or(|t| ffmpeg.writes(t)) {
+        if opens && to.is_none_or(|t| ffmpeg.writes(t) && codec.written_by(&ffmpeg.encoders(), t)) {
             return Ok(Job::system(ffmpeg, inputs));
         }
     }
@@ -513,6 +675,9 @@ fn job(ctx: &Context, inputs: &[&Path], to: Option<&str>) -> Result<Job, Error> 
         )));
     }
     let to = to.unwrap_or_default();
+    if codec != Codec::Usual {
+        return Err(cannot_write(codec, to));
+    }
     Err(Error::CodecUnavailable(format!(
         "This computer can't save {} video yet: the bundled engine has no H.264 or AAC encoder and none was found on this computer. {}",
         to.to_uppercase(),
@@ -744,7 +909,19 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
         ));
     }
     let o = ctx.options();
-    let mut plan = plan(o.preset.as_deref(), o.quality.as_deref())?;
+    let mut plan = convert_plan(o.preset.as_deref(), o.quality.as_deref())?;
+    match plan.codec {
+        Codec::Hevc if !matches!(to, "mp4" | "mov" | "m4v") => {
+            return Err(cannot_write(Codec::Hevc, to));
+        }
+        Codec::ProRes if to != "mov" => return Err(cannot_write(Codec::ProRes, to)),
+        Codec::ProRes if o.target_bytes.is_some() || o.video_bitrate.is_some() => {
+            return Err(Error::InvalidOptions(
+                "ProRes has a fixed quality, so it takes no size or bitrate. Choose H.264 or HEVC for those.".into(),
+            ));
+        }
+        _ => {}
+    }
     if let Some(target) = o.target_bytes {
         if to == "gif" {
             return Err(Error::InvalidOptions(
@@ -765,7 +942,7 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
     let total = ctx.inputs().len();
     for input in ctx.inputs() {
         ctx.cancel.check()?;
-        let job = job(ctx, &[input.as_path()], Some(to))?;
+        let job = job_for(ctx, &[input.as_path()], Some(to), plan.codec)?;
         let read = &job.reads[0];
         let (seconds, lines) = source(read);
         check_start(ctx, input, seconds)?;
@@ -1064,7 +1241,13 @@ fn video_args(
 ) -> Result<Vec<String>, Error> {
     let o = ctx.options();
     let mut chain = filters(ctx, plan.height)?;
-    chain.push("format=yuv420p".into());
+    chain.push(
+        match plan.codec {
+            Codec::ProRes => "format=yuv422p10le",
+            _ => "format=yuv420p",
+        }
+        .into(),
+    );
     let mut options: Vec<String> = vec!["-map".into(), "0:v:0".into()];
     if o.mute != Some(true) {
         options.extend(["-map".into(), "0:a:0?".into()]);
@@ -1355,6 +1538,7 @@ pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
             }
         }
         let plan = Plan {
+            codec: Codec::Usual,
             height: apple_prescale(o.preset.as_deref()),
             quality: Quality::Balanced,
             rates: None,

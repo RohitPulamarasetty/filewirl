@@ -2709,6 +2709,12 @@ fn audio_outputs() -> Vec<&'static str> {
 fn video_outputs() -> Vec<&'static str> {
     filewirl_core::files::video_outputs_with(runner::media_engine().as_deref())
 }
+/// HEVC and ProRes, where an encoder on this computer can save them.
+#[tauri::command(async)]
+fn video_codecs() -> Vec<&'static str> {
+    filewirl_core::files::video_codecs_with(runner::media_engine().as_deref())
+}
+
 #[tauri::command]
 fn system_video_outputs() -> Vec<&'static str> {
     filewirl_core::files::system_video_outputs_with(runner::media_engine().as_deref())
@@ -3164,6 +3170,7 @@ pub fn start() {
             audio_outputs,
             video_outputs,
             system_video_outputs,
+            video_codecs,
             media_codecs,
             check_for_updates,
             open_filewirl_page,

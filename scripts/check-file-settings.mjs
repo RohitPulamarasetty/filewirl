@@ -52,6 +52,7 @@ try {
         if (command === "video_outputs") return ["webm", "mkv", "mp4", "gif"];
         // As on macOS, where the system rather than the engine writes MP4.
         if (command === "system_video_outputs") return ["mp4"];
+        if (command === "video_codecs") return ["hevc", "prores"];
         if (command === "media_preview") return { seconds: 90, details: [["Duration", "01:30"]], frame: null, peaks: [10, 200, 90] };
         if (command === "clear_documents") return null;
         // Previews list contents or tags without writing, as the engine does.

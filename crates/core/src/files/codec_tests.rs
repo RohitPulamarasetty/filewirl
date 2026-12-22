@@ -226,6 +226,109 @@ fn aac_sound_in_phone_video_is_decoded_by_filewirl_itself() {
     assert!(loud > 4000, "the tone should be audible, peak {loud}");
 }
 
+/// The four-letter name a finished MP4 or MOV gives its picture.
+fn picture_tag(path: &Path, tags: &[&[u8; 4]]) -> bool {
+    let bytes = std::fs::read(path).unwrap();
+    tags.iter()
+        .any(|t| bytes.windows(4).any(|w| w == t.as_slice()))
+}
+
+#[test]
+fn hevc_and_prores_are_saved_where_they_are_offered() {
+    let Some(engine) = media_engine() else {
+        return;
+    };
+    let offered = super::video_codecs_with(Some(&engine));
+    for (codec, preset, to, tag) in [
+        ("hevc", "hevc-1080p", "mp4", b"hvc1"),
+        ("hevc", "hevc-best", "mov", b"hvc1"),
+        ("prores", "prores", "mov", b"apcn"),
+    ] {
+        // `save-hevc` and `save-prores` name runners known to have the encoder.
+        assert!(
+            !required(&format!("save-{codec}")) || offered.contains(&codec),
+            "{codec} must be offered on this runner: {offered:?}"
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let source = copy(dir.path(), "h264-aac.mp4");
+        let chosen = FileToolOptions {
+            preset: Some(preset.into()),
+            ..options(to)
+        };
+        let result = run(&request("video-convert", vec![source], chosen));
+        if !offered.contains(&codec) {
+            match result {
+                Err(Error::CodecUnavailable(message)) => {
+                    assert!(message.contains("FFmpeg"), "a way forward: {message}");
+                }
+                other => panic!("{preset} should be refused plainly: {other:?}"),
+            }
+            continue;
+        }
+        let done = match result {
+            Ok(done) => done,
+            // The encoder is here, but nothing opens the H.264 source.
+            Err(Error::CodecUnavailable(m)) if !required("h264") => {
+                assert!(m.contains("H.264"), "{m}");
+                continue;
+            }
+            Err(e) => panic!("{preset}: {e:?}"),
+        };
+        let path = &done.outputs[0].path;
+        assert!(picture_tag(path, &[tag]), "{preset} isn't {codec}");
+        let saved = super::media::mp4_info(path).unwrap();
+        assert!((saved.seconds - 2.0).abs() < 0.3, "{preset}");
+    }
+}
+
+#[test]
+fn hevc_and_prores_refuse_what_they_cannot_hold() {
+    if !engine_present() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let source = copy(dir.path(), "h264-aac.mp4");
+    for (preset, to, size) in [
+        ("hevc-1080p", "webm", None),
+        ("prores", "mp4", None),
+        ("prores", "mov", Some(5_000_000)),
+    ] {
+        let chosen = FileToolOptions {
+            preset: Some(preset.into()),
+            target_bytes: size,
+            ..options(to)
+        };
+        let result = run(&request("video-convert", vec![source.clone()], chosen));
+        assert!(result.is_err(), "{preset} as {to}: {result:?}");
+    }
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn every_sound_format_is_saved_and_read_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = copy(dir.path(), "h264-aac.mp4");
+    let outputs = super::available_audio_outputs();
+    if engine_present() {
+        for to in ["mp3", "opus", "alac", "aiff", "caf", "wav", "flac"] {
+            assert!(outputs.contains(&to), "{to} is missing: {outputs:?}");
+        }
+    }
+    for to in outputs {
+        let done = run(&request("video-audio", vec![source.clone()], options(to)))
+            .unwrap_or_else(|e| panic!("{to}: {e:?}"));
+        let saved = &done.outputs[0].path;
+        let back = run(&request(
+            "audio-convert",
+            vec![saved.clone()],
+            options("wav"),
+        ))
+        .unwrap_or_else(|e| panic!("{to} back to WAV: {e:?}"));
+        let bytes = std::fs::metadata(&back.outputs[0].path).unwrap().len();
+        assert!((300_000..450_000).contains(&bytes), "{to}: {bytes} bytes");
+    }
+}
+
 #[test]
 fn the_codec_report_describes_this_computer_honestly() {
     let engine = media_engine();

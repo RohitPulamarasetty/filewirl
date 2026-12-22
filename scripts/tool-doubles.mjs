@@ -183,6 +183,7 @@ export function toolDoubles() {
       if (command === "audio_outputs") return ["wav", "flac", "mp3", "opus", "m4a", "alac", "aac", "aiff", "caf"];
       if (command === "video_outputs") return ["mp4", "mov", "m4v", "webm", "mkv", "gif"];
       if (command === "system_video_outputs") return ["mp4", "mov", "m4v"];
+      if (command === "video_codecs") return ["hevc", "prores"];
       if (command === "choose_images") return choose(window.__tool === "split" ? images.slice(0, 1) : images);
       // The host hands chosen files to the same route Wirl's More tools uses.
       if (command === "subscribe_handoff") { native.handoff = args.updates; return null; }

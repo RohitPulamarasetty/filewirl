@@ -187,6 +187,7 @@
   let preset = $state("1080p");
   // Video settings the media engine understands.
   let videoSize = $state("best");
+  let videoCodec = $state<"h264" | "hevc" | "prores">("h264");
   let videoQuality = $state("balanced");
   let videoFps = $state("keep");
   let videoBitrate = $state("");
@@ -335,8 +336,19 @@
   /** Formats macOS's own converter writes because the engine can't. */
   let systemVideo = $state<string[]>([]);
   void invoke<string[]>("system_video_outputs").then((list) => { if (Array.isArray(list)) systemVideo = list; }).catch(() => {});
+  /** HEVC and ProRes, where an encoder on this computer can save them. */
+  let videoCodecs = $state<string[]>([]);
+  void invoke<string[]>("video_codecs").then((list) => { if (Array.isArray(list)) videoCodecs = list; }).catch(() => {});
   /** Whether the engine does this conversion, with all its settings. */
   const fullVideo = $derived(engineReady && !systemVideo.includes(to));
+  const codecChoices = $derived([
+    { value: "h264", label: "H.264", title: "Plays everywhere" },
+    ...(videoCodecs.includes("hevc") ? [{ value: "hevc", label: "HEVC", title: "Smaller files for newer devices" }] : []),
+    ...(videoCodecs.includes("prores") && to === "mov" ? [{ value: "prores", label: "ProRes", title: "Large files for editing" }] : []),
+  ]);
+  const choosesCodec = $derived(fullVideo && ["mp4", "mov", "m4v"].includes(to) && codecChoices.length > 1);
+  const codec = $derived(choosesCodec && codecChoices.some((c) => c.value === videoCodec) ? videoCodec : "h264");
+  const videoSizes = $derived(codec === "hevc" ? ["2160p", "1080p"] : ["2160p", "1080p", "720p", "480p"]);
   /** Formats offered for the current tool, without those this computer can't encode. */
   /** macOS converts only MP4, MOV and M4V itself, so other videos can't use its formats. */
   const systemCannotRead = $derived(
@@ -550,6 +562,7 @@
     if (request.format && targets.includes(request.format)) { to = request.format; toTouched = true; }
     if (request.preset) {
       preset = request.preset;
+      if (request.preset.startsWith("hevc")) { videoCodec = "hevc"; videoSize = "1080p"; }
       if (["2160p", "1080p", "720p", "480p"].includes(request.preset)) videoSize = request.preset;
     }
     if (typeof request.start === "number") start = String(request.start);
@@ -573,6 +586,7 @@
     if (!canStore && level === 0) level = 3;
     if (sampleRate !== "keep" && !sampleRates.includes(sampleRate)) sampleRate = "keep";
     if (to && to !== "mov" && preset === "prores") preset = "1080p";
+    if (codec === "hevc" && videoSize !== "best" && !videoSizes.includes(videoSize)) videoSize = "1080p";
   });
   const startSeconds = $derived(parseTime(start));
   const qualityCards = [
@@ -656,11 +670,11 @@
       return "Write the length of each part, such as 90 or 1:30.";
     if (tool === "audio-tags" && !Object.keys(tagChanges()).length) return "Change at least one tag.";
     if (tool === "archive-extract" && listing) return "Reading the archive…";
-    if (tool === "video-convert" && fullVideo && to !== "gif" && videoQuality === "custom") {
+    if (tool === "video-convert" && fullVideo && to !== "gif" && codec !== "prores" && videoQuality === "custom") {
       const rate = Number(videoBitrate);
       if (!Number.isFinite(rate) || rate < 100 || rate > 100000) return "Enter a bitrate from 100 to 100,000 kbps under Advanced.";
     }
-    if (tool === "video-convert" && fullVideo && to !== "gif" && videoQuality === "size" && !(videoTargetMB >= 0.1 && videoTargetMB <= 100_000)) return "Choose a size from 100 KB to 100 GB.";
+    if (tool === "video-convert" && fullVideo && to !== "gif" && codec !== "prores" && videoQuality === "size" && !(videoTargetMB >= 0.1 && videoTargetMB <= 100_000)) return "Choose a size from 100 KB to 100 GB.";
     if (tool === "video-convert" && !engineReady && !systemMedia)
       return "Video tools need Filewirl's media engine, which this build doesn't include.";
     if (tool === "video-frames" && !engineReady)
@@ -889,8 +903,10 @@
         break;
       case "video-convert":
         if (fullVideo) {
-          o.preset = videoSize;
-          if (to !== "gif") {
+          o.preset = codec === "hevc" ? `hevc-${videoSize}` : codec === "prores" ? "prores" : videoSize;
+          if (codec === "prores") {
+            if (videoMute) o.mute = true;
+          } else if (to !== "gif") {
             // A custom bitrate sets the picture; the sound stays at high quality.
             if (videoQuality === "size") o.target_bytes = Math.round(videoTargetMB * 1_000_000);
             else o.quality = videoQuality === "custom" ? "high" : videoQuality;
@@ -1162,6 +1178,7 @@
     preset = "1080p";
     videoSize = "best";
     videoQuality = "balanced";
+    videoCodec = "h264";
     videoFps = "keep";
     videoBitrate = "";
     videoRotate = "0";
@@ -1933,7 +1950,12 @@
             <details class="help-details"><summary>Which videos open?</summary><p>Phone video (H.264 or HEVC) opens through your computer's own decoders, or through FFmpeg if you have installed it. Settings, under Advanced, lists what this computer can do.</p></details>
           {/if}
           {#if tool === "video-convert" && fullVideo}
-            {#if to !== "gif"}
+            {#if choosesCodec}
+              <Segmented label="Video type" bind:value={videoCodec} options={codecChoices} help={codec === "hevc" ? "About a third smaller than H.264. Plays on phones, TVs and computers from recent years." : codec === "prores" ? "For editing. Files are very large and keep nearly all the detail." : "Plays on almost every device."} />
+            {/if}
+            {#if codec === "prores"}
+              <Toggle label="Remove sound" bind:checked={videoMute} />
+            {:else if to !== "gif"}
             <PresetCards label="Quality" bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") advancedOpen = true; }} options={[...qualityCards, { value: "size", label: "Target size", note: "Never larger than you choose" }, { value: "custom", label: "Custom bitrate", note: "Set under Advanced" }]} />
               {#if videoQuality === "size"}
                 <SizeField label="Largest size" bind:value={videoTargetMB} units={[{ id: "KB", factor: 0.001 }, { id: "MB", factor: 1 }]} min={0.1} max={100000} help={files.length > 1 ? "For each video. 1 MB is 1,000,000 bytes." : "1 MB is 1,000,000 bytes."} />
@@ -1944,8 +1966,8 @@
             {:else}
               <p class="help">GIFs are saved up to 480p at 12 frames per second unless you change it under Advanced.</p>
             {/if}
-            <div class="input-row"><span aria-hidden="true">Resolution</span><ChoiceSelect label="Resolution" bind:value={videoSize} options={[{ value: "best", label: to === "gif" ? "Up to 480p" : "Keep original" }, ...["2160p", "1080p", "720p", "480p"].map((size) => ({ value: size, label: `Up to ${size === "2160p" ? "4K" : size}` }))]} /></div>
-            <p class="help">Videos are never enlarged.</p>
+            {#if codec !== "prores"}<div class="input-row"><span aria-hidden="true">Resolution</span><ChoiceSelect label="Resolution" bind:value={videoSize} options={[{ value: "best", label: to === "gif" ? "Up to 480p" : "Keep original" }, ...videoSizes.map((size) => ({ value: size, label: `Up to ${size === "2160p" ? "4K" : size}` }))]} /></div>
+            <p class="help">Videos are never enlarged.</p>{/if}
           {/if}
           {#if tool === "video-frames"}
             <Segmented label="Save" bind:value={frameMode} options={[{ value: "one", label: "One picture" }, { value: "many", label: "A series" }]} />
@@ -2055,7 +2077,7 @@
                 <div class="input-row"><span aria-hidden="true">Frame rate</span><ChoiceSelect label="Frame rate" bind:value={videoFps} options={[{ value: "keep", label: to === "gif" ? "12 per second" : tool === "video-merge" ? "Same as the first video" : "Keep original" }, ...[10, 15, 24, 30, 60].map((rate) => ({ value: String(rate), label: `${rate} per second` }))]} /></div>
               {/if}
               {#if tool === "video-convert" && fullVideo}
-                {#if to !== "gif"}
+                {#if to !== "gif" && codec !== "prores"}
                   {#if videoQuality === "custom"}<TextField label="Bitrate (kbps)" bind:value={videoBitrate} inputmode="numeric" placeholder="Such as 4000" error={videoBitrate && !(Number(videoBitrate) >= 100 && Number(videoBitrate) <= 100000) ? "Use 100 to 100,000 kbps." : ""} />{/if}
                   <p class="help">The codec follows the format you save as. The result lists the codecs that were written.</p>
                 {/if}
