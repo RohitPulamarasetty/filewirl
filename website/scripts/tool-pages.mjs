@@ -8,7 +8,9 @@ import { escape, readShell } from "./guides.mjs";
 
 export const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-/** Parses the "## id" blocks of the text files. */
+/** Parses the "## id" blocks of the text files. "V: 1.0.0 | summary"
+    marks text describing options that arrive with that version. Until it is
+    published the page says so, and summaries elsewhere use the one given here. */
 export async function readToolText(source) {
   const folder = resolve(source, "tool-pages");
   const text = new Map();
@@ -21,7 +23,7 @@ export async function readToolText(source) {
         if (at < 0) throw Error(`${id}: a question needs "? " before its answer`);
         return [r.slice(3, at + 1), r.slice(at + 2)];
       });
-      const entry = { intro, uses: list("U"), steps: list("S"), limits: list("L"), faq };
+      const entry = { intro, uses: list("U"), steps: list("S"), limits: list("L"), faq, since: list("V")[0], released: list("V")[1] };
       if (text.has(id) || !intro || !entry.uses.length || !entry.steps.length || !entry.limits.length || !faq.length) throw Error(`Tool text for ${id} is incomplete or repeated`);
       text.set(id, entry);
     }
@@ -35,8 +37,9 @@ const formats = (inputs) => [...new Set(inputs.map((f) => NAMES[f] ?? f.toUpperC
 /** Under /tools/ every shared link and picture has to start at the site root. */
 const rooted = (html) => html.replace(/\b(href|src)="(?!https?:|\/|#|mailto:|data:)/g, '$1="/');
 
-function description(tool, soon) {
-  const about = tool.description.length > 100 ? tool.description.slice(0, tool.description.indexOf(". ") + 1 || 100) : tool.description;
+function description(tool, entry, soon) {
+  const full = entry.awaits ? entry.released : tool.description;
+  const about = full.length > 100 ? full.slice(0, full.indexOf(". ") + 1 || 100) : full;
   const text = `${about} ${soon ? "Planned for Filewirl 1.0.0, not yet released." : "Free offline desktop tool; files stay on your computer."}`;
   if (text.length > 160) return `${tool.name} on your computer: ${soon ? "planned for Filewirl 1.0.0, not yet released" : "free, offline and open source"}. No uploads and no account needed.`;
   return text.length >= 70 ? text : `${text} Open source for macOS, Windows and Linux.`;
@@ -53,7 +56,7 @@ function render(tool, category, entry, related, shell, soon) {
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0d0e11" />
-    <meta name="description" content="${escape(description(tool, soon))}" />
+    <meta name="description" content="${escape(description(tool, entry, soon))}" />
     <title>${escape(title(tool))}</title>
     <link rel="icon" href="/assets/filewirl.ico" sizes="any" />
     <link rel="icon" href="/assets/favicon-96.png" type="image/png" />
@@ -70,7 +73,7 @@ ${rooted(shell.header)}
           <span class="tool-operation-icon tool-hero-icon" aria-hidden="true">${tool.icon_svg.replaceAll("op-sheen-row-", "op-sheen-hero-")}</span>
           <h1 id="tool-title">${escape(tool.name)}</h1>
           <p class="lede">${escape(entry.intro)}</p>
-${soon ? `          <p class="tool-soon"><strong>Coming in Filewirl 1.0.0.</strong> This tool is not in the current download.</p>\n` : ""}          <p class="guide-cta">${soon ? `<a class="button button-ghost" href="/changelog">See what is released</a>` : `<a class="button button-primary" href="/download">Download Filewirl</a>${tool.guide ? ` <a class="button button-ghost" href="/${tool.guide}">Step-by-step guide</a>` : ""}`}</p>
+${soon ? `          <p class="tool-soon"><strong>Coming in Filewirl 1.0.0.</strong> This tool is not in the current download.</p>\n` : entry.awaits ? `          <p class="tool-soon"><strong>Some options described here arrive in Filewirl ${entry.awaits}.</strong> The current download has the basic tool.</p>\n` : ""}          <p class="guide-cta">${soon ? `<a class="button button-ghost" href="/changelog">See what is released</a>` : `<a class="button button-primary" href="/download">Download Filewirl</a>${tool.guide ? ` <a class="button button-ghost" href="/${tool.guide}">Step-by-step guide</a>` : ""}`}</p>
         </div>
       </section>
       <section class="section" aria-label="At a glance">
@@ -130,11 +133,19 @@ ${rooted(shell.footer)}
 `.replace(/^[ \t]+$/gm, "");
 }
 
+/** Whether version `a` comes before version `b`. */
+function older(a, b) {
+  const [x, y] = [a, b].map((v) => v.split(".").map(Number));
+  const at = x.findIndex((n, i) => n !== y[i]);
+  return at >= 0 && x[at] < y[at];
+}
+
 /** Writes every tool page and returns what the discovery step needs for each. */
 export async function writeToolPages(source, output, origin) {
   const catalogue = JSON.parse(await readFile(resolve(source, "features.json"), "utf8"));
   const text = await readToolText(source);
   const shell = await readShell(source);
+  const published = JSON.parse(await readFile(resolve(source, "downloads.json"), "utf8")).platforms[0].artifacts[0].version;
   const all = catalogue.categories.flatMap((category) => category.tools.map((tool) => ({ tool, category })));
   const missing = all.filter(({ tool }) => !text.has(tool.id)).map(({ tool }) => tool.id);
   const extra = [...text.keys()].filter((id) => !all.some(({ tool }) => tool.id === id));
@@ -143,6 +154,7 @@ export async function writeToolPages(source, output, origin) {
   const pages = [];
   for (const { tool, category } of all) {
     const entry = text.get(tool.id);
+    entry.awaits = entry.since && older(published, entry.since) ? entry.since : null;
     const soon = tool.status === "upcoming";
     // The next few in the same category, wrapping round, so every page is linked from others.
     const peers = category.tools.filter((t) => soon || t.status !== "upcoming");
@@ -150,11 +162,11 @@ export async function writeToolPages(source, output, origin) {
     const related = [1, 2, 3, 4].map((step) => peers[(at + step) % peers.length]).filter((t, i, list) => t.id !== tool.id && list.indexOf(t) === i);
     const path = `/tools/${slug(tool.name)}`;
     await writeFile(resolve(output, `${path.slice(1)}.html`), render(tool, category, entry, related, shell, soon));
-    pages.push({ file: `${path.slice(1)}.html`, path, link: tool.name, soon, details: { heading: `How to use ${tool.name}`, lede: entry.intro, steps: entry.steps, questions: entry.faq }, parent: ["Tools", "/features"] });
+    pages.push({ file: `${path.slice(1)}.html`, path, link: tool.name, soon, summary: entry.awaits ? entry.released : entry.intro, details: { heading: `How to use ${tool.name}`, lede: entry.intro, steps: entry.steps, questions: entry.faq }, parent: ["Tools", "/features"] });
   }
   const notes = resolve(output, "llms.txt");
   const marker = /(<!-- tools:start -->)[\s\S]*?(<!-- tools:end -->)/;
-  const links = pages.filter((p) => !p.soon).map((p) => `- [${p.link}](${origin}${p.path}): ${p.details.lede}`).join("\n");
+  const links = pages.filter((p) => !p.soon).map((p) => `- [${p.link}](${origin}${p.path}): ${p.summary}`).join("\n");
   const current = await readFile(notes, "utf8");
   await writeFile(notes, marker.test(current) ? current.replace(marker, (_, start, end) => `${start}\n${links}\n${end}`) : `${current.trimEnd()}\n\n## Tools\n\n<!-- tools:start -->\n${links}\n<!-- tools:end -->\n`);
   return pages;

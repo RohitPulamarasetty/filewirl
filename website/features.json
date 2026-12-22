@@ -115,11 +115,11 @@
         {
           "id": "rotate",
           "name": "Rotate and flip",
-          "description": "Turn images or mirror them.",
+          "description": "Turn, mirror or straighten images.",
           "status": "source",
           "icon": "rotate",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-rotate\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#ef6327\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-rotate)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"8.8\" y=\"10\" width=\"6.4\" height=\"6.4\" rx=\"1.3\" fill=\"#fff\" stroke=\"none\" transform=\"rotate(-12 12 13.2)\" /> <path d=\"M17.6 10.4a6 6 0 0 0-10.9-1.6\" /> <path d=\"M17.8 6.6v3.9h-3.9\" /></g></svg>",
-          "short": "Turn images or mirror them.",
+          "short": "Turn, mirror or straighten images.",
           "inputs": [
             "jpeg",
             "png",
@@ -139,11 +139,11 @@
         {
           "id": "adjust",
           "name": "Adjust colours",
-          "description": "Change exposure, contrast and saturation.",
+          "description": "Change brightness, contrast, colour and warmth, or apply a ready-made style.",
           "status": "source",
           "icon": "adjust",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-adjust\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#d9468f\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-adjust)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"6\" /> <path d=\"M12 6a6 6 0 0 1 0 12Z\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M12 3.6v.6M12 19.8v.6M3.6 12h.6M19.8 12h.6\" stroke-opacity=\".55\" /></g></svg>",
-          "short": "Change exposure, contrast and saturation.",
+          "short": "Change brightness, contrast, colour and warmth, or apply a ready-made style.",
           "inputs": [
             "jpeg",
             "png",
@@ -187,11 +187,11 @@
         {
           "id": "watermark",
           "name": "Watermark images",
-          "description": "Add text or a logo to a batch.",
+          "description": "Add text or a logo to a batch, at any angle, once or repeated.",
           "status": "source",
           "icon": "watermark",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-watermark\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#7c4ff0\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-watermark)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 5s4.8 4.9 4.8 8.1a4.8 4.8 0 0 1-9.6 0C7.2 9.9 12 5 12 5Z\" fill=\"#fff\" fill-opacity=\".38\" /> <path d=\"M10.3 13.6a1.9 1.9 0 0 0 1.9 1.8\" /></g></svg>",
-          "short": "Add text or a logo to a batch.",
+          "short": "Add text or a logo to a batch, at any angle, once or repeated.",
           "inputs": [
             "jpeg",
             "png",
@@ -446,11 +446,11 @@
         {
           "id": "pdf-merge",
           "name": "Merge PDFs",
-          "description": "Combine PDFs into one document in any order.",
+          "description": "Combine PDFs into one document in any order, with blank pages between if you print two-sided.",
           "status": "source",
           "icon": "pdf-merge",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-merge\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#c2410c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-merge)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"5\" width=\"5.8\" height=\"7.4\" rx=\"1.1\" stroke-opacity=\".7\" /> <rect x=\"13.4\" y=\"5\" width=\"5.8\" height=\"7.4\" rx=\"1.1\" stroke-opacity=\".7\" /> <path d=\"M7.7 12.4v1.4a2 2 0 0 0 2 2H12m4.3-3.4v1.4a2 2 0 0 1-2 2H12m0 0v3.4m-1.6-1.6L12 19.4l1.6-1.6\" /></g></svg>",
-          "short": "Combine PDFs into one document in any order.",
+          "short": "Combine PDFs into one document in any order, with blank pages between if you print two-sided.",
           "inputs": [
             "pdf"
           ],
@@ -460,11 +460,11 @@
         {
           "id": "pdf-split",
           "name": "Split PDF",
-          "description": "Save every page, every few pages or chosen ranges as new PDFs.",
+          "description": "Save every page, every few pages, chosen ranges, chapters or parts under a size as new PDFs.",
           "status": "source",
           "icon": "pdf-split",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-split\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#be185d\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-split)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9\" y=\"4.6\" width=\"6\" height=\"7.4\" rx=\"1.1\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M12 12v1.6m0 0-4.2 2.4m4.2-2.4 4.2 2.4\" /> <rect x=\"4.6\" y=\"15.4\" width=\"4.6\" height=\"4\" rx=\".9\" stroke-opacity=\".75\" /> <rect x=\"14.8\" y=\"15.4\" width=\"4.6\" height=\"4\" rx=\".9\" stroke-opacity=\".75\" /></g></svg>",
-          "short": "Save every page, every few pages or chosen ranges as new PDFs.",
+          "short": "Save every page, every few pages, chosen ranges, chapters or parts under a size as new PDFs.",
           "inputs": [
             "pdf"
           ],
@@ -555,11 +555,11 @@
         {
           "id": "pdf-number",
           "name": "Add page numbers",
-          "description": "Number pages, like 3 or Page 3 of 12, in any corner.",
+          "description": "Number pages, like 3, Page 3 of 12 or a Bates number, in any corner.",
           "status": "source",
           "icon": "pdf-pages",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-number\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#e04f2c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-number)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"5.2\" width=\"6\" height=\"7.6\" rx=\"1.1\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"13\" y=\"5.2\" width=\"6\" height=\"7.6\" rx=\"1.1\" stroke-opacity=\".6\" /> <rect x=\"9\" y=\"13.6\" width=\"6\" height=\"5.4\" rx=\"1.1\" fill=\"#fff\" stroke=\"none\" /> <path d=\"M11.8 9h1.6\" stroke-opacity=\".9\" /></g></svg>",
-          "short": "Number pages, like 3 or Page 3 of 12, in any corner.",
+          "short": "Number pages, like 3, Page 3 of 12 or a Bates number, in any corner.",
           "inputs": [
             "pdf"
           ],
@@ -569,11 +569,11 @@
         {
           "id": "pdf-watermark",
           "name": "Watermark PDF",
-          "description": "Stamp text such as DRAFT or CONFIDENTIAL across pages.",
+          "description": "Stamp text such as DRAFT across pages, once or repeated all over.",
           "status": "source",
           "icon": "watermark",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-watermark\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#7c4ff0\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-watermark)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 5s4.8 4.9 4.8 8.1a4.8 4.8 0 0 1-9.6 0C7.2 9.9 12 5 12 5Z\" fill=\"#fff\" fill-opacity=\".38\" /> <path d=\"M10.3 13.6a1.9 1.9 0 0 0 1.9 1.8\" /></g></svg>",
-          "short": "Stamp text such as DRAFT or CONFIDENTIAL across pages.",
+          "short": "Stamp text such as DRAFT across pages, once or repeated all over.",
           "inputs": [
             "pdf"
           ],
@@ -998,11 +998,11 @@
         {
           "id": "data-format",
           "name": "Format or minify data",
-          "description": "Pretty-print or minify JSON, YAML, TOML and XML, checking that they're valid.",
+          "description": "Pretty-print or minify JSON, YAML, TOML and XML, and see where a file isn't valid.",
           "status": "source",
           "icon": "text",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-data-format\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#475569\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-data-format)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 7.2V5.8h12v1.4M12 5.8v12.4M9.6 18.2h4.8\" stroke-width=\"2\" /></g></svg>",
-          "short": "Pretty-print or minify JSON, YAML, TOML and XML, checking that they're valid.",
+          "short": "Pretty-print or minify JSON, YAML, TOML and XML, and see where a file isn't valid.",
           "inputs": [
             "json",
             "jsonl",
@@ -1197,11 +1197,11 @@
         {
           "id": "audio-split",
           "name": "Split audio",
-          "description": "Cut a recording into parts of equal length, in a new folder.",
+          "description": "Cut a recording by length, into equal parts or at points you choose.",
           "status": "source",
           "icon": "split",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-audio-split\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0d7f8c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-audio-split)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"4.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"12.8\" y=\"4.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".72\" stroke=\"none\" /> <rect x=\"4.8\" y=\"12.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".72\" stroke=\"none\" /> <rect x=\"12.8\" y=\"12.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".45\" stroke=\"none\" /></g></svg>",
-          "short": "Cut a recording into parts of equal length, in a new folder.",
+          "short": "Cut a recording by length, into equal parts or at points you choose.",
           "inputs": [
             "mp3",
             "m4a",
@@ -1270,11 +1270,11 @@
         {
           "id": "video-split",
           "name": "Split video",
-          "description": "Cut a video into parts of equal length, in a new folder.",
+          "description": "Cut a video by length, into equal parts or at points you choose.",
           "status": "source",
           "icon": "split",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-video-split\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0d7f8c\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-video-split)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"4.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"12.8\" y=\"4.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".72\" stroke=\"none\" /> <rect x=\"4.8\" y=\"12.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".72\" stroke=\"none\" /> <rect x=\"12.8\" y=\"12.8\" width=\"6.4\" height=\"6.4\" rx=\"1.4\" fill=\"#fff\" fill-opacity=\".45\" stroke=\"none\" /></g></svg>",
-          "short": "Cut a video into parts of equal length, in a new folder.",
+          "short": "Cut a video by length, into equal parts or at points you choose.",
           "inputs": [
             "mp4",
             "mov",
@@ -1555,11 +1555,11 @@
         {
           "id": "file-compare",
           "name": "Compare files",
-          "description": "See whether two files are identical, and what changed in text.",
+          "description": "See whether two files are identical, and what changed in text, documents or PDFs.",
           "status": "source",
           "icon": "compare",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-file-compare\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#0ea5e9\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-file-compare)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3.6\" y=\"5\" width=\"7.4\" height=\"14\" rx=\"1.8\" stroke-opacity=\".6\" /> <rect x=\"13\" y=\"5\" width=\"7.4\" height=\"14\" rx=\"1.8\" /> <path d=\"M5.8 9.4h3M5.8 12.2h3M15.2 9.4h3M15.2 12.2h3M15.2 15h1.6\" /></g></svg>",
-          "short": "See whether two files are identical, and what changed in text.",
+          "short": "See whether two files are identical, and what changed in text, documents or PDFs.",
           "inputs": [
             "any_regular_file"
           ],
@@ -1568,11 +1568,11 @@
         {
           "id": "batch-rename",
           "name": "Rename files",
-          "description": "Rename many files with a pattern and numbers, with a preview first.",
+          "description": "Rename many files with a pattern, numbers, dates and find and replace, with a preview first.",
           "status": "source",
           "icon": "rename",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-batch-rename\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#ca8a04\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-batch-rename)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"8.4\" width=\"14.4\" height=\"7.2\" rx=\"1.8\" stroke-opacity=\".6\" /> <path d=\"M7.6 12h4\" stroke-width=\"2\" /> <path d=\"M15 6.2v11.6M13.6 6.2h2.8M13.6 17.8h2.8\" /></g></svg>",
-          "short": "Rename many files with a pattern and numbers, with a preview first.",
+          "short": "Rename many files with a pattern, numbers, dates and find and replace, with a preview first.",
           "inputs": [
             "any_regular_file"
           ],
@@ -1823,14 +1823,14 @@
     {
       "id": "rotate",
       "title": "Rotate and flip",
-      "description": "Turn images or mirror them.",
+      "description": "Turn, mirror or straighten images.",
       "group": "Edit",
       "category": "images",
       "categories": [
         "images"
       ],
       "icon": "rotate",
-      "keywords": "rotation clockwise counterclockwise horizontal vertical",
+      "keywords": "rotation clockwise counterclockwise horizontal vertical straighten level tilt horizon angle flip mirror",
       "input_formats": [
         "jpeg",
         "png",
@@ -1853,14 +1853,14 @@
     {
       "id": "adjust",
       "title": "Adjust colours",
-      "description": "Change exposure, contrast and saturation.",
+      "description": "Change brightness, contrast, colour and warmth, or apply a ready-made style.",
       "group": "Edit",
       "category": "images",
       "categories": [
         "images"
       ],
       "icon": "adjust",
-      "keywords": "photo editor grayscale exposure contrast saturation colour color",
+      "keywords": "photo editor grayscale exposure contrast saturation colour color white balance warmth tint vibrance highlights shadows sepia black and white filter",
       "input_formats": [
         "jpeg",
         "png",
@@ -1913,14 +1913,14 @@
     {
       "id": "watermark",
       "title": "Watermark images",
-      "description": "Add text or a logo to a batch.",
+      "description": "Add text or a logo to a batch, at any angle, once or repeated.",
       "group": "Privacy",
       "category": "images",
       "categories": [
         "images"
       ],
       "icon": "watermark",
-      "keywords": "branding overlay text logo opacity",
+      "keywords": "branding overlay text logo opacity repeat tiled diagonal angle",
       "input_formats": [
         "jpeg",
         "png",
@@ -2222,14 +2222,14 @@
     {
       "id": "pdf-merge",
       "title": "Merge PDFs",
-      "description": "Combine PDFs into one document in any order.",
+      "description": "Combine PDFs into one document in any order, with blank pages between if you print two-sided.",
       "group": "PDF",
       "category": "pdf",
       "categories": [
         "pdf"
       ],
       "icon": "pdf-merge",
-      "keywords": "pdf merge combine join append documents",
+      "keywords": "pdf merge combine join append documents blank page double sided",
       "input_formats": [
         "pdf"
       ],
@@ -2241,14 +2241,14 @@
     {
       "id": "pdf-split",
       "title": "Split PDF",
-      "description": "Save every page, every few pages or chosen ranges as new PDFs.",
+      "description": "Save every page, every few pages, chosen ranges, chapters or parts under a size as new PDFs.",
       "group": "PDF",
       "category": "pdf",
       "categories": [
         "pdf"
       ],
       "icon": "pdf-split",
-      "keywords": "pdf split separate divide break pages ranges",
+      "keywords": "pdf split separate divide break pages ranges chapters size limit email",
       "input_formats": [
         "pdf"
       ],
@@ -2375,14 +2375,14 @@
     {
       "id": "pdf-number",
       "title": "Add page numbers",
-      "description": "Number pages, like 3 or Page 3 of 12, in any corner.",
+      "description": "Number pages, like 3, Page 3 of 12 or a Bates number, in any corner.",
       "group": "PDF",
       "category": "pdf",
       "categories": [
         "pdf"
       ],
       "icon": "pdf-pages",
-      "keywords": "pdf page numbers numbering paginate footer header bates count",
+      "keywords": "pdf page numbers numbering paginate footer header bates count stamp legal",
       "input_formats": [
         "pdf"
       ],
@@ -2394,14 +2394,14 @@
     {
       "id": "pdf-watermark",
       "title": "Watermark PDF",
-      "description": "Stamp text such as DRAFT or CONFIDENTIAL across pages.",
+      "description": "Stamp text such as DRAFT across pages, once or repeated all over.",
       "group": "PDF",
       "category": "pdf",
       "categories": [
         "pdf"
       ],
       "icon": "watermark",
-      "keywords": "pdf watermark stamp draft confidential text overlay mark",
+      "keywords": "pdf watermark stamp draft confidential text overlay mark repeat tiled pattern",
       "input_formats": [
         "pdf"
       ],
@@ -2861,14 +2861,14 @@
     {
       "id": "data-format",
       "title": "Format or minify data",
-      "description": "Pretty-print or minify JSON, YAML, TOML and XML, checking that they're valid.",
+      "description": "Pretty-print or minify JSON, YAML, TOML and XML, and see where a file isn't valid.",
       "group": "Data",
       "category": "data",
       "categories": [
         "data"
       ],
       "icon": "text",
-      "keywords": "json yaml xml toml pretty print beautify minify format validate lint indent",
+      "keywords": "json yaml xml toml pretty print beautify minify format validate lint indent error line syntax check",
       "input_formats": [
         "json",
         "jsonl",
@@ -3125,14 +3125,14 @@
     {
       "id": "audio-split",
       "title": "Split audio",
-      "description": "Cut a recording into parts of equal length, in a new folder.",
+      "description": "Cut a recording by length, into equal parts or at points you choose.",
       "group": "Audio",
       "category": "audio",
       "categories": [
         "audio"
       ],
       "icon": "split",
-      "keywords": "split cut divide audio mp3 podcast recording into parts chunks segments minutes",
+      "keywords": "split cut divide audio mp3 podcast recording into parts chunks segments minutes points equal chapters",
       "input_formats": [
         "mp3",
         "m4a",
@@ -3196,7 +3196,7 @@
         "video"
       ],
       "icon": "video",
-      "keywords": "mp4 mov m4v webm mkv avi gif video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut crop rotate flip frame rate bitrate aspect ratio square vertical widescreen speed up slow down slow motion timelapse",
+      "keywords": "mp4 mov m4v webm mkv avi gif video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut crop rotate flip frame rate bitrate aspect ratio square vertical widescreen speed up slow down slow motion timelapse target size limit under mb email discord whatsapp",
       "input_formats": [
         "mp4",
         "mov",
@@ -3221,14 +3221,14 @@
     {
       "id": "video-split",
       "title": "Split video",
-      "description": "Cut a video into parts of equal length, in a new folder.",
+      "description": "Cut a video by length, into equal parts or at points you choose.",
       "group": "Video",
       "category": "video",
       "categories": [
         "video"
       ],
       "icon": "split",
-      "keywords": "split cut divide video into parts clips segments minutes story status",
+      "keywords": "split cut divide video into parts clips segments minutes story status points equal scenes",
       "input_formats": [
         "mp4",
         "mov",
@@ -3481,14 +3481,14 @@
     {
       "id": "file-compare",
       "title": "Compare files",
-      "description": "See whether two files are identical, and what changed in text.",
+      "description": "See whether two files are identical, and what changed in text, documents or PDFs.",
       "group": "Utilities",
       "category": "utilities",
       "categories": [
         "utilities"
       ],
       "icon": "compare",
-      "keywords": "compare diff difference identical same changed two files text",
+      "keywords": "compare diff difference identical same changed two files text side by side changes word docx pdf versions",
       "input_formats": [
         "any_regular_file"
       ],
@@ -3502,14 +3502,14 @@
     {
       "id": "batch-rename",
       "title": "Rename files",
-      "description": "Rename many files with a pattern and numbers, with a preview first.",
+      "description": "Rename many files with a pattern, numbers, dates and find and replace, with a preview first.",
       "group": "Utilities",
       "category": "utilities",
       "categories": [
         "utilities"
       ],
       "icon": "rename",
-      "keywords": "rename batch bulk names numbering sequence prefix suffix replace lowercase",
+      "keywords": "rename batch bulk names numbering sequence prefix suffix replace lowercase spaces dashes underscore sort date",
       "input_formats": [
         "any_regular_file"
       ],

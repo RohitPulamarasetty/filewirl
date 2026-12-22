@@ -31,17 +31,19 @@ Q: Is cropped content recoverable from the new file? No. The pixels outside the 
 Q: Can I crop several images at once? The same rectangle can be applied to a batch, which suits screenshots taken at one size.
 
 ## rotate
-Fix sideways phone photos and mirrored scans by turning or flipping them.
+Fix sideways phone photos, mirrored scans and tilted horizons by turning, flipping or straightening them.
+V: 1.0.0 | Fix sideways phone photos and mirrored scans by turning or flipping them.
 U: Turn portrait photos that open on their side | Mirror a picture taken with a front camera | Straighten a batch of scans fed in the wrong way round
-S: Choose images | Pick a quarter turn, a half turn or a horizontal or vertical flip | Save the copies
-L: Rotation is in 90 degree steps, not an arbitrary straightening angle | The result is re-encoded, so a JPEG is compressed again
+S: Choose images | Pick a quarter turn, a half turn, a flip or a small angle to straighten | Save the copies
+L: Straightening trims the corners a tilt would leave empty | The result is re-encoded, so a JPEG is compressed again
 Q: Why did my photo look rotated in one app but not another? Cameras often store the direction as a tag. Filewirl applies it to the pixels, so the copy looks the same everywhere.
 Q: Are the originals changed? No.
 
 ## adjust
-Correct exposure, contrast and colour strength, or make a picture black and white.
+Correct light, contrast, warmth and colour strength, or start from a ready-made look.
+V: 1.0.0 | Correct exposure, contrast and colour strength, or make a picture black and white.
 U: Brighten an underexposed indoor shot | Boost a washed-out scan | Turn a set of photos into matching greyscale
-S: Choose images | Move the exposure, contrast and saturation controls, or switch on greyscale | Check the preview | Save
+S: Choose images | Pick a look, or move the light and colour controls | Check the preview | Save
 L: Blown highlights and crushed shadows cannot be recovered | This is a global adjustment; it does not paint changes onto part of a picture
 Q: Can I apply one look to many files? Yes. The same values are applied to every image in the batch.
 Q: Is there a preview? Yes, the current picture is shown before you save.
@@ -56,8 +58,9 @@ Q: Will it fix motion blur? No. Sharpening helps mild softness only.
 
 ## watermark
 Put your name, a notice or a logo on a batch of pictures in the same place on each.
+V: 1.0.0 | Put your name, a notice or a logo on a batch of pictures in the same place on each.
 U: Sign photos before posting them | Mark drafts sent to a client | Add a logo to a product catalogue
-S: Choose images | Type the text or pick a logo file | Set size, opacity, corner and margin | Save the watermarked copies
+S: Choose images | Type the text or pick a logo file | Set size, opacity, angle and position, or repeat it across the picture | Save the watermarked copies
 L: A visible watermark discourages reuse but can be cropped or painted out | Very small pictures may not have room for long text
 Q: Can the logo be semi-transparent? Yes, opacity is adjustable.
 Q: Are unmarked originals kept? Yes. Only the new copies carry the mark.
