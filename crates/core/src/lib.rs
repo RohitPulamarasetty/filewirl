@@ -52,6 +52,8 @@ mod svg;
 mod tools;
 mod types;
 pub use tools::{CATEGORIES, ToolCapability, compatible_tools, tool_capabilities};
+mod turn;
+pub use turn::straightened;
 mod watermark;
 mod webp_lossy;
 pub mod wirl;

@@ -10,6 +10,7 @@ fn settings() -> ImageWatermark {
         anchor: Anchor::BottomRight,
         margin: 2,
         allow_upscale: false,
+        layout: Default::default(),
     }
 }
 fn request(base: &Path, overlay: &Path) -> Request {

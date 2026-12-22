@@ -426,6 +426,7 @@ pub fn convert(
         || options.image_watermark.is_some()
         || options.text_watermark.is_some()
         || !options.adjustments.is_neutral()
+        || options.straighten != 0
         || options
             .canvas
             .as_ref()
@@ -449,6 +450,13 @@ pub fn convert(
         img = img.crop_imm(crop.x, crop.y, crop.width, crop.height);
         cancel.check()?;
     }
+    // A later flip mirrors the angle, so turn the other way to match what is seen.
+    let seen = if options.flip_horizontal != options.flip_vertical {
+        -options.straighten
+    } else {
+        options.straighten
+    };
+    img = crate::turn::straighten(img, seen, cancel)?;
     if options.width.is_some() || options.height.is_some() || options.resize_percent.is_some() {
         let (w, h) = img.dimensions();
         let (nw, nh) = if let Some(percent) = options.resize_percent {

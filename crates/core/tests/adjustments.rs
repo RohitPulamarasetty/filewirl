@@ -154,3 +154,77 @@ fn invalid_adjustments_are_rejected_without_reading_or_writing_files() {
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 }
+
+#[test]
+fn straightening_trims_corners_and_follows_what_is_seen_after_a_flip() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("level.png");
+    // A light band across the middle, tilted by the straightening.
+    RgbaImage::from_fn(300, 200, |_, y| {
+        let v = if (95..105).contains(&y) { 250 } else { 40 };
+        Rgba([v, v, v, 255])
+    })
+    .save(&path)
+    .unwrap();
+    let slope = |flip_horizontal, flip_vertical, rotate| {
+        let done = convert(
+            &Request {
+                protocol: 1,
+                input: path.clone(),
+                to: Format::Png,
+                options: Options {
+                    straighten: 100,
+                    flip_horizontal,
+                    flip_vertical,
+                    rotate,
+                    ..Options::default()
+                },
+                output_dir: None,
+                watermark_input: None,
+            },
+            &Cancellation::default(),
+            &|_| {},
+        )
+        .unwrap();
+        let image = image::open(done.output).unwrap().into_rgba8();
+        let expected = filewirl_core::straightened(300, 200, 100);
+        if rotate == 0 {
+            assert_eq!(image.dimensions(), expected);
+        }
+        assert!(image.pixels().all(|p| p[3] == 255 && p[0] > 20));
+        // Where the band sits near two opposite edges.
+        let (w, h) = image.dimensions();
+        let centre = |fixed: u32, along_rows: bool| {
+            let line = if along_rows { h } else { w };
+            let lit: Vec<f32> = (0..line)
+                .filter(|&i| {
+                    let p = if along_rows {
+                        image.get_pixel(fixed, i)
+                    } else {
+                        image.get_pixel(i, fixed)
+                    };
+                    p[0] > 150
+                })
+                .map(|i| i as f32)
+                .collect();
+            lit.iter().sum::<f32>() / lit.len() as f32
+        };
+        if rotate == 0 {
+            (centre(w - 20, true) - centre(20, true)) / (w - 40) as f32
+        } else {
+            // A quarter turn clockwise: what ran right now runs down.
+            -(centre(h - 20, false) - centre(20, false)) / (h - 40) as f32
+        }
+    };
+    let clockwise = 10f32.to_radians().tan();
+    for (h, v, turn) in [
+        (false, false, 0),
+        (true, false, 0),
+        (false, true, 0),
+        (true, true, 0),
+        (false, false, 90),
+    ] {
+        let found = slope(h, v, turn);
+        assert!((found - clockwise).abs() < 0.02, "{h} {v} {turn}: {found}");
+    }
+}

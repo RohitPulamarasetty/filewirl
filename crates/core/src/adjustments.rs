@@ -26,6 +26,16 @@ pub(crate) fn apply(
         1. + settings.saturation as f32 / 100.
     };
     let contrast = 1. + settings.contrast as f32 / 100.;
+    let part = |v: i16| f32::from(v) / 100.;
+    let vibrance = if settings.grayscale {
+        0.
+    } else {
+        part(settings.vibrance)
+    };
+    let balance = balance(part(settings.temperature), part(settings.tint), weights);
+    let (highlights, shadows) = (part(settings.highlights), part(settings.shadows));
+    let sepia = f32::from(settings.sepia) / 100.;
+    let brown = toned([1., 0.83, 0.63].map(linear), weights);
     let mut rgba = image.into_rgba8();
     if settings.denoise > 0 {
         denoise(&mut rgba, settings.denoise, cancel)?;
@@ -42,14 +52,26 @@ pub(crate) fn apply(
             let channels: [f32; 3] = std::array::from_fn(|i| {
                 colour.map_or_else(|| linear(pixel[i] as f32 / 255.), |c| c.linear(i, pixel[i]))
                     * exposure
+                    * balance[i]
             });
-            let y = channels
-                .iter()
-                .zip(weights)
-                .map(|(v, w)| v * w)
-                .sum::<f32>();
+            let mut y = light(channels, weights);
+            let mut channels = channels;
+            if highlights != 0. || shadows != 0. {
+                let gain = tone_gain(y, highlights, shadows);
+                channels = channels.map(|v| v * gain);
+                y *= gain;
+            }
+            let mut saturation = saturation;
+            if vibrance != 0. {
+                let most = channels.iter().copied().fold(0f32, f32::max);
+                let least = channels.iter().copied().fold(f32::MAX, f32::min);
+                let strength = if most > 0. { 1. - least / most } else { 0. };
+                saturation *= 1. + vibrance * (1. - strength.clamp(0., 1.));
+            }
             for i in 0..3 {
-                let value = (y + (channels[i] - y) * saturation - 0.18) * contrast + 0.18;
+                let mut value = y + (channels[i] - y) * saturation;
+                value += (y * brown[i] - value) * sepia;
+                let value = (value - 0.18) * contrast + 0.18;
                 pixel[i] = colour.map_or_else(|| encoded(value), |c| c.encoded(i, value));
             }
         }
@@ -62,6 +84,39 @@ pub(crate) fn apply(
     } else {
         DynamicImage::ImageRgb8(DynamicImage::ImageRgba8(rgba).into_rgb8())
     })
+}
+
+fn light(rgb: [f32; 3], weights: [f32; 3]) -> f32 {
+    rgb.iter().zip(weights).map(|(v, w)| v * w).sum()
+}
+
+/// A colour scaled so that toning with it keeps the brightness.
+fn toned(rgb: [f32; 3], weights: [f32; 3]) -> [f32; 3] {
+    let y = light(rgb, weights);
+    rgb.map(|v| v / y)
+}
+
+/// Channel gains for white balance; a neutral grey keeps its brightness.
+fn balance(temperature: f32, tint: f32, weights: [f32; 3]) -> [f32; 3] {
+    toned(
+        [
+            2f32.powf(0.45 * temperature),
+            2f32.powf(-0.3 * tint),
+            2f32.powf(-0.6 * temperature),
+        ],
+        weights,
+    )
+}
+
+/// Up to 1½ stops for the dark parts and one stop for the light parts, fading
+/// out towards the middle. Steps in tone never reverse, and black stays black.
+fn tone_gain(y: f32, highlights: f32, shadows: f32) -> f32 {
+    let seen = y.clamp(0., 1.).powf(1. / 2.2);
+    let fade = |from: f32, to: f32| {
+        let t = ((seen - from) / (to - from)).clamp(0., 1.);
+        t * t * (3. - 2. * t)
+    };
+    2f32.powf(1.5 * shadows * (1. - fade(0., 0.6)) + highlights * fade(0.4, 1.))
 }
 
 /// Range-weighted 3×3 (or 5×5 for strong settings) average: similar
@@ -282,6 +337,83 @@ mod tests {
         assert_eq!(out.get_pixel(9, 0)[0], 255);
         let p = out.get_pixel(5, 0);
         assert!(p[0] == p[1] && p[1] == p[2], "greys stay neutral");
+    }
+
+    /// Neighbouring greys from black to white.
+    fn ramp() -> RgbaImage {
+        RgbaImage::from_fn(256, 1, |x, _| Rgba([x as u8, x as u8, x as u8, 255]))
+    }
+
+    #[test]
+    fn white_balance_moves_colour_and_keeps_brightness() {
+        let grey = RgbaImage::from_pixel(2, 2, Rgba([128, 128, 128, 255]));
+        let at = |temperature, tint| {
+            let settings = Adjustments {
+                temperature,
+                tint,
+                ..Default::default()
+            };
+            run(grey.clone(), settings).get_pixel(0, 0).0
+        };
+        let (warm, cool) = (at(60, 0), at(-60, 0));
+        assert!(warm[0] > 135 && warm[2] < 115, "{warm:?}");
+        assert!(cool[0] < 120 && cool[2] > 140, "{cool:?}");
+        let (pink, green) = (at(0, 60), at(0, -60));
+        assert!(pink[1] < pink[0] && pink[1] < pink[2], "{pink:?}");
+        assert!(green[1] > green[0] && green[1] > green[2], "{green:?}");
+        for colour in [warm, cool, pink, green] {
+            let rgb: [f32; 3] = std::array::from_fn(|i| linear(f32::from(colour[i]) / 255.));
+            let y = light(rgb, [0.2126, 0.7152, 0.0722]);
+            assert!((y - linear(128. / 255.)).abs() < 0.006, "{colour:?} {y}");
+        }
+    }
+
+    #[test]
+    fn highlights_and_shadows_act_on_their_own_end_without_reversing_tones() {
+        for (highlights, shadows) in [(0, 100), (0, -100), (100, 0), (-100, 0), (-100, 100)] {
+            let settings = Adjustments {
+                highlights,
+                shadows,
+                ..Default::default()
+            };
+            let out = run(ramp(), settings);
+            let v = |x: u32| i32::from(out.get_pixel(x, 0)[0]);
+            assert_eq!(v(0), 0);
+            for x in 1..256 {
+                assert!(v(x) >= v(x - 1), "{highlights}/{shadows} reverses at {x}");
+            }
+            assert_eq!((v(40) - 40).signum(), i32::from(shadows.signum()));
+            assert_eq!((v(215) - 215).signum(), i32::from(highlights.signum()));
+        }
+    }
+
+    #[test]
+    fn vibrance_lifts_dull_colours_more_than_strong_ones() {
+        let spread = |c: [u8; 4], vibrance| {
+            let settings = Adjustments {
+                vibrance,
+                ..Default::default()
+            };
+            let p = run(RgbaImage::from_pixel(1, 1, Rgba(c)), settings);
+            let p = p.get_pixel(0, 0);
+            i32::from(p[0]) - i32::from(p[2])
+        };
+        let (dull, strong) = ([140, 120, 110, 255], [200, 60, 20, 255]);
+        let gained = |c| f64::from(spread(c, 80)) / f64::from(spread(c, 0));
+        assert!(gained(dull) > 1.3 && gained(strong) < gained(dull) - 0.2);
+        assert!(spread(dull, -100) < spread(dull, 0));
+    }
+
+    #[test]
+    fn sepia_browns_a_picture_and_keeps_white_light() {
+        let settings = Adjustments {
+            sepia: 100,
+            ..Default::default()
+        };
+        let out = run(ramp(), settings);
+        let p = out.get_pixel(128, 0);
+        assert!(p[0] > p[1] && p[1] > p[2], "{p:?}");
+        assert!(out.get_pixel(255, 0)[1] > 240);
     }
 
     #[test]

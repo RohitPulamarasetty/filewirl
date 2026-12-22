@@ -1,7 +1,7 @@
 use crate::colour::{RgbTransfer, encoded, linear};
 use crate::{Cancellation, Error, MAX_DECODE_BYTES, TextWatermark};
 use ab_glyph::{Font, FontRef, Glyph, GlyphId, PxScale, point};
-use image::DynamicImage;
+use image::{DynamicImage, RgbaImage};
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/filewirl-sans.ttf");
 
 pub(crate) fn apply(
@@ -75,16 +75,10 @@ pub(crate) fn apply(
         bounds.ok_or_else(|| Error::InvalidOptions("Watermark has no visible glyphs.".into()))?;
     let width = (max_x - min_x).ceil() as u32;
     let height = (max_y - min_y).ceil() as u32;
-    let inset = settings.margin.checked_mul(2).ok_or(Error::TooLarge)?;
-    if width.saturating_add(inset) > image.width() || height.saturating_add(inset) > image.height()
-    {
-        return Err(Error::InvalidOptions(
-            "The watermark does not fit. Reduce its text size or margin.".into(),
-        ));
+    // The mark is drawn on its own first, so it can be turned and repeated.
+    if u64::from(width) * u64::from(height) * 12 > MAX_DECODE_BYTES {
+        return Err(Error::TooLarge);
     }
-    let (anchor_x, anchor_y) = settings.anchor.position();
-    let origin_x = settings.margin + (image.width() - inset - width) * anchor_x / 2;
-    let origin_y = settings.margin + (image.height() - inset - height) * anchor_y / 2;
     let mut foreground = settings.colour.map(|v| linear(v as f32 / 255.));
     if let Some(c) = colour {
         foreground = c.background(foreground);
@@ -92,32 +86,49 @@ pub(crate) fn apply(
     let opacity = f32::from(settings.opacity) / 100.;
     let alpha = image.color().has_alpha();
     let mut rgba = image.into_rgba8();
-    let mut mask = vec![0_u8; width as usize * height as usize];
+    let mut mask = RgbaImage::new(width, height);
     for glyph in glyphs {
         cancel.check()?;
         let b = glyph.px_bounds();
-        let left = (origin_x as f32 + b.min.x - min_x).round() as u32;
-        let top = (origin_y as f32 + b.min.y - min_y).round() as u32;
+        let left = (b.min.x - min_x).round() as u32;
+        let top = (b.min.y - min_y).round() as u32;
         glyph.draw(|x, y, coverage| {
-            let x = left + x;
-            let y = top + y;
-            if coverage <= 0. || x >= origin_x + width || y >= origin_y + height {
+            let (x, y) = (left + x, top + y);
+            if coverage <= 0. || x >= width || y >= height {
                 return;
             }
-            let index = (y - origin_y) as usize * width as usize + (x - origin_x) as usize;
             let coverage = (coverage.clamp(0., 1.) * 255.).round() as u8;
-            mask[index] = mask[index].max(coverage);
+            let p = mask.get_pixel_mut(x, y);
+            p[3] = p[3].max(coverage);
         });
     }
-    for y in 0..height {
+    let mask = crate::turn::turned(mask, -f64::from(settings.layout.angle), cancel)?;
+    let (width, height) = mask.dimensions();
+    let inset = settings.margin.checked_mul(2).ok_or(Error::TooLarge)?;
+    if settings.layout.repeat_gap.is_none()
+        && (width.saturating_add(inset) > rgba.width()
+            || height.saturating_add(inset) > rgba.height())
+    {
+        return Err(Error::InvalidOptions(
+            "The watermark does not fit. Reduce its text size or margin.".into(),
+        ));
+    }
+    let places = crate::turn::places(
+        rgba.dimensions(),
+        (width, height),
+        settings.anchor,
+        settings.margin,
+        settings.layout.repeat_gap,
+    );
+    for (left, top) in places {
         cancel.check()?;
-        for x in 0..width {
-            let coverage = mask[y as usize * width as usize + x as usize];
-            if coverage == 0 {
+        for (x, y, mark) in mask.enumerate_pixels().filter(|(_, _, p)| p[3] > 0) {
+            let (x, y) = (left + i64::from(x), top + i64::from(y));
+            if x < 0 || y < 0 || x >= i64::from(rgba.width()) || y >= i64::from(rgba.height()) {
                 continue;
             }
-            let p = rgba.get_pixel_mut(origin_x + x, origin_y + y);
-            let foreground_alpha = f32::from(coverage) / 255. * opacity;
+            let p = rgba.get_pixel_mut(x as u32, y as u32);
+            let foreground_alpha = f32::from(mark[3]) / 255. * opacity;
             let source_alpha = p[3] as f32 / 255.;
             let out_alpha = foreground_alpha + source_alpha * (1. - foreground_alpha);
             for channel in 0..3 {
