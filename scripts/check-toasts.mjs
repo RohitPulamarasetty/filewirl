@@ -71,6 +71,10 @@ for (const engine of engines) {
       await failed.waitFor({ timeout: 3000 });
       await page.waitForTimeout(6500);
       assert(await failed.isVisible(), `${where}: an error closed itself`);
+      // Something else going well does not hide an unread problem.
+      await page.getByRole("button", { name: "Copy", exact: true }).click();
+      await toast.waitFor({ timeout: 3000 });
+      assert(await failed.isVisible(), `${where}: a success replaced an unread error`);
       await failed.getByRole("button", { name: /^Dismiss/ }).click();
       await failed.waitFor({ state: "detached", timeout: 2000 });
       await context.close();

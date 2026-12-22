@@ -311,7 +311,7 @@
   @keyframes fade { from { opacity: 0; } }
   .mark { width: calc(40 * var(--u)); height: calc(40 * var(--u)); object-fit: contain; filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.3)); }
   p { margin: 0; max-width: 100%; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
-  .name { font-weight: 650; font-size: 12.5px; -webkit-line-clamp: 1; line-clamp: 1; }
+  .name { font-weight: 650; font-size: 12.5px; display: block; white-space: nowrap; text-overflow: ellipsis; }
   .detail, .problem { color: var(--muted); font-size: 11.5px; line-height: 1.3; -webkit-line-clamp: 2; line-clamp: 2; }
   .problem { color: var(--ink); }
   .small { padding: 5px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--seg); }

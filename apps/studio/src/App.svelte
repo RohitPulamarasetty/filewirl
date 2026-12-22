@@ -899,10 +899,10 @@
   async function clearTemporary() {
     try {
       const done = await invoke<{ items: number; bytes: number }>("temporary_clear");
-      if (done.items) notify("success", `Removed ${done.items} temporary ${done.items === 1 ? "item" : "items"}`, megabytes(done.bytes), "pref");
-      else notify("info", "There was nothing to remove", undefined, "pref");
+      if (done.items) notify("success", `Removed ${done.items} temporary ${done.items === 1 ? "item" : "items"}`, megabytes(done.bytes), "temporary");
+      else notify("info", "There was nothing to remove", undefined, "temporary");
     } catch (e) {
-      notify("error", "Temporary files could not be cleared", message(e), "pref");
+      notify("error", "Temporary files could not be cleared", message(e), "temporary");
     }
   }
   let diagnosticsText = $state("");
@@ -917,9 +917,9 @@
     });
     try {
       await navigator.clipboard.writeText(diagnosticsText);
-      notify("success", "Diagnostics copied", "It holds no file names or folders.", "pref");
+      notify("success", "Diagnostics copied", "It holds no file names or folders.", "diagnostics");
     } catch {
-      notify("info", "Select the text below to copy it", undefined, "pref");
+      notify("info", "Select the text below to copy it", undefined, "diagnostics");
     }
   }
   async function resetSettingsToDefaults() {

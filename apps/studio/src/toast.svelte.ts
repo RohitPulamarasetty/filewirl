@@ -17,7 +17,8 @@ export type Toast = {
 let next = 1;
 export const toasts = $state<{ items: Toast[] }>({ items: [] });
 
-/** At most this many are shown at once; the oldest make room for new ones. */
+/** At most this many are shown at once. The oldest that would close by itself makes
+    room first, so a new message never hides a problem nobody has read. */
 const LIMIT = 4;
 
 type Options = { progress?: Toast["progress"]; actions?: ToastAction[] };
@@ -40,7 +41,9 @@ function put(kind: ToastKind, title: string, body: string | undefined, key: stri
     return id;
   }
   const id = next++;
-  toasts.items = [...toasts.items, { id, kind, title, body, key, ...options }].slice(-LIMIT);
+  const items = [...toasts.items, { id, kind, title, body, key, ...options }];
+  while (items.length > LIMIT) items.splice(Math.max(0, items.slice(0, -1).findIndex((t) => lifetime(t) > 0)), 1);
+  toasts.items = items;
   return id;
 }
 
