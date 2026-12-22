@@ -687,6 +687,9 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn cancelling_stops_every_running_worker() {
+        // Shells start background jobs with SIGINT ignored, and children inherit
+        // that. The real engine installs its own handler; this stand-in can't.
+        unsafe { libc::signal(libc::SIGINT, libc::SIG_DFL) };
         let folder = tempfile::tempdir().unwrap();
         let engine = fake_engine(folder.path(), "exec sleep 30");
         let job = ActiveJob::default();
@@ -716,7 +719,11 @@ mod tests {
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
-                .status();
+                .spawn()
+                .map(|mut child| {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                });
             match probe {
                 Err(error) if error.raw_os_error() == Some(26) => {
                     std::thread::sleep(std::time::Duration::from_millis(10))
