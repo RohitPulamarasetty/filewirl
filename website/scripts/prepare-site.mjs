@@ -296,7 +296,7 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
     "    <!-- discovery:end -->",
     "",
   ].join("\n");
-  html = html.replace(/<link rel="icon" href="(?:\/)?assets\/filewirl-96\.png" type="image\/png" \/>/g, '<link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />');
+  html = html.replace(/<link rel="icon" href="(?:\/)?assets\/favicon-96\.png" type="image\/png" \/>/g, '<link rel="icon" href="/assets/favicon-96.png" sizes="96x96" type="image/png" />');
   html = html.replace(/<link rel="icon" href="(?:\/)?assets\/filewirl\.ico" sizes="any" \/>/g, '<link rel="icon" href="/favicon.ico" sizes="any" />');
   html = html.replace(/[ \t]*<\/head>/, block + "  </head>");
   await writeFile(resolve(output, file), html);

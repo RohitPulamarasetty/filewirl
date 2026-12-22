@@ -91,7 +91,7 @@ function render(page, shell, catalogue, capabilities) {
     <meta name="description" content="${escape(page.description)}" />
     <title>${escape(page.title)}</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
-    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="icon" href="assets/favicon-96.png" type="image/png" />
     <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>

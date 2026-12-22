@@ -97,7 +97,7 @@ try {
   }
 
   // Icons: present, and the PNGs are the size they claim.
-  for (const [name, size] of [["assets/filewirl-48.png", 48], ["assets/filewirl-96.png", 96], ["assets/filewirl-192.png", 192], ["assets/filewirl-512.png", 512], ["apple-touch-icon.png", 180]]) {
+  for (const [name, size] of [["assets/filewirl-48.png", 48], ["assets/filewirl-96.png", 96], ["assets/filewirl-192.png", 192], ["assets/filewirl-512.png", 512], ["apple-touch-icon.png", 180], ["assets/favicon-96.png", 96], ["assets/icon-192.png", 192], ["assets/icon-512.png", 512]]) {
     const bytes = await readFile(join(dist, name));
     if (bytes.readUInt32BE(16) !== size || bytes.readUInt32BE(20) !== size) bad(name, `is not ${size}x${size}`);
   }

@@ -33,7 +33,7 @@ function render(guide, guides, shell) {
     <meta name="description" content="${escape(guide.description)}" />
     <title>${escape(guide.title)}</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
-    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="icon" href="assets/favicon-96.png" type="image/png" />
     <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
