@@ -95,7 +95,14 @@ class Window:
         return call("POST", self.base + "/element", {"using": "css selector", "value": css})[ELEMENT]
 
     def click(self, css):
+        self.reveal(css)
         call("POST", f"{self.base}/element/{self.find(css)}/click", {})
+
+    def reveal(self, css):
+        """Scrolls a panel to its control, as a person would. WebKit's driver
+        counts a control hidden below the fold of a scrolling panel as on
+        screen, and then refuses to click it."""
+        self.js(f"document.querySelector({json.dumps(css)})?.scrollIntoView({{ block: 'center', inline: 'nearest' }})")
 
     def keys(self, *sequence):
         down = [{"type": "keyDown", "value": k} for k in sequence]
@@ -115,6 +122,7 @@ class Window:
         call("POST", self.base + "/actions", {"actions": [{"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"}, "actions": steps}]})
 
     def type_into(self, css, text):
+        self.reveal(css)
         element = self.find(css)
         call("POST", f"{self.base}/element/{element}/clear", {})
         call("POST", f"{self.base}/element/{element}/value", {"text": text})
@@ -491,7 +499,12 @@ def wirl_handoff():
                 if time.time() > end:
                     raise RuntimeError("the Wirl menu never appeared")
                 time.sleep(1)
-            window.keys("6")
+            try:
+                window.keys("6")
+            except Exception as problem:
+                # The menu can close on the press, before the release is sent.
+                if "no such window" not in str(problem):
+                    raise
             heading = "Opened files" if mixed else "PDF tools"
             end = time.time() + 45
             while not window.switch_to_window_with(heading):
