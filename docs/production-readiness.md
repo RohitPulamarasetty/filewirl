@@ -1,5 +1,7 @@
 # Production readiness and regression results
 
+> This is the 0.7.0 record. For 0.8.0 see [release readiness](upgrade/release-readiness.md).
+
 14 December 2026. Filewirl stays a **pre-release**. This page is the honest
 summary of whether it is ready to be called stable, built only from evidence
 named in the other documents.
@@ -11,7 +13,6 @@ Not ready for a stable (1.0) release. Reasons that need no code:
 1. Downloads are unsigned or ad-hoc signed; macOS and Windows warn on first run, and the owner has no budget for certificates (`docs/signing.md`).
 2. No physical Windows or Linux desktop has run the app; their results are GitHub runner results (`docs/platform-compatibility.md`).
 3. H.264, HEVC and AAC are not available in Filewirl's open engine on any platform, and their patent position has not had legal review (`docs/media-compatibility.md`).
-4. `filewirl.app` is not live; the install commands name the current host.
 
 Technical state is good enough to keep shipping pre-releases.
 
@@ -46,7 +47,7 @@ dependency ban in CI and was read in code, not captured on the wire.
 ## Open items that need the owner or an outside party
 
 - Code-signing and notarization credentials (paid for Apple; Windows via SignPath Foundation application).
-- DNS for `filewirl.app`; Google Analytics and Search Console values.
+- Google Analytics and Search Console values.
 - Hands-on tests on physical Windows and Linux computers, multiple monitors, high-DPI screens and file managers.
 - Legal review: codec patents, LGPL replaceability inside signed bundles, trademark.
 
