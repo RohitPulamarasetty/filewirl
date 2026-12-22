@@ -232,12 +232,10 @@ jobs:
           ARCHIVE="$DIR/Filewirl-$RELEASE-macos.app.tar.gz"
           # The release body and the update notes are the written release notes,
           # without their "not published" status line.
-          NOTES=docs/release-notes-$RELEASE.md; [[ -f "$NOTES" ]] || NOTES=docs/release-notes-${RELEASE%%-*}.md
-          [[ -f "$NOTES" ]] || { echo "::error::Write $NOTES first."; exit 1; }
-          grep -v '^> \*\*Status:\*\*' "$NOTES" > "$RUNNER_TEMP/notes.md"
-          if [[ "$UPDATES" != "true" ]]; then
-            printf '\nThis build cannot install updates itself; download new versions by hand.\n' >> "$RUNNER_TEMP/notes.md"
-          fi
+          # The signing sentence states what this build really is.
+          OPTS=(--notarized no); [[ "$NOTARIZED" == "true" ]] && OPTS=(--notarized yes)
+          [[ "$UPDATES" == "true" ]] || OPTS+=(--no-updates)
+          python3 scripts/release-notes.py "$RELEASE" "${OPTS[@]}" > "$RUNNER_TEMP/notes.md"
           if [[ "$NOTARIZED" != "true" ]]; then
             echo "::notice::The macOS build is not notarized."
           fi

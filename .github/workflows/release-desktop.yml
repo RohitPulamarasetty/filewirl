@@ -98,13 +98,24 @@ jobs:
         run: rm -f "$RUNNER_TEMP/update.key"
       - name: Write the combined feed and checksums
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE: ${{ inputs.release }}
           UPDATES: ${{ steps.update.outputs.enabled }}
         run: |
           M="$RUNNER_TEMP/mac"; D="$RUNNER_TEMP/desktop"; O="$RUNNER_TEMP/out"
           CORE="${RELEASE%%-*}"
-          NOTES=docs/release-notes-$RELEASE.md; [[ -f "$NOTES" ]] || NOTES=docs/release-notes-$CORE.md
-          grep -v '^> \*\*Status:\*\*' "$NOTES" > "$RUNNER_TEMP/release-body.md"; NOTES="$RUNNER_TEMP/release-body.md"
+          # What the macOS draft says about notarization was decided where it was
+          # checked, on macOS. The Windows installer is read here.
+          BODY=$(gh release view "v$RELEASE" --json body --jq .body)
+          case "$BODY" in
+            *"is not notarized by Apple"*) MAC=no ;;
+            *"notarized by Apple"*) MAC=yes ;;
+            *) echo "::error::The macOS draft does not say whether it is notarized."; exit 1 ;;
+          esac
+          OPTS=(); [[ "$UPDATES" == "true" ]] || OPTS+=(--no-updates)
+          NOTES="$RUNNER_TEMP/release-body.md"
+          python3 scripts/release-notes.py "$RELEASE" --notarized "$MAC" \
+            --windows-installer "$D/Filewirl.Studio_${CORE}_x64-setup.exe" "${OPTS[@]}" > "$NOTES"
           cp "$D/Filewirl.Studio_${CORE}_x64-setup.exe" "$D/Filewirl.Studio_${CORE}_amd64.AppImage" \
              "$D/Filewirl.Studio_${CORE}_amd64.deb" "$D/Filewirl.Studio-${CORE}-1.x86_64.rpm" "$O/"
           # The macOS draft already carries its DMG, update archive, signatures and the source offer.
@@ -141,7 +152,5 @@ jobs:
             gh release delete-asset "v$RELEASE" "$stale" --yes || true
           done
           gh release upload "v$RELEASE" "$RUNNER_TEMP"/out/* --clobber
-          NOTES=docs/release-notes-$RELEASE.md; [[ -f "$NOTES" ]] || NOTES=docs/release-notes-${RELEASE%%-*}.md
-          grep -v '^> \*\*Status:\*\*' "$NOTES" > "$RUNNER_TEMP/release-body.md"; NOTES="$RUNNER_TEMP/release-body.md"
-          gh release edit "v$RELEASE" --notes-file "$NOTES"
+          gh release edit "v$RELEASE" --notes-file "$RUNNER_TEMP/release-body.md"
           gh release view "v$RELEASE" --json assets --jq '.assets[] | "\(.name)  \(.size)"'

@@ -25,6 +25,7 @@ def load(name, file):
 version = load("version", "version.py")
 feed = load("make_update_feed", "make-update-feed.py")
 security = load("check_security_config", "check-security-config.py")
+notes = load("release_notes", "release-notes.py")
 
 
 class VersionTests(unittest.TestCase):
@@ -168,6 +169,45 @@ class InstallerTests(unittest.TestCase):
 
 
 PINNED = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
+
+
+class ReleaseNotesTests(unittest.TestCase):
+    """The notes say how the files are signed, read from the files themselves."""
+
+    def program(self, folder, signed):
+        import struct
+        data = bytearray(1024)
+        data[:2] = b"MZ"
+        struct.pack_into("<I", data, 0x3C, 128)
+        data[128:132] = b"PE\0\0"
+        struct.pack_into("<H", data, 152, 0x20B)
+        if signed:
+            struct.pack_into("<II", data, 152 + 112 + 32, 512, 256)
+        path = Path(folder) / f"setup-{signed}.exe"
+        path.write_bytes(data)
+        return path
+
+    def test_the_signature_block_is_read_from_the_installer(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertTrue(notes.has_signature(self.program(folder, True)))
+            self.assertFalse(notes.has_signature(self.program(folder, False)))
+
+    def test_every_combination_is_described_as_it_is(self):
+        text = "a\n> **Status:** not published.\n<!-- signing -->x<!-- /signing --> b\n"
+        for notarized in ("yes", "no"):
+            for signed in (True, False, None):
+                out = notes.render(text, notarized, signed)
+                self.assertNotIn("Status:", out)
+                self.assertNotIn("<!--", out)
+                self.assertEqual("not notarized by Apple" in out, notarized == "no")
+                self.assertEqual("installer is not signed" in out, signed is False)
+                self.assertEqual("installer is signed" in out, signed is True)
+        with self.assertRaises(SystemExit):
+            notes.render("no markers", "yes", True)
+
+    def test_the_next_release_has_the_markers(self):
+        version = (ROOT / "VERSION").read_text().strip()
+        notes.render((ROOT / f"docs/release-notes-{version}.md").read_text("utf-8"), "no", False)
 
 
 class SecurityConfigTests(unittest.TestCase):
