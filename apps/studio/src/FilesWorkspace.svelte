@@ -472,7 +472,9 @@
   });
   const changedCells = $derived(Object.keys(cellEdits).length);
   /** The edit belongs to the sheet on screen, so that is the sheet that gets saved. */
-  function cellEdited() { if (tablePreview && tablePreview.sheets.length > 1) sheetName = tablePreview.sheet; }
+  $effect(() => {
+    if (tool === "sheet-edit" && tablePreview && tablePreview.sheets.length > 1) sheetName = tablePreview.sheet;
+  });
   /** Another part of the table on screen, read the same way. */
   function loadTable(view: TableView) {
     const o: Record<string, unknown> = readsSettings.includes(tool) ? readOptions({}) : {};
@@ -1689,7 +1691,7 @@
                   </div>
                 {/if}
                 {#key tableKey}
-                  <SheetGrid first={tablePreview} load={loadTable} header={header && tool !== "sheet-merge"} editable={canEditCells} bind:edits={cellEdits} onedit={cellEdited} {busy} />
+                  <SheetGrid first={tablePreview} load={loadTable} header={header && tool !== "sheet-merge"} editable={canEditCells} bind:edits={cellEdits} {busy} />
                 {/key}
               {:else}
                 <p class="help">This table has no rows.</p>
@@ -1748,7 +1750,7 @@
             <Segmented label="Save as" bind:value={to} onchange={() => (toTouched = true)} options={targets.map((f) => ({ value: f, label: formatLabel(f) }))} />
           {/if}
           {#if (tool === "sheet-convert" || tool === "sheet-edit") && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1}
-            <div class="input-row"><span aria-hidden="true">Sheets</span><ChoiceSelect label="Sheets" bind:value={sheetName} onchange={() => (previewSheet = sheetName)} options={[{ value: "", label: tool === "sheet-edit" ? "Choose a sheet…" : `All sheets (${tablePreview?.sheets.length})` }, ...(tablePreview?.sheets ?? []).map((s) => ({ value: s, label: s }))]} /></div>
+            <div class="input-row"><span aria-hidden="true">Sheets</span><ChoiceSelect label="Sheets" bind:value={sheetName} onchange={() => (previewSheet = sheetName)} options={[...(tool === "sheet-edit" ? [] : [{ value: "", label: `All sheets (${tablePreview?.sheets.length})` }]), ...(tablePreview?.sheets ?? []).map((s) => ({ value: s, label: s }))]} /></div>
             {#if tool === "sheet-convert" && !sheetName && (to === "csv" || to === "tsv")}<p class="help">Each sheet is saved as its own file in a new folder.</p>{/if}
           {/if}
           {#if tool === "sheet-edit"}

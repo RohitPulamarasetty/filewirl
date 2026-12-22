@@ -78,3 +78,7 @@
 
 /* Settings scroll down only: labels wrap, so WebKitGTK's rounding never earns a sideways bar */
 .studio .tw :is(.tw-panel-body, .pdf-settings) { overflow-x: hidden; }
+
+/* Column names are read and compared, so they are the size of any other label */
+.studio .tw .edit-col > .check { font-size: var(--t-sm); font-weight: 550; color: var(--fw-ink); }
+.studio .tw .edit-col { min-height: 40px; align-items: center; }
