@@ -80,6 +80,21 @@ pub(crate) fn streams(header: &str) -> Streams {
     found
 }
 
+/// The first picture's size in a header summary, as the file stores it:
+/// `Video: hevc (Main) (hvc1 / 0x31637668), yuv420p(tv), 1920x1080 [SAR 1:1 …`.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn picture_size(header: &str) -> Option<(u32, u32)> {
+    let line = header
+        .lines()
+        .find(|l| l.contains("Video: ") && !l.contains("(attached pic)"))?;
+    line.split([' ', ',']).find_map(|word| {
+        let (w, h) = word.split_once('x')?;
+        // `0x31637668` is the codec's tag, not a size.
+        let (w, h) = (w.parse().ok()?, h.parse().ok()?);
+        (w > 0 && h > 0).then_some((w, h))
+    })
+}
+
 /// The turn a file's display matrix asks for, in degrees counter-clockwise, as
 /// FFmpeg reports it (`displaymatrix: rotation of -90.00 degrees` in older
 /// versions, `Display Matrix: rotation of -90.00 degrees` in newer ones).
@@ -534,6 +549,10 @@ pub(crate) fn bridge_with_system_decoder(
         return join_sound(engine, input, audio.as_ref(), cancel);
     }
     let mut reader = VideoReader::open(source, span).map_err(unavailable)?;
+    #[cfg(windows)]
+    if let Some(size) = picture_size(header) {
+        reader.trim_to(size);
+    }
     // JPEG pictures take up to about 0.4 bytes a pixel, and 4K video is long.
     let seconds = if span.single {
         0.1
@@ -1154,6 +1173,13 @@ pub(crate) fn cannot_open(input: &Path, codec: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_size_is_not_mistaken_for_a_codec_tag() {
+        let line = "  Stream #0:0[0x1](und): Video: hevc (hvc1 / 0x31637668), none(tv, bt709), 1920x1080, 12 kb/s, 25 fps";
+        assert_eq!(super::picture_size(line), Some((1920, 1080)));
+        assert_eq!(super::picture_size("  Stream #0:0: Audio: aac"), None);
+    }
 
     const HEADER: &str = "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'file:a.mov':
   Duration: 00:00:02.00, start: 0.000000, bitrate: 900 kb/s

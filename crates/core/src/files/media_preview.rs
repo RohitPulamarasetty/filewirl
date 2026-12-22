@@ -81,7 +81,7 @@ pub fn media_preview(
 
 /// One frame at `at` seconds, scaled to fit 640 × 360.
 fn still(path: &Path, at: f64, cancel: &Cancellation) -> Result<Option<String>, Error> {
-    let Some(mut command) = engine_command() else {
+    let Some(command) = engine_command() else {
         return Ok(None);
     };
     // Phone video is decoded by the system first, just the picture wanted.
@@ -90,8 +90,14 @@ fn still(path: &Path, at: f64, cancel: &Cancellation) -> Result<Option<String>, 
     if let Some(codec) = super::system_video::streams(&text).video
         && let Some(engine) = super::media_engine()
         && !super::media::engine_decoders(&engine).contains(&codec)
-        && super::system_video::system_decodes(&codec)
     {
+        // Without a system decoder, an FFmpeg the person installed makes the still.
+        if !super::system_video::system_decodes(&codec) {
+            return match super::system_video::system_ffmpeg().filter(|f| f.can_decode(&codec)) {
+                Some(ffmpeg) => picture(ffmpeg.command(), path, at, cancel),
+                None => Ok(None),
+            };
+        }
         let span = Span {
             start: Some(at),
             end: None,
@@ -104,6 +110,16 @@ fn still(path: &Path, at: f64, cancel: &Cancellation) -> Result<Option<String>, 
         }
     }
     let (path, at) = decoded.as_deref().map_or((path, at), |copy| (copy, 0.0));
+    picture(command, path, at, cancel)
+}
+
+/// Runs an FFmpeg-style program that saves the picture at `at` seconds.
+fn picture(
+    mut command: std::process::Command,
+    path: &Path,
+    at: f64,
+    cancel: &Cancellation,
+) -> Result<Option<String>, Error> {
     let output = tempfile::Builder::new()
         .prefix("filewirl-still-")
         .suffix(".jpg")

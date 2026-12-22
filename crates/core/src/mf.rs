@@ -22,15 +22,16 @@ use windows::Win32::Media::MediaFoundation::{
     MF_ACCESSMODE_READ, MF_FILE_ACCESSMODE, MF_FILE_FLAGS, MF_FILE_OPENMODE, MF_FILEFLAGS_NONE,
     MF_MT_AUDIO_BITS_PER_SAMPLE, MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND,
     MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE,
-    MF_MT_PIXEL_ASPECT_RATIO, MF_MT_SUBTYPE, MF_MT_VIDEO_NOMINAL_RANGE, MF_MT_YUV_MATRIX,
-    MF_OPENMODE_FAIL_IF_NOT_EXIST, MF_SOURCE_READER_ALL_STREAMS,
-    MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, MF_SOURCE_READER_FIRST_AUDIO_STREAM,
-    MF_SOURCE_READER_FIRST_VIDEO_STREAM, MF_SOURCE_READERF_ENDOFSTREAM, MF_VERSION,
-    MFAudioFormat_AAC, MFAudioFormat_PCM, MFMediaType_Audio, MFMediaType_Video, MFSTARTUP_FULL,
-    MFT_CATEGORY_AUDIO_DECODER, MFT_CATEGORY_VIDEO_DECODER, MFT_CATEGORY_VIDEO_ENCODER,
-    MFT_ENUM_FLAG_ASYNCMFT, MFT_ENUM_FLAG_FIELDOFUSE, MFT_ENUM_FLAG_HARDWARE,
-    MFT_ENUM_FLAG_LOCALMFT, MFT_ENUM_FLAG_SYNCMFT, MFT_REGISTER_TYPE_INFO, MFVideoFormat_H264,
-    MFVideoFormat_HEVC, MFVideoFormat_NV12, MFVideoFormat_P010, MFVideoFormat_YUY2,
+    MF_MT_MINIMUM_DISPLAY_APERTURE, MF_MT_PIXEL_ASPECT_RATIO, MF_MT_SUBTYPE,
+    MF_MT_VIDEO_NOMINAL_RANGE, MF_MT_YUV_MATRIX, MF_OPENMODE_FAIL_IF_NOT_EXIST,
+    MF_SOURCE_READER_ALL_STREAMS, MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING,
+    MF_SOURCE_READER_FIRST_AUDIO_STREAM, MF_SOURCE_READER_FIRST_VIDEO_STREAM,
+    MF_SOURCE_READERF_ENDOFSTREAM, MF_VERSION, MFAudioFormat_AAC, MFAudioFormat_PCM,
+    MFMediaType_Audio, MFMediaType_Video, MFSTARTUP_FULL, MFT_CATEGORY_AUDIO_DECODER,
+    MFT_CATEGORY_VIDEO_DECODER, MFT_CATEGORY_VIDEO_ENCODER, MFT_ENUM_FLAG_ASYNCMFT,
+    MFT_ENUM_FLAG_FIELDOFUSE, MFT_ENUM_FLAG_HARDWARE, MFT_ENUM_FLAG_LOCALMFT,
+    MFT_ENUM_FLAG_SYNCMFT, MFT_REGISTER_TYPE_INFO, MFVideoFormat_H264, MFVideoFormat_HEVC,
+    MFVideoFormat_NV12, MFVideoFormat_P010, MFVideoFormat_YUY2,
 };
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::{
@@ -326,6 +327,23 @@ fn subtype(layout: Layout) -> GUID {
     }
 }
 
+/// The part of a decoded picture meant to be seen, when the type names one that
+/// starts at the top left. Decoders hand over whole blocks: 1088 rows for 1080.
+fn shown(kind: &IMFMediaType, (width, height): (u32, u32)) -> Option<(u32, u32)> {
+    // An MFVideoArea: two 4-byte offsets, then the width and height.
+    let mut area = [0u8; 16];
+    // SAFETY: the buffer is as long as it says; the call only fills it.
+    unsafe { kind.GetBlob(&MF_MT_MINIMUM_DISPLAY_APERTURE, &mut area, None) }.ok()?;
+    let word = |at: usize| u32::from_le_bytes(area[at..at + 4].try_into().unwrap());
+    padded((width, height), (word(8), word(12))).filter(|_| word(0) == 0 && word(4) == 0)
+}
+
+/// `inner` when it is `outer` without a decoder's block padding.
+fn padded(outer: (u32, u32), inner: (u32, u32)) -> Option<(u32, u32)> {
+    let fits = |outer: u32, inner: u32| inner > 0 && inner <= outer && outer - inner < 64;
+    (fits(outer.0, inner.0) && fits(outer.1, inner.1)).then_some(inner)
+}
+
 /// The first video track, opened for decoding to uncompressed frames.
 pub(crate) struct VideoReader {
     reader: IMFSourceReader,
@@ -392,6 +410,12 @@ impl VideoReader {
                     .GetUINT64(&MF_MT_FRAME_SIZE)
                     .map_err(|_| "The video doesn't say how large it is.".to_string())?,
             );
+            let rows = height as usize;
+            let coded_width = width;
+            let native = reader.GetNativeMediaType(stream, 0).ok();
+            let (width, height) = shown(&current, (width, height))
+                .or_else(|| shown(native.as_ref()?, (width, height)))
+                .unwrap_or((width, height));
             let rate = current
                 .GetUINT64(&MF_MT_FRAME_RATE)
                 .map(pair)
@@ -407,7 +431,6 @@ impl VideoReader {
             if width == 0 || height == 0 || width > 16_384 || height > 16_384 {
                 return Err("The video's size isn't one Filewirl can handle.".into());
             }
-            let native = reader.GetNativeMediaType(stream, 0).ok();
             let told = |key: &GUID| {
                 [Some(&current), native.as_ref()]
                     .into_iter()
@@ -430,7 +453,7 @@ impl VideoReader {
                 .GetUINT32(&MF_MT_DEFAULT_STRIDE)
                 .map(|s| (s as i32).unsigned_abs() as usize)
                 .unwrap_or(0)
-                .max(layout.row(width));
+                .max(layout.row(coded_width));
             Ok(Self {
                 reader,
                 width,
@@ -442,9 +465,17 @@ impl VideoReader {
                 full_range,
                 span,
                 stride,
-                rows: height as usize,
+                rows,
                 _runtime: runtime,
             })
+        }
+    }
+
+    /// Leaves out block padding the decoder did not mention, going by the size
+    /// the file itself gives. Any other difference is not padding and is kept.
+    pub(crate) fn trim_to(&mut self, size: (u32, u32)) {
+        if let Some((width, height)) = padded((self.width, self.height), size) {
+            (self.width, self.height) = (width, height);
         }
     }
 
