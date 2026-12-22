@@ -66,5 +66,5 @@ dialog::backdrop { animation: m-fade var(--m-base) ease-out; }
 .studio .tool-action-bar { animation: m-fade var(--m-slow) var(--m-ease) 80ms backwards; }
 
 @media (prefers-reduced-motion: reduce) {
-  .studio *, .studio *::before, .studio *::after, dialog, dialog::backdrop, .sidebar, .toast { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+  .studio *, .studio *::before, .studio *::after, dialog, dialog::backdrop, .sidebar, .toast { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
 }

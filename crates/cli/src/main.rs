@@ -1320,7 +1320,6 @@ struct InspectRequest {
 }
 
 #[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
 struct TablePreviewRequest {
     protocol: u8,
     #[allow(dead_code)]
@@ -1328,11 +1327,11 @@ struct TablePreviewRequest {
     path: std::path::PathBuf,
     #[serde(default)]
     options: filewirl_core::files::FileToolOptions,
-    max_rows: usize,
-    max_columns: usize,
+    #[serde(flatten)]
+    view: filewirl_core::files::TableView,
 }
 
-/// The first rows of a table as the chosen settings would read it.
+/// Part of a table as the chosen settings would read it.
 fn table_preview_worker(bytes: &[u8]) -> ExitCode {
     let request: TablePreviewRequest = match serde_json::from_slice(bytes) {
         Ok(v) => v,
@@ -1341,15 +1340,10 @@ fn table_preview_worker(bytes: &[u8]) -> ExitCode {
     if request.protocol != 1 {
         return fail("protocol_version", "Unsupported worker protocol version.");
     }
-    if request.max_rows > 500 || request.max_columns > 100 {
+    if request.view.max_rows > 500 || request.view.max_columns > 100 {
         return fail("invalid_request", "That preview window is too large.");
     }
-    match filewirl_core::files::table_preview(
-        &request.path,
-        &request.options,
-        request.max_rows,
-        request.max_columns,
-    ) {
+    match filewirl_core::files::table_preview(&request.path, &request.options, &request.view) {
         Ok(preview) => {
             emit(&json!({"protocol":1,"event":"completed","result":preview}));
             ExitCode::SUCCESS

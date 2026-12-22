@@ -15,7 +15,7 @@ export type Item = Box & (
   | { kind: "table"; rows: string[][]; size: number; color: string }
   | { kind: "placeholder"; label: string }
 );
-export type Slide = { background: string; picture: string; items: Item[] };
+export type Slide = { background: string; picture: string; items: Item[]; /** Speaker notes, as plain text. */ notes: string; hidden: boolean };
 export type Deck = { ratio: number; slides: Slide[]; total: number };
 
 const MAX_SLIDES = 60;
@@ -283,7 +283,12 @@ export async function readSlides(bytes: ArrayBuffer): Promise<Deck> {
       const tree = kid(owner?.root, "cSld", "spTree");
       if (owner && tree) await walk(owner, tree, same, decoration);
     }
-    slides.push({ background: background || theme.lt1 || "#ffffff", picture: backdrop, items });
+    const noteSheet = await part(zip, related(slide, "notesSlide"), cache);
+    const notes = kids(kid(noteSheet?.root, "cSld", "spTree"), "sp")
+      .filter((shape) => attr(placeholder(shape), "type") === "body")
+      .flatMap((shape) => kids(kid(shape, "txBody"), "p").map((line) => line.textContent ?? ""))
+      .join("\n").trim();
+    slides.push({ background: background || theme.lt1 || "#ffffff", picture: backdrop, items, notes, hidden: attr(slide.root, "show") === "0" });
   }
   return { ratio: width / height, slides, total: order.length };
 }

@@ -220,7 +220,7 @@
       {/if}
     </div>
   {:else}
-    {#if still}<div class="stage video"><img src={`data:image/jpeg;base64,${still}`} alt={`Frame of ${name} at ${clockTime(round(position))}`} />{@render over()}</div>{/if}
+    {#if still}<div class="stage video"><img draggable="false" src={`data:image/jpeg;base64,${still}`} alt={`Frame of ${name} at ${clockTime(round(position))}`} />{@render over()}</div>{/if}
     <p class="help" role="status">
       {#if !video}This window can’t play this audio format. You can still process it.
       {:else if still}This window can’t play this format, so you’re seeing still frames made by Filewirl’s media engine.
@@ -307,7 +307,7 @@
 <style>
   .media-preview { display: flex; flex-direction: column; gap: 12px; min-width: 0; height: 100%; min-height: 0; }
   img { display: block; width: 100%; flex: 1 1 220px; min-height: 160px; max-height: none; object-fit: contain; background: #0b0e17; border-radius: var(--r-lg, 14px); }
-  .stage.video { position: relative; flex: 1 1 260px; min-height: 200px; border-radius: var(--r-lg, 14px); overflow: hidden; background: #0b0e17; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), var(--elev-2); }
+  .stage.video { user-select: none; position: relative; flex: 1 1 260px; min-height: 200px; border-radius: var(--r-lg, 14px); overflow: hidden; background: #0b0e17; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), var(--elev-2); }
   .stage video { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; cursor: pointer; }
   .stage.video > img { position: absolute; inset: 0; height: 100%; min-height: 0; border-radius: 0; }
   /* Covers exactly the letterboxed picture. */

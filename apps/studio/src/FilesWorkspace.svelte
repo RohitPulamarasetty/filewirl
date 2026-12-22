@@ -26,6 +26,8 @@
   import { onMount, tick, untrack } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
   import MediaPreview from "./MediaPreview.svelte";
+  import SheetGrid from "./SheetGrid.svelte";
+  import { type TablePreview, type TableView } from "./sheetGrid";
   import TextPreview from "./TextPreview.svelte";
   import DocumentPreview from "./DocumentPreview.svelte";
   import CropFrame, { type Edges } from "./CropFrame.svelte";
@@ -155,7 +157,6 @@
   let edTrim = $state(false);
   let edDedupe = $state(false);
   let edDropEmpty = $state(false);
-  type TablePreview = { sheets: string[]; sheet: string; rows: string[][]; total_rows: number; total_columns: number; delimiter: string | null; notices: string[] };
   let tablePreview = $state<TablePreview | null>(null);
   let tablePreviewError = $state("");
   let previewFileId = $state("");
@@ -434,32 +435,27 @@
   });
   /** Column names for the editor, from the first previewed row. */
   const editColumns = $derived.by(() => {
-    const first = tablePreview?.rows[0] ?? [];
+    const first = (tablePreview?.rows[0] ?? []).slice(0, 20);
     return first.map((v, i) => (header && v.trim() ? v : `Column ${i + 1}`));
   });
   // A different table or sheet starts with every column kept.
   // Values typed into the table, keyed "row:column" (both counted from 1). They belong to one file and sheet.
   let cellEdits = $state<Record<string, string>>({});
-  let editingCell = $state("");
   const canEditCells = $derived(tool === "sheet-edit" && files.length === 1);
   const tableKey = $derived(`${previewFile?.id ?? ""}|${tablePreview?.sheet ?? ""}`);
   $effect(() => {
     void tableKey;
     cellEdits = {};
-    editingCell = "";
   });
   const changedCells = $derived(Object.keys(cellEdits).length);
-  function commitCell(key: string, original: string, value: string) {
-    if (editingCell !== key) return;
-    editingCell = "";
-    if (value === original) delete cellEdits[key];
-    else {
-      cellEdits[key] = value;
-      // The edit belongs to the sheet on screen, so that is the sheet that gets saved.
-      if (tablePreview && tablePreview.sheets.length > 1) sheetName = tablePreview.sheet;
-    }
+  /** The edit belongs to the sheet on screen, so that is the sheet that gets saved. */
+  function cellEdited() { if (tablePreview && tablePreview.sheets.length > 1) sheetName = tablePreview.sheet; }
+  /** Another part of the table on screen, read the same way. */
+  function loadTable(view: TableView) {
+    const o: Record<string, unknown> = readsSettings.includes(tool) ? readOptions({}) : {};
+    if (previewSheet) o.sheet = previewSheet;
+    return invoke<TablePreview>("preview_table", { id: previewFile!.id, options: o, view });
   }
-  const focusInput = (node: HTMLInputElement) => { node.focus(); node.select(); };
   $effect(() => {
     void [previewFileId, tablePreview?.sheet, header];
     hiddenCols = [];
@@ -1059,7 +1055,6 @@
     kind: f.report.format.toUpperCase(),
     meta: `${f.report.format.toUpperCase()} · ${formatBytes(f.report.bytes)}${f.report.items.length ? ` · ${plural(f.report.items.length, "item")}` : ""}`,
   })));
-  const columnLetter = (n: number): string => (n >= 26 ? columnLetter(Math.floor(n / 26) - 1) : "") + String.fromCharCode(65 + (n % 26));
   async function removeMany(ids: string[]) { for (const id of ids) await remove(id); }
   function moveTo(id: string, to: number) {
     const from = files.findIndex((f) => f.id === id);
@@ -1600,40 +1595,17 @@
                   {/each}
                 </div>
               {/if}
-              <p class="help">{plural(tablePreview.total_rows, "row")} × {plural(tablePreview.total_columns, "column")}{tablePreview.delimiter ? ` · split by ${({ ",": "commas", ";": "semicolons", "|": "pipes", tab: "tabs", "\t": "tabs" } as Record<string, string>)[tablePreview.delimiter] ?? tablePreview.delimiter}` : ""}{tablePreview.total_rows > tablePreview.rows.length || tablePreview.total_columns > (tablePreview.rows[0]?.length ?? 0) ? ` · first ${tablePreview.rows.length} rows shown` : ""}</p>
+              <p class="help">{plural(tablePreview.total_rows, "row")} × {plural(tablePreview.total_columns, "column")}{tablePreview.delimiter ? ` · split by ${({ ",": "commas", ";": "semicolons", "|": "pipes", tab: "tabs", "\t": "tabs" } as Record<string, string>)[tablePreview.delimiter] ?? tablePreview.delimiter}` : ""}</p>
               {#if tablePreview.rows.length}
-                {#if canEditCells}
+                {#if canEditCells && changedCells}
                   <div class="cell-bar">
-                    <span role="status">{changedCells ? `${plural(changedCells, "cell")} changed` : "Click a cell to change its value."}</span>
-                    {#if changedCells}<button type="button" class="text-link" onclick={() => (cellEdits = {})} disabled={busy}>Undo changes</button>{/if}
-                    {#if tablePreview.total_rows > tablePreview.rows.length}<span class="cell-note">Rows below the ones shown are saved unchanged.</span>{/if}
+                    <span role="status">{plural(changedCells, "cell")} changed</span>
+                    <button type="button" class="text-link" onclick={() => (cellEdits = {})} disabled={busy}>Undo changes</button>
                   </div>
                 {/if}
-                <!-- A scrollable table must be reachable by keyboard so it can be scrolled without a mouse. -->
-                <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-                <div class="table-scroll" role="region" aria-label="First rows of the table" tabindex="0">
-                  <table class="grid" class:editable={canEditCells}>
-                    <thead aria-hidden="true"><tr><th class="corner"></th>{#each tablePreview.rows[0] as _, c}<th class="letter">{columnLetter(c)}</th>{/each}</tr></thead>
-                    <tbody>
-                      {#each tablePreview.rows as row, r}
-                        <tr><td class="rowno" aria-hidden="true">{r + 1}</td>{#each row as original, c}
-                          {@const key = `${r + 1}:${c + 1}`}
-                          {@const cell = canEditCells && key in cellEdits ? cellEdits[key] : original}
-                          <svelte:element this={r === 0 && header && tool !== "sheet-merge" ? "th" : "td"} scope={r === 0 && header ? "col" : undefined} class:num={r > 0 && /^-?[\d.,]+%?$/.test(cell.trim()) && cell.trim() !== ""} class:changed={canEditCells && key in cellEdits}>
-                            {#if !canEditCells}{cell}
-                            {:else if editingCell === key}
-                              <input class="cell-input" aria-label={`Row ${r + 1}, column ${columnLetter(c)}`} value={cell} use:focusInput
-                                onblur={(e) => commitCell(key, original, e.currentTarget.value)}
-                                onkeydown={(e) => { if (e.key === "Enter") commitCell(key, original, e.currentTarget.value); else if (e.key === "Escape") { e.stopPropagation(); editingCell = ""; } }} />
-                            {:else}
-                              <button type="button" class="cell-button" disabled={busy} onclick={() => (editingCell = key)} aria-label={`Row ${r + 1}, column ${columnLetter(c)}: ${cell || "empty"}. Edit`}>{cell}</button>
-                            {/if}
-                          </svelte:element>
-                        {/each}</tr>
-                      {/each}
-                    </tbody>
-                  </table>
-                </div>
+                {#key tableKey}
+                  <SheetGrid first={tablePreview} load={loadTable} header={header && tool !== "sheet-merge"} editable={canEditCells} bind:edits={cellEdits} onedit={cellEdited} {busy} />
+                {/key}
               {:else}
                 <p class="help">This table has no rows.</p>
               {/if}
@@ -2106,6 +2078,8 @@
 <p class="pdf-status sr-only" role="status" aria-live="polite">{status}</p>
 
 <style>
+  .edit-group { gap: 6px; }
+  .edit-col { margin: 0; min-height: 32px; }
   .cut-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
   .cut-add button { min-height: 36px; padding: 0 14px; border: 1px solid var(--card-border, var(--hairline)); border-radius: var(--r-md, 10px); background: var(--fw-panel); color: var(--fw-ink); font: inherit; font-size: var(--t-sm, 13px); font-weight: 600; cursor: pointer; }
   .cut-add button:hover:not(:disabled) { background: var(--hover); }

@@ -279,16 +279,19 @@ pub fn inspect_file(
     )
 }
 
-/// The first rows of a table, read in the worker with the chosen settings.
+/// Part of a table, read in the worker with the chosen settings.
 pub fn table_preview(
     input: &Path,
     options: &filewirl_core::files::FileToolOptions,
+    view: &filewirl_core::files::TableView,
     job: &ActiveJob,
 ) -> Result<filewirl_core::files::TablePreview, String> {
     execute(
         &serde_json::json!({
-            "protocol": 1, "operation": "table_preview", "path": input,
-            "options": options, "max_rows": 25, "max_columns": 20,
+            "protocol": 1, "operation": "table_preview", "path": input, "options": options,
+            "first_row": view.first_row, "max_rows": view.max_rows,
+            "max_columns": view.max_columns, "find": view.find,
+            "column": view.column, "header": view.header,
         }),
         job,
         |_, _, _| {},

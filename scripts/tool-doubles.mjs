@@ -229,10 +229,18 @@ export function toolDoubles() {
       if (command === "clear_documents") { window.__docList = []; return null; }
       if (command === "choose_documents") return choose(chosen(tool(), args.extensions));
       if (command === "choose_document_folder") return choose(chosen(tool(), args.extensions));
-      if (command === "document_pages") return { total: 3, pages: [1, 2].map((page) => ({ page, width: 595, height: 842, picture: sheetOfPaper(page) })) };
+      if (command === "document_pages") return { total: 3, pages: [1, 2, 3].slice((args.from ?? 1) - 1, (args.from ?? 1) + 1).map((page) => ({ page, width: 595, height: 842, picture: sheetOfPaper(page) })) };
       if (command === "preview_bytes") throw "This preview needs the desktop app.";
       if (command === "preview_text") return { text: '{\n  "region": "North",\n  "revenue": 48210,\n  "channels": ["retail", "online", "partners"],\n  "note": "A long line that shows how the preview treats text that is wider than the panel it sits in"\n}', truncated: true };
-      if (command === "preview_table") return { sheets: ["Sales", "Targets"], sheet: "Sales", rows: [["Region", "Channel", "Revenue", "Target", "Owner", "Updated", "Notes", "Status"], ...Array.from({ length: 8 }, (_, i) => ["North", "Retail", `${48210 + i}`, "50000", "A. Rao", "2026-05-02", "Carried over", "Open"])], total_rows: 1204, total_columns: 8, delimiter: null, notices: [] };
+      if (command === "preview_table") {
+        const { sheet = "Sales" } = args.options ?? {}, view = args.view ?? { first_row: 0, max_rows: 200, max_columns: 100 };
+        (native.views ??= []).push(view);
+        const all = [["Region", "Channel", "Revenue", "Target", "Owner", "Updated", "Notes", "Status"], ...Array.from({ length: 1203 }, (_, i) => [["North", "South", "East"][i % 3], "Retail", `${48210 + i}`, "50000", "A. Rao", "2026-05-02", "Carried over", i === 900 ? "Overdue" : "Open"])];
+        const find = view.find?.toLowerCase(), matches = find ? all.flatMap((row, r) => row.flatMap((v, c) => (v.toLowerCase().includes(find) ? [[r, c]] : []))) : [];
+        const values = view.column === undefined ? [] : all.slice(view.header ? 1 : 0).map((row) => row[view.column]), numbers = values.map(Number).filter(Number.isFinite);
+        const column = view.column === undefined ? null : { index: view.column, filled: values.length, empty: 0, distinct: new Set(values).size, numbers: numbers.length, sum: numbers.reduce((a, b) => a + b, 0), least: numbers.length ? Math.min(...numbers) : null, greatest: numbers.length ? Math.max(...numbers) : null };
+        return { sheets: ["Sales", "Targets"], sheet, first_row: view.first_row, rows: all.slice(view.first_row, view.first_row + view.max_rows).map((row) => row.slice(0, view.max_columns)), total_rows: all.length, total_columns: 8, delimiter: null, notices: [], matches: matches.slice(0, 2000), match_count: matches.length, column };
+      }
       if (command === "media_preview") return { seconds: 92.5, details: [["Duration", "01:32"], ["Picture", "1920 × 1080"]], frame: scene(640, 360).split(",")[1], peaks: Array.from({ length: 200 }, (_, i) => 30 + ((i * 37) % 220)) };
       if (command === "run_file_tool") {
         if (!args.options.preview) native.ran = JSON.parse(JSON.stringify(args));

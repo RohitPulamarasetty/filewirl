@@ -137,7 +137,7 @@ try {
     assert.equal(await margin("Bottom").inputValue(), "11");
     await shot("crop-frame");
     await panel.getByRole("button", { name: "Trim white edges" }).click();
-    await page.getByText("White edges measured on the 2 pages shown.").first().waitFor();
+    await page.getByText("White edges measured on the 3 pages shown.").first().waitFor();
     assert(Number(await margin("Left").inputValue()) > 5);
     await shot("crop-white");
 

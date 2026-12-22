@@ -342,7 +342,13 @@ pub(super) async fn preview_table(
     state: State<'_, Workspace>,
     id: String,
     options: FileToolOptions,
+    view: Option<filewirl_core::files::TableView>,
 ) -> Result<filewirl_core::files::TablePreview, String> {
+    let view = view.unwrap_or(filewirl_core::files::TableView {
+        max_rows: 200,
+        max_columns: 100,
+        ..Default::default()
+    });
     let path = {
         let inner = state.inner.lock().unwrap();
         inner
@@ -353,7 +359,7 @@ pub(super) async fn preview_table(
             .ok_or("This file selection expired. Choose the files again.")?
     };
     tauri::async_runtime::spawn_blocking(move || {
-        runner::table_preview(&path, &options, &ActiveJob::default())
+        runner::table_preview(&path, &options, &view, &ActiveJob::default())
     })
     .await
     .map_err(|_| "The preview ended unexpectedly.".to_owned())?
