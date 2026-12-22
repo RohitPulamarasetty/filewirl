@@ -3125,6 +3125,7 @@ pub fn start() {
             inspect_image_metadata,
             cancel_job,
             reveal_result,
+            files::reveal_chosen,
             license_text,
             history_list,
             history_record,

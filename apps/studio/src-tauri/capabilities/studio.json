@@ -59,6 +59,7 @@
     "allow-inspect-image-metadata",
     "allow-cancel-job",
     "allow-reveal-result",
+    "allow-reveal-chosen",
     "allow-license-text",
     "allow-history-list",
     "allow-history-record",

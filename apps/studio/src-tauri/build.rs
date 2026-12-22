@@ -79,6 +79,7 @@ fn main() {
             "inspect_image_metadata",
             "cancel_job",
             "reveal_result",
+            "reveal_chosen",
             "license_text",
             "history_list",
             "history_record",

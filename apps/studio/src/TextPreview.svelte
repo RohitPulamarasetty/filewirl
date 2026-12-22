@@ -2,18 +2,21 @@
   import { explain } from "./errors";
   import { invoke } from "@tauri-apps/api/core";
   import { formatBytes } from "./pdfPages";
+  import { languageOf, pieces, type Piece } from "./syntax";
 
   /** The start of a text file, read locally and never changed. */
   let { id, name, prose = false }: { id: string; name: string; prose?: boolean } = $props();
 
-  let shown = $state<{ text: string; truncated: boolean } | null>(null);
+  type Check = { valid: boolean; problem: { message: string; line: number; column: number } | null };
+  type Read = { text: string; truncated: boolean; check?: Check };
+  let shown = $state<Read | null>(null);
   let problem = $state("");
   let copied = $state(false);
   $effect(() => {
     const wanted = id;
     shown = null;
     problem = "";
-    void invoke<{ text: string; truncated: boolean }>("preview_text", { id: wanted })
+    void invoke<Read>("preview_text", { id: wanted })
       .then((r) => { if (wanted === id) shown = r; })
       .catch((e) => { if (wanted === id) problem = explain(e); });
   });
@@ -57,7 +60,7 @@
   function step(by: number) { current = active + by; }
   /** The line's coloured pieces, cut again wherever a search match starts or ends. */
   function marked(line: string, n: number): (Piece & { hit: number })[] {
-    const parts = isJson ? pieces(line) : [{ t: line, c: "" }];
+    const parts = pieces(line, prose ? "" : languageOf(kind));
     const hits = matches.flatMap(([l, at], i) => (l === n ? [{ from: at, to: at + query.length, i }] : []));
     if (!hits.length) return parts.map((p) => ({ ...p, hit: -1 }));
     const out: (Piece & { hit: number })[] = [];
@@ -77,30 +80,19 @@
     }
     return out;
   }
-  /** Only a whole file can be called valid; a partial preview says so instead. */
+  const kinds: Record<string, string> = { json: "JSON", jsonl: "JSON Lines", ndjson: "JSON Lines", yaml: "YAML", yml: "YAML", toml: "TOML", xml: "XML" };
+  /** The engine reads the whole file, so this holds even when only the start is shown. */
   const verdict = $derived.by(() => {
-    if (!shown || !isJson) return null;
-    if (shown.truncated) return { ok: null as boolean | null, text: "Partial preview" };
-    try { JSON.parse(shown.text); return { ok: true as boolean | null, text: "Valid JSON" }; }
-    catch (e) { return { ok: false as boolean | null, text: `Not valid JSON · ${String((e as Error).message).slice(0, 70)}` }; }
+    if (!shown || !kinds[kind] || prose) return null;
+    if (shown.check) return { ok: shown.check.valid as boolean | null, text: shown.check.valid ? `Valid ${kinds[kind]}` : `Not valid ${kinds[kind]}` };
+    return shown.truncated ? { ok: null as boolean | null, text: "Partial preview" } : null;
   });
-
-  type Piece = { t: string; c: string };
-  const TOKEN = /("(?:\\.|[^"\\])*")(\s*:)?|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|\b(true|false|null)\b|([{}\[\],:])/g;
-  /** Colours JSON tokens; anything unrecognised stays plain. */
-  function pieces(line: string): Piece[] {
-    const out: Piece[] = [];
-    let at = 0;
-    for (const m of line.matchAll(TOKEN)) {
-      if (m.index! > at) out.push({ t: line.slice(at, m.index), c: "" });
-      if (m[1]) { out.push({ t: m[1], c: m[2] ? "key" : "str" }); if (m[2]) out.push({ t: m[2], c: "pun" }); }
-      else if (m[3]) out.push({ t: m[3], c: "num" });
-      else if (m[4]) out.push({ t: m[4], c: "lit" });
-      else out.push({ t: m[5], c: "pun" });
-      at = m.index! + m[0].length;
-    }
-    if (at < line.length) out.push({ t: line.slice(at), c: "" });
-    return out;
+  const fault = $derived(tidy ? null : (shown?.check?.problem ?? null));
+  const faultShown = $derived(!!fault?.line && fault.line <= Math.min(lines.length, LINES));
+  function toFault() {
+    const row = body?.querySelector("li.fault");
+    if (row && body) body.scrollTop += row.getBoundingClientRect().top - body.getBoundingClientRect().top - body.clientHeight / 2;
+    body?.focus({ preventScroll: true });
   }
   async function copy() {
     if (!shown) return;
@@ -132,13 +124,19 @@
         {#if formatted}<button type="button" aria-pressed={tidy} title="Changes only this view, not the file" onclick={() => (tidy = !tidy)}>Formatted view</button>{/if}
       </div>
     {/if}
+    {#if fault}
+      <div class="fault-bar" role="alert">
+        <span>{fault.line ? `Line ${fault.line}${fault.column ? `, column ${fault.column}` : ""}: ` : ""}{fault.message}</span>
+        {#if faultShown}<button type="button" onclick={toFault}>Go to line {fault.line}</button>{/if}
+      </div>
+    {/if}
     <!-- A scrollable preview must be reachable by keyboard. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="body" bind:this={body} role="region" aria-label={`Contents of ${name}`} tabindex="0">
       {#if prose}
         <pre class="plain">{shown.text}</pre>
       {:else}
-        <ol class:wrap>{#each drawn as line, n}<li>{#each marked(line, n) as p}{#if p.hit >= 0}<mark class={p.c} class:now={p.hit === active}>{p.t}</mark>{:else}<span class={p.c}>{p.t}</span>{/if}{/each}</li>{/each}</ol>
+        <ol class:wrap>{#each drawn as line, n}<li class:fault={fault?.line === n + 1}>{#each marked(line, n) as p}{#if p.hit >= 0}<mark class={p.c} class:now={p.hit === active}>{p.t}</mark>{:else}<span class={p.c}>{p.t}</span>{/if}{/each}</li>{/each}</ol>
       {/if}
     </div>
     {#if lines.length > LINES}<p class="help">Showing the first {LINES.toLocaleString()} lines.</p>{/if}
@@ -153,8 +151,9 @@
   .meta { color: var(--fw-muted, var(--muted)); font-variant-numeric: tabular-nums; }
   .verdict { margin-inline-start: auto; padding: 1px 9px; border-radius: 999px; color: var(--fw-muted, var(--muted)); background: var(--hover); font-weight: 600; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .verdict.ok { color: #1f7a4a; background: color-mix(in srgb, #2fa86a 16%, transparent); }
-  .verdict.bad { color: var(--fw-danger, #b3261e); background: color-mix(in srgb, #d64545 14%, transparent); }
+  .verdict.bad { color: #9c1c1c; background: color-mix(in srgb, #d64545 14%, transparent); }
   :global(:root[data-theme="dark"]) .verdict.ok { color: #6fdca0; }
+  :global(:root[data-theme="dark"]) .verdict.bad { color: #ffb4ab; }
   .copy { margin-inline-start: auto; min-height: 26px; padding: 0 10px; border: 0; border-radius: var(--r-xs, 6px); background: transparent; color: var(--fw-ink, var(--ink)); font: inherit; font-weight: 600; cursor: pointer; transition: background var(--t-quick, 120ms); }
   .verdict + .copy { margin-inline-start: 0; }
   .copy:hover { background: var(--press, var(--hover)); }
@@ -176,6 +175,11 @@
   ol.wrap li { white-space: pre-wrap; overflow-wrap: anywhere; position: relative; padding-left: calc(3.4em + 22px); }
   ol.wrap li::before { position: absolute; left: 0; margin-right: 0; }
   .plain { margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; }
+  .fault-bar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--card-border, var(--line)); background: color-mix(in srgb, #d64545 10%, transparent); color: var(--fw-ink); font-size: var(--t-sm, 13px); }
+  .fault-bar span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .fault-bar button { flex: none; min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-xs, 6px); background: var(--fw-panel); color: var(--fw-ink); font: inherit; font-weight: 600; cursor: pointer; }
+  li.fault { background: color-mix(in srgb, #d64545 16%, transparent); box-shadow: inset 3px 0 0 #d64545; }
+  .com { color: var(--fw-muted, var(--muted)); font-style: italic; }
   .key { color: #4f46c8; } .str { color: #0f7a5a; } .num { color: #b3531a; } .lit { color: #9a3fb0; } .pun { color: var(--fw-muted, var(--muted)); }
   :global(:root[data-theme="dark"]) .key { color: #a9a4ff; } :global(:root[data-theme="dark"]) .str { color: #7fdcb8; } :global(:root[data-theme="dark"]) .num { color: #f2a56a; } :global(:root[data-theme="dark"]) .lit { color: #d9a0ec; }
 </style>

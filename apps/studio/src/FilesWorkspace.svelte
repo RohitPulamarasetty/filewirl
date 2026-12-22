@@ -29,6 +29,8 @@
   import SheetGrid from "./SheetGrid.svelte";
   import { type TablePreview, type TableView } from "./sheetGrid";
   import TextPreview from "./TextPreview.svelte";
+  import DiffView from "./DiffView.svelte";
+  import DuplicateGroups from "./DuplicateGroups.svelte";
   import DocumentPreview from "./DocumentPreview.svelte";
   import CropFrame, { type Edges } from "./CropFrame.svelte";
   import { MM, toEdges, toMargins, whiteMargins, type PreviewPage } from "./pageCrop";
@@ -54,6 +56,7 @@
     source_bytes: number;
     notices: string[];
     preview?: [string, string][];
+    groups?: { identical: boolean; files: number[]; folders?: string[] }[];
   };
   export type FileSaveRecord = { tool: string; title: string; files: OpenFile[]; saved: FileSaved };
 
@@ -203,6 +206,14 @@
   let letterCase = $state<"keep" | "lower" | "upper" | "title">("keep");
   let startNumber = $state(1);
   let digits = $state(2);
+  let numberStep = $state(1);
+  let numberOrder = $state<"list" | "name" | "date">("list");
+  let nameSpaces = $state<"keep" | "dash" | "underscore" | "remove">("keep");
+  let dropStart = $state(0);
+  let dropEnd = $state(0);
+  let findAnyCase = $state(false);
+  let compareSpace = $state(false);
+  let compareCase = $state(false);
   let inPlace = $state(false);
   let partMb = $state(100);
   let pageList = $state("");
@@ -518,7 +529,7 @@
   });
   // A result belongs to the settings that made it; changing them clears it.
   $effect(() => {
-    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCropOn, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, symbology, barcodeText, subtitleLanguage, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace, segment, speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, loudness, loudnessCustom, keepTitleArtist, keepCover, audioMode, addedGain, originalGain, offset, loopAudio, targetKB, minQuality, gifWidth, gifSpeed, gifFps, gifColors, JSON.stringify(tags), picked, splitBy, equalParts, cuts, videoTargetMB, JSON.stringify(cellEdits)];
+    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCropOn, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, symbology, barcodeText, subtitleLanguage, pattern, find, replaceWith, letterCase, startNumber, digits, numberStep, numberOrder, nameSpaces, dropStart, dropEnd, findAnyCase, compareSpace, compareCase, inPlace, segment, speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, loudness, loudnessCustom, keepTitleArtist, keepCover, audioMode, addedGain, originalGain, offset, loopAudio, targetKB, minQuality, gifWidth, gifSpeed, gifFps, gifColors, JSON.stringify(tags), picked, splitBy, equalParts, cuts, videoTargetMB, JSON.stringify(cellEdits)];
     saved = null;
   });
   // Settings belong to the task they were set for. This runs before a search's
@@ -853,6 +864,10 @@
         o.algorithm = to;
         delete o.to;
         break;
+      case "file-compare":
+        if (compareSpace) o.ignore_space = true;
+        if (compareCase) o.ignore_case = true;
+        break;
       case "duplicates":
         o.similar = similar;
         o.threshold = threshold;
@@ -949,7 +964,14 @@
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   function renameOptions() {
     const o: Record<string, unknown> = { pattern, case: letterCase, start_number: Math.max(0, Math.floor(startNumber)), digits: Math.max(0, Math.min(9, Math.floor(digits))) };
-    if (find) { o.find = find; o.replace = replaceWith; }
+    if (find) { o.find = find; o.replace = replaceWith; if (findAnyCase) o.ignore_case = true; }
+    if (nameSpaces !== "keep") o.spaces = nameSpaces;
+    if (dropStart) o.drop_start = dropStart;
+    if (dropEnd) o.drop_end = dropEnd;
+    if (pattern.includes("{n}")) {
+      if (numberOrder !== "list") o.order = numberOrder;
+      if (numberStep > 1) o.number_step = numberStep;
+    }
     if (inPlace) o.in_place = true;
     return o;
   }
@@ -1155,6 +1177,11 @@
     letterCase = "keep";
     startNumber = 1;
     digits = 2;
+    numberStep = 1;
+    numberOrder = "list";
+    nameSpaces = "keep";
+    dropStart = dropEnd = 0;
+    findAnyCase = compareSpace = compareCase = false;
     inPlace = false;
     partMb = 100;
     pageList = "";
@@ -1306,7 +1333,7 @@
     status = "Stopping at a safe point…";
     await invoke("cancel_job");
   }
-  async function access(action: "open_result" | "reveal_result", id: string) {
+  async function access(action: "open_result" | "reveal_result" | "reveal_chosen", id: string) {
     try {
       await invoke(action, { id });
     } catch (e) {
@@ -1438,8 +1465,23 @@
   const videoEdges = (w: number, h: number): Edges => ({ top: (Number(videoCrop.top) || 0) / h, right: (Number(videoCrop.right) || 0) / w, bottom: (Number(videoCrop.bottom) || 0) / h, left: (Number(videoCrop.left) || 0) / w });
   // Tools with nothing to draw still get a stage: an overview of what will be processed.
   const hasStage = true;
-  const stageTitle = $derived(browsable ? "Contents" : realStage ? "Preview" : "Overview");
-  const stageMeta = $derived(browsable ? (files[0]?.name ?? "") : realStage ? (mediaFile?.name ?? textFile?.name ?? previewFile?.name ?? "") : "");
+  // Answers are read in the wide part of the window, not in the settings column.
+  const answers = $derived(!!saved && saved.outputs.length === 1 && (tool === "file-compare" || tool === "duplicates" || !!resultText));
+  let stageShows = $state<"result" | "original">("result");
+  $effect(() => { void saved; stageShows = "result"; });
+  const resultOnStage = $derived(answers && (!realStage || stageShows === "result"));
+  const resultIsTable = $derived(/\.(csv|tsv)$/i.test(resultText?.name ?? ""));
+  const loadResultTable = (id: string) => (view: TableView) => invoke<TablePreview>("preview_table", { id, options: {}, view });
+  const duplicateItems = $derived(files.map((f, i) => ({ id: f.id, name: f.name, bytes: f.report.bytes, kind: f.report.format.toUpperCase(), thumb: managerItems[i]?.thumb })));
+  /** How a file will be cut, before anything is written. */
+  const splitPlan = $derived.by(() => {
+    const bytes = files[0]?.report.bytes ?? 0, part = partMb * 1048576;
+    if (tool !== "file-split" || !(part > 0) || !bytes) return null;
+    const count = Math.ceil(bytes / part);
+    return { count, part, last: bytes - (count - 1) * part };
+  });
+  const stageTitle = $derived(resultOnStage ? "Result" : browsable ? "Contents" : realStage ? "Preview" : "Overview");
+  const stageMeta = $derived(resultOnStage ? (saved?.outputs[0].name ?? "") : browsable ? (files[0]?.name ?? "") : realStage ? (mediaFile?.name ?? textFile?.name ?? previewFile?.name ?? "") : "");
 </script>
 
 {#snippet pageFrame(page: PreviewPage)}
@@ -1554,6 +1596,30 @@
       {/snippet}
       {#snippet wsStage()}
         <PreviewStage title={stageTitle} meta={stageMeta}>
+        {#if answers && realStage}
+          <div class="stage-switch"><Segmented label="Show" hideLabel bind:value={stageShows} options={[{ value: "result", label: "Result" }, { value: "original", label: tool === "file-compare" ? "Files" : "Original" }]} /></div>
+        {/if}
+        {#if resultOnStage && saved}
+          <div class="table-preview answer">
+            {#key saved.outputs[0].id}
+              {#if tool === "file-compare"}
+                <DiffView id={saved.outputs[0].id} before={files[0]?.name ?? ""} after={files[1]?.name ?? ""} notices={saved.notices} />
+              {:else if tool === "duplicates"}
+                <DuplicateGroups groups={saved.groups ?? []} items={duplicateItems} onreveal={(id) => access("reveal_chosen", id)} />
+              {:else if resultText && resultIsTable}
+                {#await loadResultTable(resultText.id)({ first_row: 0, max_rows: 300, max_columns: 100 })}
+                  <p class="help" role="status">Reading the table…</p>
+                {:then first}
+                  {#if first.rows.length}<SheetGrid {first} load={loadResultTable(resultText.id)} header />{:else}<p class="help">This table has no rows.</p>{/if}
+                {:catch}
+                  <TextPreview id={resultText.id} name={resultText.name} />
+                {/await}
+              {:else if resultText}
+                <TextPreview id={resultText.id} name={resultText.name} />
+              {/if}
+            {/key}
+          </div>
+        {:else}
         {#if browsable}
           <div class="table-preview">
             {#if listing}<p class="help" role="status">Reading the archive…</p>
@@ -1638,7 +1704,17 @@
               {/each}
             </ul>
             {#if managerItems.length > 24}<p class="ov-more">And {managerItems.length - 24} more.</p>{/if}
+            {#if splitPlan}
+              <div class="split-plan">
+                <p class="ov-lead">{splitPlan.count === 1 ? "This file already fits in one part. Choose a smaller part size to split it." : `${plural(splitPlan.count, "part")}: ${splitPlan.count - 1} of ${formatBytes(splitPlan.part)}, and a last one of ${formatBytes(splitPlan.last)}.`}</p>
+                {#if splitPlan.count > 1}
+                  <ol aria-hidden="true">{#each { length: Math.min(splitPlan.count, 12) } as _, i}<li class:last={i === splitPlan.count - 1}>.{String(i + 1).padStart(3, "0")}</li>{/each}{#if splitPlan.count > 12}<li class="more">+{splitPlan.count - 12}</li>{/if}</ol>
+                  <p class="help">Join file parts puts them back together, and checks the result against the list saved with them.</p>
+                {/if}
+              </div>
+            {/if}
           </div>
+        {/if}
         {/if}
         </PreviewStage>
       {/snippet}
@@ -1900,7 +1976,9 @@
             <p class="help">Saves a list of duplicate groups. Nothing is deleted or moved.</p>
           {/if}
           {#if tool === "file-compare"}
-            <p class="help">Checks every byte. Text files also get a line-by-line list of changes.</p>
+            <Toggle label="Ignore spacing" bind:checked={compareSpace} />
+            <Toggle label="Ignore letter case" bind:checked={compareCase} />
+            <p class="help">Every byte is checked. Text files, and the words in documents and PDFs, are also compared line by line.</p>
           {/if}
           {#if tool === "file-split"}
             <SizeField label="Part size" bind:value={partMb} units={[{ id: "MB", factor: 1 }, { id: "GB", factor: 1000 }]} min={0.001} max={1000000} help="1 MB is 1,048,576 bytes; 1 GB is 1,000 MB." />
@@ -1936,11 +2014,17 @@
             <p class="help">Choose every numbered part (.001, .002…). If Split's .sha256 list is beside them, the result is checked against it.</p>
           {/if}
           {#if tool === "batch-rename"}
-            <TextField label="Pattern" bind:value={pattern} help={"Use {name}, {n} for a number, {date} for the modified date and {folder}."} />
+            <TextField label="Pattern" bind:value={pattern} />
+            <div class="tokens" role="group" aria-label="Add to the pattern">
+              {#each [["{name}", "Name"], ["{n}", "Number"], ["{date}", "Date"], ["{folder}", "Folder"]] as [token, label]}
+                <button type="button" onclick={() => (pattern = pattern && !/[\s_-]$/.test(pattern) ? `${pattern}-${token}` : pattern + token)} disabled={pattern.includes(token)} title={token === "{date}" ? "The day the file was last changed" : token === "{folder}" ? "The folder the file is in" : undefined}>{label}</button>
+              {/each}
+            </div>
             <div class="field-grid">
               <TextField label="Find" bind:value={find} />
               <TextField label="Replace with" bind:value={replaceWith} />
             </div>
+            {#if find}<Toggle label="Any letter case" bind:checked={findAnyCase} />{/if}
             <Segmented label="How to rename" bind:value={inPlace} options={[{ value: false, label: "Make renamed copies" }, { value: true, label: "Rename originals" }]} />
           {/if}
           {#if !(tool === "batch-rename" && inPlace)}
@@ -2029,8 +2113,15 @@
                 <Segmented label="Error correction" bind:value={qrLevel} options={[{ value: "low", label: "Low", title: "Holds the most text" }, { value: "medium", label: "Medium" }, { value: "quartile", label: "Quartile" }, { value: "high", label: "High", title: "Survives damage or a logo" }]} help="Higher levels survive damage but hold less text." />
               {/if}
               {#if tool === "batch-rename"}
+                {#if pattern.includes("{n}")}
+                <Segmented label="Number files by" bind:value={numberOrder} options={[{ value: "list", label: "List order" }, { value: "name", label: "Name" }, { value: "date", label: "Date", title: "Oldest first" }]} />
                 <Stepper label="Start at" min={0} max={999999} defaultValue={1} bind:value={startNumber} />
+                <Stepper label="Count by" min={1} max={1000} defaultValue={1} bind:value={numberStep} />
                 <Segmented label="Digits" bind:value={digits} options={[0, 2, 3, 4].map((d) => ({ value: d, label: d === 0 ? "Auto" : `${"0".repeat(d - 1)}1` }))} />
+                {/if}
+                <Segmented label="Spaces" bind:value={nameSpaces} options={[{ value: "keep", label: "Keep" }, { value: "dash", label: "Dash" }, { value: "underscore", label: "Underscore" }, { value: "remove", label: "Remove" }]} />
+                <Stepper label="Cut from the start" unit="letters" min={0} max={200} defaultValue={0} bind:value={dropStart} />
+                <Stepper label="Cut from the end" unit="letters" min={0} max={200} defaultValue={0} bind:value={dropEnd} />
                 <Segmented label="Letter case" bind:value={letterCase} options={[{ value: "keep", label: "Keep" }, { value: "lower", label: "lower case" }, { value: "upper", label: "UPPER CASE" }, { value: "title", label: "Title Case" }]} />
               {/if}
               {#if nameShown}
@@ -2059,8 +2150,8 @@
                   {/if}
                   {#if resultDocument?.format}
                     {#key resultDocument.id}<DocumentPreview id={resultDocument.id} name={resultDocument.name} format={resultDocument.format} />{/key}
-                  {:else if resultText}<TextPreview id={resultText.id} name={resultText.name} />{/if}
-                  {#if saved?.preview?.length && (tool === "duplicates" || tool === "archive-test")}
+                  {/if}
+                  {#if saved?.preview?.length && tool === "archive-test"}
                     <ul class="files-results duplicates-list">{#each saved.preview.slice(0, 100) as [file, note]}<li><span>{file}</span><small>{note}</small></li>{/each}</ul>
                   {/if}
                 {/snippet}
@@ -2078,6 +2169,16 @@
 <p class="pdf-status sr-only" role="status" aria-live="polite">{status}</p>
 
 <style>
+  .stage-switch { flex: none; max-width: 260px; }
+  .answer { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; }
+  .tokens { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tokens button { min-height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--fw-accent) 12%, transparent); color: var(--fw-ink); font: inherit; font-size: var(--t-xs); font-weight: 600; cursor: pointer; }
+  .tokens button:hover:not(:disabled) { background: color-mix(in srgb, var(--fw-accent) 22%, transparent); }
+  .tokens button:disabled { opacity: .5; cursor: default; }
+  .split-plan { display: grid; gap: 12px; }
+  .split-plan ol { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .split-plan li { padding: 14px 10px; border-radius: var(--r-sm, 8px); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline); font-size: var(--t-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .split-plan li.last { opacity: .7; }
   .edit-group { gap: 6px; }
   .edit-col { margin: 0; min-height: 32px; }
   .cut-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }

@@ -52,6 +52,7 @@ pub(super) struct FileToolSaved {
     source_bytes: u64,
     notices: Vec<String>,
     preview: Vec<(String, String)>,
+    groups: Vec<filewirl_core::files::FileGroup>,
 }
 
 /// A file the Files workspace opens, judged by its extension. Images and
@@ -349,15 +350,7 @@ pub(super) async fn preview_table(
         max_columns: 100,
         ..Default::default()
     });
-    let path = {
-        let inner = state.inner.lock().unwrap();
-        inner
-            .documents
-            .iter()
-            .find(|d| d.id == id)
-            .map(|d| d.path.clone())
-            .ok_or("This file selection expired. Choose the files again.")?
-    };
+    let path = chosen_or_result(&state, &id)?;
     tauri::async_runtime::spawn_blocking(move || {
         runner::table_preview(&path, &options, &view, &ActiveJob::default())
     })
@@ -373,6 +366,29 @@ pub(super) struct TextPreview {
     text: String,
     /// Only the start of the file is shown.
     truncated: bool,
+    /// Whether structured data reads correctly, checked over the whole file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    check: Option<DataCheck>,
+}
+
+#[derive(Serialize)]
+pub(super) struct DataCheck {
+    valid: bool,
+    problem: Option<filewirl_core::files::DataProblem>,
+}
+
+/// The largest file checked while a person waits for its preview.
+const CHECKED_BYTES: u64 = 16 * 1024 * 1024;
+
+fn check_data(path: &std::path::Path) -> Option<DataCheck> {
+    if std::fs::metadata(path).ok()?.len() > CHECKED_BYTES {
+        return None;
+    }
+    let problem = filewirl_core::files::data_problem(path).ok()?;
+    Some(DataCheck {
+        valid: problem.is_none(),
+        problem,
+    })
 }
 
 /// Formats whose bytes aren't readable as they stand: their words are extracted.
@@ -384,14 +400,21 @@ fn read_preview(path: &std::path::Path) -> Result<TextPreview, String> {
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase);
     if !extension.is_some_and(|e| DOCUMENT_PREVIEWS.contains(&e.as_str())) {
-        return read_text_head(path);
+        return read_text_head(path).map(|head| TextPreview {
+            check: check_data(path),
+            ..head
+        });
     }
     let (text, truncated) = filewirl_core::files::document_preview(path, TEXT_PREVIEW_BYTES)
         .map_err(|e| e.to_string())?;
     if text.trim().is_empty() {
         return Err("There are no words to show in this file.".into());
     }
-    Ok(TextPreview { text, truncated })
+    Ok(TextPreview {
+        text,
+        truncated,
+        check: None,
+    })
 }
 
 fn read_text_head(path: &std::path::Path) -> Result<TextPreview, String> {
@@ -424,6 +447,7 @@ fn read_text_head(path: &std::path::Path) -> Result<TextPreview, String> {
     Ok(TextPreview {
         text: text.trim_start_matches('\u{feff}').to_owned(),
         truncated,
+        check: None,
     })
 }
 
@@ -591,6 +615,12 @@ pub(super) async fn preview_text(
     tauri::async_runtime::spawn_blocking(move || read_preview(&path))
         .await
         .map_err(|_| "The preview ended unexpectedly.".to_owned())?
+}
+
+/// Shows a file the person chose in its folder. The page never names a path.
+#[tauri::command]
+pub(super) fn reveal_chosen(state: State<'_, Workspace>, id: String) -> Result<(), String> {
+    crate::platform::reveal(&chosen_or_result(&state, &id)?)
 }
 
 /// The path behind an id the page may preview: a chosen file or a result of
@@ -853,6 +883,7 @@ pub(super) async fn run_file_tool<R: tauri::Runtime>(
         source_bytes: done.source_bytes,
         notices: done.notices,
         preview: done.preview,
+        groups: done.groups,
     })
 }
 
@@ -974,6 +1005,24 @@ mod tests {
         assert_eq!(serve_media(&notes, None).status(), 404);
     }
     #[test]
+    fn data_files_say_where_they_stop_being_valid() {
+        let dir = tempfile::tempdir().unwrap();
+        let read = |name: &str, text: &str| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, text).unwrap();
+            read_preview(&path).unwrap().check
+        };
+        assert!(read("a.json", "{\"a\": 1}").unwrap().valid);
+        let wrong = read("b.json", "{\n\"a\": 1,\n}").unwrap();
+        let problem = wrong.problem.unwrap();
+        assert!(!wrong.valid && problem.line == 3);
+        // The fault can be past the part that is shown.
+        let long = format!("[{}\n1,,2]", "1,\n".repeat(60_000));
+        let problem = read("c.json", &long).unwrap().problem.unwrap();
+        assert_eq!(problem.line, 60_002);
+        assert!(read("d.txt", "{").is_none());
+    }
+    #[test]
     fn saved_results_hide_paths() {
         let saved = FileToolSaved {
             outputs: vec![SavedOutput {
@@ -982,6 +1031,7 @@ mod tests {
                 bytes: 3,
                 directory: false,
             }],
+            groups: vec![],
             source_bytes: 1,
             notices: Vec::new(),
             preview: Vec::new(),

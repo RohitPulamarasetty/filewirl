@@ -700,6 +700,31 @@ pub(super) fn duplicates(ctx: &Context, done: &mut FileToolCompleted) -> Result<
         }))
         .take(500)
         .collect();
+    let place: HashMap<&PathBuf, usize> = ctx.inputs().iter().zip(0..).collect();
+    done.groups = exact
+        .iter()
+        .map(|(_, v)| (true, v.iter().map(|p| place[*p]).collect()))
+        .chain(
+            similar
+                .iter()
+                .map(|g| (false, g.iter().map(|(p, _)| place[*p]).collect())),
+        )
+        .map(|(identical, files): (bool, Vec<usize>)| super::FileGroup {
+            identical,
+            folders: files
+                .iter()
+                .map(|i| {
+                    ctx.inputs()[*i]
+                        .parent()
+                        .and_then(Path::file_name)
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default()
+                })
+                .collect(),
+            files,
+        })
+        .take(500)
+        .collect();
     let name = ctx.options().name.clone();
     ctx.publish(
         done,
@@ -742,6 +767,92 @@ pub(super) fn picture_hash(path: &Path, cancel: &Cancellation) -> Result<u64, Er
         }
     }
     Ok(hash)
+}
+
+/// The text of both files when they can be compared line by line, and whether
+/// it was taken out of documents rather than being the files themselves.
+fn comparable(a: &Path, b: &Path) -> Result<Option<(String, String, bool)>, Error> {
+    let documents = [
+        "docx", "docm", "odt", "rtf", "epub", "pptx", "pptm", "odp", "pdf",
+    ];
+    let is_document =
+        |p: &Path| super::detect_format(p).is_ok_and(|f| documents.contains(&f.as_str()));
+    if is_document(a) && is_document(b) {
+        // A locked or damaged document still gets its byte comparison.
+        let read = |p: &Path| super::document::read(p, false).map(|d| super::doc::to_text(&d));
+        return Ok(match (read(a), read(b)) {
+            (Ok(ta), Ok(tb)) if !(ta.trim().is_empty() && tb.trim().is_empty()) => {
+                Some((ta, tb, true))
+            }
+            _ => None,
+        });
+    }
+    let text = |p: &Path| -> Result<Option<String>, Error> {
+        Ok(super::decode_text(&fs::read(p)?, None)
+            .ok()
+            .filter(|t| !t.contains('\0')))
+    };
+    Ok(match (text(a)?, text(b)?) {
+        (Some(ta), Some(tb)) => Some((ta, tb, false)),
+        _ => None,
+    })
+}
+
+/// A unified diff with three lines of context, and how many lines came and went.
+fn line_changes(a: &str, b: &str, space: bool, case: bool) -> (String, usize, usize) {
+    let lines =
+        |t: &'_ str| -> Vec<String> { t.split_inclusive('\n').map(str::to_owned).collect() };
+    let key = |l: &String| {
+        let l = if space {
+            l.split_whitespace().collect::<Vec<_>>().join(" ")
+        } else {
+            l.clone()
+        };
+        if case { l.to_lowercase() } else { l }
+    };
+    let (la, lb) = (lines(a), lines(b));
+    let (ka, kb): (Vec<_>, Vec<_>) = (la.iter().map(key).collect(), lb.iter().map(key).collect());
+    let ops = similar::capture_diff_slices_deadline(
+        similar::Algorithm::Myers,
+        &ka,
+        &kb,
+        Some(std::time::Instant::now() + std::time::Duration::from_secs(20)),
+    );
+    let (mut out, mut added, mut removed) = (String::new(), 0, 0);
+    let put = |out: &mut String, sign: char, line: &str| {
+        out.push(sign);
+        out.push_str(line);
+        if !line.ends_with('\n') {
+            out.push_str("\n\\ No newline at end of file\n");
+        }
+    };
+    let start = |r: &std::ops::Range<usize>| if r.is_empty() { r.start } else { r.start + 1 };
+    for group in similar::group_diff_ops(ops, 3) {
+        let (Some(first), Some(last)) = (group.first(), group.last()) else {
+            continue;
+        };
+        let old = first.old_range().start..last.old_range().end;
+        let new = first.new_range().start..last.new_range().end;
+        let _ = writeln!(
+            out,
+            "@@ -{},{} +{},{} @@",
+            start(&old),
+            old.len(),
+            start(&new),
+            new.len()
+        );
+        for op in &group {
+            if op.tag() == similar::DiffTag::Equal {
+                op.new_range().for_each(|i| put(&mut out, ' ', &lb[i]));
+                continue;
+            }
+            removed += op.old_range().len();
+            added += op.new_range().len();
+            op.old_range().for_each(|i| put(&mut out, '-', &la[i]));
+            op.new_range().for_each(|i| put(&mut out, '+', &lb[i]));
+        }
+    }
+    (out, added, removed)
 }
 
 /// Compare two files byte for byte; text files also get a line diff.
@@ -794,32 +905,36 @@ pub(super) fn compare(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
     report.push('\n');
     done.notices.push(summary);
     let text_limit = 32 * 1024 * 1024;
-    if first_difference.is_some() && ma.len() <= text_limit && mb.len() <= text_limit {
-        let (ta, tb) = (fs::read(a)?, fs::read(b)?);
-        if let (Ok(ta), Ok(tb)) = (std::str::from_utf8(&ta), std::str::from_utf8(&tb)) {
-            let diff = similar::TextDiff::configure()
-                .timeout(std::time::Duration::from_secs(20))
-                .diff_lines(ta, tb);
-            let (mut added, mut removed) = (0, 0);
-            for change in diff.iter_all_changes() {
-                match change.tag() {
-                    similar::ChangeTag::Insert => added += 1,
-                    similar::ChangeTag::Delete => removed += 1,
-                    similar::ChangeTag::Equal => {}
-                }
-            }
-            let line = format!(
-                "{added} line{} added and {removed} removed.",
-                if added == 1 { "" } else { "s" }
-            );
-            done.notices.push(line.clone());
-            let _ = writeln!(report, "{line}\n");
-            report.push_str(
-                &diff
-                    .unified_diff()
-                    .context_radius(3)
-                    .header(&display_name(a), &display_name(b))
-                    .to_string(),
+    if first_difference.is_some()
+        && ma.len() <= text_limit
+        && mb.len() <= text_limit
+        && let Some((ta, tb, words)) = comparable(a, b)?
+    {
+        let (diff, added, removed) = line_changes(
+            &ta,
+            &tb,
+            ctx.options().ignore_space.unwrap_or(false),
+            ctx.options().ignore_case.unwrap_or(false),
+        );
+        let line = if added + removed > 0 {
+            format!(
+                "{added} line{} added and {removed} removed{}.",
+                if added == 1 { "" } else { "s" },
+                if words { " in the text" } else { "" }
+            )
+        } else if words {
+            "The text is the same; only the layout, pictures or file details differ.".into()
+        } else {
+            "The lines match; only what you chose to ignore differs.".into()
+        };
+        done.notices.push(line.clone());
+        let _ = writeln!(report, "{line}\n");
+        if added + removed > 0 {
+            let _ = write!(
+                report,
+                "--- {}\n+++ {}\n{diff}",
+                display_name(a),
+                display_name(b)
             );
         }
     }
@@ -852,6 +967,83 @@ fn read_full(file: &mut fs::File, buffer: &mut [u8]) -> Result<usize, Error> {
     Ok(read)
 }
 
+/// `text` with every `find` replaced, whatever its letter case.
+fn replace_any_case(text: &str, find: &str, with: &str) -> String {
+    let lower = |c: char| c.to_lowercase().collect::<String>();
+    let needle: Vec<String> = find.chars().map(lower).collect();
+    let hay: Vec<char> = text.chars().collect();
+    let (mut out, mut i) = (String::new(), 0);
+    while i < hay.len() {
+        let end = i + needle.len();
+        if end <= hay.len()
+            && hay[i..end]
+                .iter()
+                .zip(&needle)
+                .all(|(c, n)| lower(*c) == *n)
+        {
+            out.push_str(with);
+            i = end;
+        } else {
+            out.push(hay[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Orders `photo 2` before `photo 10`, whatever the letter case.
+fn natural_key(name: &str) -> Vec<(u8, usize, String)> {
+    let mut parts: Vec<(u8, usize, String)> = Vec::new();
+    for c in name.to_lowercase().chars() {
+        let digit = c.is_ascii_digit();
+        match parts.last_mut() {
+            Some((kind, _, run)) if (*kind == 0) == digit => run.push(c),
+            _ => parts.push((u8::from(!digit), 0, c.to_string())),
+        }
+    }
+    for (kind, length, run) in &mut parts {
+        if *kind == 0 {
+            // Longer numbers are larger once their zeros are gone.
+            *run = run.trim_start_matches('0').to_owned();
+            *length = run.len();
+        }
+    }
+    parts
+}
+
+/// The number each input gets, counted in the chosen order.
+fn numbering(ctx: &Context) -> Result<Vec<u64>, Error> {
+    let inputs = ctx.inputs();
+    let mut order: Vec<usize> = (0..inputs.len()).collect();
+    match ctx.options().order.as_deref().unwrap_or("list") {
+        "list" => {}
+        "name" => order.sort_by_cached_key(|i| natural_key(&display_name(&inputs[*i]))),
+        "date" => order.sort_by_cached_key(|i| {
+            (
+                fs::metadata(&inputs[*i])
+                    .and_then(|m| m.modified())
+                    .unwrap_or(SystemTime::UNIX_EPOCH),
+                natural_key(&display_name(&inputs[*i])),
+            )
+        }),
+        other => {
+            return Err(Error::InvalidOptions(format!(
+                "{other} isn't an order files can be numbered in."
+            )));
+        }
+    }
+    let step = u64::from(ctx.options().number_step.unwrap_or(1).max(1));
+    let mut numbers = vec![0; inputs.len()];
+    for (n, i) in order.into_iter().enumerate() {
+        numbers[i] = ctx
+            .options()
+            .start_number
+            .unwrap_or(1)
+            .saturating_add(n as u64 * step);
+    }
+    Ok(numbers)
+}
+
 /// The new name for each input, or why the plan can't be used.
 pub(super) fn rename_plan(ctx: &Context) -> Result<Vec<(PathBuf, String)>, Error> {
     let o = ctx.options();
@@ -861,7 +1053,7 @@ pub(super) fn rename_plan(ctx: &Context) -> Result<Vec<(PathBuf, String)>, Error
             "Enter a name pattern, such as {name}-{n}.".into(),
         ));
     }
-    let start = o.start_number.unwrap_or(1);
+    let numbers = numbering(ctx)?;
     let digits = usize::from(o.digits.unwrap_or(0).min(9));
     let mut plan = Vec::with_capacity(ctx.inputs().len());
     let mut seen = HashSet::new();
@@ -873,9 +1065,31 @@ pub(super) fn rename_plan(ctx: &Context) -> Result<Vec<(PathBuf, String)>, Error
         };
         let mut base = base;
         if let Some(find) = o.find.as_deref().filter(|f| !f.is_empty()) {
-            base = base.replace(find, o.replace.as_deref().unwrap_or(""));
+            let with = o.replace.as_deref().unwrap_or("");
+            base = if o.ignore_case.unwrap_or(false) {
+                replace_any_case(&base, find, with)
+            } else {
+                base.replace(find, with)
+            };
         }
-        let number = format!("{:0digits$}", start + i as u64);
+        let (from, to) = (
+            usize::from(o.drop_start.unwrap_or(0)),
+            usize::from(o.drop_end.unwrap_or(0)),
+        );
+        if from + to > 0 {
+            let letters = base.chars().count();
+            if from + to >= letters && pattern.contains("{name}") {
+                return Err(Error::InvalidOptions(format!(
+                    "Nothing would be left of {name}. Remove fewer characters."
+                )));
+            }
+            base = base
+                .chars()
+                .take(letters.saturating_sub(to))
+                .skip(from)
+                .collect();
+        }
+        let number = format!("{:0digits$}", numbers[i]);
         let parent = input
             .parent()
             .and_then(Path::file_name)
@@ -917,7 +1131,18 @@ pub(super) fn rename_plan(ctx: &Context) -> Result<Vec<(PathBuf, String)>, Error
                 )));
             }
         };
-        let new = new.trim().to_owned();
+        let new = new.trim();
+        let new = match o.spaces.as_deref().unwrap_or("keep") {
+            "keep" => new.to_owned(),
+            "dash" => new.split_whitespace().collect::<Vec<_>>().join("-"),
+            "underscore" => new.split_whitespace().collect::<Vec<_>>().join("_"),
+            "remove" => new.split_whitespace().collect(),
+            other => {
+                return Err(Error::InvalidOptions(format!(
+                    "{other} isn't a choice for spaces."
+                )));
+            }
+        };
         let full = if ext.is_empty() || pattern.contains("{ext}") {
             new
         } else {
@@ -1332,6 +1557,112 @@ mod tests {
         assert_eq!(
             done.notices[0],
             "The two files are identical, byte for byte."
+        );
+    }
+    #[test]
+    fn compare_can_ignore_spacing_and_case_and_reads_documents() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "a.txt", b"One  two\r\nthree\r\n");
+        let b = write(dir.path(), "b.txt", b"one two\nthree\n");
+        let go = |space, case| {
+            let options = FileToolOptions {
+                ignore_space: Some(space),
+                ignore_case: Some(case),
+                ..Default::default()
+            };
+            run(&request(
+                "file-compare",
+                vec![a.clone(), b.clone()],
+                options,
+            ))
+            .unwrap()
+        };
+        assert_eq!(go(false, false).notices[1], "2 lines added and 2 removed.");
+        assert_eq!(go(true, false).notices[1], "1 line added and 1 removed.");
+        assert_eq!(
+            go(true, true).notices[1],
+            "The lines match; only what you chose to ignore differs."
+        );
+        let rtf = |name: &str, body: &str| {
+            write(dir.path(), name, format!("{{\\rtf1 {body}}}").as_bytes())
+        };
+        let done = run(&request(
+            "file-compare",
+            vec![
+                rtf("a.rtf", "Hello\\par World"),
+                rtf("b.rtf", "Hello\\par There"),
+            ],
+            FileToolOptions::default(),
+        ))
+        .unwrap();
+        assert_eq!(done.notices[1], "1 line added and 1 removed in the text.");
+        let report = fs::read_to_string(&done.outputs[0].path).unwrap();
+        assert!(
+            report.contains("-World") && report.contains("+There"),
+            "{report}"
+        );
+    }
+    #[test]
+    fn line_changes_are_a_patch_that_applies() {
+        let old: String = (0..40).map(|i| format!("line {i}\n")).collect();
+        let new = old
+            .replace("line 3\n", "")
+            .replace("line 30\n", "line 30\nextra");
+        let (ours, added, removed) = line_changes(&old, &new, false, false);
+        let theirs = similar::TextDiff::from_lines(&old, &new)
+            .unified_diff()
+            .context_radius(3)
+            .to_string();
+        assert_eq!((added, removed), (1, 2));
+        assert_eq!(ours, theirs);
+    }
+    #[test]
+    fn rename_numbers_in_order_and_tidies_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let files: Vec<PathBuf> = ["Trip 10 COPY.txt", "Trip 2 copy.txt", "trip 1.txt"]
+            .iter()
+            .map(|n| write(dir.path(), n, b"x"))
+            .collect();
+        let plan = |options: FileToolOptions| {
+            run(&request(
+                "batch-rename",
+                files.clone(),
+                FileToolOptions {
+                    preview: Some(true),
+                    ..options
+                },
+            ))
+            .map(|d| d.preview.into_iter().map(|(_, n)| n).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            plan(FileToolOptions {
+                pattern: Some("{n} {name}".into()),
+                order: Some("name".into()),
+                number_step: Some(10),
+                start_number: Some(10),
+                find: Some(" copy".into()),
+                replace: Some(String::new()),
+                ignore_case: Some(true),
+                spaces: Some("underscore".into()),
+                ..Default::default()
+            })
+            .unwrap(),
+            ["30_Trip_10.txt", "20_Trip_2.txt", "10_trip_1.txt"]
+        );
+        assert_eq!(
+            plan(FileToolOptions {
+                drop_start: Some(5),
+                ..Default::default()
+            })
+            .unwrap(),
+            ["10 COPY.txt", "2 copy.txt", "1.txt"]
+        );
+        assert!(
+            plan(FileToolOptions {
+                drop_end: Some(6),
+                ..Default::default()
+            })
+            .is_err()
         );
     }
     #[test]
