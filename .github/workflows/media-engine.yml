@@ -125,8 +125,8 @@ jobs:
           retention-days: 3
   # Windows Server has no HEVC or HEIF codec. This Windows 11 image has the
   # ones Microsoft ships, so phone photos and video are really opened and saved
-  # by Windows here. It is an Arm computer: the first run is a native build, the
-  # second is the same x64 build people install, under Windows' own emulation.
+  # by Windows here. It is an Arm computer: the first run is the same x64 build
+  # people install, under Windows' own emulation; the second is a native build.
   windows-11:
     name: Phone photos and video on Windows 11
     needs: open-windows
@@ -147,15 +147,20 @@ jobs:
         with:
           name: windows-codec-programs
           path: programs
-      - name: Native build
-        run: |
-          export FILEWIRL_MEDIA_ENGINE="$PWD/programs/filewirl-media.exe"
-          cargo test --locked -p filewirl-core --test modern heic -- --nocapture
-          cargo test --locked -p filewirl-core --lib codec_tests -- --nocapture
       - name: The x64 build
-        if: always()
         working-directory: crates/core
         run: |
           export FILEWIRL_MEDIA_ENGINE="$GITHUB_WORKSPACE/programs/filewirl-media.exe"
           "$GITHUB_WORKSPACE/programs/modern.exe" heic --nocapture
+          "$GITHUB_WORKSPACE/programs/filewirl_core.exe" windows_describes --nocapture
           "$GITHUB_WORKSPACE/programs/filewirl_core.exe" codec_tests --nocapture
+      - name: A native Arm build
+        if: always()
+        # cl can't assemble the image codecs' Arm sources; clang can.
+        env:
+          CC_aarch64_pc_windows_msvc: clang-cl
+        run: |
+          export FILEWIRL_MEDIA_ENGINE="$PWD/programs/filewirl-media.exe"
+          cargo test --locked -p filewirl-core --test modern heic -- --nocapture
+          cargo test --locked -p filewirl-core --lib windows_describes -- --nocapture
+          cargo test --locked -p filewirl-core --lib codec_tests -- --nocapture

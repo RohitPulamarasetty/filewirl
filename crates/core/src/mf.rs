@@ -31,6 +31,8 @@ use windows::Win32::Media::MediaFoundation::{
     MFT_ENUM_FLAG_SYNCMFT, MFT_REGISTER_TYPE_INFO, MFVideoFormat_H264, MFVideoFormat_HEVC,
     MFVideoFormat_YUY2,
 };
+#[cfg(test)]
+use windows::Win32::Media::MediaFoundation::{MFVideoFormat_NV12, MFVideoFormat_P010};
 use windows::Win32::System::Com::{
     COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize,
 };
@@ -199,19 +201,19 @@ pub(crate) fn can_decode(kind: Kind) -> bool {
     listed(category, flags, &info, std::ptr::null())
 }
 
-/// Whether Windows lists an HEVC encoder that needs no graphics hardware, the
-/// kind the media engine's `hevc_mf` asks for by default.
-pub(crate) fn can_encode_hevc() -> bool {
+/// Whether Windows lists an HEVC encoder: its own, or the graphics chip's. A
+/// listed encoder can still refuse to work, so callers try it before use.
+pub(crate) fn lists_hevc_encoder(hardware: bool) -> bool {
     let info = MFT_REGISTER_TYPE_INFO {
         guidMajorType: MFMediaType_Video,
         guidSubtype: MFVideoFormat_HEVC,
     };
-    listed(
-        MFT_CATEGORY_VIDEO_ENCODER,
-        MFT_ENUM_FLAG_SYNCMFT.0,
-        std::ptr::null(),
-        &info,
-    )
+    let flags = if hardware {
+        MFT_ENUM_FLAG_HARDWARE.0
+    } else {
+        MFT_ENUM_FLAG_SYNCMFT.0
+    };
+    listed(MFT_CATEGORY_VIDEO_ENCODER, flags, std::ptr::null(), &info)
 }
 
 /// Whether Windows has a transform of this category for these stream types.
@@ -343,9 +345,11 @@ impl VideoReader {
                 .map_err(|e| e.to_string())?;
             reader
                 .SetCurrentMediaType(stream, None, &out)
-                .map_err(|_| {
-                    "Windows has no decoder for this video. For HEVC, Microsoft's \"HEVC Video Extensions\" provide one."
-                        .to_string()
+                .map_err(|e| {
+                    format!(
+                        "Windows has no decoder that opens this video ({:#010x}). For HEVC, Microsoft's \"HEVC Video Extensions\" provide one.",
+                        e.code().0 as u32
+                    )
                 })?;
             let current = reader
                 .GetCurrentMediaType(stream)
@@ -592,6 +596,58 @@ pub(crate) fn decode_audio(
         }
         if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
             return Ok(Some((rate, channels)));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Prints what this Windows lists and how its decoders answer, so a CI log
+    /// shows why a phone video did or didn't open.
+    #[test]
+    fn windows_describes_its_video_codecs() {
+        for (name, kind) in [
+            ("H.264", Kind::H264),
+            ("HEVC", Kind::Hevc),
+            ("AAC", Kind::Aac),
+        ] {
+            println!("decoder listed for {name}: {}", can_decode(kind));
+        }
+        for hardware in [false, true] {
+            println!(
+                "HEVC encoder listed (hardware {hardware}): {}",
+                lists_hevc_encoder(hardware)
+            );
+        }
+        let Ok(runtime) = Runtime::start() else {
+            println!("Media Foundation isn't here");
+            return;
+        };
+        let clips = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/codecs");
+        let stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
+        for name in ["h264-aac.mp4", "hevc-aac.mp4"] {
+            for (format, sub) in [
+                ("YUY2", MFVideoFormat_YUY2),
+                ("NV12", MFVideoFormat_NV12),
+                ("P010", MFVideoFormat_P010),
+            ] {
+                let reader = open_reader(&runtime, &clips.join(name)).unwrap();
+                let out = new_type(&runtime).unwrap();
+                // SAFETY: plain calls on interfaces this test owns.
+                unsafe {
+                    out.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video).unwrap();
+                    out.SetGUID(&MF_MT_SUBTYPE, &sub).unwrap();
+                    let native = reader
+                        .GetNativeMediaType(stream, 0)
+                        .and_then(|t| t.GetGUID(&MF_MT_SUBTYPE));
+                    println!(
+                        "{name} ({native:?}) as {format}: {:?}",
+                        reader.SetCurrentMediaType(stream, None, &out)
+                    );
+                }
+            }
         }
     }
 }

@@ -35,7 +35,7 @@ pub(crate) fn heif_available() -> bool {
         if wic::can_decode() {
             return true;
         }
-        libheif::present()
+        libheif::can_decode()
     }
 }
 

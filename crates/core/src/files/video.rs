@@ -423,6 +423,11 @@ fn encoder_args(
         if encoder == "hevc_videotoolbox" {
             add(&["-allow_sw", "1"]);
         }
+        if encoder == "hevc_mf"
+            && system_video::media_foundation_hevc() == Some(system_video::WindowsHevc::Hardware)
+        {
+            add(&["-hw_encoding", "1"]);
+        }
         // Apple's players open HEVC only with this tag.
         add(&["-tag:v", "hvc1"]);
         let aac = pick_aac(encoders).unwrap_or("aac");

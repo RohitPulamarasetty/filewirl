@@ -36,6 +36,7 @@ type Ptr = *mut c_void;
 struct Lib {
     context_alloc: unsafe extern "C" fn() -> Ptr,
     context_free: unsafe extern "C" fn(Ptr),
+    have_decoder: Option<unsafe extern "C" fn(c_int) -> c_int>,
     read_from_memory: unsafe extern "C" fn(Ptr, *const c_void, usize, *const c_void) -> HeifError,
     primary_handle: unsafe extern "C" fn(Ptr, *mut Ptr) -> HeifError,
     handle_release: unsafe extern "C" fn(Ptr),
@@ -153,6 +154,8 @@ fn load() -> Option<Lib> {
         };
     }
     Some(Lib {
+        // SAFETY: as for the names below. A build without it is still usable.
+        have_decoder: unsafe { function(handle, "heif_have_decoder_for_format\0") },
         context_alloc: symbol!("heif_context_alloc"),
         context_free: symbol!("heif_context_free"),
         read_from_memory: symbol!("heif_context_read_from_memory_without_copy"),
@@ -181,8 +184,16 @@ fn lib() -> Option<&'static Lib> {
     LIB.get_or_init(load).as_ref()
 }
 
-pub(super) fn present() -> bool {
-    lib().is_some()
+/// Whether libheif is here with something that decodes HEVC. Distributions
+/// ship the library and its decoder as separate packages, and the library
+/// alone opens a photo's container but none of its pixels.
+pub(super) fn can_decode() -> bool {
+    lib().is_some_and(|lib| {
+        lib.have_decoder.is_none_or(|have| {
+            // SAFETY: takes a plain enum value.
+            unsafe { have(COMPRESSION_HEVC) != 0 }
+        })
+    })
 }
 
 fn message(error: HeifError) -> String {

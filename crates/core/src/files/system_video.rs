@@ -138,7 +138,7 @@ pub(crate) fn pick_hevc(encoders: &[String]) -> Option<&'static str> {
         .into_iter()
         .find(|name| {
             encoders.iter().any(|e| e == name)
-                && (*name != "hevc_mf" || media_foundation_encodes_hevc())
+                && (*name != "hevc_mf" || media_foundation_hevc().is_some())
         })
 }
 
@@ -358,22 +358,86 @@ pub(crate) fn media_foundation_decodes(codec: &str) -> bool {
     }
 }
 
-/// Whether Windows lists an HEVC encoder that runs without a graphics card's
-/// help, which is what the engine asks it for.
-pub(crate) fn media_foundation_encodes_hevc() -> bool {
+/// How Windows encodes HEVC on this computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) enum WindowsHevc {
+    /// Microsoft's own encoder.
+    Software,
+    /// The graphics chip's encoder.
+    Hardware,
+}
+
+/// The HEVC encoder Windows really has. Windows can list an encoder that then
+/// refuses every frame, so each kind counts only after it has encoded a few.
+/// Done once per run of the program, and only when HEVC is asked about.
+pub(crate) fn media_foundation_hevc() -> Option<WindowsHevc> {
     #[cfg(windows)]
     {
-        static CACHE: OnceLock<bool> = OnceLock::new();
+        static CACHE: OnceLock<Option<WindowsHevc>> = OnceLock::new();
         if cfg!(debug_assertions)
             && std::env::var_os("FILEWIRL_MEDIA_FOUNDATION").is_some_and(|v| v == "off")
         {
-            return false;
+            return None;
         }
-        *CACHE.get_or_init(crate::mf::can_encode_hevc)
+        *CACHE.get_or_init(|| {
+            let program =
+                super::media_engine().or_else(|| system_ffmpeg().map(|f| f.path.clone()))?;
+            [WindowsHevc::Software, WindowsHevc::Hardware]
+                .into_iter()
+                .find(|kind| {
+                    let hardware = *kind == WindowsHevc::Hardware;
+                    crate::mf::lists_hevc_encoder(hardware) && encodes_hevc(&program, hardware)
+                })
+        })
     }
     #[cfg(not(windows))]
     {
-        false
+        None
+    }
+}
+
+/// Whether `program` can encode five plain frames with Windows' HEVC encoder.
+#[cfg(windows)]
+fn encodes_hevc(program: &Path, hardware: bool) -> bool {
+    use std::io::Write;
+    use std::time::{Duration, Instant};
+    let mut command = clean_command(program);
+    command
+        .args(["-hide_banner", "-nostdin", "-loglevel", "error"])
+        .args(["-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", "640x360"])
+        .args(["-r", "30", "-i", "pipe:0", "-c:v", "hevc_mf"]);
+    if hardware {
+        command.args(["-hw_encoding", "1"]);
+    }
+    let Ok(mut child) = command
+        .args(["-b:v", "1000k", "-f", "null", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    // Mid-grey 4:2:0 frames. A refusal closes the pipe, which ends the write.
+    if let Some(mut input) = child.stdin.take() {
+        std::thread::spawn(move || {
+            let _ = input.write_all(&vec![128u8; 640 * 360 * 3 / 2 * 5]);
+        });
+    }
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return false;
+            }
+        }
     }
 }
 
