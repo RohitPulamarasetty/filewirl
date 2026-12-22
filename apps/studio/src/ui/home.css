@@ -2,6 +2,7 @@
 .home { padding: var(--s-6) var(--s-8) var(--s-10); max-width: 1240px; margin-inline: auto; display: grid; gap: var(--s-8); align-content: start; }
 
 /* Hero */
+.hm-drop-art svg { display: block; width: 104px; height: auto; }
 .hm-hero { position: relative; isolation: isolate; display: grid; justify-items: center; text-align: center; gap: var(--s-3); padding: clamp(28px, 5vh, 52px) var(--s-6) clamp(24px, 4vh, 36px); border-radius: 28px; background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); transition: box-shadow var(--dur-toggle) var(--ease); }
 .hm-hero.hover { box-shadow: inset 0 0 0 2px var(--fw-accent), var(--elev-2); }
 .hm-aurora { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; border-radius: inherit; }
@@ -42,15 +43,16 @@
 .hm-empty p { margin: 0; font-size: var(--t-sm); line-height: 1.5; }
 .hm-empty strong { display: block; color: var(--fw-ink); font-size: var(--t-md); margin-bottom: 2px; }
 
-.hm-drop { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "art copy" "art btn" "fmt fmt"; align-items: center; column-gap: var(--s-5); row-gap: var(--s-2); padding: var(--s-5); border-radius: var(--r-xl); border: 1.5px dashed color-mix(in srgb, var(--fw-accent) 45%, var(--hairline-strong)); background: color-mix(in srgb, var(--fw-accent) 5%, var(--fw-panel)); }
+.hm-drop { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "art copy" "btn btn" "fmt fmt"; align-items: center; column-gap: var(--s-5); row-gap: var(--s-2); padding: var(--s-5); border-radius: var(--r-xl); border: 1.5px dashed color-mix(in srgb, var(--fw-accent) 45%, var(--hairline-strong)); background: color-mix(in srgb, var(--fw-accent) 5%, var(--fw-panel)); }
 .hm-drop-art { grid-area: art; color: var(--fw-accent); }
 .hm-drop-art .art-card rect, .hm-drop-art .art-card path, .hm-drop-art .art-card circle { stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .hm-drop-art .art-pdf { color: #e0524f; } .hm-drop-art .art-image { color: #2b7de0; }
 .hm-drop-art .art-card rect { fill: var(--fw-panel); }
 .hm-drop-art .art-main rect { fill: color-mix(in srgb, var(--fw-accent) 14%, var(--fw-panel)); }
-.hm-drop-copy { grid-area: copy; display: grid; gap: 2px; align-self: end; }
+.hm-drop-copy { grid-area: copy; display: grid; gap: 2px; align-self: center; }
 .hm-drop-copy strong { font-size: var(--t-lg); font-weight: 650; }
 .hm-drop-copy span { font-size: var(--t-sm); color: var(--fw-muted); }
+.hm-choose > button { flex: 1 1 0; min-width: max-content; }
 .hm-choose { grid-area: btn; display: flex; flex-wrap: wrap; gap: var(--s-2); align-self: start; margin-top: var(--s-1); }
 .hm-formats { grid-area: fmt; display: flex; flex-wrap: wrap; gap: 4px; margin: var(--s-2) 0 0; padding: 0; list-style: none; }
 .hm-formats li { font-family: var(--font-mono); font-size: 10.5px; padding: 2px 7px; border-radius: 5px; background: var(--hover); color: var(--fw-muted); }

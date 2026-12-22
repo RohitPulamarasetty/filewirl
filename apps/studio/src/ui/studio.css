@@ -82,8 +82,11 @@
 .tw-panel-body :is(.field-help, .help) { font-size: var(--t-xs); line-height: 1.5; color: var(--fw-muted); }
 
 /* Segmented controls: one rounded track, a raised selected segment */
-.studio .segmented { display: flex; gap: 2px; padding: 3px; border: 0; border-radius: var(--r-md); background: var(--fw-sunken); box-shadow: inset 0 0 0 1px var(--hairline); }
-.studio .segmented label { display: grid; place-items: center; min-height: 32px; padding: 0 12px; border-radius: 8px; background: transparent; box-shadow: none; color: var(--fw-muted); font-size: var(--t-sm); font-weight: 560; transition: background var(--dur-toggle) var(--ease), color var(--dur-toggle) var(--ease), box-shadow var(--dur-toggle) var(--ease); }
+/* One rule for every segmented choice: equal segments, centred words. A segment never
+   breaks a word; when they cannot share a row they wrap as whole segments. */
+.studio .segmented { display: flex; flex-wrap: wrap; gap: 2px; box-sizing: border-box; width: 100%; margin: 0; padding: 3px; border: 0; border-radius: var(--r-md); background: var(--fw-sunken); box-shadow: inset 0 0 0 1px var(--hairline); }
+.studio .segmented label { position: relative; flex: 1 1 0; display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: max-content; min-height: 32px; margin: 0; padding: 0 var(--s-2); border-radius: 8px; background: transparent; box-shadow: none; color: var(--fw-muted); font-size: 12.5px; font-weight: 580; text-align: center; white-space: nowrap; cursor: pointer; }
+.studio .segmented input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
 .studio .segmented label:hover { color: var(--fw-ink); }
 .studio .segmented label:has(input:checked) { background: var(--fw-panel); color: var(--fw-accent); font-weight: 650; box-shadow: 0 1px 2px rgb(0 0 0 / .18), 0 0 0 1px var(--hairline-strong); }
 :root[data-theme="light"] .studio .segmented label:has(input:checked) { box-shadow: 0 1px 3px rgb(19 23 53 / .12), 0 0 0 1px var(--hairline); }
@@ -302,9 +305,6 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 .heading > div.selection-bar .selection-count { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .studio main { overflow-x: clip; }
 
-/* Segmented options never break a word; when they cannot share a row they wrap as whole segments */
-.studio .segmented { flex-wrap: wrap; }
-.studio .segmented label { flex: 1 1 auto; white-space: nowrap; padding: 0 var(--s-3); text-align: center; }
 
 /* Hidden settings keep their re-open handle on the edge */
 .tw.settings-hidden .tw-edge { visibility: visible; }
@@ -429,7 +429,7 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 
 /* Settings, General: the current choices, each one a way into its section. */
 .studio .pref-sub { margin: var(--s-4, 16px) 0 8px; font-size: var(--t-xs, 12px); letter-spacing: .06em; text-transform: uppercase; color: var(--fw-muted); }
-.studio .pref-glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.studio .pref-glance { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .studio .pref-glance button { display: grid; gap: 4px; min-width: 0; min-height: 68px; padding: 12px 14px; text-align: left; border: 1px solid var(--hairline); border-radius: var(--r-lg, 14px); background: var(--fw-panel); color: var(--fw-ink); font: inherit; cursor: pointer; transition: border-color 140ms, transform 140ms; }
 .studio .pref-glance button:hover { border-color: color-mix(in srgb, var(--fw-accent) 55%, transparent); transform: translateY(-1px); }
 .studio .pref-glance span { font-size: var(--t-xs, 12px); color: var(--fw-muted); }
@@ -470,7 +470,6 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 }
 
 /* Choices wrap to a new row before their words collide or break mid-word. */
-.studio .segmented label { flex: 1 0 auto; max-width: 100%; }
 .studio .preset-cards { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); }
 .studio .preset-card strong { overflow-wrap: normal; word-break: normal; hyphens: none; }
 /* Phone-width windows: keep the file count readable, the footer buttons apart and the page preview visible. */
@@ -481,8 +480,6 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
   .studio .tw-body.custom > .pdf-preview { grid-template-rows: auto minmax(200px, 1fr) auto auto; }
   .studio .tw-body.custom > .pdf-preview > .help { display: none; }
 }
-.studio .tw-body.custom > .pdf-settings .segmented { display: flex; flex-wrap: wrap; }
-.studio .tw-body.custom > .pdf-settings .segmented label { flex: 1 0 auto; min-width: max-content; overflow-wrap: normal; white-space: nowrap; }
 @media (max-width: 520px) {
   .studio .tw .tool-action-bar .ab-actions button.secondary { flex: 1 1 0; min-width: max-content; height: 36px; min-height: 36px; padding: 0 var(--s-2); font-size: var(--t-xs); }
   .studio .tw .tool-action-bar .ab-actions button.primary { flex-basis: 100%; }

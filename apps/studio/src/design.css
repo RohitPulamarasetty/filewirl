@@ -2110,47 +2110,6 @@ h1[tabindex="-1"]:focus,
   margin-bottom: 16px;
 }
 
-/* Segmented choice ------------------------------------------------------- */
-.studio .segmented {
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  margin-bottom: var(--s-3);
-  border-radius: var(--r-sm);
-  background: var(--hover);
-}
-.studio .segmented label {
-  position: relative;
-  flex: 1;
-  display: grid;
-  place-items: center;
-  min-height: 30px;
-  padding: 4px 8px;
-  border-radius: calc(var(--r-sm) - 2px);
-  color: var(--muted);
-  font-size: var(--t-xs);
-  font-weight: 600;
-  cursor: pointer;
-  text-align: center;
-}
-.studio .segmented input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.studio .segmented label:has(input:checked) {
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: var(--elev-1);
-}
-.studio .segmented label:has(input:focus-visible) {
-  box-shadow: var(--ring);
-}
-
 /* PDF tools -------------------------------------------------------------- */
 .pdf-tools {
   display: grid;
@@ -4226,7 +4185,8 @@ body.panel-resizing * {
   border-color: var(--danger, #c0392b);
 }
 .slider-unit {
-  min-width: 1.6em;
+  /* Kept even without a unit, so every track in a panel ends at the same place. */
+  min-width: 2.2em;
   color: var(--muted, inherit);
 }
 .slider-reset {

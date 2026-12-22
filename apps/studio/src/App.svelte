@@ -1723,7 +1723,8 @@
     await work;
     if (autoRun === run) { autoRun = null; refreshing = false; }
   }
-  let refreshProblem = "";
+  // Shown state: while it is set, the Preview button returns so the person can try again.
+  let refreshProblem = $state("");
   async function previewEdits() {
     if (
       busy ||
@@ -1781,6 +1782,7 @@
         if (previewZoom === zoomWhenStarted) previewZoom = "fit";
       }
       status = "Edit preview ready. Nothing saved.";
+      refreshProblem = "";
     } catch (e) {
       if (controller.signal.aborted) status = "Preview stopped. Nothing saved.";
       else {

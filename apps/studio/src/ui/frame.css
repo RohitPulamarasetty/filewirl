@@ -47,8 +47,6 @@
 .studio .tw :is(.tw-panel-body, .pdf-settings) > fieldset > :is(.help, .field-help) { margin-top: -8px; }
 .studio .tw-body.custom > .pdf-settings > fieldset > .field:first-child { padding-top: 0; }
 .studio .tw .tw-panel-body { padding: 18px var(--s-5) var(--s-6); }
-.studio .tw :is(.tw-panel-body, .pdf-settings) :is(.segmented) { width: 100%; box-sizing: border-box; }
-.studio .tw :is(.tw-panel-body, .pdf-settings) .segmented label { padding-inline: 8px; font-size: 12.5px; }
 .studio .tw :is(.tw-panel-body, .pdf-settings) .toggle-row { min-height: 28px; }
 
 /* ── Dock ──────────────────────────────────────────────────────────── */

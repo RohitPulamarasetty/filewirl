@@ -36,8 +36,6 @@
 .studio .pdf-settings .input-row, .studio .inspector .input-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 14px 0; border-bottom: 1px solid color-mix(in srgb, var(--card-border) 70%, transparent); margin: 0; }
 .studio .pdf-settings .input-row > span:first-child, .studio .inspector .input-row > span:first-child { font-size: var(--t-sm); font-weight: 600; color: var(--fw-ink); }
 .studio .pdf-settings .input-row > .choice-select, .studio .inspector .input-row > .choice-select { max-width: 100%; width: 100%; }
-.studio .pdf-settings .segmented, .studio .inspector .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; }
-.studio .pdf-settings .segmented label, .studio .inspector .segmented label { justify-content: center; text-align: center; transition: background var(--t-quick), color var(--t-quick), box-shadow var(--t-quick); }
 .studio .pdf-settings .field, .studio .inspector .field { margin-block: 0; padding: 14px 0; border-bottom: 1px solid color-mix(in srgb, var(--card-border) 70%, transparent); }
 .studio .pdf-settings .set-title, .studio .inspector .set-title { margin: 18px 0 2px; padding: 0; color: var(--fw-muted); font-size: var(--t-xs); font-weight: 650; letter-spacing: .07em; text-transform: uppercase; }
 .studio .pdf-settings .help, .studio .inspector .help { margin: 0; color: var(--fw-muted); font-size: var(--t-xs); line-height: 1.5; }

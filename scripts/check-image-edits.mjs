@@ -115,6 +115,22 @@ try {
     await page.getByText("Preview only. Nothing saved.").waitFor();
     await shot("watermark");
 
+    // A preview that fails says why and brings back the button to try again.
+    await open("rotate", "Rotate and flip");
+    await page.evaluate(() => {
+      const native = window.__TAURI_INTERNALS__, real = native.invoke;
+      native.invoke = (command, ...rest) => (command === "preview_edits" && window.__failPreviews ? Promise.reject("The picture could not be read.") : real(command, ...rest));
+      window.__failPreviews = true;
+    });
+    const again = page.locator(".tool-action-bar:visible").getByRole("button", { name: "Preview selected image" });
+    assert.equal(await again.count(), 0, "previews refresh by themselves until one fails");
+    await set("Straighten", 2);
+    await again.waitFor();
+    await page.evaluate(() => (window.__failPreviews = false));
+    await again.click();
+    await page.getByText("Preview only. Nothing saved.").waitFor();
+    await again.waitFor({ state: "detached" });
+
     assert.deepEqual(errors, []);
     await page.context().close();
   }));

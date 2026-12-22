@@ -2,6 +2,8 @@
 .tool-catalog { padding-inline: var(--s-8); }
 .catalog-search { display: flex; gap: var(--s-2); align-items: stretch; }
 .catalog-search .search-field { flex: 1; }
+.studio .catalog-search > * { margin: 0; }
+.studio .catalog-search .choice-select > button { height: 100%; }
 .view-toggle { display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--r-md); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline); }
 .view-toggle button { display: grid; place-items: center; width: 32px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--fw-muted); transition: background var(--dur-hover), color var(--dur-hover); }
 .view-toggle button:hover { color: var(--fw-ink); }

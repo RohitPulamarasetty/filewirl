@@ -4,7 +4,10 @@
 // controls outside the window). IPC doubles stand in for the native side, so
 // this audits layout only; native behaviour is verified in the installed app.
 //
-//   node scripts/capture-ui-audit.mjs OUTPUT_DIR [--quick]
+//   node scripts/capture-ui-audit.mjs OUTPUT_DIR [--quick] [--only=home,convert] [--size=standard] [--theme=dark]
+//
+// --size and --theme split the run into parts that can go side by side, each
+// with its own output folder.
 //
 // OUTPUT_DIR must be outside the repository: screenshots are review material,
 // not source.
@@ -19,6 +22,7 @@ const out = process.argv[2] && resolve(process.argv[2]);
 if (!out || out.startsWith(root + sep)) throw Error("Give an output folder outside the repository.");
 const quick = process.argv.includes("--quick");
 const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7).split(",");
+const pick = (flag, all) => { const v = process.argv.find((a) => a.startsWith(`--${flag}=`))?.slice(flag.length + 3); return v ? all.filter((x) => (Array.isArray(x) ? x[0] : x) === v) : all; };
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
 const server = createServer(async (req, res) => {
@@ -83,8 +87,8 @@ await mkdir(out, { recursive: true });
 const problems = [];
 const browser = await chromium.launch({ headless: true });
 try {
-  for (const [sizeName, width, height] of sizes)
-    for (const theme of ["light", "dark"])
+  for (const [sizeName, width, height] of pick("size", sizes))
+    for (const theme of pick("theme", ["light", "dark"]))
       for (const scale of scales) {
         if (scale !== 1 && theme === "dark") continue;
         // Native interface scale zooms the webview like page zoom: the layout sees a

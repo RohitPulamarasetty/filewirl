@@ -105,9 +105,6 @@
 .studio .set-title { margin: 18px 0 8px; font-size: var(--t-2xs); font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--fw-muted); }
 .studio .set-title:first-child { margin-top: 4px; }
 .studio .inspector .help, .studio .pdf-settings .help { font-size: var(--t-xs); color: var(--fw-muted); line-height: 1.45; margin: 6px 0 0; }
-.studio .inspector .segmented, .studio .pdf-settings .segmented { padding: 3px; border-radius: var(--r-md); background: var(--hover); gap: 2px; }
-.studio .segmented label { transition: background var(--t-quick), color var(--t-quick), box-shadow var(--t-quick), transform var(--t-quick); border-radius: var(--r-sm); }
-.studio .segmented label:has(input:checked) { background: var(--fw-panel); box-shadow: var(--elev-1); color: var(--fw-ink); font-weight: 600; }
 .studio .policy { margin-top: 18px; padding: 12px; border-radius: var(--r-md); background: var(--hover); font-size: var(--t-xs); }
 .studio .policy-row { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
 .studio .policy-row span { color: var(--fw-muted); }
