@@ -56,7 +56,7 @@ Q: Is invalid input reported? Yes, with an error and no output file.
 
 ## data-format
 Pretty-print or minify JSON, YAML, TOML and XML, and see the line where a file stops being valid.
-V: 1.0.0 | Pretty-print or minify JSON, YAML, TOML and XML, and find out whether the file is valid.
+V: 0.8.0 | Pretty-print or minify JSON, YAML, TOML and XML, and find out whether the file is valid.
 U: Make a one-line API dump readable | Shrink a config before embedding it | Check a file you edited by hand
 S: Choose a file | Pick format or minify and an indent | Save
 L: Comments may not survive reformatting in every format, so keep your original | Validation checks syntax, not a schema
@@ -129,7 +129,7 @@ Q: Is the order editable? Yes, before you join.
 
 ## audio-split
 Cut a long recording by length, into equal parts or at points you mark, saved in a new folder.
-V: 1.0.0 | Cut a long recording into parts of equal length, saved in a new folder.
+V: 0.8.0 | Cut a long recording into parts of equal length, saved in a new folder.
 U: Break an audiobook into manageable tracks | Fit a recording to an upload limit | Divide a session tape for review
 S: Choose a recording | Enter a length or a number of parts, or mark points on the timeline | Split
 L: Cuts fall at fixed times, not at silences or words | The last part is usually shorter
@@ -146,7 +146,7 @@ Q: Can I batch rename from tags? Rename files handles names separately.
 
 ## video-convert
 Convert, compress, resize, crop, reshape, rotate or trim video, or turn a clip into a GIF.
-V: 1.0.0 | Convert, compress, resize, crop, reshape, rotate or trim video, or turn a clip into a GIF.
+V: 0.8.0 | Convert, compress, resize, crop, reshape, rotate or trim video, or turn a clip into a GIF.
 U: Turn a MOV into an MP4 that plays anywhere | Make a clip fit an upload limit | Trim the start and end of a screen recording | Make a vertical crop for a phone
 S: Choose a video | Pick the format and size, or a target size in MB | Set trim, crop, rotation or sound options | Convert
 L: Codec support depends on the system: H.264 and HEVC use codecs your system provides, not ones bundled with Filewirl | On macOS without FFmpeg, exact quality and bitrate settings are not available for MP4 | DRM-protected video cannot be read
@@ -155,7 +155,7 @@ Q: Why is a setting unavailable? The engine on your computer cannot apply it, so
 
 ## video-split
 Cut a video by length, into equal parts or at points you mark.
-V: 1.0.0 | Cut a video into parts of equal length.
+V: 0.8.0 | Cut a video into parts of equal length.
 U: Fit a long clip into a messaging app's limit | Divide a lecture recording | Make segments for review
 S: Choose a video | Set a length or a number of parts, or mark points on the timeline | Split into a new folder
 L: Re-encoding may be needed for exact cut times, which takes longer and depends on available codecs
@@ -276,7 +276,7 @@ Q: What is in the report? Groups of matching files as CSV.
 
 ## file-compare
 See whether two files are identical and what changed, side by side, in text files, documents and PDFs.
-V: 1.0.0 | See whether two files are identical and, for text, what changed.
+V: 0.8.0 | See whether two files are identical and, for text, what changed.
 U: Check two versions of a contract | Confirm a copy is exact | Spot an edited line in a config
 S: Choose two files | Compare | Read the differences
 L: Line differences are shown for text; binary files are reported as same or different, with the first differing byte | For documents and PDFs only the wording is compared line by line, not layout or pictures
@@ -286,7 +286,7 @@ Q: Are files modified? No.
 
 ## batch-rename
 Rename many files with a pattern, numbering and find and replace, seeing the new names first.
-V: 1.0.0 | Rename many files with a pattern, numbering and find and replace, seeing the new names first.
+V: 0.8.0 | Rename many files with a pattern, numbering and find and replace, seeing the new names first.
 U: Number holiday photos in order | Replace spaces with dashes | Add a project prefix to deliverables
 S: Choose files | Enter the pattern, case, spacing and numbering order | Check the preview | Make renamed copies, or rename in place
 L: Renaming in place changes your files' names; copies are the default | Names that would collide are refused

@@ -1669,7 +1669,7 @@ dependencies = [
 
 [[package]]
 name = "filewirl-core"
-version = "1.0.0"
+version = "0.8.0"
 dependencies = [
  "ab_glyph",
  "avif-decode",
@@ -1734,7 +1734,7 @@ dependencies = [
 
 [[package]]
 name = "filewirl-studio"
-version = "1.0.0"
+version = "0.8.0"
 dependencies = [
  "base64 0.22.1",
  "block2",

@@ -3,7 +3,7 @@
   "availability": "Every tool listed here is in Filewirl 0.7.0 for macOS, Windows and Linux. Tools that depend on the system, such as HEIC (macOS only) and MP4, say so.",
   "statuses": {
     "source": "In 0.7.0",
-    "upcoming": "Coming in 1.0.0"
+    "upcoming": "Coming in 0.8.0"
   },
   "categories": [
     {

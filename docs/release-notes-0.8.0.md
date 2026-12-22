@@ -1,8 +1,6 @@
-## Filewirl 1.0.0
+## Filewirl 0.8.0
 
 > **Status:** not published.
-
-Review builds are labelled 1.0.0-beta.1.
 
 Filewirl for **macOS, Windows and Linux**: free, offline tools for images, PDFs, documents, spreadsheets, archives, audio and video. **Studio** is the full app, now with 87 tools (0.7.0 had 72); **Wirl** is a quick-action wheel for the files you have picked. Nothing is uploaded and there is no account.
 
@@ -36,9 +34,9 @@ Filewirl for **macOS, Windows and Linux**: free, offline tools for images, PDFs,
 
 | System | File | Needs |
 | --- | --- | --- |
-| macOS | `Filewirl-1.0.0-macos-universal.dmg` | macOS 13 or later, Apple silicon or Intel |
-| Windows | `Filewirl.Studio_1.0.0_x64-setup.exe` | 64-bit Windows 11 (Windows 10 is untested) |
-| Linux | `Filewirl.Studio_1.0.0_amd64.AppImage`, `.deb` or `.rpm` | 64-bit x86; the DEB and RPM need WebKitGTK 4.1 |
+| macOS | `Filewirl-0.8.0-macos-universal.dmg` | macOS 13 or later, Apple silicon or Intel |
+| Windows | `Filewirl.Studio_0.8.0_x64-setup.exe` | 64-bit Windows 11 (Windows 10 is untested) |
+| Linux | `Filewirl.Studio_0.8.0_amd64.AppImage`, `.deb` or `.rpm` | 64-bit x86; the DEB and RPM need WebKitGTK 4.1 |
 
 The installers are not notarized by Apple or signed with a Microsoft certificate, so your system asks for approval on first launch ([install guide](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/installation.md)). Check downloads against `SHA256SUMS.txt` or with `gh attestation verify <file> -R RohitPulamarasetty/filewirl`. In-app updates are verified against Filewirl's own signing key.
 

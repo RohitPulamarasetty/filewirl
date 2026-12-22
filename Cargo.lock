@@ -1010,7 +1010,7 @@ dependencies = [
 
 [[package]]
 name = "filewirl-cli"
-version = "1.0.0"
+version = "0.8.0"
 dependencies = [
  "base64 0.22.1",
  "clap",
@@ -1025,7 +1025,7 @@ dependencies = [
 
 [[package]]
 name = "filewirl-core"
-version = "1.0.0"
+version = "0.8.0"
 dependencies = [
  "ab_glyph",
  "avif-decode",

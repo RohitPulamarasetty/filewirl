@@ -18,8 +18,8 @@ upcoming=json.loads((root/'website/upcoming-tools.json').read_text())
 hidden={i for v,ids in upcoming.items() if published<version_of(v) for i in ids}
 everything=registry
 registry=[t for t in registry if t['id'] not in hidden]
-# From 1.0.0 HEIC and phone video no longer need a Mac.
-if published>=(1,0,0): FORMAT_LABELS['heic']='HEIC'
+# From 0.8.0 HEIC and phone video no longer need a Mac.
+if published>=(0,8,0): FORMAT_LABELS['heic']='HEIC'
 path=root/'website/features.json'
 data=json.loads(path.read_text())
 # Operation icons come from Studio's OperationIcon component, so the app and
@@ -82,7 +82,7 @@ NOTES={
  'video-convert':'Convert, compress, resize, crop, rotate or trim video, or make a GIF. MP4 and MOV need macOS.',
  'video-audio':'Save the soundtrack of a video as MP3, WAV, FLAC or Opus, or M4A on a Mac.',
 }
-if published>=(1,0,0):
+if published>=(0,8,0):
     NOTES.update({'convert':'Save images in another format, including HEIC where the system supports it.',
      'video-convert':'Convert, compress, resize, crop, rotate or trim video, or make a GIF.',
      'video-audio':'Save the soundtrack of a video as MP3, WAV, FLAC, Opus or M4A.'})
@@ -121,7 +121,7 @@ for cid,name,fmt,kind,summary,members in CATEGORIES:
             tool['guide']=TOOL_GUIDES[tool['id']]
     categories.append({'id':cid,'name':name,'format':fmt,'summary':summary,'tools':tools,'icon':kind,'hue':hue,'icon_svg':svg_for(kind,'category-'+cid)})
 data['categories']=categories
-data['statuses']['upcoming']='Coming in 1.0.0'
+data['statuses']['upcoming']='Coming in 0.8.0'
 by_title={t['title'].lower():t for t in data['studio_tools']}
 path.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n')
 e=html.escape

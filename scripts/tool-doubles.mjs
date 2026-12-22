@@ -256,7 +256,7 @@ export function toolDoubles() {
       if (command === "hash_files") return run(args, { cancelled: false, failures: [], results: [{ input_id: "c1", name: "installer-image-2026.dmg", bytes: 812_000_000, sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" }, { input_id: "c2", name: "annual-report-2026-with-appendices-and-signatures.pdf", bytes: 1_440_000, sha256: "60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752" }] });
       if (command === "choose_output_directory") return { id: "d1", name: "Exports for the client, May 2026" };
       if (command === "plugin:window|is_focused") return true;
-      if (command === "app_version") return "1.0.0";
+      if (command === "app_version") return "0.8.0";
       return null;
     },
   };

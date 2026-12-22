@@ -1,4 +1,4 @@
-# What becomes true when 1.0.0 is published. Applied by scripts/apply-release-text.py.
+# What becomes true when 0.8.0 is published. Applied by scripts/apply-release-text.py.
 # Each edit is (file, text now, text afterwards); every occurrence is replaced.
 # New text may use {date} and {isodate} (the publication date).
 
@@ -18,14 +18,14 @@ NOT = "No certificate-based or legally verified e-signatures: a signature added 
 
 EDITS = [
     # Documents in the repository.
-    ("CHANGELOG.md", "The published release is 0.7.0. Nothing above the 0.7.0 heading has a published installer.", "The published release is 1.0.0."),
-    ("CHANGELOG.md", "## [1.0.0] - not published", "## [1.0.0] - {isodate}"),
-    ("CHANGELOG.md", "compare/v0.7.0...HEAD", "compare/v1.0.0...HEAD"),
-    ("docs/release-notes-1.0.0.md", "> **Status:** not published.\n\n", ""),
-    (README, "Preview release 0.7.0", "Release 1.0.0"),
+    ("CHANGELOG.md", "The published release is 0.7.0. Nothing above the 0.7.0 heading has a published installer.", "The published release is 0.8.0."),
+    ("CHANGELOG.md", "## [0.8.0] - not published", "## [0.8.0] - {isodate}"),
+    ("CHANGELOG.md", "compare/v0.7.0...HEAD", "compare/v0.8.0...HEAD"),
+    ("docs/release-notes-0.8.0.md", "> **Status:** not published.\n\n", ""),
+    (README, "Preview release 0.7.0", "Release 0.8.0"),
     (README, "desktop app with 72 tools", "desktop app with 87 tools"),
     (README, "It converts HEIC to JPG on a Mac, merges and compresses PDFs,", "It converts HEIC to JPG, merges, signs and compresses PDFs,"),
-    (README, "Filewirl 0.7.0 is a preview for all three systems:", "Filewirl 1.0.0 is available for all three systems:"),
+    (README, "Filewirl 0.7.0 is a preview for all three systems:", "Filewirl 0.8.0 is available for all three systems:"),
     (README, "Preview builds are not notarized or signed", "The installers are not notarized or signed"),
     (README, "| PDFs | Merge, split, reorder, compress, protect and unlock, page numbers, watermarks, images and text in or out |",
      "| PDFs | Merge, split, reorder, compress, sign, fill forms, redact, repair, protect and unlock, page numbers, headers, watermarks, images and text in or out |"),
@@ -38,23 +38,23 @@ EDITS = [
     (README, "Filewirl 0.7.0 cannot open H.264 or HEVC video, which most phones record, on Windows or Linux.",
      "H.264 and HEVC video, which most phones record, opens on Windows through Windows' own decoders or an installed FFmpeg (HEVC needs Microsoft's HEVC Video Extensions), and on Linux through an installed FFmpeg."),
     (README, "Preview builds are not notarized by Apple", "The installers are not notarized by Apple"),
-    (README, "## Not released yet\n\nThe source is ahead of the published installers. Nothing here is in a download:\n\n- [1.0.0](docs/release-notes-1.0.0.md), with 87 tools.",
-     "## What's new\n\nSee the [1.0.0 release notes](docs/release-notes-1.0.0.md) and the [changelog](CHANGELOG.md)."),
+    (README, "## Not released yet\n\nThe source is ahead of the published installers. Nothing here is in a download:\n\n- [0.8.0](docs/release-notes-0.8.0.md), with 87 tools.",
+     "## What's new\n\nSee the [0.8.0 release notes](docs/release-notes-0.8.0.md) and the [changelog](CHANGELOG.md)."),
     (README, "0.7.0 builds on the full review of every tool: your data, documents, photos and audio keep what they held, and Filewirl appears under Open With. A stable 1.0 follows once Windows and Linux have had real-world testing and the packages are signed.",
      "Next: hands-on testing on Windows and Linux desktops, and signed packages."),
-    (INSTALL, "published release, Filewirl 0.7.0.", "published release, Filewirl 1.0.0."),
+    (INSTALL, "published release, Filewirl 0.7.0.", "published release, Filewirl 0.8.0."),
     (INSTALL, "Preview builds are not notarized by Apple", "The installers are not notarized by Apple"),
-    (MATRIX, "The published release is 0.7.0. This table describes the source, which is ahead of it:", "The published release is 1.0.0. New in 1.0.0:"),
+    (MATRIX, "The published release is 0.7.0. This table describes the source, which is ahead of it:", "The published release is 0.8.0. New in 0.8.0:"),
     (MATRIX, "## Released and not released", "## Releases"),
-    (MATRIX, "- **From 1.0.0, not published:** HEIC", "- HEIC"),
+    (MATRIX, "- **From 0.8.0, not published:** HEIC", "- HEIC"),
     (MATRIX, "; 0.7.0 opens HEIC on macOS only;", ";"),
-    (ROADMAP, "published release. Some items already exist in unreleased source: see the\n[1.0.0 notes](release-notes-1.0.0.md).",
-     "published release, 1.0.0: see its [notes](release-notes-1.0.0.md)."),
+    (ROADMAP, "published release. Some items already exist in unreleased source: see the\n[0.8.0 notes](release-notes-0.8.0.md).",
+     "published release, 0.8.0: see its [notes](release-notes-0.8.0.md)."),
     (ROADMAP, "## Before 1.0", "## Still open"),
     (ROADMAP, "- Editing or signing PDF content, and permanent PDF redaction.", "- Editing a PDF's existing text, certificate-based signing and signature validation."),
     (ROADMAP, "- HEIC and HEIF on Windows and Linux.\n", "- HEIC and HEIF on Windows without adding a library.\n"),
     (ROADMAP, "- Barcodes other than QR codes.\n", ""),
-    ("assets/badges/release.svg", "Preview: 0.7.0", "Release: 1.0.0"),
+    ("assets/badges/release.svg", "Preview: 0.7.0", "Release: 0.8.0"),
 
     # Download page data and pages.
     ("website/downloads.json", "Video tools here open WebM and MKV, not the H.264 or HEVC video most phones record.\",\n      \"unavailable\": \"The Windows",
@@ -71,8 +71,7 @@ EDITS = [
     (HOME, "What changed in each published preview release.", "What changed in each published release."),
 
     # llms.txt.
-    (LLMS, "version 0.7.0 is a public preview for", "version 1.0.0 is available for"),
-    (LLMS, "There is no 1.0 release yet. ", ""),
+    (LLMS, "version 0.7.0 is a public preview for", "version 0.8.0 is available for"),
     (LLMS, "HEIC/HEIF opens and saves on macOS only, through the system codec.",
      "HEIC/HEIF opens and saves on macOS through the system codec, on Linux with the system's libheif, and on Windows with a libheif.dll you add."),
     (LLMS, "properties, and saving pages as PNG or JPEG.",
@@ -97,15 +96,13 @@ EDITS = [
     (PAGES, "Saving M4A, AAC, Apple Lossless, AIFF and CAF uses macOS encoders.",
      "Saving Apple Lossless, AIFF and CAF uses macOS encoders. M4A and AAC can also be saved on Windows, and on Linux with an installed FFmpeg."),
     (PAGES, "The preview installers are not signed", "The installers are not signed"),
-    (PAGES, "No. {version} is a preview, and there is no 1.0 release.",
-     "{version} is the first 1.0 release. Its installers are not signed, and Windows and Linux are tested by automated checks rather than by hand."),
     (PAGES, "\"On a Mac, yes. On Windows and Linux, HEIC photos and H.264 or HEVC video cannot be opened.\"",
      "\"On a Mac, yes. On Linux, with libheif and FFmpeg installed. On Windows, video usually opens (HEVC needs Microsoft's extension); HEIC photos need a libheif.dll you add.\""),
     (PAGES, "Filewirl Changelog: published preview releases", "Filewirl Changelog: published releases"),
     (PAGES, "What changed in each published Filewirl preview release,", "What changed in each published Filewirl release,"),
-    (PAGES, "the latest version is {version}. Each is a preview for testing.", "the latest version is {version}. Versions before 1.0.0 were previews."),
+    (PAGES, "the latest version is {version}. Each is a preview for testing.", "the latest version is {version}. Versions before 0.8.0 were previews."),
     (PAGES, "\"heading\": \"Version 0.7.0, 13 December 2026\",",
-     "\"heading\": \"Version 1.0.0, {date}\",\n     \"list\": [\"15 new tools, 87 in all: sign, fill, redact, resize and repair PDFs, headers and footers, image watermarks, size targets, subtitles, adding sound to video, removing media metadata and barcodes.\", \"HEIC opens on Linux, and phone video (H.264 or HEVC) on Windows and Linux, through what the computer has.\", \"Merging and splitting PDFs keeps bookmarks, form fields and links.\", \"One consistent set of controls on every settings screen.\"],\n     \"links\": [[\"Release 1.0.0 on GitHub\", \"https://github.com/RohitPulamarasetty/filewirl/releases/tag/v1.0.0\"]]\n    },\n    {\n     \"heading\": \"Version 0.7.0, 13 December 2026\","),
+     "\"heading\": \"Version 0.8.0, {date}\",\n     \"list\": [\"15 new tools, 87 in all: sign, fill, redact, resize and repair PDFs, headers and footers, image watermarks, size targets, subtitles, adding sound to video, removing media metadata and barcodes.\", \"HEIC opens on Linux, and phone video (H.264 or HEVC) on Windows and Linux, through what the computer has.\", \"Merging and splitting PDFs keeps bookmarks, form fields and links.\", \"One consistent set of controls on every settings screen.\"],\n     \"links\": [[\"Release 0.8.0 on GitHub\", \"https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.8.0\"]]\n    },\n    {\n     \"heading\": \"Version 0.7.0, 13 December 2026\","),
 
     # Task pages that described what 0.7.0 could not do.
     (GUIDE, "\"link\": \"HEIC to JPG on Mac\"", "\"link\": \"HEIC to JPG\""),

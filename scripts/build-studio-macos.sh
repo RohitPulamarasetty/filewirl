@@ -43,7 +43,7 @@ from pathlib import Path
 info = {
     "CFBundleIdentifier": "io.github.rohitpulamarasetty.filewirl.studio.dev",
     "CFBundleExecutable": "filewirl-studio", "CFBundleName": "Filewirl Studio",
-    "CFBundlePackageType": "APPL", "CFBundleVersion": "1",
+    "CFBundlePackageType": "APPL", "CFBundleVersion": sys.argv[2],
     "CFBundleShortVersionString": sys.argv[2], "CFBundleIconFile": "filewirl.icns",
     "LSMinimumSystemVersion": "13.0", "LSMultipleInstancesProhibited": True,
     "NSHighResolutionCapable": True, "NSPrincipalClass": "NSApplication",

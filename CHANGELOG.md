@@ -6,19 +6,19 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 The published release is 0.7.0. Nothing above the 0.7.0 heading has a published installer.
 
-## [1.0.0] - not published
+## [0.8.0] - not published
 
-Everything below is new since 0.7.0. The [release notes](docs/release-notes-1.0.0.md) describe it for users.
+Everything below is new since 0.7.0. The [release notes](docs/release-notes-0.8.0.md) describe it for users.
 
-Review builds are labelled 1.0.0-beta.1 (built with `FILEWIRL_RELEASE=1.0.0-beta.1`); 1.0.0 itself is not released.
+Until it is published, builds made from this source are release candidates (`FILEWIRL_RELEASE=0.8.0-rc.N`).
 
-### Added in 1.0.0-beta.1
+### Added in 0.8.0
 - A quiet, optional "Buy me a coffee" note on Home, only after something has been saved and at most every three days, with "Not now" and "Don't show again"; a Support card in About and on the website.
-- The website lists the tools that are not yet released, labelled "Coming in 1.0.0".
+- The website lists the tools that are not yet released, labelled "Coming in 0.8.0".
 
 - Merging or cleaning an empty CSV is refused instead of writing an empty result.
 
-### Tool upgrades in 1.0.0-beta.1
+### Tool upgrades in 0.8.0
 - PDF: a page editor for signing, filling, marking and redacting, with search to redact; blank pages; splitting by bookmarks or file size; watermarks repeated over the page; Bates numbers; a crop frame.
 - Images: ready-made looks, white balance, vibrance, highlights, shadows, sepia and straightening; watermarks at any angle or repeated.
 - Audio and video: split at points you mark or into equal parts; a target size for video; frame stepping.
@@ -33,7 +33,7 @@ Review builds are labelled 1.0.0-beta.1 (built with `FILEWIRL_RELEASE=1.0.0-beta
 - Site icons are full-bleed squares, so search results and phones no longer frame them in white.
 - GitHub funding links (GitHub Sponsors and Buy Me a Coffee).
 
-### Fixed in 1.0.0-beta.1
+### Fixed in 0.8.0
 - Merge PDFs counts the pages of every file in its summary, not just one of them.
 - The sidebar shows the pre-release label of the build.
 - Choosing or dropping PDFs on Home no longer opens Organise PDFs by itself, and a mixed selection now asks which files to work on, as Wirl's More tools does.

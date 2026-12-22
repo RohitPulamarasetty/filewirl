@@ -8,7 +8,7 @@ import { escape, readShell } from "./guides.mjs";
 
 export const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-/** Parses the "## id" blocks of the text files. "V: 1.0.0 | summary"
+/** Parses the "## id" blocks of the text files. "V: 0.8.0 | summary"
     marks text describing options that arrive with that version. Until it is
     published the page says so, and summaries elsewhere use the one given here. */
 export async function readToolText(source) {
@@ -40,8 +40,8 @@ const rooted = (html) => html.replace(/\b(href|src)="(?!https?:|\/|#|mailto:|dat
 function description(tool, entry, soon) {
   const full = entry.awaits ? entry.released : tool.description;
   const about = full.length > 100 ? full.slice(0, full.indexOf(". ") + 1 || 100) : full;
-  const text = `${about} ${soon ? "Planned for Filewirl 1.0.0, not yet released." : "Free offline desktop tool; files stay on your computer."}`;
-  if (text.length > 160) return `${tool.name} on your computer: ${soon ? "planned for Filewirl 1.0.0, not yet released" : "free, offline and open source"}. No uploads and no account needed.`;
+  const text = `${about} ${soon ? "Planned for Filewirl 0.8.0, not yet released." : "Free offline desktop tool; files stay on your computer."}`;
+  if (text.length > 160) return `${tool.name} on your computer: ${soon ? "planned for Filewirl 0.8.0, not yet released" : "free, offline and open source"}. No uploads and no account needed.`;
   return text.length >= 70 ? text : `${text} Open source for macOS, Windows and Linux.`;
 }
 
@@ -73,7 +73,7 @@ ${rooted(shell.header)}
           <span class="tool-operation-icon tool-hero-icon" aria-hidden="true">${tool.icon_svg.replaceAll("op-sheen-row-", "op-sheen-hero-")}</span>
           <h1 id="tool-title">${escape(tool.name)}</h1>
           <p class="lede">${escape(entry.intro)}</p>
-${soon ? `          <p class="tool-soon"><strong>Coming in Filewirl 1.0.0.</strong> This tool is not in the current download.</p>\n` : entry.awaits ? `          <p class="tool-soon"><strong>Some options described here arrive in Filewirl ${entry.awaits}.</strong> The current download has the basic tool.</p>\n` : ""}          <p class="guide-cta">${soon ? `<a class="button button-ghost" href="/changelog">See what is released</a>` : `<a class="button button-primary" href="/download">Download Filewirl</a>${tool.guide ? ` <a class="button button-ghost" href="/${tool.guide}">Step-by-step guide</a>` : ""}`}</p>
+${soon ? `          <p class="tool-soon"><strong>Coming in Filewirl 0.8.0.</strong> This tool is not in the current download.</p>\n` : entry.awaits ? `          <p class="tool-soon"><strong>Some options described here arrive in Filewirl ${entry.awaits}.</strong> The current download has the basic tool.</p>\n` : ""}          <p class="guide-cta">${soon ? `<a class="button button-ghost" href="/changelog">See what is released</a>` : `<a class="button button-primary" href="/download">Download Filewirl</a>${tool.guide ? ` <a class="button button-ghost" href="/${tool.guide}">Step-by-step guide</a>` : ""}`}</p>
         </div>
       </section>
       <section class="section" aria-label="At a glance">

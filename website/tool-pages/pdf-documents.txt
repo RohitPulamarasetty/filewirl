@@ -8,7 +8,7 @@ Q: Can the same page appear twice? Yes, repeat it on the board.
 
 ## pdf-merge
 Join two or more PDFs into a single document, in the order you set.
-V: 1.0.0 | Join two or more PDFs into a single document, in the order you set.
+V: 0.8.0 | Join two or more PDFs into a single document, in the order you set.
 U: Combine a cover letter, CV and certificates | Put monthly statements into one yearly file | Assemble report chapters written separately
 S: Choose the PDFs | Drag them into order and check the total page count | Set document details, or blank pages for two-sided printing, if wanted | Merge
 L: Digital signatures in the sources will not validate in the merged file | Up to 1,000 files and 50,000 pages per job
@@ -17,7 +17,7 @@ Q: Is quality reduced? Pages are copied, not re-rendered, so text and vector art
 
 ## pdf-split
 Break a PDF into single pages, groups of pages, ranges you type, bookmarked chapters or parts under a file size.
-V: 1.0.0 | Break a PDF into single pages, fixed-size chunks or ranges you type, each saved as its own file.
+V: 0.8.0 | Break a PDF into single pages, fixed-size chunks or ranges you type, each saved as its own file.
 U: Separate a batch scan into one file per invoice | Cut a long manual into chapters | Send only pages 4 to 9 of a report
 S: Choose a PDF | Pick every page, every few pages, custom ranges, bookmarks or a size limit | Save the folder of new files
 L: Splitting by bookmarks needs a PDF that has them; the tool does not guess where scanned documents start
@@ -90,7 +90,7 @@ Q: Is the unlocked copy the same document? The pages are the same; only the encr
 
 ## pdf-number
 Add page numbers such as 3 or Page 3 of 12, or Bates numbers, in any corner.
-V: 1.0.0 | Add page numbers such as 3 or Page 3 of 12 in any corner.
+V: 0.8.0 | Add page numbers such as 3 or Page 3 of 12 in any corner.
 U: Number an assignment before submission | Paginate a merged bundle | Start numbering after a cover page
 S: Choose a PDF | Set the format, position, size and starting number | Skip the first page if needed | Save
 L: Numbers are added on top; numbers already printed on the pages stay
@@ -99,7 +99,7 @@ Q: Where can the number go? Choose the position, and set the size to suit the pa
 
 ## pdf-watermark
 Stamp text such as DRAFT or CONFIDENTIAL across the pages of a PDF, once or repeated over the whole page.
-V: 1.0.0 | Stamp text such as DRAFT or CONFIDENTIAL across the pages of a PDF.
+V: 0.8.0 | Stamp text such as DRAFT or CONFIDENTIAL across the pages of a PDF.
 U: Mark a draft contract | Label copies sent to a named reviewer | Stamp internal reports
 S: Choose a PDF | Type the text and set size, opacity, angle and position | Pick pages and save
 L: A text stamp can be removed by someone with a PDF editor; it is a label, not protection

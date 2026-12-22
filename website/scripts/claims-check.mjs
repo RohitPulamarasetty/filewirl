@@ -49,8 +49,8 @@ try {
     if (announced(file, html)) continue;
     const text = html.replace(/<script[\s\S]*?<\/script>|<svg[\s\S]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ");
     // Unreleased work must not be advertised.
-    const before1 = older(version, "1.0.0") ? [/libheif/i, /Media Foundation/i, /FFmpeg you have installed|installed FFmpeg/i, /--allow-edit/i] : [];
-    for (const term of [...before1, /after 0\.\d\.\d/i, ...ahead.map((v) => new RegExp(`\\b${v.replaceAll(".", "\\.")}\\b`)), ...hidden])
+    const before08 = older(version, "0.8.0") ? [/libheif/i, /Media Foundation/i, /FFmpeg you have installed|installed FFmpeg/i, /--allow-edit/i] : [];
+    for (const term of [...before08, /after 0\.\d\.\d/i, ...ahead.map((v) => new RegExp(`\\b${v.replaceAll(".", "\\.")}\\b`)), ...hidden])
       // The one exception: directory cards labelled as not yet released.
       if (term.test(html.replace(/<li class="tool-card[^"]*" data-tool="[^"]+" data-status="upcoming"[\s\S]*?<\/li>/g, ""))) bad(file, `mentions unreleased work: ${term}`);
     // Versions named as Filewirl's own.
