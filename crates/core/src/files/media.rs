@@ -1674,20 +1674,18 @@ pub(crate) fn avconvert_range(
         args.push(format!("{length:.3}").into());
     }
     let refs: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_os_str()).collect();
-    let mut outcome = run_tool("/usr/bin/avconvert", &refs, ctx.cancel);
-    // When the video encoder is busy, avconvert can report success and leave the
-    // picture out. Try once more, and never pass such a file on.
+    let outcome = run_tool("/usr/bin/avconvert", &refs, ctx.cancel);
+    // avconvert can report success and leave the picture out. Never pass such
+    // a file on.
     let has_picture = |p: &Path| mp4_info(p).is_ok_and(|i| !i.video_codec.is_empty());
-    if preset != "PresetAppleM4A" && outcome.is_ok() && has_picture(input) {
-        if !has_picture(target.path()) {
-            outcome = run_tool("/usr/bin/avconvert", &refs, ctx.cancel);
-        }
-        if outcome.is_ok() && !has_picture(target.path()) {
-            return Err(Error::InvalidInput(format!(
-                "Apple's video converter saved {} without its picture, so nothing was kept. Try again when the computer is less busy.",
-                display_name(input)
-            )));
-        }
+    if preset != "PresetAppleM4A"
+        && outcome.is_ok()
+        && has_picture(input)
+        && !has_picture(target.path())
+    {
+        return Err(Error::InvalidInput(
+            "Apple's video converter saved this video without its picture, so nothing was kept. Save it as WebM or MKV instead, or install FFmpeg (for example `brew install ffmpeg`).".into(),
+        ));
     }
     if outcome.is_err() {
         // Stopped part-way, avconvert leaves the safe-save file it was writing

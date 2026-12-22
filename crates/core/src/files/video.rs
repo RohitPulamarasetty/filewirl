@@ -1251,6 +1251,9 @@ pub(crate) fn movie_for_apple(
         .suffix(".mov")
         .tempfile_in(&directory)?;
     let mut chain = filters(ctx, height)?;
+    // MKV and AVI often don't say what shape their pixels are. The movie must:
+    // on macOS 15 Apple's converter leaves the picture out when it doesn't.
+    chain.push("setsar=r='if(sar,sar,1)':max=65535".into());
     chain.push("format=yuvj420p".into());
     let (before, mut options) = if speed(ctx)?.is_some() {
         (trim_args(ctx, &job), Vec::new())
