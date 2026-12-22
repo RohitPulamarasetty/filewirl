@@ -476,6 +476,8 @@ pub(super) async fn preview_bytes(
 pub(super) struct DocumentPages {
     pages: Vec<filewirl_core::PdfPagePicture>,
     total: u32,
+    /// Width and height in points of each picture's page, as shown.
+    points: Vec<(f32, f32)>,
 }
 
 /// Pictures of a few pages. A PDF is drawn as it is; other documents are first
@@ -516,17 +518,25 @@ fn draw_pages(
                 .path
         }
     };
-    let total = runner::inspect_pdf(&pdf, password, job)
-        .map_err(|_| {
-            "This file can't be previewed. A protected PDF needs its password.".to_owned()
-        })?
-        .pages;
+    let info = runner::inspect_pdf(&pdf, password, job).map_err(|_| {
+        "This file can't be previewed. A protected PDF needs its password.".to_owned()
+    })?;
+    let total = info.pages;
     if from == 0 || from > total {
         return Err("That page isn't in this file.".into());
     }
     let wanted: Vec<u32> = (from..=total.min(from + PAGE_BATCH - 1)).collect();
     let pages = runner::render_pdf(&pdf, password, wanted, max_edge, job)?.pages;
-    Ok(DocumentPages { pages, total })
+    let points = pages
+        .iter()
+        .filter_map(|p| info.sizes.get(p.page as usize - 1))
+        .map(|&(w, h, turn)| if turn % 180 == 0 { (w, h) } else { (h, w) })
+        .collect();
+    Ok(DocumentPages {
+        pages,
+        total,
+        points,
+    })
 }
 
 #[tauri::command]

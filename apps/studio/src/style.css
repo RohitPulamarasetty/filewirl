@@ -1906,7 +1906,7 @@ select {
 .pdf-file-name { flex:1; min-width:80px; overflow-wrap:anywhere; font-size:12px; }
 .pdf-file-name small { display:block; color:var(--muted); margin-top:5px; }
 .pdf-order-actions { display:flex; gap:3px; }
-.pdf-order-actions button,.pdf-page-controls button,.pdf-saved button { border:1px solid var(--line); background:var(--surface); border-radius:6px; padding:6px 10px; }
+.pdf-order-actions button,.pdf-page-controls button { border:1px solid var(--line); background:var(--surface); border-radius:6px; padding:6px 10px; }
 .pdf-page { position:relative; overflow:hidden; width:100%; max-width:520px; margin:16px auto; box-shadow:0 2px 12px #0002; }
 .pdf-clip { position:absolute; overflow:hidden; }
 .pdf-image-box { position:absolute; display:flex; align-items:center; justify-content:center; }
@@ -1916,7 +1916,6 @@ select {
 .pdf-page-controls { display:flex; justify-content:center; align-items:center; gap:14px; font-size:12px; }
 .pdf-status { padding:0 30px 20px; color:var(--muted); font-size:13px; }
 .pdf-progress { margin:0 30px 20px; width:calc(100% - 60px); }
-.pdf-saved { border-top:1px solid var(--line); padding-top:18px; margin-top:18px; overflow-wrap:anywhere; }
 .pdf-settings .input-row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-block:14px; }
 .pdf-settings .input-row input:not([type="color"]),.pdf-settings select { max-width:165px; width:100%; padding:8px; border:1px solid var(--line); border-radius:6px; color:var(--ink); background:var(--surface); }
 @media(max-width:1100px) { .pdf-workspace { grid-template-columns:minmax(160px,1fr) 290px; }.pdf-order { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:12px; }.pdf-order>.section-title,.pdf-order>.help { width:100%; }.pdf-order-item { width:230px; } }

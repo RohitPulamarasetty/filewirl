@@ -28,6 +28,8 @@
   import MediaPreview from "./MediaPreview.svelte";
   import TextPreview from "./TextPreview.svelte";
   import DocumentPreview from "./DocumentPreview.svelte";
+  import CropFrame, { type Edges } from "./CropFrame.svelte";
+  import { MM, toEdges, toMargins, whiteMargins, type PreviewPage } from "./pageCrop";
   import ArchiveTree from "./ArchiveTree.svelte";
   import PanelHead from "./PanelHead.svelte";
   import FileManager, { type ManagerItem } from "./FileManager.svelte";
@@ -187,6 +189,7 @@
   let videoRotate = $state("0");
   let videoFlip = $state("none");
   let videoCrop = $state({ top: 0, right: 0, bottom: 0, left: 0 });
+  let videoCropOn = $state(false);
   let videoMute = $state(false);
   let advancedOpen = $state(false);
   let frameMode = $state<"one" | "many">("one");
@@ -203,6 +206,14 @@
   let partMb = $state(100);
   let pageList = $state("");
   let cropMm = $state({ top: 0, right: 0, bottom: 0, left: 0 });
+  let cropPages = $state<PreviewPage[]>([]);
+  async function cropWhite() {
+    const found = await whiteMargins(cropPages).catch(() => null);
+    if (found && Object.values(found).some((v) => v > 0)) {
+      cropMm = found;
+      status = `White edges measured on the ${cropPages.length === 1 ? "page" : `${cropPages.length} pages`} shown.`;
+    } else status = "The pages shown have no white edge to trim.";
+  }
   let qrText = $state("");
   let qrSize = $state(1024);
   let qrLevel = $state<"low" | "medium" | "quartile" | "high">("medium");
@@ -481,7 +492,7 @@
   });
   // A result belongs to the settings that made it; changing them clears it.
   $effect(() => {
-    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, symbology, barcodeText, subtitleLanguage, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace, segment, speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, loudness, loudnessCustom, keepTitleArtist, keepCover, audioMode, addedGain, originalGain, offset, loopAudio, targetKB, minQuality, gifWidth, gifSpeed, gifFps, gifColors, JSON.stringify(tags), picked, JSON.stringify(cellEdits)];
+    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCropOn, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, symbology, barcodeText, subtitleLanguage, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace, segment, speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, loudness, loudnessCustom, keepTitleArtist, keepCover, audioMode, addedGain, originalGain, offset, loopAudio, targetKB, minQuality, gifWidth, gifSpeed, gifFps, gifColors, JSON.stringify(tags), picked, JSON.stringify(cellEdits)];
     saved = null;
   });
   // Settings belong to the task they were set for. This runs before a search's
@@ -842,7 +853,7 @@
           if (videoFlip !== "none") o.flip = videoFlip;
           if (aspect !== "keep") { o.aspect = aspect; o.fit = aspectFit; }
           const c = [videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left].map((v) => Math.max(0, Math.floor(v || 0)));
-          if (c.some((v) => v > 0)) o.crop = c;
+          if (videoCropOn && c.some((v) => v > 0)) o.crop = c;
         } else o.preset = preset;
         if (typeof startSeconds === "number") o.start = startSeconds;
         if (typeof endSeconds === "number") o.end = endSeconds;
@@ -1098,6 +1109,7 @@
     videoRotate = "0";
     videoFlip = "none";
     videoCrop = { top: 0, right: 0, bottom: 0, left: 0 };
+    videoCropOn = false;
     videoMute = false;
     frameMode = "one";
     framesPerSecond = 1;
@@ -1382,11 +1394,23 @@
   const ordered = $derived(["document-merge", "sheet-merge", "csv-merge", "audio-merge", "video-merge", "video-add-audio"].includes(tool) || (combine && multi));
   const takesFolders = $derived(family.id === "utilities" || tool === "archive-create");
   const realStage = $derived(!!(browsable || mediaFile || textFile || previewTools.includes(tool)));
+  const crops = $derived(tool === "video-convert" && fullVideo && videoCropOn);
+  /** Pixels as fractions of the video, and back. */
+  const videoEdges = (w: number, h: number): Edges => ({ top: (Number(videoCrop.top) || 0) / h, right: (Number(videoCrop.right) || 0) / w, bottom: (Number(videoCrop.bottom) || 0) / h, left: (Number(videoCrop.left) || 0) / w });
   // Tools with nothing to draw still get a stage: an overview of what will be processed.
   const hasStage = true;
   const stageTitle = $derived(browsable ? "Contents" : realStage ? "Preview" : "Overview");
   const stageMeta = $derived(browsable ? (files[0]?.name ?? "") : realStage ? (mediaFile?.name ?? textFile?.name ?? previewFile?.name ?? "") : "");
 </script>
+
+{#snippet pageFrame(page: PreviewPage)}
+  <CropFrame edges={toEdges(cropMm, page.points)} stepX={MM / page.points[0]} stepY={MM / page.points[1]} describe={(side) => `${cropMm[side] || 0} mm`} disabled={busy}
+    onchange={(next) => (cropMm = toMargins(next, page.points))} />
+{/snippet}
+{#snippet videoFrame(w: number, h: number)}
+  <CropFrame edges={videoEdges(w, h)} stepX={1 / w} stepY={1 / h} describe={(side) => `${videoCrop[side] || 0} pixels`} disabled={busy}
+    onchange={(next) => (videoCrop = { top: Math.round(next.top * h), right: Math.round(next.right * w), bottom: Math.round(next.bottom * h), left: Math.round(next.left * w) })} />
+{/snippet}
 
 {#if current}
   {#if !files.length && !typedCodes}
@@ -1505,7 +1529,7 @@
               {#if mediaMode !== "play"}<p class="help">The times you set apply to every chosen file.</p>{/if}
             {/if}
             {#key mediaFile.id}
-              <MediaPreview id={mediaFile.id} name={mediaFile.name} video={mediaFile.report.family === "video"} mode={mediaMode} bind:start bind:end {active} disabled={busy} />
+              <MediaPreview id={mediaFile.id} name={mediaFile.name} video={mediaFile.report.family === "video"} mode={mediaMode} bind:start bind:end {active} disabled={busy} overlay={crops ? videoFrame : undefined} />
             {/key}
           </div>
         {/if}
@@ -1513,7 +1537,7 @@
           <div class="table-preview">
             {#if drawn(textFile.report.format)}
               {#key textFile.id}
-                <DocumentPreview id={textFile.id} name={textFile.name} format={textFile.report.format} password={textFile.report.format === "pdf" ? password : ""} />
+                <DocumentPreview id={textFile.id} name={textFile.name} format={textFile.report.format} password={textFile.report.format === "pdf" ? password : ""} overlay={tool === "pdf-crop" ? pageFrame : undefined} onpages={(p) => (cropPages = p)} />
               {/key}
             {:else}
               <TextPreview id={textFile.id} name={textFile.name} />
@@ -1860,8 +1884,9 @@
               <Stepper compact label="Left" unit="mm" min={0} max={2000} defaultValue={0} bind:value={cropMm.left} />
               <Stepper compact label="Right" unit="mm" min={0} max={2000} defaultValue={0} bind:value={cropMm.right} />
             </div>
+            <button type="button" class="crop-reset" onclick={cropWhite} disabled={!cropPages.length}>Trim white edges</button>
             <label class="input-row">Pages<input bind:value={pageList} placeholder="All pages, or 1-3, 5" spellcheck="false" inputmode="numeric" /></label>
-            <p class="help">Margins are measured on the page as you see it. Cropping hides the trimmed edges but doesn’t delete what’s in them, so don’t use it to remove private content. Protected PDFs need unlocking first.</p>
+            <p class="help">Drag the frame on a page, or type the margins. They are measured on the page as you see it. Cropping hides the trimmed edges but doesn’t delete what’s in them, so don’t use it to remove private content. Protected PDFs need unlocking first.</p>
           {/if}
           {#if tool === "video-mute"}
             <p class="help">Saves a silent copy beside the original. The picture isn’t re-encoded, so quality is unchanged and it’s quick. Works on MP4, MOV, M4V, 3GP, WebM and MKV; the sound is removed from the file, not just switched off.</p>
@@ -1916,13 +1941,16 @@
                 {/if}
                 <Segmented label="Rotate" bind:value={videoRotate} options={[{ value: "0", label: "None" }, { value: "90", label: "90° right" }, { value: "180", label: "180°" }, { value: "270", label: "90° left" }]} />
                 <Segmented label="Flip" bind:value={videoFlip} options={[{ value: "none", label: "None" }, { value: "horizontal", label: "Left to right" }, { value: "vertical", label: "Top to bottom" }]} />
-                <p class="help">Crop, in pixels from each edge</p>
-                <div class="field-grid">
-                  <Stepper compact label="Top" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.top} />
-                  <Stepper compact label="Bottom" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.bottom} />
-                  <Stepper compact label="Left" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.left} />
-                  <Stepper compact label="Right" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.right} />
-                </div>
+                <Toggle label="Crop the picture" bind:checked={videoCropOn} />
+                {#if videoCropOn}
+                  <p class="help">Drag the frame on the video, or type the pixels to cut from each edge.</p>
+                  <div class="field-grid">
+                    <Stepper compact label="Top" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.top} />
+                    <Stepper compact label="Bottom" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.bottom} />
+                    <Stepper compact label="Left" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.left} />
+                    <Stepper compact label="Right" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.right} />
+                  </div>
+                {/if}
               {/if}
               {#if tool === "video-gif-edit"}
                 <div class="input-row"><span aria-hidden="true">Frame rate</span><ChoiceSelect label="Frame rate" bind:value={gifFps} options={[{ value: "keep", label: "Keep original" }, ...[5, 10, 15, 24].map((rate) => ({ value: String(rate), label: `At most ${rate} per second` }))]} /></div>

@@ -1,16 +1,24 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { explain } from "./errors";
   import type { Deck } from "./slides";
   import { validateOfficePackage } from "./officePackage";
+  import type { PreviewPage } from "./pageCrop";
 
   /**
    * What a document looks like, drawn on this computer: PDF pages as they are,
    * Word and PowerPoint laid out here, other documents as the PDF they become.
    */
-  let { id, name, format, password = "" }: { id: string; name: string; format: string; password?: string } = $props();
+  let { id, name, format, password = "", overlay, onpages }: {
+    id: string; name: string; format: string; password?: string;
+    /** Drawn over each page. */
+    overlay?: Snippet<[PreviewPage]>;
+    /** The pages drawn so far. */
+    onpages?: (pages: PreviewPage[]) => void;
+  } = $props();
 
-  type Page = { page: number; width: number; height: number; picture: string };
+  type Page = PreviewPage;
   const kind = $derived(
     format === "docx" || format === "docm" ? "word" : format === "pptx" || format === "pptm" ? "slides" : "pages",
   );
@@ -28,10 +36,12 @@
   async function morePages(mine: number, from: number, secret: string) {
     loading = true;
     try {
-      const r = await invoke<{ pages: Page[]; total: number }>("document_pages", { id, from, maxEdge: 900, password: secret || null });
+      const r = await invoke<{ pages: Omit<Page, "points">[]; total: number; points?: [number, number][] }>("document_pages", { id, from, maxEdge: 900, password: secret || null });
       if (mine !== ticket) return;
       total = r.total;
-      pages = from === 1 ? r.pages : [...pages, ...r.pages];
+      const read = r.pages.map((p, i) => ({ ...p, points: r.points?.[i] ?? ([p.width, p.height] as [number, number]) }));
+      pages = from === 1 ? read : [...pages, ...read];
+      onpages?.(pages);
       problem = "";
     } catch (e) {
       if (mine !== ticket) return;
@@ -140,7 +150,7 @@
     {/each}
   {:else}
     {#each pages as p (p.page)}
-      <img class="page" src={p.picture} width={p.width} height={p.height} alt={`Page ${p.page}`} />
+      <div class="sheet" class:framed={!!overlay}><img class="page" src={p.picture} width={p.width} height={p.height} alt={`Page ${p.page}`} />{@render overlay?.(p)}</div>
       <span class="number">Page {p.page} of {total}</span>
     {/each}
     {#if !loading && pages.length && pages[pages.length - 1].page < total}
@@ -156,6 +166,9 @@
 
 <style>
   .document-preview { max-height: min(70vh, 760px); overflow: auto; margin: 8px 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .sheet { position: relative; flex: none; max-width: 100%; line-height: 0; }
+  /* A page being cropped fits whole, so every edge can be reached. */
+  .framed .page { width: auto; max-height: min(58vh, 620px); }
   .page { max-width: 100%; height: auto; background: #fff; box-shadow: 0 1px 8px rgb(0 0 0 / 0.25); }
   .number { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
   .word { width: 100%; color: #000; text-align: left; }

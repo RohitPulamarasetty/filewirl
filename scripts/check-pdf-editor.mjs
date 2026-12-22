@@ -10,7 +10,7 @@ import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 import { toolDoubles } from "./tool-doubles.mjs";
 
-const web = resolve(import.meta.dirname, "../apps/studio/dist");
+const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(import.meta.dirname, "../apps/studio/dist"));
 const shots = process.env.FILEWIRL_SHOTS;
 if (shots) await mkdir(shots, { recursive: true });
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
@@ -25,7 +25,7 @@ const browser = await (process.env.FILEWIRL_TEST_BROWSER === "webkit" ? webkit :
 const near = (a, b, by = 0.01) => assert.ok(Math.abs(a - b) <= by, `${a} is not near ${b}`);
 
 try {
-  for (const theme of ["light", "dark"]) {
+  await Promise.all(["light", "dark"].map(async (theme) => {
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 860 }, colorScheme: theme, reducedMotion: "reduce" })).newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -184,7 +184,7 @@ try {
 
     assert.deepEqual(errors, []);
     await page.context().close();
-  }
+  }));
 } finally {
   await browser.close();
   server.close();

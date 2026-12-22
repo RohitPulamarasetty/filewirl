@@ -61,20 +61,24 @@
     }
     return () => clearTimeout(timer);
   });
-  // The same toast follows a run from start to end, in place: working -> done, or working -> a
-  // problem with a way to try again. Nothing is shown unless the tool itself reports busy/problem.
+  // Away from the tool, one toast follows a run from start to end, in place. While the tool is on
+  // screen this bar and the result already say both, so only a failure gets a toast there.
   const runKey = "tool-run";
   let toasted = false;
+  let bar = $state<HTMLElement>();
+  const onScreen = () => !!bar?.getClientRects().length;
   $effect(() => {
     const what = `${headline}${parts[0] ? ` → ${parts[0]}` : ""}`;
     if (busy) {
       toasted = true;
-      notify("processing", "Working on " + what, undefined, runKey, progressMax > 0 ? { progress: { value: progress, max: progressMax } } : {});
+      if (onScreen()) dismissKey(runKey);
+      else notify("processing", "Working on " + what, undefined, runKey, progressMax > 0 ? { progress: { value: progress, max: progressMax } } : {});
     } else if (toasted) {
       toasted = false;
       if (problem && /^(cancel|stopped)/i.test(problem)) dismissKey(runKey); // a choice, not a failure: the dock says it
       else if (problem) notify("error", "That didn’t finish", problem, runKey, primaryDisabled ? {} : { actions: [{ label: "Try again", run: onprimary }] });
       else if (partialNote) notify("partial", "Finished with some problems", partialNote, runKey, primaryDisabled ? {} : { actions: [{ label: "Run again", run: onprimary }] });
+      else if (onScreen()) dismissKey(runKey);
       else notify("success", "Finished " + what, undefined, runKey);
     }
   });
@@ -92,7 +96,7 @@
   {:else if finished}<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="ring" cx="10" cy="10" r="7.5"/><path class="tick" d="M6.6 10.4l2.4 2.4 4.6-5.2"/></svg>
   {:else}<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5v9m0 0-3.5-3.5M10 12.5l3.5-3.5M4.5 16.5h11"/></svg>{/if}
 {/snippet}
-<div class="tool-action-bar" class:is-busy={busy} class:is-needs={needs} class:is-problem={!!problem && !busy && !needs} class:is-done={finished} role="group" aria-label="Tool actions">
+<div class="tool-action-bar" bind:this={bar} class:is-busy={busy} class:is-needs={needs} class:is-problem={!!problem && !busy && !needs} class:is-done={finished} role="group" aria-label="Tool actions">
   <div class="ab-summary" role="status" aria-live="polite">
     <span class="ab-glyph">{@render glyph()}</span>
     <div class="ab-text">

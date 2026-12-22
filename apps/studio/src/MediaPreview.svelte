@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
   import Filmstrip from "./Filmstrip.svelte";
+  import type { Snippet } from "svelte";
   import { invoke, convertFileSrc } from "@tauri-apps/api/core";
   import { clockTime, parseTime } from "./files";
   import RangeField from "./controls/RangeField.svelte";
@@ -22,6 +23,7 @@
     end = $bindable(""),
     active = true,
     disabled = false,
+    overlay,
   }: {
     id: string;
     name: string;
@@ -35,6 +37,8 @@
     end?: string;
     active?: boolean;
     disabled?: boolean;
+    /** Drawn exactly over the picture; gets its size in pixels. */
+    overlay?: Snippet<[number, number]>;
   } = $props();
 
   let player = $state<HTMLMediaElement | null>(null);
@@ -56,6 +60,16 @@
       return "";
     }
   });
+  let playerSize = $state<[number, number] | null>(null);
+  /** From the player, or from the engine's facts when the window can't play it. */
+  const size = $derived.by((): [number, number] | null => {
+    if (playerSize) return playerSize;
+    for (const [, value] of facts?.details ?? []) {
+      const match = /(\d{2,5}) × (\d{2,5})/.exec(value);
+      if (match) return [Number(match[1]), Number(match[2])];
+    }
+    return null;
+  });
   const seconds = $derived(playerSeconds || facts?.seconds || 0);
 
   // A different file starts over.
@@ -65,6 +79,7 @@
     facts = null;
     still = null;
     playerSeconds = 0;
+    playerSize = null;
     position = 0;
     if (picture) return;
     void invoke<Facts>("media_preview", { id: file, at: null, waveform: mode !== "result" })
@@ -93,9 +108,11 @@
     if (!player) return;
     playerSeconds = Number.isFinite(player.duration) ? player.duration : 0;
     // Some containers open with sound but no picture the window can decode.
-    if (video && (player as HTMLVideoElement).videoWidth === 0) unplayable = true;
+    const { videoWidth, videoHeight } = player as HTMLVideoElement;
+    if (video && videoWidth === 0) unplayable = true;
+    else if (video) playerSize = [videoWidth, videoHeight];
     // The macOS window paints no picture until the player has moved.
-    else if (video && player.currentTime === 0) player.currentTime = 0.001;
+    if (video && !unplayable && player.currentTime === 0) player.currentTime = 0.001;
   }
 
   const startAt = $derived.by(() => {
@@ -156,6 +173,10 @@
   const wave = $derived(facts?.peaks.map((p, i) => `M${i} ${50 - (p / 255) * 48}V${50 + (p / 255) * 48 + 0.5}`).join("") ?? "");
 </script>
 
+{#snippet over()}
+  {#if overlay && size}<div class="over" style:--ratio={size[0] / size[1]}><div>{@render overlay(size[0], size[1])}</div></div>{/if}
+{/snippet}
+
 <div class="media-preview" role="group" aria-label={`Preview of ${name}`}>
   {#if !video && !picture}
     <div class="audio-hero">
@@ -172,12 +193,13 @@
         <!-- svelte-ignore a11y_media_has_caption, a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
         <video bind:this={player} src={source} preload="metadata" playsinline aria-label={name} onclick={toggle} onloadedmetadata={loaded} ontimeupdate={tick} onplay={() => (playing = true)} onpause={() => (playing = false)} onended={() => (playing = false)} onerror={() => (unplayable = true)}></video>
         {#if !playing}<button type="button" class="big-play" onclick={toggle} aria-label="Play"><svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></button>{/if}
+        {@render over()}
       {:else}
         <audio bind:this={player} src={source} preload="metadata" aria-label={name} onloadedmetadata={loaded} ontimeupdate={tick} onplay={() => (playing = true)} onpause={() => (playing = false)} onended={() => (playing = false)} onerror={() => (unplayable = true)}></audio>
       {/if}
     </div>
   {:else}
-    {#if still}<img src={`data:image/jpeg;base64,${still}`} alt={`Frame of ${name} at ${clockTime(round(position))}`} />{/if}
+    {#if still}<div class="stage video"><img src={`data:image/jpeg;base64,${still}`} alt={`Frame of ${name} at ${clockTime(round(position))}`} />{@render over()}</div>{/if}
     <p class="help" role="status">
       {#if !video}This window can’t play this audio format. You can still process it.
       {:else if still}This window can’t play this format, so you’re seeing still frames made by Filewirl’s media engine.
@@ -261,6 +283,11 @@
   img { display: block; width: 100%; flex: 1 1 220px; min-height: 160px; max-height: none; object-fit: contain; background: #0b0e17; border-radius: var(--r-lg, 14px); }
   .stage.video { position: relative; flex: 1 1 260px; min-height: 200px; border-radius: var(--r-lg, 14px); overflow: hidden; background: #0b0e17; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), var(--elev-2); }
   .stage video { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; cursor: pointer; }
+  .stage.video > img { position: absolute; inset: 0; height: 100%; min-height: 0; border-radius: 0; }
+  /* Covers exactly the letterboxed picture. */
+  .over { position: absolute; inset: 0; display: grid; place-items: center; container-type: size; pointer-events: none; }
+  .over > div { position: relative; width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); }
+  .stage:fullscreen .over { display: none; }
   .stage:fullscreen video { max-height: 100vh; height: 100%; }
   .dock { display: grid; gap: 10px; padding: 12px; border-radius: var(--r-lg, 14px); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); flex: none; }
   .dock.bare { display: none; }

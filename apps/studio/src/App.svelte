@@ -1448,6 +1448,15 @@
     historyVersion;
     void invoke<HistoryView>("history_list").then((view) => { recentRuns = view?.entries?.slice(0, 3) ?? []; }).catch(() => { recentRuns = []; });
   });
+  /** Crop, text, repair and size-limit tools share the document workspace but belong with PDF. */
+  const pdfFileTool = $derived(filesView && filesTool.startsWith("pdf-"));
+  const pdfSwitcher = (value: string) => ({ label: "PDF tool", value, disabled: utilityBusy, options: toolRegistry.filter((t) => t.categories.includes("pdf")).map((t) => ({ value: t.id, label: t.title })), onchange: (id: string) => {
+    // Tools of one workspace keep the files that are open in it.
+    const same = pdfTools ? pdfToolIds.includes(id) : id.startsWith("pdf-") && !pdfToolIds.includes(id);
+    if (!same) return activateImageTool(id);
+    remember();
+    if (pdfTools) pdfMode = id; else filesTool = id;
+  } });
   const crumbs = $derived.by((): Crumb[] => {
     if (home) return [{ label: "Home" }];
     if (allTools) return [{ label: mixedHandoff ? "Opened files" : "All tools" }];
@@ -1456,6 +1465,7 @@
     if (utilities) return [{ label: "File utilities", title: "All file utilities", disabled: utilityBusy, onclick: () => { remember(); navigateTool(2); } }, { label: "Verify a file" }];
     if (filesView) {
       if (!filesTool) return [{ label: filesFamily.title }];
+      if (pdfFileTool) return [{ label: "PDF", title: "All PDF tools", disabled: utilityBusy, onclick: () => navigateTool(6) }, { label: "", switcher: pdfSwitcher(filesTool) }];
       return [
         { label: filesFamily.title, title: `All ${filesFamily.title.toLowerCase()} tools`, disabled: utilityBusy, onclick: () => { remember(); filesTool = ""; } },
         { label: "", switcher: { label: `${filesFamily.title} tool`, value: filesTool, disabled: utilityBusy, options: toolRegistry.filter((t) => t.categories.includes(filesFamily.category)).map((t) => ({ value: t.id, label: t.title })), onchange: (id) => { remember(); filesTool = id; } } },
@@ -1465,7 +1475,7 @@
       if (!pdfMode) return [{ label: "PDF" }];
       return [
         { label: "PDF", title: "All PDF tools", disabled: utilityBusy, onclick: () => { remember(); pdfMode = ""; } },
-        { label: "", switcher: { label: "PDF tool", value: pdfMode, disabled: utilityBusy, options: toolRegistry.filter((t) => t.category === "pdf").map((t) => ({ value: t.id, label: t.title })), onchange: (id) => { remember(); pdfMode = id; } } },
+        { label: "", switcher: pdfSwitcher(pdfMode) },
       ];
     }
     const special = imagePdf || combineImages || splitImage || animations;
@@ -2440,7 +2450,7 @@
   });
   const navGroups = $derived.by(() => {
     const isCurrent = (tool: (typeof tools)[number]) =>
-      !aboutOpen && (tool.index === 4 ? home : tool.index === 10 ? allTools : !home && !allTools && !settings && (tool.index === 2 ? utilities || (filesView && filesIndex === 2) : tool.index === 1 ? activity : tool.index === 6 ? pdfTools : familyForIndex(tool.index) ? filesView && filesIndex === tool.index : !utilities && !activity && !pdfTools && !filesView));
+      !aboutOpen && (tool.index === 4 ? home : tool.index === 10 ? allTools : !home && !allTools && !settings && (tool.index === 2 ? utilities || (filesView && filesIndex === 2) : tool.index === 1 ? activity : tool.index === 6 ? pdfTools || pdfFileTool : familyForIndex(tool.index) ? filesView && filesIndex === tool.index && !pdfFileTool : !utilities && !activity && !pdfTools && !filesView));
     const item = (tool: (typeof tools)[number]) => ({ index: tool.index, title: tool.title, icon: tool.icon, current: isCurrent(tool), count: tool.index === 0 ? files.length : tool.index === 1 ? results.length : 0 });
     const home_ = tools.filter((t) => t.index === 4 || t.index === 10);
     const library = tools.filter((t) => t.index === 1);

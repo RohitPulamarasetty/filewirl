@@ -1,6 +1,6 @@
 // Edge cases of Studio's PDF page model. Runs with Node's built-in TypeScript support.
 import assert from "node:assert/strict";
-import { moveKeys, pagesOf, paperName, parseRanges, rangeKeys, shown, splitParts, toRuns } from "../apps/studio/src/pdfPages.ts";
+import { blankPage, moveKeys, pagesOf, paperName, parseRanges, rangeKeys, shown, splitParts, toBlanks, toRuns } from "../apps/studio/src/pdfPages.ts";
 
 const doc = (id, pages) => ({ id, name: `${id}.pdf`, info: { pages, sizes: Array.from({ length: pages }, (_, i) => [595, 842, i === 2 ? 90 : 0]) } });
 const a = pagesOf(doc("a", 5));
@@ -30,6 +30,13 @@ for (const bad of ["", "0", "3-1", "10", "a", "1-x", "-"]) assert.equal(typeof p
 assert.deepEqual(splitParts("chunks", 5, 2, []), [[1, 2], [3, 4], [5, 5]]);
 assert.equal(splitParts("every", 3, 1, []).length, 3);
 assert.deepEqual(splitParts("ranges", 9, 1, [[2, 3]]), [[2, 3]]);
+assert.deepEqual(splitParts("bookmarks", 9, 1, [], [["One", 3], ["Two", 5]]), [[1, 2], [3, 4], [5, 9]]);
+assert.deepEqual(splitParts("bookmarks", 9, 1, []), []);
+// Added blank pages take the shown size of their neighbour and leave the runs alone.
+const empty = blankPage(a[2]);
+assert.deepEqual([empty.width, empty.height], [842, 595]);
+assert.equal(toRuns([a[0], empty, a[1]]).length, 1);
+assert.deepEqual(toBlanks([a[0], empty, a[1], { ...empty, rotate: 90 }]), [{ at: 1, width: 842, height: 595 }, { at: 3, width: 595, height: 842 }]);
 
 assert.equal(paperName(842, 595), "A4");
 assert.equal(paperName(612, 792), "Letter");

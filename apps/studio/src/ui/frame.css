@@ -76,3 +76,19 @@
 .edit-warning details { margin-top: 8px; } .edit-warning summary { cursor: pointer; font-weight: 620; }
 .studio .tw .pdf-settings :is(input[type=text], input[type=password], textarea) { min-height: 38px; }
 .studio .tw :is(.tw-panel-body, .pdf-settings) .slider-field { margin-block: 0; }
+
+/* A label sits close to the box it names. */
+.studio .tw :is(.tw-panel-body, .pdf-settings) .field.inline > .field-label { margin-block: 0; }
+
+/* Results: the file name gets the full row, its actions go underneath. */
+.studio .tw .tw-result { padding-top: var(--s-4); }
+.studio .tw .tw-outputs li { grid-template-columns: auto minmax(0, 1fr); }
+.studio .tw .tw-out-text strong { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.studio .tw .tw-out-actions { grid-column: 1 / -1; }
+.studio .tw .tw-out-actions .tw-btn { flex: 1; justify-content: center; }
+
+/* What Advanced opens keeps the rhythm of the settings around it. */
+.studio .tw :is(.tw-panel-body, .pdf-settings) details.edit-disclosure[open] { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); align-content: start; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) details.edit-disclosure[open] > summary { margin-bottom: 0; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) details.edit-disclosure[open]::details-content { display: contents; }
+.studio .tw .crop-reset { display: inline-grid; place-items: center; width: 100%; min-height: 36px; margin: 0; padding: 0 var(--s-3); border-radius: var(--r-md); color: var(--fw-ink); font-size: var(--t-sm); text-decoration: none; box-shadow: inset 0 0 0 1px var(--hairline); }

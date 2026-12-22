@@ -133,7 +133,7 @@ export function toolDoubles() {
     window.__docList = files;
     return { files, rejected: [] };
   };
-  const pdf = (id, name, pages) => ({ id, name, info: { pages, version: "1.7", bytes: 120_000 * pages, title: "Annual report 2026", author: "Alex Morgan", subject: null, keywords: null, creator: null, producer: "Example writer", xmp: false, outlines: true, forms: true, tagged: false, protected: false, links: true, sizes: Array.from({ length: pages }, () => [595, 842, 0]) } });
+  const pdf = (id, name, pages) => ({ id, name, info: { pages, version: "1.7", bytes: 120_000 * pages, title: "Annual report 2026", author: "Alex Morgan", subject: null, keywords: null, creator: null, producer: "Example writer", xmp: false, outlines: true, forms: true, tagged: false, protected: false, links: true, chapters: pages > 4 ? [["Overview", 2], ["Accounts", 6]] : [], sizes: Array.from({ length: pages }, () => [595, 842, 0]) } });
   const pdfs = [pdf("p1", "annual-report-2026-with-appendices-and-signatures.pdf", 12), pdf("p2", "appendix.pdf", 2)];
   const widget = (y, option = null) => ({ page: 1, rect: { x: 0.1, y, width: 0.4, height: 0.03 }, option });
   const field = (name, kind, extra) => ({ name, kind, value: null, options: [], read_only: false, required: false, multiline: false, editable: false, multi_select: false, max_length: null, widgets: [widget(0.2)], ...extra });

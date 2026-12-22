@@ -63,6 +63,8 @@ pub(super) struct PdfSaveRequest {
     #[serde(default)]
     pages: Vec<PdfRun>,
     #[serde(default)]
+    blanks: Vec<filewirl_core::PdfBlankPage>,
+    #[serde(default)]
     document: Option<String>,
     #[serde(default)]
     split: Option<PdfSplit>,
@@ -442,6 +444,7 @@ fn worker_request(
         worker.passwords.clear();
     }
     worker.pages = pages;
+    worker.blanks = request.blanks;
     worker.split = request.split;
     worker.export = request.export;
     worker.options = request.options;

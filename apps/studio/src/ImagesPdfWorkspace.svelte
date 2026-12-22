@@ -5,6 +5,7 @@
   import { isMac } from "./interfaceScale";
   import { formatBytes } from "./pdfPages";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import ResultView from "./workspace/ResultView.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
   import type { ManagerItem } from "./FileManager.svelte";
@@ -45,6 +46,8 @@
   const signature=$derived(JSON.stringify({items,options}));
   const formValid=$derived(Number.isFinite(margin)&&margin>=0&&Number.isFinite(gap)&&gap>=0&&Number.isInteger(options.columns)&&options.columns>0&&Number.isInteger(options.rows)&&options.rows>0&&(paper!=="custom"||(Number.isFinite(customWidth)&&customWidth>0&&Number.isFinite(customHeight)&&customHeight>0))&&(paper!=="image"||(Number.isInteger(dpi)&&dpi>0))&&(!lossy||(Number.isInteger(quality)&&quality>=1&&quality<=100)));
   const valid=$derived(formValid&&ordered.length>0&&!planning&&!layoutError&&plannedSignature===signature&&(mode!=="folder"||!!directory));
+  /** The result stands in for the settings until something is changed. */
+  const showResult=$derived(!!saved&&savedSignature===signature);
   const page=$derived(pages[Math.min(pageIndex,Math.max(0,pages.length-1))]);
   $effect(()=>{const input=items,settings=options,sig=signature;const run=++ticket;planning=true;layoutError="";pageIndex=0;
     if(!input.length||!formValid){pages=[];planning=false;plannedSignature=sig;return;}
@@ -117,7 +120,7 @@
       <p class="help">Layout preview uses scaled images. Export embeds the full-resolution originals, converted to sRGB.</p>
     </section>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the settings pane scrolls, so it needs a keyboard stop -->
-    <section class="pdf-settings" tabindex="0" aria-label="PDF settings"><fieldset disabled={busy}>
+    <section class="pdf-settings" tabindex="0" aria-label="PDF settings"><fieldset disabled={busy} hidden={showResult}>
       <div class="settings-head"><h2 class="inspector-title">Settings</h2><button class="text-link" type="button" onclick={resetSettings}>Reset</button></div>
       <Segmented label="Export" bind:value={separate} options={[{ value: false, label: "One combined PDF" }, { value: true, label: "Individual PDFs in a folder" }]} />
       <div class="input-row"><span aria-hidden="true">Page size</span><ChoiceSelect label="Page size" bind:value={paper} options={[{ value: "a4", label: "A4" }, { value: "a3", label: "A3" }, { value: "a5", label: "A5" }, { value: "letter", label: "Letter" }, { value: "legal", label: "Legal" }, { value: "image", label: "Original image dimensions" }, { value: "custom", label: "Custom size" }]} /></div>
@@ -139,7 +142,7 @@
       {#if mode==="folder"}<button class="crop-reset" onclick={folder}>{directory?`Change ${directory.name}`:"Choose output folder"}</button>{/if}
       <p class="help">Originals and existing files are never replaced. Source EXIF/GPS data is omitted. SVG text uses Filewirl Sans; outline text before import to keep exact lettering.</p>
     </fieldset>
-      {#if saved}<div class="pdf-saved"><strong>{saved.name}</strong>{#if savedSignature!==signature}<p>Saved with earlier settings. Create another PDF to apply your changes.</p>{/if}<p>{saved.pages} page{saved.pages===1?"":"s"} · {formatBytes(saved.bytes)} · {saved.files} PDF{saved.files===1?"":"s"}</p><button onclick={()=>access("open_result")}>{saved.directory?"Open folder":"Open PDF"}</button><button onclick={()=>access("reveal_result")}>Show in folder</button></div>{/if}
+      {#if saved&&showResult}<ResultView outputs={[saved]} openLabel="Open PDF" size={`${saved.pages} page${saved.pages===1?"":"s"}${saved.files>1?` · ${saved.files} PDFs`:""} · ${formatBytes(saved.bytes)}`} onopen={()=>access("open_result")} onreveal={()=>access("reveal_result")} onagain={()=>(saved=null)}/>{/if}
     </section>
     {/snippet}
     {#snippet wsFooter()}

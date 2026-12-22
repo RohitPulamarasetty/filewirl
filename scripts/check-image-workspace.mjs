@@ -2316,8 +2316,12 @@ try {
       assert.equal(await page.evaluate(()=>window.__opened),"pdf-token");
       assert.equal(await page.evaluate(()=>window.__pdfSaves.at(-1).items[0].id),"second");
       assert.equal(await page.evaluate(()=>window.__pdfSaves.at(-1).options.margin_mm),12);
+      // The result stands in for the settings until the person goes back to them.
+      assert.equal(await margin.count(),0);
+      await page.getByRole("button",{name:"Change settings and run again",exact:true}).click();
+      assert.equal(await margin.inputValue(),"12");
       await margin.fill("15");
-      await page.getByText("Saved with earlier settings. Create another PDF to apply your changes.",{exact:true}).waitFor();
+      assert.equal(await page.getByRole("button",{name:"Open PDF",exact:true}).count(),0);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       assert.deepEqual((await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21aa"]).analyze()).violations.map(v=>v.id),[]);
       // New workspace contracts: history restores settings, intent search, resizing,
@@ -2580,7 +2584,7 @@ try {
         await page.getByRole("button", { name: "Undo", exact: true }).click();
         assert.equal(await pages.getByRole("listitem").count(), 6);
         assert.equal(await page.getByRole("textbox", { name: "Select pages by number" }).inputValue(), "1");
-        assert.equal(await page.locator(".pdf-saved:visible").count(), 0);
+        assert.equal(await page.locator(".tw-result:visible").count(), 0);
         await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+z" : "Control+Shift+z");
         assert.equal(await pages.getByRole("listitem").count(), 5);
         const lastPage = pages.getByRole("button", { name: /^Page 5:/ });
@@ -2717,7 +2721,7 @@ try {
         near(at.y + (Math.sin(turn) * at.width) / 2 - Math.cos(turn) * at.size * 0.35, at.h / 2);
         near(at.opacity, 0.25);
         await chooseOption(page.getByRole("radiogroup", { name: "Position", exact: true }), "top_left");
-        assert(await page.getByRole("switch", { name: "Diagonal" }).isDisabled());
+        assert(await page.getByRole("radio", { name: "Diagonal", exact: true }).isDisabled());
         at = await mark();
         assert.deepEqual([at.x, at.y, at.angle], [28, 28 + at.size * 0.75, 0]);
         await page.getByRole("radio", { name: "Choose pages" }).check();
@@ -2741,7 +2745,7 @@ try {
         near(at.y, at.h - 28);
         assert(at.w > at.h, "page 2 of the double is landscape");
         await page.getByRole("spinbutton", { name: "Start at" }).fill("");
-        await page.getByText("Start numbering at a number from 0 to 1,000,000.", { exact: true }).waitFor();
+        await page.getByText("Start numbering at a number from 0 to 999,999,999.", { exact: true }).waitFor();
         await page.getByRole("spinbutton", { name: "Start at" }).fill("5");
         await axe();
         await noOverflow();

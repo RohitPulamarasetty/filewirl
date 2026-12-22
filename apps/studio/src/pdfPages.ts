@@ -21,6 +21,8 @@ export type PdfInfo = {
   sizes: [number, number, number][];
   /** Explicit PDF navigation labels, where defined in the source. */
   labels?: (string | null)[];
+  /** Title and first page of each top-level bookmark. */
+  chapters?: [string, number][];
 };
 export type PdfDocument = { id: string; name: string; info: PdfInfo };
 export type PdfPage = {
@@ -35,7 +37,10 @@ export type PdfPage = {
   rotate: number;
   width: number;
   height: number;
+  /** An empty page added here; it has no document. */
+  blank?: true;
 };
+export type PdfBlank = { at: number; width: number; height: number };
 export type PdfRun = { document: string; first: number; last: number; rotate: number };
 
 let serial = 0;
@@ -56,12 +61,26 @@ export function copyPage(page: PdfPage): PdfPage {
   return { ...page, key: `${page.doc}:${page.page}:${serial++}` };
 }
 
+/** An empty page the size `like` is shown at. */
+export function blankPage(like: PdfPage | undefined): PdfPage {
+  const size = like ? shown(like) : { width: 595, height: 842 };
+  return { key: `blank:${serial++}`, doc: "", page: 0, base: 0, rotate: 0, width: size.width, height: size.height, blank: true };
+}
+/** Where the empty pages go, for the engine. */
+export function toBlanks(pages: PdfPage[]): PdfBlank[] {
+  return pages.flatMap((page, at) => {
+    if (!page.blank) return [];
+    const { width, height } = shown(page);
+    return [{ at, width, height }];
+  });
+}
+
 /** Document selection can change independently of edits to its pages. */
 export function syncBoard(board: PdfPage[], previous: PdfDocument[], documents: PdfDocument[]): PdfPage[] {
   const before = new Set(previous.map((doc) => doc.id));
   const retained = new Set(documents.map((doc) => doc.id));
   return [
-    ...board.filter((page) => retained.has(page.doc)),
+    ...board.filter((page) => (page.blank ? documents.length : retained.has(page.doc))),
     ...documents.filter((doc) => !before.has(doc.id)).flatMap(pagesOf),
   ];
 }
@@ -91,6 +110,7 @@ export function shown(page: PdfPage): { width: number; height: number; turn: num
 export function toRuns(pages: PdfPage[]): PdfRun[] {
   const runs: PdfRun[] = [];
   for (const p of pages) {
+    if (p.blank) continue;
     const last = runs[runs.length - 1];
     if (last && last.document === p.doc && last.rotate === p.rotate && last.last + 1 === p.page)
       last.last = p.page;
@@ -126,14 +146,23 @@ export function pagesIn(ranges: [number, number][]): number[] {
   return [...set].sort((a, b) => a - b);
 }
 
-/** Describes the files a split produces. */
+export type SplitMode = "every" | "chunks" | "ranges" | "bookmarks" | "size";
+/** Describes the files a split produces. Splitting by size only knows them once it runs. */
 export function splitParts(
-  mode: "every" | "chunks" | "ranges",
+  mode: SplitMode,
   count: number,
   size: number,
   ranges: [number, number][],
+  chapters: [string, number][] = [],
 ): [number, number][] {
+  if (mode === "size") return [];
   if (mode === "every") return Array.from({ length: count }, (_, i) => [i + 1, i + 1]);
+  if (mode === "bookmarks") {
+    const starts = chapters.map((c) => c[1]);
+    if (!starts.length) return [];
+    if (starts[0] > 1) starts.unshift(1);
+    return starts.map((first, i) => [first, (starts[i + 1] ?? count + 1) - 1]);
+  }
   if (mode === "chunks") {
     const parts: [number, number][] = [];
     for (let first = 1; first <= count; first += size)
