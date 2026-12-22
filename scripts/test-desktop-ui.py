@@ -303,8 +303,11 @@ def every_tool(window):
         raise RuntimeError("; ".join(wrong[:12]))
 
 
+# The one primary button of the open tool.
+RUN = ".tool-action-bar button.primary"
+
 DIAGNOSE = """return JSON.stringify({
-    run: [...document.querySelectorAll('button.run')].map(b => [b.textContent.trim(), !!b.offsetParent, b.disabled]),
+    run: [...document.querySelectorAll('.tool-action-bar button.primary')].map(b => [b.textContent.trim(), !!b.offsetParent, b.disabled]),
     headings: [...document.querySelectorAll('h1')].filter(h => h.offsetParent).map(h => h.textContent.trim()),
     visibility: document.visibilityState, errors: window.__errors,
     problem: [...document.querySelectorAll('.pdf-problem, [role=status], [role=alert]')].map(e => e.textContent.trim()).filter(Boolean)})"""
@@ -331,7 +334,7 @@ def job(tool, names, expect_suffix, name=None, prepare=None, verify=None):
         ready(window)
         if prepare:
             prepare(new_tools.Screen(window))
-        button = "[...document.querySelectorAll('button.run')].find(b => b.offsetParent && !b.disabled)"
+        button = f"[...document.querySelectorAll('{RUN}')].find(b => b.offsetParent && !b.disabled)"
         try:
             window.until("an enabled run button", f"return !!({button})", 60)
         except RuntimeError:
