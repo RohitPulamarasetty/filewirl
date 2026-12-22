@@ -22,7 +22,28 @@ const MAX_IMAGE_BYTES: u64 = 30 * 1024 * 1024;
 const MAX_IMAGE_EDGE: u32 = 8192;
 const MAX_IMAGE_PIXELS_TOTAL: u64 = 100_000_000;
 const MAX_TEXT: usize = 2000;
+const MAX_LINES: usize = 60;
+const MAX_INK_POINTS: usize = 20_000;
 const NOTE_SIZE: f32 = 20.0;
+/// Baseline to baseline, in ems.
+const LEADING: f32 = 1.25;
+
+/// Turns upright content clockwise by `angle` about a rectangle's centre.
+fn turned([x, y, w, h]: [f32; 4], angle: f32) -> Option<[f32; 6]> {
+    if angle.abs() < 0.01 {
+        return None;
+    }
+    let (sin, cos) = (-angle).to_radians().sin_cos();
+    let (cx, cy) = (x + w / 2., y + h / 2.);
+    Some([
+        cos,
+        sin,
+        -sin,
+        cos,
+        cx - cx * cos + cy * sin,
+        cy - cx * sin - cy * cos,
+    ])
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
@@ -74,6 +95,9 @@ pub enum PdfItem {
         /// Recolours everything visible to this ink colour.
         #[serde(default)]
         ink: Option<[u8; 3]>,
+        /// Degrees clockwise about the rectangle's centre.
+        #[serde(default)]
+        angle: f32,
     },
     Text {
         page: u32,
@@ -92,6 +116,9 @@ pub enum PdfItem {
         italic: bool,
         #[serde(default)]
         bold: bool,
+        /// Degrees clockwise about the rectangle's centre.
+        #[serde(default)]
+        angle: f32,
     },
     Highlight {
         page: u32,
@@ -128,6 +155,42 @@ pub enum PdfItem {
         #[serde(default)]
         contents: String,
     },
+    Ellipse {
+        page: u32,
+        rect: PdfRect,
+        #[serde(default = "red")]
+        color: [u8; 3],
+        #[serde(default = "border")]
+        width: f32,
+        #[serde(default)]
+        contents: String,
+    },
+    /// A straight line between two displayed points, with an optional arrow
+    /// head at `to`.
+    Line {
+        page: u32,
+        from: [f32; 2],
+        to: [f32; 2],
+        #[serde(default = "red")]
+        color: [u8; 3],
+        #[serde(default = "border")]
+        width: f32,
+        #[serde(default)]
+        arrow: bool,
+        #[serde(default)]
+        contents: String,
+    },
+    /// Freehand strokes through displayed points.
+    Ink {
+        page: u32,
+        strokes: Vec<Vec<[f32; 2]>>,
+        #[serde(default = "red")]
+        color: [u8; 3],
+        #[serde(default = "border")]
+        width: f32,
+        #[serde(default)]
+        contents: String,
+    },
     /// A sticky note whose icon's top left corner is at (`x`, `y`).
     Note {
         page: u32,
@@ -148,6 +211,9 @@ impl PdfItem {
             | Self::Underline { page, .. }
             | Self::Strikeout { page, .. }
             | Self::Rectangle { page, .. }
+            | Self::Ellipse { page, .. }
+            | Self::Line { page, .. }
+            | Self::Ink { page, .. }
             | Self::Note { page, .. } => *page,
         }
     }
@@ -155,11 +221,18 @@ impl PdfItem {
     fn validate(&self) -> Result<(), Error> {
         let text_ok = |t: &str| t.chars().count() <= MAX_TEXT;
         let opacity_ok = |o: f32| (0.05..=1.0).contains(&o);
+        let angle_ok = |a: f32| a.is_finite() && a.abs() <= 360.0;
+        let point_ok = |p: &[f32; 2]| p.iter().all(|v| (0.0..=1.0).contains(v));
         let bad = || options_error("An item's text, size or opacity is out of range.");
         match self {
-            Self::Image { rect, opacity, .. } => {
+            Self::Image {
+                rect,
+                opacity,
+                angle,
+                ..
+            } => {
                 rect.validate()?;
-                if !opacity_ok(*opacity) {
+                if !opacity_ok(*opacity) || !angle_ok(*angle) {
                     return Err(bad());
                 }
             }
@@ -168,12 +241,15 @@ impl PdfItem {
                 text,
                 size,
                 opacity,
+                angle,
                 ..
             } => {
                 rect.validate()?;
                 if text.trim().is_empty()
                     || !text_ok(text)
-                    || text.chars().any(char::is_control)
+                    || text.chars().any(|c| c.is_control() && c != '\n')
+                    || text.lines().count() > MAX_LINES
+                    || !angle_ok(*angle)
                     || !opacity_ok(*opacity)
                     || size.is_some_and(|s| !(4.0..=300.0).contains(&s))
                 {
@@ -194,7 +270,46 @@ impl PdfItem {
                 }
                 rects.iter().try_for_each(PdfRect::validate)?;
             }
+            Self::Line {
+                from,
+                to,
+                width,
+                contents,
+                ..
+            } => {
+                if !point_ok(from)
+                    || !point_ok(to)
+                    || from == to
+                    || !(0.25..=20.0).contains(width)
+                    || !text_ok(contents)
+                {
+                    return Err(bad());
+                }
+            }
+            Self::Ink {
+                strokes,
+                width,
+                contents,
+                ..
+            } => {
+                let points: usize = strokes.iter().map(Vec::len).sum();
+                if strokes.is_empty()
+                    || strokes.iter().any(Vec::is_empty)
+                    || points > MAX_INK_POINTS
+                    || !strokes.iter().flatten().all(point_ok)
+                    || !(0.25..=20.0).contains(width)
+                    || !text_ok(contents)
+                {
+                    return Err(bad());
+                }
+            }
             Self::Rectangle {
+                rect,
+                width,
+                contents,
+                ..
+            }
+            | Self::Ellipse {
                 rect,
                 width,
                 contents,
@@ -399,12 +514,19 @@ pub(super) fn apply(
                 italic: *italic,
                 mono: false,
             };
-            lines.push(crate::pdf_stamp::shape_styled(
-                &mut fonts,
-                text.trim(),
-                style,
-                &mut replaced,
-            ));
+            lines.push(
+                text.trim()
+                    .lines()
+                    .map(|line| {
+                        crate::pdf_stamp::shape_styled(
+                            &mut fonts,
+                            line.trim_end(),
+                            style,
+                            &mut replaced,
+                        )
+                    })
+                    .collect::<Vec<_>>(),
+            );
         }
     }
     if replaced > 0 {
@@ -429,6 +551,7 @@ pub(super) fn apply(
                 stretch,
                 remove_white,
                 ink,
+                angle,
                 ..
             } => {
                 let cleanup = Cleanup {
@@ -454,10 +577,13 @@ pub(super) fn apply(
                     (dw, dh) = (picture.width as f32 * scale, picture.height as f32 * scale);
                 }
                 let state = opacity_state(doc, *opacity);
+                entry
+                    .ops
+                    .extend([op("q", &[]), named("gs", &name), op("cm", &frame.matrix())]);
+                entry
+                    .ops
+                    .extend(turned([x, y, w, h], *angle).map(|m| op("cm", &m)));
                 entry.ops.extend([
-                    op("q", &[]),
-                    named("gs", &name),
-                    op("cm", &frame.matrix()),
                     op(
                         "cm",
                         &[dw, 0., 0., dh, x + (w - dw) / 2., y + (h - dh) / 2.],
@@ -474,33 +600,51 @@ pub(super) fn apply(
                 color,
                 opacity,
                 align,
+                angle,
                 ..
             } => {
-                let line = lines.next().ok_or(Error::InvalidOutput)?;
+                let block = lines.next().ok_or(Error::InvalidOutput)?;
                 let [x, y, w, h] = frame.upright(rect);
-                let em = line.width / 1000.0;
+                let rows = block.len() as f32;
+                let em = block.iter().map(|l| l.width).fold(0.0, f32::max) / 1000.0;
                 let size = size.unwrap_or_else(|| {
                     let fit = if em > 0.0 { w / em } else { h };
-                    (h * 0.75).min(fit).max(1.0)
+                    let tall = if rows > 1.0 {
+                        h / (rows * LEADING)
+                    } else {
+                        h * 0.75
+                    };
+                    tall.min(fit).max(1.0)
                 });
-                let width = em * size;
-                let left = match align {
-                    PdfTextAlign::Left => x,
-                    PdfTextAlign::Center => x + (w - width) / 2.,
-                    PdfTextAlign::Right => x + w - width,
+                // One line sits in the middle of its box; more start at the top.
+                let first = if rows > 1.0 {
+                    y + h - size
+                } else {
+                    y + (h - size) / 2. + size * 0.22
                 };
-                let baseline = y + (h - size) / 2. + size * 0.22;
                 let state = opacity_state(doc, *opacity);
-                entry.ops.extend([
-                    op("q", &[]),
-                    named("gs", &name),
-                    op("cm", &frame.matrix()),
-                    op("rg", &rgb(*color)),
-                    op("BT", &[]),
-                    op("Tm", &[1., 0., 0., 1., left, baseline]),
-                ]);
-                crate::pdf_stamp::text_ops(&line, size, &prefix, &mut entry.ops);
-                entry.ops.extend([op("ET", &[]), op("Q", &[])]);
+                entry
+                    .ops
+                    .extend([op("q", &[]), named("gs", &name), op("cm", &frame.matrix())]);
+                entry
+                    .ops
+                    .extend(turned([x, y, w, h], *angle).map(|m| op("cm", &m)));
+                entry.ops.push(op("rg", &rgb(*color)));
+                for (row, line) in block.iter().enumerate() {
+                    let width = line.width / 1000.0 * size;
+                    let left = match align {
+                        PdfTextAlign::Left => x,
+                        PdfTextAlign::Center => x + (w - width) / 2.,
+                        PdfTextAlign::Right => x + w - width,
+                    };
+                    let baseline = first - row as f32 * size * LEADING;
+                    entry
+                        .ops
+                        .extend([op("BT", &[]), op("Tm", &[1., 0., 0., 1., left, baseline])]);
+                    crate::pdf_stamp::text_ops(line, size, &prefix, &mut entry.ops);
+                    entry.ops.push(op("ET", &[]));
+                }
+                entry.ops.push(op("Q", &[]));
                 entry.resources.push(("ExtGState", name, state));
                 for (font, object) in &embedded {
                     let i: usize = String::from_utf8_lossy(&font[1..]).parse().unwrap_or(0);
@@ -707,6 +851,136 @@ fn annotation(
                 contents.as_str(),
                 frame.bounding([x, y, w, h]),
             )
+        }
+        PdfItem::Ellipse {
+            rect,
+            color,
+            width,
+            contents,
+            ..
+        } => {
+            let [x, y, w, h] = frame.upright(rect);
+            let inset = (width / 2.).min(w / 2.).min(h / 2.);
+            let (rx, ry) = (w / 2. - inset, h / 2. - inset);
+            let (cx, cy) = (x + w / 2., y + h / 2.);
+            // The usual four-curve circle.
+            let (kx, ky) = (rx * 0.552_284_8, ry * 0.552_284_8);
+            ops.push(op("RG", &rgb(*color)));
+            ops.push(op("w", &[*width]));
+            ops.push(op("m", &[cx + rx, cy]));
+            for c in [
+                [cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry],
+                [cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy],
+                [cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry],
+                [cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy],
+            ] {
+                ops.push(op("c", &c));
+            }
+            ops.push(op("s", &[]));
+            extra.set("BS", dictionary! { "W" => *width, "S" => "S" });
+            (
+                "Circle",
+                *color,
+                contents.as_str(),
+                frame.bounding([x, y, w, h]),
+            )
+        }
+        PdfItem::Line {
+            from,
+            to,
+            color,
+            width,
+            arrow,
+            contents,
+            ..
+        } => {
+            let at = |p: &[f32; 2]| (p[0] * frame.width, (1. - p[1]) * frame.height);
+            let ((x0, y0), (x1, y1)) = (at(from), at(to));
+            let length = (x1 - x0).hypot(y1 - y0).max(0.01);
+            let (ux, uy) = ((x1 - x0) / length, (y1 - y0) / length);
+            let head = if *arrow {
+                (width * 5.0).clamp(8.0, 40.0).min(length)
+            } else {
+                0.0
+            };
+            ops.push(op("RG", &rgb(*color)));
+            ops.push(op("rg", &rgb(*color)));
+            ops.push(op("w", &[*width]));
+            ops.push(op("J", &[if *arrow { 0. } else { 1. }]));
+            ops.push(op("m", &[x0, y0]));
+            // The shaft stops inside the head so its square end never shows.
+            ops.push(op("l", &[x1 - ux * head * 0.6, y1 - uy * head * 0.6]));
+            ops.push(op("S", &[]));
+            if *arrow {
+                let (bx, by) = (x1 - ux * head, y1 - uy * head);
+                let half = head * 0.42;
+                ops.push(op("m", &[x1, y1]));
+                ops.push(op("l", &[bx - uy * half, by + ux * half]));
+                ops.push(op("l", &[bx + uy * half, by - ux * half]));
+                ops.push(op("f", &[]));
+            }
+            let (a, b) = (frame.point(x0, y0), frame.point(x1, y1));
+            extra.set("L", reals(&[a.0, a.1, b.0, b.1]));
+            extra.set("BS", dictionary! { "W" => *width, "S" => "S" });
+            if *arrow {
+                extra.set(
+                    "LE",
+                    Object::Array(vec!["None".into(), "ClosedArrow".into()]),
+                );
+                extra.set("IC", reals(&rgb(*color)));
+            }
+            let pad = width.max(head * 0.5) + 1.0;
+            let bounds = [
+                x0.min(x1) - pad,
+                y0.min(y1) - pad,
+                (x1 - x0).abs() + 2. * pad,
+                (y1 - y0).abs() + 2. * pad,
+            ];
+            ("Line", *color, contents.as_str(), frame.bounding(bounds))
+        }
+        PdfItem::Ink {
+            strokes,
+            color,
+            width,
+            contents,
+            ..
+        } => {
+            ops.push(op("RG", &rgb(*color)));
+            ops.push(op("w", &[*width]));
+            ops.push(op("J", &[1.]));
+            ops.push(op("j", &[1.]));
+            let mut list = Vec::new();
+            let (mut low, mut high) = ([f32::MAX; 2], [f32::MIN; 2]);
+            for stroke in strokes {
+                let points: Vec<(f32, f32)> = stroke
+                    .iter()
+                    .map(|p| (p[0] * frame.width, (1. - p[1]) * frame.height))
+                    .collect();
+                let mut flat = Vec::new();
+                for (i, &(x, y)) in points.iter().enumerate() {
+                    low = [low[0].min(x), low[1].min(y)];
+                    high = [high[0].max(x), high[1].max(y)];
+                    let (a, b) = frame.point(x, y);
+                    flat.extend([a, b]);
+                    ops.push(op(if i == 0 { "m" } else { "l" }, &[x, y]));
+                }
+                // A tap is a dot: a round-capped line to itself.
+                if let [(x, y)] = points[..] {
+                    ops.push(op("l", &[x, y]));
+                }
+                ops.push(op("S", &[]));
+                list.push(reals(&flat));
+            }
+            extra.set("InkList", Object::Array(list));
+            extra.set("BS", dictionary! { "W" => *width, "S" => "S" });
+            let pad = width / 2. + 1.;
+            let bounds = [
+                low[0] - pad,
+                low[1] - pad,
+                high[0] - low[0] + 2. * pad,
+                high[1] - low[1] + 2. * pad,
+            ];
+            ("Ink", *color, contents.as_str(), frame.bounding(bounds))
         }
         PdfItem::Note {
             x,

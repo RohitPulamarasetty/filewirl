@@ -239,13 +239,10 @@ fn lines(glyphs: &[Placed]) -> Vec<(String, f64, f64)> {
         .collect()
 }
 
-/// One page's text, a line per row; a clearly larger gap between lines leaves
-/// a blank row.
-pub(crate) fn page_text(pdf: &Pdf, page_number: u32) -> String {
+/// Every glyph on a page, with the page's displayed size.
+fn collect(pdf: &Pdf, page_number: u32) -> Option<(Collector, f64, f64)> {
     let pages = pdf.pages();
-    let Some(page) = pages.get(page_number as usize - 1) else {
-        return String::new();
-    };
+    let page = pages.get((page_number as usize).checked_sub(1)?)?;
     let (width, height) = page.render_dimensions();
     let cache = InterpreterCache::new();
     let mut interpreter = Interpreter::new(
@@ -257,6 +254,91 @@ pub(crate) fn page_text(pdf: &Pdf, page_number: u32) -> String {
     );
     let mut collector = Collector::default();
     interpret_page(page, &mut interpreter, &mut collector);
+    Some((collector, width as f64, height as f64))
+}
+
+/// A piece of a page's text and where it is: fractions of the displayed page
+/// as `[x, y, width, height]` from its top left corner.
+pub(crate) struct Word {
+    pub text: String,
+    pub area: [f32; 4],
+    /// Words on one line share a number; lines count up in drawing order.
+    pub line: u32,
+}
+
+/// The words of a page in every upright direction, with their positions.
+pub(crate) fn page_words(pdf: &Pdf, page_number: u32) -> Vec<Word> {
+    let Some((collector, width, height)) = collect(pdf, page_number) else {
+        return Vec::new();
+    };
+    let mut words = Vec::new();
+    let mut line = 0;
+    for (direction, glyphs) in collector.glyphs.iter().enumerate() {
+        let mut previous: Option<&Placed> = None;
+        // Text so far and its extent in the direction's own upright frame.
+        let mut open: Option<(String, [f64; 4])> = None;
+        let mut close = |open: &mut Option<(String, [f64; 4])>, line: u32| {
+            let Some((text, [x0, y0, x1, y1])) = open.take() else {
+                return;
+            };
+            let back = |x: f64, y: f64| match direction {
+                0 => (x, y),
+                1 => (-y, x),
+                2 => (-x, -y),
+                _ => (y, -x),
+            };
+            let ((ax, ay), (bx, by)) = (back(x0, y0), back(x1, y1));
+            let fraction = |v: f64, of: f64| (v / of).clamp(0.0, 1.0);
+            let (left, right) = (fraction(ax.min(bx), width), fraction(ax.max(bx), width));
+            let (top, bottom) = (fraction(ay.min(by), height), fraction(ay.max(by), height));
+            if right > left && bottom > top {
+                words.push(Word {
+                    text,
+                    area: [left, top, right - left, bottom - top].map(|v| v as f32),
+                    line,
+                });
+            }
+        };
+        for g in glyphs {
+            let same_line = previous.is_some_and(|p| {
+                (g.y - p.y).abs() <= 0.3 * p.size.max(g.size) && g.x >= p.end - 0.5 * p.size
+            });
+            let gap = previous.is_some_and(|p| g.x - p.end > 0.2 * p.size.max(g.size));
+            let blank = g.text.trim().is_empty();
+            if !same_line || gap || blank {
+                close(&mut open, line);
+            }
+            if !same_line {
+                line += 1;
+            }
+            previous = Some(g);
+            if blank {
+                continue;
+            }
+            // Room for accents above and tails below the baseline.
+            let reach = [g.x, g.y - 0.95 * g.size, g.end.max(g.x), g.y + 0.3 * g.size];
+            match &mut open {
+                Some((text, area)) => {
+                    text.push_str(&g.text);
+                    area[0] = area[0].min(reach[0]);
+                    area[1] = area[1].min(reach[1]);
+                    area[2] = area[2].max(reach[2]);
+                    area[3] = area[3].max(reach[3]);
+                }
+                None => open = Some((g.text.clone(), reach)),
+            }
+        }
+        close(&mut open, line);
+    }
+    words
+}
+
+/// One page's text, a line per row; a clearly larger gap between lines leaves
+/// a blank row.
+pub(crate) fn page_text(pdf: &Pdf, page_number: u32) -> String {
+    let Some((collector, _, _)) = collect(pdf, page_number) else {
+        return String::new();
+    };
     let mut text = String::new();
     let mut last: Option<(f64, f64)> = None;
     for (line, y, size) in lines(&collector.main()) {

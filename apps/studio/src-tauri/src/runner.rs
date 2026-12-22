@@ -380,6 +380,24 @@ pub fn inspect_pdf_edit(
     execute(&request, job, |_, _, _| {})
 }
 
+pub fn read_pdf_text(
+    input: &Path,
+    password: Option<&str>,
+    page: Option<u32>,
+    find: Option<filewirl_core::PdfTextFind>,
+    job: &ActiveJob,
+) -> Result<filewirl_core::PdfTextFound, String> {
+    let request = filewirl_core::PdfEditTextRequest {
+        protocol: 1,
+        operation: filewirl_core::PdfEditOperation::PdfEditText,
+        input: input.to_path_buf(),
+        password: password.map(str::to_owned),
+        page,
+        find,
+    };
+    execute(&request, job, |_, _, _| {})
+}
+
 pub fn edit_pdf(
     request: &filewirl_core::PdfEditRequest,
     job: &ActiveJob,

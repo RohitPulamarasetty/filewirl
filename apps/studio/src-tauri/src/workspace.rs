@@ -2221,9 +2221,7 @@ async fn open_fixed_page(page: &'static str) -> Result<(), String> {
     #[cfg(all(unix, not(target_os = "macos")))]
     let program = "xdg-open";
     let status = tauri::async_runtime::spawn_blocking(move || {
-        std::process::Command::new(program)
-            .arg(page)
-            .status()
+        std::process::Command::new(program).arg(page).status()
     })
     .await
     .map_err(|_| "The browser task ended unexpectedly.".to_owned())?
@@ -3143,6 +3141,7 @@ pub fn start() {
             pdf::unlock_pdf,
             pdf::pdf_pages,
             pdf::edit::pdf_edit_info,
+            pdf::edit::pdf_edit_text,
             pdf::edit::save_pdf_edit,
             pdf::edit::signature_list,
             pdf::edit::signature_save,

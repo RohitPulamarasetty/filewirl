@@ -77,6 +77,7 @@
     "allow-unlock-pdf",
     "allow-pdf-pages",
     "allow-pdf-edit-info",
+    "allow-pdf-edit-text",
     "allow-save-pdf-edit",
     "allow-signature-list",
     "allow-signature-save",

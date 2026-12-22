@@ -31,7 +31,7 @@ pub(crate) mod pdf_fonts;
 mod pdf_media;
 mod pdf_repair;
 mod pdf_target;
-mod pdf_text;
+pub(crate) mod pdf_text;
 mod pdf_writer;
 mod picture;
 mod provenance;

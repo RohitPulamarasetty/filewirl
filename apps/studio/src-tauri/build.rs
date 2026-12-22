@@ -97,6 +97,7 @@ fn main() {
             "unlock_pdf",
             "pdf_pages",
             "pdf_edit_info",
+            "pdf_edit_text",
             "save_pdf_edit",
             "signature_list",
             "signature_save",
