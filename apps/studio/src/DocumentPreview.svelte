@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, type Snippet } from "svelte";
+  import { watchSize } from "./watchSize";
   import { invoke } from "@tauri-apps/api/core";
   import { explain } from "./errors";
   import type { Deck, Slide } from "./slides";
@@ -161,11 +162,10 @@
       if (wanted[1] === "pages") void morePages(mine, 1, wanted[2]);
       else void layOut(mine, target);
     }, wanted[2] ? 400 : 0);
-    const resize = target ? new ResizeObserver(() => fit(target)) : null;
-    if (target) resize!.observe(target);
+    const stop = target && watchSize(target, () => fit(target));
     return () => {
       clearTimeout(timer);
-      resize?.disconnect();
+      stop?.();
     };
   });
 </script>

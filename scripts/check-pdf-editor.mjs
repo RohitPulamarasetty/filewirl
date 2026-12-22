@@ -21,10 +21,46 @@ const server = createServer(async (req, res) => {
   res.end(body ?? "");
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
-const browser = await (process.env.FILEWIRL_TEST_BROWSER === "webkit" ? webkit : chromium).launch();
+const browser = await (process.env.FILEWIRL_TEST_BROWSER === "webkit" ? webkit : chromium).launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
 const near = (a, b, by = 0.01) => assert.ok(Math.abs(a - b) <= by, `${a} is not near ${b}`);
 
+/** Windows draws scrollbars that take up space. The page must settle without the
+ *  browser reporting that a view kept resizing itself. */
+async function withWideScrollbars([width, height]) {
+  const page = await (await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" })).newPage();
+  await page.addInitScript(() => {
+    window.__errors = [];
+    addEventListener("error", (e) => window.__errors.push(e.message));
+    addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = "* { scrollbar-width: auto !important; scrollbar-color: auto !important } ::-webkit-scrollbar { width: 15px !important; height: 15px !important }";
+      document.head.append(style);
+    });
+  });
+  await page.addInitScript(toolDoubles);
+  await page.goto(`http://127.0.0.1:${server.address().port}`);
+  await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
+  await page.evaluate(() => (window.__tool = "pdf-sign"));
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Find the right tool" }).last().fill("Sign and add to PDF");
+  await page.keyboard.press("Enter");
+  await page.locator("main button.choose:visible").filter({ hasText: /^Choose/ }).first().click();
+  await page.locator(".stage-paper > img").waitFor();
+  const settings = page.locator(".pdf-settings");
+  const tool = (name) => settings.getByRole("button", { name, exact: true }).click();
+  await tool("Signature");
+  await settings.getByText("Type", { exact: true }).click();
+  await settings.getByLabel("Your name").fill("Ada Lovelace");
+  await tool("Add to page");
+  await tool("Text");
+  await settings.getByLabel("Text", { exact: true }).last().fill("Signed by CI");
+  await page.waitForTimeout(300);
+  assert.deepEqual(await page.evaluate(() => window.__errors), [], `${width} x ${height}`);
+  await page.context().close();
+}
+
 try {
+  if (process.env.FILEWIRL_TEST_BROWSER !== "webkit") await Promise.all([[1012, 701], [1028, 740]].map(withWideScrollbars));
   await Promise.all(["light", "dark"].map(async (theme) => {
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 860 }, colorScheme: theme, reducedMotion: "reduce" })).newPage();
     const errors = [];

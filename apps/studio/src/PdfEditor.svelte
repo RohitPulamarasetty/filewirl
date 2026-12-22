@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
   import { intoView } from "./intoView";
+  import { watchSize } from "./watchSize";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { onMount, tick } from "svelte";
@@ -127,9 +128,8 @@
   let zoom = $state<"page" | "width" | number>("page");
   $effect(() => {
     if (!canvas) return;
-    const watch = new ResizeObserver(() => (room = { width: canvas!.clientWidth, height: canvas!.clientHeight }));
-    watch.observe(canvas);
-    return () => watch.disconnect();
+    const node = canvas;
+    return watchSize(node, () => (room = { width: node.clientWidth, height: node.clientHeight }));
   });
   /** CSS pixels at 100%: 96 to the inch. */
   const natural = $derived((size.width * 96) / 72);

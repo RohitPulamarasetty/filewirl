@@ -1,5 +1,6 @@
 <script lang="ts">
   import { intoView } from "./intoView";
+  import { watchSize } from "./watchSize";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
   import { imageInputs } from "./files";
@@ -110,9 +111,7 @@
   let viewWidth = $state(600), viewHeight = $state(420);
   $effect(() => {
     if (!viewport) return;
-    const observer = new ResizeObserver(([entry]) => { viewWidth = entry.contentRect.width; viewHeight = entry.contentRect.height; });
-    observer.observe(viewport);
-    return () => observer.disconnect();
+    return watchSize(viewport, (width, height) => { viewWidth = width; viewHeight = height; });
   });
   const zoom = $derived(plan ? Math.min(1, (viewWidth - 48) / plan.width, (viewHeight - 48) / plan.height) : 1);
   let picture = $state(""), pictureId = "", pictureEdge = 0;

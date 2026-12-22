@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { watchSize } from "./watchSize";
   import { clampPreviewZoom } from "./previewZoom";
   let {
     source,
@@ -150,14 +151,13 @@
     onfit?.(Math.round(fit * 100));
   });
   onMount(() => {
-    const observer = new ResizeObserver(([e]) => {
-      width = e.contentRect.width;
-      height = e.contentRect.height;
+    const stop = watchSize(viewport, (w, h) => {
+      width = w;
+      height = h;
     });
-    observer.observe(viewport);
     viewport.addEventListener("wheel", wheel, { passive: false });
     return () => {
-      observer.disconnect();
+      stop();
       viewport.removeEventListener("wheel", wheel);
     };
   });

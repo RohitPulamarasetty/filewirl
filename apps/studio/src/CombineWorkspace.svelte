@@ -1,5 +1,6 @@
 <script lang="ts">
   import { intoView } from "./intoView";
+  import { watchSize } from "./watchSize";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
   import { imageInputs } from "./files";
@@ -240,9 +241,7 @@
   }
   $effect(() => {
     if (!viewport) return;
-    const observer = new ResizeObserver(([entry]) => { viewWidth = entry.contentRect.width; viewHeight = entry.contentRect.height; });
-    observer.observe(viewport);
-    return () => observer.disconnect();
+    return watchSize(viewport, (width, height) => { viewWidth = width; viewHeight = height; });
   });
   // Proxies are sized for what is on screen and share one pixel budget.
   /** What each cell shows: the best proxy loaded so far for its image. */
