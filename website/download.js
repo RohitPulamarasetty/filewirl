@@ -63,7 +63,7 @@
       const info = el("div", "build-info");
       info.append(
         el("b", "", `${artifact.format} · ${artifact.architecture}`),
-        el("span", "", `${release.megabytes(artifact.bytes)} · ${artifact.version}${artifact === best && list.length > 1 ? " · recommended for this computer" : ""}`),
+        el("span", "", `${release.megabytes(artifact.bytes)} · ${artifact.version}${artifact === best && list.length > 1 ? " · recommended" : ""}`),
       );
       info.lastChild.title = `${artifact.bytes.toLocaleString("en")} bytes (megabytes here are 1,000,000 bytes)`;
       const link = el("a", `button ${index === 0 ? "button-primary" : "button-secondary"}`);
@@ -105,9 +105,14 @@
     install.hidden = !guide.length;
     document.querySelector("#install-heading").textContent = `Install on ${platform.name}`;
     steps.replaceChildren(
-      ...guide.map(([heading, text]) => {
+      ...guide.map(([heading, text, help]) => {
         const item = el("li");
         item.append(el("b", "", heading), ` ${text}`);
+        if (help) {
+          const link = el("a", "text-link", help[0]);
+          link.href = help[1];
+          item.append(" ", link);
+        }
         return item;
       }),
     );
@@ -137,7 +142,7 @@
   }
   if (detected) {
     const name = data.platforms.find((p) => p.id === detected)?.name;
-    if (name) document.querySelector("#platform-hint").textContent = `${name} detected. You can choose another computer.`;
+    if (name) document.querySelector("#platform-hint").textContent = `${name} detected. Switch below if needed.`;
   }
   choose(initial);
   root.removeAttribute("data-loading");

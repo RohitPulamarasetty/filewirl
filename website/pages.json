@@ -63,7 +63,7 @@
           ]
         },
         {
-          "heading": "Differences in the published tool sets",
+          "heading": "What iLovePDF adds",
           "list": [
             "OCR, repair, PDF/A, signing and translation are offered.",
             "PDF to Word, PowerPoint and Excel conversion; Filewirl only carries over a PDF's text.",
@@ -71,12 +71,11 @@
           ]
         },
         {
-          "heading": "Current release boundaries",
+          "heading": "Good to know",
           "list": [
-            "No browser or phone version: you install a desktop app first.",
-            "No OCR, so scanned pages stay pictures.",
-            "No certificate-based or legally verified e-signatures: a signature added in Filewirl is a picture or typed name on the page. No sharing links or team features.",
-            "The installers are not signed with a paid Apple or Microsoft certificate, so the system asks for approval the first time."
+            "Filewirl is a desktop app; there is no browser or phone version.",
+            "Scanned pages stay pictures: Filewirl does not read text from them (OCR).",
+            "A signature added in Filewirl is a picture or typed name on the page, not a certificate-based e-signature. Files stay with you, so there are no sharing links or team features."
           ]
         },
         {
@@ -172,7 +171,7 @@
           ]
         },
         {
-          "heading": "Differences in the published tool sets",
+          "heading": "What iLoveIMG adds",
           "list": [
             "AI upscaling and background removal.",
             "A meme generator and HTML to image.",
@@ -180,12 +179,11 @@
           ]
         },
         {
-          "heading": "Current release boundaries",
+          "heading": "Good to know",
           "list": [
-            "No browser or phone version: you install a desktop app first.",
-            "No OCR, so scanned pages stay pictures.",
-            "No certificate-based or legally verified e-signatures: a signature added in Filewirl is a picture or typed name on the page. No sharing links or team features.",
-            "The installers are not signed with a paid Apple or Microsoft certificate, so the system asks for approval the first time."
+            "Filewirl is a desktop app; there is no browser or phone version.",
+            "Scanned pages stay pictures: Filewirl does not read text from them (OCR).",
+            "A signature added in Filewirl is a picture or typed name on the page, not a certificate-based e-signature. Files stay with you, so there are no sharing links or team features."
           ]
         },
         {
@@ -271,7 +269,7 @@
           ]
         },
         {
-          "heading": "Differences in the published tool sets",
+          "heading": "What Smallpdf adds",
           "list": [
             "Signature requests sent to other people.",
             "Saving files to an account and reaching them from several devices.",
@@ -279,12 +277,11 @@
           ]
         },
         {
-          "heading": "Current release boundaries",
+          "heading": "Good to know",
           "list": [
-            "No browser or phone version: you install a desktop app first.",
-            "No OCR, so scanned pages stay pictures.",
-            "No certificate-based or legally verified e-signatures: a signature added in Filewirl is a picture or typed name on the page. No sharing links or team features.",
-            "The installers are not signed with a paid Apple or Microsoft certificate, so the system asks for approval the first time."
+            "Filewirl is a desktop app; there is no browser or phone version.",
+            "Scanned pages stay pictures: Filewirl does not read text from them (OCR).",
+            "A signature added in Filewirl is a picture or typed name on the page, not a certificate-based e-signature. Files stay with you, so there are no sharing links or team features."
           ]
         },
         {
@@ -370,7 +367,7 @@
           ]
         },
         {
-          "heading": "Differences in the published tool sets",
+          "heading": "What CloudConvert adds",
           "list": [
             "An API for developers to automate conversion.",
             "Office and iWork to PDF, and PDF to Office, on their servers.",
@@ -378,12 +375,11 @@
           ]
         },
         {
-          "heading": "Current release boundaries",
+          "heading": "Good to know",
           "list": [
-            "No browser or phone version: you install a desktop app first.",
-            "No OCR, so scanned pages stay pictures.",
-            "No certificate-based or legally verified e-signatures: a signature added in Filewirl is a picture or typed name on the page. No sharing links or team features.",
-            "The installers are not signed with a paid Apple or Microsoft certificate, so the system asks for approval the first time."
+            "Filewirl is a desktop app; there is no browser or phone version.",
+            "Scanned pages stay pictures: Filewirl does not read text from them (OCR).",
+            "A signature added in Filewirl is a picture or typed name on the page, not a certificate-based e-signature. Files stay with you, so there are no sharing links or team features."
           ]
         },
         {
@@ -470,7 +466,7 @@
           ]
         },
         {
-          "heading": "Differences in the published tool sets",
+          "heading": "What PDF24 adds",
           "list": [
             "OCR that adds a text layer to scans.",
             "A mature Windows program, and online tools when you cannot install it.",
@@ -478,12 +474,11 @@
           ]
         },
         {
-          "heading": "Current release boundaries",
+          "heading": "Good to know",
           "list": [
-            "No browser or phone version: you install a desktop app first.",
-            "No OCR, so scanned pages stay pictures.",
-            "No certificate-based or legally verified e-signatures: a signature added in Filewirl is a picture or typed name on the page. No sharing links or team features.",
-            "The installers are not signed with a paid Apple or Microsoft certificate, so the system asks for approval the first time."
+            "Filewirl is a desktop app; there is no browser or phone version.",
+            "Scanned pages stay pictures: Filewirl does not read text from them (OCR).",
+            "A signature added in Filewirl is a picture or typed name on the page, not a certificate-based e-signature. Files stay with you, so there are no sharing links or team features."
           ]
         },
         {
@@ -565,7 +560,7 @@
           ]
         },
         {
-          "heading": "Differences in the published tool sets",
+          "heading": "What FreeConvert adds",
           "list": [
             "Converts in a browser on any device.",
             "Paid plans handle files of several gigabytes on their servers, with GPU encoding on the higher tiers.",
@@ -573,12 +568,11 @@
           ]
         },
         {
-          "heading": "Current release boundaries",
+          "heading": "Good to know",
           "list": [
-            "No browser or phone version: you install a desktop app first.",
-            "No OCR, so scanned pages stay pictures.",
-            "No certificate-based or legally verified e-signatures: a signature added in Filewirl is a picture or typed name on the page. No sharing links or team features.",
-            "The installers are not signed with a paid Apple or Microsoft certificate, so the system asks for approval the first time."
+            "Filewirl is a desktop app; there is no browser or phone version.",
+            "Scanned pages stay pictures: Filewirl does not read text from them (OCR).",
+            "A signature added in Filewirl is a picture or typed name on the page, not a certificate-based e-signature. Files stay with you, so there are no sharing links or team features."
           ]
         },
         {
@@ -891,9 +885,9 @@
           ]
         },
         {
-          "heading": "Scope of the current release",
+          "heading": "What Filewirl covers",
           "paragraphs": [
-            "Filewirl {version} is a desktop app, not a browser or phone app. OCR, certificate signatures and AI background removal are not available in this release. Format and codec support depends on your operating system; see [system requirements](/download) and the [tool catalogue](/features). We are building toward a more complete everyday toolkit, but future tools are not counted here."
+            "Filewirl {version} is a desktop app for macOS, Windows and Linux. It does not include OCR, certificate signatures or AI background removal. Some formats use codecs from your operating system; see the [system requirements](/download) and the [tool catalogue](/features)."
           ]
         },
         {
@@ -964,15 +958,31 @@
       "title": "Filewirl Documentation: install, use and troubleshoot",
       "description": "How to install Filewirl, run your first task, where results are saved, which formats work on each system and how to fix common problems.",
       "heading": "Get started with Filewirl",
-      "lede": "Install the published preview, run your first task with one of {toolCount} tools, check format support and troubleshoot.",
+      "lede": "Install Filewirl, run your first task with one of {toolCount} tools, check format support and troubleshoot.",
       "type": "WebPage",
       "sections": [
         {
           "heading": "Install",
           "steps": [
-            "Choose your operating system on the [Download page](/download) and check the system requirements.",
-            "Download only from Filewirl’s official GitHub release. Compare the installer SHA-256 with the release checksum before running it.",
-            "Follow the operating system’s installation prompts. The installer is not signed with a paid certificate; it is not notarized by Apple or signed with a Microsoft certificate. Only approve it if you have verified its source and checksum."
+            "Choose your operating system on the [Download page](/download) and download Filewirl.",
+            "On macOS, open the DMG and drag Filewirl into Applications. On Windows, run the installer. On Linux, use the AppImage, DEB or RPM.",
+            "Open Filewirl. Your operating system may ask you to confirm the first time; the steps are below."
+          ]
+        },
+        {
+          "heading": "First launch",
+          "id": "first-launch",
+          "paragraphs": [
+            "On first launch, your operating system may ask you to confirm opening Filewirl. You do this once."
+          ],
+          "list": [
+            "macOS 15 or later: open Filewirl and choose Done. Then open System Settings, Privacy & Security, scroll to Security and choose Open Anyway next to Filewirl.",
+            "macOS 13 and 14: Control-click Filewirl in Applications and choose Open.",
+            "Windows 11: if SmartScreen appears, choose More info, check that the file name is the Filewirl installer you downloaded, then choose Run anyway.",
+            "Linux: allow the AppImage to run as a program in its Properties. The DEB and RPM install like any other package."
+          ],
+          "after": [
+            "Signing status of Filewirl {version}: the macOS app is not notarized by Apple and the Windows installer does not carry a certificate from a Microsoft-trusted authority, which is why the system asks. Every file has a published SHA-256 checksum, and updates installed by the app are verified against Filewirl’s own signing key. Keep Gatekeeper and SmartScreen turned on, and confirm only a file you downloaded from this site or from [Filewirl’s GitHub releases](https://github.com/RohitPulamarasetty/filewirl/releases). The [checksum guide](/verify-file-checksum) shows how to check it."
           ]
         },
         {
@@ -1009,12 +1019,12 @@
           "heading": "Troubleshooting",
           "faq": [
             [
-              "macOS says it cannot verify Filewirl",
-              "Choose Done, open System Settings, Privacy & Security, and choose Open Anyway next to Filewirl. The app is not notarized by Apple."
+              "macOS asks me to confirm opening Filewirl",
+              "Follow the [first-launch steps](/docs#first-launch). You do this once."
             ],
             [
-              "Windows SmartScreen blocks the installer",
-              "Choose More info, then Run anyway. The installer is not signed with a paid certificate."
+              "Windows shows a SmartScreen message",
+              "Follow the [first-launch steps](/docs#first-launch), after checking that the file came from this site or GitHub."
             ],
             [
               "The Linux package will not start",
@@ -1026,7 +1036,7 @@
             ],
             [
               "A PDF gives no text",
-              "Scanned pages are pictures. Filewirl has no OCR."
+              "Its pages are probably scans, which are pictures. Filewirl reads text that is stored in the PDF."
             ],
             [
               "Something else",
@@ -1050,7 +1060,7 @@
       "slug": "faq",
       "link": "FAQ",
       "title": "Filewirl FAQ: privacy, price, formats and systems",
-      "description": "Short answers about Filewirl: whether files are uploaded, what it costs, which systems and formats work, why installers show warnings and what it cannot do.",
+      "description": "Short answers about Filewirl: whether files are uploaded, what it costs, which systems and formats work, and how installing and first launch work.",
       "heading": "Questions and answers",
       "lede": "Short, direct answers about Filewirl {version}.",
       "type": "WebPage",
@@ -1072,7 +1082,7 @@
             ],
             [
               "Is Filewirl safe to use?",
-              "The source is public and file processing is local, but that is not a security guarantee. Install only from the official release and verify its SHA-256 checksum."
+              "Your files are processed on your computer, the source code is public, and every release lists SHA-256 checksums. Download Filewirl from this site or its GitHub releases."
             ],
             [
               "How many tools are there?",
@@ -1089,36 +1099,36 @@
           "faq": [
             [
               "Which computers can run it?",
-              "macOS 13 or later (Apple silicon and Intel), 64-bit Windows 11, and 64-bit x86 Linux. Windows 10 and ARM Linux are untested or unsupported."
+              "Macs with macOS 13 or later (Apple silicon and Intel), PCs with 64-bit Windows 11, and 64-bit x86 Linux desktops. Windows 10 is not tested, and ARM Linux has no package."
             ],
             [
               "Is there a phone or web version?",
-              "No."
+              "Filewirl is a desktop app, so your files never need to leave your computer."
             ],
             [
-              "Why does my system warn me?",
-              "The installers are not signed with a paid Apple or Microsoft certificate. Download them only from this site or the project's GitHub releases, and check the SHA-256."
+              "What happens on first launch?",
+              "macOS or Windows may ask you to confirm opening Filewirl. The [first-launch guide](/docs#first-launch) has the steps and the current signing status."
             ],
             [
-              "Is this a stable release?",
-              "{version} is the current full release. It is not 1.0 yet: Windows and Linux are tested on virtual machines, not by hand on physical desktops."
+              "Which version should I install?",
+              "{version}, the current full release. Automated tests run on macOS, Windows and Linux before each release."
             ]
           ]
         },
         {
-          "heading": "Limits",
+          "heading": "Files and formats",
           "faq": [
             [
               "Can it read scanned pages?",
-              "No. There is no OCR."
+              "It can organise, compress and convert scans, but it does not turn them into text (OCR)."
             ],
             [
               "Can it open RAR, .doc or .ppt files?",
-              "No."
+              "No. It opens ZIP, 7Z and TAR archives, and the newer DOCX and PPTX formats."
             ],
             [
               "Can it convert PDF to Word with the same layout?",
-              "No. Converting from PDF carries over its text only."
+              "It carries over the text, not the layout."
             ],
             [
               "Can it open iPhone photos and videos?",
@@ -1139,16 +1149,26 @@
       "title": "Filewirl Changelog: published releases",
       "description": "What changed in each published Filewirl release, with links to the installers, checksums and full notes on GitHub.",
       "heading": "Changelog",
-      "lede": "See what changed in each release; the latest version is {version}. Versions before 0.8.0 were previews. Unreleased development work is not listed here.",
+      "lede": "See what changed in each release. The latest version is {version}.",
       "type": "WebPage",
       "sections": [
         {
           "heading": "Version 0.8.0, 23 December 2026",
-     "list": ["15 new tools, 87 in all: sign, fill, redact, resize and repair PDFs, headers and footers, image watermarks, size targets, subtitles, adding sound to video, removing media metadata and barcodes.", "HEIC opens on Linux, and phone video (H.264 or HEVC) in every video tool, through what the computer has.", "Merging and splitting PDFs keeps bookmarks, form fields and links.", "One consistent set of controls on every settings screen."],
-     "links": [["Release 0.8.0 on GitHub", "https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.8.0"]]
-    },
-    {
-     "heading": "Version 0.7.0, 13 December 2026",
+          "list": [
+            "15 new tools, 87 in all: sign, fill, redact, resize and repair PDFs, headers and footers, image watermarks, size targets, subtitles, adding sound to video, removing media metadata and barcodes.",
+            "HEIC opens on Linux, and phone video (H.264 or HEVC) in every video tool, through what the computer has.",
+            "Merging and splitting PDFs keeps bookmarks, form fields and links.",
+            "One consistent set of controls on every settings screen."
+          ],
+          "links": [
+            [
+              "Release 0.8.0 on GitHub",
+              "https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.8.0"
+            ]
+          ]
+        },
+        {
+          "heading": "Version 0.7.0, 13 December 2026",
           "list": [
             "Cancel now stops AVIF exports and large TAR archives straight away.",
             "A damaged AVIF picture is refused with a message instead of ending the whole job.",
@@ -1164,7 +1184,7 @@
             ]
           ],
           "paragraphs": [
-            "This release is the current downloadable preview. It focuses on reliability, cancellation and safer handling of files that cannot be opened. Installers for all three desktop platforms are linked from the release notes."
+            "This release focused on reliability, cancellation and safer handling of files that cannot be opened."
           ]
         },
         {
@@ -1183,7 +1203,7 @@
             ]
           ],
           "paragraphs": [
-            "The earlier preview introduced more reliable file opening and error reporting. It is kept here for historical context; use the current download for new installations."
+            "This release introduced more reliable file opening and error reporting."
           ]
         },
         {

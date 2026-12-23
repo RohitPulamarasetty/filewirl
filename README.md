@@ -30,7 +30,7 @@
 </picture>
 
 </p>
-<p align="center"><sub>Studio, shown in an earlier published preview.</sub></p>
+<p align="center"><sub>Filewirl Studio</sub></p>
 
 Filewirl is a desktop app with 87 tools for images, PDFs, Word and Excel files, slides, data, archives, audio and video. It converts HEIC to JPG, merges, signs and compresses PDFs, turns Word into PDF, CSV into Excel, video into GIF or MP3, and more, without sending a file anywhere. It is an offline alternative to online converters for anyone who would rather not upload private documents.
 
@@ -75,7 +75,7 @@ curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "46eaf
 
 </details>
 
-macOS: open the DMG and drag Filewirl into Applications. Windows: run the installer. Linux: choose the package for your distribution. The installers are not notarized or signed with a paid certificate, so your system may ask for approval the first time; [installation](docs/installation.md) explains why and how. Updates inside the app are verified against Filewirl's own signing key. Want to help test? See the [testing guide](docs/testing-guide.md).
+macOS: open the DMG and drag Filewirl into Applications. Windows: run the installer. Linux: choose the package for your distribution. On first launch, your operating system may ask you to confirm opening Filewirl; [installation](docs/installation.md) has the steps and the current signing status. Updates inside the app are verified against Filewirl's own signing key. Want to help test? See the [testing guide](docs/testing-guide.md).
 
 ## Why I built it
 
@@ -170,9 +170,9 @@ WebM and MKV with open codecs, and GIF, work on all three systems. On macOS, App
 
 No. Neither is built yet.
 
-### Is it safe to install if my system warns me?
+### Why does my system ask me to confirm?
 
-The installers are not notarized by Apple or signed with a Microsoft certificate, which is why the warning appears. Download from this repository's releases, compare the file with `SHA256SUMS.txt`, and follow [installation](docs/installation.md).
+The installers are not notarized by Apple or signed with a Microsoft certificate, so the system asks the first time. Download from this repository's releases, compare the file with `SHA256SUMS.txt`, and follow [installation](docs/installation.md).
 
 ## Build from source
 

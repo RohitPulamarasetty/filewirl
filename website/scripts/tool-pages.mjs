@@ -104,7 +104,7 @@ ${list(entry.steps)}
       </section>
       <section class="section" aria-labelledby="limits-title">
         <div class="wrap-wide split">
-          <div class="section-head"><h2 id="limits-title">Limits to know</h2></div>
+          <div class="section-head"><h2 id="limits-title">Good to know</h2></div>
           <ul class="tool-list">
 ${list(entry.limits)}
           </ul>

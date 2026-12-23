@@ -49,19 +49,23 @@ function table(head, rows, matrix = false) {
           </table></div>`;
 }
 
+// Sections other pages link to carry their own id.
+const anchor = (s, index) => s.id ?? `s${index}`;
+
 function section(s, index, catalogue, capabilities, releasePage = false) {
   const parts = [];
   for (const p of s.paragraphs ?? []) parts.push(`<p>${inline(p)}</p>`);
   if (s.steps) parts.push(`<ol class="steps">${s.steps.map((x) => `<li>${inline(x)}</li>`).join("")}</ol>`);
   if (s.list) parts.push(`<ul>${s.list.map((x) => `<li>${inline(x)}</li>`).join("")}</ul>`);
+  for (const p of s.after ?? []) parts.push(`<p>${inline(p)}</p>`);
   if (s.table) parts.push(table(s.table.head, s.table.rows.map((r) => r.map(inline)), s.table.matrix === true));
   if (s.formats) parts.push(formatTable(catalogue, capabilities));
   if (s.faq) parts.push(`<div class="faq-list">${s.faq.map(([q, a]) => `<details><summary>${escape(q)}</summary><p>${inline(a)}</p></details>`).join("")}</div>`);
   if (s.cards) parts.push(`<ul class="compare-list">${s.cards.map(([href, name, text]) => `<li><a href="${escape(href)}">${escape(name)}</a><p>${escape(text)}</p></li>`).join("")}</ul>`);
   if (s.links) parts.push(`<ul>${s.links.map(([label, href]) => `<li>${inline(`[${label}](${href})`)}</li>`).join("")}</ul>`);
-  return `      <section class="section content-section${releasePage ? " release-entry" : ""}" aria-labelledby="s${index}">
+  return `      <section class="section content-section${releasePage ? " release-entry" : ""}" aria-labelledby="${anchor(s, index)}">
         <div class="wrap-wide prose-wide">
-          <h2 id="s${index}">${escape(s.heading)}</h2>
+          <h2 id="${anchor(s, index)}">${escape(s.heading)}</h2>
           ${parts.join("\n          ")}
         </div>
       </section>`;
@@ -71,7 +75,7 @@ function section(s, index, catalogue, capabilities, releasePage = false) {
 function editorialVisual(page) {
   if (page.slug === "docs") return `<figure class="hero-visual docs-visual">
     <picture><source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-home-dark-960.webp" /><source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-home-light-960.webp" /><img src="assets/shots/studio-home-light-960.webp" width="960" height="521" alt="Studio’s file workspace and tool categories." decoding="async" /></picture>
-    <figcaption>Studio · earlier published preview (v0.3.0)</figcaption></figure>`;
+    <figcaption>Filewirl Studio</figcaption></figure>`;
   if (page.slug === "faq") return `<div class="hero-visual faq-visual" aria-hidden="true"><div class="answer-bubble question-bubble">?</div><div class="answer-bubble reply-bubble">✓</div><span class="answer-line"></span><span class="answer-line"></span></div>`;
   if (page.slug === "changelog") return `<div class="hero-visual history-visual" aria-hidden="true"><div class="history-track">${page.sections.filter(s => s.heading.startsWith("Version ")).slice(0, 2).map(s => `<span class="history-node">${escape(s.heading.split(",")[0])}</span>`).join("")}</div><img src="/assets/filewirl-96.png" width="72" height="72" alt="" /></div>`;
   const desktopAlternative = ["filewirl-vs-pdf24", "offline-file-converters"].includes(page.slug);
@@ -79,7 +83,7 @@ function editorialVisual(page) {
 }
 
 function render(page, shell, catalogue, capabilities) {
-  const contents = page.sections.map((s, i) => `<li><a href="#s${i}">${escape(s.heading)}</a></li>`).join("");
+  const contents = page.sections.map((s, i) => `<li><a href="#${anchor(s, i)}">${escape(s.heading)}</a></li>`).join("");
   const releasePage = page.slug === "changelog";
   const trail = [`<a href="/">Filewirl</a>`, ...(page.parent ? [`<a href="${page.parent[1]}">${escape(page.parent[0])}</a>`] : []), `<span aria-current="page">${escape(page.link)}</span>`];
   return `<!doctype html>
