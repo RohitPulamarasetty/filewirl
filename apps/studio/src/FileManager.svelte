@@ -17,6 +17,7 @@
 
 <script lang="ts">
   import { flip } from "svelte/animate";
+  import { isMac } from "./interfaceScale";
   import { fly } from "svelte/transition";
 
 
@@ -198,7 +199,7 @@
     </ul>
   </div>
   <p class="sr-only" role="status" aria-live="polite">{announce}</p>
-  {#if ordered}<p class="fm-hint">Drag rows to reorder, or select one and press Alt + ↑ / ↓.</p>{/if}
+  {#if ordered}<p class="fm-hint">Drag files to reorder, or select one and press {isMac ? "⌥" : "Alt"} + ↑ / ↓.</p>{/if}
 </div>
 
 <style>
@@ -251,7 +252,9 @@
   .grid .fm-row { flex-direction: column; align-items: stretch; gap: 0; padding: 0; min-height: 0; overflow: hidden; }
   .grid .fm-row:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--hairline-strong), 0 10px 22px -14px rgb(0 0 0 / .45); }
   .grid .fm-main { flex-direction: column; align-items: stretch; gap: 0; }
-  .grid .fm-tile { width: 100%; height: auto; aspect-ratio: 4 / 3; border-radius: 0; font-size: 14px; font-weight: 700; background-color: color-mix(in srgb, var(--fw-accent) 8%, var(--fw-sunken)); }
+  .grid .fm-tile { width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 0; font-size: 14px; font-weight: 700; background-color: color-mix(in srgb, var(--fw-accent) 8%, var(--fw-sunken)); }
+  /* A file without a picture needs only room for its type, so its name stays in view. */
+  .grid .fm-tile:not(:has(img)) { aspect-ratio: auto; height: 100%; min-height: 72px; flex: 1 1 72px; }
   .grid .fm-text { padding: var(--s-2) var(--s-3) var(--s-3); }
   .grid .fm-check { position: absolute; top: 8px; left: 8px; z-index: 2; width: 18px; height: 18px; opacity: 0; transition: opacity var(--dur-hover); }
   .grid .fm-row:hover .fm-check, .grid .fm-row:focus-within .fm-check, .grid .fm-row.chosen .fm-check { opacity: 1; }

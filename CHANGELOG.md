@@ -27,6 +27,7 @@ Until it is published, builds made from this source are release candidates (`FIL
 - Dropping a PDF together with other files opened PDF tools without mentioning the rest; the page now offers to open them, and the drop area says it takes every kind of file.
 - In Settings, the sidebar, notification and support rows squeezed their descriptions into a narrow column.
 - The Mac installer window keeps the first-open instructions visible when Finder shows its path bar.
+- Opening the file list no longer stretches the tool's title: the list has its own row, the full width of the window, in every tool. Files without a picture get shorter tiles.
 - When an automatic image preview failed, the button to try again did not appear.
 - Segmented choices are even and centred in every tool, slider tracks line up, and refused, locked or online-only files say what to do about it.
 
