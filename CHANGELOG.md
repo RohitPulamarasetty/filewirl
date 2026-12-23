@@ -24,6 +24,7 @@ The published release is 0.8.0. Builds of this source are 0.9.0 release candidat
 - A list opened with the mouse on a Mac answers the arrow keys, Return, Escape and typed letters. WebKit gives a clicked button no focus, so they did nothing.
 - A tool that was used earlier no longer shows "Finished" for work done in another tool.
 - A "Working on" notice that was closed stays closed. In file tools the next progress message brought it back. The result is still announced.
+- Wirl's messages and its Resize, Compress and Crop windows stay in view on a Mac with Stage Manager when another app comes forward.
 - Home and History call a result smaller only where making files smaller is the point, not for text taken out of a scan.
 
 ### Changed

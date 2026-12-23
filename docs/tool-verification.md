@@ -24,9 +24,17 @@ from a PDF and a PNG, drawing and undoing marks in Sign, and playing, trimming a
 saving a video whose length PyAV confirmed. It used 3 of the 89 tools. It found the
 list, notice, preview and window faults that the changelog names.
 
-Not done: that session with the other tools, with Wirl or its handover to Studio,
-with system notifications, or with the installed package; and any use on a physical
-Windows or Linux desktop. Reading text in scans uses a different
+Wirl was checked the same day in a test copy built from the candidate with its own
+identity, by pressing its controls through macOS accessibility, not with a mouse.
+On a photo: WebP, Rotate, Resize, Make PDF, Show in Finder and More tools. On a PDF:
+To images, and Sign, which opened that tool in Studio with the file. Sizes and pages
+were read with `sips` and pypdf, and the originals were unchanged. Files were given
+to Wirl directly, so the drag gesture, Finder's quick action, the shortcut and Wirl's
+other actions were not part of it.
+
+Not done: that session with the other tools, with system notifications, or with the
+installed package; the Intel half of the Mac app, which is present but was not run;
+and any use on a physical Windows or Linux desktop. Reading text in scans uses a different
 recogniser on each system, so its accuracy differs between them.
 
 The rest of this page is the audit of 13 December, as it was written.

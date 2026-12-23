@@ -442,7 +442,7 @@ final class FeedbackPanel: NSPanel {
       + "\n\nOriginal files are unchanged."
     alert.addButton(withTitle: "OK")
     NSApp.activate(ignoringOtherApps: true)
-    alert.runModal()
+    alert.runInView()
   }
 
   @objc private func closeClicked() { dismiss() }
