@@ -67,11 +67,11 @@ Refinements on top of that design are deliberately small: type is about 7% small
 
 - **Font**: `assets/fonts/mona-sans.woff2`, the full variable Mona Sans (SIL OFL 1.1). The licence is in `assets/fonts/MonaSans-OFL.txt`.
 - **Social preview**: `assets/og-image.jpg`, 1200×630, metadata stripped, resized from the supplied 1731×909 PNG, progressive JPEG at quality 84 (about 86 KB), with the same image on every page.
-- **Screenshots**: `assets/shots/studio-{home,editor,search}-{light,dark}` in 960/1600/2560 widths, delivered with theme-aware `<picture>` elements and explicit dimensions. Only the first is high priority.
+- **Screenshots**: `assets/shots/studio-{home,editor,search}-{light,dark}` in 960/1600/3080 widths, delivered with theme-aware `<picture>` elements and explicit dimensions. Only the first is high priority.
 
 ## Verified limits
 
-- The current screenshots were captured with the browser harness at 1280×800 @2x, not as native 100% window captures. Replace them with native captures and regenerate the 960 variants when the app UI settles.
+- The current screenshots are native captures of a 0.8.0 release build on macOS at 100% scaling, taken on 2026-12-23 with generated sample images. `assets/shots/manifest.json` records the source commit.
 - Windows and Linux installers are listed from the v0.7.0 release (developer preview, unsigned); the page reads them from `downloads.json`. A full audit with evidence is in [website-verification.md](website-verification.md).
 - `npm test` in `website/` runs Playwright and axe-core across 320–2560px in both themes.
 
