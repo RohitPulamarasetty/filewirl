@@ -8,6 +8,29 @@ Each setting of each tool was then checked on its own, with the default and a
 different value, in [tool settings verification](tool-settings-verification.md);
 the statuses below were updated from it on 14 December 2026.
 
+## 0.9.0, 23 December 2026
+
+On macOS (Apple silicon), with the engine of the packaged 0.9.0 candidate:
+`scripts/sweep-all-tools.py` passed 89 of 89 tools with 78 of 78 damaged inputs
+handled, `scripts/test-tool-matrix.py` 292 passed and 0 failed (21 formats have
+no fixture there), and `scripts/test-installed-app.py` 13 of 13. What was pressed
+and changed in the window is in [everyday readiness](everyday-readiness.md).
+
+A shorter session used real mouse and keyboard events on the Mac desktop, in a test
+copy of Studio with its own identity and data. It covered the native file chooser,
+folders dragged from Finder, Open With from Finder, Show in Finder, search, both
+themes, resizing, a restart that kept theme, history and window place, reading text
+from a PDF and a PNG, drawing and undoing marks in Sign, and playing, trimming and
+saving a video whose length PyAV confirmed. It used 3 of the 89 tools. It found the
+list, notice, preview and window faults that the changelog names.
+
+Not done: that session with the other tools, with Wirl or its handover to Studio,
+with system notifications, or with the installed package; and any use on a physical
+Windows or Linux desktop. Reading text in scans uses a different
+recogniser on each system, so its accuracy differs between them.
+
+The rest of this page is the audit of 13 December, as it was written.
+
 ## How to read the statuses
 
 - **Verified** means the tool ran on valid input, refused damaged and empty input
