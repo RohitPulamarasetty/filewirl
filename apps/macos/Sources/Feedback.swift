@@ -40,7 +40,7 @@ struct FeedbackOutcome: Sendable {
         : "Finished files were kept. Your original files are unchanged."
     }
   }
-  /// Format, sizes and the honest change in size, including when a file grew.
+  /// Format, sizes and the change in size, including when a file grew.
   var sizeLine: String? {
     guard !results.isEmpty else { return nil }
     let input = results.reduce(UInt64(0)) { $0 + $1.inputBytes }
@@ -459,5 +459,14 @@ enum FeedbackGeometry {
     return NSRect(
       x: area.maxX - width - inset, y: area.maxY - height - inset, width: max(width, 0),
       height: max(height, 0))
+  }
+}
+
+extension NSAlert {
+  /// Runs the alert where Stage Manager doesn't put it away when another app
+  /// comes forward. A menu bar app has no Dock icon to bring it back with.
+  @discardableResult func runInView() -> NSApplication.ModalResponse {
+    window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    return runModal()
   }
 }

@@ -1050,12 +1050,3 @@ enum AppVersion {
       ?? "unknown version"
   }
 }
-
-extension NSAlert {
-  /// Runs the alert where Stage Manager doesn't put it away when another app
-  /// comes forward. A menu bar app has no Dock icon to bring it back with.
-  @discardableResult func runInView() -> NSApplication.ModalResponse {
-    window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-    return runModal()
-  }
-}
