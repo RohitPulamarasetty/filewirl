@@ -62,6 +62,7 @@
 .rail.compact .rail-rule { display: block; }
 .rail-foot { display: grid; gap: 2px; padding-top: var(--s-2); border-top: 1px solid var(--hairline); }
 .rail-version { margin: 6px 10px 0; font-size: 11px; color: var(--fw-muted); font-family: var(--font-mono); }
+.rail-version.rail-wait { font-family: inherit; color: var(--fw-ink); }
 .rail.compact .rail-version { display: none; }
 
 /* Tooltips for the compact rail: hover and keyboard focus, never clipped by the rail */

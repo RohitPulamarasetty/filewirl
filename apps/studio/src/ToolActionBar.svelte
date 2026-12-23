@@ -53,7 +53,7 @@
 
   // After a run ends cleanly the button shows a short confirmation before it returns to its label.
   import { untrack } from "svelte";
-  import { notify, dismissKey } from "./toast.svelte";
+  import { notify, dismissKey, showWork } from "./toast.svelte";
   let finished = $state(false);
   /** Something still to fill in, such as the password a finished run has just cleared, is no failure. */
   const failed = $derived(failure || (primaryDisabled ? "" : problem));
@@ -73,13 +73,21 @@
   const runKey = "tool-run";
   let toasted = false;
   let bar = $state<HTMLElement>();
-  const onScreen = () => !!bar?.getClientRects().length;
+  // Watched, not asked once: someone can leave or come back while the work says nothing new.
+  let inView = $state(true);
+  $effect(() => {
+    if (!bar) return;
+    const look = new ResizeObserver(() => (inView = !!bar?.getClientRects().length));
+    look.observe(bar);
+    return () => look.disconnect();
+  });
+  const onScreen = () => inView && !!bar?.getClientRects().length;
   $effect(() => {
     const what = `${headline}${parts[0] ? ` → ${parts[0]}` : ""}`;
     if (busy) {
       toasted = true;
       if (onScreen()) dismissKey(runKey);
-      else notify("processing", "Working on " + what, undefined, runKey, progressMax > 0 ? { progress: { value: progress, max: progressMax } } : {});
+      else notify("processing", "Working on " + what, undefined, runKey, { actions: [{ label: "Show", run: () => showWork.run?.() }], ...(progressMax > 0 ? { progress: { value: progress, max: progressMax } } : {}) });
     } else if (toasted) {
       toasted = false;
       if (stopped) dismissKey(runKey); // a choice, not a failure: the dock says it

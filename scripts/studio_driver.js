@@ -55,7 +55,12 @@
       let target = (e.type === "checkbox" || e.type === "radio") && e.labels?.length ? e.labels[0] : e;
       target.scrollIntoView({ block: "center", inline: "center" });
       // Buttons that appear under the pointer appear for the keyboard too.
-      if (getComputedStyle(target).pointerEvents === "none") e.focus({ preventScroll: true });
+      // A window in the background has neither, so the group is shown the way hovering shows it.
+      if (getComputedStyle(target).pointerEvents === "none") {
+        e.focus({ preventScroll: true });
+        const hidden = !document.hasFocus() && [target.parentElement, target.parentElement?.parentElement].find((p) => p && getComputedStyle(p).opacity === "0");
+        if (hidden) hidden.style.cssText += "; pointer-events: auto; opacity: 1; transition: none";
+      }
       const r = target.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
       const top = document.elementFromPoint(x, y);
       if (top && (target.contains(top) || top.contains(e) || e.contains(top) || (e.labels && [...e.labels].some((l) => l.contains(top))))) return true;

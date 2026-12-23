@@ -876,6 +876,15 @@ pub(crate) fn encode(
             shown, &codec,
         )));
     }
+    if first
+        .as_deref()
+        .is_some_and(|line| line.contains("Invalid too big or non positive size"))
+    {
+        return Err(Error::InvalidOptions(format!(
+            "That crop leaves nothing of {}. Cut less from its edges.",
+            display_name(shown)
+        )));
+    }
     // A sound file given to a picture tool is not a damaged file.
     if first.as_deref().is_some_and(|line| {
         line.contains("matches no streams") || line.contains("does not contain any stream")

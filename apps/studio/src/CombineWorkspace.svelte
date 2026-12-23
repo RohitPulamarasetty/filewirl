@@ -6,6 +6,7 @@
   import { imageInputs } from "./files";
   import { isMac } from "./interfaceScale";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import PanelHead from "./PanelHead.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
   import type { ManagerItem } from "./FileManager.svelte";
@@ -67,6 +68,11 @@
     const value = { layout, labels, columns, rows, sizeMode, size, sizing: sizeMode === "original" ? "original" : "match", fit, align, gap, padding, background, transparent, format, quality, labelSize, labelColour };
     try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch { /* Remembering settings is optional. */ }
   });
+  /** Reset keeps the chosen files, their order and the output folder. */
+  function resetSettings() {
+    ({ layout, labels, columns, rows, sizeMode, size, fit, align, gap, padding, background, transparent, format, quality, labelSize, labelColour, name } = { ...defaults });
+    status = "Settings reset.";
+  }
   const preset = $derived(layout === "grid" && labels ? "sheet" : layout);
   $effect(() => {
     if (!request?.layout) return;
@@ -410,7 +416,7 @@
     </section>
 
     <section class="combine-settings pdf-settings" tabindex="0" aria-label="Combine settings">
-      <header class="panel-head"><h2 class="panel-title">Settings</h2></header>
+      <PanelHead title="Settings" kind="settings"><button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button></PanelHead>
       <fieldset disabled={busy}>
         <legend class="sr-only">Arrangement</legend>
         <div class="combine-presets" role="radiogroup" aria-label="Arrangement">
@@ -450,7 +456,7 @@
         <ColorField label="Custom background colour" bind:value={background} defaultValue="#ffffff" onchange={() => (transparent = false)} />
 
         <Segmented label="Save as" bind:value={format} options={[{ value: "png", label: "PNG" }, { value: "jpeg", label: "JPEG" }, { value: "webp", label: "WebP" }]} />
-        {#if lossy}<SliderField label="Quality" min={1} max={100} bind:value={quality} defaultValue={90} unit="%" />{/if}
+        {#if lossy}<SliderField label="Quality" min={1} max={100} bind:value={quality} defaultValue={90} unit="%" />{#if format === "webp"}<p class="help">100% keeps every pixel.</p>{/if}{/if}
         {#if format === "jpeg" && transparent}<p class="help">JPEG has no transparency, so clear areas use the background colour.</p>{/if}
 
         <details class="combine-advanced" bind:open={advanced}>
@@ -471,7 +477,6 @@
           <label class="combine-field">File name<input placeholder={`${ordered[0]?.name.replace(/\.[^.]+$/, "") ?? "image"}-combined`} maxlength="200" bind:value={name} /></label>
           <div class="input-row"><span aria-hidden="true">Save to</span><ChoiceSelect label="Save to" value={saveTo} options={[{ value: "originals", label: "Beside the first image" }, { value: "folder", label: directory ? directory.name : "Choose a folder…" }]} onchange={(v) => { if (v === "folder" && !directory) void folder(); else saveTo = v; }} /></div>
           {#if saveTo === "folder" && directory}<button class="text-button" onclick={folder}>Change folder</button>{/if}
-          <button class="text-button" onclick={() => { const keep = { layout, labels }; ({ columns, rows, sizeMode, size, fit, align, gap, padding, background, transparent, format, quality, labelSize, labelColour } = { ...defaults }); layout = keep.layout; labels = keep.labels; status = "Settings reset."; }}>Reset settings</button>
         </details>
       </fieldset>
 

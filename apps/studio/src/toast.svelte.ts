@@ -16,6 +16,9 @@ export type Toast = {
   stay?: boolean;
 };
 
+/** Set by the app: goes back to the tool whose work is running. */
+export const showWork: { run?: () => void } = {};
+
 let next = 1;
 export const toasts = $state<{ items: Toast[] }>({ items: [] });
 

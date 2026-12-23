@@ -66,7 +66,7 @@
   import SupportButtons from "./SupportButtons.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import Toaster from "./Toaster.svelte";
-  import { notify } from "./toast.svelte";
+  import { notify, dismissKey, showWork } from "./toast.svelte";
   import { allowSupportNote, supportNoteAllowed } from "./support";
   import { ask } from "./dialog.svelte";
   import { chooseOutputDefault, clearOutputDefault, loadOutputDefault, outputDefault } from "./outputDefault.svelte";
@@ -1927,7 +1927,7 @@
           settings: historySettings(),
         });
       status = receipt.cancelled
-        ? `Stopped. ${results.length} completed file${results.length === 1 ? "" : "s"} kept.`
+        ? results.length ? `Stopped. ${results.length} finished file${results.length === 1 ? "" : "s"} kept.` : "Stopped. Nothing was saved."
         : `${results.length} new file${results.length === 1 ? " is" : "s are"} ready${failures.length ? `; ${failures.length} could not be processed` : ""}.`;
       after = !!results.length;
     } catch (e) {
@@ -2227,8 +2227,13 @@
     needsTool = r.catalog;
     restoreSettings(r.options);
   }
+  /** Settings and History can be read while files are worked on, and only the way back to that work is open. */
+  const visiting = $derived((busy || utilityBusy) && !choosing && (settings || activity));
+  function backToWork() {
+    while (visiting && history.length) travel();
+  }
   function travel(forward = false) {
-    if (busy || utilityBusy || choosing) return;
+    if (choosing || ((busy || utilityBusy) && (forward || !visiting))) return;
     const list = forward ? future : history;
     if (!list.length) return;
     const target = list[list.length - 1];
@@ -2251,7 +2256,7 @@
   let toolSearch = $state("");
   let navigationButton: HTMLButtonElement;
   function navigateTool(index: number, record=true) {
-    if (busy || utilityBusy || choosing) return;
+    if (choosing || ((busy || utilityBusy) && record && ![1, 5].includes(index))) return;
     if(record)remember();
     if(index===0 && record)needsTool=true;
     if(index===0 && !record && matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;
@@ -2298,6 +2303,8 @@
       );
     } catch {}
   }
+  // A page reloaded with a tool open may have left that tool's drop target on.
+  for (const target of ["enable_pdf_drop", "enable_file_drop"]) void invoke(target, { enabled: false }).catch(() => {});
   onMount(() => {
     void loadUpdates();
     void loadPerformance();
@@ -2648,6 +2655,24 @@
   });
   /* The image workspace shows once images are chosen and a tool is picked. */
   const imageWorkspace = $derived(!needsTool && !activity && files.length > 0);
+  $effect(() => {
+    showWork.run = () => (visiting ? backToWork() : undefined);
+  });
+  // The image tools' own bar leaves with their page, so a run seen from Settings or History is told here.
+  let imagesAway = false;
+  $effect(() => {
+    const away = settings || activity, what = files.length === 1 ? "1 file" : `${files.length} files`;
+    if (busy && away) {
+      imagesAway = true;
+      notify("processing", `Working on ${what}`, undefined, "tool-run", { actions: [{ label: "Show", run: backToWork }] });
+    } else if (imagesAway) {
+      imagesAway = false;
+      if (!away || /\b(stopped|cancell?ed)\b/i.test(status)) dismissKey("tool-run");
+      else if (failures.length && results.length) notify("partial", "Finished with some problems", status, "tool-run");
+      else if (error || failures.length) notify("error", "That didn’t finish", error || status, "tool-run");
+      else notify("success", `Finished ${what}`, undefined, "tool-run");
+    }
+  });
   let trayOpen = $state(false);
   let thumbs = $state<Record<string, string>>({});
   const thumbRequested = new Set<string>();
@@ -2720,7 +2745,7 @@
       {crumbs}
       collapsed={sidebarCollapsed}
       {modKey}
-      canBack={!!history.length && !busy && !utilityBusy && !choosing}
+      canBack={!!history.length && !choosing && ((!busy && !utilityBusy) || visiting)}
       canForward={!!future.length && !busy && !utilityBusy && !choosing}
       onToggle={toggleSidebar}
       onBack={() => travel()}

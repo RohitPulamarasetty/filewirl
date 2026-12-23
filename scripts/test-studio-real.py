@@ -363,4 +363,5 @@ def main():
             print(tool["id"], len(records[-1]["tested"]), "changes,", len(flagged), "to look at,", records[-1]["seconds"], "s", records[-1]["problems"] or "", flush=True)
 
 
-main()
+if __name__ == "__main__":
+    main()

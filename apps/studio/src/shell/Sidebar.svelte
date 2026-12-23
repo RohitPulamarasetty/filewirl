@@ -47,7 +47,7 @@
     <kbd class="rail-label" aria-hidden="true">{modKey === "⌘" ? "⌘K" : "Ctrl K"}</kbd>
   </button>
 
-  <!-- While work runs every item is disabled; the list must stay scrollable by keyboard. -->
+  <!-- While work runs only History and Settings open; the list must stay scrollable by keyboard. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <nav class="rail-nav" aria-label="File tools" tabindex={navigationBusy ? 0 : undefined}>
     {#each groups as group}
@@ -61,7 +61,8 @@
             aria-current={item.current ? "page" : undefined}
             data-cat={item.icon}
             data-tip={collapsed ? item.title : undefined}
-            {disabled}
+            disabled={navigationBusy && item.index === 1 ? false : disabled}
+            title={navigationBusy && item.index !== 1 ? "Opens when the current work finishes" : undefined}
             onclick={() => onnavigate(item.index)}
           >
             <span class="rail-icon"><NavIcon kind={item.icon} /></span>
@@ -83,12 +84,12 @@
       </span>
       <span class="rail-label">{dark ? "Light" : "Dark"} theme</span>
     </button>
-    <button class="rail-item" class:active={settingsCurrent} aria-label="Settings" aria-current={settingsCurrent ? "page" : undefined} data-tip={collapsed ? "Settings" : undefined} {disabled} onclick={() => onnavigate(5)}>
+    <button class="rail-item" class:active={settingsCurrent} aria-label="Settings" aria-current={settingsCurrent ? "page" : undefined} data-tip={collapsed ? "Settings" : undefined} disabled={disabled && !navigationBusy} onclick={() => onnavigate(5)}>
       <span class="rail-icon"><NavIcon kind="settings" /></span><span class="rail-label">Settings</span>
     </button>
     <button class="rail-item" class:active={aboutCurrent} aria-label="About Filewirl" aria-current={aboutCurrent ? "page" : undefined} data-tip={collapsed ? "About" : undefined} onclick={onabout}>
       <span class="rail-icon"><NavIcon kind="info" /></span><span class="rail-label">About Filewirl</span>
     </button>
-    <p class="rail-version rail-label">Version {version}</p>
+    <p class="rail-version rail-label" class:rail-wait={navigationBusy}>{navigationBusy ? "Tools open when this finishes" : `Version ${version}`}</p>
   </div>
 </aside>

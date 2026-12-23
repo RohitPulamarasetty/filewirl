@@ -366,7 +366,9 @@
   let ocrLanguage = $state("auto");
   void invoke<string[]>("ocr_languages").then((list) => { if (Array.isArray(list)) ocrLanguages = list; }).catch(() => (ocrLanguages = []));
   const languageNames = new Intl.DisplayNames(["en"], { type: "language" });
-  const languageName = (tag: string) => {
+  const languageName = (code: string) => {
+    // Apple lists Vietnamese with a region that doesn't exist.
+    const tag = code.replace(/^vi-VT$/, "vi");
     try { return languageNames.of(tag.replace(/_.*/, "")) + (tag.includes("_") ? ` (${tag.replace(/^[^_]*_/, "").replace(/_/g, " ")})` : ""); } catch { return tag; }
   };
   const ocrChoices = $derived([{ value: "auto", label: "Automatic" }, ...(ocrLanguages ?? []).map((l) => ({ value: l, label: languageName(l) })).sort((a, b) => a.label.localeCompare(b.label))]);
@@ -733,6 +735,13 @@
     if (tool === "video-convert" && fullVideo && to !== "gif" && codec !== "prores" && videoQuality === "size" && !(videoTargetMB >= 0.1 && videoTargetMB <= 100_000)) return "Choose a size from 100 KB to 100 GB.";
     if (tool === "video-convert" && !engineReady && !systemMedia)
       return "Video tools need Filewirl's media engine, which this build doesn't include.";
+    if (tool === "video-convert" && engineReady && videoCropOn) {
+      const cut = files.find((f) => {
+        const size = f.report.details.find(([label]) => label === "Video")?.[1].match(/(\d+) × (\d+)/);
+        return size && (videoCrop.left + videoCrop.right > +size[1] - 2 || videoCrop.top + videoCrop.bottom > +size[2] - 2);
+      });
+      if (cut) return `That crop leaves nothing of ${cut.name}. Cut less from its edges.`;
+    }
     if (tool === "video-frames" && !engineReady)
       return "Saving pictures from video needs Filewirl's media engine, which this build doesn't include.";
     return "";
@@ -1953,7 +1962,7 @@
           {#if tool === "slides-convert" || (tool === "document-merge" && files.some((f) => familyForReport(f.report.family).id === "presentations"))}
             <Toggle label="Include speaker notes" bind:checked={notes} />
           {/if}
-          {#if to === "pdf"}
+          {#if to === "pdf" && tool !== "ocr"}
             <Segmented label="Page size" bind:value={page} options={[{ value: "a4", label: "A4" }, { value: "letter", label: "US Letter" }]} />
           {/if}
           {#if (tool === "data-convert" || tool === "data-format") && hasLayout}
@@ -2105,7 +2114,7 @@
           {/if}
           {#if tool === "file-split"}
             {#key resets}<SizeField label="Part size" bind:value={partMb} units={[{ id: "MB", factor: 1 }, { id: "GB", factor: 1000 }]} min={0.001} max={1000000} help="1 MB is 1,048,576 bytes, and 1 GB is 1,000 of those." />{/key}
-            <Segmented label="Common part sizes" hideLabel bind:value={partMb} options={[{ value: 10, label: "10 MB" }, { value: 25, label: "25 MB", title: "Fits most email" }, { value: 100, label: "100 MB" }, { value: 650, label: "650 MB", title: "Fits a CD" }, { value: 2000, label: "2 GB" }, { value: 4000, label: "4 GB", title: "Fits FAT32 drives" }]} />
+            <Segmented label="Common part sizes" hideLabel bind:value={partMb} options={[{ value: 10, label: "10 MB" }, { value: 25, label: "25 MB", title: "Fits most email" }, { value: 100, label: "100 MB" }, { value: 650, label: "650 MB", title: "Fits a CD" }, { value: 2000, label: "2 GB" }, { value: 4000, label: "4 GB", title: "Fits FAT32 drives" }].map((o) => (files[0] && o.value * 1048576 >= files[0].report.bytes ? { ...o, disabled: true, title: "Larger than this file" } : o))} />
           {/if}
           {#if tool === "qr-create"}
             <Segmented label="Size" bind:value={qrSize} options={[{ value: 512, label: "512 px" }, { value: 1024, label: "1024 px" }, { value: 2048, label: "2048 px", title: "For print" }]} />

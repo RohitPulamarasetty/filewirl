@@ -4,7 +4,7 @@
 //! checked before the whole folder is published with an exclusive commit, so
 //! a cancelled or failed split leaves nothing behind and never touches the
 //! original.
-use crate::{Cancellation, Error, Format, MAX_FRAME_EXPORT_BYTES, PngCompression, codec, output};
+use crate::{Cancellation, Error, Format, MAX_FRAME_EXPORT_BYTES, codec, output};
 use image::{DynamicImage, GenericImageView, Rgba, RgbaImage};
 use serde::{Deserialize, Serialize};
 use std::{ffi::OsString, path::PathBuf};
@@ -294,15 +294,7 @@ pub fn split_image(
         } else {
             DynamicImage::ImageRgba8(cut)
         };
-        let bytes = codec::encode_interruptible(
-            &mut image,
-            options.format,
-            options.quality,
-            None,
-            None,
-            PngCompression::Balanced,
-            cancel,
-        )?;
+        let bytes = codec::encode_at_quality(&mut image, options.format, options.quality, cancel)?;
         let decoded = image::load_from_memory(&bytes)?;
         if decoded.dimensions() != (tile.width, tile.height)
             || (options.format == Format::Png && decoded.to_rgba8() != image.to_rgba8())
@@ -531,5 +523,40 @@ mod tests {
             Err(Error::Cancelled)
         ));
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), entries);
+    }
+
+    #[test]
+    fn webp_tiles_follow_the_quality_and_keep_every_pixel_at_100() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("noise.png");
+        RgbaImage::from_fn(96, 96, |x, y| {
+            let v = (x * 7919 + y * 104_729 + x * y * 31) as u8;
+            Rgba([v, v.wrapping_mul(3), v.wrapping_add(90), 255])
+        })
+        .save(&input)
+        .unwrap();
+        let source = image::open(&input).unwrap().to_rgba8();
+        let tile = |quality| {
+            let options = SplitOptions {
+                format: Format::Webp,
+                quality,
+                ..Default::default()
+            };
+            let done = split_image(
+                &request(input.clone(), options),
+                &Cancellation::default(),
+                &|_| {},
+            )
+            .unwrap();
+            fs::read(done.output.join("noise-r01-c01.webp")).unwrap()
+        };
+        let (low, high, exact) = (tile(10), tile(95), tile(100));
+        assert!(low.len() * 2 < high.len(), "{} {}", low.len(), high.len());
+        let decoded = image::load_from_memory(&exact).unwrap().to_rgba8();
+        assert!(
+            decoded
+                .enumerate_pixels()
+                .all(|(x, y, p)| p == source.get_pixel(x, y))
+        );
     }
 }
