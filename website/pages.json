@@ -1072,7 +1072,7 @@
             ],
             [
               "Is Filewirl safe to use?",
-              "The source is public and file processing is local, but this is a preview, not a security guarantee. Install only from the official release and verify its SHA-256 checksum."
+              "The source is public and file processing is local, but that is not a security guarantee. Install only from the official release and verify its SHA-256 checksum."
             ],
             [
               "How many tools are there?",
@@ -1101,7 +1101,7 @@
             ],
             [
               "Is this a stable release?",
-              "No. {version} is a preview, and there is no 1.0 release."
+              "{version} is the current full release. It is not 1.0 yet: Windows and Linux are tested on virtual machines, not by hand on physical desktops."
             ]
           ]
         },
