@@ -1289,7 +1289,7 @@
       dropState = "loading";
       choosing = true;
       error = "";
-      status = "Opening dropped images…";
+      status = "Opening your files…";
       void tick().then(() =>
         document
           .querySelector<HTMLButtonElement>(".drop-message button")
@@ -2849,6 +2849,9 @@
     {#if pdfOpened || imagePdf}<div hidden={!imagePdf}><ImagesPdfWorkspace {files} hovering={dropState === "hover"} onchoose={(append=false)=>choose(append)} onclear={clear} onsaved={(saved)=>recordHistory({operation:"images-pdf",title:"Images to PDF",files:files.length,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy} smoke={pdfSmoke}/></div>{/if}
     {#if combineOpened || combineImages}<div hidden={!combineImages}><CombineWorkspace {files} hovering={dropState === "hover"} active={combineImages} request={combinePreset} onchoose={(append=false)=>choose(append)} onclear={clear} onsaved={(saved)=>recordHistory({operation:"combine",title:"Combine images",files:saved.images,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:saved.width,height:saved.height}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
     {#if splitOpened || splitImage}<div hidden={!splitImage}><SplitWorkspace {files} hovering={dropState === "hover"} active={splitImage} preset={splitPreset} onchoose={()=>choose(false)} onclear={clear} onsaved={(saved,file)=>recordHistory({operation:"split",title:"Split image",files:1,failed:0,cancelled:false,input_formats:[file.info.format],input_bytes:file.info.bytes??0,outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
+    {#snippet otherFiles()}
+      {#if waitingFiles}<p><OperationIcon kind="document" size={22}/><span>{waitingFiles === 1 ? "1 other file" : `${waitingFiles} other files`} from the same selection {waitingFiles === 1 ? "is" : "are"} ready in the file tools.</span><button class="secondary" onclick={openFiles} disabled={busy||utilityBusy||choosing}>Open {waitingFiles === 1 ? "file" : "files"}</button></p>{/if}
+    {/snippet}
     {#if pdfTools || pdfToolsOpened}<div hidden={!pdfTools}>
       {#if !pdfMode}
         <section class="heading"><div><h1 tabindex="-1">PDF tools</h1><p>{pdfCatalogSelection.names.length ? "Choose what to do with your selection." : "Arrange, compress and protect documents."}</p></div></section>
@@ -2856,6 +2859,7 @@
           <ul class="opened-file-list" aria-label="Selected PDFs">{#each pdfCatalogSelection.names as name}<li title={name}>{name}</li>{/each}</ul>
         {/if}
         {#if skippedNote}<p class="catalog-notice" role="status">{skippedNote}</p>{/if}
+        {#if waitingFiles}<div class="selection-groups" role="status">{@render otherFiles()}</div>{/if}
         {#if pdfCatalogSelection.problems.length || pdfCatalogSelection.status}
           <div class="catalog-notice" role="status">
             {#if pdfCatalogSelection.status}<p>{pdfCatalogSelection.status}</p>{/if}
@@ -2884,7 +2888,7 @@
       {#snippet imgNotices()}
       {#if error && !(imageToolId === "palette" && !needsTool && files.length && !activity)}<div role="alert" use:intoView class="error">{error}</div>{/if}
       {#if !activity&&(waitingPdfs||waitingFiles||skippedNote)&&!home}<div class="selection-groups" role="status">
-          {#if waitingFiles}<p><OperationIcon kind="document" size={22}/><span>{waitingFiles === 1 ? "1 other file" : `${waitingFiles} other files`} from the same selection {waitingFiles === 1 ? "is" : "are"} ready in the file tools.</span><button class="secondary" onclick={openFiles} disabled={busy||utilityBusy||choosing}>Open {waitingFiles === 1 ? "file" : "files"}</button></p>{/if}
+          {@render otherFiles()}
           {#if waitingPdfs}<p><OperationIcon kind="pdf" size={22}/><span>{waitingPdfs === 1 ? "1 PDF" : `${waitingPdfs} PDFs`} from the same selection {waitingPdfs === 1 ? "is" : "are"} ready in PDF tools.</span><button class="secondary" onclick={()=>{ navigateTool(6); pdfMode = ""; }} disabled={busy||utilityBusy||choosing}>Open {waitingPdfs === 1 ? "PDF" : "PDFs"}</button></p>{/if}
           {#if skippedNote}<p><span>{skippedNote}</span><button class="text-link" onclick={()=>(skippedNote="")}>Dismiss</button></p>{/if}
         </div>{/if}
@@ -3710,11 +3714,11 @@
   <section
     class="native-drop"
     class:loading={dropState === "loading"}
-    aria-label="Image drop"
+    aria-label="File drop"
   >
     <div class="drop-frame"></div>
     <div class="drop-message">
-      <NavIcon kind="image" />
+      <NavIcon kind="document" />
       <h2>
         {dropState === "loading"
           ? "Opening your files…"
@@ -3723,7 +3727,7 @@
       <p>
         {dropState === "loading"
           ? "Checking the files. Your previous selection stays safe."
-          : "JPEG, PNG, WebP, TIFF, BMP, ICO, GIF and static SVG. Processing stays on your computer."}
+          : "Images, PDFs and other files open in the tools that fit. Everything stays on your computer."}
       </p>
       {#if dropState === "loading"}<button onclick={cancelDrop}>
           Cancel selection

@@ -1664,7 +1664,7 @@ try {
         );
       await drop({ state: "hover", count: 2 });
       await page
-        .getByRole("region", { name: "Image drop", exact: true })
+        .getByRole("region", { name: "File drop", exact: true })
         .waitFor();
       if (process.env.FILEWIRL_CAPTURE_DIR) {
         await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });

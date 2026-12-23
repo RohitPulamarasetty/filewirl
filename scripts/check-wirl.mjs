@@ -63,6 +63,7 @@ const doubles = ({ handoff, real = 3, loadFails = false, runFails = false, worki
         window.__admitted = next;
         return next ? { inputs: [], more: false, ...next } : null;
       }
+      if (command === "subscribe_image_drop") { window.__channels.images = args.updates; return null; }
       if (command === "subscribe_pdf_drop") { window.__channels.pdf = args.updates; return null; }
       if (command === "subscribe_file_drop") { window.__channels.files = args.updates; return null; }
       if (command === "enable_pdf_drop" && args.enabled && pdfPending) {
@@ -243,6 +244,30 @@ try {
     assert.equal(await page.evaluate(() => window.__calls.findLast(([c]) => c === "notification_set")[1].preferences.batch), false);
     await page.getByRole("checkbox", { name: "Add" }).waitFor();
     assert.deepEqual(errors, []);
+    await context.close();
+  }
+  // A PDF and a spreadsheet dropped together on an image page: the PDF page
+  // opens and says that the other file is there too.
+  {
+    const context = await browser.newContext({ viewport: { width: 1160, height: 780 }, reducedMotion: "reduce" });
+    await context.addInitScript(doubles, { handoff: null });
+    await context.addInitScript(() => localStorage.setItem("filewirl-sidebar", "compact"));
+    const page = await context.newPage();
+    await page.goto(base);
+    await page.waitForFunction(() => window.__channels.images);
+    await page.locator(".rail").getByRole("button", { name: "Images", exact: true }).click();
+    const item = page.locator(".rail.compact").getByRole("button", { name: "Images", exact: true });
+    assert.equal(await item.getAttribute("title"), null, "the rail has its own tooltip; a title would show a second one");
+    const drop = (update) => page.evaluate((u) => window.__channels.images.onmessage(u), update);
+    await drop({ state: "hover", count: 2 });
+    await page.getByRole("region", { name: "File drop" }).getByText(/^Images, PDFs and other files/).waitFor();
+    await drop({ state: "pdfs", count: 1, others: 1, skipped: [] });
+    await page.getByRole("heading", { name: "PDF tools", exact: true, level: 1 }).waitFor();
+    const note = page.getByRole("status").filter({ hasText: "1 other file from the same selection is ready in the file tools." });
+    await note.waitFor();
+    if (process.env.FILEWIRL_SHOTS) await page.screenshot({ path: `${process.env.FILEWIRL_SHOTS}/pdf-other-file.png` });
+    await note.getByRole("button", { name: "Open file" }).click();
+    await note.waitFor({ state: "hidden" });
     await context.close();
   }
   // More tools opens the selected category or the grouped workspace. Picking
