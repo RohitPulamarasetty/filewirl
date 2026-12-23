@@ -246,6 +246,31 @@ try {
     assert.deepEqual(errors, []);
     await context.close();
   }
+  // Every settings row leaves its description room, and its controls stay inside the card.
+  for (const width of [820, 1160, 1540]) {
+    const context = await browser.newContext({ viewport: { width, height: 836 }, reducedMotion: "reduce" });
+    await context.addInitScript(doubles, { handoff: null });
+    const page = await context.newPage();
+    await page.goto(base);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    for (const tab of await page.locator(".settings-tab").all()) {
+      await tab.click();
+      const name = (await tab.innerText()).trim();
+      const cramped = await page.locator(".pref-row:visible").evaluateAll((rows) => rows.flatMap((row) => {
+        const text = row.querySelector("p"), box = row.getBoundingClientRect();
+        const problems = [];
+        if (text && text.textContent.length > 40 && text.getBoundingClientRect().width < 220) problems.push(`${row.innerText.slice(0, 30)}: text ${Math.round(text.getBoundingClientRect().width)}px`);
+        for (const child of row.children) if (child.getBoundingClientRect().right > box.right + 1) problems.push(`${row.innerText.slice(0, 30)}: overflows`);
+        return problems;
+      }));
+      assert.deepEqual(cramped, [], `${name} at ${width}px`);
+      if (process.env.FILEWIRL_SHOTS && /Appearance|Wirl/.test(name)) {
+        await page.waitForTimeout(500); // the panel fades in
+        await page.screenshot({ path: `${process.env.FILEWIRL_SHOTS}/settings-${name.split(" ")[0]}-${width}.png` });
+      }
+    }
+    await context.close();
+  }
   // A PDF and a spreadsheet dropped together on an image page: the PDF page
   // opens and says that the other file is there too.
   {

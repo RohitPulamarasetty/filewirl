@@ -69,7 +69,7 @@
 {#if preferences}
   <div class="pref-row">
     <div><strong id="pref-notify">Notifications</strong><p>Shown only while Filewirl is not in front. They never include file names.</p>{#if blocked}<p class="pref-note">Turned off for Filewirl Studio in System Settings, Notifications.</p>{/if}</div>
-    <div class="pref-actions" role="group" aria-labelledby="pref-notify">
+    <div class="pref-actions pref-switches" role="group" aria-labelledby="pref-notify">
       {#each kinds as [key, label]}
         <label class="pref-switch"><input type="checkbox" checked={preferences[key]} disabled={saving} onchange={(e) => toggle(key, e.currentTarget)} /> {label}</label>
       {/each}

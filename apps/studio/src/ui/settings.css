@@ -19,11 +19,17 @@
 .pref-group > .pref-row:last-child, .pref-group > .pref-row:has(+ :not(.pref-row)) { border-radius: 0 0 var(--r-xl) var(--r-xl); }
 .pref-group > h2 + .pref-row:last-child { border-radius: var(--r-xl); }
 .pref-group > .pref-row + .pref-row { box-shadow: inset 0 0 0 1px var(--hairline); margin-top: -1px; }
-.pref-row > div:first-child { flex: 1; min-width: 0; }
+/* Wide controls move below the description instead of squeezing it. */
+.pref-group > .pref-row { flex-wrap: wrap; row-gap: var(--s-3); }
+.pref-group > .pref-row > div:first-child { flex: 1 1 260px; min-width: 0; }
 .pref-row strong { font-size: var(--t-md); font-weight: 620; }
 .pref-row p { margin: 3px 0 0; font-size: var(--t-sm); color: var(--fw-muted); line-height: 1.5; max-width: 62ch; }
 .pref-row > :not(:first-child) { flex: none; }
-.pref-actions { display: flex; gap: var(--s-2); flex-wrap: wrap; justify-content: flex-end; }
+.studio .pref-row > .segmented { width: auto; }
+.studio .pref-row > .segmented label { min-width: 84px; }
+.pref-switches { display: grid; grid-template-columns: repeat(2, max-content); gap: var(--s-2) var(--s-5); }
+.pref-switches .pref-switch { justify-content: flex-start; }
+.pref-actions:not(.pref-switches) { display: flex; gap: var(--s-2); flex-wrap: wrap; justify-content: flex-end; }
 .pref-shortcuts { display: grid; grid-template-columns: 1fr auto; border-radius: var(--r-xl) !important; padding: var(--s-2) var(--s-5); }
 .pref-shortcuts dt, .pref-shortcuts dd { margin: 0; padding: 12px 0; border-bottom: 1px solid var(--hairline); font-size: var(--t-md); }
 .pref-shortcuts dt:nth-last-of-type(1), .pref-shortcuts dd:nth-last-of-type(1) { border-bottom: 0; }
@@ -50,6 +56,7 @@
   .settings-nav h1 { flex: none; font-size: var(--t-xl); align-self: center; margin-right: var(--s-3); }
   .settings-tab { width: auto; white-space: nowrap; padding: 8px 12px; flex: none; }
   .pref-group > .pref-row { flex-direction: column; align-items: flex-start; gap: var(--s-3); }
+  .pref-group > .pref-row > div:first-child { flex: none; }
   .pref-group > .pref-row > :not(:first-child) { align-self: flex-start; }
   .theme-prev { width: 80px; }
 }

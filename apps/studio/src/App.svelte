@@ -2826,7 +2826,7 @@
             {#if codecs.length}
               <div class="pref-row"><div><strong>Phone video: H.264, HEVC and AAC</strong>
                 <p>Filewirl's bundled engine includes none of these. It uses what this computer has, and only when it is there.</p>
-                {#each codecs as c (c.codec)}<p><strong>{c.codec}</strong> opens with: {routes(c.decode)}. Saves with: {routes(c.encode)}.{#each c.notes as note} {note}{/each}</p>{/each}
+                {#each codecs as c (c.codec)}<p><strong>{c.codec}</strong>Opens with: {routes(c.decode)}. Saves with: {routes(c.encode)}.{#each c.notes as note}{` ${note}`}{/each}</p>{/each}
               </div></div>
             {/if}
             <div class="pref-row"><div><strong>Welcome tour</strong><p>What Filewirl does, how it keeps your files private, where results go and how to open files.</p></div>
