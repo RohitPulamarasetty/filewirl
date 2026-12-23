@@ -162,6 +162,22 @@ L: Cropping hides content outside the box in readers but does not delete it from
 Q: Can cropped content be recovered? Yes, with a PDF editor. Do not crop to hide secrets.
 Q: Can I crop one page only? Yes, give its number as the range.
 
+## pdf-sheets
+Put several PDF pages on each sheet, or arrange them as a booklet to print and fold.
+U: Print slides as a handout | Save paper on a long report | Fold a small booklet from ordinary pages
+S: Choose a PDF | Pick 2 to 16 pages per sheet, or Booklet, and the paper size | Save and print at actual size
+L: Links, bookmarks and form fields are not carried over, though what is filled in stays visible | A booklet needs printing on both sides, flipped on the short edge
+Q: Does the text stay sharp? Yes, it stays text and is not turned into a picture.
+Q: What if my page count is not a multiple of four? A booklet gets blank places at the end.
+
+## ocr
+Turn scans, photos and screenshots into a searchable PDF, plain text or a Word document.
+U: Search an old contract by word | Copy a paragraph from a photo of a page | Get the text out of a screenshot
+S: Choose a scan or picture | Pick searchable PDF or a text format, and the language if needed | Save and check names and numbers
+L: Languages and accuracy come from your system: Vision on macOS, Windows' own recogniser, or an installed Tesseract on Linux | Handwriting, stamps and faint copies are often read wrongly
+Q: Does a searchable PDF look different? No, the words are added invisibly over the picture.
+Q: Does it need the internet? No, reading happens on your computer.
+
 ## pdf-repair
 Rebuild a damaged PDF and save the pages that can still be read.
 U: Open a download that was cut off | Rescue pages from a file a reader rejects | Rewrite a PDF with broken cross-references

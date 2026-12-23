@@ -40,8 +40,8 @@ const rooted = (html) => html.replace(/\b(href|src)="(?!https?:|\/|#|mailto:|dat
 function description(tool, entry, soon) {
   const full = entry.awaits ? entry.released : tool.description;
   const about = full.length > 100 ? full.slice(0, full.indexOf(". ") + 1 || 100) : full;
-  const text = `${about} ${soon ? "Planned for Filewirl 0.8.0, not yet released." : "Free offline desktop tool; files stay on your computer."}`;
-  if (text.length > 160) return `${tool.name} on your computer: ${soon ? "planned for Filewirl 0.8.0, not yet released" : "free, offline and open source"}. No uploads and no account needed.`;
+  const text = `${about} ${soon ? `Planned for Filewirl ${soon}, not yet released.` : "Free offline desktop tool; files stay on your computer."}`;
+  if (text.length > 160) return `${tool.name} on your computer: ${soon ? `planned for Filewirl ${soon}, not yet released` : "free, offline and open source"}. No uploads and no account needed.`;
   return text.length >= 70 ? text : `${text} Open source for macOS, Windows and Linux.`;
 }
 
@@ -73,7 +73,7 @@ ${rooted(shell.header)}
           <span class="tool-operation-icon tool-hero-icon" aria-hidden="true">${tool.icon_svg.replaceAll("op-sheen-row-", "op-sheen-hero-")}</span>
           <h1 id="tool-title">${escape(tool.name)}</h1>
           <p class="lede">${escape(entry.intro)}</p>
-${soon ? `          <p class="tool-soon"><strong>Coming in Filewirl 0.8.0.</strong> This tool is not in the current download.</p>\n` : entry.awaits ? `          <p class="tool-soon"><strong>Some options described here arrive in Filewirl ${entry.awaits}.</strong> The current download has the basic tool.</p>\n` : ""}          <p class="guide-cta">${soon ? `<a class="button button-ghost" href="/changelog">See what is released</a>` : `<a class="button button-primary" href="/download">Download Filewirl</a>${tool.guide ? ` <a class="button button-ghost" href="/${tool.guide}">Step-by-step guide</a>` : ""}`}</p>
+${soon ? `          <p class="tool-soon"><strong>Coming in Filewirl ${soon}.</strong> This tool is not in the current download.</p>\n` : entry.awaits ? `          <p class="tool-soon"><strong>Some options described here arrive in Filewirl ${entry.awaits}.</strong> The current download has the basic tool.</p>\n` : ""}          <p class="guide-cta">${soon ? `<a class="button button-ghost" href="/changelog">See what is released</a>` : `<a class="button button-primary" href="/download">Download Filewirl</a>${tool.guide ? ` <a class="button button-ghost" href="/${tool.guide}">Step-by-step guide</a>` : ""}`}</p>
         </div>
       </section>
       <section class="section" aria-label="At a glance">
@@ -150,12 +150,19 @@ export async function writeToolPages(source, output, origin) {
   const missing = all.filter(({ tool }) => !text.has(tool.id)).map(({ tool }) => tool.id);
   const extra = [...text.keys()].filter((id) => !all.some(({ tool }) => tool.id === id));
   if (missing.length || extra.length) throw Error(`Tool pages out of step with the registry. No text: ${missing}. No tool: ${extra}.`);
+  const plan = Object.entries(JSON.parse(await readFile(resolve(source, "upcoming-tools.json"), "utf8")));
+  const comingIn = (id) => {
+    const found = plan.find(([, ids]) => ids.includes(id));
+    if (!found) throw Error(`${id} is upcoming but no version in upcoming-tools.json brings it`);
+    return found[0];
+  };
   await mkdir(resolve(output, "tools"), { recursive: true });
   const pages = [];
   for (const { tool, category } of all) {
     const entry = text.get(tool.id);
     entry.awaits = entry.since && older(published, entry.since) ? entry.since : null;
-    const soon = tool.status === "upcoming";
+    // The version that brings it, or null once it is out.
+    const soon = tool.status === "upcoming" ? comingIn(tool.id) : null;
     // The next few in the same category, wrapping round, so every page is linked from others.
     const peers = category.tools.filter((t) => soon || t.status !== "upcoming");
     const at = Math.max(0, peers.findIndex((t) => t.id === tool.id));

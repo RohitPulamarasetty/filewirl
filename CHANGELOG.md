@@ -4,7 +4,19 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
-The published release is 0.8.0.
+The published release is 0.8.0. Builds of this source are 0.9.0 release candidates until it is published.
+
+### Added
+- **Read text in scans**: turns scanned PDFs, photos and screenshots into a searchable PDF, plain text, Markdown, Word or JSON with the place of each line. It uses the recogniser of the computer it runs on (Vision on macOS, Windows' own on Windows, an installed Tesseract on Linux), works offline, and says what to add when there is none. Pages that already have text are kept as they are.
+- **Pages per sheet**: puts 2, 4, 6, 8, 9 or 16 PDF pages on each A4, A3 or Letter sheet, or lays them out as a booklet to print and fold. Text stays text.
+- Photos with their own colour profile, such as those from phones and cameras, can be saved as AVIF, HEIC, GIF, BMP, JXL and ICO. Their colours are converted to sRGB, and the app says so. They were refused before.
+
+### Fixed
+- Joining videos into MP4 on a Mac without FFmpeg works from Studio. It sent a quality setting that Apple's converter doesn't take, and was refused.
+- A preview that is still loading no longer stops a save or shows up as its error.
+- Notifications count down only while the window is in view, and Reset clears every setting of a tool.
+- When a setting makes a result impossible, such as margins that leave nothing of a page or parts larger than the file, the reason is shown beside the main button before anything runs.
+- The buttons on PDF page tiles are always visible on touch screens.
 
 ### Changed
 - The open file list has one scroller. Its toolbar, notes and document details stay put, the last file can always be scrolled fully into view, and the main action keeps its place, down to the smallest window.
